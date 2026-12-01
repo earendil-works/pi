@@ -305,7 +305,12 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 	// Astra's round-2 probe.
 	it("an address replaced in place while a sheet is open keeps the sheet's entry: a reload returns to its base", async () => {
 		const page = await openPage(
-			{ plugins: ["test/plugins/base-probe"], as: { kind: "person", id: "anna", name: "Anna" }, viewport: DESKTOP },
+			{
+				plugins: ["test/plugins/base-probe"],
+				leaveOut: ["chrome"],
+				as: { kind: "person", id: "anna", name: "Anna" },
+				viewport: DESKTOP,
+			},
 			context,
 		);
 		const { browser } = page;

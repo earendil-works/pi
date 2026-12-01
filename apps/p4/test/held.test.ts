@@ -279,7 +279,12 @@ describe("held references on the page", { skip: BROWSER_SKIP }, () => {
 
 	it("a reader moved to another host never shows the first host's reference: each render reads its own host's", async () => {
 		const page = await openPage(
-			{ plugins: ["test/plugins/base-probe"], as: { kind: "person", id: "anna", name: "Anna" }, viewport: DESKTOP },
+			{
+				plugins: ["test/plugins/base-probe"],
+				leaveOut: ["chrome"],
+				as: { kind: "person", id: "anna", name: "Anna" },
+				viewport: DESKTOP,
+			},
 			context,
 		);
 		try {
