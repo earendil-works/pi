@@ -150,7 +150,7 @@ here, and the members of the groups among them. Manage people here gives the swi
 - **`putIn({ party })`** puts a person or group in here; **`takeOut({ party })`** takes out one put in here.
 - **`hideParty({ party, shown })`** switches a person or group from above (or a person through a group) off here, or
   on again.
-- **`setShowsPeople({ shown })`** sets the default for people from above. A workspace family member declares where it
+- **`setShowsPeople({ shown })`** sets the default for people from above. A workspace kind declares where it
   starts (`showsPeople`); a private session starts with it off (chapter 11).
 - **Presence comes down like things:** hidden in Birthday means hidden in everything below Birthday too.
 

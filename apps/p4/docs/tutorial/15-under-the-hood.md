@@ -108,7 +108,7 @@ or none.
 
 | Table (target) | One row is |
 |---|---|
-| `things.things` (new columns) | a thing's `familyMember`, `version`, `config` and `linkCount` (how many workspaces link it, kept in the commit that links or unlinks it) |
+| `things.things` (new columns) | a thing's `name`, `view`, its maker and `linkCount` (how many workspaces link it, kept in the commit that links or unlinks it); workspaces are not in it (their lines in `things.workspaces` hold their workspace kind, name and maker) |
 | `things.seeds` | a seed key per workspace and kind, and its thing, or `removed` once people removed it, so a retried `made` doesn't bring it back |
 | `things.requests` | a request, its derived reply address and its `RequestOutcome` (chapter 10) |
 | `things.approvals` | an approval record (chapter 14) |
@@ -135,8 +135,7 @@ Who gets what isn't a table: the **access index** computes it in memory, inside 
 with a handful of reads; each workspace's result comes from its parent's and is kept. After a commit, **access is
 never patched**: links, grants, switches, members and workspace lines are access facts, and the touched workspaces are
 read again whole, results at and below them dropped, and their watchers asked. **Facts that decide no access are
-patched by key** (decision 176): the index keeps one entry per thing a loaded workspace links (its name and family
-member), shared by every workspace that links it; a rename is one keyed read of that thing, and only the watchers at
+patched by key** (decision 176): the index keeps one entry per thing a loaded workspace links (its name), shared by every workspace that links it; a rename is one keyed read of that thing, and only the watchers at
 or below a workspace linking it are asked (a link count is the store's, for lists: the index reads none). Only a
 changed answer is told, as a new object, so a rename re-admits each holder of the thing once (every reference's `name`
 comes from its answer).

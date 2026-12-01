@@ -338,7 +338,7 @@ imported(thing: string, input: ArchiveIn, fromVersion: number, ctx: Ctx): Promis
 - **References to other things** go through `out.ref(thing)` and `input.ref(ref)`: one in the same archive resolves to
   its new id; one that isn't is dropped and shown.
 - **Still to decide:** who may export and import (an export policy, Make at the destination), what a workspace export
-  holds, the manifest (family and family member versions), staging so a failed import leaves nothing visible, the
+  holds, the manifest (kind versions), staging so a failed import leaves nothing visible, the
   endpoints. Until then, write neither hook.
 
 ## Recap

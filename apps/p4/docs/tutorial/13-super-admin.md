@@ -11,7 +11,7 @@ chapter replays Family's setup that way. Leo opens the same page and sees only h
 
 ## What you'll learn
 
-- **Home and family-wide views:** Super Admin registered as the home view (`homeView`) and on every workspace
+- **Home and all-workspace views:** Super Admin registered as the home view (`homeView`) and on every workspace
   (`workspaceView`, `nests: false`), and how the View menu picks one.
 - **The tree:** Super Admin built from the lists you know (`useRoots`, `useChildren` with its Archived fold,
   `useThings`, `useManagedThings`, `useWorkspacePeople`), deep links through `useLocate`, and the actions a node offers.
@@ -62,14 +62,14 @@ set their ticks.*
 
 ### Home, and one view on every workspace
 
-**Problem.** Super Admin must be everyone's start, and on every workspace of every family member, also of ones a
-plugin installs next year. A family member's `views` (chapter 12) belong to that family member only. **Example:** Anna
+**Problem.** Super Admin must be everyone's start, and on every workspace of every workspace kind, also of ones a
+plugin installs next year. A workspace kind's `views` (chapter 12) belong to that workspace kind only. **Example:** Anna
 opens `/`; later she works in Deploy fix inside the coding app and wants Super Admin on Deploy fix without leaving it.
 **Rule:**
 - **`/` is home:** the base's home view over the person's topmost workspaces, for everyone (the owner's is Pi). One
   view per install registers for it with `homeView`: Super Admin. There is no launcher; `things.pi` names Super Admin
   as its own view.
-- **A view registers for the whole workspace family** with `workspaceView`, or with one family member's page part.
+- **A view registers for every workspace** with `workspaceView`, or with one workspace kind's `workspacePage`.
   The **View menu** in the top bar lists both, plus the app view the workspace inherits, for the workspace the page
   shows (inside the coding app with Deploy fix open, the menu is Deploy fix's); at home there is none. Choosing pushes
   the address with the view's id: `/w/<deploy-fix>?view=things.admin`. Which view opens follows the order in
@@ -237,7 +237,7 @@ its own preference and its part in `/me`.
 The real Super Admin is the things plugin's (`admin-view.tsx` and its neighbours); the sketches below show each
 mechanism with the real names and shapes, in plain HTML.
 
-### Registering home and a family-wide view
+### Registering home and an all-workspace view
 
 ```tsx
 // excerpt: things/web.tsx
@@ -698,7 +698,7 @@ gone straight through to `ticks_set`, and the warning in the Who may table would
 | API | What it does |
 |---|---|
 | `homeView(self, { View, route })` | the view `/` shows over the person's topmost workspaces (Super Admin) |
-| `workspaceView(self, { view, title, View, route, nests })` | a view on every workspace, of any family member; `nests: false` keeps it out of hosts |
+| `workspaceView(self, { view, title, View, route, nests })` | a view on every workspace, of any workspace kind; `nests: false` keeps it out of hosts |
 | the View menu, `?view=` | the page's workspace's views; choosing pushes the address with the view's id |
 | `useRoots()`, `useChildren(ws, { archived })` | the caller's topmost workspaces; the workspaces below, and the Archived fold |
 | `useThings`, `useManagedThings`, `useWorkspacePeople` | one open node: things, bare rows for managers, people |

@@ -11,8 +11,8 @@ her). She must not learn the names of the workspaces above it.
 
 ## What you'll learn
 
-- **Workspaces:** one family (a kind with several variants, its family members; chapter 9), `things.workspace`, arranged
-  as a tree; a workspace's family member (`things.plain`, `sessions.session`) decides what kind of place it is. Its
+- **Workspaces:** places arranged as a tree, each of a **workspace kind** (`things.plain`, `sessions.session`) that
+  decides what kind of place it is. Its
   reference: `useWorkspace`, `info`.
 - **Links and things from above:** a thing is linked in one or more workspaces and shows in every workspace below
   (`useThings` with `from`, `linkThing`, `unlinkThing`, `useLinkable`, `AddThing`). The last link deletes the thing.
@@ -65,8 +65,8 @@ corner and Birthday. Groceries is linked in Family. Opened in Weekly shop, Groce
 same notes: it *comes down* from Family. The session's agent holds it as it holds things linked in the session itself.
 
 **Rule.**
-- **Every workspace is a thing of the family `things.workspace`** (chapter 9 explains families). They share one
-  contract, `Workspace`, and the same workspace ticks. What differs is the workspace's **family member**: Pi is
+- **Every workspace has one contract, `Workspace`,** and the same workspace ticks. Workspaces are places, not things:
+  what differs is the workspace's **workspace kind** (declared with `defineWorkspace`, chapter 12): Pi is
   `things.pi` (the root, never made), Family, Kids' corner and Birthday are `things.plain` (a plain place), Weekly
   shop is `sessions.session`, a **leaf**: it holds things and people, never workspaces.
 - **A link puts a thing into a workspace.** A thing may be linked in several workspaces and lives as long as it has a
@@ -132,7 +132,7 @@ planned there.
 - **`hideThing({ thing, shown })`** on the workspace switches one thing from above off (`shown: false`) or on again. It
   needs the workspace tick **Hide** there.
 - **`setShowsThings({ shown })`** sets the default for things from above in that workspace; a thing's own switch wins
-  over the default. A workspace family member declares where it starts (`showsThings`; the coding app's projects
+  over the default. A workspace kind declares where it starts (`showsThings`; the coding app's projects
   start with `true`, chapter 12).
 - **A hide applies to everyone, agents included,** in that workspace and below. To take a thing away from one person
   or from the agents only, use ticks (chapter 7).
@@ -149,7 +149,7 @@ Groceries in Family, because notebooks give Everyone here Read and Write. People
 in Family makes him present in every workspace below, unless someone hides him there (chapter 6).
 
 **Rule.** A workspace lets in **everyone present** (put in, from above, or through a group) with zero workspace ticks.
-They get its `info` (name, family member, where it sits) and `makes` (chapter 4). What they may do with each thing
+They get its `info` (name, workspace kind, where it sits) and `makes` (chapter 4). What they may do with each thing
 there is decided by their ticks on that thing (chapter 3). The workspace ticks only manage the workspace:
 
 | Workspace tick | Gives (on `Workspace`) | In the Family tree |
@@ -277,9 +277,9 @@ export function ContextList({ workspace }: { workspace: string }) {
 ```
 
 - **`useThings(workspace, filter)`** lists things linked here or coming down, live and paged. The filter takes
-  `from: "here" | "above"`, a `kind` (the kind itself, `{ kind: NotesKind }`) and a `familyMember`. It answers
+  `from: "here" | "above"` and `of`, a kind or an interface (the declaration itself, `{ of: NotesKind }`). It answers
   `{ kind: "loading" }`, `{ kind: "denied" }` or `{ kind: "ready", rows, moreAfter, more }`.
-- **A thing row** is `{ thing, kind, familyMember, name, from: Origin, hidden, available, letIn }`. `hidden` rows come
+- **A thing row** is `{ thing, kind, implements, name, from: Origin, hidden, available, letIn }`. `hidden` rows come
   only to Hide holders, so a person without Hide never sees a switch for something they can't see anyway.
 - **`useWorkspace(workspace)`** answers `{ kind: "loading" }`, `{ kind: "denied" }` or `{ kind: "ready", ref }`, like the
   lists; `ref` is the workspace's `Workspace` reference as the person.
@@ -379,9 +379,9 @@ she is let in on there (chapter 6 says which); none of them names Family.
 
 | API | What it does |
 |---|---|
-| `things.workspace`, `things.plain`, `sessions.session` | one family of workspaces; a family member decides the kind of place ([reference](16-reference.md)) |
-| `useWorkspace(workspace)`, `info` | a workspace's reference as the person (`loading`, `denied` or `ready`); `info` is `{ workspace, name, familyMember, parent, seeds, archived, app, showsThings, showsPeople }` (`archived`: chapter 13; `app`: chapter 12) |
-| `useThings(workspace, { from, kind, familyMember })` | things here and from above that the person is let in on, live and paged |
+| `Workspace`, `things.plain`, `sessions.session` | every workspace's one contract; a workspace kind decides the kind of place ([reference](16-reference.md)) |
+| `useWorkspace(workspace)`, `info` | a workspace's reference as the person (`loading`, `denied` or `ready`); `info` is `{ workspace, name, kind, parent, seeds, archived, app, showsThings, showsPeople }` (`archived`: chapter 13; `app`: chapter 12) |
+| `useThings(workspace, { from, of })` | things here and from above that the person is let in on, live and paged |
 | `Workspace.linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })`, `moveThing({ thing, from, without? })` | one thing in several workspaces; the last unlink deletes it, the answer says which; a move in one commit (Link) |
 | `useLinkable(workspace, filter)`, `AddThing` | what the person may link here; the add dialog that makes or links |
 | `Workspace.hideThing({ thing, shown })`, `setShowsThings({ shown })`, `showsThings` | take away what comes from above, one thing or by default (Hide) |
