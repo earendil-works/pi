@@ -1909,21 +1909,26 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   });
   ws.get({ workspace: id });                        // the record, typed by map's result; the feed carries records
   ```
-  `map` gets each row read back (`columns`, every scalar column by default, typed: `columns` and `map` are separate
-  type parameters, so the row's type comes from the listed columns) and returns a fresh plain object; it is pure and
-  synchronous, called once per loaded and read-back row; the record is the cache's value (immutable by convention; the
-  cache swaps its interned fields' strings for the owner's shared ones before anyone reads it). A record keeps the key
-  and every column an index or ordered index reads (its columns, prefix, `eq`, `where`, order) under the column's name
-  with the row's value: the indexes mirror table indexes and their SQL reads are the oracle and residency's loads, so
-  they must file what SQL finds. The types say which fields an index may name (a table index column the record has);
-  the values are checked per record, a few comparisons, and a record that breaks the rule throws naming the field (at
-  the load the activation fails `broken`, in a read-back the commit is refused, as for a cell the code cannot read).
-  Every other field is the owner's to rename, convert or drop. A record holds plain data: no other record (a record is
-  a new object at every change of its row, so a reference would go stale, and keeping it current would rerun the
-  owner's code for its dependents in the commit path); an id, interned, costs the same pointer and a keyed `get`
-  follows it. It may share immutable constants (one empty summary for all). A change its record leaves equal, field by
-  field (JSON values by content), is no change. A `schema` given with `map` (typed to its result) is what a `cached`
-  member's facts are checked against; Chord does not check each record against it.
+  `map` gets each row read back (`columns`, every scalar column by default, typed and read-only: `columns` and `map`
+  are separate type parameters, so the row's type comes from the listed columns) and returns a fresh plain object
+  whose top-level fields are writable; it is pure and synchronous, called once per loaded and read-back row; the record
+  is the cache's value (immutable by convention once held: the cache first swaps its interned fields' strings for the
+  owner's shared ones, in place). A record keeps the key, every column an index or ordered index reads (its columns,
+  prefix, `eq`, `where`, order) and every `intern` column under the column's name with the row's value: the indexes
+  mirror table indexes and their SQL reads are the oracle and residency's loads, so they must file what SQL finds; and
+  an `intern` column renamed or converted would leave its value unshared with nothing said. The types say which fields
+  an index may name (a table index column the record has); the values are checked per record against the values
+  SQLite returned (decoded for the comparison, never the row `map` was handed: a mapper that changed its argument is
+  caught too), a few comparisons, and a record that breaks the rule throws naming the field (at the load the
+  activation fails `broken`, in a read-back the commit is refused, as for a cell the code cannot read). So does a
+  record whose fields cannot be written (a frozen one), the interning it began undone. Every other field is the owner's
+  to rename, convert or drop. A record holds plain data: no other record (a record is a new object at every change of
+  its row, so a reference would go stale, and keeping it current would rerun the owner's code for its dependents in
+  the commit path); an id, interned, costs the same pointer and a keyed `get` follows it. It may share immutable
+  constants (one empty summary for all). A change its record leaves equal as JSON (`sameJson`: its own fields, a field
+  holding `undefined` other than a missing one) is no change. A `schema` beside `map` is what a `cached` member's facts
+  are checked against; the types hold the record to exactly the schema's fields, of its types (the record is inferred
+  from `map`, and a field either has that the other lacks is refused), and Chord does not check each record against it.
 - **Each index mirrors a table index** (`mirroredIndex`, refused without one): the primary key or a declared index
   whose leading columns are the `byEq` columns (any order), or a `byPrefix`'s `eq` columns (any order) and then its
   column; for an ordered index, the `by` columns, then the order and the key in sequence. Each index has its SQL read
@@ -1977,8 +1982,8 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   2. **The writes** run as before.
   3. **The read-back**, staged after the commit's writes (`CacheRefresh`): each changed key's final row by key, one
      prepared statement per table. The database evaluates every expression (`concat`, `replacePrefix`, `add`): there is
-     no second evaluator. An absent row is a deletion; a row equal in every cached column to its row before is no
-     change. Its text values are interned at once; each change is registered with the refresh as it is made, so a
+     no second evaluator. An absent row is a deletion; a row equal in every cached column to its row before (a
+     record: equal as JSON) is no change. Its text values are interned at once; each change is registered with the refresh as it is made, so a
      read-back failing midway (a cell the code cannot read) releases what it took when the step does not stand.
   4. **The overlay** (`store/cache-overlay.ts`): the change `{ key, before, after }`, before taken from the group's
      earlier steps or the adopted rows, recorded per row key and per index entry under the group's backend
@@ -2002,8 +2007,8 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   counted, released with its last holder; a `byPrefix` entry holds its prefix while it exists; order columns are not
   interned unless listed (they form no key, so a shared string would save only their duplicated text). An index entry
   of one row (most entries of an index by thing, by party or by row) is a `OneRow`, its key and row, a read-only map of
-  that row (about 40 bytes; measured, 88 bytes a row with its slot in the index, where a `Map` each took 271); a `Map`
-  only from the second row (an entry of two, 116 bytes a row). It needs no allocation per read: the rules read entries
+  that row (two fields where a `Map` holds a hash table); a `Map` only from the second row (`test/bench/cache.ts`
+  measures both forms and a mapped cache's records, `benchmarks.md`). It needs no allocation per read: the rules read entries
   on hot paths, and steady young-generation garbage costs pauses. An entry that keeps changing between one row and two
   makes a new map each time, a `Map` of two rows at most. A key of several columns, and an entry key of several
   columns, is

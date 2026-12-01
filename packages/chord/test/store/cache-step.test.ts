@@ -197,30 +197,57 @@ describe("group commit", () => {
 		expect(world.cache.interned).toBe(0);
 	});
 
-	it("a read-back failing midway releases what it took, alone and in a group replayed alone", async () => {
-		const spec = { ...SPEC, columns: ["workspace", "thing", "path", "sort", "shown", "meta"] };
-		const world = await cacheWorld([{ ...link("w", "old", "p/"), meta: { n: 1 } }], spec);
-		const base = world.cache.interned;
-		// The old row's note at a version the code cannot read: its read-back throws after the new row's interned.
-		await world.store.read(
-			(executor) => executor.run(`UPDATE "${world.cache.table}" SET "meta$v" = 5 WHERE thing = 'old'`),
-			context,
-		);
-		const failing = () =>
-			commit(world, {
-				write: (tx) => {
-					tx.put(link("new-w", "new-thing", "new-path/"));
-					tx.update({ workspace: "w", thing: "old" }, { sort: 2 });
-				},
-			});
-		await expect(failing()).rejects.toThrow("newer");
-		expect([world.cache.size, world.feeds.length, world.cache.interned]).toEqual([1, 0, base]);
-		const first = commit(world, { write: (tx) => tx.put(link("w2", "b", "q/")) });
-		const grouped = failing();
-		const [stored, outcome] = await Promise.allSettled([first, grouped]);
-		expect([stored.status, outcome.status]).toEqual(["fulfilled", "rejected"]);
-		// w2, b and q/ are the first commit's; nothing of the failed one stays.
-		expect([world.cache.size, world.feeds.length, world.cache.interned]).toEqual([2, 1, base + 3]);
+	it.each([
+		["rows", SPEC],
+		["the owner's records", MAPPED],
+	] as const)(
+		"a read-back failing midway releases what it took, alone and in a group replayed alone (%s)",
+		async (_, of) => {
+			const spec = { ...of, columns: ["workspace", "thing", "path", "sort", "shown", "meta"] };
+			const world = await cacheWorld([{ ...link("w", "old", "p/"), meta: { n: 1 } }], spec);
+			const base = world.cache.interned;
+			// The old row's note at a version the code cannot read: its read-back throws after the new row's interned.
+			await world.store.read(
+				(executor) => executor.run(`UPDATE "${world.cache.table}" SET "meta$v" = 5 WHERE thing = 'old'`),
+				context,
+			);
+			const failing = () =>
+				commit(world, {
+					write: (tx) => {
+						tx.put(link("new-w", "new-thing", "new-path/"));
+						tx.update({ workspace: "w", thing: "old" }, { sort: 2 });
+					},
+				});
+			await expect(failing()).rejects.toThrow("newer");
+			expect([world.cache.size, world.feeds.length, world.cache.interned]).toEqual([1, 0, base]);
+			const first = commit(world, { write: (tx) => tx.put(link("w2", "b", "q/")) });
+			const grouped = failing();
+			const [stored, outcome] = await Promise.allSettled([first, grouped]);
+			expect([stored.status, outcome.status]).toEqual(["fulfilled", "rejected"]);
+			// w2, b and q/ are the first commit's; nothing of the failed one stays.
+			expect([world.cache.size, world.feeds.length, world.cache.interned]).toEqual([2, 1, base + 3]);
+		},
+	);
+
+	it("a record that gains or loses a field is a change: one holding undefined, one named like a prototype's", async () => {
+		const key = { workspace: "w", thing: "a" };
+		for (const extra of [{ mark: undefined }, { constructor: "atelier" }]) {
+			// The note itself is not in the record: only the extra field tells a noted link from another.
+			const spec = {
+				...SPEC,
+				map: ({ workspace, thing, path, sort, shown, note }: { readonly [column: string]: unknown }) => ({
+					...{ workspace, thing, path, sort, shown },
+					...(note === undefined ? {} : extra),
+				}),
+			};
+			const world = await cacheWorld([link("w", "a", "p/")], spec);
+			await commit(world, { write: (tx) => tx.update(key, { note: "n" }) });
+			const [field] = Object.keys(extra);
+			expect([Object.hasOwn(world.cache.get(key)!, field!), world.feeds.length]).toEqual([true, 1]);
+			await commit(world, { write: (tx) => tx.update(key, { note: undefined }) });
+			expect([Object.hasOwn(world.cache.get(key)!, field!), world.feeds.length]).toEqual([false, 2]);
+			await expectExact(world);
+		}
 	});
 
 	it("a record that does not keep an index field's value refuses its commit, holding nothing it interned", async () => {
@@ -235,10 +262,45 @@ describe("group commit", () => {
 				tx.put(link("w", "bad", "pi/b/"));
 			},
 		});
-		await expect(outcome).rejects.toThrow('map\'s record holds "x/" in "path", its row "pi/b/"');
+		await expect(outcome).rejects.toThrow('map\'s record holds "x/" in "path", the row "pi/b/"');
 		expect([world.cache.size, world.cache.interned, world.feeds.length]).toEqual([0, 0, 0]);
 		await commit(world, { write: (tx) => tx.put(link("w", "good", "pi/g/")) });
 		await expectExact(world);
+	});
+
+	it("a map that changes the row it is handed is refused by the stored value, not the changed one", async () => {
+		const spec = {
+			...SPEC,
+			map: (row: { readonly [column: string]: unknown }) => ({
+				...Object.assign(row, { path: (row.path as string).toUpperCase() }),
+			}),
+		};
+		const world = await cacheWorld([], spec);
+		await expect(commit(world, { write: (tx) => tx.put(link("w", "a", "p/")) })).rejects.toThrow(
+			'holds "P/" in "path", the row "p/"',
+		);
+		expect([world.cache.size, world.cache.interned, world.feeds.length]).toEqual([0, 0, 0]);
+	});
+
+	it("a record whose fields cannot be written is refused, holding nothing: 32 commits, nothing interned", async () => {
+		const world = await cacheWorld([], { ...SPEC, map: (row) => Object.freeze({ ...row }) });
+		for (let at = 0; at < 32; at++) {
+			await expect(commit(world, { write: (tx) => tx.put(link(`w${at}`, "a", "p/")) })).rejects.toThrow(
+				'map\'s record does not let its field "workspace" be written',
+			);
+		}
+		expect([world.cache.size, world.feeds.length, world.cache.interned]).toEqual([0, 0, 0]);
+		// A record whose later field alone cannot be written: the earlier ones it interned are let go of too.
+		const late = await cacheWorld([], {
+			...SPEC,
+			map: (row) => Object.defineProperty({ ...row }, "thing", { value: row.thing, writable: false }),
+		});
+		for (let at = 0; at < 32; at++) {
+			await expect(commit(late, { write: (tx) => tx.put(link(`w${at}`, "a", "p/")) })).rejects.toThrow(
+				'does not let its field "thing" be written',
+			);
+		}
+		expect([late.cache.size, late.feeds.length, late.cache.interned]).toEqual([0, 0, 0]);
 	});
 
 	it("a refused commit adopts nothing and holds nothing it interned", async () => {

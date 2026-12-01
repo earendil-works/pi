@@ -18,6 +18,7 @@ import type {
 	OrderedRows,
 	ParamsOf,
 	Schema,
+	Static,
 } from "../contracts/index.ts";
 import { contractData, currentVersion, grantedAt, NO_GRANTS, type ShapeOf, versionAt } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
@@ -45,6 +46,7 @@ import type {
 	IndexFormOf,
 	MappedSpec,
 	MappedTableOf,
+	NoFieldsBeyond,
 	ScalarNames,
 } from "../store/cache.ts";
 import type { OrderedFormOf } from "../store/cache-ordered.ts";
@@ -333,8 +335,19 @@ export interface StoreSelf<P extends Principal = Principal> extends Self<P> {
 	 * current after every adopted commit, filed in the declared indexes (`byEq`, `byPrefix`) and ordered indexes, read
 	 * synchronously. Loaded before the object goes live; every commit's step keeps it current (no one reports what it
 	 * changed). Each index mirrors a table index (refused when none does). Metadata only: no `json(...)` column unless
-	 * listed. With `map`, it holds the owner's compact record of each row instead (`MappedSpec`).
+	 * listed. With `map`, it holds the owner's compact record of each row instead (`MappedSpec`), typed by `map`'s
+	 * result; with `schema` beside it too (to implement a `cached` member), the record holds exactly the schema's fields,
+	 * of its types.
 	 */
+	cache<
+		C extends Columns,
+		K extends readonly string[],
+		const Sc extends Schema,
+		const N extends keyof C & string = ScalarNames<C> & string,
+		M extends KeyOf<C, K> & Static<Sc> & NoFieldsBeyond<M, Sc> = never,
+		const I extends { readonly [name: string]: IndexFormOf<C, keyof M & string> } = Record<never, never>,
+		const O extends { readonly [name: string]: OrderedFormOf<C, keyof M & string> } = Record<never, never>,
+	>(table: Table<C, K>, spec: MappedSpec<C, N, M, I, O> & { readonly schema: Sc }): MappedTableOf<C, K, M, I, O>;
 	cache<
 		C extends Columns,
 		K extends readonly string[],
@@ -342,7 +355,10 @@ export interface StoreSelf<P extends Principal = Principal> extends Self<P> {
 		M extends KeyOf<C, K> = never,
 		const I extends { readonly [name: string]: IndexFormOf<C, keyof M & string> } = Record<never, never>,
 		const O extends { readonly [name: string]: OrderedFormOf<C, keyof M & string> } = Record<never, never>,
-	>(table: Table<C, K>, spec: MappedSpec<C, N, M, I, O>): MappedTableOf<C, K, M, I, O>;
+	>(
+		table: Table<C, K>,
+		spec: MappedSpec<C, N, M, I, O> & { readonly schema?: undefined },
+	): MappedTableOf<C, K, M, I, O>;
 	cache<C extends Columns, K extends readonly string[], const S extends CacheSpec<C>>(
 		table: Table<C, K>,
 		spec: S,
@@ -705,13 +721,12 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		this.#assertDeclaring("cache");
 		const { label } = this.#object;
 		// Plugin code may pass any table: only a handle this attempt declared is taken (its object's own table).
-		const handle: unknown = table;
-		if (!(handle instanceof TableHandle) || this.#extras?.tables?.get(handle.definition.name) !== handle) {
+		if (!(table instanceof TableHandle) || this.#extras?.tables?.get(table.definition.name) !== table) {
 			throw undeclaredTable(label, "cache");
 		}
-		this.#more().caches ??= new AttemptCaches(handle.store);
+		this.#more().caches ??= new AttemptCaches(table.store);
 		// The spec is checked against the table's columns; its rows and reads are typed by `StoreSelf.cache`'s forms.
-		const { definition, sql } = handle;
+		const { definition, sql } = table;
 		return this.#extras!.caches!.declare(definition, sql.table, spec as DeclaredSpec, label) as never;
 	}
 

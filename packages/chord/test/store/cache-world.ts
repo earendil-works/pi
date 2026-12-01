@@ -92,11 +92,15 @@ export type Link = {
 	readonly meta?: { readonly n: number };
 };
 
-/** A store with the links table, a loaded cache of it, the batch its commits adopt in, and what its feed told. */
+/**
+ * A store with the links table, a loaded cache of it and its spec, the batch its commits adopt in, and what its feed
+ * told.
+ */
 export type CacheWorld = {
 	readonly store: ChordStore;
 	readonly handle: TableHandle;
 	readonly cache: TableCache;
+	readonly spec: DeclaredSpec;
 	readonly batch: Batch;
 	readonly feeds: (readonly CacheChange[])[];
 };
@@ -125,7 +129,7 @@ export async function cacheWorld(
 	await cache.load(at, unreported, context);
 	const feeds: (readonly CacheChange[])[] = [];
 	cache.subscribe((changes) => feeds.push(changes));
-	return { store: at, handle, cache, batch, feeds };
+	return { store: at, handle, cache, spec, batch, feeds };
 }
 
 /** What one commit does: its writes, a step check run before them, and a refusal at the end of its step. */
@@ -178,13 +182,14 @@ async function storedRows(world: CacheWorld, sql: string, params: readonly Sqlit
 		(executor) => executor.all<{ [column: string]: SqliteValue }>(sql, ...params),
 		context,
 	);
-	return rows.map((row) => world.cache.record(row, context));
+	return rows.map((row) => world.cache.recordOf(row, context));
 }
 
 /**
- * The oracle: every key's cached row equals its stored row, the size the stored count, and every entry of every index
+ * The oracles: every key's cached row equals its stored row, the size the stored count, and every entry of every index
  * and ordered index (each value and prefix the stored rows have, and one no row has) equals its SQL read, in order for
- * an ordered one.
+ * an ordered one; and the cache, kept current commit by commit, equals a fresh load of the same spec: every row, every
+ * index's entries with their form (a one-row map or a `Map`) and count, every ordered array, the interned count.
  */
 export async function expectExact(world: CacheWorld): Promise<void> {
 	const { cache } = world;
@@ -194,17 +199,7 @@ export async function expectExact(world: CacheWorld): Promise<void> {
 	// One interned string per distinct key and index value the rows hold and per prefix entry, none for a row gone.
 	const values = new Set(all.flatMap((row) => [row.workspace, row.thing, ...prefixesOf(row.path as string)]));
 	expect(cache.interned).toBe(values.size);
-	const workspaces = [...new Set(all.map((row) => row.workspace as string)), "absent"];
-	const things = [...new Set(all.map((row) => row.thing as string)), "absent"];
-	const prefixes = [...new Set(all.flatMap((row) => prefixesOf(row.path as string))), "absent/"];
-	const entries: Record<string, (readonly (string | number | boolean)[])[]> = {
-		here: workspaces.map((each) => [each]),
-		byThing: things.map((each) => [each]),
-		pair: all.map((row) => [row.workspace as string, row.thing as string]),
-		under: prefixes.map((each) => [each]),
-		shownUnder: prefixes.map((each) => [each]),
-		underIn: prefixes.flatMap((each) => workspaces.map((workspace) => [each, workspace])),
-	};
+	const { entries, workspaces } = candidates(all);
 	for (const [name, list] of Object.entries(entries)) {
 		const index = cache.index(name);
 		for (const values of list) {
@@ -214,14 +209,81 @@ export async function expectExact(world: CacheWorld): Promise<void> {
 			expect(actual, `${name}(${values.join(", ")})`).toEqual(expected);
 		}
 	}
-	for (const name of ["sorted", "newest"]) {
+	for (const name of ORDERED) {
 		const ordered = cache.ordered(name);
 		for (const workspace of workspaces) {
 			const { sql, params } = ordered.statement([workspace]);
 			expect(ordered.rows(workspace), `${name}(${workspace})`).toEqual(await storedRows(world, sql, params));
 		}
 	}
+	await expectAsFresh(world, all);
 }
+
+/** The ordered indexes of `SPEC` (and `MAPPED`). */
+const ORDERED = ["sorted", "newest"];
+
+/**
+ * The values the oracles read each index of `SPEC` at, from rows `all`: each value and prefix the rows have and one
+ * no row has; and the workspaces, with one no row has.
+ */
+function candidates(all: readonly CachedRow[]): {
+	readonly entries: Record<string, (readonly (string | number | boolean)[])[]>;
+	readonly workspaces: readonly string[];
+} {
+	const workspaces = [...new Set(all.map((row) => row.workspace as string)), "absent"];
+	const things = [...new Set(all.map((row) => row.thing as string)), "absent"];
+	const prefixes = [...new Set(all.flatMap((row) => prefixesOf(row.path as string))), "absent/"];
+	const entries = {
+		here: workspaces.map((each) => [each]),
+		byThing: things.map((each) => [each]),
+		pair: all.map((row) => [row.workspace as string, row.thing as string]),
+		under: prefixes.map((each) => [each]),
+		shownUnder: prefixes.map((each) => [each]),
+		underIn: prefixes.flatMap((each) => workspaces.map((workspace) => [each, workspace])),
+	};
+	return { entries, workspaces };
+}
+
+/**
+ * The fresh-build oracle: `world`'s cache, kept current commit by commit, equals a cache of its spec loaded now over
+ * the stored rows `all`. The fresh one takes the table's place in the store's caches while it loads; the world's
+ * cache takes it back after.
+ */
+async function expectAsFresh(world: CacheWorld, all: readonly CachedRow[]): Promise<void> {
+	const { cache, store } = world;
+	const fresh = new TableCache(Links, world.handle.sql.table, world.spec, new Interner(), "app.store");
+	await fresh.load(store, unreported, context);
+	fresh.end(store, MEASURED);
+	store.caches.register(cache);
+	expect(cache.size).toBe(fresh.adoptedSize);
+	expect(cache.interned).toBe(fresh.interned);
+	for (const row of all) {
+		const key = { workspace: row.workspace, thing: row.thing };
+		expect(cache.get(key)).toEqual(fresh.adopted(fresh.keyOfKey(key)!));
+	}
+	const { entries, workspaces } = candidates(all);
+	for (const [name, list] of Object.entries(entries)) {
+		const [live, built] = [cache.index(name), fresh.index(name)];
+		expect(live.size, `${name}: entries`).toBe(built.size);
+		for (const values of list) {
+			const [kept, loaded] = [live.rowsOf(values), built.rowsOf(values)];
+			expect(kept.constructor, `${name}(${values.join(", ")}): form`).toBe(loaded.constructor);
+			expect([...kept.values()].sort(byKey), `${name}(${values.join(", ")})`).toEqual(
+				[...loaded.values()].sort(byKey),
+			);
+		}
+	}
+	for (const name of ORDERED) {
+		const [live, built] = [cache.ordered(name), fresh.ordered(name)];
+		expect(live.size, `${name}: entries`).toBe(built.size);
+		for (const workspace of workspaces) {
+			expect(live.rowsOf([workspace]), `${name}(${workspace})`).toEqual(built.rowsOf([workspace]));
+		}
+	}
+}
+
+/** The end a fresh cache of an oracle or a measurement is given once read. */
+const MEASURED = new ChordError({ code: "released", reason: "ended", message: "measured" });
 
 /** Rows by key: workspace, then thing (code-unit order is the code-point order of the test's ASCII keys). */
 function byKey(a: CachedRow, b: CachedRow): number {
@@ -237,7 +299,7 @@ export function link(workspace: string, thing: string, path: string, sort = 0, s
 
 /**
  * The heap a cache of `spec` takes per row, loaded over `world`'s rows: the settled heap with it loaded, less the
- * settled heap before (one load, kept reachable until measured).
+ * settled heap before (one load, kept reachable until measured; the world's cache takes the table's place back after).
  */
 export async function heapPerRow(world: CacheWorld, spec: DeclaredSpec): Promise<number> {
 	const base = await settledHeap();
@@ -245,6 +307,7 @@ export async function heapPerRow(world: CacheWorld, spec: DeclaredSpec): Promise
 	await cache.load(world.store, unreported, context);
 	const loaded = await settledHeap();
 	const rows = cache.size;
-	cache.end(world.store, new ChordError({ code: "released", reason: "ended", message: "measured" }));
+	cache.end(world.store, MEASURED);
+	world.store.caches.register(world.cache);
 	return (loaded - base) / rows;
 }

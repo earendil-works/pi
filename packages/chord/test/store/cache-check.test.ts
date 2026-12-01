@@ -1,7 +1,8 @@
 // Tests of step checks (ERNDL-1354, design §6, §10 "Cached tables"): a check runs in the commit step before its
 // transaction's writes, against the caches as adopted plus its group's earlier steps; any throw refuses the commit with
 // that error (nothing written, nothing adopted); a revocation committed before the check's step is seen, with no queue
-// of the plugin's own; `read` and the views it gave are refused once the check returned.
+// of the plugin's own; `read` and the views it gave are refused once the check returned; a mapped cache (ERNDL-1380)
+// is read through the overlay as its records.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -10,7 +11,7 @@ import type { CachedRead } from "../../src/store/cache.ts";
 import type { CheckRead } from "../../src/store/cache-check.ts";
 import type { CachedRow } from "../../src/store/cache-index.ts";
 import { holdNextCommit, rejection } from "../support.ts";
-import { cacheWorld, commit, link } from "./cache-world.ts";
+import { cacheWorld, commit, link, MAPPED, SPEC } from "./cache-world.ts";
 
 /** A refusal of a check: the error the commit rejects with. */
 class Refused extends Error {}
@@ -44,17 +45,22 @@ describe("a check in the commit step", () => {
 		expect(world.cache.size).toBe(1);
 	});
 
-	it("sees its group's earlier steps, which memory has not adopted yet", async () => {
-		const world = await cacheWorld([link("w1", "a", "pi/a/", 1)]);
+	it.each([
+		["rows", SPEC],
+		["the owner's records", MAPPED],
+	] as const)("sees its group's earlier steps, which memory has not adopted yet (%s)", async (_, spec) => {
+		const world = await cacheWorld([link("w1", "a", "pi/a/", 1)], spec);
 		const held = holdNextCommit(world.store);
 		const opening = commit(world, { write: () => {} });
 		await held.entered;
 		const seen: unknown[] = [];
+		let pending: CachedRow | undefined;
 		const first = commit(world, { write: (tx) => tx.put(link("w1", "b", "pi/b/", 0)) });
 		const second = commit(world, {
 			check: (read) => {
 				const cache = read(world.cache) as CachedRead<CachedRow, object>;
-				seen.push(cache.get({ workspace: "w1", thing: "b" })?.thing, cache.size);
+				pending = cache.get({ workspace: "w1", thing: "b" });
+				seen.push(pending?.thing, cache.size);
 				seen.push([...cache.index("here").get("w1").values()].map((row) => row.thing).sort());
 				seen.push(
 					cache
@@ -70,6 +76,8 @@ describe("a check in the commit step", () => {
 		held.release();
 		await Promise.all([opening, first, second]);
 		expect(seen).toEqual(["b", 2, ["a", "b"], ["b", "a"], undefined]);
+		// What the check read through the overlay is the row (or record) memory adopted after.
+		expect(pending).toEqual(world.cache.get({ workspace: "w1", thing: "b" }));
 	});
 
 	it("a revocation committed before the check's step is seen: no queue of the plugin's own", async () => {

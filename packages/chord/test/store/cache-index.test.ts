@@ -12,7 +12,7 @@ import { byEq, byPrefix } from "../../src/contracts/index.ts";
 import { TableCache } from "../../src/store/cache.ts";
 import { mirroredIndex, OneRow, prefixesOf } from "../../src/store/cache-index.ts";
 import { Interner } from "../../src/store/interner.ts";
-import { cacheWorld, commit, expectExact, heapPerRow, Links, link } from "./cache-world.ts";
+import { cacheWorld, commit, expectExact, heapPerRow, Links, link, MAPPED, SPEC } from "./cache-world.ts";
 
 describe("forms", () => {
 	it("byEq takes its columns and, last, its options; byPrefix its column and options", () => {
@@ -136,10 +136,11 @@ describe("one-row entries", () => {
 		expect([...one.entries()]).toEqual([[key, row]]);
 		expect([...one.values()]).toEqual([row]);
 		const told: unknown[] = [];
-		one.forEach((value, at, map) => {
-			told.push(value, at, map);
-		});
-		expect(told).toEqual([row, key, one]);
+		const receiver = {};
+		one.forEach(function (this: unknown, value, at, map) {
+			told.push(this, value, at, map);
+		}, receiver);
+		expect(told).toEqual([receiver, row, key, one]);
 		await commit(world, { write: (tx) => tx.put(link("w2", "a", "pi/b/")) });
 		const two = byThing.get("a");
 		expect(two).toBeInstanceOf(Map);
@@ -268,8 +269,15 @@ describe("plans", () => {
 	const using = (mirrors: string) =>
 		mirrors === "primary key" ? "USING PRIMARY KEY" : `USING INDEX app.store:links:${mirrors}`;
 
-	it("every index's SQL read uses the index it mirrors", async () => {
-		const world = await cacheWorld();
+	/** The caches the plans are checked for: of rows, and of records over the columns `map` reads. */
+	const specs = [
+		["rows", SPEC],
+		["records", MAPPED],
+		["records of fewer columns", { ...MAPPED, columns: ["workspace", "thing", "path", "sort", "shown"] }],
+	] as const;
+
+	it.each(specs)("every index's SQL read uses the index it mirrors (%s)", async (_, spec) => {
+		const world = await cacheWorld([], spec);
 		for (const [name, values] of [
 			["here", ["w"]],
 			["pair", ["w", "t"]],
@@ -284,15 +292,18 @@ describe("plans", () => {
 		}
 	});
 
-	it("an ordered index's SQL read is served in order: its index, no temporary B-tree, both directions", async () => {
-		const world = await cacheWorld();
-		for (const name of ["sorted", "newest"]) {
-			const ordered = world.cache.ordered(name);
-			const planned = await plan(world, ordered.statement(["w"]));
-			expect(planned).toContain(using(ordered.mirrors));
-			expect(planned).not.toContain("TEMP B-TREE");
-		}
-	});
+	it.each(specs)(
+		"an ordered index's SQL read is served in order: its index, no temporary B-tree, both directions (%s)",
+		async (_, spec) => {
+			const world = await cacheWorld([], spec);
+			for (const name of ["sorted", "newest"]) {
+				const ordered = world.cache.ordered(name);
+				const planned = await plan(world, ordered.statement(["w"]));
+				expect(planned).toContain(using(ordered.mirrors));
+				expect(planned).not.toContain("TEMP B-TREE");
+			}
+		},
+	);
 });
 
 describe("memory", () => {
@@ -307,7 +318,7 @@ describe("memory", () => {
 		] as const) {
 			const world = await cacheWorld(stored, {});
 			const entries = (await heapPerRow(world, index)) - (await heapPerRow(world, {}));
-			// Measured: 88 bytes a row for one-row entries (271 as a Map each), 116 for two-row ones.
+			// Bounds, not measurements (`test/bench/cache.ts` measures through heavy.sh bench, `benchmarks.md`).
 			expect(entries).toBeLessThan(most);
 		}
 	});

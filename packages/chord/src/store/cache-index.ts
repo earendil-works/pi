@@ -116,8 +116,8 @@ function whereTerms(where: EqKey["where"], params: SqliteValue[]): string[] {
 
 /**
  * An entry of one row: the row and its key, read as a `ReadonlyMap` of that one row, with no allocation per read
- * (measured with its slot in the index: 88 bytes a row, where a `Map` of one row took 271). Its row is replaced in
- * place when a change keeps it in the entry.
+ * (two fields where a `Map` holds a hash table; `benchmarks.md`, "Cached tables", measures both). Its row is replaced
+ * in place when a change keeps it in the entry.
  */
 export class OneRow implements ReadonlyMap<RowKey, CachedRow> {
 	readonly key: RowKey;
@@ -156,8 +156,11 @@ export class OneRow implements ReadonlyMap<RowKey, CachedRow> {
 		return this.entries();
 	}
 
-	forEach(callback: (row: CachedRow, key: RowKey, map: ReadonlyMap<RowKey, CachedRow>) => void): void {
-		callback(this.row, this.key, this);
+	forEach(
+		callback: (row: CachedRow, key: RowKey, map: ReadonlyMap<RowKey, CachedRow>) => void,
+		thisArg?: unknown,
+	): void {
+		callback.call(thisArg, this.row, this.key, this);
 	}
 }
 

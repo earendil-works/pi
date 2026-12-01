@@ -7,7 +7,7 @@
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { byEq, int, local, method, obj, str } from "../../src/contracts/index.ts";
+import { byEq, int, local, method, obj, opt, str } from "../../src/contracts/index.ts";
 import type { ChordError } from "../../src/data/index.ts";
 import { AttemptCaches } from "../../src/host/cached-table.ts";
 import { createHost, defineFacet, type FacetHost, type Host, type StoreSelf } from "../../src/host/index.ts";
@@ -369,10 +369,19 @@ describe("lifecycle", () => {
 	});
 });
 
-/** Notes with a JSON body (not cached by default) and a tag per note: a commit of `put` writes both tables. */
+/**
+ * Notes with a JSON body (not cached by default) and a JSON text tag, and a tag per note: a commit of `put` writes both
+ * tables.
+ */
 const Notes = defineTable("notes", {
 	version: 1,
-	columns: { id: str(), label: str(), rank: int(), body: json(obj({ text: str() }), { version: 1 }) },
+	columns: {
+		id: str(),
+		label: str(),
+		rank: int(),
+		body: json(obj({ text: str() }), { version: 1 }),
+		tag: opt(json(str(), { version: 1 })),
+	},
 	key: ["id"],
 	indexes: { by_label: ["label"] },
 });
@@ -515,6 +524,34 @@ describe("map", () => {
 			() => self.cache(notes, { map: ({ label }) => ({ label }) });
 			// @ts-expect-error intern names text columns
 			() => self.cache(notes, { map: ({ id, rank }) => ({ id, rank }), intern: ["rank"] });
+			// @ts-expect-error str() ones: a json(...) column holding text is none
+			() => self.cache(notes, { columns: ["id", "tag"], map: ({ id, tag }) => ({ id, tag }), intern: ["tag"] });
+			// @ts-expect-error nor in a cache of rows
+			() => self.cache(notes, { columns: ["id", "tag"], intern: ["tag"] });
+			() =>
+				self.cache(notes, {
+					map: (row) => {
+						// @ts-expect-error map's row is read-only
+						row.label = "x";
+						return row;
+					},
+				});
+			// With a schema (to implement a cached member), the record holds exactly its fields, of its types.
+			() => {
+				const described = self.cache(notes, {
+					map: ({ id, label }) => ({ id, label }),
+					schema: obj({ id: str(), label: str() }),
+				});
+				expectTypeOf(described.get({ id: "n1" })).toEqualTypeOf<{ id: string; label: string } | undefined>();
+			};
+			// @ts-expect-error a field the schema lacks
+			() => self.cache(notes, { map: ({ id, label }) => ({ id, label }), schema: obj({ id: str() }) });
+			// @ts-expect-error one through a spread
+			() => self.cache(notes, { map: (row) => ({ ...row }), schema: obj({ id: str() }) });
+			// @ts-expect-error a field the record lacks
+			() => self.cache(notes, { map: ({ id }) => ({ id }), schema: obj({ id: str(), label: str() }) });
+			// @ts-expect-error a field of another type
+			() => self.cache(notes, { map: ({ id, rank }) => ({ id, rank }), schema: obj({ id: str(), rank: str() }) });
 			seen.cache = records;
 			return {
 				put: async ({ id, label, rank }, ctx) => {

@@ -141,9 +141,9 @@ export class CacheRefresh {
 /**
  * The changes of `keys` (stored values by identity) to `cache`: each key's final row read back by key in the step's
  * transaction (an absent row a deletion; a mapped cache's record of it), its row before taken from the group's overlay
- * or the adopted rows; a row equal in every cached column (a record in every field) is no change. Each change is recorded in the group's overlay and appended to `changes`
- * as it is made (its row after interned), so a failure midway leaves what it took to be released. Counts the rows read
- * back.
+ * or the adopted rows; a row equal in every cached column (a record in every field) is no change. Each change is
+ * recorded in the group's overlay and appended to `changes` as it is made (its row after interned), so a failure
+ * midway leaves what it took to be released. Counts the rows read back.
  */
 async function readBack(
 	cache: TableCache,
@@ -159,7 +159,7 @@ async function readBack(
 		const known = cache.keyOfParams(params);
 		const pending = known === undefined ? undefined : group?.row(known);
 		const before = pending !== undefined ? pending.row : known === undefined ? undefined : cache.adopted(known);
-		const after = stored === undefined ? undefined : cache.record(stored, context);
+		const after = stored === undefined ? undefined : cache.recordOf(stored, context);
 		if (after === undefined ? before === undefined : before !== undefined && cache.same(before, after)) continue;
 		if (after !== undefined) cache.intern(after);
 		const change: CacheChange = { key: after === undefined ? known! : cache.keyOfRow(after), before, after };

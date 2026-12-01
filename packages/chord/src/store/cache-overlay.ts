@@ -190,7 +190,10 @@ class PatchedRows implements ReadonlyMap<RowKey, CachedRow> {
 		return this.entries();
 	}
 
-	forEach(callback: (row: CachedRow, key: RowKey, map: ReadonlyMap<RowKey, CachedRow>) => void): void {
-		for (const [key, row] of this.entries()) callback(row, key, this);
+	forEach(
+		callback: (row: CachedRow, key: RowKey, map: ReadonlyMap<RowKey, CachedRow>) => void,
+		thisArg?: unknown,
+	): void {
+		for (const [key, row] of this.entries()) callback.call(thisArg, row, key, this);
 	}
 }

@@ -13,6 +13,9 @@ export type {
 	CachedTable,
 	CachedTableOf,
 	CacheSpec,
+	MappedSpec,
+	MappedTableOf,
+	NoFieldsBeyond,
 } from "./cache.ts";
 export type { CheckRead, CheckResult, FactRead } from "./cache-check.ts";
 export type { CachedRow, RowKey } from "./cache-index.ts";
