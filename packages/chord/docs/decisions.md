@@ -1430,8 +1430,10 @@ validation and copies the v2 kernel added around Delta.
   the next code point after its last (portable); `substr` offsets count code points; a SQLite file must use the UTF-8
   encoding (checked at open). The guide states the rule: store order differs from JS `sort()` only for U+E000-U+FFFF
   against characters above U+FFFF; sort store text with `compareText`, page with the store's cursors, use `prefix()`,
-  cut strings with `[...s].slice()` or `toWellFormed()`. Durable's strings in `StoreStorage` (`requestId`, kinds) keep
-  Durable's JSON encoding in indexed columns, so Durable stays lossless. Rejected: CESU-8 in `TEXT` (a read path of
+  cut strings with `[...s].slice()` or `toWellFormed()`. Durable's strings in `StoreStorage` (request IDs, kinds, document keys) are
+  plain text too (**superseded in part**, 2026-12-01, PR #12682; until then they kept Durable's JSON encoding): Durable
+  replaces a document key's lone surrogates where the key comes in, and refuses NUL, an empty request ID or key, and a
+  kind or request ID that is not well-formed. Rejected: CESU-8 in `TEXT` (a read path of
   special cases on best-effort SQLite behaviour; Postgres refuses it), CESU-8 in a BLOB, keeping W8.
 - **Slice 6 is split (owner, 2026-10-26):** 6a, the store with Chord's persisted documents and tables (backends,
   tables, query runner, writes, commit queue, outbox, documents engine, index definitions, migrations, export and
@@ -1653,8 +1655,8 @@ validation and copies the v2 kernel added around Delta.
   `defineTable`s, writes them with `put` (Durable replaces complete records), and reads them with the store's queries;
   the outbox, export, import, the applier and later `evolveTable` versions handle them as every table. The partial
   head index becomes a table `entry_heads` (one row per entry with a head; build, 2026-10-27, faster than an index on
-  `(conversation_id, has_head, id)`); indexed strings that must stay lossless keep
-  Durable's JSON encoding.
+  `(conversation_id, has_head, id)`); indexed strings are plain text (**superseded in
+  part**, 2026-12-01, PR #12682: they kept Durable's JSON encoding until then).
 - **Slice 6b D3: one id counter per store (owner, 2026-10-27: "a"):** the store's counter (`next_document_id`, renamed
   `next_id`; the archive manifest's `nextDocumentId` becomes `nextId`) numbers every id in the store: Durable's
   `mintId` (conversations, entries, tasks, submissions, documents) takes from it in memory, explicit ids in Durable's

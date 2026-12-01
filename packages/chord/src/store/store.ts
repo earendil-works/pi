@@ -568,8 +568,9 @@ export class ChordStore implements Store {
 	}
 
 	/**
-	 * Runs `write` on the backend outside the commit queue (the outbox's `trim`), in a backend transaction, guarded as
-	 * a read without a context: any error stops the store.
+	 * Runs `write` on the backend outside the commit queue (the outbox's `trim`, an owner's rewrite of its own rows'
+	 * layout), in a backend transaction, guarded as a read without a context: any error stops the store. It takes no seq
+	 * and writes no outbox commit.
 	 */
 	async maintain(write: (executor: SqliteExecutor) => Promise<void>): Promise<void> {
 		this.assertUsable();

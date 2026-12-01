@@ -262,27 +262,32 @@ describe("data older versions wrote", () => {
 		await store.close(context);
 	});
 
-	it("JSON-encoded document addresses are decoded at open, in the store and in an imported copy", async () => {
+	it("JSON-encoded document addresses are rewritten at open without a commit, in the store and in an imported copy", async () => {
 		const store = (await memoryStore()) as ChordStore;
 		const storage = await StoreStorage.open(store, "harness", context);
 		await commitWrites(storage, [{ type: "conversation", value: { id: ROOT_CONVERSATION_ID } }], context);
 		const { rewindable, seqs } = await history(storage);
 		const keyed = await storage.mintId<DocumentId>();
+		const quoted = await storage.mintId<DocumentId>();
 		const session = { kind: "session" } as const;
+		const base = { kind: "base", version: 1, value: { n: 1 } } as const;
 		await commitWrites(
 			storage,
 			[
 				{
 					type: "document.create",
 					record: { id: keyed, kind: "pi.cache", key: "c12", scope: session },
-					content: { kind: "base", version: 1, value: { n: 1 } },
+					content: base,
 				},
+				// A kind that starts with a quote, as an encoded one does: the record in `meta` tells them apart.
+				{ type: "document.create", record: { id: quoted, kind: '"q', key: '"k"', scope: session }, content: base },
 			],
 			context,
 		);
 		const scope = { kind: "conversation", conversationId: ROOT_CONVERSATION_ID } as const;
 		const reads = async (from: Storage) => ({
 			keyed: await from.findDocument({ kind: "pi.cache", key: "c12", scope: session }, "current", context),
+			quoted: await from.findDocument({ kind: '"q', key: '"k"', scope: session }, "current", context),
 			latest: await from.findDocument({ kind: "r", scope }, "current", context),
 			at: await from.document(rewindable, seqs[0]!, context),
 			scan: await from.scanDocuments({ scope, at: seqs[1]!, kind: "l" }, 10, undefined, context),
@@ -290,36 +295,29 @@ describe("data older versions wrote", () => {
 		});
 		const expected = await reads(storage);
 		expect(expected.keyed?.id).toBe(keyed);
+		expect(expected.quoted?.id).toBe(quoted);
 		expect(expected.scan.items).toHaveLength(1);
 		await storage.close(context);
-		// The addresses as older versions wrote them: kind and key as JSON string literals, a singleton's key `""`.
-		const encode: StagedWrite = {
-			order: "write",
-			apply: async (step) => {
-				await step.run(`UPDATE chord_documents
-					SET kind = json_quote(kind), key = CASE key WHEN '' THEN '' ELSE json_quote(key) END WHERE owner = 'harness'`);
-				return [];
-			},
-		};
-		await store.commit([encode], { admit: () => true, adopt: () => {} }, context);
-		const addresses = () =>
-			store.read((executor) => executor.all("SELECT kind, key FROM chord_documents ORDER BY id"), context);
-		expect(await addresses()).toContainEqual({ kind: '"pi.cache"', key: '"c12"' });
+		await encodeAddresses(store);
+		expect(await addresses(store)).toContainEqual({ kind: '"pi.cache"', key: '"c12"' });
 		const parts = [];
 		for await (const part of store.export(context)) parts.push(part);
 
-		const reopened = await StoreStorage.open(store, "harness", context);
-		expect(await addresses()).toEqual([
+		const seq = store.lastSeq;
+		const plain = [
 			{ kind: "r", key: "" },
 			{ kind: "l", key: "" },
 			{ kind: "e", key: "" },
 			{ kind: "pi.cache", key: "c12" },
-		]);
-		expect(await reads(reopened)).toEqual(expected);
-		await reopened.close(context);
-		// Nothing left to decode: a later open commits nothing.
-		const seq = store.lastSeq;
-		await (await StoreStorage.open(store, "harness", context)).close(context);
+			{ kind: '"q', key: '"k"' },
+		];
+		for (let open = 0; open < 2; open++) {
+			const reopened = await StoreStorage.open(store, "harness", context);
+			expect(await addresses(store)).toEqual(plain);
+			expect(await reads(reopened)).toEqual(expected);
+			await reopened.close(context);
+		}
+		// A layout change of this copy: it takes no seq, so it records nothing a replica would replay.
 		expect(store.lastSeq).toBe(seq);
 		await store.close(context);
 
@@ -328,7 +326,100 @@ describe("data older versions wrote", () => {
 		expect(await reads(imported)).toEqual(expected);
 		await copy.close(context);
 	});
+
+	it("a copy rewrites its own addresses, so the commits its source made since still replay into it", async () => {
+		const { store, storage } = await recorded();
+		await history(storage);
+		await storage.close(context);
+		await encodeAddresses(store);
+		const parts = [];
+		for await (const part of store.export(context)) parts.push(part);
+		const replica = await importStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), parts, context);
+		// The source opens (rewriting its addresses) and commits; the copy opens (rewriting its own) and closes.
+		const source = await StoreStorage.open(store, "harness", context);
+		const id = await source.mintId<DocumentId>();
+		await commitWrites(
+			source,
+			[
+				{
+					type: "document.create",
+					record: { id, kind: "later", scope: { kind: "session" } },
+					content: { kind: "base", version: 1, value: { n: 1 } },
+				},
+			],
+			context,
+		);
+		await source.close(context);
+		await (await StoreStorage.open(replica, "harness", context)).close(context);
+		await applyBatch(replica, await store.outbox!.read(replica.lastSeq, 1_000, context), context);
+		const exported = async (from: Store) => {
+			const all = [];
+			for await (const part of from.export(context)) all.push(part);
+			return all;
+		};
+		expect(await exported(replica)).toEqual(await exported(store));
+		await replica.close(context);
+		await store.close(context);
+	});
+
+	it("an identity an older version kept that this one refuses fails the open and rewrites nothing", async () => {
+		const store = (await memoryStore()) as ChordStore;
+		const storage = await StoreStorage.open(store, "harness", context);
+		const id = await storage.mintId<DocumentId>();
+		const record = { id, kind: "lone", scope: { kind: "session" } } as const;
+		await commitWrites(
+			storage,
+			[{ type: "document.create", record, content: { kind: "base", version: 1, value: {} } }],
+			context,
+		);
+		await storage.close(context);
+		// What an older version wrote for the kind "lone.\ud800": JSON escapes the surrogate in both columns.
+		const legacy: StagedWrite = {
+			order: "write",
+			apply: async (step) => {
+				const meta = JSON.parse(
+					(await step.get<{ readonly meta: string }>("SELECT meta FROM chord_documents WHERE id = ?", id))!.meta,
+				);
+				const kind = "lone.\ud800";
+				await step.run(
+					"UPDATE chord_documents SET kind = ?, meta = ? WHERE id = ?",
+					JSON.stringify(kind),
+					JSON.stringify({ ...meta, kind }),
+					id,
+				);
+				return [];
+			},
+		};
+		await store.commit([legacy], { admit: () => true, adopt: () => {} }, context);
+		const before = await addresses(store);
+		// Twice: the failed open released its claims.
+		for (let open = 0; open < 2; open++) {
+			await expect(StoreStorage.open(store, "harness", context)).rejects.toThrow(
+				`document ${id} cannot be migrated: Document kind "lone.\\ud800" contains a lone surrogate or NUL`,
+			);
+		}
+		expect(await addresses(store)).toEqual(before);
+		await store.close(context);
+	});
 });
+
+/** Lays out the addresses of `store`'s documents as older versions did: kind and key JSON string literals, a singleton's key `""`. */
+async function encodeAddresses(store: ChordStore): Promise<void> {
+	const encode: StagedWrite = {
+		order: "write",
+		apply: async (step) => {
+			await step.run(`UPDATE chord_documents
+				SET kind = json_quote(kind), key = CASE key WHEN '' THEN '' ELSE json_quote(key) END WHERE owner = 'harness'`);
+			return [];
+		},
+	};
+	await store.commit([encode], { admit: () => true, adopt: () => {} }, context);
+}
+
+/** The address columns of `store`'s documents, by id. */
+function addresses(store: ChordStore): Promise<unknown[]> {
+	return store.read((executor) => executor.all("SELECT kind, key FROM chord_documents ORDER BY id"), context);
+}
 
 const MemoDoc = defineDocument("memo", {
 	schema: obj({ m: int() }),

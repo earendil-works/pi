@@ -186,6 +186,58 @@ describe("durable SQLite migrations", () => {
 		}
 	});
 
+	it("refuses version 3 for an encoded lone surrogate or NUL, changing nothing; an escaped backslash migrates", async () => {
+		const task = (id: number, kind: string) => ({
+			id,
+			conversationId: 1,
+			kind,
+			version: 1,
+			input: null,
+			background: false,
+			abortRequested: false,
+			state: { status: "pending", checkpoint: { phase: "run" } },
+		});
+		const insert = (database: Awaited<ReturnType<typeof openNodeSqliteDatabase>>, id: number, kind: string) =>
+			database.run(
+				`INSERT INTO tasks (id, conversation_id, kind, status, abort_requested, background, record)
+					VALUES (?, 1, ?, 'pending', 0, 0, ?)`,
+				id,
+				JSON.stringify(kind),
+				JSON.stringify(task(id, kind)),
+			);
+		for (const kind of ["lone.\ud800", "nul.\0"]) {
+			const path = await databasePath();
+			const database = await openNodeSqliteDatabase(path);
+			await applySqliteMigrations(database, SQLITE_MIGRATIONS.slice(0, 2));
+			await insert(database, 2, kind);
+			await database.close();
+			await expect(openNodeSqliteStorage(path)).rejects.toThrow("a lone surrogate or NUL");
+			const unchanged = await openNodeSqliteDatabase(path);
+			try {
+				expect(await unchanged.get("SELECT version FROM durable_schema WHERE singleton = 1")).toEqual({
+					version: 2,
+				});
+				expect(await unchanged.all("SELECT kind FROM tasks")).toEqual([{ kind: JSON.stringify(kind) }]);
+			} finally {
+				await unchanged.close();
+			}
+		}
+		// A backslash before "ud800" is text, not an escape.
+		const path = await databasePath();
+		const database = await openNodeSqliteDatabase(path);
+		await applySqliteMigrations(database, SQLITE_MIGRATIONS.slice(0, 2));
+		await insert(database, 2, "a\\ud800");
+		await database.close();
+		const storage = await openNodeSqliteStorage(path);
+		try {
+			expect((await storage.scanTasks({ kind: "a\\ud800" }, 10, undefined, BACKGROUND_CONTEXT)).items).toEqual([
+				task(2, "a\\ud800"),
+			]);
+		} finally {
+			await storage.close(BACKGROUND_CONTEXT);
+		}
+	});
+
 	it("rejects a database newer than the portable core", async () => {
 		const path = await databasePath();
 		const database = await openNodeSqliteDatabase(path);

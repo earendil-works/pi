@@ -23,6 +23,7 @@ import {
 } from "../documents.ts";
 import { ReadAfterWrite } from "../errors.ts";
 import type { SettledSubmissionRecord } from "../harness/types.ts";
+import { checkIdentity } from "../ids.ts";
 import { deliverSignal, isSettled, type SignalResult, type SignalToken, SubmissionSettled } from "../signals.ts";
 import type {
 	ConversationDocFamilyToken,
@@ -354,9 +355,10 @@ export class Transaction implements Tx {
 
 	/** Committed submission with a conversation-scoped request ID. */
 	submissionByRequest(conversationId: ConversationId, requestId: string): Promise<SubmissionRecord | undefined> {
-		return this.#read("submissionByRequest", () =>
-			this.#host.storage.submissionByRequest(conversationId, requestId, this.#context),
-		);
+		return this.#read("submissionByRequest", () => {
+			checkIdentity("Request ID", requestId);
+			return this.#host.storage.submissionByRequest(conversationId, requestId, this.#context);
+		});
 	}
 
 	// ─── Table writes ───────────────────────────────────────────────────────
@@ -530,6 +532,7 @@ export class Transaction implements Tx {
 	/** Create a raw submission record with a fresh ID; no admission rules apply. */
 	createSubmission(create: SubmissionCreate): Promise<SubmissionRecord> {
 		return this.#write(async () => {
+			if (create.requestId !== undefined) checkIdentity("Request ID", create.requestId);
 			await this.#requireConversation(create.conversationId);
 			this.#assertOpen();
 			const id = await this.#host.storage.mintId<SubmissionId>();
@@ -1101,7 +1104,6 @@ export class Transaction implements Tx {
 			if (plan.content !== undefined) writes.push(plan.content);
 			if (plan.retire) writes.push({ type: "document.retire", id: plan.record.id });
 		}
-		checkIndexedStrings(writes);
 		return writes;
 	}
 
@@ -1250,53 +1252,6 @@ export class Transaction implements Tx {
 		const task = this.#taskEntry(id);
 		task.committedRead ??= this.#host.storage.task(id, this.#context);
 		return task.committedRead;
-	}
-}
-
-/**
- * Refuses the strings Storage indexes as plain text that a backend cannot keep: a task kind, request ID, document kind
- * or key with a lone UTF-16 surrogate (some SQLite bindings replace it) or NUL (Chord's store refuses it); an empty
- * request ID or document key (Chord's store keeps `""` for an absent one); a kind or document key starting with `"`
- * (`StoreStorage` takes such a document address for one an older version JSON-encoded). Checked here, before Storage,
- * so only the commit fails: a Storage refusal would fail the Session.
- */
-function checkIndexedStrings(writes: readonly StorageWrite[]): void {
-	for (const write of writes) {
-		switch (write.type) {
-			case "task":
-				checkName(write.value.kind, "Task kind");
-				break;
-			case "submission":
-				if (write.value.requestId !== undefined) {
-					checkNotEmpty(write.value.requestId, "Submission request ID");
-					checkText(write.value.requestId, "Submission request ID");
-				}
-				break;
-			case "document.create":
-			case "document.copy":
-				checkName(write.record.kind, "Document kind");
-				if (write.record.key !== undefined) {
-					checkNotEmpty(write.record.key, "Document key");
-					checkName(write.record.key, "Document key");
-				}
-				break;
-		}
-	}
-}
-
-/** A kind or a document key: plain text, not starting with `"`. */
-function checkName(value: string, what: string): void {
-	if (value.startsWith('"')) throw new TypeError(`${what} ${JSON.stringify(value)} must not start with '"'`);
-	checkText(value, what);
-}
-
-function checkNotEmpty(value: string, what: string): void {
-	if (value === "") throw new TypeError(`${what} must not be empty`);
-}
-
-function checkText(value: string, what: string): void {
-	if (!value.isWellFormed() || value.includes("\0")) {
-		throw new TypeError(`${what} ${JSON.stringify(value)} contains a lone surrogate or NUL`);
 	}
 }
 
