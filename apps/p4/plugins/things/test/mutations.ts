@@ -1071,9 +1071,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a delete looks each part's hook up as it calls it",
 		file: `${T}/lifecycle.ts`,
-		find: 'for (const part of DELETE_ORDER) {\n\t\t\t\t\t\tif (!row.parts.includes(part)) continue;\n\t\t\t\t\t\tconst now = await untilRegistered(hooks, members, () => ready(store.deleteOf(row, part)), once);\n\t\t\t\t\t\tif (now.kind === "hook") await now.deleted(row.thing, once);\n\t\t\t\t\t}',
+		find: "for (const part of DELETE_ORDER) {\n\t\t\t\t\t\tif (!row.parts.includes(part)) continue;",
 		replace:
-			'const resolved = [];\n\t\t\t\t\tfor (const part of DELETE_ORDER) {\n\t\t\t\t\t\tif (!row.parts.includes(part)) continue;\n\t\t\t\t\t\tresolved.push(await untilRegistered(hooks, members, () => ready(store.deleteOf(row, part)), once));\n\t\t\t\t\t}\n\t\t\t\t\tfor (const now of resolved) if (now.kind === "hook") await now.deleted(row.thing, once);',
+			'const taken = new Map(DELETE_ORDER.map((each) => [each, store.deleteOf(row, each)] as const));\n\t\t\t\t\tfor (const part of DELETE_ORDER) {\n\t\t\t\t\t\tif (!row.parts.includes(part)) continue;\n\t\t\t\t\t\tconst known = taken.get(part)!;\n\t\t\t\t\t\tif (known.kind === "hook") {\n\t\t\t\t\t\t\tawait known.deleted(row.thing, once);\n\t\t\t\t\t\t\tcontinue;\n\t\t\t\t\t\t}',
 		tests: [`${T}/test/thing-server.test.ts`],
 	},
 	{

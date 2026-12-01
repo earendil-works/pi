@@ -96,7 +96,9 @@ function admitGroup(
 	});
 }
 
-/** The decision of a group's row `row` for access `now`: `change` grants both calls, `see` the info and members only. */
+/**
+ * The decision of a group's row `row` for access `now`: `change` grants both calls, `see` the info and members only.
+ */
 function decisionOf(row: GroupAdmitted["info"], now: "change" | "see"): Admission<GroupAdmitted> {
 	// The row is the store's (`outside` too): the info takes the fields it shows.
 	const info = { group: row.group, name: row.name, managedBy: row.managedBy };

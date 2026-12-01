@@ -127,7 +127,9 @@ export async function retrying(what: string, once: (ctx: RetryCtx) => Promise<vo
 /** The kinds' hooks, as the things store reads them (`self.registry(ThingHooks)`). */
 export type HooksRegistry = NativeWatchable<ReadonlyMap<string, TableItem<ThingHook>>>;
 
-/** The family members' server parts, as the things store reads them (`self.registry(FamilyMemberRegistries.server)`). */
+/**
+ * The family members' server parts, as the things store reads them (`self.registry(FamilyMemberRegistries.server)`).
+ */
 export type MembersRegistry = NativeWatchable<FamilyMembersTable>;
 
 /**

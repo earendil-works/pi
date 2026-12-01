@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 181, newest
+The decisions behind the target API (`target-api.md`), items 1 to 182, newest
 last, with who decided and why. Later items win over earlier ones; `target-api.md` states the result and wins where an
 old item differs. Items marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he
 overturns them. References to review notes and scratch files of the time are kept as names only; those files are not in
@@ -812,7 +812,7 @@ problem and recommendation.
      per thing; the `deleted` hook runs again when the last ends (no timers); a row left at start gets one final run;
      the server's admission denies a thing whose row is gone; kinds' gone tables go; rules: await what you start,
      background work only updates existing rows. Linear issue under area:services records it with T/H/C as
-     alternatives.
+     alternatives. (Since T1's polish the pending row is a persisted job, `things.retire`: item 181.)
 166. DECIDED (Mario, 2026-11-28): subagents: for now queued messages are still delivered whatever happens to the
      subagents thing; deliver vs dequeue is decided once the subagents plugin is done (ERNDL-1193 comment); losing Use
      only stops offering the tool. `HeldChange`/`changes` and the
@@ -853,7 +853,8 @@ problem and recommendation.
        `conversationKey(ROOT_CONVERSATION_ID)`.
      - **Target tables:** `things.things` gains `familyMember`, `version`, `config`; new `things.pending-makes`,
        `things.seeds`, `things.requests`, `things.approvals`, `things.secrets` (a vault reservation is a row with
-       `reserved: true`), `things.preferences`; deletion keeps `things.pending`.
+       `reserved: true`), `things.preferences`; deletion keeps `things.pending` (since T1's polish a persisted job,
+       `things.retire`, item 181).
      - **Following live state:** `againWhen(watchables, decides)` in `/v1/worker` builds a part's `again`: it calls
        `refresh` when one of the `decides` results changes (`===`), and answers the stop; no part writes its own.
      - **Session-scoped objects:** `HarnessSession.hold(Contract, params, ctx)` holds an object as the session's
@@ -864,7 +865,8 @@ problem and recommendation.
        the held list themselves. A make the agent couldn't hold is refused as an ordinary error (decision 168), so
        there is no `notHeld` answer.
      - **Agent author names:** `useNames().agent(session)` is the session's name for readers present in that session,
-       else "an agent" (decision 96; was "an agent from another session").
+       else "an agent" (decision 96; was "an agent from another session"; `useAgentName(session)` since T1's polish,
+       item 178).
      - **Reference items:** what no tutorial chapter teaches is marked *(reference)* in the doc's tables, nothing else
        changes.
      - **Still open, linked:** a remote machine's worker part ([ERNDL-731 pi-env and devices](https://linear.app/earendil/issue/ERNDL-731)),
@@ -1051,24 +1053,27 @@ problem and recommendation.
      here (not main's "Link wherever it is linked"); the owner's answers are made per thing (each carries its name);
      `Workspace.makeGroup` makes a workspace-managed group, a `people`-managed group is changed by owners only until
      manager edits are designed; the owner's picker reads every person and group; sign-ins are read by key for each
-     request (first kept in memory by id: T1's polish dropped the mirror); the owner provider's route sits under
-     `/_p4/sign-in/owner/`; an agent is named by `useAgentName(session)`, a plain hold of the session's `Workspace`
-     (first a page cache of holds behind `useNames().agent`); main's list probes, `@open`, settings and `ticksVersion`
-     are not carried; `Group.members` lists one row per source that put a person in; a group's presence is a view of the
-     access index widened to `Group`'s whole admission (`GroupAccess`: change, see or nothing), which looks for the
-     group's presence only where its lines and the caller's meet (the picker check's rule: keyed reads of the lines,
-     never the caller's whole region); `Group.info` is the group's row as its admission read it (a group's name and
-     manager never change), so a group removed while held denies and fails nothing; the sign-in plugin's link check
-     judges a link by the token it carries (a token of its own shape whose sign-in is gone closes it; another
-     authenticator's, a test server's, are left alone), so a reload between a link's authentication and its open changes
-     nothing; `SignIns.urlToken({ signIn, path })` is asked by the server code serving the person, which names its
-     caller's sign-in (`SignIns` is a local contract: a call to it has no signed-in caller); `SignInFlow.identify` maps
-     an identity to a person the provider already knows (the owner link's: the machine owner's identity must exist
-     before `complete({ makes: "none" })`; rejected: `complete` taking a known person, a second path through it), at the
-     cost of one identity row written per owner sign-in; `complete` takes the sign-in's `label` and `kind` (browser or
-     device), which the provider knows and `/me` lists; the sign-in plugin's idle routine ends sign-ins unused for 400
-     days, following the earliest with a live query, also those already due when the plugin starts (their links closed:
-     a reload keeps the base's).
+     request, in the transaction that writes what the check makes due (its last use at most once a minute, or its end:
+     concurrent uses write once; first kept in memory by id: T1's polish dropped the mirror); the owner provider's route
+     sits under `/_p4/sign-in/owner/`; an agent is named by `useAgentName(session)`, a plain hold of the session's
+     `Workspace` (first a page cache of holds behind `useNames().agent`); an admission builds its decision as it is,
+     with no cache per answer (Chord reads an equal decision as equal and rebuilds nothing; the cost, measured in
+     performance.md, is a new decision per holder on a rare event such as a member's uninstall); main's list probes,
+     `@open`, settings and `ticksVersion` are not carried; `Group.members` lists one row per source that put a person
+     in; a group's presence is a view of the access index widened to `Group`'s whole admission (`GroupAccess`: change,
+     see or nothing), which looks for the group's presence only where its lines and the caller's meet (the picker
+     check's rule: keyed reads of the lines, never the caller's whole region); `Group.info` is the group's row as its
+     admission read it (a group's name and manager never change), so a group removed while held denies and fails
+     nothing; the sign-in plugin's link check judges a link by the token it carries (a token of its own shape whose
+     sign-in is gone closes it; another authenticator's, a test server's, are left alone), so a reload between a link's
+     authentication and its open changes nothing; `SignIns.urlToken({ signIn, path })` is asked by the server code
+     serving the person, which names its caller's sign-in (`SignIns` is a local contract: a call to it has no signed-in
+     caller); `SignInFlow.identify` maps an identity to a person the provider already knows (the owner link's: the
+     machine owner's identity must exist before `complete({ makes: "none" })`; rejected: `complete` taking a known
+     person, a second path through it), at the cost of one identity row written per owner sign-in; `complete` takes the
+     sign-in's `label` and `kind` (browser or device), which the provider knows and `/me` lists; the sign-in plugin's
+     idle routine ends sign-ins unused for 400 days, following the earliest with a live query, also those already due
+     when the plugin starts (their links closed: a reload keeps the base's).
 
 ## Families' consumers (ERNDL-1245, 2026-11-30)
 
@@ -1135,8 +1140,8 @@ problem and recommendation.
        `installed` field (every one is), page rows do.
      - **Installedness is the admission's:** a family's thing is admitted with its member installed or not, read from
        the server's registry beside the caller's answer (which carries the thing's family member and the member's
-       declaration its config was written under); an unchanged installedness is an equal decision. So only an install or an
-       uninstall re-admits a member's holders; the member's own reload re-admits nobody, its bound part calling the
+       declaration its config was written under); an unchanged installedness is an equal decision. So only an install or
+       an uninstall re-admits a member's holders; the member's own reload re-admits nobody, its bound part calling the
        code registered at each call. Rejected: the access index computing it (every loaded workspace read again on any
        registry change).
      - **Pages and workers follow the server:** their registries keep every plugin's part of a member, and a host uses
@@ -1216,7 +1221,7 @@ problem and recommendation.
      hooks change), whose routine kept a store attempt serving through a reload; restarting a chained run at once (a
      crash loop); a persisted identity of code (no object can read one); comparing a kind's registry entry (another
      kind's reload would release its crashed run).
-181. DECIDED (Mario, 2026-12-01, by voice; built in T1's polish): **a person's or an agent's acts by hand are no one's
+182. DECIDED (Mario, 2026-12-01, by voice; built in T1's polish): **a person's or an agent's acts by hand are no one's
      to take back, and a source's persons stay only for what others gave them.** `Source` gains `{ kind: "manual" }`: a
      put-in, a member added or a group made by a person or a session's agent records it (as ERNDL-1247's cells set by
      hand), so removing a person removes only what names them (their memberships, tick rows given to or withheld from

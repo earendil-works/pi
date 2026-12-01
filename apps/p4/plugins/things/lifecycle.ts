@@ -1,8 +1,8 @@
 // A removed thing's `deleted` hooks (clearing what its kind and its family member keep in it, target §4, §22): a
 // persisted job of the things store, `things.retire`, started in the commit that removed the thing (`retireIn`), one
-// run per thing (its key). Its run waits until a plugin serves the kind with a member that reads the thing's declaration
-// (`untilRegistered`), then runs the hooks, the family member's first, then the family's (target §4), the member and
-// its version kept even after an uninstall; a hook that throws is tried again with backoff until it succeeds
+// run per thing (its key). Its run waits until a plugin serves the kind with a member that reads the thing's
+// declaration (`untilRegistered`), then runs the hooks, the family member's first, then the family's (target §4), the
+// member and its version kept even after an uninstall; a hook that throws is tried again with backoff until it succeeds
 // (`retrying`), and a run cut off by crashes waits for new code before it runs again (`jobs.ts`). A crash or a reload
 // resumes the run (`rerun`: the hooks are safe to repeat). (A new thing's `making` runs before the commit that makes
 // it: see `make.ts`; what it prepared for an id that does not stand is cleared the same way, `retire`.) Deletion R's
@@ -84,7 +84,9 @@ export type DeleteOf =
 /** The parts' order of a delete: the family member's first, then the kind's (the reverse of `making`'s order). */
 const DELETE_ORDER: readonly HookPart[] = ["member", "kind"];
 
-/** What the lifecycle reads of the store: the registries, the hooks a row's parts have now, the process's incarnation. */
+/**
+ * What the lifecycle reads of the store: the registries, the hooks a row's parts have now, the process's incarnation.
+ */
 export type LifecycleStore = {
 	readonly hooks: HooksRegistry;
 	readonly members: MembersRegistry;
@@ -118,7 +120,15 @@ export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleSto
 					// Each part's hook looked up as it is called: a plugin may reload during the one before.
 					for (const part of DELETE_ORDER) {
 						if (!row.parts.includes(part)) continue;
-						const now = await untilRegistered(hooks, members, () => ready(store.deleteOf(row, part)), once);
+						const now = await untilRegistered(
+							hooks,
+							members,
+							() => {
+								const found = store.deleteOf(row, part);
+								return found.kind === "wait" ? undefined : found;
+							},
+							once,
+						);
 						if (now.kind === "hook") await now.deleted(row.thing, once);
 					}
 				},
@@ -138,9 +148,4 @@ export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleSto
 			await job.start(row, ctx, { key: row.thing });
 		},
 	};
-}
-
-/** `found`, once it is no wait (`untilRegistered`'s find). */
-function ready(found: DeleteOf): Exclude<DeleteOf, { readonly kind: "wait" }> | undefined {
-	return found.kind === "wait" ? undefined : found;
 }

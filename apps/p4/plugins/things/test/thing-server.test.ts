@@ -1,14 +1,15 @@
 // `thingServer` and the make path (`thing-server.ts`, `make.ts`, `things-object.ts`; target §4, §8): the kind's data
-// and hooks registered by its plugin (a second plugin serving the kind fails to load); its object's members a
-// tick gives are built only for a granted caller (a write-only caller opens no read); `implement` gets the thing, the
+// and hooks registered by its plugin (a second plugin serving the kind fails to load); its object's members a tick
+// gives are built only for a granted caller (a write-only caller opens no read); `implement` gets the thing, the
 // workspace, the caller and Chord's granted set; a `making` that throws makes nothing; a commit refused after `making`
 // runs the kind's `deleted` for that id (a removed thing's parts each looked up as they are called: a family reloaded
-// while its member's runs is called on its new code); the input is checked against the registered kind's schema (a trust
-// boundary); `makeThing` through `Things` makes a thing of a kind, and a plain workspace by server code (its line, its
-// family member's default ticks at itself; a leaf parent refused); `Things.answerOf` answers now; `People` re-exposes
-// persons' names. A family's `implement` (target §7) gets its thing's family member, its server part bound to the
-// thing, for members of two plugins; its config is read only by a holder whose ticks build it (a Work-only agent's
-// reference has no config and opens no read); a `defineThing` kind's has no member, config `{}` and no `writeConfig`.
+// while its member's runs is called on its new code); the input is checked against the registered kind's schema (a
+// trust boundary); `makeThing` through `Things` makes a thing of a kind, and a plain workspace by server code (its
+// line, its family member's default ticks at itself; a leaf parent refused); `Things.answerOf` answers now; `People`
+// re-exposes persons' names. A family's `implement` (target §7) gets its thing's family member, its server part bound
+// to the thing, for members of two plugins; its config is read only by a holder whose ticks build it (a Work-only
+// agent's reference has no config and opens no read); a `defineThing` kind's has no member, config `{}` and no
+// `writeConfig`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

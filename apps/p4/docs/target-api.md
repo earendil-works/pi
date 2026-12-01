@@ -1215,16 +1215,16 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   changes only through the provider (company groups from SAML or Radius, built with [ERNDL-706 Sign-in and
   identity](https://linear.app/earendil/issue/ERNDL-706)). Workspace managers change members only, not the group's
   name, managers or existence.
-- **Sources, and what a cleanup takes back** (decision 181): every row a write puts records its source. What a person
-  or a session's agent does for others by hand (a put-in, a member added, a group made here, a tick cell) is `manual`,
-  no one's to take back: removing a person (with [ERNDL-706 Sign-in and
+- **Sources, and what a cleanup takes back** (decision 182): every row a write puts records its source. What a person or
+  a session's agent does for others by hand (a put-in, a member added, a group made here, a tick cell) is `manual`, no
+  one's to take back: removing a person (with [ERNDL-706 Sign-in and
   identity](https://linear.app/earendil/issue/ERNDL-706)) removes only what names them, never the kids they put into
-  Family, and deleting a session never takes out the people its setup agent put in. An automated source (a thing such
-  as a share, a sign-in provider, a plugin) is cleaned up when it goes, in its own commit (`deleteEverythingFrom`, typed
-  to automated sources only): the rows it wrote, the groups it manages with all naming them, and the persons it made
-  whom no one else gave anything (a put-in, a membership in another group, a tick naming them); what such a person
-  made or wrote keeps no one (a share's guest who wrote a note goes with the share, the note stays, `madeBy` as
-  history).
+  Family, and deleting a session never takes out the people its setup agent put in. An automated source (a thing such as
+  a share, a sign-in provider, a plugin) is cleaned up when it goes, in its own commit (`deleteEverythingFrom`, typed to
+  automated sources only): the rows it wrote, the groups it manages with all naming them, and the persons it made whom
+  no one else gave anything (a put-in, a membership in another group, a tick naming them; a row by hand counts, whoever
+  did it: `manual` records no doer); what such a person made, and the rows they wrote as their own (a maker's), keep no
+  one (a share's guest who wrote a note goes with the share; the note stays, `madeBy` as history).
 - **A workspace-managed group stays in its subtree:** it may be put in and given ticks only there. The things store
   enforces this in the put and grant writes (`setTicks` included), not only in the picker.
 - **Invites** are per workspace, `role` `"member"` or `"guest"`, one use or several, with an expiry, optionally joining

@@ -46,7 +46,8 @@ type Decision = Admission<ThingAdmitted>;
  *   `notGiven` when they get nothing there or the thing is of another kind (an id held under the wrong contract);
  * - while the index reads the thing at another version of the kind than this contract's (its plugin just reloaded),
  *   the names would mean something else: denied with `catchingUp` until its answer is read anew.
- * A re-derive whose decision is equal to the last (the same ticks, caller and name) re-admits nobody: Chord compares it.
+ * A re-derive whose decision is equal to the last (the same ticks, caller and name) re-admits nobody: Chord
+ * compares it.
  */
 export function admitThing(contract: Contract) {
 	const all = ticksOf(contract).map(({ name }) => name);

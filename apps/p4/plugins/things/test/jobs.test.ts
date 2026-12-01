@@ -1,13 +1,13 @@
-// The things store's persisted jobs (`jobs.ts`, `lifecycle.ts`, `removal.ts`, `sign-outs.ts`): a removed thing's
-// delete is resumed after a crash mid-hook; it waits for the kind's plugin and runs once one serves it; a hook that
-// throws is tried again until it succeeds, reported each time; a refused make's undo clears what its making prepared,
-// even when the call was cancelled. Never given up: a run cut off by five crashes in a row is started again and, in the
-// same process, waits for new code: a retire or a telling for a reload of a kind's plugin (another kind's reload is no
-// new code for a retire; a new registry table showing nothing new, none for a telling), a sign-out for another `SignOuts`, a removal (the store's own code) for the next process; a later process
-// start (another incarnation) retries at once, and a run past its wait doesn't wait again when a things reload resumes
-// it. A reload of the things plugin while a delete hook runs: a question asked meanwhile loads one index (the next
-// store's), and a thing held across it stays live (never `failed`): the old store's runs drain as jobs, not in a routine
-// that keeps it serving.
+// The things store's persisted jobs (`jobs.ts`, `lifecycle.ts`, `removal.ts`, `sign-outs.ts`): a removed thing's delete
+// is resumed after a crash mid-hook; it waits for the kind's plugin and runs once one serves it; a hook that throws is
+// tried again until it succeeds, reported each time; a refused make's undo clears what its making prepared, even when
+// the call was cancelled. Never given up: a run cut off by five crashes in a row is started again and, in the same
+// process, waits for new code: a retire or a telling for a reload of a kind's plugin (another kind's reload is no new
+// code for a retire; a new registry table showing nothing new, none for a telling), a sign-out for another `SignOuts`,
+// a removal (the store's own code) for the next process; a later process start (another incarnation) retries at once,
+// and a run past its wait doesn't wait again when a things reload resumes it. A reload of the things plugin while a
+// delete hook runs: a question asked meanwhile loads one index (the next store's), and a thing held across it stays
+// live (never `failed`): the old store's runs drain as jobs, not in a routine that keeps it serving.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, type TestContext } from "node:test";
@@ -43,7 +43,8 @@ const Fragile = defineThing("test.fragile", { version: 1, ticks: { use: { label:
 
 /** What the hooks do now: hang until their run is cut off, take a while whatever happens, throw, or clear. */
 let behaviour: "hang" | "slow" | "throw" | "clear" = "clear";
-/** The things `deleted` was called for, the workspaces `workspaceGone` was, the persons a `SignOut` was asked to end. */
+/** The things `deleted` was called for, the workspaces `workspaceGone` was, the persons a `SignOut` was asked to end.
+ * */
 const calls: string[] = [];
 const told: string[] = [];
 const signedOut: string[] = [];

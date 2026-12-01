@@ -291,9 +291,9 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Removes `thing`: its links, grants and switches wherever written, its row; its `deleted` hooks run after the
-	 * commit (`retired`: the store starts their job in it, `lifecycle.ts`). A thing is a source (a share, a bot): what it wrote, the groups it
-	 * manages and the persons it made go with it, in this commit (the cleanup).
+	 * Removes `thing`: its links, grants and switches wherever written, its row; its `deleted` hooks run after the commit
+	 * (`retired`: the store starts their job in it, `lifecycle.ts`). A thing is a source (a share, a bot): what it wrote,
+	 * the groups it manages and the persons it made go with it, in this commit (the cleanup).
 	 */
 	async removeThing(tx: Tx, touched: Changes, thing: string): Promise<null> {
 		const t = this.#t;

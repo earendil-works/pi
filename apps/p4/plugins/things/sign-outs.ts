@@ -1,6 +1,6 @@
 // The sign-outs of removed persons, a persisted job of the things store: a commit that removes persons (the cleanup of
-// a source) starts `things.sign-out` with them; its run waits for the sign-in plugin's `SignOuts` (none: nothing to
-// end yet) and ends their sign-ins through it, tried again with backoff when it throws (`retrying`). A crash or a reload
+// a source) starts `things.sign-out` with them; its run waits for the sign-in plugin's `SignOuts` (none: nothing to end
+// yet) and ends their sign-ins through it, tried again with backoff when it throws (`retrying`). A crash or a reload
 // resumes it (`rerun`: ending sign-ins is safe to repeat); a run cut off by crashes waits for another `SignOuts` (new
 // code) before it runs again (`jobs.ts`).
 
