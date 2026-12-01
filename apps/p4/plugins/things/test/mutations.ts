@@ -1493,8 +1493,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s1: a method mapping has only args, result or call",
 		file: `${T}/interface.ts`,
-		find: '\t\tif (key !== "args" && key !== "result" && key !== "call") throw new Error(`${path}.${key}: unknown mapping`);',
-		replace: "",
+		find: '\t\tif (key !== "args" && key !== "result" && key !== "call") throw new Error(',
+		replace: "\t\tif (false) throw new Error(",
 		tests: [`${T}/test/interface.test.ts`],
 	},
 	{
