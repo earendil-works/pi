@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 183, newest
+The decisions behind the target API (`target-api.md`), items 1 to 185, newest
 last, with who decided and why. Later items win over earlier ones; `target-api.md` states the result and wins where an
 old item differs. Items marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he
 overturns them. References to review notes and scratch files of the time are kept as names only; those files are not in
@@ -249,7 +249,7 @@ Recorded as relayed by that session; to be folded into the docs. All PROPOSED un
 
 ## The add-thing picker (Mario, 2026-11-26)
 
-61. PROPOSED (Mario asked, we agreed it is cheap): the add-thing picker groups by the **plugin** a kind comes from
+61. PROPOSED (amended by 184: by interface first, then by plugin) (Mario asked, we agreed it is cheap): the add-thing picker groups by the **plugin** a kind comes from
     (on the page each registry entry carries its contributing plugin, `TableItem.plugin`, so the per-kind entries
     group by it; `makers: "plugin"` is a capability handed to the kind's plugin by `serveThing`, not a stored plugin
     name): per plugin the kinds the caller may make here (makers, Manage things and its kind limit) and its existing
@@ -568,7 +568,7 @@ problem and recommendation.
     owner's only until slice 2, then by `makes`. A withholding naming one session's agent applies by every route (106).
     `serveThing`'s `one` may seed any kind. Location names the machine thing's id (no THIS_DEVICE alias).
 
-117. DECIDED (Mario, 2026-11-26 evening): **thing families.** A kind may be a family: one kind (machine, login) whose
+117. SUPERSEDED by 184 (interfaces replace families). DECIDED (Mario, 2026-11-26 evening): **thing families.** A kind may be a family: one kind (machine, login) whose
      plugin owns a registry of types other plugins contribute (label and icon, a settings form on the page, the
      implementation on the server: `connect(settings)` for a machine, the provider's auth and models for a login).
      Create picks the type, then its form; the thing stores its type and settings (checked by the type's schema when
@@ -823,7 +823,8 @@ problem and recommendation.
      linkableOf/managedThingsOf/childrenOf, ManageDialog people/settings parts; server people writes become internal.
      Kept: again (MCP tool lists, skills folders), effect, showsThings, setView, provider-managed groups, ticksVersion,
      preference migrate, defineRegistry for apps, ManageDialog share/things, session.things, nearestOf.
-167. DECIDED (main session, 2026-11-28, closing the tutorial's gaps; reversible): the target API (`target-api.md`)
+167. DECIDED (main session, 2026-11-28, closing the tutorial's gaps; reversible; its family parts superseded by 184 and
+     185): the target API (`target-api.md`)
      declares what the tutorial found missing, following main and Chord:
      - **Events:** a kind declares `events: { name: Schema }`; a tick gives an event like any member, one no tick gives
        reaches everyone let in. Served as main's canvas motion: a shared `local` per thing declares `event(Schema)`, its
@@ -1025,7 +1026,7 @@ problem and recommendation.
 
 ## The things layer's core (ERNDL-1244, 2026-11-30)
 
-171. DECIDED (main session for Mario, 2026-11-30): **families' registries are three shared registries, one per
+171. SUPERSEDED by 184. DECIDED (main session for Mario, 2026-11-30): **families' registries are three shared registries, one per
      host** (`things.family-members.server`, `.worker`, `.page`), served by the things plugin, each a map by family, then
      family member name. A facet contributes a member's part with its host's helper
      (`thingFamilyMemberServer`, `thingFamilyMemberHarness`, `thingFamilyMemberPage`, each `(self, Member, part)`),
@@ -1078,7 +1079,7 @@ problem and recommendation.
 
 ## Families' consumers (ERNDL-1245, 2026-11-30)
 
-179. DECIDED (main session for Mario, 2026-11-30; the rows' plugin and default ticks with Mario's answers for the add
+179. SUPERSEDED by 184 and 185. DECIDED (main session for Mario, 2026-11-30; the rows' plugin and default ticks with Mario's answers for the add
      dialog; reversible): **what uses a family's members.**
      - **Make per family member** (`@make:<kind>/<member>`, a member's `makers` capping it, an uninstalled member never
        offered) is built with `makes` (ERNDL-1246), not here: there is no `makes` to cap before it.
@@ -1280,3 +1281,58 @@ problem and recommendation.
      - **`session.make`** is `makeAsAgent` over the session's `Workspace` held as its worker, answering once the
        published held list has the new thing; `HarnessSession.makes` and `make`, and notes' `notes_create` built on
        them, come with the holding (ERNDL-1250), which publishes them.
+
+## Interfaces replace families; workspaces leave the things table (ERNDL-1346, 2026-12-01)
+
+184. DECIDED (Mario, 2026-12-01, with the main session and the builders; supersedes 117's thing families, 171, 179 and
+     167's family parts; amends 61): **interfaces replace families.** A family put one kind's contract over members that
+     other plugins contributed as data plus parts per host, with their config stored by the things layer: a member had
+     no contract, store, ticks or versions of its own, and every family feature (config, `migrate`, member versions and
+     fingerprints, three shared registries, `familyMembersOf`) rebuilt what a kind already has. Now:
+     - **An interface** (`defineInterface`) is a contract many kinds implement: members, ticks with labels and
+       audiences, default ticks; data, never served. Its owner registers it (`thingInterface`, one plugin, its object
+       `<name>.kind`); its identity is name, version and a fingerprint of the members and ticks with each tick's
+       audience. Copies (each importer bundles one) are compared by identity.
+     - **A kind implements one interface, merged** (`defineThing(name, { implements, ... })`): the interface's members
+       and ticks join the kind's contract; inherited names are reserved; two tick rules only (a plain interface member
+       stays plain; a kind adds no members of its own to an interface tick); a kind's own edits never touch the
+       interface's part. Everything else is an ordinary kind: its own store (its data, which its Settings view shows
+       some or all of), views, part, Make and ticks. Rejected: a facade object over the kinds (a second admission and
+       forwarding), and a strict split where kind ticks give only kind members (it forbade Edit including Use).
+     - **Holding through the interface** (`thingAs`; `useThingAs` on the page; the worker's holding) takes the kind
+       from an authority, selects the newest version the server binds that implements exactly the requested identity,
+       and holds the real object at that version: no cast, no waiting on a mismatch, a `PluginError` naming the party
+       to update (`not_on_this_host`, `uninstalled`, `interface_version`, `interface_mismatch`).
+     - **Versioning is the kinds' own:** each interface step (`evolveInterface`) carries Chord `accepts` mappings for
+       the step, composed into each implementing kind's `accepts` per older version; a kind moves to the next interface
+       version in its `evolve`. Only removing an interface method is interface-specific: each implementing kind
+       supplies the replacement for older holders. `"refuse"`, version stability and old-version holds are general
+       versioning, as for every kind. Interface ticks are chosen carefully before publishing: a later rename or split
+       means kind ticks including the tick are updated by their authors (or callers use the new name with
+       `withTicks`).
+     - **Interface-wide consumers:** one worker part over every implementing kind's things, per plugin and interface,
+       all applied; the add dialog's group heading from the owner only; interface-wide views from any plugin; native
+       server code through the owner's domain registry keyed by kind (`MachineHosts`). Lists and their filters take one
+       field, `of`, holding a kind or an interface (kinds and interfaces are tagged declarations).
+     - **Make:** `@make:<interface>` covers every kind implementing it, kinds installed later included (intended;
+       rejected: exact kinds only, a grant per kind again for every new machine plugin).
+     - **What a kind implements is its current declaration** (the kinds registry), never stored per thing or link; no
+       check defends against a kind changing its interface beyond the hold-time identity check (no real plugin does).
+       "Things implementing X here" filters by the kinds implementing X over the kind index.
+     - **An uninstalled kind's things** drop out of interface lists (they can't be used) and stay as unavailable rows
+       in plain lists.
+     - 61 amended: the add dialog groups kinds by interface (the owner's heading), then by plugin.
+
+185. DECIDED (Mario, 2026-12-01: "why did we put workspaces on the things table?"): **workspaces leave
+     `things.things`; workspace kinds.** Workspaces are no things in the object model, and decision 59's reuse (views,
+     Settings, rename, ticks) comes from `Target` dispatch, not from sharing a row. A workspace's line in
+     `things.workspaces` holds its workspace kind, name, view and maker; `defineWorkspace(name, { leaf, agent?, makers,
+     madeIn?, input, resolved?, defaultTicks?, showsPeople?, showsThings?, app? })` declares a workspace kind (no
+     version: nothing versions its data), `workspaceServer` its hooks, `workspacePage` its look and make step. One
+     contract, `Workspace`, for every workspace; verbs `makeThing` (thing kinds) and `makeWorkspace` (workspace kinds).
+     A workspace kind's custom state lives in fixed things inside it, like the session's agent thing (members on the
+     workspace object itself stay possible later). Thing kinds, workspace kinds and interfaces share one name space
+     (each serves `<name>.kind`, refused twice at load), one Make name space and `makes` list, and one hooks registry
+     (`KindHooks`, `things.kind-hooks`); otherwise they are separate. Rejected: a workspace row in `things.things` with
+     a variant field, either in `kind` (bending it) or beside it (a second axis); `Workspace` as an interface with a
+     contract per workspace kind (every holder would resolve a kind first).
