@@ -19,10 +19,11 @@
 // `hello`, and answers no pointer. An overlay the page does not let be replaced is reported, the rest works.
 //
 // The control under the app's pointer: answered at once with the values' number, nothing before a pointer; a control's
-// box, none over the bar's empty part; a link, a role, the outermost `--app-region: no-drag`, not a plain element; for
+// box, none over the bar's empty part, also for each of two free points in one task; a link, a role, an editable region
+// (plain text too), a control inside an open shadow root, the outermost `--app-region: no-drag`, not a plain element; for
 // a control of no box of its own or a part outside its control's box, the box of what was hit. Under a resting pointer,
 // within frames and once per change: an element added and removed, a stylesheet switched on and off, the focus, a
-// `:hover`, a transition. One `elementFromPoint` a frame while the pointer is in the area, none before it came (text
+// `:hover`, a transition. One `elementFromPoint` a frame while the pointer is in the area, also after many moves, none before it came (text
 // streaming, a resize) or once it left. Answered before the first `ready` once values came. An apply of the plugin
 // takes over the current values, the overlay and its listeners, with this code's methods and one bridge (one answer
 // about the pointer, none from the stopped one), and retires the stopped bridge's waiting answer. Screenshots go to
@@ -569,9 +570,20 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await move(at);
 			await answered(at, "control !== null");
 			assert.equal(((await answer()) as { sequence: number }).sequence, 1);
+			// Two free points in one task: each is answered, the second though its answer is the first's (opus, astra,
+			// review round 4: else the window drags only from the first free point the pointer lands on).
+			const second = { x: empty.x, y: empty.y + 1 };
+			const before = await answers();
+			await browser.evaluate(`${pointer(empty)}; ${pointer(second)}`);
+			await answered(second, "control === null");
+			const lastTwo = (await sent()).filter((m) => m.kind === "pointer").slice(before);
+			assert.deepEqual(
+				lastTwo.map((m) => m.kind === "pointer" && m.at),
+				[empty, second],
+			);
 		});
 
-		it("is a link, a role or the outermost element marked --app-region: no-drag, not a plain element", async () => {
+		it("is a link, a role, an editable region, a control inside an open shadow root, or the outermost element marked --app-region: no-drag, not a plain element", async () => {
 			await open(areas(DESKTOP.width));
 			await ready();
 			await place(
@@ -590,12 +602,30 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				`document.createElement("div")`,
 				"left: 600px; top: 0; width: 40px; height: 30px; background: red",
 			);
+			// Astra, review round 4: a plain-text editor, and a button the document's hit test gives as its shadow host.
+			await place(
+				`(() => { const e = document.createElement("div"); e.setAttribute("contenteditable", "plaintext-only"); e.append(document.createElement("span")); e.firstChild.textContent = "edit"; return e; })()`,
+				"left: 660px; top: 0; width: 60px; height: 30px",
+			);
+			await place(
+				`(() => { const host = document.createElement("div"); const b = document.createElement("button"); b.style.cssText = "position: absolute; left: 10px; top: 0; width: 30px; height: 30px; padding: 0; border: 0"; host.attachShadow({ mode: "open" }).append(b); return host; })()`,
+				"left: 740px; top: 0; width: 60px; height: 30px",
+			);
+			await place(
+				`(() => { const host = document.createElement("div"); host.setAttribute("role", "button"); const inner = document.createElement("span"); inner.style.cssText = "display: block; width: 40px; height: 30px"; host.attachShadow({ mode: "open" }).append(inner); return host; })()`,
+				"left: 820px; top: 0; width: 40px; height: 30px; padding: 0; border: 0",
+			);
 			const cases = [
 				[410, { x: 400, y: 0, width: 40, height: 30 }],
 				[470, { x: 460, y: 0, width: 40, height: 30 }],
 				// The marked container, not its child the point is on.
 				[525, { x: 520, y: 0, width: 60, height: 30 }],
 				[610, null],
+				[670, { x: 660, y: 0, width: 60, height: 30 }],
+				[760, { x: 750, y: 0, width: 30, height: 30 }],
+				[745, null],
+				// A role whose own shadow root holds what is hit: its control is the host.
+				[830, { x: 820, y: 0, width: 40, height: 30 }],
 			] as const;
 			for (const [x, box] of cases) {
 				await move({ x, y: 10 });
@@ -739,10 +769,12 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			})()`);
 			assert.equal(idle, 0);
 			const at = await emptyPoint();
+			// Many moves before it rests: still one look a frame (opus, review round 4: each move started a loop).
+			for (let i = 0; i < 10; i++) await move({ x: at.x, y: at.y + (i % 2) });
+			await move(at);
 			const resting = await browser.evaluate<{ points: number; frames: number }>(`(async () => {
 				const points = window.__points;
 				const frames = window.__frames;
-				${pointer(at)};
 				await new Promise((done) => setTimeout(done, 300));
 				return { points: window.__points - points, frames: window.__frames - frames };
 			})()`);

@@ -1,8 +1,8 @@
 // The host bridge's wire format: what the app that shows the page (the macOS app, the Windows app) gives the page, and
 // what the page tells it. Only what the app skeletons need (ERNDL-1084, ERNDL-1085): the safe areas and the pointer in
-// the titlebar area one way; the page's `hello`, `ready` and the control under the pointer the other. The full bridge is ERNDL-1106; the apps implement these
-// shapes as written here (the macOS app: `apps/p3-mac/PiKit/Sources/PiKit/HostBridge.swift`; the Windows app:
-// `apps/p3-windows/Pi.Core/HostBridge.cs`).
+// the titlebar area one way; the page's `hello`, `ready` and the control under the pointer the other. The full bridge
+// is ERNDL-1106; the apps implement these shapes as written here (the macOS app:
+// `apps/p3-mac/PiKit/Sources/PiKit/HostBridge.swift`; the Windows app: `apps/p3-windows/Pi.Core/HostBridge.cs`).
 //
 // - The app numbers the values it sends (`sequence`, growing with each, and never starting again for one web view, also
 //   not at a sign-in: a number of the document before must never count for the next). The page's `ready` and `pointer`
@@ -18,8 +18,8 @@
 //   send is a task of its own, one may run late), then dispatches `HOST_EVENT` on `window` with a `HostMessage` as its
 //   `detail`: `safe-areas` for a change, `show` after a document committed (a load, a reload, a page restored from the
 //   back-forward cache): the current values again, with a new number n, which only that document can receive. The app
-//   shows that document once it said `ready` with n or a later number, and takes its answers about the pointer only with
-//   such a number.
+//   shows that document once it said `ready` with n or a later number, and takes its answers about the pointer only
+//   with such a number.
 // - `ready` is the page's answer: the values with that number are applied and a frame with them is on screen (the
 //   answer follows its state, as a Chord call's result follows the state it committed), so the app may uncover the page
 //   (no flash; it never uncovers after a timer). The
@@ -35,7 +35,9 @@
 //   the point it is for and the current values' number), at once and again each animation frame while the pointer
 //   stays, when the answer changed: whatever changes the page under a resting pointer (a `:hover`, the focus, a
 //   stylesheet, an animation) is answered within a frame. The app takes a point as free only from an answer for that
-//   point, so a click never goes to the window's drag before the page answered (`controls.ts`).
+//   point given since the pointer last came there, so a click goes to the window's drag only where the page said none,
+//   a frame and the answer's way ago at most: a control painted in that time can lose a press to a drag
+//   (`controls.ts`).
 // - Only the Pi's page: the app defines `window.piHost` in top-level documents only (frames inside the page get none)
 //   and keeps the top-level document on the Pi's origin (a link to another site opens outside the app); it takes
 //   messages only from the top-level document on the Pi's origin.
