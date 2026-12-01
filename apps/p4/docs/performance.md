@@ -172,7 +172,8 @@ the harness, the coding tools and a subagent tool: never compare the two.
   read 30,854 in the cost audit before (T1b, round 3); a leaf commit with 15 group views costs what one without them
   does, and one asking 30 views that look at it reads the leaf once (65 reads before, measured by hand). Linking's check
   reads the link of each workspace above (the line's depth), not the thing's links elsewhere.
-- **Families on p4** (ERNDL-1245, the same bench, run against T1a's head in one `heavy.sh bench` run, each side's p3
+- **Families on p4** (dated: families were replaced by interfaces in ERNDL-1346)
+  (ERNDL-1245, the same bench, run against T1a's head in one `heavy.sh bench` run, each side's p3
   column as its control): every answer carries its thing's family member and the member's declaration its config was
   written under (version and fingerprint), and a family's admission reads the server's family-member registry. Heap per
   held thing 15.74 KiB (15.70 before; 0.79 over Chord's own), the facts map 206 B per thing (189 before: the member's
@@ -231,14 +232,16 @@ the harness, the coding tools and a subagent tool: never compare the two.
   peak load 2.9): a source's cleanup with 50 persons 1.77 against 1.74 ms (its "something left" reads changed, the time
   did not); a plain workspace made 0.69 → 0.46 ms and a removal's first commit 0.18 → 0.95 ms: the cut's commit now
   writes a persisted job's run record, and the run's reservation is a commit of its own before it runs (the price of a
-  removal that survives a crash and counts it); a family member uninstalled with 100 holders of its thing and 100 of
+  removal that survives a crash and counts it); a family member (families, replaced by interfaces since ERNDL-1346)
+  uninstalled with 100 holders of its thing and 100 of
   another member's: the last holder sees it unavailable after 8.06 ms against 4.50 (the reinstall 4.29 against 4.05).
   The uninstall's share is the cache's alone (the commits right before and after its removal, alternated: 4.30 → 8.16
   ms). Counted in the uninstall: the 100 holders of the uninstalled member are re-admitted either way (each object
   rebuilt once), the other member's 100 never are; without the cache their admissions each build a new decision, which
   Chord reads as equal (one comparison each, no rebuild), where the cache handed back the same object. About 36 µs per
   holder on a rare event (a member's plugin uninstalled); no hand-made cache for it.
-- **The workspace family on p4** (ERNDL-1246: makes, the make's two jobs, moving, archiving, `info.app`; the same bench
+- **The workspace family on p4** (dated: replaced by workspace kinds in ERNDL-1346)
+  (ERNDL-1246: makes, the make's two jobs, moving, archiving, `info.app`; the same bench
   in the result format, its p4 side on the item's head, one `heavy.sh bench` run, peak load 3.9, medians of 20 runs, n
   as printed): a new session (a test member with `agent: true` whose `made` makes one thing at S2) reaches its commit in
   0.45 ms and its `made` done in 1.82 ms (the `things.made` job's record and state written in the make's commit, its run

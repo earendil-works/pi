@@ -1309,11 +1309,13 @@ problem and recommendation.
        to update (`not_on_this_host`, `uninstalled`, `interface_version`, `interface_mismatch`).
      - **Versioning is the kinds' own:** each interface step (`evolveInterface`) carries Chord `accepts` mappings for
        the step, composed into each implementing kind's `accepts` per older version; a kind moves to the next interface
-       version in its `evolve`. Only removing an interface method is interface-specific: each implementing kind
-       supplies the replacement for older holders. `"refuse"`, version stability and old-version holds are general
-       versioning, as for every kind. Interface ticks are chosen carefully before publishing: a later rename or split
-       means kind ticks including the tick are updated by their authors (or callers use the new name with
-       `withTicks`).
+       version in its `evolve`. Only removing an interface method is interface-specific: a step may supply a shared
+       replacement itself; where it leaves the method unmapped, each implementing kind supplies the replacement for
+       older holders, checked when the kind's plugin loads. A shared replacement gets the object's current members and
+       nothing maps them down, so it reads only members later versions keep unchanged for as long as it is served.
+       `"refuse"`, version stability and old-version holds are general versioning, as for every kind. Interface ticks
+       are chosen carefully before publishing: a later rename or split means kind ticks including the tick are updated
+       by their authors (or callers use the new name with `withTicks`).
      - **Interface-wide consumers:** one worker part over every implementing kind's things, per plugin and interface,
        all applied; the add dialog's group heading from the owner only; interface-wide views from any plugin; native
        server code through the owner's domain registry keyed by kind (`MachineHosts`). Lists and their filters take one

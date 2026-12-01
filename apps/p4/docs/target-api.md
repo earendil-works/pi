@@ -2252,7 +2252,7 @@ A workspace's views come from two places:
 - **All-workspace views** register once and are there on every workspace, of any workspace kind, also
   of ones installed later: `workspaceView(self, { view, title, View, route?, nests?, area? })`. Super Admin is one.
 - **A workspace kind's views** register with its page part (`views`, section 8); its app view is declared as data
-  (`app`), and an entry may name a all-workspace view by id (`things.pi` names `things.admin`).
+  (`app`), and an entry may name an all-workspace view by id (`things.pi` names `things.admin`).
 
 Every view gets `WorkspaceViewProps<R>`, `{ workspace, route }` (thing, person and group views get `route` the same
 way, section 5). **View ids** are typed by hand, the plugin's short name first (`coding.app`, `transcript.session`),
@@ -2474,7 +2474,7 @@ in page state.
 
 ### Super Admin
 
-The full tree on the left, what you open on the right, in a pane grid. It is the home view, a all-workspace view
+The full tree on the left, what you open on the right, in a pane grid. It is the home view, an all-workspace view
 (`things.admin`, `nests: false`) and Pi's own view; there is no launcher. It is also the developer's view: make a
 workspace, open it with a plugin's view, change the plugin, apply, and watch the tab reload in place, without leaving
 it. Opened on a workspace W (`/w/<W>?view=things.admin`) the tree starts at W; at home at the person's roots.
@@ -2852,7 +2852,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | things with no people tick invisible to their managers | the management listing: bare rows for Hide, Link and Manage ticks holders, Who may for Manage ticks holders |
 | `Views` registered per kind | all-workspace views (`workspaceView`) and each workspace kind's; a View menu, the last choice remembered per person and workspace |
 | the navigator; `/` opening the first topmost workspace | home (`/`) is Super Admin over the person's topmost workspaces: the tree and a nested pane grid; Start in only on a page load at `/` |
-| a view reading `useRoute`'s `rest` and calling `navigate` with `targetPath`; one view per target in the address | each view's piece through its host (`ViewRoute`, `RouteShape`, `HostedView`; `navigate` for the base and hosts only); nested views, each address naming its view; an app view declared as data (`app: "<viewId>"`, `info.app`, its `shows` registry), `FamilyMemberViewProps` `{ workspace, route }` |
+| a view reading `useRoute`'s `rest` and calling `navigate` with `targetPath`; one view per target in the address | each view's piece through its host (`ViewRoute`, `RouteShape`, `HostedView`; `navigate` for the base and hosts only); nested views, each address naming its view; an app view declared as data (`app: "<viewId>"`, `info.app`, its `shows` registry), `WorkspaceViewProps` `{ workspace, route }` |
 | groups a workspace manages, used anywhere | put in and given ticks only inside that workspace's subtree; its Manage people holders change the members |
 | coding tools seeded in Pi | seeded in the coding workspace |
 | relative imports into other plugins, "never through /v1/web" | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |

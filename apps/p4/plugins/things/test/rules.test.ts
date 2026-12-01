@@ -372,7 +372,7 @@ describe("a tick's audience", () => {
 	});
 });
 
-/** The sketch's answered facts (its name, family member and version). */
+/** The sketch's answered facts (its name). */
 const SKETCH = { name: "Sketch" };
 
 describe("the rules alone", () => {

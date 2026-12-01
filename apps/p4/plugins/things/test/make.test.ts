@@ -53,11 +53,11 @@ import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
-/** A workspace family member another plugin installs (nothing else), and that plugin. */
+/** A workspace kind another plugin installs (nothing else), and that plugin. */
 const Other = defineWorkspace("test.other", { leaf: true, makers: "plugin", input: obj({}) });
 const OTHER_PLUGIN = "p4-test-other";
 
-/** The registries the probe plugin follows: the kinds' hooks and the server's family members. */
+/** The registries the probe plugin follows: the kinds' hooks and the server's workspace kinds. */
 let hooks: NativeWatchable<ReadonlyMap<string, TableItem<KindHook>>> | undefined;
 let members: NativeWatchable<ReadonlyMap<string, TableItem<WorkspaceKindInfo>>> | undefined;
 
