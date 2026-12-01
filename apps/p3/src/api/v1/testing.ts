@@ -262,7 +262,8 @@ async function startTestServer(
 	owned: string | undefined,
 	context: Context,
 ): Promise<TestServer> {
-	const root = owned ?? (await mkdtemp(join(tmpdir(), "p3-test-")));
+	// A real path, as the server makes its data directory (on macOS the temporary folder is behind a link).
+	const root = owned ?? (await realpath(await mkdtemp(join(tmpdir(), "p3-test-"))));
 	const dataDir = options.dataDir ?? join(root, "data");
 	const workRoot = join(root, "work");
 	const tested = await mkdtemp(join(tmpdir(), "p3-tested-"));

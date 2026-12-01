@@ -7,7 +7,19 @@
 // did not make. A Files hidden below is not there. A held Files loses Browse in the flush in which it is withheld.
 
 import assert from "node:assert/strict";
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	lstat,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	realpath,
+	rename,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -71,7 +83,8 @@ beforeEach(async () => {
 	machine = await seeded(await t.host.get(OneThing, { kind: MACHINE_KIND }, context), context);
 	// Who may lets everyone in Pi browse, as the owner would: the kind gives nobody anything ("the defaults").
 	await grant(pi, files, { kind: "everyone" }, ["browse"]);
-	root = await mkdtemp(join(tmpdir(), "p3-files-test-"));
+	// A real path, as Files answers paths (on macOS the temporary folder is behind a link).
+	root = await realpath(await mkdtemp(join(tmpdir(), "p3-files-test-")));
 	await mkdir(join(root, "src"));
 	await writeFile(join(root, "src", "main.ts"), "console.log(1);\n");
 	await writeFile(join(root, "README.md"), "# hello\n");
