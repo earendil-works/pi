@@ -479,12 +479,15 @@ export type StepNeeds = {
 	readonly events: ReadonlySet<string>;
 };
 
+/** A version's member names by section, what `stepNeeds` reads of it (interface data, or a contract's names). */
+export type MemberSections = {
+	readonly state: Readonly<Record<string, unknown>>;
+	readonly methods: Readonly<Record<string, unknown>>;
+	readonly events: Readonly<Record<string, unknown>>;
+};
+
 /** What a step from members `before` to `after` with `changes` requires a mapping for (see `StepNeeds`). */
-export function stepNeeds(
-	before: Pick<InterfaceData, "state" | "methods" | "events">,
-	after: Pick<InterfaceData, "state" | "methods" | "events">,
-	changes: StepChanges,
-): StepNeeds {
+export function stepNeeds(before: MemberSections, after: MemberSections, changes: StepChanges): StepNeeds {
 	const state = new Map<string, "changed" | "removed">();
 	const methods = new Map<
 		string,

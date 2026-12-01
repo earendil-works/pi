@@ -3,14 +3,18 @@
 // map through the interface's own down-mappings, composed step by step from the current interface version to the one
 // that kind version implemented; the kind supplies exactly the rest: its own members changed since (Chord requires
 // them), and what the interface's steps can't compose (a removed method only each kind serves, a member removed and
-// added again since). A version is served when its table is complete: the kind gave it (Chord checks it whole), or
-// the interface's mappings cover everything it needs. Kind-only intermediate versions included: an old version maps
-// directly to the current one. Pure: no host, no registry.
+// added again since). Who maps a name is decided per older version: the interface, where the name was an interface
+// member at that version's interface version and is still one now or gone from the kind; the kind otherwise (a name
+// its own then and the interface's now, or the interface's then and its own now). A version is served when its table
+// is complete: the kind gave it (Chord checks it whole), or the interface's mappings cover everything it needs.
+// Kind-only intermediate versions included: an old version maps directly to the current one. Pure: no host, no
+// registry.
 
 import { type Context, memberNames } from "@earendil-works/p4/v1";
 import {
 	historyOf,
 	type InterfaceData,
+	type MemberSections,
 	type MethodMapping,
 	type StepChanges,
 	type StepMappings,
@@ -86,8 +90,8 @@ function versionTable(
 ): VersionMappings | undefined {
 	const version = info.versions[index]!;
 	const path = `${info.name} accepts[${version.contract.version}]`;
-	const composed = composeInterface(face, version.implements!.version);
-	const kindOnly = kindNeeds(info, index, composed.members);
+	const composed = composeInterface(face, version.implements!.version, memberSet(sectionsOf(info.contract)));
+	const kindOnly = kindNeeds(info, index, composed.owned);
 	if (mine === undefined) return kindOnly.size === 0 && composed.left.size === 0 ? composed.table : undefined;
 	for (const [section, members] of Object.entries(mine) as [keyof StepMappings, Record<string, unknown>][]) {
 		for (const member of Object.keys(members ?? {})) {
@@ -120,13 +124,15 @@ function refuses(table: VersionMappings): boolean {
 type Left = { readonly section: keyof StepMappings; readonly name: string };
 
 /**
- * The interface part of an older kind version implementing `face`'s version `from`: the mappings composed for every
- * interface member that needs one (`table`), the ones only each kind can map (`left`), and every interface member
- * name at either end (`members`: the kind's needs for them are the interface's).
+ * The interface part of an older kind version implementing `face`'s version `from` (the kind's current members are
+ * `kindNow`): the names the interface maps for that version (`owned`: an interface member at `from`, and one now or
+ * absent from the kind now), the mappings composed for each of them that needs one (`table`), and the ones only each
+ * kind can map (`left`).
  */
 function composeInterface(
 	face: ThingInterface,
 	from: number,
+	kindNow: ReadonlySet<string>,
 ): {
 	readonly table: {
 		state: Record<string, unknown>;
@@ -134,9 +140,13 @@ function composeInterface(
 		events: Record<string, unknown>;
 	};
 	readonly left: ReadonlySet<Left>;
-	readonly members: ReadonlySet<string>;
+	readonly owned: ReadonlySet<string>;
 } {
 	const chain = new Chain(face, from);
+	const ifaceNow = memberSet(face.data);
+	const owned = new Set(
+		[...memberSet(chain.dataAt(from))].filter((member) => ifaceNow.has(member) || !kindNow.has(member)),
+	);
 	const needs = stepNeeds(chain.dataAt(from), face.data, chain.changes());
 	const table = {
 		state: {} as Record<string, unknown>,
@@ -145,31 +155,36 @@ function composeInterface(
 	};
 	const left = new Set<Left>();
 	for (const [member, need] of needs.state) {
+		if (!owned.has(member)) continue;
 		const mapping = need === "changed" ? chain.stateDown(member, face.version, from) : chain.removedState(member);
 		if (mapping === undefined) left.add({ section: "state", name: member });
 		else table.state[member] = mapping;
 	}
 	for (const [member] of needs.methods) {
+		if (!owned.has(member)) continue;
 		const mapping = chain.method(member);
 		if (mapping === undefined) left.add({ section: "methods", name: member });
 		else table.methods[member] = mapping;
 	}
 	for (const member of needs.events) {
+		if (!owned.has(member)) continue;
 		const mapping = chain.eventDown(member);
 		if (mapping === undefined) left.add({ section: "events", name: member });
 		else table.events[member] = mapping;
 	}
-	const members = new Set([...memberSet(chain.dataAt(from)), ...memberSet(face.data)]);
-	return { table, left, members };
+	return { table, left, owned };
 }
 
-/** The member names of interface data `data`. */
-function memberSet(data: InterfaceData): string[] {
-	return [...Object.keys(data.state), ...Object.keys(data.methods), ...Object.keys(data.events)];
+/** The member names of `sections` (interface data, or a contract's names), one set. */
+function memberSet(sections: MemberSections): ReadonlySet<string> {
+	return new Set([...Object.keys(sections.state), ...Object.keys(sections.methods), ...Object.keys(sections.events)]);
 }
 
 /** A value mapping, current to old (or old to current, for a method's arguments). */
 type Map1 = (value: never) => unknown;
+
+/** A mapping from the whole current state (as a caller is granted it) to one member's older value. */
+type WholeState = (state: Record<string, unknown>) => unknown;
 
 /**
  * An interface's steps from version `from` up to its current one: each step's data, changes and mappings, and how a
@@ -218,28 +233,58 @@ class Chain {
 		return compose(maps);
 	}
 
+	/** Removed state member `member`'s value at `from`, from the whole current state (see `valueAt`). */
+	removedState(member: string): WholeState | "refuse" | undefined {
+		return this.#valueAt(member, this.#from);
+	}
+
 	/**
-	 * Removed state member `member` mapped from the whole current state: the step that removed it for good maps the
-	 * state at its version (each of that version's members mapped down from the current state), then its value is
-	 * mapped down to `from`; `"refuse"` where that step refuses; `undefined` where something on the way only each kind
-	 * maps.
+	 * State member `member`'s value at `version` (where it is a member), from the whole current state: mapped down from
+	 * its current value where it stayed a member; else the removal step's mapping of the state at that step (itself
+	 * reconstructed from the current state, `name` included), mapped down from there. A current member the caller isn't
+	 * granted is absent from the state, and so from what is reconstructed. `"refuse"` where a step on the way refuses;
+	 * `undefined` where one leaves it to each kind (removed and added again, a removal without a mapping).
 	 */
-	removedState(member: string): ((state: Record<string, unknown>) => unknown) | "refuse" | undefined {
-		let removedAt = this.#to;
-		while (!Object.hasOwn(this.dataAt(removedAt - 1).state, member)) removedAt--;
-		const removal = this.#step(removedAt).mappings.state?.[member];
-		if (removal === "refuse") return "refuse";
-		const down = this.stateDown(member, removedAt - 1, this.#from);
-		const members = Object.keys(this.dataAt(removedAt).state).map(
-			(name) => [name, this.stateDown(name, this.#to, removedAt)] as const,
-		);
-		if (removal === undefined || down === undefined || members.some(([, map]) => map === undefined)) return undefined;
+	#valueAt(member: string, version: number): WholeState | "refuse" | undefined {
+		const last = this.#lastWith(member, version);
+		if (last === this.#to) {
+			const down = this.stateDown(member, this.#to, version);
+			return down === undefined ? undefined : (state) => down(state[member] as never);
+		}
+		const removal = this.#step(last + 1).mappings.state?.[member];
+		if (removal === undefined || removal === "refuse") return removal;
+		const down = this.stateDown(member, last, version);
+		const then = this.#stateAt(last + 1);
+		if (down === undefined || then === undefined || then === "refuse") return down === undefined ? undefined : then;
+		return (state) => down((removal as Map1)(then(state) as never) as never);
+	}
+
+	/**
+	 * The state at interface version `version` reconstructed from the whole current state (see `valueAt`): each of its
+	 * members present in it, and `name`.
+	 */
+	#stateAt(version: number): ((state: Record<string, unknown>) => Record<string, unknown>) | "refuse" | undefined {
+		const members: [string, WholeState][] = [];
+		for (const name of Object.keys(this.dataAt(version).state)) {
+			const value = this.#valueAt(name, version);
+			if (value === undefined || value === "refuse") return value;
+			members.push([name, value]);
+		}
 		return (state) => {
-			const then: Record<string, unknown> = {};
-			// A given member the caller isn't granted is absent from the state: absent at that version too.
-			for (const [name, map] of members) if (Object.hasOwn(state, name)) then[name] = map!(state[name] as never);
-			return down((removal as Map1)(then as never) as never);
+			const then: Record<string, unknown> = Object.hasOwn(state, "name") ? { name: state.name } : {};
+			for (const [name, value] of members) {
+				// A current member the caller isn't granted is absent from the state: absent at `version` too.
+				if (this.#lastWith(name, version) < this.#to || Object.hasOwn(state, name)) then[name] = value(state);
+			}
+			return then;
 		};
+	}
+
+	/** The last interface version up to which state member `member`, a member at `version`, stays one. */
+	#lastWith(member: string, version: number): number {
+		let last = version;
+		while (last < this.#to && Object.hasOwn(this.dataAt(last + 1).state, member)) last++;
+		return last;
 	}
 
 	/**
@@ -308,23 +353,22 @@ function wrapCall(
 }
 
 /**
- * What older version `index` of kind `info` needs mapped of its own members (not the interface's `inherited`): its
- * members changed or removed since, by Chord's rule over the versions after it.
+ * What older version `index` of kind `info` needs mapped by the kind (every name but those its interface maps for that
+ * version, `owned`): its members changed or removed since, by Chord's rule over the versions after it.
  */
-function kindNeeds(info: KindInfo, index: number, inherited: ReadonlySet<string>): ReadonlySet<string> {
+function kindNeeds(info: KindInfo, index: number, owned: ReadonlySet<string>): ReadonlySet<string> {
 	const old = info.versions[index]!.contract;
 	const now = info.versions.at(-1)!.contract;
 	const changes = new Set(info.versions.slice(index + 1).flatMap(({ changes }) => [...changes]));
-	const needs: StepNeeds = stepNeeds(dataOf(old), dataOf(now), changes);
+	const needs: StepNeeds = stepNeeds(sectionsOf(old), sectionsOf(now), changes);
 	return new Set(
-		[...needs.state.keys(), ...needs.methods.keys(), ...needs.events].filter((member) => !inherited.has(member)),
+		[...needs.state.keys(), ...needs.methods.keys(), ...needs.events].filter((member) => !owned.has(member)),
 	);
 }
 
-/** A contract's member names as `stepNeeds` reads them (only the names count there). */
-function dataOf(contract: KindVersion["contract"]): Pick<InterfaceData, "state" | "methods" | "events"> {
+/** A contract's member names by section, as `stepNeeds` reads them. */
+function sectionsOf(contract: KindVersion["contract"]): MemberSections {
 	const { state, methods, events } = memberNames(contract);
-	const named = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, true]));
-	// `stepNeeds` reads only which names a version has.
-	return { state: named(state), methods: named(methods), events: named(events) } as never;
+	const named = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, name]));
+	return { state: named(state), methods: named(methods), events: named(events) };
 }

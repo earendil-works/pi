@@ -38,6 +38,7 @@ import {
 	checkDefaults,
 	type EditOp,
 	forwarding,
+	historyOf,
 	type InterfaceData,
 	type InterfaceIdentity,
 	interfaceNames,
@@ -708,6 +709,7 @@ function stepsTo(info: KindInfo, target: ThingInterface): readonly (readonly Edi
 	if (target.version <= from.version) {
 		throw new Error(`${info.name}: implements ${target.name} v${target.version}, not after v${from.version}`);
 	}
+	checkLineage(info, target);
 	const inherited = interfaceNames(from.data);
 	const own = new Set(
 		[...ticksOf(info.contract).map(({ name }) => name), ...Object.values(memberNames(info.contract)).flat()].filter(
@@ -727,6 +729,26 @@ function stepsTo(info: KindInfo, target: ThingInterface): readonly (readonly Edi
 		}
 	}
 	return steps;
+}
+
+/**
+ * Refuses `target` unless its history holds every interface version kind `info`'s versions implemented, each the same
+ * identity (its fingerprint): `Kind.evolve` replays `target`'s steps and its older versions are served through
+ * `target`'s mappings, which must be the ones those versions were built against. Copies bundled by several importers
+ * are compared by identity, never by `===`.
+ */
+function checkLineage(info: KindInfo, target: ThingInterface): void {
+	const history = new Map(historyOf(target).map((version) => [version.version, version.identity]));
+	for (const { contract, implements: adopted } of info.versions) {
+		// Every version of a kind implementing an interface implemented one: its interface is its versions' throughout.
+		const known = history.get(adopted!.version);
+		if (known?.fingerprint !== adopted!.fingerprint) {
+			throw new Error(
+				`${info.name}: its version ${contract.version} implemented ${adopted!.name} v${adopted!.version}, ` +
+					`which ${target.name} v${target.version}'s history ${known === undefined ? "lacks" : "declares otherwise"}`,
+			);
+		}
+	}
 }
 
 /**

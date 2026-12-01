@@ -470,4 +470,27 @@ describe("a kind implementing an interface, its next version (`Kind.evolve`)", (
 		const renamed = Info.evolve((e) => e.removeState("info").addState("details", str()));
 		assert.equal(renamed.evolve((e) => e, { implements: DeviceV2 }).contract.version, 3);
 	});
+
+	it("refuses an interface version of another history: a copy whose earlier versions differ (Astra)", () => {
+		const Aged = defineInterface("test.aged", { version: 1, state: { age: num() }, ticks: {} });
+		const Kept = defineThing("test.kept", { implements: Aged, version: 1, ticks: {} });
+		// A copy whose version 1 declares `age` otherwise: its next version is of another history.
+		const Fork = defineInterface("test.aged", { version: 1, state: { age: str() }, ticks: {} });
+		assert.throws(
+			() => Kept.evolve((e) => e, { implements: evolveInterface(Fork, (e) => e.addState("extra", num())) }),
+			/test.kept: its version 1 implemented test.aged v1, which test.aged v2's history declares otherwise/,
+		);
+		// Two histories meeting at an identical version 2: version 1's mappings would be the other history's.
+		const Real2 = evolveInterface(Aged, (e) => e.state("age", str()), { 1: { state: { age: Number } } });
+		const Other = defineInterface("test.aged", { version: 1, state: { age: oneOf("yes", "no") }, ticks: {} });
+		const Other2 = evolveInterface(Other, (e) => e.state("age", str()), {
+			1: { state: { age: (now: string) => (now === "yes" ? "yes" : "no") } },
+		});
+		assert.deepEqual(Real2.identity, Other2.identity);
+		const atReal2 = Kept.evolve((e) => e, { implements: Real2 });
+		assert.throws(
+			() => atReal2.evolve((e) => e, { implements: evolveInterface(Other2, (e) => e.addState("extra", num())) }),
+			/test.kept: its version 1 implemented test.aged v1, which test.aged v3's history declares otherwise/,
+		);
+	});
 });
