@@ -213,7 +213,7 @@ export class TableCache implements CachedTable<CachedRow, object> {
 			indexes: new Map(Object.entries(spec.indexes ?? {}).map(([name, form]) => [name, formNormal(form)])),
 			ordered: new Map(Object.entries(spec.ordered ?? {}).map(([name, form]) => [name, orderedNormal(form)])),
 		};
-		// Order columns are left out: they form no key, and a name or a time repeats in no other row.
+		// Order columns are left out: they form no key, so a shared string would save only their duplicated text.
 		const interned = new Set(definition.key);
 		for (const form of Object.values(spec.indexes ?? {})) {
 			for (const column of form.kind === "eq" ? form.columns : [form.column, ...form.eq]) interned.add(column);
@@ -281,6 +281,7 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	get adoptedSize(): number {
 		return this.#rows.size;
 	}
+
 	/** Whether any of `columns` is cached: an `update` assigning none changes no cached row. */
 	caches(columns: readonly string[]): boolean {
 		return columns.some((column) => this.#names.has(column));

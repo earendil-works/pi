@@ -35,17 +35,12 @@ export interface CheckRead {
 }
 
 /**
- * What a check returns: ignored, and anything but a promise (a check runs to its end in the commit step; a function
- * returning a promise is not one of these).
+ * What a check returns: ignored, and anything but a promise-like (a check runs to its end in the commit step). One
+ * union, no type parameter, so `Parameters<Tx["check"]>[0]` still refuses an async function.
  */
 export type CheckResult =
-	| boolean
-	| string
-	| number
-	| bigint
-	| null
-	| undefined
-	| { readonly then?: never; readonly [field: string]: unknown };
+	// biome-ignore lint/suspicious/noConfusingVoidType: a check calling a `void` helper returns `void`, which only `void` takes.
+	void | null | boolean | number | string | symbol | bigint | (object & { readonly then?: never });
 
 /** What a check's `read` takes: something that gives its view through a step's group (a cache, a read handle). */
 export const VIEW_AT: unique symbol = Symbol("chord.cache.viewAt");

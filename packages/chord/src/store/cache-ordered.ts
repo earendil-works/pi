@@ -1,6 +1,6 @@
 // A cached table's ordered indexes (ERNDL-1354, design §10 "Cached tables"): per `byEq` entry, its rows as one flat
 // array in a declared order (the order columns, then the key; one direction), built in bulk at activation (each entry
-// sorted once) and kept by commits: a row whose entry and order are unchanged is replaced in its slot, one that moves
+// sorted once) and kept by commits: a row whose entry and place are unchanged is replaced in its slot, one that moves
 // within its entry shifts only the slots between its places, any other change is a splice out and one in; each counts
 // the slots it moved. Also: the table index it mirrors (the `by` columns, then the order: SQLite serves the entry in
 // order with no temporary B-tree) and the SQL read of one entry in that order. There is no ordered prefix index:
@@ -118,8 +118,8 @@ export class OrderedIndex {
 	}
 
 	/**
-	 * Takes `after` in `before`'s place: in its slot when its entry and order are unchanged; shifting the slots between
-	 * its old and new place when only its order changed; else a splice out and one in. Counted in `shifts`.
+	 * Takes `after` in `before`'s place: in its slot when its entry and its place are unchanged; shifting the slots
+	 * between its old and new place when only its place changed; else a splice out and one in. Counted in `shifts`.
 	 */
 	replace(before: CachedRow, after: CachedRow, shifts: Shifts): void {
 		const admitted = this.#eq.admits(before);
@@ -131,13 +131,14 @@ export class OrderedIndex {
 		if (!admitted) return;
 		const rows = this.#entries.get(this.#eq.ofRow(before))!;
 		const from = this.#slotOf(rows, before);
-		if (this.compare(before, after) === 0) {
-			rows[from] = after;
-			return;
-		}
 		// Where `after` goes among the others: its place in the array, less one when that is behind its own slot.
 		const place = this.#place(rows, after);
 		const to = place > from ? place - 1 : place;
+		// Its place is its slot (its order unchanged, or the newest bumped again): written there, nothing moved.
+		if (to === from) {
+			rows[from] = after;
+			return;
+		}
 		if (to > from) rows.copyWithin(from, from + 1, to + 1);
 		else rows.copyWithin(to + 1, to, from);
 		rows[to] = after;

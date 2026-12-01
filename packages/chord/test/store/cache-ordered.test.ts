@@ -96,6 +96,28 @@ describe("moves", () => {
 		await expectExact(world);
 	});
 
+	it("a bump that leaves the row in its slot moves nothing and counts nothing", async () => {
+		const { context: counting, counts } = await metered();
+		const world = await cacheWorld([link("w", "a", "p/", 1), link("w", "b", "p/", 2)]);
+		// b is the newest already: its order value changes, its place in both orders does not.
+		await commit(world, { write: (tx) => tx.update({ workspace: "w", thing: "b" }, { sort: 3 }) }, counting);
+		expect(
+			world.cache
+				.ordered("sorted")
+				.rows("w")
+				.map((row) => row.sort),
+		).toEqual([1, 3]);
+		expect(
+			world.cache
+				.ordered("newest")
+				.rows("w")
+				.map((row) => row.sort),
+		).toEqual([3, 1]);
+		expect(counts()["chord.cache.splices"]).toBe(0);
+		expect(counts()["chord.cache.bytes_moved"]).toBe(0);
+		await expectExact(world);
+	});
+
 	it("a row moving to another entry is a splice out and one in; an emptied entry goes", async () => {
 		const { context: counting, counts } = await metered();
 		const world = await cacheWorld([link("w", "a", "p/", 1), link("w", "b", "p/", 2), link("w", "c", "p/", 3)]);

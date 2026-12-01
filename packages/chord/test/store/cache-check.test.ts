@@ -103,17 +103,27 @@ describe("a check in the commit step", () => {
 		expect(world.cache.size).toBe(1);
 	});
 
-	it("is synchronous by type: a function returning a promise is no check", () => {
-		const typed = (tx: Tx) => {
+	it("is synchronous by type: helpers and ignored values pass, a promise or a thenable is no check", () => {
+		const typed = (tx: Tx, thenable: PromiseLike<boolean>) => {
+			const verify = (read: CheckRead): void => void read;
+			tx.check(verify);
+			tx.check((read) => verify(read));
 			tx.check(() => {});
 			tx.check(() => true);
+			tx.check(() => [1, 2].forEach(() => {}));
+			tx.check(() => new Map<string, number>());
+			tx.check(() => [1, 2]);
 			// @ts-expect-error a promise is not a check finished in the commit step
 			tx.check(async () => {});
 			// @ts-expect-error nor is a function returning one
 			tx.check(() => Promise.resolve(true));
+			// @ts-expect-error nor a hand-written thenable
+			tx.check(() => thenable);
+			// @ts-expect-error nor a check that is sometimes async
+			tx.check(() => (Math.random() > 0.5 ? Promise.resolve() : true));
 		};
 		const declared: (check: Parameters<Tx["check"]>[0]) => void = () => {};
-		// @ts-expect-error the callback type itself refuses one
+		// @ts-expect-error the callback type, extracted, refuses one too
 		declared(async () => {});
 		void typed;
 	});
