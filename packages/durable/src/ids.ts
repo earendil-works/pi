@@ -17,12 +17,9 @@ export function seqFromNumber(value: number): Seq {
 export type Identity = "Task kind" | "Request ID" | "Document kind" | "Document key";
 
 /**
- * Why `value` cannot be the identity `what`, or `undefined` when it can. Every backend keeps an identity as plain text,
- * so it must be well-formed UTF-16 without NUL: some SQLite bindings replace a lone surrogate with U+FFFD (two values
- * would share one row) and Chord's store refuses NUL. A document key gets there well-formed, its lone surrogates
- * replaced as Chord's store replaces them (`resolveAddress`); a kind is code's, a request ID a client's to fix. A
- * request ID and a document key must not be empty either: Chord's store keeps `""` for an absent one, so an empty one
- * would name the submission without a request ID or the singleton.
+ * Why `value` cannot be the identity `what`, or `undefined` when it can. Backends keep identities as plain text: a lone
+ * surrogate becomes U+FFFD in some SQLite bindings and Chord's store refuses NUL. An empty request ID or document key
+ * would match Chord's `""` for an absent one.
  */
 export function identityProblem(what: Identity, value: string): string | undefined {
 	if (value === "" && (what === "Request ID" || what === "Document key")) return `${what} must not be empty`;

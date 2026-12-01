@@ -110,10 +110,8 @@ export function createSqliteMigrations(schema: SqliteSchema): readonly SqliteMig
 		`CREATE INDEX ${indexes.tasksByAbortRequested} ON ${tables.tasks} (abort_requested, id)`,
 		`CREATE INDEX ${indexes.tasksByBackground} ON ${tables.tasks} (background, id)`,
 	];
-	// Version 3 stores indexed strings as plain text: versions 1 and 2 kept each as its JSON string literal. Such a
-	// literal holds a lone surrogate or NUL as an escape, which `json_extract` would turn into invalid UTF-8 or a NUL:
-	// one refuses the migration before any row changes (the CHECK's name is the error). With escaped backslashes taken
-	// out, every `\u` left starts an escape.
+	// Version 3 stores indexed strings as plain text instead of JSON string literals. An escaped lone surrogate or NUL
+	// (which `json_extract` would corrupt) refuses it first; the CHECK's name is the error. Without `\\`, `\u` is an escape.
 	const escapes = (column: string): string => {
 		const unescaped = `replace(${column}, '\\\\', '')`;
 		return `(${unescaped} GLOB '*\\ud[89a-f]*' OR ${unescaped} GLOB '*\\u0000*')`;

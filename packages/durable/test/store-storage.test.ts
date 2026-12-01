@@ -28,6 +28,7 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT, withTelemetry } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
+import type { SqliteValue } from "@earendil-works/chord/sqlite";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { createModels } from "@earendil-works/pi-ai";
 import { registerStorageConformance } from "@earendil-works/pi-durable/testing";
@@ -374,23 +375,9 @@ describe("data older versions wrote", () => {
 		);
 		await storage.close(context);
 		// What an older version wrote for the kind "lone.\ud800": JSON escapes the surrogate in both columns.
-		const legacy: StagedWrite = {
-			order: "write",
-			apply: async (step) => {
-				const meta = JSON.parse(
-					(await step.get<{ readonly meta: string }>("SELECT meta FROM chord_documents WHERE id = ?", id))!.meta,
-				);
-				const kind = "lone.\ud800";
-				await step.run(
-					"UPDATE chord_documents SET kind = ?, meta = ? WHERE id = ?",
-					JSON.stringify(kind),
-					JSON.stringify({ ...meta, kind }),
-					id,
-				);
-				return [];
-			},
-		};
-		await store.commit([legacy], { admit: () => true, adopt: () => {} }, context);
+		const kind = JSON.stringify("lone.\ud800");
+		const legacy = "UPDATE chord_documents SET kind = ?, meta = json_set(meta, '$.kind', json(?)) WHERE id = ?";
+		await rawWrite(store, legacy, kind, kind, id);
 		const before = await addresses(store);
 		// Twice: the failed open released its claims.
 		for (let open = 0; open < 2; open++) {
@@ -404,16 +391,24 @@ describe("data older versions wrote", () => {
 });
 
 /** Lays out the addresses of `store`'s documents as older versions did: kind and key JSON string literals, a singleton's key `""`. */
-async function encodeAddresses(store: ChordStore): Promise<void> {
-	const encode: StagedWrite = {
+function encodeAddresses(store: ChordStore): Promise<void> {
+	return rawWrite(
+		store,
+		`UPDATE chord_documents
+			SET kind = json_quote(kind), key = CASE key WHEN '' THEN '' ELSE json_quote(key) END WHERE owner = 'harness'`,
+	);
+}
+
+/** Commits one raw statement in `store`, as a layout an older version left. */
+async function rawWrite(store: ChordStore, sql: string, ...params: SqliteValue[]): Promise<void> {
+	const write: StagedWrite = {
 		order: "write",
 		apply: async (step) => {
-			await step.run(`UPDATE chord_documents
-				SET kind = json_quote(kind), key = CASE key WHEN '' THEN '' ELSE json_quote(key) END WHERE owner = 'harness'`);
+			await step.run(sql, ...params);
 			return [];
 		},
 	};
-	await store.commit([encode], { admit: () => true, adopt: () => {} }, context);
+	await store.commit([write], { admit: () => true, adopt: () => {} }, context);
 }
 
 /** The address columns of `store`'s documents, by id. */

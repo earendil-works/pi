@@ -1917,9 +1917,8 @@ type FailureLatch = {
  * The Session's Storage behind its failure guard; every component of the Session reads and writes through it. Before a
  * call, a failed Session gets `SessionFailed` without reaching the backend. A call that throws fails the Session and
  * rethrows the backend's error, unless it is a `StorageRequestError` or a read whose caller's context was aborted:
- * neither says the Storage is broken. A read of an identity no backend can keep is such an invalid request, refused
- * before the backend: there it could find another identity's record (an empty request ID, the submission without one)
- * or fail the Session (NUL, which Chord's store refuses). A document key is made well-formed first, as stored.
+ * neither says the Storage is broken. A read of an identity no backend can keep is refused as such before the backend,
+ * where it could match another record or fail the Session; a document key is made well-formed first, as stored.
  * `close()` always reaches the backend, so a failed Session still closes it.
  */
 class GuardedStorage implements Storage {

@@ -1,12 +1,7 @@
-// Durable's rows in Chord's internal tables brought to the layout this version writes, when its storage opens. Durable's
-// declared tables migrate through their definitions instead (`evolveTable` in tables.ts): those migrations are recorded
-// commits. What Chord keeps for Durable outside them is the address columns of its documents in `chord_documents`.
-//
-// Why at every open, without a version marker and without a seq: a copy gets rows of an older layout from an imported
-// archive, a restored backup or a replayed batch of an older writer, so only the rows say which layout they are in, and
-// a rewrite that took a seq would move this copy's sequence away from every other copy's (a replayed commit carries no
-// rewrite, so each copy rewrites itself). Nothing can bring old rows while the storage is open: its claims refuse a
-// batch. A future change of a document address widens `CANDIDATES` to its old layout; the rewrite stays the same.
+// Durable's document addresses in Chord's `chord_documents` brought to this version's layout at open (declared tables
+// migrate through `evolveTable` in tables.ts). Checked at every open and rewritten without a seq: an import, a backup or
+// a synced copy can bring old rows, only the rows say which layout they are in, and a seq the rewrite took would not
+// replay on other copies. While the storage is open its claims refuse a batch, so no old rows arrive.
 
 import type { ChordStore } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
