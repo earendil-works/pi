@@ -49,7 +49,7 @@ describe("load", () => {
 describe("types", () => {
 	it("a row holds the cached columns: by default every one but json(...) ones, typed as table reads type them", () => {
 		type C = NonNullable<(typeof Links)["~columns"]>;
-		expectTypeOf<CachedRowOf<C, {}>>().toEqualTypeOf<{
+		expectTypeOf<CachedRowOf<C, Record<string, never>>>().toEqualTypeOf<{
 			workspace: string;
 			thing: string;
 			path: string;
