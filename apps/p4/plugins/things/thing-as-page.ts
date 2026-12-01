@@ -81,7 +81,7 @@ const told = new WeakMap<ThingPage, Set<string>>();
 const REPORTED: ReadonlySet<string> = new Set(["interface_version", "interface_mismatch"]);
 
 /** Reports `error` for holding a thing of `page`'s kind as `Interface`, once per registration and interface. */
-function reportOnce(page: ThingPage, Interface: ThingInterface, error: PluginError): void {
+export function reportOnce(page: ThingPage, Interface: ThingInterface, error: PluginError): void {
 	if (!REPORTED.has(error.code)) return;
 	const names = told.get(page) ?? new Set<string>();
 	const key = `${Interface.name}@${Interface.version}`;

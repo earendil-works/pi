@@ -3,7 +3,7 @@
 // sheet entry before its navigation runs (a picker over a confirm choosing B leaves `previous, A, B`); Forward onto a
 // closed sheet's entry goes back to the deepest live entry; a page loaded on a sheet entry (a reload on A+2) goes back
 // to A; ids are their owner's: two owners with one id open apart; an open id opened again pushes nothing; an open while
-// a go is pending runs after it. In a browser, on the base probe (`test/plugins/base-probe/`), at the phone's and the
+// a go is pending runs after it; a window's coordinator goes with its window (garbage). In a browser, on the base probe (`test/plugins/base-probe/`), at the phone's and the
 // desktop's width: `useSheet` with `SheetFrame` (a modal wide, a full-screen drawer narrow), two components with one
 // id, Back, Forward, the close button, Escape, a reload on a sheet entry and `finish` on the real history.
 
@@ -12,8 +12,8 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { SHEET_STATE, SheetCoordinator, type SheetWindow } from "../src/api/v1/sheet.ts";
-import { eventually } from "./until.ts";
+import { SHEET_STATE, SheetCoordinator, type SheetWindow, sheetsOf } from "../src/api/v1/sheet.ts";
+import { collected, eventually } from "./until.ts";
 
 /** A browser's history as the coordinator sees it: entries with a URL and a state, popstate after each traversal. */
 class RecordedWindow implements SheetWindow {
@@ -196,6 +196,16 @@ describe("sheets in the history", () => {
 			2000,
 		);
 		assert.equal(window.entries.length, 2, "the closed sheet's entry was replaced");
+	});
+});
+
+describe("each window's coordinator", () => {
+	it("is one per window, and goes with its window (Opus)", async () => {
+		let window: RecordedWindow | undefined = new RecordedWindow([{ url: "/a" }]);
+		assert.equal(sheetsOf(window), sheetsOf(window));
+		const refs = [new WeakRef(window), new WeakRef(sheetsOf(window))];
+		window = undefined;
+		assert.ok(await collected(refs), "the coordinator outlives its window");
 	});
 });
 

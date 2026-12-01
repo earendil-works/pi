@@ -272,7 +272,7 @@ exist yet. `/v1/testing` brings the driver, so every plugin's page tests stand a
 
 ```ts
 // a plugin's page test: its own server, a browser signed in as Anna, one page at the phone's viewport
-const page = await openPage({ plugins: ["plugins/things/test/fixtures"], as: ANNA, viewport: PHONE, colorScheme: "dark" }, context);
+const page = await openPage({ plugins: ["test/plugins/things-fixtures"], as: ANNA, viewport: PHONE, colorScheme: "dark" }, context);
 try {
 	await page.open(`/w/${family}/settings`);
 	await page.browser.wait(`document.querySelector("[data-things-settings]") !== null`);

@@ -11,6 +11,8 @@
 // page knows, with the page's handle; `not_on_this_host` without the kind's page facet or for a version only another
 // build has, `uninstalled` and `interface_version` from the server's side first; a changed advertisement selects again
 // (no match refuses, a match keeps the handle); separate builds whose fifth versions differ bind their shared fourth.
+// The page reports a refusal naming a party to update once per kind registration and interface, and what it told goes
+// with the registration (garbage).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, type TestContext } from "node:test";
@@ -31,7 +33,7 @@ import {
 	type TableItem,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { eventually } from "../../../test/until.ts";
+import { collected, eventually } from "../../../test/until.ts";
 import { type Advertised, type PageBinding, pageBinding, type Selection, selectBinding } from "../binding.ts";
 import { type RegisteredKind, type ServedBinding, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
@@ -41,7 +43,9 @@ import type { InterfaceRef } from "../interface-ref.ts";
 import { defineThing, type KindInfo } from "../kind.ts";
 import { kindView, ThingKindsView } from "../kinds-view.ts";
 import { type InterfaceHolder, thingAs } from "../thing-as.ts";
+import { reportOnce } from "../thing-as-page.ts";
 import { thingInterface } from "../thing-interface.ts";
+import type { ThingPage } from "../thing-page.ts";
 import { thingServer } from "../thing-server.ts";
 import { Workspace } from "../workspace.ts";
 import { type World, world } from "./world.ts";
@@ -467,6 +471,26 @@ describe("the page's binding (pure)", () => {
 			undefined,
 		);
 		assert.equal(onServer.kind === "bound" ? onServer.binding.contract : undefined, server.v5.contract);
+	});
+});
+
+describe("the page's reports of a refusal", () => {
+	it("tells one naming a party to update once per registration and interface, kept no longer than the registration (Opus)", async (t) => {
+		const reported = t.mock.method(console, "error", () => {});
+		const behind = new PluginError("interface_version", "things: behind", {});
+		let page: ThingPage | undefined = { kind: "test.box", info: BoxV2.info, views: [] };
+		reportOnce(page, Probe2, behind);
+		reportOnce(page, Probe2, behind);
+		reportOnce(page, Probe1, behind);
+		// A refusal naming nobody to update isn't told.
+		reportOnce({ kind: "test.box", info: BoxV2.info, views: [] }, Probe2, new PluginError("uninstalled", "gone", {}));
+		assert.equal(reported.mock.callCount(), 2);
+		// A new registration of the kind (a reload) is told again.
+		reportOnce({ kind: "test.box", info: BoxV2.info, views: [] }, Probe2, behind);
+		assert.equal(reported.mock.callCount(), 3);
+		const registration = new WeakRef(page);
+		page = undefined;
+		assert.ok(await collected([registration]), "the told refusals keep their registration");
 	});
 });
 
