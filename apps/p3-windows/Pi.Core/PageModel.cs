@@ -89,12 +89,13 @@ public enum WebViewEnd
 /// <param name="channel">The channel to the Pi.</param>
 /// <param name="view">The web view.</param>
 /// <param name="askAgain">How long the model waits before it asks the channel again while no Pi answers.</param>
-/// <param name="replaces">
-/// Why the web view before this one was done, if it was replaced: one done for want of a script after the page's
-/// process ended (<see cref="WebViewEnd.NoScriptInPlace"/>) has spent the page process's budget for both (Astra, the
-/// Polish re-review).
+/// <param name="pageProcessEndedUnshown">
+/// Whether the web view this one replaces had seen its page's process end with no page shown since
+/// (<see cref="PageProcessEndedUnshown"/>): the budget lasts across web views until a page is shown, whatever ended the
+/// one before (Astra, the Polish re-reviews).
 /// </param>
-public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAgain, WebViewEnd? replaces)
+public sealed class PageModel(
+	IPiChannel channel, IPageView view, TimeSpan askAgain, bool pageProcessEndedUnshown)
 {
 	readonly CancellationTokenSource closed = new();
 	readonly NavigationIds navigations = new();
@@ -111,9 +112,15 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	bool rendererGone;
 
 	/// <summary>
-	/// Whether the page's process ended and no page came on screen since, in this web view or the one it replaces.
+	/// Whether the page's process ended and no page came on screen since, in this web view or the ones it replaces.
 	/// </summary>
-	bool rendererEndedUnshown = replaces == WebViewEnd.NoScriptInPlace;
+	bool rendererEndedUnshown = pageProcessEndedUnshown;
+
+	/// <summary>
+	/// Whether the page's process ended and no page came on screen since: carried to the web view that replaces this
+	/// one.
+	/// </summary>
+	public bool PageProcessEndedUnshown => rendererEndedUnshown;
 
 	/// <summary>What the window shows: changed only through <see cref="Handle"/>.</summary>
 	public WindowState State { get; private set; } = new WindowState.SigningIn();

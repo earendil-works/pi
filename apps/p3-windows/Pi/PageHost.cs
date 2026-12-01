@@ -56,18 +56,22 @@ sealed class PageHost : IPageView
 
 	/// <summary>
 	/// A web view not started yet (<see cref="StartAsync"/>), painted <paramref name="background"/>, for the Pi at the
-	/// other end of <paramref name="channel"/>, which <paramref name="prepare"/> makes ready in the web view; it
-	/// replaces one done for <paramref name="replaces"/>, if any.
+	/// other end of <paramref name="channel"/>, which <paramref name="prepare"/> makes ready in the web view;
+	/// <paramref name="pageProcessEndedUnshown"/> carries the web view's it replaces (PageModel).
 	/// </summary>
 	public PageHost(
-		Color background, IPiChannel channel, Action<CoreWebView2> prepare, PageEvents events, WebViewEnd? replaces)
+		Color background, IPiChannel channel, Action<CoreWebView2> prepare, PageEvents events,
+		bool pageProcessEndedUnshown)
 	{
 		View = new WebView2 { DefaultBackgroundColor = background };
 		this.events = events;
 		this.prepare = prepare;
 		key = channel.Key;
-		model = new PageModel(channel, this, TimeSpan.FromSeconds(1), replaces);
+		model = new PageModel(channel, this, TimeSpan.FromSeconds(1), pageProcessEndedUnshown);
 	}
+
+	/// <summary>Whether the page's process ended and no page came on screen since (PageModel).</summary>
+	public bool PageProcessEndedUnshown => model.PageProcessEndedUnshown;
 
 	/// <summary>Starts the web view in <paramref name="started"/>, then signs in.</summary>
 	public async Task StartAsync(Task<CoreWebView2Environment> started)

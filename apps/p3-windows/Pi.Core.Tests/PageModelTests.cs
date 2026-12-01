@@ -118,7 +118,7 @@ public sealed class PageModelTests
 	{
 		view = new View();
 		channel = new Channel();
-		model = new PageModel(channel, view, TimeSpan.FromMilliseconds(1), null);
+		model = new PageModel(channel, view, TimeSpan.FromMilliseconds(1), false);
 	}
 
 	/// <summary>Signs in, measured: the owner link loads as navigation 1, under way.</summary>
@@ -352,7 +352,7 @@ public sealed class PageModelTests
 		Assert.IsTrue(model.Closed);
 		// The failure first, read from the process (Opus, Astra, review round 1: a timer decided it).
 		var later = new View { BrowserExited = true };
-		model = new PageModel(channel, later, TimeSpan.FromMilliseconds(1), null);
+		model = new PageModel(channel, later, TimeSpan.FromMilliseconds(1), false);
 		model.Start();
 		model.ScriptFailed(error, model.Generation);
 		model.BrowserExited();
@@ -599,20 +599,27 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void AWebViewReplacedForWantOfAScriptHasSpentThePageProcesssBudget()
+	public void ThePageProcesssBudgetLastsAcrossWebViewsUntilAPageIsShown()
 	{
-		// The first web view's page process ended before its script was registered; the one replacing it ends its page
-		// process too before a page was shown (Astra, the Polish re-review).
-		model = new PageModel(channel, view, TimeSpan.FromMilliseconds(1), WebViewEnd.NoScriptInPlace);
+		// The web view before saw its page's process end with no page shown since (replaced for want of a script, or its
+		// browser ended after that sign-in): this one's page process ending before a page was shown ends the app
+		// (Astra, the Polish re-reviews).
+		var ended = new PageModel(channel, view, TimeSpan.FromMilliseconds(1), false);
+		ended.Start();
+		ended.RendererExited();
+		Assert.IsTrue(ended.PageProcessEndedUnshown);
+		model = new PageModel(channel, view, TimeSpan.FromMilliseconds(1), ended.PageProcessEndedUnshown);
 		SignInAndLoad();
 		model.RendererExited();
 		Assert.AreEqual(1, view.Ended.Count);
-		// One that replaced a web view whose browser ended has the budget whole.
+		// One whose page process did not end (its browser alone ended) leaves the budget whole: a browser's end neither
+		// spends nor refunds it.
 		Make();
-		model = new PageModel(channel, view, TimeSpan.FromMilliseconds(1), WebViewEnd.BrowserEnded);
+		model = new PageModel(channel, view, TimeSpan.FromMilliseconds(1), false);
 		SignInAndLoad();
 		model.RendererExited();
 		Assert.AreEqual(0, view.Ended.Count);
+		Assert.IsTrue(model.PageProcessEndedUnshown);
 	}
 
 	[TestMethod]
