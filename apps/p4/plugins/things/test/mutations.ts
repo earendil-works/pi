@@ -1698,8 +1698,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346: a kind's default ticks name only its own ticks",
 		file: `${T}/kind.ts`,
-		find: "\t\tif (Object.hasOwn(data.ticks, tick)) {\n\t\t\tthrow new Error(`${name}.defaultTicks:",
-		replace: "\t\tif (false) {\n\t\t\tthrow new Error(`${name}.defaultTicks:",
+		find: "\t\tif (Object.hasOwn(data.ticks, tick)) {",
+		replace: "\t\tif (false) {",
 		tests: [`${T}/test/kind.test.ts`],
 	},
 	{
@@ -1740,8 +1740,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346: an interface step maps exactly what it changed",
 		file: `${T}/interface.ts`,
-		find: "if (!Object.hasOwn(given, key)) throw new Error(`${path}.${key}: missing mapping`);",
-		replace: "if (!Object.hasOwn(given, key)) continue;",
+		find: "if (!Object.hasOwn(given, key)) throw new Error(",
+		replace: "if (false) throw new Error(",
 		tests: [`${T}/test/interface.test.ts`],
 	},
 	{
