@@ -1906,7 +1906,23 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   or array, and no entry gives the shared empty one. So read it now and don't keep it across turns: call `get` or
   `rows` again. A cache never shows half a commit; a refused or
   rolled-back step changes nothing. Its attempt's end takes it out of the store's caches and its reads throw the
-  object's error.
+  object's error. A step check reads a cache through `read` (`CachedRead`: the reads, no feed).
+- **The change feed:** `subscribe(listener)` on the owner's handle calls `listener(changes)` once per adopted commit
+  that changed the cache, `changes` being that commit's `{ key, before, after }` per row (rows typed as the cache's,
+  `undefined`: absent; an array the listener may keep), and returns its removal. It is called inside the commit's
+  publication (its batch), after every cache the commit changed adopted it, before the commit's watch frames go out:
+  a listener reads any cache and finds the whole commit. It may not change anything there: a `self.tx` inside it
+  rejects `invalid/reentrant` (the batch refuses reentry), so a listener that must write does it after the batch
+  (`queueMicrotask`). A listener that throws is removed and reported to the host's `onError` (`listener_error`), as a
+  watch listener; the commit stands. The load tells nothing (it is no commit): a listener subscribed in the factory
+  hears from the first commit after the load. The feed ends with the attempt: its listeners are dropped, and `subscribe` on
+  an ended cache throws the object's error; a restart's successor subscribes its own in its factory.
+  ```ts
+  const links = self.cache(t.links, { indexes: { here: byEq("workspace") } });
+  links.subscribe((changes) => {                            // once per commit that changed a link
+    for (const { before, after } of changes) moved(before?.workspace, after?.workspace);
+  });
+  ```
 - **Activation:** after the tables are prepared, inside the host data gate, before the object goes live, the cache
   loads every row in key order, a page of 1,000 rows per statement (a bound on the load's transient memory: every row is
   read), all in one turn of the commit queue (`ChordStore.inLine`), so no commit lands between a read and its adoption.
@@ -1941,7 +1957,7 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
      between its old and new places; any other is unfiled from the entries of before and filed in those of after.
      Before's interned values are released; the overlay goes with the first adoption (every step of the group ran, and
      each change carries its rows). Once every cache of the commit adopted, the change feed tells each cache's
-     subscribers (`TableCache.subscribe`: `{ table, changes }`, in the commit's publication; a subscriber reading
+     listeners (`subscribe`, below: the commit's changes to that cache, in the commit's publication; a listener reading
      another cache finds it adopted too; the queries served from memory follow it). A refused step, alone or replayed
      alone after its group rolled back, adopts nothing.
   **Cost:** the changed rows, a bulk write's key search, one keyed read per changed key of a cached table; a commit

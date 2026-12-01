@@ -16,7 +16,7 @@ import type { StagedWrite } from "../../src/store/step.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import { holdNextCommit, metered, settledHeap, tableIn } from "../support.ts";
-import { cacheWorld, commit, expectExact, type LinkRefs, Links, link, SPEC } from "./cache-world.ts";
+import { cacheWorld, commit, expectExact, type LinkRefs, Links, link, SPEC, unreported } from "./cache-world.ts";
 
 describe("load", () => {
 	it("reads every row in key order, a page of 1,000 at a time", async () => {
@@ -30,7 +30,7 @@ describe("load", () => {
 			reads++;
 			return statements(read, ctx);
 		};
-		await again.load(world.store, counting);
+		await again.load(world.store, unreported, counting);
 		expect(reads).toBe(3);
 		expect(again.size).toBe(2500);
 		expect(counts()["chord.cache.loaded"]).toBe(2500);
@@ -43,7 +43,7 @@ describe("load", () => {
 		const queued = commit(world, { write: (tx) => tx.put(link("w", "a", "p/")) });
 		await held.entered;
 		const again = new TableCache(Links, world.handle.sql.table, SPEC, new Interner(), "app.store");
-		const loading = again.load(world.store, context);
+		const loading = again.load(world.store, unreported, context);
 		held.release();
 		await Promise.all([queued, loading]);
 		expect(again.size).toBe(1);
@@ -107,16 +107,13 @@ describe("the change feed", () => {
 		});
 		await commit(world, { write: (tx) => tx.delete({ workspace: "w", thing: "a" }) });
 		expect(inside).toEqual([true, true]);
-		expect(
-			world.feeds.map(({ changes }) => changes.map(({ before, after }) => [before?.sort, after?.thing])),
-		).toEqual([
+		expect(world.feeds.map((changes) => changes.map(({ before, after }) => [before?.sort, after?.thing]))).toEqual([
 			[
 				[1, "a"],
 				[undefined, "b"],
 			],
 			[[2, undefined]],
 		]);
-		expect(world.feeds[0]!.table).toBe(world.handle.sql.table);
 	});
 });
 
@@ -126,7 +123,7 @@ describe("the change feed across caches", () => {
 		const Others = defineTable("others", { version: 1, columns: { id: str() }, key: ["id"] });
 		const handle = await tableIn(world.store, Others);
 		const others = new TableCache(Others, handle.sql.table, {}, new Interner(), "app.store");
-		await others.load(world.store, context);
+		await others.load(world.store, unreported, context);
 		const staged: StagedWrite[] = [];
 		const links = new TableChanges(world.handle, staged);
 		const rest = new TableChanges(handle, staged);

@@ -14,7 +14,7 @@ import type { StagedWrite } from "../../src/store/step.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import { memoryStore, metered, tableIn } from "../support.ts";
-import { cacheWorld, commit, expectExact, type LinkRefs, link } from "./cache-world.ts";
+import { cacheWorld, commit, expectExact, type LinkRefs, link, unreported } from "./cache-world.ts";
 
 const Items = defineTable("items", {
 	version: 1,
@@ -43,7 +43,7 @@ describe("order", () => {
 			new Interner(),
 			"app.store",
 		);
-		await cache.load(store, context);
+		await cache.load(store, unreported, context);
 		const ordered = cache.ordered("byName");
 		const { sql, params } = ordered.statement(["g"]);
 		const stored = await store.read((executor) => executor.all<{ id: string }>(sql, ...params), context);

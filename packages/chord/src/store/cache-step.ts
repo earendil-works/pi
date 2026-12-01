@@ -2,7 +2,7 @@
 // in each cached table (a keyed write its key; a bulk write, before it runs, the keys of its condition, selected in the
 // step's transaction), and after the commit's writes reads each one's final row back by key, so the database decides
 // the stored values (no second evaluator). The changes become the step's part of its group's overlay and are adopted
-// after `COMMIT`, in queue order, inside the commit's batch, where the cache tells its subscribers; a refused or
+// after `COMMIT`, in queue order, inside the commit's batch, where the cache tells its listeners; a refused or
 // rolled-back step adopts nothing. An untouched cached table costs a commit nothing.
 
 import type { Context } from "../context/index.ts";
@@ -111,7 +111,7 @@ export class CacheRefresh {
 	}
 
 	/**
-	 * Adopts each cache's changes, then tells each cache's subscribers, inside the commit's batch: a subscriber reading
+	 * Adopts each cache's changes, then tells each cache's listeners, inside the commit's batch: a listener reading
 	 * another cache of the commit finds it adopted too.
 	 */
 	adopt(): void {

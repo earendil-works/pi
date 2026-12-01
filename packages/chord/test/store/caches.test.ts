@@ -6,7 +6,7 @@ import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { TableCache } from "../../src/store/cache.ts";
 import { Interner } from "../../src/store/interner.ts";
-import { cacheWorld, Links, SPEC } from "./cache-world.ts";
+import { cacheWorld, Links, SPEC, unreported } from "./cache-world.ts";
 
 const ENDED = new ChordError({ code: "released", reason: "ended", message: "ended" });
 
@@ -15,7 +15,7 @@ describe("caches", () => {
 		const { store, cache, handle } = await cacheWorld();
 		expect(store.caches.get(handle.sql.table)).toBe(cache);
 		const successor = new TableCache(Links, handle.sql.table, SPEC, new Interner(), "app.store");
-		await successor.load(store, context);
+		await successor.load(store, unreported, context);
 		expect(store.caches.get(handle.sql.table)).toBe(successor);
 		cache.end(store, ENDED);
 		expect(store.caches.get(handle.sql.table)).toBe(successor);

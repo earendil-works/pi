@@ -59,7 +59,7 @@ describe("keyed writes", () => {
 				tx.delete({ workspace: "w1", thing: "c" });
 			},
 		});
-		expect(world.feeds.at(-1)!.changes.map(({ key, after }) => [key, after?.sort])).toEqual([
+		expect(world.feeds.at(-1)!.map(({ key, after }) => [key, after?.sort])).toEqual([
 			[world.cache.keyOfKey({ workspace: "w1", thing: "b" }), 5],
 		]);
 		await expectExact(world);
@@ -147,9 +147,10 @@ describe("group commit", () => {
 		const first = commit(world, { write: (tx) => tx.put(link("w1", "a", "pi/a/", 2)) });
 		const second = commit(world, { write: (tx) => tx.put(link("w1", "a", "pi/a/", 3)) });
 		await Promise.all([first, second]);
-		expect(world.feeds.map(({ changes }) => changes.map(({ before, after }) => [before?.sort, after?.sort]))).toEqual(
-			[[[1, 2]], [[2, 3]]],
-		);
+		expect(world.feeds.map((changes) => changes.map(({ before, after }) => [before?.sort, after?.sort]))).toEqual([
+			[[1, 2]],
+			[[2, 3]],
+		]);
 		await expectExact(world);
 	});
 

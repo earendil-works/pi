@@ -2,8 +2,8 @@
 // commit, filed in declared indexes and ordered indexes, read synchronously. `self.cache(table, spec)` declares one in
 // the table owner's factory; its spec is checked here once (cached columns, index forms over them, the table index each
 // mirrors). It loads every row at activation, in one turn of the store's commit queue; from then on the commit step
-// (`cache-step.ts`) reads back the rows commits change and the cache adopts them commit by commit after `COMMIT`. The
-// caches of one owner share one interner.
+// (`cache-step.ts`) reads back the rows commits change and the cache adopts them commit by commit after `COMMIT`, then
+// tells its change listeners (`subscribe`). The caches of one owner share one interner.
 
 import type { Context } from "../context/index.ts";
 import {
@@ -84,8 +84,8 @@ export type CachedRowOf<C extends Columns, S> = Pick<RowOf<C>, CachedNames<C, S>
 /** Values an index read takes, by index name. */
 export type ValuesByName = { readonly [name: string]: readonly unknown[] };
 
-/** A cache as reads take it: synchronous, as of the last adopted commit. */
-export interface CachedTable<R, K, I extends ValuesByName = ValuesByName, O extends ValuesByName = ValuesByName>
+/** A cache as reads take it (its owner's handle, a step check's view): synchronous, as of the last adopted commit. */
+export interface CachedRead<R, K, I extends ValuesByName = ValuesByName, O extends ValuesByName = ValuesByName>
 	extends CachedRowsOf<R> {
 	/** The row with `key`, or `undefined`. */
 	get(key: K): R | undefined;
@@ -96,6 +96,25 @@ export interface CachedTable<R, K, I extends ValuesByName = ValuesByName, O exte
 	/** How many rows it holds. */
 	readonly size: number;
 }
+
+/** A cache as its owner holds it (`self.cache`): its reads and its change feed. */
+export interface CachedTable<R, K, I extends ValuesByName = ValuesByName, O extends ValuesByName = ValuesByName>
+	extends CachedRead<R, K, I, O> {
+	/**
+	 * Calls `listener` with each adopted commit's changes to this cache, once per commit, inside the commit's
+	 * publication, after every cache the commit changed adopted it; until the returned removal or the attempt's end. A
+	 * listener reads caches; a `self.tx` there rejects `invalid/reentrant`. One that throws is removed and reported
+	 * (`listener_error`), and the commit stands. Throws the attempt's end once it ended.
+	 */
+	subscribe(listener: (changes: readonly CachedChange<R>[]) => void): () => void;
+}
+
+/** One row a commit changed in a cache: its row key, and its row before and after (`undefined`: absent). */
+export type CachedChange<R> = {
+	readonly key: RowKey;
+	readonly before: R | undefined;
+	readonly after: R | undefined;
+};
 
 /** An index as reads take it. */
 export interface CachedIndex<R, V extends readonly unknown[]> {
@@ -129,15 +148,11 @@ export type CachedTableOf<C extends Columns, K extends readonly string[], S exte
 	ValuesOf<RowOf<C>, NonNullable<S["ordered"]>>
 >;
 
-/** One row a commit changed: its row key, the row before (adopted or the group's) and after; `undefined`: absent. */
-export type CacheChange = {
-	readonly key: RowKey;
-	readonly before: CachedRow | undefined;
-	readonly after: CachedRow | undefined;
-};
+/** One row a commit changed, as the commit step makes it: its row before is the adopted one or the group's. */
+export type CacheChange = CachedChange<CachedRow>;
 
-/** What an adopted commit changed in one cache, as its subscribers are told inside the commit's publication. */
-export type CacheFeed = { readonly table: string; readonly changes: readonly CacheChange[] };
+/** A change listener's subscription: one per `subscribe` call, so the same function subscribed twice is told twice. */
+type Subscription = { readonly listener: (changes: readonly CacheChange[]) => void };
 
 /** A scalar column's schema by its type. */
 const SCALARS = { str: () => str(), int: () => int(), num: () => num(), bool: () => bool() };
@@ -150,7 +165,7 @@ const SLOT_BYTES = 8;
 
 /**
  * One cache of a table, owned by the attempt that declared it: its rows by row key, its indexes and ordered indexes,
- * the overlay of a commit group not adopted yet, and its subscribers; its key and index text values are interned in
+ * the overlay of a commit group not adopted yet, and its change listeners; its key and index text values are interned in
  * the owner's interner. Read anywhere on its host; written only by `load` and `adopt`.
  */
 export class TableCache implements CachedTable<CachedRow, object> {
@@ -184,7 +199,9 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	/** The read-back of one row by key, in the commit step. */
 	readonly readBack: string;
 	#overlay: Overlay | undefined;
-	readonly #subscribers = new Set<(feed: CacheFeed) => void>();
+	readonly #subscriptions = new Set<Subscription>();
+	/** Where a throwing listener's error goes (its host's `onError`), from its load on: only a loaded cache is told. */
+	#report: ((error: unknown) => void) | undefined;
 	/** Set once its attempt ended: reads throw it, and a load under way stops. */
 	#ended: ChordError | undefined;
 
@@ -378,7 +395,7 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	/**
 	 * Adopts one commit's `changes` (made in its step): a row whose routing an index reads is unchanged takes its old
 	 * row's place there, any other is unfiled from the entries of before and filed in those of after; before's interned
-	 * values are let go of; its group's overlay goes. Counts the splices and the bytes they moved. Its subscribers are
+	 * values are let go of; its group's overlay goes. Counts the splices and the bytes they moved. Its listeners are
 	 * told by `tell`, once every cache of the commit adopted.
 	 */
 	adopt(changes: readonly CacheChange[], context: Context): void {
@@ -412,29 +429,43 @@ export class TableCache implements CachedTable<CachedRow, object> {
 		}
 	}
 
-	/** Tells its subscribers one adopted commit's `changes`, inside its publication. */
+	/**
+	 * Tells its listeners one adopted commit's `changes`, inside its publication. A listener subscribed meanwhile hears
+	 * from the next commit on, one removed meanwhile is not called; one that throws is removed and reported.
+	 */
 	tell(changes: readonly CacheChange[]): void {
-		const feed: CacheFeed = { table: this.table, changes };
-		for (const subscriber of this.#subscribers) subscriber(feed);
+		if (this.#subscriptions.size === 0) return;
+		for (const subscription of [...this.#subscriptions]) {
+			if (!this.#subscriptions.has(subscription)) continue;
+			try {
+				subscription.listener(changes);
+			} catch (error) {
+				// As a throwing watch listener: it ends, and the commit (adopted already) stands.
+				this.#subscriptions.delete(subscription);
+				this.#report!(error);
+			}
+		}
 	}
 
-	/**
-	 * Tells `subscriber` what each adopted commit changed, inside its publication, until the returned removal (the
-	 * change feed the queries served from memory follow).
-	 */
-	subscribe(subscriber: (feed: CacheFeed) => void): () => void {
-		this.#subscribers.add(subscriber);
-		return () => this.#subscribers.delete(subscriber);
+	/** Calls `listener` with each adopted commit's changes, until the returned removal or its attempt's end. */
+	subscribe(listener: (changes: readonly CacheChange[]) => void): () => void {
+		this.#assertLive();
+		const subscription: Subscription = { listener };
+		this.#subscriptions.add(subscription);
+		return () => {
+			this.#subscriptions.delete(subscription);
+		};
 	}
 
 	/**
 	 * Loads every row in key order, a page at a time, in one turn of the store's commit queue (no commit lands between a
 	 * read and its adoption), each ordered entry sorted once at the end; then takes its place in the store's caches,
 	 * in the same synchronous section as its last check of its attempt's end: every later commit's step keeps it
-	 * current. Its attempt's end stops it at the turn's start or at a page and throws that end; a failure throws (its
-	 * activation fails `broken`).
+	 * current, and a listener that throws is reported to `report`. Its attempt's end stops it at the turn's start or at
+	 * a page and throws that end; a failure throws (its activation fails `broken`).
 	 */
-	async load(store: ChordStore, context: Context): Promise<void> {
+	async load(store: ChordStore, report: (error: unknown) => void, context: Context): Promise<void> {
+		this.#report = report;
 		const sql = this.#sql;
 		const definition = this.#definition;
 		const order = { columns: definition.key, direction: "asc" } as const;
@@ -470,10 +501,14 @@ export class TableCache implements CachedTable<CachedRow, object> {
 		for (const ordered of this.#ordered.values()) ordered.load(row);
 	}
 
-	/** Its attempt ended: `store`'s commits keep it current no more, a load under way stops, and reads throw `error`. */
+	/**
+	 * Its attempt ended: `store`'s commits keep it current no more, a load under way stops, its listeners are dropped,
+	 * and reads and `subscribe` throw `error`.
+	 */
 	end(store: ChordStore, error: ChordError): void {
 		this.#ended = error;
 		this.#overlay = undefined;
+		this.#subscriptions.clear();
 		store.caches.unregister(this);
 	}
 

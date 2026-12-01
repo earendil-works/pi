@@ -1736,7 +1736,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				else if (host.store !== undefined) this.#bindSets(NO_ITEMS, host.store);
 				// Every cache loaded before the object goes live, in the gate: what loads is current (ERNDL-1354).
 				const caches = this.#extras?.caches;
-				if (caches !== undefined) await caches.load(this.#opening);
+				if (caches !== undefined) await caches.load(host.batch.reportListener, this.#opening);
 				// With followed members its own queries load at its reader step, when something follows them (ERNDL-1242).
 				if (currentVersion(this.#object.served.contract).followed.size === 0) {
 					for (const query of this.#queries) await query.load(this.#opening);

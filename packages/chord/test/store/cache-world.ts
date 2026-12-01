@@ -8,7 +8,7 @@ import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/i
 import { bool, byEq, byPrefix, int, obj, opt, str } from "../../src/contracts/index.ts";
 import type { SqliteValue } from "../../src/sqlite/index.ts";
 import { Batch } from "../../src/state/internal.ts";
-import { type CacheFeed, type CacheSpec, type DeclaredSpec, TableCache } from "../../src/store/cache.ts";
+import { type CacheChange, type CacheSpec, type DeclaredSpec, TableCache } from "../../src/store/cache.ts";
 import { type CheckRead, stageCheck } from "../../src/store/cache-check.ts";
 import { type CachedRow, prefixesOf } from "../../src/store/cache-index.ts";
 import { CacheRefresh } from "../../src/store/cache-step.ts";
@@ -80,8 +80,13 @@ export type CacheWorld = {
 	readonly handle: TableHandle;
 	readonly cache: TableCache;
 	readonly batch: Batch;
-	readonly feeds: CacheFeed[];
+	readonly feeds: (readonly CacheChange[])[];
 };
+
+/** The report of a cache no listener of which throws: a call fails the test where it happens. */
+export function unreported(error: unknown): never {
+	throw error;
+}
 
 /** A fresh world: `rows` put before the cache loads (one commit), then the cache of `spec` loaded. */
 export async function cacheWorld(
@@ -99,9 +104,9 @@ export async function cacheWorld(
 		await at.commit(staged, { admit: () => true, adopt: () => {} }, context);
 	}
 	const cache = new TableCache(Links, handle.sql.table, spec, new Interner(), "app.store");
-	await cache.load(at, context);
-	const feeds: CacheFeed[] = [];
-	cache.subscribe((feed) => feeds.push(feed));
+	await cache.load(at, unreported, context);
+	const feeds: (readonly CacheChange[])[] = [];
+	cache.subscribe((changes) => feeds.push(changes));
 	return { store: at, handle, cache, batch, feeds };
 }
 

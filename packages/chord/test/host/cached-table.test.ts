@@ -1,16 +1,17 @@
 // Tests of `self.cache` on a host (ERNDL-1354, design §10 "Cached tables"): a cache loads every row once before its
 // object goes live, a failed load fails the activation `broken`, declarations are checked (also by a reload's staging),
 // a host data import or delete keeps it current, an ended attempt's cache is let go of (reads throw, it is collected),
-// and a reload while held restarts the owner with its table unchanged, with an added index and with a dropped one.
+// a reload while held restarts the owner with its table unchanged, with an added index and with a dropped one; and the
+// owner's change feed (`subscribe`, typed by the cache's rows) tells each adopted commit once every cache of it adopted.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { byEq, int, local, method, obj, str } from "../../src/contracts/index.ts";
 import type { ChordError } from "../../src/data/index.ts";
 import { AttemptCaches } from "../../src/host/cached-table.ts";
 import { createHost, defineFacet, type FacetHost, type Host, type StoreSelf } from "../../src/host/index.ts";
 import type { ArchivePart } from "../../src/store/archive.ts";
-import type { CachedTable, TableCache } from "../../src/store/cache.ts";
+import type { CachedChange, CachedTable, TableCache } from "../../src/store/cache.ts";
 import type { CachedRow } from "../../src/store/cache-index.ts";
 import { CacheRefresh } from "../../src/store/cache-step.ts";
 import { host as hostColumn } from "../../src/store/host-column.ts";
@@ -20,6 +21,7 @@ import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
+import { unreported } from "../store/cache-world.ts";
 import { expectCollected, flushed, loaded, memoryStore, metered, rejection, Session, tableIn } from "../support.ts";
 
 /** Entries of sessions: each belongs to its session's host; a label and a rank; a JSON note. */
@@ -152,7 +154,7 @@ describe("one owner, one interner", () => {
 			w!.put({ ws: "family" });
 			m!.put({ ws: "family", person: "ann" });
 		});
-		await owner.load(context);
+		await owner.load(unreported, context);
 		// family, and ann: one string each, whichever tables hold them.
 		expect(workspaces.interned).toBe(2);
 		expect(members.interned).toBe(2);
@@ -362,6 +364,123 @@ describe("lifecycle", () => {
 		const without = seen.caches.at(-1)!;
 		expect(() => without.index("byRank")).toThrow('no index "byRank"');
 		expect(ids(without, "b")).toEqual(["e2"]);
+		await host.close(context);
+	});
+});
+
+/** Notes with a JSON body (not cached by default) and a tag per note: a commit of `put` writes both tables. */
+const Notes = defineTable("notes", {
+	version: 1,
+	columns: { id: str(), label: str(), rank: int(), body: json(obj({ text: str() }), { version: 1 }) },
+	key: ["id"],
+	indexes: { by_label: ["label"] },
+});
+
+const Tags = defineTable("tags", { version: 1, columns: { id: str() }, key: ["id"] });
+
+const NoteStore = local("app.notes", {
+	version: 1,
+	params: {},
+	members: { put: method(obj({ id: str(), label: str(), rank: int() })) },
+});
+
+/** The attempt a listener runs in: its tags cache, its `self`, and its place among the attempts that subscribed. */
+type Attempt = { readonly tags: { readonly size: number }; readonly self: StoreSelf; readonly index: number };
+
+/** What a test's listener does with each commit's changes to the notes cache. */
+type Listen = (changes: readonly CachedChange<{ readonly rank: number }>[], attempt: Attempt) => void;
+
+/** What each attempt subscribed: its removal, and the attempt's notes cache. */
+type Subscribed = { readonly stop: () => void; readonly notes: { subscribe(listener: () => void): () => void } }[];
+
+/** Serves `NoteStore` with caches of both tables; each attempt's factory subscribes `listen` to its notes cache. */
+function serveNotes(h: FacetHost, listen: Listen, subscribed: Subscribed): void {
+	h.serve(NoteStore, (_, self: StoreSelf) => {
+		const [notes, tags] = [self.table(Notes), self.table(Tags)];
+		const cachedNotes = self.cache(notes, { indexes: { byLabel: byEq("label") } });
+		const cachedTags = self.cache(tags, {});
+		const attempt: Attempt = { tags: cachedTags, self, index: subscribed.length };
+		const stop = cachedNotes.subscribe((changes) => {
+			// Typed by the cache's rows: its cached columns (every scalar one), not the JSON body.
+			expectTypeOf(changes[0]!.after!.rank).toEqualTypeOf<number>();
+			// @ts-expect-error the body is not cached
+			void changes[0]!.after?.body;
+			listen(changes, attempt);
+		});
+		subscribed.push({ stop, notes: cachedNotes });
+		return {
+			put: async ({ id, label, rank }, ctx) => {
+				await self.tx(async (tx) => {
+					tx.put(notes, { id, label, rank, body: { text: "" } });
+					tx.put(tags, { id });
+				}, ctx);
+				return null;
+			},
+		};
+	});
+}
+
+describe("the change feed", () => {
+	it("tells the owner each commit's changes once every cache of the commit adopted, until its removal", async () => {
+		const told: unknown[] = [];
+		const subscribed: Subscribed = [];
+		const listen: Listen = (changes, { tags }) =>
+			told.push([changes.map(({ before, after }) => [before?.rank, after?.rank]), tags.size]);
+		const { host } = await loaded((h) => serveNotes(h, listen, subscribed), { store: await memoryStore() });
+		const notes = await host.get(NoteStore, {}, context);
+		await notes.put({ id: "n1", label: "a", rank: 1 }, context);
+		await notes.put({ id: "n1", label: "a", rank: 2 }, context);
+		// The tags cache adopted the commit's tag before the notes listener ran.
+		expect(told).toEqual([
+			[[[undefined, 1]], 1],
+			[[[1, 2]], 1],
+		]);
+		subscribed[0]!.stop();
+		await notes.put({ id: "n2", label: "a", rank: 1 }, context);
+		expect(told.length).toBe(2);
+		await host.close(context);
+	});
+
+	it("a transaction inside a listener rejects reentrant; a throwing listener is reported and removed, the commit stands", async () => {
+		const outcomes: Promise<string>[] = [];
+		let calls = 0;
+		const listen: Listen = (_changes, { self }) => {
+			calls++;
+			outcomes.push(
+				self
+					.tx(async () => null, context)
+					.then(
+						() => "committed",
+						(error: ChordError) => `${error.code}/${error.reason}`,
+					),
+			);
+			throw new Error("listener failed");
+		};
+		const subscribed: Subscribed = [];
+		const { host, errors } = await loaded((h) => serveNotes(h, listen, subscribed), { store: await memoryStore() });
+		const notes = await host.get(NoteStore, {}, context);
+		await notes.put({ id: "n1", label: "a", rank: 1 }, context);
+		expect(await Promise.all(outcomes)).toEqual(["invalid/reentrant"]);
+		expect(errors).toEqual([{ kind: "listener_error", error: new Error("listener failed") }]);
+		await notes.put({ id: "n2", label: "a", rank: 2 }, context);
+		expect(calls).toBe(1);
+		await host.close(context);
+	});
+
+	it("ends with its attempt: a restarted owner's old listener hears nothing, and its old cache refuses subscribing", async () => {
+		const told: string[] = [];
+		const subscribed: Subscribed = [];
+		const facet = (h: FacetHost) => serveNotes(h, (_changes, { index }) => told.push(`attempt ${index}`), subscribed);
+		const { host } = await loaded(facet, { store: await memoryStore() });
+		const notes = await host.get(NoteStore, {}, context);
+		const report = await host.reload([{ name: "@test/app", facet: defineFacet(facet) }], context);
+		expect(report.objects).toEqual([{ object: "app.notes", kind: "restarted" }]);
+		await flushed();
+		await notes.put({ id: "n1", label: "a", rank: 1 }, context);
+		// The first attempt's listener, staging's (never loaded, never told) and the successor's.
+		expect(subscribed.length).toBe(3);
+		expect(told).toEqual(["attempt 2"]);
+		expect(() => subscribed[0]!.notes.subscribe(() => {})).toThrow(/released|ended/);
 		await host.close(context);
 	});
 });

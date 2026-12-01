@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import type { Tx } from "../../src/documents/transaction.ts";
-import type { CachedTable } from "../../src/store/cache.ts";
+import type { CachedRead } from "../../src/store/cache.ts";
 import type { CheckRead } from "../../src/store/cache-check.ts";
 import type { CachedRow } from "../../src/store/cache-index.ts";
 import { holdNextCommit, rejection } from "../support.ts";
@@ -53,7 +53,7 @@ describe("a check in the commit step", () => {
 		const first = commit(world, { write: (tx) => tx.put(link("w1", "b", "pi/b/", 0)) });
 		const second = commit(world, {
 			check: (read) => {
-				const cache = read(world.cache) as CachedTable<CachedRow, object>;
+				const cache = read(world.cache) as CachedRead<CachedRow, object>;
 				seen.push(cache.get({ workspace: "w1", thing: "b" })?.thing, cache.size);
 				seen.push([...cache.index("here").get("w1").values()].map((row) => row.thing).sort());
 				seen.push(
@@ -130,10 +130,10 @@ describe("a check in the commit step", () => {
 
 	it("refuses `read` and its views once the check returned", async () => {
 		const world = await cacheWorld([link("w1", "a", "pi/a/")]);
-		let kept: { read: CheckRead; view: CachedTable<CachedRow, object> } | undefined;
+		let kept: { read: CheckRead; view: CachedRead<CachedRow, object> } | undefined;
 		await commit(world, {
 			check: (read) => {
-				kept = { read, view: read(world.cache) as CachedTable<CachedRow, object> };
+				kept = { read, view: read(world.cache) as CachedRead<CachedRow, object> };
 			},
 		});
 		expect(() => kept!.read(world.cache)).toThrow(/after its check/);

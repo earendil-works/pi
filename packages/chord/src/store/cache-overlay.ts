@@ -7,7 +7,7 @@
 import type { CacheValue } from "../contracts/index.ts";
 import { invalid } from "../data/internal.ts";
 import type { SqliteExecutor } from "../sqlite/index.ts";
-import type { CacheChange, CachedIndex, CachedOrdered, CachedTable, TableCache } from "./cache.ts";
+import type { CacheChange, CachedIndex, CachedOrdered, CachedRead, TableCache } from "./cache.ts";
 import type { CachedRow, CacheIndex, Route, RowKey } from "./cache-index.ts";
 import type { OrderedIndex } from "./cache-ordered.ts";
 
@@ -78,7 +78,7 @@ export class Overlay {
  * `read` gives. An entry the group changed reads as the adopted one with the group's rows laid over it (an index's
  * without a copy, an ordered one's copied and its changed rows placed by binary search); the rest are the adopted ones.
  */
-export class CacheView implements CachedTable<CachedRow, object> {
+export class CacheView implements CachedRead<CachedRow, object> {
 	readonly #cache: TableCache;
 	readonly #overlay: Overlay | undefined;
 	readonly #scope: CheckScope;

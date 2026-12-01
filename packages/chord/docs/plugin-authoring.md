@@ -198,6 +198,11 @@ host.serve(Store, (_params, self) => {
 - **Entry reads are live:** `index(...).get(...)` gives the entry's own map and `ordered(...).rows(...)` its own
   array, changed in place at each commit (an emptied entry is dropped, a later one is new; no entry gives a shared empty
   one). Read them now and don't keep them across turns: call `get` or `rows` again.
+- **Follow your cache's commits** with `cache.subscribe((changes) => …)`: once per commit that changed it, with each
+  row's `{ key, before, after }` typed as the cache's rows (`undefined`: absent), after every cache of the commit
+  adopted it (read any of them: they show the whole commit); it returns the removal. It runs inside the commit's
+  publication: read caches there, but don't write: a `self.tx` inside it rejects `invalid/reentrant`. A listener that
+  throws is removed and reported (`listener_error`). It ends with the attempt: a restart's factory subscribes again.
 - **A permission and its write as one decision:** `tx.check((read) => …)` runs in the commit step before the writes,
   over the caches as the commit finds them; throw to refuse (the object stays live). A check is synchronous: it may
   not return a promise. Inside a check read through `read` (`read(cache)`, `read(ref.facts)`); a cache read directly

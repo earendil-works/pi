@@ -40,9 +40,12 @@ export class AttemptCaches {
 		return this.#caches.some((cache) => cache === value);
 	}
 
-	/** Loads every cache, one after another (each in a turn of the store's commit queue); a failure throws. */
-	async load(context: Context): Promise<void> {
-		for (const cache of this.#caches) await cache.load(this.#store, context);
+	/**
+	 * Loads every cache, one after another (each in a turn of the store's commit queue), their throwing change listeners
+	 * reported to `report`; a failure throws.
+	 */
+	async load(report: (error: unknown) => void, context: Context): Promise<void> {
+		for (const cache of this.#caches) await cache.load(this.#store, report, context);
 	}
 
 	/** The attempt ended: its caches leave the store's caches (a load under way stops), their reads throw `error`. */

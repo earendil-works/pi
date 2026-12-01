@@ -81,7 +81,7 @@ const copy = await importStore(sqliteBackend(db), decodeJsonl(bytes), ctx);
   write first selects the keys of its condition, then the changed keys' final rows are read back by key after the
   writes; the changes are the step's part of its group's overlay (`cache-overlay.ts`) and are adopted after `COMMIT`,
   commit by commit, inside the commit's batch (a row whose routing is unchanged replaced in place), then the change feed
-  (`TableCache.subscribe`) tells them. Text values of the key and indexes are interned in the owner's `interner.ts`.
+  (`subscribe`, public on the owner's `CachedTable`; a throwing listener removed and reported) tells them. Text values of the key and indexes are interned in the owner's `interner.ts`.
   Step checks (`tx.check((read) => …)`, synchronous, `cache-check.ts`) run first in the step, reading caches through the
   overlay; a throw refuses the commit. Counters: `chord.cache.loaded`, `.read_back`, `.splices`, `.bytes_moved`.
 - Writes in `self.tx`: `put` (an upsert), `update(key, set)`, `delete(key)`, `updateWhere(where, set)`,

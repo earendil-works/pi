@@ -5,8 +5,10 @@
 export type { ArchiveManifest, ArchivePart } from "./archive.ts";
 export { type Backend, sqliteBackend } from "./backend.ts";
 export type {
+	CachedChange,
 	CachedIndex,
 	CachedOrdered,
+	CachedRead,
 	CachedRowOf,
 	CachedTable,
 	CachedTableOf,

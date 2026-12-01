@@ -8,7 +8,7 @@ import type { CachedFact, FactDeclaration, Static } from "../contracts/index.ts"
 import { invalid } from "../data/internal.ts";
 import { NO_ITEMS } from "../lists.ts";
 import type { SqliteExecutor } from "../sqlite/index.ts";
-import type { CachedTable, ValuesByName, ValuesOf } from "./cache.ts";
+import type { CachedRead, CachedTable, ValuesByName, ValuesOf } from "./cache.ts";
 import type { CheckScope } from "./cache-overlay.ts";
 import type { StagedWrite } from "./step.ts";
 
@@ -18,7 +18,7 @@ type FactKey<D extends FactDeclaration> = {
 };
 
 /** A cache a `cached` member declares (`D`), read through a step: typed by its rows, key and forms. */
-export type FactRead<D extends FactDeclaration> = CachedTable<
+export type FactRead<D extends FactDeclaration> = CachedRead<
 	Static<D["row"]>,
 	FactKey<D>,
 	D extends { readonly indexes: infer I } ? ValuesOf<Static<D["row"]>, I> : Record<never, never>,
@@ -27,7 +27,7 @@ export type FactRead<D extends FactDeclaration> = CachedTable<
 
 /** What a step check reads with: an own cache, a `cached` member's caches, or one of them, through the step. */
 export interface CheckRead {
-	<R, K, I extends ValuesByName, O extends ValuesByName>(cache: CachedTable<R, K, I, O>): CachedTable<R, K, I, O>;
+	<R, K, I extends ValuesByName, O extends ValuesByName>(cache: CachedTable<R, K, I, O>): CachedRead<R, K, I, O>;
 	<D extends FactDeclaration>(cache: CachedFact<D>): FactRead<D>;
 	<T extends { readonly [name: string]: CachedFact<FactDeclaration> }>(
 		facts: T,
