@@ -18,6 +18,7 @@ import { Components, HostProvider, PageConnection, PageRoot, useRegistry } from 
 import * as React from "react";
 import * as jsx from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
+import { keyEntry } from "../api/v1/route.ts";
 import { LINK_PROTOCOL, SIGN_IN_STORAGE, SIGNED_IN_PATH, TOKEN_PROTOCOL } from "../app.ts";
 
 /** The connection's state, kept from the first report on: the page facet's object may go live after it. */
@@ -96,6 +97,9 @@ function Root() {
 	const Page = useRegistry(PageRoot);
 	return Page === undefined ? null : <Page />;
 }
+
+// The entry the document loaded on gets its key before anything reads it (each document its own screens).
+keyEntry();
 
 const token = localStorage.getItem(SIGN_IN_STORAGE);
 if (token === null) signOut();

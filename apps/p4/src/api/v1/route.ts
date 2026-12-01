@@ -111,11 +111,23 @@ export function navigate(path: string): void {
 /**
  * Goes to `path` in place of where the page is: going back skips the path it left. For an address resolved or
  * corrected in place (a view id written in, an app link canonicalized, a malformed piece replaced by the start), so no
- * Back step lands on it again.
+ * Back step lands on it again. The entry keeps its key: it is the same screen (`useScreenId`), its lists kept.
  */
 export function redirect(path: string): void {
-	history.replaceState(newEntry(), "", path);
+	history.replaceState({ [ENTRY]: currentEntry() || crypto.randomUUID() }, "", path);
 	dispatchEvent(new Event(NAVIGATED));
+}
+
+/**
+ * Gives the entry the document loaded on a key of its own (`useScreenId`) where it has none, in place (no history
+ * step), keeping what its state holds: a reload or Back to it keeps the key, and two documents (two browser tabs, a
+ * link opened cold) are two screens. The page's entry calls it once, before it renders.
+ */
+export function keyEntry(): void {
+	if (currentEntry() !== "") return;
+	const state: unknown = history.state;
+	const kept = typeof state === "object" && state !== null ? state : {};
+	history.replaceState({ ...kept, [ENTRY]: crypto.randomUUID() }, "");
 }
 
 /**
@@ -123,8 +135,9 @@ export function redirect(path: string): void {
  * history entry's key. Back to an entry gives its lists the id they had there, so `useHeld` holds them again within
  * its linger with no fetch, and two entries of one address are two screens with their own ends. Components of one
  * screen asking for the same list with the same filters share it (one object, one window: a page more shows in both).
- * A sheet's entry keeps its screen's key (`useSheet`), so a sheet opening changes no list. Every entry `navigate` and
- * `redirect` make has a key; the one the document loaded on has none (`""`), the only such entry.
+ * A sheet's entry keeps its screen's key (`useSheet`), so a sheet opening changes no list. Every entry has a key:
+ * `navigate` gives a new one, `redirect` keeps the entry's, and the page's entry gives the one the document loaded on
+ * its own (`keyEntry`), so two documents of one person are two screens.
  */
 export function useScreenId(): string {
 	return useSyncExternalStore(subscribe, currentEntry);
@@ -184,7 +197,7 @@ function pathOf(segments: readonly string[]): string {
 /** The field of `history.state` holding the entry's key. */
 const ENTRY = "p4entry";
 
-/** The current entry's key, `""` when it has none (the entry the document loaded on). */
+/** The current entry's key, `""` when it has none (before `keyEntry`, or a state other page code wrote). */
 function currentEntry(): string {
 	// The history's state is any page code's: a trust boundary.
 	const state: unknown = history.state;

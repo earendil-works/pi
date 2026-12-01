@@ -2,8 +2,9 @@
 // hook or part answers, chosen by the address's `?probe=` (`things`, `managed`, `linkable`, `children`, `roots`,
 // `people`, `picker`, `locate`; `part`: `ThingPart` of thing `t` with `part=`; `make`: `KindMake` of `kind=`), on
 // workspace `w`, with the filters the test sets in its params (`of=notes`, `from=above`, `kinds=1`, `query=...`), its
-// answer as JSON and a button for `more`; the screen's id (`useScreenId`); buttons that navigate away and to a new
-// entry showing the roots again (page-wide with `screen=p4.page`). Test code: plain elements.
+// answer as JSON and a button for `more`; the screen's id (`useScreenId`); buttons that navigate away, replace the
+// address in place, and go to a new entry showing the roots again (page-wide with `screen=p4.page`). Test code: plain
+// elements.
 
 import { defineFacet, defineThing, defineWorkspace, NotesKind, obj, str } from "@earendil-works/p4/v1";
 import {
@@ -14,6 +15,7 @@ import {
 	type MakeProps,
 	navigate,
 	PageRoot,
+	redirect,
 	SettingsIcon,
 	ThingPart,
 	thingPage,
@@ -70,6 +72,9 @@ function ListsProbe() {
 			<p data-screen>{useScreenId()}</p>
 			<button type="button" data-navigate onClick={() => navigate("/w/w?probe=other")}>
 				navigate
+			</button>
+			<button type="button" data-redirect onClick={() => redirect("/w/w?probe=replaced")}>
+				redirect
 			</button>
 			<button type="button" data-go-roots onClick={() => navigate("/w/w?probe=roots")}>
 				roots

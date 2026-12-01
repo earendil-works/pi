@@ -3,8 +3,8 @@
 // (denied while not admitted, ready with its rows, `more` with `moreAfter`, a live change of the rows, denied after a
 // revoke); the params each hook sends (`of` a kind's name, `from`, `kinds` sorted and joined, `query`, `purpose`);
 // `useLocate` denied and ready; a page-wide list (`screen`) kept across navigations with no new hold; the screen id
-// the same on Back to an entry and apart across entries. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the same on Back to an entry and apart across entries, the first entry's its own, kept by a replace and a reload, so
+// two cold pages of one person page their lists apart. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,9 +15,10 @@ import {
 	NotesKind,
 	QUERY_MAX,
 	type Reference,
+	SIGN_IN_STORAGE,
 	type ThingListRow,
 } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, Browser, DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
 import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
 
 const ANNA = { kind: "person", id: "anna", name: "Anna" } as const;
@@ -235,6 +236,60 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await page.open(`/w/w?probe=linkable&query=${"x".repeat(QUERY_MAX + 1)}`);
 			await shows(page, `a.kind === "failed"`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-lists-probe]") !== null`), true);
+		});
+	});
+
+	it("useScreenId: the entry the document loaded on has its own, kept by a replace and a reload (Opus)", async () => {
+		await probing(async (page) => {
+			const { browser } = page;
+			const screen = () => browser.text("[data-screen]");
+			await page.open("/w/w?probe=none");
+			await browser.wait(`document.querySelector("[data-screen]") !== null`);
+			const first = await screen();
+			assert.notEqual(first, "");
+			await browser.click("[data-redirect]");
+			await browser.wait(`location.search === "?probe=replaced"`);
+			assert.equal(await screen(), first);
+			await browser.reload();
+			await browser.wait(`document.querySelector("[data-screen]")?.textContent === ${JSON.stringify(first)}`);
+		});
+	});
+
+	it("two cold pages of one person page the same list apart (Astra)", async () => {
+		await probing(async (page, fixtures) => {
+			const list = "things.things-list";
+			const params = { workspace: "w", from: "", of: "" };
+			const rows = Array.from({ length: 51 }, (_, i) => thing(`t${i}`, `t${i}`));
+			await fixtures(async (f, ctx) => {
+				await f.rows({ list, params, caller: CALLER, rows }, ctx);
+				await f.admit({ list, params, caller: CALLER, admitted: true }, ctx);
+			});
+			await page.open("/w/w?probe=things");
+			await shows(page, `a.rows?.length === 50`);
+			// A second browser, signed in with the first one's token, opening the same address cold.
+			const other = await Browser.start();
+			try {
+				const token = await page.browser.evaluate<string>(
+					`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`,
+				);
+				await other.open(`${page.origin}/_p4/signed-in`);
+				await other.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
+				await other.open(`${page.origin}/w/w?probe=things`);
+				await other.wait(
+					`JSON.parse(document.querySelector("[data-answer]")?.textContent || "null")?.rows?.length === 50`,
+				);
+				assert.equal(await fixtures((f, ctx) => f.made({ list, caller: CALLER }, ctx)), 2, "a list each");
+				await page.browser.click("[data-more]");
+				await shows(page, `a.rows?.length === 51`);
+				assert.equal(
+					await other.evaluate<number>(
+						`JSON.parse(document.querySelector("[data-answer]").textContent).rows.length`,
+					),
+					50,
+				);
+			} finally {
+				await other.close();
+			}
 		});
 	});
 });

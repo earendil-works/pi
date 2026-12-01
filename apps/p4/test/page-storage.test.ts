@@ -24,6 +24,7 @@ async function page(stored: Map<string, string>, removed: string[] = []) {
 		"react/jsx-runtime": { jsx: () => ({}), jsxs: () => ({}) },
 		"react-dom/client": { createRoot: () => ({ render() {} }) },
 		"../app.ts": { SIGN_IN_STORAGE: "stored", SIGNED_IN_PATH: "/signed-in" },
+		"../api/v1/route.ts": { keyEntry: () => {} },
 	};
 	vm.runInNewContext(code, {
 		require: (name: string) => modules[name] ?? {},
