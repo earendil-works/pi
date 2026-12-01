@@ -86,12 +86,21 @@
 	cursor: pointer;
 }
 
-.toggle[data-panel-open] > svg {
+.toggle[data-panel-open] > svg,
+.fold[data-panel-open] > svg {
 	transform: rotate(90deg);
 }
 
 .fold {
-	composes: toggle;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-x-small) 0;
+	border: 0;
+	background: none;
+	text-align: start;
+	cursor: pointer;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }

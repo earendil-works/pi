@@ -6,7 +6,17 @@
 // in plain words, one checkbox each; unticked sends `without: { <party>: "all" }` (U68). Done, the sheet finishes and
 // `onAdded` gets the new thing.
 
-import { Button, Checkbox, Field, Heading, Input, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
+import {
+	Button,
+	Checkbox,
+	Field,
+	Heading,
+	Input,
+	SegmentedControl,
+	SelectionControlAndLabel,
+	Stack,
+	Text,
+} from "@earendil-works/elanor-react";
 import { type MessageData, type ThingListRow, ticksOf, Workspace, withTicks } from "@earendil-works/p4/v1";
 import {
 	DescriptionIcon,
@@ -425,21 +435,25 @@ function Defaults({
 		<Stack data-things-defaults={kind} gap="xSmall">
 			<Text>{t("startsWith", title)}</Text>
 			{defaults.map(({ party, ticks }) => (
-				<label className={styles.row} key={party}>
-					<Checkbox.Root
-						checked={!unticked.has(party)}
-						data-things-default={party}
-						onCheckedChange={(checked: boolean) => {
-							const next = new Set(unticked);
-							if (checked) next.delete(party);
-							else next.add(party);
-							onChange(next);
-						}}
-					>
-						<Checkbox.Indicator />
-					</Checkbox.Root>
+				<SelectionControlAndLabel
+					control={
+						<Checkbox.Root
+							checked={!unticked.has(party)}
+							data-things-default={party}
+							onCheckedChange={(checked: boolean) => {
+								const next = new Set(unticked);
+								if (checked) next.delete(party);
+								else next.add(party);
+								onChange(next);
+							}}
+						>
+							<Checkbox.Indicator />
+						</Checkbox.Root>
+					}
+					key={party}
+				>
 					{t("partyMay", party === "everyone" ? t("everyoneHere") : t("agents"), listed(ticks, t("and")))}
-				</label>
+				</SelectionControlAndLabel>
 			))}
 		</Stack>
 	);
