@@ -133,8 +133,14 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// <summary>How many navigations of the top-level document started in this web view.</summary>
 	int navigationsStarted;
 
+	/// <summary>
+	/// Whether the show of a commit that ends its navigation's wait is being sent: it is sent before the state machine
+	/// hears of the commit, and stamped as the state after it, with no navigation under way.
+	/// </summary>
+	bool committingLatest;
+
 	/// <summary>What a script sent now was sent to (PageHost hands it back with the script's failure).</summary>
-	public ScriptSent Sending => new(generation, navigationsStarted, Navigating);
+	public ScriptSent Sending => new(generation, navigationsStarted, Navigating && !committingLatest);
 
 	/// <summary>Whether a navigation away from the document there is under way.</summary>
 	bool Navigating =>
@@ -205,8 +211,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		navigations.Committed(id, errorPage);
 		// The number is the show's, sent on every commit. The window takes it as the number the document's messages must
 		// reach only for a document of the latest navigation that is no error page (WebView2's never says ready).
-		var document = view.AskForReady();
 		bool counts = navigations.IsLatest(id) && !errorPage;
+		committingLatest = counts;
+		var document = view.AskForReady();
+		committingLatest = false;
 		Handle(new WindowEvent.Committed(counts ? document : null));
 		// A replaced navigation's document after the latest ended: the show just sent asks it.
 		if (WindowStates.AsksAgain(State, navigations) && document is { } asked)

@@ -57,7 +57,19 @@ public sealed class PageModelTests
 
 		public void Trust(Uri? origin) => Trusted = origin;
 
-		public long? AskForReady() => Trusted is null ? null : ++Sequence;
+		/// <summary>What the model says each show is sent to, while <see cref="Stamp"/> is set.</summary>
+		public List<ScriptSent> Asked { get; } = [];
+
+		/// <summary>
+		/// What the model says a script sent now is sent to (its <c>Sending</c>), as PageHost takes it.
+		/// </summary>
+		public Func<ScriptSent>? Stamp { get; set; }
+
+		public long? AskForReady()
+		{
+			if (Stamp is { } stamp) Asked.Add(stamp());
+			return Trusted is null ? null : ++Sequence;
+		}
 
 		public Task InstalledAsync() => Installed.TryDequeue(out var next) ? next : Task.CompletedTask;
 
@@ -531,6 +543,22 @@ public sealed class PageModelTests
 			thread.Drain();
 			Assert.AreEqual(2, channel.Asked);
 		});
+
+	[TestMethod]
+	public void ACommitsOwnShowFailingIsTheDocumentsFailure() => TestThread.Run(thread =>
+	{
+		// Astra, the fixes' reviews: sent before the state machine heard of the commit, the show was stamped as sent
+		// during the navigation, and its failure got a free retry.
+		SignInAndLoad();
+		view.Stamp = () => model.Sending;
+		model.ContentLoading(1, errorPage: false);
+		var failed = new InvalidOperationException("the show failed");
+		model.ScriptFailed(failed, view.Asked[^1]);
+		Assert.AreEqual(2, view.Asked.Count, "asked again once");
+		model.ScriptFailed(failed, view.Asked[^1]);
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked, "then a sign-in");
+	});
 
 	[TestMethod]
 	public void ASignInThatStartedWhileARecoveryWaitedIsTheRecovery() => TestThread.Run(thread =>
