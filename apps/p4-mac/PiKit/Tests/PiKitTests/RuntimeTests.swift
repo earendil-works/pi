@@ -3,9 +3,10 @@
 // nothing under the key; a manifest line that is malformed, repeated or names a path outside the payload is refused,
 // as is a manifest without the build, Node or p3, and a payload without a manifest or a readable build; a copy already
 // there is used as it is; a new payload's copy leaves the other copies and the updater's files alone; a removed copy
-// is gone at once and its key copied anew, and a key that is no key is refused; a payload replaced while it is copied
-// lands nothing; what a crash left is cleared, also when the copy asked for is there, and a staging folder made
-// read-only never stops a copy; copies at once make one folder, a copy waits for the lock the updater holds, and
+// is gone at once and its key copied anew, also with a read-only folder in it, and a key that is no key is refused; a
+// payload replaced while it is copied lands nothing; a copy across volumes is checked by every hash; what a crash left
+// is cleared, also when the copy asked for is there, a staging folder made read-only never stops a copy, and clearing
+// one changes no mode outside it; copies at once make one folder, a copy waits for the lock the updater holds, and
 // the updater removes a copy and writes `Current` under one lock; the copy's executables carry no quarantine; the root
 // is kept out of Time Machine.
 import CryptoKit
@@ -268,32 +269,50 @@ import Testing
 		_ = try fixture.copy()
 		#expect(throws: RuntimeCopyError.notAKey(key)) { try removeRuntimeCopy(key, from: fixture.root) }
 		#expect(FileManager.default.fileExists(atPath: outside.path(percentEncoded: false)))
+		let none = fixture.folder.appending(path: "no-root", directoryHint: .isDirectory)
+		#expect(throws: RuntimeCopyError.notAKey(key), "also without a root") { try removeRuntimeCopy(key, from: none) }
+	}
+
+	@Test func aCopyWithAReadOnlyFolderIsRemoved() throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		let copy = try fixture.copy()
+		#expect(chmod(copy.directory.appending(path: "node/bin").path(percentEncoded: false), 0o555) == 0)
+		try removeRuntimeCopy(copy.key, from: fixture.root)
+		#expect(try fixture.copies() == [])
 	}
 
 	@Test func aPayloadReplacedWhileItIsCopiedLeavesNothingUnderTheKeyItWasReadAs() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
-		let (payload, root) = (fixture.payload, fixture.root)
-		let copied = DispatchSemaphore(value: 0)
-		let result = Results()
+		// The manifest as the copy read it before waiting for the lock; the app replaced meanwhile (an update).
+		let read = try Data(contentsOf: fixture.payload.appending(path: "MANIFEST"))
 		var files = Fixture.files
 		files["build.json"] = #"{ "commit": "def456", "committedAt": "2026-12-02T15:04:05Z", "node": "v26.13.1" }"#
-		try withRuntimeLock(root) { _ in
-			// The copy reads the manifest, then waits for the lock; the app is replaced meanwhile (an update). The
-			// second is for the copy's thread to have read the manifest; on a machine so loaded that it has not, the
-			// copy reads the new payload and the test fails without a bug.
-			DispatchQueue.global().async {
-				result.add(Result { try copyRuntime(from: payload, into: root) })
-				copied.signal()
-			}
-			Thread.sleep(forTimeInterval: 1)
-			try fixture.write(files["build.json"]!, at: "build.json")
-			try fixture.writeManifest(files)
+		try fixture.write(files["build.json"]!, at: "build.json")
+		try fixture.writeManifest(files)
+		#expect(throws: RuntimeCopyError.changed) {
+			try copyRuntime(manifest: read, from: fixture.payload, into: fixture.root)
 		}
-		copied.wait()
-		#expect(throws: RuntimeCopyError.changed) { try result.all.first!.get() }
 		#expect(try fixture.copies() == [])
 		#expect(try fixture.copy().build.commit == "def456", "the next copy is the payload as it is then")
+	}
+
+	@Test func aCopyAcrossVolumesIsCheckedByEveryHash() throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		// A payload on a volume of its own (a disk image), the copies on the temporary folder's: no clone, a copy file
+		// by file. A file changed after the manifest, at the same size, is found by its hash.
+		let volume = try DiskImage(in: fixture.folder)
+		defer { volume.detach() }
+		let payload = volume.mount.appending(path: "payload", directoryHint: .isDirectory)
+		try FileManager.default.copyItem(at: fixture.payload, to: payload)
+		try Data("b node".utf8).write(to: payload.appending(path: "node/bin/node"))
+		#expect(throws: RuntimeCopyError.differs("node/bin/node")) { try copyRuntime(from: payload, into: fixture.root) }
+		#expect(try fixture.copies() == [])
+		try Data("a node".utf8).write(to: payload.appending(path: "node/bin/node"))
+		let copy = try copyRuntime(from: payload, into: fixture.root)
+		#expect(try String(contentsOf: copy.node, encoding: .utf8) == "a node")
 	}
 
 	@Test func aListedFileThatIsAFolderInTheCopyIsMissing() throws {
@@ -340,6 +359,29 @@ import Testing
 		#expect(chmod(inner.deletingLastPathComponent().path(percentEncoded: false), 0o555) == 0)
 		#expect(try fixture.copy() == copy)
 		#expect(try fixture.copies() == [copy.key])
+	}
+
+	@Test func clearingAStagingFolderChangesNoModeOutsideIt() throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		// Outside: a read-only folder and a read-only file. In a staging folder made read-only: a link to the folder and
+		// a hard link to the file.
+		let outside = fixture.folder.appending(path: "outside", directoryHint: .isDirectory)
+		let file = outside.appending(path: "file")
+		try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+		try Data("mine".utf8).write(to: file)
+		let staging = fixture.root.appending(path: ".staging-left", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+		try FileManager.default.createSymbolicLink(at: staging.appending(path: "folder"), withDestinationURL: outside)
+		try FileManager.default.linkItem(at: file, to: staging.appending(path: "file"))
+		#expect(chmod(file.path(percentEncoded: false), 0o444) == 0)
+		#expect(chmod(outside.path(percentEncoded: false), 0o555) == 0)
+		#expect(chmod(staging.path(percentEncoded: false), 0o555) == 0)
+		_ = try fixture.copy()
+		var status = stat()
+		#expect(stat(outside.path(percentEncoded: false), &status) == 0 && status.st_mode & 0o777 == 0o555)
+		#expect(stat(file.path(percentEncoded: false), &status) == 0 && status.st_mode & 0o777 == 0o444)
+		#expect(chmod(outside.path(percentEncoded: false), 0o755) == 0, "for the fixture's removal")
 	}
 
 	@Test func copiesAtOnceMakeOneFolder() throws {
@@ -391,6 +433,31 @@ import Testing
 		defer { fixture.done() }
 		_ = try fixture.copy()
 		#expect(try fixture.root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+	}
+
+	/// A small HFS+ disk image, attached under `folder` with `hdiutil`, for a volume other than the temporary folder's.
+	private struct DiskImage {
+		let mount: URL
+
+		init(in folder: URL) throws {
+			let image = folder.appending(path: "volume.dmg").path(percentEncoded: false)
+			mount = folder.appending(path: "volume", directoryHint: .isDirectory)
+			try Self.hdiutil(["create", "-quiet", "-size", "8m", "-fs", "HFS+", "-volname", "runtime-test", image])
+			try Self.hdiutil(["attach", "-quiet", "-nobrowse", "-mountpoint", mount.path(percentEncoded: false), image])
+		}
+
+		func detach() {
+			try? Self.hdiutil(["detach", "-quiet", "-force", mount.path(percentEncoded: false)])
+		}
+
+		private static func hdiutil(_ arguments: [String]) throws {
+			let process = Process()
+			process.executableURL = URL(filePath: "/usr/bin/hdiutil")
+			process.arguments = arguments
+			try process.run()
+			process.waitUntilExit()
+			guard process.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
+		}
 	}
 
 	/// What happened, in order, across threads.

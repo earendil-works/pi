@@ -85,9 +85,12 @@ for start in cold warm; do
 	echo "$status" | grep -q '^running' || { echo "smoke: p3 status: $status" >&2; exit 1; }
 	# The server and its supervisor (`p3 start` runs one) each run on the copy's Node, never the bundle's or one on a
 	# PATH.
+	pids=""
 	for role in pid supervisor; do
 		pid="$(echo "$status" | awk -v role="$role" '$1 == role { print $2 }')"
 		case "$pid" in '' | *[!0-9]*) echo "smoke: p3 status names no $role: $status" >&2; exit 1 ;; esac
+		case " $pids " in *" $pid "*) echo "smoke: the server and its supervisor are one process: $status" >&2; exit 1 ;; esac
+		pids="$pids $pid"
 		runs="$(realpath "$(ps -o comm= -p "$pid")")"
 		[ "$runs" = "$(realpath "$node")" ] || { echo "smoke: the $role ($pid) runs $runs" >&2; exit 1; }
 	done

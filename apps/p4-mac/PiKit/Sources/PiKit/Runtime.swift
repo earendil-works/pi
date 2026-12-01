@@ -9,13 +9,14 @@
 //
 // The copy is a clone of the payload's folder: one `clonefile`, under 1 s for p3's 27,000 files on an M2, where cloning
 // them one by one took 12 s. Across volumes, where APFS cannot clone, it is copied file by file instead (`copyItem`,
-// about as slow as cloning them one by one, or slower). It is made in a staging folder, checked (every file the
+// about as slow as cloning them one by one, or slower), and then every file's hash is checked too: a copy file by file
+// is no snapshot of a folder an update may replace meanwhile. It is made in a staging folder, checked (every file the
 // manifest lists, with its size, and nothing else) and renamed into place, under a lock (`<root>/.lock`, `flock`; the
 // updater's switch takes it too, `withRuntimeLock`), so two app instances make one copy, and a folder under a key is
 // always a complete copy: the rename is the copy's last step, and a removal renames a copy away before it deletes it.
-// What a crash leaves (a staging folder, half copied or half deleted) the next copy clears. The check reads no file's
-// bytes (5 s for the payload's 234 MB): the bundle's signature covers them, and the clone shares them. The smoke test
-// checks the hashes. The copy's executables carry no quarantine (`unquarantine`).
+// What a crash leaves (a staging folder, half copied or half deleted) the next copy clears. The check of a clone reads
+// no file's bytes (5 s for the payload's 234 MB): the bundle's signature covers them, and the clone shares them. The
+// smoke test checks the hashes. The copy's executables carry no quarantine (`unquarantine`).
 import CryptoKit
 import Darwin
 import Foundation
@@ -80,6 +81,11 @@ public enum RuntimeCopyError: Error, Equatable {
 public func copyRuntime(from payload: URL, into root: URL) throws -> RuntimeCopy {
 	let manifestURL = payload.appending(path: "MANIFEST", directoryHint: .notDirectory)
 	guard let manifest = try? Data(contentsOf: manifestURL) else { throw RuntimeCopyError.noManifest(manifestURL) }
+	return try copyRuntime(manifest: manifest, from: payload, into: root)
+}
+
+/// `copyRuntime(from:into:)` with the payload's manifest as read before the lock: what the key is made of.
+func copyRuntime(manifest: Data, from payload: URL, into root: URL) throws -> RuntimeCopy {
 	let key = SHA256.hash(data: manifest).map { String(format: "%02x", $0) }.joined()
 	try makeRoot(root)
 	let lock = try RuntimeLock(root)
@@ -91,17 +97,19 @@ public func copyRuntime(from payload: URL, into root: URL) throws -> RuntimeCopy
 		let entries = try manifestEntries(manifest)
 		let staging = stagingFolder(in: root)
 		do {
-			try clone(payload, to: staging)
+			let cloned = try clone(payload, to: staging)
 			// The key comes from the manifest read before the clone: an app replaced in between (an update) would put
 			// another build under it. The staged manifest is the one the check holds the copy to.
 			guard (try? Data(contentsOf: staging.appending(path: "MANIFEST"))) == manifest else {
 				throw RuntimeCopyError.changed
 			}
-			try unquarantine(try check(staging, against: entries), in: staging)
+			let executables = try check(staging, against: entries)
+			if !cloned { try checkHashes(staging, against: entries) }
+			try unquarantine(executables, in: staging)
 			_ = try runtimeBuild(in: staging)
 			try FileManager.default.moveItem(at: staging, to: directory)
 		} catch {
-			try? FileManager.default.removeItem(at: staging)
+			removeStagingFolder(staging)
 			throw error
 		}
 	}
@@ -111,6 +119,7 @@ public func copyRuntime(from payload: URL, into root: URL) throws -> RuntimeCopy
 /// Removes the copy `key` from `root`, if there, under the lock. For the updater's pruning (ERNDL-1197); inside
 /// `withRuntimeLock`, use the `removeCopy` it hands its body.
 public func removeRuntimeCopy(_ key: String, from root: URL) throws {
+	try checkKey(key)
 	guard FileManager.default.fileExists(atPath: root.path(percentEncoded: false)) else { return }
 	try withRuntimeLock(root) { removeCopy in try removeCopy(key) }
 }
@@ -129,16 +138,21 @@ public func withRuntimeLock<T>(
 	return try body { key in try removeCopy(key, from: root) }
 }
 
-/// Removes the copy `key` from `root`, if there, its lock held: renamed away first, so no folder under a key is ever
-/// half deleted, then deleted (what a crash leaves, the next copy clears). A key is 64 lowercase hex digits, never a
-/// path: the updater reads keys from a file of its own, and `../Backups` would remove another folder.
+/// Removes the copy `key` from `root`, if there, its lock held: renamed away, which removes it (no folder under a key
+/// is ever half deleted), then deleted as far as it can be (what stays, the next copy clears).
 private func removeCopy(_ key: String, from root: URL) throws {
-	guard key.count == 64, key.allSatisfy(\.isLowercaseHexDigit) else { throw RuntimeCopyError.notAKey(key) }
+	try checkKey(key)
 	let directory = root.appending(path: key, directoryHint: .isDirectory)
 	guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else { return }
 	let away = stagingFolder(in: root)
 	try FileManager.default.moveItem(at: directory, to: away)
-	try FileManager.default.removeItem(at: away)
+	removeStagingFolder(away)
+}
+
+/// Refuses a key that is not 64 lowercase hex digits: never a path, since the updater reads keys from a file of its
+/// own, and `../Backups` would remove another folder.
+private func checkKey(_ key: String) throws {
+	guard key.count == 64, key.allSatisfy(\.isLowercaseHexDigit) else { throw RuntimeCopyError.notAKey(key) }
 }
 
 /// `root`, made when missing and kept out of Time Machine: about 230 MB a copy, which the bundle can always make again.
@@ -170,12 +184,18 @@ private let runtimeBuildDecoder: JSONDecoder = {
 	return decoder
 }()
 
-/// The manifest's files: size by path, relative to the payload. Each line is a lowercase hex sha256, a size and a path
+/// A file the manifest lists: its size and sha256 (lowercase hex).
+private struct ManifestEntry {
+	let size: Int
+	let sha256: Substring
+}
+
+/// The manifest's files by path, relative to the payload. Each line is a lowercase hex sha256, a size and a path
 /// that is relative, stays inside the payload and is listed once; the build, Node and p3 are among them. The manifest
 /// is the bundle's, sealed by its signature, but one that could name a file elsewhere or run nothing is refused all the
 /// same.
-private func manifestEntries(_ manifest: Data) throws -> [String: Int] {
-	var entries: [String: Int] = [:]
+private func manifestEntries(_ manifest: Data) throws -> [String: ManifestEntry] {
+	var entries: [String: ManifestEntry] = [:]
 	let lines = String(decoding: manifest, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
 	for (index, line) in lines.enumerated() {
 		if line.isEmpty, index == lines.count - 1 { break }
@@ -186,7 +206,7 @@ private func manifestEntries(_ manifest: Data) throws -> [String: Int] {
 		let path = String(fields[2])
 		let parts = path.split(separator: "/", omittingEmptySubsequences: false)
 		guard !path.hasPrefix("/"), !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }),
-			entries.updateValue(size, forKey: path) == nil
+			entries.updateValue(ManifestEntry(size: size, sha256: fields[0]), forKey: path) == nil
 		else { throw RuntimeCopyError.badManifest(line: index + 1) }
 	}
 	for path in ["build.json", "node/bin/node", "p3/node_modules/@earendil-works/p3/dist/p3.js"]
@@ -201,21 +221,23 @@ extension Character {
 	fileprivate var isLowercaseHexDigit: Bool { isASCII && (isNumber || ("a"..."f").contains(self)) }
 }
 
-/// Clones `source`'s folder to `destination` in one call; across volumes, where APFS cannot clone, copies it.
-private func clone(_ source: URL, to destination: URL) throws {
+/// Clones `source`'s folder to `destination` in one call, answering true; across volumes, where APFS cannot clone,
+/// copies it, answering false.
+private func clone(_ source: URL, to destination: URL) throws -> Bool {
 	// Without the trailing slash of a folder's URL: `clonefile` reads one on its destination as a folder that exists.
 	let (from, to) = (source.standardizedFileURL.path, destination.standardizedFileURL.path)
-	if Darwin.clonefile(from, to, 0) == 0 { return }
+	if Darwin.clonefile(from, to, 0) == 0 { return true }
 	let failure = errno
 	guard failure == EXDEV || failure == ENOTSUP else {
 		throw NSError(domain: NSPOSIXErrorDomain, code: Int(failure), userInfo: [NSFilePathErrorKey: from])
 	}
 	try FileManager.default.copyItem(at: source, to: destination)
+	return false
 }
 
 /// Checks that `copy` holds every file of `entries` with its size, and no other file or link besides the manifest;
 /// answers its executable files.
-private func check(_ copy: URL, against entries: [String: Int]) throws -> [String] {
+private func check(_ copy: URL, against entries: [String: ManifestEntry]) throws -> [String] {
 	// The URL enumerator with its keys prefetched: 0.3 s for p3's 27,000 files, where the path enumerator's attributes
 	// took 4 s.
 	let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey, .isExecutableKey]
@@ -229,13 +251,22 @@ private func check(_ copy: URL, against entries: [String: Int]) throws -> [Strin
 		if values.isDirectory == true { continue }
 		let path = url.relativePath
 		if path == "MANIFEST" { continue }
-		guard values.isRegularFile == true, let size = entries[path] else { throw RuntimeCopyError.unlisted(path) }
-		guard values.fileSize == size else { throw RuntimeCopyError.differs(path) }
+		guard values.isRegularFile == true, let entry = entries[path] else { throw RuntimeCopyError.unlisted(path) }
+		guard values.fileSize == entry.size else { throw RuntimeCopyError.differs(path) }
 		if values.isExecutable == true { executables.append(path) }
 		unseen.remove(path)
 	}
 	if let missing = unseen.min() { throw RuntimeCopyError.missing(missing) }
 	return executables
+}
+
+/// Checks every file of `entries` in `copy` against its sha256: for a copy made file by file (5 s for p3's payload).
+private func checkHashes(_ copy: URL, against entries: [String: ManifestEntry]) throws {
+	for (path, entry) in entries {
+		let data = try Data(contentsOf: copy.appending(path: path), options: .mappedIfSafe)
+		let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+		guard hash == entry.sha256 else { throw RuntimeCopyError.differs(path) }
+	}
 }
 
 /// Takes the quarantine off the files `paths` of `copy`. An app opened from a download carries
@@ -259,23 +290,32 @@ private func unquarantine(_ paths: [String], in copy: URL) throws {
 	}
 }
 
-/// Removes the staging folders a crashed copy or removal left in `root`, as far as it can: a folder that stays (one a
-/// person made read-only) never stops a copy, which stages under a name of its own.
+/// Removes the staging folders a crashed copy or removal left in `root`, as far as it can (`removeStagingFolder`).
 private func removeStaging(in root: URL) {
 	guard let names = try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false)) else {
 		return
 	}
 	for name in names where name.hasPrefix(".staging-") {
-		let folder = root.appending(path: name, directoryHint: .isDirectory)
-		if (try? FileManager.default.removeItem(at: folder)) != nil { continue }
-		// The app's own staging folder: everything in it made the owner's to change again, then removed. A folder is
-		// made writable as the walk reaches it, before the walk reads it; a link's own mode, never its target's.
-		chmod(folder.path(percentEncoded: false), 0o700)
-		if let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) {
-			for case let url as URL in walk { lchmod(url.path(percentEncoded: false), 0o700) }
-		}
-		try? FileManager.default.removeItem(at: folder)
+		removeStagingFolder(root.appending(path: name, directoryHint: .isDirectory))
 	}
+}
+
+/// Removes one of the app's staging folders as far as it can: a folder in it without its owner's write bit (`0555`, as
+/// npm can leave one) is made writable again, never a file or a link, whose mode is not the removal's business and may
+/// be another name's (a hard link). What still stays never stops a copy, which stages under a name of its own.
+private func removeStagingFolder(_ folder: URL) {
+	if (try? FileManager.default.removeItem(at: folder)) != nil { return }
+	let path = folder.path(percentEncoded: false)
+	var status = stat()
+	guard lstat(path, &status) == 0, status.st_mode & S_IFMT == S_IFDIR else { return }
+	chmod(path, 0o700)
+	// A folder is made writable as the walk reaches it, before the walk reads it.
+	if let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey]) {
+		for case let url as URL in walk where (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+			chmod(url.path(percentEncoded: false), 0o700)
+		}
+	}
+	try? FileManager.default.removeItem(at: folder)
 }
 
 /// The lock of the copies in a root, across processes (`flock` on `<root>/.lock`), held until released or the
