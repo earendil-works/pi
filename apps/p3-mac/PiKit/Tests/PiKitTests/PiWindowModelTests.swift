@@ -18,7 +18,8 @@
 // not show it; a window that hosts the page anew counts nothing free until the page answers, and a closed
 // window's measurement loads no root of the next run; a link to another site opens outside, a script going there opens
 // nothing, and the window stays; the pointer goes to the page, the latest once the one before came, is taken back while
-// a new document loads covered (the window drags as any then) and goes to it once it is shown.
+// a new document loads covered (the window drags as any then), goes to it once it is shown, and again to a new bridge
+// in it.
 import AppKit
 import Foundation
 import SwiftUI
@@ -407,21 +408,20 @@ import WebKit
 			try await loaded(model, pi)
 			try await ready(model)
 			let number = try #require(documentNumber(model))
-			let answer = { (sequence: Int, version: Int) in
-				"{ kind: 'pointer', version: \(version), sequence: \(sequence), at: { x: 910, y: 20 }, control: { x: 900, y: 10, width: 40, height: 30 } }"
+			let answer = { (sequence: Int, version: Int, ask: Int) in
+				"{ kind: 'pointer', version: \(version), sequence: \(sequence), ask: \(ask), control: { x: 900, y: 10, width: 40, height: 30 } }"
 			}
-			try await post(model, answer(number - 1, 1))
-			#expect(model.drag?.answer == nil, "the document before's")
-			try await post(model, answer(number, 2))
-			#expect(model.drag?.answer == nil, "a bridge of another version")
-			try await post(model, answer(number, 1))
-			let taken = PointerAnswer(at: CGPoint(x: 910, y: 20), control: CGRect(x: 900, y: 10, width: 40, height: 30))
-			#expect(model.drag?.answer == taken)
+			try await post(model, answer(number - 1, 1, 5))
+			#expect(model.drag?.pointer.answer == nil, "the document before's")
+			try await post(model, answer(number, 2, 5))
+			#expect(model.drag?.pointer.answer == nil, "a bridge of another version")
+			try await post(model, answer(number, 1, 5))
+			let taken = PointerAnswer(ask: 5, control: CGRect(x: 900, y: 10, width: 40, height: 30))
+			#expect(model.drag?.pointer.answer == taken)
 			for try await _ in model.page.reload() {}
 			try await until("the reload committed") { documentNumber(model) != number }
-			#expect(model.drag?.answer == nil, "forgotten at the commit")
-			try await post(model, answer(number, 1))
-			#expect(model.drag?.answer == nil, "the reloaded document's number is a later one")
+			try await post(model, answer(number, 1, 6))
+			#expect(model.drag?.pointer.answer == taken, "the reloaded document's number is a later one")
 		}
 	}
 
@@ -441,7 +441,7 @@ import WebKit
 			let resting = CGPoint(x: 300, y: 10)
 			drag.pointerNow = { resting }
 			_ = try await model.page.callJavaScript(record)
-			for x in 500..<550 { drag.give(CGPoint(x: x, y: 16)) }
+			for x in 500..<550 { drag.pointer.give(CGPoint(x: x, y: 16)) }
 			try await untilAsync("the last pointer came") {
 				try await model.page.callJavaScript("return window.pointers.at(-1)?.x === 549 && window.pointers.at(-1).y === 16") as? Bool == true
 			}
@@ -458,7 +458,14 @@ import WebKit
 			try await untilAsync("the resting pointer came") {
 				try await model.page.callJavaScript("return window.pointers.at(-1)?.x === 300 && window.pointers.at(-1).y === 10") as? Bool == true
 			}
-			drag.give(nil)
+			// A new bridge in the document (an apply of the plugin) says hello: it gets the resting pointer again, with a
+			// new number (opus and astra, review round 5).
+			let asks = try #require(try await model.page.callJavaScript("return window.pointers.length") as? Int)
+			try await post(model, "{ kind: 'hello', version: 1 }")
+			try await untilAsync("the pointer came again") {
+				try await model.page.callJavaScript("return window.pointers.length === \(asks + 1) && window.pointers.at(-1)?.x === 300") as? Bool == true
+			}
+			drag.pointer.give(nil)
 			try await untilAsync("the pointer left") {
 				try await model.page.callJavaScript("return window.pointers.at(-1) === null") as? Bool == true
 			}
@@ -651,12 +658,12 @@ import WebKit
 			try await loaded(model, pi)
 			try await ready(model)
 			let number = try #require(documentNumber(model))
-			try await post(model, "{ kind: 'pointer', version: 1, sequence: \(number), at: { x: 310, y: 20 }, control: null }")
-			#expect(model.drag?.answer == PointerAnswer(at: CGPoint(x: 310, y: 20), control: nil))
+			try await post(model, "{ kind: 'pointer', version: 1, sequence: \(number), ask: 5, control: null }")
+			#expect(model.drag?.pointer.answer == PointerAnswer(ask: 5, control: nil))
 			let replacement = testWindow()
 			model.attach(to: replacement)
 			defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: replacement) }
-			#expect(model.drag?.answer == nil)
+			#expect(model.drag?.pointer.answer == nil)
 		}
 	}
 

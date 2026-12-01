@@ -13,8 +13,8 @@
 //   page code that starts later (after an apply of the bridge plugin) reads the current values. A change is
 //   `safe-areas`; after each commit the app asks the new document for `ready` with `show` (`show()`): the current
 //   values again with a new number, which only that document can answer with. The pointer in the titlebar area goes to
-//   the page as `pointer` (`pointer(_:)`), the latest one once the one before was delivered; the page answers with the
-//   control under it.
+//   the page as `pointer` (`pointer(_:)`), numbered (`ask`, growing with each, never starting again), the latest one
+//   once the one before was delivered; the page answers with the control under it and the number it answers.
 // - The page's messages arrive at the handler `piHost`, in the page's world, and are taken only from the main frame on
 //   the Pi's own origin: frames inside the page and other sites get nothing through. Every message, both ways, says the
 //   bridge's version (`version`): the app takes the page's only in its own.
@@ -27,9 +27,9 @@ enum PageMessage: Equatable {
 	case hello(version: Int)
 	/// The values numbered `sequence` are applied and a frame with them is on screen.
 	case ready(sequence: Int)
-	/// At the pointer's point `at` the app gave, the page has the control whose box is `control`, or none; with the
-	/// values numbered `sequence`.
-	case pointer(sequence: Int, at: CGPoint, control: CGRect?)
+	/// At the point of the app's pointer numbered `ask`, the page has the control whose box is `control`, or none; with
+	/// the values numbered `sequence`.
+	case pointer(sequence: Int, ask: Int, control: CGRect?)
 
 	/// The message `body` holds, or `nil` for anything else (a trust boundary: whatever the page posted). The version
 	/// is read first: in another one only `hello` is taken, whatever else it holds (its shape is that version's); in the
@@ -50,12 +50,12 @@ enum PageMessage: Equatable {
 			guard let sequence = Self.sequence(message["sequence"]) else { return nil }
 			self = .ready(sequence: sequence)
 		case "pointer" where message.count == 5:
-			guard let sequence = Self.sequence(message["sequence"]), let at = Self.point(message["at"]) else { return nil }
+			guard let sequence = Self.sequence(message["sequence"]), let ask = Self.sequence(message["ask"]) else { return nil }
 			if message["control"] is NSNull {
-				self = .pointer(sequence: sequence, at: at, control: nil)
+				self = .pointer(sequence: sequence, ask: ask, control: nil)
 			} else {
 				guard let control = Self.rect(message["control"]) else { return nil }
-				self = .pointer(sequence: sequence, at: at, control: control)
+				self = .pointer(sequence: sequence, ask: ask, control: control)
 			}
 		default:
 			return nil
@@ -67,13 +67,6 @@ enum PageMessage: Equatable {
 		guard let number = number(value), let sequence = Int(exactly: number), sequence >= 0, sequence <= (1 << 53) - 1
 		else { return nil }
 		return sequence
-	}
-
-	/// A point as the bridge has it: a closed object of two lengths.
-	private static func point(_ value: Any?) -> CGPoint? {
-		guard let point = value as? [String: Any], point.count == 2, let x = length(point["x"]), let y = length(point["y"])
-		else { return nil }
-		return CGPoint(x: x, y: y)
 	}
 
 	/// A box as the bridge has it: a closed object of four lengths.
@@ -119,8 +112,11 @@ final class HostBridge {
 	private var sequence = 0
 	/// The user script with the current values, once there are any.
 	private var script: WKUserScript?
-	/// The pointer still to give the page (`.some(nil)`: it left the area), while one given before is on its way.
-	private var nextPointer: CGPoint??
+	/// The pointer still to give the page and its number (its point `nil`: it left the area), while one given before
+	/// is on its way.
+	private var nextPointer: (ask: Int, at: CGPoint?)?
+	/// The number of the pointer given last: it grows with each, never starting again.
+	private var ask = 0
 	/// Whether a pointer given to the page is on its way.
 	private var pointerOnItsWay = false
 
@@ -185,21 +181,25 @@ final class HostBridge {
 		return sequence
 	}
 
-	/// Gives the page the pointer's point in the titlebar area, or `nil` once it left it: the latest only, once the one
+	/// Gives the page the pointer's point in the titlebar area, or `nil` once it left it, with a new number, which it
+	/// returns: the page's answer with that number is the one for this pointer. The latest only goes out, once the one
 	/// before was delivered (a pointer moves faster than the page needs to hear of it).
-	func pointer(_ at: CGPoint?) {
-		nextPointer = .some(at)
+	func pointer(_ at: CGPoint?) -> Int {
+		ask += 1
+		nextPointer = (ask, at)
 		if !pointerOnItsWay { sendPointer() }
+		return ask
 	}
 
 	private func sendPointer() {
-		guard let page, case .some(let at) = nextPointer else { return }
+		guard let page, let next = nextPointer else { return }
 		nextPointer = nil
 		pointerOnItsWay = true
-		let point: Any = at.map { ["x": Double($0.x), "y": Double($0.y)] } ?? NSNull()
+		let point: Any = next.at.map { ["x": Double($0.x), "y": Double($0.y)] } ?? NSNull()
+		let arguments: [String: Any] = ["version": Self.version, "ask": next.ask, "at": point]
 		Task {
-			// A document that went away meanwhile gets the pointer at its next move, or after its `ready`.
-			_ = try? await page.callJavaScript(Self.pointerMessage, arguments: ["version": Self.version, "at": point], contentWorld: .page)
+			// A document that went away meanwhile gets the pointer again once it is shown, or its bridge says hello.
+			_ = try? await page.callJavaScript(Self.pointerMessage, arguments: arguments, contentWorld: .page)
 			pointerOnItsWay = false
 			sendPointer()
 		}
@@ -207,7 +207,7 @@ final class HostBridge {
 
 	/// What the app runs in the page for the pointer: the message alone (`window.piHost` holds the values only).
 	static let pointerMessage = """
-		window.dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "pointer", version, at } }));
+		window.dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "pointer", version, ask, at } }));
 		"""
 
 	/// What the app runs in the page for a message: `window.piHost` kept current, then the message. Values older than

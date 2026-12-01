@@ -7,66 +7,60 @@
 // asking the views above it (measured: an AppKit view there never got a hit test), and a SwiftUI drag gesture never
 // gets the click. So the window's mouse events are looked at first (MouseMonitor).
 //
-// Which point is free is the page's to say (owner, 2026-12-01): the pointer's point in the area goes to the page as it
-// moves (`onPointer`, whole points; `nil` once it left the area, the window or its key status, or the area went, as
-// while the page is covered), and the page answers with the control under it (`answer`), again whenever that changes
-// under a resting pointer. A mouse-down in the area at a point the page answered with no control for, since the
-// pointer came there, starts the window's drag and never reaches the page; any other is the page's, also when it
-// moves: the window is not movable while the pointer is in the area at such a point (`isMovable`, set as the pointer
-// moves and as the area or the answer change: macOS decides before the app sees the mouse-down; only then, since a
-// window that is not movable also ignores Window › Center and the tiling commands, so it is movable again when the
-// window stops being key or a menu opens). A point the page has not answered for yet counts as a control: a click
-// there is never lost to a drag, at most a drag waits for the answer. What the page answered is a frame and the
-// answer's way old at most: a control painted in that time can lose a press to a drag. In full screen, where a window
-// does not move, every click goes to the page and the page is asked nothing.
+// Which point is free is the page's to say (owner, 2026-12-01; PagePointer.swift): the pointer's point in the area
+// goes to the page as it moves, as AppKit has it (`nil` once it left the area, the window or its key status, the
+// window moved under it, or the area went, as while the page is covered), and again to each new document and each new
+// bridge in one (`giveAgain`). A mouse-down in the area at a point the page answered with no control for starts the
+// window's drag and never reaches the page; any other is the page's, also when it moves: the window is not movable
+// while the pointer is in the area at such a point (`isMovable`, set as the pointer moves and as the area or the answer
+// change: macOS decides before the app sees the mouse-down; only then, since a window that is not movable also ignores
+// Window › Center and the tiling commands, so it is movable again when the window stops being key or a menu opens). A
+// point the page has not answered for yet counts as a control: a click there is never lost to a drag, at most a drag
+// waits for the answer. What the page answered is a frame and the answer's way old at most: a control painted in that
+// time can lose a press to a drag. In full screen, where a window does not move, every click goes to the page and the
+// page is asked nothing.
 import AppKit
-
-/// The page's answer about the pointer (the bridge's `pointer`): at the point `at`, the control whose box is
-/// `control`, or none.
-struct PointerAnswer: Equatable {
-	var at: CGPoint
-	var control: CGRect?
-}
 
 @MainActor
 final class TitlebarDrag {
 	private weak var window: NSWindow?
 	private var monitor: MouseMonitor?
 	private lazy var observers = Observers(self)
+	/// The pointer as the page hears of it, and its answers.
+	let pointer: PagePointer
 	/// The titlebar area, in the page's viewport; none while the page is covered (the window drags as any).
 	var area: CGRect = .zero {
 		didSet {
 			guard area != oldValue else { return }
-			givePointer()
+			pointer.give(pointerInArea())
 			followPointer()
 		}
 	}
-	/// The page's latest answer about the pointer given last.
-	var answer: PointerAnswer? {
-		didSet { followPointer() }
-	}
-	/// Gets the pointer's point in the titlebar area as it changes, `nil` once it left: for the page to answer.
-	var onPointer: ((CGPoint?) -> Void)?
 	/// Where the pointer is in the page while the window is key and not in full screen, else `nil`: the window's.
 	var pointerNow: () -> CGPoint?
-	/// The point given to `onPointer` last; `nil` while the pointer is not in the area.
-	private var given: CGPoint?
 
-	/// Drags `window` from the free parts of its titlebar area.
-	init(window: NSWindow) {
+	/// Drags `window` from the free parts of its titlebar area, the page told of the pointer through `send` (which
+	/// returns the number it gave it).
+	init(window: NSWindow, send: @escaping (CGPoint?) -> Int) {
 		self.window = window
+		pointer = PagePointer(send: send)
 		pointerNow = { [weak window] in
 			guard let window, window.isKeyWindow, !window.styleMask.contains(.fullScreen) else { return nil }
 			return window.pagePoint(window.mouseLocationOutsideOfEventStream)
 		}
 		window.acceptsMouseMovedEvents = true
-		monitor = MouseMonitor([.leftMouseDown, .mouseMoved, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+		// The pointer's moves, also while a button is down (a drag may leave the area), and the releases.
+		let events: NSEvent.EventTypeMask = [
+			.leftMouseDown, .mouseMoved, .leftMouseDragged, .leftMouseUp, .rightMouseDragged, .rightMouseUp,
+			.otherMouseDragged, .otherMouseUp,
+		]
+		monitor = MouseMonitor(events) { [weak self] event in
 			guard let self else { return event }
 			return self.handle(event)
 		}
-		for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+		for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didMoveNotification] {
 			observers.observe(name, object: window) { drag in
-				drag.givePointer()
+				drag.pointer.give(drag.pointerInArea())
 				drag.followPointer()
 			}
 		}
@@ -87,21 +81,34 @@ final class TitlebarDrag {
 	func stop() {
 		monitor?.stop()
 		observers.removeAll()
-		give(nil)
+		pointer.give(nil)
 		window?.isMovable = true
+	}
+
+	/// Takes the page's answer about the pointer.
+	func take(_ answer: PointerAnswer) {
+		pointer.take(answer)
+		followPointer()
+	}
+
+	/// Gives the page the pointer again, where it is now: a new document, or a new bridge in it, has not heard of it.
+	func giveAgain() {
+		pointer.giveAgain(pointerInArea())
+		followPointer()
 	}
 
 	private func handle(_ event: NSEvent) -> NSEvent? {
 		guard let window, event.window === window, window.isKeyWindow, !window.styleMask.contains(.fullScreen),
-			let point = window.pagePoint(event.locationInWindow).map(Self.whole)
+			let point = window.pagePoint(event.locationInWindow)
 		else {
 			// Elsewhere, or in full screen: the page needs to look nowhere.
-			give(nil)
+			pointer.give(nil)
 			return event
 		}
-		give(area.contains(point) ? point : nil)
+		pointer.give(area.contains(point) ? point : nil)
 		guard event.type == .mouseMoved || event.type == .leftMouseDown else { return event }
-		let free = Self.drags(at: point, area: area, answer: answer)
+		// Only a point in the area is given: one outside it is never free.
+		let free = pointer.isFree(at: point)
 		window.isMovable = menus > 0 || free || !area.contains(point)
 		guard event.type == .leftMouseDown, free else { return event }
 		if event.clickCount == 2 { window.performTitleBarDoubleClick() } else { window.performDrag(with: event) }
@@ -112,38 +119,17 @@ final class TitlebarDrag {
 	/// only while the window is key, no menu tracks, and the pointer is in the area at a point that is not free.
 	private func followPointer() {
 		guard let window else { return }
-		guard menus == 0, let point = pointerNow().map(Self.whole) else {
+		guard menus == 0, let point = pointerNow() else {
 			window.isMovable = true
 			return
 		}
-		window.isMovable = Self.drags(at: point, area: area, answer: answer) || !area.contains(point)
+		window.isMovable = pointer.isFree(at: point) || !area.contains(point)
 	}
 
-	/// Gives the page where the pointer is now (the window became key or stopped being it, the area changed): a point
-	/// in the area, or `nil`.
-	private func givePointer() {
-		guard let point = pointerNow().map(Self.whole), area.contains(point) else { return give(nil) }
-		give(point)
-	}
-
-	/// Gives `point` (in the area, or `nil`) to `onPointer` when it changed: where the pointer is, as the page hears.
-	/// The answer before is forgotten: it was for a visit the pointer ended.
-	func give(_ point: CGPoint?) {
-		guard point != given else { return }
-		given = point
-		answer = nil
-		onPointer?(point)
-	}
-
-	/// `point` in whole points: what the page is asked about and answers for, exactly.
-	nonisolated static func whole(_ point: CGPoint) -> CGPoint {
-		CGPoint(x: point.x.rounded(.down), y: point.y.rounded(.down))
-	}
-
-	/// Whether a mouse-down at `point` drags the window: in `area`, at the point `answer` is for, with no control there.
-	nonisolated static func drags(at point: CGPoint, area: CGRect, answer: PointerAnswer?) -> Bool {
-		guard area.contains(point), let answer else { return false }
-		return answer.at == point && answer.control == nil
+	/// The pointer's point now if it is in the area.
+	private func pointerInArea() -> CGPoint? {
+		guard let point = pointerNow(), area.contains(point) else { return nil }
+		return point
 	}
 }
 

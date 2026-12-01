@@ -87,8 +87,7 @@ final class PiWindowModel {
 		// opaque over a full-screen window, also in the transparent mode (measured, 2026-11-28). The cover hides the
 		// window until the page is ready.
 		forwarder = FullScreenClickForwarder(window: window)
-		drag = TitlebarDrag(window: window)
-		drag?.onPointer = { [weak self] point in self?.bridge.pointer(point) }
+		drag = TitlebarDrag(window: window) { [bridge] point in bridge.pointer(point) }
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
 		followArea()
@@ -170,7 +169,7 @@ final class PiWindowModel {
 		for effect in effects {
 			switch effect {
 			case .load(let root): _ = page.load(root)
-			case .clearControls: drag?.answer = nil
+			case .askAgain: drag?.giveAgain()
 			}
 		}
 	}
@@ -235,8 +234,8 @@ final class PiWindowModel {
 		switch message {
 		case .hello(let version): apply(.hello(version: version))
 		case .ready(let sequence): apply(.ready(sequence: sequence))
-		case .pointer(let sequence, let at, let control):
-			if state.takesControls(sequence) { drag?.answer = PointerAnswer(at: at, control: control) }
+		case .pointer(let sequence, let ask, let control):
+			if state.takesAnswers(sequence) { drag?.take(PointerAnswer(ask: ask, control: control)) }
 		}
 	}
 
