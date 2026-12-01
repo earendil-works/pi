@@ -217,7 +217,17 @@ describe("the entry points", () => {
 		assert.equal(names.filter((name) => name.endsWith("Icon")).length, 47);
 	});
 
-	it("`/v1/testing`: the plugin tier, the test server and a root's worker scripts", () => {
-		assert.deepEqual(own(testing), ["testPlugin", "testServer", "workerScripts"]);
+	it("`/v1/testing`: the plugin tier, the test server, a root's worker scripts and the browser driver", () => {
+		assert.deepEqual(own(testing), [
+			"BROWSER_SKIP",
+			"Browser",
+			"DESKTOP",
+			"PHONE",
+			"SHOTS",
+			"openPage",
+			"testPlugin",
+			"testServer",
+			"workerScripts",
+		]);
 	});
 });
