@@ -118,7 +118,7 @@ public sealed class PageModelTests
 	{
 		view = new View();
 		channel = new Channel();
-		model = new PageModel(channel, view, TimeSpan.FromMilliseconds(1));
+		model = new PageModel(channel, view, TimeSpan.FromMilliseconds(1), null);
 	}
 
 	/// <summary>Signs in, measured: the owner link loads as navigation 1, under way.</summary>
@@ -352,7 +352,7 @@ public sealed class PageModelTests
 		Assert.IsTrue(model.Closed);
 		// The failure first, read from the process (Opus, Astra, review round 1: a timer decided it).
 		var later = new View { BrowserExited = true };
-		model = new PageModel(channel, later, TimeSpan.FromMilliseconds(1));
+		model = new PageModel(channel, later, TimeSpan.FromMilliseconds(1), null);
 		model.Start();
 		model.ScriptFailed(error, model.Generation);
 		model.BrowserExited();
@@ -596,6 +596,23 @@ public sealed class PageModelTests
 		model.RendererExited();
 		Assert.AreEqual(1, view.Ended.Count);
 		Assert.IsTrue(model.Closed);
+	}
+
+	[TestMethod]
+	public void AWebViewReplacedForWantOfAScriptHasSpentThePageProcesssBudget()
+	{
+		// The first web view's page process ended before its script was registered; the one replacing it ends its page
+		// process too before a page was shown (Astra, the Polish re-review).
+		model = new PageModel(channel, view, TimeSpan.FromMilliseconds(1), WebViewEnd.NoScriptInPlace);
+		SignInAndLoad();
+		model.RendererExited();
+		Assert.AreEqual(1, view.Ended.Count);
+		// One that replaced a web view whose browser ended has the budget whole.
+		Make();
+		model = new PageModel(channel, view, TimeSpan.FromMilliseconds(1), WebViewEnd.BrowserEnded);
+		SignInAndLoad();
+		model.RendererExited();
+		Assert.AreEqual(0, view.Ended.Count);
 	}
 
 	[TestMethod]

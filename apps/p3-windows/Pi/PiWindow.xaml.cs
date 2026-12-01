@@ -85,7 +85,7 @@ public sealed partial class PiWindow : Window
 		Root.Loaded -= OnLoaded;
 		root = Root.XamlRoot;
 		root.Changed += OnRootChanged;
-		Run.Unawaited(StartPageAsync());
+		Run.Unawaited(StartPageAsync(null));
 	}
 
 	void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Measure();
@@ -147,13 +147,16 @@ public sealed partial class PiWindow : Window
 			.AsTask();
 	}
 
-	/// <summary>Puts a new web view under the cover and starts it; a browser process that ends makes the next.</summary>
-	async Task StartPageAsync()
+	/// <summary>
+	/// Puts a new web view under the cover and starts it, replacing one done for <paramref name="replaces"/>, if any;
+	/// one that is done makes the next.
+	/// </summary>
+	async Task StartPageAsync(WebViewEnd? replaces)
 	{
 		// Replaced from the dispatcher's next turn, not inside the old web view's own event.
 		var events = new PageEvents(
 			Show, OnControls, (gone, reason) => DispatcherQueue.TryEnqueue(() => ReplacePage(gone, reason)));
-		var started = new PageHost(Background(), channel, channel.Prepare, events);
+		var started = new PageHost(Background(), channel, channel.Prepare, events, replaces);
 		page = started;
 		// After the cover among the root's children, under it by the cover's z-index: UI Automation stops at the web
 		// view's own tree, so an element after it that is shown again is never found (measured: the cover raised again).
@@ -180,19 +183,20 @@ public sealed partial class PiWindow : Window
 		}
 		if (reason == WebViewEnd.BrowserEnded) environment = CreateEnvironment();
 		OnControls([]);
-		Run.Unawaited(ReplaceAsync(gone));
+		Run.Unawaited(ReplaceAsync(gone, reason));
 	}
 
 	/// <summary>
 	/// Starts the next web view, then closes <paramref name="gone"/>: in the same environment, closing its last web view
 	/// first would end the browser under the new one, which would take that for its own browser ending (Astra, the
-	/// Polish re-review). <paramref name="gone"/>'s model is closed already: it changes nothing meanwhile.
+	/// Polish re-review). <paramref name="gone"/>'s model is closed already: it changes nothing meanwhile. The next is
+	/// told it replaces one done for <paramref name="reason"/>.
 	/// </summary>
-	async Task ReplaceAsync(PageHost gone)
+	async Task ReplaceAsync(PageHost gone, WebViewEnd reason)
 	{
 		try
 		{
-			await StartPageAsync();
+			await StartPageAsync(reason);
 		}
 		finally
 		{

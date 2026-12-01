@@ -56,15 +56,17 @@ sealed class PageHost : IPageView
 
 	/// <summary>
 	/// A web view not started yet (<see cref="StartAsync"/>), painted <paramref name="background"/>, for the Pi at the
-	/// other end of <paramref name="channel"/>, which <paramref name="prepare"/> makes ready in the web view.
+	/// other end of <paramref name="channel"/>, which <paramref name="prepare"/> makes ready in the web view; it
+	/// replaces one done for <paramref name="replaces"/>, if any.
 	/// </summary>
-	public PageHost(Color background, IPiChannel channel, Action<CoreWebView2> prepare, PageEvents events)
+	public PageHost(
+		Color background, IPiChannel channel, Action<CoreWebView2> prepare, PageEvents events, WebViewEnd? replaces)
 	{
 		View = new WebView2 { DefaultBackgroundColor = background };
 		this.events = events;
 		this.prepare = prepare;
 		key = channel.Key;
-		model = new PageModel(channel, this, TimeSpan.FromSeconds(1));
+		model = new PageModel(channel, this, TimeSpan.FromSeconds(1), replaces);
 	}
 
 	/// <summary>Starts the web view in <paramref name="started"/>, then signs in.</summary>

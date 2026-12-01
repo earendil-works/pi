@@ -89,7 +89,12 @@ public enum WebViewEnd
 /// <param name="channel">The channel to the Pi.</param>
 /// <param name="view">The web view.</param>
 /// <param name="askAgain">How long the model waits before it asks the channel again while no Pi answers.</param>
-public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAgain)
+/// <param name="replaces">
+/// Why the web view before this one was done, if it was replaced: one done for want of a script after the page's
+/// process ended (<see cref="WebViewEnd.NoScriptInPlace"/>) has spent the page process's budget for both (Astra, the
+/// Polish re-review).
+/// </param>
+public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAgain, WebViewEnd? replaces)
 {
 	readonly CancellationTokenSource closed = new();
 	readonly NavigationIds navigations = new();
@@ -105,8 +110,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	/// </summary>
 	bool rendererGone;
 
-	/// <summary>Whether the page's process ended and no page came on screen since.</summary>
-	bool rendererEndedUnshown;
+	/// <summary>
+	/// Whether the page's process ended and no page came on screen since, in this web view or the one it replaces.
+	/// </summary>
+	bool rendererEndedUnshown = replaces == WebViewEnd.NoScriptInPlace;
 
 	/// <summary>What the window shows: changed only through <see cref="Handle"/>.</summary>
 	public WindowState State { get; private set; } = new WindowState.SigningIn();
