@@ -8,7 +8,7 @@
 import { BACKGROUND_CONTEXT, type NativeWatchable, withAbortSignal } from "@earendil-works/p4/v1";
 import { useHost, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
-import type { AppEntry, AppRegistry } from "./app-entries.ts";
+import type { AppEntry, AppShows } from "./app-entries.ts";
 import { type OwnView, useThingHold, WorkspacePages } from "./thing-page.ts";
 import type { WorkspaceEntry } from "./views.ts";
 import { type AppInfo, Workspace } from "./workspace.ts";
@@ -75,10 +75,10 @@ const LOADING = { kind: "loading" } as const;
 const NONE = { kind: "none" } as const;
 
 /** App registry `R`'s value while it is given (`undefined` while it loads, or with no registry to read). */
-export function useAppRegistry(R: AppRegistry<AppEntry> | undefined): ReadonlyMap<string, AppEntry> | undefined {
+export function useAppRegistry(R: AppShows | undefined): ReadonlyMap<string, AppEntry> | undefined {
 	const host = useHost();
 	const [read, setRead] = useState<
-		{ readonly R: AppRegistry<AppEntry>; readonly value: NativeWatchable<ReadonlyMap<string, AppEntry>> } | undefined
+		{ readonly R: AppShows; readonly value: NativeWatchable<ReadonlyMap<string, AppEntry>> } | undefined
 	>(undefined);
 	useEffect(() => {
 		if (R === undefined) return;

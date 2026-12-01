@@ -16,7 +16,7 @@ import type { PageShown } from "./page-view.ts";
 import { useErrorText } from "./texts.ts";
 import { Workspace } from "./workspace.ts";
 
-export { type AppEntry, type AppRegistry, composeAppEntries } from "./app-entries.ts";
+export { type AppEntry, type AppRegistry, type AppShows, composeAppEntries } from "./app-entries.ts";
 export type { MakeProps } from "./hooks.ts";
 export { useHostedRoute } from "./hosted-route.ts";
 export { type InheritedAppAnswer, useInheritedApp } from "./inherited-app.ts";

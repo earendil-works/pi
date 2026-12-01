@@ -135,7 +135,7 @@ export const GridStores = defineRegistry<GridStore, GridStore | undefined>("layo
  * boundary: storage holds whatever any version of the host wrote), `initial` until one is read or when none is, its
  * change written through, and its drop.
  */
-export function useStoredGrid<G extends JsonValue>(
+export function useStoredGrid<G>(
 	key: string,
 	options: { readonly parse: (value: unknown) => G | undefined; readonly initial: G },
 ): StoredGrid<G> {
@@ -157,7 +157,8 @@ export function useStoredGrid<G extends JsonValue>(
 		(grid: G) => {
 			if (at === undefined) return;
 			setRead({ at, grid });
-			if (store !== undefined && person !== undefined) store.write(person, key, grid);
+			// A host's grid is plain data, which its `parse` reads back from storage.
+			if (store !== undefined && person !== undefined) store.write(person, key, grid as JsonValue);
 		},
 		[store, person, key, at],
 	);

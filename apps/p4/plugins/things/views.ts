@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { RouteShape, ViewRoute } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
-import type { AppEntry, AppRegistry } from "./app-entries.ts";
+import type { AppShows } from "./app-entries.ts";
 import { collect, collectedByKey } from "./collect.ts";
 
 /** What a workspace's view gets: the workspace it shows and its piece of the address. */
@@ -66,7 +66,7 @@ export type HostedEntry<P> = {
 	readonly area: "main" | "page";
 	readonly nests: boolean;
 	/** An app view's registry of the workspace kinds it shows (target §20); none for any other view. */
-	readonly shows: AppRegistry<AppEntry> | undefined;
+	readonly shows: AppShows | undefined;
 };
 
 /** A workspace view as hosts keep it: it gets the workspace and its route (its value of its own shape). */
@@ -135,7 +135,7 @@ export function groupView<R = undefined>(self: FacetSelf, view: ViewOf<GroupView
  */
 export function hostedEntry<P extends { readonly route: ViewRoute<R> }, R>(
 	view: ViewOf<P, R>,
-	shows: AppRegistry<AppEntry> | undefined,
+	shows: AppShows | undefined,
 ): HostedEntry<WithRoute<P>> {
 	return {
 		view: view.view,

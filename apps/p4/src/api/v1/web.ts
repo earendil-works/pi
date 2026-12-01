@@ -98,6 +98,7 @@ export {
 	AddThing,
 	type AppEntry,
 	type AppRegistry,
+	type AppShows,
 	composeAppEntries,
 	FromLabel,
 	type GroupViewProps,

@@ -12,6 +12,11 @@ export type AppEntry = { readonly kind: string };
 export type AppRegistry<E extends AppEntry> = Registry<readonly E[], ReadonlyMap<string, E>>;
 
 /**
+ * What a view's `shows` takes: any app's registry (`AppRegistry<E>` of any `E`), read only for its entries' `kind`.
+ */
+export type AppShows = Registry<readonly never[], ReadonlyMap<string, AppEntry>>;
+
+/**
  * The one compose every app serves its registry with: Chord's table in its order (plugin name, then contribution),
  * each contribution's entries in turn, the first entry per workspace kind kept; each later one is left out and
  * reported once (Chord's `registry_conflict`).

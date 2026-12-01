@@ -24,7 +24,7 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement } from "react";
-import type { AppEntry, AppRegistry } from "./app-entries.ts";
+import type { AppShows } from "./app-entries.ts";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
@@ -274,7 +274,7 @@ function paramsOf<K extends AnyKind>(workspace: string, thing: string): ParamsOf
  * "things.admin" }`: that is how Super Admin is Pi's view).
  */
 export type WorkspaceKindView<R = undefined> =
-	| (ViewOf<WorkspaceViewProps<R>, R> & { readonly shows?: AppRegistry<AppEntry> })
+	| (ViewOf<WorkspaceViewProps<R>, R> & { readonly shows?: AppShows })
 	| { readonly view: string; readonly View?: undefined };
 
 /** A workspace kind's own views, each typed by its own piece `Rs[I]`. */
