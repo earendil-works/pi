@@ -238,11 +238,17 @@ export class PendingMakesRun {
 
 	/**
 	 * Starts make `make` (phase `making`) in a commit of its own, before its first `making`: until it commits or is
-	 * undone in this store object, a crash or a stop leaves its cleanup to the job's `finish`.
+	 * undone in this store object, a crash or a stop leaves its cleanup to the job's `finish`. A start refused leaves
+	 * nothing (no run will read the promise kept for it).
 	 */
 	async begin(make: Making, ctx: Ctx<P4Principal>): Promise<void> {
 		this.#settling(make.thing);
-		await this.#making.start(make, ctx, { key: make.thing });
+		try {
+			await this.#making.start(make, ctx, { key: make.thing });
+		} catch (error) {
+			this.#underWay.delete(make.thing);
+			throw error;
+		}
 	}
 
 	/** In the make's commit: its `made` starts once it commits, with the resolved input `input`. */

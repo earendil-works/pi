@@ -745,7 +745,8 @@ problem and recommendation.
      (leaf, create input, view, what they make). `leaf` stays (no `holds`).
 152. DECIDED (Mario): the session's conversation part is the agent thing (`harness.agent`): one per session, made by the
      session type, holding the session's agents (main and subagents); ticks Read, Send, Stop, Model & location, Archive.
-     Reverses decision 76. The session's worker is the agent thing's host.
+     Reverses decision 76. The session's worker is the agent thing's host. (The Archive tick goes: archived is a
+     workspace's, 183.)
 153. DECIDED (Mario): a workspace type makes its seed things in code after its commit (`made`, retried until done);
      `fixed: true` on that create makes a thing that can't be unlinked and goes with its workspace; one fixed thing per
      kind per workspace. No declarative seeds, no `parts`, no `bound`.

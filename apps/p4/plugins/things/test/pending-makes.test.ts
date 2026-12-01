@@ -6,7 +6,7 @@
 // it is back, and waits too while the member installed reads another declaration (an older version, or the same version
 // with another config schema), across a restart, until a member of the thing's declaration is back; a removal of the
 // thing before its `made` succeeded aborts it, and no part's `made` starts after the thing went, not even one that had
-// not started yet when another part's `made` was running.
+// not started yet when another part's `made` was running. A making job whose start is refused leaves nothing behind.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -178,6 +178,30 @@ describe("a crash", () => {
 			() => store.madePending.value.length,
 			(n) => n === 0,
 		);
+	});
+});
+
+describe("a making job's start", () => {
+	it("refused: the make throws, and the store object keeps nothing of it", async (t) => {
+		const begin = PendingMakesRun.prototype.begin;
+		let thing: string | undefined;
+		// The start's commit refused: as a cancelled call's, its transaction never runs.
+		t.mock.method(
+			PendingMakesRun.prototype,
+			"begin",
+			function (this: PendingMakesRun, ...[make, ctx]: Parameters<typeof begin>) {
+				thing = make.thing;
+				return begin.call(this, make, { ...ctx, abortSignal: AbortSignal.abort() });
+			},
+		);
+		const forgotten: unknown[] = [];
+		const remove = Map.prototype.delete;
+		t.mock.method(Map.prototype, "delete", function (this: Map<unknown, unknown>, key: unknown) {
+			if (key === thing) forgotten.push(key);
+			return remove.call(this, key);
+		});
+		await assert.rejects(seeded("x"));
+		assert.deepEqual([MADE.making, forgotten], [[], [thing]]);
 	});
 });
 

@@ -1661,6 +1661,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
+		rule: "ERNDL-1345: a making job's refused start leaves nothing in the store object",
+		file: `${T}/pending-makes.ts`,
+		find: "\t\t\tthis.#underWay.delete(make.thing);\n\t\t\tthrow error;",
+		replace: "\t\t\tthrow error;",
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
+	{
 		rule: "ERNDL-1246 rebase: a make through `Workspace` keeps its maker (the person or the agent) as `madeBy`",
 		file: `${T}/workspace-object.ts`,
 		find: "\t\t\t\t\t\t\tby: actor,",
