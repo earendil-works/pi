@@ -1,12 +1,18 @@
 // The page's control under the app's pointer in the titlebar area, for the app to drag the window from the rest of the
 // area: WebKit has no CSS `app-region` and the web view takes the clicks in the top bar, so the page says what is under
 // the pointer (ERNDL-1084, "Window dragging"; owner, 2026-12-01). The Windows app uses the same answers: one mechanism
-// for every app. A control is the element under the point (inside open shadow roots too) that is interactive (a link or
-// an image map's area, a button, a field, a `<details>` with the summary the browser draws for it, an element with a
-// role a person clicks among its role's tokens, anything editable, a scroller) or inside one, in the flat tree (an
-// element slotted into a shadow root's button is inside the button), or the outermost element whose `--app-region`
-// custom property is `no-drag` (the stand-in for CSS `app-region`, which WebKit does not parse; for a clickable element
-// of the page's own that none of these names).
+// for every app.
+//
+// The window drags only where the page marks it, as with CSS `app-region` in Chromium and Electron and the Window
+// Controls Overlay (owner, 2026-12-01, review round 8): `--app-region: drag`, a custom property standing in for
+// `app-region`, which WebKit does not parse, inherited as custom properties are, `no-drag` taking a part out again.
+// Everywhere else every press is the page's, so what the page cannot see (a scrollbar, a resize handle, the document's
+// scrollbar, where its hit test finds no element) can never lose a press to a drag. Before, every point not proven a
+// control dragged, and each review round found another kind of control the page missed. Inside a marked region a
+// control is still the page's: the element under the point (inside open shadow roots too) that is interactive (a link
+// or an image map's area, a button, a field, a `<details>` with the summary the browser draws for it, an element with a
+// role a person clicks among its role's tokens, anything editable) or inside one, in the flat tree (an element slotted
+// into a shadow root's button is inside the button), or the outermost element marked `--app-region: no-drag`.
 //
 // The app gives the pointer's point on each move in the area (`pointer`, numbered), and `null` once it left. The page
 // answers at once, and again at each animation frame while the pointer stays, whenever the answer changed, with the
@@ -19,8 +25,8 @@
 //
 // The answer is the control's box when it holds the point, else the box of the element hit (a control of no box of its
 // own, `display: contents`, or a part sticking out of its control's box), clipped to the viewport, edges rounded
-// outwards; `null` for no control. An app may take the box's other points as the control's until the next answer (the
-// Windows app's caption regions); it takes a point as free only from an answer for that very point.
+// outwards; `null` where the window drags. An app may take the box's other points as the control's until the next
+// answer (the Windows app's caption regions); it takes a point as free only from an answer for that very point.
 
 import { type Point, type Rect, sameRect } from "./bridge.ts";
 
@@ -105,14 +111,15 @@ const INTERACTIVE = [
 ].join(", ");
 
 /**
- * The box of the control at `at`, or `null`: the control's box when it holds the point, else the box of the element
- * hit there; a 1 px box at the point when neither holds it (a transformed element).
+ * The box of the control at `at`, or `null` for a point the window drags from: the control's box when it holds the
+ * point, else the box of the element hit there; a 1 px box at the point when neither holds it (a transformed element)
+ * or nothing is hit (the document's scrollbar).
  */
 function controlAt(at: Point): Rect | null {
 	const hit = hitAt(at);
-	if (hit === null) return null;
+	if (hit === null) return dot(at);
 	const control =
-		interactive(hit) ?? implicitSummary(hit) ?? editableRegion(hit) ?? outermost(hit, noDrag) ?? scroller(hit);
+		interactive(hit) ?? implicitSummary(hit) ?? editableRegion(hit) ?? outermost(hit, noDrag) ?? unmarked(hit);
 	if (control === null) return null;
 	// The layout viewport without its scrollbars: what `elementFromPoint` hits.
 	const root = document.documentElement;
@@ -121,6 +128,11 @@ function controlAt(at: Point): Rect | null {
 		const box = clipped(element.getBoundingClientRect(), viewport);
 		if (box !== undefined && holds(box, at)) return box;
 	}
+	return dot(at);
+}
+
+/** A 1 px box at `at`. */
+function dot(at: Point): Rect {
 	return { x: Math.floor(at.x), y: Math.floor(at.y), width: 1, height: 1 };
 }
 
@@ -199,29 +211,19 @@ function editable(element: Element): boolean {
 	return element instanceof HTMLElement && element.isContentEditable;
 }
 
-/**
- * The nearest of `hit` and its ancestors that scrolls (but the document itself), or `null`: a person drags its
- * scrollbar, which is no element of its own (Opus, review round 7: a tab strip scrolling across the bar). The whole
- * scroller is one control: with overlay scrollbars the page cannot tell where the scrollbar is.
- */
-function scroller(hit: Element): Element | null {
-	for (let element: Element | null = hit; element !== null; element = parentOf(element)) {
-		if (element === document.scrollingElement || element === document.body) return null;
-		// Layout first, which a frame has ready: the computed style only for an element whose content overflows it.
-		const overflows = element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight;
-		if (overflows && scrolls(getComputedStyle(element))) return element;
-	}
-	return null;
-}
-
-/** Whether an element of `style` scrolls its overflow, either way. */
-function scrolls(style: CSSStyleDeclaration): boolean {
-	return [style.overflowX, style.overflowY].some((overflow) => overflow === "auto" || overflow === "scroll");
+/** `hit` when the page has not marked it for dragging (`--app-region: drag`, inherited): it is the page's. */
+function unmarked(hit: Element): Element | null {
+	return region(hit) === "drag" ? null : hit;
 }
 
 /** Whether `element` is marked `--app-region: no-drag`. */
 function noDrag(element: Element): boolean {
-	return getComputedStyle(element).getPropertyValue("--app-region").trim() === "no-drag";
+	return region(element) === "no-drag";
+}
+
+/** `element`'s `--app-region`, as it inherits it: `drag`, `no-drag`, or none. */
+function region(element: Element): string {
+	return getComputedStyle(element).getPropertyValue("--app-region").trim();
 }
 
 /** Whether `box` holds `at`. */

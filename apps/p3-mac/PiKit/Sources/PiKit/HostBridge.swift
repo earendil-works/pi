@@ -18,7 +18,8 @@
 //   says `bye` when its bridge stops: its answers stand no more.
 // - The page's messages arrive at the handler `piHost`, in the page's world, and are taken only from the main frame on
 //   the Pi's own origin: frames inside the page and other sites get nothing through. Every message, both ways, says the
-//   bridge's version (`version`): the app takes the page's only in its own.
+//   bridge's version (`version`): the app takes the page's only in its own, but a `hello` in any (it covers a page
+//   whose bridge speaks another).
 import Foundation
 import WebKit
 

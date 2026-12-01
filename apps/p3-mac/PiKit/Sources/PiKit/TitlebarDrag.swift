@@ -44,20 +44,17 @@ final class TitlebarDrag {
 		}
 	}
 	/// Where the pointer is in the page while it is over the window (the window on top there) and the window is not in
-	/// full screen, else `nil`: the window's.
-	var pointerNow: () -> CGPoint?
+	/// full screen, else `nil`: `pagePoint(atScreen:)` of the pointer's screen location.
+	var pointerNow: () -> CGPoint? = { nil }
+	/// The number of the window on top at a point of the screen.
+	var topmost: (CGPoint) -> Int = { NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: 0) }
 
 	/// Drags `window` from the free parts of its titlebar area, the page told of the pointer through `send` (which
 	/// returns the number it gave it).
 	init(window: NSWindow, send: @escaping (CGPoint?) -> Int) {
 		self.window = window
 		pointer = PagePointer(send: send)
-		pointerNow = { [weak window] in
-			guard let window, !window.styleMask.contains(.fullScreen),
-				NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
-			else { return nil }
-			return window.pagePoint(window.mouseLocationOutsideOfEventStream)
-		}
+		pointerNow = { [weak self] in self?.pagePoint(atScreen: NSEvent.mouseLocation) }
 		window.acceptsMouseMovedEvents = true
 		// The pointer's moves, also while a button is down (a drag may leave the area), the releases and the exits.
 		let events: NSEvent.EventTypeMask = [
@@ -112,13 +109,21 @@ final class TitlebarDrag {
 		followPointer()
 	}
 
+	/// The page's point for `location` on the screen, if the window is the one on top there and not in full screen.
+	func pagePoint(atScreen location: CGPoint) -> CGPoint? {
+		guard let window, !window.styleMask.contains(.fullScreen), topmost(location) == window.windowNumber else { return nil }
+		return window.pagePoint(window.convertPoint(fromScreen: location))
+	}
+
 	/// The monitor's look at `event`: `nil` once it started the window's drag, else the event to let through.
 	func handle(_ event: NSEvent) -> NSEvent? {
-		guard let window, event.window === window, event.type != .mouseExited, !window.styleMask.contains(.fullScreen),
-			let point = window.pagePoint(event.locationInWindow)
+		// A drag or a release comes to the window of its press also where another window covers it (Astra, review round
+		// 8): the point counts only where this window is on top.
+		guard let window, event.window === window, event.type != .mouseExited,
+			let point = pagePoint(atScreen: window.convertPoint(toScreen: event.locationInWindow))
 		else {
-			// Elsewhere, in full screen, or out of the window: an exit's point may still be on the window's edge, and
-			// no move may follow it (onto the desktop), so where the pointer is now counts.
+			// Elsewhere, in full screen, under another window, or out of the window: an exit's point may still be on
+			// the window's edge, and no move may follow it (onto the desktop), so where the pointer is now counts.
 			pointer.give(pointerInArea())
 			followPointer()
 			return event

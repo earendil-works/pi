@@ -16,10 +16,11 @@ extension NSWindow {
 	func windowButton(at point: CGPoint) -> Bool {
 		guard let screen = screenPoint(ofPage: point) else { return false }
 		return windowButtons.contains { button in
-			guard let host = button.window, host === self || host.isVisible, !button.isHiddenOrHasHiddenAncestor,
-				button.drawnOpacity > 0
+			guard let host = button.window, host === self || host.isVisible,
+				host.convertToScreen(button.convert(button.bounds, to: nil)).contains(screen)
 			else { return false }
-			return host.convertToScreen(button.convert(button.bounds, to: nil)).contains(screen)
+			// The frame first: on each move the drag asks, for each button (Opus, review round 8).
+			return !button.isHiddenOrHasHiddenAncestor && button.drawnOpacity > 0
 		}
 	}
 

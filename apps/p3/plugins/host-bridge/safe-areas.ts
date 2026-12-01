@@ -10,9 +10,10 @@
 //   (not the `ongeometrychange` property).
 //
 // Nothing is removed when this plugin's code is replaced (an apply): the next code finds the same properties, and the
-// same overlay object with the listeners page code added to it. When the plugin is removed, both go: the browser's own
-// overlay is back in its place. The object keeps only data across codes: each code
-// puts its own methods on it, so an earlier code is not kept alive by it.
+// same overlay object with the listeners page code added to it. When the plugin is removed, or replaced by a code that
+// cannot take the app's values over (another version of the bridge), both go: the overlay's listeners hear that its
+// titlebar area went, and the browser's own overlay is back in its place. The object keeps only data across codes: each
+// code puts its own methods on it, so an earlier code is not kept alive by it.
 
 import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p3/v1";
 import { type Rect, type SafeAreas, sameRect } from "./bridge.ts";
@@ -36,13 +37,27 @@ export function applySafeAreas(areas: SafeAreas, overlay: Overlay | undefined): 
 	if (overlay !== undefined) moveOverlay(overlay, areas.titlebarArea);
 }
 
-/** Takes the safe areas off the page: the CSS properties, and `overlay` (none: the page's could not be replaced). */
+/**
+ * Takes the safe areas off the page: the CSS properties, and `overlay` (none: the page's could not be replaced), whose
+ * listeners hear that its titlebar area went (Astra, review round 8) before the browser's own is back in its place.
+ */
 export function withdrawSafeAreas(overlay: Overlay | undefined): void {
 	const style = document.documentElement.style;
 	for (const [name] of PROPERTIES) style.removeProperty(name);
+	if (overlay === undefined) return;
+	moveOverlay(overlay, { x: 0, y: 0, width: 0, height: 0 });
 	// The browser's own overlay is the navigator's prototype's: the emulated one shadows it on the navigator itself.
 	const own = Object.getOwnPropertyDescriptor(navigator, "windowControlsOverlay");
-	if (overlay !== undefined && own?.value === overlay) Reflect.deleteProperty(navigator, "windowControlsOverlay");
+	if (own?.value === overlay) Reflect.deleteProperty(navigator, "windowControlsOverlay");
+}
+
+/** The overlay an earlier code of this plugin emulated, if the page has one. */
+export function earlierOverlay(): Overlay | undefined {
+	// What the page's global holds: the browser's own overlay, an earlier code's, or none.
+	const existing = (navigator as { readonly windowControlsOverlay?: unknown }).windowControlsOverlay as
+		| Partial<Overlay>
+		| undefined;
+	return existing?.[DATA] === undefined ? undefined : (existing as Overlay);
 }
 
 /** The emulated overlay: an event target with its titlebar area as data. */
@@ -69,11 +84,7 @@ export function emulateOverlay(): Overlay | undefined {
 
 /** `emulateOverlay`'s work; throws when the page's overlay (or an earlier code's) is frozen. */
 function takeOverlay(): Overlay {
-	// What the page's global holds: the browser's own overlay, an earlier code's, or none.
-	const existing = (navigator as { readonly windowControlsOverlay?: unknown }).windowControlsOverlay as
-		| Partial<Overlay>
-		| undefined;
-	let overlay = existing?.[DATA] === undefined ? undefined : (existing as Overlay);
+	let overlay = earlierOverlay();
 	if (overlay === undefined) {
 		overlay = Object.assign(new EventTarget(), { [DATA]: { rect: { x: 0, y: 0, width: 0, height: 0 } } });
 		// Configurable, as the browser's own is: a later code of the page may replace it again.

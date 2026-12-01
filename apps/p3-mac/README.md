@@ -52,15 +52,16 @@ should be otherwise idle.
   its commit (or a later one), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator
   on the way to the page), so the window shows no page when that never comes: a p3 without the host bridge plugin or
   with one of another version, a server error page. What a person sees when a Pi cannot be reached is ERNDL-1185.
-- The window drags from a point of the top bar only once the page answered that there is no control there (it is
-  asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page, and
-  the window does not move. The answer is a frame and its way to the app old: a control the page paints in that time
+- The window drags only from the parts of the top bar the page marks for dragging (`--app-region: drag`, as CSS
+  `app-region` in Chromium; p3's top bar marks its own) and only once the page answered that there is no control there
+  (it is asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the
+  page, and the window does not move. The answer is a frame and its way to the app old: a control the page paints in that time
   under a resting pointer can lose a press to a drag. While the page is covered, the whole bar drags the window.
 - The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
   the page gets no context menu there.
-- In full screen with the transparent bar, the bar's window lies over the page's top bar: the app passes its presses
-  and scrolls on to the page, but not the pointer's moves, so the page's top bar shows no hover, tooltip or cursor of
-  its own there.
+- In full screen with the transparent bar, the bar's window lies over the page's top bar: the app passes its presses,
+  scrolls and the pointer's moves on to the page, but no gestures (a pinch, a rotation, a swipe): AppKit makes them for
+  no window of the app's choosing.
 
 ## How it is built
 

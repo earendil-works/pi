@@ -4,7 +4,8 @@
 // the window's events as the drag's monitor sees them (no real pointer), on a window that is not key: the event's point
 // exactly as AppKit has it, taken back on an exit through the window's top edge, the window movable again on a release
 // outside the area; a press on a window button, also one fading under the area, is the button's, and the page is not
-// asked about its point.
+// asked about its point; a point where another window is on top is not the page's, also for a drag or a release that
+// comes to the window of its press; a menu tracking makes the window movable until it ends.
 import AppKit
 import CoreGraphics
 import Testing
@@ -86,6 +87,8 @@ import Testing
 		}
 		defer { drag.stop() }
 		drag.pointerNow = now
+		// The window on top everywhere: it is on no screen.
+		drag.topmost = { [window] _ in window.windowNumber }
 		try body(drag, window, { sent })
 	}
 
@@ -175,5 +178,41 @@ import Testing
 			#expect(drag.handle(down) == nil)
 			#expect(window.drags == 1)
 		}, now: { now })
+	}
+
+	@Test func thePointerOverAnotherWindowOnTopIsNotThePages() throws {
+		// Opus and Astra, review round 8: also a drag or a release, which comes to the window of its press wherever it
+		// is.
+		var now: CGPoint? = point
+		try eventDrag({ drag, window, sent in
+			let screen = window.convertPoint(toScreen: CGPoint(x: point.x, y: 400 - point.y))
+			#expect(drag.pagePoint(atScreen: screen) == point)
+			drag.topmost = { [window] _ in window.windowNumber + 1 }
+			#expect(drag.pagePoint(atScreen: screen) == nil)
+			drag.topmost = { [window] _ in window.windowNumber }
+			drag.area = area
+			drag.take(PointerAnswer(ask: sent().count, control: CGRect(x: 290, y: 4, width: 40, height: 20)))
+			#expect(!window.isMovable)
+			drag.topmost = { [window] _ in window.windowNumber + 1 }
+			now = nil
+			try send(.leftMouseDragged, at: CGPoint(x: point.x + 10, y: 400 - point.y), to: window, through: drag)
+			try send(.leftMouseUp, at: CGPoint(x: point.x + 10, y: 400 - point.y), to: window, through: drag)
+			#expect(sent() == [point, nil])
+			#expect(window.isMovable)
+		}, now: { now })
+	}
+
+	@Test func aMenuTrackingMakesTheWindowMovableUntilItEnds() {
+		// Opus, review round 8: a window that is not movable ignores Window › Center and the tiling commands.
+		drag { drag, window, sent in
+			drag.area = area
+			drag.take(PointerAnswer(ask: sent().count, control: CGRect(x: 290, y: 4, width: 40, height: 24)))
+			#expect(!window.isMovable)
+			let menu = NSMenu()
+			NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+			#expect(window.isMovable, "Window › Center while a menu tracks")
+			NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+			#expect(!window.isMovable)
+		}
 	}
 }
