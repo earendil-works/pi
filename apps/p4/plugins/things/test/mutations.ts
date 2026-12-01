@@ -498,6 +498,55 @@ const BY_VIEWPORT: readonly Mutation[] = [
 /** The mutations, one per rule or fix the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "target §14: a summary judgment's loop looks for a notification before it goes idle",
+		file: `${T}/summaries-in-use.ts`,
+		find: "\t\t\t\tif (!this.#again) return;\n",
+		replace: "\t\t\t\treturn;\n",
+		tests: [`${T}/test/summaries-in-use.test.ts`],
+	},
+	{
+		rule: "target §14: a pass with a failed judgment runs again after the backoff",
+		file: `${T}/summaries-in-use.ts`,
+		find: "\t\t\t\tif (failed) {\n",
+		replace: "\t\t\t\tif (false) {\n",
+		tests: [`${T}/test/summaries-in-use.test.ts`],
+	},
+	{
+		rule: "target §14: a kind's failed judgment holds no other kind back",
+		file: `${T}/summaries-in-use.ts`,
+		find: "\t\t\t\tentry.failed = error;\n",
+		replace: "\t\t\t\tthrow error;\n",
+		tests: [`${T}/test/summaries-in-use.test.ts`],
+	},
+	{
+		rule: "target §14: a write for a kind whose judgment failed is refused, unavailable",
+		file: `${T}/summaries-in-use.ts`,
+		find: "\t\t// Retryable: the next pass may judge it (a storage failure gone, the registry settled).\n\t\tthrow new ChordError(",
+		replace: "\t\treturn;\n\t\tthrow new ChordError(",
+		tests: [`${T}/test/summaries-in-use.test.ts`],
+	},
+	{
+		rule: "target §14: a kind gone that was never judged is forgotten at once",
+		file: `${T}/summaries-in-use.ts`,
+		find: "if (entry.judged === undefined && entry.inUse === undefined && this.#judging !== kind) {",
+		replace: "if (false) {",
+		tests: [`${T}/test/summaries-in-use.test.ts`],
+	},
+	{
+		rule: "target §14: a kind judged away is forgotten",
+		file: `${T}/summaries-in-use.ts`,
+		find: "\t\t\tif (entry.latest === undefined) {\n\t\t\t\ttell(entry);\n\t\t\t\tthis.#entries.delete(kind);\n\t\t\t}\n",
+		replace: "\t\t\tif (entry.latest === undefined) tell(entry);\n",
+		tests: [`${T}/test/summaries-in-use.test.ts`],
+	},
+	{
+		rule: "target §14: a summary's version is a safe integer",
+		file: `${T}/summary.ts`,
+		find: "if (!Number.isSafeInteger(version) || version < 1) {",
+		replace: "if (!Number.isInteger(version) || version < 1) {",
+		tests: [`${T}/test/summary.test.ts`],
+	},
+	{
 		rule: "the World's views: a row whose read fields stayed takes its new record in its slot",
 		file: `${T}/world-view.ts`,
 		find: "\t\t\t\tif (at >= 0 && now !== undefined) rows[at] = now;\n",
@@ -700,7 +749,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §14: a kind's summary form is recorded, across restarts",
 		file: `${T}/summaries-in-use.ts`,
-		find: "\t\t\t\t\ttx.put(this.#t.summaryForms, { kind, ...form });\n",
+		find: "\t\t\t\ttx.put(this.#t.summaryForms, { kind, ...form });\n",
 		replace: "",
 		tests: [`${T}/test/summaries-in-use.test.ts`],
 	},

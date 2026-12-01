@@ -16,9 +16,15 @@ describe("declaring a summary", () => {
 		assert.throws(() => defineSummary({ version: 1, schema: int(), fields: [] as never[] }), /is an object/);
 	});
 
-	it("needs a positive integer version, and a migrate from version 2 on", () => {
-		assert.throws(() => defineSummary({ version: 0, schema: obj({}), fields: [] }), /version is 1 or more/);
-		assert.throws(() => defineSummary({ version: 1.5, schema: obj({}), fields: [] }), /version is 1 or more/);
+	it("needs a version that is a safe integer of 1 or more, and a migrate from version 2 on", () => {
+		const version = /version is a safe integer of 1 or more/;
+		assert.throws(() => defineSummary({ version: 0, schema: obj({}), fields: [] }), version);
+		assert.throws(() => defineSummary({ version: 1.5, schema: obj({}), fields: [] }), version);
+		const beyond = Number.MAX_SAFE_INTEGER + 1;
+		assert.throws(
+			() => defineSummary({ version: beyond, schema: obj({}), fields: [], migrate: () => ({}) }),
+			version,
+		);
 		assert.throws(() => defineSummary({ version: 2, schema: obj({}), fields: [] }), /migrates the one before/);
 	});
 });

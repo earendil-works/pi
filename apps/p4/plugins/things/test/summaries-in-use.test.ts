@@ -278,21 +278,31 @@ function judging() {
 	const reads: string[] = [];
 	const paused = new Map<string, PromiseWithResolvers<void>>();
 	const reached = new Map<string, PromiseWithResolvers<void>>();
+	/** The kinds whose transactions fail (a storage error), and how many passes told the store. */
+	const failing = new Set<string>();
+	let judged = 0;
 	const tx = {
 		get: async (_table: unknown, { kind }: { readonly kind: string }) => {
 			reads.push(kind);
 			reached.get(kind)?.resolve();
 			await paused.get(kind)?.promise;
+			if (failing.has(kind)) throw new Error(`${kind}: the store failed`);
 			return forms.get(kind);
 		},
 		put: (_table: unknown, row: { readonly kind: string; readonly version: number; readonly fingerprint: string }) =>
 			void forms.set(row.kind, row),
 	};
-	const summaries = new SummariesInUse({ summaryForms: {} } as never, (fn) => fn(tx as never));
+	const summaries = new SummariesInUse(
+		{ summaryForms: {} } as never,
+		(fn) => fn(tx as never),
+		() => judged++,
+	);
 	return {
 		summaries,
 		forms,
 		reads,
+		failing,
+		judged: () => judged,
 		/** Pauses the form reads of kind `kind`: answers when one is reached, and the release. */
 		pause(kind: string) {
 			paused.set(kind, Promise.withResolvers());
@@ -369,10 +379,10 @@ describe("registry changes behind a running judgment", () => {
 		assert.ok(await collected(between), "a notification behind the running judgment keeps its declarations");
 		held.release();
 		await summaries.settled();
-		// The paused judgment read the first kind's form; the one after it, the latest: no kind between.
+		// Kinds are judged one at a time: the first queue kind went before its turn, so only the latest's form is read.
 		assert.deepEqual(
 			reads.filter((kind) => kind.startsWith("queue-")),
-			["queue-0", "queue-32"],
+			["queue-32"],
 		);
 		assert.ok(summaries.of("queue-32") !== undefined && summaries.of("queue-0") === undefined);
 	});
@@ -384,6 +394,107 @@ const serving = (...workspaces: WorkspaceKind[]): Facet<P4Principal> =>
 		thingServer(host, note(), { implement: () => ({}) });
 		for (const kind of workspaces) workspaceServer(host, kind, {});
 	});
+
+describe("the judging loop", () => {
+	it("judges a notification that lands right as a pass ends, a microtask after the last", async () => {
+		const { summaries } = judging();
+		const first = turns();
+		summaries.notify([["chat", first]], context);
+		await summaries.settled();
+		// A notification of nothing new, then one of a next version a microtask later: the loop's last look sees it.
+		summaries.notify([["chat", first]], context);
+		const next = defineSummary({
+			version: 2,
+			schema: obj({ words: int() }),
+			fields: [],
+			migrate: () => ({ words: 9 }),
+		});
+		await new Promise<void>((resolve) =>
+			queueMicrotask(() => {
+				summaries.notify([["chat", next]], context);
+				resolve();
+			}),
+		);
+		await summaries.settled();
+		assert.equal(summaries.of("chat"), next);
+	});
+
+	it("a failed kind's judgment holds no other back, and is tried again after the backoff with no other event", async (t) => {
+		const reported = mockErrors(t);
+		const { summaries, failing, judged } = judging();
+		failing.add("broken");
+		const chatNext = turns();
+		summaries.notify(
+			[
+				["broken", turns()],
+				["chat", chatNext],
+			],
+			context,
+		);
+		await eventually(
+			() => Promise.resolve(summaries.of("chat")),
+			(inUse) => inUse === chatNext,
+		);
+		assert.equal(summaries.of("broken"), undefined);
+		assert.ok(
+			reported.mock.calls.some((call) => String(call.arguments[0]).includes("judging broken's summary failed")),
+		);
+		const told = judged();
+		failing.delete("broken");
+		// The backoff's first delay is a second: the retry comes without another notification.
+		await eventually(
+			() => Promise.resolve(summaries.of("broken")),
+			(inUse) => inUse !== undefined,
+		);
+		assert.ok(judged() > told, "the pass that put it in use told the store");
+	});
+
+	it("a write for a kind whose judgment failed is refused unavailable, never checked against the summary before", async (t) => {
+		mockErrors(t);
+		const { summaries, failing } = judging();
+		const before = turns();
+		summaries.notify([["chat", before]], context);
+		await summaries.settled();
+		failing.add("chat");
+		const next = words();
+		summaries.notify([["chat", next]], context);
+		await assert.rejects(summaries.ready("chat", next, context), (error) => isChordError(error, "unavailable"));
+		// The one in use stays the earlier one, but no write is checked against it under the new declaration.
+		assert.equal(summaries.of("chat"), before);
+		failing.delete("chat");
+		await eventually(
+			() =>
+				summaries.ready("chat", next, context).then(
+					() => true,
+					() => false,
+				),
+			(ready) => ready,
+		);
+	});
+
+	it("forgets a kind gone that was never judged at once, and one judged away at the next judgment", async () => {
+		const { summaries, pause } = judging();
+		const held = pause("blocker");
+		summaries.notify([["blocker", blocker]], context);
+		await held.reached;
+		for (let k = 0; k < 16; k++) {
+			summaries.notify(
+				[
+					["blocker", blocker],
+					[`queue-${k}`, turns()],
+				],
+				context,
+			);
+		}
+		// The blocker, in its transaction, and the latest queue kind; none of the fifteen between.
+		assert.equal(summaries.kinds, 2);
+		held.release();
+		await summaries.settled();
+		summaries.notify([["blocker", blocker]], context);
+		await summaries.settled();
+		assert.equal(summaries.kinds, 1);
+	});
+});
 
 describe("a running migration", () => {
 	it("holds no gone kind's declaration across its batches: it reads each kind's summary by name", async (t) => {

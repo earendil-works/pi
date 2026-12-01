@@ -157,7 +157,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const marksRegistry = self.registry(ThingMarks);
 		const marks = new MarkWrites(t, () => marksRegistry.value);
 		// Each kind's summary in use, judged against the form recorded for the kind; told every registry change at once.
-		const summaries = new SummariesInUse(t, (fn, ctx) => self.tx(fn, ctx));
+		const summaries = new SummariesInUse(
+			t,
+			(fn, ctx) => self.tx(fn, ctx),
+			() => migrate(),
+		);
 		const notifySummaries = () => {
 			if (live === undefined) return;
 			const declared: [string, SummaryDeclaration][] = [];
@@ -331,7 +335,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			migrating = (async () => {
 				do {
 					again = false;
-					await summaries.settled();
 					await facts.migrate((fn, c) => write(fn, c), ctx);
 				} while (again);
 			})()

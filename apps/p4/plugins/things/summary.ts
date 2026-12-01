@@ -33,11 +33,15 @@ export const SUMMARY_MAX_BYTES = 512;
 
 /**
  * Declares a summary (see `SummaryDeclaration`): its fields are typed by its schema; checked here is what types can't
- * state: an integer version of 1 or more, a `migrate` from version 2 on, and an object schema (`Schema` admits others).
+ * state: a version that is a safe integer of 1 or more, a `migrate` from version 2 on, and an object schema
+ * (`Schema` admits others).
  */
 export function defineSummary<const S extends Schema>(declaration: SummaryDeclaration<S>): SummaryDeclaration<S> {
 	const { version, schema, migrate } = declaration;
-	if (!Number.isInteger(version) || version < 1) throw new Error(`a summary's version is 1 or more, not ${version}`);
+	// A safe integer: the version is stored in an integer column, and compared exactly.
+	if (!Number.isSafeInteger(version) || version < 1) {
+		throw new Error(`a summary's version is a safe integer of 1 or more, not ${version}`);
+	}
 	if (version > 1 && migrate === undefined) throw new Error(`a summary of version ${version} migrates the one before`);
 	// A Chord schema is a JSON Schema: an object's is of type `object`.
 	if ((schema as { readonly type?: unknown }).type !== "object") throw new Error("a summary's schema is an object");
