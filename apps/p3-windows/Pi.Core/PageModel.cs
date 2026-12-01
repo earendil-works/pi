@@ -74,10 +74,10 @@ public enum WebViewEnd
 	BrowserEnded,
 
 	/// <summary>
-	/// The page's process ended and the Pi signed in again on an origin no script in place serves: a new web view starts
-	/// clean.
+	/// The page's process ended and no first values' script in place serves the Pi signed in again (another origin, or
+	/// none registered yet): a new web view starts clean, with a renderer.
 	/// </summary>
-	NewPi,
+	NoScriptInPlace,
 }
 
 /// <summary>The window's model of the page in one web view.</summary>
@@ -113,10 +113,17 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	public int Generation { get; private set; }
 
 	/// <summary>
-	/// The sign-ins started when a failure made the window sign in again, while no page was shown since: as long as no
-	/// sign-in started after it, the recovery is pending.
+	/// The sign-ins started when a failure asked the window to sign in again, until that recovery ran: as long as no
+	/// sign-in started after it, it is pending, also when a page came on screen meanwhile (the failure is not repaired
+	/// by it; Astra, the Polish re-review).
 	/// </summary>
-	int? recoveryFrom;
+	int? recoveryPending;
+
+	/// <summary>
+	/// The sign-ins started when the last recovery was asked for, while no page came on screen since: the retry budget
+	/// spent. A failure after a later sign-in started ends the app.
+	/// </summary>
+	int? retriedFrom;
 
 	/// <summary>The generation in which a failed script made the model ask the document again, if any.</summary>
 	int? askedAfterFailure;
@@ -315,12 +322,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 			Retire(WebViewEnd.BrowserEnded);
 			return;
 		}
-		if (recoveryFrom is { } from)
-		{
-			if (signIns == from) return;
-			ExceptionDispatchInfo.Throw(error);
-		}
-		recoveryFrom = signIns;
+		// Its cause's failure, while the recovery has not started.
+		if (recoveryPending == signIns) return;
+		if (retriedFrom is { } from && signIns > from) ExceptionDispatchInfo.Throw(error);
+		recoveryPending = retriedFrom = signIns;
 		Run.Unawaited(RecoverAsync());
 	}
 
@@ -333,7 +338,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	{
 		await Task.Yield();
 		await signingIn;
-		if (!Closed && signIns == recoveryFrom) SignIn();
+		bool still = signIns == recoveryPending;
+		recoveryPending = null;
+		if (!Closed && still) SignIn();
 	}
 
 	/// <summary>Closes the model: nothing it still does or hears changes the window from now on.</summary>
@@ -360,7 +367,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 		State = next;
 		// The retry budget is back only when a page comes on screen: an event that leaves a page shown is no new page
 		// (Astra, the Polish re-review), and a recovery pending still runs.
-		if (newlyShown) recoveryFrom = null;
+		if (newlyShown) retriedFrom = null;
 		if (State is WindowState.Shown)
 		{
 			navigations.DocumentShown();
@@ -445,7 +452,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 		{
 			if (State.TrustedOrigin is not { } origin || !view.ScriptServes(origin))
 			{
-				Retire(WebViewEnd.NewPi);
+				Retire(WebViewEnd.NoScriptInPlace);
 				return;
 			}
 		}

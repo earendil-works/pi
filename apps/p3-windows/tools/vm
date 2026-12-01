@@ -350,9 +350,13 @@ if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }
 [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String((\$_.Actions[0].Arguments -split ' ')[-1])) -match '$MEASURE_ID' }) }
 \$deadline = (Get-Date).AddSeconds(30)
 while (@(& \$ours | Where-Object State -eq 'Running').Count -gt 0 -and (Get-Date) -lt \$deadline) { Start-Sleep 1 }
+if (@(& \$ours | Where-Object State -eq 'Running').Count -gt 0) {
+# Still running: its marker stays for it to see (Astra, the Polish re-review).
+Write-Warning 'measure: its task still runs after 30 s; its stop marker stays, the task stays registered'
+} else {
 & \$ours | Unregister-ScheduledTask -Confirm:\$false
 # Last: no task of this measure is left to start and miss it (Opus, the Polish re-review: the markers piled up).
-Remove-Item -Force \"$MEASURE_DATA.$MEASURE_ID.stop\" -ErrorAction SilentlyContinue }"
+Remove-Item -Force \"$MEASURE_DATA.$MEASURE_ID.stop\" -ErrorAction SilentlyContinue } }"
 	trap 'ps "$cleanup"' EXIT
 	measure_page "$exe" "the stand-in's page" "$runs"
 	ps "Copy-Item -Force '$page' '$page.measured'; Copy-Item -Force '$REMOTE\\tools\\blank.html' '$page'"

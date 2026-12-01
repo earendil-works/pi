@@ -167,8 +167,8 @@ public sealed partial class PiWindow : Window
 	/// <summary>
 	/// <paramref name="gone"/> is done for <paramref name="reason"/>: a new web view, signed in again; after its browser
 	/// ended, in a new environment. A browser that ends again before a page was shown since ends the app (`Run`): no
-	/// endless loop of web views (Opus, the Polish re-review). A new Pi's web view counts for nothing: it starts with a
-	/// renderer, so it needs no other.
+	/// endless loop of web views (Opus, the Polish re-review). A web view replaced for want of a script counts for
+	/// nothing: it starts with a renderer, so it needs no other.
 	/// </summary>
 	void ReplacePage(PageHost gone, WebViewEnd reason)
 	{

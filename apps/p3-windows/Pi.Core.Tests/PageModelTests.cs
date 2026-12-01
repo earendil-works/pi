@@ -501,8 +501,32 @@ public sealed class PageModelTests
 		channel.Answer = _ => Task.FromResult(
 			new PiConnection(new Uri("https://pi-stand-in.example:8443"), new Uri("https://pi-stand-in.example:8443/")));
 		model.RendererExited();
-		CollectionAssert.AreEqual(new[] { WebViewEnd.NewPi }, view.Ends);
+		CollectionAssert.AreEqual(new[] { WebViewEnd.NoScriptInPlace }, view.Ends);
 		CollectionAssert.AreEqual(new[] { LinkOf(1) }, view.Navigated);
+	}
+
+	[TestMethod]
+	public void APageProcessThatEndedBeforeTheFirstScriptWasInPlaceGetsANewWebView()
+	{
+		// No script registered yet for the Pi (its first add under way): the document would start without
+		// `window.piHost` and never say ready (Astra, the Polish re-review).
+		view.Served = null;
+		SignInAndLoad();
+		model.RendererExited();
+		CollectionAssert.AreEqual(new[] { WebViewEnd.NoScriptInPlace }, view.Ends);
+	}
+
+	[TestMethod]
+	public async Task ARecoveryPendingWhenAPageComesOnScreenStillSignsIn()
+	{
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false);
+		// A resize's install fails while the document loads; then the document says ready (Astra, the Polish
+		// re-review: showing it repairs no script for the next document).
+		model.InstallFailed(new InvalidOperationException("failed"), model.SignIns);
+		model.NavigationCompleted(1, unreachable: false);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		await Eventually(() => channel.Asked == 2);
 	}
 
 	[TestMethod]

@@ -25,7 +25,7 @@ namespace Pi;
 /// The page's controls in the titlebar area (none while the current document reported none).
 /// </param>
 /// <param name="Gone">
-/// This web view is done (its browser ended, or a new Pi needs a new one): it is closed and shows nothing more.
+/// This web view is done (its browser ended, or no script in place serves the Pi): it is closed and shows nothing more.
 /// </param>
 sealed record PageEvents(
 	Action<WindowState> State, Action<IReadOnlyList<CssRect>> Controls, Action<PageHost, WebViewEnd> Gone);
