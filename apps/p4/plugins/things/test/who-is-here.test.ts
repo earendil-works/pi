@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
-import { type PageWorld, pageWorld } from "./page-world.ts";
+import { onEveryPage, type PageWorld, pageWorld } from "./page-world.ts";
 
 /** Team's people: Anna put in here, Leo from above (hidden), Kids a group from above. */
 const people = (w: PageWorld) =>
@@ -109,5 +109,40 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await w.close();
 		}
+	});
+});
+
+describe("Who is here on every page", { skip: BROWSER_SKIP }, () => {
+	onEveryPage("who-is-here", async (w, role) => {
+		const me = {
+			party: w.party,
+			key: `person/${w.page.as.id}`,
+			label: "Me",
+			sort: "me",
+			from: { kind: "here" },
+			hidden: false,
+		} as const;
+		const leo = {
+			party: { kind: "person", person: "leo" },
+			key: "person/leo",
+			label: "Leo",
+			sort: "leo",
+			from: { kind: "here" },
+			hidden: false,
+		} as const;
+		// As the World answers: a guest sees no other members, only their own row.
+		await w.list("things.people-list", { workspace: w.team }, role === "guest" ? [me] : [me, leo]);
+		await w.probe("who");
+		await w.shows(`[data-things-party="${me.key}"]`);
+		assert.equal(await w.gone(`[data-things-party="person/leo"]`), role === "guest");
+		assert.equal(!(await w.gone("[data-things-invite-open]")), role === "owner");
+		if (role !== "owner") return;
+		await w.list("things.picker-list", { workspace: w.team, query: "", purpose: "inviteGroup" }, []);
+		await w.page.browser.click("[data-things-invite-open]");
+		await w.page.browser.type("[data-things-invite-name]", "Kim");
+		await w.page.browser.click("[data-things-invite-go]");
+		await w.page.browser.wait(
+			`document.querySelector("[data-things-invite-url]")?.value.includes("/_p4/sign-in/invite/#")`,
+		);
 	});
 });

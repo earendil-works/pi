@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { pageWorld, thingRow } from "./page-world.ts";
+import { onEveryPage, pageWorld, thingRow } from "./page-world.ts";
 
 const LIST = "things.managed-things-list";
 
@@ -101,5 +101,20 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await w.close();
 		}
+	});
+});
+
+describe("What is here on every page", { skip: BROWSER_SKIP }, () => {
+	onEveryPage("what-is-here", async (w, role) => {
+		await w.list(LIST, { workspace: w.team, of: "", from: "here" }, [thingRow("a", "Plan")]);
+		await w.list(LIST, { workspace: w.team, of: "", from: "above" }, [
+			thingRow("b", "Groceries", { from: { kind: "aboveUnnamed" } }),
+		]);
+		await w.probe("what");
+		await w.shows(`[data-things-row="b"]`);
+		// The owner holds every workspace tick by the owner route: Hide's switches and Add; a member or guest neither.
+		const manages = role === "owner";
+		assert.equal(!(await w.gone(`[data-things-hide="b"]`)), manages);
+		assert.equal(!(await w.gone("[data-things-add]")), manages);
 	});
 });

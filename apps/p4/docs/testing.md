@@ -308,6 +308,10 @@ try {
   as `p4 apply` does. A user-root plugin imports nothing outside itself, so a directory plugin is copied there from
   the test plugin's own files (`test/plugins/thing-as-probe/crate/`, which the probe imports too: two builds alike);
   `plugins/things/test/thing-as-page.test.ts` shows it.
+- **A component's matrix:** `onEveryPage(component, check)` (`plugins/things/test/page-world.ts`) runs `check` on a world
+  of its own for the owner, a member and a guest, at `PHONE` and `DESKTOP`, light and dark, each case ending with a
+  screenshot and no error on the page or the server; `recordFrames()` and `holds()` count the holds the page sends (its
+  link frames), for a test of what a view holds.
 - **Every case** looks at the phone's viewport (`PHONE`, 390x844, touch emulated) and the desktop's (`DESKTOP`,
   1280x900), light and dark. Wait for what the page shows (`wait`), never sleep; before a screenshot of a dialog or a
   popup, `settled` waits until its animations ended and checks it is on top. The last case asserts that the server

@@ -10,7 +10,7 @@ import { describe, it } from "node:test";
 import type { Cell, Column, Line } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { toggled } from "../who-may-page.ts";
-import { type PageWorld, pageWorld } from "./page-world.ts";
+import { onEveryPage, type PageWorld, pageWorld } from "./page-world.ts";
 
 const cell = (look: Cell["look"], next: Cell["next"], fields: Partial<Cell> = {}): Cell => ({
 	local: look === "given" ? "given" : look === "withheld" ? "withheld" : "none",
@@ -187,5 +187,15 @@ describe("Who may on the page", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await w.close();
 		}
+	});
+});
+
+describe("Who may on every page", { skip: BROWSER_SKIP }, () => {
+	onEveryPage("who-may", async (w) => {
+		await whoMay(w);
+		await w.probe("manage-share", { t: w.team });
+		await w.shows(`[data-things-manage="share"] [data-things-line="everyone"]`);
+		// The cells' offers are the server's (`next`); the picker's Add is there for every reader of the table.
+		await w.shows("[data-things-add-party]");
 	});
 });

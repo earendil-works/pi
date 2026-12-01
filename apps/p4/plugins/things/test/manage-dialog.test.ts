@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { pageWorld, thingRow } from "./page-world.ts";
+import { onEveryPage, pageWorld, thingRow } from "./page-world.ts";
 
 describe("ManageDialog", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -52,5 +52,15 @@ describe("ManageDialog", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await w.close();
 		}
+	});
+});
+
+describe("ManageDialog on every page", { skip: BROWSER_SKIP }, () => {
+	onEveryPage("manage-dialog", async (w) => {
+		await w.list("things.managed-things-list", { workspace: w.team, of: "", from: "here" }, [thingRow("a", "Plan")]);
+		await w.list("things.managed-things-list", { workspace: w.team, of: "", from: "above" }, []);
+		await w.probe("manage-what");
+		await w.shows(`[data-sheet-frame] [data-things-manage="what"] [data-things-row="a"]`);
+		await w.page.browser.settled("[data-sheet-frame]");
 	});
 });

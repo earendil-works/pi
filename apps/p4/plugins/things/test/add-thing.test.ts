@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
-import { pageWorld, thingRow } from "./page-world.ts";
+import { onEveryPage, pageWorld, thingRow } from "./page-world.ts";
 
 describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 	it("makes what makes offers, its defaults previewed, an unticked party left out; Back closes it", async () => {
@@ -85,6 +85,22 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
+		}
+	});
+});
+
+describe("the add dialog on every page", { skip: BROWSER_SKIP }, () => {
+	onEveryPage("add-thing", async (w, role) => {
+		await w.list("things.linkable-list", { workspace: w.team, of: "", query: "" }, []);
+		await w.probe("add");
+		await w.shows("[data-things-add-thing]");
+		// The owner may make notes here (every Make by the owner route) and link; a member or guest neither.
+		if (role === "owner") {
+			await w.shows(`[data-things-make="notes.notes"]`);
+			await w.shows(`[data-things-add-part="link"]`);
+		} else {
+			assert.ok(await w.gone("[data-things-make]"));
+			assert.ok(await w.gone("[data-things-add-part]"));
 		}
 	});
 });

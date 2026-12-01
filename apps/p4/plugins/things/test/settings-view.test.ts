@@ -3,15 +3,17 @@
 // its own mark and "Archived above" for an inherited one, Archive or Restore with Link in the parent; a thing linked
 // here with Rename, Opens with and Delete by `onlyHere` (the confirm ends on the workspace's Settings), a fixed one
 // without Remove or Delete, one from above with only its Hide switch and where it comes from, a bare row with Who may
-// only; sections collapsible, all open on a desktop, the first on a phone, a closed one holding nothing. Skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// only; sections collapsible, all open on a desktop, the first on a phone, a closed one holding nothing (counted from
+// the frames the page sends: no list held, and one object per section shown); every role at both widths, light and
+// dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
-import { type PageWorld, pageWorld, thingRow } from "./page-world.ts";
+import { onEveryPage, type PageWorld, pageWorld, thingRow } from "./page-world.ts";
 import { paging } from "./test-app-page.ts";
 
 const BY = { kind: "plugin", plugin: "test" } as const;
@@ -177,5 +179,62 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await w.close();
 		}
+	});
+});
+
+describe("what the Settings view holds (counted from the frames the page sends)", { skip: BROWSER_SKIP }, () => {
+	it("one object per section shown, each held once however many components read it", async () => {
+		const w = await pageWorld({ ticks: ["hide"] });
+		try {
+			await w.recordFrames();
+			await w.probe("settings");
+			await w.shows(`[data-things-section="who-may"]`);
+			await w.shows("[data-things-what-is-here]");
+			const holds = (await w.holds()).filter(({ contract }) => contract.startsWith("things."));
+			const named = holds.map(({ contract, params }) => `${contract} ${params}`);
+			assert.equal(new Set(named).size, named.length, `no object held twice: ${named.join(" | ")}`);
+			const contracts = holds.map(({ contract }) => contract).sort();
+			assert.deepEqual(contracts, [
+				"things.managed-things-list",
+				"things.managed-things-list",
+				"things.people-list",
+				"things.who-may",
+				"things.workspace",
+			]);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("a collapsed section holds no list until it is opened (a phone's: only General opens at first)", async () => {
+		const w = await pageWorld({ ticks: ["hide"], viewport: PHONE });
+		try {
+			await w.recordFrames();
+			await w.probe("settings");
+			await w.shows("[data-things-general]");
+			const lists = async () =>
+				(await w.holds()).filter(({ contract }) => contract.endsWith("-list") || contract === "things.who-may");
+			assert.deepEqual(await lists(), [], "closed sections: no list held");
+			await w.page.browser.click(`[data-things-section-toggle="what"]`);
+			await w.shows("[data-things-what-is-here]");
+			// The section's lists are held by its components' effects, a moment after they render.
+			const opened = await eventually(
+				async () => (await lists()).map(({ contract }) => contract),
+				(contracts) => contracts.length === 2,
+			);
+			assert.deepEqual(opened, ["things.managed-things-list", "things.managed-things-list"]);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("the Settings view on every page", { skip: BROWSER_SKIP }, () => {
+	onEveryPage("settings", async (w, role) => {
+		await w.probe("settings");
+		await w.shows(`[data-things-section="general"] [data-things-general]`);
+		// Rename on Team is its parent's (Pi's): only the owner holds it there.
+		assert.equal(!(await w.gone("[data-things-rename-input]")), role === "owner");
+		assert.ok(!(await w.gone(`[data-things-section="who-may"]`)));
 	});
 });

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { pageWorld } from "./page-world.ts";
+import { onEveryPage, pageWorld } from "./page-world.ts";
 
 describe("FromLabel", { skip: BROWSER_SKIP }, () => {
 	it("says set here, from a named workspace, or from above", async () => {
@@ -23,5 +23,12 @@ describe("FromLabel", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await w.close();
 		}
+	});
+});
+
+describe("FromLabel on every page", { skip: BROWSER_SKIP }, () => {
+	onEveryPage("from-label", async (w) => {
+		await w.probe("from", { origin: JSON.stringify({ kind: "aboveUnnamed" }) });
+		await w.shows(`[data-things-from="aboveUnnamed"]`);
 	});
 });

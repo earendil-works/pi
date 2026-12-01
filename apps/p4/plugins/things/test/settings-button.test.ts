@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { pageWorld } from "./page-world.ts";
+import { onEveryPage, pageWorld } from "./page-world.ts";
 
 describe("SettingsButton", { skip: BROWSER_SKIP }, () => {
 	it("opens its workspace's Settings through the page host; Back returns", async () => {
@@ -24,5 +24,13 @@ describe("SettingsButton", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await w.close();
 		}
+	});
+});
+
+describe("SettingsButton on every page", { skip: BROWSER_SKIP }, () => {
+	onEveryPage("settings-button", async (w) => {
+		await w.probe("button");
+		await w.page.browser.click("[data-things-settings-button]");
+		await w.page.browser.wait(`location.pathname === "/w/${w.team}/settings"`);
 	});
 });
