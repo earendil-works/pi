@@ -257,7 +257,12 @@ describe("held references on the page", { skip: BROWSER_SKIP }, () => {
 
 	it("two readers of one refused hold: one attempt, one report; a reader after both left reports again", async () => {
 		const page = await openPage(
-			{ plugins: ["test/plugins/base-probe"], as: { kind: "person", id: "anna", name: "Anna" }, viewport: DESKTOP },
+			{
+				plugins: ["test/plugins/base-probe"],
+				leaveOut: ["chrome"],
+				as: { kind: "person", id: "anna", name: "Anna" },
+				viewport: DESKTOP,
+			},
 			context,
 		);
 		const reported = () => page.browser.errors.filter((text) => text.includes("a hold the host refused")).length;
