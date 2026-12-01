@@ -11,13 +11,38 @@
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, isChordError, type Reference, ticksOf, until } from "@earendil-works/p4/v1";
+import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
+import {
+	BACKGROUND_CONTEXT as context,
+	createHost,
+	defineFacet,
+	type FollowObserver,
+	isChordError,
+	local,
+	method,
+	openStore,
+	type P4Principal,
+	type Reference,
+	Server,
+	type StoreSelf,
+	sqliteBackend,
+	type Tx,
+	ticksOf,
+	until,
+} from "@earendil-works/p4/v1";
+import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { within } from "../../../test/until.ts";
+import { openCaches } from "../caches.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
-import type { CleanupSource, Party, Source } from "../contract.ts";
+import { type CleanupSource, type Party, partyKey, type Source, THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
 import { Group } from "../group.ts";
-import { Workspace, WorkspaceContractKind } from "../workspace.ts";
+import { lookupOf } from "../lookup.ts";
+import { catalogOf } from "../makes.ts";
+import { openPeopleTables } from "../people.ts";
+import { Links, Switches, type Tables, Things, TickRows, WorkspaceMembers, Workspaces } from "../tables.ts";
+import { Plain, WORKSPACE_ITEM, Workspace, WorkspaceContractKind } from "../workspace.ts";
 import type { Answers } from "../world.ts";
+import { World as TheWorld } from "../world.ts";
 import { BOARD_PLUGIN, Board, Defaults, Login, Seeded, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
 import { answersFrom, type Caller, type KindTicks, kindTicksOf, type MakeKinds, readEverything } from "./reference.ts";
 import { type World, world } from "./world.ts";
@@ -168,6 +193,17 @@ class Run {
 			const managedBy = i === 3 ? ({ kind: "thing", thing: "share-one" } as const) : ({ kind: "people" } as const);
 			this.groups.push(await this.store.makeGroup({ name: `g${i}`, managedBy, outside: i % 2 === 1 }, context));
 		}
+		// Pi's own Guests group (an outside group Pi manages, put in there): its members count as it only, its ticks
+		// live (the board's guests defaults where the Everyone row gives them).
+		const guests = await this.store.makeGroup(
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: pi!.workspace }, outside: true },
+			context,
+		);
+		await this.store.putParty(
+			{ workspace: pi!.workspace, party: { kind: "group", group: guests }, source: plugin },
+			context,
+		);
+		this.groups.push(guests);
 		for (let i = 0; i < 10; i++) {
 			this.things.push(await this.make(Board.name, `t${i}`, pi!.workspace, plugin));
 			this.links.push({ workspace: pi!.workspace, thing: this.things[i]! });
@@ -575,5 +611,299 @@ describe("what a change asks", () => {
 			context,
 			{ principal },
 		);
+	});
+});
+
+/** The World alone on the things store's tables (a probe object of its own: no store, no kinds' plugins). */
+const Probe = local("test.world-probe", { version: 1, params: {}, members: { ready: method() } });
+
+/** What the probe opened: its `self`, its tables and its World (one probe host at a time). */
+let probed: { readonly self: StoreSelf<P4Principal>; readonly t: Tables; readonly world: TheWorld } | undefined;
+
+const PROBE_LOOKUP = lookupOf(
+	new Map([
+		[Board.name, { plugin: BOARD_PLUGIN, value: Board.info }],
+		[WORKSPACE_KIND, WORKSPACE_ITEM],
+	]),
+	new Map(),
+);
+const PROBE_CATALOG = catalogOf(
+	new Map([[Board.name, { plugin: BOARD_PLUGIN, value: Board.info }]]),
+	new Map([[Plain.name, { plugin: THINGS_PLUGIN, value: Plain.info }]]),
+	new Map(),
+);
+
+const probeFacet = defineFacet((host) => {
+	host.serve(Probe, (_params, self) => {
+		const t: Tables = {
+			things: self.table(Things),
+			workspaces: self.table(Workspaces),
+			links: self.table(Links),
+			workspaceMembers: self.table(WorkspaceMembers),
+			switches: self.table(Switches),
+			ticks: self.table(TickRows),
+			...openPeopleTables(self),
+		};
+		const caches = openCaches(self, t);
+		self.open(
+			async (ctx) => {
+				const opened = new TheWorld(
+					caches,
+					() => PROBE_LOOKUP,
+					() => PROBE_CATALOG,
+					ctx,
+				);
+				probed = { self, t, world: opened };
+				return opened;
+			},
+			(opened) => opened.close(),
+		);
+		return { ready: async () => null };
+	});
+});
+
+/** A probe host with its telemetry recorder; its World, a write helper and the rows the tests put. */
+async function probe(t: TestContext) {
+	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
+	const recorder = new InMemoryTelemetryContext();
+	const host = createHost<P4Principal>({
+		address: Server(),
+		principal: { kind: "server" },
+		store,
+		telemetry: recorder,
+		onError: (error) => console.error(error),
+	});
+	t.after(async () => {
+		await host.close(context);
+		await store.close(context);
+	});
+	const loaded = await host.load([{ name: "test-world-probe", facet: probeFacet }], context);
+	assert.deepEqual(loaded.failed, []);
+	await (await host.get(Probe, {}, context)).ready(context);
+	const { self, t: tables, world: w } = probed!;
+	const write = (fn: (tx: Tx) => void) => w.commit(() => self.tx(async (tx) => fn(tx), context));
+	const by = { kind: "plugin", plugin: "test" } as const;
+	const paths = new Map<string, readonly string[]>();
+	const put = {
+		line: (tx: Tx, workspace: string, parent = "") => {
+			const path = [...(paths.get(parent) ?? []), workspace];
+			paths.set(workspace, path);
+			tx.put(tables.workspaces, {
+				workspace,
+				kind: Plain.name,
+				name: workspace,
+				view: "",
+				madeBy: by,
+				madeByKey: "plugin/test",
+				madeAt: 0,
+				parent,
+				showsThings: true,
+				showsPeople: true,
+				path,
+				archivedAt: 0,
+				archivedBy: null,
+				pathText: path.map((id) => `${id}/`).join(""),
+			});
+		},
+		member: (tx: Tx, workspace: string, party: Party) =>
+			tx.put(tables.workspaceMembers, {
+				workspace,
+				partyKey: partyKey(party),
+				party,
+				source: by,
+				sourceKey: "plugin/test",
+			}),
+		board: (tx: Tx, thing: string, workspace: string) => {
+			tx.put(tables.things, {
+				thing,
+				kind: Board.name,
+				name: thing,
+				view: "",
+				madeBy: by,
+				madeByKey: "plugin/test",
+				madeAt: 0,
+				linkCount: 1,
+			});
+			tx.put(tables.links, { workspace, thing, of: Board.name });
+			tx.put(tables.ticks, {
+				workspace,
+				thing,
+				kind: Board.name,
+				partyKey: "everyone",
+				party: { kind: "everyone" },
+				tick: "read",
+				gives: true,
+				version: Board.contract.version,
+				source: by,
+				sourceKey: "plugin/test",
+			});
+		},
+	};
+	const count = (name: string) =>
+		recorder
+			.getMetrics()
+			.filter((metric) => metric.name === name)
+			.reduce((sum, metric) => sum + metric.value, 0);
+	return { world: w, write, put, tables, count };
+}
+
+/** An observer that keeps what it is told. */
+function told(into: Answers[], ended: string[] = []): FollowObserver<unknown> {
+	return {
+		advance: (call) => void (call.kind === "value" && into.push(call.value as Answers)),
+		end: (end) => void ended.push(end.kind),
+	};
+}
+
+const ADA = { kind: "person", person: "ada" } as const;
+
+describe("the World's own mechanics, on its caches", () => {
+	it("a workspace watched before it exists answers nothing; made, its view is told what it gives", async (t) => {
+		const { world: w, write, put } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.board(tx, "sketch", "pi");
+		});
+		const heard: Answers[] = [];
+		const attached = await w.attach("later", ADA, told(heard), context);
+		assert.deepEqual(attached?.value, {});
+		await write((tx) => {
+			put.line(tx, "later", "pi");
+			put.member(tx, "later", { kind: "person", person: "ada" });
+		});
+		assert.deepEqual(Object.keys(heard.at(-1) ?? {}).sort(), ["later", "sketch"]);
+		assert.deepEqual(heard.at(-1)?.sketch?.ticks, ["read"]);
+		// Present in it, Ada is let in on its own thing with no tick (item 88).
+		assert.deepEqual(heard.at(-1)?.later?.ticks, []);
+	});
+
+	it("a checked write and its check run in one turn: a write asked meanwhile runs after it (Astra)", async (t) => {
+		const { world: w, write, put, tables } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "w", "pi");
+			put.board(tx, "sketch", "pi");
+		});
+		const checked = Promise.withResolvers<void>();
+		const go = Promise.withResolvers<void>();
+		const order: string[] = [];
+		const link = () =>
+			w.commitIf(
+				async ({ available }) => {
+					const yes = await available("w", "sketch", context);
+					checked.resolve();
+					await go.promise;
+					return yes;
+				},
+				async () => void order.push("linked"),
+				() => {
+					throw new Error("hidden");
+				},
+			);
+		const linked = link();
+		await checked.promise;
+		const hidden = write((tx) => {
+			tx.put(tables.switches, {
+				workspace: "w",
+				itemKey: "thing/sketch",
+				item: { kind: "thing", thing: "sketch" },
+				shown: false,
+			});
+			order.push("hidden");
+		});
+		go.resolve();
+		await Promise.all([linked, hidden]);
+		assert.deepEqual(order, ["linked", "hidden"]);
+		await assert.rejects(link(), /hidden/);
+	});
+
+	it("a watcher detached by another's advance is not told; one that throws keeps no other from being told", async (t) => {
+		const { world: w, write, put } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.member(tx, "pi", { kind: "person", person: "ada" });
+		});
+		let detachSecond = () => {};
+		let [second, third] = [0, 0];
+		const bad: FollowObserver<unknown> = {
+			advance: () => {
+				detachSecond();
+				throw new Error("observer failed");
+			},
+			end() {},
+		};
+		await w.attach("pi", ADA, bad, context);
+		const attached = await w.attach("pi", ADA, { advance: () => void second++, end() {} }, context);
+		await w.attach("pi", ADA, { advance: () => void third++, end() {} }, context);
+		detachSecond = attached!.detach;
+		const reported = t.mock.method(console, "error", () => {});
+		await write((tx) => put.board(tx, "sketch", "pi"));
+		reported.mock.restore();
+		assert.deepEqual([second, third], [0, 1]);
+		assert.equal(reported.mock.callCount(), 1);
+	});
+
+	it("a write deciding no access visits no memo and asks no view", async (t) => {
+		const { world: w, write, put, tables, count } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.member(tx, "pi", { kind: "person", person: "ada" });
+			put.board(tx, "sketch", "pi");
+			for (let i = 0; i < 64; i++) put.line(tx, `w${i}`, "pi");
+		});
+		for (let i = 0; i < 64; i++) await w.attach(`w${i}`, ADA, told([]), context);
+		const asks = count("things.world.asks");
+		// Every memo is a Map entry: a walk would visit them.
+		const iterate = Map.prototype[Symbol.iterator];
+		let visited = 0;
+		Map.prototype[Symbol.iterator] = function (this: Map<unknown, unknown>) {
+			visited += this.size;
+			return iterate.call(this);
+		};
+		try {
+			await write((tx) => tx.update(tables.things, { thing: "sketch" }, { view: "test.board.full" }));
+		} finally {
+			Map.prototype[Symbol.iterator] = iterate;
+		}
+		assert.ok(visited < 16, `${visited} Map entries visited`);
+		assert.equal(count("things.world.asks") - asks, 0);
+	});
+
+	it("a link among 50 watched workspaces asks the one view there", async (t) => {
+		const { world: w, write, put, count } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.member(tx, "pi", { kind: "person", person: "ada" });
+			for (let i = 0; i < 50; i++) put.line(tx, `w${i}`, "pi");
+		});
+		for (let i = 0; i < 50; i++) await w.attach(`w${i}`, ADA, told([]), context);
+		const asks = count("things.world.asks");
+		await write((tx) => put.board(tx, "sketch", "w17"));
+		assert.equal(count("things.world.asks") - asks, 1);
+	});
+
+	it("a burst of held callers at leaves released leaves only the containers' memos", async (t) => {
+		const { world: w, write, put } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			for (let i = 0; i < 256; i++) put.line(tx, `s${i}`, "pi");
+		});
+		const held = [];
+		for (let i = 0; i < 256; i++)
+			held.push(await w.attach(`s${i}`, { kind: "person", person: `p${i}` }, told([]), context));
+		assert.equal(w.held().memos, 257);
+		for (const attached of held) attached?.detach();
+		assert.deepEqual(w.held(), { memos: 1, views: 0 });
+	});
+
+	it("once closed it ends its watchers failed and attaches nothing", async (t) => {
+		const { world: w, write, put } = await probe(t);
+		await write((tx) => put.line(tx, "pi"));
+		const ended: string[] = [];
+		await w.attach("pi", { kind: "agent", session: "s" }, told([], ended), context);
+		w.close();
+		assert.deepEqual(ended, ["failed"]);
+		assert.equal(w.open, false);
+		assert.equal(await w.attach("pi", { kind: "agent", session: "s" }, told([]), context), undefined);
 	});
 });

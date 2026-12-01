@@ -13,6 +13,7 @@
 import { arr, type Static, str, type TableItem } from "@earendil-works/p4/v1";
 import { implementedName, type OwnerHistories } from "./interface.ts";
 import type { KindInfo, Makers } from "./kind.ts";
+import type { Counted } from "./rules.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
 /** A Make tick's name: reserved (`@`), never a kind's own tick. */
@@ -62,6 +63,8 @@ export type CatalogWorkspaceKind = {
 	readonly leaf: boolean;
 	readonly madeIn: readonly string[] | undefined;
 	readonly app: string | undefined;
+	/** Its guests defaults: the workspace ticks and Make ticks a Guests group gets where the Everyone row gives them. */
+	readonly guests: readonly string[];
 };
 
 /**
@@ -108,7 +111,8 @@ export function catalogOf(
 		listed.push({ of: "thing", name, makers: value.makers, agents, tick: makeTick(value), interfaceTick });
 	}
 	for (const [name, { value }] of workspaceKinds) {
-		const workspace = { leaf: value.leaf, madeIn: value.madeIn, app: value.app };
+		const guests = value.defaultTicks?.guests ?? NO_GUESTS;
+		const workspace = { leaf: value.leaf, madeIn: value.madeIn, app: value.app, guests };
 		byWorkspaceKind.set(name, workspace);
 		// A workspace's ticks are for all (a setup agent may hold them): every workspace kind gives agents a tick.
 		listed.push({ of: "workspace", name, makers: value.makers, agents: true, tick: makeTick(value), workspace });
@@ -129,6 +133,9 @@ export function catalogOf(
 	};
 	return catalog;
 }
+
+/** A workspace kind's guests defaults when it declares none. */
+const NO_GUESTS: readonly string[] = [];
 
 /** A party's Make ticks in a workspace: those it is given there and those withheld from it there. */
 export type MakeRows = {
@@ -156,21 +163,32 @@ function sameTicksOf(
 }
 
 /**
- * What a caller counting as `parties` (`named`: their own party, whose withheld ticks hold by every route) may make in
- * a workspace of workspace kind `here` whose own rows are `rows` (the file's head).
+ * What a caller counted as `counted` may make in a workspace of workspace kind `here` whose own rows are `rows` (the
+ * file's head): a Make tick of a counted party given and not withheld from that party, none withheld from their named
+ * party (by every route) and, for an agent, none vetoed on the Agents row; a Guests group's live Make ticks (`guests`,
+ * the workspace kind's guests defaults the Everyone row gives here) count as the group's.
  */
 export function makesOf(
 	rows: MakeRows,
-	parties: readonly string[],
-	named: string | undefined,
+	counted: Counted,
 	maker: Maker,
 	here: string,
 	catalog: MakeCatalog,
+	guests: readonly string[],
 ): Makes {
-	const takenFromNamed = named === undefined ? undefined : rows.withheld.get(named);
+	const takenFromNamed = counted.named === undefined ? undefined : rows.withheld.get(counted.named);
+	const vetoed = counted.agent ? rows.withheld.get(AGENTS) : undefined;
+	const everyone = rows.given.get(EVERYONE);
+	const everyoneWithheld = rows.withheld.get(EVERYONE);
+	const guestTicks =
+		counted.guests && everyone !== undefined
+			? new Set(guests.filter((tick) => everyone.has(tick) && everyoneWithheld?.has(tick) !== true))
+			: undefined;
 	return offerOf(catalog, here, maker, (kind) => {
 		if (takenFromNamed !== undefined && covers(takenFromNamed, kind)) return false;
-		for (const party of parties) {
+		if (vetoed !== undefined && covers(vetoed, kind)) return false;
+		if (guestTicks !== undefined && covers(guestTicks, kind)) return true;
+		for (const party of counted.parties) {
 			const given = rows.given.get(party);
 			if (given === undefined || !covers(given, kind)) continue;
 			const withheld = rows.withheld.get(party);
@@ -179,6 +197,21 @@ export function makesOf(
 		return false;
 	});
 }
+
+/**
+ * What an owner may make in a workspace of workspace kind `here` (every kind the ceiling admits for people), less what
+ * their person's Make rows there withhold (`taken`: the owner route withheld like anyone's).
+ */
+export function ownerMakesOf(catalog: MakeCatalog, here: string, taken: ReadonlySet<string> | undefined): Makes {
+	const all = catalog.ownerMakes(here);
+	if (taken === undefined) return all;
+	const offered = new Set(all);
+	return catalog.kinds.filter((kind) => offered.has(kind.name) && !covers(taken, kind)).map(({ name }) => name);
+}
+
+/** The party keys of everyone here and of the agents (`partyKey`'s). */
+const EVERYONE = "everyone";
+const AGENTS = "agents";
 
 /** Whether one of `ticks` covers `kind`: every kind, the kind itself, or its interface. */
 function covers(ticks: ReadonlySet<string>, kind: CatalogKind): boolean {
@@ -222,6 +255,7 @@ export function sameCatalog(a: MakeCatalog, b: MakeCatalog): boolean {
 		const p = x.workspace;
 		const q = y.workspace;
 		if (p.leaf !== q.leaf || p.app !== q.app || !sameList(p.madeIn, q.madeIn)) return false;
+		if (!sameList(p.guests, q.guests)) return false;
 	}
 	return true;
 }

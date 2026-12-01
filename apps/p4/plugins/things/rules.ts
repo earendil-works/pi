@@ -4,9 +4,12 @@
 // counts as (item 106: no precedence); at least one tick lets a party in (decision 146: no `@open`). Two rules keep one
 // caller from something, each one function: a tick withheld from a person or one session's agent is withheld from them
 // by every route (`takenFromNamed`), and a people switch naming a person hides them by every route (`hiddenHere`). The
-// World (`world.ts`) computes with these and nothing else. The rules decided since main (✕ on Agents vetoes every
-// agent route, the owner's Manage ticks locked, management ticks to named parties, workspace-managed groups in their
-// subtree) are ERNDL-1247's. A workspace's own Make ticks are kept apart for `makes` (`makes.ts`); archived comes down.
+// World (`world.ts`) computes with these and nothing else. Three more keep or give (ERNDL-1247's, target §10, §11): a
+// tick withheld on the Agents row here or above vetoes it for every agent route (`vetoed`: a named agent's row and an
+// agent maker's count for nothing under it); the owner's route can be withheld like anyone's (`takenFromNamed` of
+// their person), but never their Manage ticks on a workspace; and a person in a workspace's own Guests group counts
+// there as that group only, never Everyone, its ticks live: the kind's `guests` defaults the Everyone row gives there.
+// A workspace's own Make ticks are kept apart for `makes` (`makes.ts`); archived comes down.
 
 import type { Static } from "@earendil-works/p4/v1";
 import type { Answer as AnswerSchema, Archived } from "./contract.server.ts";
@@ -81,6 +84,8 @@ export type ThingHere = {
 	readonly ticks: ReadonlyMap<PartyKey, ReadonlySet<string>>;
 	/** The ticks rows at or below the link withhold from a person or a named agent by every route (item 106). */
 	readonly takenFromNamed: ReadonlyMap<PartyKey, ReadonlySet<string>>;
+	/** The ticks withheld on the Agents row at or below the link: no agent route gives them (ERNDL-1247). */
+	readonly vetoed: ReadonlySet<string>;
 };
 
 /**
@@ -111,23 +116,34 @@ export type KindsLookup = {
 	/** Its ticks for people (`people` or `all`), sorted: what an owner gets. */
 	peopleTicksOf(kind: string): readonly string[];
 	versionOf(kind: string): number;
+	/** The ticks a workspace's Guests group gets of its kind where the Everyone row gives them (its `guests` defaults). */
+	guestsOf(kind: string): readonly string[];
 	/** How several things of the kind reaching one workspace combine (`all` for a kind no plugin registers). */
 	stackingOf(kind: string): Stacking;
 	/** The interface it implements as registered now (`""`: none, or a kind no plugin registers; target §7). */
 	interfaceOf(kind: string): string;
 };
 
-/** A person's entries: the owner flag, and their groups (party key, outside). */
+/**
+ * A person's entries: the owner flag, and their groups (party key, outside, and whether it is a workspace's own Guests
+ * group: an outside group a workspace manages).
+ */
 export type PersonEntries = {
 	readonly owner: boolean;
-	readonly groups: readonly { readonly party: PartyKey; readonly outside: boolean }[];
+	readonly groups: readonly { readonly party: PartyKey; readonly outside: boolean; readonly guests: boolean }[];
 };
 
 /**
- * Whom a caller counts as in a workspace: their counted parties, and their own named party, a person's person or an
- * agent's session agent (the ticks withheld from it apply whatever route they are counted by).
+ * Whom a caller counts as in a workspace: their counted parties, their own named party, a person's person or an
+ * agent's session agent (the ticks withheld from it apply whatever route they are counted by), whether they count
+ * through a Guests group (its live ticks are added) and whether they are an agent (the Agents row's veto applies).
  */
-export type Counted = { readonly parties: readonly PartyKey[]; readonly named: PartyKey | undefined };
+export type Counted = {
+	readonly parties: readonly PartyKey[];
+	readonly named: PartyKey | undefined;
+	readonly guests: boolean;
+	readonly agent: boolean;
+};
 
 /**
  * What a caller gets for one thing they are let in on (`Answer` of `contract.server.ts`, its schema): its ticks, sorted
@@ -160,11 +176,12 @@ export const GONE: WorkspaceAccess = {
 };
 
 /** Counts as nothing. */
-export const NOBODY: Counted = { parties: [], named: undefined };
+export const NOBODY: Counted = { parties: [], named: undefined, guests: false, agent: false };
 
 const EVERYONE = "everyone";
 const AGENTS = "agents";
 const NO_TICKS: ReadonlyMap<PartyKey, ReadonlySet<string>> = new Map();
+const NO_NAMES_SET: ReadonlySet<string> = new Set();
 
 /**
  * What a workspace ends up with (rules 1 to 3): shares with `above` whatever its own entries leave as it is; its own
@@ -277,7 +294,7 @@ function linkedHere(kind: string, at: string, grants: readonly TickEntry[], kind
 		const own = ticks.get(grant.party) ?? new Set<string>();
 		ticks.set(grant.party, own.add(grant.tick));
 	}
-	return { kind, at, ticks: ticks.size === 0 ? NO_TICKS : ticks, takenFromNamed: NO_TICKS };
+	return { kind, at, ticks: ticks.size === 0 ? NO_TICKS : ticks, takenFromNamed: NO_TICKS, vetoed: NO_NAMES_SET };
 }
 
 /** Whether a tick for `forWhom` counts for a party of `audience` (an unknown tick counts for nobody). */
@@ -286,14 +303,20 @@ export function isFor(forWhom: TickFor | undefined, audience: Audience): boolean
 }
 
 /**
- * `given` with the withheld ticks of `rows` applied: each row's party loses its tick, and a person's or a named agent's
- * also by every route (`withheldFromNamed`); a new value whenever anything changes. The maps of `given` may be shared
- * with the workspace above, so they are copied once, never changed.
+ * `given` with the withheld ticks of `rows` applied: each row's party loses its tick, a person's or a named agent's
+ * also by every route (`withheldFromNamed`), and the Agents row's from every agent route (`vetoed`); a new value
+ * whenever anything changes. The maps and sets of `given` may be shared with the workspace above, so they are copied
+ * once, never changed.
  */
 function withheld(given: ThingHere, rows: readonly TickEntry[]): ThingHere {
 	let ticks: Map<PartyKey, ReadonlySet<string>> | undefined;
 	let named: Map<PartyKey, ReadonlySet<string>> | undefined;
+	let vetoed: Set<string> | undefined;
 	for (const { party, tick } of rows) {
+		if (party === AGENTS && !(vetoed ?? given.vetoed).has(tick)) {
+			vetoed ??= new Set(given.vetoed);
+			vetoed.add(tick);
+		}
 		const before = (ticks ?? given.ticks).get(party);
 		if (before?.has(tick) === true) {
 			ticks ??= new Map(given.ticks);
@@ -308,8 +331,13 @@ function withheld(given: ThingHere, rows: readonly TickEntry[]): ThingHere {
 			named.set(party, new Set([...(taken ?? []), tick]));
 		}
 	}
-	if (ticks === undefined && named === undefined) return given;
-	return { ...given, ticks: ticks ?? given.ticks, takenFromNamed: named ?? given.takenFromNamed };
+	if (ticks === undefined && named === undefined && vetoed === undefined) return given;
+	return {
+		...given,
+		ticks: ticks ?? given.ticks,
+		takenFromNamed: named ?? given.takenFromNamed,
+		vetoed: vetoed ?? given.vetoed,
+	};
 }
 
 /**
@@ -351,30 +379,34 @@ function hiddenHere(above: ReadonlySet<PartyKey>, own: WorkspaceEntries): Readon
 
 /**
  * Rule 4 for a person: themself if their person is present, each of their groups present, and everyone if present as
- * themself or through a group that is not outside. A person hidden here counts as nothing.
+ * themself or through a group that is not outside (a Guests group is outside: its members count as it only). A person
+ * hidden here counts as nothing.
  */
 export function personCounts(access: WorkspaceAccess, person: PartyKey, entries: PersonEntries): Counted {
 	if (access.hidden.has(person)) return NOBODY;
 	const self = access.present.has(person);
 	const parties: PartyKey[] = self ? [person] : [];
 	let partOfEveryone = self;
+	let guests = false;
 	for (const group of entries.groups) {
 		if (!access.present.has(group.party)) continue;
 		parties.push(group.party);
 		if (!group.outside) partOfEveryone = true;
+		if (group.guests) guests = true;
 	}
 	if (partOfEveryone) parties.push(EVERYONE);
-	return parties.length === 0 ? NOBODY : { parties, named: person };
+	return parties.length === 0 ? NOBODY : { parties, named: person, guests, agent: false };
 }
 
 /** Rule 4 for an agent: its named party and the agents, if its named party is present. */
 export function agentCounts(access: WorkspaceAccess, agent: PartyKey): Counted {
-	return access.present.has(agent) ? { parties: [agent, AGENTS], named: agent } : NOBODY;
+	return access.present.has(agent) ? { parties: [agent, AGENTS], named: agent, guests: false, agent: true } : NOBODY;
 }
 
 /**
- * Rule 5 (not for an owner): the union of the ticks of every counted party here, less what is withheld from the
- * caller's named party; `undefined` when that leaves no tick (decision 146: at least one tick lets a party in).
+ * Rule 5 (not for an owner): the union of the ticks of every counted party here (a Guests group's live: its kind's
+ * `guests` ticks the Everyone row gives here), less what is withheld from the caller's named party and, for an agent,
+ * what the Agents row vetoes; `undefined` when that leaves no tick (decision 146: at least one tick lets a party in).
  */
 export function answerOf(
 	given: ThingHere,
@@ -383,13 +415,28 @@ export function answerOf(
 	depth: number,
 	facts: Answered,
 ): Answer | undefined {
-	const taken = counted.named === undefined ? undefined : given.takenFromNamed.get(counted.named);
-	const union = new Set<string>();
-	for (const party of counted.parties) {
-		for (const tick of given.ticks.get(party) ?? []) if (taken?.has(tick) !== true) union.add(tick);
-	}
+	const union = tickUnion(given, counted, kinds.guestsOf(given.kind));
 	if (union.size === 0) return undefined;
 	return answer(given.kind, kinds, [...union].sort(), depth, facts);
+}
+
+/**
+ * The ticks `counted` gets of `given` (a thing, or a workspace's own thing): every counted party's, a Guests group's
+ * live (`guests`, the kind's guests defaults, where the Everyone row gives them), less the named party's withheld ticks
+ * and, for an agent, the vetoed ones.
+ */
+function tickUnion(given: ThingHere, counted: Counted, guests: readonly string[]): Set<string> {
+	const taken = counted.named === undefined ? undefined : given.takenFromNamed.get(counted.named);
+	const union = new Set<string>();
+	const add = (tick: string) => {
+		if (taken?.has(tick) !== true && !(counted.agent && given.vetoed.has(tick))) union.add(tick);
+	};
+	for (const party of counted.parties) for (const tick of given.ticks.get(party) ?? []) add(tick);
+	if (counted.guests) {
+		const everyone = given.ticks.get(EVERYONE);
+		for (const tick of guests) if (everyone?.has(tick) === true) add(tick);
+	}
+	return union;
 }
 
 /** What an answer says of a thing beyond its ticks and its kind's data: its name (every reference's). */
@@ -405,32 +452,55 @@ function answer(kind: string, kinds: KindsLookup, ticks: string[], depth: number
 
 /**
  * Rule 5 on a workspace's own thing (item 88): a counted caller is let in with zero ticks (target §1: a workspace lets
- * in everyone present), with the workspace ticks of their counted parties less what is withheld from their named party;
- * `undefined` when they are not counted here.
+ * in everyone present), with the workspace ticks of their counted parties (a Guests group's live: `guests`, the
+ * workspace kind's guests defaults where the Everyone row gives them) less what is withheld from their named party and,
+ * for an agent, what the Agents row vetoes; `undefined` when they are not counted here.
  */
-export function ownAnswerOf(own: OwnHere, counted: Counted, kinds: KindsLookup, facts: Answered): Answer | undefined {
+export function ownAnswerOf(
+	own: OwnHere,
+	counted: Counted,
+	kinds: KindsLookup,
+	guests: readonly string[],
+	facts: Answered,
+): Answer | undefined {
 	if (counted.parties.length === 0) return undefined;
-	const taken = counted.named === undefined ? undefined : own.takenFromNamed.get(counted.named);
-	const ticks = new Set<string>();
-	for (const party of counted.parties) {
-		for (const tick of own.ticks.get(party) ?? []) if (taken?.has(tick) !== true) ticks.add(tick);
-	}
-	return answer(own.kind, kinds, [...ticks].sort(), 0, facts);
+	return answer(own.kind, kinds, [...tickUnion(own, counted, guests)].sort(), 0, facts);
 }
 
 /**
  * Rule 5 for an owner (items 78, 99): every tick of the kind meant for people (`people` or `all`), none for agents
- * only; `undefined` for a kind with no people tick (target §3: nobody is let in on it as a person, the owner included).
+ * only, less what is withheld from the owner's person here (`taken`, the owner route withheld like anyone's);
+ * `undefined` for a kind with no people tick (target §3: nobody is let in on it as a person, the owner included) and
+ * when every one is withheld.
  */
-export function ownerAnswer(kind: string, kinds: KindsLookup, depth: number, facts: Answered): Answer | undefined {
-	const ticks = ownerTicks(kind, kinds);
+export function ownerAnswer(
+	kind: string,
+	kinds: KindsLookup,
+	depth: number,
+	facts: Answered,
+	taken: ReadonlySet<string> | undefined,
+): Answer | undefined {
+	const ticks = taken === undefined ? ownerTicks(kind, kinds) : ownerTicks(kind, kinds).filter((t) => !taken.has(t));
 	return ticks.length === 0 ? undefined : answer(kind, kinds, ticks, depth, facts);
 }
 
-/** Rule 5 for an owner on a workspace's own thing: every workspace tick (they are for all), present or not. */
-export function ownerOwnAnswer(kind: string, kinds: KindsLookup, facts: Answered): Answer {
-	return answer(kind, kinds, ownerTicks(kind, kinds), 0, facts);
+/**
+ * Rule 5 for an owner on a workspace's own thing: every workspace tick (they are for all), present or not, less what is
+ * withheld from the owner's person here (`taken`) but Manage ticks: an owner can always clear any ✕, their own too.
+ */
+export function ownerOwnAnswer(
+	kind: string,
+	kinds: KindsLookup,
+	facts: Answered,
+	taken: ReadonlySet<string> | undefined,
+): Answer {
+	const all = ownerTicks(kind, kinds);
+	const ticks = taken === undefined ? all : all.filter((tick) => tick === MANAGE_TICKS || !taken.has(tick));
+	return answer(kind, kinds, ticks, 0, facts);
 }
+
+/** The workspace tick that sets ticks: an owner's is never withheld. */
+const MANAGE_TICKS = "manageTicks";
 
 /** The ticks of `kind` for people, sorted: the one list per kinds generation, handed on. */
 function ownerTicks(kind: string, kinds: KindsLookup): string[] {

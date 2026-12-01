@@ -61,7 +61,7 @@ export const Board = defineThing("test.board", {
 		bash: { label: label("bash"), for: "agents", gives: ["doBash"] },
 		look: { label: label("look"), for: "people", gives: ["doLook"] },
 	},
-	defaultTicks: { everyone: ["read"], agents: ["read"] },
+	defaultTicks: { everyone: ["read"], agents: ["read"], guests: ["read"] },
 });
 
 /** The board's plugin name: the source of its default ticks. */

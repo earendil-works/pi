@@ -23,7 +23,15 @@ import type { Caches, WorkspaceLine } from "./caches.ts";
 import { type Caller, type ManagedBy, partyKey } from "./contract.ts";
 import { entriesOf, personOf } from "./entries.ts";
 import type { Kinds } from "./lookup.ts";
-import { type MakeCatalog, type MakeRows, type Makes, makesOf, sameCatalog, sameMakeRows } from "./makes.ts";
+import {
+	type MakeCatalog,
+	type MakeRows,
+	type Makes,
+	makesOf,
+	ownerMakesOf,
+	sameCatalog,
+	sameMakeRows,
+} from "./makes.ts";
 import {
 	ABOVE_THE_ROOT,
 	type Answer,
@@ -331,7 +339,15 @@ export class World {
 		if (access.own?.id === thing) return this.#ownAnswer(workspace, access, caller, counted, context);
 		const given = access.things.get(thing);
 		if (given === undefined) return undefined;
-		return this.#thingAnswer(thing, given, this.#depths(workspace), everything, counted, this.#kinds());
+		return this.#thingAnswer(
+			thing,
+			given,
+			this.#depths(workspace),
+			everything,
+			ownerKeyOf(caller),
+			counted,
+			this.#kinds(),
+		);
 	}
 
 	/** What the picker offers `caller` (`Offered`), now: not live. */
@@ -685,13 +701,15 @@ export class World {
 
 	/**
 	 * The answer for `thing`, available as `given` in a workspace whose ancestors are at `depths`: an owner's (and the
-	 * server's) every tick for people (`everything`), anyone else's what `counted` gives; its name from the cache.
+	 * server's) every tick for people (`everything`), less what is withheld from the owner's person (`ownerKey`, none
+	 * for the server), anyone else's what `counted` gives; its name from the cache.
 	 */
 	#thingAnswer(
 		thing: string,
 		given: ThingHere,
 		depths: ReadonlyMap<string, number>,
 		everything: boolean,
+		ownerKey: string | undefined,
 		counted: Counted,
 		kinds: KindsLookup,
 	): Answer | undefined {
@@ -699,7 +717,14 @@ export class World {
 		const row = this.c.things.get({ thing });
 		// A link's thing is there in the same commit (the store writes both); a thing gone is answered for by nobody.
 		if (row === undefined) return undefined;
-		return everything ? ownerAnswer(given.kind, kinds, depth, row) : answerOf(given, counted, kinds, depth, row);
+		if (!everything) return answerOf(given, counted, kinds, depth, row);
+		return ownerAnswer(
+			given.kind,
+			kinds,
+			depth,
+			row,
+			ownerKey === undefined ? undefined : given.takenFromNamed.get(ownerKey),
+		);
 	}
 
 	/** How far above `workspace` each of its ancestors is: itself 0, its parent 1, ... */
@@ -742,7 +767,7 @@ export class World {
 			size++;
 		};
 		for (const [thing, given] of access.things)
-			put(thing, this.#thingAnswer(thing, given, depths, owner, counted, kinds));
+			put(thing, this.#thingAnswer(thing, given, depths, owner, ownerKeyOf(caller), counted, kinds));
 		if (access.own !== undefined)
 			put(access.own.id, this.#ownAnswer(view.workspace, access, caller, counted, context, view));
 		return same && size === Object.keys(last).length ? last : answers;
@@ -766,12 +791,16 @@ export class World {
 		const kinds = this.#kinds();
 		const everything = this.#everything(caller);
 		const line = this.c.workspaces.get({ workspace })!;
-		const answer = everything ? ownerOwnAnswer(own.kind, kinds, line) : ownAnswerOf(own, counted, kinds, line);
-		if (answer === undefined) return undefined;
 		const catalog = this.#catalogNow();
+		const ownerKey = ownerKeyOf(caller);
+		const guests = catalog.workspaceKind(line.kind)?.guests ?? NO_GUESTS;
+		const answer = everything
+			? ownerOwnAnswer(own.kind, kinds, line, ownerKey === undefined ? undefined : own.takenFromNamed.get(ownerKey))
+			: ownAnswerOf(own, counted, kinds, guests, line);
+		if (answer === undefined) return undefined;
 		const makes = everything
-			? catalog.ownerMakes(line.kind)
-			: this.#makes(own, caller, counted, line.kind, catalog, view);
+			? ownerMakesOf(catalog, line.kind, ownerKey === undefined ? undefined : own.make.withheld.get(ownerKey))
+			: this.#makes(own, caller, counted, line.kind, catalog, guests, view);
 		const above: string[] = [];
 		const path: PathStep[] = [{ id: workspace, kind: line.kind, present: true }];
 		for (let at = line.parent; at !== ""; ) {
@@ -795,6 +824,7 @@ export class World {
 		counted: Counted,
 		here: string,
 		catalog: MakeCatalog,
+		guests: readonly string[],
 		view: View | undefined,
 	): Makes {
 		const basis = view?.makes;
@@ -807,7 +837,7 @@ export class World {
 			return basis.makes;
 		}
 		const maker = caller.kind === "agent" ? "agent" : "person";
-		const makes = makesOf(own.make, counted.parties, counted.named, maker, here, catalog);
+		const makes = makesOf(own.make, counted, maker, here, catalog, guests);
 		if (view !== undefined) view.makes = { make: own.make, counted, catalog, makes };
 		this.#context.telemetry.metrics?.counter("things.world.makes").add(1);
 		return makes;
@@ -880,6 +910,14 @@ export class World {
 		return ownHere(entries, kinds, rows);
 	}
 }
+
+/** The party key of `caller` when it is a person (whose route an owner's withheld rows take); none for others. */
+function ownerKeyOf(caller: Caller): string | undefined {
+	return caller.kind === "person" ? partyKey(caller) : undefined;
+}
+
+/** A workspace kind's guests defaults when it is unregistered or declares none. */
+const NO_GUESTS: readonly string[] = [];
 
 /** Whether a workspace line's change decides access: anything the rules or an own answer read (not `view`, a maker). */
 function decidesAccess(before: WorkspaceLine, after: WorkspaceLine): boolean {

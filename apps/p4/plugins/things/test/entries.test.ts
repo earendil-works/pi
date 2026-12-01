@@ -197,12 +197,7 @@ describe("the kinds as the rules read them (`lookupOf`, Astra's should)", () => 
 				return kinds.tickFor(kind, tick);
 			},
 		};
-		assert.deepEqual(
-			ownerAnswer(Wide.name, counting, 0, {
-				name: "Wide",
-			})?.ticks,
-			names,
-		);
+		assert.deepEqual(ownerAnswer(Wide.name, counting, 0, { name: "Wide" }, undefined)?.ticks, names);
 		assert.equal(asked, 0, "an owner's answer asks no tick's audience");
 		assert.equal(kinds.tickFor(Wide.name, "bash"), "agents");
 		// A name no tick has, a prototype's key among them, is no tick.

@@ -50,17 +50,21 @@ export function entriesOf(
 	};
 }
 
-/** Person `person`'s entries from the caches now: the owner flag, and their groups with whether each is outside. */
+/**
+ * Person `person`'s entries from the caches now: the owner flag, and their groups with whether each is outside and
+ * whether it is a workspace's own Guests group.
+ */
 export function personOf(c: Caches, person: string): PersonEntries {
-	const groups = new Map<string, boolean>();
+	const groups = new Map<string, PersonEntries["groups"][number]>();
 	for (const { group } of c.groupMembers.index("byPerson").get(person).values()) {
 		const row = c.groups.get({ group });
-		if (row !== undefined) groups.set(partyKey({ kind: "group", group }), row.outside);
+		if (row === undefined) continue;
+		const party = partyKey({ kind: "group", group });
+		// A workspace's own Guests group: an outside group the workspace manages (target §10).
+		const guests = row.outside && row.managedBy.kind === "workspace";
+		groups.set(party, { party, outside: row.outside, guests });
 	}
-	return {
-		owner: c.persons.get({ person })?.owner === 1,
-		groups: [...groups].map(([party, outside]) => ({ party, outside })),
-	};
+	return { owner: c.persons.get({ person })?.owner === 1, groups: [...groups.values()] };
 }
 
 /**

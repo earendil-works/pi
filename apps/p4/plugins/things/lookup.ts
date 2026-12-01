@@ -16,6 +16,9 @@ type KindTicks = { readonly all: readonly string[]; readonly people: readonly st
 
 const NO_TICKS: KindTicks = { all: [], people: [] };
 
+/** A kind's guests defaults when it declares none. */
+const NO_GUESTS: readonly string[] = [];
+
 /**
  * The kinds of `table` (the `ThingKinds` registry's value, one generation) as `Kinds`, with the interfaces' owners
  * `owners` installed with it: each kind's ticks listed once, whom each is for a keyed read of its data (`tickFor`),
@@ -40,6 +43,7 @@ export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>, owners
 		ticksOf: (kind) => (ticks.get(kind) ?? NO_TICKS).all,
 		peopleTicksOf: (kind) => (ticks.get(kind) ?? NO_TICKS).people,
 		versionOf: (kind) => table.get(kind)?.value.contract.version ?? 0,
+		guestsOf: (kind) => table.get(kind)?.value.defaultTicks.guests ?? NO_GUESTS,
 		stackingOf: (kind) => table.get(kind)?.value.stacking ?? "all",
 		interfaceOf: (kind) => implementedName(table.get(kind)?.value.interface, owners),
 		info: (kind) => table.get(kind)?.value,
