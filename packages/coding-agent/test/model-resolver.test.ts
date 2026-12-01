@@ -794,7 +794,7 @@ describe("default model selection", () => {
 
 	describe("persisted default model scoping", () => {
 		const tempDirs: string[] = [];
-		const sonnet = getModel("anthropic", "claude-sonnet-4-5")!;
+		const sonnet = getModel("anthropic", "claude-sonnet-4-6")!;
 		const opus = getModel("anthropic", "claude-opus-4-8")!;
 
 		afterEach(() => {

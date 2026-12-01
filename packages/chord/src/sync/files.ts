@@ -33,6 +33,11 @@ export interface SyncFileSystem {
 	appendFile(path: string, content: string | Uint8Array, context: Context): Promise<FileResult<void>>;
 	/** Flush a file's content to disk (fsync): a file renamed into place after it survives a power loss. */
 	flushFile(path: string, context: Context): Promise<FileResult<void>>;
+	/**
+	 * Flush a directory's list of names to disk: a file created or renamed in it, or a directory created in it, survives
+	 * a power loss once this returns. This directory only: a directory's own name lives in its parent.
+	 */
+	flushDir(path: string, context: Context): Promise<FileResult<void>>;
 	renameFile(sourcePath: string, destinationPath: string, context: Context): Promise<FileResult<void>>;
 	listDir(path: string, context: Context): Promise<FileResult<SyncFileInfo[]>>;
 	createDir(path: string, options: { recursive?: boolean } | undefined, context: Context): Promise<FileResult<void>>;
