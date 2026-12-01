@@ -1,7 +1,7 @@
 // The account menu (target §21 "The chrome"): who is signed in, their own page (`/me`) and Sign out. Signing out ends
 // the page's sign-in on the server and loads the page signed out (`signingOut`); a failure (the server down or
 // refusing) shows beside the menu, the page stays signed in and Sign out stays offered. On a phone its trigger is an
-// icon. `AccountItems` are its entries, which the corner button's menu shows too.
+// icon; on a wide viewport the person's name, truncating when the bar is short of room. `AccountItems` are its entries, which the corner button's menu shows too.
 
 import { Button, IconButton, Menu } from "@earendil-works/elanor-react";
 import {
@@ -14,6 +14,7 @@ import {
 	useMe,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
+import styles from "./account-menu.module.css";
 import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import { signingOut } from "./sign-out.ts";
@@ -34,11 +35,16 @@ export function AccountMenu({ narrow }: { readonly narrow: boolean }) {
 						narrow ? (
 							<IconButton aria-label={t("account")} />
 						) : (
-							<Button density="compact" hierarchy="tertiary" iconEnd={<KeyboardArrowDownIcon />} />
+							<Button
+								className={styles.trigger}
+								density="compact"
+								hierarchy="tertiary"
+								iconEnd={<KeyboardArrowDownIcon />}
+							/>
 						)
 					}
 				>
-					{narrow ? <PersonIcon /> : me.name}
+					{narrow ? <PersonIcon /> : <span className={styles.name}>{me.name}</span>}
 				</Menu.Trigger>
 				<Menu.Portal>
 					<Menu.Positioner align="end" sideOffset={4}>

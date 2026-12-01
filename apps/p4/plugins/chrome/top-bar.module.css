@@ -21,6 +21,7 @@
 
 .actions {
 	display: flex;
+	flex-wrap: nowrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	flex: none;

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, openPage } from "@earendil-works/p4/v1/testing";
 import {
 	at,
 	chromePage,
@@ -94,5 +94,30 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			// The page logs its link's failures while the server is gone.
 			page.browser.errors.splice(0);
 		});
+	});
+
+	// Astra, ERNDL-1271 round 2, must 3: a 115-character name widened the desktop page to 2116 px.
+	it("truncates a long name on a desktop, whole as its text, the menu reachable", async () => {
+		const name = "W".repeat(115);
+		const page = await openPage(
+			{ plugins: ["test/plugins/things-fixtures"], as: { kind: "person", id: "anna", name }, viewport: DESKTOP },
+			context,
+		);
+		try {
+			await page.open("/");
+			await page.browser.wait(
+				`document.querySelector("[data-account-menu]")?.textContent === ${JSON.stringify(name)}`,
+			);
+			const sizes = await page.browser.evaluate<{ end: number; width: number; scrollWidth: number }>(`({
+				end: document.querySelector("[data-account-menu]").getBoundingClientRect().right,
+				width: innerWidth,
+				scrollWidth: document.documentElement.scrollWidth,
+			})`);
+			assert.ok(sizes.end <= sizes.width && sizes.scrollWidth === sizes.width, JSON.stringify(sizes));
+			await page.browser.click("[data-account-menu]");
+			await page.browser.wait(`document.querySelector("[data-account-popup] [data-account-sign-out]") !== null`);
+		} finally {
+			await page.close(context);
+		}
 	});
 });

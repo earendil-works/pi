@@ -1,0 +1,13 @@
+/* The account menu (account-menu.tsx): its desktop trigger may shrink within the bar's actions (which Elanor keeps
+ * within the bar), the person's name truncating with an ellipsis (the text stays whole, its accessible name). Elanor's
+ * tokens only. */
+
+.trigger {
+	min-inline-size: 0;
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
