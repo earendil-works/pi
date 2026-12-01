@@ -1,14 +1,18 @@
 // A view's calls (`useAction`, `contract.web.ts`) in Node: `pending` stays true while any call `run` started is out,
 // so of two overlapping calls the first to end leaves it set and only the last clears it; a failure is kept as
 // `error`, the next call clears it. The hook runs in a one-component stand-in for React's `useState` and `useCallback`
-// (Node has no DOM to mount it in; the browser case is the hooks probe's), every state update rendering it again.
+// (Node has no DOM to mount it in). In a browser, on the hooks probe (`hooks-world.ts`): `pending` while a call runs,
+// nothing failed after one that succeeded; a refused call's `error` is the refusal's message as the person reads it,
+// and the next call clears it. Those cases are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import vm from "node:vm";
+import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import type { Action } from "@earendil-works/p4/v1/web";
 import { transform } from "esbuild";
+import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 
 /** A call held open until the test settles it. */
 type Deferred = { readonly promise: Promise<unknown>; resolve(): void; reject(error: Error): void };
@@ -101,5 +105,35 @@ describe("useAction's pending", () => {
 		third.resolve();
 		await settled();
 		assert.equal(action.current().pending, false);
+	});
+});
+
+describe("useAction, in a browser", { skip: BROWSER_SKIP }, () => {
+	let w: HooksWorld;
+	beforeEach(async () => {
+		w = await hooksWorld();
+	});
+	afterEach(() => closeChecked(w));
+
+	it("is pending while a call runs; a refusal's error is its message as text, cleared by the next call", async () => {
+		const bell = await w.bell({ ticks: ["pull"] });
+		await w.probe("action", { w: w.team, t: bell });
+		await w.shows(`[data-action][data-pending="false"][data-error=""]`);
+		// Every frame from now on held back: the call is under way until they go.
+		await w.gate("");
+		await w.page.browser.click("[data-ring]");
+		await w.gated();
+		await w.shows(`[data-action][data-pending="true"]`);
+		await w.release();
+		await w.shows(`[data-action][data-pending="false"][data-error=""]`);
+		await w.page.browser.click("[data-refuse]");
+		await w.shows(`[data-action][data-pending="false"][data-error="Too loud to ring"]`);
+		await w.gate("");
+		await w.page.browser.click("[data-ring]");
+		await w.gated();
+		await w.shows(`[data-action][data-pending="true"][data-error=""]`);
+		await w.release();
+		await w.shows(`[data-action][data-pending="false"][data-error=""]`);
+		assert.equal(await w.gone(`[data-thing]`), true);
 	});
 });

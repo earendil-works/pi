@@ -5,10 +5,15 @@
 // workspace kinds' page entries (`workspacePage`, `things.workspace-pages`) are there; a kind implementing an interface
 // takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without its look
 // too; a kind's and a workspace kind's page register exactly the views it declares; an interface's group heading is its
-// owner's only (`headingOf`), and every plugin's interface-wide views are offered.
+// owner's only (`headingOf`), and every plugin's interface-wide views are offered. In a browser, on the hooks probe
+// (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, the denial's message
+// when it is denied, the view with the live reference when ready, and stays up (never remounted) while the thing loads
+// again after it was live; `useThing` and `useWorkspace` answer loading, then ready with the reference (its ticks and
+// info followed live), denied where the person is not, and denied live once taken out. Those cases are skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
@@ -23,6 +28,9 @@ import {
 	Translations,
 	translationsFacet,
 } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
+import { messages as thingsMessages } from "../messages.ts";
 import { servePageRegistries } from "../page-registries.ts";
 import {
 	headingOf,
@@ -39,6 +47,7 @@ import {
 	workspacePage,
 } from "../thing-page.ts";
 import { Device, Remote } from "./devices.ts";
+import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 import { Board, Defaults } from "./kinds.ts";
 
 const title = (key: string) => ({ namespace: "test", key, params: [] });
@@ -307,5 +316,120 @@ describe("an interface on the page", () => {
 				["test-other", ["test.terminal"]],
 			],
 		);
+	});
+});
+
+describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SKIP }, () => {
+	let w: HooksWorld;
+	beforeEach(async () => {
+		w = await hooksWorld();
+	});
+	afterEach(() => closeChecked(w));
+
+	/** Opens the bell's view of `bell` seen from `workspace` through `ThingPart`, mounted on a click. */
+	async function view(workspace: string, bell: string): Promise<void> {
+		await w.locate(workspace, bell);
+		await w.probe("view", { w: workspace, t: bell, part: BellKind.name, lazy: "1" });
+		await w.shows("[data-mount]");
+	}
+
+	it("draws nothing while the thing loads, then the kind's view with the live reference", async () => {
+		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		await view(w.team, bell);
+		await w.gate(BellKind.name);
+		await w.page.browser.click("[data-mount]");
+		// The holder asked for the thing (its hold is held back): it is mounted, and draws nothing.
+		await w.gated();
+		assert.equal(await w.value(`document.querySelector("[data-host]").innerHTML`), "");
+		await w.release();
+		await w.shows(`[data-bell][data-rings="0"]`);
+		await w.page.browser.click("[data-ring]");
+		await w.shows(`[data-bell][data-rings="1"]`);
+		assert.equal(await w.value("hooksProbe.mounts"), 1);
+	});
+
+	it("says the denial's message when the thing is denied, and draws no view", async () => {
+		const bell = await w.bell({ workspace: w.secret });
+		await view(w.secret, bell);
+		await w.page.browser.click("[data-mount]");
+		await w.shows(`[data-host] p[role="status"]`);
+		assert.equal(await w.page.browser.text(`[data-host] p[role="status"]`), thingsMessages("notGiven"));
+		assert.equal(await w.gone("[data-bell]"), true);
+	});
+
+	it("keeps the view up while the thing loads again after it was live (the link dropped)", async () => {
+		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		await view(w.team, bell);
+		await w.page.browser.click("[data-mount]");
+		await w.shows(`[data-bell][data-rings="0"]`);
+		// Every change of the host's content: had the view gone, even for one render, `lost` says so.
+		await w.value(`void (window.lost = false, new MutationObserver(() => {
+			if (document.querySelector("[data-bell]") === null) window.lost = true;
+		}).observe(document.querySelector("[data-host]"), { childList: true, subtree: true }))`);
+		await w.dropLinks();
+		// The reference was live, loaded again (states are kept as they change) and is live again.
+		await w.page.browser.wait(
+			`hooksProbe.states[0] === "live" && hooksProbe.states.length >= 3 && hooksProbe.states.at(-1) === "live"`,
+		);
+		assert.equal(await w.value("window.lost"), false);
+		assert.equal(await w.value("hooksProbe.mounts"), 1);
+		await w.page.browser.click("[data-ring]");
+		await w.shows(`[data-bell][data-rings]:not([data-rings="0"])`);
+	});
+});
+
+describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () => {
+	let w: HooksWorld;
+	beforeEach(async () => {
+		w = await hooksWorld();
+	});
+	afterEach(() => closeChecked(w));
+
+	/** Takes Anna out of Team. */
+	const takeOut = () =>
+		w.store((s, ctx) => s.removeParty({ workspace: w.team, party: { kind: "person", person: w.anna } }, ctx));
+
+	it("useThing: loading, then ready with its reference, its ticks followed live, denied once taken out", async () => {
+		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		await w.probe("thing", { w: w.team, t: bell, lazy: "1" });
+		await w.shows("[data-mount]");
+		await w.gate(BellKind.name);
+		await w.page.browser.click("[data-mount]");
+		await w.gated();
+		await w.shows(`[data-thing="loading"]`);
+		await w.release();
+		await w.shows(`[data-thing="ready"][data-hear="true"][data-pull="true"][data-rings="0"]`);
+		await w.tick(bell, "hear", false);
+		await w.shows(`[data-thing="ready"][data-hear="false"][data-pull="true"]`);
+		await w.tick(bell, "hear");
+		await w.shows(`[data-thing="ready"][data-hear="true"][data-rings="0"]`);
+		await takeOut();
+		await w.shows(`[data-thing="denied"]`);
+	});
+
+	it("useThing: denied for a thing where the person is not", async () => {
+		const bell = await w.bell({ workspace: w.secret });
+		await w.probe("thing", { w: w.secret, t: bell });
+		await w.shows(`[data-thing="denied"]`);
+	});
+
+	it("useWorkspace: loading, then ready with its info followed live, denied once taken out", async () => {
+		await w.probe("workspace", { w: w.team, lazy: "1" });
+		await w.shows("[data-mount]");
+		await w.gate(w.team);
+		await w.page.browser.click("[data-mount]");
+		await w.gated();
+		await w.shows(`[data-workspace="loading"]`);
+		await w.release();
+		await w.shows(`[data-workspace="ready"][data-name="Team"]`);
+		await w.store((s, ctx) => s.rename({ thing: w.team, name: "Crew" }, ctx));
+		await w.shows(`[data-workspace="ready"][data-name="Crew"]`);
+		await takeOut();
+		await w.shows(`[data-workspace="denied"]`);
+	});
+
+	it("useWorkspace: denied for a workspace the person is not in", async () => {
+		await w.probe("workspace", { w: w.secret });
+		await w.shows(`[data-workspace="denied"]`);
 	});
 });

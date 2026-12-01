@@ -207,7 +207,7 @@ WebSocket.prototype.send = function (data) {
  * The holds among `frames`: a hold frame starts with its opcode (1), then the hold's id, its contract's name and its
  * params as JSON (Chord's link frames; read here only for counting).
  */
-function holdsOf(frames: readonly string[]): readonly SentHold[] {
+export function holdsOf(frames: readonly string[]): readonly SentHold[] {
 	return frames.flatMap((frame) => {
 		if (frame.charCodeAt(0) !== 1) return [];
 		const contract = /[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+/.exec(frame)?.[0];
