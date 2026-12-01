@@ -1,0 +1,13 @@
+/* The phone's View sheet (page-sheets.tsx): its two sections stacked. Elanor's tokens only. */
+
+.sections {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-medium);
+}
+
+.error {
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-negative);
+}

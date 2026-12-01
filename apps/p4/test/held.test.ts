@@ -231,7 +231,12 @@ describe("held references", () => {
 describe("held references on the page", { skip: BROWSER_SKIP }, () => {
 	it("two components share one object; a remount within the linger holds no new one", async () => {
 		const page = await openPage(
-			{ plugins: ["test/plugins/base-probe"], as: { kind: "person", id: "anna", name: "Anna" }, viewport: DESKTOP },
+			{
+				plugins: ["test/plugins/base-probe"],
+				leaveOut: ["chrome"],
+				as: { kind: "person", id: "anna", name: "Anna" },
+				viewport: DESKTOP,
+			},
 			context,
 		);
 		const { browser } = page;

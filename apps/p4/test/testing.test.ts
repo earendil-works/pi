@@ -15,6 +15,8 @@ import { after, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, local, type P4Principal, str } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
+import { NotesKind } from "../plugins/notes/contract.ts";
+import { ThingKinds } from "../plugins/things/contract.server.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
 import { ANN, letIn, PROBE } from "./support.ts";
@@ -104,6 +106,20 @@ describe("testServer", () => {
 		assert.equal(again.dataDir, dataDir);
 		await again.close(context);
 		assert.equal(await exists(dataDir), false);
+	});
+
+	it("leaves out the built-in plugins named, and refuses a name that is no built-in plugin", async () => {
+		const kinds = async (options: { readonly leaveOut?: readonly string[] }) => {
+			const t = await testServer(options, context);
+			try {
+				return [...(await t.host.registry(ThingKinds, context)).value.keys()];
+			} finally {
+				await t.close(context);
+			}
+		};
+		assert.ok((await kinds({})).includes(NotesKind.name));
+		assert.ok(!(await kinds({ leaveOut: ["notes"] })).includes(NotesKind.name));
+		await assert.rejects(testServer({ leaveOut: ["chrom"] }, context), /leaveOut names no built-in plugin: chrom/);
 	});
 
 	it("signs a request in as the principal its token names; a request without one is anonymous", async () => {

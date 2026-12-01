@@ -43,7 +43,7 @@ const thing = (id: string, name: string): ThingListRow => ({
 
 /** A page test on the lists probe as Anna, closed however `fn` ends. */
 async function probing(fn: (page: OpenedPage, fixtures: (write: Write) => Promise<unknown>) => Promise<void>) {
-	const page = await openPage({ plugins: PLUGINS, as: ANNA, viewport: DESKTOP }, context);
+	const page = await openPage({ plugins: PLUGINS, leaveOut: ["chrome"], as: ANNA, viewport: DESKTOP }, context);
 	const fixtures = (write: Write) =>
 		page.server.host.root(async (ctx) => write(await ctx.get(Fixtures, {}), ctx), context);
 	try {

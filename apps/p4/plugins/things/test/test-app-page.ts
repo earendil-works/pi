@@ -34,15 +34,30 @@ export type Who = "anna" | "kim" | "lea";
 export async function paging(
 	who: Who,
 	fn: (page: OpenedPage, tree: Tree) => Promise<void>,
-	options: { readonly viewport?: Viewport; readonly fixtures?: boolean; readonly plugins?: readonly string[] } = {},
+	options: {
+		readonly viewport?: Viewport;
+		readonly fixtures?: boolean;
+		readonly plugins?: readonly string[];
+		/** The chrome as the page's root, in place of the test frame (the chrome's own tests). */
+		readonly chrome?: boolean;
+	} = {},
 ): Promise<void> {
 	const plugins = [
 		"test/plugins/test-app",
+		...(options.chrome === true ? [] : ["test/plugins/test-frame"]),
 		...(options.fixtures === true ? ["test/plugins/things-fixtures"] : []),
 		...(options.plugins ?? []),
 	];
 	const viewport = options.viewport ?? DESKTOP;
-	const page = await openPage({ plugins, as: { kind: "person", id: who, name: who }, viewport }, context);
+	const page = await openPage(
+		{
+			plugins,
+			leaveOut: options.chrome === true ? [] : ["chrome"],
+			as: { kind: "person", id: who, name: who },
+			viewport,
+		},
+		context,
+	);
 	try {
 		const tree = await page.server.host.root(async (ctx) => {
 			const store = await ctx.get(ThingsStore, {});

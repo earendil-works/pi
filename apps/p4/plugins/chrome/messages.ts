@@ -1,0 +1,51 @@
+// The chrome's texts (everything that reaches the page is a message): the bar, the breadcrumb, the switcher, the View
+// menu and sheet, the Plugins chip, the connection, the account menu, the corner button, `/me` and its sign-ins, the
+// page's notes and what a view that throws shows.
+
+import { defineMessages, formatTime } from "@earendil-works/p4/v1";
+
+/** How a sign-in's times show: one options object, so Chord keeps one formatter for it per reader's language. */
+const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
+/** The chrome's messages, by key. */
+export const messages = defineMessages("chrome", {
+	en: {
+		wordmark: "Pi",
+		home: "Home",
+		workspaces: "Workspaces",
+		more: "More",
+		breadcrumb: "Where you are",
+		view: "View",
+		viewOf: (name: string) => `View of ${name}`,
+		settings: "Settings",
+		thisTab: "This tab",
+		thisWorkspace: "This workspace",
+		pluginsChanged: (count: number) => (count === 1 ? "1 plugin changed" : `${count} plugins changed`),
+		applyFailed: "Apply failed",
+		restartNeeded: "Restart needed",
+		connected: "Connected",
+		connecting: "Connecting…",
+		offline: "Offline",
+		account: "Account",
+		signedInAs: (name: string) => `Signed in as ${name}`,
+		me: "Your page",
+		signOut: "Sign out",
+		menu: "Menu",
+		nothingToShow: "Nothing to show here yet.",
+		notFound: "There is nothing at this address.",
+		stopped: "This view stopped with an error.",
+		details: "Details",
+		meHint: "Only you see this page.",
+		signIns: "Your sign-ins",
+		signInsHint: "Every browser and device signed in as you. End one you no longer use.",
+		provider: "Signed in through",
+		label: "Name",
+		created: "Since",
+		lastUsed: "Last used",
+		thisBrowser: "This browser",
+		end: "End",
+		at: (time: number) => formatTime(time, WHEN),
+		browser: "Browser",
+		device: "Device",
+	},
+});

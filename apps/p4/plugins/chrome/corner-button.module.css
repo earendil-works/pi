@@ -1,0 +1,9 @@
+/* The corner button (corner-button.tsx): fixed at the page's end corner, above whatever a whole-page view draws, in
+ * Elanor's medium padding from the edges. Elanor's tokens only. */
+
+.corner {
+	position: fixed;
+	inset-block-start: var(--semantic-dimension-space-padding-medium);
+	inset-inline-end: var(--semantic-dimension-space-padding-medium);
+	z-index: 1;
+}

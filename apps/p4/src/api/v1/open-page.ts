@@ -16,6 +16,8 @@ export type PagePerson = Extract<P4Principal, { readonly kind: "person" }>;
 export type OpenPageOptions = {
 	/** The plugins under test, as `testServer` takes them. */
 	readonly plugins: readonly string[];
+	/** Built-in plugins left out, as `testServer` takes them: the chrome, for a test plugin with its own page root. */
+	readonly leaveOut?: readonly string[];
 	/**
 	 * Whom the page is signed in as: a person, or what makes one on the started server (a person of its store, put in
 	 * where the test needs them) before the page signs in.
@@ -42,7 +44,7 @@ export type OpenedPage = {
 
 /** A test server with `plugins`, a browser signed in as `as`, one page at `viewport`. */
 export async function openPage(options: OpenPageOptions, context: Context): Promise<OpenedPage> {
-	const server = await testServer({ plugins: options.plugins }, context);
+	const server = await testServer({ plugins: options.plugins, leaveOut: options.leaveOut }, context);
 	let browser: Browser | undefined;
 	try {
 		const { id, name } = typeof options.as === "function" ? await options.as(server, context) : options.as;

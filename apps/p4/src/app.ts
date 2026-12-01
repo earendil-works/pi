@@ -82,3 +82,9 @@ export const TOKEN_PROTOCOL = "p4.token.";
 
 /** The base's route a page asks whether its token still signs it in, before it reconnects: 401 once it doesn't. */
 export const SIGNED_IN_PATH = "/_p4/signed-in";
+
+/**
+ * The sign-in plugin's route a page signs out at: it ends the sign-in the request is authenticated as (204), so the
+ * answer arrives over HTTP while that sign-in's links close.
+ */
+export const SIGN_OUT_PATH = "/_p4/sign-out";

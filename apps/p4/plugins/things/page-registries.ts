@@ -1,13 +1,14 @@
 // The things plugin's page registries, the part of its web facet (`web.tsx`) that holds no component, so a Node test
 // loads it on a host of its own: the registries every kind's plugin contributes to (`things.pages`, each kind's page
 // entry; `things.workspace-pages`, each workspace kind's; `things.plugin-titles`, the add dialog's headings;
-// `things.interface-headings` and `things.interface-views`, each plugin's per interface), its own texts, its heading
-// and the look of its workspace kinds (Pi and a plain workspace).
+// `things.interface-headings` and `things.interface-views`, each plugin's per interface; `things.page-holds`, the
+// page's holds), its own texts, its heading and the look of its workspace kinds (Pi and a plain workspace).
 
 import { type FacetHost, type FacetSelf, type P4Principal, Translations } from "@earendil-works/p4/v1";
 import { FolderIcon } from "@earendil-works/p4/v1/web";
 import { collectedByKey, collectedByPlugin } from "./collect.ts";
 import { messages } from "./messages.ts";
+import { servePageHolds } from "./page-holds.ts";
 import { page } from "./page-messages.ts";
 import {
 	InterfaceHeadings,
@@ -38,6 +39,7 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 		compose: (table, { report }) => collectedByPlugin(table, (views) => views.interface.name, report),
 	});
 	serveViewRegistries(host);
+	servePageHolds(host);
 	pluginTitle(self, { title: messages.message("workspaces"), Icon: FolderIcon });
 	// Pi's own view is Super Admin, an all-workspace view, named by id.
 	workspacePage(self, Pi, { title: messages.message("pi"), Icon: FolderIcon, views: [{ view: "things.admin" }] });

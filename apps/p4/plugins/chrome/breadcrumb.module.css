@@ -1,0 +1,25 @@
+/* The breadcrumb (breadcrumb.tsx): Elanor's tertiary buttons in a row with a chevron between them; the end crumb in
+ * the text's secondary colour. Elanor's tokens only. */
+
+.crumbs {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	overflow: hidden;
+}
+
+.chevron {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.end {
+	overflow: hidden;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

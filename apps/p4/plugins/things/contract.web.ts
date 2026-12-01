@@ -38,6 +38,7 @@ export {
 } from "./lists-page.ts";
 export { type Names, useAgentName, useNames } from "./names.ts";
 export { useOpenWorkspace } from "./open-workspace.ts";
+export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
 export { type PageContent, type PageShown, usePageView } from "./page-view.ts";
 export { useGroup, useMe } from "./people-page.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";

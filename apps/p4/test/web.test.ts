@@ -10,7 +10,12 @@ import { BROWSER_SKIP, DESKTOP, openPage } from "@earendil-works/p4/v1/testing";
 describe("component tokens", { skip: BROWSER_SKIP }, () => {
 	it("render the implementation `Components` has, and nothing while none does", async () => {
 		const page = await openPage(
-			{ plugins: ["test/plugins/base-probe"], as: { kind: "person", id: "anna", name: "Anna" }, viewport: DESKTOP },
+			{
+				plugins: ["test/plugins/base-probe"],
+				leaveOut: ["chrome"],
+				as: { kind: "person", id: "anna", name: "Anna" },
+				viewport: DESKTOP,
+			},
 			context,
 		);
 		try {

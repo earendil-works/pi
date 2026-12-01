@@ -1,0 +1,36 @@
+// The sign-in plugin's promised page object (`/v1`, target §10): `MySignIns`, the caller's own sign-ins as `/me` shows
+// them (each with its provider, label and times, never its token or hash), the sign-in the caller is on now, and ending
+// one of them. Server code uses `SignIns` (`contract.server.ts`); a page signs itself out at `SIGN_OUT_PATH`.
+
+import { bool, listOf, method, num, obj, oneOf, remote, Server, type Static, str } from "@earendil-works/p4/v1";
+
+/** One of the caller's sign-ins: its id, the provider it came through, its label and kind, when made and last used. */
+export const MySignIn = obj({
+	id: str(),
+	provider: str(),
+	label: str(),
+	kind: oneOf("browser", "device"),
+	created: num(),
+	lastUsed: num(),
+});
+
+/** One of the caller's sign-ins (see `MySignIn`). */
+export type MySignIn = Static<typeof MySignIn>;
+
+/**
+ * A person's own sign-ins, for themselves: `list`, by the time they were made (pages of it loaded with `more`);
+ * `current`, the sign-in this caller is on; `revoke({ id })` ends one of them (its links close). A person's only: a
+ * worker or the server is refused.
+ */
+export const MySignIns = remote("sign-in.mine", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	state: { list: listOf(MySignIn), current: str() },
+	methods: {
+		/** Loads the next page of `list`. */
+		more: method(),
+		/** Ends sign-in `id` of the caller's: true when it ended one, false for an id the caller has none of. */
+		revoke: method(obj({ id: str() }), bool()),
+	},
+});

@@ -1,11 +1,12 @@
-// The test app's page (ERNDL-1254's proof of the route API; test code, plain elements with `data-` hooks): the page's
-// one slot showing the page host (`usePageView` once, `PageView`); the app view `test-app.app` with its registry of
+// The test app's page (ERNDL-1254's proof of the route API; test code, plain elements with `data-` hooks; the page's
+// one slot is `test-frame`'s, or the chrome's in the chrome's tests): the app view `test-app.app` with its registry of
 // the workspace kinds it shows (`test-app.child`, whose pane keeps a tab name and hosts the all-workspace view
 // `test-app.items`, a nested pane layout of two panes: three levels in one address); a nested app `test-app.nested`;
 // the child's own view; the all-workspace views `test-app.wide` and `test-app.tabs` (a host of tabs by target: the
 // focused tab's piece from the address, the others' from the stored grid); `test-app.solo`, which never nests;
-// `test-app.sheets`, two nested sheets and a pick that finishes them (`useSheet`); a home view; a person and a group
-// view.
+// `test-app.sheets`, two nested sheets and a pick that finishes them (`useSheet`); `test-app.whole`, which takes the
+// whole page, and `test-app.throws`, which throws while it renders (the chrome's tests); a home view; a person and a
+// group view. The home view and the tabs host put a marker into the top bar's slot (`TopBarSlot`).
 
 import { defineFacet, defineMessages, defineRegistry, Translations } from "@earendil-works/p4/v1";
 import {
@@ -20,8 +21,6 @@ import {
 	HostedView,
 	homeView,
 	type OnPiece,
-	PageRoot,
-	PageView,
 	PaneLayout,
 	type PaneNode,
 	paneTree,
@@ -29,8 +28,8 @@ import {
 	personView,
 	type RouteShape,
 	startPaneDrag,
+	TopBarSlot,
 	useHostedRoute,
-	usePageView,
 	useRegistry,
 	useSheet,
 	useStoredGrid,
@@ -72,6 +71,8 @@ const messages = defineMessages("test-app", {
 		solo: "Solo",
 		tabs: "Tabs",
 		wide: "Wide",
+		whole: "Whole page",
+		throws: "Throws",
 	},
 });
 
@@ -105,26 +106,20 @@ export default defineFacet((host, self) => {
 	workspaceView(self, { view: "test-app.tabs", title: title("tabs"), View: Tabs, route: TAB });
 	workspaceView(self, { view: "test-app.solo", title: title("solo"), View: Wide, nests: false });
 	workspaceView(self, { view: "test-app.sheets", title: title("sheets"), View: Sheets, route: ONE });
+	workspaceView(self, { view: "test-app.whole", title: title("whole"), View: Whole, area: "page" });
+	workspaceView(self, { view: "test-app.throws", title: title("throws"), View: Throws });
 	homeView(self, { View: Home, route: ONE });
 	personView(self, {
 		view: "test-app.person",
 		title: title("person"),
 		View: ({ person }) => <p data-person={person} />,
 	});
-	groupView(self, { view: "test-app.group", title: title("group"), View: ({ group }) => <p data-group={group} /> });
-	self.contribute(PageRoot, Frame);
+	groupView(self, {
+		view: "test-app.group",
+		title: title("group"),
+		View: ({ group }) => <p data-group={group} />,
+	});
 });
-
-/** The page: what the page host decided, its owner and area as `data-`, and its view. */
-function Frame() {
-	const page = usePageView();
-	const owner = page.kind === "target" ? JSON.stringify(page.owner) : "";
-	return (
-		<main data-frame={page.kind} data-owner={owner} data-area={page.kind === "target" ? page.area : ""}>
-			<PageView page={page} />
-		</main>
-	);
-}
 
 /** One optional segment of an id's characters: a focused pane, a selected item. */
 const ONE: RouteShape<string | undefined> = {
@@ -252,7 +247,24 @@ function Sheets({ route }: WorkspaceViewProps<string | undefined>) {
 
 /** The home view, its one segment shown. */
 function Home({ route }: { readonly route: { readonly value: string | undefined } }) {
-	return <p data-home={route.value ?? ""} />;
+	return (
+		<>
+			<p data-home={route.value ?? ""} />
+			<TopBarSlot>
+				<p data-slot="home" />
+			</TopBarSlot>
+		</>
+	);
+}
+
+/** A view that takes the whole page: the chrome keeps only its corner button around it. */
+function Whole({ workspace }: WorkspaceViewProps) {
+	return <p data-whole={workspace} />;
+}
+
+/** A view that throws while it renders. */
+function Throws(): never {
+	throw new Error("the test app's view threw");
 }
 
 /** A nested pane layout of two panes, the focused one in the route. */
@@ -357,6 +369,9 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 	});
 	return (
 		<div data-tabs={workspace} data-focused={focusedKey ?? ""} style={{ height: 600 }}>
+			<TopBarSlot>
+				<p data-slot="tabs" data-slot-tab={focusedKey ?? ""} />
+			</TopBarSlot>
 			<input data-tab-target="" />
 			<button
 				data-tab-open=""

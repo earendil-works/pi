@@ -216,7 +216,12 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 		const form = viewport.phone ? "drawer" : "modal";
 		it(`open and close through the history (${form})`, async () => {
 			const page = await openPage(
-				{ plugins: ["test/plugins/base-probe"], as: { kind: "person", id: "anna", name: "Anna" }, viewport },
+				{
+					plugins: ["test/plugins/base-probe"],
+					leaveOut: ["chrome"],
+					as: { kind: "person", id: "anna", name: "Anna" },
+					viewport,
+				},
 				context,
 			);
 			const { browser } = page;

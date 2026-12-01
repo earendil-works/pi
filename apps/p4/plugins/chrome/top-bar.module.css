@@ -1,0 +1,21 @@
+/* The top bars (top-bar.tsx, phone-bar.tsx): Elanor's top navigation laid out in one row, the left part shrinking
+ * first; the wordmark in Elanor's app heading type. Elanor's tokens only. */
+
+.identity {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.wordmark {
+	flex: none;
+	font: var(--semantic-typography-heading-app-5);
+}
+
+.actions {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	flex: none;
+}

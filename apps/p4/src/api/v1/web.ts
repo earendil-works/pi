@@ -69,6 +69,10 @@ export {
 // pi-ai's `ToolCall` is left out: target-api.md §18 gives that name to a tool card's call.
 export type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 export type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-durable";
+// React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): a web
+// facet gets React DOM only through here, the page's one instance.
+export { createPortal } from "react-dom";
+export { TopBarSlot, WorkspaceSwitcher } from "../../../plugins/chrome/contract.web.ts";
 export {
 	activatePane,
 	closePanes,
@@ -125,10 +129,13 @@ export {
 	ManageDialog,
 	type Names,
 	type PageContent,
+	type PageHoldEntry,
+	PageHolds,
 	type PageShown,
 	PageView,
 	type PartyKind,
 	type PersonViewProps,
+	pageHold,
 	personView,
 	pluginTitle,
 	Settings,
@@ -198,6 +205,7 @@ export {
 	type ViewRoute,
 } from "./route.ts";
 export { type Sheet, useSheet } from "./sheet.ts";
+export { signOut } from "./sign-out.ts";
 export { useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
 
 /**

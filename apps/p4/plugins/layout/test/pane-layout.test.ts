@@ -19,7 +19,12 @@ const BY: Source = { kind: "plugin", plugin: "test" };
 /** A page as Anna, present in an app workspace A with two children C and D, the tabs host open on A with C's tab. */
 async function nested(fn: (page: OpenedPage, ids: { readonly A: string; readonly D: string }) => Promise<void>) {
 	const page = await openPage(
-		{ plugins: ["test/plugins/test-app"], as: { kind: "person", id: "anna", name: "Anna" }, viewport: DESKTOP },
+		{
+			plugins: ["test/plugins/test-app", "test/plugins/test-frame"],
+			leaveOut: ["chrome"],
+			as: { kind: "person", id: "anna", name: "Anna" },
+			viewport: DESKTOP,
+		},
 		context,
 	);
 	try {

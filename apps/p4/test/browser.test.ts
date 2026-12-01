@@ -17,7 +17,10 @@ const ANNA = { kind: "person", id: "anna", name: "Anna" } as const;
 
 /** A page test on the probe as Anna, closed however `fn` ends. */
 async function probing(options: Partial<Parameters<typeof openPage>[0]>, fn: (page: OpenedPage) => Promise<void>) {
-	const page = await openPage({ plugins: [PROBE], as: ANNA, viewport: DESKTOP, ...options }, context);
+	const page = await openPage(
+		{ plugins: [PROBE], leaveOut: ["chrome"], as: ANNA, viewport: DESKTOP, ...options },
+		context,
+	);
 	try {
 		await fn(page);
 	} finally {

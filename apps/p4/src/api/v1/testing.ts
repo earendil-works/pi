@@ -6,7 +6,7 @@
 // worker scripts of a root's plugins as a Pi builds them, what a runner's (or a wrap's) start and reload ship.
 // `openPage` and `Browser`: a page test's server and headless browser (`open-page.ts`, `browser.ts`).
 
-import { mkdir, mkdtemp, realpath, rm, stat, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
 import {
@@ -246,6 +246,11 @@ export type TestServerOptions = {
 	/** A copy of the built-in plugins that the test edits and applies; p4's own by default. */
 	readonly builtIn?: string;
 	/**
+	 * Built-in plugins left out, by name (their directory's): a component test whose plugin brings its own page root
+	 * leaves out the chrome. A name that is no built-in plugin is refused (a typo in a test).
+	 */
+	readonly leaveOut?: readonly string[];
+	/**
 	 * A data directory a stopped test server left, to start on again (the new server owns it: its close removes it);
 	 * by default a new one, in a temporary root of the server's own.
 	 */
@@ -317,6 +322,9 @@ async function startTestServer(
 	const dataDir = options.dataDir ?? join(root, "data");
 	const workRoot = join(root, "work");
 	const tested = await mkdtemp(join(tmpdir(), "p4-tested-"));
+	const builtIn = options.builtIn ?? PLUGINS;
+	// Without left-out plugins the built-in root is used as it is; with some, a root of links to the others.
+	const kept = options.leaveOut === undefined ? undefined : await mkdtemp(join(tmpdir(), "p4-built-in-"));
 	const userRoot = join(dataDir, "plugins");
 	const idleMs = options.idleMs ?? TEST_IDLE_MS;
 	const errors: ServerError[] = [];
@@ -326,6 +334,7 @@ async function startTestServer(
 			const dir = await pluginDirectory(plugin);
 			await symlink(dir, join(tested, basename(dir)), "dir");
 		}
+		if (kept !== undefined) await linkBuiltIn(builtIn, options.leaveOut ?? [], kept);
 		const server = await startServer(
 			{
 				dataDir,
@@ -333,8 +342,8 @@ async function startTestServer(
 				roots: [
 					// A release's own plugins are installed (D210); a copy a test edits, or a checkout's, is source.
 					options.builtIn === undefined && INSTALLED
-						? { path: PLUGINS, required: true, installed: true }
-						: { path: options.builtIn ?? PLUGINS, required: true },
+						? { path: kept ?? PLUGINS, required: true, installed: true }
+						: { path: kept ?? builtIn, required: true },
 					{ path: tested, required: true },
 					{ path: userRoot, required: false },
 				],
@@ -366,7 +375,7 @@ async function startTestServer(
 				closed = true;
 			} finally {
 				signIns.close();
-				await rm(tested, { recursive: true, force: true });
+				await removeRoots(tested, kept);
 			}
 			if (failed.length > 0) throw new AggregateError(failed, "testServer: a client's close failed");
 		};
@@ -410,10 +419,31 @@ async function startTestServer(
 			},
 		};
 	} catch (error) {
-		await rm(tested, { recursive: true, force: true });
+		await removeRoots(tested, kept);
 		if (owned === undefined) await rm(root, { recursive: true, force: true });
 		throw error;
 	}
+}
+
+/**
+ * Links every entry of the built-in root `builtIn` into `kept` but the plugins named in `leaveOut`, each of which must
+ * be one of its plugin directories.
+ */
+async function linkBuiltIn(builtIn: string, leaveOut: readonly string[], kept: string): Promise<void> {
+	const entries = await readdir(builtIn, { withFileTypes: true });
+	const plugins = new Set(entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name));
+	const unknown = leaveOut.filter((name) => !plugins.has(name));
+	if (unknown.length > 0) throw new Error(`testServer: leaveOut names no built-in plugin: ${unknown.join(", ")}`);
+	const left = new Set(leaveOut);
+	for (const entry of entries) {
+		if (!left.has(entry.name)) await symlink(join(builtIn, entry.name), join(kept, entry.name));
+	}
+}
+
+/** Removes the tested plugins' root and the built-in root of links, if one was made. */
+async function removeRoots(tested: string, kept: string | undefined): Promise<void> {
+	await rm(tested, { recursive: true, force: true });
+	if (kept !== undefined) await rm(kept, { recursive: true, force: true });
 }
 
 /**

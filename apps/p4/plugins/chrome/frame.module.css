@@ -1,0 +1,20 @@
+/* The page's frame (frame.tsx): Elanor's layout filling the viewport, the main area taking the rest below the bar;
+ * the bar sticks at the top over the canvas. Elanor's tokens only. */
+
+.frame {
+	min-block-size: 100dvh;
+}
+
+.frame > header {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	background: var(--semantic-color-background-canvas);
+}
+
+.main {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}

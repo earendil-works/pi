@@ -41,7 +41,7 @@ describe("ThingPart's part, typed", () => {
 
 describe("a kind's parts on the page", { skip: BROWSER_SKIP }, () => {
 	it("ThingPart renders the located kind's part; nothing for an unknown part, a bare row or no answer; KindMake its step", async () => {
-		const page = await openPage({ plugins: PLUGINS, as: ANNA, viewport: DESKTOP }, context);
+		const page = await openPage({ plugins: PLUGINS, leaveOut: ["chrome"], as: ANNA, viewport: DESKTOP }, context);
 		const { browser } = page;
 		const locate = (answer: LocateAnswer) =>
 			page.server.host.root(
