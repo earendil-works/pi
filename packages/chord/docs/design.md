@@ -1174,12 +1174,18 @@ location are dropped.
   live or denied every given member is there, so a factory wires a `self.get` dependency that has not bound yet (its
   reads and calls fail `forbidden` once it binds without the grant). `granted` is the reference's own: the grant of the
   last binding it saw live, at the reference's version (review round 2); kept while it loads, waits or fails, emptied
-  by a denial, empty before the first. **An older consumer's grant** (D153 Q1) is its version's names: a tick of its
-  version when every tick it became (`tickMapping`, §27) is granted (a rename reads back under its old name, a split
-  only when all its targets are granted, a removed tick never), and its version's given members by name under the
-  current grant (`grantedAt` in `contracts/contract.ts`, one set per version and grant, kept weakly; the same on this
-  host and over a link, where the provider sends it). Member availability for an older consumer is the current grant's,
-  by name, as before. In the types given members are optional
+  by a denial, empty before the first. **An older consumer's grant** (decision "Ticks across versions"; ERNDL-1358) is
+  its version's names, by one rule: **a tick of its version counts as granted only when every member it gives there is;
+  a member removed since counts as granted when a tick that gave it is granted.** In full: a tick of its version when
+  every tick it became (`tickMapping`, §27) is granted (a rename reads back under its old name, a split only when all
+  its targets are granted, a removed tick never) and every member it gives at that version (through the ticks it gives
+  too) is granted, so a member moved to another tick takes the tick away from a holder without that tick (v1's `work`
+  gave `exec`, v2's `run` gives it: a v1 holder granted `work` alone has neither); its version's given members by name
+  under the current grant; and a given member removed since through the ticks of its version so granted that gave it (it
+  is in no current grant; the provider's replacement or mapping serves it, §27). `grantedAt` in `contracts/contract.ts`,
+  one set per version and grant, kept weakly; the same on this host and over a link, where the provider sends it
+  (`bound.granted`) and decodes the hold's calls by it, and the call's own grant check reads it. Member availability for
+  an older consumer is this set, by name. In the types given members are optional
   (`if (ref.add) await ref.add(args, ctx)`). A UI reads a held reference through its binding (`useLive`,
   `TuiScope.live`, §23), which follows the reference's state and its `granted`.
 - **References are the only indirection** (owner, 2026-10-29; supersedes 6a's member source per object and 7b's
@@ -4207,11 +4213,13 @@ const accepted = checkAccepts(NotesV2, {
   version (the instance keeps one mapping per version while a reference of it is bound, dropped with the last one and
   at the instance's end); a mapping that throws drops that emit for that version only, reported once per failure
   episode (`event_mapping_failed { object, member, version, error }`), and is tried again at the next emit.
-- **A replacement** (`{ call }`) serves an older version's method through the current API, on the provider's host for a
-  caller on any host: `call(args, ctx, current)` gets the old arguments (checked against the old schema) and returns
-  the old result; `current` is the object's current methods and state members as its factory returned them for the
-  caller (the given ones it was granted; the attempt's own members, so a per-object replacement reaches its own
-  object), typed by the current version, a given member optional:
+- **A replacement** (`{ call }`) serves an older version's method through the current API, on the provider's host for
+  a caller on any host granted the old method (a given one through a tick of its version that gave it: §7, "An older
+  consumer's grant"; a caller without it is refused `forbidden` before the replacement runs): `call(args, ctx, current)`
+  gets the old arguments (checked against the old schema) and returns the old result; `current` is the object's current
+  methods and state members as its factory returned them for the caller (the given ones it was granted; the attempt's
+  own members, so a per-object replacement reaches its own object), typed by the current version, a given member
+  optional:
 
   ```ts
   const MachineV2 = evolve(MachineV1, (e) => e.removeMethod("exec").addMethod("run", RunArgs, str()));

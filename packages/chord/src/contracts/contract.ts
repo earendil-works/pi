@@ -443,10 +443,12 @@ const grantedShapes = new WeakMap<VersionData, GrantedShapes>();
 
 /**
  * The names a binding of `version` has when its caller's admission on `contract` (its current version) granted
- * `granted` (D149, design §7): `granted` itself at the current version; at an older one, each of its ticks whose images
- * (`images.ts`) are all granted, none of a removed one (a rename reads back, a split's targets collapse to the old name
- * only when all are granted), and its grantable members granted by name (the current grant decides; a name is one
- * member or one tick across the history). Kept while that history's images, that version and `granted` live: an older
+ * `granted` (design §7): `granted` itself at the current version; at an older one, its grantable members granted by
+ * name (the current grant decides; a name is one member or one tick across the history), and each of its ticks whose
+ * images (`images.ts`) are all granted, none of a removed one (a rename reads back, a split's targets collapse to the
+ * old name only when all are granted), and only when every member it gives there is granted (a member moved to another
+ * tick takes it away); a member removed since is granted by those ticks that gave it (it is in no current grant; its
+ * replacement or mapping serves it). Kept while that history's images, that version and `granted` live: an older
  * consumer's bindings share one set per grant.
  */
 export function grantedAt(contract: Contract, version: number, granted: ReadonlySet<string>): ReadonlySet<string> {
@@ -474,7 +476,18 @@ function grantedIn(data: ContractData, index: number, granted: ReadonlySet<strin
 	const known = byGrant.get(granted);
 	if (known !== undefined) return known;
 	const names = new Set<string>();
-	for (const [tick, now] of images) if (now.length > 0 && now.every((name) => granted.has(name))) names.add(tick);
+	// A given member stays given across a history: one the current version does not give is gone.
+	const given = versions.at(-1)!.grantable;
+	for (const { name, members } of version.ticks) {
+		const now = images.get(name)!;
+		if (now.length === 0 || !now.every((tick) => granted.has(tick))) continue;
+		// Only when everything it gives here is granted: a member moved to another tick takes the tick away (its own
+		// removed members count, as below).
+		if (!members.every((member) => !given.has(member) || granted.has(member))) continue;
+		names.add(name);
+		// A member removed since is granted by the ticks granted here that gave it.
+		for (const member of members) if (!given.has(member)) names.add(member);
+	}
 	for (const member of version.grantable) if (granted.has(member)) names.add(member);
 	const at = names.size === 0 ? NO_GRANTS : names;
 	byGrant.set(granted, at);

@@ -19,7 +19,7 @@ import type {
 	ParamsOf,
 	Schema,
 } from "../contracts/index.ts";
-import { contractData, currentVersion, NO_GRANTS, type ShapeOf, versionAt } from "../contracts/internal.ts";
+import { contractData, currentVersion, grantedAt, NO_GRANTS, type ShapeOf, versionAt } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
 import { asChordError, checkArgs, checkParams, invalid, openFailure, stackless, type Value } from "../data/internal.ts";
 import type { HandleOf, JsonObject, KeyedBy, StateDefinition, Tx } from "../documents/index.ts";
@@ -1350,7 +1350,9 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			// A method its caller's version marks grantable and it was not granted is refused before any mapping or
 			// replacement runs, also one removed since.
 			const at = own === undefined ? versionAt(served.contract, version) : undefined;
-			const refused = at?.grantable.has(method) ? !this.granted.has(method) : version === served.contract.version;
+			const refused = at?.grantable.has(method)
+				? !grantedAt(served.contract, version, this.granted).has(method)
+				: version === served.contract.version;
 			if (at !== undefined && refused) throw lacking(this.#object.label, served.contract, method, "method", at);
 			checked = checkArgs(served.provider, method, args, version, context);
 			const call = checked.kind === "call" ? checked.call : undefined;

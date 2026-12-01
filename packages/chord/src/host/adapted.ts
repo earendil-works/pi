@@ -9,7 +9,7 @@
 // not accept, or a refused member, gives no member (`contract_mismatch`): its consumers wait unbound.
 
 import type { Contract } from "../contracts/index.ts";
-import { currentVersion, grantedMembers, versionAt } from "../contracts/internal.ts";
+import { currentVersion, grantedAt, grantedMembers, versionAt } from "../contracts/internal.ts";
 import { ChordError } from "../data/index.ts";
 import type { JsonValue } from "../json.ts";
 import type { Batch } from "../state/batch.ts";
@@ -228,7 +228,7 @@ export class AdaptedMembers {
 		// A member its version marks grantable and its caller was not granted is refused before any mapping sees
 		// anything, also one removed since.
 		const at = versionAt(this.#contract, this.version);
-		if (at.grantable.has(member) && !granted.has(member))
+		if (at.grantable.has(member) && !grantedAt(this.#contract, this.version, granted).has(member))
 			throw lacking(instance.label, this.#contract, member, "state member", at);
 		const mapping = this.#mappings?.state?.[member];
 		if (mapping === undefined) return instance.member(member);

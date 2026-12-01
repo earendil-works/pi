@@ -1768,6 +1768,60 @@ describe("an older consumer of given members not granted (review round 1, Astra 
 		await host.close(context);
 	});
 
+	it("reaches a given method's replacement and a given state member's mapping, removed since, when granted their tick", async () => {
+		const asked: string[] = [];
+		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		const facet = defineFacet((h) =>
+			h.serve(BoardV2, () => ({ title: constant("board"), history: () => constant([]), add: async () => 1 }), {
+				admit: () => constant(allow({ granted: ["edit"] })),
+				accepts: {
+					1: {
+						state: { history: (current) => current.map(({ text }) => text), notes: () => ["kept"] },
+						methods: {
+							add: { call: async () => 0 },
+							clear: {
+								call: async () => {
+									asked.push("clear");
+									return null;
+								},
+							},
+						},
+					},
+				},
+			}),
+		);
+		await host.load([{ name: "@test/board", facet }], context);
+		const old = await host.get(BoardV1, {}, context);
+		expect([...old.granted].sort()).toEqual(["add", "clear", "edit", "history", "notes"]);
+		expect(await old.clear!(context)).toBeNull();
+		expect(old.notes!.value).toEqual(["kept"]);
+		expect(asked).toEqual(["clear"]);
+		await host.close(context);
+	});
+
+	it("keeps a granted given state member removed since as a last value, read or not, once its type is removed", async () => {
+		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		const serving = defineFacet((h) =>
+			h.serve(BoardV2, () => ({ title: constant("board"), history: () => constant([]), add: async () => 1 }), {
+				admit: () => constant(allow({ granted: ["edit"] })),
+				accepts: {
+					1: {
+						state: { history: (current) => current.map(({ text }) => text), notes: () => ["kept"] },
+						methods: { add: { call: async () => 0 }, clear: { call: async () => null } },
+					},
+				},
+			}),
+		);
+		await host.load([{ name: "@test/board", facet: serving }], context);
+		const old = await host.get(BoardV1, {}, context);
+		const notes = old.notes!;
+		await host.reload([{ name: "@test/board", facet: defineFacet(() => {}) }], context);
+		await flushed();
+		expect(old.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
+		expect(notes.value).toEqual(["kept"]);
+		await host.close(context);
+	});
+
 	it("a state member not granted, changed or removed since, is refused, never mapped", async () => {
 		const { host, asked } = await board();
 		const old = host.hold(BoardV1, {}, context);
@@ -2046,5 +2100,87 @@ describe("a replacement of a removed method gets the object's current members (E
 			await client.close(context);
 			await server.close(context);
 		}
+	});
+
+	/** v1's `exec` given by the tick `use`; v2 replaces it with `run`, which `use` gives instead. */
+	const GivenDeviceV1 = remote("app.given-device", {
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		state: {},
+		methods: { exec: method(obj({ command: str() }), str()) },
+		ticks: { use: { gives: ["exec"] } },
+	});
+	const GivenDeviceV2 = evolve(GivenDeviceV1, (e) =>
+		e
+			.removeMethod("exec")
+			.addMethod("run", obj({ command: str(), cwd: str() }), str())
+			.changeTick("use", { gives: ["run"] }),
+	);
+
+	/** Serves `GivenDeviceV2` granting `use` to the owner only; v1's `exec` served through `run`, which `use` gives too. */
+	function serveGivenDevice(h: FacetHost<TestPrincipal>, asked: string[]): void {
+		h.serve(GivenDeviceV2, () => ({ run: async ({ command, cwd }) => `${cwd}$ ${command}` }), {
+			admit: (_params, principal) => constant(principal.kind === "owner" ? allow({ granted: ["use"] }) : allow({})),
+			accepts: {
+				1: {
+					methods: {
+						exec: {
+							call: async ({ command }, ctx, current) => {
+								asked.push(command);
+								// A caller granted `exec` was granted `use`, which gives `run`.
+								return current.run!({ command, cwd: "~" }, ctx);
+							},
+						},
+					},
+				},
+			},
+		});
+	}
+
+	it("runs a removed given method's replacement for a caller granted it; one not granted is refused before it runs", async () => {
+		const asked: string[] = [];
+		const host = createHost<TestPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		await host.load(
+			[{ name: "@test/given-device", facet: defineFacet<TestPrincipal>((h) => serveGivenDevice(h, asked)) }],
+			context,
+		);
+		const owner = await host.root(
+			async (ctx) => {
+				const device = await ctx.get(GivenDeviceV1, {});
+				expect([...device.granted].sort()).toEqual(["exec", "use"]);
+				return device.exec!({ command: "ls" }, ctx);
+			},
+			context,
+			{ principal: { kind: "owner" } },
+		);
+		expect(owner).toBe("~$ ls");
+		// Taken before the reference was live: every given member is there until then.
+		const server = host.hold(GivenDeviceV1, {}, context);
+		const exec = server.exec!;
+		await waitLive(server);
+		expect(server.exec).toBeUndefined();
+		expect(await rejection(exec({ command: "rm" }, context))).toMatchObject({ code: "forbidden" });
+		expect(asked).toEqual(["ls"]);
+		await host.close(context);
+	});
+
+	it("does the same for a holder over a link: the provider grants it and runs the replacement", async () => {
+		const asked: string[] = [];
+		const owner = await linked((h) => serveGivenDevice(h, asked), { child: { kind: "owner" } });
+		const granted = await owner.client.get(GivenDeviceV1, {}, context);
+		expect([...granted.granted].sort()).toEqual(["exec", "use"]);
+		expect(await granted.exec!({ command: "ls" }, context)).toBe("~$ ls");
+		await owner.client.close(context);
+		await owner.server.close(context);
+		const guest = await linked((h) => serveGivenDevice(h, asked), { child: { kind: "guest", session: "S1" } });
+		const held = guest.client.hold(GivenDeviceV1, {}, context);
+		const exec = held.exec!;
+		await waitLive(held);
+		expect(held.exec).toBeUndefined();
+		expect(await rejection(exec({ command: "rm" }, context))).toMatchObject({ code: "forbidden" });
+		expect(asked).toEqual(["ls"]);
+		await guest.client.close(context);
+		await guest.server.close(context);
 	});
 });

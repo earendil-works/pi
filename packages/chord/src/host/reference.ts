@@ -528,7 +528,7 @@ export class Binding implements Holder, UnboundRequest {
 		if (this.#events !== undefined) this.#retargetEvents(this.#events, attachable);
 		if (attachable !== undefined) this.#attached = attachable;
 		// Detaching from an instance it attached to: every member keeps its last value (none before it ever attached).
-		else if (this.#attached !== undefined) this.#keepAll(this.#attached);
+		else if (this.#attached !== undefined) this.#keepAll();
 		const attached = this.#attached;
 		for (const [member, source] of this.#sources ?? []) place(source, target.followed(member, version), attached);
 		// Its last values taken: it keeps no node of that instance (GC).
@@ -604,7 +604,7 @@ export class Binding implements Holder, UnboundRequest {
 		const { error } = removal.cause;
 		state.batch.within(() => {
 			// Its last values from the instance it attached to (one refused at its binding attached to none).
-			if (this.#attached !== undefined) this.#keepAll(this.#attached);
+			if (this.#attached !== undefined) this.#keepAll();
 			for (const source of this.#sources?.values() ?? []) source.fail(error, BACKGROUND_CONTEXT);
 			this.#heldKeys?.fail(error, BACKGROUND_CONTEXT);
 		}, BACKGROUND_CONTEXT);
@@ -622,11 +622,13 @@ export class Binding implements Holder, UnboundRequest {
 
 	/**
 	 * Every state member of its version the instance it attached to was granted (its object may be live no more) gets a
-	 * source, read or not, so each keeps a last value while it points at nothing (no-op for one already made).
+	 * source, read or not, so each keeps a last value while it points at nothing (no-op for one already made). The
+	 * grant is its own, at its version (an older consumer's names: a member removed since included), as the instance's
+	 * last live binding gave it.
 	 */
-	#keepAll(attached: Attachable): void {
+	#keepAll(): void {
 		const version = currentVersion(this.contract);
-		const { state } = grantedMembers(version, attached.granted);
+		const { state } = grantedMembers(version, this.#projection?.to ?? NO_GRANTS);
 		// A followed member keeps a value only while followed (ERNDL-1242): only one with a source can be.
 		for (const member of state.keys()) if (!version.followed.has(member)) this.#memberSource(member);
 	}

@@ -208,8 +208,12 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
 - **A replacement gets the object's current members** (built 2026-12-01, no slice of its own; decision of the same
   name, ERNDL-1358): `call(args, ctx, current)` typed by the current version (`ReplacementMembers` in
   `contracts/accepts.ts`), `Provider.replaces` (`data/args.ts`), the exposed members kept for it in an attempt's extras
-  (`host/attempt.ts`); tests in `test/host/adapted.test.ts` (the describe "a replacement of a removed method gets the
-  object's current members"), `test/contracts/accepts.test.ts`, `test/data/args.test.ts`; example 89.
+  (`host/attempt.ts`); one rule for an older consumer's grant (a tick only with every member it gives there, a member
+  removed since through a tick that gave it: `grantedAt` in `contracts/contract.ts`, the model in
+  `test/host/grantable-model/case.ts`, the call's check in `host/attempt.ts`, a hold's names in `remote/hold.ts`,
+  `host/adapted.ts`, a reference's last values in `host/reference.ts`); tests in `test/host/adapted.test.ts` (the
+  describe "a replacement of a removed method gets the object's current members"), `test/contracts/accepts.test.ts`,
+  `contract.test.ts`, `test/data/args.test.ts`, `test/remote/remote-object.test.ts`; example 89.
 
 ## The slices
 
