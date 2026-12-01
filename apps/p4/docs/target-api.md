@@ -2460,8 +2460,11 @@ address, desktop and phone alike:
 - **Sheets** are the one exception: a modal sheet's entry has the same address and a marker in the history's state.
   `useSheet()` is the only code that pushes, pops or reads such entries (each hook's ids its own): `open(id)` pushes
   one, Back or `close()` closes the topmost (a second close meanwhile is ignored), `finish(navigate)` pops every sheet
-  entry, waits for the popstate, then navigates, so no sheet entry outlives its sheet; landing on a sheet entry whose
-  sheet isn't open (Forward, a reload) goes back to the base entry, so a reload never shows a stale dialog.
+  entry, waits for the popstate, then navigates, so no sheet entry outlives its sheet (a component unmounted with its
+  sheet open closes it the same way); landing on a sheet entry whose sheet isn't open (Forward, a reload, a restored
+  tab) goes back to the deepest live entry below it, the base entry when no sheet is open, so Forward never reopens a
+  sheet and a reload never shows a stale dialog. While one such step is pending, a second close is ignored and an open
+  waits for it.
 - **Only the focused path is in the address.** Which tabs are open and how grids are split is the person's, per device
   (below); each unfocused tab keeps its hosted piece there. A reload on the same device restores the grids and focuses
   what the address names; another device or person gets their own grids plus the named tab.
