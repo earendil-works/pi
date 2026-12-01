@@ -135,6 +135,7 @@ describe("who is let in", () => {
 				parent: { kind: "aboveUnnamed" },
 				archived: { kind: "no" },
 				app: null,
+				view: null,
 				showsThings: true,
 				showsPeople: true,
 			});
@@ -343,6 +344,24 @@ describe("unlinking, hiding, renaming", () => {
 		assert.deepEqual([names[own], lines[inner]], [["Mine", "test.board.full"], "Inside"]);
 		const [line] = (await store.workspaces.one.page({ workspace: team }, 1, context)).items;
 		assert.equal(line?.showsThings, false);
+	});
+
+	it("Opens with: a workspace's view, set on its parent, reaches its holders' `info.view`; `\"\"` clears it to null", async () => {
+		const team = await plain(pi, "Team");
+		const inner = await plain(team, "Inner");
+		const ada = await person("Ada", team);
+		await give(team, ada.party, ["rename"]);
+		await holding(ada.principal, inner, async (held, ctx) => {
+			assert.equal(held.info.value.view, null, "none at first");
+			await holding(ada.principal, team, async (parent, inside) => {
+				await parent.setView!({ thing: inner, view: "test.area.full" }, inside);
+			});
+			await until(held.info, (info) => info.view === "test.area.full", within("the view", ctx));
+			await holding(ada.principal, team, async (parent, inside) => {
+				await parent.setView!({ thing: inner, view: "" }, inside);
+			});
+			await until(held.info, (info) => info.view === null, within("cleared", ctx));
+		});
 	});
 
 	it("a rename of the workspace reaches its holders' `info`", async () => {

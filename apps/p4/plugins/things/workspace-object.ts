@@ -162,7 +162,7 @@ function admitWorkspace(
 
 /**
  * A workspace's info as its holder sees it: its parent named only if they are present there (item 96), whether it is
- * archived and the app it inherits (from the answer), and its two defaults (from its line).
+ * archived and the app it inherits (from the answer), and its Opens with and two defaults (from its line).
  */
 function infoOf(
 	workspace: string,
@@ -177,6 +177,8 @@ function infoOf(
 		parent: parentOf(line, parent, answer),
 		archived: archivedOf(line, answer),
 		app: answer?.app ?? null,
+		// The line keeps "" for none (`setView` with "" clears it).
+		view: line === undefined || line.view === "" ? null : line.view,
 		showsThings: line?.showsThings ?? true,
 		showsPeople: line?.showsPeople ?? true,
 	};

@@ -828,11 +828,12 @@ views, the workspaces below they are present in, and the things there they are l
 
 - **`info` and `makes`** are for everyone present, `requestThing` for everyone present but guests (through the
   contract's internal tick `request`; a guest's reference lacks it, so a page checks `withTicks(ws, "request")`). `info`
-  is `{ workspace, name, kind, parent: Origin | null, seeds, archived, app, showsThings, showsPeople }` (`kind`: its
-  workspace kind): `seeds`
+  is `{ workspace, name, kind, parent: Origin | null, seeds, archived, app, view, showsThings, showsPeople }` (`kind`:
+  its workspace kind): `seeds`
   below ("Seed things"); `archived` is `{ kind: "no" } | { kind: "here", at, by } | { kind: "above" }` (archived by its
   own mark, or below an archived workspace, which `above` never names; `by` under the people rules); `app` is the app
-  view it inherits ("The inherited app", below); `showsThings` and `showsPeople` whether things and people from above
+  view it inherits ("The inherited app", below); `view` the view it opens with (its "Opens with", Rename's `setView`
+  on the parent; `null`: none); `showsThings` and `showsPeople` whether things and people from above
   show here by default (Hide's `setShowsThings`, Manage people's `setShowsPeople`).
 - **Unlinking says what the person confirmed:** `unlinkThing({ thing, expect? })` answers
   `{ kind: "removed" | "deleted" }` to every caller. `expect` (`"remove"` or `"delete"`) is what a person was asked to
@@ -1834,7 +1835,7 @@ plugin changes them on every open page.
 
 | Hook | What |
 |---|---|
-| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `useLinkable`, `useChildren`, `useWorkspacePeople`, `useLocate`, `useThingAs`, `useNearest`, `useHere`, `useRoots`, `useMakeIn` | sections 8, 14; `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5); a workspace reference's `info` is `{ workspace, name, kind, parent: Origin \| null, seeds, archived, app }` |
+| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `useLinkable`, `useChildren`, `useWorkspacePeople`, `useLocate`, `useThingAs`, `useNearest`, `useHere`, `useRoots`, `useMakeIn` | sections 8, 14; `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5); a workspace reference's `info` is `{ workspace, name, kind, parent: Origin \| null, seeds, archived, app, view, showsThings, showsPeople }` (section 8) |
 | `useSessionRows`, `useSessionRowsOf`, `useSessionModels`, `useNewSessionModels`, `useMachines` | sections 14, 20 |
 | `useWhoMay`, `usePerson` *(reference)*, `useGroup`, `useMe`, `usePreference` | sections 10, 11, 16 |
 | `useWatch`, `useEvents`, `useAction`, `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames`, `useAgentName` | reading, events, calls, texts and names |

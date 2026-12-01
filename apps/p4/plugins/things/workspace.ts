@@ -82,7 +82,8 @@ export type AppInfo = Static<typeof AppInfo>;
 /**
  * A workspace as everyone present sees it: its id, name and workspace kind; its parent under the hidden-names rule
  * (decision 96): `above` with its name where the caller is present, `aboveUnnamed` where not, `null` for a root;
- * whether it is archived; the app it inherits; and whether things and people from above show here by default.
+ * whether it is archived; the app it inherits; the view it opens with ("Opens with", `setView` on its parent; `null`:
+ * none); and whether things and people from above show here by default.
  */
 export const WorkspaceInfo = obj({
 	workspace: str(),
@@ -91,6 +92,7 @@ export const WorkspaceInfo = obj({
 	parent: union([Origin, nul()]),
 	archived: ArchivedInfo,
 	app: union([AppInfo, nul()]),
+	view: union([str(), nul()]),
 	showsThings: bool(),
 	showsPeople: bool(),
 });
