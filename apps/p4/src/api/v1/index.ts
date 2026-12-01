@@ -16,6 +16,7 @@ import {
 	hostKind,
 	isChordError,
 	local,
+	PluginError,
 	type StoreSelf,
 	str,
 } from "@earendil-works/chord";
@@ -171,13 +172,15 @@ export function reportError(what: string, error: unknown, _context: Context): vo
 }
 
 /**
- * `error` in one line: a Chord error by its code and message, a report object (a host's, a plugin's) as JSON with its
- * errors described, and any other error, a bug nobody expected, with its stack. A value nothing of this can show
- * (a throwing getter or `toJSON`) is shown by its type alone: describing it again could run its code again.
+ * `error` in one line: a Chord error by its code and message, a plugin's error (`PluginError`) by its code, message
+ * and details, a report object (a host's, a plugin's) as JSON with its errors described, and any other error, a bug
+ * nobody expected, with its stack. A value nothing of this can show (a throwing getter or `toJSON`) is shown by its
+ * type alone: describing it again could run its code again.
  */
 function described(error: unknown): string {
 	try {
 		if (isChordError(error)) return `${error.code}: ${error.message}${causeOf(error)}`;
+		if (error instanceof PluginError) return `${error.code}: ${error.message}${detailsOf(error)}${causeOf(error)}`;
 		if (error instanceof Error) return error.stack ?? error.message;
 		if (typeof error !== "object" || error === null) return String(error);
 		// The objects from the root to the value being written: one met again among them is a cycle, elsewhere a share.
@@ -196,6 +199,11 @@ function described(error: unknown): string {
 	} catch {
 		return `[an unprintable ${typeof error}]`;
 	}
+}
+
+/** A plugin error's details, when it has some, as " <JSON>" (JSON by its type, its own data). */
+function detailsOf(error: PluginError): string {
+	return error.details === undefined ? "" : ` ${JSON.stringify(error.details)}`;
 }
 
 /** `error`'s cause, when it has one, as " (cause: ...)". */

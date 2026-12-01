@@ -17,6 +17,7 @@ import {
 	defineRegistry,
 	local,
 	type P4Principal,
+	PluginError,
 	reportError,
 	str,
 	until,
@@ -146,6 +147,14 @@ describe("reportError", () => {
 		assert.match(printed(chord), /p4 test: unavailable: store: storage failed \(cause: disk full\)$/);
 		assert.match(printed(new TypeError("bad")), /p4 test: TypeError: bad\n\s+at /);
 		assert.match(printed("plain"), /p4 test: plain$/);
+	});
+
+	// A plugin's error fell through to its stack: its code and details were lost (piece B round 1).
+	it("prints a plugin's error by its code, message and details, also inside a report", () => {
+		const error = new PluginError("interface_version", "incompatible", { wanted: 2, has: 1 });
+		assert.match(printed(error), /p4 test: interface_version: incompatible \{"wanted":2,"has":1\}$/);
+		assert.match(printed(new PluginError("gone", "no such thing")), /p4 test: gone: no such thing$/);
+		assert.match(printed({ failed: [{ plugin: "p", error }] }), /"error":"interface_version: incompatible \{/);
 	});
 
 	it("prints a report object as JSON, its errors described", () => {
