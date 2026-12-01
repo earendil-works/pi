@@ -1,12 +1,12 @@
 // Tick rows (item 112) as the store writes them, inside its transactions: one source's rows replaced all or none
 // (`setTicks`), one cell's manual row set (`setTick`: every other source's rows of the cell stay, target §11), a new
-// link's default ticks and its maker's rows. Each row written is checked where its party may be named (`placement.ts`:
-// a workspace-managed group only in its subtree, no Guests group's rows, no management tick given to the Agents row,
-// no owner's Manage ticks withheld). Every
-// row is written at the kind's current contract version; before a source's rows of one party on one thing change, its
-// older rows there are written back at the current version, read through Chord's `tickMapping` as the index reads them
-// (decision 172), so an edit names the ticks as they read now. A row at a version the history lacks stays as it is (it
-// fails closed where it is read, decision 177). None checks a caller: server code.
+// link's default ticks and its maker's rows. Each row written is checked where its party may be named
+// (`placement.ts`: a workspace-managed group only in its subtree, no Guests group's rows, no management tick given to
+// the Agents row, no owner's Manage ticks withheld). Every row is written at the kind's current contract version;
+// before a source's rows of one party on one thing change, its older rows there are written back at the current
+// version, read through Chord's `tickMapping` as the index reads them (decision 172), so an edit names the ticks as
+// they read now. A row at a version the history lacks stays as it is (it fails closed where it is read, decision
+// 177). None checks a caller: server code.
 
 import {
 	and,
@@ -20,6 +20,7 @@ import {
 	ticksOf,
 } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
+import { MANUAL } from "./callers.ts";
 import type { TickInput } from "./contract.server.ts";
 import { type Party, partyKey, type Source, sourceKey, type TickFor, WORKSPACE_KIND } from "./contract.ts";
 import type { DefaultTicks } from "./declaration.ts";
@@ -57,9 +58,6 @@ export function makerParty(by: Source): Party | undefined {
 			return undefined;
 	}
 }
-
-/** The source of a cell set by hand (target §11): who clicked is not recorded, and no cleanup takes it back. */
-const MANUAL: Source = { kind: "manual" };
 
 /** The grant writes of one store object. */
 export class TickWrites {
@@ -147,30 +145,17 @@ export class TickWrites {
 	}
 
 	/**
-	 * One cell (item 112, target §11): `party`'s `tick` on `thing` written in `workspace`, its manual row (source
-	 * `manual`: a person's or an agent's act by hand, no one's to take back) given or withheld (`gives`), or gone
-	 * (`gives` left out). Every other source's rows of the cell stay (the maker's, a kind's defaults: routes like any
-	 * other). The manual rows of the party there at an older version are written back at the current one first, so the
-	 * cell names the tick as it reads now. Checked as `setTicks` checks a row.
+	 * One cell (item 112, target §11): `party`'s `tick` on `thing` written in `workspace`, its manual row (`MANUAL`: a
+	 * person's or an agent's act by hand, no one's to take back) given or withheld (`gives`), or gone (`gives` left
+	 * out), as `setTicks` writes a row of that source. Every other source's rows of the cell stay (the maker's, a kind's
+	 * defaults: routes like any other).
 	 */
-	async setTick(
+	setTick(
 		tx: Tx,
 		touched: Touched,
 		args: { workspace: string; thing: string; party: Party; tick: string; gives?: boolean },
 	): Promise<null> {
-		const { workspace, thing, party, tick, gives } = args;
-		if (gives !== undefined) return this.setTicks(tx, touched, MANUAL, [{ workspace, thing, party, tick, gives }]);
-		const kind =
-			thing === workspace
-				? await this.#workspaceOwn(tx, workspace)
-				: ((await tx.get(this.#t.links, { workspace, thing }))?.of ??
-					(await tx.get(this.#t.things, { thing }))?.kind);
-		if (kind === undefined) throw invalid("args", `things: no thing ${thing}`);
-		const key = { workspace, thing, partyKey: partyKey(party), tick, sourceKey: sourceKey(MANUAL) };
-		await this.#upgrade(tx, key, this.#kind(kind).value);
-		tx.delete(this.#t.ticks, key);
-		touched.workspaces.add(workspace);
-		return null;
+		return this.setTicks(tx, touched, MANUAL, [args]);
 	}
 
 	/**

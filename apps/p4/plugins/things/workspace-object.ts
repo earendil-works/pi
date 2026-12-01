@@ -4,10 +4,10 @@
 // workspace tick they hold grants its members (Link: `linkThing`, `unlinkThing`, `moveThing`, `archiveThing`; Hide:
 // `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`; Manage people: `putIn`, `takeOut`, `hideParty`,
 // `setShowsPeople`, `makeGroup`, `picker`, `invite`; Manage ticks: `setTick`, one cell's manual row), and the internal
-// tick `make` (`makeThing`) is granted while `makes` offers anything (decision 173). Every change is one write of the things store; a person's or an agent's is by hand (source
-// `manual`, no one's to take back), the server's the things plugin's; a make and an archive keep who did them (the
-// person, the agent or the plugin) as history. What the design checks at the commit (a make's pair, a move's two ends,
-// an archive's Link) is checked in the write's own operation.
+// tick `make` (`makeThing`) is granted while `makes` offers anything (decision 173). Every change is one write of the
+// things store; a person's or an agent's is by hand (source `manual`, no one's to take back), the server's the things
+// plugin's; a make and an archive keep who did them (the person, the agent or the plugin) as history. What the design
+// checks at the commit (a make's pair, a move's two ends, an archive's Link) is checked in the write's own operation.
 
 import {
 	type Admission,

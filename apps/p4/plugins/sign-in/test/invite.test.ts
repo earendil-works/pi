@@ -5,12 +5,13 @@
 // sign-in was not issued yet signs that same person in on the next post; a refused link answers 403 and writes nothing.
 
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
 import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
 import type { Party, Source } from "../../things/contract.ts";
 import { SignIns } from "../contract.server.ts";
-import { request, type SignInWorld, signInWorld } from "./support.ts";
+import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -37,6 +38,9 @@ beforeEach(async () => {
 });
 
 afterEach(() => w.close(context));
+
+/** A trigger failing every new sign-in's row: a sign-in that can't be issued (a full disk, say). */
+const FAIL_SIGN_INS = `CREATE TRIGGER fail_sign_ins BEFORE INSERT ON "sign-in.sign-ins:sign-in.sign-ins" BEGIN SELECT RAISE(ABORT, 'no sign-in'); END`;
 
 /** A one-use member link into Family, made by Anna. */
 const link = () =>
@@ -103,6 +107,87 @@ describe("redeeming through the provider", () => {
 		const token = await link();
 		const made = await store.redeemInvite({ link: token }, context);
 		assert.equal(made.kind, "made");
+		const answer = await post(token);
+		assert.equal(answer.status, 200);
+		const body = (await answer.json()) as { token: string };
+		const principal = await (await w.host.get(SignIns, {}, context)).verify(body.token, context);
+		assert.equal(principal?.kind === "person" ? principal.id : undefined, made.kind === "made" ? made.person : "");
+		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
+	});
+
+	it("of two completions of one one-use link at once, one signs in and keeps its sign-in; the other is refused", async () => {
+		const token = await link();
+		const answers = await Promise.all([post(token), post(token)]);
+		assert.deepEqual(answers.map((answer) => answer.status).sort(), [200, 403]);
+		const person = String(w.rows("persons").find((row) => row.name === "Leo")!.person);
+		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
+		const signIns = await w.host.get(SignIns, {}, context);
+		assert.equal((await signIns.rows.ofPerson.page({ person }, 10, context)).items.length, 1);
+		assert.equal(w.rows("invites").length, 0);
+	});
+
+	it("signs the same person in on a retry once restarted after their sign-in failed to be issued: nothing was spent", async () => {
+		const token = await link();
+		const signIns = await w.host.get(SignIns, {}, context);
+		await signIns.rows.all.page({}, 1, context);
+		const database = new DatabaseSync(w.path);
+		try {
+			database.exec(FAIL_SIGN_INS);
+			assert.equal(
+				await post(token).then(
+					(r) => r.ok,
+					() => false,
+				),
+				false,
+			);
+			assert.equal(w.rows("invites").length, 1, "still there, marked");
+			database.exec("DROP TRIGGER fail_sign_ins");
+		} finally {
+			database.close();
+		}
+		// A store failure breaks the sign-ins' object until its plugin starts again (a restart, here a reload).
+		await w.reload(SIGN_IN.name, context);
+		const answer = await post(token);
+		assert.equal(answer.status, 200);
+		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
+		assert.equal(w.rows("invites").length, 0);
+	});
+
+	it("a several-use link whose sign-in failed leaves its person without one; a retry is a new person (accepted)", async () => {
+		const token = await store.createInvite(
+			{ workspace: family, name: "Fan", role: "member", uses: "several", by: { kind: "person", person: anna } },
+			context,
+		);
+		const signIns = await w.host.get(SignIns, {}, context);
+		await signIns.rows.all.page({}, 1, context);
+		const database = new DatabaseSync(w.path);
+		try {
+			database.exec(FAIL_SIGN_INS);
+			assert.equal(
+				await post(token).then(
+					(r) => r.ok,
+					() => false,
+				),
+				false,
+			);
+			database.exec("DROP TRIGGER fail_sign_ins");
+		} finally {
+			database.close();
+		}
+		await w.reload(SIGN_IN.name, context);
+		assert.equal((await post(token)).status, 200);
+		assert.equal(
+			w.rows("persons").filter((row) => row.name === "Fan").length,
+			2,
+			"each post a distinct person, the failed one's kept without a sign-in",
+		);
+	});
+
+	it("the sign-in plugin reloaded after a redemption, before its sign-in: the next post signs the same person in", async () => {
+		const token = await link();
+		const made = await store.redeemInvite({ link: token }, context);
+		assert.equal(made.kind, "made");
+		await w.reload(SIGN_IN.name, context);
 		const answer = await post(token);
 		assert.equal(answer.status, 200);
 		const body = (await answer.json()) as { token: string };

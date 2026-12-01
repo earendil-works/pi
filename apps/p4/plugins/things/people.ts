@@ -1,9 +1,9 @@
 // Who is who (data model F, decisions 68, 102, 110): persons with the owner flag, global groups with who manages them
 // (target §10: owners, a workspace, a share, a sign-in provider, a plugin), and who is in which group from which
 // source, and the invite links that bring people in (their writes are `invites.ts`'s). The tables, and the writes on
-// persons and groups the store runs inside its transactions (`PeopleWrites`);
-// what goes with a source when it goes is the cleanup's (`cleanup.ts`). The machine owner's person is made at the
-// store's first start and marked (`things.owner`): the person the owner link signs in as.
+// persons and groups the store runs inside its transactions (`PeopleWrites`); what goes with a source when it goes is
+// the cleanup's (`cleanup.ts`). The machine owner's person is made at the store's first start and marked
+// (`things.owner`): the person the owner link signs in as.
 
 import {
 	and,
@@ -66,7 +66,8 @@ export const Groups = defineTable("things.groups", {
 		outside: bool(),
 	},
 	key: ["group"],
-	indexes: { by_manager: ["managedByKey"] },
+	// By manager (a source's cleanup); by manager and outside (a workspace's Guests group).
+	indexes: { by_manager: ["managedByKey"], outside_of: ["managedByKey", "outside"] },
 	exposes: GroupColumns,
 });
 
@@ -90,8 +91,8 @@ export const OwnerMark = defineTable("things.owner", {
  * person with, until when (ms), for several uses or one, the group it joins too (`""`: none), who made it (`by`: a
  * person or an agent, kept to check their Manage people again at redemption, or an automated source, whose cleanup
  * takes it), and for a one-use link redeemed by a new person whose sign-in is not issued yet, that person
- * (`redeemedBy`, `""`: none). Its secret is kept only as its hash. By expiry (the sweep), by maker (a source's
- * cleanup), by workspace (a removed workspace's).
+ * (`redeemedBy`, `""`: none). Its secret is kept only as its hash. By expiry (the sweep), by maker (a source's or a
+ * removed person's cleanup), by workspace (a removed workspace's), by group (a removed group's).
  */
 export const Invites = defineTable("things.invites", {
 	version: 1,
@@ -109,7 +110,7 @@ export const Invites = defineTable("things.invites", {
 		redeemedBy: str(),
 	},
 	key: ["invite"],
-	indexes: { by_expiry: ["expires"], by_maker: ["byKey"], by_workspace: ["workspace"] },
+	indexes: { by_expiry: ["expires"], by_maker: ["byKey"], by_workspace: ["workspace"], by_group: ["group"] },
 });
 
 /** The people tables, as the store's factory opened them. */

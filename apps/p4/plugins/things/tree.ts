@@ -65,6 +65,16 @@ export type Made = {
 /** A workspace's line as the tree's writes read it: its id, kind and path (the root first, itself last). */
 type WorkspaceLine = { readonly workspace: string; readonly kind: string; readonly path: readonly string[] };
 
+/** A workspace's line as a write finds it: live, missing, or cut off (a workspace above it removed). */
+type LineFound =
+	| { readonly kind: "live"; readonly line: WorkspaceLine }
+	| { readonly kind: "missing" }
+	| { readonly kind: "cut" };
+
+/** The line answers that carry nothing. */
+const MISSING: LineFound = { kind: "missing" };
+const CUT: LineFound = { kind: "cut" };
+
 /**
  * The workspace ticks an agent maker gets (target §8): never Manage people or Manage ticks, which need an explicit
  * grant.
@@ -483,28 +493,34 @@ export class TreeWrites {
 
 	/** Whether `workspace` and every workspace on its path exist (`mustBeWorkspace`'s test, answered). */
 	async isLive(tx: Tx, workspace: string): Promise<boolean> {
-		const line = await tx.get(this.#t.workspaces, { workspace });
-		if (line === undefined) return false;
-		for (const at of line.path.slice(0, -1)) {
-			if ((await tx.get(this.#t.workspaces, { workspace: at })) === undefined) return false;
-		}
-		return true;
+		return (await this.#lineOf(tx, workspace)).kind === "live";
 	}
 
 	/**
 	 * Workspace `workspace`'s line, as `tx` sees it; throws (`invalid`) unless it and every workspace on its path exist (a
 	 * removal cuts a subtree's top line in its commit and sweeps the lines below it later, so a line alone is no live
-	 * workspace). One keyed read per workspace on the path.
+	 * workspace).
 	 */
 	async mustBeWorkspace(tx: Tx, workspace: string): Promise<WorkspaceLine> {
-		const line = await tx.get(this.#t.workspaces, { workspace });
-		if (line === undefined) throw invalid("args", `things: no workspace ${workspace}`);
-		for (const at of line.path.slice(0, -1)) {
-			if ((await tx.get(this.#t.workspaces, { workspace: at })) === undefined) {
+		const found = await this.#lineOf(tx, workspace);
+		switch (found.kind) {
+			case "live":
+				return found.line;
+			case "missing":
+				throw invalid("args", `things: no workspace ${workspace}`);
+			case "cut":
 				throw invalid("args", `things: no workspace ${workspace} (a workspace above it was removed)`);
-			}
 		}
-		return line;
+	}
+
+	/** `workspace`'s line if it and every workspace on its path exist: one keyed read per workspace on the path. */
+	async #lineOf(tx: Tx, workspace: string): Promise<LineFound> {
+		const line = await tx.get(this.#t.workspaces, { workspace });
+		if (line === undefined) return MISSING;
+		for (const at of line.path.slice(0, -1)) {
+			if ((await tx.get(this.#t.workspaces, { workspace: at })) === undefined) return CUT;
+		}
+		return { kind: "live", line };
 	}
 
 	/**

@@ -1,14 +1,15 @@
-// The invite provider (`invite`; target §10, ERNDL-1272 part 2): an invite link's page (`Workspace.invite` answers its
-// path, the secret after `#`) posts the fragment's token; the route redeems it through the things store, which checks it
-// again and puts the redeemer in as the link says. A browser signed in as a person who exists (its bearer token) is put
-// in as that person and keeps its sign-in. An anonymous one gets a new person: the redemption makes them and puts them in
-// in one commit, then `SignInFlow` issues their sign-in (the identity `invite`/<their id>, mapped to them first), then the
-// link is spent; a one-use link stays marked with that person until then, so a failed sign-in spends nothing and a second
-// post signs the same person in. The page keeps the token and opens the workspace.
+// The invite provider (`invite`; target §10, ERNDL-1272 part 2): an invite link's page (`Workspace.invite` answers
+// its path, the secret after `#`) posts the fragment's token; the route redeems it through the things store, which
+// checks it again and puts the redeemer in as the link says. A browser signed in as a person who exists (its bearer
+// token) is put in as that person and keeps its sign-in. An anonymous one gets a new person: the redemption makes them
+// and puts them in in one commit, then `SignInFlow` issues their sign-in (the identity `invite`/<their id>, mapped to
+// them first), then a one-use link is spent. Until then it stays marked with that person, so a failed sign-in spends
+// nothing and a second post signs the same person in; of two completions racing, only the one that spends the link
+// keeps its sign-in (the other's is revoked and refused). The page keeps the token and opens the workspace.
 
 import { type Ctx, contribute, type FacetHost, type P4Principal, type Reference } from "@earendil-works/p4/v1";
 import { INVITE_PATH, ThingsStore } from "../things/contract.server.ts";
-import { SignInFlow, SignInProviders } from "./contract.server.ts";
+import { SignInFlow, SignInProviders, SignIns } from "./contract.server.ts";
 import { linkAnswer, linkPage } from "./link-page.ts";
 import { messages } from "./messages.ts";
 
@@ -51,7 +52,11 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 						ctx,
 					);
 					if (done.kind !== "signed-in") return { kind: "error", status: 403 };
-					await store.spendInvite({ link, person: made.person }, ctx);
+					if (!made.several && (await store.spendInvite({ link, person: made.person }, ctx)).kind === "lost") {
+						// Another completion spent the link first: its sign-in is the one that stands.
+						await (await ctx.get(SignIns, {})).revoke({ person: made.person, id: done.issued.id }, ctx);
+						return { kind: "error", status: 403 };
+					}
 					return linkAnswer(open(made.workspace), done.issued.token);
 				},
 			},

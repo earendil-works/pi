@@ -46,12 +46,25 @@ import type { KindInfo } from "./kind.ts";
 import { Makes } from "./makes.ts";
 import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
 
-/** What redeeming an invite link did (`InviteWrites.redeem`). */
+/**
+ * What redeeming an invite link did (`InviteWrites.redeem`): refused (nothing written); a person signed in already put
+ * in (`joined`); a new person made and put in, or the one a one-use link made before whose sign-in is not issued yet
+ * (`made`; `several`: the link is for several uses, so there is nothing to spend).
+ */
 export const Redeemed = union([
 	obj({ kind: lit("refused") }),
 	obj({ kind: lit("joined"), workspace: str() }),
-	obj({ kind: lit("made"), person: str(), name: str(), workspace: str() }),
+	obj({ kind: lit("made"), person: str(), name: str(), workspace: str(), several: bool() }),
 ]);
+
+/** What redeeming an invite link did (see `Redeemed`). */
+export type Redeemed = Static<typeof Redeemed>;
+
+/** Whether spending a one-use link was this completion's (`spent`), or not (`lost`: its sign-in must not stand). */
+export const Spent = union([obj({ kind: lit("spent") }), obj({ kind: lit("lost") })]);
+
+/** Whether spending a one-use link was this completion's (see `Spent`). */
+export type Spent = Static<typeof Spent>;
 
 /**
  * Where an invite link points (`Workspace.invite` answers it, the secret after `#`): the sign-in plugin's `invite`
@@ -382,8 +395,11 @@ export const ThingsStore = local("things.store", {
 		 * again until `spendInvite`).
 		 */
 		redeemInvite: method(obj({ link: str({ max: 1000 }), person: opt(str()) }), Redeemed),
-		/** Spends one-use link `link`, redeemed by new person `person`, once their sign-in is issued. */
-		spendInvite: method(obj({ link: str({ max: 1000 }), person: str() })),
+		/**
+		 * Spends one-use link `link`, marked with new person `person`, once their sign-in is issued: `spent` for the one
+		 * completion that removes it, `lost` for any other (its sign-in must not stand).
+		 */
+		spendInvite: method(obj({ link: str({ max: 1000 }), person: str() }), Spent),
 		/** The machine's owner, the person made at the store's first start: whom the owner link signs in as. */
 		machineOwner: method(obj({}), PersonName),
 		/**
