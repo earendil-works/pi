@@ -4,7 +4,8 @@
 // while it is open), `host` (`useViewHost` with the page
 // host's default and with a provider), `held` (two components holding one `Counter` through `useHeld`, unmounted and
 // mounted again), `hosts` (one reader moved from one Chord host to another: each render's host and value kept in
-// `window.heldReads`). Test code: plain elements where Elanor's would add nothing to what is tested.
+// `window.heldReads`), `refused` (two readers of one hold the host refuses, its params outside the schema; hidden
+// and one shown again). Test code: plain elements where Elanor's would add nothing to what is tested.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -61,6 +62,7 @@ function BaseProbe() {
 			{probe === "host" && <HostProbe />}
 			{probe === "held" && <HeldProbe />}
 			{probe === "hosts" && <HostsProbe />}
+			{probe === "refused" && <RefusedProbe />}
 		</main>
 	);
 }
@@ -211,4 +213,28 @@ function WhoReader({ host }: { readonly host: string }) {
 	kept.heldReads ??= [];
 	kept.heldReads.push([host, who]);
 	return <span data-who={who} />;
+}
+
+/** Two readers of one refused hold, then none, then one. */
+function RefusedProbe() {
+	const [readers, setReaders] = useState(2);
+	return (
+		<>
+			<button type="button" data-refused-toggle onClick={() => setReaders(0)}>
+				none
+			</button>
+			<button type="button" data-refused-one onClick={() => setReaders(1)}>
+				one
+			</button>
+			{Array.from({ length: readers }, (_, i) => (
+				<RefusedReader key={i} />
+			))}
+		</>
+	);
+}
+
+/** `Counter` with params its schema refuses (`id` a number): the host refuses the hold. */
+function RefusedReader() {
+	const outcome = useHeldOutcome(Counter, { id: 1 } as never);
+	return outcome.kind === "refused" ? <p data-refused /> : null;
 }

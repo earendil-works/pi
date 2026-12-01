@@ -4,9 +4,12 @@
 // released at once, a take of a lingering one takes it off the lingering list, and references in use never count;
 // other params hold apart; a reference that ended is left to its users and the next take holds anew; the store of a
 // host goes with its host; an ended reference (released, its host closed) leaves at once, a lingering one released and
-// another's live lease untouched; a hold the host refuses is answered as a refusal, nothing filed. In a browser, on the base probe (`test/plugins/base-probe/`): two components holding one
-// `Counter` through `useHeld` share one object; both unmounted and mounted again within the linger, the page holds
-// no new one; a reader moved under another host never shows the first host's reference.
+// another's live lease untouched; a hold the host refuses is a refusal: readers that come while one reads it share
+// it (one attempt, one fresh refusal), and once none reads it the next reader attempts anew (each episode fresh). In a
+// browser, on the base probe (`test/plugins/base-probe/`): two components holding one `Counter` through `useHeld`
+// share one object; both unmounted and mounted again within the linger, the page holds no new one; a reader moved
+// under another host never shows the first host's reference; two readers of one refused hold make one attempt and
+// one report.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -154,13 +157,37 @@ describe("held references", () => {
 		);
 	});
 
-	it("a hold the host refuses (params its schema refuses) is answered as a refusal, nothing filed", async (t) => {
+	it("a refused hold is shared by the readers that come while one reads it, attempted anew once none does", async (t) => {
 		const { host } = await counting(t);
-		const store = new HeldStore(host, { lingerMs: 500, cap: 4 });
-		const refused = store.take(Counted, { id: 1 } as never, "bad");
-		assert.equal(refused.kind, "refused");
-		assert.equal(store.peek(Counted, "bad"), undefined);
+		let attempts = 0;
+		const counted = {
+			hold: ((Type, params, ctx) => {
+				attempts += 1;
+				return host.hold(Type, params, ctx);
+			}) as typeof host.hold,
+		};
+		const store = new HeldStore(counted, { lingerMs: 500, cap: 4 });
+		const bad = { id: 1 } as never;
+		const first = store.take(Counted, bad, "bad");
+		const second = store.take(Counted, bad, "bad");
+		assert.ok(first.kind === "refused" && second.kind === "refused");
+		assert.deepEqual([first.fresh, second.fresh, attempts], [true, false, 1], "one attempt, one fresh refusal");
+		assert.equal(second.error, first.error);
+		assert.equal(store.peek(Counted, "bad"), undefined, "nothing held");
 		assert.equal(store.lingering, 0);
+		first.give();
+		const third = store.take(Counted, bad, "bad");
+		assert.ok(third.kind === "refused" && !third.fresh, "still read by the second: shared");
+		assert.equal(attempts, 1);
+		second.give();
+		third.give();
+		// None reads it: no negative cache, the next reader attempts anew and its refusal is fresh (a new episode).
+		const again = store.take(Counted, bad, "bad");
+		assert.ok(again.kind === "refused" && again.fresh);
+		assert.equal(attempts, 2);
+		again.give();
+		const valid = await take(store, "bad-then-good");
+		valid.give();
 	});
 
 	it("other params hold apart", async (t) => {
@@ -218,6 +245,28 @@ describe("held references on the page", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-held-toggle]");
 			await browser.wait(both("1"));
 			assert.deepEqual(browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	it("two readers of one refused hold: one attempt, one report; a reader after both left reports again", async () => {
+		const page = await openPage(
+			{ plugins: ["test/plugins/base-probe"], as: { kind: "person", id: "anna", name: "Anna" }, viewport: DESKTOP },
+			context,
+		);
+		const reported = () => page.browser.errors.filter((text) => text.includes("a hold the host refused")).length;
+		try {
+			await page.open("/w/pi?probe=refused");
+			await page.browser.wait(`document.querySelectorAll("[data-refused]").length === 2`);
+			await eventually(reported, (count) => count >= 1);
+			assert.equal(reported(), 1, page.browser.errors.join("\n"));
+			// Both leave, one comes back: a new episode, attempted and reported anew.
+			await page.browser.click("[data-refused-toggle]");
+			await page.browser.wait(`document.querySelector("[data-refused]") === null`);
+			await page.browser.click("[data-refused-one]");
+			await page.browser.wait(`document.querySelectorAll("[data-refused]").length === 1`);
+			await eventually(reported, (count) => count === 2);
 		} finally {
 			await page.close(context);
 		}

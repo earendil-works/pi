@@ -53,9 +53,10 @@ export function useHeldOutcome<C extends Contract>(Type: C, params: ParamsOf<C> 
 		if (params === undefined || key === undefined) return;
 		const taken = store.take(Type, params, key);
 		if (taken.kind === "refused") {
-			reportError("p4 web: a hold the host refused", taken.error, BACKGROUND_CONTEXT);
-			setLease({ store, Type, key, outcome: taken });
-			return;
+			// One report per refusal: the reader whose take made it reports; readers sharing it while it stands don't.
+			if (taken.fresh) reportError("p4 web: a hold the host refused", taken.error, BACKGROUND_CONTEXT);
+			setLease({ store, Type, key, outcome: { kind: "refused", error: taken.error } });
+			return taken.give;
 		}
 		setLease({ store, Type, key, outcome: { kind: "held", ref: taken.ref } });
 		return taken.give;
@@ -71,10 +72,13 @@ export function useHeldOutcome<C extends Contract>(Type: C, params: ParamsOf<C> 
 
 const NONE = { kind: "none" } as const;
 
-/** What a component took: the reference and the call that gives it back, or the host's refusal to hold it. */
+/**
+ * What a component took: the reference and the call that gives it back, or the host's refusal to hold it, shared by
+ * every reader while one reads it (`fresh`: this take made it, the hold attempted now) and given back as a reference is.
+ */
 export type Taken<C extends Contract> =
 	| { readonly kind: "held"; readonly ref: Reference<C>; readonly give: () => void }
-	| { readonly kind: "refused"; readonly error: unknown };
+	| { readonly kind: "refused"; readonly error: unknown; readonly fresh: boolean; readonly give: () => void };
 
 /** How long references linger and how many at most. */
 export type HeldOptions = { readonly lingerMs: number; readonly cap: number };
@@ -88,6 +92,11 @@ export class HeldStore {
 	readonly #options: HeldOptions;
 	readonly #entries = new Map<Contract, Map<string, Entry>>();
 	readonly #lingering = new Set<Entry>();
+	/**
+	 * The refusals readers share, by contract and key, each with its readers counted: kept only while one reads it, so
+	 * nothing negative is cached and a reader arriving after the last one left attempts the hold anew.
+	 */
+	readonly #refusals = new Map<Contract, Map<string, Refusal>>();
 
 	constructor(host: HoldingHost, options: HeldOptions) {
 		this.#host = host;
@@ -101,10 +110,13 @@ export class HeldStore {
 	}
 
 	/**
-	 * Takes `Type(params)`: the held reference (held now if there is none, or the one held ended) with one more user; `give` takes the user
-	 * back, once. A hold the host refuses (it throws: params its schema refuses) is answered as such, nothing filed.
+	 * Takes `Type(params)`: the held reference (held now if there is none, or the one held ended) with one more user;
+	 * `give` takes the user back, once. A hold the host refuses (it throws: params its schema refuses) is a refusal,
+	 * shared by the readers that come while it has one, attempted anew once none reads it.
 	 */
 	take<C extends Contract>(Type: C, params: ParamsOf<C>, key: string): Taken<C> {
+		const standing = this.#refusals.get(Type)?.get(key);
+		if (standing !== undefined) return this.#refused(standing, false);
 		let entry = this.#entries.get(Type)?.get(key);
 		if (entry !== undefined && entry.ref.state.value.kind === "ended") {
 			// Ended before its follow told the store (that runs a tick later): it stays with its users, a new one is held.
@@ -116,7 +128,11 @@ export class HeldStore {
 			try {
 				ref = this.#host.hold(Type, params, BACKGROUND_CONTEXT);
 			} catch (error) {
-				return { kind: "refused", error };
+				const refusal: Refusal = { Type, key, error, readers: 0 };
+				const byKey = this.#refusals.get(Type) ?? new Map<string, Refusal>();
+				byKey.set(key, refusal);
+				this.#refusals.set(Type, byKey);
+				return this.#refused(refusal, true);
 			}
 			entry = { Type, key, ref, users: 0, timer: undefined, stop: new AbortController() };
 			const byKey = this.#entries.get(Type) ?? new Map<string, Entry>();
@@ -135,6 +151,26 @@ export class HeldStore {
 				if (given) return;
 				given = true;
 				this.#unuse(used);
+			},
+		};
+	}
+
+	/** `refusal` with one more reader, its give taking the reader back, once; the last one's give forgets it. */
+	#refused(refusal: Refusal, fresh: boolean): Extract<Taken<Contract>, { kind: "refused" }> {
+		refusal.readers += 1;
+		let given = false;
+		return {
+			kind: "refused",
+			error: refusal.error,
+			fresh,
+			give: () => {
+				if (given) return;
+				given = true;
+				refusal.readers -= 1;
+				if (refusal.readers > 0) return;
+				const byKey = this.#refusals.get(refusal.Type);
+				byKey?.delete(refusal.key);
+				if (byKey?.size === 0) this.#refusals.delete(refusal.Type);
 			},
 		};
 	}
@@ -233,6 +269,9 @@ type Entry = {
 
 /** What the store uses of a reference of any contract: its state (followed), and its release. */
 type Held = Pick<Reference<Contract>, "state" | "release">;
+
+/** A refusal readers share: what was refused, why, and how many read it now. */
+type Refusal = { readonly Type: Contract; readonly key: string; readonly error: unknown; readers: number };
 
 /** A component's taken reference, with what it was taken for: the host's store, the contract and the params. */
 type Lease<C extends Contract> = {
