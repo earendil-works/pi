@@ -20,6 +20,7 @@ import type { ThingsStore } from "./contract.server.ts";
 import { itemKey, type ManagedBy, partyKey, sourceKey } from "./contract.ts";
 import type { ThingFacts } from "./facts.ts";
 import { type KindInfo, tickFor } from "./kind.ts";
+import { isMakeTick } from "./makes.ts";
 import { audienceOf, type KindsLookup, type PersonEntries, type TickEntry, type WorkspaceEntries } from "./rules.ts";
 
 /** The kinds as the store reads them: the rules' lookup, and each kind's data. */
@@ -37,7 +38,10 @@ const NO_TICKS: KindTicks = { all: [], people: [] };
 export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>): Kinds {
 	const ticks = new Map(
 		[...table].map(([kind, { value }]): [string, KindTicks] => {
-			const all = ticksOf(value.contract).map(({ name }) => name);
+			// The ticks the things layer knows (those with a `for`): the workspace's internal ones are none of them.
+			const all = ticksOf(value.contract)
+				.map(({ name }) => name)
+				.filter((tick) => tickFor(value, tick) !== undefined);
 			const people = all.filter((tick) => tickFor(value, tick) !== "agents").sort();
 			return [kind, { all, people }];
 		}),
@@ -120,6 +124,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 				switches: new Map(switches.map(({ item, shown }) => [itemKey(item), shown])),
 				ticks: ticks.filter((row) => row.thing !== id),
 				ownTicks: ticks.filter((row) => row.thing === id),
+				archived: row.archivedBy === null ? undefined : { at: row.archivedAt, by: row.archivedBy },
 			};
 			const facts = new Map(
 				links.map(({ thing, familyMember, memberVersion, memberFingerprint, name }) => [
@@ -262,7 +267,8 @@ function tickEntries(grants: readonly TickItem[], kinds: Kinds, reported: Set<st
 	const entries: TickEntry[] = [];
 	for (const grant of grants) {
 		const info = kinds.info(grant.kind);
-		if (info === undefined || grant.version === info.contract.version) {
+		// A Make tick is no tick of a contract (`makes.ts`): it reads as written at any version.
+		if (info === undefined || grant.version === info.contract.version || isMakeTick(grant.tick)) {
 			entries.push(entryOf(grant, grant.tick));
 			continue;
 		}

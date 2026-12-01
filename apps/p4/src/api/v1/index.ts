@@ -67,6 +67,7 @@ export { Caller, Origin, Party, partyKey, Source, sourceKey } from "../../../plu
 export { defineThingFamily, familyMemberParts } from "../../../plugins/things/family.ts";
 export { Group } from "../../../plugins/things/group.ts";
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
+export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things/makes.ts";
 export { Workspace, WorkspaceKind } from "../../../plugins/things/workspace.ts";
 export { LINK_PROTOCOL, P4Principal, SIGN_IN_STORAGE, TOKEN_PROTOCOL } from "../../app.ts";
 export { type WithTicks, withTicks } from "./with-ticks.ts";

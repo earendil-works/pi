@@ -1,6 +1,7 @@
 // Who calls, as a `Caller` (`contract.ts`), from its other forms: a caller key (`callerKey` of a principal, what
 // `Gives` and `Things.answerOf` take; params are server code's, so any other text is refused), a principal, and the
-// source a make names (`callerOf`, target §4: whom a kind's `making` writes as); and the source a principal writes as.
+// source a make names (`callerOf`, target §4: whom a kind's `making` writes as); and the source a principal writes as
+// (`sourceOfPrincipal`) and the one its acts are kept as in history (`actorOfPrincipal`).
 
 import { invalid, type P4Principal } from "@earendil-works/p4/v1";
 import { type Caller, type Source, THINGS_PLUGIN } from "./contract.ts";
@@ -28,17 +29,35 @@ export function callerOfPrincipal(principal: P4Principal): Caller {
 	}
 }
 
+/** The source of what the things plugin itself writes: Pi, the first start's owner, a workspace's Guests group. */
+export const THINGS: Source = { kind: "plugin", plugin: THINGS_PLUGIN };
+
 /**
  * The source of what `principal` does by hand (a put-in, a member added, a group made): `manual` for a person or a
- * session's agent (their acts for others stay when they go: no cleanup reaches them), the things plugin for the server.
- * Not who made a thing (`madeBy` keeps the person or the agent, as history).
+ * session's agent (their acts for others stay when they go: no cleanup reaches them), the things plugin (`THINGS`) for
+ * the server. Not who made or archived a thing: that is `actorOfPrincipal`.
  */
 export function sourceOfPrincipal(principal: P4Principal): Source {
-	return principal.kind === "server" ? { kind: "plugin", plugin: THINGS_PLUGIN } : MANUAL;
+	return principal.kind === "server" ? THINGS : MANUAL;
 }
 
 /** The source of an act by hand (see `sourceOfPrincipal`). */
 const MANUAL: Source = { kind: "manual" };
+
+/**
+ * Who acts as `principal`, kept as history (a thing's `madeBy`, a workspace's `archivedBy`): a person, a session's
+ * agent, or (the server) the things plugin (`THINGS`).
+ */
+export function actorOfPrincipal(principal: P4Principal): Source {
+	switch (principal.kind) {
+		case "person":
+			return { kind: "person", person: principal.id };
+		case "worker":
+			return { kind: "agent", session: principal.session };
+		case "server":
+			return THINGS;
+	}
+}
 
 /**
  * Whom `by` (who makes a thing) writes as in a kind's `making` (a note's author): a person or a session's agent as

@@ -21,10 +21,8 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
-import { ManagedBy, managedByKey, type Source, Source as SourceSchema, sourceKey, THINGS_PLUGIN } from "./contract.ts";
-
-/** The source of what the things plugin itself writes: Pi, the first start's owner, a workspace's Guests group. */
-export const THINGS: Source = { kind: "plugin", plugin: THINGS_PLUGIN };
+import { THINGS } from "./callers.ts";
+import { ManagedBy, managedByKey, type Source, Source as SourceSchema, sourceKey } from "./contract.ts";
 
 /** A person's id and name, joined to their memberships' rows (a group's members, with names). */
 export const PersonColumns = defineColumns("things.person-columns", {

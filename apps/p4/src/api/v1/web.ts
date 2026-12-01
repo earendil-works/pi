@@ -82,6 +82,7 @@ export {
 	useErrorText,
 	useFamilyMembers,
 	useGroup,
+	useMakeIn,
 	useMe,
 	useMessageText,
 	useNames,

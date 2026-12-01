@@ -96,12 +96,15 @@ export {
 	SessionSettings,
 } from "../../../plugins/harness/contract.worker.ts";
 export {
+	type AgentMade,
+	type AgentMake,
 	type HarnessEffects,
 	type HarnessLocation,
 	type HarnessPart,
 	type HarnessSession,
 	type HarnessTool,
 	type HeldThing,
+	makeAsAgent,
 	type ThingHarness,
 	ThingHarnessParts,
 	thingFamilyMemberHarness,

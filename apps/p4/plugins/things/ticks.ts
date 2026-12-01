@@ -18,8 +18,10 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
 import type { TickInput } from "./contract.server.ts";
-import { type Party, partyKey, type Source, sourceKey } from "./contract.ts";
-import { covers, type DefaultTicks, type KindInfo, tickFor } from "./kind.ts";
+import { type Party, partyKey, type Source, sourceKey, WORKSPACE_KIND } from "./contract.ts";
+import type { FamilyMembersTable } from "./family.ts";
+import { covers, type DefaultTicks, type KindInfo, type Makers, type TickFor, tickFor } from "./kind.ts";
+import { isMakeTick, type MakeTick, makeTickTarget } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { audienceOf } from "./rules.ts";
 import { type Links, type Things, TickRows } from "./tables.ts";
@@ -48,17 +50,23 @@ export function makerParty(by: Source): Party | undefined {
 export class TickWrites {
 	readonly #t: TickTables;
 	readonly #kind: (kind: string) => TableItem<KindInfo>;
+	readonly #members: () => FamilyMembersTable;
 
-	/** Writes in `t`; `kind` answers a registered kind (`invalid` for one no plugin registers). */
-	constructor(t: TickTables, kind: (kind: string) => TableItem<KindInfo>) {
+	/**
+	 * Writes in `t`; `kind` answers a registered kind (`invalid` for one no plugin registers), `members` the installed
+	 * family members now (a Make tick naming one).
+	 */
+	constructor(t: TickTables, kind: (kind: string) => TableItem<KindInfo>, members: () => FamilyMembersTable) {
 		this.#t = t;
 		this.#kind = kind;
+		this.#members = members;
 	}
 
 	/**
 	 * Writes `source`'s rows `grants`, each at its kind's current version; one without `gives` is removed, whatever its
-	 * tick. A written row's tick is one its kind has (on a workspace's own thing: a workspace tick); a giving one only
-	 * where the thing is linked (or at a workspace itself, item 88), given only to whom it is for.
+	 * tick. A written row's tick is one its kind has (on a workspace's own thing: a stored workspace tick, or a Make tick
+	 * naming a registered kind or installed family member, `makes.ts`); a giving one only where the thing is linked (or at
+	 * a workspace itself, item 88), given only to whom it is for (a Make tick's: whom its makers admit).
 	 */
 	async setTicks(tx: Tx, touched: Touched, source: Source, grants: readonly TickInput[]): Promise<null> {
 		const upgraded = new Set<string>();
@@ -73,7 +81,8 @@ export class TickWrites {
 			const kind = link?.of ?? (await tx.get(this.#t.things, { thing }))?.kind;
 			if (kind === undefined) throw invalid("args", `things: no thing ${thing}`);
 			const info = this.#kind(kind).value;
-			const forWhom = tickFor(info, tick);
+			const forWhom =
+				isMakeTick(tick) && own && kind === WORKSPACE_KIND ? this.#makeTickFor(tick) : tickFor(info, tick);
 			if (gives !== undefined && forWhom === undefined) throw invalid("args", `things: ${kind} has no tick ${tick}`);
 			if (gives === true && !covers(forWhom!, audienceOf(party.kind))) {
 				throw invalid("args", `things: ${tick} of ${kind} cannot be given to ${partyKey(party)}`, {
@@ -93,6 +102,24 @@ export class TickWrites {
 			touched.workspaces.add(workspace);
 		}
 		return null;
+	}
+
+	/**
+	 * Whom Make tick `tick` can be given (decision 114): `@make:*` all; a kind's or family member's whom their `makers`
+	 * admit (`anyone`: all, `people`: people; the stricter of the two for a member); `undefined` for a kind only its
+	 * plugin makes, or a family member not installed now. A kind no plugin registers is refused (`invalid`, the lookup).
+	 */
+	#makeTickFor(tick: MakeTick): TickFor | undefined {
+		const target = makeTickTarget(tick);
+		if (target.kind === "any") return "all";
+		const kind = audienceOfMakers(this.#kind(target.name).value.makers);
+		if (target.familyMember === undefined) return kind;
+		// A family's members are declared with its helpers: their data has `makers`.
+		const entry = this.#members().get(target.name)?.get(target.familyMember);
+		const data = entry?.value.data as { readonly makers: Makers } | undefined;
+		const member = data === undefined ? undefined : audienceOfMakers(data.makers);
+		if (kind === undefined || member === undefined) return undefined;
+		return kind === "all" ? member : "people";
 	}
 
 	/**
@@ -268,4 +295,9 @@ export class TickWrites {
 			tx.put(this.#t.ticks, row);
 		}
 	}
+}
+
+/** Whom a Make tick of a kind or member with `makers` can be given: `anyone` all, `people` people, `plugin` nobody. */
+function audienceOfMakers(makers: Makers): TickFor | undefined {
+	return makers === "anyone" ? "all" : makers === "people" ? "people" : undefined;
 }

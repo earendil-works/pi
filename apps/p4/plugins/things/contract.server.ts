@@ -40,8 +40,8 @@ import { Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } fr
 import type { Declared } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
-
-import { Without } from "./workspace.ts";
+import { Makes } from "./makes.ts";
+import { AppInfo, Without } from "./workspace.ts";
 
 /**
  * A thing: its id, kind, family member and the member's declaration (version and fingerprint), name, own default view
@@ -92,6 +92,8 @@ export const WorkspaceRow = obj({
 	showsPeople: bool(),
 	path: arr(str()),
 	pathText: str(),
+	archivedAt: int(),
+	archivedBy: union([Source, nul()]),
 });
 
 /** A workspace (see `WorkspaceRow`). */
@@ -167,11 +169,18 @@ const GroupMemberNamed = obj({ person: str(), name: str(), source: Source });
 /** A person in a group, as one source put them there, with whether the group is outside. */
 export const GroupMemberRow = obj({ group: str(), person: str(), source: Source, outside: bool() });
 
+/** Whether a workspace is archived (target §8): by its own mark (`here`), below one marked (`above`), or not. */
+export const Archived = oneOf("no", "here", "above");
+
+/** Whether a workspace is archived (see `Archived`). */
+export type Archived = Static<typeof Archived>;
+
 /**
  * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
  * they were read at, how far above it is linked, its name, its family member and the member's version its config was
  * written at (what the admission of a family's thing reads: whether that member is installed, target §7); on a
- * workspace's own thing also the workspaces above it the caller is present in (item 96).
+ * workspace's own thing also the workspaces above it the caller is present in (item 96), what they may make there
+ * (`makes`), whether it is archived (by its own mark or from above) and the app it inherits (target §8).
  */
 export const Answer = obj({
 	kind: str(),
@@ -183,10 +192,13 @@ export const Answer = obj({
 	memberVersion: int(),
 	memberFingerprint: str(),
 	above: opt(arr(str())),
+	makes: opt(Makes),
+	archived: opt(Archived),
+	app: opt(union([AppInfo, nul()])),
 });
 
-/** What a make hands over (target §8, server code): see `ThingsStore.make`. */
-export const MakeArgs = obj({
+/** The fields of a make (`MakeArgs`; the store's make adds its caller). */
+const MAKE_FIELDS = {
 	kind: str(),
 	familyMember: opt(str()),
 	workspace: str(),
@@ -194,7 +206,19 @@ export const MakeArgs = obj({
 	input: unknown(),
 	by: Source,
 	without: opt(Without),
-});
+};
+
+/** What a make hands over (target §8, server code): see `ThingsStore.make`. */
+export const MakeArgs = obj(MAKE_FIELDS);
+
+/** A committed make whose `made` has not succeeded yet: its thing, how often its hooks failed, the last error. */
+export const MadePending = obj({ thing: str(), attempts: int(), error: opt(str()) });
+
+/** Whether one workspace is archived now (`Things.archivedOf`'s answer, per workspace). */
+export const ArchivedOf = obj({ workspace: str(), archived: Archived });
+
+/** Whether one workspace is archived now (see `ArchivedOf`). */
+export type ArchivedOf = Static<typeof ArchivedOf>;
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = local("things.store", {
@@ -210,6 +234,7 @@ export const ThingsStore = local("things.store", {
 		configs: queries(ConfigRow, { one: obj({ thing: str() }) }),
 		workspaces: queries(WorkspaceRow, {
 			one: obj({ workspace: str() }),
+			ofIds: obj({ workspaces: arr(str()) }),
 			children: obj({ parent: str() }),
 			under: obj({ pathPrefix: str() }),
 		}),
@@ -237,14 +262,15 @@ export const ThingsStore = local("things.store", {
 			of: obj({ group: str(), person: str() }),
 		}),
 		/**
-		 * Makes a thing of `kind` (of family member `familyMember`, for a family) in `workspace` (for a workspace
-		 * family member: its parent), as `makeThing` asks (target §4, §8): `input` checked against the registered
-		 * kind's (a family member's) input, a new id, `making` (the family's, then the member's; a throw makes
+		 * Makes a thing of `kind` (of family member `familyMember`, for a family) in `workspace` (for a workspace family
+		 * member: its parent), as `makeThing` asks (target §4, §8): `input` checked against the registered kind's (a
+		 * family member's) input, a new id, the pending make, `making` (the family's, then the member's; a throw makes
 		 * nothing), then one commit: the thing, its link (a workspace: its line), the default ticks but those `without`
-		 * names, and the maker's rows (decision 90). A commit refused after `making` runs the `deleted` of each part
-		 * whose `making` started. Answers its id.
+		 * names, and the maker's rows (decision 90); then `made`, retried until it succeeds. A commit refused after
+		 * `making` runs the `deleted` of each part whose `making` started. With `caller` (`Workspace.makeThing`'s, not
+		 * the server), only a pair the caller's `makes` offers in `workspace` at the commit (`mayNotMake`). Answers its id.
 		 */
-		make: method(MakeArgs, str()),
+		make: method(obj({ ...MAKE_FIELDS, caller: opt(Caller) }), str()),
 		/**
 		 * Links thing `thing` into workspace `workspace`, with its kind's default ticks there but those `without` names
 		 * (a workspace is placed by its parent, never linked). With `caller` (`Workspace.linkThing`'s, not the server),
@@ -253,8 +279,39 @@ export const ThingsStore = local("things.store", {
 		 * down); refused with `mayNotLink`.
 		 */
 		link: method(obj({ workspace: str(), thing: str(), without: opt(Without), caller: opt(Caller) })),
-		/** Unlinks a thing and what the workspace wrote for it; with its last link the thing goes. */
-		unlink: method(obj({ workspace: str(), thing: str() })),
+		/**
+		 * Unlinks a thing and what the workspace wrote for it (R15); with its last link the thing goes. `expect` is what a
+		 * person confirmed, compared in the commit (target §8: `remove` on its last link refused, `lastLink`). Answers
+		 * which happened.
+		 */
+		unlink: method(
+			obj({ workspace: str(), thing: str(), expect: opt(oneOf("remove", "delete")) }),
+			obj({ kind: oneOf("removed", "deleted") }),
+		),
+		/**
+		 * Moves thing `thing` from workspace `from` into `workspace` in one commit (target §8): its link and tick rows at
+		 * `from` go, it is linked here with its kind's default ticks but those `without` names. With `caller`
+		 * (`Workspace.moveThing`'s, not the server), checked in the same operation as the write: Link at both ends, the
+		 * caller let in on the thing at `from`, and, when `from` is above `workspace`, the thing not hidden on its way
+		 * down (`mayNotMove`).
+		 */
+		move: method(obj({ workspace: str(), from: str(), thing: str(), without: opt(Without), caller: opt(Caller) })),
+		/**
+		 * Archives (`archived`) or restores workspace `thing`, right below `parent`, marked by `by` (target §8). With
+		 * `caller` (`Workspace.archiveThing`'s, not the server), Link in `parent` checked in the same operation as the
+		 * write. Answers the mark after it.
+		 */
+		setArchived: method(
+			obj({ parent: str(), thing: str(), archived: bool(), by: Source, caller: opt(Caller) }),
+			obj({ archived: bool() }),
+		),
+		/** Whether each of `workspaces` is archived now (see `Things.archivedOf`). */
+		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
+		/**
+		 * The committed makes whose `made` has not succeeded yet (target §4): per thing, how often its hooks failed and
+		 * the last error (what `info.seeds` shows as failed).
+		 */
+		madePending: arr(MadePending),
 		/** Renames a thing (a workspace too). */
 		rename: method(obj({ thing: str(), name: str({ min: 1, max: 200 }) })),
 		/** Sets the view a thing opens with (`""`: its kind's or family member's first). */
@@ -343,6 +400,13 @@ export const Things = local("things.things", {
 		make: method(MakeArgs, obj({ thing: str() })),
 		/** The answer caller `caller` (`callerKey` of its principal) gets for `thing` in `workspace` now; `null`: none. */
 		answerOf: method(obj({ workspace: str(), thing: str(), caller: str() }), union([Answer, nul()])),
+		/**
+		 * Whether each of `workspaces` is archived now (not live; the sessions waker's check, target §8): by its own mark,
+		 * below one marked, or not; ids of no workspace are left out. Read by key from the lines and their paths'
+		 * ancestors (two keyed reads), never through the access index. Server code only: it has no bound of its own; a
+		 * caller over the wire is bounded at its own method.
+		 */
+		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
 	},
 });
 

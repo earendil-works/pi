@@ -3,7 +3,19 @@
 // people tables are `people.ts`'s. Version 1 in p4's own data directory; until p4's first deploy they change in
 // place. What a write tells besides what it touched (`Changes`).
 
-import { arr, bool, defineColumns, defineTable, int, json, str, type TableOf, unknown } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bool,
+	defineColumns,
+	defineTable,
+	int,
+	json,
+	nul,
+	str,
+	type TableOf,
+	union,
+	unknown,
+} from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
 import { Item, Party, Source as SourceSchema } from "./contract.ts";
 import type { RetireArgs } from "./lifecycle.ts";
@@ -59,8 +71,9 @@ export const Things = defineTable("things.things", {
 });
 
 /**
- * The tree: each workspace's parent (`""`: Pi, the root), its two defaults, and its path from the root (itself last),
- * also as text (each id and a `/`): children by parent, a subtree by the text's prefix (decision 107).
+ * The tree: each workspace's parent (`""`: Pi, the root), its two defaults, its path from the root (itself last), also
+ * as text (each id and a `/`): children by parent, a subtree by the text's prefix (decision 107); and its own archived
+ * mark (target §8: by whom, `null` for none, which is what tells a mark; and when, 0 for none).
  */
 export const Workspaces = defineTable("things.workspaces", {
 	version: 1,
@@ -70,6 +83,8 @@ export const Workspaces = defineTable("things.workspaces", {
 		showsThings: bool(),
 		showsPeople: bool(),
 		path: json(arr(str()), { version: 1 }),
+		archivedAt: int(),
+		archivedBy: json(union([SourceSchema, nul()]), { version: 1 }),
 		pathText: str(),
 	},
 	key: ["workspace"],
@@ -81,7 +96,7 @@ export const Links = defineTable("things.links", {
 	version: 1,
 	columns: { workspace: str(), thing: str(), of: str() },
 	key: ["workspace", "thing"],
-	indexes: { by_thing: ["thing"] },
+	indexes: { by_thing: ["thing"], by_kind: ["workspace", "of"] },
 });
 
 /** A party put into a workspace, and who did it. By party; by source (its cleanup). */
