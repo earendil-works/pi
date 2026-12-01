@@ -104,6 +104,31 @@ describe("llama.cpp extension", () => {
 		]);
 	});
 
+	it("uses the trained context length the router reports for unloaded models", () => {
+		const controller = createLlamaProvider();
+		// Matches llama.cpp's GET /models: unloaded models carry `context_length`, not `meta`.
+		controller.setCatalog(
+			[
+				{ id: "trained", status: { value: "unloaded" }, source: "preset", context_length: 32768 },
+				{
+					id: "configured",
+					status: { value: "unloaded", args: ["llama-server", "--ctx-size", "16384"] },
+					source: "preset",
+					context_length: 32768,
+				},
+				{ id: "unknown", status: { value: "unloaded" }, source: "preset" },
+			],
+			"http://localhost:9931",
+			{ routerAutoload: true },
+		);
+
+		expect(controller.provider.getModels().map((model) => [model.id, model.contextWindow])).toEqual([
+			["trained", 32768],
+			["configured", 16384],
+			["unknown", 128000],
+		]);
+	});
+
 	// Regression test for #9528.
 	it("discovers chat-template thinking support for loaded models", async () => {
 		let propsRequests = 0;
@@ -234,7 +259,7 @@ describe("llama.cpp extension", () => {
 									id: "qwen",
 									status: { value: "unloaded", ...(unloadedArgs && { args: unloadedArgs }) },
 									source: "preset",
-									meta: { n_ctx_train: 128000 },
+									context_length: 128000,
 								},
 					],
 				});
