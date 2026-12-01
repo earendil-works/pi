@@ -1,8 +1,9 @@
 // The phone's top bar (target §21 "The chrome", phone): the wordmark; where the page is as one button (the owner's
-// name, or Home), which opens the places sheet (the crumbs and the switcher); the View button, which opens the View
-// sheet when it has something ("This tab" from a mounted `TopBarSlot`, "This workspace" when the page has a View menu);
-// the owner's Plugins chip and the connection as icons; the account menu. Phone Back is the browser's history: the
-// sheets are entries of it (`useSheet`), nothing is kept besides.
+// name, Home at home, else "Workspaces" while it loads, is denied or is no workspace), which opens the places sheet
+// (the crumbs and the switcher); the View button, which opens the View sheet when it has something ("This tab" from a
+// mounted `TopBarSlot`, "This workspace" when the page has a View menu); the owner's Plugins chip and the connection as
+// icons; the account menu. Phone Back is the browser's history: the sheets are entries of it (`useSheet`), nothing is
+// kept besides.
 
 import { Button, IconButton, Layout, TopNavigation } from "@earendil-works/elanor-react";
 import { AppsIcon, useMessages, useSheet } from "@earendil-works/p4/v1/web";
@@ -20,9 +21,9 @@ export function PhoneBar(
 	props: BarProps & { readonly slot: boolean; readonly onSlot: (element: HTMLElement | null) => void },
 ) {
 	const { t } = useMessages(messages);
-	const { crumbs, menu, chip } = props;
+	const { home, crumbs, menu, chip } = props;
 	const sheet = useSheet();
-	const place = (crumbs === undefined ? undefined : ownerName(crumbs)) ?? t("home");
+	const place = (crumbs === undefined ? undefined : ownerName(crumbs)) ?? (home ? t("home") : t("workspaces"));
 	return (
 		<>
 			<Layout.Header data-top-bar="phone" render={<TopNavigation.Root className={styles.bar} />}>

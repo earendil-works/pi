@@ -57,10 +57,11 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	const route = useRoute();
 	const components = useRegistry(Components);
 	const whole = page.kind === "target" && page.area === "page";
+	const home = page.kind === "home";
 	const bar = narrow ? (
-		<PhoneBar chip={chip} crumbs={crumbs} menu={menu} onSlot={onSlot} slot={slot} />
+		<PhoneBar chip={chip} crumbs={crumbs} home={home} menu={menu} onSlot={onSlot} slot={slot} />
 	) : (
-		<TopBar chip={chip} crumbs={crumbs} menu={menu} />
+		<TopBar chip={chip} crumbs={crumbs} home={home} menu={menu} />
 	);
 	return (
 		<Layout.Root className={styles.frame} data-area={whole ? "page" : "main"} data-frame={page.kind}>
