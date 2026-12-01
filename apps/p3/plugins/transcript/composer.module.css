@@ -1,31 +1,87 @@
-/* The composer: the message field growing with its text up to a third of the window, the buttons beside it. */
+/*
+ * The composer: Elanor's field (its fill, frame and buttons are Elanor's) filling its place, hung out of it by its text
+ * inset where the placing view says its place has room for that (`--transcript-composer-hang: 1`, contract.web.tsx;
+ * the text then lines up with the content around it); a notice above it; its chips and suggestions.
+ */
 
-.composer {
-	display: flex;
-	flex: none;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	padding: var(--semantic-dimension-space-padding-small);
-	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-canvas);
+.panel {
+	--composer-hang: calc(var(--transcript-composer-hang, 0) * var(--composer-text-inset));
 }
 
-.row {
+.controls {
+	justify-content: flex-end;
+}
+
+.notice {
+	--notice-fill: var(--semantic-color-background-fill-secondary-negative);
+	--notice-text: var(--semantic-color-text-on-secondary-fill-negative);
+
 	display: flex;
-	align-items: flex-end;
+	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
+	padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-xx-small);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--notice-fill);
+	color: var(--notice-text);
+	font: var(--semantic-typography-ui-secondary);
 }
 
-.input {
+/* A notice without a ×: its text keeps the row's height a ×'s would give it. */
+.notice:not(:has(.noticeClose)) {
+	min-block-size: calc(var(--semantic-dimension-size-small) + 2 * var(--semantic-dimension-space-padding-xx-small));
+}
+
+/* Where colours are forced the fill is gone: a border keeps the notice apart from the field, both notices as tall. */
+@media (forced-colors: active) {
+	.notice {
+		border: var(--semantic-dimension-border-width-small) solid transparent;
+	}
+
+	.notice:not(:has(.noticeClose)) {
+		min-block-size: calc(
+			var(--semantic-dimension-size-small) +
+			2 *
+			var(--semantic-dimension-space-padding-xx-small) +
+			2 *
+			var(--semantic-dimension-border-width-small)
+		);
+	}
+}
+
+.notice[data-composer-notice="warning"] {
+	--notice-fill: var(--semantic-color-background-fill-secondary-warning);
+	--notice-text: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.noticeIcon {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.noticeText {
 	min-inline-size: 0;
 	flex: 1 1 auto;
-	max-block-size: 33dvh;
-	field-sizing: content;
-	resize: none;
+	overflow-wrap: anywhere;
 }
 
-.error {
-	margin: 0;
-	color: var(--semantic-color-text-negative);
-	font: var(--semantic-typography-ui-secondary);
+.noticeClose {
+	flex: none;
+	color: inherit;
+}
+
+.chipPlace {
+	color: var(--semantic-color-text-secondary);
+}
+
+.tooltip {
+	white-space: pre-wrap;
+}
+
+/* Elanor's item lays out its icon and name; the icon at the icons' size. */
+.suggestion svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
 }

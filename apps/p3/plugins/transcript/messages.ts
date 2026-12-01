@@ -1,5 +1,5 @@
 // The transcript plugin's texts on the page (decision 65): its view's title under "Open with…", its pane's tab, and
-// the transcript's and the composer's texts.
+// the transcript's and the composer's texts (its chips, its suggestions, a queued message).
 
 import { defineMessages } from "@earendil-works/p3/v1";
 
@@ -21,7 +21,21 @@ export const messages = defineMessages("transcript", {
 		failed: "Failed.",
 		thinking: "Thinking",
 		message: "Message",
+		placeholder: "Message Pi…",
 		send: "Send",
 		stop: "Stop",
+		close: "Close",
+		draftNotSaved: "This draft can't be saved on this device: the browser's storage is full or turned off.",
+		queued: "Queued",
+		suggestions: "Suggestions",
+		peopleAndAgents: "People and agents",
+		nobodyFound: "Nobody found",
+		person: "person",
+		agent: "agent",
+		mentionedPerson: (name: string) => `${name} · person`,
+		mentionedAgent: (name: string) => `${name} · agent`,
+		pasted: "Pasted",
+		pastedText: "pasted text",
+		lines: (count: number) => `${count} lines`,
 	},
 });

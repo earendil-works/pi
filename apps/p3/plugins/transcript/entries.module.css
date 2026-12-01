@@ -107,3 +107,10 @@
 	color: var(--semantic-color-text-negative);
 	font: var(--semantic-typography-ui-secondary);
 }
+
+/* A queued message reads as the others: only its label says it waits. */
+.queued {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
