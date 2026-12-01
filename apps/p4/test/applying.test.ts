@@ -1,9 +1,9 @@
 // The base's one apply path (`src/applying.ts`), over a stand-in of Chord's apply that runs the steps it is given in
 // order and stops at an aborted context, as Chord's does: each apply is recorded with the next number, its hosts'
 // outcomes as lines, the server's and the page's steps' reports taken as those hosts' complete failures (a worker's
-// never edited here); a requester aborted before
-// the rollout's first step builds nothing and records nothing; one aborted during the rollout gets its abort while the
-// rollout runs to its end under the server's own context and is recorded; the server's close ends it.
+// never edited here; the same lists again publish nothing); a requester aborted before the rollout's first step builds
+// nothing and records nothing; one aborted during the rollout gets its abort while the rollout runs to its end under
+// the server's own context and is recorded; the server's close ends it.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -12,10 +12,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
 import type { AppliedChanges, Built, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
+import type { HostFailures } from "@earendil-works/p4/v1";
 import { ApplyRecords } from "../src/apply-records.ts";
 import { Applying } from "../src/applying.ts";
 import { INSTALLED_BASES } from "../src/base-code.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
+import { recording } from "./observer.ts";
 import { eventually } from "./until.ts";
 
 /** A reload report with `changed` reloaded and `failed` failing. */
@@ -122,7 +124,7 @@ describe("the one apply path", () => {
 		failures.webStarted([{ plugin: "c", lines: ["c.tsx:1:2: broken"] }]);
 		failures.worker("s9", {
 			kind: "ready",
-			incarnation: {},
+			incarnation: 1,
 			report: { failed: [{ plugin: "b", error: new Error("b: broken") }] },
 		});
 		// The server's report lists none (`b` no longer failing there); the page's lists `c` again.
@@ -148,7 +150,7 @@ describe("the one apply path", () => {
 		// The workers step has taken its list; a session opened now starts with the new `b`, which throws there.
 		failures.worker("s2", {
 			kind: "ready",
-			incarnation: {},
+			incarnation: 1,
 			report: { failed: [{ plugin: "b", error: new Error("b: setup threw") }] },
 		});
 		workers.resolve();
@@ -205,6 +207,22 @@ describe("the one apply path", () => {
 			{ host: { kind: "server" }, failed: [] },
 			{ host: { kind: "web" }, failed: [] },
 		]);
+	});
+
+	it("publishes no failures for an apply whose base steps report the lists their hosts have", async () => {
+		const path = applying(chordApply(Promise.resolve()));
+		await path.apply(context);
+		const observer = recording<HostFailures[]>();
+		await failures.followed.attach(observer, context);
+		await path.apply(context);
+		assert.deepEqual(observer.values, []);
+		assert.deepEqual(
+			failures.followed.value.map(({ host, failed }) => ({ host, plugins: failed.map(({ plugin }) => plugin) })),
+			[
+				{ host: { kind: "server" }, plugins: [] },
+				{ host: { kind: "web" }, plugins: ["c"] },
+			],
+		);
 	});
 
 	it("builds and records nothing for a requester gone before the rollout's first step", async () => {

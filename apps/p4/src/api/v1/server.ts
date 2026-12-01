@@ -127,8 +127,9 @@ export type ServerRuntime = {
 	readonly plugins: PluginsView;
 	/**
 	 * A runner's report of session `session`'s worker: its `ready` report, each reload's or skip's, and its exit, in
-	 * that order (what `control.plugins`' `failures` shows of each running worker). A wrap that runs workers elsewhere
-	 * reports its own the same way.
+	 * that order for each worker (what `control.plugins`' `failures` shows of each running worker). Reports of two
+	 * workers of one session may arrive in any order: the worker numbers (`WorkerIncarnation`) tell the current one. A
+	 * wrap that runs workers elsewhere reports its own the same way.
 	 */
 	workerReported(session: string, report: WorkerPluginsReport): void;
 	/** Stops the server, as `SIGTERM` does (the control plugin's command `stop`). */
@@ -175,13 +176,19 @@ export type ApplyResult = RolloutResult & {
 export type DiscoveryRows = { plugins: PluginRow[]; problems: ProblemRow[] };
 
 /**
- * One worker process of a session, as its runner reports it: any object the runner keeps per process (the local runner's
- * `WorkerProcess`), compared by identity only.
+ * One worker of a session, as its runner reports it: the server process's monotonic clock (`performance.now()`) when
+ * the runner started it, taken on the server (a wrap that runs workers elsewhere takes it in its own `start`, which runs
+ * on the server). A session runs one worker at a time, so the numbers of one session's workers rise strictly with each
+ * start, across runners and wraps. The base keeps beside each running worker's entry the highest number it saw: a report
+ * of a lower one (a late report of a worker that crashed or was replaced, its `ready` included) is dropped, and the exit
+ * of the current number removes the entry and the number with it. A dead worker's late `ready` arriving after its
+ * successor also exited is shown again, but only until its own `exited`, which follows it (one worker's reports keep
+ * their order) and removes it: nothing stays behind.
  */
-export type WorkerIncarnation = object;
+export type WorkerIncarnation = number;
 
 /**
- * What a runner reports of one session's worker, each report naming the incarnation (worker process) that made it:
+ * What a runner reports of one session's worker, each report naming the number of the worker that made it:
  * its start's report (`ready`), each reload's report, a skip of a reload because it already runs the set (`runs`:
  * nothing fails there), or its exit. Every report but the exit is the worker's complete list of failing plugins.
  */
@@ -266,8 +273,9 @@ export const WorkerRunners = defineRegistry<WorkerRunner, WorkerRunner | undefin
  * of the runner plugin, an apply): what a wrap keeps (the workers it runs elsewhere) lives in its contributing object,
  * not in the runner it returns. A wrap that runs some sessions elsewhere answers `pids()` for its own workers plus
  * `inner.pids()`, and `state()` for both, and reports its own workers' plugins through `ServerRuntime.workerReported` as
- * the runner does. A wrap that adapts the link its inner runner's start gives keeps that start's
- * `refused`, called on the inner `StartedWorker` (`refused: () => started.refused()`).
+ * the runner does, each worker numbered in its `start` (`WorkerIncarnation`). A wrap that adapts the link its inner
+ * runner's start gives keeps that start's `refused`, called on the inner `StartedWorker`
+ * (`refused: () => started.refused()`).
  */
 export type WorkerRunnerWrap = (inner: WorkerRunner) => WorkerRunner;
 

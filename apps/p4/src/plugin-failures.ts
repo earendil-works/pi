@@ -5,10 +5,15 @@
 // an apply (the server's reload, the page's publication, a worker's reload, or a worker's skip when it already runs the
 // set, which reports nothing failing), so the latest report replaces the entry and nothing else edits it. A plugin no
 // longer in the set is in no later report; a host started after a step keeps its own start's report. A worker's exit
-// removes its entry. Each worker report carries the incarnation that made it (its worker process): a report of an
-// incarnation other than the session's current one (a late report of a worker that crashed or was replaced) is
-// dropped. The last apply's record is history and is never read here. The base's entries change in the base's own
-// calls; a worker's through the runner's reports (`ServerRuntime.workerReported`).
+// removes its entry. Each worker report carries the number of the worker that made it (the server's clock at its
+// start: a session's next worker has a higher one), and reports of two workers of a session may arrive in any order (a
+// wrap's channels): the entry keeps the highest number seen, a report of a lower one (a late report of a worker that
+// crashed or was replaced, its `ready` included) is dropped, and the exit of the current number removes the entry and
+// the number with it. A dead worker's late `ready` after its successor also exited is shown again, but its own late
+// `exited` follows it (one worker's reports keep their order) and removes it: nothing stays behind. An entry changes
+// only when its list did (compared plugin by plugin, line by line). The last apply's record is history and is never
+// read here. The base's entries change in the base's own calls; a worker's through the runner's reports
+// (`ServerRuntime.workerReported`).
 
 import type { FailedPlugin, HostFailures, LoadReport, RunningHost } from "@earendil-works/p4/v1";
 import type { WorkerIncarnation, WorkerPluginsReport } from "@earendil-works/p4/v1/server";
@@ -18,7 +23,7 @@ import { FollowedValue } from "./followed-value.ts";
 /** A base host: the server or its page. */
 export type BaseHost = "server" | "web";
 
-/** A session's entry: the worker incarnation that made it, and what it reported. */
+/** A session's entry: the number of the worker that made it (the highest seen), and what it reported. */
 type SessionEntry = { readonly incarnation: WorkerIncarnation; readonly shown: HostFailures };
 
 /** The base hosts' identities, as `failures` shows them. */
@@ -43,8 +48,10 @@ export class PluginFailures {
 		this.baseReported("web", failed);
 	}
 
-	/** Base host `host`'s complete list of failing plugins (its own array): its entry from now on. */
+	/** Base host `host`'s complete list of failing plugins (its own array): its entry from now on, if it changed. */
 	baseReported(host: BaseHost, failed: FailedPlugin[]): void {
+		const entry = this.#base.get(host);
+		if (entry !== undefined && sameFailures(entry.failed, failed)) return;
 		this.#base.set(host, { host: BASE[host], failed });
 		this.#publish();
 	}
@@ -54,6 +61,8 @@ export class PluginFailures {
 		const entry = this.#sessions.get(session);
 		switch (report.kind) {
 			case "ready":
+				// Older than the current worker: a late `ready` of one replaced.
+				if (entry !== undefined && report.incarnation < entry.incarnation) return;
 				// A new worker of the session: its entry is its own (it goes last).
 				this.#sessions.delete(session);
 				this.#sessions.set(session, {
@@ -65,8 +74,8 @@ export class PluginFailures {
 			case "runs": {
 				if (entry?.incarnation !== report.incarnation) return;
 				const failed = report.kind === "runs" ? [] : failedPlugins(report.report.failed);
-				// Nothing failing before nor now: the entry stays the same object.
-				if (failed.length === 0 && entry.shown.failed.length === 0) return;
+				// The same list as before: the entry stays the same object, and nothing is published.
+				if (sameFailures(entry.shown.failed, failed)) return;
 				this.#sessions.set(session, { incarnation: entry.incarnation, shown: { host: entry.shown.host, failed } });
 				break;
 			}
@@ -88,4 +97,17 @@ export class PluginFailures {
 		for (const { shown: entry } of this.#sessions.values()) shown.push(entry);
 		this.followed.set(shown);
 	}
+}
+
+/** Whether two lists of failures are the same, field by field: each plugin with the same lines, in the same order. */
+function sameFailures(a: readonly FailedPlugin[], b: readonly FailedPlugin[]): boolean {
+	return (
+		a.length === b.length &&
+		a.every(
+			(failure, i) =>
+				failure.plugin === b[i]!.plugin &&
+				failure.lines.length === b[i]!.lines.length &&
+				failure.lines.every((line, j) => line === b[i]!.lines[j]),
+		)
+	);
 }

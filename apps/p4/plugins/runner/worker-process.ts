@@ -6,8 +6,9 @@
 // it. A worker whose link is gone, by either side (Chord's `TellingLink` tells which), gets the grace to exit and
 // is killed after it. It decides a rollout as Chord's workers do (`sameStart` before `ready`, `runsAll` after)
 // and keeps no plugin code for it. What its plugins did goes to the base (`ServerRuntime.workerReported`), each report
-// naming this process: its `ready` report, each reload's, a reload it skips once ready because it runs the set (nothing
-// fails there), and its exit, so the owner's `control.plugins` shows each running worker's failures.
+// naming this process by its number (the server's clock at its fork): its `ready` report, each reload's, a reload it
+// skips once ready because it runs the set (nothing fails there), and its exit, so the owner's `control.plugins` shows
+// each running worker's failures.
 
 import { type ChildProcess, type ForkOptions, fork, type SpawnOptions } from "node:child_process";
 import { join } from "node:path";
@@ -35,6 +36,7 @@ import {
 	type ToWorker,
 	uncrossed,
 	uncrossedReport,
+	type WorkerIncarnation,
 	workerControl,
 	workerMessage,
 } from "@earendil-works/p4/v1/server";
@@ -83,6 +85,8 @@ export class WorkerProcess {
 	status: "starting" | "running" | "stopping" = "starting";
 	readonly #process: ChildProcess;
 	readonly #session: string;
+	/** Its number in its reports: the server's monotonic clock at its fork, above every earlier worker's of the session. */
+	readonly #incarnation: WorkerIncarnation;
 	/** Where its plugins' reports go (`ServerRuntime.workerReported`): its `ready`, each reload, its exit. */
 	readonly #reported: RunnerRuntime["workerReported"];
 	/** The start's context: what the worker reports later is reported in it. */
@@ -117,6 +121,8 @@ export class WorkerProcess {
 		context: Context,
 	) {
 		this.#session = start.session;
+		// Taken before the fork: the runner forks a session's next worker only after this one's exit counted.
+		this.#incarnation = performance.now();
 		this.#reported = runtime.workerReported;
 		this.#context = context;
 		this.#runs = { kind: "starting", start: startSetOf(start.scripts) };
@@ -158,7 +164,7 @@ export class WorkerProcess {
 			this.#started.resolve();
 			this.#reloaded?.({ kind: "exited" });
 			// Before its exit counts: the session's next worker, which waits for it, reports after it.
-			this.#reported(this.#session, { kind: "exited", incarnation: this });
+			this.#reported(this.#session, { kind: "exited", incarnation: this.#incarnation });
 			void runtime.store.settled().then(() => exited.resolve(exit));
 		};
 		this.#process.on("message", (message: unknown) => this.#control(workerControl<FromWorker>(message)));
@@ -263,7 +269,7 @@ export class WorkerProcess {
 	 * digest and no build failed), so its report is that nothing fails there; while it starts its `ready` reports.
 	 */
 	#skipped(): void {
-		if (this.#runs.kind === "said") this.#reported(this.#session, { kind: "runs", incarnation: this });
+		if (this.#runs.kind === "said") this.#reported(this.#session, { kind: "runs", incarnation: this.#incarnation });
 	}
 
 	/** Sends `scripts` unless it exited. */
@@ -317,7 +323,7 @@ export class WorkerProcess {
 				this.#started.resolve();
 				this.#reported(this.#session, {
 					kind: "ready",
-					incarnation: this,
+					incarnation: this.#incarnation,
 					report: uncrossedReport(message.report),
 				});
 				if (message.report.failed.length > 0) {
@@ -332,7 +338,7 @@ export class WorkerProcess {
 				this.#runs = { kind: "said", runs: message.runs };
 				this.#reported(this.#session, {
 					kind: "reloaded",
-					incarnation: this,
+					incarnation: this.#incarnation,
 					report: uncrossedReport(message.report),
 				});
 				this.#reloaded?.(message);

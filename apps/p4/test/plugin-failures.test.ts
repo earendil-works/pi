@@ -1,16 +1,22 @@
 // Each running host's current failures (`src/plugin-failures.ts`, `control.plugins`' `failures`): every report a host
 // makes is its complete list, so the latest replaces its entry (a start's, a step's reload or publication, a worker's
-// skip with nothing failing); a worker's exit removes its entry; a report of another incarnation than the session's
-// current one is dropped; the base's hosts and the sessions are apart (a session named `server` is a session); an
-// unchanged entry's object stays the same. And the ground of a worker's skip report: `runsAll` is false while a build
-// of the set failed.
+// skip with nothing failing); a worker's exit removes its entry; a report of a lower worker number than the session's
+// highest is dropped, also when a wrap delivers two workers' reports out of order; the base's hosts and the sessions
+// are apart (a session named `server` is a session); an unchanged list publishes nothing and keeps its entry's
+// object. And the ground of a worker's skip report: `runsAll` is false while a build of the set failed.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ReloadReport, RunningHost } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type HostFailures,
+	type ReloadReport,
+	type RunningHost,
+} from "@earendil-works/p4/v1";
 import { type PluginScript, runsAll } from "@earendil-works/p4/v1/server";
 import { failedPlugins } from "../src/failure-lines.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
+import { recording } from "./observer.ts";
 
 /** A report of plugins `failed` failing. */
 const failing = (...failed: string[]) => ({
@@ -53,7 +59,7 @@ describe("each running host's failures", () => {
 
 	it("are each worker incarnation's latest report: its start, a reload, a skip with nothing failing; gone at its exit", () => {
 		const failures = new PluginFailures();
-		const [one, two] = [{}, {}];
+		const [one, two] = [1, 2];
 		failures.worker("s1", { kind: "ready", incarnation: one, report: failing("a", "b") });
 		failures.worker("s2", { kind: "ready", incarnation: two, report: failing() });
 		failures.worker("s1", { kind: "reloaded", incarnation: one, report: reload(["a"], ["b"]) });
@@ -68,9 +74,9 @@ describe("each running host's failures", () => {
 		assert.deepEqual(shown(failures), [["session s2", []]]);
 	});
 
-	it("drop a report of an incarnation other than the session's current one", () => {
+	it("drop a report of a lower worker number than the session's current one", () => {
 		const failures = new PluginFailures();
-		const [old, current] = [{}, {}];
+		const [old, current] = [1, 2];
 		failures.worker("s1", { kind: "ready", incarnation: old, report: failing() });
 		// The session's next worker started (its old one replaced); the old one's late reports change nothing.
 		failures.worker("s1", { kind: "ready", incarnation: current, report: failing("fresh") });
@@ -84,11 +90,10 @@ describe("each running host's failures", () => {
 
 	it("keep the base's server and a session named server apart", () => {
 		const failures = new PluginFailures();
-		const worker = {};
 		failures.serverStarted(failing("base-broken"));
-		failures.worker("server", { kind: "ready", incarnation: worker, report: failing("worker-broken") });
-		failures.worker("server", { kind: "runs", incarnation: worker });
-		failures.worker("web", { kind: "ready", incarnation: {}, report: failing("w") });
+		failures.worker("server", { kind: "ready", incarnation: 1, report: failing("worker-broken") });
+		failures.worker("server", { kind: "runs", incarnation: 1 });
+		failures.worker("web", { kind: "ready", incarnation: 2, report: failing("w") });
 		assert.deepEqual(shown(failures), [
 			["server", ["base-broken"]],
 			["session server", []],
@@ -98,16 +103,85 @@ describe("each running host's failures", () => {
 
 	it("keep an unchanged entry as the same object: a skip after nothing failing publishes nothing", () => {
 		const failures = new PluginFailures();
-		const worker = {};
 		failures.serverStarted(failing("a"));
-		failures.worker("s1", { kind: "ready", incarnation: worker, report: failing() });
+		failures.worker("s1", { kind: "ready", incarnation: 1, report: failing() });
 		const before = failures.followed.value;
-		failures.worker("s1", { kind: "runs", incarnation: worker });
-		failures.worker("s1", { kind: "reloaded", incarnation: worker, report: reload(["b"]) });
+		failures.worker("s1", { kind: "runs", incarnation: 1 });
+		failures.worker("s1", { kind: "reloaded", incarnation: 1, report: reload(["b"]) });
 		assert.equal(failures.followed.value, before);
 		const [server] = before;
-		failures.worker("s2", { kind: "ready", incarnation: {}, report: failing() });
+		failures.worker("s2", { kind: "ready", incarnation: 2, report: failing() });
 		assert.equal(failures.followed.value[0], server);
+	});
+
+	it("publish nothing for a report with the same failures, plugin by plugin and line by line", async () => {
+		const failures = new PluginFailures();
+		const observer = recording<HostFailures[]>();
+		await failures.followed.attach(observer, context);
+		failures.serverStarted(failing("a", "b"));
+		failures.webStarted([{ plugin: "c", lines: ["c.tsx:1:1: x"] }]);
+		failures.worker("s1", { kind: "ready", incarnation: 1, report: failing("d") });
+		const before = failures.followed.value;
+		const sends = observer.values.length;
+		// The same lists in new arrays, as a clean apply's server, web and workers steps report them.
+		failures.baseReported("server", failedPlugins(failing("a", "b").failed));
+		failures.baseReported("web", [{ plugin: "c", lines: ["c.tsx:1:1: x"] }]);
+		failures.worker("s1", { kind: "reloaded", incarnation: 1, report: reload([], ["d"]) });
+		assert.equal(failures.followed.value, before);
+		assert.equal(observer.values.length, sends);
+		// A changed line, a line more, another plugin with the same lines, a changed order, one plugin fewer: each is a
+		// new list.
+		failures.baseReported("web", [{ plugin: "c", lines: ["c.tsx:1:2: x"] }]);
+		failures.baseReported("web", [{ plugin: "c", lines: ["c.tsx:1:2: x", "c.tsx:2:1: y"] }]);
+		failures.baseReported("web", [{ plugin: "e", lines: ["c.tsx:1:2: x", "c.tsx:2:1: y"] }]);
+		failures.baseReported("server", failedPlugins(failing("b", "a").failed));
+		failures.baseReported("server", failedPlugins(failing("b").failed));
+		assert.equal(observer.values.length, sends + 5);
+		assert.deepEqual(shown(failures), [
+			["server", ["b"]],
+			["web", ["e"]],
+			["session s1", ["d"]],
+		]);
+	});
+});
+
+// Astra, piece B round 3 recheck: a runner wrap delivering an old worker's reports after its successor's `ready` showed
+// the old worker's failure and then removed the successor's entry.
+describe("reports of a session's workers out of order", () => {
+	it("keep the newer worker's entry when the older one's ready, reload and exit arrive after its ready", () => {
+		const failures = new PluginFailures();
+		// Worker 1's reports are held; worker 2 started after it, and its `ready` arrives first.
+		failures.worker("s1", { kind: "ready", incarnation: 2, report: failing("refused by 2") });
+		const before = failures.followed.value;
+		failures.worker("s1", { kind: "ready", incarnation: 1, report: failing("refused by 1") });
+		failures.worker("s1", { kind: "reloaded", incarnation: 1, report: reload([], ["refused by 1"]) });
+		failures.worker("s1", { kind: "exited", incarnation: 1 });
+		assert.equal(failures.followed.value, before);
+		assert.deepEqual(shown(failures), [["session s1", ["refused by 2"]]]);
+	});
+
+	it("leave nothing behind when the older worker's reports arrive after the newer one exited", () => {
+		const failures = new PluginFailures();
+		failures.worker("s1", { kind: "ready", incarnation: 2, report: failing("refused by 2") });
+		failures.worker("s1", { kind: "exited", incarnation: 2 });
+		// The entry and its number are gone: worker 1's late `ready` shows it again, until its own `exited` follows.
+		failures.worker("s1", { kind: "ready", incarnation: 1, report: failing("refused by 1") });
+		assert.deepEqual(shown(failures), [["session s1", ["refused by 1"]]]);
+		failures.worker("s1", { kind: "reloaded", incarnation: 1, report: reload([], ["refused by 1"]) });
+		failures.worker("s1", { kind: "exited", incarnation: 1 });
+		assert.deepEqual(shown(failures), []);
+	});
+
+	it("drop the older worker's reports while the newer one runs, and apply the newer one's", () => {
+		const failures = new PluginFailures();
+		failures.worker("s1", { kind: "ready", incarnation: 1, report: failing("a") });
+		failures.worker("s1", { kind: "ready", incarnation: 2, report: failing("b") });
+		failures.worker("s1", { kind: "runs", incarnation: 1 });
+		failures.worker("s1", { kind: "reloaded", incarnation: 2, report: reload([], ["c"]) });
+		failures.worker("s1", { kind: "exited", incarnation: 1 });
+		assert.deepEqual(shown(failures), [["session s1", ["c"]]]);
+		failures.worker("s1", { kind: "exited", incarnation: 2 });
+		assert.deepEqual(shown(failures), []);
 	});
 });
 

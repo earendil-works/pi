@@ -5,8 +5,9 @@
 // same record, a plugin failing at the server's start shown until an apply repairs it with no restart, the record read
 // again after a restart with the next number after it, a running worker's failures shown until it exits; what fails
 // now coming only from the running hosts (a fresh server and a session's next worker report their own starts, a facet
-// still broken stays failing across an unrelated apply, the last apply's record is history); and an apply that reloads
-// the control plugin itself recorded and followed again by the owner's page.
+// still broken stays failing across an unrelated apply, the last apply's record is history); an apply that reloads the
+// control plugin itself recorded and followed again by the owner's page; each host's reports complete; a wrap's late
+// reports of a session's older worker dropped, and a clean apply publishing no failures.
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -24,8 +25,16 @@ import {
 	type RunningHost,
 	until,
 } from "@earendil-works/p4/v1";
-import { type ApplyAnswer, ServerCommands, WorkerRunners } from "@earendil-works/p4/v1/server";
+import {
+	type ApplyAnswer,
+	ServerCommands,
+	ServerRuntime,
+	type WorkerIncarnation,
+	type WorkerPluginsReport,
+	WorkerRunners,
+} from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { recording } from "../../../test/observer.ts";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
 import { letIn, PROBE } from "../../../test/support.ts";
 import { within } from "../../../test/until.ts";
@@ -556,5 +565,93 @@ describe("each host's reports are complete", () => {
 		const { seq } = await view.apply({}, context);
 		await until(view.lastApply, (last) => last?.seq === seq, within("the second record", context, 10_000));
 		assert.deepEqual(failedIn(view, "web", "web"), ["wb"]);
+	});
+});
+
+// Astra, piece B round 3 recheck: a runner wrap delivering an old worker's reports after its successor's `ready` showed
+// the old worker's failure, then removed the successor's entry. And a clean apply published every host's unchanged list
+// twice (the server's and the page's steps).
+describe("what the owner's failures publish", () => {
+	/** A worker facet whose setup throws, naming its process. */
+	const REFUSES = `import { defineFacet } from "@earendil-works/p4/v1";
+export default defineFacet(() => {
+	throw new Error(\`refused by \${process.pid}\`);
+});
+`;
+
+	/** The failure lines session `session`'s worker shows now. */
+	const linesOf = (view: Reference<typeof ControlPlugins>, session: string) =>
+		view.failures.value.find(({ host }) => isSession(host, session))?.failed.flatMap(({ lines }) => lines) ?? [];
+
+	it("keeps a session's newer worker when a wrap delivers the older one's ready, reload and exit after its ready", async () => {
+		const { t } = await serverWith({ "refuses.worker.ts": REFUSES });
+		const view = await ownersView(t);
+		const owner = await ownerOf(t);
+		await letIn(t.host, "s1", owner, context);
+		const runtime = (await t.host.registry(ServerRuntime, context)).value;
+		const delivered = runtime.workerReported;
+		// A wrap's channel per worker: the first worker's reports wait, in their order, until the test lets them through.
+		let first: WorkerIncarnation | undefined;
+		const held: WorkerPluginsReport[] = [];
+		runtime.workerReported = (session, report) => {
+			if (session === "s1") first ??= report.incarnation;
+			if (session === "s1" && report.incarnation === first) held.push(report);
+			else delivered(session, report);
+		};
+		const probe = await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
+		const old = probe.pid.value;
+		await t.apply(context);
+		const runner = (await t.host.registry(WorkerRunners, context)).value!;
+		await runner.stop("s1");
+		runner.retry("s1");
+		await until(probe.pid, (pid) => pid !== old, within("the next worker", context, 15_000));
+		const next = probe.pid.value;
+		await until(
+			view.failures,
+			() => linesOf(view, "s1").some((line) => line.endsWith(`refused by ${next}`)),
+			within("the next worker's ready", context, 10_000),
+		);
+		assert.deepEqual(
+			held.map(({ kind }) => kind),
+			["ready", "reloaded", "exited"],
+		);
+		const observer = recording<unknown>();
+		const attached = await runtime.plugins.failures(observer, context);
+		try {
+			for (const report of held) delivered("s1", report);
+			assert.deepEqual(observer.values, []);
+		} finally {
+			attached?.detach();
+		}
+		assert.ok(
+			linesOf(view, "s1").some((line) => line.endsWith(`refused by ${next}`)),
+			JSON.stringify({ old, next, shown: linesOf(view, "s1") }),
+		);
+	});
+
+	it("publishes nothing for a clean apply with nothing edited", async () => {
+		const { t } = await serverWith({});
+		const view = await ownersView(t);
+		const owner = await ownerOf(t);
+		const client = await t.client(owner, context);
+		for (const session of ["s1", "s2"]) {
+			await letIn(t.host, session, owner, context);
+			await client.get(Probe, { session }, context);
+		}
+		await t.apply(context);
+		await until(
+			view.failures,
+			(hosts) => hosts.length === 4 && hosts.every(({ failed }) => failed.length === 0),
+			within("the four hosts", context, 10_000),
+		);
+		const runtime = (await t.host.registry(ServerRuntime, context)).value;
+		const observer = recording<unknown>();
+		const attached = await runtime.plugins.failures(observer, context);
+		try {
+			await t.apply(context);
+			assert.deepEqual(observer.values, []);
+		} finally {
+			attached?.detach();
+		}
 	});
 });
