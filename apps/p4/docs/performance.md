@@ -32,7 +32,9 @@ SDK and Node's HTTP client.
 What keeps it there (do not undo): each process has a bundle of its own (a worker loads none of the server's code);
 the provider SDKs are bundled and load per provider on first use; the worker's V8 flags (`WORKER_V8_FLAGS` in
 `apps/p4/src/install.ts`: `--liftoff-only`, `--optimize-for-size`, `--max-semi-space-size=4`,
-`--gc-memory-reducer-start-delay-ms=8000`, `--managed-zone-memory`); the compile cache flushed after a worker starts.
+`--gc-memory-reducer-start-delay-ms=8000`, `--managed-zone-memory`, `--expose-gc`); the compile cache flushed after a
+worker starts; images prepared on the worker's own thread with pi-images, whose instance is dropped a second after a
+burst of images and collected then (`gc()`), not at V8's next collection.
 
 ## Other numbers
 
@@ -200,16 +202,28 @@ the harness, the coding tools and a subagent tool: never compare the two.
   | peak in the answer and until settled after it; after the answer | 33.7; 34.2 / 30.8; 31.3 | – / 28.6 |
   | peak in the burst and until settled after it; after the burst | 42.3; 44.4 / 34.1; 35.0 | 41.4 / 33.8 |
   | after the burst: V8 heap resident, live; glibc's arena; native (USS less V8's resident heap) | 20.8, 18.4; 7.9; 13.6 | – |
-  | peak while one 3000x2000 PNG is prepared (Photon's thread starts); after its thread exited | 170.1; 170.9 / 43.5; 44.2 | – |
-  | a bare Node process with the worker's flags; with Durable's image processor made | 8.0; 9.3 | – |
+  | peak while a 3000x2000 PNG is prepared; settled after it | 43.3; 43.9 / 34.9; 35.8 | – |
+  | peak while a 4000x3000 PNG is prepared (with the bench making it); settled after it | 56.4; 57.1 / 34.4; 35.2 | – |
+  | peak in five 4000x3000 PNGs 35 s apart; settled after the last | 44.3; 45.1 / 35.1; 36.0 | – |
+  | a bare Node process with the worker's flags; with Durable's image processor made | 8.0; 9.2 | – |
   | a grant change of 1 of 10 kinds applied (p4, p3) | 0.01 ms, 0.01 ms (n 999) | – |
   | heap one installed part keeps (p4, p3) | 1,753, 1,644 bytes | – |
 
   The harness's own idle share is 0.9 MiB (17.8 against 16.9 without the plugin: its script, Durable opened on the
   store, the registry, the root conversation); the memory test's phases stay within the budget (worst worker 44.4
-  MiB). An image's preparation exceeds it while Photon's thread lives (about 30 s after the last image); the worker
-  switches to a smaller image library with [ERNDL-1340 pi-images: a small wasm image library, offered by Durable beside
-  Photon](https://linear.app/earendil/issue/ERNDL-1340). From source (as `bench:compare` runs the bench) the
+  MiB). The image rows (2026-12-01, two runs of the same release, the first given) measure the worker's processor,
+  Durable's pi-images on the worker's thread ([ERNDL-1340 pi-images: a small wasm image library, offered by Durable
+  beside Photon](https://linear.app/earendil/issue/ERNDL-1340)), on grey PNGs the bench plugin makes once per size: the
+  worker settles back within about 1 MiB of where it was after the burst (34.2), after one image and after five, so
+  dead instances do not pile up. That takes the collection after each burst: an idle worker's V8 may not run one for a
+  long time: without it the worker settled about 9 MiB higher in this bench (43 to 44 MiB), and a standalone run of
+  five images held two dead instances at once. The first
+  4000x3000 peak includes the 11.4 MiB of raw rows the bench holds to make the PNG; the repeated images' peak is the
+  processor's alone, about 10 MiB over the after-burst level. The budget is for settled memory: a larger image may
+  pass it for the fraction of a second it is prepared, inside its tool call. With Photon in its thread (main before
+  this change, the same bench), one 3000x2000 PNG peaked at 170.3 MiB, stayed at 168.4 while the thread lived (30 s after
+  the last image) and settled at 40.3 after it exited; a process with the processor made read 11.1 MiB against 9.2.
+  From source (as `bench:compare` runs the bench) the
   same workers read near twice these: 34.9 idle, 55.7 at the burst's peak (3 workers, a quick run), which is why the
   budget is declared in a release run only.
 - **T1's polish** (ERNDL-1244: the store's runners as Chord persisted jobs, sign-ins read by key, no per-admission
