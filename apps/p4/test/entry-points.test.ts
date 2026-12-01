@@ -158,6 +158,7 @@ describe("the entry points", () => {
 			"crossedReport",
 			"givesTo",
 			"hashToken",
+			"isJsonValue",
 			"makeThing",
 			"makeWorkspace",
 			"matchesHash",

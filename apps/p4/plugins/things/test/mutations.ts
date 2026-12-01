@@ -500,8 +500,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §14: a summary is checked against its kind's schema",
 		file: `${T}/row-facts.ts`,
-		find: "\tif (reason !== undefined) return reason;\n\tconst bytes",
-		replace: "\tconst bytes",
+		find: "\tif (reason !== undefined) return reason;\n\tif (!isJsonValue",
+		replace: "\tif (!isJsonValue",
+		tests: [`${T}/test/row-facts.test.ts`],
+	},
+	{
+		rule: "target §14: a summary is strict JSON, refused as a value otherwise",
+		file: `${T}/row-facts.ts`,
+		find: '\tif (!isJsonValue(summary)) return "not strict JSON (finite numbers, plain objects and arrays, no cycles)";\n',
+		replace: "",
 		tests: [`${T}/test/row-facts.test.ts`],
 	},
 	{
@@ -534,11 +541,25 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/row-facts.test.ts`],
 	},
 	{
-		rule: "target §14: a workspace kind's summary follows the version rule",
-		file: `${T}/store.ts`,
-		find: "\t\t\t\t\tcheckNextSummary(name, before, next);\n",
+		rule: "target §14: a kind's summary follows the form recorded for it",
+		file: `${T}/summary-forms.ts`,
+		find: "const refusal = nextSummaryRefusal(kind, recorded, form);",
+		replace: "const refusal: string | undefined = undefined;",
+		tests: [`${T}/test/summary-forms.test.ts`],
+	},
+	{
+		rule: "target §14: a summary's shape is its schema's fingerprint, not the object",
+		file: `${T}/summary.ts`,
+		find: "if (next.version === before.version && next.fingerprint !== before.fingerprint) {",
+		replace: "if (next.version === before.version) {",
+		tests: [`${T}/test/summary-forms.test.ts`],
+	},
+	{
+		rule: "target §14: a kind's summary form is recorded, across restarts",
+		file: `${T}/summary-forms.ts`,
+		find: "\t\t\t\t\ttx.put(this.#t.summaryForms, { kind, ...form });\n",
 		replace: "",
-		tests: [`${T}/test/row-facts.test.ts`],
+		tests: [`${T}/test/summary-forms.test.ts`],
 	},
 	{
 		rule: "target §14: a fact decides no access",
@@ -593,8 +614,29 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World: a rename patches the answers by key",
 		file: `${T}/world.ts`,
-		find: "for (const view of this.#viewsAt.get(at) ?? []) if (!asked.has(view)) this.#rename(view, things);",
-		replace: "for (const view of this.#viewsAt.get(at) ?? []) if (!asked.has(view)) this.#ask(view);",
+		find: "for (const [view, renamed] of renamedIn) this.#rename(view, renamed, names);",
+		replace: "for (const view of renamedIn.keys()) this.#ask(view);",
+		tests: [`${T}/test/world.test.ts`],
+	},
+	{
+		rule: "the World: a line made or moved refiles its watched workspaces once, from their final paths",
+		file: `${T}/world.ts`,
+		find: "\t\tfor (const workspace of pending.refiled) if (this.#watched(workspace)) this.#fileWatched(workspace);\n",
+		replace: "",
+		tests: [`${T}/test/world.test.ts`],
+	},
+	{
+		rule: "the World: every change drops the memos, a read between two publications of one write too",
+		file: `${T}/world.ts`,
+		find: "\t#changedAt(workspace: string): void {\n",
+		replace: "\t#changedAt(workspace: string): void {\n\t\tif (this.#pending.workspaces.has(workspace)) return;\n",
+		tests: [`${T}/test/world.test.ts`],
+	},
+	{
+		rule: "the World: a group ask reads its caller once",
+		file: `${T}/world.ts`,
+		find: "\t\tconst { entries } = who;\n",
+		replace: '\t\tconst entries = caller.kind === "person" ? personOf(this.c, caller.person) : undefined;\n',
 		tests: [`${T}/test/world.test.ts`],
 	},
 	{
@@ -636,7 +678,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §14: a mark is set only on a row its person is let in on",
 		file: `${T}/store.ts`,
-		find: "allowed: async (asks) => (await asks.answer(workspace, thing, caller, ctx)) !== undefined,",
+		find: "allowed: async (asks) => asks.answer(workspace, thing, caller, ctx) !== undefined,",
 		replace: "allowed: async () => true,",
 		tests: [`${T}/test/my-marks.test.ts`],
 	},
@@ -713,7 +755,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1247: a Guests group makes what its workspace kind's guests defaults name where Everyone may",
 		file: `${T}/makes.ts`,
-		find: "if (guestTicks !== undefined && covers(guestTicks, kind)) return true;",
+		find: "\t\tif (guestsMake(kind)) return true;\n",
 		replace: "",
 		tests: [`${T}/test/makes.test.ts`],
 	},
@@ -783,8 +825,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a rename asks the views that can show the thing",
 		file: `${T}/world.ts`,
-		find: "if (before === undefined || after === undefined || before.name !== after.name) {",
-		replace: "if (before === undefined || after === undefined) {",
+		find: "if (before !== undefined && after !== undefined && before.name !== after.name) {",
+		replace: "if (before !== undefined && after !== undefined) {",
 		tests: [`${T}/test/world.test.ts`, `${T}/test/admission.test.ts`],
 	},
 	{
@@ -797,8 +839,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a rename asks only the views where the thing is available",
 		file: `${T}/world.ts`,
-		find: "if (linking.size > 0) for (const view of this.#viewsUnder(linking)) asked.add(view);",
-		replace: "if (linking.size > 0) for (const view of this.#views) asked.add(view);",
+		find: "\t\t\tfor (const at of this.#watchedUnder(linking)) {\n\t\t\t\tfor (const view of this.#viewsAt.get(at) ?? []) {\n\t\t\t\t\tif (asked.has(view) || view.last[thing] === undefined) continue;",
+		replace: "\t\t\tfor (const at of this.#viewsAt.keys()) {\n\t\t\t\tfor (const view of this.#viewsAt.get(at) ?? []) {\n\t\t\t\t\tif (asked.has(view)) continue;",
 		tests: [`${T}/test/world.test.ts`],
 	},
 	{
@@ -1082,8 +1124,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a people-managed group is changed by the owners",
 		file: "plugins/things/world.ts",
-		find: 'return caller.kind === "person" && personOf(this.c, caller.person).owner;',
-		replace: "return false;",
+		find: 'case "people":\n\t\t\t\treturn who.entries?.owner === true;',
+		replace: 'case "people":\n\t\t\t\treturn false;',
 		tests: ["plugins/things/test/group-object.test.ts"],
 	},
 	{
@@ -1271,8 +1313,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a73: a kind's one thing is made once its kind registers",
 		file: `${T}/store.ts`,
-		find: "\t\t\tawait installKinds();\n\t\t\tif (live !== undefined) await seeding.all(live);",
-		replace: "\t\t\tawait installKinds();",
+		find: "\t\t\tmigrate();\n\t\t\tif (live !== undefined) await seeding.all(live);",
+		replace: "\t\t\tmigrate();",
 		tests: [`${T}/test/store.test.ts`],
 	},
 	{
@@ -1694,7 +1736,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: `moveThing` checks the caller let in on the thing at `from`",
 		file: `${T}/store.ts`,
-		find: "if ((await asks.answer(from, thing, caller, ctx)) === undefined) return false;",
+		find: "if (asks.answer(from, thing, caller, ctx) === undefined) return false;",
 		replace: "",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
@@ -1708,7 +1750,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "decision 183: archiving takes the parent's Link",
 		file: `${T}/store.ts`,
-		find: 'allowed: async (asks) => (await asks.answer(workspace, workspace, caller, ctx))?.ticks.includes("link") === true,',
+		find: 'allowed: async (asks) => asks.answer(workspace, workspace, caller, ctx)?.ticks.includes("link") === true,',
 		replace: "allowed: async () => true,",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},

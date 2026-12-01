@@ -1,11 +1,12 @@
 // A kind's summary (target §14, "Row facts, summaries and marks"): a small typed value per row of the kind (a session's
 // last answer, its running subagents, its title), declared by the kind, published by its plugin after the commit of the
-// change it reflects (`row-facts.ts`), and shown to anyone who sees the row, so it holds nothing a tick guards. Lists may filter and
-// sort by its declared `fields` only (numbers and texts at its top level). A kind's next version may declare a new
-// summary at a higher `version` with a pure `migrate` from the one before; when it registers, the store migrates the
-// stored summaries of the kind in batches (`row-facts.ts`), and until a row is migrated it shows no summary.
+// change it reflects (`row-facts.ts`), and shown to anyone who sees the row, so it holds nothing a tick guards. Lists
+// may filter and sort by its declared `fields` only (numbers and texts at its top level). A kind's next version may
+// declare a new summary at a higher `version` with a pure `migrate` from the one before; when it registers, the store
+// migrates the stored summaries of the kind in batches (`row-facts.ts`), and until a row is migrated it shows no
+// summary.
 
-import type { Schema, Static } from "@earendil-works/p4/v1";
+import { type Schema, type Static, schemaFingerprint } from "@earendil-works/p4/v1";
 
 /** The keys of object type `T` whose values are numbers or texts (optional or not): what a list may sort by. */
 export type SummaryField<T> = {
@@ -43,11 +44,39 @@ export function defineSummary<const S extends Schema>(declaration: SummaryDeclar
 	return declaration;
 }
 
-/** Whether a kind's next summary `next` follows `before` (its own version kept, or a higher one with `migrate`). */
+/** A summary's form, as the store records it per kind: its version and its schema's fingerprint (`schemaFingerprint`). */
+export type SummaryForm = { readonly version: number; readonly fingerprint: string };
+
+/**
+ * `declared`'s form (kind `kind`'s summary): the fingerprint of its schema's normal form, the same for a schema built
+ * anew with the same shape (a reloaded plugin's).
+ */
+export function summaryForm(kind: string, declared: SummaryDeclaration): SummaryForm {
+	return { version: declared.version, fingerprint: schemaFingerprint(declared.schema, `${kind}'s summary`) };
+}
+
+/**
+ * Why kind `kind`'s summary of form `next` can't follow the one of form `before` (`undefined`: it can): its version goes
+ * down, or its shape changed (another fingerprint) at the same version. A higher version follows: its `migrate` moves
+ * the stored summaries to it.
+ */
+export function nextSummaryRefusal(
+	kind: string,
+	before: SummaryForm | undefined,
+	next: SummaryForm,
+): string | undefined {
+	if (before === undefined) return undefined;
+	if (next.version < before.version)
+		return `${kind}: its summary's version goes down (${before.version} to ${next.version})`;
+	if (next.version === before.version && next.fingerprint !== before.fingerprint) {
+		return `${kind}: a new summary shape needs a higher version than ${before.version}`;
+	}
+	return undefined;
+}
+
+/** Throws unless a kind's next summary `next` follows `before` (`nextSummaryRefusal`): a thing kind's `evolve`. */
 export function checkNextSummary(kind: string, before: SummaryDeclaration | undefined, next: SummaryDeclaration): void {
 	if (before === undefined || next === before) return;
-	if (next.version < before.version) throw new Error(`${kind}: its summary's version goes down (${next.version})`);
-	if (next.version === before.version && next.schema !== before.schema) {
-		throw new Error(`${kind}: a new summary shape needs a higher version`);
-	}
+	const refused = nextSummaryRefusal(kind, summaryForm(kind, before), summaryForm(kind, next));
+	if (refused !== undefined) throw new Error(refused);
 }

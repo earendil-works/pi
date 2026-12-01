@@ -1,7 +1,7 @@
 // p4's API v1 for server facets (`@earendil-works/p4/v1/server`): Chord's HTTP surface, the registries the base
 // serves, what a runner needs (the worker's control messages, Chord's process locks), the contract the route to session
-// workers holds (`SessionAgent`), the token helpers sign-ins use, and `/v1`'s `checkValue` again (a plugin's own trust
-// boundary).
+// workers holds (`SessionAgent`), the token helpers sign-ins use, and `/v1`'s `checkValue` again and `isJsonValue`
+// (a plugin's own trust boundary).
 // The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `Things`, `People`,
 // `OneThing`, `makeThing`, `callerOf`, `givesTo`, `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`);
 // later items add theirs.
@@ -34,6 +34,8 @@ import type { P4Principal } from "../../app.ts";
 import type { Session } from "./index.ts";
 
 export * from "@earendil-works/chord/http";
+// Whether a value is strict JSON (finite numbers, plain objects and arrays, no cycles): stored by a JSON column as is.
+export { isJsonValue } from "@earendil-works/chord/json";
 export type { PluginScript, RolloutHost, RolloutResult, RolloutStep } from "@earendil-works/chord/plugins";
 // Chord's sync layer, for the backup plugin's server facet: targets and the relay.
 export {

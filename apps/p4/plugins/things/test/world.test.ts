@@ -39,7 +39,17 @@ import { Group } from "../group.ts";
 import { lookupOf } from "../lookup.ts";
 import { catalogOf } from "../makes.ts";
 import { openPeopleTables } from "../people.ts";
-import { Links, Marks, Switches, type Tables, Things, TickRows, WorkspaceMembers, Workspaces } from "../tables.ts";
+import {
+	Links,
+	Marks,
+	SummaryForms,
+	Switches,
+	type Tables,
+	Things,
+	TickRows,
+	WorkspaceMembers,
+	Workspaces,
+} from "../tables.ts";
 import { Plain, WORKSPACE_ITEM, Workspace, WorkspaceContractKind } from "../workspace.ts";
 import type { Answers } from "../world.ts";
 import { World as TheWorld } from "../world.ts";
@@ -706,6 +716,7 @@ const probeFacet = defineFacet((host) => {
 			switches: self.table(Switches),
 			ticks: self.table(TickRows),
 			marks: self.table(Marks),
+			summaryForms: self.table(SummaryForms),
 			...openPeopleTables(self),
 		};
 		const caches = openCaches(self, t);
@@ -810,7 +821,7 @@ async function probe(t: TestContext) {
 			.getMetrics()
 			.filter((metric) => metric.name === name)
 			.reduce((sum, metric) => sum + metric.value, 0);
-	return { world: w, write, put, tables, count };
+	return { world: w, self, write, put, tables, count };
 }
 
 /** An observer that keeps what it is told. */
@@ -1310,5 +1321,109 @@ describe("the Agents party (1247 §9)", () => {
 		await assert.rejects(store.answerOf({ workspace: team, thing: board, caller: "agents" }, context), (error) =>
 			isChordError(error, "invalid"),
 		);
+	});
+});
+
+describe("the World's counted work (round 3)", () => {
+	it("a container brought back elsewhere with two watched leaves files each once; a change above reaches both", async (t) => {
+		const { world: w, write, put, tables } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "other", "pi");
+			put.line(tx, "team", "pi");
+			for (const id of ["s", "t"]) put.line(tx, id, "team");
+		});
+		const seen: Record<string, Answers[]> = { s: [], t: [] };
+		for (const leaf of ["s", "t"] as const) await w.attach(leaf, ADA, told(seen[leaf]!), context);
+		const get = w.c.workspaces.get.bind(w.c.workspaces);
+		let leafReads = 0;
+		// A bound, not a timer: a refiling that loops throws here, and the feed reports it.
+		const spy = t.mock.method(w.c.workspaces, "get", (key: { readonly workspace: string }) => {
+			if ((key.workspace === "s" || key.workspace === "t") && ++leafReads > 64) throw new Error("refiled again");
+			return get(key);
+		});
+		// What asking both leaves reads of their lines, every line changed: the restore's reads past it are its refiling.
+		await write((tx) => {
+			for (const id of ["team", "s", "t"]) tx.update(tables.workspaces, { workspace: id }, { name: `${id}!` });
+		});
+		const asking = leafReads;
+		await write((tx) => {
+			for (const id of ["s", "t", "team"]) tx.delete(tables.workspaces, { workspace: id });
+		});
+		leafReads = 0;
+		await write((tx) => {
+			put.line(tx, "team", "other");
+			for (const id of ["s", "t"]) put.line(tx, id, "team");
+		});
+		spy.mock.restore();
+		t.diagnostic(`${asking} leaf line reads asking both, ${leafReads} restoring`);
+		assert.equal(leafReads, asking + 2);
+		// Below "other" now: only a filing from the final paths reaches them from there.
+		await write((tx) => {
+			put.member(tx, "other", ADA);
+			put.board(tx, "b", "other");
+		});
+		for (const leaf of ["s", "t"]) assert.ok(seen[leaf]!.at(-1)?.b !== undefined, leaf);
+	});
+
+	it("a batch of renames on disjoint branches reads each renamed thing once", async (t) => {
+		const { world: w, write, put, tables } = await probe(t);
+		const n = 16;
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.member(tx, "pi", ADA);
+			for (let i = 0; i < n; i++) {
+				put.line(tx, `w${i}`, "pi");
+				put.board(tx, `b${i}`, `w${i}`);
+			}
+		});
+		const seen: Answers[][] = [];
+		for (let i = 0; i < n; i++) {
+			const into: Answers[] = [];
+			seen.push(into);
+			await w.attach(`w${i}`, ADA, told(into), context);
+		}
+		const read = t.mock.method(w.c.things, "get");
+		await write((tx) => {
+			for (let i = 0; i < n; i++) tx.update(tables.things, { thing: `b${i}` }, { name: `new${i}` });
+		});
+		assert.equal(read.mock.callCount(), n);
+		for (const [i, into] of seen.entries()) assert.equal(into.at(-1)?.[`b${i}`]?.name, `new${i}`);
+	});
+
+	it("a read between two publications of one write memoizes nothing the second leaves stale", async (t) => {
+		const { world: w, self, put, tables } = await probe(t);
+		await w.commit(() =>
+			self.tx(async (tx) => {
+				put.line(tx, "pi");
+				put.line(tx, "team", "pi");
+				put.board(tx, "b", "team");
+			}, context),
+		);
+		const seen: Answers[] = [];
+		await w.attach("team", ADA, told(seen), context);
+		await w.commit(async () => {
+			await self.tx(async (tx) => put.member(tx, "team", ADA), context);
+			assert.ok(w.answerNow("team", "b", ADA, context) !== undefined);
+			await self.tx(
+				async (tx) => tx.delete(tables.workspaceMembers, { workspace: "team", partyKey: partyKey(ADA) }),
+				context,
+			);
+		});
+		assert.equal(w.answerNow("team", "b", ADA, context), undefined);
+		assert.deepEqual(seen.at(-1) ?? {}, {});
+	});
+
+	it("a group view reads its caller's groups once per ask", async (t) => {
+		const { store, engine, pi, by } = await counted(t);
+		const person = await store.createPerson({ name: "guest", madeBy: by }, context);
+		const group = await store.makeGroup({ name: "g", managedBy: { kind: "people" }, outside: false }, context);
+		await store.putParty({ workspace: pi, party: { kind: "group", group }, source: by }, context);
+		await store.addToGroup({ group, person, source: by }, context);
+		const get = t.mock.method(engine.c.groupMembers.index("byPerson"), "get");
+		const attached = await engine.attachGroup(group, { kind: "person", person }, quiet, context);
+		const reads = get.mock.calls.filter(({ arguments: [key] }) => key === person).length;
+		attached?.detach();
+		assert.equal(reads, 1);
 	});
 });

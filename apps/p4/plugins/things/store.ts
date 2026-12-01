@@ -69,7 +69,7 @@ import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { type FactsKind, RowFacts } from "./row-facts.ts";
 import { serveSignOuts } from "./sign-outs.ts";
-import { checkNextSummary, type SummaryDeclaration } from "./summary.ts";
+import { SummariesInUse } from "./summary-forms.ts";
 import {
 	type Changes,
 	HomeMark,
@@ -77,6 +77,7 @@ import {
 	Marks,
 	type Retired,
 	type Retiring,
+	SummaryForms,
 	Switches,
 	type Tables,
 	ThingColumns,
@@ -108,6 +109,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			ticks: self.table(TickRows),
 			home: self.table(HomeMark),
 			marks: self.table(Marks),
+			summaryForms: self.table(SummaryForms),
 			...openPeopleTables(self),
 		};
 		const kinds = self.registry(ThingKinds);
@@ -153,30 +155,22 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const invites = new InviteWrites(t, tree, people);
 		const marksRegistry = self.registry(ThingMarks);
 		const marks = new MarkWrites(t, () => marksRegistry.value);
-		// A workspace kind has no versions: its summary in use, by kind, follows a registration only as a thing kind's
-		// next version may (`checkNextSummary`: a new shape at a higher version); one that doesn't is refused, reported,
-		// and the one before stays in use.
-		const workspaceSummaries = new Map<string, SummaryDeclaration>();
-		const acceptWorkspaceSummaries = (ctx: Context) => {
-			for (const [name, { value }] of workspaceKinds.value) {
-				const before = workspaceSummaries.get(name);
-				const next = value.summary;
-				if (next === undefined || next === before) continue;
-				try {
-					checkNextSummary(name, before, next);
-					workspaceSummaries.set(name, next);
-				} catch (error) {
-					reportError(`things: ${name}'s summary is refused; the one before stays`, error, ctx);
+		// Each kind's summary in use, judged against the form recorded for the kind at every registration change.
+		const summaries = new SummariesInUse(t, (fn, ctx) => self.tx(fn, ctx));
+		const judgeSummaries = (ctx: Context) =>
+			summaries.judge(function* () {
+				for (const [name, { value }] of kindTable()) if (value.summary !== undefined) yield [name, value.summary];
+				for (const [name, { value }] of workspaceKinds.value) {
+					if (value.summary !== undefined) yield [name, value.summary];
 				}
-			}
-		};
+			}, ctx);
 		// A kind's rows and summary as the facts' writes and the summaries' migration read them, now.
+		const declaredKind = (name: string) => kindTable().get(name)?.value ?? workspaceKinds.value.get(name)?.value;
 		const factsKind = (name: string): FactsKind | undefined => {
-			const thing = kindTable().get(name)?.value;
-			if (thing !== undefined) return { of: "thing", summary: thing.summary };
-			const workspace = workspaceKinds.value.get(name)?.value;
-			if (workspace === undefined) return undefined;
-			return { of: "workspace", summary: workspaceSummaries.get(name) ?? workspace.summary };
+			const declared = declaredKind(name);
+			if (declared === undefined) return undefined;
+			const summary = declared.summary === undefined ? undefined : summaries.of(name);
+			return { of: kindTable().has(name) ? "thing" : "workspace", summary };
 		};
 		const facts = new RowFacts(t, {
 			kind: factsKind,
@@ -325,6 +319,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			migrating = (async () => {
 				do {
 					again = false;
+					await summaries.settled();
 					await facts.migrate((fn, c) => write(fn, c), ctx);
 				} while (again);
 			})()
@@ -339,7 +334,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 		self.onLive(async (ctx) => {
 			live = ctx;
-			acceptWorkspaceSummaries(ctx);
+			judgeSummaries(ctx);
 			migrate();
 			await seeding.all(ctx);
 		});
@@ -362,6 +357,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// itself, in its job).
 		self.on(kinds, async () => {
 			await installKinds();
+			if (live !== undefined) judgeSummaries(live);
 			migrate();
 			if (live !== undefined) await seeding.all(live);
 		});
@@ -371,7 +367,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// A workspace kind registered or gone: the World's catalog follows it.
 		self.on(workspaceKinds, async () => {
 			await world?.catalogChanged();
-			if (live !== undefined) acceptWorkspaceSummaries(live);
+			if (live !== undefined) judgeSummaries(live);
 			migrate();
 		});
 		return {
@@ -479,7 +475,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				write((tx, changes) => cleanup.deleteEverythingFrom(tx, changes, source), ctx),
 			answerOf: async ({ workspace, thing, caller }, ctx) =>
 				world!.answerNow(workspace, thing, callerOfKey(caller), ctx) ?? null,
-			setFacts: (args, ctx) => write((tx) => facts.set(tx, args), ctx),
+			setFacts: async (args, ctx) => {
+				// A summary is checked against its kind's summary in use: the one it declares now, judged first.
+				const declared = args.summary === undefined ? undefined : declaredKind(args.kind)?.summary;
+				if (declared !== undefined) await summaries.ready(args.kind, declared, live ?? ctx);
+				return write((tx) => facts.set(tx, args), ctx);
+			},
 			setMark: ({ person, workspace, ...args }, ctx) =>
 				write(
 					async (tx) => marks.set(tx, { person, ...args }),

@@ -116,7 +116,7 @@ export type KindsLookup = {
 	/** Its ticks for people (`people` or `all`), sorted: what an owner gets. */
 	peopleTicksOf(kind: string): readonly string[];
 	versionOf(kind: string): number;
-	/** The ticks a workspace's Guests group gets of its kind where the Everyone row gives them (its `guests` defaults). */
+	/** The ticks a workspace's Guests group gets of its kind where the Everyone row gives them (its guests defaults). */
 	guestsOf(kind: string): readonly string[];
 	/** How several things of the kind reaching one workspace combine (`all` for a kind no plugin registers). */
 	stackingOf(kind: string): Stacking;

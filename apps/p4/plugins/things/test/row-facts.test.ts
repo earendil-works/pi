@@ -4,7 +4,7 @@
 // another kind, a kind declaring no summary, a summary its schema refuses or longer than 512 bytes of UTF-8, an
 // attention that is none of the four; a new summary version migrates every stored summary below it once its plugin
 // registers it, in batches read in index order, and a `migrate` result its declaration refuses, or a `migrate` that
-// throws, leaves that row with none, reported; a workspace kind's summary follows the version rule.
+// throws, or one that is no strict JSON, leaves that row with none, reported.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -28,6 +28,7 @@ import {
 	Server,
 	sqliteBackend,
 	str,
+	unknown,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
@@ -293,6 +294,35 @@ describe("a migration", () => {
 		);
 	});
 
+	it("a migrate result that is no strict JSON (a bigint in a field the schema leaves open) fails its row only", async (t) => {
+		const names = ["a", "big", "c"];
+		const rows = [await noted("a"), await noted("big"), await noted("c")];
+		for (const [i, row] of rows.entries())
+			await setRowFacts(things, Noted, { row, summary: { title: names[i]! } }, context);
+		const Open = defineSummary({
+			version: 2,
+			schema: obj({ title: str(), extra: opt(unknown()) }),
+			fields: ["title"],
+			migrate: (old) => {
+				const { title } = old as { title: string };
+				return title === "big" ? { title, extra: 10n ** 20n } : { title };
+			},
+		});
+		const reported = t.mock.method(console, "error", () => {});
+		await w.reload(PLUGIN, context, notedFacet(Noted.evolve((e) => e, { summary: Open })));
+		await eventually(
+			() => Promise.resolve(rows.map((row) => factsOf("things", row).summaryVersion).join()),
+			(versions) => versions === "2,0,2",
+		);
+		assert.deepEqual(factsOf("things", rows[0]!).summary, { title: "a" });
+		const failed = reported.mock.calls.filter((call) => String(call.arguments[0]).includes("could not be migrated"));
+		assert.equal(failed.length, 1);
+		assert.ok(String(failed[0]!.arguments[0]).includes(rows[1]!));
+		await refused(
+			setRowFacts(things, Noted, { row: rows[0]!, summary: { title: "a", extra: 1n } as never }, context),
+		);
+	});
+
 	it("reads, for each batch, only its own rows: index `by_summary` in its order, no sort", async (t) => {
 		const recording = recorded(/things\.store:things\.(things|workspaces)/);
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
@@ -411,32 +441,6 @@ describe("facts and the World", () => {
 			() => Promise.resolve(factsOf("workspaces", chat).summary),
 			(summary) => (summary as { turns: number } | null)?.turns === 2,
 		);
-	});
-
-	it("a workspace kind's summary of a new shape at the same version is refused, reported; the one before stays", async (t) => {
-		const chat = await store.makeWorkspace({ kind: Chat.name, workspace: pi, name: "c", input: {}, by: BY }, context);
-		const reported = t.mock.method(console, "error", () => {});
-		const Reshaped = defineWorkspace(Chat.name, {
-			...Chat.info,
-			summary: defineSummary({ version: 1, schema: obj({ words: int() }), fields: [] }),
-		});
-		await w.reload(
-			PLUGIN,
-			context,
-			defineFacet((host) => {
-				thingServer(host, Noted, { implement: () => ({}) });
-				workspaceServer(host, Reshaped, {});
-			}),
-		);
-		await eventually(
-			() =>
-				Promise.resolve(
-					reported.mock.calls.some((call) => String(call.arguments[0]).includes("summary is refused")),
-				),
-			(seen) => seen,
-		);
-		await setRowFacts(things, Chat, { row: chat, summary: { turns: 5 } }, context);
-		await refused(setRowFacts(things, Chat, { row: chat, summary: { words: 5 } }, context));
 	});
 });
 

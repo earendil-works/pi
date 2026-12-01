@@ -39,7 +39,8 @@ export const ThingColumns = defineColumns("things.thing-columns", {
  * A row's facts every list may show, filter and sort by (target §14, "Row facts, summaries and marks"), on things and
  * workspaces alike: when it was last active (`touchedAt`, ms; its making at first), what it asks of its viewers
  * (`attention`, one of `ATTENTION`), and its kind's summary (`summary`, `null` for none) with the summary's version it
- * was written at (`summaryVersion`, 0 for none): published by the kind's plugin after its own commit (`Things.setFacts`).
+ * was written at (`summaryVersion`, 0 for none): published by the kind's plugin after its own commit
+ * (`Things.setFacts`).
  */
 const ROW_FACTS = {
 	touchedAt: int(),
@@ -141,6 +142,16 @@ export const Marks = defineTable("things.marks", {
 	indexes: { by_row: ["row"], by_person_mark: ["person", "mark"] },
 });
 
+/**
+ * The form of each kind's summary in use (target §14, `summary-forms.ts`): its version and its schema's fingerprint,
+ * what the stored summaries of the kind were written in; checked at every registration of the kind, across restarts.
+ */
+export const SummaryForms = defineTable("things.summary-forms", {
+	version: 1,
+	columns: { kind: str(), version: int(), fingerprint: str() },
+	key: ["kind"],
+});
+
 /** A thing or party from above, shown or hidden in a workspace by hand. By item: a deleted thing's switches. */
 export const Switches = defineTable("things.switches", {
 	version: 1,
@@ -221,4 +232,5 @@ export type Tables = PeopleTables & {
 	readonly ticks: TableOf<typeof TickRows>;
 	readonly home: TableOf<typeof HomeMark>;
 	readonly marks: TableOf<typeof Marks>;
+	readonly summaryForms: TableOf<typeof SummaryForms>;
 };
