@@ -456,7 +456,14 @@ import Testing
 			process.arguments = arguments
 			try process.run()
 			process.waitUntilExit()
-			guard process.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
+			guard process.terminationStatus == 0 else {
+				throw Failed(description: "hdiutil \(arguments.joined(separator: " ")) exited with \(process.terminationStatus)")
+			}
+		}
+
+		/// What failed, said as it is.
+		struct Failed: Error, CustomStringConvertible {
+			let description: String
 		}
 	}
 
