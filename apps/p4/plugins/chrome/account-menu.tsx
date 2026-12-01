@@ -27,37 +27,35 @@ export function AccountMenu({ narrow }: { readonly narrow: boolean }) {
 	const action = useAction();
 	if (me?.kind !== "person") return null;
 	return (
-		<>
-			<Menu.Root>
-				<Menu.Trigger
-					data-account-menu=""
-					render={
-						narrow ? (
-							<IconButton aria-label={t("account")} />
-						) : (
-							<Button
-								className={styles.trigger}
-								density="compact"
-								hierarchy="tertiary"
-								iconEnd={<KeyboardArrowDownIcon />}
-							/>
-						)
-					}
-				>
-					{narrow ? <PersonIcon /> : <span className={styles.name}>{me.name}</span>}
-				</Menu.Trigger>
-				<Menu.Portal>
-					<Menu.Positioner align="end" sideOffset={4}>
-						<Menu.Popup data-account-popup="">
-							<Menu.Group>
-								<Menu.GroupLabel>{t("signedInAs", me.name)}</Menu.GroupLabel>
-							</Menu.Group>
-							<AccountItems action={action} />
-						</Menu.Popup>
-					</Menu.Positioner>
-				</Menu.Portal>
-			</Menu.Root>
-		</>
+		<Menu.Root>
+			<Menu.Trigger
+				data-account-menu=""
+				render={
+					narrow ? (
+						<IconButton aria-label={t("account")} />
+					) : (
+						<Button
+							className={styles.trigger}
+							density="compact"
+							hierarchy="tertiary"
+							iconEnd={<KeyboardArrowDownIcon />}
+						/>
+					)
+				}
+			>
+				{narrow ? <PersonIcon /> : <span className={styles.name}>{me.name}</span>}
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={4}>
+					<Menu.Popup data-account-popup="">
+						<Menu.Group>
+							<Menu.GroupLabel>{t("signedInAs", me.name)}</Menu.GroupLabel>
+						</Menu.Group>
+						<AccountItems action={action} />
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
 	);
 }
 
