@@ -80,7 +80,7 @@
                     "$ref": "#/$defs/McpExposure",
                     "description": "How tools reach the model."
                   },
-                  "description": "Exposure of single tools, overriding `exposure`. Keys are tool names as the server offers them, or patterns where `*` matches any characters. An exact name wins over patterns; among patterns, the first match wins."
+                  "description": "Exposure of single tools, overriding `exposure`. Keys are tool names as the server offers them, or patterns where `*` matches any characters. An exact name wins over patterns; among patterns, the first match wins. hidden removes tools, so \"exposure\": \"hidden\" with overrides for a few tools exposes only those."
                 }
               },
               "required": [
@@ -173,7 +173,7 @@
                     "$ref": "#/$defs/McpExposure",
                     "description": "How tools reach the model."
                   },
-                  "description": "Exposure of single tools, overriding `exposure`. Keys are tool names as the server offers them, or patterns where `*` matches any characters. An exact name wins over patterns; among patterns, the first match wins."
+                  "description": "Exposure of single tools, overriding `exposure`. Keys are tool names as the server offers them, or patterns where `*` matches any characters. An exact name wins over patterns; among patterns, the first match wins. hidden removes tools, so \"exposure\": \"hidden\" with overrides for a few tools exposes only those."
                 }
               },
               "required": [
@@ -199,7 +199,7 @@
                     "$ref": "#/$defs/McpExposure",
                     "description": "How tools reach the model."
                   },
-                  "description": "Exposure of single tools, overriding `exposure`. Keys are tool names as the server offers them, or patterns where `*` matches any characters. An exact name wins over patterns; among patterns, the first match wins."
+                  "description": "Exposure of single tools, overriding `exposure`. Keys are tool names as the server offers them, or patterns where `*` matches any characters. An exact name wins over patterns; among patterns, the first match wins. hidden removes tools, so \"exposure\": \"hidden\" with overrides for a few tools exposes only those."
                 }
               },
               "additionalProperties": false,
@@ -275,13 +275,13 @@
         "clientName": {
           "type": "string",
           "pattern": "\\S",
-          "description": "client_name sent with dynamic client registration. Default: pi."
+          "description": "client_name sent with dynamic client registration, for servers that only accept known clients. Default: pi."
         },
         "clientRegistration": {
           "anyOf": [
             {
               "const": "auto",
-              "description": "The Client ID Metadata Document when the authorization server supports it, otherwise dynamic client registration; with clientName or a callbackUrl other than /callback on localhost or 127.0.0.1, always dynamic client registration (default)."
+              "description": "The application's Client ID Metadata Document when the authorization server supports them for public clients, otherwise dynamic client registration (default)."
             },
             {
               "const": "dcr",
@@ -289,10 +289,10 @@
             },
             {
               "const": "cimd",
-              "description": "Always the Client ID Metadata Document; sign-in fails without support. Cannot be combined with clientId or clientName, and callbackUrl must be /callback on localhost or 127.0.0.1."
+              "description": "Always the Client ID Metadata Document; sign-in fails without support. Cannot be combined with clientId or clientName."
             }
           ],
-          "description": "How pi identifies itself without clientId."
+          "description": "How pi identifies itself without clientId. auto (default): pi's Client ID Metadata Document on pi.dev when the authorization server supports it, otherwise dynamic client registration; with clientName or a callbackUrl other than /callback on localhost or 127.0.0.1, always dynamic client registration. dcr: always dynamic client registration. cimd: always the document; cannot be combined with clientId or clientName, and callbackUrl must be /callback on localhost or 127.0.0.1."
         },
         "authServerMetadataUrl": {
           "type": "string",

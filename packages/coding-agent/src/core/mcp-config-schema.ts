@@ -5,10 +5,10 @@
  * file re-annotates some of them with pi's behavior (`${NAME}` and `!cmd` values, the session working
  * directory, pi's OAuth defaults) while keeping pi-mcp's validation keywords, adds pi's fields
  * (`exposure`, `toolExposure`, `auth`, `autoEnableCodemode`, project overrides), and assembles the
- * published document. Runtime validation stays in `mcp-servers.ts` and pi-mcp, which keep unknown
- * fields for forward compatibility; the published schema rejects them so editors flag mistyped keys.
- * `test/config-schemas.test.ts` pins agreement with the runtime validators and, at compile time, with
- * the runtime configuration types. Known, intentional differences:
+ * published document. pi's configuration types (`mcp-servers.ts`) derive from it. Runtime validation
+ * stays in `mcp-servers.ts` and pi-mcp, which keep unknown fields for forward compatibility; the
+ * published schema rejects them so editors flag mistyped keys. `test/config-schemas.test.ts` pins
+ * agreement with the runtime validators. Known, intentional differences:
  *
  * - Cross-field rules stay prose in descriptions: bare override entries and `auth` being limited to
  *   one file, `auth` requiring https except on loopback hosts, `cimd` restrictions, and matching
@@ -44,21 +44,23 @@ import {
 	unsafe,
 } from "@earendil-works/pi-schema";
 import { Type } from "typebox";
+import { MCP_EXPOSURE_ALIASES, MCP_EXPOSURES, type McpExposure } from "./mcp-servers.ts";
 
-type McpExposureValue = "codemode" | "deferred" | "direct" | "hidden" | "codemode-deferred";
+// A record over McpExposure, so a new exposure does not compile without its description.
+const EXPOSURE_DESCRIPTIONS: Readonly<Record<McpExposure, string>> = {
+	codemode: "Callable from codemode scripts, but not declared to the model (default).",
+	deferred: "Not declared to the model until tool_search loads it; then called directly.",
+	direct: "Declared to the model like a built-in tool.",
+	hidden: "Registered but unreachable.",
+};
 
-function mcpExposure(options: Annotations<McpExposureValue>) {
+function mcpExposure(options: Annotations<string>) {
 	return union(
 		[
-			lit("codemode", {
-				description: "Callable from codemode scripts, but not declared to the model (default).",
-			}),
-			lit("deferred", {
-				description: "Not declared to the model until tool_search loads it; then called directly.",
-			}),
-			lit("direct", { description: "Declared to the model like a built-in tool." }),
-			lit("hidden", { description: "Registered but unreachable." }),
-			lit("codemode-deferred", { deprecated: true, description: 'Alias for "codemode".' }),
+			...MCP_EXPOSURES.map((exposure) => lit(exposure, { description: EXPOSURE_DESCRIPTIONS[exposure] })),
+			...Object.entries(MCP_EXPOSURE_ALIASES).map(([alias, exposure]) =>
+				lit(alias, { deprecated: true, description: `Alias for "${exposure}".` }),
+			),
 		],
 		options,
 	);
@@ -72,7 +74,8 @@ function toolExposureField() {
 			description:
 				"Exposure of single tools, overriding `exposure`. Keys are tool names as the server offers them, " +
 				"or patterns where `*` matches any characters. An exact name wins over patterns; among patterns, " +
-				"the first match wins.",
+				'the first match wins. hidden removes tools, so "exposure": "hidden" with overrides for a few ' +
+				"tools exposes only those.",
 		}),
 	);
 }
@@ -113,29 +116,21 @@ const mcpOAuthJson = obj(
 		),
 		clientName: opt(
 			annotated(mcpOAuthProperties.clientName.schema, {
-				description: "client_name sent with dynamic client registration. Default: pi.",
+				description:
+					"client_name sent with dynamic client registration, for servers that only accept known clients. " +
+					"Default: pi.",
 			}),
 		),
-		// Rebuilt rather than annotated, since pi describes each mode; the test's type check against
-		// McpOAuthConfig catches a mode pi-mcp adds.
 		clientRegistration: opt(
-			union(
-				[
-					lit("auto", {
-						description:
-							"The Client ID Metadata Document when the authorization server supports it, otherwise " +
-							"dynamic client registration; with clientName or a callbackUrl other than /callback on " +
-							"localhost or 127.0.0.1, always dynamic client registration (default).",
-					}),
-					lit("dcr", { description: "Always dynamic client registration." }),
-					lit("cimd", {
-						description:
-							"Always the Client ID Metadata Document; sign-in fails without support. Cannot be combined " +
-							"with clientId or clientName, and callbackUrl must be /callback on localhost or 127.0.0.1.",
-					}),
-				],
-				{ description: "How pi identifies itself without clientId." },
-			),
+			annotated(mcpOAuthProperties.clientRegistration.schema, {
+				description:
+					"How pi identifies itself without clientId. auto (default): pi's Client ID Metadata Document on " +
+					"pi.dev when the authorization server supports it, otherwise dynamic client registration; with " +
+					"clientName or a callbackUrl other than /callback on localhost or 127.0.0.1, always dynamic " +
+					"client registration. dcr: always dynamic client registration. cimd: always the document; " +
+					"cannot be combined with clientId or clientName, and callbackUrl must be /callback on " +
+					"localhost or 127.0.0.1.",
+			}),
 		),
 	},
 	{ description: "OAuth client settings for servers that do not support dynamic client registration." },
@@ -237,9 +232,16 @@ const mcpConfigJson = obj(
 	},
 );
 
-// Typed for TypeBox (`Static`, `Compile`), like pi-ai's schemas in pi-ai-schemas.ts: the same JSON.
-export const McpExposureSchema = Type.Unsafe<Static<typeof mcpExposureJson>>(mcpExposureJson);
-export const McpOAuthSchema = Type.Unsafe<Static<typeof mcpOAuthJson>>(mcpOAuthJson);
-export const McpStdioServerSchema = Type.Unsafe<Static<typeof mcpStdioServerJson>>(mcpStdioServerJson);
-export const McpHttpServerSchema = Type.Unsafe<Static<typeof mcpHttpServerJson>>(mcpHttpServerJson);
-export const McpConfigSchema = Type.Unsafe<Static<typeof mcpConfigJson>>(mcpConfigJson);
+/** The schema's type of a stdio server entry; `mcp-servers.ts` narrows its exposures to validated values. */
+export type McpStdioServerEntry = Static<typeof mcpStdioServerJson>;
+
+/** The schema's type of an HTTP server entry; `mcp-servers.ts` narrows its exposures to validated values. */
+export type McpHttpServerEntry = Static<typeof mcpHttpServerJson>;
+
+/** OAuth client settings for servers that do not support dynamic client registration. */
+export type McpOAuthConfig = Static<typeof mcpOAuthJson>;
+
+// For scripts/generate-schemas.ts, which takes TypeBox schemas: the same JSON.
+export const McpExposureSchema = Type.Unsafe(mcpExposureJson);
+export const McpOAuthSchema = Type.Unsafe(mcpOAuthJson);
+export const McpConfigSchema = Type.Unsafe(mcpConfigJson);

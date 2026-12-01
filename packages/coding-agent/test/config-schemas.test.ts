@@ -1,18 +1,11 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Static } from "typebox";
 import { Compile } from "typebox/compile";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderConfigSchemas } from "../scripts/generate-schemas.ts";
 import { KeybindingsManager } from "../src/core/keybindings.ts";
-import type { McpHttpServerSchema, McpOAuthSchema, McpStdioServerSchema } from "../src/core/mcp-config-schema.ts";
-import {
-	type McpHttpServerConfig,
-	type McpOAuthConfig,
-	type McpStdioServerConfig,
-	validateMcpServerConfig,
-} from "../src/core/mcp-servers.ts";
+import { validateMcpServerConfig } from "../src/core/mcp-servers.ts";
 import { ModelConfig } from "../src/core/model-config.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
 import { SettingsSchema } from "../src/core/settings-schema.ts";
@@ -170,22 +163,7 @@ describe("generated configuration schemas", () => {
 		expect(validator.Check(invalid)).toBe(false);
 	});
 
-	it("declares the same mcp.json fields as the runtime types", () => {
-		// Compile-time drift guard: a field or value added to the runtime configuration types without
-		// updating mcp-config-schema.ts fails `npm run check`, so the published schema cannot reject it
-		// silently. Key equality catches fields; assignability catches values, nested `auth` and `oauth`
-		// fields included. Only this direction: the schema also accepts aliases the types resolve away.
-		type KeysEqual<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [keyof A] ? true : false) : false;
-		type Accepts<Schema, Runtime> = [Runtime] extends [Schema] ? true : false;
-		const stdio: KeysEqual<Static<typeof McpStdioServerSchema>, McpStdioServerConfig> &
-			Accepts<Static<typeof McpStdioServerSchema>, McpStdioServerConfig> = true;
-		const http: KeysEqual<Static<typeof McpHttpServerSchema>, McpHttpServerConfig> &
-			Accepts<Static<typeof McpHttpServerSchema>, McpHttpServerConfig> = true;
-		const oauth: KeysEqual<Static<typeof McpOAuthSchema>, McpOAuthConfig> &
-			Accepts<Static<typeof McpOAuthSchema>, McpOAuthConfig> = true;
-		expect([stdio, http, oauth]).toEqual([true, true, true]);
-
-		// Project override entries: the published branch names exactly the fields the loader lets them set.
+	it("names exactly the fields the loader lets project override entries set", () => {
 		const schema = JSON.parse(renderConfigSchemas().get("schemas/mcp.schema.json") ?? "");
 		const entries: { properties: Record<string, unknown>; required?: string[] }[] =
 			schema.properties.mcpServers.patternProperties["^[A-Za-z0-9_-]+$"].anyOf;
