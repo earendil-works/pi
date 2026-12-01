@@ -226,9 +226,8 @@ function RefusedProbe() {
 			<button type="button" data-refused-one onClick={() => setReaders(1)}>
 				one
 			</button>
-			{Array.from({ length: readers }, (_, i) => (
-				<RefusedReader key={i} />
-			))}
+			{readers >= 1 ? <RefusedReader /> : null}
+			{readers >= 2 ? <RefusedReader /> : null}
 		</>
 	);
 }
