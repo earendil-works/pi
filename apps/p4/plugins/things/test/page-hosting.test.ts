@@ -13,17 +13,10 @@ import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	type LocateAnswer,
-	NotesKind,
-	type ThingListRow,
-	until,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, NotesKind, type ThingListRow, until } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
 import { ThingsStore } from "../contract.server.ts";
-import { at, BY, paging } from "./test-app-page.ts";
+import { at, BY, locate, paging } from "./test-app-page.ts";
 
 const NOT_AVAILABLE = `document.querySelector("[data-things-not-available]") !== null`;
 
@@ -246,21 +239,6 @@ describe("sheets through the page host", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
-	/** Sets what `Locate` answers Anna for `target` seen from `workspace`. */
-	function locate(
-		page: OpenedPage,
-		workspace: string,
-		target: { readonly thing?: string; readonly person?: string; readonly group?: string },
-		answer: LocateAnswer,
-	): Promise<void> {
-		const params = { workspace, thing: "", person: "", group: "", under: "", ...target };
-		return page.server.host.root(async (ctx) => {
-			await (await ctx.get(Fixtures, {})).locate(
-				{ list: "things.locate", params, caller: "person:anna", answer },
-				ctx,
-			);
-		}, context);
-	}
 	const party = (key: string, label: string) => ({
 		key,
 		label,

@@ -1,11 +1,13 @@
 // The test app's page tests' world (`page-view.test.ts`, `page-hosting.test.ts`): a test server with the test app
 // (`test/plugins/test-app/`), and the things fixtures where a case needs `Locate`; a tree below Pi of the app A, its
 // child C, a child it doesn't show O, a nested app N with a child M, and Secret beside A that nobody is in; Anna is in
-// A, Kim only in C, Lea only in O. The page is signed in as one of them.
+// A, Kim only in C, Lea only in O. The page is signed in as one of them; a test sets what `Locate` answers it
+// (`locate`).
 
 import assert from "node:assert/strict";
-import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type LocateAnswer, type Source } from "@earendil-works/p4/v1";
 import { DESKTOP, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
+import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
 import { ThingsStore } from "../contract.server.ts";
 
 /** Who writes the tree. */
@@ -26,15 +28,19 @@ export type Tree = {
 export type Who = "anna" | "kim" | "lea";
 
 /**
- * A page signed in as `who` on the tree, with the things fixtures when `fixtures` is set; closed however `fn` ends,
- * after checking the page reported no errors.
+ * A page signed in as `who` on the tree, with the things fixtures when `fixtures` is set and the test plugins
+ * `plugins` besides; closed however `fn` ends, after checking the page reported no errors.
  */
 export async function paging(
 	who: Who,
 	fn: (page: OpenedPage, tree: Tree) => Promise<void>,
-	options: { readonly viewport?: Viewport; readonly fixtures?: boolean } = {},
+	options: { readonly viewport?: Viewport; readonly fixtures?: boolean; readonly plugins?: readonly string[] } = {},
 ): Promise<void> {
-	const plugins = ["test/plugins/test-app", ...(options.fixtures === true ? ["test/plugins/things-fixtures"] : [])];
+	const plugins = [
+		"test/plugins/test-app",
+		...(options.fixtures === true ? ["test/plugins/things-fixtures"] : []),
+		...(options.plugins ?? []),
+	];
 	const viewport = options.viewport ?? DESKTOP;
 	const page = await openPage({ plugins, as: { kind: "person", id: who, name: who }, viewport }, context);
 	try {
@@ -66,4 +72,21 @@ export async function paging(
 /** Waits until the page's address is `path`. */
 export async function at(page: OpenedPage, path: string): Promise<void> {
 	await page.browser.wait(`location.pathname + location.search === ${JSON.stringify(path)}`);
+}
+
+/** Sets what `Locate` answers `who` for `target` seen from `workspace` (the things fixtures). */
+export function locate(
+	page: OpenedPage,
+	workspace: string,
+	target: { readonly thing?: string; readonly person?: string; readonly group?: string },
+	answer: LocateAnswer,
+	who: Who = "anna",
+): Promise<void> {
+	const params = { workspace, thing: "", person: "", group: "", under: "", ...target };
+	return page.server.host.root(async (ctx) => {
+		await (await ctx.get(Fixtures, {})).locate(
+			{ list: "things.locate", params, caller: `person:${who}`, answer },
+			ctx,
+		);
+	}, context);
 }

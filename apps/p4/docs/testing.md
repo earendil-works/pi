@@ -302,6 +302,11 @@ try {
   out) and caller (`callerKey`): `admit` (denied while unset), `rows` (sorted in the list's declared order, a change
   spliced live), `locate`, `ticks`. The list hooks' own test, `plugins/things/test/lists-page.test.ts`, shows the
   pattern.
+- **A plugin applied while the page is open** (a kind's page facet loading, a facet removed and restored): the test
+  writes it into the server's user root (`server.userRoot`), waits until `server.plugins` marks it, then `apply`s,
+  as `p4 apply` does. A user-root plugin imports nothing outside itself, so a directory plugin is copied there from
+  the test plugin's own files (`test/plugins/thing-as-probe/crate/`, which the probe imports too: two builds alike);
+  `plugins/things/test/thing-as-page.test.ts` shows it.
 - **Every case** looks at the phone's viewport (`PHONE`, 390x844, touch emulated) and the desktop's (`DESKTOP`,
   1280x900), light and dark. Wait for what the page shows (`wait`), never sleep; before a screenshot of a dialog or a
   popup, `settled` waits until its animations ended and checks it is on top. The last case asserts that the server

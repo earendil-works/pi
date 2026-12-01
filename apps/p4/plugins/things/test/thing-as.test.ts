@@ -6,7 +6,11 @@
 // two reported once per holder and kind registration; the selection works on identities, never version numbers (a
 // rollback, the same wire shape with other audiences); the owner's history is what kinds are compared with: a kind its
 // owner contradicts implements nothing in the kinds' view, the answers and the interface's Make offers alike, and it
-// is reported, as is a kind implementing only an older version; an owner older than a kind contradicts nothing.
+// is reported, as is a kind implementing only an older version; an owner older than a kind contradicts nothing. The
+// page's binding (`pageBinding`, what `useThingAs` selects with): the newest version both the server binds and the
+// page knows, with the page's handle; `not_on_this_host` without the kind's page facet or for a version only another
+// build has, `uninstalled` and `interface_version` from the server's side first; a changed advertisement selects again
+// (no match refuses, a match keeps the handle); separate builds whose fifth versions differ bind their shared fourth.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, type TestContext } from "node:test";
@@ -28,14 +32,14 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
-import { selectBinding } from "../binding.ts";
+import { type Advertised, type PageBinding, pageBinding, type Selection, selectBinding } from "../binding.ts";
 import { type RegisteredKind, type ServedBinding, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { defineInterface, evolveInterface, type ThingInterface } from "../interface.ts";
 import { kindAccepts, servedOf } from "../interface-accepts.ts";
 import type { InterfaceRef } from "../interface-ref.ts";
 import { defineThing, type KindInfo } from "../kind.ts";
-import { ThingKindsView } from "../kinds-view.ts";
+import { kindView, ThingKindsView } from "../kinds-view.ts";
 import { type InterfaceHolder, thingAs } from "../thing-as.ts";
 import { thingInterface } from "../thing-interface.ts";
 import { thingServer } from "../thing-server.ts";
@@ -382,6 +386,87 @@ describe("selection by identities (pure)", () => {
 		const owner = { plugin: "test-probe", value: { name: "test.probe", versions: [Probe1.identity] } };
 		const ahead = selectBinding(Probe2.identity, "test.box", item([v1, v2]), owner);
 		assert.equal(ahead.kind, "bound");
+	});
+});
+
+describe("the page's binding (pure)", () => {
+	/** What the server advertises with `kinds` installed (each serving what `thingServer` serves), the owner at v2. */
+	const advertised = (...kinds: readonly KindInfo[]): Advertised => ({
+		kinds: new Map(
+			kinds.map((info) => [
+				info.name,
+				kindView({ ...info, served: servedOf(kindAccepts(info).bindable) }, "test-box", new Map()),
+			]),
+		),
+		interfaces: { "test.probe": { plugin: "test-probe", versions: [Probe1.identity, Probe2.identity] } },
+	});
+	const code = (chosen: Selection<PageBinding>) => (chosen.kind === "refused" ? chosen.error.code : "bound");
+	const handle = (chosen: Selection<PageBinding>) => (chosen.kind === "bound" ? chosen.binding.contract : undefined);
+	/** A build of `test.box` to its version 4, alike in every build (v2 implements `Probe2`). */
+	const fourth = () =>
+		defineThing("test.box", { implements: Probe1, version: 1, makers: "anyone", ticks: {} })
+			.evolve((e) => e, { implements: Probe2 })
+			.evolve((e) => e.addState("label", str()))
+			.evolve((e) => e.addState("size", str()));
+
+	it("binds the newest version both the server and this page bind, with this page's handle", () => {
+		const both = advertised(BoxV2.info);
+		assert.equal(handle(pageBinding(Probe2.identity, "test.box", BoxV2.info.versions, both)), BoxV2.contract);
+		const older = pageBinding(Probe1.identity, "test.box", BoxV2.info.versions, both);
+		assert.equal(handle(older), BoxV2.info.versions[0]!.contract);
+	});
+
+	it("refuses `not_on_this_host` without the kind's page facet, and for a version only another build has", () => {
+		const both = advertised(BoxV2.info);
+		const unloaded = pageBinding(Probe2.identity, "test.box", undefined, both);
+		assert.equal(code(unloaded), "not_on_this_host");
+		assert.match(unloaded.kind === "refused" ? unloaded.error.message : "", /page facet isn't loaded/);
+		// This page's v2 is another build: the server binds its own v2, which this page doesn't know.
+		const Other = BoxV1.evolve((e) => e.addState("note", str()), { implements: Probe2 });
+		const another = pageBinding(Probe2.identity, "test.box", Other.info.versions, both);
+		assert.equal(code(another), "not_on_this_host");
+		assert.match(another.kind === "refused" ? another.error.message : "", /another build/);
+		// Their shared v1 still binds.
+		assert.equal(handle(pageBinding(Probe1.identity, "test.box", Other.info.versions, both)), BoxV1.contract);
+	});
+
+	it("tells `uninstalled` and `interface_version` apart: the server's refusals come first", () => {
+		const none = pageBinding(Probe2.identity, "test.box", BoxV2.info.versions, advertised());
+		assert.equal(code(none), "uninstalled");
+		// The server at v1 binds no v2 consumer: the party to update is named, though this page knows v2.
+		const behind = pageBinding(Probe2.identity, "test.box", BoxV2.info.versions, advertised(BoxV1.info));
+		assert.equal(code(behind), "interface_version");
+		assert.match(behind.kind === "refused" ? behind.error.message : "", /update the test-box plugin/);
+	});
+
+	it("selects again on a changed advertisement: no match refuses, a match keeps the same handle", () => {
+		const chain = BoxV2.info.versions;
+		const first = pageBinding(Probe2.identity, "test.box", chain, advertised(BoxV2.info));
+		assert.equal(handle(first), BoxV2.contract);
+		// The server rolled back to v1 without an unbind: the binding is withdrawn.
+		assert.equal(code(pageBinding(Probe2.identity, "test.box", chain, advertised(BoxV1.info))), "interface_version");
+		// Another kind's data changed: the same handle, so the page's hold (keyed by contract and params) stays.
+		const Lamp = defineThing("test.lamp", { version: 1, makers: "anyone", ticks: {} });
+		const later = pageBinding(Probe2.identity, "test.box", chain, advertised(BoxV2.info, Lamp.info));
+		assert.equal(handle(later), handle(first));
+	});
+
+	it("separate builds whose fifth versions differ bind their shared fourth, by identity, with this page's handle", () => {
+		const server = { v5: fourth().evolve((e) => e.addState("a", str())) };
+		const v4 = fourth();
+		const page = { v4, v5: v4.evolve((e) => e.addState("b", str())) };
+		assert.notEqual(server.v5.contract.fingerprint, page.v5.contract.fingerprint);
+		const chosen = pageBinding(Probe2.identity, "test.box", page.v5.info.versions, advertised(server.v5.info));
+		assert.equal(chosen.kind === "bound" ? chosen.binding.version : 0, 4);
+		assert.equal(handle(chosen), page.v4.contract);
+		// The server's own holders bind its fifth.
+		const onServer = selectBinding(
+			Probe2.identity,
+			"test.box",
+			{ plugin: "test-box", value: { ...server.v5.info, served: servedOf(kindAccepts(server.v5.info).bindable) } },
+			undefined,
+		);
+		assert.equal(onServer.kind === "bound" ? onServer.binding.contract : undefined, server.v5.contract);
 	});
 });
 
