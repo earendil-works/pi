@@ -1,6 +1,7 @@
 // The sync protocol over stores with an outbox: slots created once, uploads from the outbox, pulls through
 // `applyBatch()`, archives for stores whose outbox does not reach back, folds into snapshots. The stores hold a plain
 // table: sync knows nothing of what a store keeps.
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -1219,6 +1220,20 @@ describe("the directory remote", () => {
 			`flushDir ${join(SESSION, "snapshots")}`,
 		]);
 		expect((await store.list(SESSION, context)).snapshots).toEqual([5]);
+	});
+
+	it("never makes its root or a session's directory: a write into a missing one fails", async () => {
+		const store = await remote();
+		const root = directories.at(-1)!;
+		await store.putBatch(SESSION, 0, 5, "laptop", bytes(), context);
+		// The root gone, as a drive unplugged: nothing is written below where it was mounted.
+		await rm(root, { recursive: true, force: true });
+		await expect(store.putBatch("session-2", 0, 5, "laptop", bytes(), context)).rejects.toMatchObject({
+			code: "not_found",
+		});
+		await expect(store.putMeta("session-3", { title: "t" }, context)).rejects.toMatchObject({ code: "not_found" });
+		await expect(store.putSnapshot(SESSION, 5, bytes(), context)).rejects.toMatchObject({ code: "not_found" });
+		expect(existsSync(root)).toBe(false);
 	});
 
 	it("writes a description before the session's first slot", async () => {
