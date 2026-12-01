@@ -173,14 +173,15 @@ function migrationOf(declared: SummaryDeclaration, old: unknown, from: number): 
 }
 
 /**
- * Why `summary` is no summary of `declared` (`undefined`: it is): its schema refuses it, it is no strict JSON (a field
- * the schema leaves open holding a `bigint`, a non-finite number, a class instance), or its JSON is longer than
- * `SUMMARY_MAX_BYTES` in UTF-8. The one check of every summary written, set or migrated.
+ * Why `summary` is no summary of `declared` (`undefined`: it is): it is no strict JSON (a `bigint`, a non-finite number,
+ * a class instance, an accessor), its schema refuses it, or its JSON is longer than `SUMMARY_MAX_BYTES` in UTF-8. The
+ * one check of every summary written, set or migrated.
  */
 export function refusal(declared: SummaryDeclaration, summary: unknown): string | undefined {
+	// Strict JSON first: its walk reads only data properties, so no accessor of a value refused here ever runs.
+	if (!isJsonValue(summary)) return "not strict JSON (finite numbers, plain objects and arrays, no cycles)";
 	const reason = checkValue(declared.schema, summary);
 	if (reason !== undefined) return reason;
-	if (!isJsonValue(summary)) return "not strict JSON (finite numbers, plain objects and arrays, no cycles)";
 	const bytes = Buffer.byteLength(JSON.stringify(summary), "utf8");
 	return bytes > SUMMARY_MAX_BYTES ? `${bytes} bytes of JSON, more than ${SUMMARY_MAX_BYTES}` : undefined;
 }

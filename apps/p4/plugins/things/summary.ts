@@ -44,7 +44,7 @@ export function defineSummary<const S extends Schema>(declaration: SummaryDeclar
 	return declaration;
 }
 
-/** A summary's form, as the store records it per kind: its version and its schema's fingerprint (`schemaFingerprint`). */
+/** A summary's form, as the store records it per kind: its version and its schema's fingerprint. */
 export type SummaryForm = { readonly version: number; readonly fingerprint: string };
 
 /**
@@ -56,9 +56,9 @@ export function summaryForm(kind: string, declared: SummaryDeclaration): Summary
 }
 
 /**
- * Why kind `kind`'s summary of form `next` can't follow the one of form `before` (`undefined`: it can): its version goes
- * down, or its shape changed (another fingerprint) at the same version. A higher version follows: its `migrate` moves
- * the stored summaries to it.
+ * Why kind `kind`'s summary of form `next` can't follow the one of form `before` (`undefined`: it can): its version
+ * goes down, or its shape changed (another fingerprint) at the same version. A higher version follows: its `migrate`
+ * moves the stored summaries to it.
  */
 export function nextSummaryRefusal(
 	kind: string,

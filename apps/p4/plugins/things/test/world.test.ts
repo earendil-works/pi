@@ -1366,6 +1366,32 @@ describe("the World's counted work (round 3)", () => {
 		for (const leaf of ["s", "t"]) assert.ok(seen[leaf]!.at(-1)?.b !== undefined, leaf);
 	});
 
+	it("a watched line removed is filed under no ancestor: a change at its old parent reads nothing of it", async (t) => {
+		const { world: w, write, put, tables } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "parent", "pi");
+			for (let i = 0; i < 16; i++) put.line(tx, `gone-${i}`, "parent");
+		});
+		const seen: Answers[] = [];
+		for (let i = 0; i < 16; i++) await w.attach(`gone-${i}`, ADA, told(seen), context);
+		await write((tx) => {
+			for (let i = 0; i < 16; i++) tx.delete(tables.workspaces, { workspace: `gone-${i}` });
+		});
+		seen.length = 0;
+		const get = t.mock.method(w.c.workspaces, "get");
+		await write((tx) => {
+			put.member(tx, "parent", ADA);
+			put.board(tx, "b", "parent");
+		});
+		const gone = get.mock.calls.filter(({ arguments: [key] }) => key.workspace.startsWith("gone-")).length;
+		get.mock.restore();
+		assert.deepEqual([gone, seen.length], [0, 0]);
+		// Its watch is kept: the line back, its view is told.
+		await write((tx) => put.line(tx, "gone-0", "parent"));
+		assert.ok(seen.at(-1)?.b !== undefined);
+	});
+
 	it("a batch of renames on disjoint branches reads each renamed thing once", async (t) => {
 		const { world: w, write, put, tables } = await probe(t);
 		const n = 16;

@@ -4,7 +4,8 @@
 // shape built anew (a reloaded plugin's) follows; a higher version follows and is recorded, and the migration
 // (`row-facts.ts`) moves the stored summaries to it; a lower version, or the same version with another shape, is
 // refused and reported: the one in use before stays, none after a restart (the kind's rows then show no summary and
-// take none, until a registration that follows the recorded form).
+// take none, until a registration that follows the recorded form). A kind gone, or declaring no summary, has none in
+// use from its next judgment on (nothing of its plugin's code kept); its recorded form stays, the stored rows' history.
 
 import { type Context, reportError, type Tx } from "@earendil-works/p4/v1";
 import { nextSummaryRefusal, type SummaryDeclaration, type SummaryForm, summaryForm } from "./summary.ts";
@@ -32,24 +33,41 @@ export class SummariesInUse {
 		return this.#inUse.get(kind);
 	}
 
-	/** Once the judgments asked so far are done: what a summary's write waits for. */
+	/** Once the judgments asked so far are done: what the summaries' migration waits for. */
 	settled(): Promise<void> {
 		return this.#judging;
 	}
 
-	/** Once kind `kind`'s summary `summary` is judged (at once when it was). */
+	/**
+	 * Once kind `kind`'s summary `summary` (its declaration now) is judged: at once when it was, else judged alone,
+	 * after the judgments asked before (a write of the kind's plugin can come before the store's registry handler).
+	 */
 	async ready(kind: string, summary: SummaryDeclaration, ctx: Context): Promise<void> {
-		if (this.#judged.get(kind) !== summary) await this.judge(() => [[kind, summary]], ctx);
+		if (this.#judged.get(kind) !== summary) await this.#queue(() => this.#judgeNow([[kind, summary]], ctx), ctx);
 	}
 
 	/**
-	 * Judges the summaries `declared` (by kind) not judged yet, after the judgments asked before, in one transaction:
-	 * each against its kind's recorded form, a followed one recorded and in use once the transaction committed, a refused
-	 * one reported. A store attempt ending meanwhile ends it quietly (the next attempt judges anew).
+	 * Judges every kind's summary now (`declared`: each kind that declares one, by kind, read when its turn comes),
+	 * after the judgments asked before: a kind no longer in it has none in use; each declaration not judged yet is judged
+	 * in one transaction against its kind's recorded form, a followed one recorded and in use once the transaction
+	 * committed, a refused one reported.
 	 */
 	judge(declared: () => Iterable<readonly [string, SummaryDeclaration]>, ctx: Context): Promise<void> {
+		return this.#queue(() => {
+			const now = new Map(declared());
+			for (const kind of [...this.#judged.keys()]) {
+				if (now.has(kind)) continue;
+				this.#judged.delete(kind);
+				this.#inUse.delete(kind);
+			}
+			return this.#judgeNow(now, ctx);
+		}, ctx);
+	}
+
+	/** Runs `judgment` after the ones asked before; a store attempt ending meanwhile ends it quietly. */
+	#queue(judgment: () => Promise<void>, ctx: Context): Promise<void> {
 		this.#judging = this.#judging.then(() =>
-			this.#judgeNow(declared(), ctx).catch((error) => {
+			judgment().catch((error) => {
 				if (ctx.abortSignal?.aborted !== true)
 					reportError("things: judging the kinds' summaries failed", error, ctx);
 			}),

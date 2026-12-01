@@ -143,7 +143,7 @@ export const Marks = defineTable("things.marks", {
 });
 
 /**
- * The form of each kind's summary in use (target §14, `summary-forms.ts`): its version and its schema's fingerprint,
+ * The form of each kind's summary in use (target §14, `summaries-in-use.ts`): its version and its schema's fingerprint,
  * what the stored summaries of the kind were written in; checked at every registration of the kind, across restarts.
  */
 export const SummaryForms = defineTable("things.summary-forms", {

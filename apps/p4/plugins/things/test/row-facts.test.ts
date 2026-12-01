@@ -202,6 +202,38 @@ describe("a kind's next summary", () => {
 	});
 });
 
+describe("a summary's strict JSON", () => {
+	it("is checked first: an accessor is refused without running, set or migrated", async (t) => {
+		let reads = 0;
+		const accessor = () =>
+			Object.defineProperty({}, "title", {
+				enumerable: true,
+				get() {
+					reads++;
+					return "read";
+				},
+			});
+		const thing = await noted("set");
+		await refused(setRowFacts(things, Noted, { row: thing, summary: accessor() as never }, context));
+		const migrated = await noted("migrated");
+		await setRowFacts(things, Noted, { row: migrated, summary: { title: "t" } }, context);
+		const Accessors = defineSummary({
+			version: 2,
+			schema: obj({ title: str() }),
+			fields: [],
+			migrate: accessor as never,
+		});
+		const reported = t.mock.method(console, "error", () => {});
+		await w.reload(PLUGIN, context, notedFacet(Noted.evolve((e) => e, { summary: Accessors })));
+		await eventually(
+			() => Promise.resolve(reported.mock.calls.some((call) => String(call.arguments[0]).includes(migrated))),
+			(seen) => seen,
+		);
+		assert.equal(reads, 0);
+		assert.deepEqual([factsOf("things", migrated).summary, factsOf("things", migrated).summaryVersion], [null, 0]);
+	});
+});
+
 describe("a summary's bound", () => {
 	it("is 512 bytes of JSON in UTF-8, ASCII or not; a refused write changes nothing", async () => {
 		const thing = await noted();

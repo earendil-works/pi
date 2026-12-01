@@ -495,10 +495,10 @@ export class World {
 	}
 
 	/**
-	 * A changed workspace line: a change of what decides access drops the memos at and below it; a line made or moved
-	 * marks the watched workspaces at and below it to be filed under their ancestors again at the flush (once each, from
-	 * their final path, however many of their lines a commit restores); a parent left without workspaces below it and
-	 * unwatched forgets its memo.
+	 * A changed workspace line: a change of what decides access drops the memos at and below it; a line made, moved or
+	 * gone marks the watched workspaces at and below it to be filed under their ancestors again at the flush (once each,
+	 * from their final path, however many of their lines a commit restores; a gone one under none, its watch kept for
+	 * its return); a parent left without workspaces below it and unwatched forgets its memo.
 	 */
 	#line(before: WorkspaceLine | undefined, after: WorkspaceLine | undefined): void {
 		if (before !== undefined && after !== undefined && !decidesAccess(before, after)) return;
@@ -506,7 +506,7 @@ export class World {
 		this.#changedAt(workspace);
 		if (after === undefined) this.#make.delete(workspace);
 		const moved = before === undefined || after === undefined || before.pathText !== after.pathText;
-		if (moved && after !== undefined) {
+		if (moved) {
 			if (this.#watched(workspace)) this.#pending.refiled.add(workspace);
 			for (const below of this.#watchedBelow.get(workspace) ?? []) this.#pending.refiled.add(below);
 		}
@@ -564,7 +564,10 @@ export class World {
 		return this.#viewsAt.has(workspace) || this.#groupViewsAt.has(workspace);
 	}
 
-	/** Files watched `workspace` under its ancestors (again: its line made or moved), from its line's path text. */
+	/**
+	 * Files watched `workspace` under its ancestors (again: its line made, moved or gone), from its line's path text: a
+	 * workspace without a line under none.
+	 */
 	#fileWatched(workspace: string): void {
 		this.#unfileWatched(workspace);
 		const line = this.c.workspaces.get({ workspace });

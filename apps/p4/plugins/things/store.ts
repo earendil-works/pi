@@ -69,7 +69,7 @@ import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { type FactsKind, RowFacts } from "./row-facts.ts";
 import { serveSignOuts } from "./sign-outs.ts";
-import { SummariesInUse } from "./summary-forms.ts";
+import { SummariesInUse } from "./summaries-in-use.ts";
 import {
 	type Changes,
 	HomeMark,

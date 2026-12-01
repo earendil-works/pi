@@ -1,11 +1,13 @@
-// Each kind's summary in use (`summary-forms.ts`, target §14): judged at every registration against the form recorded
-// for the kind (its version and its schema's fingerprint), across reloads and restarts: the same shape built anew
-// follows, a changed shape at the same version and a lower version are refused and reported (the one before stays,
-// none after a restart or a reload of the store), a higher version is recorded and migrates the rows.
+// Each kind's summary in use (`summaries-in-use.ts`, target §14): judged at every registration against the form
+// recorded for the kind (its version and its schema's fingerprint), across reloads and restarts: the same shape built
+// anew follows, a changed shape at the same version and a lower version are refused and reported (the one before
+// stays, none after a restart or a reload of the store), a higher version is recorded and migrates the rows; a kind
+// gone or declaring no summary has none in use, its declaration let go; a write waits for its kind's judgment.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
 import {
+	type Context,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	defineSummary,
@@ -20,9 +22,11 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
-import { eventually } from "../../../test/until.ts";
+import { collected, eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
+import { SummariesInUse } from "../summaries-in-use.ts";
+import type { SummaryDeclaration } from "../summary.ts";
 import { THINGS, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -173,5 +177,95 @@ describe("a kind's summary in use", () => {
 			(found) => found.length > 0,
 		);
 		await refused(setRowFacts(fourth.things, Chat, { row, summary: { turns: 1 } }, context));
+	});
+});
+
+describe("a kind gone or declaring no summary", () => {
+	it("has none in use: a refused shape after it can't bring back the one before", async (t) => {
+		const { w, store, things, pi } = await opened();
+		t.after(() => w.close(context));
+		const Chat = chat();
+		const row = await store.makeWorkspace({ kind: Chat.name, workspace: pi, name: "c", input: {}, by: BY }, context);
+		await setRowFacts(things, Chat, { row, summary: { turns: 1 } }, context);
+		const none = defineWorkspace(Chat.name, { leaf: true, makers: "anyone", input: obj({}) });
+		await w.reload(PLUGIN, context, facet(none));
+		await eventually(
+			() =>
+				setRowFacts(things, Chat, { row, summary: { turns: 2 } }, context).then(
+					() => false,
+					() => true,
+				),
+			(refusedNow) => refusedNow,
+		);
+		const reported = mockErrors(t);
+		await w.reload(PLUGIN, context, facet(chat(obj({ words: int() }))));
+		await refusalOf(reported, Chat.name);
+		assert.ok(refusals(reported)[0]!.includes("it has none"));
+		await refused(setRowFacts(things, Chat, { row, summary: { turns: 3 } }, context));
+		assert.notEqual(w.rows("workspaces").find((r) => r.workspace === row)!.summary, '{"turns":3}');
+	});
+
+	it("lets its declaration and its migrate go; its recorded form stays", async (t) => {
+		const { w } = await opened();
+		t.after(() => w.close(context));
+		const migrates: WeakRef<object>[] = [];
+		for (let i = 0; i < 8; i++) {
+			const migrate = () => ({ total: i }) as never;
+			migrates.push(new WeakRef(migrate));
+			const Kind = defineWorkspace(`test.form-churn-${i}`, {
+				leaf: true,
+				makers: "anyone",
+				input: obj({}),
+				summary: defineSummary({ version: 2, schema: obj({ total: int() }), fields: [], migrate }),
+			});
+			await w.reload(PLUGIN, context, facet(Kind));
+			await eventually(
+				() => Promise.resolve(w.rows("summary-forms").some((r) => r.kind === Kind.name)),
+				(recorded) => recorded,
+			);
+		}
+		// Every kind but the last is gone: their declarations judged away with the next registration.
+		assert.ok(await collected(migrates.slice(0, -1)), "a gone kind's migrate is still held");
+		assert.equal(w.rows("summary-forms").filter((r) => String(r.kind).startsWith("test.form-churn-")).length, 8);
+	});
+});
+
+describe("a summary write", () => {
+	it("waits for its kind's declaration to be judged when the store's registry handler hasn't yet", async (t) => {
+		const { w, store, things, pi } = await opened();
+		t.after(() => w.close(context));
+		const Chat = chat();
+		const row = await store.makeWorkspace({ kind: Chat.name, workspace: pi, name: "c", input: {}, by: BY }, context);
+		await setRowFacts(things, Chat, { row, summary: { turns: 1 } }, context);
+		// The registry handler's judgment of the next version is held back until the write is done.
+		const seen = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const judge = SummariesInUse.prototype.judge;
+		const held = t.mock.method(
+			SummariesInUse.prototype,
+			"judge",
+			function (
+				this: SummariesInUse,
+				declared: () => Iterable<readonly [string, SummaryDeclaration]>,
+				ctx: Context,
+			) {
+				const pairs = [...declared()];
+				if (!pairs.some(([kind, summary]) => kind === Chat.name && summary.version === 2)) {
+					return judge.call(this, () => pairs, ctx);
+				}
+				seen.resolve();
+				return release.promise.then(() => judge.call(this, () => pairs, ctx));
+			},
+		);
+		try {
+			await w.reload(PLUGIN, context, facet(chat(obj({ words: int() }), 2, () => ({ words: 0 }) as never)));
+			await seen.promise;
+			await setRowFacts(things, Chat, { row, summary: { words: 7 } as never }, context);
+			const stored = w.rows("workspaces").find((r) => r.workspace === row)!;
+			assert.deepEqual([stored.summary, Number(stored.summaryVersion)], ['{"words":7}', 2]);
+		} finally {
+			release.resolve();
+			held.mock.restore();
+		}
 	});
 });
