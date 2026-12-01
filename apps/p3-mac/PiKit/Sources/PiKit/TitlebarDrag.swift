@@ -41,12 +41,11 @@ final class TitlebarDrag {
 	var area: CGRect = .zero {
 		didSet {
 			guard area != oldValue else { return }
-			pointer.give(pointerInArea())
 			followPointer()
 		}
 	}
-	/// Where the pointer is in the page while it is over the window (the window on top there) and the window is not in
-	/// full screen, else `nil`: `pagePoint(atScreen:)` of the pointer's screen location.
+	/// Where the pointer is, as a point of the page, while the window is not in full screen, else `nil`; whether the
+	/// window is on top there is `topmost`'s to say.
 	var pointerNow: () -> CGPoint? = { nil }
 	/// The number of the window on top at a point of the screen.
 	var topmost: (CGPoint) -> Int = { NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: 0) }
@@ -63,7 +62,10 @@ final class TitlebarDrag {
 	init(window: NSWindow, send: @escaping (CGPoint?) -> Int) {
 		self.window = window
 		pointer = PagePointer(send: send)
-		pointerNow = { [weak self] in self?.pagePoint(atScreen: NSEvent.mouseLocation) }
+		pointerNow = { [weak window] in
+			guard let window, !window.styleMask.contains(.fullScreen) else { return nil }
+			return window.pagePoint(window.convertPoint(fromScreen: NSEvent.mouseLocation))
+		}
 		window.acceptsMouseMovedEvents = true
 		monitor = MouseMonitor(Self.events) { [weak self] event in
 			guard let self else { return event }
@@ -74,19 +76,16 @@ final class TitlebarDrag {
 			userInfo: nil)
 		window.contentView?.addTrackingArea(tracking)
 		self.tracking = tracking
-		observers.observe(NSWindow.didMoveNotification, object: window) { drag in
-			drag.pointer.give(drag.pointerInArea())
-			drag.followPointer()
-		}
+		observers.observe(NSWindow.didMoveNotification, object: window) { $0.followPointer() }
 		observers.observe(NSMenu.didBeginTrackingNotification, object: nil) { drag in
 			drag.menus += 1
-			drag.followPointer()
+			// A menu takes the pointer's moves: the visit ends, and the pointer where the last menu left it is a new
+			// one (Astra, review rounds 9 and 10).
+			if drag.menus == 1 { drag.pointer.give(nil) }
+			drag.followMovable(nil)
 		}
 		observers.observe(NSMenu.didEndTrackingNotification, object: nil) { drag in
 			drag.menus = max(0, drag.menus - 1)
-			// The pointer may have come over the bar while the menu tracked, which took its moves (Astra, review round
-			// 9).
-			if drag.menus == 0 { drag.pointer.give(drag.pointerInArea()) }
 			drag.followPointer()
 		}
 	}
@@ -107,29 +106,29 @@ final class TitlebarDrag {
 	/// Takes the page's answer about the pointer.
 	func take(_ answer: PointerAnswer) {
 		pointer.take(answer)
-		followPointer()
+		followMovable(pointerOnPage())
 	}
 
 	/// Gives the page the pointer again, where it is now: a new document, or a new bridge in it, has not heard of it.
 	func giveAgain() {
-		pointer.giveAgain(pointerInArea())
-		followPointer()
-	}
-
-	/// The page's point for `location` on the screen, if the window is the one on top there and not in full screen.
-	func pagePoint(atScreen location: CGPoint) -> CGPoint? {
-		guard let window, !window.styleMask.contains(.fullScreen), topmost(location) == window.windowNumber else { return nil }
-		return window.pagePoint(window.convertPoint(fromScreen: location))
+		let point = pointerOnPage()
+		pointer.giveAgain(point)
+		followMovable(point)
 	}
 
 	/// The monitor's look at `event`: `nil` once it started the window's drag, else the event to let through.
 	func handle(_ event: NSEvent) -> NSEvent? {
-		guard let window, event.window === window, event.type != .mouseExited, !window.styleMask.contains(.fullScreen),
-			let point = window.pagePoint(event.locationInWindow)
-		else {
-			// Elsewhere, in full screen, or out of the window: an exit's point may still be on the window's edge, and
-			// no move may follow it (onto the desktop), so where the pointer is now counts.
-			pointer.give(pointerInArea())
+		guard let window, event.window === window, !window.styleMask.contains(.fullScreen) else {
+			// Elsewhere, or in full screen.
+			followPointer()
+			return event
+		}
+		guard event.type != .mouseExited, let point = window.pagePoint(event.locationInWindow) else {
+			// Out of the window, also of one of its views (a window button, the web view): the visit ends, also when
+			// the pointer is back by the time the app sees it (Astra, review round 10: else the old answer counted for
+			// the return; another view's exit only costs a new answer). An exit's point may still be on the window's
+			// edge, and no move may follow it (onto the desktop), so where the pointer is now counts.
+			pointer.give(nil)
 			followPointer()
 			return event
 		}
@@ -144,7 +143,6 @@ final class TitlebarDrag {
 			// round 8). The visit at the event's point ended, also when the pointer is back there by now: its answer
 			// counts no more (Astra, review round 9), and where the pointer is now is a visit of its own.
 			pointer.give(nil)
-			pointer.give(pointerInArea())
 			followPointer()
 			return event
 		}
@@ -156,20 +154,25 @@ final class TitlebarDrag {
 		return nil
 	}
 
-	/// The window movable or not for where the pointer is now (an answer may have come, or the area moved): not movable
-	/// only while no menu tracks and the pointer is at a point of the page's that is not free.
+	/// Gives the page the pointer where it is now, if it is the page's, and sets the window movable for it.
 	private func followPointer() {
-		guard let window else { return }
-		guard menus == 0, let point = pointerNow() else {
-			window.isMovable = true
-			return
-		}
-		window.isMovable = pointer.isFree(at: point) || !isPage(point)
+		let point = pointerOnPage()
+		pointer.give(point)
+		followMovable(point)
 	}
 
-	/// The pointer's point now if it is the page's.
-	private func pointerInArea() -> CGPoint? {
-		guard let point = pointerNow(), isPage(point) else { return nil }
+	/// The window movable or not for the pointer at `point` of the page's (`nil`: elsewhere): not movable only while no
+	/// menu tracks and the point is not free.
+	private func followMovable(_ point: CGPoint?) {
+		window?.isMovable = menus > 0 || point.map(pointer.isFree(at:)) ?? true
+	}
+
+	/// The pointer's point now if it is the page's: read once, decided by the area first, the window server asked only
+	/// for a point in it (Astra, review round 10).
+	private func pointerOnPage() -> CGPoint? {
+		guard let window, let point = pointerNow(), isPage(point), let screen = window.screenPoint(ofPage: point),
+			topmost(screen) == window.windowNumber
+		else { return nil }
 		return point
 	}
 

@@ -21,15 +21,15 @@ extension NSWindow {
 				return false
 			}
 			// AppKit's own hit test, its edges as AppKit has them (Astra, review round 9), before the opacity: on each
-			// move the drag asks, for each button (Opus, review round 8). A hidden button is hit nowhere.
+			// move the drag asks, for each button (Opus, review round 8). A hidden button, or one in a hidden
+			// container, is hit nowhere.
 			let inContainer = container.convert(host.convertPoint(fromScreen: screen), from: nil)
-			guard button.hitTest(inContainer) != nil else { return false }
-			return !button.isHiddenOrHasHiddenAncestor && button.drawnOpacity > 0
+			return button.hitTest(inContainer) != nil && button.drawnOpacity > 0
 		}
 	}
 
 	/// `point` of the page on the screen.
-	private func screenPoint(ofPage point: CGPoint) -> CGPoint? {
+	func screenPoint(ofPage point: CGPoint) -> CGPoint? {
 		guard let content = contentView else { return nil }
 		let local = content.isFlipped ? point : CGPoint(x: point.x, y: content.bounds.height - point.y)
 		return convertPoint(toScreen: content.convert(local, to: nil))

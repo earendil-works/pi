@@ -118,14 +118,7 @@ const INTERACTIVE = [
 function controlAt(at: Point): Rect | null {
 	const hit = hitAt(at);
 	if (hit === null) return dot(at);
-	// Read once a frame: `--app-region` as `hit` inherits it.
-	const marked = region(hit);
-	const control =
-		interactive(hit) ??
-		implicitSummary(hit) ??
-		editableRegion(hit) ??
-		(marked === "no-drag" ? outermost(hit, noDrag) : null) ??
-		(marked === "drag" ? null : hit);
+	const control = interactive(hit) ?? implicitSummary(hit) ?? editableRegion(hit) ?? marked(hit);
 	if (control === null) return null;
 	// The layout viewport without its scrollbars: what `elementFromPoint` hits.
 	const root = document.documentElement;
@@ -193,11 +186,15 @@ function implicitSummary(hit: Element): Element | null {
 
 /**
  * The outermost of `hit` and its ancestors that `is` holds for, in an unbroken line from `hit`, or `null`: an editable
- * region, or a container marked `--app-region: no-drag` (the property inherits), is one control, not one per child.
+ * region is one control, not one per child.
  */
 function outermost(hit: Element, is: (element: Element) => boolean): Element | null {
-	if (!is(hit)) return null;
-	let outer = hit;
+	return is(hit) ? widest(hit, is) : null;
+}
+
+/** The outermost of `element` (which `is` holds for) and its ancestors that `is` holds for, in an unbroken line. */
+function widest(element: Element, is: (element: Element) => boolean): Element {
+	let outer = element;
 	for (let parent = parentOf(outer); parent !== null && is(parent); parent = parentOf(outer)) outer = parent;
 	return outer;
 }
@@ -215,6 +212,22 @@ function editableRegion(hit: Element): Element | null {
 /** Whether a person edits `element`. */
 function editable(element: Element): boolean {
 	return element instanceof HTMLElement && element.isContentEditable;
+}
+
+/**
+ * What `hit`'s mark makes of it (`--app-region` as it inherits it, read once): `null` in a region marked for dragging;
+ * the outermost element marked `no-drag`; else `hit`, which the page has not marked (Opus and Astra, review round 10:
+ * the mark read once a look, and only for a hit that is no control of its own).
+ */
+function marked(hit: Element): Element | null {
+	switch (region(hit)) {
+		case "drag":
+			return null;
+		case "no-drag":
+			return widest(hit, noDrag);
+		default:
+			return hit;
+	}
 }
 
 /** Whether `element` is marked `--app-region: no-drag`. */

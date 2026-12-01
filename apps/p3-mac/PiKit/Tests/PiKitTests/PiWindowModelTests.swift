@@ -433,7 +433,7 @@ import WebKit
 	@Test func thePointerGoesToThePageTheLatestOnceTheOneBeforeCameAndToANewDocumentOnceItIsShown() async throws {
 		let pi = try TestPi()
 		defer { pi.close() }
-		try await running(pi) { model, _ in
+		try await running(pi) { model, window in
 			try await loaded(model, pi)
 			try await ready(model)
 			let record = """
@@ -445,6 +445,8 @@ import WebKit
 			drag.stop()
 			let resting = CGPoint(x: 300, y: 10)
 			drag.pointerNow = { resting }
+			// The test's window on top wherever the pointer is.
+			drag.topmost = { [window] _ in window.windowNumber }
 			_ = try await model.page.callJavaScript(record)
 			for x in 500..<550 { drag.pointer.give(CGPoint(x: x, y: 16)) }
 			try await untilAsync("the last pointer came") {
@@ -482,13 +484,15 @@ import WebKit
 		// from the back-forward cache, or a new bridge, keeps the point it had and answers a number that counts.
 		let pi = try TestPi()
 		defer { pi.close() }
-		try await running(pi) { model, _ in
+		try await running(pi) { model, window in
 			try await loaded(model, pi)
 			try await ready(model)
 			let drag = try #require(model.drag)
 			drag.stop()
 			var now: CGPoint? = CGPoint(x: 300.5, y: 10.25)
 			drag.pointerNow = { now }
+			// The test's window on top wherever the pointer is.
+			drag.topmost = { [window] _ in window.windowNumber }
 			_ = try await model.page.callJavaScript("""
 				window.received = [];
 				addEventListener('pi-host', (event) => { if (event.detail.kind === 'pointer') received.push(event.detail) });
@@ -525,13 +529,15 @@ import WebKit
 		// stood.
 		let pi = try TestPi()
 		defer { pi.close() }
-		try await running(pi) { model, _ in
+		try await running(pi) { model, window in
 			try await loaded(model, pi)
 			try await ready(model)
 			let drag = try #require(model.drag)
 			drag.stop()
 			let resting = CGPoint(x: 300.5, y: 10.25)
 			drag.pointerNow = { resting }
+			// The test's window on top wherever the pointer is.
+			drag.topmost = { [window] _ in window.windowNumber }
 			drag.giveAgain()
 			let ask = try #require(drag.pointer.asked)
 			let number = try #require(documentNumber(model))

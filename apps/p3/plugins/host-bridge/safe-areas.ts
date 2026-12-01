@@ -33,33 +33,75 @@ const PROPERTIES: ReadonlyArray<readonly [string, (areas: SafeAreas) => number]>
 /** Applies `areas` to the page: the CSS properties, and the titlebar area to `overlay` (none when it could not be). */
 export function applySafeAreas(areas: SafeAreas, overlay: Overlay | undefined): void {
 	const style = document.documentElement.style;
-	for (const [name, value] of PROPERTIES) style.setProperty(name, `${value(areas)}px`);
-	Reflect.set(document, INSTALLED, true);
+	const installation = installed() ?? install(style);
+	if (overlay !== undefined) installation.overlay = overlay;
+	for (const [name, value] of PROPERTIES) {
+		const text = `${value(areas)}px`;
+		style.setProperty(name, text);
+		installation.last[name] = text;
+	}
 	if (overlay !== undefined) moveOverlay(overlay, areas.titlebarArea);
 }
 
 /**
- * The mark of this plugin's layout on the page (its properties and its overlay), the contract between codes of this
- * plugin as `DATA`: a code takes off only a layout one of them installed, never the page's own properties (Astra,
- * review round 9).
+ * What codes of this plugin installed on the page, kept on the document under `INSTALLED` (the contract between codes,
+ * as `DATA`: a changed shape needs a new key): the overlay they emulated, if they could, and for each CSS property the
+ * page's own inline declaration before (its value and priority) and the value set last. A code takes off only what one
+ * of them installed, and gives the page back what it had (Astra, review rounds 9 and 10).
  */
+type Installation = {
+	overlay: Overlay | undefined;
+	readonly before: Record<string, { readonly value: string; readonly priority: string }>;
+	readonly last: Record<string, string>;
+};
+
+/** The key of the page's `Installation`. */
 const INSTALLED: unique symbol = Symbol.for("p3.host-bridge.layout.v1");
 
+/** The page's installation, if a code of this plugin made one. */
+function installed(): Installation | undefined {
+	// Only this plugin's codes write it, in this shape (the key says the shape).
+	return Reflect.get(document, INSTALLED) as Installation | undefined;
+}
+
+/** A new installation on the page, with its inline declarations of the properties as they are now (`style`'s). */
+function install(style: CSSStyleDeclaration): Installation {
+	const before = Object.fromEntries(
+		PROPERTIES.map(([name]) => [
+			name,
+			{ value: style.getPropertyValue(name), priority: style.getPropertyPriority(name) },
+		]),
+	);
+	const installation: Installation = { overlay: undefined, before, last: {} };
+	Reflect.set(document, INSTALLED, installation);
+	return installation;
+}
+
 /**
- * Takes this plugin's layout off the page, if a code of it installed one: the CSS properties, and the emulated overlay,
- * whose listeners hear that its titlebar area went (Astra, review round 8) before the browser's own is back in its
- * place.
+ * Takes this plugin's layout off the page, if a code of it installed one: each CSS property it still holds back to the
+ * page's own declaration before (one the page changed since stays), and the overlay it emulated, whose listeners hear
+ * that its titlebar area went (Astra, review round 8), the browser's own back in its place unless the page put another
+ * there meanwhile.
  */
 export function withdrawLayout(): void {
-	if (Reflect.get(document, INSTALLED) !== true) return;
+	const installation = installed();
+	if (installation === undefined) return;
 	Reflect.deleteProperty(document, INSTALLED);
 	const style = document.documentElement.style;
-	for (const [name] of PROPERTIES) style.removeProperty(name);
-	const overlay = earlierOverlay();
+	for (const [name] of PROPERTIES) {
+		if (style.getPropertyValue(name) !== installation.last[name]) continue;
+		const before = installation.before[name];
+		if (before.value === "") style.removeProperty(name);
+		else style.setProperty(name, before.value, before.priority);
+	}
+	const overlay = installation.overlay;
 	if (overlay === undefined) return;
 	moveOverlay(overlay, { x: 0, y: 0, width: 0, height: 0 });
-	// The browser's own overlay is the navigator's prototype's: the emulated one shadows it on the navigator itself.
-	Reflect.deleteProperty(navigator, "windowControlsOverlay");
+	// The browser's own overlay is the navigator's prototype's: the emulated one shadows it on the navigator itself. A
+	// listener of the change just sent may have put another there.
+	if (Object.getOwnPropertyDescriptor(navigator, "windowControlsOverlay")?.value === overlay) {
+		Reflect.deleteProperty(navigator, "windowControlsOverlay");
+	}
 }
 
 /** The overlay a code of this plugin emulated, if the page has one. */

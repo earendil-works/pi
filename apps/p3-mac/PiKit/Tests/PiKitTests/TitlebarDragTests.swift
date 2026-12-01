@@ -5,10 +5,10 @@
 // exactly as AppKit has it, taken back on an exit through the window's top edge, the window movable again on a release
 // outside the area; a press on a window button, also one fading under the area, is the button's, and the page is not
 // asked about its point (AppKit's hit test says where a button is, edges included); a point where another window is on
-// top is not the page's, also for a drag or a release that comes to the window of its press, which ends the visit
-// there also when the pointer is back by then; the pointer is given as it enters and where a menu left it, with no
-// move after; moves below the bar ask the window server nothing; a menu tracking makes the window movable until it
-// ends.
+// top is not the page's, also for a drag or a release that comes to the window of its press, which ends the visit there
+// also when the pointer is back by then; the pointer is given as it enters and where a menu left it, with no move
+// after; an exit or a menu ends the visit also when the pointer is back by then; moves below the bar, also another
+// window's, ask the window server nothing; a menu tracking makes the window movable until it ends.
 import AppKit
 import CoreGraphics
 import Testing
@@ -31,6 +31,8 @@ import Testing
 		}
 		defer { drag.stop() }
 		drag.pointerNow = { [point] in point }
+		// The window on top everywhere: it is on no screen.
+		drag.topmost = { [window] _ in window.windowNumber }
 		body(drag, window, { sent })
 	}
 
@@ -188,12 +190,11 @@ import Testing
 		// is.
 		var now: CGPoint? = point
 		try eventDrag({ drag, window, sent in
-			let screen = window.convertPoint(toScreen: CGPoint(x: point.x, y: 400 - point.y))
-			#expect(drag.pagePoint(atScreen: screen) == point)
 			drag.topmost = { [window] _ in window.windowNumber + 1 }
-			#expect(drag.pagePoint(atScreen: screen) == nil)
-			drag.topmost = { [window] _ in window.windowNumber }
 			drag.area = area
+			#expect(sent().isEmpty, "the pointer over another window")
+			drag.topmost = { [window] _ in window.windowNumber }
+			drag.giveAgain()
 			drag.take(PointerAnswer(ask: sent().count, control: CGRect(x: 290, y: 4, width: 40, height: 20)))
 			#expect(!window.isMovable)
 			drag.topmost = { [window] _ in window.windowNumber + 1 }
@@ -203,6 +204,29 @@ import Testing
 			#expect(sent() == [point, nil])
 			#expect(window.isMovable)
 		}, now: { now })
+	}
+
+	@Test func anExitOrAMenuEndsTheVisitAlsoWhenThePointerIsBackThereByThen() throws {
+		// Astra, review round 10: the exit, or the menu's end, gave the point again unchanged, and the ended visit's
+		// free answer made the next press drag the window.
+		try eventDrag({ drag, window, sent in
+			drag.area = area
+			let at = CGPoint(x: point.x, y: 400 - point.y)
+			try send(.mouseMoved, at: at, to: window, through: drag)
+			let left = try #require(drag.pointer.asked)
+			try send(.mouseExited, at: CGPoint(x: at.x, y: 401), to: window, through: drag)
+			try send(.mouseEntered, at: at, to: window, through: drag)
+			drag.take(PointerAnswer(ask: left, control: nil))
+			#expect(!window.isMovable, "the page's until it answers this visit")
+			let menu = NSMenu()
+			let before = try #require(drag.pointer.asked)
+			NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+			#expect(sent().last == .some(nil), "the menu takes the pointer's moves: the page looks nowhere meanwhile")
+			NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+			drag.take(PointerAnswer(ask: before, control: nil))
+			#expect(!window.isMovable, "the page's until it answers the visit after the menu")
+			#expect(sent() == [point, nil, point, nil, point])
+		}, now: { point })
 	}
 
 	@Test func aMenuTrackingMakesTheWindowMovableUntilItEnds() {
@@ -279,6 +303,23 @@ import Testing
 			#expect(sent().isEmpty)
 			#expect(asked == 0)
 		}, now: { nil })
+	}
+
+	@Test func movesInAnotherWindowBelowTheBarAskTheWindowServerNothing() throws {
+		// Astra, review round 10: a sheet's moves asked twice each, as the pointer was read for the page and for the
+		// window's movability.
+		try eventDrag({ drag, window, sent in
+			let panel = NSPanel(contentRect: window.frame, styleMask: .borderless, backing: .buffered, defer: false)
+			drag.area = area
+			var asked = 0
+			drag.topmost = { [panel] _ in
+				asked += 1
+				return panel.windowNumber
+			}
+			for _ in 1...100 { try send(.mouseMoved, at: CGPoint(x: 300, y: 80), to: panel, through: drag) }
+			#expect(sent().isEmpty)
+			#expect(asked == 0)
+		}, now: { CGPoint(x: 300, y: 320) })
 	}
 
 	@Test func aWindowButtonIsWhereAppKitsHitTestFindsItEdgesIncluded() throws {
