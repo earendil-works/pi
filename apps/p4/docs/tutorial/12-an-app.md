@@ -272,7 +272,7 @@ export const Coding = defineWorkspace("coding.coding", {
   makers: "people",
   input: obj({}),
   app: "coding.app",                                     // its app view: Coding is the coding app's workspace
-  views: ["coding.app"],                                 // its own views' ids: its workspacePage registers exactly these
+  views: ["coding.app"],                                 // its own views' ids, which its workspacePage registers
   defaultTicks: { everyone: [makeTick(Project)] },
 });
 ```

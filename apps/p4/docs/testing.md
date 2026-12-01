@@ -83,18 +83,19 @@ runner's processes, an apply and edited scripts are tier 3.
 its session workers as real processes forked from the install's worker entry, its plugins built as a Pi's are: the
 built-in ones, the plugins under test (`plugins`: their directories, from a root of their own) and the data directory's
 user root (`userRoot`), where a test writes plugins of its own and applies them. It gives `client(principal, ctx)`
-(signed in as any principal over WebSocket, as a page is: a person's token carries a sign-in id of its own, so the
-base records the link as it records a page's), `token(principal)` (a bearer token for an HTTP route's request; the
-test sign-ins end when the server stops), `host` (the server's host: `root`, the base's registries),
-`plugins` (the watcher's marks), `workers(ctx)` (the state of the runner the base uses, its wraps included),
-`apply(ctx)` (through the base's one apply path: with its `restartNeeded`, `comparison` and `record`), `restart(ctx)`, `stop(ctx)` (the data directory kept) and
-`close(ctx)`; workers idle 300 ms by default (`idleMs`). The test sign-ins sit beside the built-in sign-in plugin,
-whose link check judges a link by the token it carries and leaves a test token (another shape) alone. The tests' own `test/support.ts` adds the probe (`PROBE`:
-a plugin under test that drives a session's worker, serves the route's `SessionAgent` as a test sets it with `letIn` and
-`shut`, has the commands `probe.start`, `probe.image` (the last started worker fits an image and collects after it) and
-`probe.commit` for a launched server, and whose route `GET /_probe/principal` answers who a request signed in as), the person `ANN`, `constantPlugin(name, value)` (a single-file worker plugin
-serving one value), `alive`, and for launched processes `launch` (a foreground `p4 server`) and `childrenOf`. Models:
-`test/skeleton.test.ts`, `plugins/runner/test/runner-e2e.test.ts`.
+(signed in as any principal over WebSocket, as a page is: a person's token carries a sign-in id of its own, so the base
+records the link as it records a page's), `token(principal)` (a bearer token for an HTTP route's request; the test
+sign-ins end when the server stops), `host` (the server's host: `root`, the base's registries), `plugins` (the watcher's
+marks), `workers(ctx)` (the state of the runner the base uses, its wraps included), `apply(ctx)` (through the base's one
+apply path: with its `restartNeeded`, `comparison` and `record`), `restart(ctx)`, `stop(ctx)` (the data directory kept)
+and `close(ctx)`; workers idle 300 ms by default (`idleMs`). The test sign-ins sit beside the built-in sign-in plugin,
+whose link check judges a link by the token it carries and leaves a test token (another shape) alone. The tests' own
+`test/support.ts` adds the probe (`PROBE`: a plugin under test that drives a session's worker, serves the route's
+`SessionAgent` as a test sets it with `letIn` and `shut`, has the commands `probe.start`, `probe.image` (the last
+started worker fits an image and collects after it) and `probe.commit` for a launched server, and whose route `GET
+/_probe/principal` answers who a request signed in as), the person `ANN`, `constantPlugin(name, value)` (a single-file
+worker plugin serving one value), `alive`, and for launched processes `launch` (a foreground `p4 server`) and
+`childrenOf`. Models: `test/skeleton.test.ts`, `plugins/runner/test/runner-e2e.test.ts`.
 
 ```ts
 import { testServer } from "@earendil-works/p4/v1/testing";
@@ -277,7 +278,10 @@ exist yet. `/v1/testing` brings the driver, so every plugin's page tests stand a
 
 ```ts
 // a plugin's page test: its own server, a browser signed in as Anna, one page at the phone's viewport
-const page = await openPage({ plugins: ["test/plugins/things-fixtures"], as: ANNA, viewport: PHONE, colorScheme: "dark" }, context);
+const page = await openPage(
+	{ plugins: ["test/plugins/things-fixtures"], as: ANNA, viewport: PHONE, colorScheme: "dark" },
+	context,
+);
 try {
 	await page.open(`/w/${family}/settings`);
 	await page.browser.wait(`document.querySelector("[data-things-settings]") !== null`);
@@ -315,10 +319,10 @@ try {
   as `p4 apply` does. A user-root plugin imports nothing outside itself, so a directory plugin is copied there from
   the test plugin's own files (`test/plugins/thing-as-probe/crate/`, which the probe imports too: two builds alike);
   `plugins/things/test/thing-as-page.test.ts` shows it.
-- **A component's matrix:** `onEveryPage(component, check)` (`plugins/things/test/page-world.ts`) runs `check` on a world
-  of its own for the owner, a member and a guest, at `PHONE` and `DESKTOP`, light and dark, each case ending with a
-  screenshot and no error on the page or the server; `recordFrames()` and `holds()` count the holds the page sends (its
-  link frames), for a test of what a view holds.
+- **A component's matrix:** `onEveryPage(component, check)` (`plugins/things/test/page-world.ts`) runs `check` on a
+  world of its own for the owner, a member and a guest, at `PHONE` and `DESKTOP`, light and dark, each case ending with
+  a screenshot and no error on the page or the server; `recordFrames()` and `holds()` count the holds the page sends
+  (its link frames), for a test of what a view holds.
 - **The page's link frames:** one recorder (`plugins/things/test/page-world.ts`): `recordFrames(page)` keeps every
   frame the page's links send from its next document on, `sentFrames` reads them (a hold with its id, contract and
   params, a release, a call: one reader of Chord's binary link codec, `packages/chord/src/link/binary.ts`), `sentHolds`

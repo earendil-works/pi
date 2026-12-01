@@ -226,6 +226,7 @@ export const SessionWorkspace = defineWorkspace("sessions.session", {
   // What `making` resolves; the pending make stores it and `made` gets it.
   resolved: obj({ shared: bool(), model: ModelChoiceOrNull, location: StartLocation, opensWith: ViewOrNull }),
   defaultTicks: { agents: [MAKE_ANY] },             // capped by each kind's makers: the content kinds
+  views: ["transcript.session"],                     // its own view: the transcript plugin's workspacePage registers it
 });
 ```
 

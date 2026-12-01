@@ -493,8 +493,8 @@ one's from storage. Super Admin is a view host itself: its `ViewHostProvider` tu
 import { useEffect } from "react";
 import { withTicks } from "@earendil-works/p4/v1";
 import {
-  closePanes, HostedView, type OnPiece, PaneLayout, type PaneNode, Settings, ShareAndTicks, type Target, useComponent, useLocate,
-  useMessages, useWorkspace, ViewHostProvider, type ViewRoute,
+  closePanes, HostedView, type OnPiece, PaneLayout, type PaneNode, Settings, ShareAndTicks, type Target, useComponent,
+  useLocate, useMessages, useWorkspace, ViewHostProvider, type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type Focus, faceSuffix, type TabFace, type TabTarget, targetKey } from "./admin-route.ts";
 import { PluginsTab } from "./plugins-tab.tsx";
@@ -574,15 +574,21 @@ export function AdminTabs({ grid, setGrid, route, under }: Props) {
     const tab = grid.tabs.get(key);
     if (tab !== undefined) route.go({ target: tab.target, face: tab.face }, tab.pieces[faceSuffix(tab.face)] ?? []);
   };
-  // Closing is the host's: the grid without the closed tabs, and, when the focus moved, the address replaced (no Back step).
+  // Closing is the host's: the grid without the closed tabs, and, when the focus moved, the address replaced (no Back
+  // step).
   const onClose = (closed: readonly string[]) => {
     const next = closePanes(grid.tree, closed, focused);
     const tabs = new Map([...grid.tabs].filter(([key]) => !closed.includes(key)));
     setGrid({ tree: next.tree, tabs });
     const tab = next.focus === undefined ? undefined : tabs.get(next.focus);
-    if (next.focus !== focused) route.replace(tab === undefined ? undefined : { target: tab.target, face: tab.face }, tab?.pieces[faceSuffix(tab.face)] ?? []);
+    if (next.focus === focused) return;
+    if (tab === undefined) route.replace(undefined);
+    else route.replace({ target: tab.target, face: tab.face }, tab.pieces[faceSuffix(tab.face)] ?? []);
   };
-  return <Layout panes={panes} tree={grid.tree} onChange={(tree) => setGrid({ ...grid, tree })} focused={focused} onFocus={onFocus} onClose={onClose} />;
+  return (
+    <Layout panes={panes} tree={grid.tree} onChange={(tree) => setGrid({ ...grid, tree })} focused={focused}
+      onFocus={onFocus} onClose={onClose} />
+  );
 }
 
 /** Whether two faces are the same, field by field. */

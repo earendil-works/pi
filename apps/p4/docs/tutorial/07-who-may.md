@@ -288,7 +288,7 @@ export function SendSwitches({ session, agent }: { session: string; agent: strin
     <fieldset>
       <legend>{t("whoMaySend")}</legend>
       {form.lines.map((line) => {
-        const cell = line.cells.send!;                     // the form asked for exactly this tick
+        const cell = line.cells.send!;                            // the form asked for exactly this tick
         return (
           <label key={partyKey(line.party)} title={cell.reason}>
             <input type="checkbox" checked={cell.effective}
