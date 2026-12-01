@@ -2368,7 +2368,7 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   value (out, and back in at its place) in the same batch: Chord never projects again a value it was not told of. A move
   is told as ascending splices: a value moving up goes in at its new place first, then out behind it (`["p", [], to, 0,
   [value]]`, `["p", [], from + 1, 1, []]`), one moving down out first, then in; "out, then in" for a move up is no
-  ascending splices, and every window reads the array whole (example 91: 8 projections for a move that costs 1). The
+  ascending splices, and every window reads the array whole (example 92: 8 projections for a move that costs 1). The
   observer's calls are typed by the values (`OrderedValueCall<V>`: splices and whole replacements of `V`s; JSON only
   after projection), checked: `V` comes from the attachment's declared type, and an attachment written inline annotates
   its return type or `project`'s parameter (the observer's `V` is not inferred from its use). There is no `compare` of

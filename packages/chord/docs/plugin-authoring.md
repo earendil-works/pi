@@ -194,7 +194,7 @@ observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []
   the same batch: Chord never projects a value again on its own.
 - **Tell a move as ascending splices.** A value whose row moves up goes in at its new place first, then out behind
   it: `["p", [], to, 0, [value]]`, then `["p", [], from + 1, 1, []]`; one moving down goes out first, then in.
-  "Out, then in" for a move up is not ascending, and every window reads the array whole again: in example 91, 8
+  "Out, then in" for a move up is not ascending, and every window reads the array whole again: in example 92, 8
   projections for a move that costs 1.
 - **Every call is applied at once.** With `{ project }`, Chord applies each call as you make it (inside the batch
   running, else in a commit of its own), never later: splice your array in place, or hand a new one (a rebuild, as

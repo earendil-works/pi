@@ -201,7 +201,7 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   { project })` (`host/ordered-source.ts`: its typed observer and calls, every call applied at once), each window
   projecting only the values it shows, the first past its end and a search's probes (`host/ordered-window.ts`), a
   `project` that throws failing its lists as a list's mapping (`host/ordered-list.ts`), the source's and the list's
-  failures reported on a microtask once the failing call is applied (`host/read-declarations.ts`); example 91.
+  failures reported on a microtask once the failing call is applied (`host/read-declarations.ts`); example 92.
 - **Cached tables** (built 2026-12-01, no slice of its own; ERNDL-1354): `self.cache(table, spec)` with indexes
   declared over the row's own columns (`byEq`, `byPrefix`, `where`) and ordered indexes, each mirroring a table index
   (`store/cache.ts`, `cache-index.ts`, `cache-ordered.ts`), loaded in one turn of the commit queue and kept by the
