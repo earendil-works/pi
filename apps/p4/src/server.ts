@@ -81,7 +81,7 @@ export type ServerOptions = {
 	readonly workRoot?: string;
 	/**
 	 * The plugin roots: p4's built-in one first (`required`: a plugin of it failing fails the start; `installed` in a
-	 * release: listed once, never watched, D210).
+	 * release: listed once, never watched: the app says which roots are installed, Chord infers nothing).
 	 */
 	readonly roots: readonly { readonly path: string; readonly required: boolean; readonly installed?: true }[];
 	/**
@@ -276,7 +276,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				// Admission decides; a worker never reaches another session's worker.
 				authorize: () => true,
 				admit: admitRoute,
-				// Through the recovery: a restart the runner asks waits for the start the route resolves (D196, D198, D219).
+				// Through the recovery: a restart the runner asks waits for the start the route resolves, and runs once that
+				// start settled (its link greeted, or its start failed, was refused or closed first), against that start only.
 				// The route must await `recovery.resolve`'s own promise: no `async` wrapper here, or the recovery's
 				// reaction to it would run before the route's.
 				resolve: (address, routing) =>
@@ -304,7 +305,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				return runner === undefined ? { hosts: [] } : runner.reload(stepContext);
 			},
 		};
-		// The bases recorded first (D136 amendment: the answer covers every base file saved before the call), then one
+		// The bases recorded first (the answer covers every base file saved before the call), then one
 		// build and rollout at a time (Chord's `Plugins.apply`): the server, the workers, then the page.
 		const applying = new Applying(
 			{
