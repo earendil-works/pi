@@ -1,5 +1,12 @@
 export type { AuthProvider, McpFetch, UnauthorizedContext } from "./auth-provider.ts";
-export { McpClient, type McpClientOptions, type McpRequestOptions } from "./client.ts";
+export {
+	McpClient,
+	type McpClientOptions,
+	type McpExtensionResultHandler,
+	McpInitializeRejectedError,
+	type McpRequestOptions,
+	type McpSubscription,
+} from "./client.ts";
 export {
 	isMcpServerOverride,
 	type McpHttpServerConfig,
@@ -62,13 +69,17 @@ export {
 	type ListResourcesResult,
 	type ListResourceTemplatesResult,
 	type ListToolsResult,
+	type LoggingLevel,
+	type McpProtocolMode,
 	type ProgressNotification,
 	type ReadResourceResult,
 	type Resource,
 	type ResourceTemplate,
 	type Root,
 	type ServerCapabilities,
+	STATELESS_PROTOCOL_VERSION,
 	SUPPORTED_PROTOCOL_VERSIONS,
+	type SubscriptionFilter,
 	type SupportedProtocolVersion,
 	type Tool,
 	type ToolAnnotations,

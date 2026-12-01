@@ -64,6 +64,29 @@ A facet only declares (`host.serve`, `self.contribute`, `host.references`), sync
 happens in objects: state in documents and tables, standing behaviour in a `local` object with empty params (it lives
 as long as the host). Names are prefixed by the plugin (`bob.stats`).
 
+## Values you hand to Chord
+
+Everything you hand Chord is plain data (JSON plus bytes) that you never change afterwards: a state value, an
+admission's value, a reference's params, a method's arguments and result, a condition. Chord keeps the object you gave
+it without copying it, and compares by identity first: the same object is "unchanged".
+
+```ts
+// Wrong: one kept object, changed in place. The second decision is the same object: Chord sees no change, the
+// person's object is not rebuilt, and nothing reports it.
+const decision = { granted: [] as string[] };
+admit: (params, principal, self) => self.derive([role], ([r]) => {
+	decision.granted.length = 0;
+	if (r === "editor") decision.granted.push("edit");
+	return allow(decision);
+});
+
+// Right: a new value every time.
+admit: (params, principal, self) => self.derive([role], ([r]) => allow({ granted: r === "editor" ? ["edit"] : [] }));
+```
+
+The same for a writable: `items.set([...items.value, item])`, never `items.value.push(item); items.set(items.value)`.
+Nothing freezes values or checks this; a mutated value simply never arrives.
+
 ## Tables shown live
 
 A table has no watch. To show its rows live, the object owning it declares a live query with a limit:
@@ -147,36 +170,50 @@ await store.sessions.visible.page(args, 100, ctx, { after })    // not live: for
 
 A factory is synchronous: it cannot read rows about its caller before it builds the caller's object. A remote type
 whose access depends on data declares an **admission** (slice 14): the contract names the value, `admit` reads the
-data and decides, and the factory is handed the value.
+data and decides, and the factory is handed the value. What a caller may do is said by **ticks** (D149): one shape
+for everyone and `ticks`, each giving members and other ticks (or nothing: a right that is no member); a member some
+tick gives is there only for a caller granted a tick that gives it, a member no tick gives for everyone admitted.
 
 ```ts
-// contract.ts
+// contract.ts (`import { messages } from "./messages.ts"`: see "What a plugin may import")
 export const Transcript = remote("notes.transcript", { version: 1, params: { session: str() },
 	hostAddress: ({ session }) => Session({ id: session }),
 	admission: obj({ mode: oneOf("read", "write") }),
-	variants: { viewer: { … }, participant: { … } } });
+	state: { title: str(), history: arr(Change) },
+	methods: { say: method(str(), str()) },
+	ticks: {                                              // a tick's label: a message of the plugin's catalog
+		write: { label: messages.message("tickWrite"), gives: ["history", "say"] },   // only for writers
+		export: { label: messages.message("tickExport") },                          // a right that is no member
+	} });
 // worker.ts: `PersonHere` is a local object on the worker that follows the server's answer for this person (it
 // holds a remote object of the server, in a contract the app's API owns)
-host.serve(Transcript, (params, principal, admitted, self) =>
-	admitted.mode === "read" ? { variant: "viewer", members: … } : { variant: "participant", members: … },
-	{ admit: ({ session }, principal, self) =>
+host.serve(Transcript, (params, principal, { mode, granted }, self) => ({
+	title, history: () => self.liveQuery(...), say,                  // a given state member is a builder
+}), { admit: ({ session }, principal, self) =>
 		self.derive([self.get(PersonHere, { session, person: principal.id }).mode], ([mode]) =>
-			mode === "none" ? deny("no access") : allow({ mode })) });
+			mode === "none" ? deny("no access")
+				: mode === "read" ? allow({ mode }) : allow({ mode, granted: ["write", "export"] })) });
 ```
 
 - `admit` declares only `self.get` (and `at(key)`), `self.registry`, `self.derive` and `self.liveQuery`, and returns
-  a watchable of `allow(value)` or `deny(reason)`. It runs first in every attempt; the reason is shown to the person.
-- **The value is small and changes rarely** (a mode, a role). It selects the variant and the members. Another value
+  a watchable of `allow(value)` or `deny(reason, message?)`. It runs first in every attempt. The reason is English,
+  for logs; the message is what the person sees, a message as data (`t.message("notShared", owner)`) their client
+  renders in their language: it arrives as the `forbidden` error's `details.message` (example
+  `test/examples/78-denial-messages.ts`).
+- **The value is small and changes rarely** (a mode, a role, the ticks it grants). `granted` holds the granted ticks,
+  the ticks they give and the members those give (`granted.has("export")`, `granted.has("say")`). Chord builds and
+  sends only the granted given members; a call to one not granted fails `forbidden`. A tick renamed or split in a later
+  version (`evolve`'s tick edits) is read back for an older consumer, and `tickMapping(contract, version)` maps tick
+  names your plugin stored at an older version. Another value
   rebuilds the person's object; an equal one changes nothing. What a list shows is not in it: a list's condition is
   an argument of its named query.
 - A denial shows `failed { denied }` and keeps no value: reads throw `forbidden`, running calls reject
   `forbidden/revoked`. What your UI already rendered is yours to hide: watch `ref.state`. An object that had failed
   shows the denial too; when the person is allowed again it is retried.
-- **In a component, read the variant with `useVariant(ref, "participant")`** (a terminal: `scope.variant(ref,
-  "participant")`), not with `ref.variant === "participant"`: it returns the reference narrowed to that variant
-  while it is live in it and `undefined` otherwise, and re-renders when the person's value changes. The variant of
-  a held reference is `undefined` before it binds, changes while your component is mounted, and stays the last one
-  while the reference loads, so the comparison alone keeps a participant's controls up for a viewer.
+- **In a component, read the reference with `useLive(ref)`** (a terminal: `scope.live(ref)`) and ask for the right
+  you need: `ref?.say && <Send />`, `useWatch(ref?.history)`, `ref?.granted.has("export")`. `useLive` gives the
+  reference while it is live (and while it rebinds after it was), `undefined` otherwise, and re-renders when the
+  person's grant changes, so a writer's controls come and go in the same render as the grant.
 - **No `self.job` in an admitted type.** Work for a person lives in a `local` store, carries the person in its
   arguments, and asks the person's access again on every run.
 - **The objects an admission reads `accept` their previous version.** A reader whose version is refused is sealed
@@ -225,7 +262,8 @@ Refused at build, each with the file, line and rule:
 - In a single-file plugin, anything but host packages.
 
 Contract files mention native things (React components, functions) only through `import type`; at runtime they import
-only the API and the plugin's own data-only files.
+only the API and the plugin's own data-only files. A contract file may import its plugin's `messages.ts` (for flag
+labels): it imports only the API, and its catalog functions are pure. This is the rule; the other docs point here.
 
 ## An app's API is a package
 
@@ -260,12 +298,15 @@ or a cause.
 
 ## Contracts and versions
 
-A plugin carries the contract it was written against. Plugins changing together (one root, one repository) import
-each other's contract files by relative path. A plugin from another repository takes the contracts as a dependency
-pinned to a version: an npm version, or a git ref (`"@bob/notes": "github:bob/notes#<commit>"`, `"git+https://...#v2"`).
-The app's own contracts for third parties come with its API (`@acme/app/v3` exports `Notes`). When a contract
-changes shape, bump its `version`; the provider serves older consumers through `accepts`, else they wait "contract
-mismatch" (visible, never wrong data).
+A plugin carries the contract it was written against. Plugins changing together (one root, one repository) import each
+other's contract files by relative path. A plugin from another repository takes the contracts as a dependency pinned to
+a version: an npm version, or a git ref (`"@bob/notes": "github:bob/notes#<commit>"`, `"git+https://...#v2"`). The app's
+own contracts for third parties come with its API (`@acme/app/v3` exports `Notes`). An edit of a contract file copied by
+relative path rebuilds every plugin importing it; when its plugin is removed, its importers fail naming the file, keep
+their code and stay dirty until an apply ships a successful build. Each importer runs its own copy of a contract file
+(copied or from its pinned dependency), so compare what it declares by name (a contract binds by name, version and
+fingerprint), never by object. When a contract changes shape, bump its `version`; the provider serves older consumers
+through `accepts`, else they wait "contract mismatch" (visible, never wrong data).
 
 ## Reloads
 
@@ -316,15 +357,21 @@ export const messages = defineMessages("bob.stats", {
 - The namespace is the plugin's name; keys are names (`title`), never English text; the English catalog comes first and
   annotates its functions' parameters, the others take them from it. A missing key, an unknown one or a wrong argument
   is a type error. Plurals and word order are functions; dates, times and numbers go through `formatTime` and
-  `formatNumber` inside them (they follow the language being rendered).
+  `formatNumber` inside them (they follow the language being rendered); options are a constant declared once (`const
+  WRITTEN = { dateStyle: "medium" }`), one constant per variant where they vary with the params (a currency), so the
+  language keeps one formatter for each.
 - Every facet that renders contributes the plugin's own catalogs: `self.contribute(Translations, messages.translations)`
-  (registries are per host; the host learns the languages offered from them).
+  (registries are per host; the host learns the languages offered from them). A plugin whose messages others show (a
+  denial, a tick's label, a message in state) contributes them from a facet on every client kind that shows them (the
+  page, the terminal), even one that renders nothing else there: other plugins render them with `renderMessage`, which
+  shows the key of a namespace the host has no catalogs of.
 - Render in the host's language: `const { t } = useMessages(messages)` in a component, `const t =
   scope.messages(messages)` in a terminal facet. The plain `messages(key, ...)` has no language of its own (outside a
   render: the first catalog); never use it in UI code.
 - Objects never store sentences: a member typed `union([MessageSchema, nul()])` holds `messages.message("done", by)`
   (keys whose arguments are strings, numbers, booleans or `null`; a date as an ISO string), and each client renders it
-  with `t.render(message)`, which shows the key of a message it does not know.
+  with `t.render(message)`, which shows the key of a message it does not know. A message of another plugin (a denial's,
+  a tick's label) renders with `renderMessage(message, language)`, exactly as that plugin's `t` would.
 - A translation is a plugin: its catalogs typed `MessagesOf<typeof messages>` (a type-only import of the other plugin's
   `messages.ts`), partial allowed, in one shared file contributed as a list from each facet that renders:
   `self.contribute(Translations, [{ namespace: "bob.stats", locale: "fr", messages: statsFr }])`; `override: true`
@@ -367,7 +414,8 @@ await t.close(ctx);
 ```
 
 The plugin is built as production builds it and loaded on an in-memory host (a `:memory:` store). Stubs are ordinary
-facets with fake data. A test imports the API by its package name and the plugin's own contracts from its
+facets with fake data; `hostStubs(host, store)` makes stubs once the test's host exists, for an app registry that
+hands out the host or its store. A test imports the API by its package name and the plugin's own contracts from its
 `contract.ts` (the build bundles its own copy; contracts are data: the same name, version and schema bind); contracts
 of plugins it has no files of, it declares again, as `Notes` above.
 

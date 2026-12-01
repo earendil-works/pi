@@ -65,10 +65,10 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
 - **Slice 14, first part** (built 2026-11-15, `slice-14.md`; committed `92e1db6ca`): column sets (`defineColumns`,
   `exposes`), `exists`, `existsNode`, the one-to-one `join`, conditions as data (`compile`, `whereNode`) in
   `src/store/` (`column-set.ts`, `expression.ts`, `query.ts`, `read-plan.ts`); the store's reads with the skip test
-  and the keyed probe (`read.ts`, `reads.ts`, `skip.ts`, `open-query.ts`, `page.ts`), `self.query` rebuilt over
+  and the keyed probe (`read.ts`, `ranged.ts` since ERNDL-1177, `reads.ts`, `skip.ts`, `open-query.ts`, `page.ts`), `self.query` rebuilt over
   them; the `queries` member kind and `self.queries`, `self.liveQuery`, `self.count`, `page` (`host/named-query.ts`,
   `host/query-reader.ts`, `host/read-declarations.ts`); lists over one source, `self.list` (`host/list.ts`,
-  `host/tiling.ts`; `state/framed.ts`); examples 70, 71 and 72; `test/bench/slice-14.ts`. The rest of the slice is under "Carry-over".
+  `host/list-window.ts`, `host/list-requests.ts`, `store/window.ts` and `store/window-rows.ts` since ERNDL-1177; `state/framed.ts`); examples 70, 71, 72 and 80 (a long list's frames as splices, ERNDL-1177); `test/bench/slice-14.ts`. The rest of the slice is under "Carry-over".
 - **Slice 14, second part** (built 2026-11-15, `slice-14.md` §2, §6; not committed): admission with a typed value
   (`admission` in a remote contract, `host.serve(Type, factory, { admit })`, `host/admission.ts`: the decision an
   attempt parks on, hands its factory and follows; the seal on a change in `host/object.ts`; staging's rehearsal by
@@ -76,9 +76,135 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   (`remote/hold.ts`), a route's admission (`host/route-admission.ts`, the gated path and its fence in
   `remote/path.ts`, `Channel.fence`, `createWorkers`' `admit`), `deleteHostData(address, ctx, { plugin })`; example
   69.
+- **Slice 15, grantable members and flags** (built 2026-11-25, `slice-15.md` §1): `grantable(...)` and `flags` in
+  remote contracts (`contracts/declare.ts`, `schema.ts`; members, grantable names and flags in `VersionData`, the
+  shape a grant leaves in `grantedMembers`), `GrantableName`, `allow({ granted })` read against the contract
+  (`host/admission.ts`), builders called for granted members only (`host/members.ts`), references with optional
+  grantable members and `granted` (`host/reference.ts`), `granted` indexes on the wire's `bound`, `useLive` and
+  `TuiScope.live` (`surfaces/live.ts`); variants removed everywhere (contracts, `evolve`, `accepts`, factories,
+  references, wire, React and TUI bindings); example 77.
+- **Slice 15, denials with a message** (built 2026-11-25, `slice-15.md` §2): `deny(reason, message?)`, the message
+  as data in the `forbidden` error's `details.message` and part of the decision (`host/admission.ts`);
+  `MessageData` and `MessageSchema` (in `contracts/message.ts` since flag labels are messages; re-exported by `data` and `surfaces`); example 78.
+- **Slice 15, the commit index** (built 2026-11-25, `slice-15.md` §3): `store/read-index.ts` (buckets by the
+  equalities a read's plan fixes, `ReadPlan.equalities`; kept keys, kept current by the read, `Read.kept`), used by
+  `Reads.candidates` in a commit's refresh; the oracle's world shared by `test/store/skip.test.ts` and
+  `read-index.test.ts` (`test/store/read-world.ts`); `test/bench/commit-index.ts`.
+- **Slice 15, stale holders** (built 2026-11-25, `slice-15.md` §4, §8): reproduced across processes
+  (`test/link/channel.test.ts`, fixtures `stall.ts`, `socket-link.ts`); no holder live and old; why a link closed
+  (`LinkCloseReason` in `link/channel.ts`), `chord.links.closed { reason }` and the `link_closed` report of a heartbeat
+  close (`remote/host-link.ts`).
+- **Slice 15, lazy named queries** (built 2026-11-25, `slice-15.md` §5): a reference's `queries` member makes its
+  `ReferenceQuery`s on first use (`referenceQueries` in `host/named-query.ts`, a class per member and contract
+  version, cached weakly), labels built when asked; `test/bench/reference-heap.ts`.
+- **Hold memory** (built 2026-11-25 on slice 15, no slice of its own; `benchmarks.md` "Hold memory"): what an object
+  keeps while it is held, about halved with no change of behaviour. Maps, sets and lists of an attempt, an object,
+  its documents, a decision and a reference are made by their first entry (`host/attempt.ts`, `object.ts`,
+  `admission.ts`, `reference.ts`, `documents/documents.ts`); short lists are built without a `push`'s slack
+  (`src/lists.ts`: `appended`, `NO_ITEMS`); a source keeps none or one dependent without a set
+  (`state/dependents.ts`, telling whom a set's iteration tells whatever its dependents do meanwhile); a decision
+  follows its references' states directly (`Binding.followState`), no promise and abort listener per reference, and
+  ends all its follows by one listener of a signal depending on its context's; a granted set is shared by the decisions granting the same names of a contract version, held weakly
+  (`grantedSet` in `host/admission.ts`), a member order by every binding of the same members (`memberOrder` in
+  `contracts/contract.ts`); canonical JSON, labels and
+  instance ids are flat strings (`data/principal.ts`, `host/object.ts`, `host/uuid.ts`); a read plan of an unjoined
+  query shares its sides and keeps exact lists (`store/read-plan.ts`, `query.ts`, `read.ts`, `live-query.ts`).
+  `test/bench/hold-heap.ts`; cost guards in `test/lists.test.ts`, `test/state/dependents.test.ts`,
+  `test/host/object.test.ts` and `test/host/admission.test.ts`.
+- **Hot paths** (built 2026-11-26 on the hold-memory pass, no slice of its own; `benchmarks.md` "Hot paths"): time,
+  garbage and retained memory of admitted objects held over a link, of live queries and of the commit step, for plain
+  data (values handed to Chord are immutable by convention: never copied, compared by identity first). An admission's
+  re-read compares the value with the one it read last, field by field (`sameJson` in `data/plain-json.ts`), and its
+  names as bits of the version's grant indexes (`grantTable` in `host/admission.ts`), no canonical text; granted sets
+  are found by a hash of those indexes, granted members and grant indexes by the shared set, a combination's members
+  held weakly by its names (`grantedMembers` in `contracts/contract.ts`); a checked implementation keeps the object's
+  values over the contract's names (`MemberValues` in `host/members.ts`); the rare fields of an attempt and an object
+  sit in records made on first use (`AttemptExtras`, `ObjectExtras`); holders and followers keep one member without a
+  set (`src/small-set.ts`); instance ids are built from numbers (`host/uuid.ts`). The binary codec encodes into one
+  kept buffer with one exact copy per message and decodes lists by readers (`link/binary.ts`); a hold's followed
+  member is its own subscriber, its encoder and pending queue made at first use, a served hold keeps its params as
+  their text (`remote/hold.ts`); a remote object keeps one binding without a set (`remote/bindings.ts`), makes its
+  hold request per hold, and shares its granted set per version and names (`remote/consumer.ts`). A live query keeps
+  its rows' values, not the backend's rows (`store/live-query.ts`; the backend's row contract in `store/backend.ts`);
+  reads of one named query share their plan's shape, each still compiled and checked in full (`PlanShape` in
+  `store/read-plan.ts`); the commit index files a value's one read without a set and files a read run again by
+  difference (`store/read-index.ts`). What a host retains after work came and went: `test/host/retained.test.ts`
+  (every cache evicts; no growth round after round). Benches `test/bench/hot-paths.ts`, `list-heap.ts`,
+  `hold-heap.ts` (client heap, case 8), `commit-index.ts` (case 3).
+- **A follow over a changing source** (built 2026-11-27, no slice of its own; decision "A follow re-attaches over a
+  changing source", ERNDL-1191): `self.follow(over, attach)` in `host/follow-over.ts`, an attach for
+  `host/follow.ts` (each attachment its own observer; a failed member retried with backoff; `follow_failed`;
+  `chord.follow.attaches`), the `over` check (`followedOver`, also in staging); tests in `test/host/follow.test.ts`
+  (the describes "over a changing source: …"); example 79.
+- **Builds staying current** (built 2026-11-29 with ERNDL-1292's shared entries, no slice of its own; the shared
+  entries removed again by ERNDL-1305, D149, decision "A plugin's shared entries are imported from the plugin the app
+  runs", reversed in part): changes during builds kept until each says what it used (`PluginWatcher.building`,
+  `built`), the readers of a removed plugin's directory marked and built (`markReaders`, also after a build made while
+  discovery changed), a directory replaced in place dirtying what was used beneath it; only the latest build started of
+  a facet publishing (`Plugins` `#latest`, D122); a failed build dirty until an apply ships a successful build, whatever
+  the hosts reported (`PluginWatcher.built`); an apply never shipping a facet a newer build replaced, its plugin given a
+  retry mark (`Plugins` `#rollout` through `#retryLeft`, `PluginWatcher.retry`); builds and records retired per facet
+  (`facetKey`, `facetKeys`); overlapping plugins refused (`discover.ts`, `PathOwners`); tests in
+  `test/node/plugins/plugins.test.ts`, `watcher.test.ts`, `discover.test.ts`, and `build.test.ts` (a bare import of
+  another loaded plugin refused without a dependency).
+- **A facade over named queries** (built 2026-11-29, no slice of its own; decision "A facade re-exposes a reference's
+  named queries", ERNDL-1290, D115): a `queries` member implemented with a reference's (`QueriesImplementation`,
+  `resolveQueries` and `ReferenceQueries.source` in `host/named-query.ts`), the member check of its listed queries'
+  schemas (`checkReexposed` in `host/members.ts`), reads resolved through every facade (`Attempt.queryMember`); the
+  tagged changes readers are told (`QueriesChange`, `QueryFollower` in `host/named-query.ts`; `Binding.followQueries`,
+  `Holder.queriesChanged`, `ChordObject.queriesChanged`), a facade's follows of its sources and its `gone` at its end
+  (`host/query-facade.ts`, `Attempt.#endFacade`), readers retiring (`Reading.retire`: `LiveQuery`, `List`); tests in
+  `test/host/named-query.test.ts` (the describes "a facade: …"); example 83; `test/bench/query-facade.ts`.
+- **Ticks in remote contracts** (built 2026-11-29, no slice of its own; decisions "Ticks replace grantable members and
+  flags", "Ticks across versions", ERNDL-1304, D149, D153): `ticks` in `remote(...)` replacing `grantable(...)` and
+  `flags` (`contracts/declare.ts`: `readTick`, `checkTickNames`; `contracts/ticks.ts`: closures and cycles
+  `versionTicks`, `tickMapping`, `ticksOf`; `contracts/images.ts`: images composed on first use from each version's
+  `tickStep`; `TickData`, `tickNames`, `grants`, `tickStep` and `ContractData.given` in `contracts/contract.ts`; the normal form in `fingerprint.ts`), `TickName` and
+  `GrantedName`, `evolve`'s tick edits and the end-of-version checks (`contracts/evolve.ts`), an older version's
+  granted set (`grantedAt`, `grantIndexes` in `contracts/contract.ts`; `Target.grantedFor` in `host/reference.ts`,
+  `host/object.ts`, `remote/remote-object.ts`), admission by tick closures (`host/admission.ts`: closure masks, one
+  expanded set per closure), staging's admission fingerprint over the ticks (`host/staging.ts`), `bound.granted`
+  indexing ticks and given members (protocol 4, D181); the grantable model test generating tick edits
+  (`test/host/grantable-model/`); examples 77 (rewritten) and 85.
+- **A base change asks for a restart, naming the files** (built 2026-11-29, no slice of its own; decision "A base
+  change answers restart needed", ERNDL-1294): `Plugins.changedBase(context)` in `node/plugins/watcher.ts` (the
+  differing base files and the source files new in a base directory, after a sweep and the comparisons under way; the
+  start's inventory owns the new ones; a file a base read and a plugin uses marks both; a comparison never held by a
+  pipe at a base path; a root the app marks `installed`, and a plugin it links, unwatched, D210); every tracked file
+  read and compared with each reader's hash by an apply, no timestamps, new directories tracked with the listing that
+  named their files, every build discovering again in full (D191) with the sweep's rules (its calls through the limiter
+  until the close, a call without a descriptor no answer, D207), so every save before it counts, reads bounded (D136,
+  D154,
+  D172, D179; `node/plugins/fingerprints.ts`, `content-reads.ts`, `Plugins.apply` answering `restartNeeded`); the app kit's
+  `applyChanges` waiting for `baseWatched`, and a base that did not build recorded as never built (`node/app/app.ts`);
+  the base child, one per request, for base builds and scans, killed at its context's abort
+  (`node/surfaces/base-process.ts`, `base-child.ts`); `node/surfaces/node-base.ts` (`nodeBaseInputs` in the child, a
+  missing static import gone, `editedSince`; exported from `chord/surfaces`); the surfaces' context and `close()` (the
+  kit ends their context before the HTTP drain); the scripts objects' tagged state (`src/surfaces/scripts.ts` version
+  2) followed by `self.follow` (`node/surfaces/current.ts`, `surface-build.ts`); `published.ts` encoding a plugin's
+  files once; example 86; `test/bench/surfaces.ts`.
+- **The plugins state names the changed base files** (built 2026-11-30, no slice of its own; decision "The plugins
+  state names the changed base files", ERNDL-1315): `PluginsState.base` the list of the differing and new base files
+  instead of a flag, kept from the comparisons (no sweep for a follower), one array shared with `changedBase`'s answer
+  until a comparison changes it (`node/plugins/watcher.ts`); tests in `test/node/plugins/watcher.test.ts` (the
+  describe "the marks name the changed base files, kept from comparisons"); example 86 shows a follower.
 - **Chord's shared code** (upstream pi): `src/watch.ts` (`Watch`, `NativeWatch`, `WatchHandle`, `WatchEnd`,
   `NativeWatchable`), Delta (`track`, `diffRevisions`, `applyImmutable`, encoders, `PendingOps`, `appendText`),
   context, JSON, output, SQLite drivers.
+- **Lists over an ordered source and `bool` index columns** (built 2026-11-30, ERNDL-1317, D231, D232): the ordered
+  member kind (`contracts/ordered.ts`), `self.ordered` (`host/ordered-source.ts`), a reference's ordered member
+  (`host/ordered-member.ts`), lists over it (`host/ordered-window.ts`, `host/ordered-list.ts`), `sortedSplices`
+  (`host/sorted-splices.ts`), the splice ops shared with the SQL list (`host/list-ops.ts`), the reader generalized
+  (`host/query-reader.ts`), `bool` index columns (`store/table.ts`, `columns.ts`); example 87;
+  `test/bench/ordered-list.ts`.
+- **A message of any namespace, formatters per options, preferences by the host's key** (built 2026-11-30, no slice of
+  its own; ERNDL-1320, D280, D281, D282, D286): `renderMessage` over the bound `t.render` and the declaration
+  `defineMessages` puts on its first entry (`MessagesSource`, `surfaces/messages.ts`), kept per namespace in the index
+  (`TranslationIndex.own`, `surfaces/translations.ts`), formatters kept per language and options object
+  (`surfaces/format.ts`), `FacetHost.principalKey` (`host/facet.ts`, `staging.ts`) and picks keyed by it, stored
+  under a key that is never an array index (`surfaces/preference.ts`); tests in `test/surfaces/messages.test.ts`,
+  `translations.test.ts`, `format.test.ts`, `preference.test.ts`, `test/host/facet.test.ts`; example 88;
+  `test/bench/messages.ts`.
 
 ## The slices
 
@@ -107,6 +233,7 @@ telemetry last, since it instruments the app kit too; 2026-11-01: the plugin mod
 | 11 | **Web and TUI** | `chord/web` (page host), `chord/react` (React hooks), `chord/tui` with `chord/tui/launcher` (sandbox, launcher) and `chord/surfaces` (their server side), from p2's code |
 | 9 | **Telemetry** | spans, events, metrics across hosts |
 | 14 | **Admission, named live queries, lists, joins by key** | admission with a typed value, route admission, named queries read live by any object on the store's host with a skip test and a keyed probe, counts, lists, column sets with `exists` and a one-to-one join, conditions as data (`slice-14.md`; built in parts, see "What exists" and "Carry-over") |
+| 15 | **Grantable members and flags, denials with a message, the commit index, stale holders, lazy queries** | variants replaced by grantable members and flags, `deny(reason, message?)`, an index of open reads by equality and kept keys for the commit step, holders never left live and stale after a stall, a reference's named queries built on first use (`slice-15.md`) |
 
 The playground (`apps/chord-playground`) moves to the new code once slice 4 exists. Round-3 cuts (C3-C16) and
 carry-over entries are decided in the slice that first needs them.
@@ -124,6 +251,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 3 | `load([{ name, facet }])` with static facets; start barrier (host-lifetime objects live before `load` resolves) | 1 (failed plugins reported: 2) |
 | 3 | `connect`, `accept`, memory link pair, incarnations in the handshake, protocol-version handshake | 3a |
 | 3 | host kinds, addresses, `route` (`authorize`, `resolve`), relayed holds and calls, re-resolve after a drop | 4a |
+| 3 | a resolve completing while its address is still suspended serves nobody (its link refused, the resolve result's `refused`; its rejection no failure, or a new resolve once the suspension was lifted for a holder; the last release alone refuses the link), `RouteHandle.recover`, `suspend`'s answer; §23: a stop asked during a start is that start's stop (the workers keep only route-decided stop state), the rollout recovers; example 82 | after 15 (ERNDL-1293) |
 | 3 | IPC and WebSocket links, trusted links, the ack-clocked window per origin (K unacked state messages, pending queues, call window N per origin), relays with flow control per origin (`origin`, `closed`, senders FIFO), heartbeat | 4a |
 | 3 | call windows by trust (`callWindow`, none announced on trusted links, optional `hello.calls`), relays honouring each upstream window (relayed calls queued per upstream link and origin); the event window per link and origin (`eventWindow`), event tickets, relays forwarding and filtering events without acks of their own | events |
 | 3 | timeouts: `closeTimeout`, call drain, `readyTimeout` (C13: two host timeouts) | 2 |
@@ -136,9 +264,12 @@ pattern, no code. Decided cuts are noted where they apply.
 | 4 | revocation (`revokedBy`, `host.revoke`, propagation to children) | 4b |
 | 5 | `local` types: params, members, checked arguments (Q15), results unchecked | 1 |
 | 5 | version and fingerprint match at acquisition; reserved member names (`then`, `release`, `state`, `retry`) | 1 |
-| 5 | `remote` types, variants chosen by the factory (`{ variant, members }`), identity with principal key, calls checked against the binding's variant | 3a |
+| 5 | `remote` types, identity with principal key, calls checked against the binding | 3a |
+| 5 | grantable members and flags (`grantable`, `flags`, `GrantableName`), `allow({ granted })`, builders called only if granted, `forbidden` for a member not granted; variants removed | 15 |
+| 5 | ticks replacing grantable members and flags (`ticks`, closures, `TickName`, `GrantedName`, `ticksOf`), `allow({ granted })` naming ticks, the normal form with ticks; `evolve`'s tick edits, `tickMapping`, an older consumer's granted set | ticks (ERNDL-1304) |
 | 5 | `accepts` mappings at runtime (old consumers), keyed members per key, `contract_mismatch` | 7b |
 | 5 | event members (remote `events`, local `event(schema)`), `EventMember`/`EventSource`/`EventSubscription`, the member check for event members | events |
+| 5 | followed state members (`listOf(Row)`, `whileFollowed(schema)`, also given by a tick), `VersionData.followed`, their node in the normal form, the list rule (a plain member reaches no followed source: a `self.list` value or a reference's followed member, at activation and staging) | ERNDL-1242 |
 | 6 | lifecycle, one object per identity, lifetime from kind and params (Q-A), factory, activation, ending | 1 |
 | 6 | failure causes, backoff per identity, dependency recovery (R18) | 2 |
 | 6 | `retryOn` | 8 (first independently living source: registries) |
@@ -151,7 +282,8 @@ pattern, no code. Decided cuts are noted where they apply.
 | 7 | `ctx.get` (call-scoped references) | 3a |
 | 7 | `ref.state` (tagged), `ref.retry()`, `host.hold`, calls parking, failed references | 3b |
 | 7 | getters wait through `waiting`; `host.hold` throws only for invalid params | 7a |
-| 7 | `ref.variant` as discriminant, `RefIn` (C15: no `inVariant`/`expectVariant`) | 3a |
+| 7 | a reference's grantable members (optional, there while granted or before it was first live) and `granted` | 15 |
+| 7 | `granted` as ticks and the members they give; an older consumer's `granted` read back through the history | ticks (ERNDL-1304) |
 | 7 | `state: false` (C8: cut) | - |
 | 7 | remote references of one host sharing one wire hold (sharing key per path, seen members, a non-final release cancelling its own calls newest first, the private retry after `too_large/part`, the hold span as shared work; spec `shared-holds/design.md`) | shared holds |
 | 7 | optional dependencies as registries | doc (8) |
@@ -175,9 +307,18 @@ pattern, no code. Decided cuts are noted where they apply.
 | 11 | live queries (`self.query(table, q, limit)`: run before live, re-run per touching commit, diffed) | after 11 |
 | 10 | column sets (`defineColumns`, `exposes`), `exists`, `existsNode`, the one-to-one `join`, conditions as data (`compile`, `whereNode`), the store's reads, the skip test and the probe | 14 |
 | 11 | named queries (`queries`, `self.queries`), `self.liveQuery` (arguments that follow a value), `self.count`, `page` | 14 |
-| 11 | lists over one named query (`self.list`: pages between bookmarks, `more`, splits and merges, overflow, bookmarks across a reload) | 14 |
+| 11 | lists over one named query (`self.list`: the rows through one end, one window per list followed by key, `more`, the end across a reload; pages until ERNDL-1177) | 14 |
+| 11 | a followed commit touches only the rows it changed: splices by key and binary search, the commit index's keys and the decoded rows by the splices, a frame of splice ops; one flat copy of the row arrays per list and commit (D61, D70) | 14 (ERNDL-1177) |
 | 11 | lists over several named queries merged into one | 14 (carry-over) |
+| 11 | demand: follower counts per source passed on through derives, reference members and readers' arguments; the object follows its plain members and the readers no followed member alone reads; readers armed after activation resume or pause a microtask after their followers changed; a paused list has no window (D3); `openWhenValued`; availability as part of a source's state (`none`, a first failure told); object-level demand (holders' follows and older versions' plain members, followed by whichever attempt runs); the owner's own `self.query` pausing; an admission following its decision; nothing for a version without followed members | ERNDL-1242 |
+| 11 | the commit index: a commit skip-tests only the reads its writes can concern (buckets by equality, kept keys) | 15 |
+| 3 | why a link closed (`chord.links.closed { reason }`), a heartbeat close reported (`link_closed`); a stall leaves no holder live and old | 15 |
+| 11 | a reference's named queries made on first use | 15 |
+| 11 | a facade: a reference's `queries` member re-exposed (a subset with the owner's schemas, read as the owner's declaration, one read with its direct readers, moves across the owner's and the facade's restarts) | facade (ERNDL-1290) |
+| 5, 11 | ordered members (`ordered(Row, { key, order, direction })`, local only, a fingerprint node of their own), `self.ordered` (attached while a list reads it, shared by the screens of one provider object, failures reported once and attached again after follow-over's backoff), lists over a reference's ordered member (a window through one end, ascending top-level splices clipped to it and their rows of a key sending their own diff, anything else whole, `more` at its call, `moreAfter` exact, the kept end across both objects' restarts), `sortedSplices`; a facade re-exposing one and a list over the own source refused | ERNDL-1317 |
+| 10 | `bool` index columns (tables, column sets, `evolveTable`'s `index`) | ERNDL-1317 |
 | 6 | admission with a typed value (`admission`, `admit`, the watch table, staging's rehearsal, no jobs in an admitted object) | 14 |
+| 6 | `deny(reason, message?)`: a message as data for the person in the denial's `details.message` | 15 |
 | 3 | a route's admission (`RouteOptions.admit`, one decision per principal and address, the fence after a denial, `createWorkers`' `admit`) | 14 |
 | 10 | `deleteHostData(address, ctx, { plugin })` | 14 |
 | 22 | the failure kind `denied`; binding fences per acknowledgement | 14 |
@@ -196,20 +337,25 @@ pattern, no code. Decided cuts are noted where they apply.
 | 20 | flows kept by their owner, the `steps` helper, the Questions service | doc (5); deferred decisions #9, #11 |
 | 21 | `host.reload`: staging, atomic commit, restarts with old work on old code, removal and re-serving | 7b, restart-only 2026-11-05 |
 | 21 | loading plugins (loader D), dev loop; the rollout across hosts is the app's (decision "Slice 7b's open points" (3)) | 7c |
+| 21, 23 | `PluginRuntime.runs`; a worker sends what it runs with `ready`, `reloaded`, `reload_failed`; the rollout decides at each worker's turn (a starting worker from its start message) and ships only a set it does not run; a start a rollout recovers loads that rollout's set, later rollouts ship to it once it started; the start timer covers the app's start hook; the crossing of reports and errors exported from `workers/child`; `test/bench/workers-rollout.ts` | after 15 (ERNDL-1296) |
 | 22 | message format, header schema, unknown ids, one message per commit per link, consumers apply ops, plugin errors | 3a |
 | 22 | relays, size limits per part, compression at the origin, adapted bindings get diffs | 4a (relays), 4b (limits, compression), 7b |
 | 22 | trace carriers (R5) | 9 |
 | 22 | the `event` message, `ack.events`, both codecs, part limits and compression for event values | events |
 | 23 | `useEvents` (`chord/react`), `TuiScope.on` | events |
-| 23 | `useVariant` (`chord/react`), `TuiScope.variant`: a reference read in one variant (decision "C15 stands; the UI bindings follow the variant") | after 14 (2026-11-15) |
+| 23 | `useLive` (`chord/react`), `TuiScope.live`: a reference read while live, following its `granted` (replace `useVariant` and `TuiScope.variant`) | 15 |
 | 23 | workers: a worker's exit published after its link's work ended, its incarnation in `WorkerState`; a route's `opened(incarnation)` (§3) | after 14 (2026-11-15) |
 | 27 | event edits (`event`, `addEvent`, `removeEvent`), `accepts.events`, one mapping per emit per older version (`event_mapping_failed`) | events |
 | 23 | HTTP (routes, wraps, responses as descriptions, request bodies, plugin sockets), workers; channels and chunked transfers stay owner patterns until a second user | 10 |
 | 23 | the app kit: `startServer`, `startWorker`, start-data objects, deny by default, sign-ins (`SignIns`), owner link and token file, device pairing, files (with chunked transfers), export and import per address, plugin roots and "apply changes", optional users, invite and ephemeral-login plugins | 13 |
 | 23 | web and TUI: base bundles, registered plugin scripts and the combined file, `WebScripts`/`TuiScripts`, `startPage` with the connection loop and in-place reloads, React bindings, the sandboxed terminal (launcher, sandbox, `TuiScope`), themes (`Themes`, `ThemeChoice`, CSS variables, terminal colours), CSS modules | 11 |
+| 21, 23 | a base change answers restart needed: `Plugins.changedBase` naming the files, an apply's sweep reading every tracked file so every save before it counts (D136, D172, D179; per reader, reads bounded, `compare_failed`: D154), the kit's `applyChanges` answering `restartNeeded`, a base that did not build recorded as never built, the start's inventory owning new base files, a base file a plugin uses marking both, roots marked `installed` and their links unwatched (D210), base builds and scans in the base child killed at close, the surfaces' context ended by the kit before the HTTP drain, `WebScripts`/`TuiScripts` v2 with a tagged building state followed by `self.follow`, a plugin's published files encoded once (no live rebuild: decision "A base change answers restart needed") | base changes (ERNDL-1294, 2026-11-29) |
+| 21, 23 | the marks' `base` names the changed base files (in order, empty when none), kept from the comparisons events and sweeps start, never a sweep of its own; the same array `changedBase` answers | the changed base files in the marks (ERNDL-1315, 2026-11-30) |
 | 24 | Durable integration: `chord(fn, context)` (Q6), a `RegistryReader` over composed registries; the harness object and its model and env registries are p3's (base code, owner, 2026-10-27) | 8 (Chord parts), p3 |
 | 24 | `StoreStorage` | 6b |
 | 27 | versions table: contracts (L1 done), registries 8, documents 6, jobs 5, link protocol 3a | as listed |
+| 7, 22 | a reference's followed member (no value nor last value while unfollowed, no hydration), the consumer's follow counts per wire hold, `hold.follows` and the `follow` message with numbered follow sets, a `state` entry's `fresh` and a `bound` entry's `follows` echoing them (the fence), relays keeping the latest follows, `PROTOCOL_VERSION` 3 | ERNDL-1242 |
+| 27 | a member becoming followed or plain is an evolve edit (a plain version keeps it subscribed and demanded; its holders hydrate once it has a first outcome) | ERNDL-1242 |
 | 29 | telemetry spans, events, metrics, carriers | 9 (cost counters: every slice) |
 | 30 | cost guards per hop | every slice |
 
@@ -235,8 +381,9 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
 
 ### Any slice (protocol and checks)
 
-- **Bump `PROTOCOL_VERSION`** for any message or reason change once p3 has shipped (slice 3b added `retry`, `loading`
-  and `failed`'s `retryIn`; slice 4a parts, the list `bound`, `hello`'s `calls`, `ack`, `ping`, `pong`, `closed`,
+- **Bump `PROTOCOL_VERSION`** for any message or reason change (it is 2 since slice 15, which covers every change
+  listed here; slice 3b added `retry`, `loading` and `failed`'s `retryIn`; slice 4a parts, the list `bound`,
+  `hello`'s `calls`, `ack`, `ping`, `pong`, `closed`,
   `origin` and the hold's `address`, `principal` and `incarnation`; the reload build `call`'s `old` and the
   `unavailable` reasons `version` and `reload_cycle`; the events build `event`, `ack`'s `events` and an optional
   `hello.calls`; all without a bump: nothing is deployed). (Owner, slice 3b.)
@@ -244,6 +391,60 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   it only if a real case needs it. (Slice 3b spec.)
 - No CBOR; revisit only if benchmarks show encoding as a bottleneck (slice 3a's and 4a's do not). (L2 decisions.)
 - **The Durable conversation view's size on re-hold** is a known cost until pi #11327 (windowed view) lands. (Slice 4.)
+
+### Any slice (memory of held objects and hot paths; from the hold-memory pass, 2026-11-25, and the hot-path pass, 2026-11-26)
+
+- **A decision with references keeps a signal depending on its context's** (`AbortSignal.any`, 1.2 KiB with its one
+  listener, `Decision.#followUntilAborted`), only to end its follows at the place of an abort's dispatch they always
+  ended at: after the listeners of the context's own signal, ahead of the signals made from it later (an opener's, a
+  resolver's). Both orders are observable (`test/host/admission.test.ts` "whose opener timed out…",
+  `test/host/route-admission.test.ts` "is still told of a reference that fails in a listener…"). Decide the rule (an
+  attempt's follows end before its abort is dispatched, say) and the owner can end them with one call, for nothing.
+- **A reference is an object in dictionary mode.** Its `state`, its `granted` and each grantable member are own
+  accessors (`Object.defineProperty`), which V8 keeps in a dictionary (256 B and about 130 B per accessor, for every
+  `self.get`, `host.get` and hold). Accessors on a prototype per contract version would be fast properties, but they
+  are no own properties then (`Object.keys`, a spread); decide whether that may change.
+- **An activation's steps are async functions** (`#activate`, `#runAdmission`, `#ownSteps`, `#decide`, `settle` and
+  others: 0.3 to 1.2 KiB each). Running the ones whose common path never awaits as plain functions saved about 3 KiB
+  of garbage per hold and per rebuild, with the turns kept; taken out again as too brittle (owner, 2026-11-26).
+- **A list's window keeps the backend's rows** (`store/window.ts`): node:sqlite returns a row as an object in
+  dictionary mode, about 240 B more per row of two columns than an array of its values. Keeping the values, with one
+  column list per statement as a live query's `DecodedRows` does, costs about 11 µs per 50 rows run. Undecided trade
+  (`test/bench/list-heap.ts`).
+- **node:sqlite's `setReturnArrays`** in the backend: a select of 100 rows 43 → 30 µs in a micro-bench and no
+  dictionary rows at the source, but every row access of the store changes.
+- **`Binding.followInstance`** hands each reader of a named query a release closure (about 40 B per live query); a
+  token instead needs `ReferenceQuery.follow` to return something else.
+- **Composite keys are identified by a JSON text per row** (`identity` in `store/read.ts`; made once per fetched row
+  for the read and its decoding). Nested maps by column were built and taken out: more memory where the first key
+  columns differ (8-column keys 2,621 against 363 B per row), another equality (bigint) and other set sizes. A design
+  that beats the text for every key shape: choose per kept set (nested maps only where one first value covers many
+  rows), normalize values to JSON's equality first (non-finite numbers to null, bigint refused), keep `Set`'s API.
+- **A remote object stringifies its params per hold** (`remote/remote-object.ts`): about 100 B less per reference on
+  the client; a re-hold (after a reconnect, or a route admitting it again on the same link) pays the text again (a
+  32 KB param: 91 against 31 µs per re-hold). Keeping the text is 50 B per reference.
+- **The commit index has no recorded trace:** the reviews compared candidates, their order, the lookup SQL and the
+  skip, probe and run counts of seeded random worlds against the code before the pass. Kept as a fixture (recorded
+  once, replayed by a test, re-recorded on purpose), later changes of the index would be checked the same way.
+- **Decoded lists of 2 to 17 items have `push`'s capacity** (`link/binary.ts`: a decoded `bound` of two grants 314
+  against 192 B per hold, transient). Exact-size lists cost the decode 142 → 219 ns per message.
+- **A served hold placed again walks its params' text** when it is longer than a third of a link limit (`within` in
+  `link/part.ts`; the base read the kept bytes' length): 1 MiB of params under 2 MiB limits 13.2 against 3.1 ms per
+  republish. A kept byte length per served hold would end it.
+- **A long text encoded where no native UTF-8 count exists** (a browser: no `Buffer`; `Writer` in `link/binary.ts`)
+  reserves the rest of a text that did not fit at three bytes a unit and copies the frame right-sized: a text of 1 Mi
+  two-byte units 5.77 MB of buffers and 1,437 µs against 3.16 MB and 744 µs before the pass. On Node the rest is
+  counted exactly.
+- **The encoder sizes a frame past its kept buffer from the message** (`partsLength` in `link/binary.ts`: parts and
+  their prefixes exactly, a failure by a flat 72 B, an event by 24 B, a text by its units and, once one fell short,
+  every text at its UTF-8). Of 51 frame shapes the review measured against the code before the pass (Node, medians)
+  none is above it in both buffers and time; above it in one: failures whose errors are long (1.06 to 1.39 times
+  the buffers, at 0.3 to 1.0 times the time), events with small ids and stamps (1.44 to 1.55 times the buffers, at a
+  sixth of the time), one megabyte text that is not ASCII (the same buffers, 1.09 to 1.25 times the time: the
+  native count of its bytes). The estimate runs for every message: about 0.3 KiB of garbage per rebuilt object in
+  `hot-paths.ts` (its loops over holds and members); indexed loops would end that.
+- **Small items** (30 to 60 B each): an open query's compiled-plan wrapper, a given query's argument wrapper, a read
+  plan's equality entries; a consumer's `#move` batch closure and list copy (about 0.3 KiB of garbage per move).
 
 ### Any slice (lifetimes)
 
@@ -257,6 +458,15 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   "retire a provider side's record only once its event tickets drained"). Whether an ended attempt should cut what it
   reaches (its object, its links' records) is undecided. (Events build reviews.)
 
+### Later: follows (when a case needs it)
+
+- **`self.follow(over, attach)` over a JSON watchable** (a reference's member, a document, a derive): only registry
+  values and writables are taken, compared by identity; a JSON source changes by ops, so a new value is no new
+  runtime to attach to without a comparison the case decides. (ERNDL-1191.)
+- **A held attachment's retirement folds into its replacement:** calls a new attachment made before it resolved are
+  given as one `[["r", newest]]` with `retired` false; a retirement among them is not carried on. Durable's views
+  over a changing source (the conversation) do not retire. (ERNDL-1191.)
+
 ### Workers: what the exit order left (decision "A worker's exit is published after its link's work ended")
 
 - **A call an exited worker made that the server relayed** to another host is cancelled there when the cancel
@@ -264,8 +474,8 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   other host's answer; build it when a case reports through a relay.
 - **p2 keeps its hand-written generation checks** (its principal's `generation`, the checks in its report methods)
   until it is ported: it passes `store` to `createWorkers` now, so they are redundant, not wrong.
-- **`useVariant`'s snapshot** (the narrowed reference, so two `live` states in different variants differ to React)
-  is tested through the page (a variant change while mounted), not with a forced coalesced render.
+- **`useLive`'s snapshot** (the reference's `granted`, so two `live` states with different grants differ to React) is
+  tested through the page (a grant change while mounted), not with a forced coalesced render.
 
 ### Later: reload (when a case needs it)
 
@@ -286,7 +496,7 @@ Not built yet:
   them so).
 - Examples `73-sidebar.ts`, `74-access.ts` and `75-reload.ts` (§9 items 1, 7, 9, 10, 11); the page, server and
   worker reload suite's cases of tests 17 to 22 (the kernel-level reload tests exist: named queries, column sets and
-  lists in `test/host/query-reader.test.ts`, `named-query.test.ts`, `list.test.ts` and `tiling.test.ts`; admission
+  lists in `test/host/query-reader.test.ts`, `named-query.test.ts` and `list.test.ts` (`tiling.test.ts` went with ERNDL-1177: `list-model.test.ts`, `list-cost.test.ts`); admission
   and route admission in `test/host/admission.test.ts` and `route-admission.test.ts`); a list's re-hold within
   `linger` over a link (§9 item 8); "a server restart with a new `admit` uses it" (test 21's integration case).
 
@@ -302,13 +512,13 @@ Left by the second part (admission, route admission, `deleteHostData({ plugin })
   type.
 - **Two persons cannot widen a read by params** (§10 test 13) is still not written: it wants the worked example's
   `PersonAccess` (the condition from the admission's sources), which is p3's.
-- Bump `PROTOCOL_VERSION` for `denied` with p3's first release.
+- Bump `PROTOCOL_VERSION` for `denied` with p3's first release. Done: it is 2 since slice 15.
 
 Left by the first part itself:
 
-- **A list's bookmarks are kept by its object** (`ChordObject.listMemory`), not in an in-memory document as §4
+- **A list's end is kept by its object** (`ChordObject.listMemory`), not in an in-memory document as §4
   says: the same life (across attempts, gone with the object), no document machinery in a read's adoption.
-- **Test files:** `store/read.ts`, `store/open-query.ts` and `store/page.ts` have no test file of their own; they
+- **Test files:** `store/read.ts`, `store/ranged.ts`, `store/open-query.ts` and `store/page.ts` have no test file of their own; they
   are tested in `test/store/reads.test.ts`, `test/store/skip.test.ts` and `test/store/read-plan.test.ts`.
   `host/query-reader.ts` is tested through live queries and lists (`test/host/query-reader.test.ts`,
   `list.test.ts`, `named-query.test.ts`); `state/framed.ts` and `host/read-declarations.ts` have their own since
@@ -329,11 +539,20 @@ Left by the first part itself:
   watchers, `ReadRefresh`): to split into `reads.ts`, `set-bindings.ts` and `read-refresh.ts` with the next change
   there. Not done in code review round 2: `store.reads` is the name the reviews' reproductions use.
 - **Small leftovers of code review round 1:** `QueryPage` (contracts) and `Page` (store) are one shape with two
-  names; a list decodes every loaded row's identity on each page adoption (0.6 ms a message at 20 pages); a list's
-  method is `more` beside the values `more` and `moreAfter`, as the spec has it.
-- **Reads are not shared between readers** (§3.1's last bullet; test 3): two readers of one query with equal
-  arguments are two reads. The case that brings it back: many readers of identical arguments measured in a commit
-  step.
+  names; a list's method is `more` beside the values `more` and `moreAfter`, as the spec has it.
+- **A shared read holds its subscribers strongly** (`store/shared-read.ts`; ERNDL-1176, Opus's explainer check): a
+  reader leaves it only through its attempt's end (`detach`), its failure or another read; an object dropped without
+  its attempt ending would stay subscribed. Every way an object ends today detaches (tested: release, failure, reload,
+  a subscriber leaving while a frame is delivered). Weak subscriptions only if a case drops objects without ending them.
+- **A list's window is not shared between lists** (decisions "Identical live reads share one source" and "A list is
+  its query's rows through one end"; ERNDL-1176, ERNDL-1177): live queries and counts share one read per (provider
+  instance, query, arguments, shape); two lists of one query with equal arguments are still two windows. Next (D6's
+  second step): one window per target (provider instance, query, arguments) through the deepest reader's end, each
+  reader an end and its own `more`, a new reader its own first page. (A window followed by key changes only its
+  changed rows since D61: splices, kept keys by key, frames of the splices' ops.)
+- **An object's own named query is known by its name** (ERNDL-1177 rounds 4 and 5): a list keeps its end by the path
+  its reader got its query through (provider, reference member, name); a query its own object reads has no member,
+  so two of one name in one object (two `self.queries` calls) share an end. The case: such a pair read by lists.
 - **A failed migration's held reads** keep their rows and stay held; §5 asks for `failed unavailable` ("table X is
   not ready") with the rows as last values. The case: a screen that must say why it is stale.
 - **Staging knows a recorded handle as a table, a named query of the object, or anything else.** A table given to
@@ -341,13 +560,20 @@ Left by the first part itself:
   that is no named query (a state member, a method) is found at activation, when the reference is bound: the
   recorded reference does not carry its contract's member kinds. The case: a wrong member name in a reload that
   should keep the old code.
-- **`evolve` and `accepts` edits for named queries**: the first released contract with a `queries` member that
-  changes. A `queries` member is carried over unchanged by `evolve` today.
+- **`evolve` and `accepts` edits for named queries and ordered members** ([ERNDL-1318 Chord: evolve and accepts
+  edits for ordered and queries members](https://linear.app/earendil/issue/ERNDL-1318); ordered members since
+  ERNDL-1317, D232 6b): the first released contract with a `queries` or ordered member that changes. Both are carried
+  over unchanged by `evolve` today; nothing depends on the edits (p4's ordered sources change in place until its first
+  deploy). For an ordered member, an older consumer's list would read rows mapped to its version, in its order. With
+  them, a facade's re-exposed member (ERNDL-1290) resolves only the names its current contract lists: an older
+  consumer's names would have to be checked there (`Attempt.queryMember`), and its member check compare the source's
+  schemas at the consumer's version.
 - **A partner's row type in `map`** is `{ [column: string]: unknown }`: typed from the joined set when a second
   user asks.
-- `self.list`'s carry-over of the spec's §12 (opening at a bookmark, `more` towards the start, a live `moreAfter`,
-  sources that follow a value, offsets), a probe for counts, an in-memory evaluator before the probe, a left join,
-  aggregates, `matches`.
+- `self.list`'s carry-over of the spec's §12 (opening at a given position, the spec's "bookmark", `more` towards the
+  start, a live `moreAfter` (settled for lists over an ordered source since ERNDL-1317: exact there; still the SQL
+  list's), sources that follow a value, offsets), a probe for counts, an in-memory evaluator before the probe, a left
+  join, aggregates, `matches`.
 
 ### Later: live queries (when a case needs it)
 

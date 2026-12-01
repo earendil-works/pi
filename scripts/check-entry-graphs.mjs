@@ -90,18 +90,32 @@ const BUDGETS = {
 			forbid: [
 				"packages/ai/src/index.ts",
 				"packages/ai/src/utils/string-enum.ts",
-				// Photon (WebAssembly) loads only through `./images`.
+				// The image processors (WebAssembly) load only through `./images` and `./images/pi-images`.
 				"packages/durable/src/images/",
 			],
 		},
 		// The file tools reach their environment helpers and the Harness definitions they need, not the Harness itself,
 		// and pi-schema's root for their schema builders (10 files; its format checks stay out).
 		"./tools": { maxFiles: 27, forbid: ["packages/durable/src/images/", "packages/schema/src/formats/"] },
+		// pi-images' processor (6 files, 7 for the Workers entry): the shared policy and the header readers, never
+		// Photon's processor, whose 1.9 MB wasm a Workers bundle of `/images/pi-images/cloudflare` would otherwise carry.
+		"./images/pi-images": {
+			maxFiles: 6,
+			forbid: ["packages/durable/src/images/index.ts", "packages/durable/src/images/node.ts"],
+		},
+		"./images/pi-images/cloudflare": {
+			maxFiles: 7,
+			forbid: ["packages/durable/src/images/index.ts", "packages/durable/src/images/node.ts"],
+		},
 		// The fit-images extension hooks the Harness's tool task, so it reaches most of the root's graph (what a Harness
-		// user loads anyway); Photon stays behind `./images`.
+		// user loads anyway); the processors stay behind `./images` and `./images/pi-images`.
 		"./images/fit": {
 			maxFiles: 100,
-			forbid: ["packages/durable/src/images/index.ts", "packages/durable/src/images/node.ts"],
+			forbid: [
+				"packages/durable/src/images/index.ts",
+				"packages/durable/src/images/node.ts",
+				"packages/durable/src/images/pi-images/",
+			],
 		},
 	},
 };

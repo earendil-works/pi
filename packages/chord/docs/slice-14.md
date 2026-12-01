@@ -299,6 +299,10 @@ assigns a match column, so it re-runs.
 
 ## 4. C. Lists
 
+> Superseded for one source by the decision "A list is its query's rows through one end" (2026-11-27, ERNDL-1177;
+> design §11 "Lists"): a list is one window through one end, followed by key; no pages, cut, merge, tail or overflow.
+> The text below is the slice's original spec.
+
 **Problem.** "Load more" must send only the new rows, loaded rows must stay live, and a reorder (a list by last
 touch) must leave no gap and no duplicate. A range by count or position cannot do that: when a row moves to the
 top, "the first 50" loses its old last row to no page. And a person who sees few of many rows (a guest with two

@@ -1,0 +1,249 @@
+// Who is who (data model F, decisions 68, 102, 110): persons with the owner flag, global groups with who manages them
+// (target §10: owners, a workspace, a share, a sign-in provider, a plugin), and who is in which group from which
+// source. The tables, and the writes on persons and groups the store runs inside its transactions (`PeopleWrites`);
+// what goes with a source when it goes is the cleanup's (`cleanup.ts`). The machine owner's person is made at the
+// store's first start and marked (`things.owner`): the person the owner link signs in as.
+
+import {
+	and,
+	bool,
+	defineColumns,
+	defineTable,
+	eq,
+	int,
+	invalid,
+	json,
+	type P4Principal,
+	query,
+	type StoreSelf,
+	str,
+	type TableOf,
+	type Tx,
+} from "@earendil-works/p4/v1";
+import type { Touched } from "./access.ts";
+import { ManagedBy, managedByKey, type Source, Source as SourceSchema, sourceKey, THINGS_PLUGIN } from "./contract.ts";
+
+/** The source of what the things plugin itself writes: Pi, the first start's owner, a workspace's Guests group. */
+export const THINGS: Source = { kind: "plugin", plugin: THINGS_PLUGIN };
+
+/** A person's id and name, joined to their memberships' rows (a group's members, with names). */
+export const PersonColumns = defineColumns("things.person-columns", {
+	columns: { person: str(), name: str() },
+	key: ["person"],
+});
+
+/**
+ * Every person: name, the owner flag (1: an owner; an index column, so an int), who made them. By owner; by maker (the
+ * persons a source made go with it when nothing else is left of them).
+ */
+export const Persons = defineTable("things.persons", {
+	version: 1,
+	columns: {
+		person: str(),
+		name: str(),
+		owner: int(),
+		madeBy: json(SourceSchema, { version: 1 }),
+		madeByKey: str(),
+	},
+	key: ["person"],
+	indexes: { by_owner: ["owner"], by_maker: ["madeByKey"] },
+	exposes: PersonColumns,
+});
+
+/** A group's id and whether it is outside, joined to its members' rows. */
+export const GroupColumns = defineColumns("things.group-columns", {
+	columns: { group: str(), outside: bool() },
+	key: ["group"],
+});
+
+/** Every group: name, who changes its members, whether it is outside. By manager (its cleanup). */
+export const Groups = defineTable("things.groups", {
+	version: 1,
+	columns: {
+		group: str(),
+		name: str(),
+		managedBy: json(ManagedBy, { version: 1 }),
+		managedByKey: str(),
+		outside: bool(),
+	},
+	key: ["group"],
+	indexes: { by_manager: ["managedByKey"] },
+	exposes: GroupColumns,
+});
+
+/** A person in a group, as one source put them there (two sources: two rows). By person; by source. */
+export const GroupMembers = defineTable("things.group-members", {
+	version: 1,
+	columns: { group: str(), person: str(), source: json(SourceSchema, { version: 1 }), sourceKey: str() },
+	key: ["group", "person", "sourceKey"],
+	indexes: { by_person: ["person"], by_source: ["sourceKey"] },
+});
+
+/** A removed person whose sign-ins have not ended yet: written in the commit that removed them, ended after it. */
+export const SignOuts = defineTable("things.sign-outs", {
+	version: 1,
+	columns: { person: str() },
+	key: ["person"],
+});
+
+/** The machine's owner (row `owner`): the person the store made at its first start, whom the owner link signs in as. */
+export const OwnerMark = defineTable("things.owner", {
+	version: 1,
+	columns: { mark: str(), person: str() },
+	key: ["mark"],
+});
+
+/** The people tables, as the store's factory opened them. */
+export type PeopleTables = {
+	readonly persons: TableOf<typeof Persons>;
+	readonly groups: TableOf<typeof Groups>;
+	readonly groupMembers: TableOf<typeof GroupMembers>;
+	readonly signOuts: TableOf<typeof SignOuts>;
+	readonly owner: TableOf<typeof OwnerMark>;
+};
+
+/** The people tables, opened on `self` (the store's factory). */
+export function openPeopleTables(self: StoreSelf<P4Principal>): PeopleTables {
+	return {
+		persons: self.table(Persons),
+		groups: self.table(Groups),
+		groupMembers: self.table(GroupMembers),
+		signOuts: self.table(SignOuts),
+		owner: self.table(OwnerMark),
+	};
+}
+
+/** The writes on persons and groups inside a store transaction: each says whom it touched; none checks a caller. */
+export class PeopleWrites {
+	readonly #t: PeopleTables;
+
+	constructor(t: PeopleTables) {
+		this.#t = t;
+	}
+
+	/** Makes a person (no owner flag), made by `madeBy`, with id `person` (a new one if not given); answers it. */
+	async createPerson(
+		tx: Tx,
+		{ name, madeBy, person = crypto.randomUUID() }: { name: string; madeBy: Source; person?: string },
+	): Promise<string> {
+		tx.put(this.#t.persons, { person, name, owner: 0, madeBy, madeByKey: sourceKey(madeBy) });
+		return person;
+	}
+
+	/**
+	 * The owner's person, made once, at the store's first start, named after the machine's user `user` (capitalised;
+	 * "Owner" for an empty one; people rename it), marked as the machine's owner (the owner link signs in as them).
+	 */
+	async ensureOwner(tx: Tx, user: string): Promise<null> {
+		const owners = await this.#owners(tx, 1);
+		if (owners.items.length > 0) return null;
+		const person = crypto.randomUUID();
+		const name = user === "" ? "Owner" : `${user[0]!.toUpperCase()}${user.slice(1)}`;
+		tx.put(this.#t.persons, { person, name, owner: 1, madeBy: THINGS, madeByKey: sourceKey(THINGS) });
+		tx.put(this.#t.owner, { mark: "owner", person });
+		return null;
+	}
+
+	/** Makes a group managed by `managedBy`, outside or not (a share's guest group is outside); answers its id. */
+	async makeGroup(
+		tx: Tx,
+		{ name, managedBy, outside }: { name: string; managedBy: ManagedBy; outside: boolean },
+	): Promise<string> {
+		const group = crypto.randomUUID();
+		tx.put(this.#t.groups, { group, name, managedBy, managedByKey: managedByKey(managedBy), outside });
+		return group;
+	}
+
+	/** Puts `person` into `group` as `source` did (a second source: a second row). */
+	async addToGroup(
+		tx: Tx,
+		touched: Touched,
+		{ group, person, source }: { group: string; person: string; source: Source },
+	): Promise<null> {
+		await this.#mustBeGroup(tx, group);
+		await this.#mustBePerson(tx, person);
+		tx.put(this.#t.groupMembers, { group, person, source, sourceKey: sourceKey(source) });
+		touched.persons.add(person);
+		return null;
+	}
+
+	/** Takes `person` out of `group`: every row of theirs there but a provider's and a share's (theirs to rewrite). */
+	async removeMember(tx: Tx, touched: Touched, { group, person }: { group: string; person: string }): Promise<null> {
+		const rows = query(GroupMembers).where((m) => and(eq(m.group, group), eq(m.person, person)));
+		for await (const row of tx.rows(this.#t.groupMembers, rows)) {
+			if (row.source.kind !== "provider" && row.source.kind !== "thing") {
+				tx.delete(this.#t.groupMembers, { group, person, sourceKey: row.sourceKey });
+			}
+		}
+		touched.persons.add(person);
+		return null;
+	}
+
+	/**
+	 * Replaces the groups sign-in provider `provider` put `person` in with the groups named `names` (one of the
+	 * provider's groups of a missing name is made, managed by the provider): the person's rows of the provider's source
+	 * (index `by_person`), and the provider's groups (index `by_manager`, few).
+	 */
+	async setProviderGroups(
+		tx: Tx,
+		touched: Touched,
+		{ provider, person, groups: names }: { provider: string; person: string; groups: readonly string[] },
+	): Promise<null> {
+		await this.#mustBePerson(tx, person);
+		const source: Source = { kind: "provider", name: provider };
+		const key = sourceKey(source);
+		const byName = new Map<string, string>();
+		for await (const row of tx.rows(
+			this.#t.groups,
+			query(Groups).where((g) => eq(g.managedByKey, key)),
+		)) {
+			byName.set(row.name, row.group);
+		}
+		const wanted = new Set<string>();
+		for (const name of names) {
+			let group = byName.get(name);
+			if (group === undefined) {
+				group = await this.makeGroup(tx, { name, managedBy: source, outside: false });
+				byName.set(name, group);
+			}
+			wanted.add(group);
+		}
+		const rows = query(GroupMembers).where((m) => eq(m.person, person));
+		for await (const row of tx.rows(this.#t.groupMembers, rows)) {
+			if (row.sourceKey === key && !wanted.delete(row.group)) {
+				tx.delete(this.#t.groupMembers, { group: row.group, person, sourceKey: key });
+			}
+		}
+		for (const group of wanted) tx.put(this.#t.groupMembers, { group, person, source, sourceKey: key });
+		touched.persons.add(person);
+		return null;
+	}
+
+	/** Takes `source`'s row of `person` in `group` away (another source's row keeps them in). */
+	async removeFromGroup(
+		tx: Tx,
+		touched: Touched,
+		{ group, person, source }: { group: string; person: string; source: Source },
+	): Promise<null> {
+		tx.delete(this.#t.groupMembers, { group, person, sourceKey: sourceKey(source) });
+		touched.persons.add(person);
+		return null;
+	}
+
+	/** The first `count` persons with the owner flag (index `by_owner`). */
+	#owners(tx: Tx, count: number) {
+		const owners = query(Persons).where((p) => eq(p.owner, 1));
+		return tx.page(this.#t.persons, owners, count);
+	}
+
+	/** Throws (`invalid`) unless person `person` exists. */
+	async #mustBePerson(tx: Tx, person: string): Promise<void> {
+		if ((await tx.get(this.#t.persons, { person })) === undefined)
+			throw invalid("args", `things: no person ${person}`);
+	}
+
+	/** Throws (`invalid`) unless group `group` exists. */
+	async #mustBeGroup(tx: Tx, group: string): Promise<void> {
+		if ((await tx.get(this.#t.groups, { group })) === undefined) throw invalid("args", `things: no group ${group}`);
+	}
+}

@@ -1,0 +1,347 @@
+// Measures the app as ERNDL-1084 decided ("How it is measured", owner 2026-11-28): one idle window's memory and the
+// time from start to the page on screen, on two pages under the same conditions: a blank page (a stand-in Pi, the
+// app's own budget) and p3's page (p3's budget is its total minus the blank run's). Memory is phys_footprint (what
+// Xcode's gauge and Activity Monitor show), summed over the app's process and the WebKit processes it started (found by
+// their responsible process), read with `footprint` once settled: at least 30 s after launch and every process within
+// 0.25 MiB of its sample 4 s before. The page processes' footprint categories explain the difference between the
+// pages. The time is from the process's start to the app's log line "window: shown" (PiWindowModel.swift). Each page:
+// a launch to warm up, then `runs` launches; medians and ranges. The window has its default size: the saved frame is
+// removed before each launch and put back at the end. Release build, windowed. Run by scripts/measure.sh, which starts
+// the two Pis; a run that goes wrong (the app gone, memory never settled) stops the measurement.
+//
+//   swift scripts/measure.swift <Pi.app> <blank Pi's data directory> <p3's data directory> [runs]
+import Darwin
+import Foundation
+
+@_silgen_name("responsibility_get_pid_responsible_for_pid")
+func responsibleProcess(_ pid: pid_t) -> pid_t
+
+let arguments = CommandLine.arguments
+let runs = arguments.count > 4 ? Int(arguments[4]) : 5
+guard arguments.count == 4 || arguments.count == 5, let runs, runs > 0 else {
+	FileHandle.standardError.write(Data("usage: swift measure.swift <Pi.app> <blank Pi> <p3 Pi> [runs > 0]\n".utf8))
+	exit(2)
+}
+let app = URL(filePath: arguments[1])
+let pages = [("blank page", arguments[2]), ("p3's page", arguments[3])]
+let binary = app.appending(path: "Contents/MacOS/Pi").resolvingSymlinksInPath().path(percentEncoded: false)
+let mib = 1024.0 * 1024.0
+let savedFrame = SavedFrame()
+let launched = Launched()
+
+// Ctrl-C or a kill quits the app it launched and puts the saved frame back.
+signal(SIGINT, SIG_IGN)
+signal(SIGTERM, SIG_IGN)
+let interrupts = [SIGINT, SIGTERM].map { signalNumber in
+	let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .global())
+	source.setEventHandler {
+		if let pid = launched.pid { kill(pid, SIGTERM) }
+		savedFrame.restore()
+		exit(130)
+	}
+	source.resume()
+	return source
+}
+
+/// One launch's settled numbers.
+struct Run {
+	/// Seconds from the process's start to "window: shown".
+	var ready: Double
+	/// Footprint in bytes by process kind: app, WebContent, GPU, Networking.
+	var kinds: [String: Double]
+	/// The page processes' footprint by category, in bytes.
+	var categories: [String: Double]
+	var total: Double { kinds.values.reduce(0, +) }
+}
+
+/// Why the measurement stopped.
+struct Failure: Error, CustomStringConvertible {
+	let description: String
+}
+
+print(machine())
+var results: [String: [Run]] = [:]
+do {
+	for (name, directory) in pages {
+		_ = try launchAndMeasure(directory, settle: false)
+		var measured: [Run] = []
+		for index in 1...runs {
+			let run = try launchAndMeasure(directory, settle: true)
+			measured.append(run)
+			print(String(format: "%@ #%d: ready %.2f s, total %.1f MiB", name, index, run.ready, run.total / mib))
+		}
+		results[name] = measured
+	}
+} catch {
+	savedFrame.restore()
+	FileHandle.standardError.write(Data("measurement stopped: \(error)\n".utf8))
+	exit(1)
+}
+savedFrame.restore()
+report(results)
+
+/// Launches the app on the Pi in `directory`, waits for the page on screen, then (when `settle`) for settled memory;
+/// quits it.
+func launchAndMeasure(_ directory: String, settle: Bool) throws -> Run {
+	let log = try LogLines()
+	defer { log.stop() }
+	let before = Set(pids().filter { path(of: $0) == binary })
+	savedFrame.remove()
+	run("/usr/bin/open", ["-n", app.path(percentEncoded: false), "--args", "-PiDataDirectory", directory, "-ApplePersistenceIgnoreState", "YES"])
+	let pid = try waitFor("the app's process", seconds: 20) { pids().first { path(of: $0) == binary && !before.contains($0) } }
+	launched.pid = pid
+	let started = try startTime(of: pid)
+	defer { quit(pid) }
+	let shown = try waitFor("window: shown", seconds: 60) { () -> Double? in
+		if kill(pid, 0) != 0 { return .nan }
+		return log.time(of: "window: shown", in: pid)
+	}
+	guard !shown.isNaN else { throw Failure(description: "the app ended before its page was on screen") }
+	let ready = shown - started
+	guard settle else { return Run(ready: ready, kinds: [:], categories: [:]) }
+	var previous: [pid_t: Double] = [:]
+	let since = Date()
+	while Date().timeIntervalSince(since) <= 300 {
+		Thread.sleep(forTimeInterval: 4)
+		guard kill(pid, 0) == 0 else { throw Failure(description: "the app ended while its memory settled") }
+		let family = family(of: pid)
+		// A sample counts only when footprint read the app and its page processes.
+		guard let sample = footprint(Array(family.keys)), family.allSatisfy({ sample[$0.key] != nil }),
+			family.values.contains("WebContent")
+		else {
+			previous = [:]
+			continue
+		}
+		let current = sample.mapValues(\.total)
+		let still = !previous.isEmpty && Set(current.keys) == Set(previous.keys)
+			&& current.allSatisfy { abs($0.value - (previous[$0.key] ?? 0)) < 0.25 * mib }
+		if still && Date().timeIntervalSince(since) >= 30 {
+			var kinds: [String: Double] = [:]
+			var categories: [String: Double] = [:]
+			for (process, kind) in family {
+				kinds[kind, default: 0] += current[process] ?? 0
+				guard kind == "WebContent" else { continue }
+				for (name, bytes) in sample[process]?.categories ?? [:] { categories[name, default: 0] += bytes }
+			}
+			return Run(ready: ready, kinds: kinds, categories: categories)
+		}
+		previous = current
+	}
+	throw Failure(description: "the app's memory did not settle within 300 s")
+}
+
+/// The app's process and the WebKit processes it started, by kind; other services it started are not counted.
+func family(of app: pid_t) -> [pid_t: String] {
+	var family: [pid_t: String] = [app: "app"]
+	for pid in pids() where pid != app && responsibleProcess(pid) == app {
+		guard let path = path(of: pid) else { continue }
+		for kind in ["WebContent", "GPU", "Networking"] where path.contains("com.apple.WebKit.\(kind).xpc") { family[pid] = kind }
+	}
+	return family
+}
+
+/// Each process's footprint and its categories (dirty and swapped bytes, as footprint counts them); none when
+/// footprint failed.
+func footprint(_ processes: [pid_t]) -> [pid_t: (total: Double, categories: [String: Double])]? {
+	let file = FileManager.default.temporaryDirectory.appending(path: "pi-measure-\(getpid()).json").path(percentEncoded: false)
+	try? FileManager.default.removeItem(atPath: file)
+	guard run("/usr/bin/footprint", ["-f", "bytes", "-j", file] + processes.flatMap { ["-p", String($0)] }).status == 0,
+		let data = FileManager.default.contents(atPath: file),
+		let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+		let list = json["processes"] as? [[String: Any]]
+	else { return nil }
+	var result: [pid_t: (Double, [String: Double])] = [:]
+	for process in list {
+		guard let pid = process["pid"] as? Int, let auxiliary = process["auxiliary"] as? [String: Any],
+			let total = auxiliary["phys_footprint"] as? Double
+		else { continue }
+		var categories: [String: Double] = [:]
+		for (name, value) in process["categories"] as? [String: [String: Double]] ?? [:] {
+			categories[name] = (value["dirty"] ?? 0) + (value["swapped"] ?? 0)
+		}
+		result[pid_t(pid)] = (total, categories)
+	}
+	return result
+}
+
+/// Asks the app to quit and waits until it and its WebKit processes are gone; one that stays stops the measurement.
+func quit(_ pid: pid_t) {
+	kill(pid, SIGTERM)
+	guard (try? waitFor("the app gone", seconds: 20) { kill(pid, 0) != 0 && family(of: pid).count <= 1 ? true : nil }) != nil else {
+		FileHandle.standardError.write(Data("measurement stopped: the app (pid \(pid)) did not quit\n".utf8))
+		savedFrame.restore()
+		exit(1)
+	}
+	launched.pid = nil
+	Thread.sleep(forTimeInterval: 2)
+}
+
+/// The app instance launched last, for an interruption to quit.
+final class Launched: @unchecked Sendable {
+	private let lock = NSLock()
+	private var current: pid_t?
+
+	var pid: pid_t? {
+		get { lock.withLock { current } }
+		set { lock.withLock { current = newValue } }
+	}
+}
+
+/// The window frame the developer's app saved, taken away for each launch (the default size) and put back once.
+final class SavedFrame: @unchecked Sendable {
+	private let key = "NSWindow Frame pi"
+	private let lock = NSLock()
+	private let saved: String?
+	private var restored = false
+
+	init() {
+		let read = run("/usr/bin/defaults", ["read", "com.earendil.pi.dev", key])
+		saved = read.status == 0 ? read.output : nil
+	}
+
+	func remove() {
+		run("/usr/bin/defaults", ["delete", "com.earendil.pi.dev", key])
+	}
+
+	func restore() {
+		lock.withLock {
+			guard !restored else { return }
+			restored = true
+			if let saved { run("/usr/bin/defaults", ["write", "com.earendil.pi.dev", key, saved]) } else { remove() }
+		}
+	}
+}
+
+/// The system log's lines of the app's window, read while it runs.
+final class LogLines: @unchecked Sendable {
+	private let process = Process()
+	private let lock = NSLock()
+	private var lines: [[String: Any]] = []
+	/// The log's timestamps, with their numeric zone, read in a fixed locale and calendar.
+	private let formatter: DateFormatter = {
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.calendar = Calendar(identifier: .gregorian)
+		formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSSSSSZ"
+		return formatter
+	}()
+
+	init() throws {
+		process.executableURL = URL(filePath: "/usr/bin/log")
+		process.arguments = ["stream", "--style", "ndjson", "--level", "info",
+			"--predicate", #"subsystem == "com.earendil.pi" AND category == "window""#]
+		let pipe = Pipe()
+		process.standardOutput = pipe
+		var buffer = Data()
+		pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+			buffer.append(handle.availableData)
+			while let end = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+				let line = buffer[..<end]
+				buffer.removeSubrange(...end)
+				if let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any] {
+					self?.lock.withLock { self?.lines.append(entry) }
+				}
+			}
+		}
+		try process.run()
+		// `log stream` reports from when it is attached: give it a moment.
+		Thread.sleep(forTimeInterval: 1)
+	}
+
+	/// When `message` was logged by `pid`, as seconds since 1970, if it was.
+	func time(of message: String, in pid: pid_t) -> Double? {
+		lock.withLock {
+			lines.first { ($0["processID"] as? Int) == Int(pid) && ($0["eventMessage"] as? String) == message }
+		}.flatMap { ($0["timestamp"] as? String).flatMap(formatter.date(from:))?.timeIntervalSince1970 }
+	}
+
+	func stop() {
+		process.terminate()
+	}
+}
+
+/// When `pid` started, as seconds since 1970.
+func startTime(of pid: pid_t) throws -> Double {
+	var info = proc_bsdinfo()
+	let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+	guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_start_tvsec > 0 else {
+		throw Failure(description: "the app (pid \(pid)) ended before its start time was read")
+	}
+	return Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000
+}
+
+func pids() -> [pid_t] {
+	let count = proc_listallpids(nil, 0)
+	var list = [pid_t](repeating: 0, count: Int(count) + 64)
+	let found = proc_listallpids(&list, Int32(list.count * MemoryLayout<pid_t>.size))
+	return Array(list.prefix(Int(found)))
+}
+
+func path(of pid: pid_t) -> String? {
+	var buffer = [CChar](repeating: 0, count: 4096)
+	guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+	return URL(filePath: String(cString: buffer)).resolvingSymlinksInPath().path(percentEncoded: false)
+}
+
+/// Asks `value` every 0.1 s until it gives one, for up to `seconds`.
+func waitFor<T>(_ what: String, seconds: Double, _ value: () -> T?) throws -> T {
+	let deadline = Date().addingTimeInterval(seconds)
+	while Date() < deadline {
+		if let found = value() { return found }
+		Thread.sleep(forTimeInterval: 0.1)
+	}
+	throw Failure(description: "not within \(Int(seconds)) s: \(what)")
+}
+
+/// Runs `tool` and waits for it: its exit status and what it printed.
+@discardableResult
+func run(_ tool: String, _ arguments: [String]) -> (status: Int32, output: String) {
+	let process = Process()
+	process.executableURL = URL(filePath: tool)
+	process.arguments = arguments
+	let pipe = Pipe()
+	process.standardOutput = pipe
+	process.standardError = FileHandle.nullDevice
+	guard (try? process.run()) != nil else { return (-1, "") }
+	let data = pipe.fileHandleForReading.readDataToEndOfFile()
+	process.waitUntilExit()
+	return (process.terminationStatus, String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+}
+
+/// The Mac, macOS and WebKit the numbers are from.
+func machine() -> String {
+	let webKit = run("/usr/bin/defaults", ["read", "/System/Library/Frameworks/WebKit.framework/Resources/Info", "CFBundleVersion"]).output
+	let memory = (Double(run("/usr/sbin/sysctl", ["-n", "hw.memsize"]).output) ?? 0) / 1_073_741_824
+	return "Mac: \(run("/usr/sbin/sysctl", ["-n", "machdep.cpu.brand_string"]).output), \(Int(memory)) GB; macOS "
+		+ "\(run("/usr/bin/sw_vers", ["-productVersion"]).output) (\(run("/usr/bin/sw_vers", ["-buildVersion"]).output)); "
+		+ "WebKit \(webKit); \(runs) launches per page after one to warm up; \(Date().formatted(date: .numeric, time: .shortened))"
+}
+
+/// The medians and ranges, p3's page's budget, and the page processes' categories that differ most.
+func report(_ results: [String: [Run]]) {
+	func median(_ values: [Double]) -> Double {
+		let sorted = values.sorted()
+		return sorted.count % 2 == 1 ? sorted[sorted.count / 2] : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
+	}
+	func cell(_ values: [Double], _ scale: Double, _ digits: Int) -> String {
+		let format = "%.\(digits)f"
+		return "\(String(format: format, median(values) / scale)) (\(String(format: format, values.min()! / scale))–\(String(format: format, values.max()! / scale)))"
+	}
+	print("\n| Page | Ready (s) | Total (MiB) | App | WebContent | GPU | Networking |\n| --- | --- | --- | --- | --- | --- | --- |")
+	for (name, _) in pages {
+		let measured = results[name]!
+		let kinds = ["app", "WebContent", "GPU", "Networking"].map { kind in cell(measured.map { $0.kinds[kind] ?? 0 }, mib, 1) }
+		print("| \(name) | \(cell(measured.map(\.ready), 1, 2)) | \(cell(measured.map(\.total), mib, 1)) | \(kinds.joined(separator: " | ")) |")
+	}
+	let blank = results[pages[0].0]!, page = results[pages[1].0]!
+	print(String(format: "\nThe app's budget (blank page): %.1f MiB. p3's page: %.1f MiB more.", median(blank.map(\.total)) / mib,
+		(median(page.map(\.total)) - median(blank.map(\.total))) / mib))
+	print("\nThe page processes by category (MiB, medians), the largest differences:\n| Category | Blank page | p3's page | Difference |\n| --- | --- | --- | --- |")
+	let names = Set(blank.flatMap(\.categories.keys)).union(page.flatMap(\.categories.keys))
+	let rows = names.map { name in
+		(name, median(blank.map { $0.categories[name] ?? 0 }), median(page.map { $0.categories[name] ?? 0 }))
+	}.sorted { abs($0.2 - $0.1) > abs($1.2 - $1.1) }
+	for (name, a, b) in rows.prefix(8) {
+		print(String(format: "| %@ | %.1f | %.1f | %+.1f |", name, a / mib, b / mib, (b - a) / mib))
+	}
+}

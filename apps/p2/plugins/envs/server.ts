@@ -18,7 +18,7 @@ import { Hosts, Server } from "@p2/app/v1/server";
 import { Catalog, type Session } from "../sessions/contract.ts";
 import { StatusStore } from "../status/contract.ts";
 import { type Child, ChildStore } from "../subagents/contract.ts";
-import { type EnvConfig, envRevision, type RadiusEnvConfig, sandboxesOn } from "./config.ts";
+import { type EnvConfig, envRevision, sandboxesOn } from "./config.ts";
 import { EnvManagers, EnvService, Envs, EnvTestSchema, SandboxSecrets } from "./contract.ts";
 import { EnvManager } from "./manager.ts";
 import { EnvStore } from "./store.ts";
@@ -36,51 +36,14 @@ export const sessionsUsing = (
 		(session) => session.env === name || (children?.[session.id] ?? []).some((child) => child.location?.env === name),
 	);
 
-/** A configuration as versions 1 and 2 of `Envs` know it: sandboxes without `diskGb`. */
-const configV2 = (config: KnownConfig): KnownConfig => {
-	if (config.type !== "gondolin") return config;
-	const { diskGb: _diskGb, ...rest } = config;
-	return rest;
-};
-
-/** The configurations versions 1 to 3 of `Envs` know: SSH environments and sandboxes. */
-type KnownConfig = Exclude<EnvConfig, RadiusEnvConfig>;
-
-/** Rows as versions 1 to 3 of `Envs` see them: without machines reached through Radius, which they cannot show. */
+/** Rows as version 4 of `Envs` sees them: without machines reached through Radius, which it cannot show. */
 const knownRows = <R extends { readonly config: EnvConfig }>(rows: readonly R[]) =>
 	rows.flatMap(({ config, ...row }) => (config.type === "radius" ? [] : [{ ...row, config }]));
 
-/**
- * Pages built with older versions of `Envs`: none sees Radius machines, so their saves and deletes may not replace one
- * (`withoutRadius`); 2 also gets rows without sandbox disk sizes; 1 also without users, and its delete is never forced.
- */
+/** Pages built with version 4 of `Envs` see no Radius machines, so their saves and deletes may not replace one. */
 const ENVS_ACCEPTS: AcceptsTable<typeof Envs> = {
-	1: {
-		state: {
-			owner: {
-				envs: (rows) =>
-					knownRows(rows).map(({ users: _users, ...row }) => ({ ...row, config: configV2(row.config) })),
-			},
-		},
-		methods: {
-			list: {
-				result: (rows) =>
-					knownRows(rows).map(({ users: _users, ...row }) => ({ ...row, config: configV2(row.config) })),
-			},
-			save: { args: (old) => ({ ...old, withoutRadius: true }) },
-			delete: { args: (old) => ({ ...old, withoutRadius: true }) },
-		},
-	},
-	2: {
-		state: { owner: { envs: (rows) => knownRows(rows).map((row) => ({ ...row, config: configV2(row.config) })) } },
-		methods: {
-			list: { result: (rows) => knownRows(rows).map((row) => ({ ...row, config: configV2(row.config) })) },
-			save: { args: (old) => ({ ...old, withoutRadius: true }) },
-			delete: { args: (old) => ({ ...old, withoutRadius: true }) },
-		},
-	},
-	3: {
-		state: { owner: { envs: (rows) => knownRows(rows) } },
+	4: {
+		state: { envs: (rows) => knownRows(rows) },
 		methods: {
 			list: { result: (rows) => knownRows(rows) },
 			save: { args: (old) => ({ ...old, withoutRadius: true }) },
@@ -232,60 +195,57 @@ export default defineFacet((host) => {
 						}),
 			);
 			return {
-				variant: "owner",
-				members: {
-					envs,
-					failure: service.failure,
-					list: () => manager().manager.list(),
-					warm: async () => {
-						await manager().manager.warm();
-						return null;
-					},
-					save: async ({ name, config, create, withoutRadius }, ctx) => {
-						await manager().manager.save(name, config, {
-							create: create === true,
-							withoutRadius: withoutRadius === true,
-						});
-						await service.reload(ctx);
-						return null;
-					},
-					delete: async ({ name, force, withoutRadius }, ctx) => {
-						await manager().manager.delete(name, force === true, withoutRadius === true);
-						await service.reload(ctx);
-						return null;
-					},
-					test: (args, ctx) => service.test(args, ctx),
-					acceptHostKey: async ({ name, lines }) => {
-						await manager().manager.acceptHostKey(name, lines);
-						return null;
-					},
-					forgetHostKey: async ({ name }) => {
-						await manager().manager.forgetHostKey(name);
-						return null;
-					},
-					// Every owner (device, associated device, Radius) manages keys, as in Pi Mobile; Envs' factory excludes guests.
-					generateKey: async ({ name }, ctx) => {
-						const publicKey = await manager().manager.generateKey(name);
-						await service.reload(ctx);
-						return { publicKey, identityFile: manager().manager.keyPath(name) };
-					},
-					uploadKey: async ({ name, key }, ctx) => {
-						// All owners may upload; Envs' factory excludes guests before any key method is available.
-						const publicKey = await manager().manager.uploadKey(name, key);
-						await service.reload(ctx);
-						return { publicKey, identityFile: manager().manager.keyPath(name) };
-					},
-					publicKey: async ({ name }) => (await manager().manager.publicKey(name)) ?? null,
-					listDirectory: ({ env, path }) =>
-						env ? manager().manager.listDirectory(env, path) : listLocalDirectory(path),
-					sandboxStatus: ({ name }) => manager().manager.sandboxStatus(name),
-					sandboxStart: ({ name }) => manager().manager.sandboxStart(name),
-					sandboxStop: ({ name }) => manager().manager.sandboxStop(name),
-					sandboxResetDisk: ({ name }) => manager().manager.sandboxResetDisk(name),
-					machines: () => manager().manager.machines(),
-					enroll: ({ name }) => manager().manager.enroll(name),
-					install: ({ name }) => manager().manager.install(name),
+				envs,
+				failure: service.failure,
+				list: () => manager().manager.list(),
+				warm: async () => {
+					await manager().manager.warm();
+					return null;
 				},
+				save: async ({ name, config, create, withoutRadius }, ctx) => {
+					await manager().manager.save(name, config, {
+						create: create === true,
+						withoutRadius: withoutRadius === true,
+					});
+					await service.reload(ctx);
+					return null;
+				},
+				delete: async ({ name, force, withoutRadius }, ctx) => {
+					await manager().manager.delete(name, force === true, withoutRadius === true);
+					await service.reload(ctx);
+					return null;
+				},
+				test: (args, ctx) => service.test(args, ctx),
+				acceptHostKey: async ({ name, lines }) => {
+					await manager().manager.acceptHostKey(name, lines);
+					return null;
+				},
+				forgetHostKey: async ({ name }) => {
+					await manager().manager.forgetHostKey(name);
+					return null;
+				},
+				// Every owner (device, associated device, Radius) manages keys, as in Pi Mobile; Envs' factory excludes guests.
+				generateKey: async ({ name }, ctx) => {
+					const publicKey = await manager().manager.generateKey(name);
+					await service.reload(ctx);
+					return { publicKey, identityFile: manager().manager.keyPath(name) };
+				},
+				uploadKey: async ({ name, key }, ctx) => {
+					// All owners may upload; Envs' factory excludes guests before any key method is available.
+					const publicKey = await manager().manager.uploadKey(name, key);
+					await service.reload(ctx);
+					return { publicKey, identityFile: manager().manager.keyPath(name) };
+				},
+				publicKey: async ({ name }) => (await manager().manager.publicKey(name)) ?? null,
+				listDirectory: ({ env, path }) =>
+					env ? manager().manager.listDirectory(env, path) : listLocalDirectory(path),
+				sandboxStatus: ({ name }) => manager().manager.sandboxStatus(name),
+				sandboxStart: ({ name }) => manager().manager.sandboxStart(name),
+				sandboxStop: ({ name }) => manager().manager.sandboxStop(name),
+				sandboxResetDisk: ({ name }) => manager().manager.sandboxResetDisk(name),
+				machines: () => manager().manager.machines(),
+				enroll: ({ name }) => manager().manager.enroll(name),
+				install: ({ name }) => manager().manager.install(name),
 			};
 		},
 		{ accepts: ENVS_ACCEPTS },
@@ -295,18 +255,15 @@ export default defineFacet((host) => {
 		const service = self.get(EnvService, {});
 		const manager = nativeOf(self, EnvManagers, "The SSH manager");
 		return {
-			variant: "owner",
-			members: {
-				list: ({ name }) => manager().manager.secrets(name),
-				set: async ({ sandbox, addHosts, ...secret }, ctx) => {
-					await manager().manager.setSecret(sandbox, secret, addHosts === true);
-					await service.reload(ctx);
-					return null;
-				},
-				delete: async ({ sandbox, name }) => {
-					await manager().manager.deleteSecret(sandbox, name);
-					return null;
-				},
+			list: ({ name }) => manager().manager.secrets(name),
+			set: async ({ sandbox, addHosts, ...secret }, ctx) => {
+				await manager().manager.setSecret(sandbox, secret, addHosts === true);
+				await service.reload(ctx);
+				return null;
+			},
+			delete: async ({ sandbox, name }) => {
+				await manager().manager.deleteSecret(sandbox, name);
+				return null;
 			},
 		};
 	});

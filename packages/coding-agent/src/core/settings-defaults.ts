@@ -28,7 +28,6 @@ export const SETTINGS_DEFAULTS = {
 	quietStartup: false,
 	defaultProjectTrust: "ask",
 	collapseChangelog: false,
-	enableInstallTelemetry: true,
 	enableAnalytics: false,
 	enableSkillCommands: true,
 	terminal: {
@@ -54,10 +53,10 @@ export const SETTINGS_DEFAULTS = {
 		anthropicExtraUsage: true,
 	},
 	notices: {
-		cacheMisses: true,
-		cacheWarming: true,
-		compactionCosts: true,
-		reasoningDrops: true,
+		cacheMisses: false,
+		cacheWarming: false,
+		compactionCosts: false,
+		reasoningDrops: false,
 	},
 	codemode: {
 		mode: "on",

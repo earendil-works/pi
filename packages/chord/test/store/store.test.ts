@@ -29,7 +29,7 @@ const TABLE = "app.store:edits";
 
 /** A store on a fresh `:memory:` database, as Chord's layers see it. */
 async function memoryStore(options?: { readonly outbox?: boolean }): Promise<ChordStore> {
-	return (await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context, options)) as ChordStore;
+	return await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context, options);
 }
 
 /** A fence that admits and records what it adopted. */
@@ -65,11 +65,11 @@ describe("opening", () => {
 	it("creates a new store at seq 0 without an outbox, and reopens a file at its last seq and ids", async () => {
 		directory = await mkdtemp(join(tmpdir(), "chord-store-"));
 		const path = join(directory, "store.sqlite");
-		const store = (await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context)) as ChordStore;
+		const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 		expect([store.lastSeq, store.outbox]).toEqual([0, undefined]);
 		expect(await created(store)).toBe(2);
 		await store.close(context);
-		const reopened = (await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context)) as ChordStore;
+		const reopened = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 		expect(reopened.lastSeq).toBe(1);
 		const { adopted, fence } = recording();
 		await reopened.commit([createDocument({ ...ADDRESS, key: "b" }, BASE, "{}")], fence, context);
@@ -80,7 +80,7 @@ describe("opening", () => {
 	it("migrates a store of schema 2 to 3: its records kept, a host column and its index added", async () => {
 		directory = await mkdtemp(join(tmpdir(), "chord-store-"));
 		const path = join(directory, "store.sqlite");
-		const store = (await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context)) as ChordStore;
+		const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 		await created(store);
 		await store.close(context);
 		// The store as schema 2 left it.
@@ -89,7 +89,7 @@ describe("opening", () => {
 		await db.exec("ALTER TABLE chord_documents DROP COLUMN host");
 		await db.exec("UPDATE chord_store_schema SET version = 2");
 		await db.close();
-		const migrated = (await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context)) as ChordStore;
+		const migrated = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 		const record = await migrated.read((executor) => findDocument(executor, ADDRESS), context);
 		expect(record).toMatchObject({ id: 2, owner: "app.store" });
 		expect(record?.host).toBeUndefined();
@@ -149,11 +149,7 @@ describe("the commit step", () => {
 	it("numbers up to Number.MAX_SAFE_INTEGER after an import near it, then fails storage_failed: no seq repeats", async () => {
 		const [manifest, ...rest] = await exported(await memoryStore());
 		const parts = [{ ...manifest!, lastSeq: Number.MAX_SAFE_INTEGER - 1 }, ...rest];
-		const store = (await importStore(
-			sqliteBackend(await openNodeSqliteDatabase(":memory:")),
-			parts,
-			context,
-		)) as ChordStore;
+		const store = await importStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), parts, context);
 		expect(await created(store)).toBe(2);
 		expect(store.lastSeq).toBe(Number.MAX_SAFE_INTEGER);
 		const refused = store.commit([createDocument({ ...ADDRESS, key: "b" }, BASE, "{}")], recording().fence, context);
@@ -314,11 +310,11 @@ describe("the id allocator (D3)", () => {
 	it("saturates at Number.MAX_SAFE_INTEGER across reopen: mints and Chord creations are refused, the store goes on", async () => {
 		directory = await mkdtemp(join(tmpdir(), "chord-store-"));
 		const path = join(directory, "store.sqlite");
-		const store = (await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context)) as ChordStore;
+		const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 		await store.commit([raising(Number.MAX_SAFE_INTEGER)], recording().fence, context);
 		expect(store.nextId).toBe(Number.MAX_SAFE_INTEGER);
 		await store.close(context);
-		const reopened = (await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context)) as ChordStore;
+		const reopened = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 		expect(reopened.nextId).toBe(Number.MAX_SAFE_INTEGER);
 		expect(() => reopened.mintId()).toThrow("ID space is exhausted");
 		const refused = reopened.commit([createDocument(ADDRESS, BASE, "{}")], recording().fence, context);
@@ -681,11 +677,7 @@ describe("a commit series", () => {
 	it("counts only commits with writes against the seq bound: empty ones at Number.MAX_SAFE_INTEGER still stand", async () => {
 		const [manifest, ...rest] = await exported(await memoryStore());
 		const parts = [{ ...manifest!, lastSeq: Number.MAX_SAFE_INTEGER - 1 }, ...rest];
-		const store = (await importStore(
-			sqliteBackend(await openNodeSqliteDatabase(":memory:")),
-			parts,
-			context,
-		)) as ChordStore;
+		const store = await importStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), parts, context);
 		await created(store);
 		const receipts: [number, number][] = [];
 		const empty = await store.commitSeries(
@@ -730,7 +722,7 @@ describe("group commit", () => {
 			transactions++;
 			return transaction(callback);
 		};
-		const store = (await openStore(sqliteBackend(db), context, options)) as ChordStore;
+		const store = await openStore(sqliteBackend(db), context, options);
 		// Opening's own transactions (the schema) do not count.
 		const opened = transactions;
 		return { store, transactions: () => transactions - opened };
@@ -1056,11 +1048,7 @@ describe("group commit", () => {
 	it("runs a group that would pass the end of the seq range alone: the commits that fit are stored", async () => {
 		const [manifest, ...rest] = await exported(await memoryStore());
 		const parts = [{ ...manifest!, lastSeq: Number.MAX_SAFE_INTEGER - 2 }, ...rest];
-		const store = (await importStore(
-			sqliteBackend(await openNodeSqliteDatabase(":memory:")),
-			parts,
-			context,
-		)) as ChordStore;
+		const store = await importStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), parts, context);
 		const held = holdNextCommit(store);
 		const running = store.commit([create("a")], recording().fence, context);
 		await held.entered;
@@ -1230,5 +1218,74 @@ describe("group commit", () => {
 		expect(await rejection(store.commit([create("a")], fence, throwing))).toMatchObject({ reason: "storage_failed" });
 		expect([adopted, store.lastSeq]).toEqual([[], 1]);
 		expect(await rejection(store.read(async () => 1, context))).toMatchObject({ reason: "storage_failed" });
+	});
+});
+
+describe("a turn in line", () => {
+	// Round 4 (Astra 2): a commit queued after a turn joined the group queued before it and ran first.
+	it("runs after every commit queued before it and before every commit queued after it", async () => {
+		const store = await memoryStore();
+		const events: string[] = [];
+		const commit = (name: string) =>
+			store.commit(
+				[
+					{
+						order: "write",
+						apply: async () => {
+							events.push(`step ${name}`);
+							return [];
+						},
+					},
+				],
+				{ admit: () => true, adopt: () => void events.push(`adopt ${name}`) },
+				context,
+			);
+		const held = holdNextCommit(store);
+		const blocker = store.commit([], { admit: () => true, adopt: () => {} }, context);
+		await held.entered;
+		const queued = [commit("A"), store.inLine(async () => void events.push("turn")).done, commit("B")];
+		held.release();
+		await Promise.all([blocker, ...queued]);
+		expect(events).toEqual(["step A", "adopt A", "turn", "step B", "adopt B"]);
+		await store.close(context);
+	});
+	// D77 (ERNDL-1177 round 8): a list's load takes the requests asked while it was the last thing queued; anything
+	// queued after it closes it to later requests.
+	it("is the last thing queued until a commit, a series, an export, a replay, an outbox switch or a turn follows it", async () => {
+		const store = await memoryStore();
+		const after: [string, () => Promise<unknown>][] = [
+			["a commit", () => store.commit([], { admit: () => true, adopt: () => {} }, context)],
+			["a series", () => store.commitSeries([], () => {}, context)],
+			[
+				"an export",
+				async () => {
+					const parts = store.export(context);
+					await parts.next();
+					await parts.return?.(undefined);
+				},
+			],
+			[
+				"a replay (refused)",
+				() =>
+					store
+						.replay(
+							async () => Promise.reject(new Error("refused")),
+							() => false,
+						)
+						.catch(() => {}),
+			],
+			["an outbox switch", () => store.setOutbox(true, context)],
+			["another turn", () => store.inLine(async () => {}).done],
+		];
+		const closed: string[] = [];
+		for (const [what, queue] of after) {
+			const work = store.inLine(async () => {});
+			expect(work.last).toBe(true);
+			await queue();
+			if (!work.last) closed.push(what);
+			await work.done;
+		}
+		expect(closed).toEqual(after.map(([what]) => what));
+		await store.close(context);
 	});
 });

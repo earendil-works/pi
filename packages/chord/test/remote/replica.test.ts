@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { ChordError } from "../../src/data/index.ts";
-import { Replica } from "../../src/remote/replica.ts";
+import { NO_SNAPSHOT, Replica } from "../../src/remote/replica.ts";
 import { Batch, Derive } from "../../src/state/internal.ts";
-import { changesOf, delivered, framesOf } from "../support.ts";
+import { changesOf, delivered, expectCollected, framesOf, settledHeap } from "../support.ts";
 
 /** A replica of `{ n }` on a fresh batch, with a derive over it attached. */
 function replica() {
@@ -118,5 +118,69 @@ describe("replicas", () => {
 		other.commit(() => fork.adopt(value, [["r", value]], false), context);
 		await delivered();
 		expect([fork.value, fork.generation, source.generation]).toEqual([{ n: 5 }, 3, 2]);
+	});
+});
+
+describe("a replica's decoder", () => {
+	it("is made by its first change and anew after a snapshot: ids of an earlier stream mean nothing after a reset", async () => {
+		const { batch, source } = replica();
+		const first = source.decode([
+			["#", 0, ["n"]],
+			["s", 0, 2],
+		]);
+		batch.commit(() => source.adopt(first.value, first.ops, false), context);
+		batch.commit(() => source.reset({ kind: "value", value: { n: 1 } }), context);
+		// The interned path 0 belonged to the stream before the snapshot.
+		expect(() => source.decode([["s", 0, 3]])).toThrow();
+		expect(
+			source.decode([
+				["#", 0, ["n"]],
+				["s", 0, 4],
+			]).value,
+		).toEqual({ n: 4 });
+	});
+
+	it("is not kept by a replica that never changes (a constant member): 0.3 KiB less per replica", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const kept: Replica[] = [];
+		const make = (count: number) => {
+			for (let index = 0; index < count; index++) kept.push(new Replica(batch, { kind: "value", value: index }));
+		};
+		make(2_000);
+		const before = await settledHeap();
+		make(10_000);
+		const per = ((await settledHeap()) - before) / 10_000;
+		// About 200 B without a decoder, 510 B with one.
+		expect(per).toBeLessThan(350);
+		expect(kept).toHaveLength(12_000);
+	});
+});
+
+describe("a followed member's replica (ERNDL-1242)", () => {
+	it("starts at none while it has neither value nor failure, and keeps no frame's ops while nothing watches it (GC)", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const replica = new Replica(batch, NO_SNAPSHOT);
+		expect(replica.start()).toMatchObject({ kind: "none" });
+		const value = (() => {
+			const rows = { rows: ["row"] };
+			// Read only through a derive (no watch): its root replacement is no frame anyone delivers.
+			batch.within(() => replica.adopt(rows, [["r", rows]], false), context);
+			return new WeakRef(rows);
+		})();
+		batch.within(() => replica.vacate(), context);
+		expect(replica.empty).toBe(true);
+		await expectCollected(value);
+	});
+
+	it("keeps no root replacement of a value while nothing watches it: ended, it keeps none of it (GC)", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const replica = new Replica(batch, NO_SNAPSHOT);
+		const value = (() => {
+			const rows = { rows: ["row"] };
+			batch.within(() => replica.adopt(rows, [["r", rows]], false), context);
+			return new WeakRef(rows);
+		})();
+		replica.end(new ChordError({ code: "released", message: "released" }));
+		await expectCollected(value);
 	});
 });

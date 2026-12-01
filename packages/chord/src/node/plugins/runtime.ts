@@ -79,6 +79,14 @@ export interface PluginRuntime {
 		scripts: readonly PluginScript[],
 		context: Context,
 	): Promise<ReloadReport>;
+	/**
+	 * What `host` (loaded by `load`) runs as of this runtime's last settled load or reload: each loaded plugin's name and
+	 * the digest of the script its facet came from. A plugin whose new code failed keeps its loaded digest, one that never
+	 * loaded has none; after a reload aborted past its commit, what the commit applied. While a reload is pending (also
+	 * once the host published its commit, before the reload settled) it is the earlier settled set: a worker reads it
+	 * after each settled load or reload. A new map per call.
+	 */
+	runs<P extends Principal>(host: Host<P>): ReadonlyMap<string, string>;
 }
 
 /**
@@ -116,10 +124,20 @@ class Runtime implements PluginRuntime {
 		scripts: readonly PluginScript[],
 		context: Context,
 	): Promise<ReloadReport> {
-		const state = this.#hosts.get(host);
-		if (state === undefined) throw new Error("plugins.reload: the host was not loaded by this runtime");
+		const state = this.#stateOf(host, "reload");
 		const entries = scripts.map((script) => entryOf(script, state.modules));
 		return state.loaded.reload(host, entries, context);
+	}
+
+	runs<P extends Principal>(host: Host<P>): ReadonlyMap<string, string> {
+		return this.#stateOf(host, "runs").loaded.digests();
+	}
+
+	/** `host`'s plugins and modules, as `load` kept them; `call` names the method a host never loaded fails in. */
+	#stateOf(host: object, call: string): { readonly loaded: LoadedFacets; readonly modules: HostPackages } {
+		const state = this.#hosts.get(host);
+		if (state === undefined) throw new Error(`plugins.${call}: the host was not loaded by this runtime`);
+		return state;
 	}
 }
 

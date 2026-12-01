@@ -1,0 +1,504 @@
+// The things plugin's contracts for server facets: the store (`ThingsStore`: every table's rows as named queries, and
+// every write; trusted server code private to the things plugin, it checks no caller), the promised server objects
+// (`Things`: making and answers for server code of any plugin; `People`: persons' names, a facade over the store,
+// ERNDL-1290; `OneThing`: a kind's one thing), `Gives` (what a workspace gives one caller, what every thing's admission
+// derives from), the registry the store hands its access index to admissions through (`AccessHandles`, decision 84; a
+// family's things' config too, target §7), the kinds' data and hooks (`ThingKinds`, `ThingHooks`), the sign-ins of
+// removed persons (`SignOuts`), and for kinds whose calls or streams name another thing what a workspace gives a caller
+// (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
+
+import {
+	arr,
+	bool,
+	type Context,
+	constant,
+	defineRegistry,
+	type FollowObserver,
+	int,
+	local,
+	map,
+	method,
+	type NativeWatchable,
+	nul,
+	num,
+	obj,
+	oneOf,
+	opt,
+	queries,
+	type RefState,
+	type Self,
+	type Static,
+	str,
+	type TableItem,
+	union,
+	unknown,
+	until,
+	type Watchable,
+} from "@earendil-works/p4/v1";
+import type { Attachment, GroupAttachment } from "./access.ts";
+import { Caller, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
+import type { Declared } from "./family.ts";
+import type { ServerHooks } from "./hooks.ts";
+import type { KindInfo } from "./kind.ts";
+
+import { Without } from "./workspace.ts";
+
+/**
+ * A thing: its id, kind, family member and the member's declaration (version and fingerprint), name, own default view
+ * (`""`: none), maker, link count.
+ */
+export const ThingRow = obj({
+	thing: str(),
+	kind: str(),
+	familyMember: str(),
+	version: int(),
+	fingerprint: str(),
+	name: str(),
+	view: str(),
+	madeBy: Source,
+	madeAt: num(),
+	linkCount: int(),
+});
+
+/**
+ * A thing's config as stored (target §7): its kind, family member, the member's declaration the config was written
+ * under (version and fingerprint), and the config (JSON, the family member's readable part).
+ */
+export const ConfigRow = obj({
+	thing: str(),
+	kind: str(),
+	familyMember: str(),
+	version: int(),
+	fingerprint: str(),
+	config: unknown(),
+});
+
+/** A thing's config as stored (see `ConfigRow`). */
+export type ConfigRow = Static<typeof ConfigRow>;
+
+/**
+ * A workspace: its id, its family member and name (its thing's), the workspace above (`""`: none), its two defaults,
+ * and its path from the root (itself last), also as text (`pathText`: each id followed by `/`), for prefix reads of a
+ * subtree.
+ */
+export const WorkspaceRow = obj({
+	workspace: str(),
+	familyMember: str(),
+	memberVersion: int(),
+	memberFingerprint: str(),
+	name: str(),
+	parent: str(),
+	showsThings: bool(),
+	showsPeople: bool(),
+	path: arr(str()),
+	pathText: str(),
+});
+
+/** A workspace (see `WorkspaceRow`). */
+export type WorkspaceRow = Static<typeof WorkspaceRow>;
+
+/**
+ * A thing linked into a workspace, with its kind, and its facts that decide no access (the facts map's, decision 176):
+ * its family member and the member's declaration its config was written under (version and fingerprint), its name and
+ * link count.
+ */
+export const LinkRow = obj({
+	workspace: str(),
+	thing: str(),
+	kind: str(),
+	familyMember: str(),
+	memberVersion: int(),
+	memberFingerprint: str(),
+	name: str(),
+	linkCount: int(),
+});
+
+/** A party put into a workspace, and who put it there. */
+export const WorkspaceMemberRow = obj({ workspace: str(), party: Party, source: Source });
+
+/** A thing or party from above, shown or hidden in a workspace by hand. */
+export const SwitchRow = obj({ workspace: str(), item: Item, shown: bool() });
+
+/**
+ * A tick row (item 112): one source's tick on a thing for a party, written in a workspace, given or withheld,
+ * with the thing's kind and the version of the kind's contract it was written at.
+ */
+export const TickRow = obj({
+	workspace: str(),
+	thing: str(),
+	kind: str(),
+	version: int(),
+	party: Party,
+	source: Source,
+	tick: str(),
+	gives: bool(),
+});
+
+/**
+ * A tick row as a source writes it: `gives` the tick (where the thing is linked), withholds it (`false`: there
+ * and below, by every route for a person), or, left out, removes the source's row.
+ */
+export const TickInput = obj({
+	workspace: str(),
+	thing: str(),
+	party: Party,
+	tick: str(),
+	gives: opt(bool()),
+});
+
+/** A tick row as a source writes it (see `TickInput`). */
+export type TickInput = Static<typeof TickInput>;
+
+/** A person: their id, name, whether they have the owner flag, and who made them. */
+export const PersonRow = obj({ person: str(), name: str(), owner: bool(), madeBy: Source });
+
+/** A person's id and name: what other plugins read (`People`). */
+export const PersonName = obj({ person: str(), name: str() });
+
+/** A person's id and name (see `PersonName`). */
+export type PersonName = Static<typeof PersonName>;
+
+/** A group: its id, name, who changes its members, and whether it is outside. */
+export const GroupRow = obj({ group: str(), name: str(), managedBy: ManagedBy, outside: bool() });
+
+/** A member of a group with their name, as one source put them there. */
+const GroupMemberNamed = obj({ person: str(), name: str(), source: Source });
+
+/** A person in a group, as one source put them there, with whether the group is outside. */
+export const GroupMemberRow = obj({ group: str(), person: str(), source: Source, outside: bool() });
+
+/**
+ * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
+ * they were read at, how far above it is linked, its name, its family member and the member's version its config was
+ * written at (what the admission of a family's thing reads: whether that member is installed, target §7); on a
+ * workspace's own thing also the workspaces above it the caller is present in (item 96).
+ */
+export const Answer = obj({
+	kind: str(),
+	version: int(),
+	ticks: arr(str()),
+	depth: int(),
+	name: str(),
+	familyMember: str(),
+	memberVersion: int(),
+	memberFingerprint: str(),
+	above: opt(arr(str())),
+});
+
+/** What a make hands over (target §8, server code): see `ThingsStore.make`. */
+export const MakeArgs = obj({
+	kind: str(),
+	familyMember: opt(str()),
+	workspace: str(),
+	name: str({ min: 1, max: 200 }),
+	input: unknown(),
+	by: Source,
+	without: opt(Without),
+});
+
+/** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
+export const ThingsStore = local("things.store", {
+	version: 1,
+	params: {},
+	members: {
+		things: queries(ThingRow, {
+			one: obj({ thing: str() }),
+			ofIds: obj({ things: arr(str()) }),
+			ofMaker: obj({ sourceKey: str(), kind: str() }),
+		}),
+		/** A thing's stored config with its family member and version (target §7): `implement`'s `config` follows it. */
+		configs: queries(ConfigRow, { one: obj({ thing: str() }) }),
+		workspaces: queries(WorkspaceRow, {
+			one: obj({ workspace: str() }),
+			children: obj({ parent: str() }),
+			under: obj({ pathPrefix: str() }),
+		}),
+		links: queries(LinkRow, {
+			one: obj({ workspace: str(), thing: str() }),
+			here: obj({ workspace: str() }),
+			where: obj({ thing: str() }),
+		}),
+		workspaceMembers: queries(WorkspaceMemberRow, {
+			here: obj({ workspace: str() }),
+			where: obj({ partyKey: str() }),
+		}),
+		switches: queries(SwitchRow, { here: obj({ workspace: str() }) }),
+		ticks: queries(TickRow, { here: obj({ workspace: str() }) }),
+		// `all`: every person in key order (the owner's picker).
+		persons: queries(PersonRow, { one: obj({ person: str() }), owners: obj({}), all: obj({}) }),
+		/** Persons' names: what `People` re-exposes (a facade lists the same item schema, ERNDL-1290). */
+		personNames: queries(PersonName, { ofIds: obj({ persons: arr(str()) }) }),
+		// `all`: every group in key order (the owner's picker, things-decisions 178).
+		groups: queries(GroupRow, { one: obj({ group: str() }), ofIds: obj({ groups: arr(str()) }), all: obj({}) }),
+		/** A group's members with their names, one row per source (`Group.members`). */
+		groupMembersNamed: queries(GroupMemberNamed, { ofGroup: obj({ group: str() }) }),
+		groupMembers: queries(GroupMemberRow, {
+			ofPerson: obj({ person: str() }),
+			of: obj({ group: str(), person: str() }),
+		}),
+		/**
+		 * Makes a thing of `kind` (of family member `familyMember`, for a family) in `workspace` (for a workspace
+		 * family member: its parent), as `makeThing` asks (target §4, §8): `input` checked against the registered
+		 * kind's (a family member's) input, a new id, `making` (the family's, then the member's; a throw makes
+		 * nothing), then one commit: the thing, its link (a workspace: its line), the default ticks but those `without`
+		 * names, and the maker's rows (decision 90). A commit refused after `making` runs the `deleted` of each part
+		 * whose `making` started. Answers its id.
+		 */
+		make: method(MakeArgs, str()),
+		/**
+		 * Links thing `thing` into workspace `workspace`, with its kind's default ticks there but those `without` names
+		 * (a workspace is placed by its parent, never linked). With `caller` (`Workspace.linkThing`'s, not the server),
+		 * checked in the same operation as the write (target §8, "Link checks both ends"): the thing linked in a
+		 * workspace above where the caller has Link and is let in on it, and available here (not hidden on its way
+		 * down); refused with `mayNotLink`.
+		 */
+		link: method(obj({ workspace: str(), thing: str(), without: opt(Without), caller: opt(Caller) })),
+		/** Unlinks a thing and what the workspace wrote for it; with its last link the thing goes. */
+		unlink: method(obj({ workspace: str(), thing: str() })),
+		/** Renames a thing (a workspace too). */
+		rename: method(obj({ thing: str(), name: str({ min: 1, max: 200 }) })),
+		/** Sets the view a thing opens with (`""`: its kind's or family member's first). */
+		setView: method(obj({ thing: str(), view: str({ max: 200 }) })),
+		/**
+		 * Stores `config` as `thing`'s (`writeConfig`'s write), checked in its own transaction against the member
+		 * registered now: the thing of `familyMember`, the member installed and its stored config no newer than its code
+		 * (else `unavailable`), its schema accepting `config` (else `invalid`); written at the member's version.
+		 */
+		setConfig: method(obj({ thing: str(), familyMember: str(), config: unknown() })),
+		/**
+		 * Removes workspace `workspace` and everything below it: its line goes in one commit (the subtree gives nothing
+		 * from then on), the rest in background commits, one workspace each; each workspace's kinds are told
+		 * (`workspaceGone`). Pi stays.
+		 */
+		removeWorkspace: method(obj({ workspace: str() })),
+		/** Shows or hides a thing or party from above; `shown` left out removes the switch (the default decides). */
+		setSwitch: method(obj({ workspace: str(), item: Item, shown: opt(bool()) })),
+		setDefaults: method(obj({ workspace: str(), showsThings: opt(bool()), showsPeople: opt(bool()) })),
+		/**
+		 * Writes `source`'s tick rows (a source rewrites only its own), all or none: a giving one only where the thing
+		 * is linked, a tick only to whom it is for; each at the kind's current version.
+		 */
+		setTicks: method(obj({ source: Source, ticks: arr(TickInput) })),
+		/**
+		 * One cell (item 112): every row of `party`'s `tick` on `thing` written in `workspace`, whatever its source, is
+		 * replaced by one row of `source` (`gives` true or false), or none (`gives` left out).
+		 */
+		setTick: method(
+			obj({ workspace: str(), thing: str(), party: Party, tick: str(), gives: opt(bool()), source: Source }),
+		),
+		/**
+		 * Puts a person, a group or one session's agent into a workspace. With `caller` (a person's or an agent's
+		 * `Workspace.putIn`), checked in the write's operation: the picker offers them the party there.
+		 */
+		putParty: method(obj({ workspace: str(), party: Party, source: Source, caller: opt(Caller) })),
+		/** Takes a party put into a workspace out of it. */
+		removeParty: method(obj({ workspace: str(), party: Party })),
+		/** Makes a person (no owner flag), made by `madeBy` (the cleanup of that source takes them). */
+		createPerson: method(obj({ name: str({ min: 1, max: 200 }), madeBy: Source }), str()),
+		/** Makes a global group managed by `managedBy` (outside: a share's guest group, never Everyone here). */
+		makeGroup: method(obj({ name: str({ min: 1, max: 200 }), managedBy: ManagedBy, outside: bool() }), str()),
+		/** Makes a group workspace `workspace` manages and puts it in there, as `source`, in one commit; answers its id. */
+		makeWorkspaceGroup: method(obj({ workspace: str(), name: str({ min: 1, max: 200 }), source: Source }), str()),
+		/** Puts a person into a group as `source` did (a second source: a second row). */
+		addToGroup: method(obj({ group: str(), person: str(), source: Source, caller: opt(Caller) })),
+		/** The parties `caller` may put into `workspace` whose name has `query` in it, by name (`Workspace.picker`). */
+		picker: method(
+			obj({ workspace: str(), caller: Caller, query: str({ max: 200 }) }),
+			arr(obj({ party: Party, name: str() })),
+		),
+		/**
+		 * Replaces the groups sign-in provider `provider` put `person` in with `groups` (names; a group of the provider
+		 * of that name is made when missing): only `SignInFlow` calls it, so provider groups change only through it.
+		 */
+		setProviderGroups: method(obj({ provider: str(), person: str(), groups: arr(str({ min: 1, max: 200 })) })),
+		/** Takes `source`'s row of `person` in `group` away (another source's row keeps them in). */
+		removeFromGroup: method(obj({ group: str(), person: str(), source: Source })),
+		/** Takes `person` out of `group`: every row of theirs there but a provider's and a share's (theirs to rewrite). */
+		removeMember: method(obj({ group: str(), person: str() })),
+		/** The machine's owner, the person made at the store's first start: whom the owner link signs in as. */
+		machineOwner: method(obj({}), PersonName),
+		/**
+		 * The cleanup when a source goes, one commit: what `source` wrote (grants, group members, workspace members),
+		 * the groups it manages with all naming them, and the persons it made of whom nothing else is left.
+		 */
+		deleteEverythingFrom: method(obj({ source: Source })),
+		/**
+		 * The answer `caller` (a caller key) gets for `thing` in `workspace` now, as admission computes it (`null`:
+		 * nothing). Not live.
+		 */
+		answerOf: method(obj({ workspace: str(), thing: str(), caller: str() }), union([Answer, nul()])),
+	},
+});
+
+/**
+ * The things layer for server code of any plugin (target §2, §4): making a thing (what `makeThing` calls, with names:
+ * a local contract takes data, not tokens) and the answer a caller gets for a thing now. Trusted: server code only.
+ */
+export const Things = local("things.things", {
+	version: 1,
+	params: {},
+	members: {
+		/** Makes a thing (see `ThingsStore.make`); answers its id. */
+		make: method(MakeArgs, obj({ thing: str() })),
+		/** The answer caller `caller` (`callerKey` of its principal) gets for `thing` in `workspace` now; `null`: none. */
+		answerOf: method(obj({ workspace: str(), thing: str(), caller: str() }), union([Answer, nul()])),
+	},
+});
+
+/** Persons' names for other plugins' server code (target §10): a facade over the things store's (ERNDL-1290). */
+export const People = local("things.people", {
+	version: 1,
+	params: {},
+	members: { persons: queries(PersonName, { ofIds: obj({ persons: arr(str()) }) }) },
+});
+
+/**
+ * What a workspace gives one caller (`callerKey` of their principal): each thing they get anything for, by id. One
+ * per caller and workspace, following the store's access index; no live query. Server code only: nobody outside
+ * names a caller.
+ */
+export const Gives = local("things.gives", {
+	version: 1,
+	params: { workspace: str(), caller: str() },
+	members: { answers: map(Answer) },
+});
+
+/**
+ * What `workspace` gives `caller`, live, for a kind's object whose calls name another thing (Files and Terminals: a
+ * machine). The server (trusted code) is no party anywhere: nothing.
+ */
+export function givesTo(
+	self: Self,
+	workspace: string,
+	caller: Caller,
+): Watchable<Readonly<Record<string, Static<typeof Answer>>>> {
+	if (caller.kind === "server") return constant({});
+	return self.get(Gives, { workspace, caller: callerKeyOf(caller) }).answers;
+}
+
+/**
+ * Aborts `controller` once `lost` holds for `source`'s value (the current one included) or its watch ends, unless
+ * `context` aborts first: how a kind's stream (a download, a terminal's bytes) holds what lets its caller in
+ * (decision 25) and ends the moment that goes.
+ */
+export function abortWhen<T>(
+	source: NativeWatchable<T>,
+	lost: (value: T) => boolean,
+	controller: AbortController,
+	context: Context,
+): void {
+	const end = () => controller.abort();
+	// `until` rejects when the watch ends (abort: what let the caller in is gone) or `context` ends (leave it be).
+	void until(source, lost, context).then(end, () => {
+		if (context.abortSignal?.aborted !== true) end();
+	});
+}
+
+/**
+ * `abortWhen` for the reference a stream's caller holds: aborts `controller` once `ref` fails, ends or no longer has
+ * its member `member` (the tick that gave it was withheld).
+ */
+export function abortWhenLost<R extends { readonly state: NativeWatchable<RefState> }>(
+	ref: R,
+	member: keyof R,
+	controller: AbortController,
+	context: Context,
+): void {
+	const lost = (state: RefState) => state.kind === "failed" || state.kind === "ended" || ref[member] === undefined;
+	abortWhen(ref.state, lost, controller, context);
+}
+
+/**
+ * What the store's object hands admissions: attaching to its index (`Gives` follows it with `self.follow`; `undefined`
+ * once the store object ended), the answer now, and whether it is still the store's. And what it hands a family's
+ * things' objects and admissions (target §7): a thing's stored config read now (one keyed read; what each call of a
+ * bound part reads), the checked write `writeConfig` is (the store's `setConfig`), and the report of a config newer
+ * than its member's code. Through this registry, not a reference to the store: a held thing whose config is never
+ * read holds no reference of its own (a reference per holder cost kilobytes).
+ */
+export type AccessHandle = {
+	readonly open: boolean;
+	attach(
+		workspace: string,
+		caller: Caller,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<Attachment | undefined>;
+	/** The answer `caller` gets for `thing` in `workspace` now (`undefined`: nothing, or the store ended). Not live. */
+	answer(
+		workspace: string,
+		thing: string,
+		caller: Caller,
+		context: Context,
+	): Promise<Static<typeof Answer> | undefined>;
+	/** Attaches to what `caller` may do with `group` (`GroupAccess` follows it); `undefined` once ended. */
+	group(
+		group: string,
+		caller: Caller,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<GroupAttachment | undefined>;
+	/** `thing`'s config row now (`undefined`: no such thing). */
+	config(thing: string, context: Context): Promise<ConfigRow | undefined>;
+	/** The store's `setConfig`: the checked write `writeConfig` makes. */
+	setConfig(args: { thing: string; familyMember: string; config: unknown }, context: Context): Promise<null>;
+	/**
+	 * Reports, once per thing and declaration for the store object's life (forgotten when the thing is deleted), that
+	 * `thing`'s config was written under declaration `written` of `familyMember`, which the installed one (`installed`)
+	 * can't read (a newer version, or this version declared otherwise): a family's admission calls it where it finds
+	 * the thing not installed for that reason.
+	 */
+	reportUnreadable(thing: string, familyMember: string, written: Declared, installed: Declared): void;
+};
+
+/**
+ * How admissions reach the index: the store's object contributes its handle while it lives (decision 84), so a
+ * reloaded store's index replaces the old one and nothing is module state. Composed: the things plugin's one
+ * contribution.
+ */
+export const AccessHandles = defineRegistry<AccessHandle, AccessHandle | undefined>("things.access", { version: 1 });
+
+/**
+ * Every registered kind, by name, each with its plugin (the first by plugin name wins a name; a second is reported).
+ */
+export const ThingKinds = defineRegistry<KindInfo, ReadonlyMap<string, TableItem<KindInfo>>>("things.kinds", {
+	version: 1,
+});
+
+/** A kind's hooks on the server, by its name (`thingServer`'s). */
+export type ThingHook = ServerHooks<unknown> & { readonly kind: string };
+
+/** The kinds' hooks, by kind name (the first by plugin name wins a kind). */
+export const ThingHooks = defineRegistry<ThingHook, ReadonlyMap<string, TableItem<ThingHook>>>("things.hooks", {
+	version: 1,
+});
+
+/**
+ * Ends every sign-in of the persons a commit removed (the cleanup of a source, `things.sign-outs` written in that
+ * commit): the sign-in plugin contributes it; the store calls it after the commit, and at its start for what is left.
+ */
+export type SignOut = (persons: readonly string[], context: Context) => Promise<void>;
+
+/** The one `SignOut` (the sign-in plugin's): the first by plugin name. */
+export const SignOuts = defineRegistry<SignOut, SignOut | undefined>("things.sign-outs", { version: 1 });
+
+/**
+ * What caller `caller` (a caller key) may do with group `group` (target §10): `change` its members (the manager check),
+ * `see` it (a manager, an owner, a member, or one it is present for: the group presence), or `none`; followed live
+ * through the access index's group views. What `Group`'s admission derives from. Server code only.
+ */
+export const GroupAccess = local("things.group-access", {
+	version: 1,
+	params: { group: str(), caller: str() },
+	members: { access: oneOf("change", "see", "none") },
+});
+
+/**
+ * The one thing of a kind (target §3's `one`) for server code of any plugin: `thing` its id, live (`""` while it is
+ * made). Deleted (its last link gone), it is made again in Pi at once and `thing` names the new one.
+ */
+export const OneThing = local("things.one", {
+	version: 1,
+	params: { kind: str() },
+	members: { thing: str() },
+});

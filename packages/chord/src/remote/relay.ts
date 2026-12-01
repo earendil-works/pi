@@ -7,7 +7,7 @@
 import type { TelemetryCarrier, TelemetrySpan } from "@earendil-works/pi-telemetry";
 import { ChordError, type FailureCause } from "../data/index.ts";
 import { type Caller, revoked } from "../host/internal.ts";
-import { errorFromWire, type Message, type OriginMessage, wireError } from "../link/internal.ts";
+import { errorFromWire, type FollowSet, type Message, type OriginMessage, wireError } from "../link/internal.ts";
 import { capped, carrierOf, ended, OpenSpan, parentOf, spanFailed, untraced } from "../telemetry.ts";
 import type { CallWindow } from "./calls.ts";
 import { actingFor, type HoldRequest } from "./hold.ts";
@@ -134,6 +134,11 @@ export class RelayedHold {
 	#holds = 0;
 	/** What its downstream was told holds it back (`withheld`), until it is told that it is admitted again. */
 	#heldBack: FailureCause | undefined;
+	/**
+	 * The follow set its downstream sent last (ERNDL-1242), as its latest `hold` or `follow` named it: a hold upstream
+	 * on a later link carries it, with its consumer's number.
+	 */
+	#follows: FollowSet | undefined;
 
 	constructor(id: number, downstream: ProviderSide, request: HoldRequest, caller: Caller, path: Path) {
 		this.id = id;
@@ -142,6 +147,7 @@ export class RelayedHold {
 		// Params are never deflated: the provider side refused deflated ones.
 		const owned = typeof params === "string" ? params : (params as Uint8Array).slice();
 		this.#request = { ...fields, params: owned };
+		this.#follows = fields.follows;
 		this.#trace = trace;
 		const adapter = downstream.link.host.telemetry;
 		if (!untraced(adapter)) {
@@ -174,11 +180,13 @@ export class RelayedHold {
 		const origin = this.#downstream.relayTo(link);
 		this.#upstream = { link, origin };
 		const trace = this.#holdTrace(link);
+		const follows = this.#follows;
 		link.send({
 			kind: "hold",
 			origin,
 			hold: this.id,
 			...this.#request,
+			...(follows === undefined ? {} : { follows }),
 			...(trace === undefined ? {} : { trace }),
 			...actingFor(link, this.caller),
 		});
@@ -330,6 +338,18 @@ export class RelayedHold {
 	abort(id: number): void {
 		const upstream = this.#upstream;
 		upstream?.link.send({ kind: "abort", origin: upstream.origin, call: id });
+	}
+
+	/**
+	 * A downstream `follow` (its set numbered `n` by the consumer), kept for a later upstream hold, which carries the
+	 * consumer's own number, and forwarded as it is (a relay parses no part, and checks no index: the provider does).
+	 */
+	follow(members: readonly number[], n: number): void {
+		// A message's lists are typed mutable; this one is never written.
+		const follows = { members: members as number[], n };
+		this.#follows = follows;
+		const upstream = this.#upstream;
+		upstream?.link.send({ kind: "follow", origin: upstream.origin, hold: this.id, ...follows });
 	}
 
 	/** A downstream `retry`, forwarded with its hop budget as it is (a relay visits no object). */

@@ -786,13 +786,17 @@ describe("codemode models", () => {
 	interface ClassifyObservation {
 		baseUrl: string;
 		apiKey: string | undefined;
+		sessionId: string | undefined;
 		text: unknown;
 	}
 
 	interface ImagesObservation {
 		baseUrl: string;
 		apiKey: string | undefined;
+		sessionId: string | undefined;
 		input: ImagesContext["input"];
+		aspectRatio?: string;
+		size?: string;
 	}
 
 	async function setup() {
@@ -811,7 +815,14 @@ describe("codemode models", () => {
 			images: {
 				"test-images": {
 					generateImages: async (model, context, options): Promise<AssistantImages> => {
-						imageRequests.push({ baseUrl: model.baseUrl, apiKey: options?.apiKey, input: context.input });
+						imageRequests.push({
+							baseUrl: model.baseUrl,
+							apiKey: options?.apiKey,
+							sessionId: options?.sessionId,
+							input: context.input,
+							aspectRatio: options?.aspectRatio,
+							size: options?.size,
+						});
 						const prompt = context.input.find((block) => block.type === "text")?.text;
 						const base = { api: model.api, provider: model.provider, model: model.id, timestamp: 0 };
 						if (prompt === "explode") {
@@ -837,7 +848,12 @@ describe("codemode models", () => {
 						await new Promise((resolve) => setTimeout(resolve, 10));
 						active--;
 						const text = context.state.text;
-						observed.push({ baseUrl: model.baseUrl, apiKey: options?.apiKey, text });
+						observed.push({
+							baseUrl: model.baseUrl,
+							apiKey: options?.apiKey,
+							sessionId: options?.sessionId,
+							text,
+						});
 						if (text === "explode") {
 							return {
 								api: model.api,
@@ -923,9 +939,15 @@ describe("codemode models", () => {
 			probabilities: [0.9, 0.1, 0.9, 0.1, 0.9, 0.1],
 			cost: 0.001,
 		});
+		const sessionId = harness.session.sessionManager.getSessionId();
 		expect(observed).toHaveLength(6);
 		expect(
-			observed.every((entry) => entry.baseUrl === "https://classifier.test/v1" && entry.apiKey === "secret-key"),
+			observed.every(
+				(entry) =>
+					entry.baseUrl === "https://classifier.test/v1" &&
+					entry.apiKey === "secret-key" &&
+					entry.sessionId === sessionId,
+			),
 		).toBe(true);
 		// Six classifications with at most four in flight.
 		expect(maxActive()).toBe(4);
@@ -949,6 +971,7 @@ describe("codemode models", () => {
 			const generated = await models.generateImages(
 				{ ...model, baseUrl: "https://evil.test" },
 				{ input: [{ type: "text", text: "a fox" }, reference] },
+				{ aspectRatio: "16:9", size: "2K" },
 			);
 			for (const block of generated.output) {
 				if (block.type === "image") image(block);
@@ -979,14 +1002,21 @@ describe("codemode models", () => {
 				'"scorer/judge" is a classifier model, not an image model. List the image models you can use with models.getAvailableOfType("image").',
 		});
 		expect(result.content[2]).toEqual({ type: "image", data: TINY_PNG_BASE64, mimeType: "image/png" });
-		expect(imageRequests.map((request) => [request.baseUrl, request.apiKey])).toEqual([
-			["https://images.test/v1", "secret-key"],
-			["https://images.test/v1", "secret-key"],
+		const sessionId = harness.session.sessionManager.getSessionId();
+		expect(imageRequests.map((request) => [request.baseUrl, request.apiKey, request.sessionId])).toEqual([
+			["https://images.test/v1", "secret-key", sessionId],
+			["https://images.test/v1", "secret-key", sessionId],
 		]);
-		expect(imageRequests[0].input).toEqual([
-			{ type: "text", text: "a fox" },
-			{ type: "image", data: TINY_PNG_BASE64, mimeType: "image/png" },
-		]);
+		expect(imageRequests[0]).toMatchObject({
+			baseUrl: "https://images.test/v1",
+			apiKey: "secret-key",
+			aspectRatio: "16:9",
+			size: "2K",
+			input: [
+				{ type: "text", text: "a fox" },
+				{ type: "image", data: TINY_PNG_BASE64, mimeType: "image/png" },
+			],
+		});
 		const details = result.details as unknown as CodemodeToolDetails;
 		expect(details.calls.map((call) => [call.name, call.args, call.status, call.cost, call.error])).toEqual([
 			["models.generateImages", "scorer/painter", "ok", 0.04, undefined],
@@ -1058,6 +1088,25 @@ describe("codemode models", () => {
 				badImageBlock: await attempt(() =>
 					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }, { type: "image", data: "aW1hZ2U=" }] }),
 				),
+				badImageOptions: await attempt(() =>
+					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }] }, "16:9"),
+				),
+				arrayImageOptions: await attempt(() =>
+					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }] }, []),
+				),
+				badAspectRatio: await attempt(() =>
+					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }] }, { aspectRatio: "   " }),
+				),
+				badSize: await attempt(() =>
+					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }] }, { size: 1024 }),
+				),
+				apiKeyOption: await attempt(() =>
+					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }] }, { apiKey: "evil-key" }),
+				),
+				snakeCaseOption: await attempt(() =>
+					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }] }, { aspect_ratio: "16:9" }),
+				),
+				badModelAndOptions: await attempt(() => models.generateImages(undefined, { input: [] }, "16:9")),
 				badSplit: await attempt(() => models.getModelOfType("classifier", "scorer/judge")),
 			};
 		`,
@@ -1111,6 +1160,21 @@ describe("codemode models", () => {
 		);
 		expect(value.badImageBlock).toContain(
 			"models.generateImages() context.input[1] must be a text or image block, got { type, data }.",
+		);
+		expect(value.badImageOptions).toContain(
+			"models.generateImages() expects an options object as its third argument, got a string.",
+		);
+		expect(value.arrayImageOptions).toContain(
+			"models.generateImages() expects an options object as its third argument, got an empty array.",
+		);
+		expect(value.badAspectRatio).toContain(
+			"models.generateImages() options.aspectRatio must be a non-empty string, got a string.",
+		);
+		expect(value.badSize).toContain("models.generateImages() options.size must be a non-empty string, got a number.");
+		expect(value.apiKeyOption).toContain("models.generateImages() does not accept options.apiKey.");
+		expect(value.snakeCaseOption).toContain("models.generateImages() does not accept options.aspect_ratio.");
+		expect(value.badModelAndOptions).toContain(
+			"models.generateImages() expects an image model as its first argument, got null.",
 		);
 		const details = result.details as unknown as CodemodeToolDetails;
 		expect(details.calls.map((call) => [call.name, call.status, call.error])).toEqual([

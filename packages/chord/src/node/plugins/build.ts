@@ -10,15 +10,9 @@ import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
-import {
-	type BuildFailure,
-	build,
-	type Plugin as EsbuildPlugin,
-	type Loader,
-	type Message,
-	type OnLoadResult,
-} from "esbuild";
+import type { BuildFailure, Plugin as EsbuildPlugin, Loader, Message, OnLoadResult } from "esbuild";
 import type { Context } from "../../context/index.ts";
+import { esbuildBuild } from "../esbuild.ts";
 import { SCOPED_CSS, scopeCssModule } from "./css-modules.ts";
 import { discoverPackage, type Plugin } from "./discover.ts";
 import { PLUGINS_SPECIFIER, packageName } from "./evaluate.ts";
@@ -99,15 +93,23 @@ export async function buildFacet(
 	const named = plugin.facets[kind];
 	if (named === undefined) return failed([`plugin "${plugin.name}" has no ${kind} facet`]);
 	context.abortSignal?.throwIfAborted();
-	// A facet file may be a link: its real file must be the plugin's, and of no other kind.
-	const entry = await realpath(named);
+	// A facet file may be a link: its real file must be the plugin's, and of no other kind. One gone since its discovery
+	// (a root's kept listing, D207, or a removal racing the build) fails the build: the plugin keeps its loaded facet.
+	let entry: string;
+	try {
+		entry = await realpath(named);
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+		return failed([`${named}: the facet file is gone`]);
+	}
 	const rules = new ImportRules(plugin, kind, entry, options, context);
 	const wrongEntry = rules.checkEntry(named, entry);
 	if (wrongEntry !== undefined) return failed([wrongEntry]);
 	const browser = options.platform === "browser";
-	let result: Awaited<ReturnType<typeof build>>;
+	let result: Awaited<ReturnType<typeof esbuildBuild>>;
 	try {
-		result = await build({
+		result = await esbuildBuild({
 			entryPoints: [entry],
 			absWorkingDir: plugin.dir,
 			// Nothing is written: the directory only makes the source map's paths relative to the plugin.

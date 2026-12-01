@@ -11,7 +11,7 @@ import type { TelemetryCarrier } from "@earendil-works/pi-telemetry";
 import type { Context } from "../context/index.ts";
 import { type MethodData, takesNoArgs } from "../contracts/internal.ts";
 import { ChordError, isChordError } from "../data/index.ts";
-import { asChordError } from "../data/internal.ts";
+import { asChordError, stackless } from "../data/internal.ts";
 import { revoked } from "../host/internal.ts";
 import {
 	type BoundEntry,
@@ -25,33 +25,46 @@ import {
 	type StateEntry,
 	type WireEvent,
 } from "../link/internal.ts";
+import { appended, NO_ITEMS } from "../lists.ts";
 import { carrierOf } from "../telemetry.ts";
 import { CallWindow, type QueuedCall } from "./calls.ts";
 import { actingFor } from "./hold.ts";
 import type { HostLink } from "./host-link.ts";
-import type { RemoteObject } from "./remote-object.ts";
+import { type FreshIndex, freshIndex, type RemoteObject } from "./remote-object.ts";
 
-/** The part a `bound` entry's member carries: its value. */
-const boundPart = (member: BoundEntry["members"][number]): Part => member.value;
-
-/** The part a `state` entry's member carries: its ops. */
-const statePart = (member: StateEntry["members"][number]): Part => member.ops;
+/** No more fields: what a hold that follows nothing spreads into its message (no object per hold). */
+const NO_FIELDS = {};
 
 /** A reply to a call. */
 type Reply = Extract<Message, { readonly kind: "result" | "error" }>;
 
+/** A `call` message. */
+type CallMessage = Extract<Message, { readonly kind: "call" }>;
+
+/** What a call needs of its consumer side: one per side, shared by its calls. */
+type CallSide = {
+	/** Sends a call that got its slot, with the next id. */
+	readonly send: (call: OutgoingCall) => void;
+	/** Cancels a call its caller aborted (`ConsumerSide.#cancel`). */
+	readonly cancel: (call: OutgoingCall) => void;
+};
+
+/** An abort listener's options: made once. */
+const ONCE = { once: true } as const;
+
 /**
  * A call through this side: waiting for a slot of the call window (no id yet), then in flight under its id until its
- * reply, its abort, its hold's release or `gone`, or the link's close.
+ * reply, its abort, its hold's release or `gone`, or the link's close. It is its caller's abort listener itself
+ * (`handleEvent`): a call made five closures before (its listener, its settling and sending), 0.25 KiB each.
  */
-type OutgoingCall = {
+class OutgoingCall {
 	readonly hold: number;
 	/**
 	 * The reference that made it (its binding; never on the wire): releasing one of several references sharing the hold
 	 * cancels its own calls only (decision "References share one wire hold").
 	 */
 	readonly owner: object;
-	/** The method's index in the bound variant and its arguments' part. */
+	/** The method's index in the binding's methods and its arguments' part. */
 	readonly method: number;
 	readonly args: Part | undefined;
 	readonly segments: readonly Uint8Array[] | undefined;
@@ -59,11 +72,55 @@ type OutgoingCall = {
 	readonly trace: TelemetryCarrier | undefined;
 	/** Whether the caller is old work of a reload here (`call.old`: the provider routes it to open old attempts). */
 	readonly old: boolean;
-	readonly resolve: (value: unknown) => void;
-	readonly reject: (error: unknown) => void;
-	id: number | undefined;
-	send(): void;
-};
+	id: number | undefined = undefined;
+	readonly #side: CallSide;
+	/** The caller's signal, listened to until the call settles. */
+	readonly #signal: AbortSignal | undefined;
+	readonly #resolve: (value: unknown) => void;
+	readonly #reject: (error: unknown) => void;
+
+	constructor(
+		fields: Pick<OutgoingCall, "hold" | "owner" | "method" | "args" | "segments" | "trace" | "old">,
+		side: CallSide,
+		signal: AbortSignal | undefined,
+		settle: Pick<PromiseWithResolvers<unknown>, "resolve" | "reject">,
+	) {
+		this.hold = fields.hold;
+		this.owner = fields.owner;
+		this.method = fields.method;
+		this.args = fields.args;
+		this.segments = fields.segments;
+		this.trace = fields.trace;
+		this.old = fields.old;
+		this.#side = side;
+		this.#signal = signal;
+		this.#resolve = settle.resolve;
+		this.#reject = settle.reject;
+	}
+
+	/** Settles the caller with `value`; its abort no longer concerns the call. */
+	resolve(value: unknown): void {
+		this.#signal?.removeEventListener("abort", this);
+		this.#resolve(value);
+	}
+
+	/** Settles the caller with `error`; its abort no longer concerns the call. */
+	reject(error: unknown): void {
+		this.#signal?.removeEventListener("abort", this);
+		this.#reject(error);
+	}
+
+	/** It got its slot: its side sends it. */
+	send(): void {
+		this.#side.send(this);
+	}
+
+	/** Its caller aborted (it listens `once`): cancelled, the caller rejected with the signal's reason. */
+	handleEvent(): void {
+		this.#side.cancel(this);
+		this.#reject(this.#signal!.reason);
+	}
+}
 
 /**
  * The consumer side of one link. Ids are its own counters, from 0; a reply naming an id this side gave up is ignored
@@ -83,8 +140,16 @@ export class ConsumerSide {
 	#greeted: { readonly calls: number | undefined } | undefined;
 	/** The `event` messages consumed since the last event `ack` (one goes in a microtask after the first). */
 	#consumed = 0;
+	/** Acknowledges the `event` messages consumed since the last event `ack`: one function, no closure per turn. */
+	readonly #ackEvents = (): void => {
+		const events = this.#consumed;
+		this.#consumed = 0;
+		this.#link.send({ kind: "ack", events });
+	};
 	#nextHold = 0;
 	#nextCall = 0;
+	/** What its calls need of it. */
+	readonly #side: CallSide = { send: (call) => this.#send(call), cancel: (call) => this.#cancel(call) };
 
 	constructor(link: HostLink) {
 		this.#link = link;
@@ -98,6 +163,7 @@ export class ConsumerSide {
 		const id = this.#nextHold++;
 		this.#entries.set(id, holder);
 		const acting = actingFor(this.#link, holder.caller);
+		const follows = holder.holdFollows();
 		this.#link.send({
 			kind: "hold",
 			hold: id,
@@ -105,12 +171,19 @@ export class ConsumerSide {
 			...acting,
 			...(chain === undefined ? {} : { chain }),
 			...(trace === undefined ? {} : { trace }),
+			...(follows === undefined ? NO_FIELDS : { follows }),
 		});
 		return id;
 	}
 
+	/** Tells the provider of hold `hold` the followed members its consumer follows now, set number `n` (ERNDL-1242). */
+	follow(hold: number, members: readonly number[], n: number): void {
+		// A message's lists are typed mutable; this one is never written.
+		this.#link.send({ kind: "follow", hold, members: members as number[], n });
+	}
+
 	/**
-	 * Calls method `method` (an index into the bound variant) on hold `hold` with `args`: left out for a method without
+	 * Calls method `method` (an index into the binding's methods) on hold `hold` with `args`: left out for a method without
 	 * arguments, with byte segments when its argument schema has a `bytes()` leaf, deflated above the threshold except on
 	 * the parent link; with the carrier of `context`'s span when its adapter propagates. The result is parsed here. The
 	 * caller's cancellation rejects it at once and sends `abort` when it is in flight. `owner` is the reference making it.
@@ -131,13 +204,8 @@ export class ConsumerSide {
 		const link = this.#link;
 		const part =
 			payload === undefined ? undefined : link.role === "parent" ? payload.json : link.part(payload.json, context);
-		const { promise, resolve, reject } = Promise.withResolvers<unknown>();
-		const cancel = (): void => {
-			this.#cancel(call);
-			reject(signal!.reason);
-		};
-		const done = (): void => signal?.removeEventListener("abort", cancel);
-		const call: OutgoingCall = {
+		const settle = Promise.withResolvers<unknown>();
+		const fields = {
 			hold,
 			owner,
 			method,
@@ -145,20 +213,11 @@ export class ConsumerSide {
 			segments: payload?.segments,
 			trace: carrierOf(context.telemetry),
 			old: link.host.oldWork.of(context),
-			resolve: (value) => {
-				done();
-				resolve(value);
-			},
-			reject: (error) => {
-				done();
-				reject(error);
-			},
-			id: undefined,
-			send: () => this.#send(call),
 		};
-		signal?.addEventListener("abort", cancel, { once: true });
+		const call = new OutgoingCall(fields, this.#side, signal, settle);
+		signal?.addEventListener("abort", call, ONCE);
 		this.#window.submit(call);
-		return promise;
+		return settle.promise;
 	}
 
 	/** Hold `hold` was released: the provider is told, its calls fail with `error`. */
@@ -186,7 +245,7 @@ export class ConsumerSide {
 			this.#link.send({ kind: "abort", call: id });
 		}
 		for (const _ of sent) this.#window.freed();
-		const error = new ChordError({ code: "released", message: `${label}: released` });
+		const error = stackless({ code: "released", message: `${label}: released` });
 		for (const call of waiting) call.reject(error);
 		for (const [, call] of sent) call.reject(error);
 	}
@@ -242,9 +301,7 @@ export class ConsumerSide {
 			case "bound":
 			case "state": {
 				const deflated =
-					message.kind === "bound"
-						? this.#deflated(message.holds, boundPart)
-						: this.#deflated(message.holds, statePart);
+					message.kind === "bound" ? this.#deflatedBound(message.holds) : this.#deflatedState(message.holds);
 				if (deflated !== undefined) return this.#link.inflate(deflated, () => this.message(message));
 				if (message.kind === "bound") this.#bound(message.holds);
 				else this.#state(message.holds);
@@ -273,7 +330,7 @@ export class ConsumerSide {
 
 	/** The link closed: calls in flight and waiting reject `unavailable` (never resent, §7); the tables are dropped. */
 	closed(): void {
-		const error = new ChordError({ code: "unavailable", message: "the link closed" });
+		const error = stackless({ code: "unavailable", message: "the link closed" });
 		const calls = [...this.#calls.values(), ...this.#window.clear()];
 		this.#calls.clear();
 		this.#entries.clear();
@@ -288,16 +345,13 @@ export class ConsumerSide {
 		call.id = id;
 		this.#calls.set(id, call);
 		const { hold, method, args, segments, trace } = call;
-		this.#link.send({
-			kind: "call",
-			call: id,
-			hold,
-			method,
-			...(args === undefined ? {} : { args }),
-			...(segments === undefined ? {} : { segments }),
-			trace,
-			...(call.old ? { old: true as const } : {}),
-		});
+		// Set in place in the order the spreads gave (`trace` always, maybe `undefined`): no object per absent field.
+		const message: { -readonly [K in keyof CallMessage]: CallMessage[K] } = { kind: "call", call: id, hold, method };
+		if (args !== undefined) message.args = args;
+		if (segments !== undefined) message.segments = segments;
+		message.trace = trace;
+		if (call.old) message.old = true;
+		this.#link.send(message);
 	}
 
 	/**
@@ -315,23 +369,52 @@ export class ConsumerSide {
 	}
 
 	/**
-	 * The deflated parts of this side's own holds in `entries` that wait for an asynchronous inflate, each with the
+	 * The deflated values of this side's own holds' `bound` entries waiting for an asynchronous inflate, each with the
 	 * link's decoded limit; `undefined` when none does (nothing allocated). Entries of holds this side gave up are not
-	 * inflated (Q1).
+	 * inflated (Q1), nor a followed member's snapshot made for a follow set it does not follow under (ERNDL-1242: its
+	 * prepare drops it unopened).
 	 */
-	#deflated<E extends BoundEntry | StateEntry>(
-		entries: readonly E[],
-		partOf: (member: E["members"][number]) => Part,
-	): [DeflatedPart, number][] | undefined {
+	#deflatedBound(entries: readonly BoundEntry[]): [DeflatedPart, number][] | undefined {
 		const { limits } = this.#link;
 		let deflated: [DeflatedPart, number][] | undefined;
 		for (const entry of entries) {
-			if (!this.#entries.has(entry.hold)) continue;
-			for (const member of entry.members) {
-				const part = partOf(member);
-				if (!this.#link.inflates(part, limits)) continue;
+			const holder = this.#entries.get(entry.hold);
+			if (holder === undefined) continue;
+			let names: readonly string[] | undefined;
+			for (const { member, value } of entry.members) {
+				if (!this.#link.inflates(value, limits)) continue;
+				names ??= holder.boundNames(entry);
+				if (!holder.takesSnapshot(names[member], entry.follows ?? 0)) continue;
 				deflated ??= [];
-				deflated.push([part, limits.decoded]);
+				deflated.push([value, limits.decoded]);
+			}
+		}
+		return deflated;
+	}
+
+	/**
+	 * The deflated ops of this side's own holds' `state` entries waiting for an asynchronous inflate, as for `bound`:
+	 * only parts a live binding takes (ERNDL-1242: not a followed member it does not follow, or whose fresh start it
+	 * waits for).
+	 */
+	#deflatedState(entries: readonly StateEntry[]): [DeflatedPart, number][] | undefined {
+		const { limits } = this.#link;
+		let deflated: [DeflatedPart, number][] | undefined;
+		for (const entry of entries) {
+			const holder = this.#entries.get(entry.hold);
+			if (holder === undefined) continue;
+			let fresh: FreshIndex;
+			let indexed = false;
+			for (const { member, ops } of entry.members) {
+				if (!this.#link.inflates(ops, limits)) continue;
+				// Indexed once per entry, and only for one with a deflated part.
+				if (!indexed) {
+					fresh = freshIndex(entry);
+					indexed = true;
+				}
+				if (!holder.takesPart(entry, member, fresh)) continue;
+				deflated ??= [];
+				deflated.push([ops, limits.decoded]);
 			}
 		}
 		return deflated;
@@ -362,11 +445,7 @@ export class ConsumerSide {
 	#events(events: readonly WireEvent[]): void {
 		for (const { hold, member, at, value } of events) this.#entries.get(hold)?.event(member, at, value, this.#link);
 		if (this.#consumed++ > 0) return;
-		queueMicrotask(() => {
-			const events = this.#consumed;
-			this.#consumed = 0;
-			this.#link.send({ kind: "ack", events });
-		});
+		queueMicrotask(this.#ackEvents);
 	}
 
 	/**
@@ -375,21 +454,22 @@ export class ConsumerSide {
 	 * the link's limits fails only its hold (`too_large/part`); the others apply.
 	 */
 	#bound(holds: readonly BoundEntry[]): void {
-		const adoptions: (() => void)[] = [];
-		const bound: RemoteObject[] = [];
+		// Built by `appended` (most messages bind one hold: a list grown by push reserves 17 slots).
+		let adoptions: readonly (() => void)[] = NO_ITEMS;
+		let bound: readonly RemoteObject[] = NO_ITEMS;
 		let oversized: [RemoteObject, ChordError][] | undefined;
 		for (const entry of holds) {
 			const holder = this.#entries.get(entry.hold);
 			if (holder === undefined) continue;
 			try {
-				adoptions.push(holder.prepareBound(entry, this.#link));
+				adoptions = appended(adoptions, holder.prepareBound(entry, this.#link));
 			} catch (error) {
 				if (!isChordError(error, "too_large")) throw error;
 				oversized ??= [];
 				oversized.push([holder, error]);
 				continue;
 			}
-			bound.push(holder);
+			bound = appended(bound, holder);
 		}
 		this.#adopt(adoptions);
 		// Acknowledged before the references go live: the calls they send then (their parked ones) follow the `ack`, so
@@ -402,13 +482,13 @@ export class ConsumerSide {
 
 	/** One `state` message, as `#bound` does it. */
 	#state(holds: readonly StateEntry[]): void {
-		const adoptions: (() => void)[] = [];
+		let adoptions: readonly (() => void)[] = NO_ITEMS;
 		let oversized: [RemoteObject, ChordError][] | undefined;
 		for (const entry of holds) {
 			const holder = this.#entries.get(entry.hold);
 			if (holder === undefined) continue;
 			try {
-				adoptions.push(holder.prepare(entry, this.#link));
+				adoptions = appended(adoptions, holder.prepare(entry, this.#link));
 			} catch (error) {
 				if (!isChordError(error, "too_large")) throw error;
 				oversized ??= [];
@@ -430,14 +510,18 @@ export class ConsumerSide {
 
 	/**
 	 * `loading`: the hold's object, or its relay's upstream, starts over; its calls still waiting for a slot reject
-	 * `unavailable` (they may name a method of the old variant), its calls in flight wait for their reply (a provider's
+	 * `unavailable` (they may name a method of the old binding), its calls in flight wait for their reply (a provider's
 	 * `loading` keeps them; a relay's upstream drop answered them before).
 	 */
 	#loading(hold: number): void {
 		const holder = this.#entries.get(hold);
 		if (holder === undefined) return;
-		const error = new ChordError({ code: "unavailable", message: `hold ${hold}: rebinding` });
-		for (const call of this.#window.removeHold(hold)) call.reject(error);
+		const waiting = this.#window.removeHold(hold);
+		// Made only for a call that waits (most rebindings have none: 0.3 KiB each).
+		if (waiting.length > 0) {
+			const error = stackless({ code: "unavailable", message: `hold ${hold}: rebinding` });
+			for (const call of waiting) call.reject(error);
+		}
 		holder.loading();
 	}
 

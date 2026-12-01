@@ -1,0 +1,5 @@
+{
+	"name": "p4-runner-test-bridge",
+	"private": true,
+	"type": "module"
+}

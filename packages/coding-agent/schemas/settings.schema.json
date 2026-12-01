@@ -275,11 +275,6 @@
       "description": "Show the condensed changelog after update; use /changelog for the full changelog.",
       "default": false
     },
-    "enableInstallTelemetry": {
-      "type": "boolean",
-      "description": "Send an anonymous version and update ping after changelog-detected updates.",
-      "default": true
-    },
     "enableAnalytics": {
       "type": "boolean",
       "description": "Opt in to analytics data sharing.",
@@ -624,22 +619,22 @@
         "cacheMisses": {
           "type": "boolean",
           "description": "Show a notice when a response re-bills a significant part of the prompt cache.",
-          "default": true
+          "default": false
         },
         "cacheWarming": {
           "type": "boolean",
           "description": "Show the cost of cache warming requests.",
-          "default": true
+          "default": false
         },
         "compactionCosts": {
           "type": "boolean",
           "description": "Show the cost of compactions and branch summaries.",
-          "default": true
+          "default": false
         },
         "reasoningDrops": {
           "type": "boolean",
           "description": "Show a notice when a provider drops reasoning items from a request.",
-          "default": true
+          "default": false
         }
       }
     },

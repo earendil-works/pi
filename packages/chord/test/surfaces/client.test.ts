@@ -12,17 +12,20 @@ import {
 	constant,
 	createHost,
 	defineFacet,
+	type FollowAttach,
+	type FollowObserver,
 	hostKind,
 	local,
 	memoryLinkPair,
 	type RegisteredScript,
 	type ScriptSet,
+	type ScriptsState,
 	type SocketEvents,
 	startClient,
 	str,
 	WebScripts,
 } from "../../src/index.ts";
-import { publishTo, scriptsFacet } from "../../src/node/surfaces/current.ts";
+import { scriptsFacet } from "../../src/node/surfaces/current.ts";
 
 type TestPrincipal = { readonly kind: "server" } | { readonly kind: "user"; readonly id: string };
 
@@ -60,6 +63,42 @@ function setOf(base: string, scripts: readonly RegisteredScript[]): ScriptSet {
 	};
 }
 
+/** What the test's server shows first: `scripts` under base B1, or that it still builds (`surface-build.ts`). */
+function shownState(scripts: readonly RegisteredScript[] | "building"): ScriptsState {
+	return scripts === "building" ? { kind: "building" } : { kind: "built", set: setOf("B1", scripts) };
+}
+
+/** What a test server's surface shows, as a surface build does: followed by its scripts object (`attach`). */
+class Shown {
+	state: ScriptsState;
+	readonly #observers = new Set<FollowObserver<unknown>>();
+
+	constructor(state: ScriptsState) {
+		this.state = state;
+	}
+
+	readonly attach: FollowAttach<ScriptsState> = async (observer) => {
+		this.#observers.add(observer);
+		return { value: this.state, detach: () => void this.#observers.delete(observer) };
+	};
+
+	show(state: ScriptsState): void {
+		this.state = state;
+		for (const observer of this.#observers) {
+			observer.advance({ kind: "value", value: state, ops: [["r", state]], retired: false }, context);
+		}
+	}
+}
+
+/** What each test server's surface shows. */
+const shownBy = new WeakMap<object, Shown>();
+
+/** Shows `set` (or that it builds again) on `server`'s surface, and lets the frame reach its holders. */
+async function show(server: object, set: ScriptSet | "building"): Promise<void> {
+	shownBy.get(server)!.show(set === "building" ? { kind: "building" } : { kind: "built", set });
+	await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 /** A timer of the client's environment the test fires itself: its pause and its callback. */
 type ManualTimer = { readonly ms: number; readonly fire: () => void };
 
@@ -77,8 +116,8 @@ async function setup(
 		readonly follow?: false;
 		/** The server never answers: the client's sockets never open. */
 		readonly offline?: true;
-		/** The set the server shows from the start (default: `initial`'s). */
-		readonly shown?: readonly RegisteredScript[];
+		/** The set the server shows from the start (default: `initial`'s); `building`: none yet. */
+		readonly shown?: readonly RegisteredScript[] | "building";
 		/** Holds the server's base answers until it settles (a slow network). */
 		readonly baseAnswers?: Promise<void>;
 		readonly limits?: chordNext.PartLimits;
@@ -90,10 +129,9 @@ async function setup(
 		principal: { kind: "server" },
 		onError: () => {},
 	});
-	await server.load(
-		[{ name: "chord.web", facet: scriptsFacet<TestPrincipal>("web", { set: setOf("B1", more.shown ?? initial) }) }],
-		context,
-	);
+	const shown = new Shown(shownState(more.shown ?? initial));
+	shownBy.set(server, shown);
+	await server.load([{ name: "chord.web", facet: scriptsFacet<TestPrincipal>("web", shown) }], context);
 	const fetched: string[] = [];
 	const errors: chordNext.ClientError[] = [];
 	const outdated: string[] = [];
@@ -219,7 +257,7 @@ describe("applying a new set in place", () => {
 		const a2 = script("@test/a", "d2", "hello again");
 		const { client, fetched, server } = await setup([a1], [a2]);
 		const greeting = await client.host.get(Greeting, {}, context);
-		await publishTo(server, "web", setOf("B1", [a2]), context);
+		await show(server, setOf("B1", [a2]));
 		await until(() => greeting.text.value === "hello again");
 		expect(fetched).toEqual(["/@test/a.d2.js"]);
 		await client.stop(context);
@@ -231,7 +269,7 @@ describe("applying a new set in place", () => {
 		const broken = script("@test/a", "d2", "broken");
 		const { client, server, errors } = await setup([a1], [broken]);
 		const greeting = await client.host.get(Greeting, {}, context);
-		await publishTo(server, "web", setOf("B1", [broken]), context);
+		await show(server, setOf("B1", [broken]));
 		await until(() => errors.length > 0);
 		expect(errors[0]).toMatchObject({ kind: "plugins", failed: [{ plugin: "@test/a" }] });
 		expect(greeting.text.value).toBe("hello");
@@ -246,7 +284,7 @@ describe("the script each plugin runs (p3 step 0a)", () => {
 		const flaky = script("@test/a", "d2", "hello again", 1);
 		const { client, server, errors, fetched, sockets } = await setup([a1], [flaky]);
 		const greeting = await client.host.get(Greeting, {}, context);
-		await publishTo(server, "web", setOf("B1", [flaky]), context);
+		await show(server, setOf("B1", [flaky]));
 		await until(() => errors.some(({ kind }) => kind === "plugins"));
 		expect(greeting.text.value).toBe("hello");
 		sockets[0]!.link.close();
@@ -281,7 +319,7 @@ describe("stylesheets around an update (p3 step 0a)", () => {
 		const { calls, styles, load } = recording();
 		const { client, server } = await setup([a1, script("@test/b", "e1", "b")], [a2, broken], { styles });
 		const greeting = await client.host.get(Greeting, {}, context);
-		await publishTo(server, "web", setOf("B1", [a2, broken]), context);
+		await show(server, setOf("B1", [a2, broken]));
 		await until(() => calls.length === 1);
 		// The new code waits for its stylesheets.
 		await new Promise((resolve) => setTimeout(resolve, 50));
@@ -307,7 +345,7 @@ describe("stylesheets around an update (p3 step 0a)", () => {
 		};
 		const { client, server } = await setup([a1], [a2], { styles });
 		const greeting = await client.host.get(Greeting, {}, context);
-		await publishTo(server, "web", setOf("B1", [a2]), context);
+		await show(server, setOf("B1", [a2]));
 		await until(() => calls.length === 1);
 		expect(greeting.text.value).toBe("hello");
 		await client.stop(context);
@@ -325,7 +363,7 @@ describe("a failed update (audit F7)", () => {
 		const { client, server, errors, fetched } = await setup([a1], [a2], { failing: 2, manual: timers });
 		const greeting = await client.host.get(Greeting, {}, context);
 		const retries = () => timers.filter(({ ms }) => ms === 1000 || ms === 2000);
-		await publishTo(server, "web", setOf("B1", [a2]), context);
+		await show(server, setOf("B1", [a2]));
 		await until(() => retries().length === 1);
 		expect(errors.map(({ kind }) => kind)).toEqual(["update_failed"]);
 		expect(retries()[0]!.ms).toBe(1000);
@@ -348,9 +386,9 @@ describe("a failed update (audit F7)", () => {
 		const timers: ManualTimer[] = [];
 		const { client, server, fetched } = await setup([a1], [a2, a3], { failing: 1, manual: timers });
 		const greeting = await client.host.get(Greeting, {}, context);
-		await publishTo(server, "web", setOf("B1", [a2]), context);
+		await show(server, setOf("B1", [a2]));
 		await until(() => timers.some(({ ms }) => ms === 1000));
-		await publishTo(server, "web", setOf("B1", [a3]), context);
+		await show(server, setOf("B1", [a3]));
 		await until(() => greeting.text.value === "hello at last");
 		// The retry was cancelled with the newer set: nothing is left to fire.
 		expect(timers.some(({ ms }) => ms === 1000)).toBe(false);
@@ -363,7 +401,7 @@ describe("a failed update (audit F7)", () => {
 describe("outdated clients", () => {
 	it("calls outdated for a set with another base", async () => {
 		const { client, server, outdated } = await setup([]);
-		await publishTo(server, "web", setOf("B2", []), context);
+		await show(server, setOf("B2", []));
 		await until(() => outdated.length === 1);
 		await client.stop(context);
 		await server.close(context);
@@ -395,6 +433,45 @@ describe("outdated clients", () => {
 	});
 });
 
+describe("a server still building its surface", () => {
+	// styles.test.ts' reconnect case failed when the page reconnected before the restarted server's build: the page took
+	// the building state for another base and reloaded, losing the state it had.
+	it("applies nothing while the server shows it builds, then the first set that follows", async () => {
+		const a1 = script("@test/a", "d1", "hello");
+		const a2 = script("@test/a", "d2", "hello again");
+		const { client, server, outdated } = await setup([a1], [a2], { shown: "building" });
+		const greeting = await client.host.get(Greeting, {}, context);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect([greeting.text.value, outdated]).toEqual(["hello", []]);
+		await show(server, setOf("B1", [a2]));
+		await until(() => greeting.text.value === "hello again");
+		expect(outdated).toEqual([]);
+		await client.stop(context);
+		await server.close(context);
+	});
+
+	it("a reconnect finding the server building calls no outdated; a plugin that kept its old code loads with the first set", async () => {
+		const a1 = script("@test/a", "d1", "hello");
+		const a2 = script("@test/a", "d2", "hello again", 1);
+		const { client, server, outdated, errors, sockets } = await setup([a1], [a2]);
+		const greeting = await client.host.get(Greeting, {}, context);
+		await show(server, setOf("B1", [a2]));
+		await until(() => errors.some(({ kind }) => kind === "plugins"));
+		expect(greeting.text.value).toBe("hello");
+		// The server restarts: its scripts object shows that it builds until its build publishes the first set.
+		await show(server, "building");
+		sockets[0]!.link.close();
+		await until(() => sockets.length === 2);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(outdated).toEqual([]);
+		await show(server, setOf("B1", [a2]));
+		await until(() => greeting.text.value === "hello again");
+		expect(outdated).toEqual([]);
+		await client.stop(context);
+		await server.close(context);
+	});
+});
+
 describe("part limits", () => {
 	it("takes parts from the server within the limits it was given, and none past them", async () => {
 		const a1 = script("@test/a", "d1", "hello");
@@ -420,8 +497,8 @@ describe("a static client (follow: false)", () => {
 		const { client, server, fetched, outdated } = await setup([one], [script("notes", "d2", "two")], {
 			follow: false,
 		});
-		await publishTo(server, "web", setOf("B1", [script("notes", "d2", "two")]), context);
-		await publishTo(server, "web", setOf("B2", []), context);
+		await show(server, setOf("B1", [script("notes", "d2", "two")]));
+		await show(server, setOf("B2", []));
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect([fetched, outdated]).toEqual([[], []]);
 		const greeting = await client.host.get(Greeting, {}, context);

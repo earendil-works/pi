@@ -30,36 +30,17 @@ export function applyOpenRouterNativeFinishReason(
 }
 
 /**
- * Native reasons OpenRouter treats as a clean stop. OpenRouter maps any other value to `stop` as well,
- * so a failure that already streamed output (e.g. Gemini reasoning followed by MALFORMED_RESPONSE)
- * arrives as `stop`. Two of OpenRouter's entries are left out because their providers document them
- * as failures: Gemini's "OTHER" ("stopped for a reason not otherwise specified"; `mapStopReason` in
- * google-shared.ts maps it to an error) and DeepSeek's "insufficient_system_resource" ("interrupted
- * due to insufficient resource").
+ * Turns an OpenRouter `stop` with `native_finish_reason: "MALFORMED_RESPONSE"` and no visible output
+ * into a retryable error.
  *
- * OpenRouter does not publish this list, so it can drift. It is an allowlist on purpose: a missing
- * clean reason costs a few retries of an empty turn, while a missing failure reason would end the turn
- * silently. Lowercase, compared case-insensitively, because upstreams differ in case ("STOP", "stop").
- */
-const CLEAN_STOP_NATIVE_REASONS = new Set([
-	"stop",
-	"end_turn",
-	"stop_sequence",
-	"eos",
-	"complete",
-	"completed",
-	"pause_turn",
-	"compaction",
-	"end_of_stream",
-]);
-
-/**
- * Turns a finished `stop` without visible output (text or tool calls; reasoning does not count) into an
- * error when the native reason is not a clean stop. The message matches the retry pattern for
- * OpenRouter's own "Provider returned an empty response", so the agent retries it.
+ * OpenRouter reports Gemini's transient `MALFORMED_RESPONSE` as `finish_reason: "stop"` when
+ * reasoning has already streamed, which would otherwise end the turn silently with only a thinking
+ * block. Matching `malformed_response` directly avoids maintaining OpenRouter's unpublished
+ * clean-stop mapping; other empty stops keep `stop` with `rawStopReason` recorded for diagnostics.
+ * The message matches the retry pattern for OpenRouter's own "Provider returned an empty response".
  */
 export function flagOpenRouterEmptyStop(message: AssistantMessage, nativeReason: string): void {
-	if (message.stopReason !== "stop" || CLEAN_STOP_NATIVE_REASONS.has(nativeReason.toLowerCase())) return;
+	if (message.stopReason !== "stop" || nativeReason.toLowerCase() !== "malformed_response") return;
 	const hasVisibleOutput = message.content.some(
 		(block) => block.type === "toolCall" || (block.type === "text" && block.text.trim().length > 0),
 	);

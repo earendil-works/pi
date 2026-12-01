@@ -1,0 +1,72 @@
+@layer elanor.components {
+	/*
+	 * The root is the room the panel takes in its row: none while closed, the panel's width while open, and on the
+	 * way between the two it grows and shrinks (Elanor's drawer movement), which moves the content beside it over
+	 * smoothly. The panel inside keeps its full width and stands at the root's start, so it comes in from the row's
+	 * end as one piece, and nothing in it is laid out anew while it moves. `--side-panel-size` sets the width: a
+	 * length that does not depend on the root's own (no percentage), since the panel inside has it too.
+	 */
+	.root {
+		--side-panel-size: min(var(--semantic-dimension-size-max-width-drawer), 40vw);
+
+		position: relative;
+		flex: none;
+		box-sizing: border-box;
+		inline-size: 0;
+		min-inline-size: 0;
+		overflow: clip;
+		transition: inline-size var(--semantic-transition-movement-drawer);
+	}
+
+	.root[data-open] {
+		inline-size: var(--side-panel-size);
+	}
+
+	.panel {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-start: 0;
+		box-sizing: border-box;
+		display: flex;
+		flex-direction: column;
+		inline-size: var(--side-panel-size);
+		border-inline-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+		background: var(--semantic-color-background-canvas);
+		color: var(--semantic-color-text-primary);
+		font: var(--semantic-typography-ui-primary);
+	}
+
+	.header {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: var(--semantic-dimension-space-gap-small);
+		min-block-size: var(--semantic-dimension-size-x-large);
+		padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-small);
+	}
+
+	.title {
+		flex: 1;
+		min-inline-size: 0;
+		margin: 0;
+		overflow: hidden;
+		font: var(--semantic-typography-ui-label);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.body {
+		flex: 1 1 auto;
+		min-block-size: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large)
+			var(--semantic-dimension-space-padding-large);
+	}
+
+	@media (forced-colors: active) {
+		.panel {
+			border-inline-start-color: CanvasText;
+		}
+	}
+}

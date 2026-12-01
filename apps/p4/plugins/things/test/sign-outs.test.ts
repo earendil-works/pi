@@ -1,0 +1,79 @@
+// The sign-outs of removed persons (`sign-outs.ts`): a commit that removes persons writes their rows; after it their
+// sign-ins end through the sign-in plugin's `SignOuts` and the rows go. Without that plugin the rows stay, and end once
+// it arrives; a `SignOut` that fails is reported and its rows stay for the next try.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, defineFacet, type Reference } from "@earendil-works/p4/v1";
+import { eventually } from "../../../test/until.ts";
+import { SignOuts, ThingsStore } from "../contract.server.ts";
+import type { Source } from "../contract.ts";
+import { type World, world } from "./world.ts";
+
+const share: Source = { kind: "thing", thing: "share" };
+
+/** The sign-in plugin's place: nothing contributed at first. */
+const PLUGIN = "test-sign-outs";
+
+let w: World;
+let store: Reference<typeof ThingsStore>;
+let pi: string;
+
+beforeEach(async () => {
+	w = await world(context, [{ name: PLUGIN, facet: defineFacet(() => {}) }]);
+	store = await w.host.get(ThingsStore, {}, context);
+	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+});
+
+afterEach(() => w.close(context));
+
+/** A person `share` made and put into Pi, then removed with everything `share` wrote: their id. */
+async function removedGuest(): Promise<string> {
+	const guest = await store.createPerson({ name: "Guest", madeBy: share }, context);
+	await store.putParty({ workspace: pi, party: { kind: "person", person: guest }, source: share }, context);
+	await store.deleteEverythingFrom({ source: share }, context);
+	return guest;
+}
+
+describe("the sign-outs of removed persons", () => {
+	it("wait for the sign-in plugin's `SignOuts`, and end once it arrives", async () => {
+		const guest = await removedGuest();
+		assert.deepEqual(
+			w.rows("sign-outs").map(({ person }) => person),
+			[guest],
+		);
+		const ended: string[] = [];
+		await w.reload(
+			PLUGIN,
+			context,
+			defineFacet((_host, self) => self.contribute(SignOuts, async (persons) => void ended.push(...persons))),
+		);
+		await eventually(
+			() => w.rows("sign-outs").length,
+			(count) => count === 0,
+		);
+		assert.deepEqual(ended, [guest]);
+	});
+
+	it("a failed `SignOut` is reported and its rows stay for the next try", async (t) => {
+		const reported = t.mock.method(console, "error", () => {});
+		await w.reload(
+			PLUGIN,
+			context,
+			defineFacet((_host, self) =>
+				self.contribute(SignOuts, async () => {
+					throw new Error("the sign-ins are unreachable");
+				}),
+			),
+		);
+		const guest = await removedGuest();
+		await eventually(
+			() => reported.mock.calls.map((call) => String(call.arguments[0])).join("\n"),
+			(lines) => lines.includes("things: the sign-ins of removed persons"),
+		);
+		assert.deepEqual(
+			w.rows("sign-outs").map(({ person }) => person),
+			[guest],
+		);
+	});
+});

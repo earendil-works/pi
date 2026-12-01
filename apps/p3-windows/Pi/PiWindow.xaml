@@ -1,0 +1,18 @@
+<!-- The window: the web view fills it (made in code, PiWindow.xaml.cs), under the cover in every state but shown; the
+     cover says the state (WindowState in Pi.Core), with a progress ring while it loads. -->
+<Window
+    x:Class="Pi.PiWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Pi"
+    Title="Pi">
+    <Grid x:Name="Root">
+        <local:PageCoverView x:Name="Cover">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+                <ProgressRing x:Name="Progress" Width="24" Height="24" IsActive="True" />
+                <TextBlock x:Name="StateText" AutomationProperties.AutomationId="window-state" Opacity="0.6"
+                           HorizontalAlignment="Center" Text="signing in" />
+            </StackPanel>
+        </local:PageCoverView>
+    </Grid>
+</Window>

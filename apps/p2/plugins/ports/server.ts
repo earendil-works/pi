@@ -7,16 +7,19 @@ import {
 	deriveTyped,
 	followNative,
 	forbidden,
+	grantBy,
 	isOwner,
 	isWorker,
 	nativeOf,
+	notGranted,
 	serveNative,
+	ungranted,
 } from "@p2/app/v1";
 import { ownerRadiusAccess } from "@p2/app/v1/node";
 import { Hosts, Server } from "@p2/app/v1/server";
 import { EnvManagers, EnvService } from "../envs/contract.ts";
 import { Catalog, SessionArchived } from "../sessions/contract.ts";
-import { ForwardStore, ForwardsNative, Ports } from "./contract.ts";
+import { ForwardStore, ForwardsNative, PORTS_OWNER, Ports } from "./contract.ts";
 import {
 	type AgentRequest,
 	closeMachinePort,
@@ -31,8 +34,8 @@ import { Forwards } from "./store.ts";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Pages built with version 2 of `Ports` lack only the machines' methods. */
-const PORTS_ACCEPTS: AcceptsTable<typeof Ports> = { 2: {} };
+/** Pages built with version 3 of `Ports` lack only the machines' methods. */
+const PORTS_ACCEPTS: AcceptsTable<typeof Ports> = { 3: {} };
 
 /**
  * Sessions archived while their forwards on Radius machines are still to be closed: kept until every machine took it,
@@ -130,7 +133,7 @@ export default defineFacet((host) => {
 	});
 	host.serve(
 		Ports,
-		(_params, principal, self) => {
+		(_params, principal, _admitted, self) => {
 			if (!isOwner(principal) && !isWorker(principal)) throw forbidden("ports are owner-only");
 			const store = self.get(ForwardStore, {});
 			const natives = nativeOf(self, ForwardsNative, "The forwards");
@@ -185,78 +188,77 @@ export default defineFacet((host) => {
 				});
 			if (isOwner(principal))
 				return {
-					variant: "owner",
-					members: {
-						forwards: forwardsView,
-						radiusOrigin: store.radiusOrigin,
-						add: async ({ port, name, public: open }) => {
-							await natives().forwards.add(port, name, [server.info.value.port], { public: open });
-							return null;
-						},
-						remove: async ({ id }) => {
-							await natives().forwards.remove(id);
-							return null;
-						},
-						setPublic: async ({ id, public: open }) => {
-							await natives().forwards.setPublic(id, open);
-							return null;
-						},
-						machine: ({ env }) => machine(env),
-						machineAdd: ({ env, port, name, public: open }) => {
-							const valid = validateForwardName(name);
-							return machine(env, (request) =>
-								openMachinePort(request, port, {
-									...(valid === undefined ? {} : { name: valid }),
-									...(open === undefined ? {} : { public: open }),
-								}),
-							);
-						},
-						machineRemove: ({ env, id }) =>
-							machine(env, async (request) => {
-								if ((await removeMachineForwards(request, { id })) === 0) throw new Error("Unknown forward");
-							}),
-						machineSetPublic: ({ env, id, public: open }) =>
-							machine(env, (request) => setMachinePublic(request, id, open)),
+					query: notGranted,
+					forwards: () => forwardsView,
+					radiusOrigin: () => store.radiusOrigin,
+					add: async ({ port, name, public: open }) => {
+						await natives().forwards.add(port, name, [server.info.value.port], { public: open });
+						return null;
 					},
+					remove: async ({ id }) => {
+						await natives().forwards.remove(id);
+						return null;
+					},
+					setPublic: async ({ id, public: open }) => {
+						await natives().forwards.setPublic(id, open);
+						return null;
+					},
+					machine: ({ env }) => machine(env),
+					machineAdd: ({ env, port, name, public: open }) => {
+						const valid = validateForwardName(name);
+						return machine(env, (request) =>
+							openMachinePort(request, port, {
+								...(valid === undefined ? {} : { name: valid }),
+								...(open === undefined ? {} : { public: open }),
+							}),
+						);
+					},
+					machineRemove: ({ env, id }) =>
+						machine(env, async (request) => {
+							if ((await removeMachineForwards(request, { id })) === 0) throw new Error("Unknown forward");
+						}),
+					machineSetPublic: ({ env, id, public: open }) =>
+						machine(env, (request) => setMachinePublic(request, id, open)),
 				};
 			const hosts = self.get(Hosts, {});
 			return {
-				variant: "worker",
-				members: {
-					query: async ({ query }, ctx) => {
-						const current = hosts.workers.value[principal.session];
-						if (!current?.running || current.generation !== principal.generation) throw forbidden("stale worker");
-						const session = await catalog.get({ id: principal.session }, ctx);
-						if (session.archivedAt !== null) throw forbidden("Session is archived");
-						const configs = envs.configs.value;
-						const config = session.env && Object.hasOwn(configs, session.env) ? configs[session.env] : undefined;
-						if (session.env && config?.type === "radius") return machineQuery(session.env, session.id, query);
-						if (session.env && query.action === "open")
-							throw new Error(
-								`This session runs on "${session.env}": ports of remote environments cannot be forwarded yet, only ports of this device`,
-							);
-						const forwards = natives().forwards;
-						const forward =
-							query.action === "open"
-								? await forwards.openForSession(session.id, query.port, query, [server.info.value.port])
-								: undefined;
-						const closed = query.action === "close" ? await forwards.closePort(query.port) : undefined;
-						const view = (item: ReturnType<Forwards["list"]>[number]) =>
-							forwardView(
-								item,
-								forwards.radiusOrigin,
-								catalog.sessions.value.find((entry) => entry.id === item.session)?.title,
-							);
-						return {
-							forwards: forwards.list().map(view),
-							addressesKnown: forwards.radiusOrigin !== null,
-							...(forward ? { forward: view(forward) } : {}),
-							...(closed === undefined ? {} : { closed }),
-						};
-					},
+				...ungranted(PORTS_OWNER),
+				query: async ({ query }, ctx) => {
+					const current = hosts.workers.value[principal.session];
+					if (!current?.running || current.generation !== principal.generation) throw forbidden("stale worker");
+					const session = await catalog.get({ id: principal.session }, ctx);
+					if (session.archivedAt !== null) throw forbidden("Session is archived");
+					const configs = envs.configs.value;
+					const config = session.env && Object.hasOwn(configs, session.env) ? configs[session.env] : undefined;
+					if (session.env && config?.type === "radius") return machineQuery(session.env, session.id, query);
+					if (session.env && query.action === "open")
+						throw new Error(
+							`This session runs on "${session.env}": ports of remote environments cannot be forwarded yet, only ports of this device`,
+						);
+					const forwards = natives().forwards;
+					const forward =
+						query.action === "open"
+							? await forwards.openForSession(session.id, query.port, query, [server.info.value.port])
+							: undefined;
+					const closed = query.action === "close" ? await forwards.closePort(query.port) : undefined;
+					const view = (item: ReturnType<Forwards["list"]>[number]) =>
+						forwardView(
+							item,
+							forwards.radiusOrigin,
+							catalog.sessions.value.find((entry) => entry.id === item.session)?.title,
+						);
+					return {
+						forwards: forwards.list().map(view),
+						addressesKnown: forwards.radiusOrigin !== null,
+						...(forward ? { forward: view(forward) } : {}),
+						...(closed === undefined ? {} : { closed }),
+					};
 				},
 			};
 		},
-		{ accepts: PORTS_ACCEPTS },
+		{
+			admit: grantBy((principal) => (isOwner(principal) ? ["owner"] : isWorker(principal) ? ["worker"] : [])),
+			accepts: PORTS_ACCEPTS,
+		},
 	);
 });

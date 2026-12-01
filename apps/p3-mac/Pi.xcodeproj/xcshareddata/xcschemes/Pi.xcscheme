@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion = "2720" version = "1.7">
+   <BuildAction parallelizeBuildables = "YES" buildImplicitDependencies = "YES">
+      <BuildActionEntries>
+         <BuildActionEntry buildForTesting = "YES" buildForRunning = "YES" buildForProfiling = "YES" buildForArchiving = "YES" buildForAnalyzing = "YES">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "275A2BA0B763AC5A8BBDAB20" BuildableName = "Pi.app" BlueprintName = "Pi" ReferencedContainer = "container:Pi.xcodeproj"/>
+         </BuildActionEntry>
+      </BuildActionEntries>
+   </BuildAction>
+   <!--
+      The UI tests show a p3 that this Test action starts before them and stops after them (scripts/ui-test-pi.sh: its
+      header says why it runs outside the tests, whose runner macOS sandboxes). The tests get the p3's data directory as
+      P3_DATA_DIR, the environment variable below; it is the path the script uses. This changes once the app carries its
+      own Node and p3 (ERNDL-1083): the tests then start the app's own Pi. Xcode may drop these comments when it saves
+      the scheme; the script's header says the same.
+   -->
+   <TestAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "NO">
+      <PreActions>
+         <ExecutionAction ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent title = "Start the p3 the UI tests show" scriptText = "&quot;$SRCROOT/scripts/ui-test-pi.sh&quot; start&#10;" shellToInvoke = "/bin/sh">
+               <EnvironmentBuildable>
+                  <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "275A2BA0B763AC5A8BBDAB20" BuildableName = "Pi.app" BlueprintName = "Pi" ReferencedContainer = "container:Pi.xcodeproj"/>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PreActions>
+      <PostActions>
+         <ExecutionAction ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent title = "Stop the p3 the UI tests show" scriptText = "&quot;$SRCROOT/scripts/ui-test-pi.sh&quot; stop&#10;" shellToInvoke = "/bin/sh">
+               <EnvironmentBuildable>
+                  <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "275A2BA0B763AC5A8BBDAB20" BuildableName = "Pi.app" BlueprintName = "Pi" ReferencedContainer = "container:Pi.xcodeproj"/>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PostActions>
+      <Testables>
+         <TestableReference skipped = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "F182C68AEA99A1C38A17F51A" BuildableName = "PiUITests.xctest" BlueprintName = "PiUITests" ReferencedContainer = "container:Pi.xcodeproj"/>
+         </TestableReference>
+         <TestableReference skipped = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "PiKitTests" BuildableName = "PiKitTests" BlueprintName = "PiKitTests" ReferencedContainer = "container:PiKit"/>
+         </TestableReference>
+      </Testables>
+      <EnvironmentVariables>
+         <EnvironmentVariable key = "P3_DATA_DIR" value = "/tmp/p3-mac-ui" isEnabled = "YES"/>
+      </EnvironmentVariables>
+   </TestAction>
+   <LaunchAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle = "0" useCustomWorkingDirectory = "NO" ignoresPersistentStateOnLaunch = "NO" debugDocumentVersioning = "YES" debugServiceExtension = "internal" allowLocationSimulation = "YES">
+      <BuildableProductRunnable runnableDebuggingMode = "0">
+         <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "275A2BA0B763AC5A8BBDAB20" BuildableName = "Pi.app" BlueprintName = "Pi" ReferencedContainer = "container:Pi.xcodeproj"/>
+      </BuildableProductRunnable>
+   </LaunchAction>
+   <ProfileAction buildConfiguration = "Release" shouldUseLaunchSchemeArgsEnv = "YES" savedToolIdentifier = "" useCustomWorkingDirectory = "NO" debugDocumentVersioning = "YES">
+      <BuildableProductRunnable runnableDebuggingMode = "0">
+         <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "275A2BA0B763AC5A8BBDAB20" BuildableName = "Pi.app" BlueprintName = "Pi" ReferencedContainer = "container:Pi.xcodeproj"/>
+      </BuildableProductRunnable>
+   </ProfileAction>
+   <AnalyzeAction buildConfiguration = "Debug"/>
+   <ArchiveAction buildConfiguration = "Release" revealArchiveInOrganizer = "YES"/>
+</Scheme>

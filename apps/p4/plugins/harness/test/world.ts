@@ -1,0 +1,216 @@
+// A harness on a test worker (testing.md, "A plugin's tests"): a host at session `s1`'s address with the worker's
+// principal, on a SQLite store in a file of its own, loaded as a session's worker loads its plugins: a stand-in of the
+// base's worker facet (`WorkerRuntime` with a real image processor, `WorkerBusy`), the things plugin's and the harness
+// plugin's worker facets (imported as modules, as the things plugin's own test host loads its facets), a fixture that
+// stands in for the sessions plugin (the holding and the session's settings, set by the test) and a model provider (a
+// kind whose part gives a faux provider), and the test's facets. `reload` renews a plugin's facet object (its objects
+// restart, as after an edit); `stop` closes the worker and keeps its file, which a next world opens (`at`): a worker
+// restart.
+// Built-in plugins' tests run their parts in the real harness with it until ERNDL-1331 brings `testHarness` to
+// `/v1/testing`.
+
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
+import {
+	type ChordStore,
+	type Context,
+	contribute,
+	createHost,
+	defineFacet,
+	defineThing,
+	type Facet,
+	type Host,
+	type HostError,
+	obj,
+	openStore,
+	type P4Principal,
+	type PluginFacet,
+	Session,
+	sqliteBackend,
+	type ThingKind,
+	until,
+	type Writable,
+} from "@earendil-works/p4/v1";
+import {
+	fauxProvider,
+	type HarnessPart,
+	type HarnessSession,
+	type HeldThing,
+	HeldThings,
+	type Holding,
+	type OpenHarness,
+	SessionHarness,
+	SessionSettings,
+	thingHarness,
+	WorkerBusy,
+	WorkerRuntime,
+} from "@earendil-works/p4/v1/worker";
+import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
+import thingsWorker from "../../things/worker.ts";
+import harnessWorker from "../worker.ts";
+
+/** The test worker's session. */
+export const SESSION = "s1";
+
+/** The harness plugin as a worker loads it. */
+export const HARNESS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-harness", facet: harnessWorker };
+
+/** The fixture model-provider kind: its part gives the faux provider for the held thing `provider-1`. */
+export const ModelProviderKind = defineThing("test.model-provider", { version: 1, ticks: {}, input: obj({}) });
+
+/** The fixture's faux provider: the model-provider thing `provider-1` gives it, under the thing's id. */
+export const FAUX = fauxProvider({
+	provider: "provider-1",
+	models: [{ id: "m1", input: ["text", "image"] }, { id: "m2" }],
+});
+
+/** The model choice naming the faux provider's model. */
+export const CHOICE = { provider: "provider-1", model: "m1", thinking: "off" } as const;
+
+/** The held model provider of the fixture. */
+export const PROVIDER = { thing: "provider-1" } as unknown as HeldThing;
+
+/** A harness on a test worker, and what the test sets. */
+export type HarnessWorld = {
+	readonly host: Host<P4Principal>;
+	/** The store's SQLite file (a next world opens it with `at`: a restart). */
+	readonly path: string;
+	/** What the host reported. */
+	readonly errors: readonly HostError[];
+	/** How often the worker asked to stop (`WorkerRuntime.close`: the runner's idle stop). */
+	readonly closes: () => number;
+	/** Publishes `holding` as the holding's value (`undefined`: not ready). */
+	hold(holding: Holding | undefined): void;
+	/** Publishes the session's settings (`undefined`: not known yet). */
+	settle(settings: SessionSettings | undefined): void;
+	/** The open harness, once it is open. */
+	harness(context: Context): Promise<OpenHarness>;
+	/** Renews plugin `name`'s facet object (or replaces it with `facet`): its objects restart, as after an edit. */
+	reload(name: string, context: Context, facet?: Facet<P4Principal>): Promise<void>;
+	/** Closes the worker's host and its store, keeping the file. */
+	stop(context: Context): Promise<void>;
+	/** Stops it (if it still runs) and removes its directory (unless the file was a given one, `at`). */
+	close(context: Context): Promise<void>;
+};
+
+/** What a world starts with. */
+export type WorldOptions = {
+	/** More facets, loaded after the harness's. */
+	readonly facets?: readonly PluginFacet<P4Principal>[];
+	/** Without the sessions plugin's stand-in: nothing gives a holding or settings. */
+	readonly session?: false;
+	readonly holding?: Holding;
+	readonly settings?: SessionSettings;
+	/** The store file of a worker that stopped (a restart); the caller removes it. */
+	readonly at?: string;
+	/** The worker's idle time (`WorkerRuntime.idleMs`, the runner's), 5 minutes by default. */
+	readonly idleMs?: number;
+};
+
+/** A holding of `things` by kind in workspace `w1`. */
+export const holdingOf = (things: Record<string, readonly HeldThing[]>): Holding => ({
+	workspace: "w1",
+	things: new Map(Object.entries(things)),
+});
+
+/** Settings choosing `CHOICE` for new top-level conversations, working nowhere. */
+export const SETTINGS: SessionSettings = { model: CHOICE, location: null, conversations: new Map() };
+
+/** Starts the harness on test worker `s1` with the fixture. */
+export async function harnessWorld(context: Context, options: WorldOptions = {}): Promise<HarnessWorld> {
+	const dir = await mkdtemp(join(tmpdir(), "p4-harness-"));
+	const path = options.at ?? join(dir, "store.sqlite");
+	const store: ChordStore = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+	const errors: HostError[] = [];
+	const host = createHost<P4Principal>({
+		address: Session({ id: SESSION }),
+		principal: { kind: "worker", session: SESSION },
+		store,
+		readyTimeout: 5000,
+		onError: (error) => errors.push(error),
+	});
+	let closes = 0;
+	const runtime: WorkerRuntime = {
+		session: SESSION,
+		host,
+		store,
+		dir,
+		idleMs: options.idleMs ?? 300_000,
+		images: await createNodePhotonImages(),
+		close: () => void closes++,
+	};
+	const writables: { holding?: Writable<Holding | undefined>; settings?: Writable<SessionSettings | undefined> } = {};
+	const base = defineFacet((h) => {
+		h.serve(WorkerRuntime, { compose: () => runtime });
+		h.serve(WorkerBusy, { compose: (table) => table.reduce((sum, { value }) => sum + value, 0) });
+	});
+	const session = defineFacet((h, self) => {
+		thingHarness(
+			self,
+			ModelProviderKind,
+			(things): HarnessPart => ({
+				providers: things.some(({ thing }) => thing === FAUX.provider.id) ? [FAUX.provider] : [],
+			}),
+		);
+		if (options.session === false) return;
+		contribute(h, "test.session", (object) => {
+			writables.holding = object.writable(options.holding);
+			writables.settings = object.writable(options.settings);
+			object.contribute(HeldThings, writables.holding);
+			object.contribute(SessionSettings, writables.settings);
+		});
+	});
+	let facets: readonly PluginFacet<P4Principal>[] = [
+		{ name: "p4.worker", facet: base },
+		{ name: "@earendil-works/p4-things", facet: thingsWorker },
+		HARNESS,
+		{ name: "test.session", facet: session },
+		...(options.facets ?? []),
+	];
+	let stopped: Promise<void> | undefined;
+	const stop = (ctx: Context) => {
+		stopped ??= host.close(ctx).then(() => store.close(ctx));
+		return stopped;
+	};
+	const loaded = await host.load(facets, context);
+	if (loaded.failed.length > 0) {
+		await stop(context);
+		throw new Error("harness world: plugins failed", { cause: loaded.failed[0]!.error });
+	}
+	return {
+		host,
+		path,
+		errors,
+		closes: () => closes,
+		hold: (holding) => writables.holding?.set(holding),
+		settle: (settings) => writables.settings?.set(settings),
+		harness: async (ctx) => {
+			const harness = await host.registry(SessionHarness, ctx);
+			return (await until(harness, (value) => value !== undefined, ctx))!;
+		},
+		reload: async (name, ctx, facet) => {
+			facets = facets.map((plugin) =>
+				plugin.name === name ? { ...plugin, facet: facet ?? { ...plugin.facet } } : plugin,
+			);
+			const report = await host.reload(facets, ctx);
+			if (report.failed.length > 0)
+				throw new Error("harness world: reload failed", { cause: report.failed[0]!.error });
+		},
+		stop,
+		close: async (ctx) => {
+			await stop(ctx);
+			await rm(dir, { recursive: true, force: true });
+		},
+	};
+}
+
+/** The part functions a test kind's facet registers, for the facets the world loads. */
+export function partFacet<K extends ThingKind>(
+	name: string,
+	Kind: K,
+	part: (things: readonly HeldThing<K>[], session: HarnessSession) => HarnessPart,
+): PluginFacet<P4Principal> {
+	return { name, facet: defineFacet((_host, self) => thingHarness(self, Kind, part)) };
+}

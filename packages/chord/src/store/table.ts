@@ -13,6 +13,7 @@ import {
 	columnRecord,
 	describeColumns,
 	type HostColumnOf,
+	type IndexColumn,
 	type OrderColumn,
 } from "./columns.ts";
 import { type ColumnRef, columnRefs } from "./expression.ts";
@@ -27,8 +28,8 @@ export type TableOptions<C extends Columns, K extends readonly OrderColumn<C>[],
 	readonly columns: C;
 	/** The primary key's columns, non-`opt` `str` or `int` ones. */
 	readonly key: K;
-	/** Secondary indexes by name (`[a-z0-9_]+`); each ends with the primary key. */
-	readonly indexes?: { readonly [name: string]: readonly OrderColumn<C>[] };
+	/** Secondary indexes by name (`[a-z0-9_]+`), of non-`opt` `str`, `int` or `bool` columns; each ends with the key. */
+	readonly indexes?: { readonly [name: string]: readonly IndexColumn<C>[] };
 	/** The column set other plugins read this table through (slice 14 §5): its columns spread into `columns`. */
 	readonly exposes?: ColumnSet;
 };
@@ -118,7 +119,7 @@ export class TableDefinition<
 		const declared = new Map(
 			Object.entries(indexes).map(([index, columns]) => {
 				if (!INDEX_NAME.test(index)) throw new Error(`${name}: index "${index}": expected [a-z0-9_]+`);
-				return [index, orderColumns(this.byName, columns, `${name}: index "${index}"`)] as const;
+				return [index, indexColumns(this.byName, columns, `${name}: index "${index}"`)] as const;
 			}),
 		);
 		this.hostColumn = hostColumnOf(this.columns, this.key, declared, name);
@@ -163,22 +164,47 @@ function hostColumnOf(
 }
 
 /**
- * Checks `names` as key, index or order columns of a table whose columns are `byName`: existing, non-`opt` `str` or
- * `int`, no column twice (declaration policy: JavaScript callers reach it); `what` names the use in errors.
+ * Checks `names` as key or order columns of a table whose columns are `byName`: existing, non-`opt` `str` or `int`, no
+ * column twice (declaration policy: JavaScript callers reach it); `what` names the use in errors.
  */
 export function orderColumns(
 	byName: ReadonlyMap<string, Column>,
 	names: readonly string[],
 	what: string,
 ): readonly string[] {
+	return checkedColumns(byName, names, what, ORDER_TYPES, "a non-opt str() or int() column");
+}
+
+/**
+ * Checks `names` as the columns of an index (ERNDL-1317): as `orderColumns`, and non-`opt` `bool` columns too (stored
+ * as 0 and 1: an equality on one is as selective as the rows it splits).
+ */
+export function indexColumns(
+	byName: ReadonlyMap<string, Column>,
+	names: readonly string[],
+	what: string,
+): readonly string[] {
+	return checkedColumns(byName, names, what, INDEX_TYPES, "a non-opt str(), int() or bool() column");
+}
+
+const ORDER_TYPES: ReadonlySet<string> = new Set(["str", "int"]);
+
+const INDEX_TYPES: ReadonlySet<string> = new Set(["str", "int", "bool"]);
+
+/** `names` checked as columns of `byName` of the `types` given (`allowed` names them in errors), none twice. */
+function checkedColumns(
+	byName: ReadonlyMap<string, Column>,
+	names: readonly string[],
+	what: string,
+	types: ReadonlySet<string>,
+	allowed: string,
+): readonly string[] {
 	if (!Array.isArray(names)) throw new Error(`${what}: expected an array of column names`);
 	if (new Set(names).size !== names.length) throw new Error(`${what}: a column occurs twice`);
 	for (const name of names) {
 		const column = byName.get(name);
 		if (column === undefined) throw new Error(`${what}: no column "${name}"`);
-		if (column.optional || (column.type !== "str" && column.type !== "int")) {
-			throw new Error(`${what}: column "${name}" is not a non-opt str() or int() column`);
-		}
+		if (column.optional || !types.has(column.type)) throw new Error(`${what}: column "${name}" is not ${allowed}`);
 	}
 	return [...names];
 }

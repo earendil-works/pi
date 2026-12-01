@@ -15,24 +15,24 @@ import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type { ConversationView } from "@earendil-works/pi-durable";
-import { BACKGROUND_CONTEXT, type HeldIn } from "@p2/app/v1";
+import { BACKGROUND_CONTEXT, type Ref } from "@p2/app/v1";
 import { WebSocket } from "ws";
-import { Chat } from "../../plugins/chat/contract.ts";
+import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
 import { envRevision, parseEnvs, validateEnv } from "../../plugins/envs/config.ts";
 import { connectionRevision } from "../../plugins/envs/connection-revision.ts";
 import { Envs } from "../../plugins/envs/contract.ts";
 import { radiusEnvConnection } from "../../plugins/envs/radius-env.ts";
 import { remoteSession } from "../../plugins/envs/remote-env.ts";
-import { Mcp } from "../../plugins/mcp/contract.ts";
-import { Ports } from "../../plugins/ports/contract.ts";
+import { MCP_OWNER, Mcp } from "../../plugins/mcp/contract.ts";
+import { PORTS_OWNER, Ports } from "../../plugins/ports/contract.ts";
 import { listMachineForwards } from "../../plugins/ports/machine-forwards.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { SessionStatus } from "../../plugins/status/contract.ts";
 import { Terminals } from "../../plugins/terminals/contract.ts";
 import type { TerminalEvent } from "../../plugins/terminals/protocol.ts";
 import { Workspace } from "../../plugins/workspace/contract.ts";
 import { writeRadiusConfig } from "../../src/runtime/radius-config.ts";
-import { holdIn, poll, startFixture, until } from "./helpers.ts";
+import { holdWith, poll, startFixture, until } from "./helpers.ts";
 import { fakeRadius } from "./radius-fixture.ts";
 import { fakeMachine } from "./radius-machine.ts";
 
@@ -188,7 +188,7 @@ test(
  */
 async function onMachine(
 	t: TestContext,
-	start: (radius: Awaited<ReturnType<typeof fakeRadius>>, envs: HeldIn<typeof Envs, "owner">) => Promise<Machine>,
+	start: (radius: Awaited<ReturnType<typeof fakeRadius>>, envs: Ref<typeof Envs>) => Promise<Machine>,
 ): Promise<void> {
 	// The brain stays off: the machine is reached with the owner's sign-in alone.
 	process.env.P2_RADIUS = "0";
@@ -199,7 +199,7 @@ async function onMachine(
 	t.after(() => fixture.close());
 	const p2 = randomUUID();
 	const owner = fixture.browser();
-	const envs = await holdIn(owner, Envs, {}, "owner");
+	const envs = await holdWith(owner, Envs, {});
 	// Not signed in to Radius: no machines.
 	await assert.rejects(envs.machines({}, BACKGROUND_CONTEXT), /not signed in to Radius/);
 	await writeRadiusConfig(fixture.dataDir, {
@@ -245,10 +245,10 @@ async function onMachine(
 	);
 	const cwd = join(fixture.workspace, "on-hand");
 	await mkdir(cwd);
-	const sessions = await holdIn(owner, Sessions, {}, "owner");
+	const sessions = await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER);
 	const session = await sessions.create({ env: "hand", cwd, title: "On the hand" }, BACKGROUND_CONTEXT);
 	assert.equal(session.env, "hand");
-	const chat = await holdIn(owner, Chat, { session: session.id, conversation: 1 }, "participant");
+	const chat = await holdWith(owner, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
 	await chat.send({ text: "write", requestId: "hand-write" }, BACKGROUND_CONTEXT);
 	await until(chat.view, (view) => results(view, "write").length > 0, 60_000);
 	assert.equal(await readFile(join(cwd, "created.txt"), "utf8"), "before\n");
@@ -259,7 +259,7 @@ async function onMachine(
 	const file = await workspace.query({ kind: "file", path: "created.txt" }, BACKGROUND_CONTEXT);
 	assert(file.kind === "file" && file.text === "before\n");
 	workspace.release();
-	const mcp = await holdIn(owner, Mcp, {}, "owner");
+	const mcp = await holdWith(owner, Mcp, {}, ...MCP_OWNER);
 	const instances = await until(
 		mcp.instances,
 		(list) =>
@@ -308,7 +308,7 @@ async function onMachine(
 	}
 
 	// The ports tool keeps the session's forwards on the machine, tagged with this server and the session.
-	const status = await holdIn(owner, SessionStatus, {}, "reader");
+	const status = await holdWith(owner, SessionStatus, {}, "statuses");
 	let serial = 0;
 	const call = async (query: object) => {
 		await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0, 60_000);
@@ -346,7 +346,7 @@ async function onMachine(
 	assert.equal((await kept()).length, 1, "opening a forwarded port again updates it");
 	assert.equal((await kept())[0]?.public, true);
 	// The owner adding the same port updates the session's forward, which stays the session's.
-	const ownerAdded = await (await holdIn(owner, Ports, {}, "owner")).machineAdd(
+	const ownerAdded = await (await holdWith(owner, Ports, {}, ...PORTS_OWNER)).machineAdd(
 		{ env: "hand", port: webPort, name: "site" },
 		BACKGROUND_CONTEXT,
 	);
@@ -359,7 +359,7 @@ async function onMachine(
 		[{ p2, session: session.id }],
 	);
 	// The owner sees and changes the machine's forwards in the Ports sheet.
-	const ports = await holdIn(owner, Ports, {}, "owner");
+	const ports = await holdWith(owner, Ports, {}, ...PORTS_OWNER);
 	const listed = await ports.machine({ env: "hand" }, BACKGROUND_CONTEXT);
 	assert.equal(listed.forwards[0]?.sessionTitle, "On the hand");
 	assert.match(listed.forwards[0]?.publicUrl ?? "", /^https:\/\/pub--/);

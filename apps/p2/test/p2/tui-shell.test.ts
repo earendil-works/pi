@@ -66,7 +66,6 @@ test("`!` and `!!` run commands; the live one shows at the end; Escape cancels; 
 					const liveShell = self.state<ShellState>(null);
 					let live: ShellState = null;
 					return {
-						variant: "participant",
 						view: viewState,
 						model,
 						liveShell,
@@ -104,6 +103,7 @@ test("`!` and `!!` run commands; the live one shows at the end; Escape cancels; 
 						},
 					};
 				},
+				["participant"],
 			],
 		],
 		facets: [tuiCoreFacet, chatTui, statusTui],

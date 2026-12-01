@@ -6,6 +6,7 @@
 import { type Context, withAbortSignal } from "../context/index.ts";
 import type { Principal } from "../data/index.ts";
 import type { Host } from "../host/index.ts";
+import { followValue } from "../state/internal.ts";
 import { ThemeChoice } from "./theme-choice.ts";
 import { activeTheme, type Theme, type ThemePick, Themes } from "./themes.ts";
 
@@ -33,23 +34,31 @@ export async function followActiveTheme<P extends Principal>(
 	let current = mode;
 	const update = (): void => changed(activeTheme(themes, pick, current));
 	update();
-	const registry = await host.registry(Themes, ctx);
-	themes = registry.value;
-	update();
-	(await registry.watch(ctx)).start(async (call) => {
-		if (call.kind === "value") themes = call.value;
-		update();
-	});
-	const choice = host.hold(ThemeChoice, {}, ctx);
-	choice.pick.watch(ctx).then(
-		(watch) =>
-			watch.start(async (call) => {
-				if (call.kind === "value") pick = call.value as ThemePick;
-				update();
-			}),
-		// The hold ended (the follower stopped) before its first value.
-		() => {},
+	await followValue(
+		await host.registry(Themes, ctx),
+		(value) => {
+			themes = value;
+			update();
+		},
+		ctx,
 	);
+	const choice = host.hold(ThemeChoice, {}, ctx);
+	let atStart = true;
+	followValue(
+		choice.pick,
+		(value) => {
+			// The pick at the start writes only a theme it changes (themes are the registry's values or a fallback
+			// constant: the same theme is the same object), so a start without a pick writes no third time; every later
+			// pick writes, as every change does.
+			const unchanged = atStart && activeTheme(themes, value, current) === activeTheme(themes, pick, current);
+			atStart = false;
+			pick = value;
+			if (!unchanged) update();
+		},
+		ctx,
+	).catch(() => {
+		// The hold ended (the follower stopped) before its first value, or `changed` threw on it (its watch stopped).
+	});
 	return {
 		setMode: (next) => {
 			current = next;

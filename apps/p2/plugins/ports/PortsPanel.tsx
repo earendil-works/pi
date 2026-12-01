@@ -1,9 +1,9 @@
 import type { Static } from "@earendil-works/pi-schema";
-import { BACKGROUND_CONTEXT, type HeldIn, liveIn } from "@p2/app/v1";
+import { BACKGROUND_CONTEXT, liveWith } from "@p2/app/v1";
 import { CopyButton, errorText, Sheet, Switch, useObject, useOptimisticCall, useReadable } from "@p2/app/v1/web";
 import { useEffect, useState } from "react";
 import { Envs } from "../envs/contract.ts";
-import { type ForwardSchema, Ports } from "./contract.ts";
+import { type ForwardSchema, PORTS_OWNER, Ports, type PortsOwner } from "./contract.ts";
 
 type Forward = Static<typeof ForwardSchema>;
 
@@ -34,7 +34,7 @@ function applyPort(forwards: Forward[] | undefined, guess: PortGuess): Forward[]
  * public switch show at once; a refused one rolls back with its error.
  */
 export function PortsPanel({ onClose }: { onClose: () => void }) {
-	const service = liveIn(useObject(Ports, {}), "owner");
+	const service = liveWith(useObject(Ports, {}), ...PORTS_OWNER);
 	const origin = useReadable(service?.radiusOrigin);
 	const [port, setPort] = useState("");
 	const [name, setName] = useState("");
@@ -213,7 +213,7 @@ type MachineState =
  * The forwards of a machine running pi-env agent (a Radius machine): its agent keeps them, so they are read from it
  * when the sheet opens and again after each change. Public needs the same second tap as on this device.
  */
-function MachinePorts({ service, env }: { service: HeldIn<typeof Ports, "owner">; env: string }) {
+function MachinePorts({ service, env }: { service: PortsOwner; env: string }) {
 	const [state, setState] = useState<MachineState>({ kind: "loading" });
 	const [port, setPort] = useState("");
 	const [name, setName] = useState("");

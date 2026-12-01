@@ -1,13 +1,18 @@
 // Serves the browser host with p2's own access rules: the page (p2's template with the web surface's assets), the web
 // surface's files (Chord's `webSurface` with `routes: false`: the base bundle, the plugins' scripts and stylesheets, all
-// named by content), its base hash, and the installable app's files.
+// named by content), its base hash, the installable app's files, and mermaid (Markdown's diagrams, loaded only by pages
+// that draw one).
 
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { createRequire } from "node:module";
 import { posix } from "node:path";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import type { HttpResponse } from "@earendil-works/chord/http";
 import { type PageAssets, pageScripts, WEB_PREFIX, type WebSurface } from "@earendil-works/chord/surfaces";
 import type { Ctx } from "../runtime/chord.ts";
+import { MERMAID_SCRIPT } from "../runtime/mermaid-script.ts";
 import { type GuestPrincipal, isOwner, type P2Principal } from "../runtime/principals.ts";
 
 /** What an outdated page asks before reconnecting (another one: it reloads), signed in or not. */
@@ -148,6 +153,34 @@ function unavailable(response: ServerResponse): void {
 	response.end("Could not load the UI");
 }
 
+/** Mermaid's script and its gzip encoding, read and compressed at the first request (`MERMAID_SCRIPT`). */
+let mermaid: Promise<{ readonly plain: Buffer; readonly gzipped: Buffer }> | undefined;
+
+/**
+ * Serves mermaid (@mermaid-js/tiny's single-file build, about 3 MB, 0.8 MB gzipped): named by its version, so cached for
+ * good. A failed read is tried again by the next request.
+ */
+async function sendMermaid(request: IncomingMessage, response: ServerResponse, head: boolean): Promise<void> {
+	mermaid ??= (async () => {
+		const plain = await readFile(createRequire(import.meta.url).resolve("@mermaid-js/tiny"));
+		return { plain, gzipped: await promisify(gzip)(plain) };
+	})().catch((error: unknown) => {
+		mermaid = undefined;
+		throw error;
+	});
+	const { plain, gzipped } = await mermaid;
+	const zipped = /\bgzip\b/.test(String(request.headers["accept-encoding"] ?? ""));
+	const body = zipped ? gzipped : plain;
+	response.writeHead(200, {
+		"Content-Type": "text/javascript; charset=utf-8",
+		"Content-Length": body.byteLength,
+		"Cache-Control": "private, max-age=31536000, immutable",
+		Vary: "Accept-Encoding",
+		...(zipped ? { "Content-Encoding": "gzip" } : {}),
+	});
+	response.end(head ? undefined : body);
+}
+
 /** How much of a file one read takes. */
 const CHUNK = 1024 * 1024;
 
@@ -238,6 +271,7 @@ export function createWeb(options: {
 			response.end(head ? undefined : JSON.stringify(base));
 			return;
 		}
+		if (path === MERMAID_SCRIPT) return sendMermaid(request, response, head);
 		if (path.startsWith(WEB_PREFIX)) return send(response, await surface.file(path), head, options.root);
 		const found = publicFile(path);
 		if (found) {

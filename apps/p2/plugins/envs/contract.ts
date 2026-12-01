@@ -1,4 +1,4 @@
-import { arr, bool, int, nul, num, obj, opt, type Static, str, union } from "@earendil-works/pi-schema";
+import { arr, bool, nul, num, obj, opt, type Static, str, union } from "@earendil-works/pi-schema";
 import {
 	DirectoryListingSchema,
 	defineRegistry,
@@ -11,7 +11,7 @@ import {
 	serverHost,
 } from "@p2/app/v1";
 import type { EnvManager } from "./manager.ts";
-import { EnvConfigSchema, GondolinEnvConfigSchema, SandboxMountSchema, SshEnvConfigSchema } from "./schema.ts";
+import { EnvConfigSchema, GondolinEnvConfigSchema, SshEnvConfigSchema } from "./schema.ts";
 
 /**
  * Whether an SSH env can host sandboxes (`detail` says why or how). `docker` is no longer reported (launchers before
@@ -99,97 +99,50 @@ export const EnvManagers = defineRegistry<
 const Name = obj({ name: str() });
 const Key = obj({ publicKey: str(), identityFile: str() });
 
-/** The environment configuration of versions 1 and 2 of `Envs`: sandboxes without `diskGb`. */
-const EnvConfigSchemaV2 = union([
-	SshEnvConfigSchema,
-	obj({
-		type: literal("gondolin"),
-		host: str({ minLength: 1, maxLength: 32 }),
-		image: opt(str({ minLength: 1, maxLength: 255 })),
-		mounts: opt(arr(SandboxMountSchema, { maxItems: 16 })),
-		allowHosts: opt(arr(str({ minLength: 1, maxLength: 255 }), { maxItems: 256 })),
-		cpus: opt(int({ minimum: 1, maximum: 64 })),
-		memoryMb: opt(int({ minimum: 256, maximum: 262144 })),
-	}),
-]);
+/** The environment configuration of version 4 of `Envs`: SSH environments and sandboxes. */
+const EnvConfigSchemaV4 = union([SshEnvConfigSchema, GondolinEnvConfigSchema]);
 
-/** 2a32a605a's `EnvSummarySchema`, for version 1 of `Envs`: without `users`. */
-const EnvSummarySchemaV1 = obj({
+/** The `EnvSummarySchema` of version 4 of `Envs`. */
+const EnvSummarySchemaV4 = obj({
 	name: str(),
-	config: EnvConfigSchemaV2,
+	config: EnvConfigSchemaV4,
 	sessions: num(),
-	test: opt(EnvTestSchema),
-});
-
-/** d07548004's `EnvSummarySchema`, for version 2 of `Envs`. */
-const EnvSummarySchemaV2 = obj({
-	name: str(),
-	config: EnvConfigSchemaV2,
-	sessions: num(),
+	/** The sessions counted in `sessions` (the Envs sheet's list; absent from `list`). */
 	users: opt(arr(EnvUserSchema)),
 	test: opt(EnvTestSchema),
 });
 
-/** Version 1, as 2a32a605a released it (open pages built then still bind it). */
-const EnvsV1 = remote("p2.envs", {
-	version: 1,
+/**
+ * Version 4, as released: a new base (grantable members replaced variants; older versions are refused, their pages
+ * reload).
+ */
+const EnvsV4 = remote("p2.envs", {
+	version: 4,
 	params: {},
 	hostAddress: serverHost,
-	variants: {
-		owner: {
-			state: { envs: arr(EnvSummarySchemaV1), failure: union([str(), nul()]) },
-			methods: {
-				list: method(undefined, arr(EnvSummarySchemaV1)),
-				/** Starts every environment's SSH connection in the background (the folder picker opened). */
-				warm: method(),
-				save: method(obj({ name: str(), config: EnvConfigSchemaV2 })),
-				delete: method(Name),
-				test: method(Name, EnvTestSchema),
-				acceptHostKey: method(obj({ name: str(), lines: arr(str()) })),
-				forgetHostKey: method(Name),
-				generateKey: method(Name, Key),
-				uploadKey: method(obj({ name: str(), key: str({ maxLength: 16384 }) }), Key),
-				publicKey: method(Name, union([str(), nul()])),
-				listDirectory: method(obj({ env: opt(str()), path: str() }), DirectoryListingSchema),
-				/** A sandbox's VM state, read from its host. */
-				sandboxStatus: method(Name, SandboxStatusSchema),
-				/** Starts a sandbox's VM (with its current configuration) unless it runs. */
-				sandboxStart: method(Name, SandboxStatusSchema),
-				/** Stops a sandbox's VM; conversations working there reconnect and start it again at their next tool call. */
-				sandboxStop: method(Name, SandboxStatusSchema),
-			},
-		},
+	state: { envs: arr(EnvSummarySchemaV4), failure: union([str(), nul()]) },
+	methods: {
+		list: method(undefined, arr(EnvSummarySchemaV4)),
+		/** Starts every environment's SSH connection in the background (the folder picker opened). */
+		warm: method(),
+		save: method(obj({ name: str(), config: EnvConfigSchemaV4 })),
+		delete: method(obj({ name: str(), force: opt(bool()) })),
+		test: method(Name, EnvTestSchema),
+		acceptHostKey: method(obj({ name: str(), lines: arr(str()) })),
+		forgetHostKey: method(Name),
+		generateKey: method(Name, Key),
+		uploadKey: method(obj({ name: str(), key: str({ maxLength: 16384 }) }), Key),
+		publicKey: method(Name, union([str(), nul()])),
+		listDirectory: method(obj({ env: opt(str()), path: str() }), DirectoryListingSchema),
+		/** A sandbox's VM state, read from its host. */
+		sandboxStatus: method(Name, SandboxStatusSchema),
+		/** Starts a sandbox's VM (with its current configuration) unless it runs. */
+		sandboxStart: method(Name, SandboxStatusSchema),
+		/** Stops a sandbox's VM; conversations working there reconnect and start it again at their next tool call. */
+		sandboxStop: method(Name, SandboxStatusSchema),
+		sandboxResetDisk: method(Name, SandboxStatusSchema),
 	},
 });
-
-/** Version 2, as d07548004 released it: `EnvSummary.users`, and `delete`'s `force`. */
-const EnvsV2 = evolve(EnvsV1, (e) =>
-	e
-		.state("owner", "envs", arr(EnvSummarySchemaV2))
-		.result("list", arr(EnvSummarySchemaV2))
-		.args("delete", obj({ name: str(), force: opt(bool()) })),
-);
-
-/** The environment configuration of version 3 of `Envs`: SSH environments and sandboxes. */
-const EnvConfigSchemaV3 = union([SshEnvConfigSchema, GondolinEnvConfigSchema]);
-
-/** The `EnvSummarySchema` of version 3 of `Envs`. */
-const EnvSummarySchemaV3 = obj({
-	name: str(),
-	config: EnvConfigSchemaV3,
-	sessions: num(),
-	users: opt(arr(EnvUserSchema)),
-	test: opt(EnvTestSchema),
-});
-
-/** Version 3: a sandbox's `diskGb`, and `sandboxResetDisk`. */
-const EnvsV3 = evolve(EnvsV2, (e) =>
-	e
-		.state("owner", "envs", arr(EnvSummarySchemaV3))
-		.result("list", arr(EnvSummarySchemaV3))
-		.args("save", obj({ name: str(), config: EnvConfigSchemaV3 }))
-		.addMethod("owner", "sandboxResetDisk", Name, SandboxStatusSchema),
-);
 
 /** One of the owner's machines at Radius (a server of kind `env`, running `pi-env agent`), as Radius lists it. */
 export const RadiusMachineSchema = obj({
@@ -235,22 +188,23 @@ export function installedReady(installed: Installed, machines: readonly RadiusMa
  * The owner's environments and sandboxes. 2: `EnvSummary.users` (the sessions using an environment), and `delete`'s
  * `force`: refused while sessions use the env unless `force`; their history stays, and their tools refuse to run until
  * they move to another location (never on this device instead). 3: a sandbox's `diskGb`, and `sandboxResetDisk`: stops
- * the VM and removes its disk, so the next start begins from the guest image again. 4: machines running `pi-env agent`
- * through Radius (`type: "radius"`): `machines` lists the owner's machines at Radius, `enroll` mints a code with the
- * commands that install the agent, `install` installs it as a service on an SSH environment (the owner then saves the
- * environment as a Radius machine); `save` with `create` refuses a name in use. The provider still serves 1 to 3 (its
- * `accepts`), without Radius machines: their saves and deletes carry `withoutRadius`, refused for a Radius machine
- * they cannot see.
+ * the VM and removes its disk, so the next start begins from the guest image again. 4: a new base (grantable members
+ * replaced variants; older versions are refused, their pages reload). 5: machines running `pi-env agent` through
+ * Radius (`type: "radius"`): `machines` lists the owner's machines at Radius, `enroll` mints a code with the commands
+ * that install the agent, `install` installs it as a service on an SSH environment (the owner then saves the
+ * environment as a Radius machine); `save` with `create` refuses a name in use. The provider still serves 4 (its
+ * `accepts`), without Radius machines: its saves and deletes carry `withoutRadius`, refused for a Radius machine it
+ * cannot see.
  */
-export const Envs = evolve(EnvsV3, (e) =>
+export const Envs = evolve(EnvsV4, (e) =>
 	e
-		.state("owner", "envs", arr(EnvSummarySchema))
+		.state("envs", arr(EnvSummarySchema))
 		.result("list", arr(EnvSummarySchema))
 		.args("save", obj({ name: str(), config: EnvConfigSchema, create: opt(bool()), withoutRadius: opt(bool()) }))
 		.args("delete", obj({ name: str(), force: opt(bool()), withoutRadius: opt(bool()) }))
-		.addMethod("owner", "machines", obj({}), arr(RadiusMachineSchema))
-		.addMethod("owner", "enroll", obj({ name: opt(str({ maxLength: 64 })) }), EnrollmentSchema)
-		.addMethod("owner", "install", Name, InstalledSchema),
+		.addMethod("machines", obj({}), arr(RadiusMachineSchema))
+		.addMethod("enroll", obj({ name: opt(str({ maxLength: 64 })) }), EnrollmentSchema)
+		.addMethod("install", Name, InstalledSchema),
 );
 
 /** Browser-safe display: the machine is part of a directory's identity. */
@@ -267,26 +221,22 @@ export type SecretInfoView = Static<typeof SecretInfoSchema>;
  * while the VM only sees placeholders (`secrets.ts`). Changes apply when the sandbox's VM starts next.
  */
 export const SandboxSecrets = remote("p2.sandbox-secrets", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: serverHost,
-	variants: {
-		owner: {
-			methods: {
-				list: method(Name, arr(SecretInfoSchema)),
-				/** `value` absent: keep the stored value; `addHosts`: allow the hosts the sandbox does not allow yet. */
-				set: method(
-					obj({
-						sandbox: str(),
-						name: str({ minLength: 1, maxLength: 64 }),
-						value: opt(str({ minLength: 1, maxLength: 16_384 })),
-						hosts: arr(str({ minLength: 1, maxLength: 255 }), { minItems: 1, maxItems: 32 }),
-						preset: opt(str({ maxLength: 32 })),
-						addHosts: opt(bool()),
-					}),
-				),
-				delete: method(obj({ sandbox: str(), name: str() })),
-			},
-		},
+	methods: {
+		list: method(Name, arr(SecretInfoSchema)),
+		/** `value` absent: keep the stored value; `addHosts`: allow the hosts the sandbox does not allow yet. */
+		set: method(
+			obj({
+				sandbox: str(),
+				name: str({ minLength: 1, maxLength: 64 }),
+				value: opt(str({ minLength: 1, maxLength: 16_384 })),
+				hosts: arr(str({ minLength: 1, maxLength: 255 }), { minItems: 1, maxItems: 32 }),
+				preset: opt(str({ maxLength: 32 })),
+				addHosts: opt(bool()),
+			}),
+		),
+		delete: method(obj({ sandbox: str(), name: str() })),
 	},
 });

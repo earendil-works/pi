@@ -63,9 +63,15 @@ export class Input implements Component, Focusable {
 		return this.value;
 	}
 
+	/**
+	 * Replace the value and put the cursor after it, as `Editor.setText` does, so typing continues a prefilled value.
+	 * The change is one undo step, and typing, kills and yank-pop after it do not continue edits from before it.
+	 */
 	setValue(value: string): void {
+		this.lastAction = null;
+		if (value !== this.value) this.pushUndo();
 		this.value = value;
-		this.cursor = Math.min(this.cursor, value.length);
+		this.cursor = value.length;
 	}
 
 	handleInput(data: string): void {

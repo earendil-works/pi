@@ -5,16 +5,33 @@
 // plugin's loaded facet. `rollout` runs the app's steps in order (one result per host) and clears the marks of plugins
 // applied on every host of every step.
 
-import { access } from "node:fs/promises";
-import { join } from "node:path";
-import type { Context } from "../../context/index.ts";
+import {
+	awaitWithContext,
+	type Context,
+	withAbortSignal,
+	withCancel,
+	withoutAbortSignal,
+} from "../../context/index.ts";
 import type { Principal } from "../../data/index.ts";
 import type { Host, LoadReport, PluginFacet, ReloadReport } from "../../host/index.ts";
 import { Batch, type BatchError } from "../../state/internal.ts";
 import type { Watchable } from "../../watch.ts";
 import type { BaseInputs } from "./base-inputs.ts";
 import { type AppApi, type BuiltFacet, buildFacet } from "./build.ts";
-import { type Discovery, discoverPlugins, type Plugin, type PluginRoot, sameFiles } from "./discover.ts";
+import {
+	type Discovery,
+	type DiscoveryOptions,
+	discoveryIo,
+	facetKey,
+	facetKeys,
+	installedRoot,
+	listPluginRoot,
+	mergeRootListings,
+	type Plugin,
+	type PluginRoot,
+	type RootListing,
+	samePlugin,
+} from "./discover.ts";
 import type { HostPackages } from "./evaluate.ts";
 import { type InstallOptions, installDependencies, installPlugin, type PluginSource } from "./install.ts";
 import { createPluginRuntime, PluginError, type PluginRuntime, type PluginScript } from "./runtime.ts";
@@ -24,7 +41,9 @@ import { type MarkSnapshot, type PluginsState, PluginWatcher } from "./watcher.t
 export type PluginsOptions = {
 	/**
 	 * The directories plugins are listed in, in order: the first root's plugin wins a duplicate name. A root marked
-	 * `required` (`{ path, required: true }`, the app's own) makes `load` reject when one of its plugins fails.
+	 * `required` (`{ path, required: true }`, the app's own) makes `load` reject when one of its plugins fails; one marked
+	 * `installed` (shipped with the app: changed only by an upgrade, which restarts) is listed once, never watched and
+	 * never read at an apply (D26, D210). Every other root is source.
 	 */
 	readonly roots: readonly PluginRoot[];
 	/**
@@ -39,8 +58,8 @@ export type PluginsOptions = {
 	 */
 	readonly kinds: Readonly<Record<string, KindDefinition>>;
 	/**
-	 * The server's own base code, files and directories, hashed when the component is created: `base` is set while one
-	 * differs from it or a source file is new in one of the directories (the app restarts its hosts; Chord restarts
+	 * The server's own base code, files and directories, hashed when the component is created: `base` names each file that
+	 * differs from it and each source file new in one of the directories (the app restarts its hosts; Chord restarts
 	 * nothing).
 	 */
 	readonly base?: readonly string[];
@@ -56,7 +75,15 @@ export type PluginsOptions = {
 export type KindDefinition = { readonly platform: "node" | "browser"; readonly hostPackages: readonly string[] };
 
 /** What the component reports. */
-export type PluginsError = BatchError | { readonly kind: "watch_failed"; readonly error: unknown };
+export type PluginsError =
+	| BatchError
+	| { readonly kind: "watch_failed"; readonly error: unknown }
+	/**
+	 * Paths the watcher or discovery could not read for want of descriptors (the process is out of them elsewhere):
+	 * their marks stayed as they were, an apply's answer did not count them, a root whose listing met one kept its last
+	 * complete listing (D207), and the next sweep, event or discovery reads them again.
+	 */
+	| { readonly kind: "compare_failed"; readonly paths: readonly string[]; readonly error: unknown };
 
 /**
  * A build of some plugins, plain data (a clone of it reloads the same): every facet of each, the plugins as its
@@ -91,21 +118,29 @@ export type RolloutResult = {
 	readonly stopped: { readonly step: string; readonly error: unknown } | undefined;
 };
 
+/** What an apply answers: its rollout, and the base files changed since the start (restart needed), in order. */
+export type AppliedChanges = RolloutResult & { readonly restartNeeded: readonly string[] };
+
 /** The plugins component. */
 export interface Plugins {
-	/** The marks: `{ dirty, install, set, base }`, a JSON watchable. */
+	/**
+	 * The marks: `{ dirty, install, set, base }`, a JSON watchable; `base` names the changed base files as the comparisons
+	 * events and sweeps started found them (following it reads nothing).
+	 */
 	readonly state: Watchable<PluginsState>;
 	/** The plugins of the last discovery. */
 	readonly discovery: Discovery;
 	/**
-	 * Builds every facet of `names` (and of plugins discovered since the last build; discovery runs again first when
-	 * the plugin set changed, or when a named plugin is unknown to it or its files are gone before the watcher said
-	 * so): plain data. It changes no current set: a rollout ships it.
+	 * Builds every facet of `names` (and of plugins discovered since the last build, or that build otherwise now: moved,
+	 * or won by another root; discovery runs again first, in full but an installed root's, D191, through the watcher's
+	 * limiter until the close, D207): plain data. It changes no current set: a rollout ships it. A plugin whose last
+	 * build copied a file of a plugin no longer discovered is marked dirty and built too: it fails naming the file and
+	 * keeps its loaded facet.
 	 */
 	build(names: readonly string[], context: Context): Promise<Built>;
 	/**
-	 * The complete current set of `kind`: every discovered plugin's facet of it (built on first use), as the last
-	 * rollout or reload shipping `kind` left it; what a worker starts with.
+	 * The complete current set of `kind`: every discovered plugin's facet of it (built on first use, once for every
+	 * first use at once), as the last rollout or reload shipping `kind` left it; what a worker starts with.
 	 */
 	scripts(kind: string, context: Context): Promise<readonly PluginScript[]>;
 	/**
@@ -139,26 +174,50 @@ export interface Plugins {
 	 * that did not change since the build.
 	 */
 	rollout(steps: readonly RolloutStep[], built: Built, context: Context): Promise<RolloutResult>;
+	/**
+	 * Builds the dirty plugins and rolls them out with `steps`, one apply at a time: a call starts once the previous
+	 * one ended (a later build rolled out before an earlier one would leave the older code deployed, nothing dirty). It
+	 * first sweeps every path the watcher tracks (`PluginWatcher.sweep`): every save completed before its turn counts,
+	 * whatever events were delivered. A caller whose context aborts while it waits or sweeps stops and its build never
+	 * starts; the next call still waits for the one before. A facet of its build that a newer build replaced meanwhile
+	 * (a worker's first use) is not shipped, and its plugin stays dirty while that facet is discovered. It answers the
+	 * rollout and the base files changed (`restartNeeded`, as `changedBase` names them, after this apply's sweep); once
+	 * the rollout ran it never rejects (the base answer waits for the comparisons under way, or the close).
+	 */
+	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges>;
 	/** Installs plugin `name`'s dependencies (`installDependencies`): its install mark clears, and it is dirty. */
 	installDependencies(name: string, context: Context): Promise<void>;
 	/**
-	 * Adds a running base artifact's record (a base bundle's `inputs`, beside `base`): `base` is set while one of its
-	 * files differs from the bytes it read or is gone; each is compared once now (settles once those comparisons did).
+	 * Adds a running base artifact's record (a base bundle's `inputs`, beside `base`): `base` names each of its files
+	 * that differs from the bytes it read or is gone; each is compared once now (settles once those comparisons did).
 	 * Files under `node_modules` are never watched.
 	 */
 	watchBase(inputs: BaseInputs): Promise<void>;
+	/**
+	 * The files `base` names now: a recorded base file that differs from the bytes a running base artifact read (or
+	 * is gone), and a source file new in one of the `base` directories, in order, after a sweep of the base paths
+	 * (every save completed before the call counts) and the comparisons it and events started. What an app answers as
+	 * "restart needed". The marks' `base` is the same list as the comparisons left it, without the sweep. Rejects at
+	 * `context`'s abort, and at the component's close while its sweep runs; a close after its sweep ends its wait for
+	 * the comparisons under way and it answers what the comparisons that finished before the close found (one still
+	 * reading is dropped); called once closed, it answers what the watcher knew at its close, reading nothing.
+	 */
+	changedBase(context: Context): Promise<readonly string[]>;
 	/**
 	 * Installs new plugins from git or npm into `root`, one of the roots (`installPlugin`), and marks `set`: the next
 	 * build discovers and builds them. Returns their names.
 	 */
 	installPlugin(source: PluginSource, root: string, context: Context): Promise<readonly string[]>;
-	/** Stops the watcher. */
+	/**
+	 * Stops the watcher and ends the component's work under way: a first making of a kind's set, a discovery (no call
+	 * of it starts after the close, and its caller stops waiting).
+	 */
 	close(): void;
 }
 
 /** Creates the plugins component (and its plugin runtime) and starts the watcher. Discovery runs at first use. */
-export function createPlugins(options: PluginsOptions, _context: Context): Plugins {
-	return new PluginsComponent(options);
+export function createPlugins(options: PluginsOptions, context: Context): Plugins {
+	return new PluginsComponent(options, context);
 }
 
 class PluginsComponent implements Plugins {
@@ -167,25 +226,54 @@ class PluginsComponent implements Plugins {
 	readonly #runtime: PluginRuntime;
 	#discovery: Discovery = { plugins: [], problems: [] };
 	#discovered = false;
-	/** The latest build of every (plugin, kind) built so far, by `plugin\u0000kind`. */
+	/** The first discovery while under way: every first use meanwhile waits for it, none lists again (D207). */
+	#first: Promise<void> | undefined;
+	/**
+	 * Each root's last complete listing, by its index in `roots`: what a root whose listing found no descriptor keeps
+	 * (D207).
+	 */
+	#listings: readonly Discovery[] = [];
+	/**
+	 * Each installed root's listing, by its index in `roots`, made once (in the component's own context, shared while
+	 * under way, dropped when it failed or found no descriptor): an installed root changes only by an upgrade, which
+	 * restarts (D26), so no later discovery reads it again (D191, D210).
+	 */
+	readonly #installed = new Map<number, Promise<RootListing>>();
+	/** The latest build of every (plugin, kind) built so far, by `facetKey`. */
 	readonly #built = new Map<string, BuiltFacet>();
+	/**
+	 * The latest build started of every (plugin, kind), by `facetKey`: only it publishes what it built (the
+	 * cache above, the watcher's record), so a late, older build never replaces a newer one's or revives a facet
+	 * discovery forgot (D122).
+	 */
+	readonly #latest = new Map<string, number>();
+	/** The number the next build started takes. */
+	#builds = 0;
 	/** The current set of each kind used so far, by plugin name. */
 	readonly #current = new Map<string, Map<string, PluginScript>>();
+	/** Each kind's first set while it is made: every first use meanwhile waits for the same builds. */
+	readonly #making = new Map<string, Promise<Map<string, PluginScript>>>();
 	/** The kind each loaded host was loaded with, held as long as the host is. */
 	readonly #kinds = new WeakMap<object, string>();
 	/** The marks each build started from, held as long as its result is (a rollout given a copy clears none). */
 	readonly #snapshots = new WeakMap<Built, MarkSnapshot>();
+	/** The latest apply, settled to nothing: the next one starts after it. */
+	#applying: Promise<void> = Promise.resolve();
+	/** The component's own work (a first making), not any caller's: it ends at `close`. */
+	readonly #own: { readonly context: Context; readonly cancel: (reason?: unknown) => void };
 
-	constructor(options: PluginsOptions) {
+	constructor(options: PluginsOptions, context: Context) {
 		this.#options = options;
+		this.#own = withCancel(withoutAbortSignal(context));
 		this.#runtime = createPluginRuntime();
 		const batch = new Batch((error) => options.onError(error), undefined);
 		this.#watcher = new PluginWatcher(
 			{
-				roots: options.roots.map((root) => (typeof root === "string" ? root : root.path)),
+				roots: options.roots,
 				base: options.base ?? [],
 				kinds: Object.keys(options.kinds),
 				failed: (error) => options.onError({ kind: "watch_failed", error }),
+				compareFailed: (paths, error) => options.onError({ kind: "compare_failed", paths, error }),
 			},
 			batch,
 		);
@@ -202,14 +290,25 @@ class PluginsComponent implements Plugins {
 
 	async build(names: readonly string[], context: Context): Promise<Built> {
 		const before = new Map(this.#discovery.plugins.map((plugin) => [plugin.name, plugin]));
-		if (!this.#discovered || this.#watcher.needsDiscovery || (await unseen(names, before)))
-			await this.#discover(context);
+		// Discovery runs again in full (an installed root's kept): whatever discovery would find, a build finds, whatever
+		// events came (D191).
+		await this.#discover(context);
 		const now = this.#discovery.plugins;
-		const removed = [...before.keys()].filter((name) => !now.some((plugin) => plugin.name === name));
-		// A plugin whose files moved (a single file became a directory, a facet file came or went) is built again too.
+		const kept = new Set(now.map((plugin) => plugin.name));
+		const removed = [...before.keys()].filter((name) => !kept.has(name));
+		// What copied a file of a removed plugin builds again: else it keeps running code the app no longer has, its mark
+		// latched until someone named it.
+		const readers = this.#watcher.markReaders(before.values(), now);
+		// A plugin that builds otherwise now is built again too: its files moved (a single file became a directory, a
+		// facet file came or went), or another root wins it (its import rules and requiredness are that root's).
 		const wanted = now.filter((plugin) => {
 			const previous = before.get(plugin.name);
-			return names.includes(plugin.name) || previous === undefined || !sameFiles(previous, plugin);
+			return (
+				names.includes(plugin.name) ||
+				readers.includes(plugin.name) ||
+				previous === undefined ||
+				!samePlugin(previous, plugin)
+			);
 		});
 		const snapshot = this.#watcher.snapshot([...wanted.map(({ name }) => name), ...removed]);
 		const facets = await Promise.all(
@@ -272,16 +371,36 @@ class PluginsComponent implements Plugins {
 		};
 	}
 
-	async rollout(steps: readonly RolloutStep[], built: Built, context: Context): Promise<RolloutResult> {
+	rollout(steps: readonly RolloutStep[], built: Built, context: Context): Promise<RolloutResult> {
+		return this.#rollout(steps, built, () => false, context);
+	}
+
+	/**
+	 * `rollout`, leaving out at each step the facets `superseded` says a newer build replaced (apply's own builds): they
+	 * are not shipped, and their plugins stay dirty while discovered, with a retry mark if they had none (also when a
+	 * step stops the rollout; a forgotten one is never dirtied again).
+	 */
+	async #rollout(
+		steps: readonly RolloutStep[],
+		built: Built,
+		superseded: (facet: BuiltFacet) => boolean,
+		context: Context,
+	): Promise<RolloutResult> {
 		const done: { readonly name: string; readonly hosts: readonly RolloutHost[] }[] = [];
 		const failed = new Set<string>();
 		const shipped = new Set<string>();
+		const left = new Set<BuiltFacet>();
 		for (const step of steps) {
 			let hosts: readonly RolloutHost[];
 			try {
-				for (const kind of step.kinds) ship(await this.#set(kind, context), kind, built);
-				hosts = (await step.reload(built, context)).hosts;
+				const sets = [];
+				for (const kind of step.kinds) sets.push({ kind, set: await this.#set(kind, context) });
+				const shipping = withoutSuperseded(built, superseded, left);
+				for (const { kind, set } of sets) ship(set, kind, shipping);
+				hosts = (await step.reload(shipping, context)).hosts;
 			} catch (error) {
+				// Stopped: no mark clears, but a facet left out so far still needs its retry mark.
+				this.#retryLeft(left);
 				return { steps: done, stopped: { step: step.name, error } };
 			}
 			for (const kind of step.kinds) shipped.add(kind);
@@ -291,8 +410,10 @@ class PluginsComponent implements Plugins {
 			}
 			done.push({ name: step.name, hosts });
 		}
-		// A plugin with a built kind no step shipped is not applied everywhere it runs: it stays dirty.
+		// A plugin with a built kind no step shipped is not applied everywhere it runs: it stays dirty (a failed build
+		// holds the watcher's retry mark). So does one whose facet a newer build superseded, while discovered.
 		for (const { plugin, facet } of built.facets) if (!shipped.has(facet)) failed.add(plugin);
+		for (const plugin of this.#retryLeft(left)) failed.add(plugin);
 		const snapshot = this.#snapshots.get(built);
 		if (snapshot !== undefined) {
 			this.#watcher.applied(
@@ -303,12 +424,54 @@ class PluginsComponent implements Plugins {
 		return { steps: done, stopped: undefined };
 	}
 
+	/**
+	 * The plugins of the facets `left` out as superseded that discovery still has (a forgotten one is never dirtied
+	 * again), each given a retry mark: a plugin first discovered by the build had no mark to keep (a newer one is kept).
+	 */
+	#retryLeft(left: ReadonlySet<BuiltFacet>): string[] {
+		if (left.size === 0) return [];
+		const facets = facetKeys(this.#discovery);
+		const plugins = [...left]
+			.filter(({ plugin, facet }) => facets.has(facetKey(plugin, facet)))
+			.map(({ plugin }) => plugin);
+		this.#watcher.retry(plugins);
+		return plugins;
+	}
+
+	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges> {
+		const previous = this.#applying;
+		const applied = awaitWithContext(previous, context)
+			// Aborted as its turn came (the wait resolved first): rejected as a wait is, nothing built.
+			.then(() => awaitWithContext(Promise.resolve(), context))
+			.then(async () => {
+				// Until its rollout starts the component's close ends it too: nothing rolls out after the close.
+				// `withCancel` gives its context a signal.
+				const own = this.#own.context.abortSignal!;
+				const live = withAbortSignal(own, context);
+				await this.#watcher.sweep(live);
+				const built = await this.build(this.state.value.dirty, live);
+				own.throwIfAborted();
+				// A facet of this build that a newer build replaced meanwhile (a worker's first use) is not the latest: its
+				// cache entry is the newer one's, or gone with its plugin.
+				const superseded = (facet: BuiltFacet) => this.#built.get(facetKey(facet.plugin, facet.facet)) !== facet;
+				const result = await this.#rollout(steps, built, superseded, context);
+				return { ...result, restartNeeded: await this.#watcher.changedBaseNow() };
+			});
+		// A caller that stopped waiting ran nothing: the next one waits for the apply before it.
+		this.#applying = Promise.allSettled([previous, applied]).then(() => {});
+		return applied;
+	}
+
 	watchBase(inputs: BaseInputs): Promise<void> {
 		return this.#watcher.recordBase(inputs);
 	}
 
+	changedBase(context: Context): Promise<readonly string[]> {
+		return this.#watcher.changedBase(context);
+	}
+
 	async installDependencies(name: string, context: Context): Promise<void> {
-		if (!this.#discovered) await this.#discover(context);
+		await this.#discoverFirst(context);
 		const plugin = this.#discovery.plugins.find((each) => each.name === name);
 		if (plugin === undefined) throw new Error(`plugins.installDependencies: no plugin "${name}"`);
 		await installDependencies(plugin, context, this.#options.install);
@@ -326,45 +489,161 @@ class PluginsComponent implements Plugins {
 
 	close(): void {
 		this.#watcher.close();
+		this.#own.cancel(new Error("plugins: the component closed"));
 	}
 
-	/** Discovers the plugins again; the changes of the plugin set and of `package.json`s seen until now clear. */
+	/**
+	 * Discovers the plugins again, every root listed but an installed one (listed once, D191, D210), each call through the
+	 * watcher's limiter; the changes of the plugin set seen until now clear. A root whose listing found no descriptor
+	 * keeps its last complete listing, and its path is reported once (`compare_failed`), and the set mark stays (what it
+	 * stands for may be in that root); one with none yet fails the discovery (the next use tries again, D207). The component's close ends it: no call starts after it, the caller's
+	 * wait ends, nothing is published.
+	 */
 	async #discover(context: Context): Promise<void> {
 		const seen = this.#watcher.discoverySnapshot();
-		this.#discovery = await discoverPlugins(
-			this.#options.roots,
-			{ kinds: Object.keys(this.#options.kinds) },
-			context,
-		);
+		// `withCancel` gives its context a signal.
+		const live = withAbortSignal(this.#own.context.abortSignal!, context);
+		const { listings, unread, error } = await awaitWithContext(this.#listRoots(live), live);
+		// Closed as the listings came in: nothing is published.
+		live.abortSignal?.throwIfAborted();
+		this.#listings = listings;
+		this.#discovery = mergeRootListings(listings);
 		this.#discovered = true;
-		// A plugin no longer discovered loses its builds: a name added again is built anew, never served an old build.
-		for (const key of this.#built.keys()) {
-			const name = key.slice(0, key.indexOf("\u0000"));
-			if (!this.#discovery.plugins.some((plugin) => plugin.name === name)) this.#built.delete(key);
+		// A facet no longer discovered (its plugin gone, or only its file) loses its builds, those under way too: a facet
+		// added again is built anew, never served an old build.
+		const facets = facetKeys(this.#discovery);
+		for (const keys of [this.#built.keys(), this.#latest.keys()]) {
+			for (const key of keys) {
+				if (facets.has(key)) continue;
+				this.#built.delete(key);
+				this.#latest.delete(key);
+			}
 		}
-		this.#watcher.know(this.#discovery, seen);
+		// A root without an answer may hold the change the set mark stands for: it stays (D207).
+		this.#watcher.know(this.#discovery, unread.length === 0 ? seen : undefined);
+		if (unread.length > 0) this.#options.onError({ kind: "compare_failed", paths: unread, error });
 	}
 
-	/** `kind`'s current set, made at its first use from every discovered plugin's facet of it (built if needed). */
+	/**
+	 * Every root's listing for a discovery in `context` (D207): the last complete one of a root whose listing found no
+	 * descriptor, its path in `unread`; rejects when such a root has none yet.
+	 */
+	async #listRoots(context: Context): Promise<{ listings: Discovery[]; unread: string[]; error: unknown }> {
+		const io = discoveryIo((call) => this.#watcher.reads.perform(call, context));
+		const options = { kinds: Object.keys(this.#options.kinds) };
+		const listings: Discovery[] = [];
+		const unread: string[] = [];
+		let error: unknown;
+		for (const [index, root] of this.#options.roots.entries()) {
+			const listed = installedRoot(root)
+				? await this.#installedListing(index, root, options, context)
+				: await listPluginRoot(root, options, io, context);
+			if (listed.kind === "listed") {
+				listings.push(listed.discovery);
+				continue;
+			}
+			const last = this.#listings[index];
+			if (last === undefined) throw listed.error;
+			listings.push(last);
+			unread.push(listed.path);
+			error = listed.error;
+		}
+		return { listings, unread, error };
+	}
+
+	/**
+	 * The listing of installed root `root` (at `index` of `roots`), made at its first use in the component's own context
+	 * and kept (D26, D191, D210); one that failed or found no descriptor is dropped (the next discovery lists it again).
+	 */
+	#installedListing(
+		index: number,
+		root: PluginRoot,
+		options: DiscoveryOptions,
+		context: Context,
+	): Promise<RootListing> {
+		let made = this.#installed.get(index);
+		if (made === undefined) {
+			const own = this.#own.context;
+			const listing = listPluginRoot(
+				root,
+				options,
+				discoveryIo((call) => this.#watcher.reads.perform(call, own)),
+				own,
+			);
+			const drop = (): void => {
+				if (this.#installed.get(index) === listing) this.#installed.delete(index);
+			};
+			listing.then((listed) => {
+				if (listed.kind === "unknown") drop();
+			}, drop);
+			this.#installed.set(index, listing);
+			made = listing;
+		}
+		return awaitWithContext(made, context);
+	}
+
+	/**
+	 * The first discovery, once: every caller until it ends waits for the same one (it runs in the component's own
+	 * context, each caller waiting in its own); a failed one is forgotten, the next use tries again.
+	 */
+	#discoverFirst(context: Context): Promise<void> {
+		if (this.#discovered) return Promise.resolve();
+		if (this.#first === undefined) {
+			const first = this.#discover(this.#own.context);
+			const forget = (): void => {
+				if (this.#first === first) this.#first = undefined;
+			};
+			first.then(forget, forget);
+			this.#first = first;
+		}
+		return awaitWithContext(this.#first, context);
+	}
+
+	/**
+	 * `kind`'s current set, made at its first use from every discovered plugin's facet of it (built if needed). First
+	 * uses at once (a server's start resuming many workers) share one making: each facet is built once, not once per
+	 * caller. It runs in the component's own context, each caller waiting in its own: a caller going away fails only its
+	 * own wait. A making that failed is forgotten: the next use tries again.
+	 */
 	async #set(kind: string, context: Context): Promise<Map<string, PluginScript>> {
-		let set = this.#current.get(kind);
+		const set = this.#current.get(kind);
 		if (set !== undefined) return set;
-		if (!this.#discovered) await this.#discover(context);
+		let making = this.#making.get(kind);
+		if (making === undefined) {
+			making = this.#makeSet(kind, this.#own.context);
+			this.#making.set(kind, making);
+			// The one writer adds only when none is there: the making settling is still the one in the map.
+			const forget = (): void => void this.#making.delete(kind);
+			making.then(forget, forget);
+		}
+		return awaitWithContext(making, context);
+	}
+
+	/**
+	 * Makes `kind`'s first set and keeps it as the current one, unless `context` (the component's) aborted meanwhile: a
+	 * close during the making publishes nothing, also when every build it needed was done already.
+	 */
+	async #makeSet(kind: string, context: Context): Promise<Map<string, PluginScript>> {
+		await this.#discoverFirst(context);
 		const plugins = this.#discovery.plugins.filter((plugin) => plugin.facets[kind] !== undefined);
 		const scripts = await Promise.all(
 			plugins.map(async (plugin): Promise<PluginScript> => {
-				const built =
-					this.#built.get(`${plugin.name}\u0000${kind}`) ?? (await this.#buildOne(plugin, kind, context));
+				const built = this.#built.get(facetKey(plugin.name, kind)) ?? (await this.#buildOne(plugin, kind, context));
 				return { plugin, built };
 			}),
 		);
-		// Built concurrently: a set made meanwhile (by a concurrent first use) wins.
-		set = this.#current.get(kind) ?? new Map(scripts.map((script) => [script.plugin.name, script]));
+		context.abortSignal?.throwIfAborted();
+		const set = new Map(scripts.map((script) => [script.plugin.name, script]));
 		this.#current.set(kind, set);
 		return set;
 	}
 
-	/** Builds `plugin`'s facet of `kind` and keeps it as the latest; the watcher learns what it read. */
+	/**
+	 * Builds `plugin`'s facet of `kind`. While it is the latest build started of that facet (D122), it is kept as the
+	 * latest and the watcher learns what it used; built against a discovery that changed meanwhile, it is marked dirty
+	 * when it copied a file of a plugin that discovery no longer has. A superseded or forgotten build only returns its
+	 * result.
+	 */
 	async #buildOne(plugin: Plugin, kind: string, context: Context): Promise<BuiltFacet> {
 		const { kinds, publicPath, api } = this.#options;
 		// Discovery finds facet files of the app's kinds only.
@@ -377,37 +656,27 @@ class PluginsComponent implements Plugins {
 			...(api === undefined ? {} : { api }),
 			...(publicPath === undefined ? {} : { publicPath }),
 		} as const;
-		const built = await buildFacet(plugin, kind, options, context);
-		this.#built.set(`${plugin.name}\u0000${kind}`, built);
-		this.#watcher.used([built]);
+		const key = facetKey(plugin.name, kind);
+		const build = ++this.#builds;
+		this.#latest.set(key, build);
+		const discovery = this.#discovery;
+		const since = this.#watcher.building();
+		let built: BuiltFacet | undefined;
+		try {
+			built = await buildFacet(plugin, kind, options, context);
+		} finally {
+			const latest = this.#latest.get(key) === build;
+			this.#watcher.built(latest ? built : undefined, since);
+			if (latest && built !== undefined) this.#built.set(key, built);
+		}
+		if (this.#latest.get(key) === build && discovery !== this.#discovery) {
+			// A discovery ran while it built: a plugin it copied a file of may be gone already (`build`'s own check ran
+			// before this build said what it used).
+			this.#watcher.markReaders(discovery.plugins, this.#discovery.plugins);
+		}
 		return built;
 	}
 }
-
-/**
- * Whether a named plugin changed in a way the watcher has not reported yet (its events lag behind the files, more on
- * some platforms than others): discovery does not know it, or a file discovery found for it is gone. A build of named
- * plugins never trusts the watcher's timing for them.
- */
-async function unseen(names: readonly string[], known: ReadonlyMap<string, Plugin>): Promise<boolean> {
-	for (const name of names) {
-		const plugin = known.get(name);
-		if (plugin === undefined) return true;
-		const files = [
-			...Object.values(plugin.facets),
-			...(plugin.layout === "directory" ? [join(plugin.dir, "package.json")] : []),
-		];
-		for (const file of files) if (!(await exists(file))) return true;
-	}
-	return false;
-}
-
-/** Whether `path` exists. */
-const exists = (path: string): Promise<boolean> =>
-	access(path).then(
-		() => true,
-		() => false,
-	);
 
 /**
  * Applies `built` to `set`, `kind`'s current set: its removed plugins and those rebuilt without a facet of `kind` leave
@@ -422,6 +691,19 @@ function ship(set: Map<string, PluginScript>, kind: string, built: Built): void 
 			set.set(facet.plugin, { plugin: built.plugins[facet.plugin]!, built: facet });
 		}
 	}
+}
+
+/**
+ * `built` without the facets `superseded` says a newer build replaced (each added to `left`); `built` itself when none
+ * is.
+ */
+function withoutSuperseded(built: Built, superseded: (facet: BuiltFacet) => boolean, left: Set<BuiltFacet>): Built {
+	const kept = built.facets.filter((facet) => {
+		if (!superseded(facet)) return true;
+		left.add(facet);
+		return false;
+	});
+	return kept.length === built.facets.length ? built : { ...built, facets: kept };
 }
 
 /** The plugins of `built` with a facet of one of `kinds`. */

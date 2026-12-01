@@ -3696,3 +3696,23 @@ button.history-edge:disabled {
 :root[data-shell="macos"] [data-shell-corner] {
 	padding-left: var(--shell-inset-start);
 }
+
+/* Mermaid diagrams in Markdown (Mermaid.tsx): drawn at their own size, a wide one scrolls inside its block. */
+.mermaid-diagram {
+	max-width: 100%;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+}
+.mermaid-diagram svg {
+	display: block;
+	margin-inline: auto;
+}
+/* Labels as written (the prose's own text styles stay out of the drawing). */
+.mermaid-diagram text {
+	text-transform: none;
+}
+.mermaid-error {
+	margin-top: var(--s2);
+	color: var(--muted);
+	font-size: var(--fs-sm);
+}

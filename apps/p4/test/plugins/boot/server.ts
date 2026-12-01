@@ -1,0 +1,29 @@
+// The boot smoke's plugin (`test/boot.test.ts`), in a launched Pi's user root: the command `boot.notebook` makes a
+// notebook in Pi by server code, as a plugin does (`makeThing`), and answers its id and Pi's. Pi's id is not offered to
+// a plugin's server code before the roots' reader (`rootsOf`, ERNDL-1248), so the test reads it from the launched
+// store and leaves it in the data directory's `boot-pi`.
+
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { contribute, defineFacet, NotesKind } from "@earendil-works/p4/v1";
+import { makeThing, ServerCommands, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+
+export default defineFacet((host) => {
+	contribute(host, "boot.notebook", (self) => {
+		const runtime = self.registry(ServerRuntime);
+		const things = self.get(Things, {});
+		self.contribute(ServerCommands, {
+			name: "boot.notebook",
+			run: async (ctx) => {
+				const pi = (await readFile(join(runtime.value.dataDir, "boot-pi"), "utf8")).trim();
+				const { thing } = await makeThing(
+					things,
+					NotesKind,
+					{ workspace: pi, name: "Boot", input: {}, by: { kind: "plugin", plugin: "p4-test-boot" } },
+					ctx,
+				);
+				return { pi, notebook: thing };
+			},
+		});
+	});
+});

@@ -15,12 +15,13 @@ import type {
 	EventSource,
 	Implementation,
 	NamedQuery,
+	OrderedRows,
 	ParamsOf,
 	Schema,
 } from "../contracts/index.ts";
-import { contractData, type ShapeOf } from "../contracts/internal.ts";
+import { contractData, currentVersion, NO_GRANTS, type ShapeOf, versionAt } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
-import { asChordError, checkArgs, checkParams, invalid, openFailure, type Value } from "../data/internal.ts";
+import { asChordError, checkArgs, checkParams, invalid, openFailure, stackless, type Value } from "../data/internal.ts";
 import type { HandleOf, JsonObject, KeyedBy, StateDefinition, Tx } from "../documents/index.ts";
 import {
 	type AnyDefinition,
@@ -32,14 +33,16 @@ import {
 import type { JobDefinition, JobHandle, JobImplementation } from "../jobs/index.ts";
 import { type AnyJobImplementation, type CutReason, Job } from "../jobs/internal.ts";
 import type { JsonValue } from "../json.ts";
+import { appended, NO_ITEMS } from "../lists.ts";
 import type { Contribution, Registry, RegistryValue } from "../registries/index.ts";
 import type { RegistryContribution, RegistryWaiter } from "../registries/internal.ts";
 import type { Writable } from "../state/index.ts";
-import { type Dependent, Derive, type DeriveSource, WritableSource } from "../state/internal.ts";
+import { type Dependent, Derive, type DeriveSource, Source, WritableSource } from "../state/internal.ts";
 import { checkExposedOnce } from "../store/column-set.ts";
 import type { Columns, RowOf } from "../store/columns.ts";
-import { checkLiveQuery, LiveQuery, type LiveTarget } from "../store/live-query.ts";
+import { checkLiveQuery, LiveQuery } from "../store/live-query.ts";
 import type { Query } from "../store/query.ts";
+import type { LiveTarget } from "../store/shared-read.ts";
 import type { Order } from "../store/sql.ts";
 import { tableSqlName } from "../store/sql.ts";
 import type { ChordStore } from "../store/store.ts";
@@ -49,23 +52,27 @@ import { prepareTables } from "../store/table-migration.ts";
 import { capped, MAX_MESSAGE, OpenSpan, spanFailed, untraced } from "../telemetry.ts";
 import type { NativeWatchable, Watchable, WatchEnd } from "../watch.ts";
 import { AdaptedMembers } from "./adapted.ts";
-import { type Allowed, Decision, refuseAdmittedJob, type Verdict } from "./admission.ts";
+import { type AdmittedValue, type Allowed, Decision, refuseAdmittedJob, type Verdict } from "./admission.ts";
 import { CallContext, type Caller, type Ctx, withLinkedAbortSignal } from "./ctx.ts";
 import { Deadline } from "./deadline.ts";
 import { checkDependencies, type Dependency, ParkedLong, type Parking, parkedCause, pinKeys } from "./dependencies.ts";
 import { type EventNode, OwnEventSource, type SourceOwner } from "./events.ts";
 import { type FollowAttach, FollowSource } from "./follow.ts";
+import { type FollowOverAttach, followedOver, followOver } from "./follow-over.ts";
 import type { HostError } from "./host.ts";
-import type { ListOptions } from "./list.ts";
+import type { ListOptions } from "./list-lifecycle.ts";
+import { attemptNodes, checkListRule, followedReads, getsFollowed } from "./member-reads.ts";
 import {
 	attachDerives,
 	checkImplementation,
 	contributionOf,
+	grantedImplementation,
 	type KeyedBinding,
+	lacking,
 	type Members,
 	type Method,
 } from "./members.ts";
-import { NamedQueryHandle, OwnQuery, type QueriesOptions } from "./named-query.ts";
+import { NamedQueryHandle, OwnQuery, type QueriesOptions, type ResolvedQuery } from "./named-query.ts";
 import {
 	type CloseFailed,
 	drained,
@@ -77,22 +84,28 @@ import {
 } from "./native.ts";
 import type { ChordObject, Served, ServedAdmission } from "./object.ts";
 import { OPENING } from "./old-work.ts";
+import type { ResolvedOrdered } from "./ordered-member.ts";
+import { OrderedSource } from "./ordered-source.ts";
+import { OwnLiveQuery } from "./own-query.ts";
+import { QueryFacade } from "./query-facade.ts";
 import type { Reader } from "./query-reader.ts";
 import {
 	firstOf,
 	listName,
 	listReader,
+	listSource,
 	liveReader,
 	namedBuilders,
-	oneSource,
 	openReaders,
+	orderedListReader,
+	orderedSite,
 	type ReaderSite,
 	readerSite,
 	rowsReader,
 	tableExpected,
 	undeclaredTable,
 } from "./read-declarations.ts";
-import type { RefState } from "./ref-state.ts";
+import { LOADING, type RefState } from "./ref-state.ts";
 import type { Binding, CheckedParams, Reference, RetryWalk } from "./reference.ts";
 import { ReexposedEvents } from "./reference-events.ts";
 import { type RetrySource, retrySource } from "./retry-on.ts";
@@ -175,6 +188,17 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	 */
 	follow<T>(attach: FollowAttach<T>): Watchable<T>;
 	/**
+	 * A followed source over a changing source (ERNDL-1191): `attach` runs for each value of `over` (a registry value
+	 * or a writable) that is not `undefined`. Activation waits for a value; a new value replaces the attachment (the
+	 * old one detached, the new one's calls held until it attached, then one replacement with its newest value), and
+	 * one overtaken while it attaches never shows; `undefined` keeps the last value. A failure of the source still
+	 * given while live (its attach rejecting, its runtime failing) makes the member failed (`follow_failed`), retried
+	 * after a backoff or at the next value; the object stays live. A failure while the object activates fails it
+	 * `transient`, as a plain follow's: over a registry value, declare `self.retryOn(over)` so that its next value wakes
+	 * it (else it waits for its backoff, up to 60 s); a writable is the attempt's own and wakes nothing.
+	 */
+	follow<S, T>(over: NativeWatchable<S | undefined>, attach: FollowOverAttach<S, T>): Watchable<T>;
+	/**
 	 * This object's job `definition` (§15), once per job name: `run` runs each started run outside transactions,
 	 * `finish` records its outcome in one. Starts are taken once the object is live.
 	 */
@@ -198,16 +222,40 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	 */
 	count<T, A>(query: NamedQuery<T, A>, args: A | Watchable<A>): Watchable<number>;
 	/**
-	 * A list a screen loads more of (slice 14 §4): the rows of a named query in pages of `options.first` between
-	 * fixed bookmarks, so loaded rows stay live, `more` sends only the new rows, and a row that moves leaves no gap
-	 * and no duplicate. `name` is the list's within this object: its bookmarks survive a reload by it. One source,
-	 * `[[namedQuery, args]]`; `args` may be a watchable of the arguments.
+	 * A list a screen loads more of (slice 14 §4): the rows of a named query from the start of its order through the
+	 * list's end, `options.first` rows at first and that many more per `more`, all of them once none follows. Loaded
+	 * rows stay live, rows that arrive in front of the end join, and a list that shows everything takes every row that
+	 * arrives. `more` resolves once the list shows the rows it asked for (or switched to other arguments); while it
+	 * waits, a failure of the list (a failed run, a row the mapping cannot read, refused arguments) rejects it and its
+	 * request stays for the run that heals the list (a `more` after a rejected one loads both pages); on a failed list
+	 * without an end it rejects at once. `name` is the list's within this object: its end survives a reload by it. One
+	 * source, `[[namedQuery, args]]`; `args` may be a watchable of the arguments (other arguments start with a first
+	 * page).
 	 */
 	list<T, A>(
 		name: string,
 		sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[],
 		options: ListOptions,
 	): ListHandle<T>;
+	/**
+	 * A list over a reference's ordered member (ERNDL-1317, design §11 "Lists over an ordered source"): the member's
+	 * rows from the start of its order through the list's end, as over a named query, read from its provider's rows in
+	 * memory. `more` reads the rows behind the end at its call; `moreAfter` is exact. Screens of one provider object
+	 * share its source; each list has its own window. A list over this object's own `self.ordered` source is refused:
+	 * it reads an ordered member through a reference.
+	 */
+	list<T>(name: string, rows: OrderedRows<T>, options: ListOptions): ListHandle<T>;
+	/**
+	 * The implementation of an ordered member (ERNDL-1317): another runtime's rows in the member's order, attached
+	 * (`attach`, as `self.follow`'s: the whole array as its value, each change a call with the ops on it, top-level
+	 * splices in ascending order the cheap path, `sortedSplices` makes them; a call's `retired` is ignored) only while a
+	 * list reads it, a microtask after the last one let go detached; lists of every screen of this object share it. A
+	 * failure fails the lists with their last rows until its next value (also one made before the attachment resolved);
+	 * an attachment that fails (rejected, `undefined`, or its runtime ending it `failed`) is reported `follow_failed`
+	 * once per episode and attached again after a backoff; the object stays live. Its runtime ending it `ended` is
+	 * final for that attachment: its rows stay while lists read them.
+	 */
+	ordered<T extends JsonValue>(attach: FollowAttach<T[]>): OrderedRows<T>;
 }
 
 /** What `self.list` returns: the list's value for a state member, and `more` for a method. */
@@ -281,21 +329,31 @@ export type PinnedKey = { readonly source: DeriveSource; readonly release: () =>
 
 /**
  * A factory: synchronous and declarative, run once per attempt. A remote one also gets the principal in its object's
- * identity and returns one variant, `{ variant, members }`; one of a contract that declares an `admission` gets the
- * admitted value after the principal (slice 14 §2.1: it selects the variant and the members, and `self.job` is
- * refused there). Methods get a `Ctx` for the app's principal type `P`.
+ * identity and returns every member, its grantable state and event members as builders (slice 15 §1.3); one of a
+ * contract served with `admit` (it declares an `admission` or ticks) gets the admitted value after
+ * the principal, `granted` among it (slice 14 §2.1; `self.job` is refused there). Methods get a `Ctx` for the app's
+ * principal type `P`.
  */
 export type Factory<C extends Contract, P extends Principal = Principal> = ShapeOf<C>["kind"] extends "local"
 	? (params: ParamsOf<C>, self: keyof ParamsOf<C> extends never ? StoreSelf<P> : Self<P>) => Implementation<C, Ctx<P>>
-	: ShapeOf<C> extends { readonly admission: Schema }
-		? (params: ParamsOf<C>, principal: P, admitted: AdmittedOf<C>, self: Self<P>) => Implementation<C, Ctx<P>>
-		: (params: ParamsOf<C>, principal: P, self: Self<P>) => Implementation<C, Ctx<P>>;
+	: [AdmittedOf<C>] extends [never]
+		? (params: ParamsOf<C>, principal: P, self: Self<P>) => Implementation<C, Ctx<P>>
+		: (params: ParamsOf<C>, principal: P, admitted: AdmittedOf<C>, self: Self<P>) => Implementation<C, Ctx<P>>;
 
 /** A parked attempt whose check found nothing to wait for: the shared answer. */
 const READY: Parking = { kind: "ready" };
 
-/** No declarations of a kind: the shared empty list. */
-const NONE: readonly never[] = [];
+/** What a wait its object's holders let go of ends with (`#whileDemanded`). */
+const DROPPED: unique symbol = Symbol("dropped");
+
+/**
+ * A wait its object's holders can end (`#whileDemanded`): when they let go of a member it follows for them (`demand`),
+ * `current` turns false at once and `dropped` resolves.
+ */
+type DemandWait = { readonly dropped: PromiseWithResolvers<typeof DROPPED>; current: boolean };
+
+/** A reader check its holders' demand ended: still loading, and checked again at once (its move is recorded). */
+const RECHECK: Parking = { kind: "parked", shown: LOADING, firstPass: false, cause: undefined };
 
 /** Running work of one kind (calls, routine calls, job invocations), with the bookkeeping each runs once. */
 type Work = Map<Promise<unknown>, (() => void) | undefined>;
@@ -312,6 +370,9 @@ type Reloaded = { started: boolean; callsDrained: boolean; routinesStopped: bool
 
 /** A first dependency check that did not park: the shared answer. */
 const NOT_PARKED = { done: true, cause: undefined } as const;
+
+/** No documents declared: the shared empty map. */
+const NO_DOCUMENTS: ReadonlyMap<string, AnyDefinition> = new Map();
 
 /** No running work: the shared empty map. */
 const NO_WORK: ReadonlyMap<Promise<unknown>, (() => void) | undefined> = new Map();
@@ -360,9 +421,62 @@ export type Activated =
 	| { readonly kind: "ended" };
 
 /** The error of an object, or a getter, that waited `ms` without the object going live. */
-export function notLive(label: string, ms: number): ChordError {
-	return new ChordError({ code: "unavailable", message: `${label}: did not become live within ${ms} ms` });
+export function notLive(label: string, ms: number, waitingFor?: string): ChordError {
+	const waiting = waitingFor === undefined ? "" : ` (waiting for ${waitingFor})`;
+	return new ChordError({ code: "unavailable", message: `${label}: did not become live within ${ms} ms${waiting}` });
 }
+
+/**
+ * What an attempt has only for features few objects use (reloads, routines, jobs, tables, lists, registries, its own
+ * events), made by the first of them: a field each cost every attempt 8 B for as long as its object lives.
+ */
+type AttemptExtras = {
+	/** Its shared mappings for the consumers of older versions (Q10), by version; made by the first. */
+	adapted: Map<number, AdaptedMembers> | undefined;
+	/** Its routines once they started. */
+	routineRun: RoutineRun | undefined;
+	/** Its routines as declared, made by the first. */
+	routines: Routines | undefined;
+	/** Its jobs by name, made by the first. */
+	jobs: Map<string, Job> | undefined;
+	/** The tables it declared, by name; made by the first. */
+	tables: Map<string, TableHandle> | undefined;
+	/** The names of the lists its factory declared: one list per name. Made by the first. */
+	listed: Set<string> | undefined;
+	/**
+	 * Its running job invocations, as `#running`: the drain at its end waits for them (a restart's drain does not: they
+	 * are cut at its seal). Made by the first.
+	 */
+	runs: Work | undefined;
+	/** A followed source's end while this attempt activated: it fails as it goes live (if its activation returned). */
+	endedEarly: ChordError | undefined;
+	/** What a follow over a changing source waits for while it activates (a value of its source), for the deadline's error. */
+	followWaitingFor: string | undefined;
+	/**
+	 * While its reader step waits on reads or own loads (ERNDL-1242): ended when its object's holders let go of a member
+	 * it follows for them, so a read nothing follows any more is not waited for.
+	 */
+	demandWait: DemandWait | undefined;
+	/**
+	 * What it follows for its life, from its member check on (`#followMembers`): its plain state members and the readers
+	 * not only followed members read; only a version with followed members has any (nothing pauses otherwise).
+	 */
+	lifeFollows: readonly Source[] | undefined;
+	/** The followed members its object's holders demand (`demand`), by name, while some are. */
+	demanded: Map<string, Source> | undefined;
+	/** Its registry reads, contributions, wake signals and writables, made by the first. */
+	registryDeclarations: RegistryDeclarations | undefined;
+	/** What its own event sources check (its seal) and count with, made by the first `self.events()`. */
+	sourceOwner: SourceOwner | undefined;
+	/** Its own event sources, detached at its end; made by the first. */
+	sources: readonly OwnEventSource[] | undefined;
+	/** What a reload did to it, made by the first such step. */
+	reloaded: Reloaded | undefined;
+	/** What it follows of the references it re-exposes named queries through (a facade, D115); ended with it. */
+	facade: QueryFacade | undefined;
+	/** Its ordered sources (`self.ordered`), detached at its end; made by the first. */
+	ordered: readonly OrderedSource[] | undefined;
+};
 
 /**
  * One attempt of an object. Activation: factory, documents hydrated (the object's slots), tables prepared and live
@@ -376,8 +490,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	readonly #object: ChordObject;
 	/** The type its object was served as when it was made: its provider's `accepts` map its older consumers. */
 	readonly #served: Served;
-	/** Its shared mappings for the consumers of older versions (Q10), by version; made by the first. */
-	#adapted: Map<number, AdaptedMembers> | undefined;
+	/** What it has only for features few objects use (`AttemptExtras`), made by the first of them. */
+	#extras: AttemptExtras | undefined;
 	/** The object's context: the natives' closes run under it. */
 	readonly #context: Context;
 	/** Aborted when the attempt is abandoned or ends: openers, activation's waits and calls run under its signal. */
@@ -391,55 +505,45 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	#parkedAt: number | undefined;
 	/** The seal token its handles and transactions carry (the seal fence). */
 	readonly #token = new SealToken();
-	/** Its routines once they started (most attempts have none). */
-	#routineRun: RoutineRun | undefined;
-	/** The documents it declared, by name: "declared twice" is per attempt. */
-	readonly #declared = new Map<string, AnyDefinition>();
+	/** The documents it declared, by name: "declared twice" is per attempt. Made by the first: most attempts have none. */
+	#declared: Map<string, AnyDefinition> | undefined;
 	/** Its factory's `at(key)` pins: the object holds them from its factory's return to the next one's (rule 6). */
-	readonly #pins: (() => void)[] = [];
+	#pins: readonly (() => void)[] = NO_ITEMS;
 	#declaring = false;
 	/** Set once it went live: its derives' failures are reported from then on (`derive_failed`). */
 	#isLive = false;
-	/** The checked implementation and, for a remote object, its variant, once activation checked them. */
+	/** The checked implementation, once activation checked it. */
 	#members: Members | undefined;
-	#variant: string | undefined;
-	readonly #derives: Derive[] = [];
+	#derives: readonly Derive[] = NO_ITEMS;
 	/** Its followed sources, attached in declaration order after the natives. */
-	readonly #follows: FollowSource[] = [];
-	readonly #routines = new Routines();
-	readonly #jobs = new Map<string, Job>();
-	/** The tables it declared, by name. */
-	readonly #tables = new Map<string, TableHandle>();
-	/** Its own live queries with what each reads, run at activation (after the tables are prepared), detached at its end. */
-	readonly #queries: { readonly live: LiveQuery; readonly target: LiveTarget }[] = [];
+	#follows: readonly FollowSource[] = NO_ITEMS;
+	/**
+	 * Its own live queries, run at activation (after the tables are prepared; with followed members at its reader step,
+	 * and then only while something follows each, `OwnLiveQuery`), detached at its end.
+	 */
+	#queries: readonly OwnLiveQuery[] = NO_ITEMS;
 	/** Its readers of named queries (`self.liveQuery`, `self.count`), opened once its dependencies are live. */
-	readonly #readers: Reader[] = [];
-	/** The names of the lists its factory declared: one list per name. */
-	readonly #listed = new Set<string>();
-	/** Follows a reader this attempt is parked on: its next adoption (a good run heals it) checks again. */
-	readonly #readerWake: Dependent = { invalidate: () => this.dependencyMoved(), sourceRetired: () => {} };
+	#readers: readonly Reader[] = NO_ITEMS;
 	/** References this attempt declared with `self.get` (params checked), bound during activation. */
-	readonly #references: { readonly binding: Binding; readonly contract: Contract; readonly params: CheckedParams }[] =
-		[];
+	#references: readonly {
+		readonly binding: Binding;
+		readonly contract: Contract;
+		readonly params: CheckedParams;
+	}[] = NO_ITEMS;
 	/**
 	 * Its dependencies (`self.get` references and `self.registry` values) in declaration order: the parked cause and
 	 * `parked_long` name the first that blocks. Made by the first; let go after the dependency check (a live attempt
 	 * keeps none).
 	 */
-	#dependencies: Dependency[] | undefined;
-	readonly #natives: NativeSlot[] = [];
+	#dependencies: readonly Dependency[] | undefined;
+	#natives: readonly NativeSlot[] = NO_ITEMS;
 	/**
 	 * Running calls' handlers, routine calls and job runs, each with its bookkeeping (call counts, `ctx.get`
 	 * references): an ending attempt waits for them (the drain); the bookkeeping runs once, when its work settles or at
 	 * teardown for work stuck past the drain (decision "The seal fence" (4)). One map and one reaction per piece of work:
-	 * the call path costs no more than before the cleanups.
+	 * the call path costs no more than before the cleanups. Made by the first: an object nobody calls keeps none.
 	 */
-	readonly #running: Work = new Map();
-	/**
-	 * Its running job invocations, as `#running`: the drain at its end waits for them (a restart's drain does not: they
-	 * are cut at its seal). Made by the first.
-	 */
-	#runs: Work | undefined;
+	#running: Work | undefined;
 	/** What activation returns once the attempt was abandoned: a timeout, a cycle through its object, or its end. */
 	#abandoned: NotLive | undefined;
 	/** Its dependencies while it is parked on them (the dependency check); `undefined` otherwise. */
@@ -448,14 +552,6 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	#moved = false;
 	/** What a parked attempt waiting for a change waits on; resolved after the change's batch. */
 	#changed: PromiseWithResolvers<void> | undefined;
-	/** A followed source's end while this attempt activated: it fails as it goes live (if its activation returned). */
-	#endedEarly: ChordError | undefined;
-	/** Its registry reads, contributions, wake signals and writables, made by the first: most attempts have none. */
-	#registryDeclarations: RegistryDeclarations | undefined;
-	/** What its own event sources check (its seal) and count with, made by the first `self.events()`. */
-	#sourceOwner: SourceOwner | undefined;
-	/** Its own event sources, detached at its end; made by the first. */
-	#sources: OwnEventSource[] | undefined;
 	/**
 	 * Its first dependency check, for a reload (its report, its predecessor's references): waited for by someone, or
 	 * done with why it parked (`undefined`: it did not). Made by the first who asks or by the check.
@@ -464,8 +560,6 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		| { readonly done: false; readonly waiting: PromiseWithResolvers<FailureCause | undefined> }
 		| { readonly done: true; readonly cause: FailureCause | undefined }
 		| undefined;
-	/** What a reload did to it, made by the first such step (most attempts never meet one). */
-	#reloaded: Reloaded | undefined;
 	/** An admitted type's decision, from its `admit` until its object releases it (`releaseAdmission`). */
 	#decision: Decision | undefined;
 	/** What its decision allowed, from its first allow on: its factory's value. */
@@ -485,6 +579,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	state<D extends StateDefinition<JsonObject, KeyedBy, boolean>>(definition: D): HandleOf<D> {
 		this.#assertDeclaring("state");
 		const what = `state "${definition.name}"`;
+		this.#declared ??= new Map();
 		if (this.#declared.has(definition.name)) throw new Error(`${this.#object.label}: ${what} is declared twice`);
 		if (definition.persist) {
 			this.#assertPersistable(what);
@@ -497,7 +592,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	/** `handle.at(key)`: pins `key` of `slot` while this attempt's factory's pins are held, and returns its source. */
 	at(slot: KeyedSlot, key: string): KeySource {
 		this.#assertDeclaring("state(...).at");
-		this.#pins.push(slot.pin(key, this.#opening));
+		this.#pins = appended(this.#pins, slot.pin(key, this.#opening));
 		return slot.source(key);
 	}
 
@@ -506,10 +601,12 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const object = this.#object;
 		const { served, label } = object;
 		const store = this.#assertPersistable(`table "${definition.name}"`);
-		if (this.#tables.has(definition.name)) throw new Error(`${label}: table "${definition.name}" is declared twice`);
+		this.#more().tables ??= new Map();
+		if (this.#extras!.tables!.has(definition.name))
+			throw new Error(`${label}: table "${definition.name}" is declared twice`);
 		checkExposedOnce(
 			definition,
-			[...this.#tables.values()].map((declared) => declared.definition),
+			[...this.#extras!.tables!.values()].map((declared) => declared.definition),
 			label,
 		);
 		const sqlName = tableSqlName(served.contract.name, definition.name);
@@ -522,7 +619,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		};
 		// The handle's rows are the definition's, typed by `C` and `K`.
 		const handle = new TableHandle(definition as unknown as TableDefinition, sqlName, store, owner);
-		this.#tables.set(definition.name, handle);
+		this.#extras!.tables!.set(definition.name, handle);
 		return handle as unknown as Table<C, K>;
 	}
 
@@ -536,7 +633,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		// Plugin code may pass any table: only a handle this attempt declared is taken (its object's own table).
 		const handle: unknown = table;
 		if (handle instanceof NamedQueryHandle) throw tableExpected(label);
-		if (!(handle instanceof TableHandle) || this.#tables.get(handle.definition.name) !== handle) {
+		if (!(handle instanceof TableHandle) || this.#extras?.tables?.get(handle.definition.name) !== handle) {
 			throw undeclaredTable(label, "query");
 		}
 		checkLiveQuery(handle.definition, q as unknown as Query, limit, label);
@@ -556,10 +653,12 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const target: LiveTarget = {
 			// The query is of `handle`'s table (checked above); every column of the row is read.
 			spec: { query: q as unknown as Query, table: handle.sql.table, projection: {}, owner: handle },
+			// The owner's own window: nobody shares it.
+			sharing: undefined,
 			// A table's rows hold its columns' values: scalars and JSON.
 			decode: (stored, context) => rows.decode(stored, context) as JsonValue,
 		};
-		this.#queries.push({ live, target });
+		this.#queries = appended(this.#queries, new OwnLiveQuery(live, target, owner));
 		// Its rows are the table's, typed by `C`.
 		return live as unknown as Watchable<RowOf<C>[]>;
 	}
@@ -573,7 +672,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const { label } = this.#object;
 		// Plugin code may pass any table: only a handle this attempt declared is taken (its object's own table).
 		const handle: unknown = table;
-		if (!(handle instanceof TableHandle) || this.#tables.get(handle.definition.name) !== handle) {
+		if (!(handle instanceof TableHandle) || this.#extras?.tables?.get(handle.definition.name) !== handle) {
 			throw undeclaredTable(label, "queries");
 		}
 		// The mapping is the plugin's, typed by the table's rows; Chord hands it decoded rows.
@@ -592,7 +691,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	): Watchable<{ rows: T[]; more: boolean }> {
 		this.#assertDeclaring("liveQuery");
 		const { reader, source } = rowsReader(this.#readerSite(), query, args, range);
-		this.#readers.push(reader);
+		this.#readers = appended(this.#readers, reader);
 		// Its value is what `present` builds from the query's items.
 		return source as unknown as Watchable<{ rows: T[]; more: boolean }>;
 	}
@@ -600,26 +699,55 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	count<T, A>(query: NamedQuery<T, A>, args: A | Watchable<A>): Watchable<number> {
 		this.#assertDeclaring("count");
 		const { reader, source } = liveReader(this.#readerSite(), "count", query, args, { kind: "count" });
-		this.#readers.push(reader);
+		this.#readers = appended(this.#readers, reader);
 		// A count's value is its number.
 		return source as unknown as Watchable<number>;
 	}
 
 	list<T, A>(
 		name: string,
-		sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[],
+		sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[] | OrderedRows<T>,
 		options: ListOptions,
 	): ListHandle<T> {
 		this.#assertDeclaring("list");
-		const at = this.#readerSite();
-		const first = firstOf(at.label, "list", options);
-		const source = oneSource(at.label, sources);
+		const { host, label } = this.#object;
+		const first = firstOf(label, "list", options);
+		const source = listSource(label, sources);
 		// Checked last: a list refused for another reason does not take its name.
-		const listed = listName(at.label, name, this.#listed);
-		const { reader, list } = listReader(at, listed, source, first, this.#object.listMemory(listed));
-		this.#readers.push(reader);
-		// Its value is `{ rows, moreAfter }` of the query's items.
+		this.#more().listed ??= new Set();
+		const listed = listName(label, name, this.#extras!.listed!);
+		const memory = this.#object.listMemory(listed);
+		const serving = () => !this.#token.sealed;
+		const { reader, list } =
+			source.kind === "ordered"
+				? orderedListReader(
+						orderedSite(host, label, () => this.dependencyMoved()),
+						listed,
+						source.member,
+						first,
+						memory,
+						serving,
+					)
+				: listReader(this.#readerSite(), listed, source.source, first, memory, serving);
+		this.#readers = appended(this.#readers, reader);
+		// Its value is `{ rows, moreAfter }` of the query's items, or of the ordered member's rows.
 		return { value: list as unknown as Watchable<{ rows: T[]; moreAfter: boolean }>, more: (ctx) => list.more(ctx) };
+	}
+
+	ordered<T extends JsonValue>(attach: FollowAttach<T[]>): OrderedRows<T> {
+		this.#assertDeclaring("ordered");
+		const { host, label } = this.#object;
+		const source = new OrderedSource(attach, {
+			label,
+			// Its attachments run as the live object's work: no activation span, no opener mark.
+			context: withAbortSignal(this.#abort.signal, this.#context),
+			metrics: host.metrics,
+			batch: host.batch,
+			report: (error) => host.report({ kind: "follow_failed", object: label, error }),
+		});
+		this.#more().ordered = appended(this.#extras!.ordered ?? NO_ITEMS, source);
+		// Its rows are the runtime's, `T`.
+		return source as unknown as OrderedRows<T>;
 	}
 
 	/** Where this attempt's readers live. */
@@ -643,7 +771,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		this.#assertDeclaring("derive");
 		// The values are the sources' values, in order; the result is `T`.
 		const derive = new Derive(sources, compute as (values: readonly unknown[]) => T, this.#object.host.batch);
-		this.#derives.push(derive);
+		this.#derives = appended(this.#derives, derive);
 		return derive as unknown as Watchable<T>;
 	}
 
@@ -652,9 +780,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const { host } = this.#object;
 		const checked = checkParams(Type, params, this.#opening);
 		const binding = host.reference(Type, this.#object, this.#caller(), {});
-		this.#references.push({ binding, contract: Type, params: checked });
-		this.#dependencies ??= [];
-		this.#dependencies.push({ kind: "reference", binding });
+		this.#references = appended(this.#references, { binding, contract: Type, params: checked });
+		this.#dependencies = appended(this.#dependencies ?? NO_ITEMS, { kind: "reference", binding });
 		// The binding was built from `Type`'s members.
 		return binding.reference as Reference<C>;
 	}
@@ -662,8 +789,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	registry<C, V>(R: Registry<C, V>): RegistryValue<V> {
 		this.#assertDeclaring("registry");
 		const value = this.#object.host.registryRecord(R.name).value(R.version);
-		this.#dependencies ??= [];
-		this.#dependencies.push({ kind: "registry", value });
+		this.#dependencies = appended(this.#dependencies ?? NO_ITEMS, { kind: "registry", value });
 		// Its values are the composition as `R`'s version has it, `V`.
 		return value as RegistryValue<V>;
 	}
@@ -684,13 +810,12 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	events<T>(): EventSource<T> {
 		this.#assertDeclaring("events");
 		const object = this.#object;
-		this.#sourceOwner ??= {
+		this.#more().sourceOwner ??= {
 			events: object.host.events,
 			sealed: () => (this.#token.sealed ? object.ended() : undefined),
 		};
-		const source = new OwnEventSource(this.#sourceOwner);
-		this.#sources ??= [];
-		this.#sources.push(source);
+		const source = new OwnEventSource(this.#extras!.sourceOwner!);
+		this.#extras!.sources = appended(this.#extras!.sources ?? NO_ITEMS, source);
 		// Its values are `T`: JSON the object emits, never validated (as state).
 		return source as unknown as EventSource<T>;
 	}
@@ -733,7 +858,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			report: (error: HostError) => host.report(error),
 		};
 		const native = new NativeHandle(open, close, closeTimeout, owner);
-		this.#natives.push(native);
+		this.#natives = appended(this.#natives, native);
 		return native;
 	}
 
@@ -741,13 +866,33 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		return this.#object.documents.tx(fn, this.#token, context);
 	}
 
-	follow<T>(attach: FollowAttach<T>): Watchable<T> {
+	follow<T>(attach: FollowAttach<T>): Watchable<T>;
+	follow<S, T>(over: NativeWatchable<S | undefined>, attach: FollowOverAttach<S, T>): Watchable<T>;
+	follow<S, T>(
+		first: FollowAttach<T> | NativeWatchable<S | undefined>,
+		attach?: FollowOverAttach<S, T>,
+	): Watchable<T> {
 		this.#assertDeclaring("follow");
 		const object = this.#object;
-		const owner = { label: object.label, context: this.#context, ended: (end: WatchEnd) => this.#followEnded(end) };
-		// The source holds what the runtime gives it, `T`, as Chord's JSON sources do.
-		const source = new FollowSource(attach as unknown as FollowAttach<JsonValue>, owner, object.host.batch);
-		this.#follows.push(source);
+		const { host, label } = object;
+		// The source holds what the runtime gives it, `T`, as Chord's JSON sources do; the forms differ by their arity.
+		const attached =
+			attach === undefined
+				? (first as unknown as FollowAttach<JsonValue>)
+				: followOver(followedOver(first, label), attach as unknown as FollowOverAttach<unknown, JsonValue>, {
+						label,
+						// Its later attachments run as the live object's work: no activation span, no opener mark.
+						context: withAbortSignal(this.#abort.signal, this.#context),
+						metrics: host.metrics,
+						live: () => this.#isLive,
+						waiting: (what) => {
+							if (what !== undefined || this.#extras !== undefined) this.#more().followWaitingFor = what;
+						},
+						report: (error) => host.report({ kind: "follow_failed", object: label, error }),
+					});
+		const owner = { label, context: this.#context, ended: (end: WatchEnd) => this.#followEnded(end) };
+		const source = new FollowSource(attached, owner, host.batch);
+		this.#follows = appended(this.#follows, source);
 		return source as unknown as Watchable<T>;
 	}
 
@@ -755,19 +900,22 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	on<T>(source: NativeWatchable<T>, fn: OnNativeHandler<T>): void;
 	on(source: Watchable<unknown> | NativeWatchable<unknown>, fn: (...args: never[]) => void | Promise<void>): void {
 		this.#assertDeclaring("on");
-		this.#routines.on(source, fn);
+		this.#more().routines ??= new Routines();
+		this.#extras!.routines!.on(source, fn);
 	}
 
 	onLive(fn: OnLiveHandler): void {
 		this.#assertDeclaring("onLive");
-		this.#routines.onLive(fn);
+		this.#more().routines ??= new Routines();
+		this.#extras!.routines!.onLive(fn);
 	}
 
 	job<A, R, S>(definition: JobDefinition<A, R, S>, implementation: JobImplementation<A, R, S>): JobHandle<A, R, S> {
 		this.#assertDeclaring("job");
 		const object = this.#object;
 		refuseAdmittedJob(this.#served, object.label);
-		if (this.#jobs.has(definition.name)) {
+		this.#more().jobs ??= new Map();
+		if (this.#extras!.jobs!.has(definition.name)) {
 			throw new Error(`${object.label}: job "${definition.name}" is declared twice`);
 		}
 		if (definition.persist !== undefined) {
@@ -782,16 +930,19 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			signal: this.#abort.signal,
 			token: this.#token,
 			documents: object.documents,
-			admit: (running: Promise<unknown>, cleanup?: () => void) => this.#admit(this.#running, running, cleanup),
+			admit: (running: Promise<unknown>, cleanup?: () => void) => {
+				this.#running ??= new Map();
+				this.#admit(this.#running, running, cleanup);
+			},
 			admitRun: (running: Promise<unknown>, cleanup: () => void) => {
-				this.#runs ??= new Map();
-				this.#admit(this.#runs, running, cleanup);
+				this.#more().runs ??= new Map();
+				this.#admit(this.#extras!.runs!, running, cleanup);
 			},
 		};
 		// The job keeps its runs as JSON and calls the implementation with them; the handle types them again.
 		const records = object.jobRecords(definition as JobDefinition<unknown, unknown, unknown>);
 		const job = new Job(records, implementation as unknown as AnyJobImplementation, owner);
-		this.#jobs.set(definition.name, job);
+		this.#extras!.jobs!.set(definition.name, job);
 		return job as unknown as JobHandle<A, R, S>;
 	}
 
@@ -804,7 +955,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		this.#startActivation(this.#trace.trigger);
 		const { ready } = this.#object.host.timeouts;
 		const deadline = new Deadline(ready, () => {
-			this.abandon({ kind: "failed", cause: { kind: "transient", error: notLive(this.#object.label, ready) } });
+			const error = notLive(this.#object.label, ready, this.#extras?.followWaitingFor);
+			this.abandon({ kind: "failed", cause: { kind: "transient", error } });
 		});
 		try {
 			const served = this.#served;
@@ -844,6 +996,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			label: object.label,
 			caller: this.#caller(),
 			dependent: object,
+			version: currentVersion(this.#served.contract),
 			moved: () => this.#admissionMoved(),
 		});
 		try {
@@ -972,13 +1125,19 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		this.#parkedAt = undefined;
 	}
 
-	/** Abandons the activation with `outcome` (once): its waits stop and the openers' contexts are aborted. */
+	/**
+	 * Abandons the activation with `outcome` (once): its waits stop and the openers' and calls' contexts are aborted,
+	 * their signal remembered by its token first: a transaction its own end cancels is not reported. A facade stops
+	 * serving its re-exposed named queries (`#endFacade`).
+	 */
 	abandon(outcome: NotLive): void {
 		if (this.#abandoned !== undefined) return;
 		this.#abandoned = outcome;
 		const reason = outcome.kind === "ended" ? outcome.error : outcome.cause.error;
+		this.#token.endsWith(this.#abort.signal);
 		this.#abort.abort(reason);
 		this.#stopRoutines(reason);
+		this.#endFacade();
 	}
 
 	/**
@@ -997,29 +1156,31 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			this.#object.failLive(this, { kind: "transient", error });
 			return;
 		}
-		this.#endedEarly ??= error;
+		this.#more().endedEarly ??= error;
 		this.abandon({ kind: "failed", cause: { kind: "transient", error } });
 	}
 
 	/** The object went live: its jobs take starts and its routines start, in this turn; both stop when it is sealed. */
 	live(): void {
 		this.#isLive = true;
-		const early = this.#endedEarly;
+		for (const follow of this.#follows) follow.live();
+		const early = this.#extras?.endedEarly;
 		if (early !== undefined) {
 			this.#object.failLive(this, { kind: "transient", error: early });
 			return;
 		}
-		for (const job of this.#jobs.values()) job.live();
-		if (!this.#routines.empty) this.#startRoutines();
+		for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) job.live();
+		const routines = this.#extras?.routines;
+		if (routines !== undefined) this.#startRoutines(routines);
 	}
 
-	/** Starts its routines, unless it was sealed meanwhile. */
-	#startRoutines(): void {
-		if (this.#abandoned !== undefined || this.#reloaded?.routinesStopped === true) return;
+	/** Starts its `routines`, unless it was sealed meanwhile. */
+	#startRoutines(routines: Routines): void {
+		if (this.#abandoned !== undefined || this.#extras?.reloaded?.routinesStopped === true) return;
 		const { host, label } = this.#object;
 		const run: RoutineRun = { abort: new AbortController(), calls: new Map() };
-		this.#routineRun = run;
-		this.#routines.start({
+		this.#more().routineRun = run;
+		routines.start({
 			label,
 			type: this.#object.served.contract.name,
 			host,
@@ -1029,17 +1190,21 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		});
 	}
 
-	/** Its routines stop with `reason` (or may not start any more: `#startRoutines` asks the abandonment too). */
+	/**
+	 * Its routines stop with `reason` (or may not start any more: `#startRoutines` asks the abandonment too), their
+	 * signal remembered by its token first: a transaction this stop cancels is not reported.
+	 */
 	#stopRoutines(reason: unknown): void {
-		this.#routineRun?.abort.abort(reason);
+		const run = this.#extras?.routineRun;
+		if (run === undefined || run.abort.signal.aborted) return;
+		this.#token.endsWith(run.abort.signal);
+		run.abort.abort(reason);
 	}
 
 	/** Its routines stop (their ctx aborted); their running calls are waited for by the drain. */
 	stopRoutines(): void {
 		this.#reload().routinesStopped = true;
-		this.#stopRoutines(
-			new ChordError({ code: "released", reason: "ended", message: `${this.#object.label}: reloaded` }),
-		);
+		this.#stopRoutines(stackless({ code: "released", reason: "ended", message: `${this.#object.label}: reloaded` }));
 	}
 
 	/**
@@ -1053,7 +1218,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/** Whether a restart drains it and it is not sealed yet: old work runs on it. */
 	get draining(): boolean {
-		return this.#reloaded?.callsDrained === true && this.#abandoned === undefined;
+		return this.#extras?.reloaded?.callsDrained === true && this.#abandoned === undefined;
 	}
 
 	/**
@@ -1063,7 +1228,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	async drainCalls(due: number): Promise<void> {
 		const { host, label } = this.#object;
 		for (;;) {
-			const calls = [...this.#running.keys(), ...(this.#routineRun?.calls ?? NO_WORK).keys()];
+			const calls = [...(this.#running ?? NO_WORK).keys(), ...(this.#extras?.routineRun?.calls ?? NO_WORK).keys()];
 			if (calls.length === 0) return;
 			const left = due - Date.now();
 			if (left <= 0 || (await drained(calls, calls.length, left)) === "timeout") {
@@ -1085,18 +1250,19 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/** Whether a reload started it. */
 	get reloadStarted(): boolean {
-		return this.#reloaded?.started === true;
+		return this.#extras?.reloaded?.started === true;
 	}
 
 	/** What a reload did to it, made by the first such step. */
 	#reload(): Reloaded {
-		this.#reloaded ??= { started: false, callsDrained: false, routinesStopped: false };
-		return this.#reloaded;
+		const more = this.#more();
+		more.reloaded ??= { started: false, callsDrained: false, routinesStopped: false };
+		return more.reloaded;
 	}
 
 	/** Whether its factory declared job `name`. */
 	declaresJob(name: string): boolean {
-		return this.#jobs.has(name);
+		return this.#extras?.jobs?.has(name) === true;
 	}
 
 	/** Whether its factory opens natives (`self.open`): a restart's contributions then leave at its seal (F-b). */
@@ -1133,12 +1299,15 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/** Its contributions, resolved by its activation: in the registries' tables while its object is live. */
 	get contributions(): readonly RegistryContribution[] {
-		return this.#registryDeclarations?.contributions ?? NONE;
+		return this.#extras?.registryDeclarations?.contributions ?? NO_ITEMS;
 	}
 
-	/** The variant a remote object's factory chose; `undefined` for a local object. */
-	get variant(): string | undefined {
-		return this.#variant;
+	/**
+	 * The names its admission granted (slice 15 §1.2): a remote object's ticks its caller has and the members they give (D149);
+	 * none for a local object and a type without an admission.
+	 */
+	get granted(): ReadonlySet<string> {
+		return this.#admitted?.granted ?? NO_GRANTS;
 	}
 
 	/** The state members, as Chord follows them. */
@@ -1147,9 +1316,10 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	/**
-	 * Calls a method for `caller`, bound at `version`: a method outside the variant fails `invalid/member` first (for an
-	 * older version after its table's checks), then the arguments are checked against that version (L1) and, for an
-	 * older one (Q10), mapped forwards, the handler's result mapped back, or the provider's replacement of a removed
+	 * Calls a method for `caller`, bound at `version`: a method it lacks fails first, `forbidden` for a grantable one
+	 * not granted, `invalid/member` for any other (for an older version after its table's checks), then the arguments
+	 * are checked against that version (L1) and, for an older one (Q10), mapped forwards, the handler's result mapped
+	 * back, or the provider's replacement of a removed
 	 * method run instead; a refused method fails `contract_mismatch`. The handler runs under a ctx aborted by the caller
 	 * and by this attempt's end, admitted to the drain before it runs. Either rejects the caller at once; the handler
 	 * runs on, its transactions refused, and the drain waits for it. Its `ctx.get` references are released when it
@@ -1172,11 +1342,15 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			// Its own served type: an old attempt answers old work by the contract it was made with.
 			const served = this.#served;
 			const own = this.#members!.methods.get(method);
-			if (own === undefined && version === served.contract.version) throw this.#noMethod(method);
+			// A method its caller's version marks grantable and it was not granted is refused before any mapping or
+			// replacement runs, also one removed since.
+			const at = own === undefined ? versionAt(served.contract, version) : undefined;
+			const refused = at?.grantable.has(method) ? !this.granted.has(method) : version === served.contract.version;
+			if (at !== undefined && refused) throw lacking(this.#object.label, served.contract, method, "method", at);
 			checked = checkArgs(served.provider, method, args, version, context);
 			const call = checked.kind === "call" ? checked.call : undefined;
 			handler = call !== undefined ? (callArgs, ctx) => call(callArgs as Value, ctx) : own;
-			if (handler === undefined) throw this.#noMethod(method);
+			if (handler === undefined) throw lacking(this.#object.label, served.contract, method, "method");
 		} catch (error) {
 			return Promise.reject(error);
 		}
@@ -1198,6 +1372,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const running = Promise.withResolvers<unknown>();
 		host.count("calls", 1);
 		host.metrics.upDownCounter("chord.calls.in_flight").add(1);
+		this.#running ??= new Map();
 		this.#admit(this.#running, running.promise, () => {
 			host.count("calls", -1);
 			host.metrics.upDownCounter("chord.calls.in_flight").add(-1);
@@ -1230,11 +1405,6 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		});
 	}
 
-	/** The `invalid/member` error of a method outside the variant. */
-	#noMethod(method: string): ChordError {
-		return invalid("member", `${this.#object.label}${this.#inVariant()} has no method "${method}"`);
-	}
-
 	/**
 	 * The keyed member `member`'s ultimate slot (slice 6a §12, rule 22: through re-exposures); an unknown one fails
 	 * `invalid/member`.
@@ -1245,11 +1415,27 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		return keyed.kind === "own" ? keyed.slot : keyed.binding.keyedSlot(keyed.member);
 	}
 
-	/** The named query `name` of its `queries` member `member`; an unknown one fails `invalid/member`. */
-	queryMember(member: string, name: string): OwnQuery {
-		const query = this.#members!.queries.get(member)?.get(name);
-		if (query === undefined) throw invalid("member", `${this.#object.label} has no query "${member}.${name}"`);
-		return query;
+	/**
+	 * Where the named query `name` of its `queries` member `member` stands: its own declaration, or through a re-exposed
+	 * member what its reference resolves (through every facade, as `keyedMember`); an unknown one fails `invalid/member`.
+	 */
+	resolveQuery(member: string, name: string): ResolvedQuery {
+		const queries = this.#members!.queries.get(member);
+		if (queries?.kind === "reexposed") return queries.binding.resolveQuery(queries.member, name);
+		const query = queries?.queries.get(name);
+		if (query === undefined) {
+			return { kind: "failed", error: invalid("member", `${this.#object.label} has no query "${member}.${name}"`) };
+		}
+		return query.resolve();
+	}
+
+	/** Where its ordered member `member` stands (ERNDL-1317): its own source; an unknown one fails `invalid/member`. */
+	resolveOrdered(member: string): ResolvedOrdered {
+		const source = this.#members!.ordered.get(member);
+		if (source === undefined) {
+			return { kind: "failed", error: invalid("member", `${this.#object.label} has no ordered member "${member}"`) };
+		}
+		return { kind: "source", source };
 	}
 
 	/** The keyed members as checked: what each is (`KeyedBinding`), for the keys its object holds across attempts. */
@@ -1259,7 +1445,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/**
 	 * State member `member` as a consumer of `version` follows it: its own member at its version, else its shared mapping
-	 * for that version (`AdaptedMembers`); `invalid/member` outside the variant, `contract_mismatch` for a version or
+	 * for that version (`AdaptedMembers`); `invalid/member` for one it lacks, `contract_mismatch` for a version or
 	 * member its provider refuses.
 	 */
 	memberAt(member: string, version: number): DeriveSource {
@@ -1302,22 +1488,27 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/** No consumer of `version` is left: its shared mapping goes. */
 	dropVersion(version: number): void {
-		const adapted = this.#adapted?.get(version);
+		const adapted = this.#extras?.adapted?.get(version);
 		if (adapted === undefined) return;
-		this.#adapted!.delete(version);
+		this.#extras!.adapted!.delete(version);
 		adapted.detach(this.#object.ended());
+	}
+
+	/** Why its provider refuses consumers of `version` (`refusal`), found once per version; `undefined` when it serves them. */
+	refusalAt(version: number): ChordError | undefined {
+		return version === this.#served.contract.version ? undefined : this.#adaptedAt(version).refused;
 	}
 
 	/** Its mapping for `version`, made by the first use, reading this instance's own members and provider. */
 	#adaptedAt(version: number): AdaptedMembers {
-		this.#adapted ??= new Map();
-		let adapted = this.#adapted.get(version);
+		this.#more().adapted ??= new Map();
+		let adapted = this.#extras!.adapted!.get(version);
 		if (adapted === undefined) {
 			const { host, label } = this.#object;
 			adapted = new AdaptedMembers(
 				{
 					served: this.#served,
-					variant: this.#variant,
+					granted: this.granted,
 					label,
 					batch: host.batch,
 					member: (name) => this.member(name),
@@ -1329,27 +1520,25 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				},
 				version,
 			);
-			this.#adapted.set(version, adapted);
+			this.#extras!.adapted!.set(version, adapted);
 		}
 		return adapted;
 	}
 
 	/**
-	 * Event member `member`'s node as a binding of `version` taps it: its own at its version, else its shared mapping for
-	 * that version; `undefined` outside the variant (or removed since that version), before the members check, and for a
-	 * version its provider does not serve.
+	 * Event member `member`'s node as a binding of `version` taps it: its own at its version, else its shared mapping
+	 * for that version; `undefined` for one it lacks (not granted, or removed since that version), before the members
+	 * check, and for a version its provider does not serve.
 	 */
 	eventNode(member: string, version: number): EventNode | undefined {
 		if (version === this.#served.contract.version) return this.#members?.events.get(member);
 		return this.#adaptedAt(version).event(member);
 	}
 
-	/** The state member `member`, as Chord follows it; one outside the variant fails `invalid/member`. */
+	/** The state member `member`, as Chord follows it; one it lacks fails (`forbidden` when not granted). */
 	member(member: string): DeriveSource {
 		const source = this.#members!.state.get(member);
-		if (source === undefined) {
-			throw invalid("member", `${this.#object.label}${this.#inVariant()} has no state member "${member}"`);
-		}
+		if (source === undefined) throw lacking(this.#object.label, this.#served.contract, member, "state member");
 		return source;
 	}
 
@@ -1365,7 +1554,20 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		this.abandon({ kind: "ended", error });
 		const { documents } = this.#object;
 		documents.fence(this.#token);
-		for (const job of this.#jobs.values()) job.seal(error, runs);
+		for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) job.seal(error, runs);
+	}
+
+	/**
+	 * A facade that stops (D115: sealed, failed or ended): its follows of its sources end, and its holders learn that its
+	 * re-exposed members stopped serving: the readers that read through it keep their last values until its successor's
+	 * are told (one that never read through it has nothing to keep).
+	 */
+	#endFacade(): void {
+		const facade = this.#extras?.facade;
+		if (facade === undefined) return;
+		this.#extras!.facade = undefined;
+		facade.stop();
+		this.#object.queriesChanged({ kind: "gone", members: facade.members });
 	}
 
 	/**
@@ -1376,11 +1578,11 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const { host, label } = this.#object;
 		if ((await this.#drained()) === "timeout") host.report({ kind: "drain_timeout", object: label });
 		// The close writer: the persisted runs the seal stopped, and the held state changes (slice 6b §4.2).
-		for (const job of this.#jobs.values()) await job.writeAtClose(this.#context);
+		for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) await job.writeAtClose(this.#context);
 		// Work stuck past the drain keeps running, but no longer counts as a call or holds its `ctx.get` references.
 		cleanUp(this.#running);
-		cleanUp(this.#routineRun?.calls);
-		cleanUp(this.#runs);
+		cleanUp(this.#extras?.routineRun?.calls);
+		cleanUp(this.#extras?.runs);
 		const failures: CloseFailed[] = [];
 		for (const native of [...this.#natives].reverse()) {
 			const failure = await native.close(reason);
@@ -1395,9 +1597,9 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 */
 	#drained(): Promise<"settled" | "timeout"> {
 		const { close } = this.#object.host.timeouts;
-		const running = this.#reloaded?.callsDrained === true ? NO_WORK : this.#running;
-		const runs = this.#runs;
-		const routineCalls = this.#routineRun?.calls;
+		const running = this.#extras?.reloaded?.callsDrained === true ? NO_WORK : (this.#running ?? NO_WORK);
+		const runs = this.#extras?.runs;
+		const routineCalls = this.#extras?.routineRun?.calls;
 		// Most attempts have only calls: no list is made for them.
 		if (routineCalls === undefined && runs === undefined) return drained(running.keys(), running.size, close);
 		const all = [...running.keys(), ...(routineCalls ?? NO_WORK).keys(), ...(runs ?? NO_WORK).keys()];
@@ -1410,61 +1612,82 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * and its writables (their watches ended).
 	 */
 	detach(): void {
-		const ended = this.#object.ended();
-		for (const adapted of this.#adapted?.values() ?? []) adapted.detach(ended);
-		this.#adapted = undefined;
+		const declarations = this.#extras?.registryDeclarations;
+		const adapted = this.#extras?.adapted;
+		// The object's error only for what takes it: an attempt with none of these made one for nothing (0.3 KiB).
+		const takers =
+			adapted !== undefined ||
+			this.#derives.length > 0 ||
+			this.#queries.length > 0 ||
+			this.#readers.length > 0 ||
+			(declarations !== undefined && declarations.writables.length > 0);
+		// Left out only when no loop below runs that takes it.
+		const ended = (takers ? this.#object.ended() : undefined) as ChordError;
+		if (adapted !== undefined) for (const each of adapted.values()) each.detach(ended);
+		if (this.#extras !== undefined) this.#extras.adapted = undefined;
+		this.#unfollowMembers();
 		for (const derive of this.#derives) derive.detach(ended);
-		for (const { live } of this.#queries) live.detach(ended);
+		for (const query of this.#queries) query.detach(ended);
 		for (const reader of this.#readers) reader.close(ended);
 		// The named queries it offered are offered no more (slice 14 §3.2): their readers' reads leave the store's
 		// index before a successor prepares the tables, and read the successor's queries when it is live.
-		for (const handle of this.#tables.values()) handle.store.reads.retire(handle);
+		for (const handle of this.#extras?.tables?.values() ?? NO_ITEMS) handle.store.reads.retire(handle);
 		for (const follow of this.#follows) follow.detach();
-		for (const source of this.#sources ?? []) source.detach();
-		for (const node of this.#members?.events.values() ?? []) if (node instanceof ReexposedEvents) node.detach();
-		const declarations = this.#registryDeclarations;
+		for (const source of this.#extras?.sources ?? NO_ITEMS) source.detach();
+		for (const source of this.#extras?.ordered ?? NO_ITEMS) source.detach();
+		const events = this.#members?.events;
+		if (events !== undefined && events.size > 0) {
+			for (const node of events.values()) if (node instanceof ReexposedEvents) node.detach();
+		}
 		if (declarations !== undefined) for (const writable of declarations.writables) writable.detach(ended);
 	}
 
 	/** Releases its references and registry reads. */
 	releaseReferences(): void {
 		for (const { binding } of this.#references) binding.release();
-		const declarations = this.#registryDeclarations;
+		const declarations = this.#extras?.registryDeclarations;
 		if (declarations !== undefined) for (const release of declarations.reads.splice(0)) release();
 	}
 
 	/** Its declaration of table `table` (SQL name), if it declared one. */
 	declaredTable(table: string): TableDefinition | undefined {
-		for (const handle of this.#tables.values()) if (handle.sql.table === table) return handle.definition;
+		for (const handle of this.#extras?.tables?.values() ?? NO_ITEMS)
+			if (handle.sql.table === table) return handle.definition;
 		return undefined;
 	}
 
 	/** The activation steps; each catches its own failures with their kind (the table in slice 2's spec). */
 	async #activate(deadline: Deadline): Promise<Activation> {
 		let implementation: unknown;
-		let dependencies: readonly Dependency[] = NONE;
+		let dependencies: readonly Dependency[] = NO_ITEMS;
 		try {
 			implementation = this.#declare();
 			// Right after the factory, before anything can fail: a failed attempt keeps its wake signals.
-			this.#object.retryOn(this.#registryDeclarations?.retrySources ?? NONE);
+			this.#object.retryOn(this.#extras?.registryDeclarations?.retrySources ?? NO_ITEMS);
 			const { documents, host } = this.#object;
 			// The load phase: no host data operation of the host runs meanwhile (its gate), so what loads is current.
 			const entering = host.hostData.enter();
 			if (entering !== undefined) await entering;
 			try {
 				// The object holds the pins from now on.
-				documents.hydrate(this.#declared, this.#pins.splice(0), this.#opening);
+				const pins = this.#pins;
+				this.#pins = NO_ITEMS;
+				documents.hydrate(this.#declared ?? NO_DOCUMENTS, pins, this.#opening);
 				const loading = documents.load(this.#opening);
 				if (loading !== undefined) await loading;
 				// Awaited only with tables: an object without any takes no extra turn here.
-				if (this.#tables.size > 0) await this.#prepareTables(deadline);
-				else if (host.store !== undefined) this.#bindSets(NONE, host.store);
-				for (const { live, target } of this.#queries) await live.load(target, this.#opening);
+				const tables = this.#extras?.tables;
+				if (tables !== undefined && tables.size > 0) await this.#prepareTables(tables, deadline);
+				else if (host.store !== undefined) this.#bindSets(NO_ITEMS, host.store);
+				// With followed members its own queries load at its reader step, when something follows them (ERNDL-1242).
+				if (currentVersion(this.#object.served.contract).followed.size === 0) {
+					for (const query of this.#queries) await query.load(this.#opening);
+				}
 			} finally {
 				host.hostData.leave();
 			}
 			// A persisted job's runs, loaded once per object: rebuilt before anything runs.
-			for (const job of this.#jobs.values()) await job.load(this.#opening);
+			for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) await job.load(this.#opening);
 			for (const { binding, contract, params } of this.#references) {
 				host.bind(binding, contract, params, this.#opening);
 			}
@@ -1474,7 +1697,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				if (target !== undefined) this.#object.assertNoCycle(target, this.#opening);
 			}
 			// Needed only up to the dependency check: a live attempt keeps none.
-			dependencies = this.#dependencies ?? NONE;
+			dependencies = this.#dependencies ?? NO_ITEMS;
 			this.#dependencies = undefined;
 			for (const dependency of dependencies) {
 				// Read from here until its references are released: an older version's mapping is kept meanwhile.
@@ -1492,6 +1715,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			// Its own steps start in a later turn: an object ended in the turn it was made opens nothing.
 			await undefined;
 		}
+		// Abandoned while it waited (its object ended, a hold released at once): it checks no member and follows nothing.
+		if (this.#abandoned !== undefined) return this.#abandoned;
 		return this.#ownSteps(implementation, deadline);
 	}
 
@@ -1539,7 +1764,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			long.stop();
 			for (const release of waits) release();
 			this.#parked = undefined;
-			object.waitsFor(NONE);
+			object.waitsFor(NO_ITEMS);
 			deadline.resume();
 		}
 	}
@@ -1590,20 +1815,227 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	/**
-	 * Opens its readers of named queries and waits until each has a value (slice 14 §3.2), after its derives are
-	 * attached (the ones computing arguments are computed here) and before the others are computed (they may read a
-	 * live query). A reader that cannot read yet, or whose first run failed, parks the attempt on it (`loading`, or
-	 * `failed { waiting }`): its next adoption (`#readerWake`) or a move of what it reads checks again. Arguments its
-	 * provider refuses and a builder that throws fail the attempt `broken`. Resolves `undefined` once all have
-	 * values, else with how the attempt ends.
+	 * Computes its derives, the last of its own steps: one whose compute throws breaks the attempt; one over a followed
+	 * member nothing follows yet (its start `none`, ERNDL-1242) computes once that has a value.
 	 */
-	async #awaitReaders(deadline: Deadline): Promise<NotLive | undefined> {
+	#computeDerives(): NotLive | undefined {
+		for (const derive of this.#derives) {
+			const start = derive.start();
+			if (start.kind === "failed") return this.#broken(start.error);
+		}
+		return undefined;
+	}
+
+	/** Whether its version has followed members (ERNDL-1242). */
+	#followsMembers(): boolean {
+		return currentVersion(this.#object.served.contract).followed.size > 0;
+	}
+
+	/**
+	 * Its own steps before the natives in a version with followed members (ERNDL-1242): its own queries something follows
+	 * now load (a load its holders let go of meanwhile is not waited for; one still wanted that fails breaks the
+	 * attempt), the readers something follows now are waited for while something still does, then both are armed: from
+	 * then on each reads only while something follows it.
+	 */
+	async #followedSteps(deadline: Deadline): Promise<NotLive | undefined> {
+		for (const query of this.#queries) {
+			if (query.live.followers === 0) continue;
+			const loading = query.load(this.#opening);
+			try {
+				for (;;) {
+					const loaded = await this.#whileDemanded(loading, this.#demandWait());
+					if (loaded !== DROPPED) break;
+					if (query.live.followers > 0) continue;
+					// Let go of: a failure it still meets is reported (nobody awaits it to report it).
+					query.abandon(loading);
+					break;
+				}
+			} catch (error) {
+				return this.#broken(error);
+			}
+		}
+		for (const query of this.#queries) query.arm(this.#opening);
+		if (this.#readers.length === 0) return undefined;
+		const wanted = this.#wantedReaders();
+		if (wanted.length > 0) {
+			const reading = await this.#awaitReaders(wanted, "followed", deadline);
+			if (reading !== undefined) return reading;
+		}
+		for (const reader of this.#readers) reader.arm(this.#opening);
+		return undefined;
+	}
+
+	/**
+	 * The member check's walks (ERNDL-1242), each only where it can find something: the list rule when the attempt
+	 * declared a list or got a reference to a contract with followed members (decision 138: a plain member reaches
+	 * neither); with followed members of its own, what it follows for its life (`#followMembers`). The graph's nodes are
+	 * built once for both.
+	 */
+	#checkMembers(state: ReadonlyMap<string, DeriveSource>, followed: ReadonlySet<string>): void {
+		const listRule = this.#extras?.listed !== undefined || getsFollowed(this.#references);
+		if (!listRule && followed.size === 0) return;
+		const nodes = attemptNodes(this.#readers);
+		if (listRule) checkListRule(state, followed, nodes);
+		if (followed.size > 0) this.#followMembers(followed, followedReads(state, followed, nodes));
+	}
+
+	/**
+	 * A version with followed members (ERNDL-1242): the object follows its plain state members for the attempt's life,
+	 * and every reader but the ones only followed members read (`followedReads`): what they read runs as long as the
+	 * object lives, as before followed members (a reader only a method reads too). A followed member is followed by its
+	 * holders, and by this attempt for as long as its object's holders demand it (`demand`).
+	 */
+	#followMembers(followed: ReadonlySet<string>, followedReach: ReadonlySet<unknown>): void {
+		const follows: Source[] = [];
+		for (const { source } of this.#readers) if (!followedReach.has(source)) follows.push(source);
+		for (const { live } of this.#queries) if (!followedReach.has(live)) follows.push(live);
+		for (const [member, source] of this.#members!.state) {
+			if (source instanceof Source && !followed.has(member)) follows.push(source);
+		}
+		for (const source of follows) source.follow();
+		this.#more().lifeFollows = follows;
+		const demand = this.#object.memberDemand;
+		if (demand !== undefined) for (const member of demand.members) this.demand(member, true);
+	}
+
+	/**
+	 * Its object's holders demand followed member `member` now (`followed`), or no longer: it follows the member's
+	 * source meanwhile (a restart's successor opens what its holders read before they move to it). One that lets go
+	 * while it activates checks its readers again: one nothing follows any more is not waited for.
+	 */
+	demand(member: string, followed: boolean): void {
+		const source = this.#members?.state.get(member);
+		// Before its member check (it asks its object's demand there), or a member its version has plain or lacks.
+		if (!(source instanceof Source) || !currentVersion(this.#object.served.contract).followed.has(member)) return;
+		const extras = this.#more();
+		if (followed) {
+			if (extras.demanded?.has(member) === true) return;
+			extras.demanded ??= new Map();
+			extras.demanded.set(member, source);
+			source.follow();
+		} else if (extras.demanded?.delete(member) === true) {
+			source.unfollow();
+			if (this.#isLive) return;
+			this.dependencyMoved();
+			const wait = extras.demandWait;
+			if (wait === undefined) return;
+			// Decided here, not when the drop reaches the wait's await a few microtasks later: a read resolving in between
+			// would let a reader check open the next reader.
+			wait.current = false;
+			wait.dropped.resolve(DROPPED);
+		}
+	}
+
+	/** At its end it lets go of what it followed (a document outlives the attempt). */
+	#unfollowMembers(): void {
+		const extras = this.#extras;
+		// Only an attempt of a version with followed members follows anything.
+		if (extras === undefined) return;
+		const { lifeFollows, demanded } = extras;
+		extras.lifeFollows = undefined;
+		extras.demanded = undefined;
+		if (lifeFollows !== undefined) for (const source of lifeFollows) source.unfollow();
+		if (demanded !== undefined) for (const source of demanded.values()) source.unfollow();
+	}
+
+	/**
+	 * Its readers something follows now (its plain members, through their derives), in declaration order; each follows
+	 * its arguments' source at once, so a reader declared before it that its arguments read is wanted too (asked last to
+	 * first). The others open when something follows them, after activation.
+	 */
+	#wantedReaders(): readonly Reader[] {
+		const wanted: Reader[] = [];
+		for (let at = this.#readers.length - 1; at >= 0; at--) {
+			const reader = this.#readers[at]!;
+			if (reader.wanted(this.#opening)) wanted.push(reader);
+		}
+		return wanted.reverse();
+	}
+
+	/**
+	 * Opens `readers` (named queries something follows now; in `step` "followed", a version with followed members, at
+	 * each check those something still follows) and waits until each has a value (slice 14 §3.2), after its
+	 * derives are attached (the ones computing arguments are computed here) and before the others are computed (they
+	 * may read a live query). A reader that cannot read yet, or whose first run failed, parks the attempt on it
+	 * (`loading`, or `failed { waiting }`): its next adoption or a move of what it reads checks again. Arguments its
+	 * provider refuses and a builder that throws fail the attempt `broken`. Resolves `undefined` once all have values,
+	 * else with how the attempt ends.
+	 */
+	async #awaitReaders(
+		readers: readonly Reader[],
+		step: "every" | "followed",
+		deadline: Deadline,
+	): Promise<NotLive | undefined> {
 		const label = `${this.#object.label}: a live query`;
-		const open = (long: ParkedLong) => openReaders(this.#readers, this.#readerWake, long, label, this.#opening);
+		// Follows a reader this attempt is parked on: its next adoption (a good run heals it) checks again.
+		const wake: Dependent = { invalidate: () => this.dependencyMoved(), sourceRetired: () => {} };
+		const open =
+			step === "every"
+				? (long: ParkedLong) => openReaders(readers, wake, long, label, this.#opening)
+				: (long: ParkedLong) => this.#openFollowedReaders(readers, wake, long, label);
 		try {
-			return await this.#park(NONE, open, deadline);
+			return await this.#park(NO_ITEMS, open, deadline);
 		} finally {
-			for (const reader of this.#readers) reader.source.dependents.delete(this.#readerWake);
+			for (const reader of readers) reader.source.dependents.delete(wake);
+		}
+	}
+
+	/**
+	 * One check of the readers something followed when its reader step began (a version with followed members): those
+	 * something still follows are opened; a read its holders let go of meanwhile is not waited for (the check ends, and
+	 * the next leaves that reader out).
+	 */
+	async #openFollowedReaders(
+		readers: readonly Reader[],
+		wake: Dependent,
+		long: ParkedLong,
+		label: string,
+	): Promise<Parking> {
+		// Last to first: a reader its holders let go of lets go of its arguments too, so an earlier reader that only
+		// those arguments read is let go of in the same pass (a chain is released whole, never waited on).
+		for (let at = readers.length - 1; at >= 0; at--) {
+			const reader = readers[at]!;
+			if (reader.source.followers === 0) reader.pause();
+		}
+		// Given up on at a drop, at once (`demand`): it then opens no further reader and installs no wake (the next check
+		// decides who is still wanted).
+		const wait = this.#demandWait();
+		const opening = openReaders(
+			readers.filter((reader) => reader.source.followers > 0),
+			wake,
+			long,
+			label,
+			this.#opening,
+			() => wait.current,
+		);
+		const opened = await this.#whileDemanded(opening, wait);
+		return opened === DROPPED ? RECHECK : opened;
+	}
+
+	/** A wait its object's holders can end, from now until `#whileDemanded` over it settles. */
+	#demandWait(): DemandWait {
+		const wait: DemandWait = { dropped: Promise.withResolvers(), current: true };
+		this.#more().demandWait = wait;
+		return wait;
+	}
+
+	/**
+	 * `work` (a reader step's check, an own query's first load), until it settles or its object's holders let go of a
+	 * member this attempt follows for them (`demand` ends `wait`), whichever comes first: `DROPPED` then, `work` left to
+	 * settle into nothing (its own rejection observed here, never unhandled). A rejection of `work` before that throws.
+	 */
+	async #whileDemanded<T>(work: Promise<T>, wait: DemandWait): Promise<T | typeof DROPPED> {
+		const settled = work.then(
+			(value) => ({ kind: "value", value }) as const,
+			(error: unknown) => ({ kind: "error", error }) as const,
+		);
+		try {
+			const outcome = await Promise.race([settled, wait.dropped.promise]);
+			if (outcome === DROPPED) return DROPPED;
+			if (outcome.kind === "error") throw outcome.error;
+			return outcome.value;
+		} finally {
+			this.#extras!.demandWait = undefined;
 		}
 	}
 
@@ -1635,7 +2067,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * `walk`; then it checks again (a key that failed to load is loaded again).
 	 */
 	retryDependencies(walk: RetryWalk): void {
-		for (const dependency of this.#parked ?? NONE) {
+		for (const dependency of this.#parked ?? NO_ITEMS) {
 			if (dependency.kind === "reference" && dependency.binding.refState.kind === "failed") {
 				dependency.binding.retry(walk);
 			}
@@ -1645,35 +2077,48 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/**
 	 * The steps after the dependency check (its own: the member check, derives attached, the readers of named queries,
-	 * natives, followed sources, derives computed, the keys references pin on its keyed members), under the deadline. A dependency that leaves `live` meanwhile changes
-	 * nothing (R18 after live).
+	 * natives, followed sources, derives computed, the keys references pin on its keyed members), under the deadline.
+	 * A dependency that leaves `live` meanwhile changes nothing (R18 after live).
 	 */
 	async #ownSteps(implementation: unknown, deadline: Deadline): Promise<Activation> {
 		let members: Members;
 		try {
-			const checked = checkImplementation(this.#object.served.contract, implementation, this.#sourceOwner);
-			members = checked.members;
+			members = checkImplementation(
+				this.#object.served.contract,
+				implementation,
+				this.#extras?.sourceOwner,
+				this.#extras?.ordered ?? NO_ITEMS,
+				this.granted,
+			);
 			this.#members = members;
-			this.#variant = checked.variant;
 			// Fed by their references from now on (the object's bindings tap them once it is live).
 			for (const node of members.events.values()) if (node instanceof ReexposedEvents) node.attach();
-			if (this.#registryDeclarations !== undefined)
-				this.#registryDeclarations.contributions = this.#resolveContributions(this.#registryDeclarations);
+			// Told to its holders as they come: an attempt not yet live leaves its readers' path not bound (they wait, D125),
+			// and one that ended follows nothing (`#endFacade`).
+			const facade = QueryFacade.of(members.queries, (change) => this.#object.queriesChanged(change));
+			if (facade !== undefined) this.#more().facade = facade;
+			const declarations = this.#extras?.registryDeclarations;
+			if (declarations !== undefined) declarations.contributions = this.#resolveContributions(declarations);
 			const { host, label } = this.#object;
 			attachDerives(this.#derives, members.state, (member) => (error) => {
 				// During activation a throwing derive fails the attempt, which `activation_failed` reports alone.
 				if (!this.#isLive) return;
 				host.report({ kind: "derive_failed", object: label, ...(member === undefined ? {} : { member }), error });
 			});
+			this.#checkMembers(members.state, currentVersion(this.#object.served.contract).followed);
 		} catch (error) {
 			return this.#broken(error);
 		}
 		// Before the natives: an attempt that waits on a reader holds none (design §6), as one parked on a dependency.
-		// Awaited only with readers: an attempt without any takes no extra turn before its natives open.
-		if (this.#readers.length > 0) {
-			const reading = await this.#awaitReaders(deadline);
-			if (reading !== undefined) return reading;
-		}
+		// Awaited only with readers something follows now: an attempt without any takes no extra turn before its natives.
+		// With followed members (ERNDL-1242) its own steps of their own (`#followedSteps`); without, every reader reads
+		// for the attempt's life, as before (this frame keeps no more than it did: no cost, D134).
+		const reading = this.#followsMembers()
+			? await this.#followedSteps(deadline)
+			: this.#readers.length > 0
+				? await this.#awaitReaders(this.#readers, "every", deadline)
+				: undefined;
+		if (reading !== undefined) return reading;
 		for (const native of this.#natives) {
 			// An attempt abandoned before this open (ended while it waited) closed its natives already: none opens late.
 			if (this.#abandoned !== undefined) return this.#abandoned;
@@ -1692,11 +2137,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				return this.#abandoned ?? { kind: "failed", cause };
 			}
 		}
-		try {
-			for (const derive of this.#derives) void derive.value;
-		} catch (error) {
-			return this.#broken(error);
-		}
+		const failed = this.#computeDerives();
+		if (failed !== undefined) return failed;
 		return this.#abandoned ?? { kind: "live" };
 	}
 
@@ -1713,8 +2155,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * Brings the declared tables to their definitions before the references are bound (slice 6a §9): created fresh or
 	 * migrated eagerly, with the `readyTimeout` deadline paused meanwhile (resumed with the budget it had left).
 	 */
-	async #prepareTables(deadline: Deadline): Promise<void> {
-		const handles = [...this.#tables.values()];
+	async #prepareTables(declared: ReadonlyMap<string, TableHandle>, deadline: Deadline): Promise<void> {
+		const handles = [...declared.values()];
 		const tables = handles.map(({ definition, sql }) => ({ definition, table: sql.table }));
 		const fence = { admit: () => !this.#token.sealed && this.#abandoned === undefined, adopt: () => {} };
 		const { store } = handles[0]!;
@@ -1762,10 +2204,13 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		try {
 			const { served, params, principal } = this.#object;
 			if (served.kind === "local") return served.factory(params, this);
-			// A remote object's identity has its principal; an admitted one's factory gets what its admission allowed.
+			// A remote object's identity has its principal; an admitted one's factory gets what its admission allowed,
+			// and its grantable members are built while declarations are open (slice 15 §1.3).
 			const admitted = this.#admitted;
 			if (admitted === undefined) return served.factory(params, principal!, this);
-			return served.factory(params, principal!, admitted.value, this);
+			// An object's decision reads its value against its contract's grants: an `AdmittedValue`.
+			const implementation = served.factory(params, principal!, admitted.value as AdmittedValue, this);
+			return grantedImplementation(served.contract, implementation, admitted.granted);
 		} catch (error) {
 			for (const release of this.#pins) release();
 			throw error;
@@ -1806,25 +2251,46 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		return { principal: served.kind === "remote" ? principal : host.principal, incarnation: host.incarnation };
 	}
 
-	/** ` (variant reader)` for a remote object, for errors. */
-	#inVariant(): string {
-		return this.#variant === undefined ? "" : ` (variant ${this.#variant})`;
-	}
-
 	#broken(error: unknown): NotLive {
 		const cause: FailureCause = { kind: "broken", error: asChordError(error, this.#object.label) };
 		return this.#abandoned ?? { kind: "failed", cause };
 	}
 
+	/** Its extras, made by the first feature that needs one (all of them start undefined). */
+	#more(): AttemptExtras {
+		this.#extras ??= {
+			adapted: undefined,
+			routineRun: undefined,
+			routines: undefined,
+			jobs: undefined,
+			tables: undefined,
+			listed: undefined,
+			runs: undefined,
+			endedEarly: undefined,
+			followWaitingFor: undefined,
+			demandWait: undefined,
+			lifeFollows: undefined,
+			demanded: undefined,
+			registryDeclarations: undefined,
+			sourceOwner: undefined,
+			sources: undefined,
+			reloaded: undefined,
+			facade: undefined,
+			ordered: undefined,
+		};
+		return this.#extras;
+	}
+
 	#declarations(): RegistryDeclarations {
-		this.#registryDeclarations ??= {
+		const more = this.#more();
+		more.registryDeclarations ??= {
 			reads: [],
 			retrySources: [],
 			writables: [],
 			declared: [],
-			contributions: NONE,
+			contributions: NO_ITEMS,
 		};
-		return this.#registryDeclarations;
+		return more.registryDeclarations;
 	}
 
 	#assertDeclaring(declaration: string): void {

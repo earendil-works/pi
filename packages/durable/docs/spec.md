@@ -4724,15 +4724,33 @@ reading the file) and their header declares dimensions within the limits;
 otherwise, and for BMP, it returns an error result (code `unsupported_image`).
 With one, `await processor.prepare(bytes, mimeType, limits)` returns the image fitted to the limits, or `undefined` for an error result; the
 diagnostic says when its format changed or it was resized, with the factor that
-maps coordinates back. The Photon processor decodes every image, returns it as
-it is when it is upright, inline, and within the limits, and otherwise
-re-encodes it as PNG or JPEG (JPEG first for JPEG sources). `@earendil-works/pi-durable/images` provides `createPhotonImages(wasm)`,
-on Photon's WebAssembly, given its module or bytes; `/images/node` reads the
-wasm from the installed package and prepares images in a worker thread, which
-exits after 30 s without images (`{ worker: false }` prepares them inline);
-`/images/cloudflare` imports it as a Workers module and prepares inline. Neither is loaded unless imported. A conversation whose model
-does not take images still gets the image; pi-ai replaces it with a placeholder
-in requests, and the diagnostic says so.
+maps coordinates back. Two processors come with the package, and both follow
+one policy (`src/images/encode.ts`): they decode every image, return it as it
+is when it is upright, inline, of the type it is declared as (read from its
+bytes, so an animated PNG or a JPEG-LS file is never returned as it is: an
+animated PNG reaches the model as a static PNG of its first frame, without a
+note; JPEG-LS neither decoder reads), and within the limits, and otherwise
+re-encode it at the largest size within the limits as PNG or JPEG at qualities
+80, 70, 55, 40 (JPEG first for JPEG sources), then 3/4 smaller at a time down
+to 1x1, until the base64 fits. `@earendil-works/pi-durable/images` provides
+`createPhotonImages(wasm)`, on Photon's WebAssembly, given its module or
+bytes: it decodes whole and resizes with Lanczos3, and its memory never
+shrinks. `/images/pi-images` provides `createPiImages(module)`, on
+`@earendil-works/pi-images`, given its compiled module or a promise of it: it
+reads the format from the bytes, streams PNG rows and decodes JPEG at a
+reduced size into an area filter, turns the image upright as it writes it, and
+keeps one library instance per burst of images, dropped `idleMs` after the
+last (default 1 s, an unreferenced timer; in a worker thread, as long as the
+thread lives, whose idle exit is the one clock); a trap of the instance (its
+512 MiB memory ceiling, a panic) answers `undefined`, any other error rejects,
+and either loses only that instance. Each has a `/node` entry, which reads the
+wasm from the installed package and prepares images in a worker thread that
+exits after 30 s without images (`{ worker: false }` prepares them on the
+calling thread), and a `/cloudflare` entry, which imports the wasm as a
+Workers module and prepares on the calling thread (pi-images with `idleMs: 0`:
+no timer that only frees memory stays armed). None is loaded unless imported.
+A conversation whose model does not take images still gets the image; pi-ai
+replaces it with a placeholder in requests, and the diagnostic says so.
 
 Images reach the model in two other ways, which `/images/fit` fits with any
 processor before they are stored, so the transcript, and with it the provider's
@@ -4752,7 +4770,7 @@ image never reaches the transcript; its type is read from its bytes, and one
 the processor cannot prepare, or fails on, and malformed base64, is left out
 with a note. Unlike the coding agent, which keeps a tool's original image when
 it cannot process it, the image is left out: kept, it would fail every later
-request. `/images/fit` does not load Photon.
+request. `/images/fit` loads no processor.
 
 For text, `read` reads a file through `openBinaryReader`: image detection reads
 the header (and a PNG's chunk headers), `scanLines` counts and locates the
@@ -4951,6 +4969,13 @@ resolves with its text output, images left out, as its declaration
 text as message when it is not empty, else the error diagnostics' messages, and
 the value, if any, as `error.structuredOutput`. Which tools declare a schema is
 recorded in the start data, so a resumed script maps results as it began.
+
+When a schema-less nested tool reports `truncated`, the `codemode` result warns
+which tool returned partial text, including its `full_output` notice if supplied.
+The warnings are `nested_output_truncated` diagnostics, not part of the string
+returned to the script. Only the first five affected calls in call order are
+named; any additional calls are counted. Structured tools do not forward these
+warnings: a cut in their model-facing output need not affect their script value.
 
 The tool's description is fixed: the script environment and its globals. The
 extension's `codemode` prompt section lists the agent's `callable` tools as
@@ -6217,6 +6242,12 @@ the error), or, for a task document, right after the retirement change of the
 commit that makes its task terminal, at that commit's publication (`ended`).
 `detach()` is idempotent, and nothing follows it, not even the rest of the
 commit underway; a detached observer is referenced by nothing of the Session.
+`detach` needs no receiver: an adapter may keep it alone (Chord's `self.follow`
+does). The Session keeps of an attached observer only what later changes need,
+never the observation's first `value`: a view's mount keeps each observer's
+latest window, from which its next is derived, and the graph and a document their
+current value, so a first value nothing else holds is collected once a later one
+replaced it.
 `context` governs only the attachment: cancelling it while attaching rejects
 the attachment and leaves nothing attached; cancelling it afterwards does
 nothing, and `detach()` ends the observation.
@@ -7046,15 +7077,27 @@ markers in one write of `main.jsonl`; reads wait while it appends.
 JSONL creation accepts an `fsync` option that defaults to `false`. Without
 `fsync`, it guarantees ordinary process-crash consistency, not survival of
 power, host, kernel, or filesystem failure. With `fsync: true`, the backend
-appends all affected sidecar records, flushes each affected sidecar, and only
-then appends the main marker. Ordinary publication does not explicitly flush
-`main.jsonl`; an acknowledged tail commit may therefore still disappear, but a
-marker that survives should not overtake its sidecar data. A main-only commit has
-no sidecars to flush. Before destructive reclamation with `fsync: true`, the
-backend flushes `main.jsonl` once so the authorizing marker cannot disappear
-while its replacement or removal survives. If that flush fails, the committed
-state remains published and reclamation is deferred. A non-empty temporary
-replacement is also flushed before rename.
+appends all affected sidecar records, flushes each affected sidecar, flushes the
+storage directory (`flushDir`) when the commit created a sidecar or appends to
+one a reclamation renamed or removed since, and only then appends the main
+marker: a sidecar's content and its name both reach the disk before the marker
+that confirms it. A lost reclamation rename alone is harmless (the old file
+still holds every confirmed record); appends after it are not, which is why the
+next commit to that sidecar flushes the directory first. A writable open with
+`fsync: true` flushes the parent of each directory it made, creates `main.jsonl`
+if missing, and flushes the directory once, after recovery: every name it lists,
+`main.jsonl` among them, is then on disk before any marker it writes, and before
+a reclamation destroys records on the strength of those markers. An open that
+stopped between creating a directory and flushing its parent leaves that name to
+the system's own write-back: the next open made nothing to flush. Ordinary
+publication does not explicitly flush `main.jsonl`; an acknowledged tail commit
+may therefore still disappear, but a marker that survives should not overtake
+its sidecar data. A main-only commit has no sidecars to flush. Before
+destructive reclamation with `fsync: true`, the backend flushes `main.jsonl`
+once so the authorizing marker cannot disappear while its replacement or removal
+survives. If that flush fails, the committed state remains published and
+reclamation is deferred. A non-empty temporary replacement is also flushed
+before rename.
 
 Recovery:
 

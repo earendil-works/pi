@@ -1,0 +1,1814 @@
+// The harness on a session's worker (`runtime.ts`, `worker.ts`; target §6, §19): Durable opened on the worker's store,
+// paused, with the root conversation; work resumes once what the agent holds is applied and ready (no holding given:
+// at once); a submit reaches the model the session chose; the always-installed extensions are in every conversation;
+// the worker counts busy while a sleep's deadline isn't acknowledged; tool results' images are fitted before they are
+// stored.
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it, mock } from "node:test";
+import { deflateSync } from "node:zlib";
+import { createContextKey, withContextValue } from "@earendil-works/chord/context";
+import {
+	type Context,
+	BACKGROUND_CONTEXT as context,
+	contribute,
+	defineFacet,
+	defineThing,
+	local,
+	obj,
+	type Reference,
+	until,
+	untilAborted,
+	type Writable,
+	withCancel,
+} from "@earendil-works/p4/v1";
+import {
+	AgentDoc,
+	againWhen,
+	type Conversation,
+	type ConversationId,
+	chord,
+	createCodingTools,
+	defineExtension,
+	defineTask,
+	defineTool,
+	type Extension,
+	fauxAssistantMessage,
+	fauxProvider,
+	fauxText,
+	fauxToolCall,
+	type HarnessPart,
+	HarnessPlugins,
+	type HarnessSession,
+	HarnessSettings,
+	HeldThings,
+	hook,
+	type OpenHarness,
+	ROOT_CONVERSATION_ID,
+	type RunSettings,
+	SessionHarness,
+	SessionSettings,
+	type SubmissionId,
+	ToolTask,
+	type Tx,
+	thingHarness,
+	WorkerBusy,
+} from "@earendil-works/p4/v1/worker";
+import { collected, within } from "../../../test/until.ts";
+import runnerWorker from "../../runner/worker.ts";
+import { READY_MS } from "../runtime.ts";
+import { ConversationSettings } from "../settings.ts";
+import {
+	CHOICE,
+	FAUX,
+	HARNESS,
+	type HarnessWorld,
+	harnessWorld,
+	holdingOf,
+	ModelProviderKind,
+	PROVIDER,
+	partFacet,
+	SETTINGS,
+	type WorldOptions,
+} from "./world.ts";
+
+let world: HarnessWorld | undefined;
+
+afterEach(async () => {
+	await world?.close(context);
+	world = undefined;
+});
+
+/** One conversation's own choices in the session's settings. */
+type Own = NonNullable<ReturnType<SessionSettings["conversations"]["get"]>>;
+
+/** A caller's own value in its context (a GC case's marker). */
+const CALLER = createContextKey<object>("test caller");
+
+/** Whether Durable's scheduling runs (work resumed). */
+const scheduling = async (w: HarnessWorld) => (await (await w.harness(context)).durable.inspect(context)).scheduling;
+
+describe("opening and resuming", () => {
+	it("opens Durable with the root conversation and resumes at once when nothing gives a holding", async () => {
+		world = await harnessWorld(context, { session: false });
+		const harness = await world.harness(context);
+		assert.ok(await harness.durable.conversation(ROOT_CONVERSATION_ID, context));
+		await waitFor(async () => (await scheduling(world!)) === "running");
+	});
+
+	it("resumes only once the holding published and the first settings applied, in either order", async () => {
+		for (const holdingFirst of [true, false]) {
+			world = await harnessWorld(context);
+			await world.harness(context);
+			await settledFor(30);
+			assert.equal(await scheduling(world), "paused");
+			if (holdingFirst) world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+			else world.settle(SETTINGS);
+			await settledFor(30);
+			assert.equal(await scheduling(world), "paused");
+			if (holdingFirst) world.settle(SETTINGS);
+			else world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+			await waitFor(async () => (await scheduling(world!)) === "running");
+			await world.close(context);
+			world = undefined;
+		}
+	});
+});
+
+describe("a worker's first input", () => {
+	for (const order of [
+		"settings first",
+		"holding first",
+		"settings a turn later",
+		"settings after the submit",
+	] as const)
+		it(`runs on the session's model whatever order the holding and the settings come in: ${order}`, async () => {
+			// Opus's H and Astra's must 1 (review round 4): the first message ended `unanswered/no_model`.
+			world = await harnessWorld(context);
+			const harness = await world.harness(context);
+			const held = holdingOf({ [ModelProviderKind.name]: [PROVIDER] });
+			FAUX.setResponses([fauxAssistantMessage("hello")]);
+			let submitting: Promise<SubmissionId> | undefined;
+			if (order === "settings after the submit") {
+				world.hold(held);
+				submitting = harness.submit(undefined, { text: "hi", requestId: "r-first" }, context);
+				await settledFor(0);
+				world.settle(SETTINGS);
+			} else if (order === "settings first") {
+				world.settle(SETTINGS);
+				world.hold(held);
+			} else {
+				world.hold(held);
+				if (order === "settings a turn later") await settledFor(0);
+				world.settle(SETTINGS);
+			}
+			submitting ??= harness.submit(undefined, { text: "hi", requestId: "r-first" }, context);
+			assert.equal(await settled(harness, await submitting), "done");
+		});
+
+	it("after a restart, runs on a model changed while the worker was down", async () => {
+		// Astra's repro (review round 4): the first answer came from the old model.
+		const first = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		world = first;
+		const root = (await (await first.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		await waitFor(async () => (await root.agent(context)).model?.modelId === "m1");
+		await first.stop(context);
+		world = await harnessWorld(context, { at: first.path });
+		try {
+			const harness = await world.harness(context);
+			const seen: string[] = [];
+			FAUX.setResponses([
+				(_context, _options, _state, model) => {
+					seen.push(model.id);
+					return fauxAssistantMessage("ok");
+				},
+			]);
+			const submitting = harness.submit(undefined, { text: "after", requestId: "r-restart" }, context);
+			world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+			await settledFor(0);
+			world.settle({ ...SETTINGS, conversations: new Map([["1", { model: { ...CHOICE, model: "m2" } }]]) });
+			assert.equal(await settled(harness, await submitting), "done");
+			assert.deepEqual(seen, ["m2"]);
+		} finally {
+			await first.close(context);
+		}
+	});
+
+	it("waits for a model provider given while it waited for the settings: its ready, then the settings again", async () => {
+		// Astra's must 1 (review round 5): the give's ready was never asked and the first input ended `no_model`.
+		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+		const late = fauxProvider({ provider: "late-1", models: [{ id: "m1" }] });
+		const given = Promise.withResolvers<void>();
+		const loaded = Promise.withResolvers<void>();
+		let offered = false;
+		let refresh: (() => void) | undefined;
+		let readies = 0;
+		world = await harnessWorld(context, {
+			holding: holdingOf({}),
+			facets: [
+				partFacet("test.late", Late, (things) => {
+					if (things.length === 0) return {};
+					given.resolve();
+					return {
+						providers: offered ? [late.provider] : [],
+						again: (asked) => {
+							refresh = asked;
+							return () => {};
+						},
+						ready: () => {
+							readies++;
+							return loaded.promise;
+						},
+					};
+				}),
+			],
+		});
+		try {
+			const harness = await world.harness(context);
+			// The submit is in the settings wait (nothing gives them yet) when the holding changes.
+			const waiting = Promise.withResolvers<void>();
+			const applied = ConversationSettings.prototype.applied;
+			mock.method(ConversationSettings.prototype, "applied", function (this: ConversationSettings, ctx: Context) {
+				waiting.resolve();
+				return applied.call(this, ctx);
+			});
+			const submitting = harness.submit(undefined, { text: "first", requestId: "r-given" }, context);
+			await waiting.promise;
+			mock.restoreAll();
+			world.hold(holdingOf({ [Late.name]: [PROVIDER] }));
+			await given.promise;
+			world.settle({ ...SETTINGS, model: { ...CHOICE, provider: "late-1" } });
+			late.setResponses([fauxAssistantMessage("from late")]);
+			await settledFor(40);
+			offered = true;
+			refresh!();
+			loaded.resolve();
+			assert.equal(await settled(harness, await submitting), "done");
+			// Asked for the give made during the settings wait, and for the one its refresh made.
+			assert.equal(readies, 2);
+		} finally {
+			mock.restoreAll();
+			loaded.resolve();
+		}
+	});
+
+	it("runs on the session's model after a sessions contributor joins a started worker", async () => {
+		// Opus's probe I (review round 5), with the model provider's part the reloaded facet must keep.
+		world = await harnessWorld(context, { session: false });
+		const harness = await world.harness(context);
+		await waitFor(async () => (await scheduling(world!)) === "running");
+		await world.reload(
+			"test.session",
+			context,
+			defineFacet((_host, self) => {
+				thingHarness(self, ModelProviderKind, (things) => ({
+					providers: things.some(({ thing }) => thing === FAUX.provider.id) ? [FAUX.provider] : [],
+				}));
+				self.contribute(SessionSettings, SETTINGS);
+				self.contribute(HeldThings, holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+			}),
+		);
+		FAUX.setResponses([fauxAssistantMessage("hello")]);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-joined" }, context);
+		assert.equal(await settled(harness, id), "done");
+	});
+
+	it("after a restart, returns a conversation to the run settings when its compaction was cleared meanwhile", async () => {
+		// Astra's must 4 (review round 5): the old compaction stayed.
+		const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
+		const held = holdingOf({ [ModelProviderKind.name]: [PROVIDER] });
+		const first = await harnessWorld(context, {
+			holding: held,
+			settings: { ...SETTINGS, conversations: new Map([["1", { model: CHOICE, compaction }]]) },
+		});
+		world = first;
+		const root = (await (await first.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		await waitFor(async () => (await root.agent(context)).compaction?.reserveTokens === 512);
+		await first.stop(context);
+		world = await harnessWorld(context, {
+			at: first.path,
+			holding: held,
+			settings: {
+				...SETTINGS,
+				conversations: new Map([["1", { model: { ...CHOICE, model: "m2" }, compaction: null }]]),
+			},
+		});
+		try {
+			const harness = await world.harness(context);
+			const again = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+			await waitFor(async () => (await again.agent(context)).model?.modelId === "m2");
+			assert.equal((await again.agent(context)).compaction, undefined);
+		} finally {
+			await first.close(context);
+		}
+	});
+});
+
+describe("a submit", () => {
+	it("reaches the model the session chose, through the model provider the agent holds", async () => {
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([fauxAssistantMessage("hello")]);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r1" }, context);
+		const settled = await (await harness.durable.submission(id, context))!.wait(context);
+		assert.equal(settled.status, "done");
+	});
+});
+
+describe("the always-installed extensions", () => {
+	it("are installed in every conversation before work resumes", async () => {
+		const plugin = defineFacet((_host, self) =>
+			self.contribute(HarnessPlugins, [defineExtension({ name: "test.dispatcher" })]),
+		);
+		world = await harnessWorld(context, { facets: [{ name: "test.plugin", facet: plugin }] });
+		const harness = await world.harness(context);
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		const names = (await root.agent(context)).extensions.map(({ name }) => name);
+		// Image fitting after the always-installed ones: an image their `afterTool` hooks return is fitted too.
+		assert.ok(names.includes("test.dispatcher"));
+		assert.ok(names.indexOf("test.dispatcher") < names.indexOf("fit-images"));
+		assert.equal(await scheduling(world), "paused");
+	});
+
+	it("follow their contributions: one added later appends, one gone is uninstalled", async () => {
+		let given: Writable<readonly Extension[]> | undefined;
+		const plugin = defineFacet((host) =>
+			contribute(host, "test.dispatchers", (object) => {
+				given = object.writable<readonly Extension[]>([defineExtension({ name: "test.first" })]);
+				object.contribute(HarnessPlugins, given);
+			}),
+		);
+		world = await harnessWorld(context, { session: false, facets: [{ name: "test.plugin", facet: plugin }] });
+		const harness = await world.harness(context);
+		given!.set([defineExtension({ name: "test.first" }), defineExtension({ name: "test.later" })]);
+		await waitFor(async () => (await extensions(harness)).some(({ name }) => name === "test.later"));
+		// Installed at open before image fitting; one added later appends after it.
+		assert.deepEqual(
+			(await extensions(harness)).map(({ name }) => name),
+			["test.first", "fit-images", "test.later"],
+		);
+		given!.set([]);
+		await waitFor(async () => !(await extensions(harness)).some(({ name }) => name.startsWith("test.")));
+	});
+});
+
+/** A task named `name` that sleeps `ms`, then ends: stored, it can run only where its extension is installed. */
+function sleeping(name: string, ms: number) {
+	return defineTask<null, { phase: "sleep" } | { phase: "end" }, null>({
+		name,
+		version: 1,
+		initial: () => ({ phase: "sleep" }),
+		phases: {
+			sleep: (_task, runtime, ctx) => runtime.sleepUntil(runtime.now() + ms, { phase: "end" }, ctx),
+			end: (_task, runtime, ctx) =>
+				runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), ctx),
+		},
+		abort: (_task, runtime, ctx) =>
+			runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
+	});
+}
+
+/** Tasks sleeping an hour, half an hour, and 300 ms. */
+const Sleeper = sleeping("test.sleeper", 3_600_000);
+const Dozer = sleeping("test.dozer", 1_800_000);
+const Napper = sleeping("test.napper", 300);
+
+describe("busy", () => {
+	it("counts busy while a sleep's deadline isn't acknowledged, idle once it is", async () => {
+		const plugin = defineFacet((_host, self) =>
+			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper, Dozer] })]),
+		);
+		world = await harnessWorld(context, {
+			session: false,
+			facets: [{ name: "test.plugin", facet: plugin }],
+		});
+		const harness = await world.harness(context);
+		const busy = await world.host.registry(WorkerBusy, context);
+		await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		const published = await until(harness.deadline, ({ at }) => at !== undefined, context);
+		await waitFor(async () => busy.value === 1);
+		harness.acknowledged(published);
+		await waitFor(async () => busy.value === 0);
+		// A later publication with a deadline keeps it busy until that one is acknowledged.
+		await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		assert.equal(harness.deadline.value, published, "a later sleep leaves the earliest deadline");
+		const early = await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Dozer, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		const next = await until(harness.deadline, (value) => value !== published, context);
+		await waitFor(async () => busy.value === 1);
+		harness.acknowledged(published);
+		assert.equal(busy.value, 1, "an older publication's acknowledgement counts for nothing");
+		harness.acknowledged(next);
+		await waitFor(async () => busy.value === 0);
+		// A late reply for the older publication never takes the current one's acknowledgement back.
+		harness.acknowledged(published);
+		await settledFor(20);
+		assert.equal(busy.value, 0, "an older reply regressed the current acknowledgement");
+		await harness.durable.abortTask(early, context);
+	});
+});
+
+/** A tool that returns a 3000x2000 PNG (and a damaged one). */
+const Screens = defineThing("test.screens", { version: 1, ticks: {}, input: obj({}) });
+const shot = defineTool({
+	name: "screens_shot",
+	description: "Takes a screenshot.",
+	parameters: obj({}),
+	execute: async () => ({
+		output: [
+			{ type: "image", data: png(3000, 2000).toString("base64"), mimeType: "image/png" },
+			{ type: "image", data: Buffer.from("not a png").toString("base64"), mimeType: "image/png" },
+		],
+	}),
+});
+
+describe("images", () => {
+	it("fits a tool result's images before they are stored, leaving a damaged one out with a note", async () => {
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Screens.name]: [] }),
+			settings: SETTINGS,
+			facets: [partFacet("test.screens", Screens, () => ({ tools: [shot] }))],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([
+			fauxAssistantMessage([fauxToolCall("screens_shot", {})], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxText("ok")]),
+		]);
+		const id = await harness.submit(undefined, { text: "shoot", requestId: "r2" }, context);
+		assert.equal((await (await harness.durable.submission(id, context))!.wait(context)).status, "done");
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		const { messages } = await root.context(context);
+		const result = messages.find((message) => message.role === "toolResult");
+		assert.ok(result !== undefined && result.role === "toolResult");
+		const images = result.content.filter((part) => part.type === "image");
+		assert.equal(images.length, 1);
+		const [width, height] = pngSize(Buffer.from(images[0]!.data, "base64"));
+		assert.ok(width <= 2000 && height <= 2000, `${width}x${height}`);
+		// What changed is said in the info diagnostic (code `image`), the damaged image's note included.
+		const notes = result.content.filter((part) => part.type === "text").map(({ text }) => text);
+		assert.ok(
+			notes.some((text) => /\[info\].*cannot be prepared/s.test(text)),
+			notes.join("\n"),
+		);
+	});
+
+	it("leaves a nested call's image to its program, fits a subagent's and an always-installed hook's", async () => {
+		const nested = defineTool({
+			name: "screens_nested",
+			description: "Takes a screenshot through another tool.",
+			parameters: obj({}),
+			execute: async (_args, api, ctx) => {
+				const run = await api.executeTool("screens_shot", {}, ctx);
+				const [first] = run.structuredOutput as { type: string; data: string }[];
+				return { output: [{ type: "text", text: pngSize(Buffer.from(first!.data, "base64")).join("x") }] };
+			},
+		});
+		const plain = defineTool({
+			name: "screens_plain",
+			description: "Answers text.",
+			parameters: obj({}),
+			execute: async () => ({ output: [{ type: "text", text: "plain" }] }),
+		});
+		const hooked = defineFacet((_host, self) =>
+			self.contribute(HarnessPlugins, [
+				defineExtension({
+					name: "test.hooked",
+					tasks: [Sleeper],
+					hooks: [
+						hook(ToolTask, {
+							afterTool: (call, result) =>
+								call.name === "screens_plain"
+									? {
+											...result,
+											output: [
+												{ type: "image", data: png(3000, 2000).toString("base64"), mimeType: "image/png" },
+											],
+										}
+									: undefined,
+						}),
+					],
+				}),
+			]),
+		);
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Screens.name]: [] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.screens", Screens, () => ({ tools: [shot, nested, plain] })),
+				{ name: "test.hooked", facet: hooked },
+			],
+		});
+		const harness = await world.harness(context);
+		await waitFor(async () => (await scheduling(world!)) === "running");
+		const calling = (tool: string) => [
+			fauxAssistantMessage([fauxToolCall(tool, {})], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxText("ok")]),
+		];
+		FAUX.setResponses([...calling("screens_nested"), ...calling("screens_plain")]);
+		assert.equal(
+			await settled(harness, await harness.submit(undefined, { text: "n", requestId: "r-n" }, context)),
+			"done",
+		);
+		assert.equal(
+			await settled(harness, await harness.submit(undefined, { text: "p", requestId: "r-p" }, context)),
+			"done",
+		);
+		const { results } = await transcript(harness);
+		assert.equal(results[0], "3000x2000");
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		assert.ok(await fittedImage(root, "screens_plain"));
+		const child = await harness.durable.commit(async (tx) => {
+			const owner = await tx.createTask(Sleeper, null, {
+				ownership: { kind: "conversation" },
+				conversationId: ROOT_CONVERSATION_ID,
+			});
+			return (await tx.createConversation({ ownership: { kind: "task", taskId: owner } })).id;
+		}, context);
+		const subagent = (await harness.durable.conversation(child, context))!;
+		FAUX.setResponses(calling("screens_shot"));
+		const id = (await subagent.submit({ type: "input", content: "shoot", requestId: "r-sub" }, context)).id;
+		assert.equal(await settled(harness, id), "done");
+		assert.ok(await fittedImage(subagent, "screens_shot"));
+	});
+});
+
+/** Whether `conversation`'s result of tool `name` carries one image, fitted within 2000x2000. */
+async function fittedImage(conversation: Conversation, name: string): Promise<boolean> {
+	const { messages } = await conversation.context(context);
+	const result = messages.find((message) => message.role === "toolResult" && message.toolName === name);
+	if (result?.role !== "toolResult") return false;
+	const images = result.content.filter((part) => part.type === "image");
+	const [width, height] = images.length === 1 ? pngSize(Buffer.from(images[0]!.data, "base64")) : [0, 0];
+	return width > 0 && width <= 2000 && height <= 2000;
+}
+
+/** A kind whose part gives one tool, `tools_run`. */
+const Tools = defineThing("test.tools", { version: 1, ticks: {}, input: obj({}) });
+
+/** How often the `Tools` facet's setup ran: each run (a load, a reload) is a new version of its code. */
+let generation = 0;
+
+/** Lets the running `tools_run` call end; resolved once a call entered. */
+let gate = Promise.withResolvers<void>();
+let entered = Promise.withResolvers<void>();
+
+/**
+ * The `Tools` facet: each setup is a new version of its code, whose `tools_run` answers its version once the test opens
+ * the gate (or at once with `waits: false`), and settles when its call is aborted.
+ */
+const toolsFacet = (waits = true) => ({
+	name: "test.tools",
+	facet: defineFacet((_host, self) => {
+		const version = ++generation;
+		const run = defineTool({
+			name: "tools_run",
+			description: "Runs.",
+			parameters: obj({}),
+			execute: async (_args, _api, ctx) => {
+				entered.resolve();
+				if (waits) await Promise.race([gate.promise, untilAborted(ctx)]);
+				return { output: [{ type: "text", text: `v${version}` }] };
+			},
+		});
+		thingHarness(self, Tools, () => ({ tools: [run] }));
+	}),
+});
+
+/** The texts of the root conversation's tool results and its last assistant message. */
+async function transcript(harness: OpenHarness) {
+	const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+	const { messages } = await root.context(context);
+	const texts = (role: string) => {
+		const found: string[] = [];
+		for (const message of messages) {
+			if (message.role !== role) continue;
+			if (typeof message.content === "string") found.push(message.content);
+			else for (const part of message.content) if (part.type === "text") found.push(part.text);
+		}
+		return found;
+	};
+	return { results: texts("toolResult"), answers: texts("assistant") };
+}
+
+/** The extensions of the root conversation, in order. */
+async function extensions(harness: OpenHarness) {
+	const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+	return (await root.agent(context)).extensions;
+}
+
+/** A world holding the model provider and `Tools`, with the facet `toolsFacet(waits)` and `facets`. */
+const toolsWorld = (options: { waits?: boolean; at?: string; facets?: WorldOptions["facets"] } = {}) =>
+	harnessWorld(context, {
+		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Tools.name]: [] }),
+		settings: SETTINGS,
+		facets: [toolsFacet(options.waits), ...(options.facets ?? [])],
+		...(options.at === undefined ? {} : { at: options.at }),
+	});
+
+/** Submits a turn whose model calls `tools_run` once, then answers "done". */
+async function submitRun(harness: OpenHarness, requestId: string) {
+	gate = Promise.withResolvers<void>();
+	entered = Promise.withResolvers<void>();
+	FAUX.setResponses([
+		fauxAssistantMessage([fauxToolCall("tools_run", {})], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("done")]),
+	]);
+	return await harness.submit(undefined, { text: "run", requestId }, context);
+}
+
+/** The settled status of submission `id`. */
+async function settled(harness: OpenHarness, id: SubmissionId) {
+	return (await (await harness.durable.submission(id, context))!.wait(context)).status;
+}
+
+describe("reloads while in use", () => {
+	it("a kind's plugin mid-call: its extension replaced in place, the running call finishing on the old code", async () => {
+		world = await toolsWorld();
+		const harness = await world.harness(context);
+		const id = await submitRun(harness, "r-kind");
+		await entered.promise;
+		const before = await extensions(harness);
+		const old = before.find(({ name }) => name === Tools.name);
+		await world.reload("test.tools", context);
+		await waitFor(async () => (await extensions(harness)).find(({ name }) => name === Tools.name) !== old);
+		const after = await extensions(harness);
+		assert.deepEqual(
+			after.map(({ name }) => name),
+			before.map(({ name }) => name),
+		);
+		assert.ok(after.every((extension, i) => extension === before[i] || extension.name === Tools.name));
+		gate.resolve();
+		assert.equal(await settled(harness, id), "done");
+		const { results, answers } = await transcript(harness);
+		assert.deepEqual(results, [`v${generation - 1}`]);
+		assert.equal(answers.at(-1), "done");
+	});
+
+	it("the harness plugin mid-run: the old Durable closed, the new one resuming the run to its answer", async () => {
+		world = await toolsWorld();
+		const old = await world.harness(context);
+		const id = await submitRun(old, "r-harness");
+		await entered.promise;
+		const { durable } = old;
+		await world.reload(HARNESS.name, context);
+		const registry = await world.host.registry(SessionHarness, context);
+		const renewed = (await until(registry, (value) => value !== undefined && value !== old, context))!;
+		await assert.rejects(durable.inspect(context));
+		assert.equal(await settled(renewed, id), "done");
+		assert.equal((await transcript(renewed)).answers.at(-1), "done");
+	});
+
+	it("the things plugin: the kinds' extensions stay, and a submit after it runs", async () => {
+		world = await toolsWorld({ waits: false });
+		const harness = await world.harness(context);
+		const before = (await extensions(harness)).map(({ name }) => name);
+		await world.reload("@earendil-works/p4-things", context);
+		const id = await submitRun(harness, "r-things");
+		assert.equal(await settled(harness, id), "done");
+		assert.deepEqual(
+			(await extensions(harness)).map(({ name }) => name),
+			before,
+		);
+	});
+});
+
+describe("a tool's Chord calls", () => {
+	it("run as the session's worker: every phase context carries the worker's host", async () => {
+		const Who = defineThing("test.who", { version: 1, ticks: {}, input: obj({}) });
+		const who = defineTool({
+			name: "who_am_i",
+			description: "Answers who the tool acts as.",
+			parameters: obj({}),
+			execute: async (_args, _api, ctx) => ({
+				output: [{ type: "text", text: await chord(async (scope) => JSON.stringify(scope.principal), ctx) }],
+			}),
+		});
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Who.name]: [] }),
+			settings: SETTINGS,
+			facets: [partFacet("test.who", Who, () => ({ tools: [who] }))],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([
+			fauxAssistantMessage([fauxToolCall("who_am_i", {})], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxText("ok")]),
+		]);
+		const id = await harness.submit(undefined, { text: "who", requestId: "r-who" }, context);
+		assert.equal(await settled(harness, id), "done");
+		assert.deepEqual(
+			(await transcript(harness)).results.map((text) => JSON.parse(text)),
+			[{ kind: "worker", session: "s1" }],
+		);
+	});
+});
+
+/** A `HarnessPlugins` extension with the napper's task. */
+const napping = {
+	name: "test.napping",
+	facet: defineFacet((_host, self) =>
+		self.contribute(HarnessPlugins, [defineExtension({ name: "test.napping", tasks: [Napper] })]),
+	),
+};
+
+describe("a worker restart", () => {
+	it("resumes the stored run to its answer, and a subagent's stored task of an always-installed extension", async () => {
+		const first = await toolsWorld({ facets: [napping] });
+		world = first;
+		const harness = await first.harness(context);
+		// A subagent's conversation, owned by a task of the root; the napper runs in it.
+		const { child, napper } = await harness.durable.commit(async (tx) => {
+			const owner = await tx.createTask(Sleeper, null, {
+				ownership: { kind: "conversation" },
+				conversationId: ROOT_CONVERSATION_ID,
+			});
+			const child = (await tx.createConversation({ ownership: { kind: "task", taskId: owner } })).id;
+			const napper = await tx.createTask(Napper, null, {
+				ownership: { kind: "conversation" },
+				conversationId: child,
+			});
+			return { child, napper };
+		}, context);
+		const names = (await (await harness.durable.conversation(child, context))!.agent(context)).extensions.map(
+			({ name }) => name,
+		);
+		assert.ok(names.includes("test.napping") && names.includes("fit-images"), names.join());
+		const id = await submitRun(harness, "r-restart");
+		await entered.promise;
+		await first.stop(context);
+		world = await toolsWorld({ facets: [napping], at: first.path });
+		try {
+			const resumed = await world.harness(context);
+			assert.equal(await settled(resumed, id), "done");
+			assert.equal((await transcript(resumed)).answers.at(-1), "done");
+			await waitFor(async () => {
+				const task = await resumed.durable.commit((tx) => tx.task(napper), context);
+				return task?.state.status === "terminal";
+			});
+		} finally {
+			await first.close(context);
+		}
+	});
+});
+
+describe("deadlines at a restart", () => {
+	it("resume nothing before work resumes: a due sleep waits for the holding", async () => {
+		const first = await harnessWorld(context, { session: false, facets: [napping] });
+		world = first;
+		const harness = await first.harness(context);
+		const napper = await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Napper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		await until(harness.deadline, ({ at }) => at !== undefined, context);
+		await first.stop(context);
+		world = await harnessWorld(context, { facets: [napping], at: first.path });
+		try {
+			const resumed = await world.harness(context);
+			const status = async () => (await resumed.durable.commit((tx) => tx.task(napper), context))?.state.status;
+			// Past the nap's deadline, with no holding yet: the sleep stays.
+			await settledFor(500);
+			assert.equal(await status(), "sleeping");
+			world.hold(holdingOf({}));
+			world.settle(SETTINGS);
+			await waitFor(async () => (await status()) === "terminal");
+		} finally {
+			await first.close(context);
+		}
+	});
+});
+
+describe("the ready bound", () => {
+	it(
+		"bounds the whole wait: past READY_MS work resumes and a submit goes on, reported",
+		{ timeout: 30_000 },
+		async () => {
+			const reported: string[] = [];
+			mock.method(console, "error", (...args: unknown[]) => void reported.push(args.join(" ")));
+			const Stuck = defineThing("test.stuck", { version: 1, ticks: {}, input: obj({}) });
+			const effect = Promise.withResolvers<void>();
+			world = await harnessWorld(context, {
+				holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Stuck.name]: [] }),
+				settings: SETTINGS,
+				facets: [
+					partFacet("test.stuck", Stuck, () => ({
+						tasks: [sleeping("test.stuck.task", 1000)],
+						ready: () => new Promise<void>(() => {}),
+						// It must outlive any one submit: it runs in the harness's context, which no caller cancels.
+						effect: () => effect.promise,
+					})),
+				],
+			});
+			try {
+				const harness = await world.harness(context);
+				FAUX.setResponses([fauxAssistantMessage("late")]);
+				const started = performance.now();
+				const id = await harness.submit(undefined, { text: "hi", requestId: "r-late" }, context);
+				assert.ok(performance.now() - started >= READY_MS - 100);
+				assert.equal(await scheduling(world), "running");
+				assert.equal(await settled(harness, id), "done");
+				assert.ok(
+					reported.some((line) => line.includes(`the parts not ready in ${READY_MS} ms`)),
+					reported.join("\n"),
+				);
+				// The effect hasn't run: the part's new task stays out.
+				assert.deepEqual((await extensions(harness)).find(({ name }) => name === Stuck.name)?.tasks, []);
+			} finally {
+				effect.resolve();
+				mock.restoreAll();
+			}
+		},
+	);
+
+	it("rejects at once when the caller cancels, whatever a part's effect does", async () => {
+		const Stuck = defineThing("test.stuck", { version: 1, ticks: {}, input: obj({}) });
+		const effect = Promise.withResolvers<void>();
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [Stuck.name]: [] }),
+			settings: SETTINGS,
+			facets: [partFacet("test.stuck", Stuck, () => ({ effect: () => effect.promise }))],
+		});
+		try {
+			const harness = await world.harness(context);
+			const reported: string[] = [];
+			mock.method(console, "error", (...args: unknown[]) => void reported.push(args.join(" ")));
+			const gone = new Error("the caller went");
+			const { context: cancelled, cancel } = withCancel(context);
+			const started = performance.now();
+			const submitting = assert.rejects(
+				harness.submit(undefined, { text: "hi", requestId: "r-cancel" }, cancelled),
+				(error) => error === gone,
+			);
+			setTimeout(() => cancel(gone), 50);
+			await submitting;
+			assert.ok(performance.now() - started < 1000);
+			assert.ok(!reported.some((line) => line.includes("not ready")), reported.join("\n"));
+		} finally {
+			effect.resolve();
+			mock.restoreAll();
+		}
+	});
+
+	it("waits for the holding's current value: one published during the wait is waited for too", async () => {
+		const Part = defineThing("test.part", { version: 1, ticks: {}, input: obj({}) });
+		const first = Promise.withResolvers<void>();
+		const second = Promise.withResolvers<void>();
+		const updated = Promise.withResolvers<void>();
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [Part.name]: [] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.part", Part, (things) => {
+					if (things.length > 0) updated.resolve();
+					return { ready: () => (things.length > 0 ? second : first).promise };
+				}),
+			],
+		});
+		try {
+			await world.harness(context);
+			world.hold(holdingOf({ [Part.name]: [PROVIDER] }));
+			await updated.promise;
+			first.resolve();
+			await settledFor(30);
+			assert.equal(await scheduling(world), "paused");
+			second.resolve();
+			await waitFor(async () => (await scheduling(world!)) === "running");
+		} finally {
+			first.resolve();
+			second.resolve();
+		}
+	});
+
+	it("waits for a kind a holding applied during the wait gives: its new part's ready before resume", async () => {
+		// Astra's repro (review round 2), with the parts' wait in the place of the settings drain.
+		const First = defineThing("test.first", { version: 1, ticks: {}, input: obj({}) });
+		const Gate = defineThing("test.gate", { version: 1, ticks: {}, input: obj({}) });
+		const first = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const given = Promise.withResolvers<void>();
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [First.name]: [] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.first", First, () => ({ ready: () => first.promise })),
+				partFacet("test.gate", Gate, (things) => {
+					if (things.length === 0) return {};
+					given.resolve();
+					return { ready: () => gate.promise };
+				}),
+			],
+		});
+		try {
+			await world.harness(context);
+			world.hold(holdingOf({ [First.name]: [], [Gate.name]: [PROVIDER] }));
+			await given.promise;
+			first.resolve();
+			await settledFor(30);
+			assert.equal(await scheduling(world), "paused", "the new kind's part not ready");
+			gate.resolve();
+			await waitFor(async () => (await scheduling(world!)) === "running");
+		} finally {
+			first.resolve();
+			gate.resolve();
+		}
+	});
+
+	it("isolates a part whose ready fails: another part's effect is still waited for", async () => {
+		const Bad = defineThing("test.bad", { version: 1, ticks: {}, input: obj({}) });
+		const Slow = defineThing("test.slow", { version: 1, ticks: {}, input: obj({}) });
+		const entered = Promise.withResolvers<void>();
+		const done = Promise.withResolvers<void>();
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [Bad.name]: [], [Slow.name]: [] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.bad", Bad, () => ({ ready: () => Promise.reject(new Error("ready failed")) })),
+				partFacet("test.slow", Slow, () => ({
+					effect: async () => {
+						entered.resolve();
+						await done.promise;
+					},
+				})),
+			],
+		});
+		try {
+			await world.harness(context);
+			await entered.promise;
+			await settledFor(30);
+			assert.equal(await scheduling(world), "paused");
+			done.resolve();
+			await waitFor(async () => (await scheduling(world!)) === "running");
+		} finally {
+			done.resolve();
+		}
+	});
+});
+
+/** The runner plugin on the worker: it stops the worker once idle for its idle time. */
+const RUNNER = { name: "@earendil-works/p4-runner", facet: runnerWorker };
+
+describe("the runner's idle stop", () => {
+	it("waits while a sleep's deadline isn't acknowledged, and stops the worker once it is", async () => {
+		const plugin = defineFacet((_host, self) =>
+			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper] })]),
+		);
+		const idleMs = 100;
+		world = await harnessWorld(context, {
+			session: false,
+			idleMs,
+			facets: [{ name: "test.plugin", facet: plugin }, RUNNER],
+		});
+		const harness = await world.harness(context);
+		await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		const published = await until(harness.deadline, ({ at }) => at !== undefined, context);
+		// Several idle times pass with every task parked: the unacknowledged deadline keeps the worker.
+		await settledFor(idleMs * 5);
+		assert.equal(world.closes(), 0);
+		harness.acknowledged(published);
+		await waitFor(async () => world!.closes() === 1);
+	});
+});
+
+/** A source a part follows (`againWhen`): a writable of a host-lifetime object, served on the test worker. */
+const Source = local("test.source", { version: 1, params: {}, members: {} });
+
+/** A kind whose part follows `Source` and holds it through the session. */
+const Followed = defineThing("test.followed", { version: 1, ticks: {}, input: obj({}) });
+
+describe("GC", () => {
+	for (const hang of ["effect", "ready"] as const) {
+		it(`lets go of cancelled submits at once, while the ${hang} they waited for still runs`, async () => {
+			// Astra's repros (review rounds 2 and 3): a hanging effect, a part's shared `ready: () => loading`.
+			const Hang = defineThing("test.hang", { version: 1, ticks: {}, input: obj({}) });
+			const loading = Promise.withResolvers<void>();
+			const started = Promise.withResolvers<void>();
+			const waits = async () => {
+				started.resolve();
+				await loading.promise;
+			};
+			world = await harnessWorld(context, {
+				holding: holdingOf({ [Hang.name]: [] }),
+				settings: SETTINGS,
+				facets: [partFacet("test.hang", Hang, () => (hang === "effect" ? { effect: waits } : { ready: waits }))],
+			});
+			try {
+				const harness = await world.harness(context);
+				await started.promise;
+				const submitted = async (i: number) => {
+					const caller = { i };
+					const { context: own, cancel } = withCancel(withContextValue(CALLER, caller, context));
+					const submitting = harness.submit(undefined, { text: "hi", requestId: `r-gone-${i}` }, own);
+					await settledFor(0);
+					// The reason carries the caller too: what a waiter left on the shared work would keep.
+					cancel(Object.assign(new Error("the caller went"), { caller }));
+					await assert.rejects(submitting, /the caller went/);
+					return new WeakRef(caller);
+				};
+				const refs: WeakRef<object>[] = [];
+				for (let i = 0; i < 12; i++) refs.push(await submitted(i));
+				assert.ok(await collected(refs), `${refs.filter((ref) => ref.deref()).length} of 12 callers kept`);
+			} finally {
+				loading.resolve();
+			}
+		});
+	}
+
+	/** What the parts gave, weakly: per call of the part, its result, tool, `again`'s refresh and the session. */
+	let given: { result: WeakRef<object>; tool: WeakRef<object>; refresh?: WeakRef<object>; session: WeakRef<object> }[];
+	/** The source's writable, once served. */
+	let source: Writable<number> | undefined;
+	/** The reference the part held through the session. */
+	let held: WeakRef<object> | undefined;
+
+	const followed = {
+		name: "test.followed",
+		facet: defineFacet((host, self) => {
+			host.serve(Source, (_params, object) => {
+				source = object.writable(0);
+				return {};
+			});
+			thingHarness(self, Followed, (_things, session) => {
+				const tool = defineTool({
+					name: "followed_read",
+					description: "Reads.",
+					parameters: obj({}),
+					execute: async () => ({ output: [] }),
+				});
+				const entry: (typeof given)[number] = {
+					result: new WeakRef({}),
+					tool: new WeakRef(tool),
+					session: new WeakRef(session),
+				};
+				const result: HarnessPart = {
+					tools: [tool],
+					...(source === undefined
+						? {}
+						: {
+								again: (refresh: () => void) => {
+									entry.refresh = new WeakRef(refresh);
+									held ??= new WeakRef(session.hold(Source, {}, context));
+									return againWhen([source!], (value) => value)(refresh);
+								},
+							}),
+				};
+				entry.result = new WeakRef(result);
+				given.push(entry);
+				return result;
+			});
+		}),
+	};
+
+	it("lets go of what a kind gave before, its watch included, once it is given again", async () => {
+		given = [];
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [Followed.name]: [] }),
+			settings: SETTINGS,
+			facets: [followed],
+		});
+		await world.harness(context);
+		await world.host.get(Source, {}, context);
+		world.hold(holdingOf({ [Followed.name]: [PROVIDER] }));
+		await waitFor(async () => given.some(({ refresh }) => refresh !== undefined));
+		const first = given.at(-1)!;
+		// A change of what it follows gives the kind again: the first give's result, tool and watch are let go.
+		source!.set(1);
+		await waitFor(async () => given.at(-1) !== first);
+		assert.ok(await collected([first.result, first.tool, first.refresh!]));
+	});
+
+	it("releases what the session held when the harness closes (a reload), the worker still running", async () => {
+		given = [];
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [Followed.name]: [] }),
+			settings: SETTINGS,
+			facets: [followed],
+		});
+		await world.harness(context);
+		await world.host.get(Source, {}, context);
+		await waitFor(async () => given.length > 0);
+		// Held from outside any of the host's calls, as a tool's code holds through the session it kept.
+		const session = given.at(-1)!.session.deref() as HarnessSession;
+		const ref = session.hold(Source, {}, context);
+		await until(ref.state, (state) => state.kind === "live", context);
+		await world.reload(HARNESS.name, context);
+		// The old harness's close runs after the reload answered (its Durable closes first); an ended reference's watch
+		// ends with it.
+		await until(ref.state, (state) => state.kind === "ended", within("the session's hold ends", context)).catch(
+			() => {},
+		);
+		assert.equal(ref.state.value.kind, "ended");
+	});
+
+	it("ends a hold a part made with its give's ready context once that give ends (the part given again)", async () => {
+		const Keeper = defineThing("test.keeper", { version: 1, ticks: {}, input: obj({}) });
+		const holds: Reference<typeof Source>[] = [];
+		const keeper = {
+			name: "test.keeper",
+			facet: defineFacet((host, self) => {
+				host.serve(Source, () => ({}));
+				thingHarness(self, Keeper, (_things, session) => ({
+					ready: async (ctx) => void holds.push(session.hold(Source, {}, ctx)),
+				}));
+			}),
+		};
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [Keeper.name]: [] }),
+			settings: SETTINGS,
+			facets: [keeper],
+		});
+		await world.harness(context);
+		await waitFor(async () => holds.length === 1);
+		await until(holds[0]!.state, (state) => state.kind === "live", context);
+		world.hold(holdingOf({ [Keeper.name]: [PROVIDER] }));
+		await waitFor(async () => holds[0]!.state.value.kind === "ended");
+	});
+
+	it("lets go of the harness, its session object and what the session held once the worker closes", async () => {
+		given = [];
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [Followed.name]: [] }),
+			settings: SETTINGS,
+			facets: [followed],
+		});
+		const harness = new WeakRef(await world.harness(context));
+		await world.host.get(Source, {}, context);
+		world.hold(holdingOf({ [Followed.name]: [PROVIDER] }));
+		await waitFor(async () => held !== undefined);
+		const refs = [harness, held!, ...given.flatMap(({ result, session }) => [result, session])];
+		await world.close(context);
+		world = undefined;
+		source = undefined;
+		held = undefined;
+		assert.ok(await collected(refs));
+	});
+});
+
+/** A task that sleeps until its input (an epoch time), then ends. */
+const SleepUntil = defineTask<number, { phase: "sleep" } | { phase: "end" }, null>({
+	name: "test.sleep-until",
+	version: 1,
+	initial: () => ({ phase: "sleep" }),
+	phases: {
+		sleep: (task, runtime, ctx) => runtime.sleepUntil(task.input, { phase: "end" }, ctx),
+		end: (_task, runtime, ctx) =>
+			runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), ctx),
+	},
+	abort: (_task, runtime, ctx) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
+});
+
+describe("the idle handover", () => {
+	it("never stops on an old acknowledgement of the same deadline (a sleep, cleared, then again at the same ms)", async () => {
+		const plugin = defineFacet((_host, self) =>
+			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [SleepUntil] })]),
+		);
+		const idleMs = 50;
+		world = await harnessWorld(context, {
+			session: false,
+			idleMs,
+			facets: [{ name: "test.plugin", facet: plugin }, RUNNER],
+		});
+		const harness = await world.harness(context);
+		const busy = await world.host.registry(WorkerBusy, context);
+		const when = Date.now() + 60_000;
+		const sleep = () =>
+			harness.durable.commit(
+				(tx) =>
+					tx.createTask(SleepUntil, when, {
+						ownership: { kind: "conversation" },
+						conversationId: ROOT_CONVERSATION_ID,
+					}),
+				context,
+			);
+		const first = await sleep();
+		const a = await until(harness.deadline, ({ at }) => at === when, context);
+		harness.acknowledged(a);
+		await waitFor(async () => busy.value === 0);
+		// The reporter sends the clear; the server applies it (no alarm now), its reply still on its way.
+		await harness.durable.abortTask(first, context);
+		const cleared = await until(harness.deadline, ({ at }) => at === undefined, context);
+		await sleep();
+		const again = await until(harness.deadline, ({ at }) => at === when, context);
+		assert.notEqual(again, a, "the same deadline again is a publication of its own");
+		const closes = world.closes();
+		await settledFor(idleMs * 5);
+		assert.equal(busy.value, 1);
+		assert.equal(world.closes(), closes, "stopped with a sleep the server holds no alarm for");
+		harness.acknowledged(cleared);
+		await settledFor(idleMs * 3);
+		assert.equal(world.closes(), closes);
+		harness.acknowledged(again);
+		await waitFor(async () => world!.closes() > closes);
+	});
+
+	it("counts only this harness's current publication: a reply naming its predecessor's acknowledges nothing", async () => {
+		const plugin = defineFacet((_host, self) =>
+			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [SleepUntil] })]),
+		);
+		world = await harnessWorld(context, {
+			session: false,
+			idleMs: 35,
+			facets: [{ name: "test.plugin", facet: plugin }, RUNNER],
+		});
+		const registered = await world.host.registry(SessionHarness, context);
+		const old = await world.harness(context);
+		const sleep = (at: number) =>
+			old.durable.commit(
+				(tx) =>
+					tx.createTask(SleepUntil, at, {
+						ownership: { kind: "conversation" },
+						conversationId: ROOT_CONVERSATION_ID,
+					}),
+				context,
+			);
+		// The old harness publishes A; while the reporter's report of A is on its way, B (earlier), then a reload.
+		const late = Date.now() + 90_000;
+		const early = late - 60_000;
+		await sleep(late);
+		const pending = await until(old.deadline, ({ at }) => at === late, context);
+		await sleep(early);
+		await until(old.deadline, ({ at }) => at === early, context);
+		await world.reload(HARNESS.name, context);
+		const fresh = (await until(registered, (value) => value !== undefined && value !== old, context))!;
+		const current = await until(fresh.deadline, ({ at }) => at === early, context);
+		const busy = await world.host.registry(WorkerBusy, context);
+		await waitFor(async () => busy.value === 1);
+		const closes = world.closes();
+		// The reply for A reaches the reporter, whose harness is the new one now: the server holds an alarm for A only.
+		fresh.acknowledged(pending);
+		await settledFor(100);
+		assert.deepEqual({ busy: busy.value, closes: world.closes() - closes }, { busy: 1, closes: 0 });
+		fresh.acknowledged(current);
+		await waitFor(async () => world!.closes() > closes);
+	});
+
+	it("lets a worker no reporter follows stop once its last sleep ran", async () => {
+		const plugin = defineFacet((_host, self) =>
+			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [SleepUntil] })]),
+		);
+		world = await harnessWorld(context, {
+			session: false,
+			idleMs: 50,
+			facets: [{ name: "test.plugin", facet: plugin }, RUNNER],
+		});
+		const harness = await world.harness(context);
+		await harness.durable.commit(
+			(tx) =>
+				tx.createTask(SleepUntil, Date.now() + 100, {
+					ownership: { kind: "conversation" },
+					conversationId: ROOT_CONVERSATION_ID,
+				}),
+			context,
+		);
+		await until(harness.deadline, ({ at }) => at !== undefined, context);
+		const closes = world.closes();
+		await waitFor(async () => world!.closes() > closes);
+		assert.equal(harness.deadline.value.at, undefined);
+	});
+});
+
+describe("a withdrawn holding", () => {
+	it("uninstalls the kinds and stops their watches when the holding's plugin goes", async () => {
+		const Leased = defineThing("test.leased", { version: 1, ticks: {}, input: obj({}) });
+		let stops = 0;
+		let session: HarnessSession | undefined;
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [Leased.name]: [PROVIDER] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.leased", Leased, (_things, given) => {
+					session = given;
+					return { again: () => () => void stops++ };
+				}),
+			],
+		});
+		const harness = await world.harness(context);
+		await waitFor(async () => (await extensions(harness)).some(({ name }) => name === Leased.name));
+		await world.reload(
+			"test.session",
+			context,
+			defineFacet(() => {}),
+		);
+		await waitFor(async () => !(await extensions(harness)).some(({ name }) => name === Leased.name));
+		assert.equal(stops, 1);
+		assert.ok((await extensions(harness)).some(({ name }) => name === "fit-images"));
+		// A part's session object holds nothing of the withdrawn holding: no things, its workspace only.
+		assert.deepEqual([session?.things(Leased), session?.workspace], [[], "w1"]);
+	});
+});
+
+describe("the models", () => {
+	it("gives the root the session's model once its provider offers it, not before", async () => {
+		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
+		const harness = await world.harness(context);
+		await waitFor(async () => (await scheduling(world!)) === "running");
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		assert.equal((await root.agent(context)).model, undefined);
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+		await waitFor(async () => (await root.agent(context)).model?.provider === FAUX.provider.id);
+	});
+
+	it("changes a running conversation's model only once the models have it: its next request uses it", async () => {
+		// Astra's must 2 (review round 4): an on-demand model configured before it existed failed `no_model`.
+		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+		const paused = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const pause = defineTool({
+			name: "late_pause",
+			description: "Pauses.",
+			parameters: obj({}),
+			execute: async () => {
+				paused.resolve();
+				await resume.promise;
+				return { output: [{ type: "text", text: "ok" }] };
+			},
+		});
+		const late = fauxProvider({ provider: "late-1", models: [{ id: "m9" }] });
+		let offered = false;
+		let refresh: (() => void) | undefined;
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Late.name]: [] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.late", Late, () => ({
+					tools: [pause],
+					providers: offered ? [late.provider] : [],
+					again: (asked) => {
+						refresh = asked;
+						return () => {};
+					},
+				})),
+			],
+		});
+		try {
+			const harness = await world.harness(context);
+			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+			FAUX.setResponses([fauxAssistantMessage([fauxToolCall("late_pause", {})], { stopReason: "toolUse" })]);
+			late.setResponses([fauxAssistantMessage("from m9")]);
+			const id = await harness.submit(undefined, { text: "go", requestId: "r-late" }, context);
+			await paused.promise;
+			world.settle({
+				...SETTINGS,
+				conversations: new Map([["1", { model: { ...CHOICE, provider: "late-1", model: "m9" } }]]),
+			});
+			await settledFor(20);
+			// The models don't have it yet: the conversation keeps its model.
+			assert.equal((await root.agent(context)).model?.modelId, "m1");
+			offered = true;
+			refresh!();
+			await waitFor(async () => (await root.agent(context)).model?.modelId === "m9");
+			resume.resolve();
+			assert.equal(await settled(harness, id), "done");
+			assert.equal((await transcript(harness)).answers.at(-1), "from m9");
+		} finally {
+			resume.resolve();
+		}
+	});
+
+	for (const offered of [false, true])
+		it(`never writes a choice withdrawn ${offered ? "after" : "before"} its model was offered while a follow was held up`, async () => {
+			// Astra's must 2 of review round 5 and must 1 of round 6: a follow held up behind another write wrote a choice
+			// a newer row had withdrawn (and, in round 6, whose definition was gone): the next request ended `no_model`.
+			const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+			const late = fauxProvider({ provider: "late-1", models: [{ id: "b" }] });
+			let given = offered;
+			let refresh: (() => void) | undefined;
+			world = await harnessWorld(context, {
+				holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Late.name]: [] }),
+				settings: SETTINGS,
+				facets: [
+					partFacet("test.late", Late, () => ({
+						providers: given ? [late.provider] : [],
+						again: (asked) => {
+							refresh = asked;
+							return () => {};
+						},
+					})),
+				],
+			});
+			const harness = await world.harness(context);
+			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+			await waitFor(async () => (await root.agent(context)).model?.modelId === "m1");
+			const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+			// The follow's write of the other conversation's compaction waits behind another commit until released.
+			const entered = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			const commit = harness.durable.commit.bind(harness.durable);
+			let gate = true;
+			mock.method(harness.durable, "commit", async (...args: Parameters<typeof commit>) => {
+				if (gate) {
+					gate = false;
+					entered.resolve();
+					await release.promise;
+				}
+				return commit(...args);
+			});
+			try {
+				const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
+				const b = { ...CHOICE, provider: "late-1", model: "b" };
+				world.settle({
+					...SETTINGS,
+					conversations: new Map([
+						["1", { model: b }],
+						[String(other.id), { compaction }],
+					]),
+				});
+				await entered.promise;
+				world.settle({
+					...SETTINGS,
+					conversations: new Map([[String(other.id), { compaction: { ...compaction, reserveTokens: 513 } }]]),
+				});
+				given = !offered;
+				refresh!();
+				release.resolve();
+				await waitFor(async () => (await other.agent(context)).compaction?.reserveTokens === 513);
+				const asked: string[] = [];
+				FAUX.setResponses([
+					(_context, _options, _state, model) => {
+						asked.push(model.id);
+						return fauxAssistantMessage("ok");
+					},
+				]);
+				const id = await harness.submit(undefined, { text: "trace", requestId: "r-withdrawn" }, context);
+				assert.equal(await settled(harness, id), "done");
+				assert.deepEqual(asked, ["m1"]);
+			} finally {
+				release.resolve();
+				mock.restoreAll();
+			}
+		});
+
+	it("gives a root without a model the session's model as it is when the models have it, not the one it was made with", async () => {
+		// Astra's must 1 (review round 8): the root took both the session's new model and the one it was made with in one
+		// pass, the latter last, and kept the old model.
+		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
+		const harness = await world.harness(context);
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		assert.equal((await root.agent(context)).model, undefined);
+		world.settle({ ...SETTINGS, model: { ...CHOICE, model: "m2" } });
+		await settledFor(0);
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+		const asked: string[] = [];
+		FAUX.setResponses([
+			(_context, _options, _state, model) => {
+				asked.push(model.id);
+				return fauxAssistantMessage("ok");
+			},
+		]);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-root" }, context);
+		assert.equal(await settled(harness, id), "done");
+		assert.deepEqual(asked, ["m2"]);
+		// Another top-level conversation keeps the model it was made with.
+		assert.equal((await other.agent(context)).model?.modelId, "m1");
+	});
+
+	it("writes nothing of a pass whose choice is withdrawn while it stages its writes", async () => {
+		// Astra's must 2 (review round 8): the pair was checked before staging; a withdrawal during it still committed B,
+		// and the next request ended `no_model` though m1 was there.
+		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+		const late = fauxProvider({ provider: "late-1", models: [{ id: "b" }] });
+		let given = true;
+		let refresh: (() => void) | undefined;
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Late.name]: [] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.late", Late, () => ({
+					providers: given ? [late.provider] : [],
+					again: (asked) => {
+						refresh = asked;
+						return () => {};
+					},
+				})),
+			],
+		});
+		const harness = await world.harness(context);
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		await waitFor(async () => (await root.agent(context)).model?.modelId === "m1");
+		const ids = await harness.durable.commit(async (tx) => {
+			const made: ConversationId[] = [];
+			for (let i = 0; i < 64; i++) made.push((await tx.createConversation({ ownership: { kind: "ownerless" } })).id);
+			return made;
+		}, context);
+		const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
+		const entries = ids.map((id): [string, Own] => [String(id), { compaction }]);
+		// The pass's first agent document opened: it stages its writes.
+		const staging = Promise.withResolvers<void>();
+		const commit = harness.durable.commit.bind(harness.durable);
+		let first = true;
+		mock.method(harness.durable, "commit", <T>(change: (tx: Tx) => T | Promise<T>, ctx: Context) => {
+			if (!first) return commit(change, ctx);
+			first = false;
+			return commit((tx) => {
+				// The transaction's document reads, observed (neither delayed nor reordered).
+				const observed = tx as unknown as { doc(...args: unknown[]): Promise<unknown> };
+				const doc = observed.doc.bind(tx);
+				observed.doc = (...args) => {
+					if (args[0] === AgentDoc) staging.resolve();
+					return doc(...args);
+				};
+				return change(tx);
+			}, ctx);
+		});
+		try {
+			world.settle({
+				...SETTINGS,
+				conversations: new Map([...entries, ["1", { model: { ...CHOICE, provider: "late-1", model: "b" } }]]),
+			});
+			await staging.promise;
+			world.settle({ ...SETTINGS, conversations: new Map(entries) });
+			given = false;
+			refresh!();
+			await waitFor(
+				async () =>
+					(await (await harness.durable.conversation(ids[0]!, context))!.agent(context)).compaction
+						?.reserveTokens === 512,
+			);
+			const asked: string[] = [];
+			FAUX.setResponses([
+				(_context, _options, _state, model) => {
+					asked.push(model.id);
+					return fauxAssistantMessage("ok");
+				},
+			]);
+			const id = await harness.submit(undefined, { text: "hi", requestId: "r-staged" }, context);
+			assert.equal(await settled(harness, id), "done");
+			assert.deepEqual(asked, ["m1"]);
+		} finally {
+			mock.restoreAll();
+		}
+	});
+
+	it("runs a submit made while a pass commits on what that pass writes", async () => {
+		// Astra's must 1 (review round 7): a submit right after the pass began writing ran on the old model.
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		const harness = await world.harness(context);
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		await waitFor(async () => (await root.agent(context)).model?.modelId === "m1");
+		const m2 = { ...CHOICE, model: "m2" };
+		const entries: [string, { model: typeof m2 }][] = [];
+		for (let i = 0; i < 32; i++)
+			entries.push([
+				String((await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context)).id),
+				{ model: m2 },
+			]);
+		entries.push(["1", { model: m2 }]);
+		// Observed only: the pass's commit is neither delayed nor reordered.
+		const committing = Promise.withResolvers<void>();
+		const commit = harness.durable.commit.bind(harness.durable);
+		mock.method(harness.durable, "commit", (...args: Parameters<typeof commit>) => {
+			const committed = commit(...args);
+			committing.resolve();
+			return committed;
+		});
+		try {
+			const asked: string[] = [];
+			FAUX.setResponses([
+				(_context, _options, _state, model) => {
+					asked.push(model.id);
+					return fauxAssistantMessage("ok");
+				},
+			]);
+			world.settle({ ...SETTINGS, conversations: new Map(entries) });
+			await committing.promise;
+			const id = await harness.submit(undefined, { text: "trace", requestId: "r-during" }, context);
+			assert.equal(await settled(harness, id), "done");
+			assert.deepEqual(asked, ["m2"]);
+		} finally {
+			mock.restoreAll();
+		}
+	});
+
+	it("looks up no model at a submit while the settings and models stay as the follower reconciled them", async () => {
+		// Astra's should (review round 6): each submit looked up every waiting choice, here 32 for another provider.
+		const Lookups = defineThing("test.lookups", { version: 1, ticks: {}, input: obj({}) });
+		const provider = fauxProvider({ provider: "late-1", models: [{ id: "else" }] }).provider;
+		let lookups = 0;
+		const counted = {
+			...provider,
+			getModels: () => {
+				lookups++;
+				return provider.getModels();
+			},
+		};
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Lookups.name]: [] }),
+			settings: SETTINGS,
+			facets: [partFacet("test.lookups", Lookups, () => ({ providers: [counted] }))],
+		});
+		const harness = await world.harness(context);
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		await waitFor(async () => (await root.agent(context)).model?.modelId === "m1");
+		// New conversations wait for a model the other provider doesn't have.
+		world.settle({ ...SETTINGS, model: { ...CHOICE, provider: "late-1", model: "b" } });
+		FAUX.setResponses(Array.from({ length: 5 }, () => fauxAssistantMessage("ok")));
+		const run = async (i: number) =>
+			assert.equal(
+				await settled(harness, await harness.submit(undefined, { text: "hi", requestId: `r-${i}` }, context)),
+				"done",
+			);
+		await run(0);
+		for (let i = 0; i < 32; i++)
+			await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		lookups = 0;
+		for (let i = 1; i <= 4; i++) await run(i);
+		assert.equal(lookups, 0);
+	});
+
+	it("lets a submit right after a model provider is held reach the model the root has", async () => {
+		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
+		const harness = await world.harness(context);
+		await waitFor(async () => (await scheduling(world!)) === "running");
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+		FAUX.setResponses([fauxAssistantMessage("held")]);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-join" }, context);
+		assert.equal(await settled(harness, id), "done");
+	});
+
+	it("writes a conversation's changed own choice into its agent at once, also mid-run; a submit configures nothing", async () => {
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		const harness = await world.harness(context);
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		await waitFor(async () => (await root.agent(context)).model?.modelId === "m1");
+		const entered = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		FAUX.setResponses([
+			async () => {
+				entered.resolve();
+				await gate.promise;
+				return fauxAssistantMessage("first");
+			},
+		]);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-mid" }, context);
+		await entered.promise;
+		world.settle({ ...SETTINGS, conversations: new Map([["1", { model: { ...CHOICE, model: "m2" } }]]) });
+		await waitFor(async () => (await root.agent(context)).model?.modelId === "m2");
+		gate.resolve();
+		await settled(harness, id);
+		// A changed session model is for new top-level conversations: the root keeps its agent, also at a submit.
+		world.settle({ ...SETTINGS, model: { ...CHOICE, model: "m3" }, conversations: new Map() });
+		FAUX.setResponses([fauxAssistantMessage("second")]);
+		await settled(harness, await harness.submit(undefined, { text: "again", requestId: "r-kept" }, context));
+		assert.equal((await root.agent(context)).model?.modelId, "m2");
+	});
+
+	it("leaves a running stream its Models when the providers change", async () => {
+		// A kind given in the same apply as the model provider: once it is given again, so is the model provider's part.
+		const Probe = defineThing("test.probe", { version: 1, ticks: {}, input: obj({}) });
+		const given: number[] = [];
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Probe.name]: [] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.probe", Probe, (things) => {
+					given.push(things.length);
+					return {};
+				}),
+			],
+		});
+		const harness = await world.harness(context);
+		const entered = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		FAUX.setResponses([
+			async () => {
+				entered.resolve();
+				await gate.promise;
+				return fauxAssistantMessage("kept");
+			},
+		]);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-stream" }, context);
+		await entered.promise;
+		world.hold(holdingOf({ [Probe.name]: [PROVIDER] }));
+		await waitFor(async () => given.includes(1));
+		gate.resolve();
+		assert.equal(await settled(harness, id), "done");
+		assert.equal((await transcript(harness)).answers.at(-1), "kept");
+	});
+});
+
+describe("Durable's run settings", () => {
+	it("reach the next request from a watchable contribution, without a commit", async () => {
+		let given: Writable<RunSettings> | undefined;
+		const plugin = defineFacet((host) =>
+			contribute(host, "test.run", (object) => {
+				given = object.writable<RunSettings>({ stream: { headers: { "x-test": "one" } } });
+				object.contribute(HarnessSettings, given);
+			}),
+		);
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+			facets: [{ name: "test.run", facet: plugin }],
+		});
+		const harness = await world.harness(context);
+		const seen: (string | undefined)[] = [];
+		const answer = (_context: unknown, options: { headers?: Record<string, string | null> } | undefined) => {
+			seen.push(options?.headers?.["x-test"] ?? undefined);
+			return fauxAssistantMessage("ok");
+		};
+		FAUX.setResponses([answer]);
+		assert.equal(
+			await settled(harness, await harness.submit(undefined, { text: "1", requestId: "h1" }, context)),
+			"done",
+		);
+		given!.set({ stream: { headers: { "x-test": "two" } } });
+		FAUX.setResponses([answer]);
+		assert.equal(
+			await settled(harness, await harness.submit(undefined, { text: "2", requestId: "h2" }, context)),
+			"done",
+		);
+		assert.deepEqual(seen, ["one", "two"]);
+		// @ts-expect-error: the extension selection is the harness's, never a run setting.
+		const refused: RunSettings = { extensions: [] };
+		assert.ok(refused);
+	});
+});
+
+describe("a tool's environment", () => {
+	it("is none where no kind gives one: Durable's tools answer an error result", async () => {
+		const Files = defineThing("test.files", { version: 1, ticks: {}, input: obj({}) });
+		const read = createCodingTools().tools!.find(({ name }) => name === "read")!;
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Files.name]: [] }),
+			settings: { ...SETTINGS, location: { machine: "nowhere", folder: "/w" } },
+			facets: [partFacet("test.files", Files, () => ({ tools: [read] }))],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([
+			fauxAssistantMessage([fauxToolCall("read", { path: "a.txt" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxText("ok")]),
+		]);
+		const id = await harness.submit(undefined, { text: "read", requestId: "r-env" }, context);
+		assert.equal(await settled(harness, id), "done");
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		const result = (await root.context(context)).messages.find((message) => message.role === "toolResult");
+		assert.ok(result?.role === "toolResult" && result.isError, JSON.stringify(result));
+	});
+});
+
+/** Polls `done` until it holds (each 10 ms, at most 5 s). */
+async function waitFor(done: () => Promise<boolean>): Promise<void> {
+	const deadline = Date.now() + 5000;
+	while (!(await done())) {
+		if (Date.now() > deadline) throw new Error("waitFor: never held");
+		await settledFor(10);
+	}
+}
+
+/** Lets `ms` pass (a test's settling time, never a gate on work). */
+const settledFor = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A solid grey PNG of `width` x `height`. */
+function png(width: number, height: number): Buffer {
+	const chunk = (type: string, data: Buffer) => {
+		const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+		const out = Buffer.alloc(body.length + 8);
+		out.writeUInt32BE(data.length, 0);
+		body.copy(out, 4);
+		out.writeUInt32BE(crc(body), body.length + 4);
+		return out;
+	};
+	const header = Buffer.alloc(13);
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
+	header.set([8, 0, 0, 0, 0], 8); // 8-bit grey
+	const row = Buffer.alloc(width + 1, 0x80);
+	row[0] = 0;
+	const raw = Buffer.concat(Array.from({ length: height }, () => row));
+	return Buffer.concat([
+		Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+		chunk("IHDR", header),
+		chunk("IDAT", deflateSync(raw)),
+		chunk("IEND", Buffer.alloc(0)),
+	]);
+}
+
+/** A PNG's or JPEG's size from its header. */
+function pngSize(bytes: Buffer): [number, number] {
+	if (bytes[0] === 0x89) return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+	// JPEG: the first start-of-frame marker holds height, then width.
+	for (let i = 2; i < bytes.length; ) {
+		const marker = bytes[i + 1]!;
+		const length = bytes.readUInt16BE(i + 2);
+		if (marker >= 0xc0 && marker <= 0xc3) return [bytes.readUInt16BE(i + 7), bytes.readUInt16BE(i + 5)];
+		i += 2 + length;
+	}
+	throw new Error("no image size");
+}
+
+/** PNG's CRC-32. */
+function crc(bytes: Buffer): number {
+	let c = ~0;
+	for (const byte of bytes) {
+		c ^= byte;
+		for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
+	}
+	return ~c >>> 0;
+}

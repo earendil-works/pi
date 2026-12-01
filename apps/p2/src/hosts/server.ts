@@ -210,6 +210,7 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 		await unlock();
 		throw error;
 	}
+	const protocolErrors = new ProtocolErrorLog();
 	// The server's own requests act as `SERVER`: a worker tells them from a person's (`WorkerBoundary`).
 	const host = createHost({
 		address: Server(),
@@ -221,6 +222,12 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 		// compress, and a tunnel carries them as they are.
 		compression: nodeCompression,
 		onError: (error) => {
+			// A peer's link that broke the protocol (an outdated page's hello, refused) is the peer's problem, and it
+			// retries every few seconds: logged at most once a minute, never an owner notice.
+			if (error.kind === "protocol_error") {
+				protocolErrors.log(error);
+				return;
+			}
 			if (isOwnerNotice(error)) processLogs.notice("server", hostErrorText(error));
 			console.error("p2 server:", error);
 		},
@@ -238,7 +245,10 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 	 * plugins' web facets as scripts that apply in place; served by `web.ts` with p2's own access rules (no routes).
 	 */
 	const surface = serveWeb
-		? webSurface(host, { plugins: chordPlugins, entry: WEB_ENTRY, ...WEB_RESOLUTION, routes: false })
+		? webSurface<P2Principal>(
+				{ plugins: chordPlugins, entry: WEB_ENTRY, ...WEB_RESOLUTION, routes: false },
+				BACKGROUND_CONTEXT,
+			)
 		: undefined;
 	// Listen first so plugins see the actual port, but capture requests/upgrades BEFORE listening.
 	// A reconnect can arrive while plugins load: without an upgrade listener Node treats it as
@@ -418,7 +428,7 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 						name: "chord.telemetry",
 						// Served also while telemetry is off, refusing everyone: a page loaded while it was on (marked to
 						// record) fails `forbidden` at once and stops sending, instead of waiting unbound for a type
-						// nobody serves (`unbound_long`); a worker gets the variant without `ingest`. Nothing is stored.
+						// nobody serves (`unbound_long`); a worker is not granted `ingest`. Nothing is stored.
 						facet: telemetryIngestFacet<P2Principal>({
 							target: telemetry?.telemetry ?? NOTHING_STORED,
 							// Owners' pages only: a guest could open page after page (each its own budget).
@@ -448,6 +458,7 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 		await host.close(BACKGROUND_CONTEXT).catch(() => {});
 		await telemetry?.close().catch(() => {});
 		await store.close(BACKGROUND_CONTEXT).catch(() => {});
+		surface?.close();
 		p2Plugins.close();
 		stopLogs();
 		await new Promise<void>((resolve) => http.close(() => resolve()));
@@ -557,10 +568,12 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 						...plugins.filter((name) => !listed.has(name)),
 					]),
 				].sort();
-			const unknown = wanted.filter((name) => !listed.has(name) && !plugins.includes(name));
-			const names = wanted.filter((name) => !unknown.includes(name));
-			const rebuilt = await rebuild(names);
-			// After the build, which discovered the roots anew.
+			const loaded = plugins;
+			const rebuilt = await rebuild(wanted);
+			// Judged by Chord's discovery after the build, which discovered the roots anew when a named plugin was unknown
+			// to it: a plugin put back (or laid out as p2's own listing does not see it) is applied, not refused.
+			const discovered = new Set(chordPlugins.discovery.plugins.map(({ name }) => name));
+			const unknown = wanted.filter((name) => !discovered.has(name) && !loaded.includes(name));
 			const refusals = [
 				...unknown.map((plugin) => ({ plugin, outcome: "refused" as const, errors: ["No such plugin"] })),
 				...(await discoveryProblems()),
@@ -709,7 +722,10 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 	const credentialAccess = async (request: IncomingMessage, ctx: Ctx): Promise<RequestAccess | undefined> => {
 		for (const resolve of (await host.registry(RequestResolvers, ctx)).value.values()) {
 			const access = resolve(request, ctx);
-			if (access?.principal === undefined && access?.origin.relayUser !== undefined)
+			if (
+				access?.principal === undefined &&
+				(access?.origin.relayUser !== undefined || access?.origin.relayGuest !== undefined)
+			)
 				return { principal: await authenticate(request, access.origin, ctx), origin: access.origin };
 			if (access !== undefined) return access;
 		}
@@ -845,8 +861,8 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 					return;
 				}
 				request.resume();
-				// A Radius user is signed in already; owner sign-in is not for them.
-				if (origin.relayUser !== undefined) {
+				// A Radius user or guest is signed in already; owner sign-in is not for them.
+				if (origin.relayUser !== undefined || origin.relayGuest !== undefined) {
 					response.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
 					response.end("Nothing on this brain is shared with you. Ask its owner for a share link.\n");
 					return;
@@ -957,6 +973,7 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 				await host.close(BACKGROUND_CONTEXT);
 				await telemetry?.close();
 				await store.close(BACKGROUND_CONTEXT);
+				surface?.close();
 				p2Plugins.close();
 				stopLogs();
 				http.closeAllConnections();
@@ -1025,10 +1042,33 @@ function recentErrors(since: number): string[] {
  * the caller is told) or a worker's start (the session's own notice has it).
  */
 function isOwnerNotice(error: HostError): boolean {
-	if (error.kind === "resolve_failed") return false;
+	// A page or worker whose link the heartbeat closed (a sleeping laptop, a lost phone) is no news for the owner.
+	if (error.kind === "resolve_failed" || error.kind === "link_closed") return false;
 	const failure = hostErrorCause(error);
 	return !isChordError(failure, "released") && !isChordError(failure, "forbidden");
 }
+
+/**
+ * Logs links' protocol errors, each text at most once a minute: an outdated client retries its refused hello every few
+ * seconds, and Chord's report names no peer (its text names the peer's protocol).
+ */
+class ProtocolErrorLog {
+	/** When each text was logged last, within the last minute. */
+	readonly #logged = new Map<string, number>();
+
+	/** Logs `error` unless its text was logged within the last minute. */
+	log(error: Extract<HostError, { kind: "protocol_error" }>): void {
+		const text = hostErrorText(error);
+		const now = Date.now();
+		for (const [each, at] of this.#logged) if (now - at >= PROTOCOL_ERROR_LOG_MS) this.#logged.delete(each);
+		if (this.#logged.has(text)) return;
+		this.#logged.set(text, now);
+		console.error("p2 server:", error);
+	}
+}
+
+/** How often one protocol error is logged at most. */
+const PROTOCOL_ERROR_LOG_MS = 60_000;
 
 /** How long a signalled server may take to close before it exits anyway (below `scripts/dev.mjs`'s 10 s SIGKILL). */
 const CLOSE_DEADLINE_MS = 8000;
