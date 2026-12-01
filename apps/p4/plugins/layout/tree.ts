@@ -106,19 +106,34 @@ export function splitPane(tree: PaneNode, pane: string, group: string, edge: Pan
  * `tree` with the divider after child `index` of the split at `path` (child indexes from the root) moved by `delta`
  * (a share of the split's size): the two children beside it change, each keeping at least `MIN_SHARE`, or what it has
  * where that is less (a split of many children, whose pair together holds less than twice `MIN_SHARE`): a share never
- * reaches 0.
+ * reaches 0. The movement is clamped to the room the shrinking side has above that floor, and a side the clamp stops
+ * keeps exactly the floor: no side is derived by subtracting near-equal numbers, which rounds a tiny share to 0.
  */
 export function resizeSplit(tree: PaneNode, path: readonly number[], index: number, delta: number): PaneNode {
 	return atPath(tree, path, (node) => {
 		if (node.kind !== "split" || index < 0 || index + 1 >= node.sizes.length) return node;
-		const pair = node.sizes[index]! + node.sizes[index + 1]!;
-		const least = Math.min(MIN_SHARE, node.sizes[index]!, node.sizes[index + 1]!);
-		const first = Math.min(Math.max(node.sizes[index]! + delta, least), pair - least);
+		const before = node.sizes[index]!;
+		const after = node.sizes[index + 1]!;
+		const least = Math.min(MIN_SHARE, before, after);
+		const moved =
+			delta >= 0 ? shifted(before, after, delta, least) : shifted(after, before, -delta, least)?.toReversed();
+		if (moved === undefined) return node;
 		const sizes = [...node.sizes];
-		sizes[index] = first;
-		sizes[index + 1] = pair - first;
+		sizes[index] = moved[0]!;
+		sizes[index + 1] = moved[1]!;
 		return { ...node, sizes };
 	});
+}
+
+/**
+ * The shares of two neighbours, `grow` and `shrink`, once `by` (at least 0) moved from `shrink` to `grow`, at most the
+ * room `shrink` has above `least`, where it then keeps exactly `least`; `undefined` when nothing moves.
+ */
+function shifted(grow: number, shrink: number, by: number, least: number): readonly [number, number] | undefined {
+	const room = shrink - least;
+	if (by === 0 || room <= 0) return undefined;
+	// Below the room, `shrink - by` is above 0: two different numbers never subtract to 0.
+	return by >= room ? [grow + room, least] : [grow + by, shrink - by];
 }
 
 /**

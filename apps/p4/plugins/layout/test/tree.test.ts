@@ -1,8 +1,8 @@
 // The pane layout's tree (`tree.ts`) as plain functions: opening beside an anchor (a new right split when no other
 // group exists), moving within and between groups, splitting at each edge (merging into a split of the same
 // direction), closing with the neighbour activated and empty groups collapsed, resizing clamped to the smallest share
-// (or what a side has, where a split of many children leaves the pair less: no share reaches 0, the tree still reads
-// back), keeping only known panes, and reading a tree from untrusted JSON.
+// (or what a side has, where a split of many children leaves the pair less: no share reaches 0, a tiny share beside a
+// large one included, the tree still reads back), keeping only known panes, and reading a tree from untrusted JSON.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -165,7 +165,43 @@ describe("resizing", () => {
 		}
 	});
 
-	it("keeps every share above 0 in a split of six, so the resized tree reads back (Astra)", () => {
+	// Astra's round-2 probe: a share far smaller than its neighbour's, which subtracting rounded to 0.
+	it("keeps a tiny share beside a large one in a split of 56, so the resized tree reads back", () => {
+		const panes = Array.from({ length: 56 }, (_, i) => `p${i}`);
+		let tree: PaneNode = splitPane(paneTree(panes), "p1", "g1", "right");
+		for (const pane of panes.slice(2)) tree = splitPane(tree, pane, "g2", "right");
+		if (tree.kind !== "split") assert.fail("a split");
+		assert.ok(tree.sizes[1]! < 1e-15, "one side tiny");
+		assert.ok(parsePaneTree(tree));
+		for (const delta of [0.01, -0.01, 5, -5]) {
+			const resized = resizeSplit(tree, [], 0, delta);
+			if (resized.kind !== "split") assert.fail("still a split");
+			assert.ok(resized.sizes[1]! >= tree.sizes[1]!, `${delta}: ${resized.sizes.slice(0, 2)}`);
+			assert.ok(parsePaneTree(JSON.parse(JSON.stringify(resized))), `${delta}: reads back`);
+		}
+	});
+
+	// Astra's round-2 control: every divider of eight, both ways, small and large moves.
+	it("moves every divider of a split of eight within the floor, keeping the pair's sum and reading back", () => {
+		let tree: PaneNode = paneTree(["a", "b", "c", "d", "e", "f", "g", "h"]);
+		for (const pane of ["b", "c", "d", "e", "f", "g", "h"]) tree = splitPane(tree, pane, "g1", "right");
+		if (tree.kind !== "split") assert.fail("a split");
+		for (let index = 0; index + 1 < tree.sizes.length; index++) {
+			for (const delta of [-100, -1, -0.01, 0, 0.01, 1, 100]) {
+				const resized = resizeSplit(tree, [], index, delta);
+				if (resized.kind !== "split") assert.fail("still a split");
+				assert.ok(parsePaneTree(JSON.parse(JSON.stringify(resized))));
+				const floor = Math.min(MIN_SHARE, tree.sizes[index]!, tree.sizes[index + 1]!);
+				const [before, after] = [resized.sizes[index]!, resized.sizes[index + 1]!];
+				assert.ok(before >= floor - 1e-14 && after >= floor - 1e-14, `${index} ${delta}`);
+				const sum = tree.sizes[index]! + tree.sizes[index + 1]!;
+				assert.ok(Math.abs(before + after - sum) < 1e-14, `${index} ${delta}`);
+			}
+		}
+	});
+
+	// Astra's round-1 probe.
+	it("keeps every share above 0 in a split of six, so the resized tree reads back", () => {
 		let tree: PaneNode = paneTree(["a", "b", "c", "d", "e", "f"]);
 		for (const pane of ["b", "c", "d", "e", "f"]) tree = splitPane(tree, pane, "g1", "right");
 		if (tree.kind !== "split") assert.fail("a split");
