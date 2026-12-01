@@ -632,37 +632,47 @@ import WebKit
 		let pi = try TestPi()
 		defer { pi.close() }
 		_ = NSApplication.shared
+		var failure: (any Error)?
+		// The model, its runs and its window end with this block, also after a failure (Astra, review round 18).
 		do {
 			let model = PiWindowModel(dataDirectory: pi.dataDirectory, open: { Issue.record("opened \($0)") })
 			let window = testWindow()
 			model.attach(to: window)
-			defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window) }
-			let first = Task { await model.run() }
-			try await loaded(model, pi)
-			try await ready(model)
-			// The first run starts a load the Pi holds, which times out once the next run asks for the Pi.
-			pi.hold(true)
-			var timedOut = URLRequest(url: pi.origin.appending(path: "slow"))
-			timedOut.timeoutInterval = 1
-			let load = Task { for try await _ in model.page.load(timedOut) {} }
-			try await until("the load reached the Pi") { pi.pages.contains { $0.path == "/slow" } }
-			first.cancel()
-			await first.value
-			pi.silenceNextChannelRequest()
-			let second = Task { await model.run() }
-			try await until("the next run asked for the Pi, unanswered") { pi.channel.isWaitedOn }
-			_ = try? await load.value
+			var runs = [Task { await model.run() }]
+			do {
+				try await loaded(model, pi)
+				try await ready(model)
+				// The first run starts a load the Pi holds, which times out once the next run asks for the Pi.
+				pi.hold(true)
+				var timedOut = URLRequest(url: pi.origin.appending(path: "slow"))
+				timedOut.timeoutInterval = 1
+				let load = Task { for try await _ in model.page.load(timedOut) {} }
+				try await until("the load reached the Pi") { pi.pages.contains { $0.path == "/slow" } }
+				runs[0].cancel()
+				await runs[0].value
+				pi.silenceNextChannelRequest()
+				runs.append(Task { await model.run() })
+				try await until("the next run asked for the Pi, unanswered") { pi.channel.isWaitedOn }
+				_ = try? await load.value
+				pi.hold(false)
+				try await until("the next run loaded the root") { pi.pages.filter { $0.path == "/" }.count == 2 }
+				try await loaded(model, pi)
+				try await ready(model)
+				#expect(model.state.isShown)
+				#expect(!pi.channel.isWaitedOn, "no other sign-in of this run still asks for the Pi")
+				#expect(pi.redeemed.count == 2, "one sign-in per run")
+			} catch {
+				failure = error
+			}
 			pi.hold(false)
-			try await until("the next run loaded the root") { pi.pages.filter { $0.path == "/" }.count == 2 }
-			try await loaded(model, pi)
-			try await ready(model)
-			#expect(model.state.isShown)
-			#expect(!pi.channel.isWaitedOn, "no other sign-in of this run still asks for the Pi")
-			#expect(pi.redeemed.count == 2, "one sign-in per run")
-			second.cancel()
-			await second.value
+			for run in runs {
+				run.cancel()
+				await run.value
+			}
+			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
 		}
 		try await pi.removeStore()
+		if let failure { throw failure }
 	}
 
 	@Test func aLoadThePiAnsweredThatEndedWithoutADocumentEndsOnlyThatNavigation() async throws {
@@ -697,7 +707,7 @@ import WebKit
 			defer { window.contentView = nil }
 			try await loaded(model, pi)
 			try await ready(model)
-			let web = try #require(webView(in: view))
+			let web = try #require(view.pageView)
 			// WebKit's own key for the process (no public API names it): this test's process only, no other web view's.
 			let process = try #require(web.value(forKey: "_webProcessIdentifier") as? pid_t)
 			try #require(process > 1 && kill(process, SIGKILL) == 0)
@@ -708,12 +718,6 @@ import WebKit
 			try await ready(model)
 			#expect(model.state.isShown)
 		}
-	}
-
-	/// The web view inside `view`, if any.
-	private func webView(in view: NSView) -> WKWebView? {
-		if let web = view as? WKWebView { return web }
-		return view.subviews.lazy.compactMap { webView(in: $0) }.first
 	}
 
 	@Test func aWindowThatHostsThePageAnewCountsNothingFreeUntilThePageAnswers() async throws {
@@ -785,27 +789,38 @@ import WebKit
 		let pi = try TestPi()
 		defer { pi.close() }
 		_ = NSApplication.shared
+		var failure: (any Error)?
+		// The model, its runs and its windows end with this block, also after a failure (Astra, review round 18).
 		do {
 			let model = PiWindowModel(dataDirectory: pi.dataDirectory, open: { Issue.record("opened \($0)") })
 			let first = testWindow()
-			model.attach(to: first)
-			let run = Task { await model.run() }
-			try await loaded(model, pi)
-			try await ready(model)
-			run.cancel()
-			await run.value
-			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: first)
-			let next = Task { await model.run() }
-			try await until("the next run signed in") { pi.redeemed.count == 2 }
-			try await until("it waits for a window") { model.state == .measuring(root: pi.origin) }
-			#expect(pi.pages.map(\.path) == ["/"])
 			let replacement = testWindow()
-			model.attach(to: replacement)
-			try await until("the root loaded") { pi.pages.count == 2 && !model.page.isLoading }
-			next.cancel()
-			await next.value
-			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: replacement)
+			model.attach(to: first)
+			var runs = [Task { await model.run() }]
+			do {
+				try await loaded(model, pi)
+				try await ready(model)
+				runs[0].cancel()
+				await runs[0].value
+				NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: first)
+				runs.append(Task { await model.run() })
+				try await until("the next run signed in") { pi.redeemed.count == 2 }
+				try await until("it waits for a window") { model.state == .measuring(root: pi.origin) }
+				#expect(pi.pages.map(\.path) == ["/"])
+				model.attach(to: replacement)
+				try await until("the root loaded") { pi.pages.count == 2 && !model.page.isLoading }
+			} catch {
+				failure = error
+			}
+			for run in runs {
+				run.cancel()
+				await run.value
+			}
+			for window in [first, replacement] {
+				NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
+			}
 		}
 		try await pi.removeStore()
+		if let failure { throw failure }
 	}
 }
