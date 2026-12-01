@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import type { Tx } from "../../src/documents/transaction.ts";
 import type { CachedTable } from "../../src/store/cache.ts";
 import type { CheckRead } from "../../src/store/cache-check.ts";
 import type { CachedRow } from "../../src/store/cache-index.ts";
@@ -88,6 +89,33 @@ describe("a check in the commit step", () => {
 		await Promise.all([opening, revoke]);
 		expect(await rejection(guarded)).toBeInstanceOf(Refused);
 		expect(world.cache.size).toBe(0);
+	});
+
+	it("is synchronous: a promise from untyped code refuses the commit, its own outcome ignored", async () => {
+		const world = await cacheWorld([link("w1", "a", "pi/a/")]);
+		for (const check of [async () => {}, async () => Promise.reject(new Refused("late"))]) {
+			const refused = commit(world, {
+				check: check as unknown as () => undefined,
+				write: (tx) => tx.put(link("w1", "b", "pi/b/")),
+			});
+			expect(await rejection(refused)).toMatchObject({ code: "invalid", reason: "args" });
+		}
+		expect(world.cache.size).toBe(1);
+	});
+
+	it("is synchronous by type: a function returning a promise is no check", () => {
+		const typed = (tx: Tx) => {
+			tx.check(() => {});
+			tx.check(() => true);
+			// @ts-expect-error a promise is not a check finished in the commit step
+			tx.check(async () => {});
+			// @ts-expect-error nor is a function returning one
+			tx.check(() => Promise.resolve(true));
+		};
+		const declared: (check: Parameters<Tx["check"]>[0]) => void = () => {};
+		// @ts-expect-error the callback type itself refuses one
+		declared(async () => {});
+		void typed;
 	});
 
 	it("refuses `read` and its views once the check returned", async () => {

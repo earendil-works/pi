@@ -1,23 +1,17 @@
 // A cached table's ordered indexes (ERNDL-1354, design §10 "Cached tables"): per `byEq` entry, its rows as one flat
-// array in a declared order (the order columns, then the key; one direction), spliced as rows change; the table index
-// it mirrors (the `by` columns, then the order: SQLite serves the entry in order with no temporary B-tree); and the
-// SQL read of one entry in that order. There is no ordered prefix index: SQLite cannot serve a prefix range in another
-// column's order, so a walk under a prefix is a merge of ordered entries (the queries item's).
+// array in a declared order (the order columns, then the key; one direction), built in bulk at activation (each entry
+// sorted once) and kept by commits: a row whose entry and order are unchanged is replaced in its slot, one that moves
+// within its entry shifts only the slots between its places, any other change is a splice out and one in; each counts
+// the slots it moved. Also: the table index it mirrors (the `by` columns, then the order: SQLite serves the entry in
+// order with no temporary B-tree) and the SQL read of one entry in that order. There is no ordered prefix index:
+// SQLite cannot serve a prefix range in another column's order, so a walk under a prefix is a merge of ordered entries.
 
+import type { ByEq, CacheValue } from "../contracts/index.ts";
 import type { SqliteValue } from "../sqlite/index.ts";
-import type { ByEq, CachedRow, CacheValue, EntryKey, EqKey } from "./cache-index.ts";
+import type { CachedRow, EqKey, Route, RowKey } from "./cache-index.ts";
 import type { Columns, IndexColumn } from "./columns.ts";
 import { quote, type Statement } from "./sql.ts";
 import { compareText } from "./text.ts";
-
-/** An ordered index's declaration: the entries' `byEq`, the order's columns and its one direction. */
-export type OrderedForm<Cols extends readonly string[] = readonly string[]> = {
-	readonly by: ByEq<Cols>;
-	/** The order's columns, before the key columns not among them (so the order is total). */
-	readonly order: readonly string[];
-	/** One direction for every column of the order, as SQL indexes have it (`"asc"` by default). */
-	readonly direction?: "asc" | "desc";
-};
 
 /** The ordered indexes a cache over columns `C` may declare: over index columns of the table. */
 export type OrderedFormOf<C extends Columns> = {
@@ -32,6 +26,9 @@ export const NO_ORDERED_ROWS: readonly CachedRow[] = [];
 /** One column of an effective order, and whether its values are text (compared by code point, as SQLite does). */
 export type OrderColumn = { readonly name: string; readonly text: boolean };
 
+/** What an adoption's work on ordered arrays did: its splices and the slots they moved, counted by the arrays. */
+export type Shifts = { splices: number; slots: number };
+
 /**
  * One ordered index of a cache: per entry, its rows sorted by the effective order (the declared columns, then the key
  * columns not among them and not fixed by the entry), the table index it mirrors and its SQL read.
@@ -44,7 +41,7 @@ export class OrderedIndex {
 	readonly #order: readonly OrderColumn[];
 	/** 1 ascending, -1 descending. */
 	readonly #sign: number;
-	readonly #entries = new Map<EntryKey, CachedRow[]>();
+	readonly #entries = new Map<CacheValue, CachedRow[]>();
 	readonly #select: string;
 	/** Throws once its cache's attempt ended. */
 	readonly #live: () => void;
@@ -70,12 +67,32 @@ export class OrderedIndex {
 	/** The adopted rows of the entry of `values` in the order (a read): the live array, valid until the next adoption. */
 	rows(...values: readonly CacheValue[]): readonly CachedRow[] {
 		this.#live();
-		return this.rowsAt(this.entryOf(values));
+		return this.rowsOf(values);
 	}
 
-	/** Splices `row` into its entry's array at its place; returns the slots the splice moved. */
-	file(row: CachedRow): number {
-		if (!this.#eq.admits(row)) return 0;
+	/** The adopted rows of the entry of `values`, as a view through an overlay reads them. */
+	rowsOf(values: readonly CacheValue[]): readonly CachedRow[] {
+		const entry = this.#eq.ofValues(values);
+		return entry === undefined ? NO_ORDERED_ROWS : (this.#entries.get(entry) ?? NO_ORDERED_ROWS);
+	}
+
+	/** Adds `row` to its entry unsorted (a load; `settle` sorts every entry once). */
+	load(row: CachedRow): void {
+		if (!this.#eq.admits(row)) return;
+		const entry = this.#eq.ofRow(row);
+		const rows = this.#entries.get(entry);
+		if (rows === undefined) this.#entries.set(entry, [row]);
+		else rows.push(row);
+	}
+
+	/** Sorts every entry once, after a load. */
+	settle(): void {
+		for (const rows of this.#entries.values()) rows.sort((a, b) => this.compare(a, b));
+	}
+
+	/** Splices `row` into its entry's array at its place, counted in `shifts`. */
+	file(row: CachedRow, shifts: Shifts): void {
+		if (!this.#eq.admits(row)) return;
 		const entry = this.#eq.ofRow(row);
 		let rows = this.#entries.get(entry);
 		if (rows === undefined) {
@@ -84,34 +101,79 @@ export class OrderedIndex {
 		}
 		const at = this.#place(rows, row);
 		rows.splice(at, 0, row);
-		return rows.length - 1 - at;
+		shifts.splices++;
+		shifts.slots += rows.length - 1 - at;
 	}
 
-	/** Splices `row` out of its entry's array (an emptied entry goes); returns the slots the splice moved. */
-	unfile(row: CachedRow): number {
-		if (!this.#eq.admits(row)) return 0;
+	/** Splices `row` out of its entry's array (an emptied entry goes), counted in `shifts`. */
+	unfile(row: CachedRow, shifts: Shifts): void {
+		if (!this.#eq.admits(row)) return;
 		const entry = this.#eq.ofRow(row);
 		const rows = this.#entries.get(entry)!;
-		// The order is total (the key ends it): the row's place holds the row.
-		const at = this.#place(rows, row) - 1;
+		const at = this.#slotOf(rows, row);
 		rows.splice(at, 1);
+		shifts.splices++;
+		shifts.slots += rows.length - at;
 		if (rows.length === 0) this.#entries.delete(entry);
-		return rows.length - at;
 	}
 
-	/** The entries `row` is filed under (one, or none when `where` leaves it out). */
-	entriesOf(row: CachedRow): readonly EntryKey[] {
+	/**
+	 * Takes `after` in `before`'s place: in its slot when its entry and order are unchanged; shifting the slots between
+	 * its old and new place when only its order changed; else a splice out and one in. Counted in `shifts`.
+	 */
+	replace(before: CachedRow, after: CachedRow, shifts: Shifts): void {
+		const admitted = this.#eq.admits(before);
+		if (admitted !== this.#eq.admits(after) || !this.#eq.same(before, after)) {
+			this.unfile(before, shifts);
+			this.file(after, shifts);
+			return;
+		}
+		if (!admitted) return;
+		const rows = this.#entries.get(this.#eq.ofRow(before))!;
+		const from = this.#slotOf(rows, before);
+		if (this.compare(before, after) === 0) {
+			rows[from] = after;
+			return;
+		}
+		// Where `after` goes among the others: its place in the array, less one when that is behind its own slot.
+		const place = this.#place(rows, after);
+		const to = place > from ? place - 1 : place;
+		if (to > from) rows.copyWithin(from, from + 1, to + 1);
+		else rows.copyWithin(to + 1, to, from);
+		rows[to] = after;
+		shifts.splices++;
+		shifts.slots += Math.abs(to - from);
+	}
+
+	/** Where `row` is filed, as a group's overlay records it (one entry, or none when `where` leaves it out). */
+	routesOf(row: CachedRow): readonly Route[] {
 		return this.#eq.admits(row) ? [this.#eq.ofRow(row)] : [];
 	}
 
-	/** The entry key of a read's `values` (`undefined`: no entry can have it). */
-	entryOf(values: readonly CacheValue[]): EntryKey | undefined {
+	/** The route of a read's `values`, as `routesOf` gives it; `undefined`: no row can be there. */
+	routeOf(values: readonly CacheValue[]): Route | undefined {
 		return this.#eq.ofValues(values);
 	}
 
-	/** The rows of `entry` in the order: the live array, valid until the next adoption; `NO_ORDERED_ROWS` when none. */
-	rowsAt(entry: EntryKey | undefined): readonly CachedRow[] {
-		return entry === undefined ? NO_ORDERED_ROWS : (this.#entries.get(entry) ?? NO_ORDERED_ROWS);
+	/**
+	 * The adopted rows of the entry of `values` with a group's `patches` laid over them (its rows by row key, `undefined`
+	 * for a row gone; `keyOf` the cache's row key), in the order: the patched rows found and placed by binary search.
+	 */
+	patched(
+		values: readonly CacheValue[],
+		patches: ReadonlyMap<RowKey, { readonly row: CachedRow | undefined }>,
+		adopted: (key: RowKey) => CachedRow | undefined,
+	): CachedRow[] {
+		const entry = this.#eq.ofValues(values);
+		const rows = [...this.rowsOf(values)];
+		for (const key of patches.keys()) {
+			// A patched row the entry holds adopted leaves its slot; the patch says where it is now.
+			const before = adopted(key);
+			if (before === undefined || !this.#eq.admits(before) || this.#eq.ofRow(before) !== entry) continue;
+			rows.splice(this.#slotOf(rows, before), 1);
+		}
+		for (const { row } of patches.values()) if (row !== undefined) rows.splice(this.#place(rows, row), 0, row);
+		return rows;
 	}
 
 	/** How many entries it has (an empty one is released). */
@@ -131,12 +193,19 @@ export class OrderedIndex {
 		return 0;
 	}
 
-	/** The SQL read of the entry of `values` in the order, by the index it mirrors. */
+	/** The SQL read of the entry of `values` in the order, by the index it mirrors (no order: one row per entry). */
 	statement(values: readonly CacheValue[]): Statement {
 		const params: SqliteValue[] = [];
+		const where = this.#eq.condition(values, params).join(" AND ");
+		if (this.#order.length === 0) return { sql: `${this.#select} WHERE ${where}`, params };
 		const direction = this.#sign === 1 ? "ASC" : "DESC";
 		const order = this.#order.map(({ name }) => `${quote(name)} ${direction}`).join(", ");
-		return { sql: `${this.#select} WHERE ${this.#eq.condition(values, params)} ORDER BY ${order}`, params };
+		return { sql: `${this.#select} WHERE ${where} ORDER BY ${order}`, params };
+	}
+
+	/** The slot of `row` (filed) in `rows`: the order is total (the key ends it), so its place holds it. */
+	#slotOf(rows: readonly CachedRow[], row: CachedRow): number {
+		return this.#place(rows, row) - 1;
 	}
 
 	/** Where `row` goes in `rows`: after every row that sorts before or at it (binary search). */

@@ -4,7 +4,7 @@
 // instance its object serves now, so the owner's restart moves every reader to its successor's caches. It is read only
 // through a step check's `read` (and the queries served from memory): anywhere else it has nothing to read.
 
-import type { MembersData } from "../contracts/internal.ts";
+import type { FactData, MembersData } from "../contracts/internal.ts";
 import { snapshotSchema } from "../contracts/internal.ts";
 import { ChordError } from "../data/index.ts";
 import { sameJson } from "../data/internal.ts";
@@ -26,8 +26,9 @@ export type OwnCaches = { owns(value: unknown): value is TableCache };
 
 /**
  * Checks the `cached` members of an implementation (declaration policy): each an object with exactly its facts' names,
- * each name this attempt's own cache (`own`) whose rows have the schema the facts declare; a reference's read handle
- * re-exposed is refused, as anything else. Errors name the member and the cache.
+ * each name this attempt's own cache (`own`) with the facts' row schema and key, and every index and ordered index the
+ * facts declare, by name, of an equal form (it may have more of its own); a reference's read handle re-exposed is
+ * refused, as anything else. Errors name the member and the cache.
  */
 export function checkCached(
 	cached: MembersData["cached"],
@@ -48,22 +49,44 @@ export function checkCached(
 			if (!facts.has(name)) throw new Error(`${member}.${name}: not a cache of the member's facts`);
 		}
 		const caches = new Map<string, TableCache>();
-		for (const [name, row] of facts) {
+		for (const [name, fact] of facts) {
 			const cache = Object.hasOwn(fields, name) ? fields[name] : undefined;
 			if (own === undefined || !own.owns(cache)) {
 				throw new Error(`${member}.${name}: a cache is what this factory's self.cache returned`);
 			}
-			const rows = snapshotSchema(cache.rowSchema(), `${member}.${name}`).normal;
-			if (!sameJson(rows, row.normal)) {
-				throw new Error(
-					`${member}.${name}: the cache's rows are ${JSON.stringify(rows)}, the facts declare ${JSON.stringify(row.normal)}`,
-				);
-			}
+			checkFact(cache, fact, `${member}.${name}`);
 			caches.set(name, cache);
 		}
 		checked.set(member, caches);
 	}
 	return checked;
+}
+
+/** Checks `cache` against the facts' declaration of it: its rows, its key and every declared form, by name. */
+function checkFact(cache: TableCache, fact: FactData, what: string): void {
+	const rows = snapshotSchema(cache.rowSchema(), what).normal;
+	if (!sameJson(rows, fact.row.normal)) {
+		throw new Error(
+			`${what}: the cache's rows are ${JSON.stringify(rows)}, the facts declare ${JSON.stringify(fact.row.normal)}`,
+		);
+	}
+	if (cache.key.length !== fact.key.length || cache.key.some((column, at) => column !== fact.key[at])) {
+		throw new Error(`${what}: the cache's key is ${cache.key.join(", ")}, the facts declare ${fact.key.join(", ")}`);
+	}
+	for (const [kind, declared, owned] of [
+		["index", fact.indexes, cache.forms.indexes],
+		["ordered index", fact.ordered, cache.forms.ordered],
+	] as const) {
+		for (const [name, form] of declared) {
+			const its = owned.get(name);
+			if (its === undefined) throw new Error(`${what}: the cache has no ${kind} "${name}" the facts declare`);
+			if (!sameJson(its, form)) {
+				throw new Error(
+					`${what}: ${kind} "${name}" is ${JSON.stringify(its)}, the facts declare ${JSON.stringify(form)}`,
+				);
+			}
+		}
+	}
 }
 
 /**

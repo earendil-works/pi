@@ -1,6 +1,6 @@
 // The store for apps: opening it over a backend, tables with their queries, writes and migrations, export and
 // import of archives (with their JSONL encoding), a host's data (export, import, delete), the outbox, text order;
-// cached tables (their spec's forms and read types, ERNDL-1354).
+// cached tables (their spec and read types, ERNDL-1354; the index forms are the contracts').
 
 export type { ArchiveManifest, ArchivePart } from "./archive.ts";
 export { type Backend, sqliteBackend } from "./backend.ts";
@@ -12,20 +12,8 @@ export type {
 	CachedTableOf,
 	CacheSpec,
 } from "./cache.ts";
-export type { CachedRead, CacheKey, CheckRead } from "./cache-check.ts";
-export {
-	ByEq,
-	ByPrefix,
-	byEq,
-	byPrefix,
-	type CachedRow,
-	type CacheValue,
-	type IndexForm,
-	type IndexOptions,
-	type IndexWhere,
-	type RowKey,
-} from "./cache-index.ts";
-export type { OrderedForm } from "./cache-ordered.ts";
+export type { CheckRead, CheckResult, FactRead } from "./cache-check.ts";
+export type { CachedRow, RowKey } from "./cache-index.ts";
 export { type ColumnSet, type ColumnSetOptions, defineColumns } from "./column-set.ts";
 export type { Columns, PutRowOf, RowOf } from "./columns.ts";
 export {

@@ -6,8 +6,10 @@
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { byEq, byPrefix } from "../../src/contracts/index.ts";
 import { TableCache } from "../../src/store/cache.ts";
-import { byEq, byPrefix, mirroredIndex, prefixesOf } from "../../src/store/cache-index.ts";
+import { mirroredIndex, prefixesOf } from "../../src/store/cache-index.ts";
+import { Interner } from "../../src/store/interner.ts";
 import { cacheWorld, commit, expectExact, Links, link } from "./cache-world.ts";
 
 describe("forms", () => {
@@ -60,9 +62,46 @@ describe("filing", () => {
 			link("w", "high", "pi/\uffff/"),
 		]);
 		expect([...world.cache.index("under").get("pi/\u{1f600}/").values()].map((row) => row.thing)).toEqual(["smile"]);
-		const { params } = world.cache.indexNamed("under").statement(["pi/\u{1f600}/"]);
+		const { params } = world.cache.index("under").statement(["pi/\u{1f600}/"]);
 		expect(params).toEqual(["pi/\u{1f600}/", "pi/\u{1f600}0"]);
 		await expectExact(world);
+	});
+
+	it("byPrefix within equality: a row under each prefix of its path, apart from other values of the eq columns", async () => {
+		// The rail's case: members by path and party; Ann's entry holds Ann's rows only.
+		const world = await cacheWorld([
+			link("ann", "x", "home/a/"),
+			link("bob", "y", "home/b/"),
+			link("ann", "z", "home/b/c/"),
+		]);
+		const under = (prefix: string, party: string) =>
+			[...world.cache.index("underIn").get(prefix, party).values()].map((row) => row.thing).sort();
+		expect(under("home/", "ann")).toEqual(["x", "z"]);
+		expect(under("home/", "bob")).toEqual(["y"]);
+		expect(under("home/b/", "ann")).toEqual(["z"]);
+		expect(under("home/", "nobody")).toEqual([]);
+		expect(under("away/", "ann")).toEqual([]);
+		await expectExact(world);
+	});
+
+	it("a change of no column an index reads keeps the row in its place: its entries' order stays", async () => {
+		const world = await cacheWorld([link("w", "a", "pi/a/"), link("w", "b", "pi/b/"), link("w", "c", "pi/c/")]);
+		const order = () => [
+			...world.cache.index("here").get("w").keys(),
+			...world.cache.index("under").get("pi/").keys(),
+		];
+		const before = order();
+		await commit(world, { write: (tx) => tx.update({ workspace: "w", thing: "a" }, { note: "x", sort: 7 }) });
+		expect(order()).toEqual(before);
+		expect(world.cache.index("here").get("w").get(before[0]!)).toMatchObject({ note: "x", sort: 7 });
+	});
+
+	it("a prefix entry holds its prefix in the owner's interner while it exists", async () => {
+		const world = await cacheWorld([link("w", "a", "pi/a/s/")]);
+		// w, a, and the prefixes pi/, pi/a/, pi/a/s/ (the path itself one of them).
+		expect(world.cache.interned).toBe(5);
+		await commit(world, { write: (tx) => tx.delete({ workspace: "w", thing: "a" }) });
+		expect(world.cache.interned).toBe(0);
 	});
 
 	it("where: a row enters and leaves as its own filtered column changes", async () => {
@@ -103,6 +142,16 @@ describe("declarations", () => {
 		["no table index to mirror", { indexes: { x: byEq("shown") } }, "no table index starts with shown"],
 		["a byEq of no column", { indexes: { x: byEq() } }, "byEq needs a column"],
 		[
+			"a prefix within equality no table index serves",
+			{ indexes: { x: byPrefix("path", { eq: ["thing"] }) } },
+			"no table index starts with thing, then path",
+		],
+		[
+			"a prefix column among its eq columns",
+			{ indexes: { x: byPrefix("path", { eq: ["path"] }) } },
+			"also an eq column",
+		],
+		[
 			"an ordered index no table index serves in order",
 			{ ordered: { x: { by: byEq("thing"), order: ["sort"] } } },
 			"no table index starts with thing, then sort, workspace",
@@ -117,7 +166,9 @@ describe("declarations", () => {
 
 	for (const [what, spec, message] of refusals) {
 		it(`refuses ${what}`, () => {
-			expect(() => new TableCache(Links, "app.store:links", spec as never, "app.store")).toThrow(message);
+			expect(() => new TableCache(Links, "app.store:links", spec as never, new Interner(), "app.store")).toThrow(
+				message,
+			);
 		});
 	}
 
@@ -125,7 +176,8 @@ describe("declarations", () => {
 		expect(mirroredIndex(Links, ["thing", "workspace"], [])).toBe("primary key");
 		expect(mirroredIndex(Links, ["thing"], [])).toBe("by_thing");
 		expect(mirroredIndex(Links, ["workspace"], ["sort", "thing"])).toBe("by_sort");
-		expect(mirroredIndex(Links, ["workspace"], ["path"])).toBeUndefined();
+		expect(mirroredIndex(Links, ["workspace"], ["path"])).toBe("in_path");
+		expect(mirroredIndex(Links, ["workspace"], ["shown"])).toBeUndefined();
 	});
 });
 
@@ -156,8 +208,9 @@ describe("plans", () => {
 			["under", ["pi/"]],
 			["under", ["pi/x"]],
 			["shownUnder", ["pi/"]],
+			["underIn", ["pi/", "w"]],
 		] as const) {
-			const index = world.cache.indexNamed(name);
+			const index = world.cache.index(name);
 			expect(await plan(world, index.statement(values)), name).toContain(using(index.mirrors));
 		}
 	});
@@ -165,7 +218,7 @@ describe("plans", () => {
 	it("an ordered index's SQL read is served in order: its index, no temporary B-tree, both directions", async () => {
 		const world = await cacheWorld();
 		for (const name of ["sorted", "newest"]) {
-			const ordered = world.cache.orderedNamed(name);
+			const ordered = world.cache.ordered(name);
 			const planned = await plan(world, ordered.statement(["w"]));
 			expect(planned).toContain(using(ordered.mirrors));
 			expect(planned).not.toContain("TEMP B-TREE");

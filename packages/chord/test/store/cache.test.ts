@@ -6,10 +6,16 @@
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { type CachedRowOf, TableCache } from "../../src/store/cache.ts";
+import { CacheRefresh } from "../../src/store/cache-step.ts";
 import { eq } from "../../src/store/expression.ts";
-import { holdNextCommit, metered, settledHeap } from "../support.ts";
+import { Interner } from "../../src/store/interner.ts";
+import type { StagedWrite } from "../../src/store/step.ts";
+import { defineTable } from "../../src/store/table.ts";
+import { TableChanges } from "../../src/store/table-changes.ts";
+import { holdNextCommit, metered, settledHeap, tableIn } from "../support.ts";
 import { cacheWorld, commit, expectExact, type LinkRefs, Links, link, SPEC } from "./cache-world.ts";
 
 describe("load", () => {
@@ -17,7 +23,7 @@ describe("load", () => {
 		const rows = Array.from({ length: 2500 }, (_, at) => link(`w${at % 7}`, `t${at}`, `pi/${at % 5}/`, at));
 		const world = await cacheWorld(rows);
 		const { context: counting, counts } = await metered();
-		const again = new TableCache(Links, world.handle.sql.table, SPEC, "app.store");
+		const again = new TableCache(Links, world.handle.sql.table, SPEC, new Interner(), "app.store");
 		const statements = world.store.read.bind(world.store);
 		let reads = 0;
 		world.store.read = (read, ctx) => {
@@ -36,7 +42,7 @@ describe("load", () => {
 		const held = holdNextCommit(world.store);
 		const queued = commit(world, { write: (tx) => tx.put(link("w", "a", "p/")) });
 		await held.entered;
-		const again = new TableCache(Links, world.handle.sql.table, SPEC, "app.store");
+		const again = new TableCache(Links, world.handle.sql.table, SPEC, new Interner(), "app.store");
 		const loading = again.load(world.store, context);
 		held.release();
 		await Promise.all([queued, loading]);
@@ -111,6 +117,32 @@ describe("the change feed", () => {
 			[[2, undefined]],
 		]);
 		expect(world.feeds[0]!.table).toBe(world.handle.sql.table);
+	});
+});
+
+describe("the change feed across caches", () => {
+	it("tells a commit's changes once every cache of the commit adopted", async () => {
+		const world = await cacheWorld();
+		const Others = defineTable("others", { version: 1, columns: { id: str() }, key: ["id"] });
+		const handle = await tableIn(world.store, Others);
+		const others = new TableCache(Others, handle.sql.table, {}, new Interner(), "app.store");
+		await others.load(world.store, context);
+		const staged: StagedWrite[] = [];
+		const links = new TableChanges(world.handle, staged);
+		const rest = new TableChanges(handle, staged);
+		links.put(link("w", "a", "p/"));
+		rest.put({ id: "a" });
+		const refresh = new CacheRefresh([links, rest], context);
+		staged.push(refresh.write);
+		const seen: number[][] = [];
+		world.cache.subscribe(() => seen.push([world.cache.size, others.size]));
+		others.subscribe(() => seen.push([world.cache.size, others.size]));
+		const fence = { admit: () => true, adopt: () => world.batch.commit(() => refresh.adopt(), context) };
+		await world.store.commit(staged, fence, context);
+		expect(seen).toEqual([
+			[1, 1],
+			[1, 1],
+		]);
 	});
 });
 

@@ -3,13 +3,13 @@
 // check's `read` (the whole member or one cache), and nowhere else; the owner's restart moves every reader to its
 // successor's caches; a read while the owner has no live instance refuses the commit `unavailable`.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { bool, cached, cachedFacts, int, local, method, obj, str } from "../../src/contracts/index.ts";
+import { bool, byEq, byPrefix, cached, cachedFacts, int, local, method, obj, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
-import { defineFacet, type FacetHost, type StoreSelf } from "../../src/host/index.ts";
+import { createHost, defineFacet, type FacetHost, type Reference, type StoreSelf } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
-import { byEq } from "../../src/store/cache-index.ts";
+import type { CheckRead } from "../../src/store/cache-check.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { failLive, flushed, instancesOf, loaded, memoryStore, rejection } from "../support.ts";
@@ -25,8 +25,15 @@ const Notes = defineTable("notes", { version: 1, columns: { id: str(), workspace
 /** The objects attempts run in, collected weakly (`failLive`). */
 const objects = instancesOf(ChordObject, "attempt");
 
-/** The facts other plugins read: the grants, by the schema of their rows. */
-const AccessFacts = cachedFacts({ grants: obj({ workspace: str(), person: str(), rank: int() }) });
+/** The grants as other plugins read them: the schema of their rows, their key, the index readers may read. */
+const grantsFact = {
+	row: obj({ workspace: str(), person: str(), rank: int() }),
+	key: ["workspace", "person"],
+	indexes: { here: byEq("workspace") },
+} as const;
+
+/** The facts other plugins read: the grants. */
+const AccessFacts = cachedFacts({ grants: grantsFact });
 
 const Access = local("app.access", {
 	version: 1,
@@ -70,22 +77,32 @@ function serveAccess(
 /** A refusal of the board's check. */
 class NotGranted extends Error {}
 
+/** How often a board's factory ran: a reader's restart runs it again. */
+let boardFactories = 0;
+
 /** The read a board's check keeps, to use after its check (refused). */
 let kept: (() => unknown) | undefined;
 
-/** Serves `Board`: `add` checks the person's grant through the access facts, read whole or one cache. */
-function serveBoard(h: FacetHost, whole = true): void {
+/**
+ * Serves `Board`: `add` checks a grant through the access facts: the person's (the member read whole or one cache),
+ * or anyone's in the workspace (through the declared index).
+ */
+function serveBoard(h: FacetHost, by: "whole" | "one" | "index" = "whole"): void {
 	h.serve(Board, (_, self) => {
+		boardFactories++;
 		const notes = self.table(Notes);
 		const access = self.get(Access, {});
 		return {
 			add: async ({ id, workspace, person }, ctx) => {
 				await self.tx(async (tx) => {
-					tx.check((read) => {
-						const grants = whole ? read(access.facts).grants : read(access.facts.grants);
-						kept = () => read(access.facts);
-						if (grants.get({ workspace, person }) === undefined)
-							throw new NotGranted(`${person} in ${workspace}`);
+					tx.check((reads) => {
+						const grants = by === "one" ? reads(access.facts.grants) : reads(access.facts).grants;
+						kept = () => reads(access.facts);
+						const granted =
+							by === "index"
+								? grants.index("here").get(workspace).size > 0
+								: grants.get({ workspace, person }) !== undefined;
+						if (!granted) throw new NotGranted(`${person} in ${workspace}`);
 					});
 					tx.put(notes, { id, workspace });
 				}, ctx);
@@ -97,11 +114,11 @@ function serveBoard(h: FacetHost, whole = true): void {
 }
 
 /** A host on `store` serving both, and references to both. */
-async function started(store: ChordStore, whole = true) {
+async function started(store: ChordStore, by: "whole" | "one" | "index" = "whole") {
 	const { host, errors } = await loaded(
 		(h) => {
 			serveAccess(h);
-			serveBoard(h, whole);
+			serveBoard(h, by);
 		},
 		{ store },
 	);
@@ -109,9 +126,9 @@ async function started(store: ChordStore, whole = true) {
 }
 
 describe("reads in a check", () => {
-	for (const whole of [true, false]) {
-		it(`a holder's check reads the owner's cache (${whole ? "the member whole" : "one cache"})`, async () => {
-			const { host, access, board } = await started(await memoryStore(), whole);
+	for (const by of ["whole", "one"] as const) {
+		it(`a holder's check reads the owner's cache (${by === "whole" ? "the member whole" : "one cache"})`, async () => {
+			const { host, access, board } = await started(await memoryStore(), by);
 			await access.grant({ workspace: "w1", person: "leo" }, context);
 			await board.add({ id: "n1", workspace: "w1", person: "leo" }, context);
 			expect(await rejection(board.add({ id: "n2", workspace: "w1", person: "mia" }, context))).toBeInstanceOf(
@@ -132,25 +149,54 @@ describe("reads in a check", () => {
 		await host.close(context);
 	});
 
-	it("the owner's restart moves the reader to its successor's cache", async () => {
-		const store = await memoryStore();
-		const { host, access, board } = await started(store);
+	it("the owner's restart alone moves the reader once: the reader is not restarted, it reads the successor's cache", async () => {
+		const board = (h: FacetHost) => serveBoard(h);
+		const host = createHost({ store: await memoryStore(), onError: () => {} });
+		const boardFacet = { name: "@test/board", facet: defineFacet(board) };
+		await host.load([{ name: "@test/access", facet: defineFacet((h) => serveAccess(h)) }, boardFacet], context);
+		const access = await host.get(Access, {}, context);
+		const reader = await host.get(Board, {}, context);
 		await access.grant({ workspace: "w1", person: "leo" }, context);
-		const facets = [
-			{
-				name: "@test/app",
-				facet: defineFacet((h) => {
-					serveAccess(h);
-					serveBoard(h);
-				}),
-			},
-		];
-		await host.reload(facets, context);
+		await reader.add({ id: "n1", workspace: "w1", person: "leo" }, context);
+		const boards = boardFactories;
+		const report = await host.reload(
+			[{ name: "@test/access", facet: defineFacet((h) => serveAccess(h)) }, boardFacet],
+			context,
+		);
 		await flushed();
-		await access.grant({ workspace: "w1", person: "mia" }, context);
-		await board.add({ id: "n1", workspace: "w1", person: "mia" }, context);
+		expect(report.objects).toEqual([{ object: "app.access", kind: "restarted" }]);
+		expect(boardFactories).toBe(boards);
 		await access.revoke({ workspace: "w1", person: "leo" }, context);
-		expect(await rejection(board.add({ id: "n2", workspace: "w1", person: "leo" }, context))).toBeInstanceOf(
+		expect(await rejection(reader.add({ id: "n2", workspace: "w1", person: "leo" }, context))).toBeInstanceOf(
+			NotGranted,
+		);
+		await access.grant({ workspace: "w1", person: "mia" }, context);
+		await reader.add({ id: "n3", workspace: "w1", person: "mia" }, context);
+		expect(boardFactories).toBe(boards);
+		await host.close(context);
+	});
+
+	it("reads are typed by the facts: their key and declared indexes, nothing else", () => {
+		const typed = (read: CheckRead, access: Reference<typeof Access>) => {
+			const grants = read(access.facts).grants;
+			expectTypeOf(grants.get({ workspace: "w", person: "p" })).toEqualTypeOf<
+				{ workspace: string; person: string; rank: number } | undefined
+			>();
+			expectTypeOf(grants.index("here").get).parameters.toEqualTypeOf<[string]>();
+			expectTypeOf(read(access.facts.grants).index("here").get).parameters.toEqualTypeOf<[string]>();
+			// @ts-expect-error an index the facts don't declare
+			grants.index("byRank");
+			// @ts-expect-error a key the facts don't declare
+			grants.get({ workspace: "w" });
+		};
+		void typed;
+	});
+
+	it("a reader reads a declared index of the owner's cache", async () => {
+		const { host, access, board } = await started(await memoryStore(), "index");
+		await access.grant({ workspace: "w1", person: "leo" }, context);
+		await board.add({ id: "n1", workspace: "w1", person: "mia" }, context);
+		expect(await rejection(board.add({ id: "n2", workspace: "w2", person: "leo" }, context))).toBeInstanceOf(
 			NotGranted,
 		);
 		await host.close(context);
@@ -197,18 +243,52 @@ describe("the member check", () => {
 		});
 	}
 
-	it("refuses a cache whose rows are not the facts' rows", async () => {
+	/** A contract whose facts declare the grants as `fact`, served with a cache of `spec`. */
+	async function checked(fact: object, spec: object): Promise<string> {
 		const Other = local("app.other", {
 			version: 1,
 			params: {},
-			members: { facts: cached(cachedFacts({ grants: obj({ workspace: str(), person: str(), rank: bool() }) })) },
+			members: { facts: cached(cachedFacts({ grants: fact as typeof grantsFact })) },
 		});
 		const { host } = await loaded(
-			(h) => h.serve(Other, (_, self) => ({ facts: { grants: self.cache(self.table(Grants), {}) } as never })),
+			(h) =>
+				h.serve(Other, (_, self) => ({
+					facts: { grants: self.cache(self.table(Grants), spec as never) } as never,
+				})),
 			{ store: await memoryStore() },
 		);
-		expect(((await rejection(host.get(Other, {}, context))) as ChordError).message).toContain("the facts declare");
-		await host.close(context);
+		try {
+			await host.get(Other, {}, context);
+			return "live";
+		} catch (error) {
+			return (error as ChordError).message;
+		} finally {
+			await host.close(context);
+		}
+	}
+
+	const spec = { indexes: { here: byEq("workspace"), pair: byEq("workspace", "person") } };
+
+	it("refuses a cache whose rows, key or declared forms are not the facts'", async () => {
+		const rows = { ...grantsFact, row: obj({ workspace: str(), person: str(), rank: bool() }) };
+		expect(await checked(rows, spec)).toContain("the facts declare");
+		expect(await checked({ ...grantsFact, key: ["person", "workspace"] }, spec)).toContain(
+			"the cache's key is workspace, person, the facts declare person, workspace",
+		);
+		expect(await checked({ ...grantsFact, indexes: { there: byEq("workspace") } }, spec)).toContain(
+			'the cache has no index "there" the facts declare',
+		);
+		const filtered = { ...grantsFact, indexes: { here: byEq("workspace", { where: { rank: 1 } }) } };
+		expect(await checked(filtered, spec)).toContain('index "here" is');
+		const ordered = { ...grantsFact, ordered: { byRank: { by: byEq("workspace"), order: ["rank"] } } };
+		expect(await checked(ordered, spec)).toContain('the cache has no ordered index "byRank"');
+		expect(await checked({ ...grantsFact, indexes: { here: byPrefix("workspace") } }, spec)).toContain(
+			'index "here" is',
+		);
+	});
+
+	it("takes a cache with indexes of its own beyond the facts'", async () => {
+		expect(await checked(grantsFact, spec)).toBe("live");
 	});
 
 	it("refuses a reference's read handle re-exposed", async () => {

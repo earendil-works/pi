@@ -22,7 +22,7 @@ describe("overlay", () => {
 		expect(overlay.row(key)).toEqual({ row: moved });
 		overlay.record({ key, before: moved, after: undefined }, cache.filings);
 		expect(overlay.row(key)).toEqual({ row: undefined });
-		expect(overlay.patches(cache.orderedNamed("sorted"), "w")?.get(key)).toEqual({ row: undefined });
+		expect(overlay.patches(cache.ordered("sorted"), "w")?.get(key)).toEqual({ row: undefined });
 	});
 
 	it("a view reads the adopted cache with the group's changes laid over it", async () => {

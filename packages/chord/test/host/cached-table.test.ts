@@ -5,18 +5,22 @@
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { int, local, method, obj, str } from "../../src/contracts/index.ts";
+import { byEq, int, local, method, obj, str } from "../../src/contracts/index.ts";
 import type { ChordError } from "../../src/data/index.ts";
-import { defineFacet, type FacetHost, type Host, type StoreSelf } from "../../src/host/index.ts";
+import { AttemptCaches } from "../../src/host/cached-table.ts";
+import { createHost, defineFacet, type FacetHost, type Host, type StoreSelf } from "../../src/host/index.ts";
 import type { ArchivePart } from "../../src/store/archive.ts";
-import type { CachedTable } from "../../src/store/cache.ts";
-import { byEq, type CachedRow } from "../../src/store/cache-index.ts";
+import type { CachedTable, TableCache } from "../../src/store/cache.ts";
+import type { CachedRow } from "../../src/store/cache-index.ts";
+import { CacheRefresh } from "../../src/store/cache-step.ts";
 import { host as hostColumn } from "../../src/store/host-column.ts";
 import { json } from "../../src/store/json-column.ts";
+import type { StagedWrite } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
+import { TableChanges } from "../../src/store/table-changes.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
-import { expectCollected, flushed, loaded, memoryStore, metered, rejection, Session } from "../support.ts";
+import { expectCollected, flushed, loaded, memoryStore, metered, rejection, Session, tableIn } from "../support.ts";
 
 /** Entries of sessions: each belongs to its session's host; a label and a rank; a JSON note. */
 const Entries = defineTable("entries", {
@@ -118,6 +122,116 @@ describe("activation", () => {
 		const failure = (await rejection(host.get(Store, {}, context))) as ChordError;
 		expect(failure.message).toContain("note");
 		await host.close(context);
+	});
+});
+
+describe("one owner, one interner", () => {
+	it("an id held by rows of two of the owner's tables is interned once, and released when both rows went", async () => {
+		const store = await memoryStore();
+		const Workspaces = defineTable("workspaces", { version: 1, columns: { ws: str() }, key: ["ws"] });
+		const Members = defineTable("members", {
+			version: 1,
+			columns: { ws: str(), person: str() },
+			key: ["ws", "person"],
+		});
+		const owner = new AttemptCaches(store);
+		const handles = [await tableIn(store, Workspaces), await tableIn(store, Members)];
+		const [workspaces, members] = [
+			owner.declare(Workspaces, handles[0]!.sql.table, {}, "owner"),
+			owner.declare(Members, handles[1]!.sql.table, {}, "owner"),
+		];
+		const write = async (put: (changes: TableChanges[]) => void) => {
+			const staged: StagedWrite[] = [];
+			const changes = handles.map((handle) => new TableChanges(handle, staged));
+			put(changes);
+			const refresh = new CacheRefresh(changes, context);
+			staged.push(refresh.write);
+			await store.commit(staged, { admit: () => true, adopt: () => refresh.adopt() }, context);
+		};
+		await write(([w, m]) => {
+			w!.put({ ws: "family" });
+			m!.put({ ws: "family", person: "ann" });
+		});
+		await owner.load(context);
+		// family, and ann: one string each, whichever tables hold them.
+		expect(workspaces.interned).toBe(2);
+		expect(members.interned).toBe(2);
+		await write(([w]) => w!.delete({ ws: "family" }));
+		expect(workspaces.interned).toBe(2);
+		await write(([, m]) => m!.delete({ ws: "family", person: "ann" }));
+		expect(members.interned).toBe(0);
+	});
+});
+
+describe("the activation's load", () => {
+	it("an attempt ended while its load waits in the queue leaves no cache in the store's caches", async () => {
+		const store = await memoryStore();
+		const host = createHost({ store, onError: () => {} });
+		const started = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const inLine = store.inLine.bind(store);
+		store.inLine = (work) =>
+			inLine(async () => {
+				started.resolve();
+				await finish.promise;
+				return work();
+			});
+		const loading = host.load([{ name: "@test/app", facet: defineFacet((h) => serve(h, { caches: [] })) }], context);
+		await started.promise;
+		const closing = host.close(context);
+		await flushed();
+		finish.resolve();
+		await Promise.allSettled([closing, loading]);
+		await store.settled();
+		expect(store.caches.get("app.entries:entries")).toBeUndefined();
+	});
+
+	it("an attempt ended before its load's turn reads nothing; one ended during a page's read files nothing more", async () => {
+		const store = await memoryStore();
+		const first = await started(store);
+		await Promise.all(
+			Array.from({ length: 1500 }, (_, at) =>
+				first.entries.put({ id: `e${at}`, session: "S1", label: "a", rank: at }, context),
+			),
+		);
+		await first.host.close(context);
+		for (const when of ["turn", "page"] as const) {
+			const seen: Seen = { caches: [] };
+			const host = createHost({ store, onError: () => {} });
+			const reached = Promise.withResolvers<void>();
+			const go = Promise.withResolvers<void>();
+			const [inLine, read] = [store.inLine.bind(store), store.read.bind(store)];
+			let reads = 0;
+			store.inLine = (work) =>
+				inLine(async () => {
+					if (when === "turn") {
+						reached.resolve();
+						await go.promise;
+					}
+					return work();
+				});
+			store.read = async (run, ctx) => {
+				reads++;
+				const rows = await read(run, ctx);
+				if (when === "page") {
+					reached.resolve();
+					await go.promise;
+				}
+				return rows;
+			};
+			const loading = host.load([{ name: "@test/app", facet: defineFacet((h) => serve(h, seen)) }], context);
+			await reached.promise;
+			const closing = host.close(context);
+			await flushed();
+			go.resolve();
+			await Promise.allSettled([closing, loading]);
+			await store.settled();
+			[store.inLine, store.read] = [inLine, read];
+			expect(store.caches.get("app.entries:entries")).toBeUndefined();
+			// Ended before its turn: no page read; ended during the first page's read: no second page.
+			expect(reads).toBe(when === "turn" ? 0 : 1);
+			expect((seen.caches.at(-1) as unknown as TableCache).adoptedSize).toBe(0);
+		}
 	});
 });
 

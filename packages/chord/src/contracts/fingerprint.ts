@@ -82,7 +82,7 @@ function membersNormal(
 			return [member, node] as const;
 		}),
 		...[...cached].map(([member, facts]) => {
-			const node: JsonValue = { cached: sortedDict([...facts].map(([name, row]) => [name, row.normal] as const)) };
+			const node: JsonValue = { cached: sortedDict([...facts].map(([name, fact]) => [name, fact.normal] as const)) };
 			return [member, node] as const;
 		}),
 		...[...state].map(([member, schema]) => {

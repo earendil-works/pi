@@ -10,10 +10,10 @@
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/cache.ts [rows] [batch]
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT as context, withTelemetry } from "../../src/context/index.ts";
-import { int, local, method, obj, str } from "../../src/contracts/index.ts";
+import { byEq, byPrefix, int, local, method, obj, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
-import { byEq, byPrefix, defineTable, eq, openStore, sqliteBackend } from "../../src/store/index.ts";
+import { defineTable, eq, openStore, sqliteBackend } from "../../src/store/index.ts";
 
 const rowCount = Number(process.argv[2] ?? 200_000);
 const batchSize = Number(process.argv[3] ?? 1000);

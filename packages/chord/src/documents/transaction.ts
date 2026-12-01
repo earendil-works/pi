@@ -7,7 +7,7 @@ import { asChordError } from "../data/internal.ts";
 import { type Change, type Draft, type Prepared, type Tracker, track } from "../delta/index.ts";
 import type { JobHandle, Outcome, Run, StartOptions } from "../jobs/index.ts";
 import type { Job } from "../jobs/internal.ts";
-import { type CheckRead, stageCheck } from "../store/cache-check.ts";
+import { type CheckRead, type CheckResult, stageCheck } from "../store/cache-check.ts";
 import { CacheRefresh } from "../store/cache-step.ts";
 import type { Columns, PutRowOf, RowOf } from "../store/columns.ts";
 import type { Condition, SetOf } from "../store/expression.ts";
@@ -80,8 +80,9 @@ export interface Tx {
 	 * Runs `check` in the commit step, before this transaction's writes (ERNDL-1354): it reads caches through `read`
 	 * (an own cache, a `cached` member's), as adopted plus its commit group's earlier steps. Any throw refuses the
 	 * commit with that error; the object stays live. Run again if its group rolls back: a pure function of what it reads.
+	 * Synchronous: a function returning a promise is a type error (and refused `invalid/args` from untyped code).
 	 */
-	check(check: (read: CheckRead) => void): void;
+	check(check: (read: CheckRead) => CheckResult): void;
 }
 
 /**
@@ -338,7 +339,7 @@ export class Transaction implements Tx {
 		this.#changes(table).deleteWhere(where);
 	}
 
-	check(check: (read: CheckRead) => void): void {
+	check(check: (read: CheckRead) => CheckResult): void {
 		this.#assertOpen();
 		const store = this.#documents.store;
 		if (store === undefined) throw new Error(`${this.#documents.label}: tx.check needs the host's store`);
@@ -595,14 +596,22 @@ export class Transaction implements Tx {
 	}
 
 	/**
-	 * Stages the caches' part of this commit (ERNDL-1354): in the step, after the table writes staged so far, the keys
-	 * they changed in cached tables are read back; adopted with the commit's batch. Staged whether or not a cache exists
-	 * now: one that loaded while this commit waited is kept current too.
+	 * Stages the caches' part of this commit (ERNDL-1354) when a cache keeps a written table current: in the step, after
+	 * the table writes staged so far, the keys they changed are read back; adopted with the commit's batch. A table's
+	 * cache is its owner's, loaded before the owner went live, so it exists already when the owner writes.
 	 */
 	#refreshCaches(tables: ReadonlyMap<TableHandle, TableChanges>): void {
+		if (!this.#writesCached(tables.keys())) return;
 		const refresh = new CacheRefresh([...tables.values()], this.#context);
 		this.#writes!.staged.push(refresh.write);
 		this.stage(refresh, () => refresh);
+	}
+
+	/** Whether a cache keeps one of the tables of `handles` current. */
+	#writesCached(handles: Iterable<TableHandle>): boolean {
+		const { caches } = this.#writes!.store;
+		for (const handle of handles) if (caches.get(handle.sql.table) !== undefined) return true;
+		return false;
 	}
 
 	/** Counts `read` as pending until the operation's promise settles (rule 3). */

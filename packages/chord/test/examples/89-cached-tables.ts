@@ -6,19 +6,10 @@
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/89-cached-tables.ts
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { cached, cachedFacts, int, local, method, obj, str } from "../../src/contracts/index.ts";
+import { byEq, byPrefix, cached, cachedFacts, int, local, method, obj, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet, type StoreSelf } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
-import {
-	byEq,
-	byPrefix,
-	defineTable,
-	openStore,
-	prefix,
-	replacePrefix,
-	sqliteBackend,
-	type Table,
-} from "../../src/store/index.ts";
+import { defineTable, openStore, prefix, replacePrefix, sqliteBackend, type Table } from "../../src/store/index.ts";
 
 // 1. A table of links: where a thing appears. Each index a cache declares mirrors a table index (Chord checks it).
 const Links = defineTable("links", {
@@ -28,8 +19,15 @@ const Links = defineTable("links", {
 	indexes: { by_thing: ["thing"], by_path: ["path"], by_sort: ["workspace", "sort"] },
 });
 
-// 2. The facts other plugins may read: the links, by the schema of their rows.
-const LinkFacts = cachedFacts({ links: obj({ workspace: str(), thing: str(), path: str(), sort: int() }) });
+// 2. The facts other plugins may read: the links, by the schema of their rows, their key and the index they may read
+// (the store's cache must have it, of this form; the contract's fingerprint holds it).
+const LinkFacts = cachedFacts({
+	links: {
+		row: obj({ workspace: str(), thing: str(), path: str(), sort: int() }),
+		key: ["workspace", "thing"],
+		indexes: { here: byEq("workspace") },
+	},
+});
 
 const LinkStore = local("example.links", {
 	version: 1,

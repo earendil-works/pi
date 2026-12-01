@@ -457,11 +457,12 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
 - Cached tables (ERNDL-1354; `cached-table.ts`, `cached-member.ts`, the store's `cache*.ts`): `self.cache(table, spec)`
   in the table owner's factory (`AttemptCaches`) checks its spec, loads every row after the tables are prepared, in
   the host data gate and before the object goes live (a failed load is `broken`), and ends with the attempt (its reads
-  throw, the store keeps it current no more; a successor loads afresh). A `cached` member is implemented by the
-  attempt's own caches by name (`checkCached`: names, own caches, row schemas; a reference's read handle re-exposed is
-  refused); a reference's member (`ReferenceCached`) has a read handle per cache, resolved at a step check's `read`
-  through the binding to the serving instance's caches (`resolveCached`), `unavailable` without one. Staging checks
-  the spec and the member as the activation does.
+  throw, a load under way stops, the store keeps it current no more; a successor loads afresh); an attempt's caches
+  share one interner. A `cached` member is implemented by the attempt's own caches by name (`checkCached`: names, own
+  caches, rows, key and every declared form; a reference's read handle re-exposed is refused); a reference's member
+  (`ReferenceCached`) has a read handle per cache with no reads of its own, resolved at a step check's `read` through
+  the binding to the serving instance's caches (`resolveCached`), `unavailable` without one. Staging checks the spec
+  and the member as the activation does.
 - Admission (slice 14; `admission.ts`, `route-admission.ts`): a remote contract may declare `admission: schema`;
   its type is served with `host.serve(Type, (params, principal, admitted, self) => …, { admit })`. `admit(params,
   principal, self)` runs first in every attempt, declares what it reads (`self.get` with `at(key)`,

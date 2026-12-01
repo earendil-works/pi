@@ -1,6 +1,7 @@
 // The store's caches (ERNDL-1354, design §10 "Cached tables"): which cache keeps each table current, by its SQL name.
-// A cache takes its place in its load's turn of the commit queue and leaves it when its attempt ends; a commit step
-// keeps current the caches it finds here.
+// A cache takes its place in its load's turn of the commit queue and leaves it when its attempt ends (a successor's
+// attempt starts after its predecessor's ended: one cache per table at a time); a commit step keeps current the caches
+// it finds here.
 
 import type { TableCache } from "./cache.ts";
 
@@ -13,7 +14,7 @@ export class Caches {
 		return this.#byTable.get(table);
 	}
 
-	/** `cache` keeps its table current from now on (a successor's replaces its predecessor's). */
+	/** `cache` keeps its table current from now on: one per table, its owner's live attempt's. */
 	register(cache: TableCache): void {
 		this.#byTable.set(cache.table, cache);
 	}

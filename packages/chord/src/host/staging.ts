@@ -441,10 +441,10 @@ class RecordingSelf {
 		const definition = this.#tableHandles.get(table);
 		if (definition === undefined) throw undeclaredTable(label, "cache");
 		const store = this.#assertPersistable(`cache of "${definition.name}"`);
-		this.#caches ??= new AttemptCaches();
+		this.#caches ??= new AttemptCaches(store);
 		const sqlName = tableSqlName(served.contract.name, definition.name);
 		// Plugin code: the spec is checked as declaration input.
-		return this.#caches.declare(definition, sqlName, store, spec as DeclaredSpec, label) as never;
+		return this.#caches.declare(definition, sqlName, spec as DeclaredSpec, label) as never;
 	}
 
 	liveQuery(query: unknown, args: unknown, range: unknown): never {

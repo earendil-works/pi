@@ -5,13 +5,14 @@
 
 import { expect } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { bool, int, obj, opt, str } from "../../src/contracts/index.ts";
+import { bool, byEq, byPrefix, int, obj, opt, str } from "../../src/contracts/index.ts";
 import type { SqliteValue } from "../../src/sqlite/index.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { type CacheFeed, type CacheSpec, type DeclaredSpec, TableCache } from "../../src/store/cache.ts";
 import { type CheckRead, stageCheck } from "../../src/store/cache-check.ts";
-import { byEq, byPrefix, type CachedRow, prefixesOf } from "../../src/store/cache-index.ts";
+import { type CachedRow, prefixesOf } from "../../src/store/cache-index.ts";
 import { CacheRefresh } from "../../src/store/cache-step.ts";
+import { Interner } from "../../src/store/interner.ts";
 import { json } from "../../src/store/json-column.ts";
 import type { ColumnRefs } from "../../src/store/query.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
@@ -34,10 +35,13 @@ export const Links = defineTable("links", {
 		meta: opt(json(obj({ n: int() }), { version: 1 })),
 	},
 	key: ["workspace", "thing"],
-	indexes: { by_thing: ["thing"], by_path: ["path"], by_sort: ["workspace", "sort"] },
+	indexes: { by_thing: ["thing"], by_path: ["path"], by_sort: ["workspace", "sort"], in_path: ["workspace", "path"] },
 });
 
-/** A cache of every form: `byEq` on one and on two columns, `byPrefix` with and without `where`, ordered both ways. */
+/**
+ * A cache of every form: `byEq` on one and on two columns, `byPrefix` with and without `where` and within equal
+ * workspaces, ordered both ways.
+ */
 export const SPEC = {
 	indexes: {
 		here: byEq("workspace"),
@@ -45,6 +49,7 @@ export const SPEC = {
 		pair: byEq("workspace", "thing"),
 		under: byPrefix("path"),
 		shownUnder: byPrefix("path", { where: { shown: true } }),
+		underIn: byPrefix("path", { eq: ["workspace"] }),
 	},
 	ordered: {
 		sorted: { by: byEq("workspace"), order: ["sort"] },
@@ -93,7 +98,7 @@ export async function cacheWorld(
 		for (const row of rows) changes.put(row);
 		await at.commit(staged, { admit: () => true, adopt: () => {} }, context);
 	}
-	const cache = new TableCache(Links, handle.sql.table, spec, "app.store");
+	const cache = new TableCache(Links, handle.sql.table, spec, new Interner(), "app.store");
 	await cache.load(at, context);
 	const feeds: CacheFeed[] = [];
 	cache.subscribe((feed) => feeds.push(feed));
@@ -163,8 +168,8 @@ export async function expectExact(world: CacheWorld): Promise<void> {
 	const all = await storedRows(world, `SELECT * FROM "${cache.table}" ORDER BY workspace, thing`, []);
 	expect(cache.size).toBe(all.length);
 	for (const row of all) expect(cache.get({ workspace: row.workspace, thing: row.thing })).toEqual(row);
-	// One interned string per distinct key and index value the rows hold, none held for a row gone.
-	const values = new Set(all.flatMap((row) => [row.workspace, row.thing, row.path]));
+	// One interned string per distinct key and index value the rows hold and per prefix entry, none for a row gone.
+	const values = new Set(all.flatMap((row) => [row.workspace, row.thing, ...prefixesOf(row.path as string)]));
 	expect(cache.interned).toBe(values.size);
 	const workspaces = [...new Set(all.map((row) => row.workspace as string)), "absent"];
 	const things = [...new Set(all.map((row) => row.thing as string)), "absent"];
@@ -175,9 +180,10 @@ export async function expectExact(world: CacheWorld): Promise<void> {
 		pair: all.map((row) => [row.workspace as string, row.thing as string]),
 		under: prefixes.map((each) => [each]),
 		shownUnder: prefixes.map((each) => [each]),
+		underIn: prefixes.flatMap((each) => workspaces.map((workspace) => [each, workspace])),
 	};
 	for (const [name, list] of Object.entries(entries)) {
-		const index = cache.indexNamed(name);
+		const index = cache.index(name);
 		for (const values of list) {
 			const { sql, params } = index.statement(values);
 			const expected = await storedRows(world, `${sql} ORDER BY workspace, thing`, params);
@@ -186,7 +192,7 @@ export async function expectExact(world: CacheWorld): Promise<void> {
 		}
 	}
 	for (const name of ["sorted", "newest"]) {
-		const ordered = cache.orderedNamed(name);
+		const ordered = cache.ordered(name);
 		for (const workspace of workspaces) {
 			const { sql, params } = ordered.statement([workspace]);
 			expect(ordered.rows(workspace), `${name}(${workspace})`).toEqual(await storedRows(world, sql, params));

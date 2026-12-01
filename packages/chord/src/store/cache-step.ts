@@ -6,6 +6,7 @@
 // rolled-back step adopts nothing. An untouched cached table costs a commit nothing.
 
 import type { Context } from "../context/index.ts";
+import { NO_ITEMS } from "../lists.ts";
 import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
 import { chordMetrics } from "../telemetry.ts";
 import type { CacheChange, TableCache } from "./cache.ts";
@@ -14,8 +15,6 @@ import { quote, whereSql } from "./sql.ts";
 import type { StagedWrite, Step } from "./step.ts";
 import type { TableChanges } from "./table-changes.ts";
 import type { StoreWrite } from "./writes.ts";
-
-const NO_WRITES: readonly StoreWrite[] = [];
 
 /**
  * Stages, right before a bulk write to `table` (an `updateWhere` assigning `assigned`, or a `deleteWhere`: `undefined`),
@@ -32,9 +31,9 @@ export function stageChangedKeys(
 		order: "write",
 		apply: async (step) => {
 			const cache = step.cached(table);
-			if (cache === undefined || (assigned !== undefined && !cache.caches(assigned))) return NO_WRITES;
+			if (cache === undefined || (assigned !== undefined && !cache.caches(assigned))) return NO_ITEMS;
 			await selectKeys(step, cache, where, key);
-			return NO_WRITES;
+			return NO_ITEMS;
 		},
 	};
 }
@@ -68,8 +67,8 @@ export async function changedKeysOf(
 	await selectKeys(step, cache, { eq: [column, value] }, key);
 }
 
-/** One step's changes to one cache, tagged in its group's overlay. */
-type Applied = { readonly cache: TableCache; readonly changes: readonly CacheChange[] };
+/** One step's changes to one cache, registered before its read-back starts (a failure midway releases what it took). */
+type Applied = { readonly cache: TableCache; readonly changes: CacheChange[] };
 
 /**
  * The caches' part of one commit: `write` runs in the commit step after the commit's own writes and reads back the
@@ -100,19 +99,25 @@ export class CacheRefresh {
 			if (cache !== undefined) changes.addChangedKeys(cache, step.changedKeys(cache));
 		}
 		const changed = step.changed;
-		if (changed === undefined) return NO_WRITES;
+		if (changed === undefined) return NO_ITEMS;
 		this.#transaction = step.executor;
 		for (const [cache, keys] of changed) {
-			const changes = await readBack(cache, keys, step, this.#context);
-			if (changes.length > 0) this.#applied.push({ cache, changes });
+			const applied: Applied = { cache, changes: [] };
+			this.#applied.push(applied);
+			await readBack(cache, keys, step, applied.changes, this.#context);
 		}
-		return NO_WRITES;
+		return NO_ITEMS;
 	}
 
-	/** Adopts each cache's changes, inside the commit's batch. */
+	/**
+	 * Adopts each cache's changes, then tells each cache's subscribers, inside the commit's batch: a subscriber reading
+	 * another cache of the commit finds it adopted too.
+	 */
 	adopt(): void {
-		for (const { cache, changes } of this.#applied) cache.adopt(changes, this.#context);
+		const applied = this.#applied.filter(({ changes }) => changes.length > 0);
 		this.#applied = [];
+		for (const { cache, changes } of applied) cache.adopt(changes, this.#context);
+		for (const { cache, changes } of applied) cache.tell(changes);
 	}
 
 	committed(): void {}
@@ -135,17 +140,18 @@ export class CacheRefresh {
 /**
  * The changes of `keys` (stored values by identity) to `cache`: each key's final row read back by key in the step's
  * transaction (an absent row a deletion), its row before taken from the group's overlay or the adopted rows; a row
- * equal in every cached column is no change. Each change is recorded in the group's overlay, its row
- * after interned. Counts the rows read back.
+ * equal in every cached column is no change. Each change is recorded in the group's overlay and appended to `changes`
+ * as it is made (its row after interned), so a failure midway leaves what it took to be released. Counts the rows read
+ * back.
  */
 async function readBack(
 	cache: TableCache,
 	keys: ReadonlyMap<string, readonly SqliteValue[]>,
 	step: Step,
+	changes: CacheChange[],
 	context: Context,
-): Promise<CacheChange[]> {
-	const changes: CacheChange[] = [];
-	const filings = cache.filings;
+): Promise<void> {
+	const { filings } = cache;
 	const group = cache.overlayAt(step.executor);
 	for (const params of keys.values()) {
 		const stored = await step.get<{ readonly [column: string]: SqliteValue }>(cache.readBack, ...params);
@@ -156,9 +162,8 @@ async function readBack(
 		if (after === undefined ? before === undefined : before !== undefined && cache.same(before, after)) continue;
 		if (after !== undefined) cache.intern(after);
 		const change: CacheChange = { key: after === undefined ? known! : cache.keyOfRow(after), before, after };
-		cache.overlayFor(step.executor).record(change, filings);
 		changes.push(change);
+		cache.overlayFor(step.executor).record(change, filings);
 	}
 	chordMetrics(context.telemetry.metrics).counter("chord.cache.read_back").add(keys.size);
-	return changes;
 }

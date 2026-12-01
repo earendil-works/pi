@@ -695,10 +695,10 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		if (!(handle instanceof TableHandle) || this.#extras?.tables?.get(handle.definition.name) !== handle) {
 			throw undeclaredTable(label, "cache");
 		}
-		this.#more().caches ??= new AttemptCaches();
+		this.#more().caches ??= new AttemptCaches(handle.store);
 		// The spec is checked against the table's columns; its rows and reads are typed by `C`, `K` and `S`.
-		const { definition, sql, store } = handle;
-		const cache = this.#extras!.caches!.declare(definition, sql.table, store, spec, label);
+		const { definition, sql } = handle;
+		const cache = this.#extras!.caches!.declare(definition, sql.table, spec, label);
 		return cache as unknown as CachedTableOf<C, K, S>;
 	}
 

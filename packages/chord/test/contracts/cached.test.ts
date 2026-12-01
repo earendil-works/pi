@@ -1,11 +1,15 @@
-// Tests of `cached` members (ERNDL-1354): `cachedFacts` snapshots each cache's row schema and needs one cache at
-// least; `cached(facts)` is a member of a local contract only, its own node in the fingerprint, carried over by evolve,
-// implemented and referenced as a cache of the facts' rows per name.
+// Tests of `cached` members (ERNDL-1354): `cachedFacts` declares each cache's row schema, key and the index forms
+// readers may read, checked against the row's fields and needing one cache at least; `cached(facts)` is a member of a
+// local contract only, its own node in the fingerprint (rows, key and forms: an index renamed or changed is another
+// contract), carried over by evolve, implemented and referenced as a cache per name.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { Implementation } from "../../src/contracts/contract.ts";
 import {
-	type CachedRowsOf,
+	bool,
+	byEq,
+	byPrefix,
+	type CachedFact,
 	cached,
 	cachedFacts,
 	evolve,
@@ -20,49 +24,96 @@ import {
 import { contractData, currentMembers } from "../../src/contracts/internal.ts";
 import { Server } from "../support.ts";
 
-const LinkRow = obj({ workspace: str(), thing: str(), sort: int() });
-const Facts = cachedFacts({ links: LinkRow });
+const LinkRow = obj({ workspace: str(), thing: str(), path: str(), sort: int(), shown: bool() });
+const links = {
+	row: LinkRow,
+	key: ["workspace", "thing"],
+	indexes: { here: byEq("workspace"), under: byPrefix("path", { eq: ["shown"] }) },
+	ordered: { inOrder: { by: byEq("workspace"), order: ["sort"] } },
+} as const;
+const Facts = cachedFacts({ links });
+
+/** A local contract with `facts` as its cached member. */
+const accessOf = (facts: ReturnType<typeof cachedFacts>) =>
+	local("app.access", { version: 1, params: {}, members: { facts: cached(facts), touch: method() } });
 
 describe("cachedFacts", () => {
-	it("snapshots each cache's row schema, by name", () => {
-		expect([...Facts.data.keys()]).toEqual(["links"]);
-		expect(Facts.data.get("links")!.normal).toMatchObject({ type: "object" });
+	it("keeps each cache's row snapshot, key and forms in normal form, by name", () => {
+		const fact = Facts.data.get("links")!;
+		expect(fact.row.normal).toMatchObject({ type: "object" });
+		expect(fact.key).toEqual(["workspace", "thing"]);
+		expect(fact.indexes.get("here")).toEqual({ eq: ["workspace"], where: [] });
+		expect(fact.indexes.get("under")).toEqual({ prefix: "path", eq: ["shown"], where: [] });
+		expect(fact.ordered.get("inOrder")).toEqual({
+			by: { eq: ["workspace"], where: [] },
+			order: ["sort"],
+			direction: "asc",
+		});
 	});
 
-	it("refuses no caches, a non-object and a schema outside the vocabulary", () => {
-		expect(() => cachedFacts({})).toThrow("at least one cache");
-		expect(() => cachedFacts([] as never)).toThrow("expected an object of row schemas");
-		expect(() => cachedFacts({ links: { type: "nope" } as never })).toThrow("cachedFacts.links");
+	const refusals: [string, unknown, string][] = [
+		["no caches", {}, "at least one cache"],
+		["a non-object", [], "expected an object of caches by name"],
+		["a row outside the vocabulary", { links: { ...links, row: { type: "nope" } } }, "cachedFacts.links.row"],
+		["a row that is no object", { links: { ...links, row: str() } }, "expected an obj(...)"],
+		["no key", { links: { ...links, key: [] } }, "cachedFacts.links.key: at least one field"],
+		["a key field the row lacks", { links: { ...links, key: ["nope"] } }, '"nope" is no required field'],
+		["an index over a field the row lacks", { links: { ...links, indexes: { x: byEq("nope") } } }, "indexes.x"],
+		["a prefix over a non-text field", { links: { ...links, indexes: { x: byPrefix("sort") } } }, "is not of string"],
+		[
+			"a function as an index",
+			{ links: { ...links, indexes: { x: () => 1 } } },
+			"expected byEq(...) or byPrefix(...)",
+		],
+		[
+			"an ordered order the row lacks",
+			{ links: { ...links, ordered: { x: { by: byEq("workspace"), order: ["n"] } } } },
+			"ordered.x.order",
+		],
+	];
+
+	for (const [what, facts, message] of refusals) {
+		it(`refuses ${what}`, () => {
+			expect(() => cachedFacts(facts as never)).toThrow(message);
+		});
+	}
+
+	it("refuses a non-facts member", () => {
 		expect(() => cached({} as never)).toThrow("expected cachedFacts(...)");
 	});
 });
 
 describe("in contracts", () => {
-	it("is a member of a local contract, its own node in the fingerprint", () => {
-		const Access = local("app.access", {
-			version: 1,
-			params: {},
-			members: { facts: cached(Facts), touch: method() },
-		});
+	it("is a member of a local contract, its own node in the fingerprint: rows, key and forms", () => {
+		const Access = accessOf(Facts);
 		expect(currentMembers(Access).cached.get("facts")).toBe(Facts.data);
 		expect(contractData(Access).kinds.get("facts")).toBe("cached");
 		const Without = local("app.access", { version: 1, params: {}, members: { touch: method() } });
 		expect(Access.fingerprint).not.toBe(Without.fingerprint);
-		const Other = local("app.access", {
-			version: 1,
-			params: {},
-			members: { facts: cached(cachedFacts({ links: obj({ workspace: str(), thing: str() }) })), touch: method() },
+		const renamed = accessOf(cachedFacts({ links: { ...links, indexes: { there: byEq("workspace") } } }));
+		expect(renamed.fingerprint).not.toBe(Access.fingerprint);
+		const filtered = cachedFacts({
+			links: { ...links, indexes: { ...links.indexes, here: byEq("workspace", { where: { shown: true } }) } },
 		});
-		expect(Other.fingerprint).not.toBe(Access.fingerprint);
-		const Again = local("app.access", { version: 1, params: {}, members: { facts: cached(Facts), touch: method() } });
-		expect(Again.fingerprint).toBe(Access.fingerprint);
+		expect(accessOf(filtered).fingerprint).not.toBe(Access.fingerprint);
+		expect(accessOf(cachedFacts({ links: { ...links, key: ["thing", "workspace"] } })).fingerprint).not.toBe(
+			Access.fingerprint,
+		);
+		expect(accessOf(cachedFacts({ links })).fingerprint).toBe(Access.fingerprint);
 	});
 
-	it("is implemented, and referenced, as a cache of the facts' rows per name", () => {
+	it("is implemented, and referenced, as a cache per name", () => {
 		const Access = local("app.access", { version: 1, params: {}, members: { facts: cached(Facts) } });
 		expectTypeOf<Implementation<typeof Access>["facts"]>().toEqualTypeOf<{
-			readonly links: CachedRowsOf<{ workspace: string; thing: string; sort: number }>;
+			readonly links: CachedFact<typeof links>;
 		}>();
+	});
+
+	it("types its declaration: forms over the row's fields, a prefix over a text field", () => {
+		// @ts-expect-error a field the row lacks
+		void (() => cachedFacts({ links: { row: LinkRow, key: ["nope"] } }));
+		// @ts-expect-error a prefix over an integer field
+		void (() => cachedFacts({ links: { row: LinkRow, key: ["thing"], indexes: { x: byPrefix("sort") } } }));
 	});
 
 	it("is refused in a remote contract's state and events", () => {
@@ -77,7 +128,7 @@ describe("in contracts", () => {
 	});
 
 	it("keeps one kind across the history: evolve carries it over unchanged", () => {
-		const V1 = local("app.access", { version: 1, params: {}, members: { facts: cached(Facts), touch: method() } });
+		const V1 = accessOf(Facts);
 		const V2 = evolve(V1, (e) => e.addMethod("drop", nul(), nul()));
 		expect(currentMembers(V2).cached.get("facts")).toBe(Facts.data);
 		expect(() => evolve(V1, (e) => e.addState("facts", str()))).toThrow("already declared");

@@ -5,9 +5,10 @@
 // every cached read equals the SQL read of the same key or entry.
 
 import { describe, expect, it } from "vitest";
+import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { add, concat, eq, gt, lt, prefix, replacePrefix } from "../../src/store/expression.ts";
 import { metered, rejection } from "../support.ts";
-import { cacheWorld, commit, expectExact, type Link, type LinkRefs, link, Refused } from "./cache-world.ts";
+import { cacheWorld, commit, expectExact, type Link, type LinkRefs, link, Refused, SPEC } from "./cache-world.ts";
 
 /** The things of `rows`, in key order. */
 function things(rows: ReadonlyMap<unknown, { readonly thing?: unknown }> | readonly { readonly thing?: unknown }[]) {
@@ -162,12 +163,38 @@ describe("group commit", () => {
 		expect(outcome.status === "rejected" && outcome.reason).toBeInstanceOf(Refused);
 		expect(things(world.cache.index("here").get("w1"))).toEqual(["a", "b", "d"]);
 		expect(world.feeds.length).toBe(2);
-		// w1; a, b, d; their paths: "c" and "pi/c/" were let go of with the refused step.
-		expect(world.cache.interned).toBe(7);
+		// w1; a, b, d; their paths and the prefix "pi/": "c" and "pi/c/" were let go of with the refused step.
+		expect(world.cache.interned).toBe(8);
 		await expectExact(world);
 		// The rolled-back group's read-backs hold nothing: with every row gone, nothing is interned.
 		await commit(world, { write: (tx) => tx.deleteWhere((row: LinkRefs) => eq(row.workspace, "w1")) });
 		expect(world.cache.interned).toBe(0);
+	});
+
+	it("a read-back failing midway releases what it took, alone and in a group replayed alone", async () => {
+		const spec = { ...SPEC, columns: ["workspace", "thing", "path", "sort", "shown", "meta"] };
+		const world = await cacheWorld([{ ...link("w", "old", "p/"), meta: { n: 1 } }], spec);
+		const base = world.cache.interned;
+		// The old row's note at a version the code cannot read: its read-back throws after the new row's interned.
+		await world.store.read(
+			(executor) => executor.run(`UPDATE "${world.cache.table}" SET "meta$v" = 5 WHERE thing = 'old'`),
+			context,
+		);
+		const failing = () =>
+			commit(world, {
+				write: (tx) => {
+					tx.put(link("new-w", "new-thing", "new-path/"));
+					tx.update({ workspace: "w", thing: "old" }, { sort: 2 });
+				},
+			});
+		await expect(failing()).rejects.toThrow("newer");
+		expect([world.cache.size, world.feeds.length, world.cache.interned]).toEqual([1, 0, base]);
+		const first = commit(world, { write: (tx) => tx.put(link("w2", "b", "q/")) });
+		const grouped = failing();
+		const [stored, outcome] = await Promise.allSettled([first, grouped]);
+		expect([stored.status, outcome.status]).toEqual(["fulfilled", "rejected"]);
+		// w2, b and q/ are the first commit's; nothing of the failed one stays.
+		expect([world.cache.size, world.feeds.length, world.cache.interned]).toEqual([2, 1, base + 3]);
 	});
 
 	it("a refused commit adopts nothing and holds nothing it interned", async () => {
@@ -201,46 +228,65 @@ describe("cost", () => {
 describe("exactness", () => {
 	it("after random keyed and bulk writes, refusals and groups, every read equals the SQL read", async () => {
 		const world = await cacheWorld();
-		let seed = 7;
+		// xorshift32: integers throughout, so every bit a draw takes varies.
+		let seed = 0x9e3779b9;
 		const random = (n: number) => {
-			seed = (seed * 1103515245 + 12345) % 2 ** 31;
-			return seed % n;
+			seed ^= seed << 13;
+			seed ^= seed >>> 17;
+			seed ^= seed << 5;
+			return (seed >>> 0) % n;
 		};
 		const paths = ["pi/", "pi/a/", "pi/a/s/", "pi/b/", "pi/\u{1f600}/", "pi/\uffff/"];
 		const randomLink = (): Link => ({
 			...link(`w${random(3)}`, `t${random(6)}`, paths[random(paths.length)]!, random(4), random(2) === 0),
 			...(random(3) === 0 ? { note: "n" } : {}),
 		});
-		for (let round = 0; round < 40; round++) {
-			const commits: Promise<number>[] = [];
-			for (let each = random(4) + 1; each > 0; each--) {
-				const kind = random(7);
-				commits.push(
-					commit(world, {
-						...(kind === 0 ? { refuse: true as const } : {}),
-						write: (tx) => {
-							// Refused at the end of its step (in a group: the group rolls back, its commits run alone).
-							if (kind === 0) tx.put(randomLink());
-							else if (kind === 1) tx.deleteWhere((row: LinkRefs) => eq(row.workspace, `w${random(3)}`));
-							else if (kind === 2) {
-								const from = paths[random(paths.length)]!;
-								tx.updateWhere(
-									(row: LinkRefs) => prefix(row.path, from),
-									(row: LinkRefs) => ({ path: replacePrefix(row.path, from, "pi/b/") }),
-								);
-							} else if (kind === 3) tx.delete({ workspace: `w${random(3)}`, thing: `t${random(6)}` });
-							else if (kind === 4)
-								tx.update({ workspace: `w${random(3)}`, thing: `t${random(6)}` }, { shown: random(2) === 0 });
-							else {
-								tx.put(randomLink());
-								tx.put(randomLink());
-							}
-						},
-					}),
-				);
+		let groups = 0;
+		let refusals = 0;
+		for (let round = 0; round < 150; round++) {
+			const commits: { readonly refused: boolean; readonly outcome: Promise<number> }[] = [];
+			const size = random(4) + 1;
+			// The commits of a round are queued at once: one group in the store's queue.
+			if (size > 1) groups++;
+			for (let each = size; each > 0; each--) {
+				const kind = random(8);
+				const refused = kind === 0;
+				const outcome = commit(world, {
+					...(refused ? { refuse: true as const } : {}),
+					write: (tx) => {
+						// Refused at the end of its step (in a group: the group rolls back, its commits run alone).
+						if (kind === 0) tx.put(randomLink());
+						else if (kind === 1) tx.deleteWhere((row: LinkRefs) => eq(row.workspace, `w${random(3)}`));
+						else if (kind === 2) {
+							const from = paths[random(paths.length)]!;
+							tx.updateWhere(
+								(row: LinkRefs) => prefix(row.path, from),
+								(row: LinkRefs) => ({ path: replacePrefix(row.path, from, "pi/b/") }),
+							);
+						} else if (kind === 3) tx.delete({ workspace: `w${random(3)}`, thing: `t${random(6)}` });
+						else if (kind === 4)
+							tx.update({ workspace: `w${random(3)}`, thing: `t${random(6)}` }, { shown: random(2) === 0 });
+						else if (kind === 5)
+							tx.update({ workspace: `w${random(3)}`, thing: `t${random(6)}` }, { sort: random(5) });
+						else {
+							tx.put(randomLink());
+							tx.put(randomLink());
+						}
+					},
+				});
+				commits.push({ refused, outcome });
 			}
-			await Promise.allSettled(commits);
+			const settled = await Promise.allSettled(commits.map(({ outcome }) => outcome));
+			for (const [at, result] of settled.entries()) {
+				// Only the refusing commits are refused, and with their own error.
+				expect(result.status === "rejected" ? result.reason : undefined).toEqual(
+					commits[at]!.refused ? expect.any(Refused) : undefined,
+				);
+				if (result.status === "rejected") refusals++;
+			}
 			await expectExact(world);
 		}
+		expect(groups).toBeGreaterThan(50);
+		expect(refusals).toBeGreaterThan(10);
 	});
 });
