@@ -25,7 +25,7 @@ import {
 	type RowKey,
 } from "./cache-index.ts";
 import { type OrderedForm, type OrderedFormOf, OrderedIndex } from "./cache-ordered.ts";
-import { CacheView, type CheckScope, Overlay, type OverlayTag } from "./cache-overlay.ts";
+import { CacheView, type CheckScope, Overlay } from "./cache-overlay.ts";
 import type { Column, Columns, RowOf } from "./columns.ts";
 import { Interner } from "./interner.ts";
 import { checkScalar, RowCodec, versionColumn } from "./rows.ts";
@@ -347,11 +347,11 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	}
 
 	/**
-	 * Adopts one commit's `changes` (made in its step, tagged `tag` in the overlay): each row unfiled from the entries of
-	 * before and filed in those of after, before's interned values let go of; then its subscribers are told, inside the
+	 * Adopts one commit's `changes` (made in its step): each row unfiled from the entries of before and filed in those of
+	 * after, before's interned values let go of; its group's overlay goes; then its subscribers are told, inside the
 	 * commit's batch. Counts the splices and the bytes they moved.
 	 */
-	adopt(changes: readonly CacheChange[], tag: OverlayTag, context: Context): void {
+	adopt(changes: readonly CacheChange[], context: Context): void {
 		let splices = 0;
 		let moved = 0;
 		for (const { key, before, after } of changes) {
@@ -374,7 +374,9 @@ export class TableCache implements CachedTable<CachedRow, object> {
 				splices++;
 			}
 		}
-		if (this.#overlay?.adopted(tag) === true) this.#overlay = undefined;
+		// Every step of its group ran before `COMMIT`: none reads the overlay any more, and the next step is of a group
+		// whose turn comes after this adoption.
+		this.#overlay = undefined;
 		if (this.#ordered.size > 0) {
 			const metrics = chordMetrics(context.telemetry.metrics);
 			metrics.counter("chord.cache.splices").add(splices);

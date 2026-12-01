@@ -1,7 +1,8 @@
 // A commit group's pending changes to a cache (ERNDL-1354, design §10 "Cached tables"): the commits of one backend
-// transaction change a cache step by step, and memory adopts them only after `COMMIT`, commit by commit. Until then a
-// later step of the group (its read-back's row before, its step check) reads the cache through this overlay; a
-// rolled-back group's overlay is dropped and nothing of it is adopted. A view reads a cache through it.
+// transaction change a cache step by step, and memory adopts them only after `COMMIT`, commit by commit (each commit's
+// changes carry their rows before and after). Until then a later step of the group (its read-back's row before, its
+// step check) reads the cache through this overlay; a rolled-back group's overlay is dropped and nothing of it is
+// adopted. A view reads a cache through it.
 
 import { invalid } from "../data/internal.ts";
 import type { SqliteExecutor } from "../sqlite/index.ts";
@@ -9,28 +10,22 @@ import type { CacheChange, CachedIndex, CachedOrdered, CachedTable, TableCache }
 import type { CachedRow, CacheIndex, CacheValue, EntryKey, RowKey } from "./cache-index.ts";
 import type { OrderedIndex } from "./cache-ordered.ts";
 
-/** A row key's state in an overlay: its row (`undefined`: absent) and the step that set it. */
-type Pending = { readonly row: CachedRow | undefined; readonly tag: OverlayTag };
-
-/** One step's part of an overlay: the places it set, cleared when the step is adopted (unless a later step set them). */
-export class OverlayTag {
-	readonly set: [Map<RowKey, Pending>, RowKey][] = [];
-}
-
 /** Where a step check's reads are valid: open while its check runs. */
 export type CheckScope = { open: boolean };
 
+/** A row key's state in an overlay: its row after the group's steps so far (`undefined`: absent). */
+type Pending = { readonly row: CachedRow | undefined };
+
 /**
  * The pending changes of one commit group to one cache: each row key's state after the group's steps so far, and the
- * same per index entry (the rows put in or taken out of it), each tagged with the step that set it.
+ * same per index entry (the rows put in or taken out of it). It lives from the group's first change to the adoption of
+ * its first commit (every step ran before `COMMIT`), or until the group rolls back.
  */
 export class Overlay {
 	/** The group's backend transaction: a step of another one finds this overlay stale. */
 	readonly transaction: SqliteExecutor;
 	readonly #rows = new Map<RowKey, Pending>();
 	readonly #entries = new Map<CacheIndex | OrderedIndex, Map<EntryKey, Map<RowKey, Pending>>>();
-	/** Places a step not yet adopted set: the overlay is empty once none is left. */
-	#pending = 0;
 
 	constructor(transaction: SqliteExecutor) {
 		this.transaction = transaction;
@@ -51,35 +46,18 @@ export class Overlay {
 		return this.#rows;
 	}
 
-	/** Records one step's `change` (tagged `tag`): the row's state, and its removal from before's entries and place in after's. */
-	record(change: CacheChange, tag: OverlayTag, filings: readonly (CacheIndex | OrderedIndex)[]): void {
+	/** Records one step's `change`: the row's state, and its removal from before's entries and place in after's. */
+	record(change: CacheChange, filings: readonly (CacheIndex | OrderedIndex)[]): void {
 		const { key, before, after } = change;
-		this.#set(this.#rows, key, { row: after, tag });
+		this.#rows.set(key, { row: after });
 		for (const index of filings) {
 			if (before !== undefined)
-				for (const entry of index.entriesOf(before)) this.#patch(index, entry, key, undefined, tag);
-			if (after !== undefined)
-				for (const entry of index.entriesOf(after)) this.#patch(index, entry, key, after, tag);
+				for (const entry of index.entriesOf(before)) this.#patch(index, entry, key, undefined);
+			if (after !== undefined) for (const entry of index.entriesOf(after)) this.#patch(index, entry, key, after);
 		}
 	}
 
-	/** Step `tag` was adopted: the places it set and no later step changed go; `true` once nothing is left. */
-	adopted(tag: OverlayTag): boolean {
-		for (const [map, key] of tag.set) {
-			if (map.get(key)?.tag !== tag) continue;
-			map.delete(key);
-			this.#pending--;
-		}
-		return this.#pending === 0;
-	}
-
-	#patch(
-		index: CacheIndex | OrderedIndex,
-		entry: EntryKey,
-		key: RowKey,
-		row: CachedRow | undefined,
-		tag: OverlayTag,
-	): void {
+	#patch(index: CacheIndex | OrderedIndex, entry: EntryKey, key: RowKey, row: CachedRow | undefined): void {
 		let entries = this.#entries.get(index);
 		if (entries === undefined) {
 			entries = new Map();
@@ -90,13 +68,7 @@ export class Overlay {
 			patches = new Map();
 			entries.set(entry, patches);
 		}
-		this.#set(patches, key, { row, tag });
-	}
-
-	#set(map: Map<RowKey, Pending>, key: RowKey, pending: Pending): void {
-		if (!map.has(key)) this.#pending++;
-		map.set(key, pending);
-		pending.tag.set.push([map, key]);
+		patches.set(key, { row });
 	}
 }
 

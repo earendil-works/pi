@@ -1898,12 +1898,12 @@ self.tx(async (tx) => tx.put(t.links, { workspace: "shop", thing: "groceries", p
      no second evaluator. An absent row is a deletion; a row equal in every cached column to its row before is no
      change. Its text values are interned at once (released if the step does not stand).
   4. **The overlay** (`store/cache-overlay.ts`): the change `{ key, before, after }`, before taken from the group's
-     earlier steps or the adopted rows, recorded per row key and per index entry, tagged with the step, under the
-     group's backend transaction. A later step of the group and a step check read through it; a step of another
-     transaction finds it stale (the group rolled back) and drops it.
+     earlier steps or the adopted rows, recorded per row key and per index entry under the group's backend
+     transaction. A later step of the group and a step check read through it; a step of another transaction finds it
+     stale (the group rolled back) and drops it.
   5. **Adoption**, after `COMMIT`, commit by commit in queue order, inside the commit's batch: each change unfiles the
-     row from the entries of before and files it in those of after, before's interned values released; the step's
-     overlay places go (unless a later step set them). Then the change feed tells its subscribers once per adopted commit
+     row from the entries of before and files it in those of after, before's interned values released (each change
+     carries its rows, so the overlay goes with the first adoption: every step of the group ran). Then the change feed tells its subscribers once per adopted commit
      (`TableCache.subscribe`: `{ table, changes }`, in the commit's publication; the queries served from memory follow
      it). A refused step, alone or replayed alone after its group rolled back, adopts nothing.
   **Cost:** the changed rows, a bulk write's key search, one keyed read per changed key of a cached table; an untouched

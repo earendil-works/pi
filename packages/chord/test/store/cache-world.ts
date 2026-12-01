@@ -100,11 +100,16 @@ export async function cacheWorld(
 	return { store: at, handle, cache, batch, feeds };
 }
 
-/** What one commit does: its writes, and a step check run before them. */
+/** What one commit does: its writes, a step check run before them, and a refusal at the end of its step. */
 export type Commit = {
 	readonly write?: (changes: TableChanges) => void;
 	readonly check?: (read: CheckRead) => void;
+	/** The step throws after its caches' read-back (a refusal the store rolls back, as a failing write's). */
+	readonly refuse?: true;
 };
+
+/** What a commit refused at the end of its step rejects with. */
+export class Refused extends Error {}
 
 /**
  * Commits one transaction's writes as `self.tx` stages them (its check first, its writes, the caches' refresh),
@@ -113,7 +118,7 @@ export type Commit = {
  */
 export async function commit(
 	world: CacheWorld,
-	{ write, check }: Commit,
+	{ write, check, refuse }: Commit,
 	counting: Context = context,
 ): Promise<number> {
 	const staged: StagedWrite[] = [];
@@ -122,6 +127,14 @@ export async function commit(
 	write?.(changes);
 	const refresh = new CacheRefresh([changes], counting);
 	staged.push(refresh.write);
+	if (refuse) {
+		staged.push({
+			order: "write",
+			apply: async () => {
+				throw new Refused("refused at the end of the step");
+			},
+		});
+	}
 	const fence = { admit: () => true, adopt: () => world.batch.commit(() => refresh.adopt(), counting) };
 	try {
 		return await world.store.commit(staged, fence, counting);

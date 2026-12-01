@@ -9,7 +9,6 @@ import type { Context } from "../context/index.ts";
 import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
 import { chordMetrics } from "../telemetry.ts";
 import type { CacheChange, TableCache } from "./cache.ts";
-import { OverlayTag } from "./cache-overlay.ts";
 import type { WhereNode } from "./expression.ts";
 import { quote, whereSql } from "./sql.ts";
 import type { StagedWrite, Step } from "./step.ts";
@@ -70,7 +69,7 @@ export async function changedKeysOf(
 }
 
 /** One step's changes to one cache, tagged in its group's overlay. */
-type Applied = { readonly cache: TableCache; readonly changes: readonly CacheChange[]; readonly tag: OverlayTag };
+type Applied = { readonly cache: TableCache; readonly changes: readonly CacheChange[] };
 
 /**
  * The caches' part of one commit: `write` runs in the commit step after the commit's own writes and reads back the
@@ -104,16 +103,15 @@ export class CacheRefresh {
 		if (changed === undefined) return NO_WRITES;
 		this.#transaction = step.executor;
 		for (const [cache, keys] of changed) {
-			const tag = new OverlayTag();
-			const changes = await readBack(cache, keys, step, tag, this.#context);
-			if (changes.length > 0) this.#applied.push({ cache, changes, tag });
+			const changes = await readBack(cache, keys, step, this.#context);
+			if (changes.length > 0) this.#applied.push({ cache, changes });
 		}
 		return NO_WRITES;
 	}
 
 	/** Adopts each cache's changes, inside the commit's batch. */
 	adopt(): void {
-		for (const { cache, changes, tag } of this.#applied) cache.adopt(changes, tag, this.#context);
+		for (const { cache, changes } of this.#applied) cache.adopt(changes, this.#context);
 		this.#applied = [];
 	}
 
@@ -137,14 +135,13 @@ export class CacheRefresh {
 /**
  * The changes of `keys` (stored values by identity) to `cache`: each key's final row read back by key in the step's
  * transaction (an absent row a deletion), its row before taken from the group's overlay or the adopted rows; a row
- * equal in every cached column is no change. Each change is recorded in the group's overlay under `tag`, its row
+ * equal in every cached column is no change. Each change is recorded in the group's overlay, its row
  * after interned. Counts the rows read back.
  */
 async function readBack(
 	cache: TableCache,
 	keys: ReadonlyMap<string, readonly SqliteValue[]>,
 	step: Step,
-	tag: OverlayTag,
 	context: Context,
 ): Promise<CacheChange[]> {
 	const changes: CacheChange[] = [];
@@ -159,7 +156,7 @@ async function readBack(
 		if (after === undefined ? before === undefined : before !== undefined && cache.same(before, after)) continue;
 		if (after !== undefined) cache.intern(after);
 		const change: CacheChange = { key: after === undefined ? known! : cache.keyOfRow(after), before, after };
-		cache.overlayFor(step.executor).record(change, tag, filings);
+		cache.overlayFor(step.executor).record(change, filings);
 		changes.push(change);
 	}
 	chordMetrics(context.telemetry.metrics).counter("chord.cache.read_back").add(keys.size);

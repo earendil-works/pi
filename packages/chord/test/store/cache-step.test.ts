@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { add, concat, eq, gt, lt, prefix, replacePrefix } from "../../src/store/expression.ts";
 import { metered, rejection } from "../support.ts";
-import { cacheWorld, commit, expectExact, type Link, type LinkRefs, link } from "./cache-world.ts";
+import { cacheWorld, commit, expectExact, type Link, type LinkRefs, link, Refused } from "./cache-world.ts";
 
 /** The things of `rows`, in key order. */
 function things(rows: ReadonlyMap<unknown, { readonly thing?: unknown }> | readonly { readonly thing?: unknown }[]) {
@@ -155,23 +155,26 @@ describe("group commit", () => {
 	it("a refused step in a group is replayed alone and adopts only its own; the others adopt theirs", async () => {
 		const world = await cacheWorld([link("w1", "a", "pi/a/", 1)]);
 		const first = commit(world, { write: (tx) => tx.put(link("w1", "b", "pi/b/", 1)) });
-		// An int out of range: SQLite's CHECK refuses the step.
-		const refused = commit(world, { write: (tx) => tx.put(link("w1", "c", "pi/c/", 2 ** 60)) });
+		// Refused after its read-back: the group rolls back, its commits run again alone.
+		const refused = commit(world, { write: (tx) => tx.put(link("w1", "c", "pi/c/", 1)), refuse: true });
 		const third = commit(world, { write: (tx) => tx.put(link("w1", "d", "pi/d/", 1)) });
 		const [, outcome] = await Promise.allSettled([first, refused, third]);
-		expect(outcome.status).toBe("rejected");
+		expect(outcome.status === "rejected" && outcome.reason).toBeInstanceOf(Refused);
 		expect(things(world.cache.index("here").get("w1"))).toEqual(["a", "b", "d"]);
 		expect(world.feeds.length).toBe(2);
 		// w1; a, b, d; their paths: "c" and "pi/c/" were let go of with the refused step.
 		expect(world.cache.interned).toBe(7);
 		await expectExact(world);
+		// The rolled-back group's read-backs hold nothing: with every row gone, nothing is interned.
+		await commit(world, { write: (tx) => tx.deleteWhere((row: LinkRefs) => eq(row.workspace, "w1")) });
+		expect(world.cache.interned).toBe(0);
 	});
 
 	it("a refused commit adopts nothing and holds nothing it interned", async () => {
 		const world = await cacheWorld();
 		expect(
-			await rejection(commit(world, { write: (tx) => tx.put(link("w9", "z", "pi/z/", 2 ** 60)) })),
-		).toBeDefined();
+			await rejection(commit(world, { write: (tx) => tx.put(link("w9", "z", "pi/z/")), refuse: true })),
+		).toBeInstanceOf(Refused);
 		expect(world.cache.size).toBe(0);
 		expect(world.cache.interned).toBe(0);
 		expect(world.feeds).toEqual([]);
@@ -214,8 +217,10 @@ describe("exactness", () => {
 				const kind = random(7);
 				commits.push(
 					commit(world, {
+						...(kind === 0 ? { refuse: true as const } : {}),
 						write: (tx) => {
-							if (kind === 0) tx.put({ ...randomLink(), sort: 2 ** 60 });
+							// Refused at the end of its step (in a group: the group rolls back, its commits run alone).
+							if (kind === 0) tx.put(randomLink());
 							else if (kind === 1) tx.deleteWhere((row: LinkRefs) => eq(row.workspace, `w${random(3)}`));
 							else if (kind === 2) {
 								const from = paths[random(paths.length)]!;
