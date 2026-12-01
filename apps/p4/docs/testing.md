@@ -295,8 +295,9 @@ try {
   token in its `localStorage`, as p4's page does: no cookie), keeps it in the browser's storage for the server's
   origin, and sizes the page; `open(path)` loads one of the server's paths; `close` ends the browser and then the
   server. A test of a component renders it from a test plugin whose `PageRoot` shows what the address names, and
-  leaves the chrome out (`leaveOut: ["chrome"]`, on `openPage` as on `testServer`: built-in plugins left out by name,
-  a name that is no built-in plugin refused), since the page has one page root; the chrome's own tests load it.
+  leaves the chrome out (`leaveOut: ["chrome"]`, on `openPage` as on `testServer`: built-in plugins left out by their
+  directory's name, also from a `builtIn` root of the test's own; a name that is no directory discovery finds a plugin
+  in is refused), since the page has one page root; the chrome's own tests load it.
 - **Lists in a page test:** until the things layer's World serves the lists ([ERNDL-1379 p4: the World: the things
   layer's in-memory world serving every list](https://linear.app/earendil/issue/ERNDL-1379)), the test plugin
   `test/plugins/things-fixtures/` serves every list object of `/v1` (`ThingsList`, ..., `PickerList`), `Locate` and
