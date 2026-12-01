@@ -9,7 +9,8 @@
 // Chord's `evolve` on the contract (its edits recorded, a kind's own refused where they touch its interface's part),
 // with `data.implements` its interface's later steps replayed first, the things data carried and overridden.
 // Declaration policy Chord can't know (audience over the closure, default ticks against `for`, labels required,
-// reserved names) is checked here, in the types and at declaration. Data only: kinds' contract files import it, on
+// reserved names: `declaration.ts`, shared with interfaces and workspace kinds; the interface rules: here) is checked
+// in the types and at declaration. Data only: kinds' contract files import it, on
 // every host.
 
 import {
@@ -17,7 +18,6 @@ import {
 	type CurrentTicks,
 	evolve,
 	type MessageData,
-	type Method,
 	memberNames,
 	obj,
 	remote,
@@ -41,6 +41,7 @@ import {
 	type Edits,
 	type Events,
 	type GivenBy,
+	type KeepsAdmission,
 	type KeepsName,
 	type Methods,
 	type NameState,
@@ -134,7 +135,8 @@ export type KindVersion = {
 
 /**
  * The things layer's data a kind's next version may change (`Kind.evolve`'s `data`): `for` and the default ticks
- * typed by the next version's tick names `T` (the kind's own: an interface's come with the interface), a new make input
+ * typed by the next version's own tick names `T` (an interface's come with the interface, refused at declaration too),
+ * a new make input
  * `I` (its type the next kind's).
  */
 export type KindData<T extends string = string, I extends Schema = Schema> = {
@@ -215,11 +217,34 @@ type KeepsInterface<F, E extends Edits> = [F] extends [undefined]
 					keyof NonNullable<E["~members"]>["state"] | keyof NonNullable<E["~members"]>["methods"]
 				>,
 			] extends [never]
-			? [Exclude<keyof Inherited<F>["ticks"], keyof NonNullable<E["~ticks"]>>] extends [never]
-				? unknown
+			? [Exclude<keyof Inherited<F>["events"], keyof NonNullable<NonNullable<E["~members"]>["events"]>>] extends [
+					never,
+				]
+				? [Exclude<keyof Inherited<F>["ticks"], keyof NonNullable<E["~ticks"]>>] extends [never]
+					? SameGives<Inherited<F>["ticks"], NonNullable<E["~ticks"]>>
+					: InterfaceRefused
 				: InterfaceRefused
 			: InterfaceRefused
 		: InterfaceRefused;
+
+/**
+ * Whether ticks `After` give what interface ticks `Inherited` give, each (a label-only `changeTick` leaves no trace in
+ * Chord's types: refused at declaration only).
+ */
+type SameGives<Inherited, After> = {
+	[K in keyof Inherited]: K extends keyof After
+		? [GivesOf<Inherited[K]>] extends [GivesOf<After[K]>]
+			? [GivesOf<After[K]>] extends [GivesOf<Inherited[K]>]
+				? never
+				: K
+			: K
+		: K;
+}[keyof Inherited] extends never
+	? unknown
+	: InterfaceRefused;
+
+/** What tick `T` gives. */
+type GivesOf<T> = T extends { readonly gives: readonly (infer G)[] } ? G : never;
 
 /** What a kind's own edit of its interface's part lacks (see `KeepsInterface`). */
 type InterfaceRefused = {
@@ -285,10 +310,11 @@ type NotLater = {
 };
 
 /**
- * A kind: its name, its Chord contract `C`, its data, the interface `F` it implements (`undefined`: none), and how to
- * make its next version.
+ * A kind: its name, its Chord contract `C`, its data, the interface `F` it implements (`undefined`: none, as
+ * `defineThing` types a kind implementing none; the default `unknown` stands for any, as consumers take a kind), and
+ * how to make its next version.
  */
-export type ThingKind<C extends Contract = Contract, I = unknown, F = undefined> = {
+export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown> = {
 	readonly name: string;
 	readonly contract: C;
 	readonly info: KindInfo;
@@ -302,8 +328,10 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = undefined>
 	 * `input` is the next kind's input type), checked as a declaration is.
 	 */
 	evolve<E extends Edits, const In extends Schema = never>(
-		edit: (editor: EditorOf<C>) => E & KeepsName<C, E> & KeepsInterface<F, E>,
-		data?: KindData<TickName<Next<C, E>>, In> & { readonly implements?: undefined },
+		edit: (editor: EditorOf<C>) => E & KeepsName<C, E> & KeepsInterface<F, E> & KeepsAdmission<E>,
+		data?: KindData<Exclude<TickName<Next<C, E>>, keyof Inherited<F>["ticks"]>, In> & {
+			readonly implements?: undefined;
+		},
 	): ThingKind<Next<C, E>, [In] extends [never] ? I : Static<In>, F>;
 	/**
 	 * The kind's next version implementing `implements`, a later version of its interface: the interface's steps
@@ -313,8 +341,10 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = undefined>
 	evolve<IC extends Contract, E extends Edits, const In extends Schema = never>(
 		edit: (
 			editor: EditorOf<Next<C, StepEdits<C, F, IC>>>,
-		) => E & KeepsName<C, E> & KeepsInterface<ThingInterface<IC>, E>,
-		data: KindData<TickName<Next<C, E>>, In> & { readonly implements: ThingInterface<IC> & LaterOf<F, IC> },
+		) => E & KeepsName<C, E> & KeepsInterface<ThingInterface<IC>, E> & KeepsAdmission<E>,
+		data: KindData<Exclude<TickName<Next<C, E>>, keyof Inherited<ThingInterface<IC>>["ticks"]>, In> & {
+			readonly implements: ThingInterface<IC> & LaterOf<F, IC>;
+		},
 	): ThingKind<
 		Next<C, WithChanges<E, InterfaceChanges<F, IC>>>,
 		[In] extends [never] ? I : Static<In>,
@@ -521,9 +551,26 @@ function checkImplements(
 		throw new Error(`${name}: "${reused}" is its interface's, not declared again`);
 	}
 	checkPlain(name, data, Object.entries(ticks));
-	for (const tick of Object.values(declaration.defaultTicks ?? {}).flat()) {
+	checkOwnTickData(name, data, declaration);
+}
+
+/**
+ * Refuses default ticks or a `for` naming a tick of interface `data`: its default ticks and audiences come with it, on
+ * every version (`defineThing`, `Kind.evolve`).
+ */
+function checkOwnTickData(
+	name: string,
+	data: InterfaceData,
+	{ defaultTicks, for: forOf }: { readonly defaultTicks?: DefaultTicks; readonly for?: object },
+): void {
+	for (const tick of Object.values(defaultTicks ?? {}).flat()) {
 		if (Object.hasOwn(data.ticks, tick)) {
 			throw new Error(`${name}.defaultTicks: "${tick}" is its interface's tick: its default ticks come with it`);
+		}
+	}
+	for (const tick of Object.keys(forOf ?? {})) {
+		if (Object.hasOwn(data.ticks, tick)) {
+			throw new Error(`${name}.for: "${tick}" is its interface's tick: whom it is for comes with it`);
 		}
 	}
 }
@@ -600,6 +647,7 @@ function nextVersion(
 	const from = info.interface;
 	const steps = target === undefined ? [] : stepsTo(info, target);
 	const face = target ?? from;
+	if (face !== undefined) checkOwnTickData(info.name, face.data, rest);
 	// Every edit of the version, recorded: what it changed decides the mappings an older version needs.
 	const ops: EditOp[] = steps.flat();
 	const next = evolve(contract, (editor: object) => {
@@ -623,12 +671,15 @@ function nextVersion(
 	if (memberNames(contract).state.includes("name") && !memberNames(next).state.includes("name")) {
 		throw new Error(`${info.name}: "name" is on every reference: no edit removes it`);
 	}
-	if (face !== undefined)
+	// The first tick rule on the next version: Chord refuses giving a member that was plain before (a new base), so
+	// this catches a member the implements step adds plain, given by the kind's own edit in that version.
+	if (face !== undefined) {
 		checkPlain(
 			info.name,
 			face.data,
 			ticksOf(next).map(({ name, gives }) => [name, { gives }]),
 		);
+	}
 	const own = ownDefaults(info.defaultTicks, from?.data);
 	const carriedFor = carried(info.for, tickMapping(next, contract.version));
 	return [
@@ -678,10 +729,8 @@ function stepsTo(info: KindInfo, target: ThingInterface): readonly (readonly Edi
 		),
 	);
 	const steps: (readonly EditOp[])[] = [];
-	for (let at: ThingInterface | undefined = target; at !== undefined && at.version > from.version; at = at.previous) {
-		// Every version after the first was made by `evolveInterface`, with its step.
-		steps.unshift(at.step!.ops);
-	}
+	// Every version after the kind's (not its first) was made by `evolveInterface`, with its step.
+	for (let at = target; at.version > from.version; at = at.step!.previous) steps.unshift(at.step!.ops);
 	for (const added of interfaceNames(target.data)) {
 		if (own.has(added)) {
 			throw new Error(

@@ -42,6 +42,7 @@ import {
 	type Edits,
 	type Events,
 	type GivenBy,
+	type KeepsAdmission,
 	type KeepsNameState,
 	type Methods,
 	type NameState,
@@ -123,8 +124,12 @@ export type StepMappings = {
 /** What one step changed, by member: Chord's changes (`<member>:<side>`), as `evolve` records them. */
 export type StepChanges = ReadonlySet<string>;
 
-/** The step from an interface's previous version: its recorded edits, what they changed, and its mappings. */
+/**
+ * The step from an interface's previous version: that version, the step's recorded edits, what they changed, and its
+ * mappings.
+ */
 export type InterfaceStep = {
+	readonly previous: ThingInterface;
 	readonly ops: readonly EditOp[];
 	readonly changes: StepChanges;
 	readonly mappings: StepMappings;
@@ -132,7 +137,7 @@ export type InterfaceStep = {
 
 /**
  * An interface version: its name, version, identity, its Chord contract `C` (declared, never served), its declaration
- * data, and the version before it with the step from there (none for its first version).
+ * data, and the step from the version before (none for its first version).
  */
 export type ThingInterface<C extends Contract = Contract> = {
 	readonly name: string;
@@ -140,7 +145,6 @@ export type ThingInterface<C extends Contract = Contract> = {
 	readonly identity: InterfaceIdentity;
 	readonly contract: C;
 	readonly data: InterfaceData;
-	readonly previous: ThingInterface | undefined;
 	readonly step: InterfaceStep | undefined;
 };
 
@@ -214,6 +218,7 @@ export function defineInterface<
 		params: THING_PARAMS,
 		hostAddress: () => Server(),
 		admission: ThingAdmission,
+		// `S` and `name` spread into one object: TypeScript can't check a spread against `remote`'s mapped input type.
 		state: { ...declaration.state, name: str() } as InterfaceInput<N, V, S & NameState, M, E, T>["state"],
 		methods: declaration.methods,
 		events: declaration.events,
@@ -228,7 +233,7 @@ export function defineInterface<
 		ticks: ticksData(contract, forOf),
 		defaultTicks: declaration.defaultTicks ?? {},
 	};
-	return interfaceOf(contract, data, undefined, undefined);
+	return interfaceOf(contract, data, undefined);
 }
 
 /** What an interface's next version may change of the things layer's data: `for` of its ticks, their default ticks. */
@@ -342,7 +347,7 @@ export function evolveInterface<C extends Contract, E extends Edits, const M ext
 	previous: ThingInterface<C>,
 	// The mappings `M` are inferred as written and checked here, once `E` is inferred from the edit: a parameter typed
 	// by `E` would fix it before the edit's result is known.
-	edit: (editor: EditorOf<C>) => E & KeepsNameState<E> & MappingsFit<M, StepMappingsOf<C, E>>,
+	edit: (editor: EditorOf<C>) => E & KeepsNameState<E> & KeepsAdmission<E> & MappingsFit<M, StepMappingsOf<C, E>>,
 	mappings: M = {} as M,
 	data: InterfaceStepData<TickName<Next<C, E>>> = {},
 ): ThingInterface<Next<C, E>> {
@@ -385,7 +390,7 @@ export function evolveInterface<C extends Contract, E extends Edits, const M ext
 		ticks: ticksData(contract, { ...forOf, ...data.for }),
 		defaultTicks: data.defaultTicks ?? carriedDefaults(previous.data.defaultTicks, images),
 	};
-	return interfaceOf(contract, next, previous, { ops, changes, mappings: step });
+	return interfaceOf(contract, next, { previous, ops, changes, mappings: step });
 }
 
 /**
@@ -395,7 +400,6 @@ export function evolveInterface<C extends Contract, E extends Edits, const M ext
 function interfaceOf<C extends Contract>(
 	contract: C,
 	data: InterfaceData,
-	previous: ThingInterface | undefined,
 	step: InterfaceStep | undefined,
 ): ThingInterface<C> {
 	const what = `${contract.name} v${contract.version}`;
@@ -408,7 +412,6 @@ function interfaceOf<C extends Contract>(
 		identity: { name: contract.name, version: contract.version, fingerprint: identityFingerprint(contract, data) },
 		contract,
 		data,
-		previous,
 		step,
 	};
 }
@@ -473,7 +476,7 @@ export function forwarding(editor: object, before: (edit: EditName, args: readon
 
 /** Applies the recorded `ops` to Chord's `editor` (a kind's contract's): the interface step replayed there. */
 export function replay(editor: object, ops: readonly EditOp[]): void {
-	// Chord's editor (see `recording`).
+	// Chord's editor (see `forwarding`).
 	const target = editor as Record<EditName, (...args: readonly unknown[]) => unknown>;
 	for (const [edit, args] of ops) target[edit](...args);
 }
@@ -661,6 +664,10 @@ function checkMethodMapping(
 	path: string,
 ): void {
 	if (mapping === "refuse") return;
+	if (typeof mapping !== "object" || mapping === null) throw new Error(`${path}: expected a mapping or "refuse"`);
+	for (const key of Object.keys(mapping)) {
+		if (key !== "args" && key !== "result" && key !== "call") throw new Error(`${path}.${key}: unknown mapping`);
+	}
 	const { args, result, call } = mapping as {
 		readonly args?: unknown;
 		readonly result?: unknown;
@@ -684,7 +691,7 @@ function checkMethodMapping(
 /** Every version of `face` from its first, in order. */
 export function historyOf(face: ThingInterface): readonly ThingInterface[] {
 	const versions: ThingInterface[] = [];
-	for (let at: ThingInterface | undefined = face; at !== undefined; at = at.previous) versions.unshift(at);
+	for (let at: ThingInterface | undefined = face; at !== undefined; at = at.step?.previous) versions.unshift(at);
 	return versions;
 }
 

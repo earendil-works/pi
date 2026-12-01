@@ -331,6 +331,16 @@ describe("who maps a name, decided per older version (Astra, Opus)", () => {
 	});
 });
 
+describe("a kind's own mappings checked by Chord (Astra)", () => {
+	it("keeps a section the kind wrote, so an unknown one fails the load as a plain kind's does", async () => {
+		const Aged = defineInterface("test.aged-sections", { version: 1, state: { age: int() }, ticks: {} });
+		const Box = defineThing("test.sections", { implements: Aged, version: 1, state: { size: str() }, ticks: {} });
+		const Next = Box.evolve((e) => e.state("size", int()));
+		const typo = { 1: { states: { size: String } } } as unknown as OwnAccepts;
+		assert.match((await loadError(Next, typo)) ?? "", /states/);
+	});
+});
+
 describe("a removed state member's mapping from the whole state (Astra)", () => {
 	it("gets `name`, which every state has", () => {
 		const Face1 = defineInterface("test.aged", { version: 1, state: { age: int() }, ticks: {} });

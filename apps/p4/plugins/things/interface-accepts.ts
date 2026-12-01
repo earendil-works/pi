@@ -56,7 +56,7 @@ export function kindAccepts(info: KindInfo, own: OwnAccepts = {}): KindAccepts {
 	for (const [index, version] of info.versions.slice(0, -1).entries()) {
 		const at = version.contract.version;
 		const mine = Object.hasOwn(own, at) ? own[at] : undefined;
-		if (face === undefined || version.implements === undefined) {
+		if (face === undefined) {
 			if (mine !== undefined) accepts[at] = mine;
 			continue;
 		}
@@ -90,6 +90,7 @@ function versionTable(
 ): VersionMappings | undefined {
 	const version = info.versions[index]!;
 	const path = `${info.name} accepts[${version.contract.version}]`;
+	// A kind implementing an interface now implemented it on every version (it never adopts one: `Kind.evolve`).
 	const composed = composeInterface(face, version.implements!.version, memberSet(sectionsOf(info.contract)));
 	const kindOnly = kindNeeds(info, index, composed.owned);
 	if (mine === undefined) return kindOnly.size === 0 && composed.left.size === 0 ? composed.table : undefined;
@@ -106,7 +107,9 @@ function versionTable(
 			throw new Error(`${path}.${section}.${name}: missing mapping (its interface leaves it to each kind)`);
 		}
 	}
+	// Every section the kind wrote kept as written (an unknown one reaches Chord's check at the load, as a plain kind's).
 	return {
+		...mine,
 		state: { ...composed.table.state, ...mine.state },
 		methods: { ...composed.table.methods, ...mine.methods },
 		events: { ...composed.table.events, ...mine.events },

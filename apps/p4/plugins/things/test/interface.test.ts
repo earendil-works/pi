@@ -61,7 +61,7 @@ describe("an interface", () => {
 		assert.deepEqual(data.defaultTicks, { everyone: ["use"], agents: ["work"] });
 		assert.deepEqual([identity.name, identity.version], ["test.device", 1]);
 		assert.deepEqual([...plainMembers(data)], ["status"]);
-		assert.equal(DeviceV1.previous, undefined);
+		assert.equal(DeviceV1.step, undefined);
 	});
 
 	it("is one identity across copies of its declaration; another tick audience is another identity, a label none", () => {
@@ -135,7 +135,7 @@ describe("an interface's next version (`evolveInterface`)", () => {
 
 	it("applies Chord's edits, records them, and updates the data kinds born on it merge", () => {
 		assert.equal(DeviceV2.version, 2);
-		assert.equal(DeviceV2.previous, DeviceV1);
+		assert.equal(DeviceV2.step?.previous, DeviceV1);
 		assert.deepEqual(
 			DeviceV2.step?.ops.map(([edit]) => edit),
 			["state", "addState", "renameTick"],
@@ -214,6 +214,14 @@ describe("an interface's next version (`evolveInterface`)", () => {
 		);
 		assert.throws(() => step((e) => e, { cows: {} }), /cows: unknown section/);
 		assert.throws(
+			() =>
+				step(
+					(e: { args: (m: string, s: unknown) => unknown }) => e.args("exec", obj({ command: str(), cwd: str() })),
+					{ methods: { exec: { args: (old: object) => old, argz: () => ({}) } } },
+				),
+			/methods.exec.argz: unknown mapping/,
+		);
+		assert.throws(
 			// The step maps only the version before: refused in the types, and at declaration for JavaScript callers.
 			// @ts-expect-error a mapping keyed by another version
 			() => evolveInterface(DeviceV1, (e) => e.addState("info", str()), { 7: {} }),
@@ -241,6 +249,14 @@ describe("an interface's next version (`evolveInterface`)", () => {
 			// @ts-expect-error a member the version before doesn't have
 			evolveInterface(Aged, (e) => e.state("age", str()), { 1: { state: { age: Number, nonsense: () => 1 } } });
 		void [wrong, nonsense];
+	});
+
+	it("offers only member and tick edits: no admission, in the types and at runtime (Astra)", () => {
+		assert.throws(
+			// @ts-expect-error the admission is the things layer's
+			() => evolveInterface(DeviceV1, (e) => e.admission(obj({ x: int() }))),
+			/admission is not a function/,
+		);
 	});
 
 	it("keeps `name` the things layer's: no step edits it, in the types and at declaration (Astra)", () => {

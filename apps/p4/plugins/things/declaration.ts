@@ -139,6 +139,14 @@ export type KeepsNameState<E extends Edits> = NonNullable<E["~members"]> extends
 	? unknown
 	: NameRefused;
 
+/**
+ * What edits `E` lack when they replace the admission (the things layer's: `ThingAdmission`, never a kind's or an
+ * interface's edit; the editors forward member and tick edits only).
+ */
+export type KeepsAdmission<E extends Edits> = "~admission" extends keyof E
+	? { readonly "~admission": "the admission is the things layer's: no edit replaces it" }
+	: unknown;
+
 /** The names the ticks `T` give. */
 export type GivenBy<T> = { [K in keyof T]: T[K] extends { readonly gives: readonly (infer G)[] } ? G : never }[keyof T];
 
