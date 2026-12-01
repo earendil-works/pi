@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { accessSync, constants } from "node:fs";
-import { delimiter, join, win32 } from "node:path";
-import { spawn, spawnSync } from "child_process";
-import { getBinDir } from "../config.ts";
+import { delimiter, join, resolve, win32 } from "node:path";
+import { type ChildProcess, type SpawnOptions, spawn, spawnSync } from "child_process";
+import { getBinDir, getWindowsJobHelperPath } from "../config.ts";
 
 export interface ShellConfig {
 	shell: string;
@@ -251,38 +252,191 @@ export function sanitizeBinaryOutput(str: string): string {
 }
 
 /**
- * Detached child processes must be tracked so they can be killed on parent
- * shutdown signals (SIGHUP/SIGTERM).
+ * A spawned command whose processes, including ones it started in the background, can be killed as one unit. `kind`
+ * says how `kill()` reaches them: a Windows job object, `taskkill /T` on Windows, or a Unix process group.
  */
-const trackedDetachedChildPids = new Set<number>();
+export type ProcessTree =
+	| {
+			readonly kind: "job";
+			readonly child: ChildProcess;
+			/** Kill the command and every process it started; also works after the command itself exited. */
+			kill(): void;
+			/** End the processes in the job only, for callers that already ran `taskkill /T` on `child`. */
+			terminateJob(): void;
+	  }
+	| {
+			readonly kind: "taskkill" | "group";
+			readonly child: ChildProcess;
+			/** Kill the command and every process it started; on Unix also after the command itself exited. */
+			kill(): void;
+	  };
 
-export function trackDetachedChildPid(pid: number): void {
-	trackedDetachedChildPids.add(pid);
-}
-
-export function untrackDetachedChildPid(pid: number): void {
-	trackedDetachedChildPids.delete(pid);
-}
-
-/** Kill every tracked shell process tree. On Windows this blocks until taskkill finishes. */
-export function killTrackedDetachedChildren(): void {
-	if (trackedDetachedChildPids.size === 0) return;
+/**
+ * Spawn a command as a process tree: on Unix in a new process group, on Windows in a named job object.
+ *
+ * Windows has no process groups, and `taskkill /T` finds descendants through their parent pid. Once the shell
+ * exits, a background process it started has no living parent and cannot be found: in
+ * `(while true; do echo tick; sleep 1; done) & exit 1`, killing the shell's pid leaves the loop writing to
+ * pi's pipes (#11613). pi-job.exe starts the command in a job object, which every descendant joins and cannot
+ * leave, and `kill()` terminates the job by name. Without a usable helper, the taskkill path remains. A missing
+ * command also takes it, so it fails with Node's spawn error (ENOENT) instead of an exit code.
+ *
+ * Processes started by a Store (MSIX) app, such as the Store's pwsh, leave every job: Windows starts them outside the
+ * app's package environment. While their parent runs, `taskkill /T` still finds them through it.
+ */
+export function spawnProcessTree(command: string, args: string[], options: SpawnOptions): ProcessTree {
+	const helper = process.platform === "win32" ? getUsableWindowsJobHelper() : undefined;
+	// Checked per command: security software can quarantine pi-job.exe after the first check.
+	if (helper && shellPathExists(helper) && shellPathExists(command)) {
+		const jobName = `pi-${process.pid}-${randomUUID()}`;
+		const child = spawnJobHelper(helper, ["run", jobName, command, ...args], options);
+		if (child) return jobTree(child, helper, jobName);
+	}
 	if (process.platform === "win32") {
-		// Callers exit right after this. Exiting kills the shell (libuv's job object), and taskkill /T
-		// then no longer finds the shell's descendants, so wait for taskkill. windowsHide gives it its own
-		// console, so a console close (SIGHUP) does not end it too.
-		const pidArgs = [...trackedDetachedChildPids].flatMap((pid) => ["/PID", String(pid)]);
-		spawnSync(getTaskkillPath(), ["/F", "/T", ...pidArgs], {
+		const child = spawn(command, args, options);
+		return { kind: "taskkill", child, kill: () => killRunningProcessTree(child) };
+	}
+	// The process group outlives its leader: killing it after the shell exited still reaches background processes.
+	const child = spawn(command, args, { ...options, detached: true });
+	return {
+		kind: "group",
+		child,
+		kill: () => {
+			if (child.pid) killProcessTree(child.pid);
+		},
+	};
+}
+
+/**
+ * Start pi-job.exe, or undefined when Windows refuses it at once, as it does for an image that security software
+ * blocked after the first check (`spawn UNKNOWN`); the command then runs without it. Like tui's native helpers, pi
+ * stops using a helper that failed: an asynchronous start error also turns it off for later commands.
+ */
+function spawnJobHelper(helper: string, args: string[], options: SpawnOptions): ChildProcess | undefined {
+	let child: ChildProcess;
+	try {
+		child = spawn(helper, args, options);
+	} catch {
+		windowsJobHelper = null;
+		return undefined;
+	}
+	child.once("error", () => {
+		windowsJobHelper = null;
+	});
+	return child;
+}
+
+function jobTree(child: ChildProcess, helper: string, jobName: string): ProcessTree {
+	const terminateJob = () => spawnCleanup(helper, ["terminate", jobName]);
+	return {
+		kind: "job",
+		child,
+		kill: () => {
+			// taskkill /T on pi-job reaches the command while pi-job runs, also when pi-job could not put it in
+			// a job, and processes that left the job, through their parents. It runs to its end first: `terminate`
+			// would end those parents and orphan what they started. `terminate` then reaches processes left in
+			// the job after the command exited.
+			if (isRunning(child)) spawnCleanup(getTaskkillPath(), ["/F", "/T", "/PID", String(child.pid)], terminateJob);
+			else terminateJob();
+		},
+		terminateJob,
+	};
+}
+
+/**
+ * `taskkill /T` on a Windows child that has not exited. Windows reuses pids quickly, so after the child exited its pid
+ * may name an unrelated process, whose tree taskkill would kill.
+ */
+function killRunningProcessTree(child: ChildProcess): void {
+	if (isRunning(child)) killProcessTree(child.pid);
+}
+
+function isRunning(child: ChildProcess): child is ChildProcess & { pid: number } {
+	return child.pid !== undefined && child.exitCode === null && child.signalCode === null;
+}
+
+let windowsJobHelper: string | null | undefined;
+
+/**
+ * pi-job.exe if it can run here, checked once per process. Security software can quarantine it or block it from
+ * running; commands then run as before job objects instead of failing.
+ */
+function getUsableWindowsJobHelper(): string | undefined {
+	if (windowsJobHelper === undefined) {
+		// Absolute: a relative package directory would resolve against each command's working directory.
+		const helper = resolve(getWindowsJobHelperPath());
+		// `terminate` of a job that does not exist exits with 1 and changes nothing.
+		const probe = shellPathExists(helper)
+			? spawnSync(helper, ["terminate", `pi-probe-${process.pid}`], {
+					stdio: "ignore",
+					timeout: 5000,
+					windowsHide: true,
+				})
+			: undefined;
+		windowsJobHelper = probe && !probe.error && probe.status === 1 ? helper : null;
+	}
+	return windowsJobHelper ?? undefined;
+}
+
+/**
+ * Process trees of running commands, killed on parent shutdown signals (SIGHUP/SIGTERM).
+ */
+const trackedProcessTrees = new Set<ProcessTree>();
+
+export function trackProcessTree(tree: ProcessTree): void {
+	trackedProcessTrees.add(tree);
+}
+
+export function untrackProcessTree(tree: ProcessTree): void {
+	trackedProcessTrees.delete(tree);
+}
+
+/** Kill every tracked process tree. On Windows this blocks until taskkill finishes. */
+export function killTrackedProcessTrees(): void {
+	const taskkillPids: string[] = [];
+	const jobTrees: Array<Extract<ProcessTree, { kind: "job" }>> = [];
+	for (const tree of trackedProcessTrees) {
+		if (tree.kind === "group") {
+			tree.kill();
+			continue;
+		}
+		if (isRunning(tree.child)) taskkillPids.push("/PID", String(tree.child.pid));
+		if (tree.kind === "job") jobTrees.push(tree);
+	}
+	trackedProcessTrees.clear();
+	if (taskkillPids.length > 0) {
+		// Callers exit right after this. Exiting kills the shell (libuv's job object), and taskkill /T then no longer
+		// finds the shell's descendants, so wait for taskkill. windowsHide gives it its own console, so a console
+		// close (SIGHUP) does not end it too. Job trees need it as well, for processes that left their job.
+		spawnSync(getTaskkillPath(), ["/F", "/T", ...taskkillPids], {
 			stdio: "ignore",
 			timeout: 2000,
 			windowsHide: true,
 		});
-	} else {
-		for (const pid of trackedDetachedChildPids) {
-			killProcessTree(pid);
-		}
 	}
-	trackedDetachedChildPids.clear();
+	for (const tree of jobTrees) tree.terminateJob();
+}
+
+/**
+ * Start a cleanup command that outlives pi (detached) and whose failure is ignored. `then` runs once it ended, also
+ * when it could not start.
+ */
+function spawnCleanup(command: string, args: string[], then?: () => void): void {
+	let ended = false;
+	const end = () => {
+		if (ended) return;
+		ended = true;
+		then?.();
+	};
+	try {
+		const child = spawn(command, args, { stdio: "ignore", detached: true, windowsHide: true });
+		// A failed spawn emits "error" asynchronously; consume it to avoid crashing Node.
+		child.once("error", end);
+		child.once("exit", end);
+	} catch {
+		// Ignore errors if the cleanup command cannot start.
+		end();
+	}
 }
 
 // Use the trusted System32 executable so cleanup does not depend on PATH.
@@ -295,17 +449,7 @@ function getTaskkillPath(): string {
  */
 export function killProcessTree(pid: number): void {
 	if (process.platform === "win32") {
-		try {
-			const child = spawn(getTaskkillPath(), ["/F", "/T", "/PID", String(pid)], {
-				stdio: "ignore",
-				detached: true,
-				windowsHide: true,
-			});
-			// A failed spawn emits "error" asynchronously; consume it to avoid crashing Node.
-			child.once("error", () => {});
-		} catch {
-			// Ignore errors if taskkill fails.
-		}
+		spawnCleanup(getTaskkillPath(), ["/F", "/T", "/PID", String(pid)]);
 	} else {
 		if (process.platform === "darwin") {
 			// macOS signals group members individually after releasing the group lock. A killed

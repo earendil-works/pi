@@ -34,6 +34,7 @@
 - Fixed codemode scripts that declare `const` or `let` named `tools` or `console` failing with `SyntaxError: invalid redefinition of parameter name` before they ran ([#11878](https://github.com/earendil-works/pi/pull/11878) by [@arajkumar](https://github.com/arajkumar))
 - Fixed unloaded llama.cpp models without a configured context size getting a 128000-token context window: Pi now uses the trained context length the router reports for them (`context_length` in `GET /models`)
 - Fixed two `prompt()` calls that reach an idle session in the same tick both starting a run, so the second failed with `Agent is already processing a prompt`; the second prompt now queues into the first run by its `streamingBehavior` ([#12186](https://github.com/earendil-works/pi/issues/12186))
+- Fixed the bash and PowerShell tools on Windows leaving processes running after an abort or timeout. `taskkill /T` finds a command's processes through their parent, so it missed background processes whose shell had already exited (for example a loop that kept writing until the timeout) and processes started by intermediate processes that had exited. Commands now run in a Windows job object through a small bundled helper (`pi-job.exe`, x64 and arm64), which every process the command starts joins and cannot leave, and abort and timeout terminate the whole job. Background processes still keep running after a command finishes, as on Unix ([#11613](https://github.com/earendil-works/pi/issues/11613))
 
 ## [1.7.0] - 2026-11-27
 
