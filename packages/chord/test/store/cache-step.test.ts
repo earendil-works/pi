@@ -5,7 +5,7 @@
 // every cached read equals the SQL read of the same key or entry, for rows and for the owner's records (ERNDL-1380: a
 // change its record leaves equal is no change, a record that does not keep an index field's value refuses its commit).
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { add, concat, eq, gt, lt, prefix, replacePrefix } from "../../src/store/expression.ts";
 import type { TableChanges } from "../../src/store/table-changes.ts";
@@ -370,6 +370,23 @@ describe("cost", () => {
 		await commit(world, { write: below(37, false) });
 		await commit(world, { write: touch("t2", "t3") });
 		expect(compiles()).toBe(compiled);
+		await expectExact(world);
+	});
+
+	it("makes a row key of several columns once per change: a new key's only", async () => {
+		const rows = Array.from({ length: 300 }, (_, at) => link("w1", `t${at}`, "pi/a/", at));
+		const world = await cacheWorld(rows);
+		const lookups = vi.spyOn(world.cache, "keyOfParams");
+		const made = vi.spyOn(world.cache, "keyOfRow");
+		await commit(world, {
+			write: (tx) => {
+				tx.updateWhere((row: LinkRefs) => eq(row.workspace, "w1"), { sort: -1 });
+				tx.put(link("w1", "fresh", "pi/a/"));
+			},
+		});
+		// Each changed key looked up once; the 300 held keys are their own row keys, only the new key is made.
+		expect(lookups).toHaveBeenCalledTimes(301);
+		expect(made.mock.calls.map(([row]) => row.thing)).toEqual(["fresh"]);
 		await expectExact(world);
 	});
 });

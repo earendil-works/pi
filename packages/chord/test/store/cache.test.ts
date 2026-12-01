@@ -1,13 +1,14 @@
 // Tests of a cached table (ERNDL-1354, design §10 "Cached tables"): it loads every row in key order a page at a time
 // in one turn of the commit queue; reads are synchronous and exact; row keys of several columns are short texts of
-// interned numbers; an ended cache's reads throw; `map` (ERNDL-1380) loads every row through it once, refuses a record
-// that does not keep the key's, an index's or an intern field's value, interns the listed columns and holds less than
-// the row; the change feed tells each adopted commit once, inside its publication, with its rows before and after; and
-// distinct ids written and deleted leave no interned value, entry or heap behind.
+// interned numbers, a changed row's key of one column its interned value (ERNDL-1382); an ended cache's reads throw;
+// `map` (ERNDL-1380) loads every row through it once, refuses a record that does not keep the key's, an index's or an
+// intern field's value, interns the listed columns and holds less than the row; the change feed tells each adopted
+// commit once, inside its publication, with its rows before and after; and distinct ids written and deleted leave no
+// interned value, entry or heap behind.
 
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { byEq, opt, str } from "../../src/contracts/index.ts";
+import { byEq, int, opt, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { type CachedRowOf, TableCache } from "../../src/store/cache.ts";
 import type { CachedRow } from "../../src/store/cache-index.ts";
@@ -99,6 +100,21 @@ describe("reads", () => {
 		expect(world.cache.get({ workspace: "w9", thing: "b" })).toBeUndefined();
 		expect(() => world.cache.index("nope")).toThrow('no index "nope"');
 		expect(() => world.cache.ordered("nope")).toThrow('no ordered index "nope"');
+	});
+
+	it("a change's row key of one column is its row's interned value; a deletion's the key it was read back by", () => {
+		const Single = defineTable("single", { version: 1, columns: { id: str(), v: int() }, key: ["id"] });
+		const cache = new TableCache(Single, "single", {}, new Interner(), "app.store");
+		const made = vi.spyOn(cache, "keyOfRow");
+		// Two equal texts, built apart: the read-back's key and the row read back hold different strings.
+		const row = { id: ["c", "anonical"].join(""), v: 1 };
+		const known = cache.keyOfParams([["canon", "ical"].join("")]);
+		cache.intern(row);
+		// The rows map keeps the row's interned string, not a second copy from the key's stored values.
+		expect(cache.keyOfChange(known, row)).toBe(row.id);
+		expect(made).toHaveBeenCalledExactlyOnceWith(row);
+		expect(cache.keyOfChange(known, undefined)).toBe(known);
+		expect(made).toHaveBeenCalledTimes(1);
 	});
 
 	it("an ended cache's reads throw its object's error and its store keeps it current no more", async () => {
