@@ -1344,20 +1344,30 @@ problem and recommendation.
      contract per workspace kind (every holder would resolve a kind first).
 
 186. DECIDED (main session, 2026-12-01; plan of the presence, people and tick rules item, Mario's 147, 163 and 182
-     applied): **one cell is its manual row; invites and the Guests group.**
+     applied; its review round 1): **one cell is its manual row; invites and the Guests group.**
      - **A cell write sets the manual source's row only** (`Workspace.setTick`): the cell's rows of other sources (the
        maker's, a kind's defaults, a share's later) stay and count as routes, so a ✕ beside a maker's ✓ withholds and
-       clearing it gives again. Who clicked is not stored (`manual`, item 182); no cleanup takes the row back.
-       Rejected: a write replacing every source's rows of the cell (main's; its "none" erased a kind's default for good).
+       clearing it gives again. Who clicked is not stored (`manual`, item 182); no cleanup takes the row back. Rejected:
+       a write replacing every source's rows of the cell (main's; its "none" erased a kind's default for good).
      - **The store refuses, in the write:** a management tick given to the Agents row (withholding it there stays: a
-       veto); an owner's Manage ticks withheld; any row naming a workspace's Guests group; a workspace-managed group
-       put in or named by a row outside its subtree (162).
+       veto); an owner's Manage ticks withheld; any row naming a workspace's Guests group; a workspace-managed group put
+       in or named by a row outside its subtree (162).
      - **Guests are a workspace's own Guests group** (an outside group the workspace manages, made at its first guest),
        its ticks each kind's `guests` ticks capped per tick by Everyone here, never rows of its own; shares and their
        levels (98, 100, 103) come later with their own item.
      - **An invite redeems first, then signs in:** the redemption makes the new person and puts them in in one commit
        (checked again: the maker's Manage people, the group's manager, expiry), then the sign-in plugin's `invite`
        provider issues the sign-in, then the link is spent; a one-use link stays marked with its new person until then,
-       so a failed sign-in spends nothing. Rejected: making the person through the sign-in flow first (a redemption
+       so a failed sign-in spends nothing, and of two completions racing only the one that spends the link keeps its
+       sign-in (the other's is revoked). Rejected: making the person through the sign-in flow first (a redemption
        refused afterwards left a person in no workspace). A person's or an agent's invite writes by hand (182); an
-       automated source's writes are its own, taken back by its cleanup with the links it made.
+       automated source's writes are its own, taken back by its cleanup with the links it made; a removed person's links
+       go with them.
+     - **A redemption does all the link says or nothing:** a guest link is refused while the Guests group is taken out
+       of its workspace (its manager took every guest out; putting it back would bring them all back); a link whose
+       group is gone is refused, and a group's removal takes the links naming it. Rejected: putting the Guests group
+       back on the next redemption; a link quietly losing its group.
+     - **Accepted residuals (documented, not built):** a several-use link marks no one, so a redemption whose sign-in
+       failed leaves its person without one and a retry is a new person (several uses make distinct people by design); a
+       several-use link can't be revoked before it expires (at most 90 days); a browser signed in as a person and lured
+       to a link is put in as themself (a link always comes from someone with Manage people there).

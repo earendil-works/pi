@@ -1317,14 +1317,17 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
 - **A workspace-managed group stays in its subtree:** it may be put in and given ticks only there. The things store
   enforces this in the put and grant writes (`setTicks` included), not only in the picker.
 - **Invites** are per workspace, `role` `"member"` or `"guest"`, one use or several, with an expiry, optionally joining
-  a group. Creating and redeeming both check that the inviter holds Manage people in the invite's workspace, the
-  manager check for a group, and that a workspace-managed group's subtree holds the invite's workspace; a refused
-  redemption writes nothing. A member is put in by name (an entry they have is kept); a guest joins the workspace's own
-  **Guests group**, an outside group the workspace manages (made and put in at its first guest; never Everyone here,
-  and no tick rows of its own: its ticks are each kind's `guests` ticks, capped per tick by Everyone here). What an
-  invite puts in and the memberships it writes are its maker's acts: by hand (`manual`) for a person or an agent, so
-  removing them leaves the people they brought in; an automated source's own (a share's), taken back with it. A
-  source's cleanup takes the links it made; a removed workspace's go with it.
+  a group. Creating and redeeming both check that the inviter holds Manage people in the invite's workspace, the manager
+  check for a group, and that a workspace-managed group's subtree holds the invite's workspace. A redemption does all
+  the link says or nothing: a member is put in by name (an entry they have is kept); a guest joins the workspace's own
+  **Guests group**, an outside group the workspace manages (made and put in at its first guest; never Everyone here, and
+  no tick rows of its own: its ticks are each kind's `guests` ticks, capped per tick by Everyone here). While its
+  manager has taken the Guests group out of the workspace, guest links are refused (putting it back would bring back
+  every guest it held); putting it in again re-enables them. A link whose group is gone is refused, and a group's
+  removal takes the links naming it. What an invite puts in and the memberships it writes are its maker's acts: by hand
+  (`manual`) for a person or an agent, so removing them leaves the people they brought in; an automated source's own (a
+  share's), taken back with it. A source's cleanup takes the links it made, a removed person's go with them, and a
+  removed workspace's go with it.
 - **What people see of people** (picker, Who is here, `WhoMay`, group members) is checked on the server before search,
   sort and serialization: the picker offers parties by the caller's presence; guests see no other members of a
   workspace and no group's members; a group's members show to its managers and to members present where it is put in.
@@ -1332,11 +1335,16 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   them directly, without approval, through the things layer's tools `people_manage` and `ticks_set` (footgun in
   section 11).
 - **Signing in:** the owner link signs in the machine's owner; an invite link makes a person (or adds a signed-in one)
-  and signs them in. The `invite` provider's page posts the fragment's token, with the browser's own sign-in as a
-  bearer token when it keeps one: a browser signed in as a person who exists is put in as that person and keeps its
-  sign-in; an anonymous one gets a new person, made and put in in one commit, then signed in (`SignInFlow.identify`
-  and `complete` with `makes: "none"`), then the link is spent: a one-use link stays marked with its new person until
-  then, so a failed sign-in spends nothing and the next post signs the same person in. A person sees and ends their own sign-ins on `/me` (`SignIns`: `revoke({ person, id })`).
+  and signs them in. The `invite` provider's page posts the fragment's token, with the browser's own sign-in as a bearer
+  token when it keeps one: a browser signed in as a person who exists is put in as that person and keeps its sign-in (so
+  a signed-in person lured to a link is put in as themself: a link always comes from someone with Manage people here);
+  an anonymous one gets a new person, made and put in in one commit, then signed in (`SignInFlow.identify` and
+  `complete` with `makes: "none"`), then a one-use link is spent. Until then the link stays marked with its new person,
+  so a failed sign-in spends nothing and the next post signs the same person in; of two completions racing, only the one
+  that spends the link keeps its sign-in (the other's is revoked). A several-use link marks no one: a redemption whose
+  sign-in failed leaves its person without a sign-in, and a retry is a new redemption, a new person (several uses make
+  distinct people by design). A several-use link can't be revoked before it expires (at most 90 days). A person sees and
+  ends their own sign-ins on `/me` (`SignIns`: `revoke({ person, id })`).
 - **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its
   secret's hash, provider and subject, label, kind, the person), read by key for each request in the transaction that
   writes its last use (at most once a minute; nothing of the table is kept in memory): a page sends its token as its
@@ -2677,7 +2685,7 @@ named):
 | `things.seeds` | `workspace`, `kind`, `seed` | the seed key and its thing, or `removed` (section 8) |
 | `things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
 | `things.approvals` | `approval` | session, tool task, the signal's key, rule and version, normalized arguments, workspace, `why`, the answer and responder, whether it was delivered; one active per task and rule (section 12) |
-| `things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, role, name, expiry, one use or several, the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace |
+| `things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, role, name, expiry, one use or several, the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
 | `things.secrets` | `token` | vault and owner; `reserved: true` while the owner isn't made yet (a vault reservation), section 15 |
 | `things.preferences` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
 
