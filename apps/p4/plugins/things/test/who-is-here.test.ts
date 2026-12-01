@@ -13,6 +13,14 @@ import { type PageWorld, pageWorld } from "./page-world.ts";
 const people = (w: PageWorld) =>
 	w.list("things.people-list", { workspace: w.team }, [
 		{
+			party: { kind: "agent", session: w.team },
+			key: `agent/${w.team}`,
+			label: "Team's agent",
+			sort: "team's agent",
+			from: { kind: "here" },
+			hidden: false,
+		},
+		{
 			party: w.party,
 			key: `person/${w.page.as.id}`,
 			label: "Anna",
@@ -46,6 +54,7 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			await w.probe("who");
 			await w.shows(`[data-things-party="group/kids"] [data-things-hide-party="group/kids"]`);
 			await w.shows(`[data-things-party="person/${w.page.as.id}"] [data-things-take-out]`);
+			assert.ok(await w.gone(`[data-things-party="agent/${w.team}"] [data-things-take-out]`), "its own agent stays");
 			assert.ok(await w.gone(`[data-things-party="person/leo"]`), "hidden: folded");
 			await w.page.browser.click(`[data-things-hidden-fold="people"]`);
 			await w.shows(`[data-things-party="person/leo"]`);

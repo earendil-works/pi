@@ -1,6 +1,6 @@
 // The add dialog (`add-thing.tsx`) in a browser, on the real store: Make offers what `makes` offers (notes, with a Make
 // tick for it), filtered by the search; the kind's default ticks previewed per party, an unticked party sent as
-// `without` (the new thing has no Agents row); the make answered through `onAdded` and the sheet closed; Link offers
+// `without` (the new thing has no Everyone here row); no Link part without Link; the make answered through `onAdded` and the sheet closed; Link offers
 // the linkable list's rows only; Back closes the dialog first. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -14,12 +14,13 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 		try {
 			await w.probe("add");
 			await w.shows(`[data-things-make="notes.notes"]`);
+			assert.ok(await w.gone("[data-things-add-part]"), "no Link here: no Link part");
 			await w.page.browser.type("[data-things-add-query]", "zzz");
 			await w.page.browser.wait(`document.querySelector('[data-things-make="notes.notes"]') === null`);
 			await w.probe("add");
 			await w.page.browser.click(`[data-things-make="notes.notes"]`);
 			await w.shows(`[data-things-defaults="notes.notes"] [data-things-default="agents"]`);
-			await w.page.browser.click(`[data-things-default="agents"]`);
+			await w.page.browser.click(`[data-things-default="everyone"]`);
 			await w.page.browser.click("[data-things-make-go]");
 			await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 			assert.ok(await w.gone("[data-sheet-frame]"), "the sheet closed");
@@ -29,10 +30,10 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 			);
 			const own = rows.filter((row) => row.thing === made);
 			assert.ok(
-				own.some((row) => row.party.kind === "everyone"),
-				"Everyone here's defaults written",
+				own.some((row) => row.party.kind === "person"),
+				"the maker's rows written",
 			);
-			assert.ok(!own.some((row) => row.party.kind === "agents"), "Agents left out");
+			assert.ok(!own.some((row) => row.party.kind === "everyone"), "Everyone here left out");
 			// Back closes a dialog first: the address stays.
 			await w.page.browser.click("[data-open-dialog]");
 			await w.shows("[data-things-add-thing]");

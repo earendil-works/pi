@@ -17,7 +17,10 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 			const w = await pageWorld({ ticks: ["hide"], viewport, colorScheme: viewport.phone ? "dark" : "light" });
 			try {
 				const above = { kind: "above", workspace: w.pi, name: "Pi" } as const;
-				await w.list(LIST, { workspace: w.team, of: "", from: "here" }, [thingRow("a", "Plan")]);
+				await w.list(LIST, { workspace: w.team, of: "", from: "here" }, [
+					thingRow("a", "Plan"),
+					thingRow("bare", "Tools", { letIn: false }),
+				]);
 				await w.list(LIST, { workspace: w.team, of: "", from: "above" }, [
 					thingRow("b", "Groceries", { from: above }),
 					thingRow("c", "Old", { from: above, hidden: true }),
@@ -25,6 +28,7 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 				await w.probe("what");
 				await w.shows(`[data-things-row="b"] [data-things-hide="b"]`);
 				assert.ok(await w.gone(`[data-things-row="a"] [data-things-hide]`), "nothing to hide of what is here");
+				assert.ok(await w.gone(`[data-things-open="bare"]`), "a bare row opens nothing without Manage ticks");
 				assert.ok(await w.gone(`[data-things-row="c"]`), "hidden rows folded");
 				await w.page.browser.click(`[data-things-hidden-fold="above"]`);
 				await w.shows(`[data-things-row="c"][data-things-hidden]`);
