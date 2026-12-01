@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	closePane,
+	closePanes,
 	groupOf,
 	groupsOf,
 	keepPanes,
@@ -199,5 +200,28 @@ describe("keeping and reading", () => {
 		assert.equal(parsePaneTree({ ...TWO, children: [TWO.children[1], TWO.children[1]] }), undefined);
 		// An active tab that is none of the tabs: the first is active.
 		assert.equal(groupOf(parsePaneTree({ kind: "group", id: "g1", tabs: ["a"], active: "z" })!, "a")?.active, "a");
+	});
+});
+
+describe("closePanes", () => {
+	const tree: PaneNode = {
+		kind: "split",
+		direction: "row",
+		sizes: [0.5, 0.5],
+		children: [
+			{ kind: "group", id: "g1", tabs: ["a", "b", "c"], active: "b" },
+			{ kind: "group", id: "g2", tabs: ["d"], active: "d" },
+		],
+	};
+
+	it("keeps the focus when it stays", () => {
+		assert.deepEqual(closePanes(tree, ["c"], "d").focus, "d");
+	});
+
+	it("moves the focus to the pane its group shows next, else the nearest left after it, else before", () => {
+		assert.equal(closePanes(tree, ["b"], "b").focus, "c");
+		assert.equal(closePanes(tree, ["a", "b", "c"], "b").focus, "d");
+		assert.equal(closePanes(tree, ["d"], "d").focus, "c");
+		assert.equal(closePanes(tree, ["a", "b", "c", "d"], "a").focus, undefined);
 	});
 });
