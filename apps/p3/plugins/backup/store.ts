@@ -6,7 +6,6 @@ import {
 	and,
 	bool,
 	type Ctx,
-	checkValue,
 	defineState,
 	defineTable,
 	eq,
@@ -33,20 +32,22 @@ import {
 	Session,
 	type Static,
 	str,
+	type TableItem,
 	union,
 	unknown,
 } from "@earendil-works/p3/v1";
 import { SessionsStore } from "@earendil-works/p3/v1/server";
 import { type BackupState, BackupStatus, Counts, SessionBackupRow, StateKind, TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { BackupTargets, type BackupTargetType } from "./targets.ts";
+import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
 
 /**
  * The backup's store, once per server: whether sessions are backed up by default, where backups go, each session's own
  * choice, and each session's backup state.
  */
 export const BackupStore = local("backup.store", {
-	version: 1,
+	// Version 2: where backups go (`target`, `setTarget`).
+	version: 2,
 	params: {},
 	members: {
 		defaultEnabled: bool(),
@@ -88,9 +89,9 @@ const Settings = defineState("backup.settings", {
 });
 
 /**
- * Where backups go, version 1: one row (`id` is `pi`) once the owner chose, none before. A kind's name and its settings,
- * opaque here (each kind checks its own with its schema when set), so a new kind of target needs no migration. A table,
- * not a document: settings are any JSON value, and a document's schema cannot say so.
+ * Where backups go, version 1: one row (`id` is `pi`) once the owner chose, none before. A target type's name and its
+ * settings, opaque here (each target type checks its own with its schema), so a new target type needs no migration. A
+ * table, not a document: settings are any JSON value, and a document's schema cannot say so.
  */
 const Targets = defineTable("backup.target", {
 	version: 1,
@@ -215,7 +216,7 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 	host.serve(BackupStore, (_params, self) => {
 		const settings = self.state(Settings);
 		const targetRows = self.table(Targets);
-		// Its one row, live: run again only by a commit that writes it (`setTarget`), never by a report.
+		// The key. Its one row, live: run again only by a commit that writes it (`setTarget`), never by a report.
 		const targetRow = self.query(
 			targetRows,
 			query(Targets).where((c) => eq(c.id, PI.id)),
@@ -239,7 +240,7 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 				return row === undefined ? null : { type: row.type, settings: row.settings as JsonValue };
 			}),
 			setTarget: async (choice, ctx) => {
-				if (choice !== null) await checkTarget(targets.value.get(choice.type)?.value, choice, ctx);
+				if (choice !== null) await checkTarget(targets.value, choice, ctx);
 				await self.tx(async (tx) => {
 					if (choice === null) tx.delete(targetRows, PI);
 					else tx.put(targetRows, { ...PI, ...choice });
@@ -324,27 +325,13 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 	});
 }
 
-/**
- * Refuses `choice` unless its kind (`type`, `undefined` when none of that name is installed) takes its settings and
- * opens with them now; the target opened is closed again.
- */
+/** Refuses `choice` unless it opens now with the target types `types`; the target opened is closed again. */
 async function checkTarget(
-	type: BackupTargetType | undefined,
+	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
 	choice: TargetChoice,
 	ctx: Ctx<P3Principal>,
 ): Promise<void> {
-	if (type === undefined) {
-		throw invalid("args", `backup: no target type ${choice.type}`, {
-			message: messages.message("noTargetType", choice.type),
-		});
-	}
-	const wrong = checkValue(type.settings, choice.settings);
-	if (wrong !== undefined) {
-		throw invalid("args", `backup: settings of ${choice.type}: ${wrong}`, {
-			message: messages.message("badTargetSettings", wrong),
-		});
-	}
-	const opened = await type.open(choice.settings, ctx);
+	const opened = await openChoice(types, choice, ctx);
 	if (opened.kind !== "open") {
 		throw invalid("args", `backup: target ${choice.type} did not open (${opened.kind})`, { message: opened.message });
 	}

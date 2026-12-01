@@ -12,6 +12,7 @@ export const messages = defineMessages("backup", {
 		machineUnavailable: "The machine of this folder is not reachable now.",
 		folderMissing: (path: string) => `The folder ${path} is not there now (a drive or share not connected?).`,
 		notAFolder: (path: string) => `${path} is not a folder.`,
+		noAccess: (path: string) => `Pi may not write in ${path}.`,
 		notAbsolute: (path: string) => `${path} is not a full path: start it at the top of the machine's file system.`,
 		insidePiData: "A backup may not go inside Pi's own data folder.",
 	},

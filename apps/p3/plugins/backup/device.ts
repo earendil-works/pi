@@ -11,12 +11,14 @@ const FILE = "backup-device.json";
 
 /**
  * This Pi's device id: read from the data directory `dataDir`, or made once and written there (flushed, renamed and
- * its directory flushed, so it survives a power loss). A file it cannot read (edited by hand, torn) gets a new id: the
- * slots made under the old one stay as they are.
+ * its directory flushed, so it survives a power loss). A missing file, or one holding no id (edited by hand, torn),
+ * gets a new id: the slots made under the old one stay as they are. Any other failure to read it fails: a passing one
+ * (out of file handles) must not replace a good id.
  */
 export async function deviceId(dataDir: string, context: Context): Promise<string> {
 	const env: ExecutionEnv = new NodeExecutionEnv({ cwd: dataDir });
 	const read = await env.readTextFile(FILE, context);
+	if (!read.ok && read.error.code !== "not_found") throw read.error;
 	const known = read.ok ? deviceOf(read.value) : undefined;
 	if (known !== undefined) return known;
 	const id = randomUUID();

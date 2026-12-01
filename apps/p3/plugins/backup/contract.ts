@@ -68,7 +68,7 @@ export const StateKind = oneOf("synced", "retrying", "paused", "stopped");
 /** The kind of a state a session's row stores. */
 export type StateKind = Static<typeof StateKind>;
 
-/** How many sessions are in each state. Stored as `store.ts`'s own frozen copy (`StoredCounts`), as `BackupState` is. */
+/** How many sessions are in each state, stored as `store.ts`'s own frozen copy (`StoredCounts`), as `BackupState`. */
 export const Counts = obj({ synced: num(), retrying: num(), paused: num(), stopped: num() });
 
 /** How many sessions are in each state. */
@@ -81,8 +81,8 @@ export const SessionBackupRow = obj({ session: str(), state: BackupState, since:
 export type SessionBackupRow = Static<typeof SessionBackupRow>;
 
 /**
- * Where backups go, as the owner chose it: a kind of target (`BackupTargets` in `targets.ts`: `folder`,
- * `radius`, …) and its settings, of that kind's schema.
+ * Where backups go, as the owner chose it: a target type (`BackupTargets` in `targets.ts`: `folder`, `radius`, …)
+ * and its settings, of that type's schema.
  */
 export const TargetChoice = obj({ type: str({ min: 1, max: 100 }), settings: unknown() });
 
@@ -115,8 +115,8 @@ export const Backups = remote("backup.backups", {
 		/** Sets session `session`'s own choice: on, off, or `null` to follow the default again. */
 		setSession: method(obj({ session: str(), enabled: union([bool(), nul()]) })),
 		/**
-		 * Sets where backups go, or `null` for nowhere. A choice is checked against its kind's settings and opened once:
-		 * one that does not open now is refused with why (the folder not there, the machine not reachable).
+		 * Sets where backups go, or `null` for nowhere. A choice is checked against its target type's settings and opened
+		 * once: one that does not open now is refused with why (the folder not there, the machine not reachable).
 		 */
 		setTarget: method(union([TargetChoice, nul()])),
 	},

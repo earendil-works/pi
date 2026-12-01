@@ -7,9 +7,11 @@
 //   restart is not possible in-tree: a stand-in of the older plugin writes the old rows.
 // - The store's work: a report in the same state writes nothing (counted), another reason or error in the same kind
 //   keeps `since`.
+// - Where backups go: the owner's choice is kept and cleared; one that does not open is refused with why, and the last
+//   good choice stays.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -51,6 +53,7 @@ import sessionsServer from "../../sessions/server.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { make } from "../../things/kind-server.ts";
 import thingsServer from "../../things/server.ts";
+import { refused } from "../../things/test/kind-server.ts";
 import { type World, world } from "../../things/test/world.ts";
 import {
 	type BackupState,
@@ -64,6 +67,7 @@ import {
 } from "../contract.ts";
 import backupServer from "../server.ts";
 import { BackupStore } from "../store.ts";
+import { setTarget, targetOf, withTargets } from "./with-targets.ts";
 
 /** The plugin's directory. */
 const PLUGIN = fileURLToPath(new URL("../", import.meta.url));
@@ -595,6 +599,40 @@ describe("the store's work", () => {
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("where backups go", () => {
+	it("starts unset; a folder on this device is kept, and null clears it", async () => {
+		await withTargets(async (world) => {
+			assert.equal(await targetOf(world), null);
+			const choice = { type: "folder", settings: { machine: world.machine, path: world.folder } };
+			await setTarget(world, choice);
+			assert.deepEqual(await targetOf(world), choice);
+			await setTarget(world, null);
+			assert.equal(await targetOf(world), null);
+		});
+	});
+
+	it("refuses a choice that does not open, saying why, and keeps the last good one", async () => {
+		await withTargets(async (world) => {
+			const good = { type: "folder", settings: { machine: world.machine, path: world.folder } };
+			await setTarget(world, good);
+			const file = join(world.folder, "a-file");
+			await writeFile(file, "");
+			// Each refused with the message saying why: the target type, its settings, then what opening it found.
+			const folder = (settings: object) => ({ type: "folder", settings });
+			const cases = [
+				[{ type: "s3", settings: {} }, "noTargetType"],
+				[folder({ path: world.folder }), "badTargetSettings"],
+				[folder({ machine: world.machine, path: "relative/path" }), "notAbsolute"],
+				[folder({ machine: world.machine, path: join(world.folder, "missing") }), "folderMissing"],
+				[folder({ machine: world.machine, path: file }), "notAFolder"],
+				[folder({ machine: "no-such-machine", path: world.folder }), "machineUnavailable"],
+			] as const;
+			for (const [choice, key] of cases) await refused(setTarget(world, choice), "invalid", key);
+			assert.deepEqual(await targetOf(world), good);
+		});
 	});
 });
 
