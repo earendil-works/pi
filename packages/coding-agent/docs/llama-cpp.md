@@ -48,7 +48,9 @@ By default, models will be stored in the standard huggingface local cache direct
 ```text
 ~/.cache/huggingface/hub/
 ├── models--google--gemma-4-E2B-it-qat-q4_0-gguf/
-│   └── snapshots/<rev>/gemma-4-E2B_q4_0-it.gguf
+│   └── snapshots/<rev>/
+│       ├── gemma-4-E2B_q4_0-it.gguf
+│       └── gemma-4-E2B-it-mmproj.gguf
 └── models--ggml-org--Inkling-2-Mini-GGUF/
     └── snapshots/<rev>/Inkling-2-Mini-IQ4_NL.gguf
 ```
