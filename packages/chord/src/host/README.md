@@ -450,13 +450,14 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   implemented by `self.ordered(attach)`, another runtime's rows in the member's order (its value the whole array, each
   change a call with ops on it), attached only while a list reads it; `self.list(name, ref.rows, { first })` over a
   reference's ordered member (`ReferenceOrdered`, resolved through the binding as a named query is) keeps a window per
-  list: the rows through one end, top-level splices in ascending order clipped to it (anything else taken whole),
-  `more` read from the source's rows at its call, `moreAfter` exact. Screens of one provider object share its source.
+  list: the rows through one end, top-level splices in ascending order clipped to it (anything else taken whole), `more`
+  read from the source's rows at its call, `moreAfter` exact. Screens of one provider object share its source.
   `sortedSplices(before, after, ordered)` gives a provider that recomputes whole its ops. `self.ordered(attach, {
   project })` (ERNDL-1381) holds the owner's values instead, in the order of their rows, each window projecting the
-  values it shows; such a source applies every call at once (never queued), so its owner may splice in place. An
-  ordered source's and an ordered list's failures are reported on a microtask, once the failing call is applied. A facade
-  re-exposing an ordered member, and a list over the object's own source, are refused (D232 6).
+  values it shows; such a source applies every call at once (never queued), so its owner may splice in place. An ordered
+  source's and an ordered list's failures are reported on a microtask, once the failing call is applied. A facade
+  re-exposing an ordered member, and a list over the object's own source, are refused (a list reads an ordered member
+  only through a reference to its provider).
 - Cached tables (ERNDL-1354; `cached-table.ts`, `cached-member.ts`, the store's `cache*.ts`): `self.cache(table, spec)`
   in the table owner's factory (`AttemptCaches`) checks its spec, loads every row after the tables are prepared, in
   the host data gate and before the object goes live (a failed load is `broken`), and ends with the attempt (its reads

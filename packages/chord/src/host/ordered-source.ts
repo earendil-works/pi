@@ -53,7 +53,10 @@ export type OrderedValueOp<V> =
 	| readonly ["p", readonly [], number, number, readonly V[]]
 	| readonly ["r", readonly V[]];
 
-/** One call of an ordered source's observer over the owner's values: its values now and the ops that made them, or a failure. */
+/**
+ * One call of an ordered source's observer over the owner's values: its values now and the ops that made them, or a
+ * failure.
+ */
 export type OrderedValueCall<V> =
 	| {
 			readonly kind: "value";

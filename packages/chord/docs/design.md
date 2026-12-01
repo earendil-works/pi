@@ -2337,14 +2337,14 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   reported. The cost is one microtask per report, none per value. A `failed` call made before the attachment resolved is
   the same failure of an attachment that stays (its next value heals it). An attach that throws, rejects or answers
   `undefined`, and a runtime ending the observer `failed`, fail it the same way and attach again after follow-over's
-  backoff (1 s doubling to 60 s, `nextDelay`) while a window is open; the object stays live (D232 4). `end({ kind:
-  "ended" })` is final for that attachment: its rows stay while lists read them, and once none does the source lets them
-  go, and the next window attaches again. The attempt's end detaches it and retires its windows. An attachment's
-  observer and its pending settlement reach the source only through the attachment's token, which the source cuts when
-  it lets the attachment go: a runtime keeping an old observer, or an attach still pending, keeps no source (a
-  superseded provider's source is collected while its attach pends), and a late attachment is detached once, its errors
-  reported. A `detach` that throws is reported (`follow_failed`) on a microtask too, so after the failure that ended its
-  attachment.
+  backoff (1 s doubling to 60 s, `nextDelay`) while a window is open; the member fails, the object stays live. `end({
+  kind: "ended" })` is final for that attachment: its rows stay while lists read them, and once none does the source
+  lets them go, and the next window attaches again. The attempt's end detaches it and retires its windows. An
+  attachment's observer and its pending settlement reach the source only through the attachment's token, which the
+  source cuts when it lets the attachment go: a runtime keeping an old observer, or an attach still pending, keeps no
+  source (a superseded provider's source is collected while its attach pends), and a late attachment is detached once,
+  its errors reported. A `detach` that throws is reported (`follow_failed`) on a microtask too, so after the failure
+  that ended its attachment.
 - **The ops the windows follow:** top-level splices `["p", [], at, removed, rows]` in ascending order (each at or after
   the rows the one before put in) are the cheap path, read once by the source as splices of the rows before
   (`ascendingSplices`: one pass over the ops, whatever the number of windows): splices that touch (one starting where
@@ -2383,8 +2383,8 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   `project` that is no function, or throws, is the list's own row-making code failing, as a SQL list's mapping that
   throws on a loaded row: nothing of the window changes, its list fails with its last rows and reports it
   (`query_failed`, once per failure episode, on a microtask: above), a `more` whose page it fills rejects (its request
-  kept), and the next value heals it, taken whole. A source's own failure stays the source's: reported once as `follow_failed`, its lists
-  quiet.
+  kept), and the next value heals it, taken whole. A source's own failure stays the source's: reported once as
+  `follow_failed`, its lists quiet.
 - **The window** (one per list, `ordered-window.ts`): the source's rows from the start of the order through the end, a
   position (the end row's values of the effective order, `OrderedEnd`), or all rows while it has none. The first value
   is a first page (`first` rows, the end at the last of them when more rows follow) or, opening through a kept end, the
@@ -2420,13 +2420,12 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   `OrderedRead`: provider, member, effective order): a `more` asked while no window can read it (the window's source
   attaching, a provider restart's gap) is the next window's of the same read, a page per request when it has rows.
   **Failure** (its source's, or a `project` that threw for one of its rows): the list fails with its last rows; a `more`
-  on it with an end rejects with the failure and its page is
-  read at the value that heals it, one without an end (or without a window: its path failed) rejects at once and asks
-  nothing, as the SQL list's; a paused list's `more` answers `null` (D3). **The kept end:** `ChordObject.listMemory`
-  keeps `{ read, end }` by the list's name (a tagged `KeptEnd`); the list's object's successor, and the list reading a
-  provider's successor, open through it exactly; another provider, member or order opens a first page; a paused list
-  drops it (D96 Q6). A provider's successor attaches when the lists move to it, once it is live (no object-level
-  pre-attach, D232 5): the lists show their rows meanwhile and switch in one frame.
+  on it with an end rejects with the failure and its page is read at the value that heals it, one without an end (or
+  without a window: its path failed) rejects at once and asks nothing, as the SQL list's; a paused list's `more` answers
+  `null` (D3). **The kept end:** `ChordObject.listMemory` keeps `{ read, end }` by the list's name (a tagged `KeptEnd`);
+  the list's object's successor, and the list reading a provider's successor, open through it exactly; another provider,
+  member or order opens a first page; a paused list drops it (D96 Q6). A provider's successor attaches when the lists
+  move to it, once it is live (no object-level pre-attach): the lists show their rows meanwhile and switch in one frame.
 - **Cost:** per change one pass over its ops at the source, and one slice of the new rows per run several ops brought
   (made once the change read as splices: a change that falls back to whole rows copies none; shared by every window);
   per list, the splices that reach its window and at most two more, one at its length and the first past it (a
