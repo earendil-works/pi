@@ -274,10 +274,9 @@ export class OrderedWindow implements RowsListener {
 	 * at or before its end (a sorted run: its front), at its place in the window (a splice behind its rows puts its rows
 	 * in at its length: every row between went out). The new rows are sorted, so the walk stops at the first row past
 	 * the end that stays: an unchanged row behind the window's rows and every splice taken out before it, or a row put
-	 * in past the end once no splice can take a window row out any more. A splice that ends before the window's last row
-	 * puts its rows in between two of the window's rows: they are all in, with no comparison. One reaching past it costs
-	 * a comparison per row it puts in, and one for the first past the end (each projected first, over a source of the
-	 * owner's values). Correct for any splices in ascending order; bounded by the
+	 * in past the end once no splice can take a window row out any more. Each splice reaching it costs a comparison per
+	 * row it puts in, and one for the first past the end (each projected first, over a source of the owner's values).
+	 * Correct for any splices in ascending order; bounded by the
 	 * splices that reach it and at most two more (one at its length, the first past it) because the source reads
 	 * touching splices as one (`ascendingSplices`): an unchanged row stands between two splices, so the walk stops at
 	 * the first behind the window's rows.
@@ -291,21 +290,14 @@ export class OrderedWindow implements RowsListener {
 		let reach = length;
 		// Whether a row put in is past the end: no row put in after it reaches the window (the rows are sorted).
 		let past = false;
-		for (let index = 0; index < splices.length; index++) {
-			const { at, removed, inserted } = splices[index]!;
+		for (const { at, removed, inserted } of splices) {
 			if (at > reach || (past && at >= length)) break;
 			reach = Math.max(reach, at + removed);
 			const taken = Math.max(Math.min(at + removed, length) - at, 0);
 			let rowsIn: readonly JsonValue[];
 			if (past) rowsIn = NO_ROWS;
-			// The values are its rows as they are (no copy: ops take them as given), or their projections.
-			else if (end === undefined || betweenWindowRows(splices, index, at + removed, length)) {
-				rowsIn =
-					this.#project === undefined
-						? (inserted as readonly JsonValue[])
-						: this.#rowsOf(inserted, 0, inserted.length);
-			} else {
-				// Behind the window's last row: its rows are in while at or before the end.
+			else if (end === undefined) rowsIn = this.#rowsIn(inserted);
+			else {
 				const fit = this.#fitting(inserted, end);
 				rowsIn = fit.rows;
 				past = fit.past;
@@ -317,8 +309,8 @@ export class OrderedWindow implements RowsListener {
 	}
 
 	/**
-	 * The rows of `values` (sorted, put in behind the window's last row) at or before `end`, and whether one is past it:
-	 * the values themselves without `project`, else the projections, the first past the end projected to compare it.
+	 * The rows of `values` (sorted) at or before `end`, and whether one is past it: the values themselves (no copy when
+	 * all are in: ops take them as given), or their projections, the first past the end projected to compare it.
 	 */
 	#fitting(
 		values: readonly unknown[],
@@ -326,7 +318,7 @@ export class OrderedWindow implements RowsListener {
 	): { readonly rows: readonly JsonValue[]; readonly past: boolean } {
 		const project = this.#project;
 		if (project === undefined) {
-			const rows = values as readonly JsonValue[];
+			const rows = asRows(values);
 			let put = 0;
 			while (put < rows.length && compareToEnd(this.#data, fields(rows[put]), end) <= 0) put++;
 			return { rows: put === rows.length ? rows : rows.slice(0, put), past: put < rows.length };
@@ -364,8 +356,8 @@ export class OrderedWindow implements RowsListener {
 		if (this.#end === undefined) return [];
 		const count = Math.min(before.length + this.#first, rows.length);
 		const behind = this.#rowsOf(rows, before.length, count);
-		const last = behind.length > 0 ? behind[behind.length - 1] : before[count - 1];
-		this.#end = count < rows.length ? endOf(this.#data, fields(last)) : undefined;
+		// With rows behind the new end, `first` rows came: the last of them is the end.
+		this.#end = count < rows.length ? endOf(this.#data, fields(behind[behind.length - 1])) : undefined;
 		if (count === before.length) return [];
 		const ops: Op[] = [["p", ["rows"], before.length, 0, behind]];
 		this.#set(before.concat(behind), rows.length);
@@ -390,7 +382,7 @@ export class OrderedWindow implements RowsListener {
 		const project = this.#project;
 		while (low < high) {
 			const middle = (low + high) >>> 1;
-			const row = project === undefined ? (rows[middle] as JsonValue) : this.#projected(project, rows[middle]);
+			const row = project === undefined ? asRows(rows)[middle] : this.#projected(project, rows[middle]);
 			if (compareToEnd(this.#data, fields(row), end) <= 0) low = middle + 1;
 			else high = middle;
 		}
@@ -400,13 +392,20 @@ export class OrderedWindow implements RowsListener {
 	/** The rows of the source's values `from` to `to`: a slice of them, or (`project`) their projections. */
 	#rowsOf(values: readonly unknown[], from: number, to: number): JsonValue[] {
 		const project = this.#project;
-		if (project === undefined) return values.slice(from, to) as JsonValue[];
+		if (project === undefined) return asRows(values).slice(from, to);
+		const projected = chordMetrics(this.context.telemetry.metrics).counter("chord.ordered.projected");
 		const rows = new Array<JsonValue>(to - from);
-		for (let at = from; at < to; at++) rows[at - from] = projectedBy(project, values[at]);
-		chordMetrics(this.context.telemetry.metrics)
-			.counter("chord.ordered.projected")
-			.add(to - from);
+		for (let at = from; at < to; at++) {
+			// Counted as it is made: one that throws counts, as the ones before it.
+			projected.add(1);
+			rows[at - from] = projectedBy(project, values[at]);
+		}
 		return rows;
+	}
+
+	/** The rows of the values a splice puts in: as given (no copy: ops take them as given), or their projections. */
+	#rowsIn(values: readonly unknown[]): readonly JsonValue[] {
+		return this.#project === undefined ? asRows(values) : this.#rowsOf(values, 0, values.length);
 	}
 
 	/** `value` projected to its row (counted: `chord.ordered.projected`). */
@@ -437,19 +436,9 @@ function projectedBy(project: Projection, value: unknown): JsonValue {
 /** No rows: what a splice past the end puts in. */
 const NO_ROWS: readonly JsonValue[] = [];
 
-/**
- * Whether the rows splice `index` puts in (before row `behind` of the rows before) lie before a window row of `length`
- * rows that stays: that row is the window's and no later splice takes it out (one starting there that takes rows out),
- * so they are at or before the end with no comparison. Reads the splices after it only for such a splice.
- */
-function betweenWindowRows(splices: readonly SourceSplice[], index: number, behind: number, length: number): boolean {
-	if (behind >= length) return false;
-	for (let next = index + 1; next < splices.length; next++) {
-		const splice = splices[next]!;
-		if (splice.at !== behind) return true;
-		if (splice.removed > 0) return false;
-	}
-	return true;
+/** A plain source's values: the member's rows themselves (only a source over the owner's values projects them). */
+function asRows(values: readonly unknown[]): readonly JsonValue[] {
+	return values as readonly JsonValue[];
 }
 
 /** A row of an ordered member as its order reads it: an object (the member's row is an `obj(...)`, its fields checked). */

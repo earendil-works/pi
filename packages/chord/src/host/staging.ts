@@ -34,7 +34,6 @@ import { followedOver } from "./follow-over.ts";
 import { checkListRule, followedMemberNode, listNode, type ReadNode } from "./member-reads.ts";
 import { grantedImplementation, notOwnOrdered, reexposedOrdered } from "./members.ts";
 import type { ChordObject, LocalContract, RemoteContract, Served, ServedAdmission } from "./object.ts";
-import { orderedProjection } from "./ordered-source.ts";
 import type { Presence } from "./presence.ts";
 import {
 	firstOf,
@@ -524,9 +523,8 @@ class RecordingSelf {
 		return INERT;
 	}
 
-	ordered(_attach: unknown, options?: unknown): never {
+	ordered(): never {
 		this.#assertDeclaring("ordered");
-		orderedProjection(options, this.#object.label);
 		this.#ownOrdered ??= inert();
 		// Its handle, typed as every recording handle is (`inert`).
 		return this.#ownOrdered as never;

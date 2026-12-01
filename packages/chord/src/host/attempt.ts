@@ -98,7 +98,7 @@ import {
 import type { ChordObject, Served, ServedAdmission } from "./object.ts";
 import { OPENING } from "./old-work.ts";
 import type { ResolvedOrdered } from "./ordered-member.ts";
-import { OrderedSource, orderedProjection } from "./ordered-source.ts";
+import { OrderedSource, type OrderedValueAttach } from "./ordered-source.ts";
 import { OwnLiveQuery } from "./own-query.ts";
 import { QueryFacade } from "./query-facade.ts";
 import type { Reader } from "./query-reader.ts";
@@ -274,11 +274,11 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	 * records), and `project` makes the member's row of one (its declared schema, order fields and key), called only for
 	 * the values a list's window shows (and to compare one with a window's end: the first past it, a search's probes).
 	 * The array is in the order of its values' current projections: whatever changes a value's projection (a mark, a
-	 * field) is told as a splice in the same batch; Chord never projects again a value it was not told of. Passing
-	 * the array the source holds, with ops, is a splice in place: applied at once (in the batch running, else in one of
-	 * its own), never queued; the arrays the ops put in are kept as given.
+	 * field) is told as a splice in the same batch; Chord never projects again a value it was not told of. Every call
+	 * is applied at once (in the batch running, else in one of its own), never queued: the owner may splice its array
+	 * in place, or hand a new one, at any time; the arrays its ops put in are kept as given.
 	 */
-	ordered<V, T extends JsonValue>(attach: FollowAttach<V[]>, options: OrderedSourceOptions<V, T>): OrderedRows<T>;
+	ordered<V, T extends JsonValue>(attach: OrderedValueAttach<V>, options: OrderedSourceOptions<V, T>): OrderedRows<T>;
 }
 
 /**
@@ -288,7 +288,7 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
  * value moving up is no ascending splices, and every window reads the array whole: in example 91, 8 projections for a
  * move that costs 1.
  */
-export type OrderedSourceOptions<V, T> = {
+export type OrderedSourceOptions<V, T extends JsonValue> = {
 	/** The member's row of `value` (pure; its projection may change only as a splice of `value` told says). */
 	readonly project: (value: V) => T;
 };
@@ -811,12 +811,15 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		return { value: list as unknown as Watchable<{ rows: T[]; moreAfter: boolean }>, more: (ctx) => list.more(ctx) };
 	}
 
-	ordered<T extends JsonValue>(attach: FollowAttach<unknown[]>, options?: unknown): OrderedRows<T> {
+	ordered<T extends JsonValue>(
+		attach: FollowAttach<unknown[]> | OrderedValueAttach<unknown>,
+		options?: OrderedSourceOptions<unknown, JsonValue>,
+	): OrderedRows<T> {
 		this.#assertDeclaring("ordered");
 		const { host, label } = this.#object;
-		const project = orderedProjection(options, label);
 		const source = new OrderedSource(
-			attach,
+			// Either observer's calls are a value and ops on it: the source reads the ops as splices or takes it whole.
+			attach as FollowAttach<unknown[]>,
 			{
 				label,
 				// Its attachments run as the live object's work: no activation span, no opener mark.
@@ -825,7 +828,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				batch: host.batch,
 				report: (error) => host.report({ kind: "follow_failed", object: label, error }),
 			},
-			project,
+			options?.project,
 		);
 		this.#more().ordered = appended(this.#extras!.ordered ?? NO_ITEMS, source);
 		// Its rows are the runtime's or their projections, `T`.

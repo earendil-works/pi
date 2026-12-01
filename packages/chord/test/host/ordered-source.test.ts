@@ -2,12 +2,20 @@
 // microtask after the last one went no more; calls applied inside a running batch or in one of their own; a failure
 // told to the windows (reported once per episode) and healed by the next value; an attachment that fails attached
 // again after follow-over's backoff; a runtime's end; the attempt's end; a change's ops read once as splices; neither a
-// pending settlement nor a kept observer holds a source let go of.
+// pending settlement nor a kept observer holds a source let go of. A source over the owner's values (`project`,
+// ERNDL-1381) applies every call at once, read against the array and the projections as they are at that call.
 
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { applyImmutable, type Op } from "../../src/delta/index.ts";
-import type { FollowAttach, FollowAttachment, FollowObserver } from "../../src/host/index.ts";
+import type {
+	FollowAttach,
+	FollowAttachment,
+	FollowObserver,
+	OrderedValueAttach,
+	OrderedValueObserver,
+	OrderedValueOp,
+} from "../../src/host/index.ts";
 import {
 	ascendingSplices,
 	type OrderedOwner,
@@ -15,11 +23,12 @@ import {
 	type RowsListener,
 	type SourceSplice,
 } from "../../src/host/ordered-source.ts";
+import { OrderedWindow } from "../../src/host/ordered-window.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
 import { expectCollected, fakeTimers, flushed, metered } from "../support.ts";
-import { idsOf, type Row, Runtime, row, rowsOf, slicesOf } from "./fixtures/ordered.ts";
+import { idsOf, type Row, Rows, Runtime, row, rowsOf, slicesOf } from "./fixtures/ordered.ts";
 
 /** What a window was told, in order. */
 type Told =
@@ -652,5 +661,177 @@ describe("memory", () => {
 		gate.resolve({ value: [], detach: () => void detaches++ });
 		await flushed();
 		expect(detaches).toBe(1);
+	});
+});
+
+/**
+ * A source over the owner's values (ids, projected through the owner's marks to rows named by the mark) and one window
+ * of `first` over it: what the owner tells, and what the window shows.
+ */
+async function projectedOn(values: string[], first: number) {
+	const batch = new Batch((error) => {
+		throw error;
+	}, undefined);
+	const marks = new Map<string, string>();
+	let observer: OrderedValueObserver<unknown> | undefined;
+	const attach: OrderedValueAttach<string> = async (attached) => {
+		observer = attached;
+		return { value: values, detach: () => {} };
+	};
+	const owner: OrderedOwner = {
+		label: "app.source",
+		context,
+		metrics: chordMetrics(undefined),
+		batch,
+		report: () => {},
+	};
+	const project = (value: unknown): Row => ({
+		id: value as string,
+		name: marks.get(value as string) ?? (value as string),
+		hidden: false,
+	});
+	const source = new OrderedSource(attach as FollowAttach<unknown[]>, owner, project);
+	const read = { kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data } as const;
+	const commits = vi.spyOn(batch, "commit");
+	const window = new OrderedWindow(
+		source,
+		read,
+		first,
+		{ kind: "first" },
+		0,
+		{ shown() {}, failed() {}, retired() {} },
+		context,
+	);
+	batch.within(() => window.open(), context);
+	await flushed();
+	return {
+		marks,
+		window,
+		commits,
+		source,
+		tell: (value: readonly string[], ops: readonly OrderedValueOp<string>[]) =>
+			observer!.advance({ kind: "value", value, ops, retired: false }, context),
+		inside: (work: () => void) => batch.within(work, context),
+		ask: () => batch.within(() => window.ask(), context),
+		ids: () => idsOf({ rows: window.rows as Row[] }),
+	};
+}
+
+describe("a source over the owner's values (ERNDL-1381)", () => {
+	it("applies a call outside a batch at once, in a commit of its own: a page asked in the same turn reads it", async () => {
+		const values = [..."bdfh"];
+		const w = await projectedOn(values, 2);
+		w.commits.mockClear();
+		values.splice(0, 0, "a");
+		w.tell(values, [["p", [], 0, 0, ["a"]]]);
+		expect([w.ids(), w.commits.mock.calls.length]).toEqual(["abd", 1]);
+		values.splice(2, 0, "c");
+		w.tell(values, [["p", [], 2, 0, ["c"]]]);
+		w.ask();
+		expect([w.ids(), w.window.moreAfter]).toEqual(["abcdfh", false]);
+		w.source.detach();
+	});
+
+	it("reads each call against the projections at that call: a mark told in a later batch moves only what it moved", async () => {
+		const w = await projectedOn([..."adfg"], 2);
+		// The end row d goes: a | f g, the kept end still d.
+		w.inside(() => w.tell([..."afg"], [["p", [], 1, 1, []]]));
+		// Outside a batch, b and c in before the end (a new array); then, in a batch, b marked to sort last.
+		w.tell([..."abcfg"], [["p", [], 1, 0, ["b", "c"]]]);
+		w.inside(() => {
+			w.marks.set("b", "z");
+			w.tell(
+				[..."acfgb"],
+				[
+					["p", [], 1, 1, []],
+					["p", [], 4, 0, ["b"]],
+				],
+			);
+		});
+		await flushed();
+		expect([w.ids(), w.window.moreAfter]).toEqual(["ac", true]);
+		w.source.detach();
+	});
+
+	it("takes a new array told outside a batch, then spliced again in place in the same turn, once", async () => {
+		const w = await projectedOn([..."bdfh"], 2);
+		const rebuilt = [..."bcfh"];
+		// Two touching splices, each with an array of its own that is never changed.
+		w.tell(rebuilt, [
+			["p", [], 0, 1, ["b"]],
+			["p", [], 1, 1, ["c"]],
+		]);
+		rebuilt.unshift("a");
+		w.tell(rebuilt, [["p", [], 0, 0, ["a"]]]);
+		const now = w.ids();
+		await flushed();
+		expect([now, w.ids()]).toEqual(["abc", "abc"]);
+		w.source.detach();
+	});
+
+	it("takes a rebuild handed whole as a new array outside a batch, then splices of it in place, each at once", async () => {
+		const w = await projectedOn([..."bdfh"], 10);
+		const rebuilt = [..."abdfh"];
+		w.tell(rebuilt, [["r", rebuilt]]);
+		expect(w.ids()).toBe("abdfh");
+		rebuilt.splice(2, 0, "c");
+		w.tell(rebuilt, [["p", [], 2, 0, ["c"]]]);
+		expect(w.ids()).toBe("abcdfh");
+		w.inside(() => {
+			rebuilt.splice(4, 1);
+			w.tell(rebuilt, [["p", [], 4, 1, []]]);
+		});
+		rebuilt.push("i");
+		w.tell(rebuilt, [["p", [], 5, 0, ["i"]]]);
+		await flushed();
+		expect(w.ids()).toBe("abcdhi");
+		w.source.detach();
+	});
+
+	it("tells its windows each call at once, where a plain source's calls of one turn are one commit on the next microtask", async () => {
+		const values = [..."bdf"];
+		const w = await projectedOn(values, 5);
+		const plain = new Runtime(rowsOf("bdf"));
+		const batch = new Batch(() => {}, undefined);
+		const plainSource = new OrderedSource(plain.attach as FollowAttach<unknown[]>, {
+			label: "app.plain",
+			context,
+			metrics: chordMetrics(undefined),
+			batch,
+			report: () => {},
+		});
+		const read = { kind: "ordered", provider: "app.plain(g)", member: "rows", order: Rows.data } as const;
+		const plainWindow = new OrderedWindow(
+			plainSource,
+			read,
+			5,
+			{ kind: "first" },
+			0,
+			{ shown() {}, failed() {}, retired() {} },
+			context,
+		);
+		batch.within(() => plainWindow.open(), context);
+		await flushed();
+		const plainCommits = vi.spyOn(batch, "commit");
+		w.commits.mockClear();
+		values.splice(0, 0, "a");
+		w.tell(values, [["p", [], 0, 0, ["a"]]]);
+		values.splice(2, 0, "c");
+		w.tell(values, [["p", [], 2, 0, ["c"]]]);
+		plain.set(rowsOf("abdf"));
+		plain.set(rowsOf("abcdf"));
+		expect([
+			w.commits.mock.calls.length,
+			plainCommits.mock.calls.length,
+			idsOf({ rows: plainWindow.rows as Row[] }),
+		]).toEqual([2, 0, "bdf"]);
+		await flushed();
+		expect([plainCommits.mock.calls.length, idsOf({ rows: plainWindow.rows as Row[] }), w.ids()]).toEqual([
+			1,
+			"abcdf",
+			"abcdf",
+		]);
+		w.source.detach();
+		plainSource.detach();
 	});
 });

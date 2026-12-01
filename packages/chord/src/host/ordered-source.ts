@@ -1,14 +1,14 @@
 // Ordered sources (ERNDL-1317, D231, D232): `self.ordered(attach)`, the implementation of an ordered member. Another
 // runtime (the things layer's access index) keeps every row of the member in its order and tells changes through a
 // synchronous observer, Chord's watch shapes as `self.follow`'s: a value (the whole array) and the ops that made it of
-// the one before. With `project` (ERNDL-1381) the array holds the owner's values (records), in the order of the rows
-// they project to, and each window projects only the values it shows. The array is immutable by convention, or the
-// owner's own array spliced in place: a call that hands the array the source holds is applied at once (inside the
-// batch running, or in one of its own), never queued, so no window reads an array that moved on. The source is
-// attached only while a list reads it (a window is open; ERNDL-1242's rule), so a provider computes nothing for
-// nobody; screens of one provider object share one attachment. Each change reaches the windows inside the batch that
-// applied it, in its adopt phase, so every list's frame is in that commit; its ops are read once here, as splices of
-// the rows before, which each window walks only as far as it reaches.
+// the one before. The source is attached only while a list reads it (a window is open; ERNDL-1242's rule), so a
+// provider computes nothing for nobody; screens of one provider object share one attachment. Each change reaches the
+// windows inside the batch that applied it, in its adopt phase, so every list's frame is in that commit; its ops are
+// read once here, as splices of the rows before, which each window walks only as far as it reaches. Its one rule is
+// decided at its declaration: a plain source's arrays are immutable and the calls made outside a batch are applied
+// together on the next microtask; a source over the owner's values (`project`, ERNDL-1381) applies every call at once
+// (inside the batch running, or in one of its own), so each call is read against the array and the projections as
+// they are at that call, and the owner may splice its array in place.
 
 import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
@@ -42,17 +42,41 @@ export type OrderedRowsValue = readonly unknown[];
 export type Projection = (value: unknown) => JsonValue;
 
 /**
- * `self.ordered`'s options as plugin code gives them (declaration policy: bundled without type checks): none, or
- * `{ project }`, a function.
+ * A change of the owner's values as `self.ordered(attach, { project })`'s observer takes it: splices of the values
+ * (`["p", [], at, removed, values]`, top-level, ascending: the cheap path) or the values whole (`["r", values]`);
+ * the values are the owner's, never JSON on the wire (each window sends their projections).
  */
-export function orderedProjection(options: unknown, label: string): Projection | undefined {
-	if (options === undefined) return undefined;
-	const project =
-		typeof options === "object" && options !== null ? (options as { project?: unknown }).project : undefined;
-	if (typeof project !== "function")
-		throw new Error(`${label}: self.ordered(attach, { project }): project is a function`);
-	return project as Projection;
-}
+export type OrderedValueOp<V> =
+	| readonly ["p", readonly [], number, number, readonly V[]]
+	| readonly ["r", readonly V[]];
+
+/** One call of an ordered source's observer over the owner's values: its values now and the ops that made them, or a failure. */
+export type OrderedValueCall<V> =
+	| {
+			readonly kind: "value";
+			readonly value: readonly V[];
+			readonly ops: readonly OrderedValueOp<V>[];
+			readonly retired: boolean;
+	  }
+	| { readonly kind: "failed"; readonly error: unknown };
+
+/** The observer of an ordered source over the owner's values (`self.follow`'s shape, its calls typed by the values). */
+export type OrderedValueObserver<V> = {
+	/** One change, synchronously: applied at once (in the batch running, else in one of its own). */
+	advance(call: OrderedValueCall<V>, context: Context): void;
+	/** The followed values ended: `failed` (its runtime failed), or `ended` for good. */
+	end(end: WatchEnd): void;
+};
+
+/**
+ * What `self.ordered(attach, { project })` takes: attaches its observer, resolving with the values and `detach`. The
+ * observer takes calls of any values (it only records them; an owner may keep it as an `OrderedValueObserver` of its
+ * own values), so `V` is inferred from the attachment alone (as `FollowAttach`'s `T`).
+ */
+export type OrderedValueAttach<V> = (
+	observer: OrderedValueObserver<unknown>,
+	context: Context,
+) => Promise<FollowAttachment<readonly V[]> | undefined>;
 
 /**
  * One change of a source's values as its windows take it: at `at` of the values before, `removed` taken out and
@@ -139,6 +163,7 @@ export class OrderedSource {
 	/** Whether a check of its windows is queued (a microtask after the last one closed). */
 	#checking = false;
 
+	/** `project` given, its values are the owner's (`self.ordered(attach, { project })`): every call applies at once. */
 	constructor(attach: FollowAttach<unknown[]>, owner: OrderedOwner, project?: Projection) {
 		this.#attach = attach;
 		this.#owner = owner;
@@ -346,9 +371,10 @@ export class OrderedSource {
 
 	/**
 	 * A call of the runtime: before its attachment resolved, kept as the last one; attached, applied inside a running
-	 * batch (after what was queued), else queued for one batch on the next microtask. A call that hands the array it
-	 * holds (spliced in place) is applied at once outside a batch too, in one of its own: queued, its ops would be read
-	 * against an array that moved on. Calls of an attachment let go of count nothing.
+	 * batch (after what was queued); outside one, over the owner's values at once in a batch of its own (queued, it
+	 * would be read against the array and the projections of a later call: the owner may splice in place, and a mark
+	 * may change a projection meanwhile), else queued for one batch on the next microtask. Calls of an attachment let go
+	 * of count nothing.
 	 */
 	#advance(pending: Pending, call: WatchCall<unknown[]>): void {
 		if (this.#current(pending)) {
@@ -363,11 +389,8 @@ export class OrderedSource {
 			this.#apply(call);
 			return;
 		}
-		if (call.kind === "value" && call.value === this.#rows) {
-			batch.within(() => {
-				this.#applyQueued();
-				this.#apply(call);
-			}, this.#owner.context);
+		if (this.project !== undefined) {
+			batch.within(() => this.#apply(call), this.#owner.context);
 			return;
 		}
 		this.#queued.push(call);
