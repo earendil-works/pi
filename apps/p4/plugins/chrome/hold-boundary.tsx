@@ -1,5 +1,5 @@
-// The boundary around one page hold (`pageHold`): a hold that throws renders nothing more and is reported, and the frame
-// and every other hold go on; new code for it (an apply's new component) tries it again.
+// The boundary around one page hold (`pageHold`): a hold that throws renders nothing more and is reported, and the
+// frame and every other hold go on; new code for it (an apply's new component) tries it again.
 
 import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";
 import { Component, type ComponentType, type ReactNode } from "react";

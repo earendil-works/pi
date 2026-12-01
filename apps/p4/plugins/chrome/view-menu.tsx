@@ -26,7 +26,9 @@ export type ViewMenuChoices = {
 	readonly shown: ViewChoice | undefined;
 };
 
-/** The View menu of `page`; `undefined` at home, on `/me`, while it loads, when denied, or with fewer than two choices. */
+/**
+ * The View menu of `page`; `undefined` at home, on `/me`, while it loads, when denied, or with fewer than two choices.
+ */
 export function useViewMenu(page: PageShown): ViewMenuChoices | undefined {
 	const owner = page.kind === "target" ? page.owner : undefined;
 	const choices = useViewChoices(owner, "page");

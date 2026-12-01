@@ -1,7 +1,7 @@
 // The corner button (`corner-button.tsx`) in a browser: a view that takes the whole page gets no bar, only the corner
 // button: on a wide viewport a menu with the crumbs, the View menu's choices and the account's entries; on a phone the
-// places sheet with the same; the viewport widening with the sheet open takes the sheet and its history entry with
-// it; no view's own layers cover it. A failed Sign out shows beside the button on a wide viewport (its menu closed on the
+// places sheet with the same; the viewport widening with the sheet open takes the sheet and its history entry with it;
+// no view's own layers cover it. A failed Sign out shows beside the button on a wide viewport (its menu closed on the
 // click) and in the sheet on a phone, the page staying signed in; a second click signs out. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 

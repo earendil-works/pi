@@ -1,5 +1,6 @@
 // The connection's chip (`connection.tsx`) in a browser: connected, then offline when the server goes, its word its
-// accessible name; on a phone its icon alone, its word its name. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// accessible name; on a phone its icon alone, its word its name. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

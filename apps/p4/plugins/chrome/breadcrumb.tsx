@@ -11,7 +11,9 @@ import { Fragment } from "react";
 import styles from "./breadcrumb.module.css";
 import { messages } from "./messages.ts";
 
-/** What the breadcrumb shows: the workspaces from the reader's highest present one down to the owner's, and its name. */
+/**
+ * What the breadcrumb shows: the workspaces from the reader's highest present one down to the owner's, and its name.
+ */
 export type Crumbs = {
 	readonly path: readonly ChildRow[];
 	/** A thing's, person's or group's name ending the path; none for a workspace owner. */

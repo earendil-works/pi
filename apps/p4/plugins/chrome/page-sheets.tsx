@@ -1,7 +1,8 @@
 // The phone's sheets (target §21 "The chrome", phone): the places sheet (where the page is, and the switcher: Home and
 // the person's topmost workspaces; from the corner button also the View menu's choices and the account's entries) and
-// the View sheet ("This tab", what the top view put into `TopBarSlot`; "This workspace", the View menu's choices). Each opens through `useSheet`, so Back closes it first; a pick pops the sheet's
-// entry, then navigates (`finish`). Lists are Elanor's side navigation, each entry a link to its address.
+// the View sheet ("This tab", what the top view put into `TopBarSlot`; "This workspace", the View menu's choices).
+// Each opens through `useSheet`, so Back closes it first; a pick pops the sheet's entry, then navigates (`finish`).
+// Lists are Elanor's side navigation, each entry a link to its address.
 
 import { Button, SideNavigation } from "@earendil-works/elanor-react";
 import {
@@ -38,7 +39,7 @@ export function PlacesSheet(props: {
 	const { sheet, crumbs, menu } = props;
 	const roots = useRoots({ screen: PAGE_SCREEN });
 	const action = useAction();
-	const go = (path: string) => () => sheet.finish(() => navigate(path));
+	const go = (path: string) => sheet.finish(() => navigate(path));
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={props.title}>
 			<SideNavigation.Root data-places-sheet="">
@@ -179,11 +180,10 @@ function Choices({ menu, sheet }: { readonly menu: ViewMenuChoices; readonly she
 /** One entry of a sheet's list: a link to `path`, which a pick follows through `onPick` (the sheet popped first). */
 function Entry(props: {
 	readonly path: string;
-	readonly onPick: (path: string) => () => void;
+	readonly onPick: (path: string) => void;
 	readonly data: Readonly<Record<string, string>>;
 	readonly children: ReactNode;
 }) {
-	const pick = props.onPick(props.path);
 	return (
 		<SideNavigation.Item>
 			<SideNavigation.Link
@@ -191,7 +191,7 @@ function Entry(props: {
 				href={props.path}
 				onClick={(event: MouseEvent) => {
 					event.preventDefault();
-					pick();
+					props.onPick(props.path);
 				}}
 			>
 				{props.children}

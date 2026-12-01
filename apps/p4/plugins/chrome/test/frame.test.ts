@@ -1,6 +1,7 @@
 // The frame (`frame.tsx`) in a browser: the page host asked once, the bar around the main area, the view keeping its
 // place; `/me` and an unknown path the chrome's own; home without a home view says there is nothing yet. (The page's
-// holds across navigations: `workspace-switcher.test.ts`, `hold-boundary.test.ts`.) Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// holds across navigations: `workspace-switcher.test.ts`, `hold-boundary.test.ts`.) Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

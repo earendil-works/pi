@@ -1,7 +1,7 @@
 // The account menu (`account-menu.tsx`) in a browser: who is signed in, their own page, and Sign out, which ends the
 // page's sign-in and shows the page signed out, no error shown on the way; a sign-out that fails (the server erring or
-// gone) or that the server refuses (another provider's sign-in) shows the chrome's words beside the menu, the page stays
-// signed in, and a second click signs out. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// gone) or that the server refuses (another provider's sign-in) shows the chrome's words beside the menu, the page
+// stays signed in, and a second click signs out. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

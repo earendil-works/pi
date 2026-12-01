@@ -1,9 +1,9 @@
 // Signing the page out (`/v1/web`, target §10): the account menu's Sign out. It ends the sign-in this page started with
 // (the page's entry keeps that token in this tab's `PAGE_SIGN_IN_STORAGE`), not whatever the origin's storage keeps
 // now: another tab may have kept a new token since, or forgotten it. The sign-in ends on the server first, at
-// `SIGN_OUT_PATH` over HTTP (ending it closes the page's link, so an answer over that link would be lost); then the page
-// forgets its token, only while it is still the one kept, and loads again. A sign-in the server no longer knows (401) is
-// as good as ended. Browser only.
+// `SIGN_OUT_PATH` over HTTP (ending it closes the page's link, so an answer over that link would be lost); then the
+// page forgets its token, only while it is still the one kept, and loads again. A sign-in the server no longer knows
+// (401) is as good as ended. Browser only.
 
 import { PAGE_SIGN_IN_STORAGE } from "../../app.ts";
 import { type Context, forbidden, SIGN_IN_STORAGE, SIGN_OUT_PATH } from "./index.ts";

@@ -1,6 +1,6 @@
 // The page's holds (`page-holds.ts`, `pageHold`) on a host with the things plugin's page registries: a facet's several
-// calls go into its one contribution, and the registry answers every plugin's holds in plugin order, each setup's in the
-// order it registered them, keyed by plugin and place.
+// calls go into its one contribution, and the registry answers every plugin's holds in plugin order, each setup's in
+// the order it registered them, keyed by plugin and place.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
