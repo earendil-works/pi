@@ -18,9 +18,8 @@
 // run, and one a navigation aborted is the next document's business, or asked again if none comes. A script that failed
 // for the current document is sent again as a `show` (once per document). Any other failure (an install, the owner
 // link's load, a script failing twice) signs in again, which loads the page and installs the first values anew (Astra,
-// Opus, review round 1 and the Polish review); a failure again before a page was shown since ends the app (`Run`): no
-// loop of sign-ins.
-using System.Runtime.ExceptionServices;
+// Opus, review round 1 and the Polish review); a failure again before a page was shown since ends the app
+// (`IPageView.EndApp`): no loop of sign-ins.
 
 namespace Pi.Core;
 
@@ -65,6 +64,12 @@ public interface IPageView
 
 	/// <summary>This web view is done, for <paramref name="reason"/>: the window makes another.</summary>
 	void Gone(WebViewEnd reason);
+
+	/// <summary>
+	/// The app cannot go on: it ends with <paramref name="error"/>, logged, at once (never thrown into a WebView2 event
+	/// handler, which takes a throw as an error code and goes on; Opus, the Polish re-review).
+	/// </summary>
+	void EndApp(Exception error);
 }
 
 /// <summary>Why a web view is done.</summary>
@@ -252,9 +257,12 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	{
 		if (Closed) return;
 		// Again before a page came on screen since: no loop of sign-ins, each spending an owner link (Opus, the Polish
-		// re-review); the app ends (`Run`).
+		// re-review); the app ends.
 		if (rendererEndedUnshown)
-			throw new InvalidOperationException("the page's process ended again before it was shown");
+		{
+			End(new InvalidOperationException("the page's process ended again before it was shown"));
+			return;
+		}
 		rendererEndedUnshown = true;
 		rendererGone = true;
 		SignIn();
@@ -332,9 +340,13 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 		}
 		// Its cause's failure, while the recovery has not started.
 		if (recoveryPending == signIns) return;
-		if (retriedFrom is { } from && signIns > from) ExceptionDispatchInfo.Throw(error);
+		if (retriedFrom is { } from && signIns > from)
+		{
+			End(error);
+			return;
+		}
 		recoveryPending = retriedFrom = signIns;
-		Run.Unawaited(RecoverAsync());
+		Watch(RecoverAsync());
 	}
 
 	/// <summary>
@@ -349,6 +361,26 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 		bool still = signIns == recoveryPending;
 		recoveryPending = null;
 		if (!Closed && still) SignIn();
+	}
+
+	/// <summary>Runs <paramref name="task"/>, which nobody awaits, to its end; a failure ends the app.</summary>
+	async void Watch(Task task)
+	{
+		try
+		{
+			await task;
+		}
+		catch (Exception error)
+		{
+			End(error);
+		}
+	}
+
+	/// <summary>The app ends with <paramref name="error"/>; this model does nothing more meanwhile.</summary>
+	void End(Exception error)
+	{
+		closed.Cancel();
+		view.EndApp(error);
 	}
 
 	/// <summary>Closes the model: nothing it still does or hears changes the window from now on.</summary>
@@ -390,7 +422,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 			switch (effect)
 			{
 				case WindowEffect.Load load:
-					Run.Unawaited(LoadAsync(load.Link));
+					Watch(LoadAsync(load.Link));
 					break;
 				case WindowEffect.ClearControls:
 					view.Controls([]);
@@ -404,7 +436,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	{
 		if (!signingIn.IsCompleted) return;
 		signingIn = SignInAsync();
-		Run.Unawaited(signingIn);
+		Watch(signingIn);
 	}
 
 	async Task SignInAsync()

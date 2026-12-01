@@ -121,13 +121,14 @@ check` does not cover C#.
   (`WindowState.cs`, with `NavigationIds.cs`), the model of the page that drives it with the web view's events, the
   sign-in and the failures of calls into the web view (`PageModel.cs`), where a link goes (`PageNavigation.cs`), the
   channel to the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`), the
-  page's background colour (`PageBackground.cs`) and the rule for work nobody awaits (`Run.cs`).
+  page's background colour (`PageBackground.cs`).
 - `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and
   the keyboard while it is up, the theme, full screen. `PageHost.cs` is one web view: it tells the model of the page
   WebView2's events and does what the model asks. `WebViewBridge.cs` makes the host bridge's calls into WebView2,
   `PiWebView.cs` the web view's options (the Pi's profile), `WindowSubclass.cs` the app's hook into the window's
   procedure, `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame, `FullScreenKey.cs` is F11,
-  `PageCoverView.cs` the cover UI Automation sees, `PiDataDirectory.cs` a Pi's data directory by its real path (its
+  `PageCoverView.cs` the cover UI Automation sees, `Run.cs` the rule for work nobody awaits (a failure ends the app,
+  logged: `App.End`), `PiDataDirectory.cs` a Pi's data directory by its real path (its
   profile's key until the Pi's id is readable), `StandInChannel.cs` and `StandIn/` the stand-in Pi (`bridge.js`, the
   bridge's page side its pages speak), `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's
   data folder.

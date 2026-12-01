@@ -65,6 +65,11 @@ public sealed class PageModelTests
 
 		public bool ScriptServes(Uri origin) => Served == origin;
 
+		/// <summary>The errors the app was ended with.</summary>
+		public List<Exception> Ended { get; } = [];
+
+		public void EndApp(Exception error) => Ended.Add(error);
+
 		void IPageView.Gone(WebViewEnd reason)
 		{
 			Gone++;
@@ -390,23 +395,28 @@ public sealed class PageModelTests
 		model.InstallFailed(current, model.SignIns);
 		await third.Task.WaitAsync(TimeSpan.FromSeconds(10));
 		await Eventually(() => view.Navigated.Contains(LinkOf(3)));
-		// Again before a page was shown: the app ends, no loop of sign-ins.
-		Assert.AreSame(
-			current, Assert.Throws<InvalidOperationException>(() => model.InstallFailed(current, model.SignIns)));
-		// Shown since: a failure signs in again.
-		model.NavigationStarting(9, LinkOf(3).ToString());
-		model.ContentLoading(9, errorPage: false);
-		model.NavigationCompleted(9, unreachable: false);
+		// Again before a page was shown: the app ends, no loop of sign-ins, through the view (Opus, the Polish
+		// re-review: thrown into WebView2's handler, it was lost).
+		model.InstallFailed(current, model.SignIns);
+		CollectionAssert.AreEqual(new[] { current }, view.Ended);
+		Assert.IsTrue(model.Closed, "it does nothing more meanwhile");
+		// Shown since: a failure signs in again (a model of its own).
+		Make();
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false);
+		model.NavigationCompleted(1, unreachable: false);
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
-		var fourth = channel.Reached(4);
+		var again = channel.Reached(2);
 		model.InstallFailed(current, model.SignIns);
-		await fourth.Task.WaitAsync(TimeSpan.FromSeconds(10));
+		await again.Task.WaitAsync(TimeSpan.FromSeconds(10));
+		Assert.AreEqual(0, view.Ended.Count);
 		// A closed model drops everything.
-		await Eventually(() => view.Navigated.Contains(LinkOf(4)));
+		await Eventually(() => view.Navigated.Contains(LinkOf(2)));
 		model.Close();
 		model.ScriptFailed(current, model.Generation);
 		model.InstallFailed(current, model.SignIns);
+		Assert.AreEqual(0, view.Ended.Count);
 	}
 
 	[TestMethod]
@@ -583,7 +593,9 @@ public sealed class PageModelTests
 		model.RendererExited();
 		Assert.AreEqual(3, channel.Asked);
 		// Again with none shown: no loop of sign-ins (Opus, the Polish re-review).
-		Assert.Throws<InvalidOperationException>(model.RendererExited);
+		model.RendererExited();
+		Assert.AreEqual(1, view.Ended.Count);
+		Assert.IsTrue(model.Closed);
 	}
 
 	[TestMethod]

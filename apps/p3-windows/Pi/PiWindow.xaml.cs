@@ -167,14 +167,17 @@ public sealed partial class PiWindow : Window
 	/// <summary>
 	/// <paramref name="gone"/> is done for <paramref name="reason"/>: a new web view, signed in again; after its browser
 	/// ended, in a new environment. A web view done again for the same reason before a page was shown since ends the app
-	/// (`Run`): no endless loop of web views (Opus, the Polish re-reviews). The reasons count apart: a web view replaced
-	/// for want of a script after a browser ended is no browser ending again.
+	/// (`App.End`): no endless loop of web views (Opus, the Polish re-reviews). The reasons count apart: a web view
+	/// replaced for want of a script after a browser ended is no browser ending again.
 	/// </summary>
 	void ReplacePage(PageHost gone, WebViewEnd reason)
 	{
 		if (closed || page != gone) return;
 		if (!replaced.Add(reason))
-			throw new InvalidOperationException($"a web view was done again for {reason} before a page was shown");
+		{
+			App.End(new InvalidOperationException($"a web view was done again for {reason} before a page was shown"));
+			return;
+		}
 		if (reason == WebViewEnd.BrowserEnded) environment = CreateEnvironment();
 		OnControls([]);
 		Run.Unawaited(ReplaceAsync(gone));

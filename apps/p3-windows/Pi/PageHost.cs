@@ -238,6 +238,9 @@ sealed class PageHost : IPageView
 	/// <inheritdoc/>
 	public void Gone(WebViewEnd reason) => events.Gone(this, reason);
 
+	/// <inheritdoc/>
+	public void EndApp(Exception error) => App.End(error);
+
 	/// <summary>Tells the model if the script <paramref name="sent"/> fails, with the document it was sent to.</summary>
 	async void ObserveScript(Task sent)
 	{

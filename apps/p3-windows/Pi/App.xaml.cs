@@ -1,5 +1,6 @@
-// The application: one window showing the Pi (PiWindow.xaml.cs). A failure nobody handles ends the app (Run in
-// Pi.Core): its one line goes to `crash.log` in the app's data folder first, so a crash leaves a trace.
+// The application: one window showing the Pi (PiWindow.xaml.cs). A failure nobody handles ends the app (`End`, Run.cs):
+// its one line goes to `crash.log` in the app's data folder first, so a crash leaves a trace; one WinUI raises as
+// unhandled is logged the same way before WinUI ends the app.
 using Microsoft.UI.Xaml;
 
 namespace Pi;
@@ -27,6 +28,17 @@ public partial class App : Application
 	{
 		window = new PiWindow();
 		window.Activate();
+	}
+
+	/// <summary>
+	/// Ends the app at once with <paramref name="error"/>: its line in the crash log, then the process ends (Windows
+	/// Error Reporting records it), never thrown into whatever called (a WebView2 event handler takes a throw as an
+	/// error code and goes on).
+	/// </summary>
+	public static void End(Exception error)
+	{
+		Log(error);
+		Environment.FailFast($"Pi ended: {error.GetType().FullName} 0x{error.HResult:X8}");
 	}
 
 	/// <summary>
