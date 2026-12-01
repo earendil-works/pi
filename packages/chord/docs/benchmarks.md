@@ -2179,8 +2179,7 @@ of 1,000, every section), 200,000 links rows, batches of 1,000. Times are median
   opens a one-row entry in both prefix indexes); not broken down by this run.
 - The World's records hold 945 B a row, 279 B less than the whole row: the routed fields (key, parent, kind, path) and
   the interned enums and the summary's `turns` stay; the name, flags, made-at, order, summary version and the rest of
-  the summary go. How the 945 B divide between the records
-  and the four indexes was not measured in this run.
+  the summary go. How the 945 B divide between the records and the four indexes was not measured in this run.
 - **Both targets are missed, before and after this change.** The 300 B target: a links row holds 518 B, of which this
   run does not say how much each index takes. The 5 µs target: an update costs 17.5 µs a row, about the same before
   and after ERNDL-1380 in this workload; where the time goes (key selection, read-back, adoption with its ordered moves:

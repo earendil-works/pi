@@ -1932,6 +1932,8 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   nested objects and array elements likewise; a field the record may hold that the schema lacks is refused, and so is
   a field the schema requires that the record may lack; an optional schema field the record never holds is fine, and
   a field the record only ever holds as `undefined` holds nothing), and Chord does not check each record against it.
+  It is a static check of `map`'s inferred type: a mapper typed `any`, or a value changed through a mutable alias of
+  a narrower type, is outside it, and there is no runtime validation.
   An `opt(...)` column's value is read by own presence (an absent `constructor` is no inherited member).
 - **Each index mirrors a table index** (`mirroredIndex`, refused without one): the primary key or a declared index
   whose leading columns are the `byEq` columns (any order), or a `byPrefix`'s `eq` columns (any order) and then its

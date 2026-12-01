@@ -206,26 +206,28 @@ type FitsSome<M, T> = [T extends unknown ? (Fits<M, T> extends true ? T : never)
 	? false
 	: true;
 
-/** Whether `M` (one member) fits `T` (one member). */
-type Fits<M, T> = M extends readonly (infer E)[]
-	? T extends readonly (infer F)[]
-		? FitsExactly<E, F>
-		: false
-	: M extends object
-		? T extends object
-			? FitsObject<M, T>
+/** Whether `M` (one member) fits `T` (one member); anything fits `unknown` (an unrestricted schema). */
+type Fits<M, T> = unknown extends T
+	? true
+	: M extends readonly (infer E)[]
+		? T extends readonly (infer F)[]
+			? FitsExactly<E, F>
 			: false
-		: [M] extends [T]
-			? true
-			: false;
+		: M extends object
+			? T extends object
+				? FitsObject<M, T>
+				: false
+			: [M] extends [T]
+				? true
+				: false;
 
 /**
- * Whether object `M` holds no key `T` lacks, every key `T` requires (not optional in `M`), each field fitting. A key
- * of `M` that only ever holds `undefined` holds nothing (TypeScript adds one, `draft?: undefined`, to each member of a
- * union of object literals that lacks it).
+ * Whether object `M` holds no key `T` lacks, every key `T` requires (required in `M` and holding a value there), each
+ * field fitting. A key of `M` that only ever holds `undefined` holds nothing (TypeScript adds one, `draft?:
+ * undefined`, to each member of a union of object literals that lacks it).
  */
 type FitsObject<M, T> = [Exclude<HeldKeys<M>, keyof T>] extends [never]
-	? [Exclude<RequiredKeys<T>, RequiredKeys<M>>] extends [never]
+	? [Exclude<RequiredKeys<T>, RequiredKeys<M> & HeldKeys<M>>] extends [never]
 		? [{ [K in HeldKeys<M>]-?: FitsExactly<M[K], T[K & keyof T]> }[HeldKeys<M>]] extends [true]
 			? true
 			: false

@@ -170,8 +170,12 @@ describe("map", () => {
 		const { sql } = handle;
 		const write = async (put: (changes: TableChanges) => void) => {
 			const staged: StagedWrite[] = [];
-			put(new TableChanges(handle, staged));
-			await world.store.commit(staged, { admit: () => true, adopt: () => {} }, context);
+			const changes = new TableChanges(handle, staged);
+			put(changes);
+			// A refresh with no cache of the table reads nothing back.
+			const refresh = new CacheRefresh([changes], context);
+			staged.push(refresh.write);
+			await world.store.commit(staged, { admit: () => true, adopt: () => refresh.adopt() }, context);
 		};
 		const vehicles = (changes: TableChanges) => {
 			changes.put({ id: "a" });
@@ -187,12 +191,7 @@ describe("map", () => {
 			expect(Object.hasOwn(cache.get({ id: "a" })!, "constructor")).toBe(false);
 			expect([cache.index("byMaker").get("a").size, cache.index("byMaker").get("b").size]).toEqual([0, 1]);
 			// Its deletion lets go of what it holds: its id, and nothing for its absent value.
-			const staged: StagedWrite[] = [];
-			const changes = new TableChanges(handle, staged);
-			changes.delete({ id: "a" });
-			const refresh = new CacheRefresh([changes], context);
-			staged.push(refresh.write);
-			await world.store.commit(staged, { admit: () => true, adopt: () => refresh.adopt() }, context);
+			await write((changes) => changes.delete({ id: "a" }));
 			expect([cache.size, cache.interned]).toEqual([1, 2]);
 			await write(vehicles);
 			cache.end(world.store, new ChordError({ code: "released", reason: "ended", message: "measured" }));

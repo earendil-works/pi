@@ -7,7 +7,7 @@
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { arr, byEq, int, lit, local, method, obj, opt, str, union } from "../../src/contracts/index.ts";
+import { arr, byEq, int, lit, local, method, obj, opt, str, union, unknown } from "../../src/contracts/index.ts";
 import type { ChordError } from "../../src/data/index.ts";
 import { AttemptCaches } from "../../src/host/cached-table.ts";
 import { createHost, defineFacet, type FacetHost, type Host, type StoreSelf } from "../../src/host/index.ts";
@@ -502,6 +502,7 @@ describe("map", () => {
 	const required = obj({ id: str(), label: str() });
 	const summarised = obj({ id: str(), summary: obj({ label: str() }) });
 	const listed = obj({ id: str(), labels: arr(obj({ label: str() })) });
+	const open = obj({ id: str(), extra: unknown() });
 	const briefOrFullSchema = union([
 		obj({ id: str(), kind: lit("brief") }),
 		obj({ id: str(), kind: lit("full"), draft: str() }),
@@ -586,6 +587,14 @@ describe("map", () => {
 			// @ts-expect-error an array's elements holding a field the schema lacks
 			() => self.cache(notes, { map: ({ id, label }) => ({ id, labels: [{ label, rank: 1 }] }), schema: listed });
 			() => self.cache(notes, { map: ({ id, label }) => ({ id, labels: [{ label }] }), schema: listed });
+			// @ts-expect-error a field the schema requires that the record only ever holds as undefined
+			() => self.cache(notes, { map: ({ id }) => ({ id, label: undefined }), schema: required });
+			// @ts-expect-error the same, nested
+			() => self.cache(notes, { map: ({ id }) => ({ id, summary: { label: undefined } }), schema: summarised });
+			// An unrestricted field (`unknown()`) takes any value: text, an object, an array.
+			() => self.cache(notes, { map: ({ id, label }) => ({ id, extra: label }), schema: open });
+			() => self.cache(notes, { map: ({ id, label }) => ({ id, extra: { label } }), schema: open });
+			() => self.cache(notes, { map: ({ id, label }) => ({ id, extra: [label] }), schema: open });
 			() =>
 				self.cache(notes, {
 					// @ts-expect-error a field the schema requires that the record holds only sometimes
