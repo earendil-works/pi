@@ -285,6 +285,7 @@ describe("CombinedAutocompleteProvider", () => {
 					"ignored--no-ignore.txt": "ignored",
 					"user-test.ts": "x",
 					"src/-config.ts": "x",
+					"-top.ts": "x",
 					"flag-u.ts": "x",
 					"flag--no-ignore.ts": "x",
 				},
@@ -294,6 +295,7 @@ describe("CombinedAutocompleteProvider", () => {
 			for (const [line, expected] of [
 				["@-test", "@user-test.ts"],
 				["@src/-config", "@src/-config.ts"],
+				["@-top", "@-top.ts"],
 				["@-u", "@flag-u.ts"],
 				["@--no-ignore", "@flag--no-ignore.ts"],
 			] as const) {
