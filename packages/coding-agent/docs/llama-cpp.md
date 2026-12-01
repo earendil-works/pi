@@ -55,7 +55,7 @@ By default, models will be stored in the standard huggingface local cache direct
     └── snapshots/<rev>/Inkling-2-Mini-IQ4_NL.gguf
 ```
 
-The router also supports cached models and preset files via `--models-preset`, as described in the [server guide](https://llama.app/docs/serve#serving-multiple-models-router-mode).
+The router also supports preset files via `--models-preset`, as described in the [server guide](https://llama.app/docs/serve#serving-multiple-models-router-mode).
 
 If you prefer manual loading, add `--no-models-autoload` to the `llama serve` command and use Pi's `/llama` command to load or unload models.
 
