@@ -108,6 +108,8 @@ describe("the installed release", () => {
 			const workers = children.filter(({ args }) => args.some((arg) => arg.includes("worker")));
 			assert.equal(workers.length, 1, JSON.stringify(children));
 			assert.ok(workers[0]!.args.includes(join(PACKAGE, "dist", "worker.js")), workers[0]!.args.join(" "));
+			// Its image processor collects each dropped instance with `gc()`, which only this flag gives it.
+			assert.ok(workers[0]!.args.includes("--expose-gc"), workers[0]!.args.join(" "));
 		} finally {
 			await server.stop();
 		}

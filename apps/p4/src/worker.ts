@@ -146,8 +146,11 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 	});
 	host.connect(parent, { principal: SERVER, trusted: true }, context);
 	// pi-images on this thread (no image thread to start or keep): nothing of it loads before the first image, then one
-	// library instance per burst of images, dropped a second after the last and freed at V8's next collection.
-	const images = await createNodePiImages({ worker: false });
+	// library instance per burst of images, dropped a second after the last. It is collected then, not at V8's next
+	// collection: an idle worker may not run one for a long time, and two dropped instances piled up (measured).
+	// Defined: the worker runs with `--expose-gc` (`WORKER_V8_FLAGS`).
+	const gc = globalThis.gc!;
+	const images = await createNodePiImages({ worker: false, onDropped: () => gc() });
 	return { session: message.session, host, store, dir: message.dir, idleMs: message.idleMs, images, close };
 }
 

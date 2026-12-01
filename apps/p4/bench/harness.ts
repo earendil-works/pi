@@ -11,12 +11,12 @@
 //   provider is pi-ai's real Anthropic provider against a local HTTPS stub, `support/stub.ts`, and two tools) loading
 //   its provider at start; then with the provider loaded on its first request (`lazyStream`, as the providers
 //   plugin's): a worker's start until its harness resumed (the first cold), idle, a streamed answer, a burst of 20
-//   turns (two in three with a tool call), V8's heap against the rest after it, and two images through the worker's
+//   turns (two in three with a tool call), V8's heap against the rest after it, and images through the worker's
 //   processor (pi-images on the worker's thread: a 3000x2000 and a 4000x3000 PNG, each read at its peak and settled
-//   after it). Each worker's USS is sampled every 250 ms once its fleet's workers
+//   after it, then five 4000x3000 PNGs 35 s apart, two in a quick run, settled after the last). Each worker's USS is sampled every 250 ms once its fleet's workers
 //   all started, until its run ends, and read settled by p3's memory test's rule (`support/memory.ts`): the memory
 //   test of performance.md (p3's old base, `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: its idle,
-//   answer and burst rows, and the settled rows after each image, carry the 55 MiB budget in a release run
+//   answer and burst rows, and the settled rows after the images, carry the 55 MiB budget in a release run
 //   (`--release`; the images' peaks carry none: the budget is for settled memory), and
 //   such a run exits non-zero when a worker passed it (`npm run release:p4:local -- --bench` runs it so). A source
 //   run's workers, as `bench:compare` runs them, transpile and load unbundled sources, about twice the USS: no budget.
@@ -180,7 +180,7 @@ function settledHeap(): number {
  * workers each: an idle worker without the harness plugin (the release copied with `plugins/harness` removed: the
  * skeleton's worker), with the harness and nothing held (the probe plugin only), with the bench plugin's provider
  * loaded at start; then the full run with the provider loaded on its first request: idle, a streamed answer, a burst,
- * what V8 holds against the rest after it, two images (their peaks, then settled). Every worker's USS is sampled
+ * what V8 holds against the rest after it, the images (their peaks, then settled). Every worker's USS is sampled
  * every 250 ms from the moment its fleet's workers all started (after their starts) to its run's end: the peaks cover
  * idle, the stream, the burst and the image, not the starts.
  */
@@ -224,9 +224,17 @@ async function workers(): Promise<void> {
 }
 
 /**
+ * The repeated images' bursts (one 4000x3000 PNG each; 2 in a quick run), and how far apart they start: well past the
+ * instance's 1 s, so each burst has its own.
+ */
+const REPEATED_BURSTS = results.runs(5, 2);
+const BURSTS_APART_MS = 35_000;
+
+/**
  * The memory test on `fleet` (the provider loaded on its first request): its starts, idle, a streamed answer, a burst,
- * what V8 holds against the rest after it, then two images. The memory test's phases (idle, the answer, the burst)
- * and the settled memory after each image carry the budget; an image's peak, inside its tool call, doesn't.
+ * what V8 holds against the rest after it, then two images and repeated ones. The memory test's phases (idle, the
+ * answer, the burst) and the settled memory after the images carry the budget; an image's peak, inside its tool call,
+ * doesn't.
  */
 async function memoryTest(fleet: Fleet): Promise<void> {
 	results.time("worker: start to harness resumed", fleet.starts.slice(1), { cold: fleet.starts[0]! });
@@ -250,7 +258,7 @@ async function memoryTest(fleet: Fleet): Promise<void> {
 	results.memory("worker, after the burst", bursted, BUDGET);
 	await heapAndNative(fleet, "after the burst", bursted);
 	results.memory("worker, peak in idle, the answer and the burst", fleet.peaks(0), BUDGET);
-	// Each image's library instance goes a second after it, its memory at V8's next collection: settled within 40 s.
+	// Each image's library instance goes a second after it and is collected then (`src/worker.ts`): settled within 40 s.
 	let after: number[] = [];
 	for (const [name, size] of [
 		["hbench.image", "3000x2000"],
@@ -263,6 +271,21 @@ async function memoryTest(fleet: Fleet): Promise<void> {
 		results.memory(`worker, peak while a ${size} PNG is prepared`, fleet.peaks(imaging, imaged + SAMPLE_MS));
 		results.memory(`worker, after the ${size} PNG (settled, or at 40 s)`, after, BUDGET);
 	}
+	// Bursts apart, each with its own instance: a dropped one left uncollected would pile up here.
+	const repeating = Date.now();
+	for (let burst = 0; burst < REPEATED_BURSTS; burst++) {
+		const imaging = Date.now();
+		await command(fleet.dataDir, "hbench.large-image");
+		if (burst < REPEATED_BURSTS - 1) await sleep(imaging + BURSTS_APART_MS - Date.now());
+	}
+	const imaged = Date.now();
+	after = await fleet.settled(imaged, imaged + 40_000);
+	results.memory("worker, peak in repeated 4000x3000 PNGs, 35 s apart", fleet.peaks(repeating, imaged + SAMPLE_MS));
+	results.memory(
+		"worker, after repeated 4000x3000 PNGs, 35 s apart (settled after the last, or at 40 s)",
+		after,
+		BUDGET,
+	);
 	await heapAndNative(fleet, "after the images", after);
 	results.memory("worker, peak in any phase, the images' included", fleet.peaks(0));
 }
