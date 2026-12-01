@@ -36,7 +36,7 @@ import {
 	useWhoMay,
 	type WhoMayParties,
 } from "@earendil-works/p4/v1/web";
-import { type ReactElement, type ReactNode, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { useDebounced } from "./debounced.ts";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
@@ -64,8 +64,7 @@ export function ShareAndTicks({
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
-	const box = useRef<HTMLDivElement>(null);
-	const narrow = useNarrow(box);
+	const [narrow, box] = useNarrow();
 	const form = useWhoMay(workspace, thing, { ticks, parties });
 	const action = useAction();
 	const [added, setAdded] = useState<readonly Shown[]>([]);

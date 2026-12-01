@@ -27,7 +27,7 @@ import {
 	useWorkspace,
 	useWorkspacePeople,
 } from "@earendil-works/p4/v1/web";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useDebounced } from "./debounced.ts";
 import { useDialog } from "./dialog.ts";
 import { page } from "./page-messages.ts";
@@ -37,8 +37,7 @@ import { useNarrow } from "./use-narrow.ts";
 /** Who is here in `workspace`. */
 export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 	const { t } = useMessages(page);
-	const box = useRef<HTMLElement>(null);
-	const narrow = useNarrow(box);
+	const [narrow, box] = useNarrow();
 	const held = useWorkspace(workspace);
 	const ws = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ws?.info);

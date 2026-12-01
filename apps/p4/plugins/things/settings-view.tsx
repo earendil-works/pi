@@ -38,7 +38,7 @@ import {
 	WhatIsHere,
 	WhoIsHere,
 } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useDialog } from "./dialog.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
@@ -48,8 +48,7 @@ import { useNarrow } from "./use-narrow.ts";
 
 /** The Settings view of `target`. */
 export function Settings({ target }: { readonly target: SettingsTarget }) {
-	const box = useRef<HTMLDivElement>(null);
-	const narrow = useNarrow(box);
+	const [narrow, box] = useNarrow();
 	return (
 		<div className={styles.part} data-narrow={narrow ? "" : undefined} data-things-settings={target.kind} ref={box}>
 			{target.kind === "workspace" ? (

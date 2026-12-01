@@ -25,7 +25,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { ThingPages } from "./thing-page.ts";
@@ -34,8 +34,7 @@ import { useNarrow } from "./use-narrow.ts";
 /** What is here in `workspace`, narrowed to `of` when given. */
 export function WhatIsHere({ workspace, of }: { readonly workspace: string; readonly of?: ListOf }) {
 	const { t } = useMessages(page);
-	const box = useRef<HTMLElement>(null);
-	const narrow = useNarrow(box);
+	const [narrow, box] = useNarrow();
 	const held = useWorkspace(workspace);
 	const ws = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ws?.info);
