@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
-import type { Context } from "../../src/context/index.ts";
+import { withCancel } from "../../src/context/index.ts";
 import {
 	type AcceptsTable,
 	arr,
@@ -178,7 +178,11 @@ describe("method mappings", () => {
 							expectTypeOf(current.notes).toEqualTypeOf<Watchable<{ text: string }[]>>();
 							// Given by the tick `owner`: there only while the caller is granted it.
 							expectTypeOf(current.count).toEqualTypeOf<Watchable<number> | undefined>();
-							expectTypeOf(current.clear).toEqualTypeOf<((context: Context) => Promise<null>) | undefined>();
+							expectTypeOf(current.clear).toEqualTypeOf<((context: typeof ctx) => Promise<null>) | undefined>();
+							// Its methods take the call's own context, as they run with it.
+							await current.clear?.(ctx);
+							// @ts-expect-error: another context than the call's (the factory's methods run with the handler's)
+							await current.clear?.(withCancel(ctx).context);
 							// @ts-expect-error: append takes the current version's arguments
 							void current.append({ text: old.text }, ctx);
 							// @ts-expect-error: the current version has no method "add"
@@ -188,6 +192,14 @@ describe("method mappings", () => {
 					},
 				},
 			},
+		};
+		expect(() => checkAccepts(v2, accepts)).not.toThrow();
+	});
+
+	it("a changed method's replacement gets the current members too", () => {
+		const v2 = evolve(NotesV1, (e) => e.args("add", NoteV2));
+		const accepts: AcceptsTable<typeof v2> = {
+			1: { methods: { add: { call: (old, ctx, current) => current.add({ ...old, tag: "v1" }, ctx) } } },
 		};
 		expect(() => checkAccepts(v2, accepts)).not.toThrow();
 	});

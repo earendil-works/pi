@@ -3,7 +3,7 @@
 // read keyed members mapped per key, and are refused a member the provider refuses.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
 import {
 	arr,
 	type EventSource,
@@ -13,6 +13,7 @@ import {
 	keyed,
 	local,
 	method,
+	nul,
 	obj,
 	remote,
 	str,
@@ -1893,6 +1894,98 @@ describe("a replacement of a removed method gets the object's current members (E
 		await flushed();
 		expect(made).toHaveLength(1);
 		await expectCollected(...made);
+		await host.close(context);
+	});
+
+	it("keeps no members for a provider without a replacement: its factory's object goes while its object lives (GC)", async () => {
+		const made: WeakRef<object>[] = [];
+		const V2 = evolve(MachineV1, (e) => e.args("exec", obj({ command: str(), cwd: str() })));
+		const host = createHost({ onError: () => {} });
+		const facet = defineFacet((h) =>
+			h.serve(
+				V2,
+				({ id }) => {
+					const members = {
+						name: constant(id),
+						exec: async ({ command, cwd }: { command: string; cwd: string }) => `${id} ${cwd}$ ${command}`,
+						whoami: async () => id,
+					};
+					made.push(new WeakRef(members));
+					return members;
+				},
+				{ accepts: { 1: { methods: { exec: { args: (old) => ({ ...old, cwd: "~" }) } } } } },
+			),
+		);
+		await host.load([{ name: "@test/machines", facet }], context);
+		const a = await host.get(MachineV1, { id: "a" }, context);
+		expect(await a.exec({ command: "ls" }, context)).toBe("a ~$ ls");
+		expect(made).toHaveLength(1);
+		// Also through `whoami`, a method without arguments: its wrapper keeps nothing of the object either.
+		await expectCollected(...made);
+		expect(await a.whoami(context)).toBe("a");
+		await host.close(context);
+	});
+
+	it("passes its call's context on: the current method runs with the handler's", async () => {
+		const ClockV1 = local("app.clock", { version: 1, params: {}, members: { legacy: method(str(), str()) } });
+		const ClockV2 = evolve(ClockV1, (e) => e.removeMethod("legacy").addMethod("now", nul(), str()));
+		const host = createHost({ onError: () => {} });
+		const facet = defineFacet((h) =>
+			h.serve(ClockV2, () => ({ now: async (ctx) => ctx.trace("now", {}, async () => "ok") }), {
+				accepts: {
+					1: {
+						methods: {
+							legacy: {
+								call: (mode, ctx, current) => {
+									if (mode === "direct") return current.now(ctx);
+									// Never called: a context of its own would lack the handler's `trace`.
+									// @ts-expect-error: `current`'s methods take the call's own context
+									return current.now(withCancel(ctx).context);
+								},
+							},
+						},
+					},
+				},
+			}),
+		);
+		await host.load([{ name: "@test/clock", facet }], context);
+		const old = await host.get(ClockV1, {}, context);
+		expect(await old.legacy("direct", context)).toBe("ok");
+		await host.close(context);
+	});
+
+	it("sees a given member it was not granted as absent, also one named like Object.prototype's", async () => {
+		const TagV1 = remote("app.tag", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			methods: { label: method(undefined, str()) },
+		});
+		const TagV2 = evolve(TagV1, (e) =>
+			e
+				.removeMethod("label")
+				.addMethod("toString", nul(), str())
+				.addTick("format", { gives: ["toString"] }),
+		);
+		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		const facet = defineFacet((h) =>
+			h.serve(TagV2, () => ({ toString: async () => "tag" }), {
+				admit: () => constant(allow({})),
+				accepts: {
+					1: {
+						methods: {
+							label: {
+								call: async (_args, ctx, current) =>
+									current.toString === undefined ? "absent" : current.toString(ctx),
+							},
+						},
+					},
+				},
+			}),
+		);
+		await host.load([{ name: "@test/tag", facet }], context);
+		const old = await host.get(TagV1, {}, context);
+		expect(await old.label(context)).toBe("absent");
 		await host.close(context);
 	});
 

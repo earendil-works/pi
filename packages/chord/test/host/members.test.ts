@@ -15,7 +15,7 @@ import {
 import { NO_GRANTS } from "../../src/contracts/internal.ts";
 import { defineState } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet } from "../../src/host/index.ts";
-import { checkImplementation } from "../../src/host/members.ts";
+import { checkImplementation, grantedImplementation } from "../../src/host/members.ts";
 import { constant } from "../../src/state/index.ts";
 import { expectCollected, linked, loaded, rejection, Server, Session } from "../support.ts";
 
@@ -76,6 +76,28 @@ describe("a provider typed by its contract's ticks binds (D183)", () => {
 		plain.release();
 		given.release();
 		await host.close(context);
+	});
+});
+
+describe("what a remote factory's return exposes for a grant (grantedImplementation)", () => {
+	const Labeled = remote("app.labeled", {
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		methods: { toString: method(undefined, str()) },
+		ticks: { format: { gives: ["toString"] } },
+	});
+
+	it("has none of Object.prototype's members: one not granted reads undefined, also named toString", () => {
+		const fields = grantedImplementation(Labeled, { toString: async () => "label" }, NO_GRANTS);
+		expect(Object.hasOwn(fields as object, "toString")).toBe(false);
+		expect((fields as { readonly toString?: unknown }).toString).toBeUndefined();
+		const granted = grantedImplementation(
+			Labeled,
+			{ toString: async () => "label" },
+			new Set(["format", "toString"]),
+		);
+		expect(typeof (granted as { readonly toString?: unknown }).toString).toBe("function");
 	});
 });
 

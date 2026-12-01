@@ -4666,6 +4666,17 @@ Everything else from earlier lists is decided (see the entries above and `packag
   object, and a replacement started before a restart finishes on the old instance's members, as a handler does. Calls
   through it are the provider's own code: no admission, argument check or call count (the call's grant check of the
   old method ran first). Same on this host and over a link: the replacement always runs in the provider's attempt.
+- **The context is the call's:** the factory's methods run with the handler's `Ctx`, and the direct call builds none,
+  so `call` is generic in its context, `<X extends Context>(args, ctx: X, current)`, with `current`'s methods taking
+  `X`: a replacement passes its own `ctx` on, and another context (`withCancel(ctx).context`) is a type error, which
+  at runtime would lack the handler's `trace` and `get`. Type-only. Rejected: typing `ctx` as the handler's `Ctx<P>`
+  (`AcceptsTable` would take the principal type, and a facet host typed by its principal would no longer pass where
+  one typed by the base principal is asked for).
+- **An absent member is absent:** the object a grant exposes has a shared empty prototype of no members (a fast
+  object, as one made by `{}`; `Object.create(null)` would make it a dictionary, about 350 B more per object), so a
+  given method named `toString` not granted reads `undefined`, not `Object.prototype.toString`. A method without
+  arguments is wrapped outside the member check, whose scope a wrapper made there kept, and with it the factory's
+  whole returned object, for the attempt's life (found by this item's GC test).
 - **Methods and state, nothing else:** state too, so a method removed in favour of a state member is served by reading
   it (`current.notes.value`); events, keyed, `queries` and ordered members stay out of the type (a replacement serves
   a method; nobody needs them there). Rejected: methods only (that case could not be served); the whole implementation

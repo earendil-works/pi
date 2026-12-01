@@ -103,15 +103,12 @@ type MethodMappings<Old extends MembersShape, Current extends MembersShape, C ex
 				[M, "result"] extends C ? true : never,
 				Old["methods"][M],
 				Current["methods"][M],
-				ReplacementMembers<Current, G>
+				Replacement<Old["methods"][M], Current, G>
 			>
-		: Replacement<Old["methods"][M], ReplacementMembers<Current, G>>;
+		: Replacement<Old["methods"][M], Current, G>;
 }>;
 
-/**
- * Mappings for the changed sides of a method (`A`, `R` are `true` when changed), or a replacement getting the object's
- * current members `P`.
- */
+/** Mappings for the changed sides of a method (`A`, `R` are `true` when changed), or its replacement `P`. */
 type ChangedMethod<A, R, Old extends Method, Current extends Method, P> = [A | R] extends [never]
 	? never
 	:
@@ -121,15 +118,21 @@ type ChangedMethod<A, R, Old extends Method, Current extends Method, P> = [A | R
 					([R] extends [never]
 						? { readonly result?: never }
 						: { readonly result: (current: Static<Current["result"]>) => Static<Old["result"]> }))
-			| Replacement<Old, P>;
+			| P;
 
 /**
  * A removed (or changed) method served by the provider's own function, called with the old arguments, the call's
- * context and the object's current members `P`; or refused.
+ * context and the object's current members (`Current`, `G`: `ReplacementMembers`); or refused. Generic in the context
+ * `X`: `current`'s methods take the very context the call got (the factory's methods run with the handler's), so a
+ * replacement passes its own `ctx` on, never another context.
  */
-type Replacement<Old extends Method, P> =
+type Replacement<Old extends Method, Current extends MembersShape, G> =
 	| {
-			readonly call: (args: Static<Old["args"]>, context: Context, current: P) => Promise<Static<Old["result"]>>;
+			readonly call: <X extends Context>(
+				args: Static<Old["args"]>,
+				context: X,
+				current: ReplacementMembers<Current, G, X>,
+			) => Promise<Static<Old["result"]>>;
 			readonly args?: never;
 			readonly result?: never;
 	  }
@@ -137,14 +140,15 @@ type Replacement<Old extends Method, P> =
 
 /**
  * What a replacement gets as `current`: the object's current methods and state members as its factory returned them
- * for the caller (`G`: the members a tick gives, there only while granted, so optional). A replacement serves the old
+ * for the caller (`G`: the members a tick gives, there only while granted, so optional), its methods taking the call's
+ * context `X`. A replacement serves the old
  * method through them (`current.run(args, ctx)`, `current.notes.value`) as the provider's own code: no admission or
  * argument check of its own.
  */
-type ReplacementMembers<Current extends MembersShape, G> = {
-	readonly [M in CurrentNames<Current> as M extends G ? never : M]: MembersImplementation<Current>[M];
+type ReplacementMembers<Current extends MembersShape, G, X extends Context> = {
+	readonly [M in CurrentNames<Current> as M extends G ? never : M]: MembersImplementation<Current, X>[M];
 } & {
-	readonly [M in CurrentNames<Current> as M extends G ? M : never]?: MembersImplementation<Current>[M];
+	readonly [M in CurrentNames<Current> as M extends G ? M : never]?: MembersImplementation<Current, X>[M];
 };
 
 /** The names of a version's methods and state members. */

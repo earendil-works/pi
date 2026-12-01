@@ -1354,8 +1354,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			if (at !== undefined && refused) throw lacking(this.#object.label, served.contract, method, "method", at);
 			checked = checkArgs(served.provider, method, args, version, context);
 			const call = checked.kind === "call" ? checked.call : undefined;
-			// The provider's own code over this attempt's members (kept since its provider replaces a method): what it
-			// calls through them is no call of this object, with no check or count of its own.
+			// The provider's own code over this attempt's members (kept since its provider replaces a method): calls
+			// through them run directly, with no admission, argument check or count.
 			handler = call !== undefined ? (callArgs, ctx) => call(callArgs as Value, ctx, this.#extras!.current) : own;
 			if (handler === undefined) throw lacking(this.#object.label, served.contract, method, "method");
 		} catch (error) {

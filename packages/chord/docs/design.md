@@ -4215,14 +4215,18 @@ const accepted = checkAccepts(NotesV2, {
 
   ```ts
   const MachineV2 = evolve(MachineV1, (e) => e.removeMethod("exec").addMethod("run", RunArgs, str()));
-  host.serve(MachineV2, ({ id }, self) => ({ name: constant(id), run: (args, ctx) => runOn(id, args, ctx) }), {
+  host.serve(MachineV2, ({ id }) => ({ name: constant(id), run: (args, ctx) => runOn(id, args, ctx) }), {
     accepts: { 1: { methods: { exec: { call: (args, ctx, current) => current.run({ ...args, cwd: "~" }, ctx) } } } },
   });
   ```
 
   The replacement is the provider's own code: `current.run` is the factory's function, called directly, with no
-  admission, argument check or call count of its own (the call's own grant check, of the old method, ran first). The
-  attempt keeps the members it exposed only when its provider has a replacement; they go with the attempt.
+  admission, argument check or call count of its own (the call's own grant check, of the old method, ran first). So
+  the replacement passes its own `ctx` on, the handler's context the factory's methods run with: `current`'s methods
+  take exactly the type of that `ctx` (a context of its own, `withCancel(ctx).context`, is a type error). The attempt
+  keeps the members it exposed only when its provider has a replacement; they go with the attempt. A member not
+  granted is absent (`undefined`), also one named like `Object.prototype`'s: the exposed object has no prototype of
+  its own.
 - **The fingerprint** is a hash (`hash64`, portable, not a security boundary) of a schema-aware, data-only normal form
   (`NORMAL_FORM_VERSION`, tied to the protocol; each member a node of its kind: `{ state }` (`{ state, followed: true }`
   for a followed one), `{ args, result }`, `{ keyed }`, `{ event }`, so a contract without keyed, event or followed

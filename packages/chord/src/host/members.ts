@@ -77,6 +77,12 @@ export type KeyedBinding =
 export type Method = (args: unknown, context: Context) => Promise<unknown>;
 
 /**
+ * A projection's prototype: nothing of `Object.prototype`'s, so a member not granted reads `undefined` (a member named
+ * `toString` included). Shared and empty: a projection stays a fast object, as one made by `{}`.
+ */
+const NO_MEMBERS: object = Object.freeze(Object.create(null));
+
+/**
  * What a remote factory's return exposes to a caller granted `granted` (slice 15 §1.3): its plain members as returned,
  * its granted grantable methods, and its granted grantable state and event members built (their builders called now,
  * while the factory's declarations are open); nothing of a member not granted. Plugin code: a grantable member that is
@@ -89,7 +95,7 @@ export function grantedImplementation(
 ): unknown {
 	const { grantable, members } = currentVersion(contract);
 	if (grantable.size === 0) return implementation;
-	const exposed: { [member: string]: unknown } = {};
+	const exposed: { [member: string]: unknown } = Object.create(NO_MEMBERS);
 	// Plugin code: the member check establishes the rest of the shape.
 	const fields = implementation as Implementation;
 	// for-in over its own keys: `Object.entries` made a list and a pair per member (0.35 KiB per attempt).
@@ -284,7 +290,9 @@ function checkMembers(
 					if (typeof method !== "function") throw new Error(`${member}: a method is a function`);
 					// A method with arguments is called as it is (no wrapper per object and method): plugin code, called
 					// with its arguments and a context, whatever it returns made a promise by its caller.
-					return takesNoArgs(data) ? (_args: unknown, context: Context) => method(context) : (method as Method);
+					return takesNoArgs(data)
+						? withoutArgs(method as (context: Context) => Promise<unknown>)
+						: (method as Method);
 				});
 	const watched =
 		state.size === 0
@@ -317,6 +325,14 @@ function checkMembers(
 	if (queries.size > 0) checked.queries = checkQueries(queries, own);
 	if (ordered.size > 0) checked.ordered = checkOrdered(ordered, own, orderedSources);
 	return checked;
+}
+
+/**
+ * A method without arguments as Chord calls it, with the context alone. Made here, outside `checkMembers`: a closure
+ * made there would keep that scope, and with it the factory's whole returned object, for the attempt's life.
+ */
+function withoutArgs(method: (context: Context) => Promise<unknown>): Method {
+	return (_args, context) => method(context);
 }
 
 /**
