@@ -2136,17 +2136,18 @@ are skipped), B = rw-1320 `301c05f08` (review round 2).
 ## Cached tables (ERNDL-1354, ERNDL-1380, ERNDL-1382)
 
 `test/bench/cache.ts`: a links table of the things layer's shape (UUID workspaces and things, a path, a sort), cached
-with the access model's indexes (by workspace, by thing, under a path, ordered by sort per workspace). Per run: the
-load of every row (ms) and the heap it holds per row; one `updateWhere` of a workspace's rows (the whole commit, µs
-per row); single keyed updates moving a row in its ordered index (µs per commit); the counters `chord.cache.read_back` and `chord.cache.bytes_moved`. ERNDL-1380 added: the heap an index
-takes per row over entries of one row each and of two rows each (a marks table keyed by row and mark, indexed by row,
-against the same cache with no index); and a workspaces table of the World's shape (50,000 rows: 50 homes, 500
-projects, sessions under them; UUID ids, paths of ids, millisecond timestamps, a JSON summary) with the World's four
-indexes, cached whole and as the owner's records through `map` (the sidebar's fields, timestamps in seconds, kind,
-attention and author interned). ERNDL-1382 added `parts` (the links row's heap part by part, each spec adding one part)
-and `costs` (an update without a cache, the whole uncached commit; with the cache but no ordered index; and with the
-bench's spec: keeping the cache current per row, and the ordered index's share amortized over this workload's moves,
-derived from the medians); the first line of a run names the commit measured. Run through `heavy.sh bench`:
+with the access model's indexes (by workspace, by thing, under a path, ordered by sort per workspace). Per run: the load
+of every row (ms) and the heap it holds per row; one `updateWhere` of a workspace's rows (the whole commit, µs per row);
+single keyed updates moving a row in its ordered index (µs per commit); the counters `chord.cache.read_back` and
+`chord.cache.bytes_moved`. ERNDL-1380 added: the heap an index takes per row over entries of one row each and of two
+rows each (a marks table keyed by row and mark, indexed by row, against the same cache with no index); and a workspaces
+table of the World's shape (50,000 rows: 50 homes, 500 projects, sessions under them; UUID ids, paths of ids,
+millisecond timestamps, a JSON summary) with the World's four indexes, cached whole and as the owner's records through
+`map` (the sidebar's fields, timestamps in seconds, kind, attention and author interned). ERNDL-1382 added `parts` (the
+links row's heap part by part, each spec adding one part) and `costs` (an update without a cache, the whole uncached
+commit; with the cache but no ordered index; and with the bench's spec: keeping the cache current per row, and the
+ordered index's share amortized over this workload's moves, derived from the medians); the first line of a run names the
+commit measured. Run through `heavy.sh bench`:
 
 ```
 node --conditions=source --experimental-strip-types --expose-gc test/bench/cache.ts [rows] [batch] [extra]
@@ -2240,6 +2241,10 @@ once). One run each, slayer, Node 24.4.1, source layout, `heavy.sh bench` (CPUs 
   the 128 to 256 bound variables that takes, so a commit of two cached rows failed there. Its runs (rw-1382
   `08a3875dc`, `/tmp/rework/1382/bench/final/rw-1382-08a3875dc.log`, and `rw-1382-08a3875dc.INVALID-1.log`, invalid at
   a peak 1-minute load of 32.6) are superseded by D.
+- Before F3, one statement and one await per changed key cost about 2 µs a row: 11.6% of 17.21 µs with the bench's spec
+  and 26.7% of 7.98 µs without its ordered index, in V8's sampling profiles of main `e01162746`
+  (`/tmp/rework/1382/bench/D-profile-base-e01162746-spec6.log` and `-spec7.log`, with their `.stages.txt`; a stage's
+  share times its run's median, derived).
 - **The load of 2,000,000 rows** (rw-1382 `e1c762262`; a load reads every row, 1,000 a statement, and no read-back, so
   D's read-back leaves it as it was; `heavy.sh bench`, peak 1-minute load 10.6; `node --max-old-space-size=8192 …
   test/bench/cache.ts 2000000 1000 load`, the first three sections only; log

@@ -1987,9 +1987,10 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
      statement per table, the keys bound as one JSON array (`json_each(?)` joined on the key's columns, as `inArray`
      binds its values; SQLite searches the primary key once per key): one text whatever the count, so it is prepared
      once per table, and one bound value, so no adapter's limit on bound variables applies (a Durable Object's SQLite
-     refuses a few hundred). One statement and one await per key cost about 2 µs a row (ERNDL-1382). The database
-     evaluates every expression (`concat`, `replacePrefix`, `add`): there is no second evaluator. An absent row is a deletion; a row equal in every cached
-     column to its row before (a record: equal as JSON) is no change. Its text values are interned at once; each
+     refused the 128 to 256 bound variables of an earlier form, 128 keys a statement). One statement and one await per
+     key cost about 2 µs a row (ERNDL-1382's profile, `benchmarks.md`). The database evaluates every expression
+     (`concat`, `replacePrefix`, `add`): there is no second evaluator. An absent row is a deletion; a row equal in every
+     cached column to its row before (a record: equal as JSON) is no change. Its text values are interned at once; each
      change is registered with the refresh as it is made, so a read-back failing midway (a cell the code cannot read)
      releases what it took when the step does not stand.
   4. **The overlay** (`store/cache-overlay.ts`): the change `{ key, before, after }`, before taken from the group's
@@ -2013,22 +2014,22 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   (`store/interner.ts`, one for the caches of an attempt: an id held by rows of several of its tables is one string),
   counted, released with its last holder; a `byPrefix` entry holds its prefix while it exists; order columns are not
   interned unless listed (they form no key, so a shared string would save only their duplicated text); an `opt(...)`
-  column is read by its row's own property (an absent `constructor` is no inherited member). An index entry
-  of one row (most entries of an index by thing, by party or by row) is a `OneRow`, its key and row, a read-only map of
-  that row (two fields where a `Map` holds a hash table; measured, 77 B a row with its slot in the index against 261 B
-  as a `Map` each, `benchmarks.md` "Cached tables"); a `Map` only from the second row. It needs no allocation per
-  read: the rules read entries on hot paths, and steady young-generation garbage costs pauses. An entry that keeps
-  changing between one row and two makes a new map each time, a `Map` of two rows at most. A key of several columns,
-  and an entry key of several columns, is a short text of the values' numbers (base 36, integers as digits, booleans
-  `t` or `f`, joined by `.`), never the values joined; numbers only grow, so a key of a released value names no row
-  again. An emptied entry and an emptied ordered array are released. A splice of an ordered array moves O(n) slots, by
-  a plain loop (`copyWithin` runs on V8's generic path, slot by slot: the ordered index's share of the bench's
-  reordering update fell from 9.2 to 2.1 µs a row with the loop, ERNDL-1382): each
-  adoption counts the splices that happened and the bytes they moved (`chord.cache.splices`, `chord.cache.bytes_moved`,
-  8 per slot; a row `where` leaves out is no splice). An interned value is one `Interned` (its string, number and
-  holder count) whoever holds it; keeping a value held once as its number alone was measured and not taken: it saves
-  48 B for such a value but makes a shared one two strings (a map gives no key back), and the values a cache interns
-  are mostly shared (a workspace's id is its row's key and its children's parent).
+  column is read by its row's own property (an absent `constructor` is no inherited member). An index entry of one row
+  (most entries of an index by thing, by party or by row) is a `OneRow`, its key and row, a read-only map of that row
+  (two fields where a `Map` holds a hash table; measured, 77 B a row with its slot in the index against 261 B as a `Map`
+  each, `benchmarks.md` "Cached tables"); a `Map` only from the second row. It needs no allocation per read: the rules
+  read entries on hot paths, and steady young-generation garbage costs pauses. An entry that keeps changing between one
+  row and two makes a new map each time, a `Map` of two rows at most. A key of several columns, and an entry key of
+  several columns, is a short text of the values' numbers (base 36, integers as digits, booleans `t` or `f`, joined by
+  `.`), never the values joined; numbers only grow, so a key of a released value names no row again. An emptied entry
+  and an emptied ordered array are released. A splice of an ordered array moves O(n) slots, by a plain loop
+  (`copyWithin` runs on V8's generic path, slot by slot: the ordered index's share of the bench's reordering update fell
+  from 9.2 to 2.1 µs a row with the loop, ERNDL-1382): each adoption counts the splices that happened and the bytes they
+  moved (`chord.cache.splices`, `chord.cache.bytes_moved`, 8 per slot; a row `where` leaves out is no splice). An
+  interned value is one `Interned` (its string, number and holder count) whoever holds it; keeping a value held once as
+  its number alone was measured and not taken: it saves 48 B for such a value but makes a shared one two strings (a map
+  gives no key back), and the values a cache interns are mostly shared (a workspace's id is its row's key and its
+  children's parent).
 - **What a cached row and an update cost, part by part** (`test/bench/cache.ts`'s `parts` and `costs`, measured on a
   links row of two key columns, three more columns and four indexes; `benchmarks.md`, "Cached tables", ERNDL-1382).
   The targets are these parts, each with what it holds; one target per row (300 B) or per update row (5 µs) said

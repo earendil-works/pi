@@ -217,8 +217,8 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   reads a row's own fields (`store/rows.ts`); example 91; `test/bench/cache.ts`'s entries, whole and records sections.
 - **Cached tables' costs per part** (built 2026-12-01, no slice of its own; ERNDL-1382): ordered moves by a loop
   (`store/cache-ordered.ts`), the read-back one statement per table, the keys bound as one JSON array
-  (`store/cache-step.ts`, `TableSql.getManyColumns`), a change's key computed once; `test/bench/cache.ts`'s parts and costs sections; the targets re-stated per part
-  (`benchmarks.md`, design §10).
+  (`store/cache-step.ts`, `TableSql.getManyColumns`), a change's key computed once; `test/bench/cache.ts`'s parts and
+  costs sections; the targets re-stated per part (`benchmarks.md`, design §10).
 - **A message of any namespace, formatters per options, preferences by the host's key** (built 2026-11-30, no slice of
   its own; ERNDL-1320, D280, D281, D282, D286): `renderMessage` over the bound `t.render` and the declaration
   `defineMessages` puts on its first entry (`MessagesSource`, `surfaces/messages.ts`), kept per namespace in the index
