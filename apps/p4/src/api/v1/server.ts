@@ -126,8 +126,8 @@ export type ServerRuntime = {
 	/** The base's live view of plugins, for the control plugin's `control.plugins` (target §21). */
 	readonly plugins: PluginsView;
 	/**
-	 * A runner's report of session `session`'s worker: its `ready` report and each reload's, and its exit, in that
-	 * order (what `control.plugins`' `failures` shows of each running worker). A wrap that runs workers elsewhere
+	 * A runner's report of session `session`'s worker: its `ready` report, each reload's or skip's, and its exit, in
+	 * that order (what `control.plugins`' `failures` shows of each running worker). A wrap that runs workers elsewhere
 	 * reports its own the same way.
 	 */
 	workerReported(session: string, report: WorkerPluginsReport): void;
@@ -174,11 +174,22 @@ export type ApplyResult = RolloutResult & {
 /** The last discovery as `control.plugins` shows it: each plugin and each problem, as rows. */
 export type DiscoveryRows = { plugins: PluginRow[]; problems: ProblemRow[] };
 
-/** What a runner reports of one session's worker: its start's report, a reload's report, or its exit. */
+/**
+ * One worker process of a session, as its runner reports it: any object the runner keeps per process (the local runner's
+ * `WorkerProcess`), compared by identity only.
+ */
+export type WorkerIncarnation = object;
+
+/**
+ * What a runner reports of one session's worker, each report naming the incarnation (worker process) that made it:
+ * its start's report (`ready`), each reload's report, a skip of a reload because it already runs the set (`runs`:
+ * nothing fails there), or its exit. Every report but the exit is the worker's complete list of failing plugins.
+ */
 export type WorkerPluginsReport =
-	| { readonly kind: "ready"; readonly report: LoadReport }
-	| { readonly kind: "reloaded"; readonly report: ReloadReport }
-	| { readonly kind: "exited" };
+	| { readonly kind: "ready"; readonly incarnation: WorkerIncarnation; readonly report: LoadReport }
+	| { readonly kind: "reloaded"; readonly incarnation: WorkerIncarnation; readonly report: ReloadReport }
+	| { readonly kind: "runs"; readonly incarnation: WorkerIncarnation }
+	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
 export const ServerRuntime = defineRegistry<never, ServerRuntime>("p4.server-runtime", { version: 1 });

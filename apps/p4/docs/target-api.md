@@ -2606,11 +2606,12 @@ it. Opened on a workspace W (`/w/<W>?view=things.admin`) the tree starts at W; a
   gets them), `marks` (`dirty`, `install`, `set`, and `base`, the changed base files; the base starts recording its
   bases when the owner first holds it, so a base edit is named before any apply), `failures` (each running host's
   current failures: an entry for every host that runs, by a tagged identity (`RunningHost`: the server, the page once
-  its first set is published, or a session's worker, so a session named `server` is a session), from that host's live
-  reports: a start makes a new incarnation of the entry, a reload takes out what it reloaded and puts in what failed
-  again, a plugin an apply set up everywhere leaves the entries of the hosts that ran when its rollout began, never one
-  started since, and a worker's exit removes its entry; so a fresh server or a session's next worker shows only its
-  own start), `lastApply` (history: each host's outcome with
+  its first set is published, or a session's worker, so a session named `server` is a session), holding exactly what
+  that host last reported. Each report is the host's complete list of plugins failing there against the set it was told
+  to run: its start's, and each apply step's (the server's reload, the page's publication, a worker's reload, or a
+  worker's skip because it already runs the set, with nothing failing), so the latest one replaces the entry. A plugin
+  taken out of the set is in no later report; a host started after a step keeps its own start's report; a worker's exit
+  removes its entry, and a late report of a worker that crashed or was replaced is dropped), `lastApply` (history: each host's outcome with
   its failures' lines, the step that stopped it, `restartNeeded` and `comparison`, recorded by the base's one apply
   path, which `apply()`, `p4 apply` and an agent's shell share, in the data directory, so it outlives its requester and
   a restart; a requester gone after the rollout's first step leaves the rollout to run to its end, recorded) and

@@ -1,13 +1,15 @@
-// Each running host's current failures (`src/plugin-failures.ts`, `control.plugins`' `failures`): a start makes a new
-// incarnation of its host's entry (the server's load, the page's first web set, a worker's `ready`), a reload's report
-// takes out what it reloaded and puts in what failed again, a plugin an apply set up everywhere leaves the entries of
-// the incarnations up to the rollout's start and no later one, a worker's exit removes its entry; the base's hosts and
-// the sessions are apart (a session named `server` is a session); a running host without failures has an empty entry;
-// an unchanged entry's object stays the same.
+// Each running host's current failures (`src/plugin-failures.ts`, `control.plugins`' `failures`): every report a host
+// makes is its complete list, so the latest replaces its entry (a start's, a step's reload or publication, a worker's
+// skip with nothing failing); a worker's exit removes its entry; a report of another incarnation than the session's
+// current one is dropped; the base's hosts and the sessions are apart (a session named `server` is a session); an
+// unchanged entry's object stays the same. And the ground of a worker's skip report: `runsAll` is false while a build
+// of the set failed.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ReloadReport, RunningHost } from "@earendil-works/p4/v1";
+import { type PluginScript, runsAll } from "@earendil-works/p4/v1/server";
+import { failedPlugins } from "../src/failure-lines.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 
 /** A report of plugins `failed` failing. */
@@ -15,7 +17,7 @@ const failing = (...failed: string[]) => ({
 	failed: failed.map((plugin) => ({ plugin, error: new Error(`${plugin}: broken`) })),
 });
 
-/** A reload's report: `changed` reloaded, `failed` failing again. */
+/** A reload's report: `changed` reloaded, `failed` failing. */
 function reload(changed: readonly string[], failed: readonly string[] = []): ReloadReport {
 	return { plugins: { added: [], changed: [...changed], removed: [] }, ...failing(...failed), objects: [] };
 }
@@ -31,100 +33,102 @@ function shown(failures: PluginFailures): [string, string[]][] {
 }
 
 describe("each running host's failures", () => {
-	it("are the server's start's, less what a reload repaired, plus what failed again in it (also an unrelated apply's)", () => {
+	it("are the base hosts' latest complete reports", () => {
 		const failures = new PluginFailures();
 		failures.serverStarted(failing("a", "b"));
-		assert.deepEqual(shown(failures), [["server", ["a", "b"]]]);
-		failures.baseReloaded("server", reload(["a"]));
-		assert.deepEqual(shown(failures), [["server", ["b"]]]);
-		// Failing again, rebuilt by an apply of another plugin: still failing, now with its new lines.
-		failures.baseReloaded("server", reload(["other"], ["b"]));
-		assert.deepEqual(shown(failures), [["server", ["b"]]]);
-		// A plugin whose new code fails in an apply, though it set up at the start, fails now.
-		failures.baseReloaded("server", reload([], ["b", "c"]));
-		assert.deepEqual(shown(failures), [["server", ["b", "c"]]]);
-		failures.baseReloaded("server", reload(["b", "c"]));
-		assert.deepEqual(shown(failures), [["server", []]]);
-	});
-
-	it("are the page's first web set's; a later web set changes nothing but through its reload report", () => {
-		const failures = new PluginFailures();
 		failures.webStarted([{ plugin: "c", lines: ["c.tsx:1:1: x"] }]);
 		failures.webStarted([]);
-		assert.deepEqual(failures.followed.value, [
-			{ host: { kind: "web" }, failed: [{ plugin: "c", lines: ["c.tsx:1:1: x"] }] },
+		assert.deepEqual(shown(failures), [
+			["server", ["a", "b"]],
+			["web", ["c"]],
 		]);
-		failures.baseReloaded("web", reload(["c"]));
-		assert.deepEqual(shown(failures), [["web", []]]);
+		// A step's report replaces the entry: `a` repaired, `b` failing again, `d` failing now, `c` removed from the set.
+		failures.baseReported("server", failedPlugins(failing("b", "d").failed));
+		failures.baseReported("web", []);
+		assert.deepEqual(shown(failures), [
+			["server", ["b", "d"]],
+			["web", []],
+		]);
 	});
 
-	it("are a worker's latest start's, less what its reloads reloaded, plus what failed in them, and gone with it", () => {
+	it("are each worker incarnation's latest report: its start, a reload, a skip with nothing failing; gone at its exit", () => {
 		const failures = new PluginFailures();
-		failures.worker("s1", { kind: "ready", report: failing("a", "b") });
-		failures.worker("s2", { kind: "ready", report: failing() });
-		// A reload lists only what it reloaded: `b`, not reloaded, still fails there.
-		failures.worker("s1", { kind: "reloaded", report: reload(["a"]) });
-		failures.worker("s2", { kind: "reloaded", report: reload([], ["e"]) });
+		const [one, two] = [{}, {}];
+		failures.worker("s1", { kind: "ready", incarnation: one, report: failing("a", "b") });
+		failures.worker("s2", { kind: "ready", incarnation: two, report: failing() });
+		failures.worker("s1", { kind: "reloaded", incarnation: one, report: reload(["a"], ["b"]) });
+		failures.worker("s2", { kind: "reloaded", incarnation: two, report: reload([], ["e"]) });
 		assert.deepEqual(shown(failures), [
 			["session s1", ["b"]],
 			["session s2", ["e"]],
 		]);
-		failures.worker("s1", { kind: "exited" });
-		// The session's next worker: its own entry, nothing of the worker before it.
-		failures.worker("s1", { kind: "ready", report: failing("c") });
-		assert.deepEqual(shown(failures), [
-			["session s2", ["e"]],
-			["session s1", ["c"]],
-		]);
+		// `s2` skips the next reload: it runs the set, nothing fails there.
+		failures.worker("s2", { kind: "runs", incarnation: two });
+		failures.worker("s1", { kind: "exited", incarnation: one });
+		assert.deepEqual(shown(failures), [["session s2", []]]);
+	});
+
+	it("drop a report of an incarnation other than the session's current one", () => {
+		const failures = new PluginFailures();
+		const [old, current] = [{}, {}];
+		failures.worker("s1", { kind: "ready", incarnation: old, report: failing() });
+		// The session's next worker started (its old one replaced); the old one's late reports change nothing.
+		failures.worker("s1", { kind: "ready", incarnation: current, report: failing("fresh") });
+		failures.worker("s1", { kind: "runs", incarnation: old });
+		failures.worker("s1", { kind: "reloaded", incarnation: old, report: reload(["fresh"]) });
+		failures.worker("s1", { kind: "exited", incarnation: old });
+		assert.deepEqual(shown(failures), [["session s1", ["fresh"]]]);
+		failures.worker("s9", { kind: "runs", incarnation: old });
+		assert.deepEqual(shown(failures), [["session s1", ["fresh"]]]);
 	});
 
 	it("keep the base's server and a session named server apart", () => {
 		const failures = new PluginFailures();
+		const worker = {};
 		failures.serverStarted(failing("base-broken"));
-		failures.worker("server", { kind: "ready", report: failing("worker-broken") });
-		failures.worker("server", { kind: "reloaded", report: reload(["base-broken"]) });
+		failures.worker("server", { kind: "ready", incarnation: worker, report: failing("worker-broken") });
+		failures.worker("server", { kind: "runs", incarnation: worker });
+		failures.worker("web", { kind: "ready", incarnation: {}, report: failing("w") });
 		assert.deepEqual(shown(failures), [
 			["server", ["base-broken"]],
-			["session server", ["worker-broken"]],
-		]);
-		failures.worker("server", { kind: "exited" });
-		assert.deepEqual(shown(failures), [["server", ["base-broken"]]]);
-	});
-
-	it("leave out a plugin an apply set up everywhere on the hosts that ran when its rollout began, not on one started since", () => {
-		const failures = new PluginFailures();
-		failures.serverStarted(failing("a", "b"));
-		failures.worker("s1", { kind: "ready", report: failing("a") });
-		const begun = failures.incarnation();
-		// A worker that started during the rollout with the shipped bytes and failed them.
-		failures.worker("s2", { kind: "ready", report: failing("a") });
-		failures.cleared(["a"], begun);
-		assert.deepEqual(shown(failures), [
-			["server", ["b"]],
-			["session s1", []],
-			["session s2", ["a"]],
+			["session server", []],
+			["session web", ["w"]],
 		]);
 	});
 
-	it("publish nothing for a clearing, a reload or an exit that changed no entry", () => {
+	it("keep an unchanged entry as the same object: a skip after nothing failing publishes nothing", () => {
 		const failures = new PluginFailures();
+		const worker = {};
 		failures.serverStarted(failing("a"));
+		failures.worker("s1", { kind: "ready", incarnation: worker, report: failing() });
 		const before = failures.followed.value;
-		failures.cleared(["z"], failures.incarnation());
-		failures.cleared([], failures.incarnation());
-		failures.cleared(["a"], 0);
-		failures.baseReloaded("server", reload(["other"]));
-		failures.baseReloaded("web", reload(["a"]));
-		failures.worker("s9", { kind: "reloaded", report: reload(["a"]) });
-		failures.worker("s9", { kind: "exited" });
+		failures.worker("s1", { kind: "runs", incarnation: worker });
+		failures.worker("s1", { kind: "reloaded", incarnation: worker, report: reload(["b"]) });
 		assert.equal(failures.followed.value, before);
-	});
-
-	it("keep an unchanged host's entry as the same object", () => {
-		const failures = new PluginFailures();
-		failures.serverStarted(failing("a"));
-		const [server] = failures.followed.value;
-		failures.worker("s1", { kind: "ready", report: failing() });
+		const [server] = before;
+		failures.worker("s2", { kind: "ready", incarnation: {}, report: failing() });
 		assert.equal(failures.followed.value[0], server);
+	});
+});
+
+describe("a worker's skip", () => {
+	/** A set of plugin `p` at digest 1, with plugin `q` either at digest 1 or a failed build. */
+	const set = (q: "script" | "failed") =>
+		[
+			{ plugin: { name: "p" }, built: { kind: "script", digest: "1" } },
+			{
+				plugin: { name: "q" },
+				built: q === "script" ? { kind: "script", digest: "1" } : { kind: "failed", errors: ["x"] },
+			},
+		] as unknown as PluginScript[];
+
+	it("happens only when it runs every plugin of the set at its digest: never while a build of the set failed", () => {
+		const runs = new Map([
+			["p", "1"],
+			["q", "1"],
+		]);
+		assert.equal(runsAll(runs, set("script")), true);
+		assert.equal(runsAll(runs, set("failed")), false);
+		assert.equal(runsAll(new Map([["p", "1"]]), set("failed")), false);
 	});
 });

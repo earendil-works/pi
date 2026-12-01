@@ -22,7 +22,7 @@ describe("an idle plugins view", () => {
 		assert.equal((await view.lastApply(recording(), context))?.value, null);
 		const observer = recording();
 		await view.failures(observer, context);
-		failures.worker("s1", { kind: "ready", report: { failed: [] } });
+		failures.worker("s1", { kind: "ready", incarnation: {}, report: { failed: [] } });
 		assert.deepEqual(observer.values, [[{ host: { kind: "session", session: "s1" }, failed: [] }]]);
 	});
 });

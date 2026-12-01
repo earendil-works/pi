@@ -78,6 +78,11 @@ type Rig = {
 	readonly route: string[];
 	/** What the runner reported of its workers' plugins (`workerReported`), in order: `<kind> <session>[: <failed>]`. */
 	readonly reported: string[];
+	/**
+	 * The incarnation each of those reports named, in the same order, as a number per distinct incarnation (the rig keeps
+	 * no worker alive).
+	 */
+	readonly incarnations: number[];
 	/** The next stand-in that connects to the gate. */
 	standIn(): Promise<StandIn>;
 	close(): Promise<void>;
@@ -96,6 +101,9 @@ async function rig(worker?: RunnerRuntime["worker"]): Promise<Rig> {
 	await new Promise<void>((resolve) => gate.listen(join(dataDir, "gate.sock"), resolve));
 	const route: string[] = [];
 	const reported: string[] = [];
+	const incarnations: number[] = [];
+	const numbered = new WeakMap<object, number>();
+	let counted = 0;
 	/** What the route was asked for session `id`, and what its worker was doing then. */
 	const asked = (call: string, { params }: Addressed): void =>
 		void route.push(`${call} ${params.id}: ${t.runner.state()[params.id]?.status ?? "none"}`);
@@ -108,8 +116,16 @@ async function rig(worker?: RunnerRuntime["worker"]): Promise<Rig> {
 		workerIdleMs: 60_000,
 		workerScripts: () => t.scripts(),
 		workerReported: (session, report) => {
-			const failed = report.kind === "exited" ? [] : report.report.failed.map(({ plugin }) => plugin);
+			const failed =
+				report.kind === "exited" || report.kind === "runs" ? [] : report.report.failed.map(({ plugin }) => plugin);
 			reported.push(`${report.kind} ${session}${failed.length === 0 ? "" : `: ${failed.join(", ")}`}`);
+			let number = numbered.get(report.incarnation);
+			if (number === undefined) {
+				counted += 1;
+				number = counted;
+				numbered.set(report.incarnation, number);
+			}
+			incarnations.push(number);
 		},
 		sessions: {
 			suspend: (address) => {
@@ -127,6 +143,7 @@ async function rig(worker?: RunnerRuntime["worker"]): Promise<Rig> {
 		settled: async () => {},
 		route,
 		reported,
+		incarnations,
 		standIn: async () =>
 			standInOf(arrivals.shift() ?? (await new Promise<Socket>((resolve) => waiting.push(resolve)))),
 		close: async () => {
@@ -229,6 +246,45 @@ describe("what the local runner reports of its workers' plugins", () => {
 			(reported) => reported.includes("exited a"),
 		);
 		assert.deepEqual(t.reported, ["ready a: q", "reloaded a", "exited a"]);
+	});
+
+	it("reports a reload a ready worker skips because it runs the set: nothing fails there", async () => {
+		const { worker } = await ready(t);
+		assert.deepEqual(await rollout(t), [], "nothing shipped");
+		assert.deepEqual(t.reported, ["ready a", "runs a"]);
+		// A starting worker's skip reports nothing: its `ready` will.
+		await t.runner.start(Session({ id: "b" }), context);
+		const next = await t.standIn();
+		await next.next();
+		assert.deepEqual(await rollout(t), []);
+		assert.deepEqual(t.reported, ["ready a", "runs a", "runs a"]);
+		worker.say("exit");
+		await eventually(
+			() => t.reported,
+			(reported) => reported.includes("exited a"),
+		);
+	});
+
+	it("reports a skip decided at a reload's turn: a second apply of the set the first one is shipping", async () => {
+		await ready(t);
+		t.scripts = async () => scriptsOf("2");
+		const shipping = rollout(t);
+		const again = rollout(t);
+		assert.deepEqual(await shipping, [{ kind: "reloaded", host: "a" }]);
+		assert.deepEqual(await again, []);
+		assert.deepEqual(t.reported, ["ready a", "reloaded a", "runs a"]);
+	});
+
+	it("names in each report the worker process that made it: one per incarnation, a new one for the session's next worker", async () => {
+		await ready(t);
+		await rollout(t);
+		await t.runner.stop("a");
+		await ready(t);
+		assert.deepEqual(t.reported, ["ready a", "runs a", "exited a", "ready a"]);
+		const [first, skip, exit, next] = t.incarnations;
+		assert.equal(skip, first);
+		assert.equal(exit, first);
+		assert.notEqual(next, first);
 	});
 
 	it("reports the exit of a worker that never said it was ready", async () => {

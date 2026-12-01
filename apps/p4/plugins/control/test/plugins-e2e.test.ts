@@ -9,7 +9,7 @@
 // the control plugin itself recorded and followed again by the owner's page.
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -321,6 +321,145 @@ describe("control.plugins end to end", () => {
 		assert.deepEqual([...failingNow(view)], ["fresh"]);
 	});
 
+	// Astra, piece B round 3: a worker's successful rollback stayed failing while another worker still failed.
+	it("clears a worker that runs a rollback's bytes, skipped by the step, while another worker fails them", async () => {
+		const { t, userRoot } = await serverWith({ "conditional.worker.ts": WEB_OK });
+		const view = await ownersView(t);
+		const owner = await ownerOf(t);
+		const client = await t.client(owner, context);
+		for (const session of ["s1", "s2"]) await letIn(t.host, session, owner, context);
+		const [first] = await Promise.all(["s1", "s2"].map((session) => client.get(Probe, { session }, context)));
+		// Revision A sets up on s1's process only.
+		const revisionA = `import { defineFacet } from "@earendil-works/p4/v1";
+export default defineFacet(() => {
+	if (process.pid !== ${first!.pid.value}) throw new Error("resource unavailable");
+});
+`;
+		await saveAndApply(view, userRoot, "conditional.worker.ts", revisionA, "conditional");
+		assert.deepEqual(failingIn(view, "conditional"), ["s2"]);
+		// Revision B fails on both (each keeps A); restoring A ships to s2 only: s1 runs A already.
+		await saveAndApply(view, userRoot, "conditional.worker.ts", SETUP_THROWS, "conditional");
+		assert.deepEqual(failingIn(view, "conditional"), ["s1", "s2"]);
+		await saveAndApply(view, userRoot, "conditional.worker.ts", revisionA, "conditional");
+		const workers = view.lastApply.value?.steps.find(({ name }) => name === "workers")?.hosts;
+		assert.deepEqual(
+			workers?.map(({ host }) => host),
+			["s2"],
+		);
+		assert.ok(view.marks.value.dirty.includes("conditional"));
+		assert.deepEqual(failingIn(view, "conditional"), ["s2"]);
+	});
+
+	// Astra, piece B round 3: an uninstalled plugin stayed failing on a worker restarted before the workers step.
+	it("clears an uninstalled plugin from a worker restarted before the workers step, which reported it at its start", async () => {
+		const { t, userRoot } = await serverWith({ "gone.worker.ts": SETUP_THROWS });
+		const view = await ownersView(t);
+		const owner = await ownerOf(t);
+		await letIn(t.host, "s1", owner, context);
+		const probe = await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
+		const before = probe.pid.value;
+		await until(view.failures, () => failingIn(view, "gone").includes("s1"), within("its start", context, 10_000));
+		const runner = (await t.host.registry(WorkerRunners, context)).value!;
+		// The server's step runs; the rollout waits after it, before the workers step.
+		const serverReload = t.host.reload.bind(t.host);
+		const serverDone = Promise.withResolvers<void>();
+		const proceed = Promise.withResolvers<void>();
+		t.host.reload = async (...args) => {
+			const actual = await serverReload(...args);
+			serverDone.resolve();
+			await proceed.promise;
+			return actual;
+		};
+		await rm(join(userRoot, "gone.worker.ts"));
+		const applying = view.apply({}, context);
+		try {
+			await serverDone.promise;
+			await runner.stop("s1");
+			await until(
+				view.failures,
+				(hosts) => !hosts.some(({ host }) => isSession(host, "s1")),
+				within("s1 gone", context),
+			);
+			runner.retry("s1");
+			await until(probe.pid, (pid) => pid !== before, within("its next worker", context, 15_000));
+			// It started on the current set, `gone` still in it.
+			await until(view.failures, () => failingIn(view, "gone").includes("s1"), within("its start", context, 10_000));
+		} finally {
+			proceed.resolve();
+		}
+		const { seq } = await applying;
+		await until(view.lastApply, (last) => last?.seq === seq, within("the record", context, 10_000));
+		assert.deepEqual(
+			view.lastApply.value?.steps.find(({ name }) => name === "workers")?.hosts,
+			[],
+			"the workers step skipped it",
+		);
+		assert.deepEqual(failingIn(view, "gone"), []);
+	});
+
+	// Astra, piece B round 3: sessions named server and web beside the base entries, a restart and an exit mid-rollout.
+	it("keeps sessions named server and web apart from the base through a crash and a replacement during an apply", async () => {
+		const { t, userRoot } = await serverWith({ "fresh.worker.ts": WEB_OK, "base-broken.server.ts": SETUP_THROWS });
+		const view = await ownersView(t);
+		const owner = await ownerOf(t);
+		const client = await t.client(owner, context);
+		for (const session of ["server", "web"]) await letIn(t.host, session, owner, context);
+		const [server, web] = await Promise.all(
+			["server", "web"].map((session) => client.get(Probe, { session }, context)),
+		);
+		const pids = [server!.pid.value, web!.pid.value];
+		const runner = (await t.host.registry(WorkerRunners, context)).value!;
+		const reload = runner.reload.bind(runner);
+		const enumerated = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		runner.reload = async (ctx) => {
+			const actual = await reload(ctx);
+			enumerated.resolve();
+			await resume.promise;
+			return actual;
+		};
+		// The old processes set the new facet up; a new one refuses it.
+		const declines = `import { defineFacet } from "@earendil-works/p4/v1";
+export default defineFacet(() => {
+	if (!${JSON.stringify(pids)}.includes(process.pid)) throw new Error("new process declines");
+});
+`;
+		const applying = saveAndApply(view, userRoot, "fresh.worker.ts", declines, "fresh");
+		try {
+			await enumerated.promise;
+			await web!.crash(context).catch(() => {});
+			await until(
+				view.failures,
+				(hosts) => !hosts.some(({ host }) => isSession(host, "web")),
+				within("web gone", context),
+			);
+			await runner.stop("server");
+			await until(
+				view.failures,
+				(hosts) => !hosts.some(({ host }) => isSession(host, "server")),
+				within("gone", context),
+			);
+			runner.retry("server");
+			await until(server!.pid, (pid) => pid !== pids[0], within("its next worker", context, 15_000));
+			await until(
+				view.failures,
+				() => failingIn(view, "fresh").includes("server"),
+				within("its start", context, 10_000),
+			);
+		} finally {
+			resume.resolve();
+		}
+		await applying;
+		assert.deepEqual(
+			view.failures.value.map(({ host, failed }) => [host, failed.map(({ plugin }) => plugin)]),
+			[
+				[{ kind: "server" }, ["base-broken"]],
+				[{ kind: "web" }, []],
+				[{ kind: "session", session: "server" }, ["fresh"]],
+			],
+		);
+	});
+
 	// Astra, piece B round 2: the control for the incarnation rule, a repair back to old bytes on a worker that skips.
 	it("keeps a crashed worker's peer failing until a repair, then shows both workers clean", async () => {
 		const { t, userRoot } = await serverWith({ "mixed.worker.ts": WEB_OK });
@@ -368,5 +507,54 @@ describe("control.plugins end to end", () => {
 		);
 		await until(view.state, (state) => state.kind === "live", within("live again", context, 10_000));
 		assert.deepEqual(t.errors, []);
+	});
+});
+
+// What the live failures rely on: each host's report lists every plugin failing there against the set it was told to
+// run, so the latest report replaces the host's entry. These pin it on the real server, workers and page.
+describe("each host's reports are complete", () => {
+	/** The failed plugins of step `name`'s host `host` in the last apply's record. */
+	const failedIn = (view: Reference<typeof ControlPlugins>, name: string, host: string) => {
+		const found = view.lastApply.value?.steps
+			.find((step) => step.name === name)
+			?.hosts.find((each) => each.host === host);
+		return found?.kind === "reloaded" ? found.failed.map(({ plugin }) => plugin) : undefined;
+	};
+
+	it("lists a server plugin whose setup failed at the start again at the next reload, an apply of another plugin", async () => {
+		const { t, userRoot } = await serverWith({ "sbroken.server.ts": SETUP_THROWS, "other.server.ts": WEB_OK });
+		const view = await ownersView(t);
+		await saveAndApply(view, userRoot, "other.server.ts", `${WEB_OK}export const edited = 1;\n`, "other");
+		assert.deepEqual(failedIn(view, "server", "server"), ["sbroken"]);
+	});
+
+	it("lists a server plugin whose setup failed at a reload again at the next one, also with nothing changed", async () => {
+		const { t, userRoot } = await serverWith({ "sbroken.server.ts": WEB_OK });
+		const view = await ownersView(t);
+		await saveAndApply(view, userRoot, "sbroken.server.ts", SETUP_THROWS, "sbroken");
+		assert.deepEqual(failedIn(view, "server", "server"), ["sbroken"]);
+		const { seq } = await view.apply({}, context);
+		await until(view.lastApply, (last) => last?.seq === seq, within("the second record", context, 10_000));
+		assert.deepEqual(failedIn(view, "server", "server"), ["sbroken"]);
+	});
+
+	it("lists a worker plugin whose setup failed at the worker's start again at its next reload", async () => {
+		const { t, userRoot } = await serverWith({ "wbroken.worker.ts": SETUP_THROWS, "wother.worker.ts": WEB_OK });
+		const owner = await ownerOf(t);
+		const view = await ownersView(t);
+		await letIn(t.host, "s1", owner, context);
+		await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
+		await saveAndApply(view, userRoot, "wother.worker.ts", `${WEB_OK}export const edited = 1;\n`, "wother");
+		assert.deepEqual(failedIn(view, "workers", "s1"), ["wbroken"]);
+	});
+
+	it("lists every failed web build in each publication, also when nothing changed", async () => {
+		const { t, userRoot } = await serverWith({ "wb.web.tsx": WEB_OK });
+		const view = await ownersView(t);
+		await saveAndApply(view, userRoot, "wb.web.tsx", "export const broken = ;\n", "wb");
+		assert.deepEqual(failedIn(view, "web", "web"), ["wb"]);
+		const { seq } = await view.apply({}, context);
+		await until(view.lastApply, (last) => last?.seq === seq, within("the second record", context, 10_000));
+		assert.deepEqual(failedIn(view, "web", "web"), ["wb"]);
 	});
 });

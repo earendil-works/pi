@@ -5,8 +5,9 @@
 // link closed and the commits its calls queued in the server's store settled, so nothing it reported lands after
 // it. A worker whose link is gone, by either side (Chord's `TellingLink` tells which), gets the grace to exit and
 // is killed after it. It decides a rollout as Chord's workers do (`sameStart` before `ready`, `runsAll` after)
-// and keeps no plugin code for it. What its plugins did goes to the base (`ServerRuntime.workerReported`): its
-// `ready` report, each reload's, and its exit, so the owner's `control.plugins` shows each running worker's failures.
+// and keeps no plugin code for it. What its plugins did goes to the base (`ServerRuntime.workerReported`), each report
+// naming this process: its `ready` report, each reload's, a reload it skips once ready because it runs the set (nothing
+// fails there), and its exit, so the owner's `control.plugins` shows each running worker's failures.
 
 import { type ChildProcess, type ForkOptions, fork, type SpawnOptions } from "node:child_process";
 import { join } from "node:path";
@@ -157,7 +158,7 @@ export class WorkerProcess {
 			this.#started.resolve();
 			this.#reloaded?.({ kind: "exited" });
 			// Before its exit counts: the session's next worker, which waits for it, reports after it.
-			this.#reported(this.#session, { kind: "exited" });
+			this.#reported(this.#session, { kind: "exited", incarnation: this });
 			void runtime.store.settled().then(() => exited.resolve(exit));
 		};
 		this.#process.on("message", (message: unknown) => this.#control(workerControl<FromWorker>(message)));
@@ -205,7 +206,10 @@ export class WorkerProcess {
 	 * still ships.
 	 */
 	reload(scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
-		if (this.#queued === 0 && this.#exit === undefined && this.#runsNow(scripts)) return Promise.resolve(undefined);
+		if (this.#queued === 0 && this.#exit === undefined && this.#runsNow(scripts)) {
+			this.#skipped();
+			return Promise.resolve(undefined);
+		}
 		this.#queued++;
 		const reload = this.#reloading.then(() => this.#turn(scripts));
 		// The queue keeps that the reload ended: its result is its caller's alone.
@@ -250,7 +254,16 @@ export class WorkerProcess {
 		if (this.#exit !== undefined || this.#runs.kind === "starting" || !runsAll(this.#runs.runs, scripts))
 			return this.#ship(scripts);
 		this.#queued--;
+		this.#skipped();
 		return Promise.resolve(undefined);
+	}
+
+	/**
+	 * A reload it ships nothing for: once ready, it runs the set (`runsAll` holds only when every script runs at its
+	 * digest and no build failed), so its report is that nothing fails there; while it starts its `ready` reports.
+	 */
+	#skipped(): void {
+		if (this.#runs.kind === "said") this.#reported(this.#session, { kind: "runs", incarnation: this });
 	}
 
 	/** Sends `scripts` unless it exited. */
@@ -302,7 +315,11 @@ export class WorkerProcess {
 				if (this.status === "starting") this.status = "running";
 				this.#runs = { kind: "said", runs: message.runs };
 				this.#started.resolve();
-				this.#reported(this.#session, { kind: "ready", report: uncrossedReport(message.report) });
+				this.#reported(this.#session, {
+					kind: "ready",
+					incarnation: this,
+					report: uncrossedReport(message.report),
+				});
 				if (message.report.failed.length > 0) {
 					reportError(`p4 runner: ${this.#session}: plugins failed`, message.report.failed, this.#context);
 				}
@@ -313,7 +330,11 @@ export class WorkerProcess {
 				return;
 			case "reloaded":
 				this.#runs = { kind: "said", runs: message.runs };
-				this.#reported(this.#session, { kind: "reloaded", report: uncrossedReport(message.report) });
+				this.#reported(this.#session, {
+					kind: "reloaded",
+					incarnation: this,
+					report: uncrossedReport(message.report),
+				});
 				this.#reloaded?.(message);
 				return;
 			case "reload_failed":

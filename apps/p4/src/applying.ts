@@ -7,9 +7,9 @@
 // rollout's first step starts (before it, the apply builds nothing, as Chord's rule for a wait or a sweep); from then on
 // the rollout runs under the server's own context to its end and is recorded, and only the requester's wait ends. So a
 // control object restarted by the apply it asked for, or a `p4 apply` that hung up, leaves a whole rollout and its
-// record. The hosts' current failures follow the rollout: the server's and the page's steps report into the base's
-// entries (the step says which, never a host's name, which a session may share), a worker's reports come from its
-// runner; and a shipped plugin Chord marks clean leaves the entries of the hosts that ran when the rollout began.
+// record. The server's and the page's steps report their hosts' complete failure lists into the base's entries (the
+// step says which, never a host's name, which a session may share); a worker's reports come from its runner. The apply
+// path edits no other host's failures.
 
 import {
 	awaitWithContext,
@@ -26,12 +26,9 @@ import type { Bases } from "./base-code.ts";
 import { failedPlugins, linesOf } from "./failure-lines.ts";
 import type { BaseHost, PluginFailures } from "./plugin-failures.ts";
 
-/** What an apply's rollout began with: the plugins it ships, and the newest incarnation of a running host then. */
-type Begun = { readonly shipped: ReadonlySet<string>; readonly upTo: number };
-
 /** What the apply path works with. */
 export type ApplyingOptions = {
-	readonly plugins: Pick<Plugins, "apply" | "state">;
+	readonly plugins: Pick<Plugins, "apply">;
 	readonly bases: Bases;
 	/**
 	 * The rollout's steps, in order: the server's, the runner's (the running workers), the page's publish; made for each
@@ -62,17 +59,10 @@ export class Applying {
 		const comparison = await bases.compared(requester);
 		const steps = this.#options.steps();
 		const run = rolloutContext(requester, this.#own);
-		// What the rollout's first step sees as it begins: the plugins it ships (every step gets the same build) and the
-		// newest incarnation of a running host then (the hosts its steps account for).
-		let begun: Begun = { shipped: new Set(), upTo: 0 };
 		const server: RolloutStep = {
 			...steps.server,
 			reload: (built, context) => {
 				run.started();
-				begun = {
-					shipped: new Set([...built.facets.map(({ plugin }) => plugin), ...built.removed]),
-					upTo: this.#options.failures.incarnation(),
-				};
 				return this.#baseStep(steps.server, "server", built, context);
 			},
 		};
@@ -83,7 +73,7 @@ export class Applying {
 		const recorded = (async () => {
 			try {
 				const applied = await plugins.apply([server, steps.workers, web], run.context);
-				return { ...applied, comparison, record: this.#record(applied, comparison, begun) };
+				return { ...applied, comparison, record: this.#record(applied, comparison) };
 			} finally {
 				run.release();
 			}
@@ -95,22 +85,19 @@ export class Applying {
 
 	/**
 	 * Runs base step `step` (the server's or the page's: the step, not a host's name, says which base host it reloads)
-	 * and takes each reload's report into that host's current failures.
+	 * and takes each reload's report, the host's complete list of failing plugins, as that host's current failures.
 	 */
 	async #baseStep(step: RolloutStep, host: BaseHost, built: Built, context: Context) {
 		const reloaded = await step.reload(built, context);
 		for (const each of reloaded.hosts) {
-			if (each.kind === "reloaded") this.#options.failures.baseReloaded(host, each.report);
+			if (each.kind === "reloaded") this.#options.failures.baseReported(host, failedPlugins(each.report.failed));
 		}
 		return reloaded;
 	}
 
-	/**
-	 * Records `applied` (whose rollout `begun`) with `comparison` as the next apply: its number, the hosts' current
-	 * failures, and the file.
-	 */
-	#record(applied: AppliedChanges, comparison: BaseComparison, begun: Begun): ApplyRecord {
-		const { plugins, records, failures } = this.#options;
+	/** Records `applied` with `comparison` as the next apply: its number, then the record and its file. */
+	#record(applied: AppliedChanges, comparison: BaseComparison): ApplyRecord {
+		const { records } = this.#options;
 		const record: ApplyRecord = {
 			seq: records.next(),
 			at: Date.now(),
@@ -122,14 +109,6 @@ export class Applying {
 			restartNeeded: [...applied.restartNeeded],
 			comparison,
 		};
-		// A shipped plugin Chord no longer marks dirty set up on every host of every step: no host its steps accounted for
-		// fails it now, also one whose step had nothing to reload (code back to the bytes it runs: the page's publish, a
-		// worker's skip). A host started since the rollout began reported its own start and keeps it.
-		const dirty = new Set(plugins.state.value.dirty);
-		failures.cleared(
-			[...begun.shipped].filter((plugin) => !dirty.has(plugin)),
-			begun.upTo,
-		);
 		records.record(record);
 		return record;
 	}
