@@ -16,15 +16,18 @@ import WebKit
 @MainActor
 final class PageKeyboard {
 	private weak var window: NSWindow?
+	/// Whether a web view in the window is the page's (a docked Web Inspector is one too: Opus, review round 19).
+	private let isPage: (WKWebView) -> Bool
 	private var observation: NSKeyValueObservation?
 	/// What holds the keyboard while the page is covered.
 	private let holder = Holder()
 	/// Whether the page is on screen; none before the first `follow`, which applies whichever it is.
 	private var shown: Bool?
 
-	/// Holds the keyboard from `window`'s web view while the page is covered.
-	init(window: NSWindow) {
+	/// Holds the keyboard from `window`'s web view that `isPage` says is the page's while the page is covered.
+	init(window: NSWindow, isPage: @escaping (WKWebView) -> Bool) {
 		self.window = window
+		self.isPage = isPage
 		window.contentView?.addSubview(holder)
 		observation = window.observe(\.firstResponder) { [weak self] _, _ in
 			MainActor.assumeIsolated { self?.hold() }
@@ -46,7 +49,7 @@ final class PageKeyboard {
 
 	/// While covered: the cover takes the keyboard if the web view has it.
 	private func hold() {
-		guard shown == false, let window, let page = window.contentView?.pageView,
+		guard shown == false, let window, let page = window.contentView?.webView(where: isPage),
 			let responder = window.firstResponder as? NSView, responder === page || responder.isDescendant(of: page)
 		else { return }
 		window.makeFirstResponder(holder)
@@ -54,7 +57,9 @@ final class PageKeyboard {
 
 	/// Shown: the web view gets the keyboard back if the cover took it and still holds it.
 	private func giveBack() {
-		guard let window, window.firstResponder === holder, let page = window.contentView?.pageView else { return }
+		guard let window, window.firstResponder === holder, let page = window.contentView?.webView(where: isPage) else {
+			return
+		}
 		window.makeFirstResponder(page)
 	}
 
@@ -68,9 +73,12 @@ final class PageKeyboard {
 }
 
 extension NSView {
-	/// The web view in this view, if any.
-	var pageView: WKWebView? {
-		if let web = self as? WKWebView { return web }
-		return subviews.lazy.compactMap(\.pageView).first
+	/// The web view in this view that `matches`, if any.
+	func webView(where matches: (WKWebView) -> Bool) -> WKWebView? {
+		if let web = self as? WKWebView, matches(web) { return web }
+		for view in subviews {
+			if let web = view.webView(where: matches) { return web }
+		}
+		return nil
 	}
 }

@@ -77,12 +77,19 @@ import WebKit
 			let model = PiWindowModel(dataDirectory: pi.dataDirectory, open: { Issue.record("opened \($0)") })
 			if let window { model.attach(to: window) }
 			let first = Task { await model.run() }
-			try await until("the first run asked") { pi.channel.requests.count == 1 }
+			var second: Task<Void, Never>?
+			// Its own wait too: a failure there ends the runs as well (Opus, review round 19).
+			do {
+				try await until("the first run asked") { pi.channel.requests.count == 1 }
+				first.cancel()
+				second = Task { await model.run() }
+				try await body(model, first)
+			} catch {
+				failure = error
+			}
 			first.cancel()
-			let second = Task { await model.run() }
-			do { try await body(model, first) } catch { failure = error }
-			second.cancel()
-			await second.value
+			second?.cancel()
+			await second?.value
 			await first.value
 			if let window { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window) }
 		}
@@ -707,7 +714,7 @@ import WebKit
 			defer { window.contentView = nil }
 			try await loaded(model, pi)
 			try await ready(model)
-			let web = try #require(view.pageView)
+			let web = try #require(view.anyWebView)
 			// WebKit's own key for the process (no public API names it): this test's process only, no other web view's.
 			let process = try #require(web.value(forKey: "_webProcessIdentifier") as? pid_t)
 			try #require(process > 1 && kill(process, SIGKILL) == 0)

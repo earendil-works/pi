@@ -7,6 +7,7 @@
 // itself), recording the sign-in cookies it came with, its own and any other Pi's. Its answers can be held back
 // (`hold`) to keep a navigation provisional.
 import Darwin
+import AppKit
 import Foundation
 import WebKit
 @testable import PiKit
@@ -308,5 +309,12 @@ private final class Countdown: @unchecked Sendable {
 			left -= 1
 			return true
 		}
+	}
+}
+
+extension NSView {
+	/// The web view in this view, if any (a test's window holds one only).
+	var anyWebView: WKWebView? {
+		webView { _ in true }
 	}
 }

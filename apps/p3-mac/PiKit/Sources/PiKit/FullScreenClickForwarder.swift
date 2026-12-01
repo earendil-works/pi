@@ -21,14 +21,16 @@ final class FullScreenClickForwarder {
 	/// The buttons (their numbers) whose press was passed on: each one's drags and release follow it.
 	private var forwarding: Set<Int> = []
 
+	/// What the monitor looks at: every button's presses, drags and releases, and the scrolls.
+	static let events: NSEvent.EventTypeMask = [
+		.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged,
+		.otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel,
+	]
+
 	/// Passes `window`'s full-screen bar's clicks and scrolls on to the page.
 	init(window: NSWindow) {
 		self.window = window
-		let types: NSEvent.EventTypeMask = [
-			.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged,
-			.otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel,
-		]
-		monitor = EventMonitor(types) { [weak self] event in
+		monitor = EventMonitor(Self.events) { [weak self] event in
 			guard let self else { return event }
 			return self.handle(event)
 		}

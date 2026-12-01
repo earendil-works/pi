@@ -1,9 +1,10 @@
 // The keyboard while the page is covered (PageKeyboard.swift): as the cover comes up it takes the keyboard from the web
-// view, also one that had it as the window was attached, and takes its keys with no beep; its responder is no key view;
-// the web view becoming the first responder again while covered (the page focusing a field) gives it back to the cover;
-// shown again, the web view gets it back only if the cover took it and still holds it (focus moved elsewhere meanwhile
-// stays there). And in the real window, through the app's dispatch: no key down, modifier or key release made while the
-// page is covered reaches it, also after it focused a field; the keys before and after do.
+// view (the page's, not another one such as a docked Web Inspector's), also one that had it as the window was attached,
+// and takes its keys with no beep; its responder is no key view; the web view becoming the first responder again while
+// covered (the page focusing a field) gives it back to the cover; shown again, the web view gets it back only if the
+// cover took it and still holds it (focus moved elsewhere meanwhile stays there). And in the real window, through the
+// app's dispatch: no key down, modifier or key release made while the page is covered reaches it, also after it focused
+// a field; the keys before and after do.
 import AppKit
 import Foundation
 import SwiftUI
@@ -32,10 +33,13 @@ import WebKit
 			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
 		let page = WKWebView(frame: CGRect(x: 0, y: 40, width: 600, height: 360))
 		let button = NSButton(frame: CGRect(x: 0, y: 0, width: 80, height: 30))
+		// Another web view before the page's, as a docked Web Inspector's (Opus, review round 19).
+		let inspector = WKWebView(frame: CGRect(x: 100, y: 0, width: 80, height: 30))
+		window.contentView?.addSubview(inspector)
 		window.contentView?.addSubview(page)
 		window.contentView?.addSubview(button)
 		if focused { window.makeFirstResponder(page) }
-		let keyboard = PageKeyboard(window: window)
+		let keyboard = PageKeyboard(window: window) { $0 === page }
 		defer { keyboard.stop() }
 		keyboard.follow(shown: !covered)
 		try body(keyboard, window, page, button)
@@ -95,10 +99,12 @@ import WebKit
 				seen.append(next)
 				view = next
 			}
-			#expect(seen.allSatisfy { $0 === page || $0 === button || $0.isDescendant(of: page) }, "\(seen)")
+			// The window's own views only: the web views and the button.
+			let own = { (view: NSView) in view === button || view.webView { _ in true } != nil || view is WKWebView }
+			#expect(seen.allSatisfy(own), "\(seen)")
 			window.makeFirstResponder(page)
 			window.selectKeyView(following: page)
-			#expect(window.firstResponder === button || inPage(window, page))
+			#expect((window.firstResponder as? NSView).map(own) ?? true, "\(String(describing: window.firstResponder))")
 		}
 	}
 
@@ -152,15 +158,15 @@ import WebKit
 				isARepeat: false, keyCode: code)))
 		}
 		func pageHit() -> Bool {
-			guard let hit = host.hitTest(CGPoint(x: 100, y: 100)), let page = host.pageView else { return false }
+			guard let hit = host.hitTest(CGPoint(x: 100, y: 100)), let page = host.anyWebView else { return false }
 			return hit === page || hit.isDescendant(of: page)
 		}
 		try await until("the page's document committed") {
-			guard let page = host.pageView, page.url?.port == pi.port else { return false }
+			guard let page = host.anyWebView, page.url?.port == pi.port else { return false }
 			let script = "document.getElementById('root') !== null && window.piHost.sequence > 0"
 			return (try? await page.evaluateJavaScript(script) as? Bool) == true
 		}
-		let page = try #require(host.pageView)
+		let page = try #require(host.anyWebView)
 		window.makeKey()
 		let ready = "window.webkit.messageHandlers.piHost.postMessage({ kind: 'ready', version: 1, sequence: window.piHost.sequence }); true;"
 		_ = try await page.evaluateJavaScript("""

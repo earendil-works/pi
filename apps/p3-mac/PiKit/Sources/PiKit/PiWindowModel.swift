@@ -35,6 +35,8 @@ final class PiWindowModel {
 	@ObservationIgnored private var signingIn: Int?
 
 	let page: WebPage
+	/// The Pi's own data store, and its cookies.
+	@ObservationIgnored private let store: WKWebsiteDataStore
 	@ObservationIgnored private let cookies: WKHTTPCookieStore
 	@ObservationIgnored private let channel: CommandChannel
 	@ObservationIgnored private let bridge: HostBridge
@@ -65,8 +67,9 @@ final class PiWindowModel {
 		let directory = piDataDirectory(dataDirectory)
 		channel = CommandChannel(dataDirectory: directory)
 		var configuration = WebPage.Configuration()
-		configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: piDataStoreID(for: directory))
-		cookies = configuration.websiteDataStore.httpCookieStore
+		store = WKWebsiteDataStore(forIdentifier: piDataStoreID(for: directory))
+		configuration.websiteDataStore = store
+		cookies = store.httpCookieStore
 		bridge = HostBridge(configuration: &configuration)
 		navigation = PageNavigation(open: open)
 		page = WebPage(configuration: configuration, navigationDecider: navigation, dialogPresenter: dialogs)
@@ -90,7 +93,8 @@ final class PiWindowModel {
 		// window until the page is ready.
 		forwarder = FullScreenClickForwarder(window: window)
 		drag = TitlebarDrag(window: window) { [bridge] point in bridge.pointer(point) }
-		keyboard = PageKeyboard(window: window)
+		// The page's web view by its data store, the Pi's own.
+		keyboard = PageKeyboard(window: window) { [store] in $0.configuration.websiteDataStore === store }
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
 		followCover()

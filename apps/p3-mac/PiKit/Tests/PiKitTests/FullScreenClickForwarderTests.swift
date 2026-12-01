@@ -78,6 +78,8 @@ import Testing
 		_ type: NSEvent.EventType, at point: CGPoint, to window: NSWindow, through forwarder: FullScreenClickForwarder,
 		button: Int64 = 0, delta: CGVector = .zero
 	) throws {
+		// The monitor's own events: the tests give them to `handle` (Astra, review round 19).
+		try #require(FullScreenClickForwarder.events.contains(NSEvent.EventTypeMask(type: type)))
 		let made = try #require(NSEvent.mouseEvent(
 			with: type, location: local(point), modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
 			context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
@@ -91,6 +93,7 @@ import Testing
 	/// A trackpad's scroll at `point` of the page's viewport in `window`, as the forwarder's monitor sees it: shift
 	/// held, 7 points down and 1.25 lines across, changing, in its momentum.
 	private func scroll(at point: CGPoint, to window: NSWindow, through forwarder: FullScreenClickForwarder) throws {
+		try #require(FullScreenClickForwarder.events.contains(.scrollWheel))
 		let base = try #require(NSEvent.mouseEvent(
 			with: .mouseMoved, location: local(point), modifierFlags: [.shift], timestamp: 1, windowNumber: window.windowNumber,
 			context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
