@@ -79,8 +79,8 @@ const copy = await importStore(sqliteBackend(db), decodeJsonl(bytes), ctx);
   turn of the commit queue (its attempt's end stops it; ordered entries sorted once), then joins `store.caches`
   (`caches.ts`). A commit's step keeps it current with no help (`cache-step.ts`): a keyed write names its key, a bulk
   write first selects the keys of its condition, then the changed keys' final rows are read back by key after the
-  writes; the changes are the step's part of its group's overlay (`cache-overlay.ts`) and are adopted after `COMMIT`,
-  commit by commit, inside the commit's batch (a row whose routing is unchanged replaced in place), then the change feed
+  writes, 128 keys a statement; the changes are the step's part of its group's overlay (`cache-overlay.ts`) and are
+  adopted after `COMMIT`, commit by commit, inside the commit's batch (a row whose routing is unchanged replaced in place), then the change feed
   (`subscribe`, public on the owner's `CachedTable`; a throwing listener removed and reported) tells them. Text values
   of the key, the indexes and `intern`'s columns are interned in the owner's `interner.ts`. With `map` (ERNDL-1380) the
   cache holds the owner's record of each row (`TableCache.recordOf`: decoded, mapped, its key, index and intern fields

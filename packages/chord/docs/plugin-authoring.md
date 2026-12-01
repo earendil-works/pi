@@ -227,8 +227,9 @@ host.serve(Store, (_params, self) => {
 });
 ```
 
-- **Metadata only.** A cache holds every row of its table in memory (the target is at most 300 bytes a row for ids,
-  paths and flags; a links row with four indexes measures 518 B today, `benchmarks.md`, "Cached tables").
+- **Metadata only.** A cache holds every row of its table in memory: a links row of two key columns, three more and
+  four indexes measures 518 B, each part's cost listed in `benchmarks.md`, "Cached tables" (about 29 B a row per
+  shared index entry, 77 B per one-row entry).
   Content (texts, JSON) stays on disk: a `json(...)` column is cached only when listed, a `host(...)` column never.
 - **Keep only what you read: `map`.** The cache can hold your own compact record of each row instead of the row:
   ```ts

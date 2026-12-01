@@ -215,6 +215,10 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   routed-field check against the stored values, `FitsExactly` for a `cached` member's schema, records compared with
   `sameJson`), `intern` with or without `map`; an index entry of one row as a `OneRow` (`store/cache-index.ts`); `put`
   reads a row's own fields (`store/rows.ts`); example 91; `test/bench/cache.ts`'s entries, whole and records sections.
+- **Cached tables' costs per part** (built 2026-12-01, no slice of its own; ERNDL-1382): ordered moves by a loop
+  (`store/cache-ordered.ts`), the read-back 128 keys a statement (`store/cache-step.ts`, `TableSql.getManyColumns`),
+  a change's key computed once; `test/bench/cache.ts`'s parts and costs sections; the targets re-stated per part
+  (`benchmarks.md`, design §10).
 - **A message of any namespace, formatters per options, preferences by the host's key** (built 2026-11-30, no slice of
   its own; ERNDL-1320, D280, D281, D282, D286): `renderMessage` over the bound `t.render` and the declaration
   `defineMessages` puts on its first entry (`MessagesSource`, `surfaces/messages.ts`), kept per namespace in the index
@@ -502,9 +506,6 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   memory](https://linear.app/earendil/issue/ERNDL-1356)):
   `self.cachedQueries` over cached tables, following the change feed (`TableCache.subscribe`) in the commit's
   publication; reads of a `cached` member inside its functions and memos (today only a step check's `read` reads one).
-- **The targets** ([ERNDL-1382 Chord: cached rows and updates miss their targets (518 B vs 300 B a row, 17.5 µs vs 5 µs
-  an update row)](https://linear.app/earendil/issue/ERNDL-1382)): the links row's heap broken down part by part,
-  `updateWhere`'s time profiled, the waste fixed and the rest re-stated.
 
 ### Later: follows (when a case needs it)
 

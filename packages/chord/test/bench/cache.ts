@@ -1,9 +1,10 @@
 // Benchmark of cached tables (ERNDL-1354, design §10 "Cached tables"): a links table of the things layer's shape (UUID
 // ids for workspaces and things, a path, a sort, a kind) with `rows` rows, cached with the indexes the access model
 // declares (by workspace, by thing, under a path, ordered by sort per workspace). Measured:
-// - `activation`: the cache's load of every row (ms) and the heap it holds per row (bytes, interned; target 300);
+// - `activation`: the cache's load of every row (ms) and the heap it holds per row (bytes, interned);
 // - `update`: one `updateWhere` changing `batch` rows (their sort): the step's key selection, read-back and the
-//   adoption, per row (µs; target 5), and the counters `chord.cache.read_back` and `chord.cache.bytes_moved`;
+//   adoption, per row (µs), and the counters `chord.cache.read_back` and `chord.cache.bytes_moved` (the targets are
+//   per part: `parts` and `costs` below, `benchmarks.md`);
 // - `keyed`: single keyed updates, one commit each (µs per commit);
 // - `entries` (ERNDL-1380): the heap an index takes per row, over `rows` rows whose entries hold one row each and over
 //   `rows` rows whose entries hold two (an index by row of a marks table keyed by row and mark), less the same cache

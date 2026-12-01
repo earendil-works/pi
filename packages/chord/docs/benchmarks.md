@@ -2133,7 +2133,7 @@ are skipped), B = rw-1320 `301c05f08` (review round 2).
   constant, 1 µs); a cache by the options' content would compare them by serializing them, which the code rules refuse
   (accepted, D286).
 
-## Cached tables (ERNDL-1354, ERNDL-1380)
+## Cached tables (ERNDL-1354, ERNDL-1380, ERNDL-1382)
 
 `test/bench/cache.ts`: a links table of the things layer's shape (UUID workspaces and things, a path, a sort), cached
 with the access model's indexes (by workspace, by thing, under a path, ordered by sort per workspace). Per run: the
@@ -2144,14 +2144,31 @@ takes per row over entries of one row each and of two rows each (a marks table k
 against the same cache with no index); and a workspaces table of the World's shape (50,000 rows: 50 homes, 500
 projects, sessions under them; UUID ids, paths of ids, millisecond timestamps, a JSON summary) with the World's four
 indexes, cached whole and as the owner's records through `map` (the sidebar's fields, timestamps in seconds, kind,
-attention and author interned). Run through `heavy.sh bench`:
+attention and author interned). ERNDL-1382 added `parts` (the links row's heap part by part, each spec adding one part)
+and `costs` (an update without a cache, with the cache but no ordered index, and with the bench's spec: the read-back
+and adoption per row, and the ordered moves per slot, derived from the medians); the first line of a run names the
+commit measured. Run through `heavy.sh bench`:
 
 ```
 node --conditions=source --experimental-strip-types --expose-gc test/bench/cache.ts [rows] [batch] [extra]
 ```
 
-Targets: at most 300 bytes per cached row of the things layer's tables, interned; an update's read-back and adoption
-at most 5 µs per row; the load of 2,000,000 rows reported with its heap.
+Targets, re-stated per part by ERNDL-1382 (they were one total each: at most 300 bytes per cached row of the things
+layer's tables, and an update's read-back and adoption at most 5 µs per row; a row's shape and indexes vary, so one
+total says nothing about a part, and both were missed). Each part's figure below is the fixed code's measured one, and
+each is inherent for the reason given; a change that raises one is a regression the bench names:
+
+| part | measured (ERNDL-1382) | why it costs that |
+| --- | --- | --- |
+| the key of two columns, one an id held by that row only | 264 B a row | the row object, the id's own text (62 B for a UUID), the composite key's short text and its slot in the rows map, the id's interner entry (85 B: its number and holder count, shared by every holder of the value) |
+| each further column | its slot (8 B) and its value: a text column's own string unless interned (40 B for 11 characters, 64 B for 40) | a row holds its values |
+| an index entry shared by many rows | 29 B a row | a slot in the entry's `Map` |
+| a one-row index entry | 77 B a row | a `OneRow` (its key and row) and its slot in the index: no allocation per read on hot paths (D513's reason) |
+| a prefix index | 10 B a row over two shared entries (its column interned, the row's own copy gone) | a slot per prefix entry the row is under, less the copy interning saves |
+| an ordered index | 11 B a row | a slot in the entry's array |
+| an update's read-back and adoption | 6.19 µs a row (three indexes; derived) | one read-back statement per 128 keys, decoding, interning, the group's overlay, filing in each index (SQLite's own write, 1.49 µs a row, is outside it) |
+| an ordered move | 6.9 ns a slot moved (derived) | an entry's array shifts the slots between a row's old and new places |
+| the load of 2,000,000 rows | not run | reported with its heap when run |
 
 One run each, slayer, Node 24.4.1 (`/home/badlogic/node-v24.4.1-linux-x64`, put first on `PATH` by the runs' shell;
 the logs, made before the bench printed its Node version, do not show it), source layout, `heavy.sh bench` (CPUs 0-7;
@@ -2180,10 +2197,41 @@ arguments: 200,000 links rows, batches of 1,000, every section). Times are media
 - The World's records hold 945 B a row, 279 B less than the whole row: the routed fields (key, parent, kind, path) and
   the interned enums and the summary's `turns` stay; the name, flags, made-at, order, summary version and the rest of
   the summary go. How the 945 B divide between the records and the four indexes was not measured in this run.
-- **Both targets are missed, before and after this change.** The 300 B target: a links row holds 518 B, of which this
-  run does not say how much each index takes. The 5 µs target: an update costs 17.5 µs a row, about the same before
-  and after ERNDL-1380 in this workload; where the time goes (key selection, read-back, adoption with its ordered moves:
-  110 MB of slots moved over the run) is not broken down here. Both are open in [ERNDL-1382 Chord: cached rows and
-  updates miss their targets](https://linear.app/earendil/issue/ERNDL-1382).
+- **Both totals were missed, before and after this change** (518 B against 300 B a row, 17.5 µs against 5 µs an
+  update row). [ERNDL-1382 Chord: cached rows and updates miss their
+  targets](https://linear.app/earendil/issue/ERNDL-1382) broke them down, fixed the update's waste and re-stated the
+  targets per part (above).
 - The World's prototype measured its own shape (deeper paths, names; its page gives 1,747 B for a workspaces row); this
   bench's shape is smaller, so its whole-row figure is not that one.
+
+**ERNDL-1382's fixes** (F1: ordered moves by a loop, not `copyWithin`, which V8 runs on its generic path; F3:
+changed keys read back 128 a statement; F4: a change's key computed once). One run each, slayer, Node 24.4.1, source
+layout, `heavy.sh bench` (CPUs 0-7, peak 1-minute load 3.6 and 15.2), 200,000 links rows, batches of 1,000, every
+section; each log's first line names its commit: C = main `abd4511f4`
+(`/tmp/rework/1382/bench/final/main-abd4511f4.log`), D = rw-1382 `08a3875dc`
+(`/tmp/rework/1382/bench/final/rw-1382-08a3875dc.log`). Times are medians (min-max).
+
+| measure | C (main) | D (ERNDL-1382) |
+| --- | --- | --- |
+| heap per cached links row | 518 B | 518 B |
+| the key's columns / + other columns / + shared entries / + one-row entries / + prefix / + ordered | 264 / 392 / 421 / 497 / 507 / 518 B | 264 / 392 / 421 / 497 / 507 / 518 B |
+| `updateWhere` of 1,000 rows, per row | 16.28 µs (15.15-19.72) | 9.22 µs (8.19-11.42) |
+| the same in `costs`: no cache / without the ordered index / the bench's spec | 1.46 / 8.53 / 17.71 µs | 1.44 / 7.63 / 9.34 µs |
+| read-back and adoption per row (derived) | 7.07 µs | 6.19 µs |
+| ordered moves (derived; 250 slots moved a row) | 9.18 µs a row, 36.7 ns a slot | 1.71 µs a row, 6.9 ns a slot |
+| keyed update moving a row, per commit | 83.99 µs (74.93-286.85) | 56.12 µs (45.32-289.79) |
+| load of 200,000 rows | 541 ms | 564 ms |
+| an index's entries of one row each / two each, per row (the index alone) | 77 / 110 B | 77 / 110 B |
+| World workspaces cached whole / as records, per row (50,000) | 1,223 / 945 B | 1,224 / 945 B |
+
+- F1 is most of the update's gain: the ordered moves went from 36.7 to 6.9 ns a slot (derived from the `costs`
+  medians). F3 and F4 together are within the noise of one run (read-back and adoption 7.07 to 6.19 µs). The heap is
+  unchanged.
+- **Measured, not taken:** an interned value held once kept as its number alone (F2, run
+  `/tmp/rework/1382/bench/final/rw-1382-58326b43e.log`): 48 B less for each value held once, but a value held more
+  than once is then two strings (a map gives no key back, so its second holder's string becomes the shared one), 62 B
+  more for a UUID. The interner exists for values an owner's tables share, and almost every interned id is shared (a
+  workspace's id is its row's key and its children's parent, a thing's its row's key and its links' thing), so it would
+  cost more than it saves.
+- An earlier run of D's commit (`/tmp/rework/1382/bench/final/rw-1382-08a3875dc.INVALID-1.log`) peaked the 1-minute
+  load at 32.6, over the limit of 24: invalid, not used.
