@@ -4,7 +4,7 @@
 // counts as (item 106: no precedence); at least one tick lets a party in (decision 146: no `@open`). Two rules keep one
 // caller from something, each one function: a tick withheld from a person or one session's agent is withheld from them
 // by every route (`takenFromNamed`), and a people switch naming a person hides them by every route (`hiddenHere`). The
-// index (`access.ts`) computes with these and nothing else. The rules decided since main (✕ on Agents vetoes every
+// World (`world.ts`) computes with these and nothing else. The rules decided since main (✕ on Agents vetoes every
 // agent route, the owner's Manage ticks locked, management ticks to named parties, workspace-managed groups in their
 // subtree) are ERNDL-1247's. A workspace's own Make ticks are kept apart for `makes` (`makes.ts`); archived comes down.
 
@@ -56,7 +56,7 @@ export type WorkspaceEntries = {
 	readonly parent: string;
 	readonly showsThings: boolean;
 	readonly showsPeople: boolean;
-	/** The things linked here, each with its kind (their names and counts are the index's facts map's). */
+	/** The things linked here, each with its kind (their names are the things' rows, read when an answer names one). */
 	readonly links: ReadonlyMap<string, string>;
 	/** The parties put in here. */
 	readonly members: ReadonlySet<PartyKey>;

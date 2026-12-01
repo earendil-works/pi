@@ -295,9 +295,9 @@ describe("what linking costs", () => {
 			await store.link({ workspace: await plain(pi, `elsewhere ${i}`), thing: plan }, context);
 		await holding(ada.principal, team, async (ref, ctx) => {
 			await until(ref.state, () => ref.linkThing !== undefined, within("Link in Team", ctx));
-			const rows = w.count("things.access.rows");
+			const rows = w.count("things.world.computes");
 			await ref.linkThing!({ thing: plan }, ctx);
-			const read = w.count("things.access.rows") - rows;
+			const read = w.count("things.world.computes") - rows;
 			// Team's line and Pi's link of the plan, then Team read again by the commit: none of the 60 other links.
 			assert.ok(read <= 20, `linking read ${read} rows`);
 		});
@@ -841,7 +841,7 @@ describe("archiving a workspace right below (`archiveThing`, Link in the parent)
 		const club = await plain(pi, "Club");
 		await store.setArchived({ parent: team, thing: kids, archived: true, by: BY }, context);
 		const things = await w.host.get(Things, {}, context);
-		const loads = w.count("things.access.reads");
+		const loads = w.count("things.world.computes");
 		const answer = await things.archivedOf({ workspaces: [kids, inner, club, "nowhere"] }, context);
 		assert.deepEqual(
 			answer.sort((a, b) => (a.workspace < b.workspace ? -1 : 1)),
@@ -851,8 +851,8 @@ describe("archiving a workspace right below (`archiveThing`, Link in the parent)
 				{ workspace: club, archived: "no" },
 			].sort((a, b) => (a.workspace < b.workspace ? -1 : 1)),
 		);
-		// Never through the access index.
-		assert.equal(w.count("things.access.reads"), loads);
+		// Never through the World.
+		assert.equal(w.count("things.world.computes"), loads);
 	});
 
 	it("`Things.archivedOf` leaves out a workspace below a removed one (cut, not swept yet)", async (t) => {
@@ -973,7 +973,7 @@ describe("`makes` in the index", () => {
 		await give(team, ada.party, [makeTick(Board)]);
 		await holding(ada.principal, team, async (ref, ctx) => {
 			await until(ref.makes, (makes) => makes.length === 1, within("Make", ctx));
-			const computed = w.count("things.access.makes");
+			const computed = w.count("things.world.makes");
 			// Commits that ask Team's views but change neither its own rows nor Ada's parties: no new computation.
 			for (const name of ["a", "b", "c"]) {
 				await store.make({ kind: Board.name, name, workspace: team, input: {}, by: BY }, context);
@@ -985,10 +985,10 @@ describe("`makes` in the index", () => {
 				},
 				context,
 			);
-			assert.equal(w.count("things.access.makes"), computed);
+			assert.equal(w.count("things.world.makes"), computed);
 			await give(team, ada.party, [makeTick(Seeded)]);
 			await until(ref.makes, (makes) => makes.length === 2, within("Make for two", ctx));
-			assert.ok(w.count("things.access.makes") > computed);
+			assert.ok(w.count("things.world.makes") > computed);
 		});
 	});
 
@@ -1015,7 +1015,7 @@ describe("`makes` in the index", () => {
 		await give(team, ada.party, [MAKE_ANY]);
 		await holding(ada.principal, team, async (ref, ctx) => {
 			await until(ref.makes, (makes) => mayMake(makes, Extra), within("Extra", ctx));
-			const asked = w.count("things.access.asked");
+			const asked = w.count("things.world.asks");
 			// Reloaded with a new registration of `Extra` (a hook added), then removed: the reload's catalog says the same
 			// (no view asked), the removal's not.
 			const hooks = await w.host.registry(KindHooks, context);
@@ -1024,11 +1024,11 @@ describe("`makes` in the index", () => {
 			await until(hooks, (now) => now.get(Extra.name)?.value !== before, context);
 			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(false));
 			await until(ref.makes, (makes) => !mayMake(makes, Extra), within("removed", ctx));
-			const once = w.count("things.access.asked") - asked;
+			const once = w.count("things.world.asks") - asked;
 			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(true));
 			await until(ref.makes, (makes) => mayMake(makes, Extra), within("back", ctx));
 			assert.ok(once > 0);
-			assert.equal(w.count("things.access.asked") - asked, 2 * once);
+			assert.equal(w.count("things.world.asks") - asked, 2 * once);
 		});
 	});
 });

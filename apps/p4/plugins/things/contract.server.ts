@@ -2,7 +2,7 @@
 // every write; trusted server code private to the things plugin, it checks no caller), the promised server objects
 // (`Things`: making and answers for server code of any plugin; `People`: persons' names, a facade over the store,
 // ERNDL-1290; `OneThing`: a kind's one thing), `Gives` (what a workspace gives one caller, what every thing's admission
-// derives from), the registry the store hands its access index to admissions through (`AccessHandles`, decision 84),
+// derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
 // the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
 // owner registrations (`ThingInterfaces`), the sign-ins of removed persons (`SignOuts`), whether a caller is an owner
 // (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or streams name another thing what a workspace gives
@@ -38,13 +38,13 @@ import {
 	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import type { Attachment, GroupAttachment } from "./access.ts";
 import { Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
 import { Makes } from "./makes.ts";
 import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
+import type { Attachment, GroupAttachment } from "./world.ts";
 
 /**
  * What redeeming an invite link did (`InviteWrites.redeem`): refused (nothing written); a person signed in already put
@@ -106,8 +106,8 @@ export const WorkspaceRow = obj({
 export type WorkspaceRow = Static<typeof WorkspaceRow>;
 
 /**
- * A thing linked into a workspace, with its kind (the link's own), and its facts that decide no access (the facts map's,
- * decision 176): its name and link count.
+ * A thing linked into a workspace, with its kind (the link's own), and its facts that decide no access: its name and
+ * link count.
  */
 export const LinkRow = obj({
 	workspace: str(),
@@ -440,7 +440,7 @@ export const Things = local("things.things", {
 		/**
 		 * Whether each of `workspaces` is archived now (not live; the sessions waker's check, target §8): by its own mark,
 		 * below one marked, or not; ids of no workspace are left out. Read by key from the lines and their paths'
-		 * ancestors (two keyed reads), never through the access index. Server code only: it has no bound of its own; a
+		 * ancestors (two keyed reads), never through the World. Server code only: it has no bound of its own; a
 		 * caller over the wire is bounded at its own method.
 		 */
 		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
@@ -456,7 +456,7 @@ export const People = local("things.people", {
 
 /**
  * What a workspace gives one caller (`callerKey` of their principal): each thing they get anything for, by id. One
- * per caller and workspace, following the store's access index; no live query. Server code only: nobody outside
+ * per caller and workspace, following the store's World; no live query. Server code only: nobody outside
  * names a caller.
  */
 export const Gives = local("things.gives", {
@@ -624,7 +624,7 @@ export const OwnerAccess = local("things.owner-access", {
 /**
  * What caller `caller` (a caller key) may do with group `group` (target §10): `change` its members (the manager check),
  * `see` it (a manager, an owner, a member, or one it is present for: the group presence), or `none`; followed live
- * through the access index's group views. What `Group`'s admission derives from. Server code only.
+ * through the World's group views. What `Group`'s admission derives from. Server code only.
  */
 export const GroupAccess = local("things.group-access", {
 	version: 1,

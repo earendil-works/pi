@@ -1,4 +1,4 @@
-// The things plugin on the server: the store with its access index (`store.ts`), `Gives` (what every thing's admission
+// The things plugin on the server: the store with its World (`store.ts`), `Gives` (what every thing's admission
 // derives from), the promised objects (`Things`, `People`, `OneThing`), `Workspace`, `Group` (with `GroupAccess`, what
 // its admission derives from), `Me`, `HomeDefault` (the install's default home view), `OwnerAccess` (what `admitOwner`
 // derives from), every kind's data for workers and pages (`ThingKindsView`: with the versions each kind binds, and

@@ -19,7 +19,6 @@ import {
 	tickMapping,
 	ticksOf,
 } from "@earendil-works/p4/v1";
-import type { Touched } from "./access.ts";
 import { MANUAL } from "./callers.ts";
 import type { TickInput } from "./contract.server.ts";
 import { type Party, partyKey, type Source, sourceKey, type TickFor, WORKSPACE_KIND } from "./contract.ts";
@@ -86,7 +85,7 @@ export class TickWrites {
 	 * at a workspace itself, item 88), given only to whom it is for (a Make tick's: whom its makers admit); a written one
 	 * only where its party may be named (`checkTickRow`). Removing a row is always allowed.
 	 */
-	async setTicks(tx: Tx, touched: Touched, source: Source, grants: readonly TickInput[]): Promise<null> {
+	async setTicks(tx: Tx, source: Source, grants: readonly TickInput[]): Promise<null> {
 		const upgraded = new Set<string>();
 		for (const { workspace, thing, party, tick, gives } of grants) {
 			const own = thing === workspace;
@@ -121,7 +120,6 @@ export class TickWrites {
 			}
 			if (gives === undefined) tx.delete(this.#t.ticks, key);
 			else this.grant(tx, { workspace, thing, party, source, tick, gives, info });
-			touched.workspaces.add(workspace);
 		}
 		return null;
 	}
@@ -152,10 +150,9 @@ export class TickWrites {
 	 */
 	setTick(
 		tx: Tx,
-		touched: Touched,
 		args: { workspace: string; thing: string; party: Party; tick: string; gives?: boolean },
 	): Promise<null> {
-		return this.setTicks(tx, touched, MANUAL, [args]);
+		return this.setTicks(tx, MANUAL, [args]);
 	}
 
 	/**

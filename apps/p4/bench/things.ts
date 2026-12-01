@@ -17,7 +17,7 @@
 // of its agent holders, and one at a leaf; a plain workspace made by server code; a removal's first commit; a source's
 // cleanup with 50 persons it made; on p4 also a rename reaching 1,000 holders (reads and time), a link elsewhere
 // (the linked workspace read again, its join bringing the new `linkCount`: no keyed read, only that workspace's views
-// asked), and the facts map's memory per thing; the picker of a person in Pi and the owner's, a leaf commit while that
+// asked); the picker of a person in Pi and the owner's, a leaf commit while that
 // person holds 15 groups (their views asked by it), and a leaf commit asking 30 group views that all look at it; and on
 // p4 a kind implementing an interface (ERNDL-1346): the heap per holder of a remote device (1,000 session agents
 // holding one) beside the same holds of a plain kind with the device's merged members and ticks
@@ -62,7 +62,6 @@ import {
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, type TelemetryContext } from "@earendil-works/pi-telemetry";
 import { Gives, OneThing, Things, ThingsStore, type TickInput } from "../plugins/things/contract.server.ts";
 import type { Caller, CleanupSource, ManagedBy, Party, Source } from "../plugins/things/contract.ts";
-import { FactsMap } from "../plugins/things/facts.ts";
 import { Group } from "../plugins/things/group.ts";
 import { MAKE_ANY, mayMake } from "../plugins/things/makes.ts";
 import thingsServer from "../plugins/things/server.ts";
@@ -184,7 +183,6 @@ const METRICS: readonly MetricOf[] = [
 	{ key: "linkElsewhereReads", name: "a link elsewhere: index reads", unit: "count", recorded: true },
 	{ key: "linkCheckedMs", name: "a checked link from above", unit: "ms" },
 	{ key: "linkCheckedRows", name: "a checked link from above: rows read", unit: "count", recorded: true },
-	{ key: "factsBytesPerThing", name: "facts map per thing", unit: "bytes" },
 	{ key: "pickerPersonMs", name: "the picker of a person in Pi", unit: "ms" },
 	{ key: "pickerPersonOffered", name: "the picker of a person in Pi: rows offered", unit: "count" },
 	{ key: "pickerOwnerMs", name: "the owner's picker", unit: "ms" },
@@ -626,8 +624,6 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 					.getMetrics()
 					.filter((metric) => metric.name === name)
 					.reduce((sum, metric) => sum + metric.value, 0);
-	// The facts map's own cost first, on a fresh heap (nothing of a side closing in it).
-	const factsBytesPerThing = which === "p4" ? await factsBytes() : Number.NaN;
 	const side = which === "p3" ? await p3Side(telemetry) : await p4Side(telemetry);
 	const { holders, piThings, sessions, persons, groups } = await seed(side);
 	await side.reloadThings();
@@ -671,7 +667,6 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	for (const { ref } of held) ref.release();
 	for (const client of clients) await client.close(context);
 	await side.close();
-	result.factsBytesPerThing = factsBytesPerThing;
 	// Counted work exists only in a recorded run: a no-op run prints none of it.
 	console.log(
 		JSON.stringify(
@@ -680,20 +675,6 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 			),
 		),
 	);
-}
-
-/** The facts map's heap per thing: 2,004 entries (S2's links in P's index), against nothing. */
-async function factsBytes(): Promise<number> {
-	const before = await heap();
-	const facts = new FactsMap();
-	// As a workspace's read hands them over: a fresh map of new facts objects, garbage once adopted.
-	facts.adopt(
-		new Map(
-			Array.from({ length: 2004 }, (_, i) => [`${i}`.padStart(36, "0"), { name: `thing ${i}`, implements: "" }]),
-		),
-	);
-	const after = await heap();
-	return ((after - before) * 1024) / facts.size;
 }
 
 /**
@@ -716,13 +697,13 @@ async function changes(
 		holders: readonly Reference<typeof Board.contract>[],
 		done: (ref: Reference<typeof Board.contract>) => boolean,
 	) => {
-		const marks = ["things.store.wait", "things.store.commit", "things.access.adopt"].map(counted);
+		const marks = ["things.store.wait", "things.store.commit", "things.world.flush"].map(counted);
 		const start = performance.now();
 		await side.setTicks(source, [grant]);
 		const write = performance.now() - start;
 		for (const ref of holders) await until(ref.state, (state) => state.kind === "live" && done(ref), context);
 		const last = performance.now() - start;
-		const [wait, commit, adopt] = ["things.store.wait", "things.store.commit", "things.access.adopt"].map(
+		const [wait, commit, adopt] = ["things.store.wait", "things.store.commit", "things.world.flush"].map(
 			(name, i) => counted(name) - marks[i]!,
 		);
 		return { write, last, wait: wait!, commit: commit!, adopt: adopt! };
@@ -1158,7 +1139,7 @@ async function workspaceRows(
 			.map(({ id }) => ({ workspace: id, thing: id, party: { kind: "agents" }, tick: MAKE_ANY, gives: true })),
 	);
 	const flips: number[] = [];
-	const asked = counted("things.access.asked");
+	const asked = counted("things.world.asks");
 	const flipAttempts = counted("chord.objects.attempts");
 	for (let round = 0; round < 10; round++) {
 		const installed = round % 2 === 0;
@@ -1183,7 +1164,7 @@ async function workspaceRows(
 		archivedOf2000WarmMs: warm,
 		...perDepth,
 		workspaceKindFlipLastMs: flips,
-		workspaceKindFlipAsked: (counted("things.access.asked") - asked) / 10,
+		workspaceKindFlipAsked: (counted("things.world.asks") - asked) / 10,
 		workspaceKindFlipAttempts: (counted("chord.objects.attempts") - flipAttempts) / 10,
 	};
 }

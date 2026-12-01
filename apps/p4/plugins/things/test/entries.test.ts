@@ -1,4 +1,4 @@
-// Stored ticks read at the kind's version now (`reader.ts`, target §23, decisions 82, 91, 177): a tick row is read
+// Stored ticks read at the kind's version now (`entries.ts`, target §23, decisions 82, 91, 177): a tick row is read
 // through `tickMapping(Kind.contract, row.version)`: a renamed tick under its new name, a split one as each target, a
 // removed one counts for nothing (reported once), a name its version never had is kept on disk and ignored, the disk
 // unchanged by the read; a row at a version the history lacks (the plugin went back) fails closed: a given one counts
@@ -15,8 +15,8 @@ import { BACKGROUND_CONTEXT as context, defineThing, type Reference, until } fro
 import { within } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
+import { lookupOf } from "../lookup.ts";
 import { makeTick } from "../makes.ts";
-import { lookupOf } from "../reader.ts";
 import { type KindsLookup, ownerAnswer } from "../rules.ts";
 import { BOARD, BOARD_PLUGIN, Board, boardFacetOf } from "./kinds.ts";
 import { type World, world } from "./world.ts";

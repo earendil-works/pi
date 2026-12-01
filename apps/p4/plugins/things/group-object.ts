@@ -1,5 +1,5 @@
 // The `Group` object (target §10): what a person (or a setup agent) holds of a group, one per group and caller,
-// admitted by `GroupAccess` (the access index's group view): `change` grants the tick `change` (`addMember`,
+// admitted by `GroupAccess` (the World's group view): `change` grants the tick `change` (`addMember`,
 // `removeMember`), `see` its info and members only, `none` denies with `notGiven`. Its info is what the admission read
 // (a group's name and manager never change, and a gone group's row denies before anything reads it); its members are
 // read live from the things store; an added member is checked against the picker in the write's operation.
@@ -19,11 +19,11 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import type { GroupAccess as Access } from "./access.ts";
 import { callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
 import { AccessHandles, GroupAccess, ThingsStore } from "./contract.server.ts";
 import { Group, type GroupInfo } from "./group.ts";
 import { messages } from "./messages.ts";
+import type { GroupAccess as Access } from "./world.ts";
 
 /** How many members one page of `members` holds. */
 const PAGE = 100;

@@ -273,33 +273,32 @@ describe("counted work", () => {
 		await put(pi, { kind: "person", person: ada.id });
 		const things: string[] = [];
 		for (let i = 0; i < 40; i++) things.push(await board(pi));
-		const [attaches, runs] = [w.count("things.access.attaches"), w.count("chord.query.runs")];
+		const [attaches, runs] = [w.count("things.world.attaches"), w.count("chord.query.runs")];
 		await as(ada, async (ctx) => {
 			for (const thing of things) await ctx.get(Board.contract, { workspace: pi, thing });
 		});
-		assert.equal(w.count("things.access.attaches") - attaches, 1);
+		assert.equal(w.count("things.world.attaches") - attaches, 1);
 		assert.equal(w.count("chord.query.runs") - runs, 0);
 	});
 
-	it("a first question at depth 5 with a person costs 27 reads, a second none; results are computed once", async () => {
+	it("a first question at depth 5 reads no store query and computes each workspace once; a second computes nothing", async () => {
 		let at = pi;
 		for (let i = 0; i < 4; i++) at = await plain(at, `w${i}`);
 		const ada = await person("Ada");
-		// The store's next object starts with nothing loaded.
+		// The store's next object starts with nothing computed.
 		await w.reload("@earendil-works/p4-things", context);
-		const reads = w.count("things.access.reads");
-		const computes = w.count("things.access.computes");
+		const runs = w.count("chord.query.runs");
+		const computes = w.count("things.world.computes");
 		const gives = await w.host.get(Gives, { workspace: at, caller: `person:${ada.id}` }, context);
-		assert.equal(w.count("things.access.reads") - reads, 27);
-		assert.equal(w.count("things.access.computes") - computes, 5);
+		assert.equal(w.count("chord.query.runs") - runs, 0);
+		assert.equal(w.count("things.world.computes") - computes, 5);
 		const again = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
-		assert.equal(w.count("things.access.reads") - reads, 27);
-		assert.equal(w.count("things.access.computes") - computes, 5);
+		assert.equal(w.count("things.world.computes") - computes, 5);
 		gives.release();
 		again.release();
 	});
 
-	it("a change reads again only what it touched, and recomputes at and below it", async () => {
+	it("a change recomputes only at and below the workspace it touched, and asks only the views there", async () => {
 		const team = await plain(pi, "team");
 		const other = await plain(pi, "other");
 		const ada = await person("Ada");
@@ -307,10 +306,10 @@ describe("counted work", () => {
 			w.host.hold(Gives, { workspace, caller: `person:${ada.id}` }, context),
 		);
 		for (const ref of held) await until(ref.state, (state) => state.kind === "live", within("live", context));
-		const [reads, computes] = [w.count("things.access.reads"), w.count("things.access.computes")];
+		const [asks, computes] = [w.count("things.world.asks"), w.count("things.world.computes")];
 		await put(team, { kind: "person", person: ada.id });
-		assert.equal(w.count("things.access.reads") - reads, 5);
-		assert.equal(w.count("things.access.computes") - computes, 1);
+		assert.equal(w.count("things.world.asks") - asks, 1);
+		assert.equal(w.count("things.world.computes") - computes, 1);
 		for (const ref of held) ref.release();
 	});
 });

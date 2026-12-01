@@ -1,0 +1,579 @@
+// The World's access against the reference model (testing.md: the differential test, main's randomized proof ported
+// from the access index): random trees (plain workspaces and leaves), things (some of a `nearest` kind), persons (the
+// machine's owner among them), groups (some outside), agents and sources, written through `ThingsStore`; watchers
+// holding `Gives`; then random writes, renames among them. After every write the dumb reference (`reference.ts`,
+// reading the store's file) must say what every watcher was last told and what a sample of fresh questions answer; a
+// watcher told what it already had fails the run; after the run the store's next object (a reload) answers the same.
+// The World's own mechanics follow, counted: what a change asks (a rename only the views showing the thing, a write
+// deciding no access nothing), what is memoized (containers and watched workspaces, never a leaf nobody watches),
+// group views asked only by the commits that touch them, answers that never change once handed out, the end of an
+// attempt.
+
+import assert from "node:assert/strict";
+import { describe, it, type TestContext } from "node:test";
+import { BACKGROUND_CONTEXT as context, isChordError, type Reference, ticksOf, until } from "@earendil-works/p4/v1";
+import { within } from "../../../test/until.ts";
+import { Gives, ThingsStore } from "../contract.server.ts";
+import type { CleanupSource, Party, Source } from "../contract.ts";
+import { Group } from "../group.ts";
+import { Workspace, WorkspaceContractKind } from "../workspace.ts";
+import type { Answers } from "../world.ts";
+import { BOARD_PLUGIN, Board, Defaults, Login, Seeded, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
+import { answersFrom, type Caller, type KindTicks, kindTicksOf, type MakeKinds, readEverything } from "./reference.ts";
+import { type World, world } from "./world.ts";
+
+/** The workspace ticks a row may name, as `Workspace` declares them (its internal `make` never), and Make ticks. */
+const WORKSPACE_TICKS = [
+	...ticksOf(Workspace)
+		.map(({ name }) => name)
+		.filter((name) => name !== "make"),
+	"@make:*",
+	"@make:test.board",
+	"@make:test.login",
+	"@make:things.plain",
+	"@make:test.leaf",
+	"@make:test.area",
+];
+
+const TICKS = ["read", "write", "draw", "moderate", "read", "write", "draw", "moderate", "bash", "look"];
+const KINDS: KindTicks = kindTicksOf([Board, WorkspaceContractKind, Defaults, Login]);
+
+/** The kinds as `makes` reads them, written out (no code of the plugin): the world's registered ones. */
+const MAKE_KINDS: MakeKinds = [
+	{ name: Board.name, makers: "anyone", agents: true },
+	{ name: Defaults.name, makers: "anyone", agents: true },
+	{ name: Login.name, makers: "people", agents: true },
+	{ name: Tools.name, makers: "plugin", agents: true },
+	{ name: Seeded.name, makers: "anyone", agents: true },
+	{ name: "things.pi", makers: "plugin", agents: true, workspace: { leaf: false } },
+	{ name: "things.plain", makers: "people", agents: true, workspace: { leaf: false } },
+	{ name: TestLeaf.name, makers: "anyone", agents: true, workspace: { leaf: true } },
+	{
+		name: TestArea.name,
+		makers: "anyone",
+		agents: true,
+		workspace: { leaf: false, madeIn: ["things.plain"], app: "test.app" },
+	},
+	{ name: TestSession.name, makers: "anyone", agents: true, workspace: { leaf: true } },
+];
+const MAX_DEPTH = 6;
+
+/** A small seeded random number generator (mulberry32). */
+function seeded(seed: number): () => number {
+	let a = seed >>> 0;
+	return () => {
+		a = (a + 0x6d2b79f5) >>> 0;
+		let t = a;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+/** The answers in a stable order, for comparing. */
+const sorted = (answers: Readonly<Record<string, unknown>>) =>
+	Object.entries(answers).sort(([a], [b]) => (a < b ? -1 : 1));
+
+/** A caller as `Gives` names it. */
+function callerKey(caller: Caller): string {
+	return caller.kind === "person" ? `person:${caller.person}` : `worker:${caller.session}`;
+}
+
+/** One watcher: what it holds, what it was told last and how often. */
+type Watcher = { workspace: string; caller: Caller; last: Answers; calls: number; stop: () => void };
+
+/** One random world and its run. */
+class Run {
+	readonly random: () => number;
+	readonly workspaces: string[] = [];
+	readonly parents = new Map<string, string>();
+	readonly depth = new Map<string, number>();
+	readonly things: string[] = [];
+	readonly persons: string[] = [];
+	readonly groups: string[] = [];
+	readonly links: { workspace: string; thing: string }[] = [];
+	readonly sources: Source[];
+	readonly w: World;
+	store!: Reference<typeof ThingsStore>;
+	renames = 0;
+
+	constructor(w: World, seed: number) {
+		this.w = w;
+		this.random = seeded(seed);
+		this.sources = [
+			{ kind: "plugin", plugin: BOARD_PLUGIN },
+			{ kind: "thing", thing: "share-one" },
+			{ kind: "thing", thing: "share-two" },
+			{ kind: "manual" },
+		];
+	}
+
+	below = (n: number) => Math.floor(this.random() * n);
+	pick = <T>(list: readonly T[]): T => list[this.below(list.length)] as T;
+	chance = (p: number) => this.random() < p;
+	/** A workspace, more often one made early (near the root). */
+	nearTheRoot = () => this.pick(this.workspaces.slice(0, 1 + this.below(1 + this.below(this.workspaces.length))));
+	someTicks = () => [...new Set(TICKS.filter(() => this.chance(0.2)))];
+
+	someMember(): Party {
+		const roll = this.random();
+		if (roll < 0.4) return { kind: "person", person: this.pick(this.persons) };
+		if (roll < 0.75) return { kind: "group", group: this.pick(this.groups) };
+		return { kind: "agent", session: this.pick(this.workspaces) };
+	}
+
+	someParty(): Party {
+		const roll = this.random();
+		if (roll < 0.3) return { kind: "everyone" };
+		if (roll < 0.5) return { kind: "agents" };
+		return this.someMember();
+	}
+
+	someCaller(): Caller {
+		const roll = this.random();
+		if (roll < 0.6) return { kind: "person", person: this.pick(this.persons) };
+		if (roll < 0.65) return { kind: "person", person: "nobody-made-this-person" };
+		return { kind: "agent", session: this.pick(this.workspaces) };
+	}
+
+	/** A place where a thing is linked (if any is), so grants land where they count. */
+	someLink() {
+		return this.links.length > 0 && this.chance(0.85)
+			? this.pick(this.links)
+			: { workspace: this.pick(this.workspaces), thing: this.pick(this.things) };
+	}
+
+	/** A workspace at or below `workspace`, often. */
+	atOrBelow(workspace: string): string {
+		const under = this.workspaces.filter((w) => this.isAtOrBelow(w, workspace));
+		return this.chance(0.8) ? this.pick(under) : this.pick(this.workspaces);
+	}
+
+	isAtOrBelow(w: string, above: string): boolean {
+		for (let at: string | undefined = w; at !== undefined; at = this.parents.get(at)) if (at === above) return true;
+		return false;
+	}
+
+	async setUp(): Promise<void> {
+		this.store = await this.w.host.get(ThingsStore, {}, context);
+		const [pi] = (await this.store.workspaces.children.page({ parent: "" }, 1, context)).items;
+		this.workspaces.push(pi!.workspace);
+		this.depth.set(pi!.workspace, 0);
+		const plugin: Source = { kind: "plugin", plugin: "test" };
+		for (let i = 0; i < 7; i++)
+			this.persons.push(await this.store.createPerson({ name: `p${i}`, madeBy: plugin }, context));
+		// The machine's owner, the one person with the owner flag.
+		this.persons.push((await this.store.machineOwner({}, context)).person);
+		for (let i = 0; i < 5; i++) {
+			const managedBy = i === 3 ? ({ kind: "thing", thing: "share-one" } as const) : ({ kind: "people" } as const);
+			this.groups.push(await this.store.makeGroup({ name: `g${i}`, managedBy, outside: i % 2 === 1 }, context));
+		}
+		for (let i = 0; i < 10; i++) {
+			this.things.push(await this.make(Board.name, `t${i}`, pi!.workspace, plugin));
+			this.links.push({ workspace: pi!.workspace, thing: this.things[i]! });
+		}
+		// One of a kind that stacks `nearest` (decision 75; one per workspace: a second here is refused): the random
+		// writes make and link more of it nearer, which replace it below.
+		const thing = await this.make(Defaults.name, "d0", pi!.workspace, plugin);
+		this.things.push(thing);
+		this.links.push({ workspace: pi!.workspace, thing });
+	}
+
+	make(kind: string, name: string, workspace: string, by: Source): Promise<string> {
+		return this.store.make({ kind, name, workspace, input: {}, by }, context);
+	}
+
+	/** One random write; one the store refuses (`invalid`) leaves the disk as it was. */
+	async write(): Promise<void> {
+		try {
+			await this.#write();
+		} catch (error) {
+			if (!isChordError(error, "invalid")) throw error;
+		}
+	}
+
+	async #write(): Promise<void> {
+		const s = this.store;
+		const roll = this.below(100);
+		if (roll < 8) {
+			const parent = this.pick(this.workspaces.filter((w) => (this.depth.get(w) ?? 0) < MAX_DEPTH));
+			const by: Source = { kind: "plugin", plugin: "test" };
+			// Some are leaves (sessions): a workspace under one is refused; some have an app (made in a plain one only).
+			const kind = this.chance(0.25) ? TestLeaf.name : this.chance(0.15) ? TestArea.name : "things.plain";
+			const id = await s.makeWorkspace({ kind, workspace: parent, name: "w", input: {}, by }, context);
+			this.workspaces.push(id);
+			this.parents.set(id, parent);
+			this.depth.set(id, (this.depth.get(parent) ?? 0) + 1);
+			if (this.chance(0.1)) await s.setDefaults({ workspace: id, showsThings: false }, context);
+			if (this.chance(0.1)) await s.setDefaults({ workspace: id, showsPeople: false }, context);
+			if (this.chance(0.7))
+				await s.putParty({ workspace: id, party: { kind: "agent", session: id }, source: by }, context);
+		} else if (roll < 12 && this.chance(0.3)) {
+			// Archived or restored, by its own mark: what is below reads it from above.
+			const thing = this.pick(this.workspaces.slice(1));
+			const parent = this.parents.get(thing);
+			if (thing !== undefined && parent !== undefined) {
+				await s.setArchived({ parent, thing, archived: this.chance(0.6), by: this.pick(this.sources) }, context);
+			}
+		} else if (roll < 12) {
+			const shown = this.chance(0.7);
+			await s.setDefaults(
+				{
+					workspace: this.pick(this.workspaces),
+					...(this.chance(0.5) ? { showsThings: shown } : { showsPeople: shown }),
+				},
+				context,
+			);
+		} else if (roll < 24) {
+			const workspace = this.nearTheRoot();
+			const index = this.below(this.things.length);
+			const exists = (await s.things.one.page({ thing: this.things[index]! }, 1, context)).items.length > 0;
+			if (exists) await s.link({ workspace, thing: this.things[index]! }, context);
+			else
+				this.things[index] = await this.make(this.chance(0.3) ? Defaults.name : Board.name, "t", workspace, {
+					kind: "person",
+					person: this.pick(this.persons),
+				});
+			const thing = this.things[index]!;
+			this.links.push({ workspace, thing });
+			const plugin: Source = { kind: "plugin", plugin: BOARD_PLUGIN };
+			for (const party of [{ kind: "everyone" }, { kind: "agents" }] as const) {
+				if (this.chance(0.8)) {
+					const grants = this.someTicks().map((tick) => ({ workspace, thing, party, tick, gives: true }));
+					await s.setTicks({ source: plugin, ticks: grants }, context);
+				}
+			}
+		} else if (roll < 27) {
+			await s.unlink(this.someLink(), context);
+		} else if (roll < 30) {
+			// A rename: a fact that decides no access, patched by key (decision 176).
+			const thing = this.chance(0.3) ? this.pick(this.workspaces) : this.pick(this.things);
+			await s.rename({ thing, name: `n${this.below(1000)}` }, context);
+			this.renames++;
+		} else if (roll < 40) {
+			await s.putParty(
+				{
+					workspace: this.chance(0.7) ? this.nearTheRoot() : this.pick(this.workspaces),
+					party: this.someMember(),
+					source: this.pick(this.sources),
+				},
+				context,
+			);
+		} else if (roll < 44) {
+			await s.removeParty({ workspace: this.pick(this.workspaces), party: this.someMember() }, context);
+		} else if (roll < 54) {
+			const item = this.chance(0.5)
+				? ({ kind: "thing", thing: this.pick(this.things) } as const)
+				: ({ kind: "party", party: this.someMember() } as const);
+			await s.setSwitch(
+				{ workspace: this.pick(this.workspaces), item, ...(this.chance(0.2) ? {} : { shown: this.chance(0.5) }) },
+				context,
+			);
+		} else if (roll < 66 && this.chance(0.25)) {
+			// A workspace's own grants (item 88): its workspace ticks, given or withheld, or removed.
+			const workspace = this.pick(this.workspaces);
+			const grants = Array.from({ length: this.chance(0.3) ? 2 : 1 }, () => ({
+				workspace,
+				thing: workspace,
+				party: this.someParty(),
+				tick: this.pick(WORKSPACE_TICKS),
+				...(this.chance(0.85) ? { gives: this.chance(0.75) } : {}),
+			}));
+			await s.setTicks({ source: this.pick(this.sources), ticks: grants }, context);
+		} else if (roll < 66) {
+			const link = this.someLink();
+			// Given, or the source's row removed.
+			const grants = Array.from({ length: this.chance(0.2) ? 3 : 1 }, () => ({
+				...link,
+				party: this.someParty(),
+				tick: this.pick(TICKS),
+				...(this.chance(0.85) ? { gives: true } : {}),
+			}));
+			await s.setTicks({ source: this.pick(this.sources), ticks: grants }, context);
+		} else if (roll < 76) {
+			const link = this.someLink();
+			// Withheld at or below the link, or the source's row removed.
+			const [workspace, party] = [this.atOrBelow(link.workspace), this.someParty()];
+			const grants = Array.from({ length: this.chance(0.3) ? 2 : 1 }, () => ({
+				workspace,
+				thing: link.thing,
+				party,
+				tick: this.pick(TICKS),
+				...(this.chance(0.85) ? { gives: false } : {}),
+			}));
+			await s.setTicks({ source: this.pick(this.sources), ticks: grants }, context);
+		} else if (roll < 86) {
+			await s.addToGroup(
+				{ group: this.pick(this.groups), person: this.pick(this.persons), source: this.pick(this.sources) },
+				context,
+			);
+		} else if (roll < 91) {
+			await s.removeFromGroup(
+				{ group: this.pick(this.groups), person: this.pick(this.persons), source: this.pick(this.sources) },
+				context,
+			);
+		} else if (roll < 92) {
+			// An automated source: what was done by hand (`manual`) is no cleanup's.
+			const automated = this.sources.filter((source): source is CleanupSource => source.kind !== "manual");
+			await s.deleteEverythingFrom({ source: this.pick(automated) }, context);
+		} else {
+			await this.make(
+				Board.name,
+				"t",
+				this.pick(this.workspaces),
+				this.chance(0.5)
+					? { kind: "person", person: this.pick(this.persons) }
+					: { kind: "agent", session: this.pick(this.workspaces) },
+			);
+		}
+	}
+}
+
+/** The store's answers for (`workspace`, `caller`) now: a `Gives` held for the question and released. */
+async function asked(w: World, workspace: string, caller: Caller): Promise<Answers> {
+	const gives = await w.host.get(Gives, { workspace, caller: callerKey(caller) }, context);
+	try {
+		return gives.answers.value;
+	} finally {
+		gives.release();
+	}
+}
+
+/** A watcher of `Gives`: checks each call tells something new. */
+async function watch(w: World, workspace: string, caller: Caller): Promise<Watcher> {
+	const gives = await w.host.get(Gives, { workspace, caller: callerKey(caller) }, context);
+	const watching = await gives.answers.watch(context);
+	const watcher: Watcher = { workspace, caller, last: watching.value, calls: 0, stop: () => {} };
+	watching.start(async (call) => {
+		if (call.kind !== "value") return;
+		assert.notDeepEqual(sorted(call.value), sorted(watcher.last), "told the answers it already had");
+		watcher.last = call.value;
+		watcher.calls++;
+	});
+	watcher.stop = () => {
+		void watching.stop();
+		gives.release();
+	};
+	return watcher;
+}
+
+/** A turn for followed values to reach their watches. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+/** Runs seed `seed`: `writes` random writes after the setup. */
+async function run(t: TestContext, seed: number, writes: number): Promise<void> {
+	const w = await world(context);
+	t.after(() => w.close(context));
+	const r = new Run(w, seed);
+	await r.setUp();
+	for (let i = 0; i < 250; i++) await r.write();
+	const watchers = new Set<Watcher>();
+	const startWatcher = async () => watchers.add(await watch(w, r.pick(r.workspaces), r.someCaller()));
+	for (let i = 0; i < 40; i++) await startWatcher();
+	let sampled = 0;
+	let withTicks = 0;
+	let withOwn = 0;
+	for (let step = 0; step < writes; step++) {
+		await r.write();
+		await settle();
+		if (r.chance(0.1)) {
+			const stopped = r.pick([...watchers]);
+			stopped.stop();
+			watchers.delete(stopped);
+			await startWatcher();
+		}
+		const all = readEverything(w.path);
+		for (const watcher of watchers) {
+			assert.deepEqual(
+				sorted(watcher.last),
+				sorted(answersFrom(all, KINDS, MAKE_KINDS, watcher.workspace, watcher.caller)),
+				`step ${step}: a watcher is behind`,
+			);
+		}
+		for (let i = 0; i < 5; i++) {
+			const [workspace, caller] = [r.pick(r.workspaces), r.someCaller()];
+			const answers = await asked(w, workspace, caller);
+			assert.deepEqual(
+				sorted(answers),
+				sorted(answersFrom(all, KINDS, MAKE_KINDS, workspace, caller)),
+				`step ${step}: a question`,
+			);
+			sampled++;
+			if (Object.entries(answers).some(([thing]) => thing !== workspace)) withTicks++;
+			if ((answers[workspace]?.ticks.length ?? 0) > 0) withOwn++;
+		}
+	}
+	// A fresh World (the store's next object, after a reload) answers the same, for every workspace and caller.
+	await w.reload("@earendil-works/p4-things", context);
+	const all = readEverything(w.path);
+	for (const workspace of r.workspaces) {
+		for (const caller of [
+			...r.persons.map((person) => ({ kind: "person", person }) as const),
+			{ kind: "agent", session: workspace } as const,
+		]) {
+			assert.deepEqual(
+				sorted(await asked(w, workspace, caller)),
+				sorted(answersFrom(all, KINDS, MAKE_KINDS, workspace, caller)),
+			);
+		}
+	}
+	const calls = [...watchers].reduce((sum, watcher) => sum + watcher.calls, 0);
+	for (const watcher of watchers) watcher.stop();
+	assert.ok(withTicks / sampled > 0.1, `only ${withTicks} of ${sampled} questions gave things`);
+	// The world had leaves and things of a `nearest` kind (their stacking) in it, and renames.
+	const leaves = w.rows("workspaces").some((row) => row.kind === TestLeaf.name);
+	assert.ok(leaves, "no leaf was made");
+	assert.ok(
+		all.links.some((link) => link.of === Defaults.name),
+		"no nearest thing was linked",
+	);
+	assert.ok(r.renames > 0, "no rename");
+	assert.ok(withOwn / sampled > 0.05, `only ${withOwn} of ${sampled} questions gave a workspace's own ticks`);
+	assert.ok(calls > 30, `watchers were told only ${calls} times`);
+	assert.deepEqual(w.errors, []);
+	t.diagnostic(
+		`seed ${seed}: ${r.workspaces.length} workspaces, ${sampled} questions (${Math.round((100 * withTicks) / sampled)}% with things, ${Math.round((100 * withOwn) / sampled)}% with own ticks), ${r.renames} renames, ${calls} watcher calls`,
+	);
+}
+
+describe("the World against the reference", () => {
+	for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+		it(`random writes agree with the reference, seed ${seed}`, (t) => run(t, seed, 150));
+	}
+});
+
+describe("what a change asks", () => {
+	const BY: Source = { kind: "plugin", plugin: "test" };
+
+	/** A world with Ada present in Team and Club (each a plain workspace under Pi), a board in each. */
+	async function teamAndClub(w: World) {
+		const store = await w.host.get(ThingsStore, {}, context);
+		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const plain = (name: string) =>
+			store.makeWorkspace({ kind: "things.plain", workspace: pi, name, input: {}, by: BY }, context);
+		const [team, club] = [await plain("Team"), await plain("Club")];
+		for (const at of [team, club])
+			await store.putParty({ workspace: at, party: { kind: "person", person: ada }, source: BY }, context);
+		const board = (workspace: string, name: string) =>
+			store.make({ kind: Board.name, name, workspace, input: {}, by: BY }, context);
+		const [plan, log] = [await board(team, "Plan"), await board(club, "Log")];
+		return { store, pi, ada, team, club, plan, log };
+	}
+
+	it("a rename asks only the views at the workspaces where the thing is available, and keeps the others' answers", async (t) => {
+		const w = await world(context);
+		t.after(() => w.close(context));
+		const { store, pi, ada, team, club, plan, log } = await teamAndClub(w);
+		await store.link({ workspace: club, thing: plan }, context);
+		const views = await Promise.all(
+			[pi, team, club].map((workspace) => watch(w, workspace, { kind: "person", person: ada })),
+		);
+		const [team0, club0] = [views[1]!.last, views[2]!.last];
+		const asks = w.count("things.world.asks");
+		await store.rename({ thing: plan, name: "Plan B" }, context);
+		await settle();
+		// Pi's view shows nothing of it (Ada is not present in Pi): not asked.
+		assert.equal(w.count("things.world.asks") - asks, 2);
+		assert.equal(views[1]!.last[plan]?.name, "Plan B");
+		assert.equal(views[2]!.last[plan]?.name, "Plan B");
+		assert.deepEqual(
+			views.map(({ calls }) => calls),
+			[0, 1, 1],
+		);
+		assert.equal(views[2]!.last[log], club0[log]);
+		assert.notEqual(views[1]!.last[plan], team0[plan]);
+		for (const view of views) view.stop();
+	});
+
+	it("a write that decides no access asks no view; a member put in asks the views at and below its workspace only", async (t) => {
+		const w = await world(context);
+		t.after(() => w.close(context));
+		const { store, ada, team, club, plan } = await teamAndClub(w);
+		const views = await Promise.all(
+			[team, club].map((workspace) => watch(w, workspace, { kind: "person", person: ada })),
+		);
+		let asks = w.count("things.world.asks");
+		await store.setView({ thing: plan, view: "board.big" }, context);
+		await settle();
+		assert.equal(w.count("things.world.asks") - asks, 0);
+		asks = w.count("things.world.asks");
+		const bo = await store.createPerson({ name: "Bo", madeBy: BY }, context);
+		await store.putParty({ workspace: team, party: { kind: "person", person: bo }, source: BY }, context);
+		await settle();
+		assert.equal(w.count("things.world.asks") - asks, 1);
+		for (const view of views) view.stop();
+	});
+
+	it("memoizes a workspace with workspaces below it and a watched one; a leaf nobody watches is computed each time", async (t) => {
+		const w = await world(context);
+		t.after(() => w.close(context));
+		const { store, ada, team } = await teamAndClub(w);
+		const leaf = await store.makeWorkspace(
+			{ kind: TestLeaf.name, workspace: team, name: "s", input: {}, by: BY },
+			context,
+		);
+		const caller = `person:${ada}`;
+		const computes = () => w.count("things.world.computes");
+		// Team (a workspace below it) is memoized: asking twice computes nothing the second time.
+		await store.answerOf({ workspace: team, thing: team, caller }, context);
+		let before = computes();
+		await store.answerOf({ workspace: team, thing: team, caller }, context);
+		assert.equal(computes() - before, 0);
+		// The leaf, watched by nobody, is computed for each question and kept nowhere.
+		before = computes();
+		for (let i = 0; i < 3; i++) await store.answerOf({ workspace: leaf, thing: leaf, caller }, context);
+		assert.equal(computes() - before, 3);
+		// Watched, it is memoized while the view lasts; released, computed again.
+		const view = await watch(w, leaf, { kind: "person", person: ada });
+		before = computes();
+		await store.answerOf({ workspace: leaf, thing: leaf, caller }, context);
+		assert.equal(computes() - before, 0);
+		view.stop();
+		await settle();
+		before = computes();
+		await store.answerOf({ workspace: leaf, thing: leaf, caller }, context);
+		assert.equal(computes() - before, 1);
+	});
+
+	it("an answer handed out never changes; an unchanged thing's answer keeps its object", async (t) => {
+		const w = await world(context);
+		t.after(() => w.close(context));
+		const { store, ada, team, plan } = await teamAndClub(w);
+		const view = await watch(w, team, { kind: "person", person: ada });
+		const old = view.last;
+		const copy = structuredClone(old);
+		await store.make({ kind: Board.name, name: "More", workspace: team, input: {}, by: BY }, context);
+		await settle();
+		assert.deepEqual(old, copy);
+		assert.notEqual(view.last, old);
+		assert.equal(view.last[plan], old[plan]);
+		view.stop();
+	});
+
+	it("a group view is asked only by the commits that touch where it looked or whom it names", async (t) => {
+		const w = await world(context);
+		t.after(() => w.close(context));
+		const { store, ada, team, club } = await teamAndClub(w);
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
+		await store.putParty({ workspace: team, party: { kind: "group", group: kids }, source: BY }, context);
+		const principal = { kind: "person", id: ada, name: "Ada" } as const;
+		await w.host.root(
+			async (ctx) => {
+				const group = await ctx.get(Group, { group: kids }, { readyTimeout: 500 });
+				const asks = () => w.count("things.world.group_asks");
+				let before = asks();
+				await store.putParty({ workspace: club, party: { kind: "agent", session: club }, source: BY }, context);
+				await settle();
+				assert.equal(asks() - before, 0, "a commit elsewhere asks no group view");
+				before = asks();
+				await store.removeParty({ workspace: team, party: { kind: "group", group: kids } }, context);
+				await settle();
+				assert.ok(asks() - before >= 1);
+				await until(group.state, (state) => state.kind !== "live", within("Ada no longer sees Kids", context));
+			},
+			context,
+			{ principal },
+		);
+	});
+});

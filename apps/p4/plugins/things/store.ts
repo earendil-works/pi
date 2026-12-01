@@ -1,9 +1,8 @@
 // The things store (`ThingsStore`): the only writer of the things plugin's tables (data model F: on disk only what
-// people set), their named queries, every write, and the access index in memory (`access.ts`), which its object owns,
-// reads through the same named queries (`reader.ts`), and hands admissions through `AccessHandles`. Every write is one
-// transaction, run one at a time with the index's loads, and followed by the index before the write answers, so a
-// caller's next admission sees it; the index and the writes see the kinds as one snapshot, installed in the index's
-// queue. Effects come after the commit: the `deleted` hooks of what it removed (`lifecycle.ts`), the sign-ins of the
+// people set), their named queries, every write, and the World (`world.ts`): the tables in memory (`caches.ts`) with
+// the rules and views over them, which its object owns and hands admissions through `AccessHandles`. Every write is
+// one transaction, run one at a time, and followed by the World before the write answers, so a caller's next
+// admission sees it; the World and the writes see the kinds as one snapshot, installed in the World's queue. Effects come after the commit: the `deleted` hooks of what it removed (`lifecycle.ts`), the sign-ins of the
 // persons it removed (`sign-outs.ts`), a kind's one thing made again (`one.ts`). Pi and the machine owner's person are
 // made at the first start. The writes themselves are the tree's (`tree.ts`), the tick rows' (`ticks.ts`), the people's
 // (`people.ts`), the cleanup's (`cleanup.ts`) and the make path's (`make.ts`); the tables are `tables.ts`'s.
@@ -26,7 +25,7 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { AccessIndex, type Asks, type Offered, type Touched } from "./access.ts";
+import { type Caches, openCaches } from "./caches.ts";
 import { callerOfKey } from "./callers.ts";
 import { Cleanup } from "./cleanup.ts";
 import {
@@ -46,6 +45,7 @@ import { InviteWrites, makeCheck, redeemCheck } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
 import type { KindInfo } from "./kind.ts";
 import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
+import { type Kinds, lookupOf } from "./lookup.ts";
 import { type MakeStore, make } from "./make.ts";
 import { catalogOf } from "./makes.ts";
 import { messages } from "./messages.ts";
@@ -60,8 +60,8 @@ import {
 	PersonColumns,
 	Persons,
 } from "./people.ts";
-import { namesOf, offeredTo, offers } from "./picker.ts";
-import { type Kinds, lookupOf, readAll, readerOf } from "./reader.ts";
+import { namesOf, offeredTo, offers, type PickerReads } from "./picker.ts";
+import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { serveSignOuts } from "./sign-outs.ts";
 import {
@@ -81,8 +81,9 @@ import {
 import { type MakeTarget, TickWrites } from "./ticks.ts";
 import { TreeWrites } from "./tree.ts";
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
+import { type Asks, World } from "./world.ts";
 
-/** A write checked first, in the same operation of the index: whether it may run, and what it answers if not. */
+/** A write checked first, in the same turn of the World's queue: whether it may run, and what it answers if not. */
 export type Checked<R> = { allowed(asks: Asks): Promise<boolean>; refused(): R };
 
 /** The key of the install's default home view's one row (`things.home`). */
@@ -109,8 +110,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// The machine's user names the owner's person at the first start.
 		const runtime = self.registry(ServerRuntime);
 		const q = namedQueries(self, t);
+		const caches = openCaches(self, t);
 		const people = new PeopleWrites(t);
-		// The kinds as the store's index and writes see them: one snapshot, installed inside the index's queue when the
+		// The kinds as the World and the writes see them: one snapshot, installed inside the World's queue when the
 		// registry changes (`kindsChanged`), so an operation never mixes two generations of a kind.
 		let installed: ReadonlyMap<string, TableItem<KindInfo>> | undefined;
 		// The interfaces' owners installed with them: what a kind is listed as implementing follows its owner.
@@ -124,7 +126,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			installedOwners ??= interfaces.value;
 			return installedOwners;
 		};
-		// The index reads a workspace's own tick rows as the `Workspace` contract's: its entry beside the kinds.
+		// The World reads a workspace's own tick rows as the `Workspace` contract's: its entry beside the kinds.
 		const kindsNow = () => {
 			lookup ??= lookupOf(new Map([...kindTable(), [WORKSPACE_KIND, WORKSPACE_ITEM]]), ownerTable());
 			return lookup;
@@ -141,41 +143,40 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		);
 		const tree = new TreeWrites(t, { kind: kindOf, workspaceKind }, grants, cleanup);
 		const invites = new InviteWrites(t, tree, people);
-		// The grants a kind cannot read, reported once each for this object's life.
-		const reported = new Set<string>();
 		// Set by `open`, before the store goes live: its own members (writes, the picker, `answerOf`) run only once
-		// live, so they read it set (`index!`); the handles other objects call may come before, so they ask
-		// (`index?.`).
-		let index: AccessIndex | undefined;
-		// Opened before the store goes live: Pi and the owner's person exist from the first start on, each made once (a
-		// start after the first writes nothing); the index works under the attempt's own context. Closed with the
-		// attempt: its watchers attach to the next attempt's index.
+		// live, so they read it set (`world!`); the handles other objects call may come before, so they ask
+		// (`world?.`).
+		let world: World | undefined;
+		// Opened before the store goes live (its caches loaded): Pi and the owner's person exist from the first start
+		// on, each made once (a start after the first writes nothing); the World works under the attempt's own context.
+		// Closed with the attempt: its watchers attach to the next attempt's World.
 		self.open(
 			async (ctx) => {
+				const catalog = () => catalogOf(kindTable(), workspaceKinds.value, ownerTable());
+				world = new World(caches, kindsNow, catalog, ctx);
 				await self.tx(async (tx) => {
 					await people.ensureOwner(tx, runtime.value.machine.user);
 					return tree.ensurePi(tx);
 				}, ctx);
-				const catalog = () => catalogOf(kindTable(), workspaceKinds.value, ownerTable());
-				index = new AccessIndex(readerOf(q, kindsNow, reported), kindsNow, catalog, ctx);
-				return index;
+				world.flush();
+				return world;
 			},
 			(opened) => opened.close(),
 		);
-		// Only `open`, `attach` and `answer` reach admissions: writes and the index's other operations stay the store's.
+		// Only `open`, `attach` and `answer` reach admissions: writes and the World's other operations stay the store's.
 		self.contribute(AccessHandles, {
 			get open() {
-				return index?.open === true;
+				return world?.open === true;
 			},
-			attach: async (workspace, caller, observer, ctx) => index?.attach(workspace, caller, observer, ctx),
-			answer: async (workspace, thing, caller, ctx) => index?.answer(workspace, thing, caller, ctx),
-			group: async (group, caller, observer, ctx) => index?.attachGroup(group, caller, observer, ctx),
+			attach: async (workspace, caller, observer, ctx) => world?.attach(workspace, caller, observer, ctx),
+			answer: async (workspace, thing, caller, ctx) => world?.answerNow(workspace, thing, caller, ctx),
+			group: async (group, caller, observer, ctx) => world?.attachGroup(group, caller, observer, ctx),
 		});
 		// The store's own context while it is live: what effects after a commit and a kind's one thing run under.
 		let live: Ctx<P4Principal> | undefined;
 		/**
-		 * One write: its transaction under `ctx`, one at a time with the index's work (`AccessIndex.commit`), which
-		 * follows it before the write answers; then its effects (the file's head).
+		 * One write: its transaction under `ctx`, one at a time (`World.commit`), which the World follows before the
+		 * write answers; then its effects (the file's head).
 		 */
 		const write = async <R>(
 			fn: (tx: Tx, changes: Changes) => Promise<R>,
@@ -184,7 +185,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		): Promise<R> => {
 			const retired: Retired[] = [];
 			const signedOut: string[] = [];
-			const transaction = (touched: Touched) =>
+			const transaction = () =>
 				self.tx(async (tx) => {
 					const retiring: Retiring = {
 						sources: new Set(),
@@ -192,7 +193,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						groups: new Set(),
 						workspaces: new Set(),
 					};
-					const changes: Changes = { ...touched, retired, signedOut, cut: [], cleared: [], retiring };
+					const changes: Changes = { retired, signedOut, cut: [], cleared: [], retiring };
 					const result = await fn(tx, changes);
 					// The cleanup's last step, once all the write retires is known: the persons its sources made.
 					await cleanup.settle(tx, changes);
@@ -204,11 +205,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					if (signedOut.length > 0) signOuts.endIn(tx, signedOut);
 					return result;
 				}, ctx);
-			// The store is live while it writes, so its index opened. A checked write is asked in the same operation.
+			// The store is live while it writes, so its World opened. A checked write is asked in the same turn.
 			const result =
 				checked === undefined
-					? await index!.commit(transaction)
-					: await index!.commitIf(checked.allowed, transaction, checked.refused);
+					? await world!.commit(transaction)
+					: await world!.commitIf(checked.allowed, transaction, checked.refused);
 			// The `made` still pending for what the write removed: aborted, once for all of them.
 			if (retired.length > 0 && live !== undefined) {
 				pendingRun.removed(new Set(retired.map((row) => row.thing)), live);
@@ -261,7 +262,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			workspaceKinds: () => workspaceKinds.value,
 			hooks: () => hooks.value,
 			write: (fn, ctx, checked) => write(fn, ctx, checked),
-			makes: async (workspace, caller, ctx) => (await index!.answer(workspace, workspace, caller, ctx))?.makes ?? [],
+			makes: async (workspace, caller, ctx) => world!.answerNow(workspace, workspace, caller, ctx)?.makes ?? [],
 			tree,
 			pending: pendingRun,
 		};
@@ -275,20 +276,22 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			live = ctx;
 			await seeding.all(ctx);
 		});
-		// The kinds and the interfaces' owners now, installed in the index's queue (one generation per operation).
+		// The kinds and the interfaces' owners now, installed in the World's queue (one generation per write).
 		const installKinds = async () => {
 			const snapshot = kinds.value;
 			const owners = interfaces.value;
+			// The registries tell their value as the store goes live too: the snapshot in use changes nothing.
+			if (snapshot === kindTable() && owners === ownerTable()) return;
 			const install = () => {
 				installed = snapshot;
 				installedOwners = owners;
 				lookup = undefined;
 			};
-			if (index === undefined) install();
-			else await index.kindsChanged(install);
+			if (world === undefined) install();
+			else await world.kindsChanged(install);
 		};
-		// A plugin loaded, reloaded or removed: the new kinds are installed in the index's queue, ticks read anew, every
-		// loaded workspace read again; a kind's one thing made (a delete waiting for the kind wakes on the registries
+		// A plugin loaded, reloaded or removed: the new kinds are installed in the World's queue, ticks read anew, every
+		// view asked again; a kind's one thing made (a delete waiting for the kind wakes on the registries
 		// itself, in its job).
 		self.on(kinds, async () => {
 			await installKinds();
@@ -297,9 +300,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// An interface's owner registered, gone or replaced: what each kind is listed as implementing (answers, the
 		// interfaces' Make offers) follows it, installed as the kinds are.
 		self.on(interfaces, () => installKinds());
-		// A workspace kind registered or gone: the index's catalog follows it.
+		// A workspace kind registered or gone: the World's catalog follows it.
 		self.on(workspaceKinds, async () => {
-			await index?.catalogChanged();
+			await world?.catalogChanged();
 		});
 		return {
 			...q,
@@ -307,43 +310,42 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			makeWorkspace: (args, ctx) => make(makeStore, { ...args, of: "workspace" }, ctx),
 			link: ({ caller, ...args }, ctx) =>
 				write(
-					(tx, touched) => tree.link(tx, touched, args),
+					(tx) => tree.link(tx, args),
 					ctx,
-					caller === undefined || caller.kind === "server" ? undefined : linkCheck(q, args, caller, ctx),
+					caller === undefined || caller.kind === "server" ? undefined : linkCheck(caches, args, caller, ctx),
 				),
-			unlink: (args, ctx) => write((tx, touched) => tree.unlink(tx, touched, args), ctx),
+			unlink: (args, ctx) => write((tx, changes) => tree.unlink(tx, changes, args), ctx),
 			move: ({ caller, ...args }, ctx) =>
 				write(
-					(tx, touched) => tree.move(tx, touched, args),
+					(tx) => tree.move(tx, args),
 					ctx,
-					caller === undefined || caller.kind === "server" ? undefined : moveCheck(q, args, caller, ctx),
+					caller === undefined || caller.kind === "server" ? undefined : moveCheck(caches, args, caller, ctx),
 				),
 			setArchived: ({ caller, ...args }, ctx) =>
 				write(
-					(tx, touched) => tree.setArchived(tx, touched, args),
+					(tx) => tree.setArchived(tx, args),
 					ctx,
 					caller === undefined || caller.kind === "server" ? undefined : linkHere(args.parent, caller, ctx),
 				),
 			archivedOf: ({ workspaces }, ctx) => archivedOf(q, workspaces, ctx),
 			madePending: pendingRun.madePending(self),
-			rename: ({ thing, name }, ctx) => write((tx, touched) => tree.rename(tx, touched, thing, name), ctx),
+			rename: ({ thing, name }, ctx) => write((tx) => tree.rename(tx, thing, name), ctx),
 			setView: ({ thing, view }, ctx) => write((tx) => tree.setView(tx, thing, view), ctx),
 			removeWorkspace: async ({ workspace }, ctx) => {
-				await write((tx, touched) => tree.cut(tx, touched, workspace), ctx);
+				await write((tx, changes) => tree.cut(tx, changes, workspace), ctx);
 				return null;
 			},
-			setSwitch: (args, ctx) => write((tx, touched) => tree.setSwitch(tx, touched, args), ctx),
-			setDefaults: (args, ctx) => write((tx, touched) => tree.setDefaults(tx, touched, args), ctx),
+			setSwitch: (args, ctx) => write((tx) => tree.setSwitch(tx, args), ctx),
+			setDefaults: (args, ctx) => write((tx) => tree.setDefaults(tx, args), ctx),
 			setHomeView: ({ view }, ctx) =>
 				write(async (tx) => {
 					tx.put(t.home, { mark: HOME, view });
 					return null;
 				}, ctx),
-			setTicks: ({ source, ticks: rows }, ctx) =>
-				write((tx, touched) => grants.setTicks(tx, touched, source, rows), ctx),
+			setTicks: ({ source, ticks: rows }, ctx) => write((tx) => grants.setTicks(tx, source, rows), ctx),
 			setTick: ({ caller, ...args }, ctx) =>
 				write(
-					(tx, touched) => grants.setTick(tx, touched, args),
+					(tx) => grants.setTick(tx, args),
 					ctx,
 					caller === undefined || caller.kind === "server" || args.thing === args.workspace
 						? undefined
@@ -351,38 +353,39 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				),
 			putParty: ({ caller, ...args }, ctx) =>
 				write(
-					(tx, touched) => tree.putParty(tx, touched, args),
+					(tx) => tree.putParty(tx, args),
 					ctx,
 					caller === undefined || caller.kind === "server"
 						? undefined
-						: offered(q, { workspace: args.workspace, caller, party: args.party }, ctx),
+						: offered(pickerReads(world!, q), { workspace: args.workspace, caller, party: args.party }, ctx),
 				),
-			removeParty: (args, ctx) => write(async (tx, touched) => tree.removeParty(tx, touched, args), ctx),
+			removeParty: (args, ctx) => write(async (tx) => tree.removeParty(tx, args), ctx),
 			createPerson: (args, ctx) => write((tx) => people.createPerson(tx, args), ctx),
 			makeGroup: (args, ctx) => write((tx) => people.makeGroup(tx, args), ctx),
 			makeWorkspaceGroup: ({ workspace, name, source }, ctx) =>
-				write(async (tx, touched) => {
+				write(async (tx) => {
 					await tree.mustBeWorkspace(tx, workspace);
 					const group = await people.makeGroup(tx, {
 						name,
 						managedBy: { kind: "workspace", workspace },
 						outside: false,
 					});
-					await tree.putParty(tx, touched, { workspace, party: { kind: "group", group }, source });
+					await tree.putParty(tx, { workspace, party: { kind: "group", group }, source });
 					return group;
 				}, ctx),
 			addToGroup: ({ caller, ...args }, ctx) =>
 				write(
-					(tx, touched) => people.addToGroup(tx, touched, args),
+					(tx) => people.addToGroup(tx, args),
 					ctx,
 					caller === undefined || caller.kind === "server"
 						? undefined
-						: offered(q, { caller, party: { kind: "person", person: args.person } }, ctx),
+						: offered(pickerReads(world!, q), { caller, party: { kind: "person", person: args.person } }, ctx),
 				),
 			picker: async ({ workspace, caller, query: text }, ctx) => {
-				const offeredNow: Offered = (at, candidates, who, context) => index!.offered(at, candidates, who, context);
-				const keys = await offeredTo(q, offeredNow, { workspace, caller }, ctx);
-				return namesOf(q, keys, text, ctx);
+				const w = world!;
+				const reads = pickerReads(w, q);
+				const keys = await offeredTo(reads, async (...args) => w.offered(...args), { workspace, caller }, ctx);
+				return namesOf(reads, keys, text);
 			},
 			createInvite: ({ caller, ...args }, ctx) =>
 				write(
@@ -391,11 +394,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					caller === undefined || caller.kind === "server" ? undefined : makeCheck(args.group, caller, ctx),
 				),
 			redeemInvite: ({ link, person }, ctx) =>
-				write((tx, changes) => invites.redeem(tx, changes, link, person), ctx, redeemCheck(t, link, ctx)),
+				write((tx) => invites.redeem(tx, link, person), ctx, redeemCheck(t, link, ctx)),
 			spendInvite: ({ link, person }, ctx) => write((tx) => invites.spend(tx, link, person), ctx),
-			setProviderGroups: (args, ctx) => write((tx, touched) => people.setProviderGroups(tx, touched, args), ctx),
-			removeFromGroup: (args, ctx) => write((tx, touched) => people.removeFromGroup(tx, touched, args), ctx),
-			removeMember: (args, ctx) => write((tx, touched) => people.removeMember(tx, touched, args), ctx),
+			setProviderGroups: (args, ctx) => write((tx) => people.setProviderGroups(tx, args), ctx),
+			removeFromGroup: (args, ctx) => write((tx) => people.removeFromGroup(tx, args), ctx),
+			removeMember: (args, ctx) => write((tx) => people.removeMember(tx, args), ctx),
 			machineOwner: async (_args, ctx) => {
 				const marked = (await t.owner.get({ mark: "owner" }, ctx))?.person;
 				const [owner] = marked === undefined ? [] : (await q.persons.one.page({ person: marked }, 1, ctx)).items;
@@ -403,9 +406,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				return { person: owner.person, name: owner.name };
 			},
 			deleteEverythingFrom: ({ source }, ctx) =>
-				write((tx, touched) => cleanup.deleteEverythingFrom(tx, touched, source), ctx),
+				write((tx, changes) => cleanup.deleteEverythingFrom(tx, changes, source), ctx),
 			answerOf: async ({ workspace, thing, caller }, ctx) =>
-				(await index!.answer(workspace, thing, callerOfKey(caller), ctx)) ?? null,
+				world!.answerNow(workspace, thing, callerOfKey(caller), ctx) ?? null,
 		};
 	});
 }
@@ -415,7 +418,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
  * `notOffered`.
  */
 function offered(
-	q: ReturnType<typeof namedQueries>,
+	q: PickerReads,
 	{ workspace, caller, party }: { readonly workspace?: string; readonly caller: Caller; readonly party: Party },
 	ctx: Context,
 ): Checked<null> {
@@ -455,17 +458,17 @@ function hereCheck(
  * above are asked, one keyed read of the link each (the line's depth), never the thing's other links.
  */
 function linkCheck(
-	q: ReturnType<typeof namedQueries>,
+	c: Caches,
 	{ workspace, thing }: { readonly workspace: string; readonly thing: string },
 	caller: Caller,
 	ctx: Context,
 ): Checked<null> {
 	return {
 		allowed: async (asks) => {
-			const [line] = await readAll(q.workspaces.one, { workspace }, ctx);
+			const line = c.workspaces.get({ workspace });
 			if (line === undefined || !(await asks.available(workspace, thing, ctx))) return false;
-			for (const at of line.path.slice(0, -1)) {
-				if ((await readAll(q.links.one, { workspace: at, thing }, ctx)).length === 0) continue;
+			for (let at = line.parent; at !== ""; at = c.workspaces.get({ workspace: at })?.parent ?? "") {
+				if (c.links.get({ workspace: at, thing }) === undefined) continue;
 				const there = await asks.answer(at, at, caller, ctx);
 				if (there?.ticks.includes("link") === true && (await asks.answer(at, thing, caller, ctx)) !== undefined)
 					return true;
@@ -486,7 +489,7 @@ function linkCheck(
  * available in `workspace` (not hidden on its way down). Refused with `mayNotMove`.
  */
 function moveCheck(
-	q: ReturnType<typeof namedQueries>,
+	c: Caches,
 	{ workspace, from, thing }: { readonly workspace: string; readonly from: string; readonly thing: string },
 	caller: Caller,
 	ctx: Context,
@@ -496,8 +499,11 @@ function moveCheck(
 			const link = async (at: string) => (await asks.answer(at, at, caller, ctx))?.ticks.includes("link") === true;
 			if (!(await link(workspace)) || !(await link(from))) return false;
 			if ((await asks.answer(from, thing, caller, ctx)) === undefined) return false;
-			const [line] = await readAll(q.workspaces.one, { workspace }, ctx);
-			return line !== undefined && (!line.path.includes(from) || (await asks.available(workspace, thing, ctx)));
+			const line = c.workspaces.get({ workspace });
+			const above = c.workspaces.get({ workspace: from });
+			if (line === undefined) return false;
+			const below = above !== undefined && line.pathText.startsWith(above.pathText);
+			return !below || (await asks.available(workspace, thing, ctx));
 		},
 		refused: () => {
 			throw invalid("args", `things: no Link where ${thing} is and here`, {
@@ -519,7 +525,7 @@ function linkHere<R>(workspace: string, caller: Caller, ctx: Context): Checked<R
 
 /**
  * Whether each of `workspaces` is archived now (target §8): its line's own mark, else one of its path's ancestors'.
- * Two keyed reads (the lines, then the ancestors they name), never the access index; ids of no workspace are left out,
+ * Two keyed reads (the lines, then the ancestors they name), never the World; ids of no workspace are left out,
  * and so are those below a removed workspace (a removal cuts a subtree's top line at once and sweeps the lines below
  * later: such a line is no workspace any more).
  */
@@ -612,6 +618,11 @@ function makeTargetOf(
 
 /** An interface's Make tick's target (see `makeTargetOf`). */
 const INTERFACE_TARGET: MakeTarget = { kind: "interface" };
+
+/** What the picker reads (`picker.ts`): the World's caches and meetings, and the store's directory. */
+function pickerReads(world: World, q: ReturnType<typeof namedQueries>): PickerReads {
+	return { c: world.c, meetings: (keys, party) => world.meetings(keys, party), q };
+}
 
 /** Every named query of the store, each with the index its condition and order search. */
 function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {

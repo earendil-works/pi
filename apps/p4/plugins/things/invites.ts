@@ -23,7 +23,6 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { hashToken, matchesHash, newToken } from "@earendil-works/p4/v1/server";
-import type { Asks } from "./access.ts";
 import { actsAs, callerOf, THINGS } from "./callers.ts";
 import type { Redeemed, Spent } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
@@ -31,8 +30,8 @@ import { managedByKey, sourceKey } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Groups, Invites, type PeopleTables, type PeopleWrites } from "./people.ts";
 import { outsideSubtree, type PlacementTables, placementOfGroup } from "./placement.ts";
-import type { Changes } from "./tables.ts";
 import type { TreeWrites } from "./tree.ts";
+import type { Asks } from "./world.ts";
 
 /** How long a link is valid unless it says: 7 days (R39). */
 const DEFAULT_EXPIRES = 7 * 24 * 60 * 60_000;
@@ -124,7 +123,7 @@ export class InviteWrites {
 	 * group is taken out of the workspace (its manager took every guest out: putting it back would bring them all back),
 	 * or a link whose group is gone.
 	 */
-	async redeem(tx: Tx, touched: Changes, link: string, person: string | undefined): Promise<Redeemed> {
+	async redeem(tx: Tx, link: string, person: string | undefined): Promise<Redeemed> {
 		const row = await this.#valid(tx, link);
 		if (row === undefined) return REFUSED;
 		if (row.expires <= Date.now() || !(await this.#tree.isLive(tx, row.workspace))) {
@@ -136,7 +135,7 @@ export class InviteWrites {
 		const into = await this.#destination(tx, row);
 		if (into === undefined) return REFUSED;
 		const who = person ?? (await this.#people.createPerson(tx, { name: row.name, madeBy: row.by }));
-		await this.#bringIn(tx, touched, row, into, who);
+		await this.#bringIn(tx, row, into, who);
 		if (!row.several) {
 			if (person === undefined) tx.put(this.#t.invites, { ...row, redeemedBy: who });
 			else tx.delete(this.#t.invites, { invite: row.invite });
@@ -184,28 +183,27 @@ export class InviteWrites {
 	}
 
 	/** Puts `person` where `into` says, as `row`'s maker's act (`actsAs`); into the link's group too. */
-	async #bringIn(tx: Tx, touched: Changes, row: InviteRow, into: Destination, person: string): Promise<void> {
+	async #bringIn(tx: Tx, row: InviteRow, into: Destination, person: string): Promise<void> {
 		const { workspace } = row;
 		const source = actsAs(row.by);
 		switch (into.kind) {
 			case "member": {
 				const party = { kind: "person", person } as const;
 				if (!(await this.#tree.isPutIn(tx, workspace, party))) {
-					await this.#tree.putParty(tx, touched, { workspace, party, source });
+					await this.#tree.putParty(tx, { workspace, party, source });
 				}
 				break;
 			}
 			case "guest":
-				this.#join(tx, touched, into.guests ?? (await this.#makeGuests(tx, touched, workspace)), person, source);
+				this.#join(tx, into.guests ?? (await this.#makeGuests(tx, workspace)), person, source);
 				break;
 		}
-		if (row.group !== "") this.#join(tx, touched, row.group, person, source);
+		if (row.group !== "") this.#join(tx, row.group, person, source);
 	}
 
 	/** `person` into `group` as `source` (both exist: the person may be made in this write, which reads can't see). */
-	#join(tx: Tx, touched: Changes, group: string, person: string, source: Source): void {
+	#join(tx: Tx, group: string, person: string, source: Source): void {
 		tx.put(this.#t.groupMembers, { group, person, source, sourceKey: sourceKey(source) });
-		touched.persons.add(person);
 	}
 
 	/** The workspace's own Guests group, if it has one (an outside group it manages; index `outside_of`). */
@@ -220,13 +218,13 @@ export class InviteWrites {
 	}
 
 	/** Makes the workspace's Guests group and puts it in there, at its first guest (by the things plugin itself). */
-	async #makeGuests(tx: Tx, touched: Changes, workspace: string): Promise<string> {
+	async #makeGuests(tx: Tx, workspace: string): Promise<string> {
 		const group = await this.#people.makeGroup(tx, {
 			name: "Guests",
 			managedBy: { kind: "workspace", workspace },
 			outside: true,
 		});
-		await this.#tree.putParty(tx, touched, { workspace, party: { kind: "group", group }, source: THINGS });
+		await this.#tree.putParty(tx, { workspace, party: { kind: "group", group }, source: THINGS });
 		return group;
 	}
 

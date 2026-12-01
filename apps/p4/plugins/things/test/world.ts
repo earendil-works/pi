@@ -57,7 +57,7 @@ export type World = {
 	readonly path: string;
 	/** What the host reported. */
 	readonly errors: readonly HostError[];
-	/** The sum of metric `name` so far (`things.access.reads`, `chord.query.runs`, ...); a host without the recorder throws. */
+	/** The sum of metric `name` so far (`things.world.computes`, `chord.query.runs`, ...); a host without the recorder throws. */
 	count(name: string): number;
 	/** Every row of the things store's table `table` (`ticks`, `pending`, ...) as the file has it now. */
 	rows(table: string): Record<string, SQLOutputValue>[];

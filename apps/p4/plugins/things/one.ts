@@ -92,7 +92,7 @@ export class OneSeeding {
 					store,
 					{ of: "thing", kind, workspace, name: one.name, input: one.input, by },
 					ctx,
-					(tx, changes, made) => store.tree.makeOne(tx, changes, made),
+					(tx, made) => store.tree.makeOne(tx, made),
 				);
 			} catch (error) {
 				if (!unchanged()) continue;

@@ -347,7 +347,7 @@ function checkWorkspaceKind(
 }
 
 /**
- * The `Workspace` contract as a kind of the things layer (`things.workspace`): what the access index reads of a
+ * The `Workspace` contract as a kind of the things layer (`things.workspace`): what the World reads of a
  * workspace's own tick rows (their version, whom each tick is for). Its ticks are for all (a setup agent may hold them,
  * decision 81). No thing is of it, and nobody makes one: workspaces are made by their workspace kinds.
  */
@@ -375,7 +375,7 @@ const WORKSPACE_INFO: KindInfo = {
 export const WorkspaceContractKind = kindOf<typeof Workspace, Record<never, never>>(Workspace, WORKSPACE_INFO);
 
 /**
- * The `Workspace` contract's entry where the access index and the tick writes look kinds up (`store.ts`): beside the
+ * The `Workspace` contract's entry where the World and the tick writes look kinds up (`store.ts`): beside the
  * registered kinds, never in `ThingKinds` (a workspace is no thing; nobody makes one of it), the things plugin's.
  */
 export const WORKSPACE_ITEM: TableItem<KindInfo> = { value: WorkspaceContractKind.info, plugin: THINGS_PLUGIN };

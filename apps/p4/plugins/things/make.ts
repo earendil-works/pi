@@ -48,7 +48,7 @@ export type MakeStore = {
 	workspaceKinds(): ReadonlyMap<string, TableItem<WorkspaceKindInfo>>;
 	hooks(): ReadonlyMap<string, TableItem<KindHook>>;
 	write<R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Ctx<P4Principal>, checked?: Checked<R>): Promise<R>;
-	/** What `caller` may make in `workspace` now (one question of the access index, not live). */
+	/** What `caller` may make in `workspace` now (one question of the World, not live). */
 	makes(workspace: string, caller: Caller, ctx: Ctx<P4Principal>): Promise<Makes>;
 	readonly tree: TreeWrites;
 	readonly pending: PendingMakesRun;
@@ -92,12 +92,8 @@ export async function make(
 	store: MakeStore,
 	request: MakeRequest,
 	ctx: Ctx<P4Principal>,
-	commit: (tx: Tx, changes: Changes, made: Made, target: MakeTarget) => Promise<string> = (
-		tx,
-		changes,
-		made,
-		target,
-	) => committed(store.tree, tx, changes, made, target),
+	commit: (tx: Tx, made: Made, target: MakeTarget) => Promise<string> = (tx, made, target) =>
+		committed(store.tree, tx, made, target),
 ): Promise<string> {
 	// The kind as its plugin registered it, read before the first wait: its data (`target`) and its hooks contribution,
 	// the registration the make keeps to (a kind's data and hooks come from one contributor, so a reload or an
@@ -149,9 +145,9 @@ export async function make(
 			plugin: target.plugin,
 		};
 		const stands = await store.write(
-			async (tx, changes) => {
+			async (tx) => {
 				unchanged();
-				const id = await commit(tx, changes, made, target);
+				const id = await commit(tx, made, target);
 				if (id === thing && hooks?.made !== undefined) store.pending.commit(tx, pending, answer.input, request.by);
 				return id;
 			},
@@ -216,9 +212,9 @@ function offered(request: MakeRequest, caller: Caller, ctx: Ctx<P4Principal>): C
 }
 
 /** The tree's write of `made`: a workspace kind's line, or a thing kind's thing and link. */
-async function committed(tree: TreeWrites, tx: Tx, changes: Changes, made: Made, target: MakeTarget): Promise<string> {
-	if (target.of === "workspace") await tree.makeWorkspace(tx, changes, made, target.info);
-	else await tree.make(tx, changes, made);
+async function committed(tree: TreeWrites, tx: Tx, made: Made, target: MakeTarget): Promise<string> {
+	if (target.of === "workspace") await tree.makeWorkspace(tx, made, target.info);
+	else await tree.make(tx, made);
 	return made.thing;
 }
 
