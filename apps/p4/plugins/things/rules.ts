@@ -10,8 +10,9 @@
 
 import type { Static } from "@earendil-works/p4/v1";
 import type { Answer as AnswerSchema, Archived } from "./contract.server.ts";
+import type { TickFor } from "./contract.ts";
 import { type Party, type Source, WORKSPACE_KIND } from "./contract.ts";
-import type { Stacking, TickFor } from "./kind.ts";
+import type { Stacking } from "./kind.ts";
 import { isMakeTick, type MakeRows, sameMakes } from "./makes.ts";
 import type { AppInfo } from "./workspace.ts";
 

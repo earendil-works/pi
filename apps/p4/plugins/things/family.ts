@@ -33,10 +33,10 @@ import {
 	type TickName,
 } from "@earendil-works/p4/v1";
 import { collect } from "./collect.ts";
+import { checkName } from "./contract.ts";
 import type { MakeProps, Making, ServerHooks } from "./hooks.ts";
 import {
 	type ChordTicks,
-	checkName,
 	type Declaration,
 	type DefaultTicks,
 	declareKind,

@@ -18,9 +18,9 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
 import type { TickInput } from "./contract.server.ts";
-import { type Party, partyKey, type Source, sourceKey, WORKSPACE_KIND } from "./contract.ts";
+import { covers, type Party, partyKey, type Source, sourceKey, type TickFor, WORKSPACE_KIND } from "./contract.ts";
 import type { FamilyMembersTable } from "./family.ts";
-import { covers, type DefaultTicks, type KindInfo, type Makers, type TickFor, tickFor } from "./kind.ts";
+import { type DefaultTicks, type KindInfo, type Makers, tickFor } from "./kind.ts";
 import { isMakeTick, type MakeTick, makeTickTarget } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { audienceOf } from "./rules.ts";

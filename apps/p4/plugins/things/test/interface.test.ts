@@ -1,0 +1,233 @@
+// Interfaces (`interface.ts`, target §7): `defineInterface` declares an interface's members and ticks (labels, whom each
+// is for, what it gives) and their default ticks as one Chord contract that is never served, with the declaration policy
+// of ticks (labels, audiences over the closure, default ticks for their party, no `name`, no `/` or `@`); keyed,
+// `queries` and ordered members are refused (a kind's contract is remote); its identity is its name, version and
+// fingerprint, the contract's with whom each tick is for: two copies of one declaration are one identity, ticks for
+// other audiences another one, labels and default ticks no part of it; `evolveInterface` applies Chord's edits
+// (recorded for kinds to replay), updates the declaration data kinds born on it merge (members, ticks with `for`
+// carried through renames and splits, default ticks carried), and checks the step's mappings in the shape of Chord's
+// `accepts`: exactly the members changed or removed, a removed method's left out where only kinds can serve it.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+	keyed,
+	memberNames,
+	method,
+	obj,
+	oneOf,
+	ordered,
+	queries,
+	str,
+	tickMapping,
+	ticksOf,
+} from "@earendil-works/p4/v1";
+import { defineInterface, evolveInterface, historyOf, plainMembers, sameIdentity } from "../interface.ts";
+
+const label = (key: string) => ({ namespace: "test", key, params: [] });
+
+const Status = oneOf("ready", "unavailable");
+const ExecArgs = obj({ command: str() });
+const ExecResult = obj({ output: str() });
+
+/** The device interface's first version: a plain status, Use for people, Work for agents giving `exec`. */
+const DeviceV1 = defineInterface("test.device", {
+	version: 1,
+	state: { status: Status },
+	methods: { exec: method(ExecArgs, ExecResult) },
+	ticks: {
+		use: { label: label("use"), for: "people" },
+		work: { label: label("work"), for: "agents", gives: ["exec"] },
+	},
+	defaultTicks: { everyone: ["use"], agents: ["work"] },
+});
+
+describe("an interface", () => {
+	it("is one Chord contract of its members, ticks and `name`, with its data and identity", () => {
+		const { contract, data, identity } = DeviceV1;
+		assert.deepEqual([contract.name, contract.version], ["test.device", 1]);
+		assert.deepEqual(memberNames(contract).state.toSorted(), ["name", "status"]);
+		assert.deepEqual(
+			ticksOf(contract).map(({ name, gives }) => [name, [...gives]]),
+			[
+				["use", []],
+				["work", ["exec"]],
+			],
+		);
+		assert.deepEqual(Object.keys(data.state), ["status"]);
+		assert.deepEqual(data.ticks.use, { label: label("use"), for: "people", gives: [] });
+		assert.deepEqual(data.ticks.work?.for, "agents");
+		assert.deepEqual(data.defaultTicks, { everyone: ["use"], agents: ["work"] });
+		assert.deepEqual([identity.name, identity.version], ["test.device", 1]);
+		assert.deepEqual([...plainMembers(data)], ["status"]);
+		assert.equal(DeviceV1.previous, undefined);
+	});
+
+	it("is one identity across copies of its declaration; another tick audience is another identity, a label none", () => {
+		const declare = (work: "agents" | "all", workLabel = "work") =>
+			defineInterface("test.device", {
+				version: 1,
+				state: { status: Status },
+				methods: { exec: method(ExecArgs, ExecResult) },
+				ticks: {
+					use: { label: label("use"), for: "people" },
+					work: { label: label(workLabel), for: work, gives: ["exec"] },
+				},
+			});
+		assert.ok(sameIdentity(declare("agents").identity, DeviceV1.identity));
+		assert.ok(sameIdentity(declare("agents", "run").identity, DeviceV1.identity));
+		const other = declare("all");
+		// The same wire shape: Chord's fingerprint agrees; whom a tick is for tells the identities apart.
+		assert.equal(other.contract.fingerprint, DeviceV1.contract.fingerprint);
+		assert.notEqual(other.identity.fingerprint, DeviceV1.identity.fingerprint);
+	});
+
+	it("refuses keyed, `queries` and ordered members: they exist only in local contracts", () => {
+		const declare = (state: object) =>
+			// A JavaScript caller past the types (an interface's state holds schemas only).
+			defineInterface("test.x", { version: 1, state, ticks: { use: { label: label("use") } } } as never);
+		assert.throws(() => declare({ notes: keyed(str()) }));
+		assert.throws(() => declare({ rows: queries(obj({ id: str() }), { one: obj({ id: str() }) }) }));
+		assert.throws(() => declare({ rows: ordered(obj({ id: str() }), { key: ["id"] }) }));
+		// The types: an interface's state holds schemas only.
+		// @ts-expect-error a keyed member
+		const state: NonNullable<Parameters<typeof defineInterface>[1]["state"]> = { notes: keyed(str()) };
+		void state;
+	});
+
+	it("keeps the declaration policy of ticks: labels, audiences over the closure, default ticks, `name`, names", () => {
+		const declare = (ticks: object, defaultTicks: object = {}, state: object = {}) =>
+			// A JavaScript caller past the types: the policy holds at runtime too.
+			defineInterface("test.x", { version: 1, methods: { doIt: method() }, state, ticks, defaultTicks } as never);
+		assert.throws(
+			() =>
+				declare({ run: { label: label("run"), gives: ["bash"] }, bash: { label: label("bash"), for: "agents" } }),
+			/test.x v1.ticks.run: gives "bash", which is not for all/,
+		);
+		assert.throws(
+			() => declare({ look: { label: label("look"), for: "people" } }, { agents: ["look"] }),
+			/defaultTicks.agents: "look" is no tick for agents/,
+		);
+		assert.throws(() => declare({ run: { gives: ["doIt"] } }), /a tick needs a label/);
+		assert.throws(() => declare({ "@run": { label: label("run") } }), /may hold no "\/" or "@"/);
+		assert.throws(
+			() => declare({ run: { label: label("run") } }, {}, { name: str() }),
+			/"name" is on every reference/,
+		);
+		assert.throws(
+			() => defineInterface("test/x", { version: 1, ticks: { use: { label: label("use") } } }),
+			/may hold no "\/" or "@"/,
+		);
+	});
+});
+
+describe("an interface's next version (`evolveInterface`)", () => {
+	const DeviceV2 = evolveInterface(
+		DeviceV1,
+		(e) =>
+			e
+				.state("status", obj({ kind: Status }))
+				.addState("info", str())
+				.renameTick("work", "run"),
+		{ state: { status: (now: { kind: "ready" | "unavailable" }) => now.kind } },
+	);
+
+	it("applies Chord's edits, records them, and updates the data kinds born on it merge", () => {
+		assert.equal(DeviceV2.version, 2);
+		assert.equal(DeviceV2.previous, DeviceV1);
+		assert.deepEqual(
+			DeviceV2.step?.ops.map(([edit]) => edit),
+			["state", "addState", "renameTick"],
+		);
+		assert.deepEqual([...(DeviceV2.step?.changes ?? [])].sort(), ["info:state", "status:state"]);
+		assert.deepEqual(Object.keys(DeviceV2.data.state).sort(), ["info", "status"]);
+		// The renamed tick keeps whom it is for, and the default ticks follow it.
+		assert.deepEqual(DeviceV2.data.ticks.run, { label: label("work"), for: "agents", gives: ["exec"] });
+		assert.deepEqual(DeviceV2.data.defaultTicks, { everyone: ["use"], agents: ["run"], guests: undefined });
+		assert.deepEqual(tickMapping(DeviceV2.contract, 1)?.get("work"), ["run"]);
+		assert.deepEqual(
+			historyOf(DeviceV2).map(({ version }) => version),
+			[1, 2],
+		);
+		assert.notEqual(DeviceV2.identity.fingerprint, DeviceV1.identity.fingerprint);
+	});
+
+	it("takes `for` of new ticks and new default ticks from its data", () => {
+		const next = evolveInterface(
+			DeviceV1,
+			(e) => e.addTick("watch", { label: label("watch") }),
+			{},
+			{
+				for: { watch: "people" },
+				defaultTicks: { everyone: ["use", "watch"] },
+			},
+		);
+		assert.equal(next.data.ticks.watch?.for, "people");
+		assert.deepEqual(next.data.defaultTicks, { everyone: ["use", "watch"] });
+		assert.throws(
+			() =>
+				evolveInterface(
+					DeviceV1,
+					(e) => e.addTick("watch", { label: label("watch") }),
+					{},
+					{
+						for: { watch: "people" },
+						defaultTicks: { agents: ["watch"] },
+					},
+				),
+			/defaultTicks.agents: "watch" is no tick for agents/,
+		);
+	});
+
+	it("checks its mappings: exactly what the step changed or removed, of the right shape", () => {
+		const step = (edit: (e: never) => unknown, mappings: object) =>
+			// A JavaScript caller past the types: the shapes hold at runtime.
+			evolveInterface(DeviceV1, edit as never, mappings as never);
+		assert.throws(
+			() => step((e: { state: (m: string, s: unknown) => unknown }) => e.state("status", str()), {}),
+			/test.device v2 mappings\[1\].state.status: missing mapping/,
+		);
+		assert.throws(
+			() =>
+				step((e: { addState: (m: string, s: unknown) => unknown }) => e.addState("info", str()), {
+					state: { info: () => "" },
+				}),
+			/state.info: unnecessary mapping/,
+		);
+		assert.throws(
+			() =>
+				step(
+					(e: { args: (m: string, s: unknown) => unknown }) => e.args("exec", obj({ command: str(), cwd: str() })),
+					{
+						methods: { exec: { result: () => ({}) } },
+					},
+				),
+			/methods.exec.args: missing mapping/,
+		);
+		assert.throws(
+			() =>
+				step((e: { removeState: (m: string) => unknown }) => e.removeState("status"), {
+					state: { status: "nope" },
+				}),
+			/state.status: expected a function or "refuse"/,
+		);
+		assert.throws(() => step((e) => e, { cows: {} }), /cows: unknown section/);
+	});
+
+	it("leaves a removed method's mapping to each kind where its owner can't write it", () => {
+		const next = evolveInterface(DeviceV1, (e) => e.removeMethod("exec"));
+		assert.deepEqual(Object.keys(next.data.methods), []);
+		// Its ticks no longer give it.
+		assert.deepEqual(next.data.ticks.work?.gives, []);
+		const refused = evolveInterface(DeviceV1, (e) => e.removeMethod("exec"), { methods: { exec: "refuse" } });
+		assert.equal(refused.step?.mappings.methods?.exec, "refuse");
+	});
+
+	it("refuses an edit that does not return the editor it was given", () => {
+		assert.throws(
+			// The types take any edits' result; Chord's rule holds at runtime.
+			() => evolveInterface(DeviceV1, () => ({})),
+			/must return the editor it was given/,
+		);
+	});
+});

@@ -9,6 +9,7 @@
 
 import {
 	type Contract,
+	type CurrentTicks,
 	evolve,
 	type Followed,
 	type Implementation,
@@ -16,7 +17,6 @@ import {
 	type Method,
 	memberNames,
 	obj,
-	oneOf,
 	remote,
 	type Schema,
 	Server,
@@ -27,13 +27,18 @@ import {
 	tickMapping,
 	ticksOf,
 } from "@earendil-works/p4/v1";
-import { RESERVED, THING_PARAMS, ThingAdmission } from "./contract.ts";
-
-/** Whom a tick can be given: the agents (the agents party, one session's agents), people, or both. */
-export const TickFor = oneOf("agents", "people", "all");
-
-/** Whom a tick can be given (see `TickFor`). */
-export type TickFor = Static<typeof TickFor>;
+import { checkName, checkTicks, THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
+import {
+	checkDefaults,
+	type EditOp,
+	forwarding,
+	type InterfaceData,
+	type InterfaceIdentity,
+	interfaceNames,
+	plainMembers,
+	replay,
+	type ThingInterface,
+} from "./interface.ts";
 
 /**
  * A tick as a kind declares it: its label (required here, optional in Chord), whom it is for (`all` when left out),
@@ -95,11 +100,22 @@ export type KindInfo = {
 	 * plugins' contributions (`family.ts`).
 	 */
 	readonly family: "one" | "many";
+	/** The interface it implements at its current version (`undefined`: none, for its whole history). */
+	readonly interface: ThingInterface | undefined;
+	/**
+	 * Its versions from its first: each its real Chord contract handle (what a reference of that version holds) and the
+	 * interface identity it implemented (none for a kind that implements none).
+	 */
+	readonly versions: readonly KindVersion[];
 };
+
+/** One version of a kind: its contract handle, and the interface version it implemented. */
+export type KindVersion = { readonly contract: Contract; readonly implements: InterfaceIdentity | undefined };
 
 /**
  * The things layer's data a kind's next version may change (`Kind.evolve`'s `data`): `for` and the default ticks
- * typed by the next version's tick names `T`, a new make input `I` (its type the next kind's).
+ * typed by the next version's tick names `T` (the kind's own: an interface's come with the interface), a new make input
+ * `I` (its type the next kind's).
  */
 export type KindData<T extends string = string, I extends Schema = Schema> = {
 	readonly for?: { readonly [K in T]?: TickFor };
@@ -143,22 +159,183 @@ type GivenBy<T> = { [K in keyof T]: T[K] extends { readonly gives: readonly (inf
 /** What an edit of `name` lacks (see `KeepsName`). */
 type NameRefused = { readonly "~name": "`name` is on every reference: no edit removes, changes or gives it" };
 
-/** A kind: its name, its Chord contract, its data, and how to make its next version. */
-export type ThingKind<C extends Contract = Contract, I = unknown> = {
+/** The members of contract `C`'s current version. */
+type MembersOf<C extends Contract> = NonNullable<EditorOf<C>["~members"]>;
+
+/**
+ * What a kind implementing interface `F` inherits, typed: the interface version's state (without `name`, which every
+ * kind has), methods, events and ticks; nothing for a kind that implements none.
+ */
+type Inherited<F> = F extends ThingInterface<infer IC>
+	? {
+			readonly state: Omit<MembersOf<IC>["state"], "name">;
+			readonly methods: MembersOf<IC>["methods"];
+			readonly events: NonNullable<MembersOf<IC>["events"]>;
+			readonly ticks: CurrentTicks<IC>;
+		}
+	: {
+			readonly state: Record<never, never>;
+			readonly methods: Record<never, never>;
+			readonly events: Record<never, never>;
+			readonly ticks: Record<never, never>;
+		};
+
+/** The names interface `F` declares: its members and ticks, which a kind implementing it never reuses. */
+type InheritedNames<F> =
+	| keyof Inherited<F>["state"]
+	| keyof Inherited<F>["methods"]
+	| keyof Inherited<F>["events"]
+	| keyof Inherited<F>["ticks"];
+
+/** The plain members of interface `F`: those no tick of it gives. */
+type PlainOf<F> = Exclude<
+	keyof Inherited<F>["state"] | keyof Inherited<F>["methods"] | keyof Inherited<F>["events"],
+	GivenBy<Inherited<F>["ticks"]>
+>;
+
+/** Interface `F`'s ticks as state members, so a kind's own ticks may give them and may not reuse their names. */
+type TicksAsMembers<F> = { readonly [K in keyof Inherited<F>["ticks"]]: StringSchema };
+
+/** `X` with every name of `Names` refused (`never`): a kind's own member reusing an inherited name fails to compile. */
+type Unshared<X, Names> = { readonly [K in keyof X]: K extends Names ? never : X[K] };
+
+/**
+ * Kind ticks `T` checked against interface `F`'s plain members `P`: a tick naming one is refused (it would make the
+ * member given, absent from every consumer's reference without that tick).
+ */
+type PlainStaysPlain<T, P> = {
+	readonly [K in keyof T]: T[K] extends { readonly gives: readonly (infer G)[] }
+		? [G & P] extends [never]
+			? unknown
+			: PlainRefused
+		: unknown;
+};
+
+/** What a kind tick giving a plain interface member lacks (see `PlainStaysPlain`). */
+type PlainRefused = { readonly "~plain": "a plain interface member stays plain: no kind tick gives it" };
+
+/**
+ * What a kind's own edits `E` keep of interface `F`'s part: every inherited member and tick still there, and no edit
+ * changing an inherited member (only `Kind.evolve`'s `implements` step changes them); else refused in the types.
+ */
+type KeepsInterface<F, E extends Edits> = [F] extends [undefined]
+	? unknown
+	: [Extract<NonNullable<E["~changes"]>, readonly [InheritedNames<F>, string]>] extends [never]
+		? [
+				Exclude<
+					keyof Inherited<F>["state"] | keyof Inherited<F>["methods"],
+					keyof NonNullable<E["~members"]>["state"] | keyof NonNullable<E["~members"]>["methods"]
+				>,
+			] extends [never]
+			? [Exclude<keyof Inherited<F>["ticks"], keyof NonNullable<E["~ticks"]>>] extends [never]
+				? unknown
+				: InterfaceRefused
+			: InterfaceRefused
+		: InterfaceRefused;
+
+/** What a kind's own edit of its interface's part lacks (see `KeepsInterface`). */
+type InterfaceRefused = {
+	readonly "~interface": "a kind's own edits never touch its interface's part: its implements step changes it";
+};
+
+/** The last step of contract `C`'s history. */
+type LastStep<C extends Contract> = NonNullable<C["~shape"]>["history"] extends readonly [...unknown[], infer L]
+	? L
+	: never;
+
+/** The current version of contract `C`, as Chord's history writes it (a text). */
+type VersionOfContract<C extends Contract> = LastStep<C> extends { readonly version: infer V } ? V : never;
+
+/** The version of interface `F`'s contract (see `VersionOfContract`). */
+type VersionOf<F> = F extends ThingInterface<infer IC> ? VersionOfContract<IC> : never;
+
+/** The changes of history `H`'s steps after version `V`. */
+type ChangesAfter<H, V, Seen extends boolean = false> = H extends readonly [infer First, ...infer Rest]
+	? Seen extends true
+		? (First extends { readonly changes: infer C } ? C : never) | ChangesAfter<Rest, V, true>
+		: ChangesAfter<Rest, V, First extends { readonly version: V } ? true : false>
+	: never;
+
+/** The changes interface contract `IC` made since interface `F`'s version: what a kind's implements step changes. */
+type StepChanges<F, IC extends Contract> = ChangesAfter<NonNullable<IC["~shape"]>["history"], VersionOf<F>>;
+
+/** The edits of a kind (contract `C`, interface `F`) stepping to interface contract `IC`: what its own edit starts from. */
+type StepEdits<C extends Contract, F, IC extends Contract> = {
+	readonly "~members": {
+		readonly state: Omit<MembersOf<C>["state"], keyof Inherited<F>["state"]> & Omit<MembersOf<IC>["state"], "name">;
+		readonly methods: Omit<MembersOf<C>["methods"], keyof Inherited<F>["methods"]> & MembersOf<IC>["methods"];
+		readonly events: Omit<NonNullable<MembersOf<C>["events"]>, keyof Inherited<F>["events"]> &
+			NonNullable<MembersOf<IC>["events"]>;
+	};
+	readonly "~ticks": Omit<CurrentTicks<C>, keyof Inherited<F>["ticks"]> & CurrentTicks<IC>;
+	readonly "~changes": StepChanges<F, IC>;
+};
+
+/** Edits `E` with the interface step's changes `X` too: the version's changes as Chord records them. */
+type WithChanges<E extends Edits, X> = {
+	readonly "~members"?: NonNullable<E["~members"]>;
+	readonly "~ticks"?: NonNullable<E["~ticks"]>;
+	readonly "~changes"?: NonNullable<E["~changes"]> | X;
+};
+
+/**
+ * Interface contract `IC` as a later version of interface `F`: the same interface (its name), and a version after
+ * `F`'s; else a property the call lacks.
+ */
+type LaterOf<F, IC extends Contract> = F extends ThingInterface<infer FC>
+	? IC["name"] extends FC["name"]
+		? VersionOf<F> extends VersionOfContract<IC>
+			? NotLater
+			: VersionOf<F> extends VersionsOf<IC>
+				? unknown
+				: NotLater
+		: NotLater
+	: NotLater;
+
+/** Every version of contract `C`'s history, as Chord's history writes them (texts). */
+type VersionsOf<C extends Contract> = NonNullable<C["~shape"]>["history"][number] extends {
+	readonly version: infer V;
+}
+	? V
+	: never;
+
+/** What an `implements` step to another interface or an earlier version lacks (see `LaterOf`). */
+type NotLater = {
+	readonly "~implements": "a kind's interface is fixed: implements names a later version of the same interface";
+};
+
+/**
+ * A kind: its name, its Chord contract `C`, its data, the interface `F` it implements (`undefined`: none), and how to
+ * make its next version.
+ */
+export type ThingKind<C extends Contract = Contract, I = unknown, F = undefined> = {
 	readonly name: string;
 	readonly contract: C;
 	readonly info: KindInfo;
 	/** The input's type (type only: absent at runtime). */
 	readonly "~input"?: I;
+	/** The interface it implements (type only: `info.interface` at runtime). */
+	readonly "~interface"?: F;
 	/**
-	 * The kind's next version: its contract `evolve(contract, edit)` (member and tick edits; `name` kept),
-	 * its things data carried over and overridden by `data` (typed by the next version's ticks; a new `input` is the
-	 * next kind's input type), checked as a declaration is.
+	 * The kind's next version: its contract `evolve(contract, edit)` (member and tick edits; `name` kept, its interface's
+	 * part untouched), its things data carried over and overridden by `data` (typed by the next version's ticks; a new
+	 * `input` is the next kind's input type), checked as a declaration is.
 	 */
 	evolve<E extends Edits, const In extends Schema = never>(
-		edit: (editor: EditorOf<C>) => E & KeepsName<C, E>,
-		data?: KindData<TickName<Next<C, E>>, In>,
-	): ThingKind<Next<C, E>, [In] extends [never] ? I : Static<In>>;
+		edit: (editor: EditorOf<C>) => E & KeepsName<C, E> & KeepsInterface<F, E>,
+		data?: KindData<TickName<Next<C, E>>, In> & { readonly implements?: undefined },
+	): ThingKind<Next<C, E>, [In] extends [never] ? I : Static<In>, F>;
+	/**
+	 * The kind's next version implementing `implements`, a later version of its interface: the interface's steps
+	 * applied to its contract first (Chord's own edits, as the interface recorded them), then the kind's own `edit`, in
+	 * one version; the interface's ticks with their audiences and default ticks come with it.
+	 */
+	evolve<IC extends Contract, E extends Edits, const In extends Schema = never>(
+		edit: (
+			editor: EditorOf<Next<C, StepEdits<C, F, IC>>>,
+		) => E & KeepsName<C, E> & KeepsInterface<ThingInterface<IC>, E>,
+		data: KindData<TickName<Next<C, E>>, In> & { readonly implements: ThingInterface<IC> & LaterOf<F, IC> },
+	): ThingKind<Next<C, WithChanges<E, StepChanges<F, IC>>>, [In] extends [never] ? I : Static<In>, ThingInterface<IC>>;
 };
 
 /**
@@ -220,7 +397,11 @@ type DeclaredInput<
 	T extends ChordTicks,
 > = Parameters<typeof remote<N, typeof THING_PARAMS, V, S, M, E, T, typeof ThingAdmission>>[1];
 
-/** A kind's declaration, with its ticks `T` (the default ticks name them). */
+/**
+ * A kind's declaration, with its ticks `T` (the default ticks name them) and the interface `F` it implements: its own
+ * members and ticks never reuse an inherited name, and its ticks may give the interface's ticks and given members,
+ * never a plain one.
+ */
 export type Declaration<
 	N extends string,
 	V extends number,
@@ -229,14 +410,25 @@ export type Declaration<
 	E extends Events,
 	T extends ChordTicks,
 	I extends Schema,
+	F = undefined,
 > = {
+	readonly implements?: F;
 	readonly version: V;
-	readonly state?: S & { readonly name?: never };
-	readonly methods?: RemoteInput<N, V, S, M, E, T>["methods"];
-	readonly events?: RemoteInput<N, V, S, M, E, T>["events"];
-	readonly ticks: NonNullable<DeclaredInput<N, V, S, M, E, T>["ticks"]> & {
+	readonly state?: S & { readonly name?: never } & Unshared<S, InheritedNames<F>>;
+	readonly methods?: RemoteInput<N, V, S, M, E, T>["methods"] & Unshared<M, InheritedNames<F>>;
+	readonly events?: RemoteInput<N, V, S, M, E, T>["events"] & Unshared<E, InheritedNames<F>>;
+	readonly ticks: NonNullable<
+		DeclaredInput<
+			N,
+			V,
+			S & Inherited<F>["state"] & TicksAsMembers<F>,
+			M & Inherited<F>["methods"],
+			E & Inherited<F>["events"],
+			T
+		>["ticks"]
+	> & {
 		readonly [K in keyof T]: { readonly label: MessageData; readonly for?: TickFor };
-	};
+	} & PlainStaysPlain<T, PlainOf<F>>;
 	readonly defaultTicks?: DefaultTicks<keyof T & string>;
 	readonly makers?: Makers;
 	readonly workspaces?: Workspaces;
@@ -245,11 +437,31 @@ export type Declaration<
 	readonly one?: OneThingDeclaration<Static<I>>;
 };
 
+/** The contract of a kind declared with these members and ticks, implementing `F` (its members and ticks merged in). */
+export type MergedContract<
+	N extends string,
+	V extends number,
+	S extends States,
+	M extends Methods,
+	E extends Events,
+	T extends ChordTicks,
+	F,
+> = ThingContract<
+	N,
+	V,
+	S & Inherited<F>["state"],
+	M & Inherited<F>["methods"],
+	E & Inherited<F>["events"],
+	T & Inherited<F>["ticks"]
+>;
+
 /**
- * Declares kind `name` (`<plugin>.<kind>`): its members (`state`, `methods`, `events`; `name` is on every reference
- * and may not be declared), its `ticks` (each a label, whom it is for, and what it gives: members and other ticks),
- * its default ticks, who makes its things (`plugin` by default), in how many workspaces one may be linked (`many`),
- * how several combine (`all`), the make step's input (`obj({})`) and the plugin's one thing.
+ * Declares kind `name` (`<plugin>.<kind>`): the interface it implements (none by default: then never), its members
+ * (`state`, `methods`, `events`; `name` is on every reference and may not be declared), its `ticks` (each a label,
+ * whom it is for, and what it gives: members and other ticks, the interface's too), its default ticks (of its own
+ * ticks: the interface's come with it), who makes its things (`plugin` by default), in how many workspaces one may be
+ * linked (`many`), how several combine (`all`), the make step's input (`obj({})`) and the plugin's one thing. An
+ * interface's members and ticks are merged into the kind's contract.
  */
 export function defineThing<
 	const N extends string,
@@ -259,8 +471,12 @@ export function defineThing<
 	const M extends Methods = Record<never, never>,
 	const E extends Events = Record<never, never>,
 	const I extends Schema = ReturnType<typeof obj<Record<never, never>>>,
->(name: N, declaration: Declaration<N, V, S, M, E, T, I>): ThingKind<ThingContract<N, V, S, M, E, T>, Static<I>> {
-	return declareKind<N, V, T, S, M, E, I>(name, declaration, "one");
+	const F extends ThingInterface | undefined = undefined,
+>(
+	name: N,
+	declaration: Declaration<N, V, S, M, E, T, I, F>,
+): ThingKind<MergedContract<N, V, S, M, E, T, F>, Static<I>, F> {
+	return declareKind<N, V, T, S, M, E, I, F>(name, declaration, "one");
 }
 
 /** A kind of `family` sort as `defineThing` and `defineThingFamily` declare it: its contract and its data. */
@@ -272,73 +488,256 @@ export function declareKind<
 	const M extends Methods,
 	const E extends Events,
 	const I extends Schema,
+	const F extends ThingInterface | undefined = undefined,
 >(
 	name: N,
-	declaration: Declaration<N, V, S, M, E, T, I>,
+	declaration: Declaration<N, V, S, M, E, T, I, F>,
 	family: KindInfo["family"],
-): ThingKind<ThingContract<N, V, S, M, E, T>, Static<I>> {
+): ThingKind<MergedContract<N, V, S, M, E, T, F>, Static<I>, F> {
 	checkName(name, "a kind's name");
 	// Declaration policy JavaScript callers can skip (the types refuse it): `name` is the things layer's, on every
 	// reference.
 	if (Object.hasOwn(declaration.state ?? {}, "name"))
 		throw new Error(`${name}: "name" is on every reference, not declared`);
-	const ticks: Readonly<Record<string, TickDeclaration>> = declaration.ticks;
-	const contract = remote<N, typeof THING_PARAMS, V, WithName<S>, M, E, T, typeof ThingAdmission>(name, {
+	const face: ThingInterface | undefined = declaration.implements;
+	const own: Readonly<Record<string, TickDeclaration>> = declaration.ticks;
+	if (face !== undefined) checkImplements(name, face.data, declaration, own);
+	const ticks = face === undefined ? own : { ...face.data.ticks, ...own };
+	// The merged declaration, made before `remote()`: a contract is never read back. `name` added to the state here,
+	// not at the module's top (`/v1` is still loading while this module's top level runs when it is imported first).
+	const state = { ...face?.data.state, ...declaration.state, name: str() };
+	const methods = face === undefined ? declaration.methods : { ...face.data.methods, ...declaration.methods };
+	const events = face === undefined ? declaration.events : { ...face.data.events, ...declaration.events };
+	// The checked types are the declaration's: its own members and ticks, the interface's merged in.
+	const contract = remote(name, {
 		version: declaration.version,
 		params: THING_PARAMS,
 		hostAddress: () => Server(),
 		admission: ThingAdmission,
-		// `name` added to the declared state (made here, not at the module's top: `/v1` is still loading while this
-		// module's top level runs when it is imported first). The methods', events' and ticks' types keep their names
-		// apart from it.
-		state: { ...declaration.state, name: str() } as RemoteInput<N, V, S, M, E, T>["state"],
-		methods: declaration.methods,
-		events: declaration.events,
+		state,
+		methods,
+		events,
 		// Chord's declaration takes each tick's label and gives; `for` is the things layer's.
-		ticks: chordTicks(ticks) as NonNullable<RemoteInput<N, V, S, M, E, T>["ticks"]>,
-	});
+		ticks: chordTicks(ticks),
+	} as never) as MergedContract<N, V, S, M, E, T, F>;
 	return kindOf(contract, {
 		name,
 		contract,
 		for: forOf(ticks, {}),
-		defaultTicks: declaration.defaultTicks ?? {},
+		defaultTicks: mergedDefaults(face?.data, declaration.defaultTicks ?? {}),
 		makers: declaration.makers ?? "plugin",
 		workspaces: declaration.workspaces ?? "many",
 		stacking: declaration.stacking ?? "all",
 		input: declaration.input ?? obj({}),
 		one: declaration.one,
 		family,
+		interface: face,
+		versions: [{ contract, implements: face?.identity }],
 	});
 }
 
+/**
+ * The merge rules a kind implementing an interface of `data` keeps (beyond what the types say, for JavaScript callers
+ * and for what they can't): no own member or tick reuses an inherited name, no own tick gives a plain interface member
+ * (it would make the member given, absent from every consumer without that tick), and the kind's default ticks name
+ * only its own ticks (the interface's default ticks are the kind's for the interface's ticks).
+ */
+function checkImplements(
+	name: string,
+	data: InterfaceData,
+	declaration: {
+		readonly state?: object;
+		readonly methods?: object;
+		readonly events?: object;
+		readonly defaultTicks?: DefaultTicks;
+	},
+	ticks: Readonly<Record<string, TickDeclaration>>,
+): void {
+	const inherited = interfaceNames(data);
+	const own = [
+		...Object.keys(declaration.state ?? {}),
+		...Object.keys(declaration.methods ?? {}),
+		...Object.keys(declaration.events ?? {}),
+		...Object.keys(ticks),
+	];
+	for (const reused of own.filter((named) => inherited.has(named))) {
+		throw new Error(`${name}: "${reused}" is its interface's, not declared again`);
+	}
+	checkPlain(name, data, Object.entries(ticks));
+	for (const tick of Object.values(declaration.defaultTicks ?? {}).flat()) {
+		if (Object.hasOwn(data.ticks, tick)) {
+			throw new Error(`${name}.defaultTicks: "${tick}" is its interface's tick: its default ticks come with it`);
+		}
+	}
+}
+
+/** Refuses an own tick of `ticks` giving a plain member of interface `data` (the first tick rule, target §7). */
+function checkPlain(
+	name: string,
+	data: InterfaceData,
+	ticks: readonly (readonly [string, { readonly gives?: readonly string[] }])[],
+): void {
+	const plain = plainMembers(data);
+	for (const [tick, { gives }] of ticks) {
+		if (Object.hasOwn(data.ticks, tick)) continue;
+		for (const given of gives ?? []) {
+			if (plain.has(given)) {
+				throw new Error(`${name}.ticks.${tick}: gives "${given}", a plain member of its interface: it stays plain`);
+			}
+		}
+	}
+}
+
+/**
+ * A kind's default ticks: its interface's (of `data`, none without one) for the interface's ticks, then its own
+ * `own` for its own ticks, per party.
+ */
+function mergedDefaults(data: InterfaceData | undefined, own: DefaultTicks): DefaultTicks {
+	if (data === undefined) return own;
+	const merged = (from: readonly string[] | undefined, mine: readonly string[] | undefined) =>
+		from === undefined && mine === undefined ? undefined : [...(from ?? []), ...(mine ?? [])];
+	const inherited = data.defaultTicks;
+	const result: { -readonly [P in keyof DefaultTicks]: DefaultTicks[P] } = {};
+	const everyone = merged(inherited.everyone, own.everyone);
+	const agents = merged(inherited.agents, own.agents);
+	const guests = merged(inherited.guests, own.guests);
+	if (everyone !== undefined) result.everyone = everyone;
+	if (agents !== undefined) result.agents = agents;
+	if (guests !== undefined) result.guests = guests;
+	return result;
+}
+
+/** The kind's own default ticks of `merged` (its interface of `data` contributed the rest). */
+function ownDefaults(merged: DefaultTicks, data: InterfaceData | undefined): DefaultTicks {
+	if (data === undefined) return merged;
+	const own = (ticks: readonly string[] | undefined) => ticks?.filter((tick) => !Object.hasOwn(data.ticks, tick));
+	return { everyone: own(merged.everyone), agents: own(merged.agents), guests: own(merged.guests) };
+}
+
 /** The kind of `contract` with `info`, checked against the declaration policy; how its next version is made. */
-export function kindOf<C extends Contract, I>(contract: C, info: KindInfo): ThingKind<C, I> {
+export function kindOf<C extends Contract, I, F = undefined>(contract: C, info: KindInfo): ThingKind<C, I, F> {
 	checkKind(info);
 	return {
 		name: info.name,
 		contract,
 		info,
-		evolve<E extends Edits, const In extends Schema = never>(
-			edit: (editor: EditorOf<C>) => E & KeepsName<C, E>,
-			data: KindData<TickName<Next<C, E>>, In> = {},
-		): ThingKind<Next<C, E>, [In] extends [never] ? I : Static<In>> {
-			const next = evolve<C, E>(contract, edit);
-			// The final contract keeps `name` where it had it; a retype is the types' to refuse (`KeepsName`), a tick
-			// giving it `checkKind`'s, a method or event of its name Chord's ("already declared").
-			if (memberNames(contract).state.includes("name") && !memberNames(next).state.includes("name")) {
-				throw new Error(`${info.name}: "name" is on every reference: no edit removes it`);
-			}
-			return kindOf(next, {
-				...info,
-				...data,
-				contract: next,
-				for: forOf(Object.fromEntries(ticksOf(next).map(({ name }) => [name, {}])), {
-					...carried(info.for, tickMapping(next, contract.version)),
-					...data.for,
-				}),
-			});
-		},
+		// One implementation for both overloads: the types of each are checked at its call.
+		evolve: ((edit: (editor: object) => object, data: KindData & { readonly implements?: ThingInterface } = {}) =>
+			kindOf(...nextVersion(contract, info, edit, data))) as ThingKind<C, I, F>["evolve"],
 	};
+}
+
+/**
+ * The next version of a kind of `contract` and `info`: its interface's steps up to `data.implements` replayed onto its
+ * contract (Chord's edits as the interface recorded them), then `edit` (the kind's own, refused where it touches the
+ * interface's part), in one Chord version; its data carried over and overridden by `data`, `for` and the default ticks
+ * of the interface's ticks the interface's.
+ */
+function nextVersion(
+	contract: Contract,
+	info: KindInfo,
+	edit: (editor: object) => object,
+	data: KindData & { readonly implements?: ThingInterface },
+): [Contract, KindInfo] {
+	const { implements: target, ...rest } = data;
+	const from = info.interface;
+	const steps = target === undefined ? [] : stepsTo(info, target);
+	const face = target ?? from;
+	const next =
+		face === undefined
+			? evolve(contract, edit as never)
+			: evolve(contract, (editor: object) => {
+					for (const ops of steps) replay(editor, ops);
+					const guarded = guard(editor, info.name, face.data);
+					if (edit(guarded) !== guarded)
+						throw new Error(`${info.name}: evolve must return the editor it was given`);
+					return editor as never;
+				});
+	// The final contract keeps `name` where it had it; a retype is the types' to refuse (`KeepsName`), a tick giving it
+	// `checkKind`'s, a method or event of its name Chord's ("already declared").
+	if (memberNames(contract).state.includes("name") && !memberNames(next).state.includes("name")) {
+		throw new Error(`${info.name}: "name" is on every reference: no edit removes it`);
+	}
+	if (face !== undefined)
+		checkPlain(
+			info.name,
+			face.data,
+			ticksOf(next).map(({ name, gives }) => [name, { gives }]),
+		);
+	const own = ownDefaults(info.defaultTicks, from?.data);
+	const carriedFor = carried(info.for, tickMapping(next, contract.version));
+	return [
+		next,
+		{
+			...info,
+			...rest,
+			contract: next,
+			for: forOf(Object.fromEntries(ticksOf(next).map(({ name }) => [name, {}])), {
+				...carriedFor,
+				...rest.for,
+				...(face === undefined
+					? {}
+					: Object.fromEntries(Object.entries(face.data.ticks).map(([t, d]) => [t, d.for]))),
+			}),
+			defaultTicks: mergedDefaults(face?.data, rest.defaultTicks ?? own),
+			interface: face,
+			versions: [...info.versions, { contract: next, implements: face?.identity }],
+		},
+	];
+}
+
+/**
+ * The recorded edits of each interface step after the kind's (`info`) interface version up to `target`: refused when
+ * the kind implements none (it can never adopt one), when `target` is another interface or not a later version, and
+ * when a step adds a name the kind's own members or ticks hold (the kind renames its own in an earlier version).
+ */
+function stepsTo(info: KindInfo, target: ThingInterface): readonly (readonly EditOp[])[] {
+	const from = info.interface;
+	if (from === undefined) {
+		throw new Error(`${info.name}: a kind that implements no interface never adopts one: use a new kind name`);
+	}
+	if (target.name !== from.name) {
+		throw new Error(
+			`${info.name} implements ${from.name}; a kind's interface is fixed: use a new kind name to implement ${target.name}`,
+		);
+	}
+	if (target.version <= from.version) {
+		throw new Error(`${info.name}: implements ${target.name} v${target.version}, not after v${from.version}`);
+	}
+	const inherited = interfaceNames(from.data);
+	const own = new Set(
+		[...ticksOf(info.contract).map(({ name }) => name), ...Object.values(memberNames(info.contract)).flat()].filter(
+			(named) => named !== "name" && !inherited.has(named),
+		),
+	);
+	const steps: (readonly EditOp[])[] = [];
+	for (let at: ThingInterface | undefined = target; at !== undefined && at.version > from.version; at = at.previous) {
+		// Every version after the first was made by `evolveInterface`, with its step.
+		steps.unshift(at.step!.ops);
+	}
+	for (const added of interfaceNames(target.data)) {
+		if (own.has(added)) {
+			throw new Error(
+				`${info.name}: ${target.name} v${target.version} adds "${added}", a name of its own: rename its own first`,
+			);
+		}
+	}
+	return steps;
+}
+
+/**
+ * Chord's `editor` of a kind's contract with every edit naming a member or tick of its interface (of `data`) refused:
+ * a kind's own edits never touch its interface's part (only its `implements` step does). Returns itself, as Chord's
+ * editor does.
+ */
+function guard(editor: object, kind: string, data: InterfaceData): object {
+	const inherited = interfaceNames(data);
+	return forwarding(editor, (edit, args) => {
+		const named = args[0] as string;
+		if (inherited.has(named)) {
+			throw new Error(`${kind}: "${named}" is its interface's: only an implements step changes it (${edit})`);
+		}
+	});
 }
 
 /**
@@ -374,42 +773,12 @@ function chordTicks(ticks: Readonly<Record<string, TickDeclaration>>): ChordTick
 
 /**
  * Declaration policy the types state but JavaScript callers can skip, and what Chord can't know (target §3): the
- * contract's ticks give no `name`; every tick has a label and no reserved name; a tick gives only ticks whose `for`
- * covers its own (audience over Chord's closure: a people tick no agents-only tick, an `all` tick only `all` ones); a
- * party's default ticks are ticks for that party (`everyone` and `guests`: people; `agents`: agents); names hold no `/`
- * or `@`.
+ * ticks' labels, names and audiences (`checkTicks`), and a party's default ticks are ticks for that party
+ * (`everyone` and `guests`: people; `agents`: agents).
  */
 export function checkKind(info: KindInfo): void {
-	const ticks = ticksOf(info.contract);
-	for (const { name, label, gives } of ticks) {
-		checkName(name, `${info.name}: a tick's name`);
-		if (label === undefined) throw new Error(`${info.name}.ticks.${name}: a tick needs a label`);
-		if (gives.includes("name"))
-			throw new Error(`${info.name}.ticks.${name}: "name" is on every reference, no tick gives it`);
-		// Each of the contract's ticks has its `for` (`forOf`).
-		const own = tickFor(info, name)!;
-		for (const given of gives) {
-			const of = tickFor(info, given);
-			// A member given, not a tick: no audience of its own.
-			if (of === undefined) continue;
-			if (!covers(of, own)) {
-				throw new Error(`${info.name}.ticks.${name}: gives "${given}", which is not for ${own}`);
-			}
-		}
-	}
-	const audiences = [
-		["everyone", info.defaultTicks.everyone, "people"],
-		["agents", info.defaultTicks.agents, "agents"],
-		["guests", info.defaultTicks.guests, "people"],
-	] as const;
-	for (const [party, named, audience] of audiences) {
-		for (const tick of named ?? []) {
-			const of = tickFor(info, tick);
-			if (of === undefined || !covers(of, audience)) {
-				throw new Error(`${info.name}.defaultTicks.${party}: "${tick}" is no tick for ${party}`);
-			}
-		}
-	}
+	checkTicks(info.name, ticksOf(info.contract), (tick) => tickFor(info, tick));
+	checkDefaults(info.name, info.defaultTicks, (tick) => tickFor(info, tick));
 }
 
 /**
@@ -418,14 +787,4 @@ export function checkKind(info: KindInfo): void {
  */
 export function tickFor(info: KindInfo, tick: string): TickFor | undefined {
 	return Object.hasOwn(info.for, tick) ? info.for[tick] : undefined;
-}
-
-/** Whether a tick for `given` may be given by (or to) one for `by`: `all` covers both audiences. */
-export function covers(given: TickFor, by: TickFor | "people" | "agents"): boolean {
-	return given === "all" || given === by;
-}
-
-/** Refuses a name with a `/` (Make ticks read `@make:<kind>/<familyMember>`) or the reserved `@`. */
-export function checkName(name: string, what: string): void {
-	if (name.includes("/") || name.includes(RESERVED)) throw new Error(`${what} "${name}" may hold no "/" or "@"`);
 }
