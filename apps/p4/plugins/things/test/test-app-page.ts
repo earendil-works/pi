@@ -1,0 +1,69 @@
+// The test app's page tests' world (`page-view.test.ts`, `page-hosting.test.ts`): a test server with the test app
+// (`test/plugins/test-app/`), and the things fixtures where a case needs `Locate`; a tree below Pi of the app A, its
+// child C, a child it doesn't show O, a nested app N with a child M, and Secret beside A that nobody is in; Anna is in
+// A, Kim only in C, Lea only in O. The page is signed in as one of them.
+
+import assert from "node:assert/strict";
+import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
+import { DESKTOP, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../contract.server.ts";
+
+/** Who writes the tree. */
+export const BY: Source = { kind: "plugin", plugin: "test" };
+
+/** The test app's workspaces (see the file's head). */
+export type Tree = {
+	readonly pi: string;
+	readonly A: string;
+	readonly C: string;
+	readonly O: string;
+	readonly N: string;
+	readonly M: string;
+	readonly secret: string;
+};
+
+/** Who a page is signed in as. */
+export type Who = "anna" | "kim" | "lea";
+
+/**
+ * A page signed in as `who` on the tree, with the things fixtures when `fixtures` is set; closed however `fn` ends,
+ * after checking the page reported no errors.
+ */
+export async function paging(
+	who: Who,
+	fn: (page: OpenedPage, tree: Tree) => Promise<void>,
+	options: { readonly viewport?: Viewport; readonly fixtures?: boolean } = {},
+): Promise<void> {
+	const plugins = ["test/plugins/test-app", ...(options.fixtures === true ? ["test/plugins/things-fixtures"] : [])];
+	const viewport = options.viewport ?? DESKTOP;
+	const page = await openPage({ plugins, as: { kind: "person", id: who, name: who }, viewport }, context);
+	try {
+		const tree = await page.server.host.root(async (ctx) => {
+			const store = await ctx.get(ThingsStore, {});
+			const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+			const make = (kind: string, parent: string, name: string) =>
+				store.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, ctx);
+			const A = await make("test-app.app", pi, "App");
+			const C = await make("test-app.child", A, "Child");
+			const O = await make("test-app.other", A, "Other");
+			const N = await make("test-app.nested", A, "Nested");
+			const M = await make("test-app.child", N, "Inner");
+			const secret = await make("things.plain", pi, "Secret");
+			const put = (workspace: string, person: Who) =>
+				store.putParty({ workspace, party: { kind: "person", person }, source: BY }, ctx);
+			await put(A, "anna");
+			await put(C, "kim");
+			await put(O, "lea");
+			return { pi, A, C, O, N, M, secret };
+		}, context);
+		await fn(page, tree);
+		assert.deepEqual(page.browser.errors, []);
+	} finally {
+		await page.close(context);
+	}
+}
+
+/** Waits until the page's address is `path`. */
+export async function at(page: OpenedPage, path: string): Promise<void> {
+	await page.browser.wait(`location.pathname + location.search === ${JSON.stringify(path)}`);
+}

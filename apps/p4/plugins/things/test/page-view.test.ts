@@ -10,52 +10,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../contract.server.ts";
-
-const BY: Source = { kind: "plugin", plugin: "test" };
-const PLUGINS = ["test/plugins/test-app"];
-
-/** The workspaces of a test: the app A, its child C, a child it doesn't show O, a nested app N with a child M. */
-type Tree = {
-	readonly pi: string;
-	readonly A: string;
-	readonly C: string;
-	readonly O: string;
-	readonly N: string;
-	readonly M: string;
-};
-
-/** A page signed in as `id`, on a tree where Anna is in A and Kim only in C; closed however `fn` ends. */
-async function paging(id: "anna" | "kim", fn: (page: OpenedPage, tree: Tree) => Promise<void>, viewport = DESKTOP) {
-	const page = await openPage({ plugins: PLUGINS, as: { kind: "person", id, name: id }, viewport }, context);
-	try {
-		const tree = await page.server.host.root(async (ctx) => {
-			const store = await ctx.get(ThingsStore, {});
-			const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
-			const make = (kind: string, parent: string, name: string) =>
-				store.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, ctx);
-			const A = await make("test-app.app", pi, "App");
-			const C = await make("test-app.child", A, "Child");
-			const O = await make("test-app.other", A, "Other");
-			const N = await make("test-app.nested", A, "Nested");
-			const M = await make("test-app.child", N, "Inner");
-			await store.putParty({ workspace: A, party: { kind: "person", person: "anna" }, source: BY }, ctx);
-			await store.putParty({ workspace: C, party: { kind: "person", person: "kim" }, source: BY }, ctx);
-			return { pi, A, C, O, N, M };
-		}, context);
-		await fn(page, tree);
-		assert.deepEqual(page.browser.errors, []);
-	} finally {
-		await page.close(context);
-	}
-}
-
-/** Waits until the page's address is `path`. */
-async function at(page: OpenedPage, path: string): Promise<void> {
-	await page.browser.wait(`location.pathname + location.search === ${JSON.stringify(path)}`);
-}
+import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { at, paging } from "./test-app-page.ts";
 
 describe("the page host", { skip: BROWSER_SKIP }, () => {
 	it("writes the resolved view into an address lacking it, in place", async () => {
@@ -153,7 +109,7 @@ describe("the tabs host", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector("[data-items] [data-pane-layout]")?.dataset.form === "chips"`,
 				);
 			},
-			PHONE,
+			{ viewport: PHONE },
 		);
 	});
 });

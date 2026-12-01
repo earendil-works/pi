@@ -3,15 +3,19 @@
 // the workspace kinds it shows (`test-app.child`, whose pane keeps a tab name and hosts the all-workspace view
 // `test-app.items`, a nested pane layout of two panes: three levels in one address); a nested app `test-app.nested`;
 // the child's own view; the all-workspace views `test-app.wide` and `test-app.tabs` (a host of tabs by target: the
-// focused tab's piece from the address, the others' from the stored grid); a home view; a person and a group view.
+// focused tab's piece from the address, the others' from the stored grid); `test-app.solo`, which never nests;
+// `test-app.sheets`, two nested sheets and a pick that finishes them (`useSheet`); a home view; a person and a group
+// view.
 
 import { defineFacet, defineRegistry } from "@earendil-works/p4/v1";
 import {
 	type AppEntry,
 	type AppRegistry,
+	activatePane,
 	closePanes,
 	composeAppEntries,
 	FolderIcon,
+	groupOf,
 	groupView,
 	HostedView,
 	homeView,
@@ -28,6 +32,7 @@ import {
 	useHostedRoute,
 	usePageView,
 	useRegistry,
+	useSheet,
 	useStoredGrid,
 	useWatch,
 	useWorkspace,
@@ -80,6 +85,8 @@ export default defineFacet((host, self) => {
 	workspaceView(self, { view: "test-app.wide", title: title("wide"), View: Wide });
 	workspaceView(self, { view: "test-app.items", title: title("items"), View: Items, route: ONE });
 	workspaceView(self, { view: "test-app.tabs", title: title("tabs"), View: Tabs, route: TAB });
+	workspaceView(self, { view: "test-app.solo", title: title("solo"), View: Wide, nests: false });
+	workspaceView(self, { view: "test-app.sheets", title: title("sheets"), View: Sheets, route: ONE });
 	homeView(self, { View: Home, route: ONE });
 	personView(self, {
 		view: "test-app.person",
@@ -196,6 +203,35 @@ function Wide({ workspace }: WorkspaceViewProps) {
 	return <p data-wide={workspace} />;
 }
 
+/** Two nested sheets over the view, and a pick in the inner one that pops both, then goes to `b`. */
+function Sheets({ route }: WorkspaceViewProps<string | undefined>) {
+	const sheet = useSheet();
+	return (
+		<div data-sheets={route.value ?? ""}>
+			<button data-sheet-open="a" type="button" onClick={() => sheet.open("a")}>
+				a
+			</button>
+			{sheet.isOpen("a") ? (
+				<div data-sheet="a">
+					<button data-sheet-open="b" type="button" onClick={() => sheet.open("b")}>
+						b
+					</button>
+				</div>
+			) : null}
+			{sheet.isOpen("b") ? (
+				<div data-sheet="b">
+					<button data-sheet-close="" type="button" onClick={() => sheet.close()}>
+						close
+					</button>
+					<button data-sheet-pick="" type="button" onClick={() => sheet.finish(() => route.go("b"))}>
+						pick
+					</button>
+				</div>
+			) : null}
+		</div>
+	);
+}
+
 /** The home view, its one segment shown. */
 function Home({ route }: { readonly route: { readonly value: string | undefined } }) {
 	return <p data-home={route.value ?? ""} />;
@@ -264,19 +300,19 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 		initial: { tree: paneTree([]), tabs: {} },
 	});
 	const focus = route.value;
-	const withTab = (key: string, view: string, piece: readonly string[]): TabsGrid => {
-		const known = grid.tabs[key] !== undefined;
-		return {
-			tree: known ? grid.tree : paneTree([...Object.keys(grid.tabs), key]),
-			tabs: { ...grid.tabs, [key]: { view, piece } },
-		};
+	// A tab's view and piece; the focused one also shown in its group.
+	const withTab = (key: string, view: string, piece: readonly string[], shown: boolean): TabsGrid => {
+		const tree = grid.tabs[key] !== undefined ? grid.tree : paneTree([...Object.keys(grid.tabs), key]);
+		return { tree: shown ? activatePane(tree, key) : tree, tabs: { ...grid.tabs, [key]: { view, piece } } };
 	};
 	const focusedKey = focus?.workspace;
 	if (
 		focus !== undefined &&
-		(grid.tabs[focus.workspace]?.view !== focus.view || !same(grid.tabs[focus.workspace]?.piece, route.inner))
+		(grid.tabs[focus.workspace]?.view !== focus.view ||
+			!same(grid.tabs[focus.workspace]?.piece, route.inner) ||
+			groupOf(grid.tree, focus.workspace)?.active !== focus.workspace)
 	) {
-		queueMicrotask(() => setGrid(withTab(focus.workspace, focus.view, route.inner)));
+		queueMicrotask(() => setGrid(withTab(focus.workspace, focus.view, route.inner, true)));
 	}
 	const panes = Object.entries(grid.tabs).map(([key, tab]) => {
 		const here = key === focusedKey;
@@ -286,7 +322,7 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 				? how === "push"
 					? route.go({ workspace: key, view: tab.view }, next)
 					: route.replace({ workspace: key, view: tab.view }, next)
-				: setGrid(withTab(key, tab.view, next));
+				: setGrid(withTab(key, tab.view, next, false));
 		return {
 			id: key,
 			title: key,
