@@ -36,13 +36,26 @@ function app(highest: string, between: readonly string[] = [], workspace = "A"):
 
 const DENIED = { kind: "denied" } as const;
 
-/** The reading of `test.app` on the page at `F` with `piece`, `over` replacing parts. */
-function onPage(F: string, piece: readonly string[], over: Partial<AppAddress>): ReturnType<typeof readAppAddress> {
+/** The piece's opened workspace (its first segment) held as `read`; none when the piece opens nothing. */
+function openedOf(piece: readonly string[], read: InfoRead | undefined): AppAddress["opened"] {
+	const [workspace] = piece;
+	return workspace === undefined || read === undefined ? undefined : { workspace, info: read };
+}
+
+/**
+ * The reading of `test.app` on the page at `F` with `piece`, `over` replacing parts (`opened`: the piece's opened
+ * workspace's hold).
+ */
+function onPage(
+	F: string,
+	piece: readonly string[],
+	{ opened, ...over }: Partial<Omit<AppAddress, "opened">> & { readonly opened?: InfoRead },
+): ReturnType<typeof readAppAddress> {
 	return readAppAddress({
 		view: "test.app",
 		host: { kind: "page", workspace: F },
 		piece,
-		opened: undefined,
+		opened: openedOf(piece, opened),
 		at: undefined,
 		declares: (kind) => ({ "test.app": "test.app", "test.nested": "test.nested" })[kind],
 		shown: (kind, between) => ["test.child"].includes(kind) && between.every((each) => each === "test.child"),
@@ -139,7 +152,7 @@ describe("an app address in a tab", () => {
 			view: "test.app",
 			host: { kind: "tab", target: X },
 			piece,
-			opened,
+			opened: openedOf(piece, opened),
 			at,
 			declares: (kind) => (kind === "test.app" ? "test.app" : undefined),
 			shown: (kind) => kind === "test.child",

@@ -5,10 +5,8 @@
 // view order's inherited-app step and the View menu, never an app checking its own `open`. Loading while the registry
 // loads, so nothing falls back or replaces meanwhile. Hooks only: the base bundle carries this file through `/v1/web`.
 
-import { BACKGROUND_CONTEXT, type NativeWatchable, withAbortSignal } from "@earendil-works/p4/v1";
-import { useHost, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
-import type { AppEntry, AppShows } from "./app-entries.ts";
+import { useRegistry, useWatch } from "@earendil-works/p4/v1/web";
+import type { AppEntry } from "./app-entries.ts";
 import { type OwnView, useThingHold, WorkspacePages } from "./thing-page.ts";
 import type { WorkspaceEntry } from "./views.ts";
 import { type AppInfo, Workspace } from "./workspace.ts";
@@ -51,7 +49,7 @@ export function useInheritedAppEntry(workspace: string | undefined): InheritedRe
 	const pages = useRegistry(WorkspacePages);
 	const app = info?.app ?? null;
 	const entry = app === null ? undefined : appEntryOf(pages?.get(app.kind)?.value.views, app.view);
-	const shows = useAppRegistry(entry?.shows);
+	const shows = useRegistry(entry?.shows);
 	if (workspace === undefined || held.kind === "denied") return NONE;
 	if (info === undefined || pages === undefined) return LOADING;
 	if (app === null || entry === undefined) return NONE;
@@ -73,22 +71,3 @@ export function showsAll(shows: ReadonlyMap<string, AppEntry>, kind: string, bet
 const LOADING = { kind: "loading" } as const;
 
 const NONE = { kind: "none" } as const;
-
-/** App registry `R`'s value while it is given (`undefined` while it loads, or with no registry to read). */
-export function useAppRegistry(R: AppShows | undefined): ReadonlyMap<string, AppEntry> | undefined {
-	const host = useHost();
-	const [read, setRead] = useState<
-		{ readonly R: AppShows; readonly value: NativeWatchable<ReadonlyMap<string, AppEntry>> } | undefined
-	>(undefined);
-	useEffect(() => {
-		if (R === undefined) return;
-		const abort = new AbortController();
-		host.registry(R, withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(
-			(value) => setRead({ R, value }),
-			() => {},
-		);
-		return () => abort.abort();
-	}, [host, R]);
-	// The value read for another registry (the app changed) is never this one's.
-	return useWatch(read !== undefined && read.R === R ? read.value : undefined);
-}

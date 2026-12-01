@@ -7,9 +7,9 @@
 // carries this file through `/v1/web`.
 
 import { useRegistry, useWatch } from "@earendil-works/p4/v1/web";
-import { type AppHost, type AppReading, type InfoRead, readAppAddress } from "./app-address.ts";
+import { type AppHost, type AppReading, type InfoRead, type OpenedRead, readAppAddress } from "./app-address.ts";
 import type { AppEntry } from "./app-entries.ts";
-import { appEntryOf, showsAll, useAppRegistry } from "./inherited-app.ts";
+import { appEntryOf, showsAll } from "./inherited-app.ts";
 import { useThingHold, type WorkspacePage, WorkspacePages } from "./thing-page.ts";
 import type { WorkspaceEntry } from "./views.ts";
 import { Workspace } from "./workspace.ts";
@@ -19,24 +19,23 @@ export type AppRead = { readonly reading: AppReading; readonly entry: WorkspaceE
 
 /** Reads app view `view`'s address, shown by `host` with `piece` (none: nothing is read, loading). */
 export function useAppReading(view: string | undefined, host: AppHost | undefined, piece: readonly string[]): AppRead {
-	const open = view === undefined ? undefined : piece[0];
-	const opened = useInfo(open);
+	const opened = useInfo(view === undefined ? undefined : piece[0]);
 	const pages = useRegistry(WorkspacePages);
 	const declares = (kind: string) => pages?.get(kind)?.value.app;
 	const hostWorkspace = host === undefined ? undefined : host.kind === "page" ? host.workspace : host.target;
 	// The host's workspace is held in a tab always (the tab shows it), on the page only when the opened one decides
 	// nothing: a first reading from the opened workspace alone (its app's registry included) says so.
-	const early = view === undefined ? undefined : appKindOf(view, opened, undefined, declares);
-	const earlyShows = useAppRegistry(entryOf(pages, early, view)?.shows);
+	const early = view === undefined ? undefined : appKindOf(view, opened?.info, undefined, declares);
+	const earlyShows = useRegistry(entryOf(pages, early, view)?.shows);
 	const first =
 		view === undefined || host === undefined || host.kind === "tab"
 			? LOADING
 			: readAppAddress({ view, host, piece, opened, at: undefined, declares, shown: shownBy(earlyShows) });
 	const needsAt = host?.kind === "tab" || first.kind === "hold";
-	const at = useInfo(needsAt ? hostWorkspace : undefined);
-	const appKind = view === undefined ? undefined : appKindOf(view, opened, at, declares);
+	const at = useInfo(needsAt ? hostWorkspace : undefined)?.info;
+	const appKind = view === undefined ? undefined : appKindOf(view, opened?.info, at, declares);
 	const entry = entryOf(pages, appKind, view);
-	const shows = useAppRegistry(entry?.shows);
+	const shows = useRegistry(entry?.shows);
 	if (view === undefined || host === undefined || pages === undefined) return { reading: LOADING, entry: undefined };
 	if (!needsAt) return { reading: first, entry };
 	const reading = readAppAddress({ view, host, piece, opened, at, declares, shown: shownBy(shows) });
@@ -83,13 +82,13 @@ function appKindOf(
 	return at.info.app?.view === view ? at.info.app.kind : undefined;
 }
 
-/** Workspace `workspace`'s hold as the reading takes it (`undefined`: none asked). */
-function useInfo(workspace: string | undefined): InfoRead | undefined {
+/** Workspace `workspace` with its hold as the reading takes it (`undefined`: none asked). */
+function useInfo(workspace: string | undefined): OpenedRead | undefined {
 	const { hold } = useThingHold(Workspace, workspace === undefined ? undefined : { workspace });
 	const info = useWatch(hold.kind === "ready" ? hold.ref.info : undefined);
 	if (workspace === undefined) return undefined;
-	if (hold.kind === "denied") return DENIED;
-	return info === undefined ? LOADING : { kind: "ready", info };
+	if (hold.kind === "denied") return { workspace, info: DENIED };
+	return { workspace, info: info === undefined ? LOADING : { kind: "ready", info } };
 }
 
 const DENIED = { kind: "denied" } as const;

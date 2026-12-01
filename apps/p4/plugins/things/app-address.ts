@@ -16,6 +16,9 @@ export type InfoRead =
 	| { readonly kind: "denied" }
 	| { readonly kind: "ready"; readonly info: WorkspaceInfo };
 
+/** A workspace's id with its hold: the opened workspace O, the piece's first segment. */
+export type OpenedRead = { readonly workspace: string; readonly info: InfoRead };
+
 /** Who shows the app: the page at the address's workspace F, or a host's tab on target workspace X. */
 export type AppHost =
 	| { readonly kind: "page"; readonly workspace: string }
@@ -28,8 +31,8 @@ export type AppAddress = {
 	readonly host: AppHost;
 	/** The app's piece: `open`, then the opened workspace's piece. */
 	readonly piece: readonly string[];
-	/** O's hold (`undefined`: the piece opens nothing). */
-	readonly opened: InfoRead | undefined;
+	/** O (the piece's `open`) with its hold; `undefined` exactly when the piece opens nothing. */
+	readonly opened: OpenedRead | undefined;
 	/** The host's workspace's hold (F, or the tab's X); `undefined` while not held. */
 	readonly at: InfoRead | undefined;
 	/** The app view a workspace kind declares, if its look is on this page. */
@@ -62,9 +65,10 @@ export type AppReading =
 
 /** Reads an app view's address (see the file's head). */
 export function readAppAddress(address: AppAddress): AppReading {
-	const [open, ...inner] = address.piece;
-	if (open !== undefined && address.opened === undefined) return LOADING;
-	const decided = address.opened === undefined ? undefined : byOpened(address, open!, inner, address.opened);
+	const { opened } = address;
+	const open = opened?.workspace;
+	const inner = address.piece.slice(1);
+	const decided = opened === undefined ? undefined : byOpened(address, opened.workspace, inner, opened.info);
 	if (decided !== undefined) return decided;
 	return address.host.kind === "page"
 		? onPage(address, address.host.workspace, open, inner)
