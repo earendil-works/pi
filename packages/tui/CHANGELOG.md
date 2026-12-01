@@ -8,6 +8,7 @@
 - Fixed quoted lists losing the quote color after the bullet on each item's first line, and HTML and LaTeX blocks inside quotes using the message's default color instead of the quote color ([#12663](https://github.com/earendil-works/pi/issues/12663))
 - Fixed `Input.setValue()` keeping the old cursor position instead of moving the cursor after the new value, so text typed into a prefilled `Input` went before the prefill ([#12676](https://github.com/earendil-works/pi/issues/12676), [#12677](https://github.com/earendil-works/pi/pull/12677) by [@acmerfight](https://github.com/acmerfight))
 - Fixed `Input.setValue()` not being an undo step and not ending the current typing, kill, or yank, as `Editor.setText()` does: undo after a programmatic clear could skip the cleared value and restore older text, the next kill was appended to the previous kill ring entry, and yank-pop deleted characters of the new value
+- Fixed `Input` dropping shifted printable keys (uppercase letters, `"`, `:`) sent as xterm `modifyOtherKeys` sequences, and `decodeKittyPrintable()`/`decodePrintableKey()` returning DEL for Shift+Backspace and C1 control characters. `decodePrintableKey()` is now exported ([#12727](https://github.com/earendil-works/pi/issues/12727), [#12728](https://github.com/earendil-works/pi/pull/12728) by [@acmerfight](https://github.com/acmerfight))
 
 ## [1.7.0] - 2026-11-27
 

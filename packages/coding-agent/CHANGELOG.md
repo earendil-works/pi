@@ -34,6 +34,7 @@
 - Fixed codemode scripts that declare `const` or `let` named `tools` or `console` failing with `SyntaxError: invalid redefinition of parameter name` before they ran ([#11878](https://github.com/earendil-works/pi/pull/11878) by [@arajkumar](https://github.com/arajkumar))
 - Fixed unloaded llama.cpp models without a configured context size getting a 128000-token context window: Pi now uses the trained context length the router reports for them (`context_length` in `GET /models`)
 - Fixed two `prompt()` calls that reach an idle session in the same tick both starting a run, so the second failed with `Agent is already processing a prompt`; the second prompt now queues into the first run by its `streamingBehavior` ([#12186](https://github.com/earendil-works/pi/issues/12186))
+- Fixed shifted characters (uppercase letters, `"`, `:`) not being typed in dialogs and search boxes such as `/login`, `/resume`, `/model` and `/settings` in terminals using xterm `modifyOtherKeys` (xterm, tmux, VS Code, GNOME Terminal, Apple Terminal), and `/tree` search ignoring keys in those terminals and with the Kitty keyboard protocol ([#12727](https://github.com/earendil-works/pi/issues/12727), [#12728](https://github.com/earendil-works/pi/pull/12728) by [@acmerfight](https://github.com/acmerfight))
 
 ## [1.7.0] - 2026-11-27
 
