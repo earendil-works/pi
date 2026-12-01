@@ -73,9 +73,8 @@ const copy = await importStore(sqliteBackend(db), decodeJsonl(bytes), ctx);
 - Cached tables (ERNDL-1354): `self.cache(table, { columns?, indexes?, ordered? })` in the owner's factory keeps the
   table's rows in memory (`cache.ts`), filed in indexes declared over the row's own cached columns (the forms are the
   contracts': `byEq(...columns, { where? })`, `byPrefix(column, { eq?, where? })`: under every `/`-ending prefix, its
-  own
-  value included, within equal `eq` values; `cache-index.ts`) and ordered indexes (`{ by: byEq(...), order, direction?
-  }`, `cache-ordered.ts`), each mirroring a table index (refused without one); reads synchronous (`get`,
+  own value included, within equal `eq` values; `cache-index.ts`) and ordered indexes (`{ by: byEq(...), order,
+  direction? }`, `cache-ordered.ts`), each mirroring a table index (refused without one); reads synchronous (`get`,
   `index(n).get(...)`, `ordered(n).rows(...)`, `size`). It loads every row in key order, 1,000 per statement, in one
   turn of the commit queue (its attempt's end stops it; ordered entries sorted once), then joins `store.caches`
   (`caches.ts`). A commit's step keeps it current with no help (`cache-step.ts`): a keyed write names its key, a bulk
@@ -83,8 +82,8 @@ const copy = await importStore(sqliteBackend(db), decodeJsonl(bytes), ctx);
   writes; the changes are the step's part of its group's overlay (`cache-overlay.ts`) and are adopted after `COMMIT`,
   commit by commit, inside the commit's batch (a row whose routing is unchanged replaced in place), then the change feed
   (`TableCache.subscribe`) tells them. Text values of the key and indexes are interned in the owner's `interner.ts`.
-  Step checks (`tx.check((read) => …)`, synchronous, `cache-check.ts`) run first in the step, reading caches through
-  the overlay; a throw refuses the commit. Counters: `chord.cache.loaded`, `.read_back`, `.splices`, `.bytes_moved`.
+  Step checks (`tx.check((read) => …)`, synchronous, `cache-check.ts`) run first in the step, reading caches through the
+  overlay; a throw refuses the commit. Counters: `chord.cache.loaded`, `.read_back`, `.splices`, `.bytes_moved`.
 - Writes in `self.tx`: `put` (an upsert), `update(key, set)`, `delete(key)`, `updateWhere(where, set)`,
   `deleteWhere(where)`; a `set` is values or expressions (`add sub max min concat replacePrefix coalesce when`); key
   columns never change. `tx.get` sees the transaction's own single-key writes, not after a bulk one (W10).
