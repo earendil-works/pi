@@ -158,7 +158,7 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: useAction is pending while its call runs",
 		file: `${T}/contract.web.ts`,
-		find: "setPending(true);",
+		find: "setRunning((count) => count + 1);",
 		replace: "",
 		tests: [HOOKS.action],
 		fails: 'data-pending=\\"true\\"',
@@ -172,6 +172,14 @@ const MOVED_IN: readonly Mutation[] = [
 		fails: 'data-error=\\"Too loud to ring\\"',
 	},
 	{
+		rule: "ERNDL-1271 moved-in: useAction stays pending until the last of two calls ends (in a browser)",
+		file: `${T}/contract.web.ts`,
+		find: ".finally(() => setRunning((count) => count - 1));",
+		replace: ".finally(() => setRunning(0));",
+		tests: [HOOKS.action],
+		fails: "Ring is still out",
+	},
+	{
 		rule: "ERNDL-1271 moved-in: useAction's next call clears the last error",
 		file: `${T}/contract.web.ts`,
 		find: "setError(undefined);",
@@ -183,7 +191,7 @@ const MOVED_IN: readonly Mutation[] = [
 		rule: "ERNDL-1271 moved-in: useAction answers one run per language (a row's callbacks stay)",
 		file: `${T}/contract.web.ts`,
 		find: "\t\t[errorText],",
-		replace: "\t\t[errorText, pending],",
+		replace: "\t\t[errorText, running],",
 		tests: [HOOKS.rows],
 		fails: "only the new row renders",
 	},
