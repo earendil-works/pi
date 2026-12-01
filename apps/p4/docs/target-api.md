@@ -1370,10 +1370,10 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   page started with (its link's; the page keeps that token in this tab's `sessionStorage`), never whatever the origin's
   storage holds at the click: another tab may have stored another token, or none. It goes over HTTP, not the page's
   link: ending the sign-in closes that link, so an answer sent over it would be lost. The route ends only sign-ins the
-  sign-in plugin's own authenticator made (it marks the principals it signs requests in as, a mark a reload of the
-  plugin keeps and no copy of a principal does), whatever a token looks like: a request another authenticator signed in is refused (403), and
-  `signOut` rejects with Chord's `forbidden`; a server that can't be reached or fails rejects with an error; either way
-  the page stays signed in.
+  sign-in plugin's own authenticator made, whatever a token looks like: it marks the principals it signs requests in
+  as, a mark a reload of the plugin keeps and an object spread, `Object.assign`, JSON and a structured clone drop. A
+  request another authenticator signed in is refused (403), and `signOut` rejects with Chord's `forbidden`; a server
+  that can't be reached or fails rejects with an error; either way the page stays signed in.
 - **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its
   secret's hash, provider and subject, label, kind, the person), read by key for each request in the transaction that
   writes its last use (at most once a minute; nothing of the table is kept in memory): a page sends its token as its
@@ -2545,11 +2545,12 @@ navigating to `/` inside the page shows home.
 The top bar's View menu belongs to the workspace the shown view shows: the page's top view's `RouteShape.opens(value)`
 when it has one (an app's opened workspace: the coding app with Deploy fix open shows Deploy fix's menu), else the
 page's workspace. Only the top view's `opens` counts; the chrome never parses a view's segments. It lists the
-all-workspace views, the workspace kind's own views, the inherited app view if that app shows the workspace, and Settings,
-each once; on Pi only the all-workspace views and Settings; at home none. On a thing's, person's or group's page it belongs to that target: a
-thing's kind's views, its interface's, then Settings; a person's or group's views only; shown only with two or more
-choices. **Choosing** pushes the address with the chosen view's id, never `setView`; with preferences it also writes `views` for that workspace (step 5). **Settings** is the
-base's Settings face (`/w/<ws>/settings`, `~settings` in a tab) and stores nothing.
+all-workspace views, the workspace kind's own views, the inherited app view if that app shows the workspace, and
+Settings, each once; on Pi only the all-workspace views and Settings; at home none. On a thing's, person's or group's
+page it belongs to that target: a thing's kind's views, its interface's, then Settings; a person's or group's views
+only; shown only with two or more choices. **Choosing** pushes the address with the chosen view's id, never `setView`;
+with preferences it also writes `views` for that workspace (step 5). **Settings** is the base's Settings face
+(`/w/<ws>/settings`, `~settings` in a tab) and stores nothing.
 
 ### The pane grid
 
@@ -2688,8 +2689,9 @@ views above.
   needing install), else nothing. A person who isn't an owner never holds `control.plugins`.
 - **The connection** is a chip in its colour (connected, connecting, offline), its word its accessible name as the
   Plugins chip's is (on both layouts); the account menu names the person, opens `/me` and signs out (section 10). A
-  sign-out that fails or that the server refuses is said in the chrome's words beside wherever Sign out was (the
-  account menu, the corner button, the places sheet, `/me`), the page stays signed in and Sign out stays offered.
+  sign-out that fails or that the server refuses is said in the chrome's words, whole, where Sign out was: under it in
+  the account menu or the corner's menu (which stays open, and shows it again reopened), in the places sheet, on
+  `/me`; the bar shows none. The page stays signed in and Sign out stays offered beside it.
 - **The corner button** sits after the view's area, which is a stacking context of its own: nothing a view layers
   (a fixed toolbar, any `z-index`) covers it. On a phone it opens the places sheet; a viewport widening with the sheet
   open takes the sheet and its history entry with it.
@@ -2704,7 +2706,8 @@ views above.
 - **Phone** (below 48rem of the viewport): the wordmark, where the page is (a tap opens the places sheet: the crumbs,
   Home and the topmost workspaces), the View button (the View sheet: "This tab" from a mounted `TopBarSlot`, "This
   workspace" the View menu's choices; shown only when one has something; only the top view fills "This tab", never a
-  view hosted inside it), the chip and the connection as icons, the account as an icon. The sheets are `useSheet`'s, so Back closes them first; phone Back is the browser's history.
+  view hosted inside it), the chip and the connection as icons, the account as an icon. The sheets are `useSheet`'s,
+  so Back closes them first; phone Back is the browser's history.
 
 ---
 

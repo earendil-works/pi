@@ -1,6 +1,6 @@
 // The view's boundary (`view-boundary.tsx`) in a browser: a view that throws shows a sentence in its place, the error's
-// text folded below, the bar staying, and is reported; another address renders afresh. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// text folded below, the bar staying, and is reported; another address renders afresh. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

@@ -284,10 +284,12 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
  * is one of this plugin's sign-ins, not another authenticator's (Chord gives a handler the principal, not who made it;
  * two issuers may share a token's format). `Symbol.for`, a key of the runtime's global registry, not a symbol of this
  * module: a rebuild of the plugin between a request's authentication and its handler makes a new module whose route
- * still reads the old authenticator's mark. A non-enumerable property under a symbol key: no copy keeps it (an object
- * spread and `Object.assign` copy only enumerable properties, JSON and a structured clone no symbol keys), and it is in
- * no `Object.keys` or principal key. So only the very object the authenticator returned, as Chord hands it to the
- * handler, carries it; any copy is refused (it fails closed, never reading another's sign-in as ended).
+ * still reads the old authenticator's mark. A non-enumerable property under a symbol key, in no `Object.keys` or
+ * principal key: the ordinary copies drop it (an object spread and `Object.assign` copy only enumerable properties,
+ * JSON and a structured clone no symbol keys), so a principal copied that way is refused (it fails closed, never
+ * reading another's sign-in as ended). A copy that keeps property descriptors (`Object.defineProperties` with
+ * `Object.getOwnPropertyDescriptors`) keeps it too: the mark tells this plugin's principals from another
+ * authenticator's, it is no test of the object's identity.
  */
 const ISSUED: unique symbol = Symbol.for("@earendil-works/p4-sign-in.issued");
 
