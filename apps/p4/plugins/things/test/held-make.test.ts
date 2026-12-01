@@ -114,6 +114,8 @@ describe("a make through a held `Workspace`", () => {
 			const { held } = await make(Remote, { name: "Box", input: { address: { host: "box" } } }, context);
 			// The interface's member and the kind's own, both on the held reference's type.
 			const use: ((context: Context) => Promise<string>) | undefined = held.ref.doUse;
+			// @ts-expect-error a member neither the interface nor the kind declares
+			void held.ref.shell;
 			return [use, held.ref.address, held.implements];
 		};
 		// @ts-expect-error: the input is typed by the kind

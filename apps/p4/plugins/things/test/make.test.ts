@@ -354,6 +354,31 @@ describe("the commit's checks", () => {
 		await store.makeWorkspace({ kind: TestArea.name, name: "a", workspace: team, input: {}, by: BY }, context);
 	});
 
+	it("runs no `deleted` for a refused make whose kind has no `making`: nothing was prepared", async (t) => {
+		const deleted: string[] = [];
+		const Once = defineThing("test.once", {
+			version: 1,
+			stacking: "nearest",
+			ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
+		});
+		const facet = defineFacet((host) =>
+			thingServer(host, Once, { implement: () => ({}), deleted: async (thing) => void deleted.push(thing) }),
+		);
+		const at = await world(context, [{ name: "test-once", facet }]);
+		t.after(() => at.close(context));
+		const things = await at.host.get(ThingsStore, {}, context);
+		const root = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const one = () => things.make({ kind: Once.name, name: "o", workspace: root, input: {}, by: BY }, context);
+		// Two racing makes of a one-per-workspace kind: the second is refused at its commit.
+		const settled = await Promise.allSettled([one(), one()]);
+		assert.deepEqual(settled.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
+		await eventually(
+			() => at.runs("things.retire"),
+			(count) => count === 0,
+		);
+		assert.deepEqual(deleted, []);
+	});
+
 	it("allows one thing of a nearest-stacking kind per workspace: two racing makes make one", async () => {
 		const team = await plain(pi);
 		const one = () => store.make({ kind: Defaults.name, name: "d", workspace: team, input: {}, by: BY }, context);

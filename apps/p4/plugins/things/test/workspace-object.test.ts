@@ -28,8 +28,9 @@ import {
 import { collected, eventually, within } from "../../../test/until.ts";
 import { Gives, KindHooks, Things, ThingsStore } from "../contract.server.ts";
 import { type Party, partyKey, type Source } from "../contract.ts";
+import { defineThing } from "../kind.ts";
 import { MAKE_ANY, makeTick, mayMake } from "../makes.ts";
-import { workspaceServer } from "../thing-server.ts";
+import { thingServer, workspaceServer } from "../thing-server.ts";
 import { TickWrites } from "../ticks.ts";
 import { TreeWrites } from "../tree.ts";
 import { defineWorkspace, Workspace } from "../workspace.ts";
@@ -187,6 +188,36 @@ describe("who is let in", () => {
 			assert.deepEqual(ref.makes.value, []);
 			assert.ok(ref.makeThing === undefined && ref.linkThing === undefined);
 		});
+	});
+});
+
+describe("a workspace's own answer", () => {
+	it("counts only the rows written on the workspace itself, never a thing's linked there (one read brings both)", async () => {
+		// A kind with a tick named as a workspace tick: its rows on a thing in Team are the thing's, not Team's.
+		const Renamer = defineThing("test.renamer", {
+			version: 1,
+			makers: "anyone",
+			ticks: { rename: { label: { namespace: "test", key: "rename", params: [] } } },
+		});
+		await w.close(context);
+		w = await world(context, [
+			{ name: "test-renamer", facet: defineFacet((host) => thingServer(host, Renamer, { implement: () => ({}) })) },
+		]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const team = await plain(pi, "Team");
+		const ada = await person("Ada", team);
+		const caller = `person:${ada.party.kind === "person" ? ada.party.person : ""}`;
+		const own = async () => (await store.answerOf({ workspace: team, thing: team, caller }, context))!.ticks;
+		const before = await own();
+		const named = await store.make({ kind: Renamer.name, name: "n", workspace: team, input: {}, by: BY }, context);
+		await store.setTicks(
+			{ source: BY, ticks: [{ workspace: team, thing: named, party: ada.party, tick: "rename", gives: true }] },
+			context,
+		);
+		assert.deepEqual((await store.answerOf({ workspace: team, thing: named, caller }, context))?.ticks, ["rename"]);
+		assert.deepEqual(await own(), before);
+		assert.ok(!before.includes("rename"));
 	});
 });
 

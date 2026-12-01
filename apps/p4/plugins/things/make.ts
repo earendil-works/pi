@@ -5,11 +5,11 @@
 // make is written down (`pending-makes.ts`, phase `making`) when the kind has a `making` hook; `making` runs (a throw
 // makes nothing; a workspace kind's gets the new workspace and its parent, and may answer its resolved input,
 // `showsThings` and its view; a workspace kind that declares a resolved input and gets none from `making` is refused
-// unless the input fits it; an answer's `view` becomes the thing's Opens with); then one commit writes the thing (with
-// its interface: target §7) or the workspace's line, its link, the default ticks but those `without` names, the maker's
-// rows (decision 90), and the pending make as committed. The commit is checked first: for a caller over the wire, that
+// unless the input fits it; an answer's `view` becomes the thing's Opens with); then one commit writes the thing or the
+// workspace's line, its link, the default ticks but those `without` names, the maker's rows (decision 90), and the
+// pending make as committed. The commit is checked first: for a caller over the wire, that
 // `makes` still offers the kind there (so presence and Make still hold); for every caller, that the kind's registration
-// is the one the make started with (an uninstall, a reinstall or a reload of its plugin refuses it; another plugin's
+// is the one whose `making` ran (an uninstall, a reinstall or a reload of its plugin refuses it; another plugin's
 // reload doesn't), and the tree's rules (the parent and every workspace above it there, a leaf holds no workspaces,
 // `madeIn`, one nearest-stacking thing per workspace). When `making` throws or the commit is refused, the kind's
 // `deleted` runs as the lifecycle's `things.retire` job (started under the store's own context, so a cancelled call
@@ -99,9 +99,6 @@ export async function make(
 ): Promise<string> {
 	// The kind as its plugin registered it: one generation, read before the first wait.
 	const target = targetOf(store, request);
-	// The registration the commit compares: the kind's hooks contribution and its data's (a reloaded facet registers
-	// both anew under the same declaration); another plugin's reload leaves both as they are (as `one.ts` keys).
-	const generation = generationOf(store, request);
 	// A trust boundary of the kind's: its input is checked against the schema it declared.
 	const failed = checkValue(target.input, request.input);
 	if (failed !== undefined) throw invalid("args", `things: input of ${request.kind}: ${failed}`);
@@ -111,15 +108,18 @@ export async function make(
 		throw mayNotMake(request);
 	}
 	const thing = crypto.randomUUID();
+	// The registration the commit compares: the kind's hooks contribution, which `making` runs (a kind's data and hooks
+	// come from one contributor, so a reload or an uninstall replaces it; another plugin's reload leaves it, as
+	// `one.ts` keys).
 	const hooks = store.hooks().get(request.kind)?.value;
 	const pending: PendingMake = { thing, workspace: request.workspace, kind: request.kind, of: request.of };
 	// The jobs a make needs, only where the kind has the hook: a crash's cleanup, and the `made` after the commit.
 	if (hooks?.making !== undefined) await store.pending.begin(pending, ctx);
 	// Whether its `making` started: only then did it prepare anything to clear.
 	let started = false;
-	// A registration that changed since the make started refuses it: before `making`, and in the commit.
+	// A registration that changed since `making` ran refuses the make in its commit (what `making` prepared is cleared).
 	const unchanged = () => {
-		if (!sameGeneration(generationOf(store, request), generation)) {
+		if (store.hooks().get(request.kind)?.value !== hooks) {
 			throw invalid("args", `things: ${request.kind} changed while it was made`, {
 				message: messages.message("makeRefused"),
 			});
@@ -130,7 +130,6 @@ export async function make(
 	try {
 		let answered: WorkspaceMakingAnswer<unknown> | undefined;
 		if (hooks?.making !== undefined) {
-			unchanged();
 			started = true;
 			// The registry keeps a kind's hooks without its type: a workspace kind's `making` answers the wider
 			// `WorkspaceMakingAnswer`, any other the `MakingAnswer` it contains.
@@ -188,21 +187,6 @@ function prepared(answer: WorkspaceMakingAnswer<unknown>, target: MakeTarget, in
 		view: answer?.view ?? "",
 		showsThings: answer?.showsThings,
 	};
-}
-
-/** What a make's commit compares with what it started with: the kind's hooks contribution and its data's. */
-type Generation = { readonly hooks: object | undefined; readonly data: object | undefined };
-
-/** The registrations of `request`'s kind now (see `Generation`). */
-function generationOf(store: MakeStore, request: MakeRequest): Generation {
-	const data =
-		request.of === "thing" ? store.kinds().get(request.kind)?.value : store.workspaceKinds().get(request.kind)?.value;
-	return { hooks: store.hooks().get(request.kind)?.value, data };
-}
-
-/** Whether two generations are the same registrations, by identity. */
-function sameGeneration(a: Generation, b: Generation): boolean {
-	return a.hooks === b.hooks && a.data === b.data;
 }
 
 /** The refusal of a make `makes` doesn't offer (target §8): `forbidden`, `mayNotMake`. */
