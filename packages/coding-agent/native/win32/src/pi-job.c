@@ -8,8 +8,9 @@
 // `run` exits when the command's root process exits, like spawning the command directly. Background processes it
 // started stay in the job and keep running; a `hold` process keeps the job (and its name) alive for them, so a
 // later `terminate` still reaches them. The job kills its processes when its last handle closes, so killing
-// `run` before the command exits also kills the tree. The holder runs from a copy in the temp directory, so it does
-// not keep pi's installation in use. When no job can be created or assigned, the command runs without one.
+// `run` before the command exits also kills the tree. The command starts in the job, or suspended until it is in it
+// where Windows refuses a job at creation. The holder runs from a copy in the temp directory, so it does not keep
+// pi's installation in use. When no job can be created or assigned, the command runs without one.
 //
 // pi generates <name> (letters, digits, '-') and the mode words, so the arguments before the command line are
 // split on spaces; the command line after them is passed to CreateProcessW exactly as pi's spawn quoted it.
@@ -17,6 +18,17 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+
+// Older SDK headers (MinGW) may lack these; the values are Windows' own.
+#ifndef PROC_THREAD_ATTRIBUTE_JOB_LIST
+#define PROC_THREAD_ATTRIBUTE_JOB_LIST 0x0002000D
+#endif
+#ifndef PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY
+#define PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY 0x00020012
+#endif
+#ifndef PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE
+#define PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE 0x02
+#endif
 
 #define EXIT_SETUP_FAILED 126
 #define EXIT_NOT_FOUND 127
@@ -262,6 +274,68 @@ static HANDLE create_job(const WCHAR* name) {
     return job;
 }
 
+static WCHAR lower(WCHAR c) {
+    return c >= L'A' && c <= L'Z' ? (WCHAR)(c + (L'a' - L'A')) : c;
+}
+
+// Store (MSIX) apps such as the Microsoft Store's pwsh live under a WindowsApps directory, as do their execution
+// aliases in %LOCALAPPDATA%\Microsoft\WindowsApps.
+static int is_store_app(const WCHAR* command_line) {
+    const WCHAR* end = skip_program(command_line);
+    const WCHAR* needle = L"\\windowsapps\\";
+    for (const WCHAR* start = command_line; start < end; start++) {
+        const WCHAR* c = start;
+        const WCHAR* n = needle;
+        while (*n && c < end && lower(*c) == *n) {
+            c++;
+            n++;
+        }
+        if (!*n) return 1;
+    }
+    return 0;
+}
+
+// Starts the command with only `handles` (its standard handles) inherited, in `job` from its first instruction when
+// `job` is not NULL, with `flags` added to the creation flags. Inheriting every inheritable handle would hand background processes copies of pi's output
+// pipes, which they keep open after redirecting their own output, so pi would wait for them (Node's direct spawn
+// passes the standard handles only). Children of a Store app leave every job by default, because Windows starts
+// them outside the app's package environment; DISABLE_PROCESS_TREE keeps them in it, and so in the job. Store
+// PowerShell does not virtualize writes, so its children see the same files and registry. The policy also applies
+// to their descendants, so it is only set for a Store app shell.
+static BOOL create_command(WCHAR* command_line, HANDLE* handles, int handle_count, HANDLE job, DWORD flags,
+    STARTUPINFOEXW* startup, PROCESS_INFORMATION* process) {
+    SIZE_T attribute_size = 0;
+    InitializeProcThreadAttributeList(NULL, 3, 0, &attribute_size);
+    LPPROC_THREAD_ATTRIBUTE_LIST attributes = HeapAlloc(GetProcessHeap(), 0, attribute_size);
+    if (!attributes) return FALSE;
+    BOOL ready = InitializeProcThreadAttributeList(attributes, 3, 0, &attribute_size);
+    if (ready && handle_count) {
+        ready = UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles,
+            (SIZE_T)handle_count * sizeof(HANDLE), NULL, NULL);
+    }
+    if (ready && job) {
+        ready = UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &job, sizeof(job), NULL, NULL);
+    }
+    DWORD policy = PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE;
+    // Best effort: Windows versions without the attribute start the shell as before.
+    if (ready && is_store_app(command_line)) {
+        UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, &policy, sizeof(policy),
+            NULL, NULL);
+    }
+    BOOL created = FALSE;
+    if (ready) {
+        startup->lpAttributeList = attributes;
+        created = CreateProcessW(NULL, command_line, NULL, NULL, handle_count > 0,
+            CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT | flags, NULL, NULL, &startup->StartupInfo, process);
+        startup->lpAttributeList = NULL;
+    }
+    DWORD error = GetLastError();
+    DeleteProcThreadAttributeList(attributes);
+    HeapFree(GetProcessHeap(), 0, attributes);
+    SetLastError(error);
+    return created;
+}
+
 // Without a job (one cannot be created or assigned, for example inside a job that forbids it), the command still
 // runs as it did before pi used job objects; pi then reaches it through `taskkill /T` on this process.
 static DWORD run(const WCHAR* name, const WCHAR* command_line_text) {
@@ -274,33 +348,46 @@ static DWORD run(const WCHAR* name, const WCHAR* command_line_text) {
     for (SIZE_T i = 0; i < command_line_size / sizeof(WCHAR); i++) command_line[i] = command_line_text[i];
 
     HANDLE job = create_job(name);
-    STARTUPINFOW startup = {0};
-    startup.cb = sizeof(startup);
-    startup.dwFlags = STARTF_USESTDHANDLES;
-    startup.hStdInput = inheritable_copy(GetStdHandle(STD_INPUT_HANDLE));
-    startup.hStdOutput = inheritable_copy(GetStdHandle(STD_OUTPUT_HANDLE));
-    startup.hStdError = inheritable_copy(GetStdHandle(STD_ERROR_HANDLE));
+    STARTUPINFOEXW startup = {0};
+    startup.StartupInfo.cb = sizeof(startup);
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = inheritable_copy(GetStdHandle(STD_INPUT_HANDLE));
+    startup.StartupInfo.hStdOutput = inheritable_copy(GetStdHandle(STD_OUTPUT_HANDLE));
+    startup.StartupInfo.hStdError = inheritable_copy(GetStdHandle(STD_ERROR_HANDLE));
+    HANDLE handles[3];
+    int handle_count = 0;
+    if (startup.StartupInfo.hStdInput) handles[handle_count++] = startup.StartupInfo.hStdInput;
+    if (startup.StartupInfo.hStdOutput) handles[handle_count++] = startup.StartupInfo.hStdOutput;
+    if (startup.StartupInfo.hStdError) handles[handle_count++] = startup.StartupInfo.hStdError;
     PROCESS_INFORMATION process = {0};
-    // Suspended until it is in the job: a process it starts before the assignment would escape the job.
-    BOOL created = CreateProcessW(NULL, command_line, NULL, NULL, TRUE, CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
-        NULL, NULL, &startup, &process);
+    BOOL created = job && create_command(command_line, handles, handle_count, job, 0, &startup, &process);
+    // Windows refuses a job at creation for some images, such as the execution aliases of Store apps: start the
+    // command suspended and assign it before it runs. The refused job cannot take that process anymore (access
+    // denied), so a new one replaces it. Without any job (the job cannot be joined, for example inside a job that
+    // forbids it), the command runs as before.
+    BOOL suspended = !created;
+    if (!created && job) {
+        CloseHandle(job);
+        job = create_job(name);
+    }
+    if (!created) created = create_command(command_line, handles, handle_count, NULL, CREATE_SUSPENDED, &startup, &process);
     DWORD create_error = GetLastError();
-    if (startup.hStdInput) CloseHandle(startup.hStdInput);
-    if (startup.hStdOutput) CloseHandle(startup.hStdOutput);
-    if (startup.hStdError) CloseHandle(startup.hStdError);
+    for (int i = 0; i < handle_count; i++) CloseHandle(handles[i]);
     if (!created) {
         write_error("CreateProcessW", create_error);
         return create_error == ERROR_FILE_NOT_FOUND || create_error == ERROR_PATH_NOT_FOUND ? EXIT_NOT_FOUND
                                                                                             : EXIT_SETUP_FAILED;
     }
-    if (job && !AssignProcessToJobObject(job, process.hProcess)) {
-        CloseHandle(job);
-        job = NULL;
-    }
-    if (ResumeThread(process.hThread) == (DWORD)-1) {
-        DWORD code = fail("ResumeThread");
-        TerminateProcess(process.hProcess, code);
-        return code;
+    if (suspended) {
+        if (job && !AssignProcessToJobObject(job, process.hProcess)) {
+            CloseHandle(job);
+            job = NULL;
+        }
+        if (ResumeThread(process.hThread) == (DWORD)-1) {
+            DWORD code = fail("ResumeThread");
+            TerminateProcess(process.hProcess, code);
+            return code;
+        }
     }
     CloseHandle(process.hThread);
 

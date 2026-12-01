@@ -130,16 +130,19 @@ describe("spawnProcessTree", () => {
 		expect(await waitUntil(() => !isAlive(backgroundPid))).toBe(true);
 	});
 
-	// Processes the Store's pwsh starts leave every job (Windows starts them outside its package environment); while
-	// pwsh runs, taskkill /T reaches them through it, so kill() must not terminate the job, and pwsh, first.
+	// Windows starts the children of a Store (MSIX) app outside every job unless pi-job keeps them in the app's
+	// package environment. Both cases: while the Store's pwsh runs, and after it exited.
 	const storePwsh = `${process.env.LOCALAPPDATA}\\Microsoft\\WindowsApps\\pwsh.exe`;
-	it.skipIf(process.platform !== "win32" || !aliasExists(storePwsh))(
-		"kills what the Store's pwsh started while it runs",
-		async () => {
+	it.skipIf(process.platform !== "win32" || !aliasExists(storePwsh)).each([
+		["while it runs", "Start-Sleep 30"],
+		["after it exited", "exit 0"],
+	])(
+		"kills what the Store's pwsh started %s",
+		async (_when, then) => {
 			const command = [
 				"$p = Start-Process -NoNewWindow -PassThru -RedirectStandardOutput NUL ping -ArgumentList '-n','60','127.0.0.1'",
 				"[Console]::Out.WriteLine($p.Id)",
-				"Start-Sleep 30",
+				then,
 			].join("; ");
 			const tree = spawnProcessTree(storePwsh, ["-NoProfile", "-NonInteractive", "-Command", command], {
 				stdio: ["ignore", "pipe", "ignore"],
@@ -147,13 +150,43 @@ describe("spawnProcessTree", () => {
 			});
 			const exit = waitForExit(tree.child);
 			const pingPid = Number(await readFirstLine(tree.child));
-			expect(isAlive(pingPid)).toBe(true);
+			try {
+				expect(isAlive(pingPid)).toBe(true);
+				if (then === "exit 0") await exit;
 
-			tree.kill();
-			await exit;
-			expect(await waitUntil(() => !isAlive(pingPid))).toBe(true);
+				tree.kill();
+				await exit;
+				expect(await waitUntil(() => !isAlive(pingPid))).toBe(true);
+			} finally {
+				if (isAlive(pingPid)) process.kill(pingPid);
+			}
 		},
 		20_000,
+	);
+
+	// A background process that redirected its own output must not keep pi's pipes open: pi would wait for it, and a
+	// timeout would kill it although the command succeeded. Node's direct spawn passes the shell its standard
+	// handles only, so pi-job must as well.
+	const gitBash = `${process.env.ProgramFiles}\\Git\\bin\\bash.exe`;
+	it.skipIf(process.platform !== "win32" || !aliasExists(gitBash))(
+		"closes pi's pipes when only a redirected background process is left",
+		async () => {
+			const tree = spawnProcessTree(gitBash, ["-c", "sleep 5 </dev/null >/dev/null 2>&1 & echo started"], {
+				stdio: ["ignore", "pipe", "pipe"],
+				windowsHide: true,
+			});
+			tree.child.stdout?.resume();
+			tree.child.stderr?.resume();
+			const closed = new Promise<boolean>((resolve) => tree.child.once("close", () => resolve(true)));
+			try {
+				expect(await Promise.race([closed, new Promise((resolve) => setTimeout(() => resolve(false), 3000))])).toBe(
+					true,
+				);
+			} finally {
+				tree.kill();
+			}
+		},
+		10_000,
 	);
 });
 

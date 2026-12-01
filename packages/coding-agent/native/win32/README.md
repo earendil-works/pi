@@ -4,7 +4,9 @@
 
 If the helper cannot run (for example blocked by security software, also when it is quarantined while pi runs) or cannot create a job, commands run as they did before, and pi falls back to `taskkill /T`.
 
-Processes started by a Store (MSIX) app, such as the Microsoft Store's PowerShell, leave every job: Windows starts them outside the app's package environment. While the app runs, `taskkill /T` reaches them through it, so pi runs it before terminating the job. Ones still running after the app exited cannot be reached, as before job objects. PowerShell from the MSI installer, Windows PowerShell and Git Bash keep their processes in the job.
+The shell inherits only its standard handles, as with Node's direct spawn, so a background process that redirected its own output does not keep pi's pipes open.
+
+Processes started by a Store (MSIX) app leave every job by default: Windows starts them outside the app's package environment. When the shell itself is a Store app, such as the Microsoft Store's PowerShell (also through its execution alias), pi-job starts it with `PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY` = `DISABLE_PROCESS_TREE`, which keeps its children in the package environment and so in the job. Store PowerShell turns off file system and registry write virtualization in its manifest, so its children see the same files and registry as elsewhere. The policy is inherited, so only Store app shells get it. A Store app started inside the command (for example Store Python) still loses its children; while it runs, `taskkill /T` reaches them through it, so pi runs it before terminating the job.
 
 ## Building
 
