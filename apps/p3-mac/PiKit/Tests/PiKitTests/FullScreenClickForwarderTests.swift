@@ -159,9 +159,13 @@ import Testing
 			#expect(bar.received.map(\.buttonNumber) == [3, 3, 3])
 			try send(.leftMouseDown, at: onPage, to: bar, through: forwarder)
 			try send(.rightMouseDown, at: onPage, to: bar, through: forwarder, button: 1)
+			// Astra, review round 20: the right button's drag was not pinned.
+			try send(.rightMouseDragged, at: onPage, to: bar, through: forwarder, button: 1)
 			try send(.rightMouseUp, at: onPage, to: bar, through: forwarder, button: 1)
 			try send(.leftMouseUp, at: onPage, to: bar, through: forwarder)
-			#expect(page.received.dropFirst(2).map(\.type) == [.leftMouseDown, .rightMouseDown, .rightMouseUp, .leftMouseUp])
+			#expect(page.received.dropFirst(2).map(\.type) == [
+				.leftMouseDown, .rightMouseDown, .rightMouseDragged, .rightMouseUp, .leftMouseUp,
+			])
 		}
 	}
 

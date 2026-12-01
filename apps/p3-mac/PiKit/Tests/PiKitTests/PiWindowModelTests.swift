@@ -106,10 +106,8 @@ import WebKit
 	private func untilAsync(_ what: Comment, _ done: () async throws -> Bool) async throws {
 		let deadline = ContinuousClock.now + .seconds(10)
 		while try await !done() {
-			guard ContinuousClock.now < deadline else {
-				Issue.record("not within 10 s: \(what)")
-				return
-			}
+			// A failed wait ends the test's steps, into its cleanup (Astra, review round 20: setup went on after one).
+			try #require(ContinuousClock.now < deadline, what)
 			try await Task.sleep(for: .milliseconds(10))
 		}
 	}

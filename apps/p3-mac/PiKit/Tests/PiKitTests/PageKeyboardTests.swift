@@ -2,12 +2,9 @@
 // view (the page's, not another one such as a docked Web Inspector's), also one that had it as the window was attached,
 // and takes its keys with no beep; its responder is no key view; the web view becoming the first responder again while
 // covered (the page focusing a field) gives it back to the cover; shown again, the web view gets it back only if the
-// cover took it and still holds it (focus moved elsewhere meanwhile stays there). And in the real window, through the
-// app's dispatch: no key down, modifier or key release made while the page is covered reaches it, also after it focused
-// a field; the keys before and after do.
+// cover took it and still holds it (focus moved elsewhere meanwhile stays there). In the real window: PiWindowTests.
 import AppKit
 import Foundation
-import SwiftUI
 import Testing
 import WebKit
 @testable import PiKit
@@ -88,9 +85,9 @@ import WebKit
 		}
 	}
 
-	@Test func theCoversResponderIsNoKeyView() {
+	@Test func theCoversResponderIsNoKeyView() throws {
 		// Opus and Astra, review round 18: in the recalculated loop it took a shown page's keys after Tab.
-		keyboard { _, window, page, button in
+		try keyboard { _, window, page, button in
 			window.autorecalculatesKeyViewLoop = true
 			window.recalculateKeyViewLoop()
 			var seen: [NSView] = []
@@ -99,8 +96,12 @@ import WebKit
 				seen.append(next)
 				view = next
 			}
-			// The window's own views only: the web views and the button.
-			let own = { (view: NSView) in view === button || view.webView { _ in true } != nil || view is WKWebView }
+			// The window's own views only: the web views and the button (Opus, review round 20: not any view holding a
+			// web view, as the content view).
+			let inspector = try #require(window.contentView?.webView { $0 !== page })
+			let own = { (view: NSView) in
+				view === button || [page, inspector].contains { view === $0 || view.isDescendant(of: $0) }
+			}
 			#expect(seen.allSatisfy(own), "\(seen)")
 			window.makeFirstResponder(page)
 			window.selectKeyView(following: page)
@@ -116,93 +117,6 @@ import WebKit
 			try #require(window.makeFirstResponder(button))
 			keyboard.follow(shown: true)
 			#expect(window.firstResponder === button)
-		}
-	}
-
-	@Test func nothingTypedWhileThePageIsCoveredReachesIt() async throws {
-		// Astra, review rounds 16 and 17, in the real window: the page had recorded `abc`, and, focusing a field while
-		// covered, a modifier and a key's release too.
-		_ = NSApplication.shared
-		let pi = try TestPi()
-		defer { pi.close() }
-		var failure: (any Error)?
-		do { try await typeAcrossTheCover(pi) } catch { failure = error }
-		try await pi.removeStore()
-		if let failure { throw failure }
-	}
-
-	/// Types `a`; covers the page (a `hello` in another version), types `b`, has the page focus its field again, types
-	/// `b`, presses and releases Shift and releases `a`; shows it again and types `c`: in a `PiWindow` showing `pi`,
-	/// through the app's dispatch.
-	private func typeAcrossTheCover(_ pi: TestPi) async throws {
-		let defaults = UserDefaults.standard
-		let previous = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
-		defaults.setVolatileDomain(
-			previous.merging(["PiDataDirectory": pi.dataDirectory.path]) { $1 }, forName: UserDefaults.argumentDomain)
-		defer { defaults.setVolatileDomain(previous, forName: UserDefaults.argumentDomain) }
-		let window = NSWindow(
-			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
-			backing: .buffered, defer: false)
-		window.isReleasedWhenClosed = false
-		let host = NSHostingView(rootView: PiWindow())
-		window.contentView = host
-		window.orderBack(nil)
-		defer {
-			window.contentView = nil
-			window.close()
-		}
-		func type(_ key: String, code: UInt16, kind: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = []) throws {
-			NSApp.sendEvent(try #require(NSEvent.keyEvent(
-				with: kind, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-				windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
-				isARepeat: false, keyCode: code)))
-		}
-		func pageHit() -> Bool {
-			guard let hit = host.hitTest(CGPoint(x: 100, y: 100)), let page = host.anyWebView else { return false }
-			return hit === page || hit.isDescendant(of: page)
-		}
-		try await until("the page's document committed") {
-			guard let page = host.anyWebView, page.url?.port == pi.port else { return false }
-			let script = "document.getElementById('root') !== null && window.piHost.sequence > 0"
-			return (try? await page.evaluateJavaScript(script) as? Bool) == true
-		}
-		let page = try #require(host.anyWebView)
-		window.makeKey()
-		let ready = "window.webkit.messageHandlers.piHost.postMessage({ kind: 'ready', version: 1, sequence: window.piHost.sequence }); true;"
-		_ = try await page.evaluateJavaScript("""
-			document.body.innerHTML = '<input id="field">';
-			document.getElementById('field').focus();
-			window.typed = '';
-			document.addEventListener('keydown', (event) => { window.typed += event.key; });
-			document.addEventListener('keyup', (event) => { window.typed += '[' + event.key + ']'; });
-			\(ready)
-			""")
-		try await until("the page shown") { pageHit() }
-		try #require(window.makeFirstResponder(page))
-		try type("a", code: 0)
-		try await until("a typed") { try await page.evaluateJavaScript("window.typed === 'a'") as? Bool == true }
-		_ = try await page.evaluateJavaScript("window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 2 }); true;")
-		try await until("the page covered") { !pageHit() }
-		try type("b", code: 11)
-		_ = try await page.evaluateJavaScript("field.blur(); field.focus(); true;")
-		try type("b", code: 11)
-		try type("", code: 56, kind: .flagsChanged, flags: [.shift])
-		try type("", code: 56, kind: .flagsChanged)
-		try type("a", code: 0, kind: .keyUp)
-		_ = try await page.evaluateJavaScript(
-			"window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 1 });" + ready)
-		try await until("the page shown again") { pageHit() }
-		try type("c", code: 8)
-		try await until("c typed") { try await page.evaluateJavaScript("window.typed.includes('c')") as? Bool == true }
-		#expect(try await page.evaluateJavaScript("window.typed") as? String == "ac")
-	}
-
-	/// Waits up to 10 s until `done` holds.
-	private func until(_ what: Comment, _ done: () async throws -> Bool) async throws {
-		let deadline = ContinuousClock.now + .seconds(10)
-		while try await !done() {
-			try #require(ContinuousClock.now < deadline, what)
-			try await Task.sleep(for: .milliseconds(10))
 		}
 	}
 }

@@ -221,11 +221,12 @@ final class TestPi: @unchecked Sendable {
 	}
 
 	/// Removes the app's persistent data store for this Pi, waiting while WebKit still holds it ("in use", also "by
-	/// network process": it releases a page's store asynchronously).
+	/// network process": it releases a page's store asynchronously), up to 10 s (5 s ran out under load, with the
+	/// checks running beside the tests, round 20).
 	@MainActor
 	func removeStore() async throws {
 		let id = piDataStoreID(for: piDataDirectory(dataDirectory))
-		let deadline = ContinuousClock.now + .seconds(5)
+		let deadline = ContinuousClock.now + .seconds(10)
 		while true {
 			do {
 				return try await WKWebsiteDataStore.remove(forIdentifier: id)
@@ -313,7 +314,7 @@ private final class Countdown: @unchecked Sendable {
 }
 
 extension NSView {
-	/// The web view in this view, if any (a test's window holds one only).
+	/// The first web view in this view, if any.
 	var anyWebView: WKWebView? {
 		webView { _ in true }
 	}
