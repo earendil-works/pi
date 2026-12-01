@@ -1,8 +1,8 @@
 // Where a party may be named (`placement.ts`, target §8, §10, §11; decisions 162, 164): a group a workspace manages is
 // put in and named by tick rows only at or below that workspace (`putParty`, `setTicks`, `setTick`); a workspace's
-// Guests group gets no tick rows of its own (D303 Q3); a management tick is never given to the Agents row (withholding
-// it there is a veto, allowed); an owner's Manage ticks are never withheld; removing a row is always allowed. Each
-// refusal writes nothing.
+// Guests group gets no tick rows of its own (its ticks are each kind's guest ticks, not cells to edit); a management
+// tick is never given to the Agents row (withholding it there is a veto, allowed); an owner's Manage ticks are never
+// withheld; removing a row is always allowed. Each refusal writes nothing.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -70,7 +70,7 @@ describe("a workspace-managed group stays in its subtree (decision 162)", () => 
 	});
 });
 
-describe("a workspace's Guests group (D303 Q3)", () => {
+describe("a workspace's Guests group: its ticks are each kind's guest ticks, never rows of its own", () => {
 	it("gets no tick rows of its own, given or withheld; it is put in where its workspace is", async () => {
 		const shop = await plain("Weekly shop");
 		const guests = await managedGroup(shop, true);

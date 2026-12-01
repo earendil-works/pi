@@ -1360,9 +1360,9 @@ problem and recommendation.
        `invite` provider issues the sign-in, then the link is spent; a one-use link stays marked with its new person
        until then, so a failed sign-in spends nothing, and of two completions racing only the one that spends the link
        keeps its sign-in (the other's is revoked, as is one whose spend fails). Rejected: making the person through the
-       sign-in flow first (a redemption refused afterwards left a person in no workspace). A person's or an agent's invite writes by hand (182); an
-       automated source's writes are its own, taken back by its cleanup with the links it made; a removed person's links
-       go with them.
+       sign-in flow first (a redemption refused afterwards left a person in no workspace). A person's or an agent's
+       invite writes by hand (182); an automated source's writes are its own, taken back by its cleanup with the links
+       it made; a removed person's links go with them.
      - **A redemption does all the link says or nothing:** a guest link is refused while the Guests group is taken out
        of its workspace (its manager took every guest out; putting it back would bring them all back); a link whose
        group is gone is refused, and a group's removal takes the links naming it. Rejected: putting the Guests group

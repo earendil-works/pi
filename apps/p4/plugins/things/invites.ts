@@ -30,7 +30,7 @@ import type { Caller, Source } from "./contract.ts";
 import { managedByKey, sourceKey } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Groups, Invites, type PeopleTables, type PeopleWrites } from "./people.ts";
-import { type PlacementTables, placementOf, placeParty } from "./placement.ts";
+import { outsideSubtree, type PlacementTables, placementOfGroup } from "./placement.ts";
 import type { Changes } from "./tables.ts";
 import type { TreeWrites } from "./tree.ts";
 
@@ -88,9 +88,11 @@ export class InviteWrites {
 		const { workspace, group } = args;
 		await this.#tree.mustBeWorkspace(tx, workspace);
 		if (group !== undefined) {
-			if ((await tx.get(this.#t.groups, { group })) === undefined)
-				throw invalid("args", `things: no group ${group}`);
-			await placeParty(tx, this.#t, workspace, { kind: "group", group });
+			const row = await tx.get(this.#t.groups, { group });
+			if (row === undefined) throw invalid("args", `things: no group ${group}`);
+			if ((await placementOfGroup(tx, this.#t, workspace, row)).kind === "outside") {
+				throw outsideSubtree({ kind: "group", group }, workspace);
+			}
 		}
 		const now = Date.now();
 		await this.#sweep(tx, now);
@@ -170,9 +172,9 @@ export class InviteWrites {
 	 */
 	async #destination(tx: Tx, row: InviteRow): Promise<Destination | undefined> {
 		if (row.group !== "") {
-			const group = { kind: "group", group: row.group } as const;
-			if ((await tx.get(this.#t.groups, { group: row.group })) === undefined) return undefined;
-			if ((await placementOf(tx, this.#t, row.workspace, group)).kind === "outside") return undefined;
+			const group = await tx.get(this.#t.groups, { group: row.group });
+			if (group === undefined) return undefined;
+			if ((await placementOfGroup(tx, this.#t, row.workspace, group)).kind === "outside") return undefined;
 		}
 		if (row.role === "member") return MEMBER;
 		const guests = await this.#guestsOf(tx, row.workspace);

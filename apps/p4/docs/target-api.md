@@ -1280,7 +1280,8 @@ const manage = ws && withTicks(ws, "managePeople");                  // absent w
 action.run(async (ctx) => setUrl((await manage.invite({ name: "Kim", role: "guest" }, ctx)).url));
 
 // a group's page: members, and changes for whoever passes the manager check
-const group = useGroup(kids);                  // Reference<Group> | undefined: info { group, name, managedBy }, members listOf({ person, name, source })
+// Reference<Group> | undefined: info { group, name, managedBy }, members listOf({ person, name, source })
+const group = useGroup(kids);
 const change = group && withTicks(group, "change");
 action.run((ctx) => change.addMember({ person: leo }, ctx));
 ```
@@ -1289,14 +1290,14 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   link's secret after `#` (kept only hashed; the page adds its origin); `role` is `"member"` or `"guest"`, `uses`
   `"one"` (the default) or `"several"`, `expires` in ms (7 days when left out; between a minute and 90 days, the wire's
   bound). Making a group is `Workspace.makeGroup({ name })` (Manage people), managed by that workspace.
-- **`Group`** has `info` (`{ group, name, managedBy }`), `members` (a list of `{ person, name, source }`, one row per source
-  that put the person in, a page at a time) for those who may see them, and `addMember({ person })`,
+- **`Group`** has `info` (`{ group, name, managedBy }`), `members` (a list of `{ person, name, source }`, one row per
+  source that put the person in, a page at a time) for those who may see them, and `addMember({ person })`,
   `removeMember({ person })` (the tick `change`) for its manager. No group removal in this rework, as on main: a group
   goes with its manager (a workspace-managed group with its workspace). Its admission follows the access index's group
-  view (`GroupAccess`): `change` for its manager, `see` for a member, an owner or one it is present for (looked for
-  only where the group's lines and the caller's meet, the deeper of each pair on one path), else nothing, live as
-  people are put in and taken out, while the group's row exists; `info` is that row as the admission read it
-  (a group's name and manager never change), so a group removed while held denies its holders and fails nothing.
+  view (`GroupAccess`): `change` for its manager, `see` for a member, an owner or one it is present for (looked for only
+  where the group's lines and the caller's meet, the deeper of each pair on one path), else nothing, live as people are
+  put in and taken out, while the group's row exists; `info` is that row as the admission read it (a group's name and
+  manager never change), so a group removed while held denies its holders and fails nothing.
 - **Groups** are managed by `people` (the owners), a workspace, a share, a sign-in provider or a plugin. One manager
   check decides every change of members, direct or through an invite: for a workspace-managed group, Manage people in
   that managing workspace (a person, or a setup agent holding it), not where the group is merely used; for a
@@ -1343,8 +1344,8 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   so a failed sign-in spends nothing and the next post signs the same person in; of two completions racing, only the one
   that spends the link keeps its sign-in (the other's is revoked, as is one whose spend fails). A several-use link marks
   no one: a redemption whose sign-in failed leaves its person without a sign-in, and a retry is a new redemption, a new
-  person (several uses make distinct people by design). A several-use link can't be revoked before it expires (at most 90 days). A person sees and
-  ends their own sign-ins on `/me` (`SignIns`: `revoke({ person, id })`).
+  person (several uses make distinct people by design). A several-use link can't be revoked before it expires (at most
+  90 days). A person sees and ends their own sign-ins on `/me` (`SignIns`: `revoke({ person, id })`).
 - **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its
   secret's hash, provider and subject, label, kind, the person), read by key for each request in the transaction that
   writes its last use (at most once a minute; nothing of the table is kept in memory): a page sends its token as its

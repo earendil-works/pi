@@ -140,7 +140,7 @@ describe("making a link (`Workspace.invite`, Manage people)", () => {
 });
 
 describe("redeeming a link", () => {
-	it("as a member: a new person put in by name, by hand; the one-use link answers them again until spent", async () => {
+	it("as a member: a new person put in by name, by hand; a one-use link answers them again until spent", async () => {
 		const { ws, anna } = await family();
 		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>
 			ref.invite!({ name: "Leo", role: "member" }, ctx),
@@ -218,7 +218,7 @@ describe("redeeming a link", () => {
 		assert.equal(w.rows("invites").length, 1);
 	});
 
-	it("is checked again and writes nothing when refused: Manage people or the group's manager lost, expiry, secret", async (t: TestContext) => {
+	it("rechecks Manage people, the group's manager, expiry, the secret: refused, no writes", async (t: TestContext) => {
 		const { ws, anna } = await family();
 		const kids = await store.makeWorkspaceGroup({ workspace: ws, name: "Kids", source: BY }, context);
 		const plain1 = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ name: "a", role: "member" }, ctx));
@@ -263,7 +263,7 @@ describe("redeeming a link", () => {
 });
 
 describe("a redemption does all the link says, or nothing (round 1)", () => {
-	it("refuses a guest while the Guests group is taken out of its workspace; putting it in again re-enables guests", async () => {
+	it("refuses a guest while the Guests group is taken out; putting it in again re-enables guests", async () => {
 		const { ws, anna } = await family();
 		const invite = (name: string) =>
 			asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ name, role: "guest" }, ctx));
@@ -326,7 +326,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 		assert.equal(w.rows("persons").length, persons);
 	});
 
-	it("rechecks the group's subtree: a group no longer managed at or above the link's workspace is refused, writing nothing", async () => {
+	it("rechecks the subtree: a group no longer managed at or above the link's workspace is refused", async () => {
 		const { ws } = await family();
 		const club = await plain("Club");
 		const team = await store.makeWorkspaceGroup({ workspace: ws, name: "Team", source: BY }, context);
@@ -378,7 +378,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 });
 
 describe("a reload while held (testing.md rule 4)", () => {
-	it("the things plugin reloaded under a held `Workspace`: `setTick` and `invite` work, a link made before redeems", async () => {
+	it("the things plugin reloaded under a held `Workspace`: `setTick`, `invite`, an older link work", async () => {
 		const { ws, anna } = await family();
 		await give(ws, anna.party, ["manageTicks"]);
 		await w.host.root(
@@ -415,7 +415,7 @@ describe("expired links and cleanup", () => {
 		assert.equal(w.rows("invites").length, 2, "100 swept, one left, the fresh one");
 	});
 
-	it("an automated source's cleanup takes its links, the memberships they wrote and the persons nothing else keeps", async () => {
+	it("an automated source's cleanup takes its links, their memberships, the persons nothing keeps", async () => {
 		const { ws } = await family();
 		const share: Source = { kind: "thing", thing: "share-1" };
 		const link = await store.createInvite({ workspace: ws, name: "Kim", role: "guest", by: share }, context);

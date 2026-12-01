@@ -40,7 +40,8 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A trigger failing every new sign-in's row: a sign-in that can't be issued (a full disk, say). */
-const FAIL_SIGN_INS = `CREATE TRIGGER fail_sign_ins BEFORE INSERT ON "sign-in.sign-ins:sign-in.sign-ins" BEGIN SELECT RAISE(ABORT, 'no sign-in'); END`;
+const FAIL_SIGN_INS = `CREATE TRIGGER fail_sign_ins BEFORE INSERT ON "sign-in.sign-ins:sign-in.sign-ins"
+	BEGIN SELECT RAISE(ABORT, 'no sign-in'); END`;
 
 /** A one-use member link into Family, made by Anna. */
 const link = () =>
@@ -115,7 +116,7 @@ describe("redeeming through the provider", () => {
 		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
 	});
 
-	it("of two completions of one one-use link at once, one signs in and keeps its sign-in; the other is refused", async () => {
+	it("two completions of a one-use link at once: one signs in and keeps it, the other is refused", async () => {
 		const token = await link();
 		const answers = await Promise.all([post(token), post(token)]);
 		assert.deepEqual(answers.map((answer) => answer.status).sort(), [200, 403]);
@@ -126,7 +127,7 @@ describe("redeeming through the provider", () => {
 		assert.equal(w.rows("invites").length, 0);
 	});
 
-	it("signs the same person in on a retry once restarted after their sign-in failed to be issued: nothing was spent", async () => {
+	it("a retry once restarted after a failed sign-in signs the same person in: nothing was spent", async () => {
 		const token = await link();
 		const signIns = await w.host.get(SignIns, {}, context);
 		await signIns.rows.all.page({}, 1, context);
@@ -158,7 +159,8 @@ describe("redeeming through the provider", () => {
 		const database = new DatabaseSync(w.path);
 		try {
 			database.exec(
-				`CREATE TRIGGER fail_spend BEFORE DELETE ON "things.store:things.invites" BEGIN SELECT RAISE(ABORT, 'no spend'); END`,
+				`CREATE TRIGGER fail_spend BEFORE DELETE ON "things.store:things.invites"
+				BEGIN SELECT RAISE(ABORT, 'no spend'); END`,
 			);
 			assert.equal(
 				await post(token).then(
@@ -176,7 +178,7 @@ describe("redeeming through the provider", () => {
 		assert.equal((await signIns.rows.ofPerson.page({ person }, 10, context)).items.length, 0);
 	});
 
-	it("a several-use link whose sign-in failed leaves its person without one; a retry is a new person (accepted)", async () => {
+	it("a several-use link's failed sign-in leaves a person with none; a retry is a new person (accepted)", async () => {
 		const token = await store.createInvite(
 			{ workspace: family, name: "Fan", role: "member", uses: "several", by: { kind: "person", person: anna } },
 			context,
@@ -206,7 +208,7 @@ describe("redeeming through the provider", () => {
 		);
 	});
 
-	it("the sign-in plugin reloaded after a redemption, before its sign-in: the next post signs the same person in", async () => {
+	it("the sign-in plugin reloaded between redemption and sign-in: the next post signs them in", async () => {
 		const token = await link();
 		const made = await store.redeemInvite({ link: token }, context);
 		assert.equal(made.kind, "made");
@@ -219,7 +221,7 @@ describe("redeeming through the provider", () => {
 		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
 	});
 
-	it("answers 403 to a wrong token or body, and to a link whose maker lost Manage people: nothing written", async () => {
+	it("answers 403 to a wrong token or body, or a link whose maker lost Manage people: nothing written", async () => {
 		const token = await link();
 		const persons = w.rows("persons").length;
 		assert.equal((await post(`${token}x`)).status, 403);

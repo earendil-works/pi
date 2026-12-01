@@ -164,7 +164,7 @@ describe("linking", () => {
 });
 
 describe("a cell (`setTick`, target §11)", () => {
-	it("sets the cell's manual row only: every other source's rows of the cell stay, as routes (D303 Q1)", async () => {
+	it("sets the cell's manual row only: every other source's rows of the cell stay, as routes: a cell is one manual row", async () => {
 		const thing = await board(pi);
 		const ada = { kind: "person", person: "ada" } as const;
 		await write(pi, thing, ada, ["draw"], true);
