@@ -2,9 +2,8 @@
 // the checked `migrate` of an older value and, for a persisted document, its checkpoint rule (slice 6a §10).
 
 import type { Context } from "../context/index.ts";
-import type { KindShape, Schema, Static } from "../contracts/index.ts";
-import { checkName, fingerprintOf, kindParams } from "../contracts/internal.ts";
-import { snapshotSchema } from "../contracts/snapshot.ts";
+import { type KindShape, type Schema, type Static, schemaFingerprint } from "../contracts/index.ts";
+import { checkName, kindParams } from "../contracts/internal.ts";
 import { validatorFor } from "../data/internal.ts";
 import type { Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
@@ -139,7 +138,7 @@ export class DocumentDefinition<T extends JsonObject, K extends KeyedBy, P exten
 		this.host = typeof keyed === "boolean" ? undefined : keyed;
 		this.persist = persist;
 		this.#checkpointWhen = checkpointWhen ?? NEVER;
-		this.fingerprint = fingerprintOf(snapshotSchema(schema, name).normal);
+		this.fingerprint = schemaFingerprint(schema, name);
 	}
 
 	/** Whether a persisted document's change is stored as a new base (its `checkpointWhen`); never asked in memory. */

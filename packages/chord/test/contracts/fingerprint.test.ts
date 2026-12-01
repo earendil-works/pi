@@ -20,6 +20,7 @@ import {
 } from "../../src/contracts/index.ts";
 import { NORMAL_FORM_VERSION } from "../../src/contracts/internal.ts";
 import type { Params } from "../../src/contracts/params.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { tickLabel } from "../support.ts";
 
 const Server = hostKind("server");
@@ -112,6 +113,12 @@ describe("schemaFingerprint", () => {
 		expect(schemaFingerprint(obj({ turns: int(), words: str({ max: 80 }) }), "s")).not.toBe(
 			schemaFingerprint(summary(), "s"),
 		);
+	});
+
+	it("is a document's fingerprint", () => {
+		const schema = obj({ turns: int(), title: opt(str()) });
+		const Notes = defineDocument("notes", { schema, version: 1, initial: () => ({ turns: 0 }) });
+		expect(schemaFingerprint(schema, "notes")).toBe(Notes.fingerprint);
 	});
 
 	it("tells an optional field from a required one", () => {

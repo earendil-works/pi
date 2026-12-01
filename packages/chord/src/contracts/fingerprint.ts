@@ -1,4 +1,5 @@
-// Fingerprints: the normal form of a contract version and its portable 64-bit hash. Not a security boundary.
+// Fingerprints: the normal form of a contract version and its portable 64-bit hash, and a schema's alone (what
+// documents and an app's own stored shapes keep). Not a security boundary.
 
 import type { JsonValue } from "../json.ts";
 import type { Kind, MembersData, TickData, VersionData } from "./contract.ts";
@@ -58,8 +59,8 @@ export function ticksNormal(ticks: readonly TickData[]): JsonValue {
 }
 
 /**
- * The fingerprint of `schema`'s normal form (annotations left out, keys sorted), as a document's: what an app keeps with
- * a stored shape of its own to tell, at its next declaration, the same shape built anew (the same fingerprint) from a
+ * The fingerprint of `schema`'s normal form (annotations left out, keys sorted), a document's: what an app keeps with a
+ * stored shape of its own to tell, at its next declaration, the same shape built anew (the same fingerprint) from a
  * changed one at the same version. Throws an Error naming `name` for a schema outside Chord's vocabulary.
  */
 export function schemaFingerprint(schema: Schema, name: string): string {
