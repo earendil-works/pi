@@ -530,6 +530,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/notes/test/notes-view.test.ts"],
 	},
 	{
+		rule: "useAction stays pending while any of overlapping calls is out",
+		file: `${T}/contract.web.ts`,
+		find: ".finally(() => setRunning((count) => count - 1));",
+		replace: ".finally(() => setRunning(0));",
+		tests: [`${T}/test/contract.web.test.ts`],
+	},
+	{
 		rule: "a run cut off by five crashes is started again (never given up)",
 		file: `${T}/jobs.ts`,
 		find: 'if (outcome.kind !== "failed" || outcome.error.kind !== "restart_limit") return;',

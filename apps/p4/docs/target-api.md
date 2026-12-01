@@ -436,7 +436,8 @@ view always has a held reference: nothing while it loads, the denial's message (
   version chain, the generic Settings view shows it. A kind implementing an interface registers on the page so (or
   with parts), as on every host.
 - **Calls:** `useAction().run((ctx) => write.add({ text }, ctx))` from an event handler, never during render. Every
-  method takes `ctx`; `action.error` is the refusal's message as text.
+  method takes `ctx`; `action.error` is the refusal's message as text; `action.pending` holds while any call `run`
+  started is out (two overlapping calls: until both end).
 - **Names:** `useNames()` gives `{ kind(name), thing(kind, name) }`; an agent author shows with
   `useAgentName(session)`, that session's name when the reader is present in that session, else "an agent" (the
   hidden-names rule, section 8): a hold of the session's `Workspace` while the component is mounted, shared on the wire

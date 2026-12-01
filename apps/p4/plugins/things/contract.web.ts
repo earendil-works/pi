@@ -168,8 +168,9 @@ export const FromLabel = defineComponent<{ readonly origin: Origin }>("things.fr
 /** A gear that opens `workspace`'s Settings through the nearest view host. */
 export const SettingsButton = defineComponent<{ readonly workspace: string }>("things.settings-button");
 
-/** A call a view makes: whether one runs, and the text of the last failure as the person reads it. */
+/** A view's calls: whether any of them runs, and the text of the last failure as the person reads it. */
 export type Action = {
+	/** Whether a call `run` started is still out: true until the last of overlapping calls ends. */
 	readonly pending: boolean;
 	readonly error: string | undefined;
 	/** Runs `call` (from an event handler, never during a render); its failure is kept as `error`, never thrown. */
@@ -179,19 +180,20 @@ export type Action = {
 /** A view's call state and its `run`. */
 export function useAction(): Action {
 	const errorText = useErrorText();
-	const [pending, setPending] = useState(false);
+	// The calls still out: the first of two overlapping calls to end leaves the other pending.
+	const [running, setRunning] = useState(0);
 	const [error, setError] = useState<string | undefined>(undefined);
 	const run = useCallback(
 		(call: (context: Context) => Promise<unknown>) => {
-			setPending(true);
+			setRunning((count) => count + 1);
 			setError(undefined);
 			call(BACKGROUND_CONTEXT)
 				.catch((failure: unknown) => setError(errorText(failure)))
-				.finally(() => setPending(false));
+				.finally(() => setRunning((count) => count - 1));
 		},
 		[errorText],
 	);
-	return { pending, error, run };
+	return { pending: running > 0, error, run };
 }
 
 /**
