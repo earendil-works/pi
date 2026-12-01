@@ -2040,8 +2040,8 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   - an update's read-back and adoption: 6.2 µs a row with three indexes (one read per 128 keys, decoding, interning,
     the group's overlay, filing; SQLite's own write, about 1.4 µs a row, outside it); an ordered move: about 7 ns a
     slot moved (the slots between a row's old and new places).
-  A change that raises a part is a regression the bench names; the load of 2 M rows is reported with its heap when
-  run.
+  A change that raises a part is a regression the bench names. The load of 2 M rows: 6.9 s, 487 B a row (974 MB),
+  `benchmarks.md`.
 - **Step checks** (section 6) read caches through the overlay; **`cached` members** (section 5) let other objects on
   the host read an owner's caches inside them.
 

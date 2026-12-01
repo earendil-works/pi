@@ -2168,7 +2168,7 @@ each is inherent for the reason given; a change that raises one is a regression 
 | an ordered index | 11 B a row | a slot in the entry's array |
 | an update's read-back and adoption | 6.19 µs a row (three indexes; derived) | one read-back statement per 128 keys, decoding, interning, the group's overlay, filing in each index (SQLite's own write, 1.49 µs a row, is outside it) |
 | an ordered move | 6.9 ns a slot moved (derived) | an entry's array shifts the slots between a row's old and new places |
-| the load of 2,000,000 rows | not run | reported with its heap when run |
+| the load of 2,000,000 rows | 6,884 ms, 487 B a row (974 MB) | every row read in key order, 1,000 a statement, in one turn of the commit queue; lower a row than at 200,000 rows (518 B), likely where the maps' and arrays' doubling growth lands; not broken down |
 
 One run each, slayer, Node 24.4.1 (`/home/badlogic/node-v24.4.1-linux-x64`, put first on `PATH` by the runs' shell;
 the logs, made before the bench printed its Node version, do not show it), source layout, `heavy.sh bench` (CPUs 0-7;
@@ -2235,3 +2235,7 @@ section; each log's first line names its commit: C = main `abd4511f4`
   cost more than it saves.
 - An earlier run of D's commit (`/tmp/rework/1382/bench/final/rw-1382-08a3875dc.INVALID-1.log`) peaked the 1-minute
   load at 32.6, over the limit of 24: invalid, not used.
+- **The load of 2,000,000 rows** (the same code, rw-1382 `e1c762262`; `heavy.sh bench`, peak 1-minute load 10.6;
+  `node --max-old-space-size=8192 … test/bench/cache.ts 2000000 1000 load`, the first three sections only; log
+  `/tmp/rework/1382/bench/final/rw-1382-e1c762262-2M.log`): 6,884 ms, 487 B a row (974 MB held). In the same run an
+  `updateWhere` of 1,000 rows took 10.45 µs a row (8.42-14.63) and a keyed update 48.28 µs a commit (45.00-104.94).
