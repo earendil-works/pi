@@ -72,7 +72,7 @@ sealed class WebViewBridge
 
 	/// <summary>
 	/// Removes the document-created script <paramref name="id"/>; WebView2 refuses at once once its browser ended: that
-	/// goes to <paramref name="install"/> as an install's failure (Opus, review round 2).
+	/// goes to <paramref name="install"/> as an install's failure (Opus, the Polish review).
 	/// </summary>
 	void Remove(string id, Action<Task> install)
 	{

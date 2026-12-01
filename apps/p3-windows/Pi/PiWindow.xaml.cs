@@ -47,6 +47,8 @@ public sealed partial class PiWindow : Window
 	bool closed;
 	/// <summary>Whether the cover holds the keyboard it took from the page.</summary>
 	bool keyboardHeld;
+	/// <summary>Whether a web view was replaced and no page was shown since.</summary>
+	bool replaced;
 
 	/// <summary>A window, centred on its screen, that starts showing the Pi once it is laid out.</summary>
 	public PiWindow()
@@ -162,11 +164,15 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// The browser process of <paramref name="gone"/> ended: a new environment, a new web view, signed in again.
+	/// The browser process of <paramref name="gone"/> ended: a new environment, a new web view, signed in again. One that
+	/// ends again before a page was shown since ends the app (`Run`): no endless loop of web views (Opus, the Polish
+	/// re-review).
 	/// </summary>
 	void ReplacePage(PageHost gone)
 	{
 		if (closed || page != gone) return;
+		if (replaced) throw new InvalidOperationException("WebView2's browser ended again before a page was shown");
+		replaced = true;
 		gone.Close();
 		Root.Children.Remove(gone.View);
 		OnControls([]);
@@ -209,7 +215,11 @@ public sealed partial class PiWindow : Window
 	void Show(WindowState state)
 	{
 		bool shown = state is WindowState.Shown;
-		if (shown) GiveKeyboardToPage();
+		if (shown)
+		{
+			replaced = false;
+			GiveKeyboardToPage();
+		}
 		Cover.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
 		if (!shown) HoldKeyboard();
 		// A ring that is not active draws nothing, also while the page is shown.

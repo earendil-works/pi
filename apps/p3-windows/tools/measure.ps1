@@ -95,7 +95,7 @@ function WaitShown($process) {
         if ($up) {
           $seen = $true
           # From now on only the cover's parent's children are looked at: a search through the web view's own tree
-          # would turn on the page's accessibility, which costs memory and time (Opus, review round 2).
+          # would turn on the page's accessibility, which costs memory and time (Opus, the Polish review).
           $parent = [Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($up)
         }
         elseif ($clock.Elapsed.TotalSeconds - $found -gt 15) {

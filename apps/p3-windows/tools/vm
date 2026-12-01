@@ -341,13 +341,16 @@ measure() {
 	cleanup="New-Item -Force -ItemType File \"$MEASURE_DATA.stop\" | Out-Null; Start-Sleep 5
 try { & '$REMOTE\\tools\\measure.ps1' stop '$exe' \"$MEASURE_DATA\" } finally {
 if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }
-# The run's scheduled task, left registered when the SSH command that waited for it was cut off.
-Get-ScheduledTask -TaskName 'desktop-run-*' | Where-Object State -ne 'Running' | Unregister-ScheduledTask -Confirm:\$false }"
+# The run's scheduled task, left registered when the SSH command that waited for it was cut off; only one that runs
+# measure.ps1 (its command is encoded in its arguments), never another session's (Opus, the Polish re-review).
+Get-ScheduledTask -TaskName 'desktop-run-*' | Where-Object { \$_.State -ne 'Running' -and
+[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String((\$_.Actions[0].Arguments -split ' ')[-1])) -match 'measure\.ps1' } |
+Unregister-ScheduledTask -Confirm:\$false }"
 	trap 'ps "$cleanup"' EXIT
 	measure_page "$exe" "the stand-in's page" "$runs"
 	ps "Copy-Item -Force '$page' '$page.measured'; Copy-Item -Force '$REMOTE\\tools\\blank.html' '$page'"
 	measure_page "$exe" "a blank page" "$runs"
-	# Put back before the cleanup is disarmed (Astra, review round 2).
+	# Put back before the cleanup is disarmed (Astra, the Polish review).
 	ps "if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }"
 	trap - EXIT
 }
@@ -356,7 +359,7 @@ measure_page() {
 	local exe=$1 page=$2 runs=$3
 	echo "== $page (Mac load average: $(sysctl -n vm.loadavg))"
 	# A stop asked for before is cleared here, before the run is scheduled, never by the run: a cleanup that comes
-	# while the run waits to start still stops it (Astra, review round 2).
+	# while the run waits to start still stops it (Astra, the Polish review).
 	ps "Remove-Item -Force \"$MEASURE_DATA.stop\" -ErrorAction SilentlyContinue"
 	ps "C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Wait -TimeoutSec 3600 -Arguments ('-NoProfile -ExecutionPolicy Bypass -File $REMOTE\\tools\\measure.ps1 run \"$exe\" \"' + \"$MEASURE_DATA\" + '\" $runs')
 exit \$LASTEXITCODE" | tr -d '\r'

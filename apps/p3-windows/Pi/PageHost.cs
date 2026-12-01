@@ -70,16 +70,17 @@ sealed class PageHost : IPageView
 		if (model.Closed) return;
 		environment = ready;
 		ready.BrowserProcessExited += OnBrowserProcessExited;
-		// From the environment's start to ProcessFailed subscribed, a browser that ends is caught here, wherever it
-		// ended (Astra, review rounds 1 and 2).
+		// From the environment's start to the web view set up, a browser that ends is caught here, wherever it ended
+		// (Astra, review round 1 and the Polish review; Opus, the Polish re-review).
 		try
 		{
-			Hold(ready.GetProcessInfos().FirstOrDefault(info => info.Kind == CoreWebView2ProcessKind.Browser)?.ProcessId);
+			HoldBrowser(ready);
 			await View.EnsureCoreWebView2Async(ready, PiWebView.ControllerOptions(ready, key));
 			if (model.Closed) return;
 			core = View.CoreWebView2;
 			Hold((int)core.BrowserProcessId);
 			core.ProcessFailed += OnProcessFailed;
+			SetUp(core);
 		}
 		catch (Exception) when (model.Closed)
 		{
@@ -97,23 +98,49 @@ sealed class PageHost : IPageView
 			model.BrowserExited();
 			return;
 		}
-		// Page zoom stays 1 (the safe areas are the page's CSS pixels); no browser chrome.
-		core.Settings.IsZoomControlEnabled = false;
-		core.Settings.IsPinchZoomEnabled = false;
-		core.Settings.IsSwipeNavigationEnabled = false;
-		core.Settings.IsStatusBarEnabled = false;
-		bridge = new WebViewBridge(core, ObserveScript, ObserveInstall);
+		model.Start();
+	}
+
+	/// <summary>
+	/// Sets <paramref name="started"/> up: page zoom 1 (the safe areas are the page's CSS pixels), no browser chrome,
+	/// the bridge, the channel's preparation and the events.
+	/// </summary>
+	void SetUp(CoreWebView2 started)
+	{
+		started.Settings.IsZoomControlEnabled = false;
+		started.Settings.IsPinchZoomEnabled = false;
+		started.Settings.IsSwipeNavigationEnabled = false;
+		started.Settings.IsStatusBarEnabled = false;
+		bridge = new WebViewBridge(started, ObserveScript, ObserveInstall);
 		if (areas is not null) bridge.Update(areas);
-		prepare(core);
-		core.NavigationStarting += OnNavigationStarting;
-		core.NewWindowRequested += OnNewWindowRequested;
+		prepare(started);
+		started.NavigationStarting += OnNavigationStarting;
+		started.NewWindowRequested += OnNewWindowRequested;
 		// A link in a frame, a redirect or a script's navigation to another app's scheme never reaches NavigationStarting
 		// as one this window decides: WebView2 asks here, and the app opens no other app but on a person's click.
-		core.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
-		core.ContentLoading += OnContentLoading;
-		core.NavigationCompleted += OnNavigationCompleted;
-		core.WebMessageReceived += OnWebMessage;
-		model.Start();
+		started.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
+		started.ContentLoading += OnContentLoading;
+		started.NavigationCompleted += OnNavigationCompleted;
+		started.WebMessageReceived += OnWebMessage;
+	}
+
+	/// <summary>
+	/// Holds the browser process <paramref name="environment"/> lists; an environment that lists none, or cannot say,
+	/// has lost it (Opus, the Polish re-review).
+	/// </summary>
+	void HoldBrowser(CoreWebView2Environment environment)
+	{
+		IReadOnlyList<CoreWebView2ProcessInfo> processes;
+		try
+		{
+			processes = environment.GetProcessInfos();
+		}
+		catch (Exception)
+		{
+			browser = new BrowserProcess.Ended();
+			return;
+		}
+		Hold(processes.FirstOrDefault(info => info.Kind == CoreWebView2ProcessKind.Browser)?.ProcessId);
 	}
 
 	/// <summary>The window's safe areas changed: to the page, and the owner link loaded if it waited for them.</summary>

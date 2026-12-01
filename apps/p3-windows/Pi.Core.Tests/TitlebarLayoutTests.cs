@@ -42,7 +42,7 @@ public sealed class TitlebarLayoutTests
 		Assert.AreEqual(1, areas.Count);
 		Assert.AreEqual(2, captions.Count, "the area's caption, then the controls'");
 		// A cost guard: making the safe areas or the caption anew allocates, comparing what they come from does not
-		// (Astra, review rounds 1 and 2).
+		// (Astra, review round 1 and the Polish review).
 		CssRect[] same = [new(100, 8, 80, 28)];
 		long before = GC.GetAllocatedBytesForCurrentThread();
 		for (int i = 0; i < 1000; i++) layout.Measure(Windowed);

@@ -357,8 +357,8 @@ public sealed class PageModelTests
 		await Settled();
 		Assert.AreEqual(2, channel.Asked, "the renderer's sign-in only");
 		Assert.AreEqual(0, view.Gone);
-		// A current failure: the document is asked again with a new show (Opus, review round 2); a second one for the
-		// same document signs in again, which loads the page anew (Astra, review round 2).
+		// A current failure: the document is asked again with a new show (Opus, the Polish review); a second one for the
+		// same document signs in again, which loads the page anew (Astra, the Polish review).
 		var current = new InvalidOperationException("the current document's");
 		model.NavigationStarting(3, LinkOf(2).ToString());
 		model.ContentLoading(3, errorPage: false);
@@ -369,6 +369,10 @@ public sealed class PageModelTests
 		Assert.AreEqual(2, channel.Asked);
 		var third = channel.Reached(3);
 		model.ScriptFailed(current, model.Generation);
+		// More failures before the recovery's sign-in started are its cause's: no end, no second sign-in (Opus, review
+		// round 3).
+		model.ScriptFailed(current, model.Generation);
+		model.InstallFailed(current);
 		await third.Task.WaitAsync(TimeSpan.FromSeconds(10));
 		await Eventually(() => view.Navigated.Contains(LinkOf(3)));
 		// Again before a page was shown: the app ends, no loop of sign-ins.
@@ -419,7 +423,7 @@ public sealed class PageModelTests
 		SignInAndLoad();
 		model.ContentLoading(1, errorPage: false);
 		model.Message(Pi.ToString(), Ready(view.Sequence));
-		// A change in flight when a navigation starts: WebView2 aborts it (Opus, review round 2).
+		// A change in flight when a navigation starts: WebView2 aborts it (Opus, the Polish review).
 		model.NavigationStarting(2, Link.ToString());
 		long sequence = view.Sequence;
 		model.ScriptFailed(new OperationCanceledException("aborted"), model.Generation);
@@ -438,9 +442,25 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
+	public async Task ASignInThatStartedWhileARecoveryWaitedIsTheRecovery()
+	{
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false);
+		model.NavigationCompleted(1, unreachable: false);
+		var failed = new InvalidOperationException("the current document's");
+		model.InstallFailed(failed);
+		// The page's process ended: that sign-in loads the page anew (Opus, the Polish re-review: the recovery signed in
+		// again).
+		model.RendererExited();
+		await Settled();
+		Assert.AreEqual(2, channel.Asked);
+		CollectionAssert.AreEqual(new[] { LinkOf(1), LinkOf(2) }, view.Navigated);
+	}
+
+	[TestMethod]
 	public void ARedirectIsNoNewNavigation()
 	{
-		// Navigation 1 is replaced by 2, then redirected: WebView2 raises it with 1's id (Astra, review round 2).
+		// Navigation 1 is replaced by 2, then redirected: WebView2 raises it with 1's id (Astra, the Polish review).
 		SignInAndLoad();
 		model.NavigationStarting(2, Link.ToString());
 		Assert.AreEqual(Navigation.Allow, model.Redirecting(LinkOf(5).ToString()));

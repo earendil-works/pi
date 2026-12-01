@@ -16,10 +16,10 @@
 // process ended is retired (the window makes a new web view: WebView2 may report the failure before or after
 // `ProcessFailed`, and either order retires it once); a script sent before a later commit or sign-in had nowhere to
 // run, and one a navigation aborted is the next document's business, or asked again if none comes. A script that failed
-// for the current document is sent again as a `show` (once per document). Any other failure
-// (an install, the owner link's load, a script failing twice) signs in again, which loads the page and installs the
-// first values anew (Astra, Opus, review rounds 1 and 2); a failure again before a page was shown since ends the app
-// (`Run`): no loop of sign-ins.
+// for the current document is sent again as a `show` (once per document). Any other failure (an install, the owner
+// link's load, a script failing twice) signs in again, which loads the page and installs the first values anew (Astra,
+// Opus, review round 1 and the Polish review); a failure again before a page was shown since ends the app (`Run`): no
+// loop of sign-ins.
 using System.Runtime.ExceptionServices;
 
 namespace Pi.Core;
@@ -88,8 +88,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	/// </summary>
 	public int Generation { get; private set; }
 
-	/// <summary>Whether a failure made the window sign in again, and no page was shown since.</summary>
-	bool recovering;
+	/// <summary>
+	/// The sign-ins started when a failure made the window sign in again, while no page was shown since: as long as no
+	/// sign-in started after it, the recovery is pending.
+	/// </summary>
+	int? recoveryFrom;
 
 	/// <summary>The generation in which a failed script made the model ask the document again, if any.</summary>
 	int? askedAfterFailure;
@@ -126,7 +129,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	/// <summary>
 	/// What the window does with a navigation under way that is redirected to <paramref name="uri"/>: decided as any,
 	/// but no new navigation (WebView2 raises a redirect with the navigation's own id: one replaced before must not
-	/// become the latest again; Astra, review round 2).
+	/// become the latest again; Astra, the Polish review).
 	/// </summary>
 	public Navigation Redirecting(string uri) =>
 		Closed ? Navigation.Cancel : PageNavigation.Decide(uri, State.TrustedOrigin);
@@ -146,7 +149,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 		var document = view.AskForReady();
 		bool counts = navigations.IsLatest(id) && !errorPage;
 		Handle(new WindowEvent.Committed(counts ? document : null));
-		// A replaced navigation's document after the latest ended: the show just sent asks it (Opus, review round 2).
+		// A replaced navigation's document after the latest ended: the show just sent asks it (Opus, the Polish review).
 		if (WindowStates.AsksAgain(State, navigations) && document is { } asked)
 			Handle(new WindowEvent.AskedAgain(asked));
 	}
@@ -232,7 +235,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 		}
 		// The document it was for went away meanwhile.
 		if (generation != Generation) return;
-		// WebView2 aborts a script when a navigation starts (Opus, review round 2): the commit that comes asks its own
+		// WebView2 aborts a script when a navigation starts (Opus, the Polish review): the commit that comes asks its own
 		// document; a navigation that ends without one leaves this document, which is asked again then.
 		if (State is WindowState.Loading { Navigation: NavigationState.UnderWay }
 			or WindowState.Shown { Navigating: true })
@@ -267,7 +270,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 
 	/// <summary>
 	/// A current call failed with <paramref name="error"/>: a browser gone retires the model, anything else signs in
-	/// again, once until a page is shown.
+	/// again, once until a page is shown. Failures while that sign-in has not started are its own cause's (several
+	/// scripts in flight, Opus, the Polish re-review); one after it started ends the app.
 	/// </summary>
 	void Failed(Exception error)
 	{
@@ -276,20 +280,25 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 			Retire();
 			return;
 		}
-		if (recovering) ExceptionDispatchInfo.Throw(error);
-		recovering = true;
+		if (recoveryFrom is { } from)
+		{
+			if (signIns == from) return;
+			ExceptionDispatchInfo.Throw(error);
+		}
+		recoveryFrom = signIns;
 		Run.Unawaited(RecoverAsync());
 	}
 
 	/// <summary>
 	/// Signs in again from the next turn: a failure the sign-in under way met (an install it waits for) leaves it, and a
-	/// sign-in under way would not start another.
+	/// sign-in under way would not start another. A sign-in that started meanwhile (the page's process ended) is the
+	/// recovery: no second one (Opus, the Polish re-review).
 	/// </summary>
 	async Task RecoverAsync()
 	{
 		await Task.Yield();
 		await signingIn;
-		if (!Closed) SignIn();
+		if (!Closed && signIns == recoveryFrom) SignIn();
 	}
 
 	/// <summary>Closes the model: nothing it still does or hears changes the window from now on.</summary>
@@ -315,7 +324,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 		if (State is WindowState.Shown)
 		{
 			navigations.DocumentShown();
-			recovering = false;
+			recoveryFrom = null;
 		}
 		view.Show(State);
 		foreach (var effect in effects)
@@ -405,7 +414,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 		}
 		catch (Exception error)
 		{
-			// WebView2 refuses at once once its browser ended, maybe before it said so (Opus, review round 2).
+			// WebView2 refuses at once once its browser ended, maybe before it said so (Opus, the Polish review).
 			Failed(error);
 		}
 	}

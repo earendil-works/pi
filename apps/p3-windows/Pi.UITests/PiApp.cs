@@ -45,7 +45,7 @@ sealed partial class PiApp : IDisposable
 
 	/// <summary>
 	/// The app <paramref name="launch"/> starts or attaches, owned from before it starts: whatever fails on the way to
-	/// its window, the app is ended and <paramref name="data"/> removed (Astra, review rounds 1 and 2).
+	/// its window, the app is ended and <paramref name="data"/> removed (Astra, review round 1 and the Polish review).
 	/// </summary>
 	PiApp(Func<Application> launch, string? data, int? devToolsPort)
 	{
@@ -145,7 +145,7 @@ sealed partial class PiApp : IDisposable
 
 	/// <summary>
 	/// Asserts that the cover stays up for <paramref name="seconds"/>, looked at again and again: no moment shown, and
-	/// at least ten looks that UI Automation answered (a look it gave up on proves nothing; Astra, review round 2).
+	/// at least ten looks that UI Automation answered (a look it gave up on proves nothing; Astra, the Polish review).
 	/// </summary>
 	public void AssertCoveredFor(double seconds, string why)
 	{
