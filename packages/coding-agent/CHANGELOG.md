@@ -14,7 +14,13 @@
 - Added MCP `2026-07-28`, the stateless revision. Pi still starts every connection with `initialize`, so existing servers work as before. Servers that reject `initialize` are spoken to with `2026-07-28`, and their tool list changes are followed with `subscriptions/listen`; a stdio server that exits or refuses `server/discover` after rejecting `initialize` is started once more. `"protocol": "2026-07-28"` in `mcp.json` uses it with servers that speak both revisions. See [Protocol versions](docs/mcp.md#protocol-versions). Based on [#12479](https://github.com/earendil-works/pi/pull/12479) by [@dmmulroy](https://github.com/dmmulroy) ([#10416](https://github.com/earendil-works/pi/issues/10416))
 - Published a JSON schema for `mcp.json`: add `"$schema": "https://pi.dev/schemas/mcp.schema.json"` for editor validation and completion ([#12563](https://github.com/earendil-works/pi/issues/12563))
 
+### Changed
+
+- `/model` now lists unloaded llama.cpp models from the Hugging Face cache and `--models-dir`, not only presets, when the router autoloads models; the router loads the selected model on the first request ([#12730](https://github.com/earendil-works/pi/pull/12730) by [@julien-c](https://github.com/julien-c))
+
 ### Fixed
+
+- Fixed `/login llama.cpp` reporting that no models are loaded before its catalog refresh finished; the guidance now waits for the refresh and points to `/model` when models are available ([#12730](https://github.com/earendil-works/pi/pull/12730) by [@julien-c](https://github.com/julien-c))
 
 - Fixed a session resumed with another working directory, for example after choosing "continue in current cwd" at the missing-cwd prompt, being treated as stored in a custom `--session-dir`: `/new`, `/fork` and `/clone` saved into the old project's folder, `/resume` All listed only that folder, and the resume hint added `--session-dir`. `/clone` and `/fork` of such a session also went back to the missing cwd. Opening a session no longer creates its session directory; it is created when the first session file is written. The resume hint for a session opened from outside the session directory (`pi --session <path>`) gives that path. Based on [#11562](https://github.com/earendil-works/pi/pull/11562) by [@juanibiapina](https://github.com/juanibiapina)
 - Fixed WSL detection in terminals that start the shell without the WSL environment variables (for example from a systemd user service): the Windows keybinding defaults (`alt+v` image paste, `ctrl+q` follow-up) and the footer's branch polling for repos under `/mnt/<drive>` now apply there too, because all WSL checks share one detection that falls back to `/proc/version`.
