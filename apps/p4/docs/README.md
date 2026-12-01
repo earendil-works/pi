@@ -77,7 +77,7 @@ Radius still titles both with p3, their names from before the move to p4.
 - [p4 tutorial: building plugins and apps on the target API (v3.5)](https://radius.earendil.com/artifact/01m8hzdr7cesjs1perjwhaeq29),
   the rendered `tutorial/` (diagrams and mocks).
 - [The p4 plugin API](https://radius.earendil.com/artifact/01m8p8pa15f5cb0nc335jb0c0y), a short tutorial for
-  newcomers: notes built host by host (server, page, worker), families, apps; start here, then the full tutorial.
+  newcomers: notes built host by host (server, page, worker), interfaces, apps; start here, then the full tutorial.
 - [Harness work in p4](https://radius.earendil.com/artifact/01m8q44s9dekvb9htjaqbwwxwe), the companion for harness
   work: where the harness runs, a kind's part, tools and code mode, environments, models and settings, always-installed
   extensions, and how to test a part's tools in a real worker.
