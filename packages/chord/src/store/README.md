@@ -70,6 +70,18 @@ const copy = await importStore(sqliteBackend(db), decodeJsonl(bytes), ctx);
   D61) follows a commit by the rows it wrote instead of the skip test; `page.ts` reads one page with a cursor (a table
   handle's `page` and a named query's). Counters: `chord.query.runs`, `chord.query.probes`, `chord.query.skips`,
   `chord.query.rows`.
+- Cached tables (ERNDL-1354): `self.cache(table, { columns?, indexes?, ordered? })` in the owner's factory keeps the
+  table's rows in memory (`cache.ts`), filed in indexes declared over the row's own cached columns (`byEq(...columns, {
+  where? })`, `byPrefix(column, { where? })`: under every `/`-ending prefix, its own value included; `cache-index.ts`)
+  and ordered indexes (`{ by: byEq(...), order, direction? }`, `cache-ordered.ts`), each mirroring a table index (refused
+  without one); reads synchronous (`get`, `index(n).get(...)`, `ordered(n).rows(...)`, `size`). It loads every row in
+  key order, 1,000 per statement, in one turn of the commit queue, then joins `store.caches` (`caches.ts`). A commit's
+  step keeps it current with no help (`cache-step.ts`): a keyed write names its key, a bulk write first selects the keys
+  of its condition, then the changed keys' final rows are read back by key after the writes; the changes are the step's
+  part of its group's overlay (`cache-overlay.ts`) and are adopted after `COMMIT`, commit by commit, inside the commit's
+  batch, where the change feed (`TableCache.subscribe`) tells them. Text values of the key and indexes are interned
+  (`interner.ts`). Step checks (`tx.check((read) => …)`, `cache-check.ts`) run first in the step, reading caches through
+  the overlay; a throw refuses the commit. Counters: `chord.cache.loaded`, `.read_back`, `.splices`, `.bytes_moved`.
 - Writes in `self.tx`: `put` (an upsert), `update(key, set)`, `delete(key)`, `updateWhere(where, set)`,
   `deleteWhere(where)`; a `set` is values or expressions (`add sub max min concat replacePrefix coalesce when`); key
   columns never change. `tx.get` sees the transaction's own single-key writes, not after a bulk one (W10).
@@ -106,5 +118,6 @@ histories and migrations (`table.ts`, `table-evolve.ts`, `table-history.ts`, `ta
 (`outbox.ts`), archives (`archive.ts`, `export.ts`, `import.ts`, `applier.ts`, `jsonl.ts`), the store's SQL schema
 (`schema.ts`) and backends (`backend.ts`).
 
-Tests: `test/store/` (one file per source); the benchmarks in `test/bench/store.ts` and `test/bench/live-query.ts`
-(results in `docs/benchmarks.md`). Examples: `20-tables.ts`, `22-migrations.ts`, `25-export-import.ts`.
+Tests: `test/store/` (one file per source; `cache-world.ts` is the cached tables' world and oracle); the benchmarks in
+`test/bench/store.ts`, `test/bench/live-query.ts` and `test/bench/cache.ts`
+(results in `docs/benchmarks.md`). Examples: `20-tables.ts`, `22-migrations.ts`, `25-export-import.ts`, `89-cached-tables.ts`.

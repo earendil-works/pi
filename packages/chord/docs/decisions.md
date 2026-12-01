@@ -4697,3 +4697,46 @@ Everything else from earlier lists is decided (see the entries above and `packag
   that only a plain method's replacement runs (every p4 kind gives its methods by ticks, so removing one would be
   unservable); granting a moved member through the older tick (it would override the provider's newer decision to put
   it under another tick).
+
+## Cached tables (ERNDL-1354, 2026-12-01; the access model's plan, approved after five review rounds)
+
+- **The problem:** p4's things layer answers who sees what over a handful of small tables, live, for every screen and
+  admission. It hand-built the cache: an asynchronous loader with its own queue, a whole re-read of a workspace after
+  every commit from touched sets every write fills by hand (6,067 rows, 22 ms, for one write in a wide workspace; a
+  write that forgot to fill its set reached nobody), and its own eviction. Other plugins with rule-decided lists would
+  each build it again.
+- **Chord keeps the rows, the commit step keeps them current:** `self.cache(table, spec)`; the step names the changed
+  keys itself (a keyed write its key, a bulk write the keys of its condition, selected in the step before it runs), so
+  no write reports what it changed.
+- **Indexes are declarations over the row's own columns, never functions** (`byEq`, `byPrefix`, with `where` on the
+  row's own columns). A function could read another table untracked, so a change there would leave the index stale,
+  and it cannot be loaded from disk by one index read (the residency item loads every index by its SQL read). Chord
+  refuses a function, a column the cache does not hold, and a form no table index mirrors. Membership across tables is
+  the queries served from memory's (`within`), not an index's.
+- **Named `byEq` and `byPrefix`,** not `eq` and `prefix`: those are the query condition builders; one function with
+  two jobs, told apart by its argument's type, was refused. `byPrefix` files at `/`, fixed: paths end their parts with
+  it; the separator is no option until a case needs another.
+- **Ordered indexes are `byEq` only:** SQLite serves an equality range in an index's order, but a prefix range ordered
+  by another column sorts in a temporary B-tree (measured with `EXPLAIN` in the plan's review); a walk under a prefix
+  merges the ordered entries of the parents it holds. One direction per ordered index, as SQL indexes and ordered
+  members have it.
+- **Read-back by key, not a JavaScript evaluator:** an `update` with an expression (`concat`, `replacePrefix`, `add`)
+  is read back from the step's transaction after the writes, so the database decides the stored values (no second
+  evaluator, as the skip test). Cost: one keyed read per changed key of a cached table; none for an `update` of no
+  cached column.
+- **Adopted after `COMMIT`, through a group's overlay before:** a group's later steps and step checks read the earlier
+  steps' changes from an overlay held per backend transaction, as list windows hold a group's run; memory adopts
+  commit by commit, inside the commit's batch, so a cache never shows half a commit and a rolled-back group adopts
+  nothing.
+- **Step checks replace a plugin's own queue:** `tx.check((read) => …)` runs before the commit's writes against the
+  adopted caches plus the overlay. Any throw refuses the commit with that error and the object stays live; Chord has no
+  `refuse` helper (a plugin throws its own, p4 one with a message as data). Inside a check, caches are read through
+  `read` (an own cache read directly shows the adopted state).
+- **`cached` members** carry the caches to other plugins on the host: a read handle resolved at each read through the
+  reference's binding, readable only through a check's `read` (and, next, the queries served from memory), so nobody
+  builds an untracked dependency on another plugin's facts; no facade re-exposes one.
+- **Memory:** text values of the key and indexes are interned with counts, and keys of several columns are texts of
+  short numbers (the prototype: 866 to 200 bytes per tick row from interning, 332 to 262 from short keys); numbers only
+  grow, so a key of a released value never names another row. `host(...)` columns are not cached (an address object
+  per row); a `json(...)` column only when listed. The activation loads 1,000 rows per statement inside one turn of the
+  commit queue (bounded transient memory, every row read); a restart's successor loads afresh.

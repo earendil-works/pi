@@ -166,6 +166,39 @@ await store.sessions.visible.page(args, 100, ctx, { after })    // not live: for
 - **A source of access fails closed.** A read that decides what someone may see throws when it has `more` rows
   than it read.
 
+## Tables in memory: cached tables
+
+Start with SQL: a live query or a named query answers a condition on one table. When a rule over rows of several
+small tables decides what someone sees (access, a tree, presence), and it must answer synchronously for every screen
+and admission, cache those tables:
+
+```ts
+host.serve(Store, (_params, self) => {
+	const links = self.table(Links);                       // indexes: { by_thing: ["thing"], by_path: ["path"] }
+	const cache = self.cache(links, {
+		indexes: { here: byEq("workspace"), byThing: byEq("thing"), under: byPrefix("path") },
+		ordered: { inOrder: { by: byEq("workspace"), order: ["sort"] } },
+	});
+	// cache.index("here").get("family"): every link in Family, synchronous, complete, anywhere on the host
+	return { facts: { links: cache }, link: async (row, ctx) => self.tx(async (tx) => tx.put(links, row), ctx) };
+});
+```
+
+- **Metadata only.** A cache holds every row of its table in memory (about 300 bytes a row for ids, paths and flags).
+  Content (texts, JSON) stays on disk: a `json(...)` column is cached only when listed, a `host(...)` column never.
+- **Nothing to report.** Write as always; the commit step reads every changed row back and the cache adopts it after
+  `COMMIT`, a bulk `updateWhere` or `deleteWhere` included. An `update` of uncached columns costs the cache nothing.
+- **Indexes are declarations** over the row's own cached columns: `byEq(...columns, { where? })`, `byPrefix(column, {
+  where? })` (paths: a row under every `/`-ending prefix, its own included), ordered `{ by: byEq(...), order }`. No
+  functions, no other table's columns. Each needs a table index it mirrors (Chord refuses one without; ordered: the
+  `by` columns, then the order).
+- **`ordered(...).rows(...)` is live:** read it now; it changes at the next commit.
+- **A permission and its write as one decision:** `tx.check((read) => …)` runs in the commit step before the writes,
+  over the caches as the commit finds them; throw to refuse (the object stays live). Inside a check read through `read`
+  (`read(cache)`, `read(ref.facts)`); a cache read directly shows only what is adopted.
+- **Other plugins read your caches** through a `cached(cachedFacts({ links: LinkRow }))` member: they get a read
+  handle that only a step check's `read` reads (and the queries served from memory, when they land).
+
 ## Who may do what: admission
 
 A factory is synchronous: it cannot read rows about its caller before it builds the caller's object. A remote type

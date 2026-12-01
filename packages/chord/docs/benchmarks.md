@@ -2132,3 +2132,26 @@ are skipped), B = rw-1320 `301c05f08` (review round 2).
   entry the collector processes). This is the case the docs tell callers to avoid (declare options once as a
   constant, 1 µs); a cache by the options' content would compare them by serializing them, which the code rules refuse
   (accepted, D286).
+
+## Cached tables (ERNDL-1354)
+
+`test/bench/cache.ts`: a links table of the things layer's shape (UUID workspaces and things, a path, a sort), cached
+with the access model's indexes (by workspace, by thing, under a path, ordered by sort per workspace). Per run: the
+load of every row (ms) and the heap it holds per row; one `updateWhere` of a workspace's rows (the step's key
+selection, read-back and adoption, µs per row); single keyed updates moving a row in its ordered index (µs per
+commit); the counters `chord.cache.read_back` and `chord.cache.bytes_moved`. Run through `heavy.sh bench`:
+
+```
+node --conditions=source --experimental-strip-types --expose-gc test/bench/cache.ts [rows] [batch]
+```
+
+Targets: at most 300 bytes per cached row of the things layer's tables, interned; an update's read-back and adoption
+at most 5 µs per row; the load of 2,000,000 rows reported with its heap. Builds no longer run benches; the numbers of
+this table come from the first daily run of it on main.
+
+| measure | target | measured |
+| --- | --- | --- |
+| heap per cached row (200,000 rows) | ≤ 300 B | first daily run |
+| `updateWhere` of 1,000 rows, per row | ≤ 5 µs | first daily run |
+| keyed update moving a row, per commit | – | first daily run |
+| load of 2,000,000 rows (ms, heap) | reported | first daily run |

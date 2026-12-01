@@ -62,6 +62,9 @@ versions and adapters · 28 building: slices · 29 telemetry · 30 cost model ·
 | live query | rows kept current by commits: the owner's own window (`self.query`), or a named query read by any object on the store's host (`self.liveQuery`) (section 11) |
 | list | a named query or an ordered member a screen loads more of: its rows from the start of the order through one end (`self.list`, section 11; slice 14, ERNDL-1317) |
 | ordered member | rows a provider keeps in memory in a declared, total order, which lists read (`ordered(Row, { key, order })`, `self.ordered`, section 5, 11; ERNDL-1317) |
+| cached table | a table's rows kept in memory by the commit step, filed in declared indexes (`byEq`, `byPrefix`) and ordered indexes, read synchronously (`self.cache`, section 10; ERNDL-1354) |
+| `cached` member | a record of an owner's caches other objects on the host read inside step checks (`cached(cachedFacts(...))`, sections 5, 6; ERNDL-1354) |
+| step check | a function a transaction declares, run in its commit step over the caches; a throw refuses the commit (section 6; ERNDL-1354) |
 | column set | the columns of a table its contract declares for other plugins' conditions and joins (`defineColumns`, section 10; slice 14) |
 | probe | one keyed statement by which a commit asks whether a written row can be in a read, before running the read again (section 10; slice 14) |
 | admission | a remote type's, or a route's, decision before anything is built or started: a typed value for the factory, or a denial (sections 3, 6; slice 14) |
@@ -703,7 +706,7 @@ export const NoteStore = local("notes.store", { version, params, members });
 | factory | `(params, principal, self)` returning every member; `(params, principal, admitted, self)` for a type with an admission (declared `admission` or ticks) | `(params, self)` returning the members |
 | arguments | validated once at the provider for every caller (compiled closed schema, R7, Q12); unknown fields rejected; passed by reference on the same host | validated the same way (Q15), never copied |
 | results | not validated; passed by reference on the same host | not validated, not copied |
-| members | state (JSON), methods (JSON plus bytes) and events (JSON) | plain-data state, methods and events (`event(schema)`), keyed, `queries` and ordered members; no `opaque`, no callbacks |
+| members | state (JSON), methods (JSON plus bytes) and events (JSON) | plain-data state, methods and events (`event(schema)`), keyed, `queries`, ordered and `cached` members; no `opaque`, no callbacks |
 | `ctx.principal` in methods | the caller | the host's principal (none on a client); references a local object makes act as the host |
 
 ```ts
@@ -794,7 +797,17 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   ref.rows, { first })`: the reference's member is a handle, no watchable. **Limits** (D232 6a, 6c): an ordered member
   is what the factory's own `self.ordered` returned, so a facade re-exposing a reference's ordered member is refused at
   the member check; and a list reads an ordered member through a reference, so `self.list` over the object's own
-  `self.ordered` source is refused (both also in a reload's staging). **Host-keyed members** (decision "Documents and
+  `self.ordered` source is refused (both also in a reload's staging). **`cached` members** (ERNDL-1354; `local` contracts
+  only, refused in a remote one's state and events): `AccessFacts = cachedFacts({ links: LinkRow, lines: LineRow })`
+  declares a record of named caches by their rows' schemas (snapshots; at least one), `members: { facts:
+  cached(AccessFacts) }` the member. Its node in the normal form is `{ cached: { <name>: row } }` (contracts without one
+  keep their fingerprints); `evolve` carries it over unchanged. The owner returns `{ links, lines }`: its own
+  `self.cache` handles by name; the member check refuses a missing or extra name, anything but this attempt's own cache
+  (a reference's read handle re-exposed included: no facade) and a cache whose rows (its cached columns by type,
+  without defaults) are not the facts' row schema, also in a reload's staging. A holder's reference has a read handle
+  per name (`ref.facts.links`); it holds no cache and has nothing to read itself: a step check's `read` (section 6),
+  and the queries served from memory, resolve it at the read through the reference's binding to the caches of the
+  instance the object serves now, so the owner's restart moves every reader to its successor's caches. **Host-keyed members** (decision "Documents and
   table rows can belong to a host", 2026-11-09; spec `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member
   by addresses of a host kind; its implementation is a handle of a definition keyed by that kind (`keyed: Session`;
   another key kind fails the activation), the reference's member takes addresses (`ref.meta.at(Session({ id }))`,
@@ -808,7 +821,8 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   a derive, a reference member, `constant(...)`), never a getter; a method is a function `(args, ctx)` or `(ctx)`; an
   event member is an `EventSource<T>` of the attempt's own (`self.events<T>()`) or a reference's `EventMember<T>`
   (re-exposed); a `queries` member is what `self.queries` returned or a reference's `queries` member (re-exposed: a
-  facade, section 11); an ordered member is what the attempt's own `self.ordered` returned. Activation checks what the
+  facade, section 11); an ordered member is what the attempt's own `self.ordered` returned; a `cached` member an object
+  of the attempt's own `self.cache` handles by its facts' names. Activation checks what the
   factory returned (plugin code): exactly the members it exposes for what was granted (the plain ones and the granted
   ones; a given state or event member is a builder `() => …` called right after the factory, with declarations open,
   only if granted; slice 15 §1.3), methods as functions, state members as JSON watchables (a `NativeWatchable` or
@@ -1091,6 +1105,32 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({ title,
 - **No jobs in an admitted object** (`self.job` there is a declaration error, in staging too). Work for a person
   lives in a `local` store, carries the person in its arguments, and asks the person's access again on every run.
 - **Linger:** a lingering object without holders whose decision changes ends. Presence: §19. Staging: §21.
+
+### Step checks (ERNDL-1354)
+
+Problem: a permission and the write it permits must be one decision. Checked before the transaction, a revocation can
+land between the check and the write; so plugins kept a queue of their own around every such write (p4's `commitIf`).
+A transaction declares the check instead, and Chord runs it in the commit step:
+
+```ts
+self.tx(async (tx) => {
+  tx.check((read) => mayLink(read(access.facts), caller, workspace, thing) || refuse(messages.mayNotLink));
+  tx.put(t.links, { workspace, thing, of: kind });
+}, ctx);
+```
+
+- **Where it runs:** in the commit's first phase (`"check"`, before its retirements, creations and writes), against the
+  caches as adopted plus the overlay of its group's earlier steps (section 10, "Cached tables"); so a revocation
+  committed before the check's step is seen, also one in the same group. A check is a synchronous pure function of what
+  it reads: a group that rolls back runs it again when its commits run alone.
+- **What it reads:** only through `read`: `read(cache)` for one of the object's own caches, `read(ref.facts)` or
+  `read(ref.facts.links)` for another owner's (a `cached` member, section 5), each a view through the step. `read` and
+  its views are valid only while the check runs (`invalid/args` after). An own cache read directly shows the adopted
+  state, without the group's earlier steps: inside a check, read through `read`. A `cached` member whose owner has no
+  live instance refuses the commit `unavailable`.
+- **A refusal** is any throw: the commit rejects with that error unchanged, nothing of it is written or adopted, and
+  the object stays live (no `broken`, unlike a step the store refused). Chord has no `refuse` helper: the plugin throws
+  its own error (p4's carries a message as data).
 
 ### The factory principle
 
@@ -1796,6 +1836,89 @@ Spec `host-keyed/spec.md` §2 to §5.
   is admitted only while the caller's context is live; an object that cannot read an imported
   document fails alone.
 
+### Cached tables (ERNDL-1354)
+
+Problem: a rule over several small tables (who sees what: workspaces, links, members, ticks) must answer live, for
+every screen and admission, from memory. Hand-building that cache means a loader with its own queue, a re-read of a
+workspace after every commit from sets of touched keys every write fills by hand, and an eviction policy; one write
+that forgets its touched set reaches nobody. So Chord keeps a table's rows in memory, current after every commit, and
+nobody reports what a write changed.
+
+```ts
+const links = self.cache(t.links, {                        // in the table owner's factory
+  indexes: {
+    here: byEq("workspace"),                                // the links in one workspace
+    byThing: byEq("thing"),                                 // where one thing is linked
+    under: byPrefix("path"),                                // every link under a path, its own included
+  },
+  ordered: { inOrder: { by: byEq("workspace"), order: ["sort"] } },
+});
+links.get({ workspace: "family", thing: "groceries" });     // the row, or undefined; synchronous
+links.index("here").get("family");                          // every link in Family: a ReadonlyMap by row key, complete
+links.ordered("inOrder").rows("family");                    // in the order (the live array: read it now)
+self.tx(async (tx) => tx.put(t.links, { workspace: "shop", thing: "groceries", path: "pi/shop/", sort: 1 }), ctx);
+// after the commit: links.index("here").get("shop") holds the new row; nothing else was told by hand
+```
+
+- **The spec** (`store/cache.ts`, checked once in the factory, and by a reload's staging): `columns` lists the cached
+  columns (default: every scalar column; a `json(...)` column only when listed: a cache holds metadata, not content; a
+  `host(...)` column never: its rows would hold an address object each; the key always). An index is a declaration over
+  the row's own cached columns, never a function: `byEq(...columns, { where? })` (rows sharing these values) or
+  `byPrefix(column, { where? })` (a row under every prefix of a `str` column that ends at `/`, its own value included:
+  `pi/a/s/` is in `pi/`, `pi/a/` and `pi/a/s/`); `where` keeps only rows whose own columns hold the given values. Index
+  columns are non-`opt` `str`, `int` or `bool` ones. So an index never depends on another table, and it can be read
+  from disk by one SQL index read. An ordered index is `{ by: byEq(...), order: [...columns], direction? }`: per `byEq`
+  entry its rows as one flat array in the order, then the key (total), one direction. There is no ordered `byPrefix`:
+  SQLite cannot serve a prefix range in another column's order (its plan sorts in a temporary B-tree); a walk under a
+  prefix is a merge of ordered `byEq` entries.
+- **Each index mirrors a table index** (`mirroredIndex`, refused without one): the primary key or a declared index
+  whose leading columns are the `byEq` columns (any order) or the `byPrefix` column; for an ordered index, the `by`
+  columns, then the order and the key in sequence. Each index has its SQL read (`statement(values)`): `WHERE a = ? AND
+  b = ?` and `where`'s terms; a `/`-ending prefix as `>= p AND < next(p)` (`next` increments the last code point:
+  `str` is code-point order, never `'\uffff'`), any other prefix by equality (no row has it as a `/`-ending prefix);
+  an ordered one with `ORDER BY` its order. Chord's plan tests check `EXPLAIN` uses the mirrored index with no
+  temporary B-tree; the exactness tests use these reads as the oracle; residency loads through them.
+- **Reads** are synchronous, anywhere on the host, as of the last adopted commit: `get(key)`, `index(name).get(...
+  values)` (a `ReadonlyMap` by row key: every row of the entry, never a part), `ordered(name).rows(...values)` (spliced
+  in place at adoption: valid until the next one), `size`. A cache never shows half a commit; a refused or rolled-back
+  step changes nothing. Its attempt's end takes it out of the store's caches and its reads throw the object's error.
+- **Activation:** after the tables are prepared, inside the host data gate, before the object goes live, the cache
+  loads every row in key order, a page of 1,000 rows per statement (a bound on the load's transient memory: every row is
+  read), all in one turn of the commit queue (`ChordStore.inLine`), so no commit lands between a read and its adoption;
+  then it takes its place in `store.caches` (`store/caches.ts`). A load that fails (a row the code cannot read) fails
+  the activation `broken`, as a live query's first run does. A restart's successor loads its own afresh.
+- **The commit step** (`store/cache-step.ts`), for each table a commit writes that a cache keeps current at its step:
+  1. **The changed keys.** A keyed write names its key (an `update` that assigns no cached column names none). A bulk
+     write (`updateWhere` assigning a cached column, `deleteWhere`) is preceded by `SELECT key FROM t WHERE
+     <its condition>` in the step's transaction, at its search's cost, the same condition the write then uses; a host
+     data delete selects the keys holding the address, an import names the keys it puts.
+  2. **The writes** run as before.
+  3. **The read-back**, staged after the commit's writes (`CacheRefresh`): each changed key's final row by key, one
+     prepared statement per table. The database evaluates every expression (`concat`, `replacePrefix`, `add`): there is
+     no second evaluator. An absent row is a deletion; a row equal in every cached column to its row before is no
+     change. Its text values are interned at once (released if the step does not stand).
+  4. **The overlay** (`store/cache-overlay.ts`): the change `{ key, before, after }`, before taken from the group's
+     earlier steps or the adopted rows, recorded per row key and per index entry, tagged with the step, under the
+     group's backend transaction. A later step of the group and a step check read through it; a step of another
+     transaction finds it stale (the group rolled back) and drops it.
+  5. **Adoption**, after `COMMIT`, commit by commit in queue order, inside the commit's batch: each change unfiles the
+     row from the entries of before and files it in those of after, before's interned values released; the step's
+     overlay places go (unless a later step set them). Then the change feed tells its subscribers once per adopted commit
+     (`TableCache.subscribe`: `{ table, changes }`, in the commit's publication; the queries served from memory follow
+     it). A refused step, alone or replayed alone after its group rolled back, adopts nothing.
+  **Cost:** the changed rows, a bulk write's key search, one keyed read per changed key of a cached table; an untouched
+  cached table costs a commit one map lookup per written table (`chord.cache.read_back` counts the keys read back).
+- **Memory:** the key's and every index's text values are interned per cache (`store/interner.ts`): one string per
+  value however many rows and entries hold it, counted, released with its last holder. A key of several columns, and an
+  entry key of several columns, is a short text of the values' numbers (base 36, integers as digits, booleans `t` or
+  `f`, joined by `.`), never the values joined; numbers only grow, so a key of a released value names no row again. An
+  emptied entry and an emptied ordered array are released. A splice of an ordered array moves O(n) slots: each adoption
+  counts its splices and the bytes they moved (`chord.cache.splices`, `chord.cache.bytes_moved`, 8 per slot).
+  `test/bench/cache.ts` measures the heap per row (target 300 bytes for the things layer's rows), the read-back and
+  adoption per row of an update (target 5 µs) and a load of 2 M rows (`benchmarks.md`, "Cached tables").
+- **Step checks** (section 6) read caches through the overlay; **`cached` members** (section 5) let other objects on
+  the host read an owner's caches inside them.
+
 ---
 
 ## 11. Kinds of state
@@ -1814,6 +1937,8 @@ Spec `host-keyed/spec.md` §2 to §5.
 | list | a named query a screen loads more of; backs a `listOf` member, runs only while followed | `self.list(name, [[namedQuery, args]], { first })` |
 | ordered member | rows another runtime keeps in memory in a declared order (an access index), attached while a list reads them | `ordered(Row, { key, order })`, `self.ordered(attach)` |
 | list over an ordered member | the member's rows a screen loads more of, no store read | `self.list(name, ref.rows, { first })` |
+| cached table | a table's rows in memory, current after every adopted commit, in declared indexes, read synchronously (metadata, not content; section 10) | `self.cache(table, { columns?, indexes, ordered })` |
+| `cached` member | an owner's caches, read by other objects on the host inside step checks (sections 5, 6) | `cached(cachedFacts({ ... }))`; `tx.check((read) => read(ref.facts))` |
 | plugin database | derived data only: full-text search, caches (rebuilt, never synced) | a native opened by its owner |
 
 App state lives in Chord documents; only transcript-bound data (entries, documents that fork and rewind with a
@@ -4135,6 +4260,7 @@ Apps (p3), from the functionality map, decided per domain when p3 is designed:
 | column set (slice 14) | none | checked by column name and type when a read opens, and again when its binding changes |
 | named query (slice 14) | its contract's (the argument schemas are in the fingerprint) | as any member; edits and `accepts` for named queries are carry-over |
 | ordered member (ERNDL-1317) | its contract's (row schema, key, effective order and direction in the fingerprint) | as any member; edits and `accepts` deferred with the named queries' ([ERNDL-1318 Chord: evolve and accepts edits for ordered and queries members](https://linear.app/earendil/issue/ERNDL-1318)) |
+| `cached` member (ERNDL-1354) | its contract's (each cache's row schema in the fingerprint) | as any member; `evolve` carries it over unchanged |
 | admission (slice 14) | none on the wire | `evolve`'s `admission(schema)`; a reload's staging compares its fingerprint |
 | Durable tasks and documents | `version` | Durable's `migrate` |
 | link protocol | protocol version | refused; hosts update together |
@@ -4329,7 +4455,8 @@ Chord reports traces, events and metrics through `@earendil-works/pi-telemetry`;
 - **The schema:** `CHORD_TELEMETRY_SCHEMA` (root export, `defineTelemetrySchema`) declares every span, event and metric
   Chord records with its attributes; the cost counters (`chord.data.*`, `chord.link.*`, `chord.store.*`,
   `chord.query.runs`, `chord.query.probes`, `chord.query.skips`, `chord.query.rows` (rows returned to Chord: output,
-  not what the backend scanned), `chord.cycle.visits`, `chord.follow.attaches`, `chord.derive.*`, `chord.registry.*`, `chord.contract.adapts`) are recorded
+  not what the backend scanned), `chord.cache.loaded`, `chord.cache.read_back`, `chord.cache.splices`,
+  `chord.cache.bytes_moved` (cached tables, ERNDL-1354), `chord.cycle.visits`, `chord.follow.attaches`, `chord.derive.*`, `chord.registry.*`, `chord.contract.adapts`) are recorded
   through it (`chordMetrics(metrics)`: typed instruments made once per adapter's metrics object and name, a `WeakMap`;
   the NOOP metrics share one set). Ids (object labels, run ids, address keys) are span attributes only.
 - **Spans:** `chord.call` (a consumer's call of a remote member, until its reply), `chord.method` (a provider running a
@@ -4466,6 +4593,7 @@ before/after per hop: `apps/p2/docs/p3-reviews/v2-cost-model.md`.
 | a commit writing a table with reads (slice 14) | per read the skip test: a set lookup, then at most one keyed probe (about 4 µs through Chord, `benchmarks.md`); one run per read not skipped. Linear in the reads the assigned columns cannot rule out |
 | a commit a list's window follows (D61, D70) | per written row one keyed statement (`ReadPlan.paired`); per changed row a binary search for its place, a map update, a decode (rows put in) and one op; per list one flat copy of its row array and of its value's rows (the one O(n) term, the value being a JSON array readers keep: 3 to 4.5 µs per 1,000 loaded rows); no whole-value diff |
 | a change of an ordered source (ERNDL-1317) | one pass over its ops at the source and one slice of the new rows per run several ops brought (none when the change falls back to whole rows); per list over it, the splices that reach its window and at most two more, one at its length and the first past it (a comparison per row put in, to its end, and one for the first past it) and one flat copy of its rows when one did; for a change outside its window, at most two splice visits and at most one row comparison: none for a no-op, one for a single run or a change wholly behind the window; any other ops: a binary search and one slice of the new rows, then a diff of the window |
+| a commit writing a cached table (ERNDL-1354) | per bulk write one key selection by its own condition; per changed key one keyed read-back; per changed row its entries' unfile and file (a map update each; an ordered index a binary search and a splice, O(entry) slots moved, counted); nothing for an `update` of no cached column; an uncached table one map lookup |
 | `exists` | one index probe per row tested |
 | a join | the own rows the own condition admits, one key lookup each, a sort when the order uses a partner column (a team page of 300: 0.3 ms a run) |
 | a count | every row matching its condition, on each run |

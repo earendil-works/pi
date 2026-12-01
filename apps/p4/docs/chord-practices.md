@@ -219,6 +219,16 @@ contract's names) is not in p4's API: `thingServer` replaces that pattern; never
 - Hot details (tokens streaming, progress, timers) never reach a table a list reads. A session's row holds
   transitions only.
 - Counts read every row they pass: `self.count` only where a key or an index bounds it; lists use `more`.
+- **Cached tables** (Chord's `self.cache`, design §10 "Cached tables"): only for the small metadata tables a rule over
+  several tables reads synchronously (the things layer's workspaces, links, members, ticks). Start with SQL (a named
+  query) for anything one table's condition decides. A cache holds every row in memory: ids, paths, flags, never content
+  (no `json(...)` column unless listed). Its indexes are `byEq` and `byPrefix` declarations over the row's own columns,
+  each with the table index it mirrors in the table's `indexes` (Chord refuses one without). Writes report nothing: no
+  touched sets, no re-reads by hand; the commit step keeps the cache current. Ordered rows (`ordered(...).rows`) are read
+  at once, never kept.
+- **A write allowed by a rule is checked in its commit:** `tx.check((read) => …)` over the caches (an own one with
+  `read(cache)`, another plugin's through its `cached` member, `read(ref.facts)`), before the writes; throw the plugin's
+  own refusal. No queue of the plugin's own around such writes (p4's `commitIf` goes when the things layer adopts it).
 - A table's definition (columns, key, indexes) is part of its version: changing it means a new version and a migration.
   Chord refuses to open a version recorded with another definition ("a history edited in place"). Until p4's first
   deploy (p3-base switching from p3 to p4, once p4 can sign in and show its chrome) p4's tables and contracts change in
