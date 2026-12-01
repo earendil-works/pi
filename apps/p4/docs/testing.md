@@ -271,6 +271,37 @@ never an assertion on elapsed time; shared setup in `before` or `beforeEach`, ne
 whose tools depend on a tick is tested with real references (`giving`), never with a stand-in object that imitates
 one.
 
+**Test files follow behaviour, not source files.** A source file with a mechanism of its own has a test file of its
+own (Chord's code style asks one per source file; p4's tests go by behaviour). A part only its users render or call (a
+component's pieces, a hook behind a public one, a facet, a contract) is tested through its users, and each such file
+names here the test files that cover it:
+
+| Source (`apps/p4/`) | Covered by |
+|---|---|
+| `plugins/things/action-error.tsx` | the components that show a refusal: `add-thing.test.ts`, `who-is-here.test.ts`, `share-and-ticks.test.ts` (`data-things-error`) |
+| `plugins/things/app-reading.ts`, `app-route.tsx` | `page-view.test.ts`, `app-address.test.ts`, `page-hosting.test.ts` (an app view run by the base's app route) |
+| `plugins/things/binding.ts` | `thing-as.test.ts`, `thing-as-page.test.ts` (`pageBinding`) |
+| `plugins/things/debounced.ts` | the search fields: `add-thing.test.ts`, and the picker's in `share-and-ticks.test.ts` and `who-is-here.test.ts` |
+| `plugins/things/dialog.ts`, `sheet-frame.tsx` | every sheet: `add-thing.test.ts`, `manage-dialog.test.ts`, `who-is-here.test.ts` (Invite), `share-and-ticks.test.ts` (the Make grants), `page-hosting.test.ts` |
+| `plugins/things/folded-rows.tsx` | `what-is-here.test.ts`, `who-is-here.test.ts` (the Hidden fold, More) |
+| `plugins/things/hosted-view.tsx`, `not-available.tsx` | `page-hosting.test.ts`, `page-view.test.ts`, `thing-as-page.test.ts` |
+| `plugins/things/hosted-view-scope.ts` | `plugins/chrome/test/top-bar-slot.test.ts` (a slot inside a hosted view fills nothing) |
+| `plugins/things/inherited-app.ts` | `app-address.test.ts`, `page-view.test.ts` (`useInheritedAppEntry`, through the app route and the view order) |
+| `plugins/things/invite-dialog.tsx` | `who-is-here.test.ts` (Invite) |
+| `plugins/things/open-workspace.ts` | not yet covered (`useOpenWorkspace`, a navigation to `/w/<workspace>`; only its export is pinned) |
+| `plugins/things/party-picker.tsx` | `share-and-ticks.test.ts` (a picked party gets a line), `who-is-here.test.ts` (Add) |
+| `plugins/things/use-narrow.ts` | the components at `PHONE`: `settings-view.test.ts`, `share-and-ticks.test.ts`, `what-is-here.test.ts`, `who-is-here.test.ts` |
+| `plugins/things/use-view-order.ts`, `views.ts` | `view-order.test.ts` (the order itself), `page-view.test.ts`, `page-hosting.test.ts`, `plugins/chrome/test/view-menu.test.ts` |
+| `plugins/things/who-may-page.ts` | `share-and-ticks.test.ts` (`useWhoMay` with `set` and `toggle`) |
+| `plugins/things/page-messages.ts` | `page-messages.test.ts` (the catalog) and every component's test (its texts) |
+| `plugins/things/web.tsx` | every page test of the things plugin |
+| `plugins/layout/pane-chips.tsx`, `pane-splits.tsx`, `tab-bar.tsx`, `pane-drag.ts`, `contract.web.ts`, `web.tsx` | `plugins/layout/test/pane-layout.test.ts` (outside drags included); `messages.ts`: `messages.test.ts` |
+| `plugins/chrome/error-line.tsx`, `sign-out.ts` | `account-menu.test.ts`, `corner-button.test.ts`, `me-page.test.ts`, `page-sheets.test.ts` |
+| `plugins/chrome/contract.web.ts`, `web.tsx` | every chrome test (`chrome-page.ts`); `messages.ts`: `messages.test.ts` |
+| `plugins/sign-in/contract.ts` | `plugins/sign-in/test/mine.test.ts`, `sign-out.test.ts` |
+| `src/api/v1/open-page.ts` | `test/browser.test.ts` and every page test |
+| `src/web/messages.ts` | `test/signed-out.test.ts` |
+
 ## UI tests
 
 The page (the base's `src/web/` and the plugins' web facets) is tested in a real browser; the terminal client does not
