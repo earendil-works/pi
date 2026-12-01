@@ -114,13 +114,13 @@ public sealed class PageModel(
 	/// <summary>
 	/// Whether the page's process ended and no page came on screen since, in this web view or the ones it replaces.
 	/// </summary>
-	bool rendererEndedUnshown = pageProcessEndedUnshown;
+	bool pageProcessEndedUnshown = pageProcessEndedUnshown;
 
 	/// <summary>
 	/// Whether the page's process ended and no page came on screen since: carried to the web view that replaces this
 	/// one.
 	/// </summary>
-	public bool PageProcessEndedUnshown => rendererEndedUnshown;
+	public bool PageProcessEndedUnshown => pageProcessEndedUnshown;
 
 	/// <summary>What the window shows: changed only through <see cref="Handle"/>.</summary>
 	public WindowState State { get; private set; } = new WindowState.SigningIn();
@@ -272,12 +272,12 @@ public sealed class PageModel(
 		if (Closed) return;
 		// Again before a page came on screen since: no loop of sign-ins, each spending an owner link (Opus, the Polish
 		// re-review); the app ends.
-		if (rendererEndedUnshown)
+		if (pageProcessEndedUnshown)
 		{
 			End(new AppEndException("the page's process ended again before it was shown"));
 			return;
 		}
-		rendererEndedUnshown = true;
+		pageProcessEndedUnshown = true;
 		rendererGone = true;
 		SignIn();
 	}
@@ -424,7 +424,7 @@ public sealed class PageModel(
 		if (newlyShown)
 		{
 			retriedFrom = null;
-			rendererEndedUnshown = false;
+			pageProcessEndedUnshown = false;
 		}
 		if (State is WindowState.Shown)
 		{
