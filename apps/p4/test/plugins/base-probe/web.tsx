@@ -1,11 +1,11 @@
 // The base probe's page: the page's one slot filled with what the base's page pieces' browser tests drive, chosen by
 // the address's `?probe=`: `component` (a component token rendered as written, one with no implementation rendering
 // nothing), `sheets` (two components opening sheets with one id, in `SheetFrame`; a sheet's address replaced in place
-// while it is open), `host` (`useViewHost` with the page
-// host's default and with a provider), `held` (two components holding one `Counter` through `useHeld`, unmounted and
-// mounted again), `hosts` (one reader moved from one Chord host to another: each render's host and value kept in
-// `window.heldReads`), `refused` (two readers of one hold the host refuses, its params outside the schema; hidden
-// and one shown again). Test code: plain elements where Elanor's would add nothing to what is tested.
+// while it is open), `host` (`useViewHost` with the page host's default and with a provider), `held` (two components
+// holding one `Counter` through `useHeld`, unmounted and mounted again), `hosts` (one reader moved from one Chord host
+// to another: each render's host and value kept in `window.heldReads`), `refused` (two readers of one hold the host
+// refuses, its params outside the schema; hidden and one shown again), `open` (`useOpenWorkspace` leaving for workspace
+// `w2`'s own address). Test code: plain elements where Elanor's would add nothing to what is tested.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -29,6 +29,7 @@ import {
 	SheetFrame,
 	useHeld,
 	useHeldOutcome,
+	useOpenWorkspace,
 	useRefState,
 	useRoute,
 	useSheet,
@@ -63,6 +64,7 @@ function BaseProbe() {
 			{probe === "held" && <HeldProbe />}
 			{probe === "hosts" && <HostsProbe />}
 			{probe === "refused" && <RefusedProbe />}
+			{probe === "open" && <OpenProbe />}
 		</main>
 	);
 }
@@ -131,6 +133,16 @@ function HostProbe() {
 			</ViewHostProvider>
 			<p data-recorded>{recorded}</p>
 		</>
+	);
+}
+
+/** A button leaving for workspace `w2`'s own address through `useOpenWorkspace`. */
+function OpenProbe() {
+	const open = useOpenWorkspace();
+	return (
+		<button type="button" data-open-workspace onClick={() => open("w2")}>
+			w2
+		</button>
 	);
 }
 
