@@ -1,5 +1,5 @@
-// The B side of the things bench (`things.ts`): p3's things plugin (main's, frozen) with its test kind, its store's
-// writes as the bench names them, in one file that goes when p3 does. p3 is driven, never edited.
+// The p3 side of the things bench (`bench/things.ts`, `--app p3`): p3's things plugin (main's, frozen) with its test
+// kind, its store's writes as the bench names them, in one file that goes when p3 does. p3 is driven, never edited.
 
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
@@ -11,11 +11,11 @@ import {
 	sqliteBackend,
 } from "@earendil-works/p3/v1";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
-import { Gives, ThingsStore } from "../../p3/plugins/things/contract.server.ts";
-import { Group } from "../../p3/plugins/things/contract.ts";
-import { BOARD, Board } from "../../p3/plugins/things/test/kinds.ts";
-import { RUNTIME, signInsStub, THINGS } from "../../p3/plugins/things/test/world.ts";
-import type { BenchSide } from "./things.ts";
+import { Gives, ThingsStore } from "../../../p3/plugins/things/contract.server.ts";
+import { Group } from "../../../p3/plugins/things/contract.ts";
+import { BOARD, Board } from "../../../p3/plugins/things/test/kinds.ts";
+import { RUNTIME, signInsStub, THINGS } from "../../../p3/plugins/things/test/world.ts";
+import type { BenchSide } from "../things.ts";
 
 /** p3's things plugin with its test board on a host of its own, recording into `telemetry`. */
 export async function p3Side(telemetry: TelemetryContext): Promise<BenchSide> {
@@ -73,6 +73,7 @@ export async function p3Side(telemetry: TelemetryContext): Promise<BenchSide> {
 		rename: undefined,
 		link: undefined,
 		devices: undefined,
+		area: undefined,
 		close: async () => {
 			await host.close(context);
 			await store.close(context);
