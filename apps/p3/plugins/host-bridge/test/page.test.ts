@@ -20,7 +20,8 @@
 //
 // The control under the app's pointer: answered at once with the values' number, nothing before a pointer; a control's
 // box, none over the bar's empty part, also for each of two free points in one task; a link, a role, an editable region
-// (plain text too), a control inside an open shadow root, the outermost `--app-region: no-drag`, not a plain element; for
+// (plain text too, an SVG in one), a control inside an open shadow root (and one slotted into it), a row moved through
+// by keys, the outermost `--app-region: no-drag`, not a plain element; for
 // a control of no box of its own or a part outside its control's box, the box of what was hit. Under a resting pointer,
 // within frames and once per change: an element added and removed, a stylesheet switched on and off, the focus, a
 // `:hover`, a transition. One `elementFromPoint` a frame while the pointer is in the area, also after many moves, none before it came (text
@@ -101,6 +102,7 @@ function appScript(first: unknown, options: AppOptions = {}): string {
 		window.__points = 0;
 		window.__frames = 0;
 		window.__sequence = 0;
+		window.__ask = 0;
 		// True from a frame's callbacks until the task after them: a message sent then is not after the frame's paint.
 		let inFrame = false;
 		const frame = () => {
@@ -116,7 +118,7 @@ function appScript(first: unknown, options: AppOptions = {}): string {
 			if (list.getEntriesByName("first-contentful-paint").length === 0) return;
 			window.__contentfulAt = Math.min(window.__contentfulAt, window.__frames);
 			const pointerAtStart = ${JSON.stringify(options.pointerAtStart ?? null)};
-			if (pointerAtStart !== null) dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "pointer", version: 1, at: pointerAtStart } }));
+			if (pointerAtStart !== null) dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "pointer", version: 1, ask: ++window.__ask, at: pointerAtStart } }));
 			if (valuesAtContentfulPaint === null) return;
 			window.__changedAt = window.__frames;
 			const sequence = ++window.__sequence;
@@ -162,9 +164,9 @@ function send(kind: "safe-areas" | "show", value: unknown): string {
 const isBox = (box: string, r: Rect) =>
 	`(${box} !== null && ${box}.x === ${r.x} && ${box}.y === ${r.y} && ${box}.width === ${r.width} && ${box}.height === ${r.height})`;
 
-/** What an app does as the pointer moves in the titlebar area to `at`, or leaves it (`null`). */
+/** What an app does as the pointer moves in the titlebar area to `at`, or leaves it (`null`): the next number's. */
 function pointer(at: Point | null): string {
-	return `dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "pointer", version: 1, at: ${JSON.stringify(at)} } }))`;
+	return `dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "pointer", version: 1, ask: ++window.__ask, at: ${JSON.stringify(at)} } }))`;
 }
 
 /** A page expression: the page's last answer about the pointer. */
@@ -272,12 +274,12 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	const readyCount = async () => (await sent()).filter((m) => m.kind === "ready").length;
 
 	/**
-	 * Waits until the page's last answer is for `at` and its control satisfies `holds` (a page expression over
-	 * `control`, a box or `null`).
+	 * Waits until the page's last answer is to the pointer the app gave last and its control satisfies `holds` (a page
+	 * expression over `control`, a box or `null`).
 	 */
-	const answered = (at: Point, holds: string) =>
+	const answered = (holds: string) =>
 		browser.wait(
-			`(() => { const a = ${LAST_ANSWER}; if (a === undefined || a.at.x !== ${at.x} || a.at.y !== ${at.y}) return false; const control = a.control; return ${holds}; })()`,
+			`(() => { const a = ${LAST_ANSWER}; if (a === undefined || a.ask !== window.__ask) return false; const control = a.control; return ${holds}; })()`,
 		);
 
 	/** The app's pointer moves to `at`, or leaves the area (`null`). */
@@ -521,7 +523,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await ready();
 			assert.deepEqual(await set(), expected(first));
 			await move({ x: 600, y: 20 });
-			await answered({ x: 600, y: 20 }, "control === null");
+			await answered("control === null");
 			assert.equal(
 				browser.console.filter((line) => line.includes("windowControlsOverlay cannot be emulated")).length,
 				1,
@@ -559,27 +561,29 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				height: Math.ceil(menu.y + menu.height) - Math.floor(menu.y),
 			};
 			await move(at);
-			await answered(at, isBox("control", box));
+			await answered(isBox("control", box));
 			const empty = await emptyPoint();
 			await move(empty);
-			await answered(empty, "control === null");
+			await answered("control === null");
 			const answer = () => browser.evaluate(LAST_ANSWER);
-			assert.deepEqual(await answer(), { kind: "pointer", version: VERSION, sequence: 0, at: empty, control: null });
+			const ask = await browser.evaluate<number>("window.__ask");
+			assert.deepEqual(await answer(), { kind: "pointer", version: VERSION, sequence: 0, ask, control: null });
 			// Values changed meanwhile: the answers say their number.
 			await browser.evaluate(change(areas(DESKTOP.width)));
 			await move(at);
-			await answered(at, "control !== null");
+			await answered("control !== null");
 			assert.equal(((await answer()) as { sequence: number }).sequence, 1);
 			// Two free points in one task: each is answered, the second though its answer is the first's (opus, astra,
 			// review round 4: else the window drags only from the first free point the pointer lands on).
 			const second = { x: empty.x, y: empty.y + 1 };
 			const before = await answers();
 			await browser.evaluate(`${pointer(empty)}; ${pointer(second)}`);
-			await answered(second, "control === null");
+			await answered("control === null");
 			const lastTwo = (await sent()).filter((m) => m.kind === "pointer").slice(before);
+			const last = await browser.evaluate<number>("window.__ask");
 			assert.deepEqual(
-				lastTwo.map((m) => m.kind === "pointer" && m.at),
-				[empty, second],
+				lastTwo.map((m) => m.kind === "pointer" && m.ask),
+				[last - 1, last],
 			);
 		});
 
@@ -615,6 +619,18 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				`(() => { const host = document.createElement("div"); host.setAttribute("role", "button"); const inner = document.createElement("span"); inner.style.cssText = "display: block; width: 40px; height: 30px"; host.attachShadow({ mode: "open" }).append(inner); return host; })()`,
 				"left: 820px; top: 0; width: 40px; height: 30px; padding: 0; border: 0",
 			);
+			await place(
+				`(() => { const host = document.createElement("div"); const b = document.createElement("button"); b.style.cssText = "display: block; width: 40px; height: 30px; padding: 0; border: 0"; b.append(document.createElement("slot")); host.attachShadow({ mode: "open" }).append(b); const label = document.createElement("span"); label.textContent = "go"; label.style.cssText = "display: block; width: 40px; height: 30px"; host.append(label); return host; })()`,
+				"left: 880px; top: 0; width: 40px; height: 30px",
+			);
+			await place(
+				`(() => { const e = document.createElement("div"); e.contentEditable = "true"; e.innerHTML = '<svg width="40" height="30" style="display: block"><rect width="40" height="30" fill="gray"/></svg>'; return e; })()`,
+				"left: 940px; top: 0; width: 40px; height: 30px",
+			);
+			await place(
+				`(() => { const e = document.createElement("div"); e.setAttribute("role", "menuitemcheckbox"); e.tabIndex = -1; return e; })()`,
+				"left: 1000px; top: 0; width: 40px; height: 30px",
+			);
 			const cases = [
 				[410, { x: 400, y: 0, width: 40, height: 30 }],
 				[470, { x: 460, y: 0, width: 40, height: 30 }],
@@ -626,10 +642,15 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				[745, null],
 				// A role whose own shadow root holds what is hit: its control is the host.
 				[830, { x: 820, y: 0, width: 40, height: 30 }],
+				// Astra, review round 5: a label slotted into a shadow root's button; an SVG in an editable region; a row of a
+				// menu moved through by keys.
+				[890, { x: 880, y: 0, width: 40, height: 30 }],
+				[950, { x: 940, y: 0, width: 40, height: 30 }],
+				[1010, { x: 1000, y: 0, width: 40, height: 30 }],
 			] as const;
 			for (const [x, box] of cases) {
 				await move({ x, y: 10 });
-				await answered({ x, y: 10 }, box === null ? "control === null" : isBox("control", box));
+				await answered(box === null ? "control === null" : isBox("control", box));
 			}
 		});
 
@@ -661,7 +682,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			] as const;
 			for (const [x, box] of cases) {
 				await move({ x, y: 8 });
-				await answered({ x, y: 8 }, box === null ? "control === null" : isBox("control", box));
+				await answered(box === null ? "control === null" : isBox("control", box));
 			}
 		});
 
@@ -673,16 +694,16 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			const at = { x: 420, y: 16 };
 			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
 			await move(at);
-			await answered(at, "control === null");
+			await answered("control === null");
 			const box = isBox("control", { x: 400, y: 4, width: 50, height: 24 });
 			// Added, then removed.
 			await place(
 				`Object.assign(document.createElement("button"), { id: "added" })`,
 				"left: 400px; top: 4px; width: 50px; height: 24px",
 			);
-			await answered(at, box);
+			await answered(box);
 			await browser.evaluate(`document.getElementById("added").remove()`);
-			await answered(at, "control === null");
+			await answered("control === null");
 			// A stylesheet switched on: no element changes (Chord switches a plugin's new stylesheet on this way).
 			await browser.evaluate(`(() => {
 				const sheet = new CSSStyleSheet({ media: "not all" });
@@ -696,9 +717,9 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await settled();
 			const before = await answers();
 			await browser.evaluate(`window.__sheet.media.mediaText = "all"`);
-			await answered(at, box);
+			await answered(box);
 			await browser.evaluate(`window.__sheet.media.mediaText = "not all"`);
-			await answered(at, "control === null");
+			await answered("control === null");
 			await frames(5);
 			assert.equal((await answers()) - before, 2, "one answer for each change, none for the frames after");
 			// The focus elsewhere shows a button under the pointer (`:focus-within`).
@@ -717,11 +738,11 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				document.body.append(bar);
 			})()`);
 			await settled();
-			await answered(at, "control === null");
+			await answered("control === null");
 			await browser.evaluate(`document.querySelector("#focusing input").focus()`);
-			await answered(at, box);
+			await answered(box);
 			await browser.evaluate(`document.getElementById("focusing").remove()`);
-			await answered(at, "control === null");
+			await answered("control === null");
 			// A :hover of the element under the pointer shows a button there.
 			await browser.evaluate(`(() => {
 				const toolbar = document.createElement("div");
@@ -737,9 +758,9 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			})()`);
 			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x + 1, y: at.y });
 			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
-			await answered(at, box);
+			await answered(box);
 			await browser.evaluate(`document.getElementById("toolbar").remove()`);
-			await answered(at, "control === null");
+			await answered("control === null");
 			// A transition brings a button under it.
 			await place(
 				`Object.assign(document.createElement("button"), { id: "sliding" })`,
@@ -747,7 +768,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			);
 			await settled();
 			await browser.evaluate(`document.getElementById("sliding").style.transform = "translateY(-196px)"`);
-			await answered(at, box);
+			await answered(box);
 		});
 
 		it("costs one look a frame while the pointer is in the area, and none before it came or once it left", async () => {
@@ -839,7 +860,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			// The pointer resting in the area: the stopped bridge stops answering it.
 			const at = { x: 600, y: 20 };
 			await move(at);
-			await answered(at, "true");
+			await answered("true");
 			// A change while no code listens (it came during the apply): the app's current value is the next code's start.
 			const current: SafeAreas = {
 				...areas(DESKTOP.width, 60),
@@ -871,11 +892,11 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				true,
 			);
 			assert.equal(await browser.evaluate("window.__changes"), 1);
-			// One bridge answers the pointer, once (the app gives it again after the new code's ready).
+			// The new code's hello: the app gives it the resting pointer again (its own number); one bridge answers it, once.
 			const answersBefore = (await sent()).filter((m) => m.kind === "pointer").length;
 			await place(`document.createElement("button")`, "left: 590px; top: 10px; width: 20px; height: 20px");
 			await move(at);
-			await answered(at, "control !== null");
+			await answered("control !== null");
 			await settled();
 			assert.equal((await sent()).filter((m) => m.kind === "pointer").length - answersBefore, 1);
 			const next = areas(DESKTOP.width, 52);

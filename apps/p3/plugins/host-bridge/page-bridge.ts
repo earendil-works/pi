@@ -82,7 +82,7 @@ class PageBridge {
 		// Checked against `HostMessage` just now.
 		const checked = message as HostMessage;
 		if (checked.kind === "pointer") {
-			this.#started?.controls.pointer(checked.at);
+			this.#started?.controls.pointer(checked.ask, checked.at);
 			return;
 		}
 		const { kind, safeAreas, sequence } = checked;
@@ -129,8 +129,8 @@ class PageBridge {
 		this.#sequence = sequence;
 		this.#started ??= {
 			overlay: emulateOverlay(),
-			controls: new TitlebarControls((at, control) =>
-				send({ kind: "pointer", version: VERSION, sequence: this.#sequence, at, control }),
+			controls: new TitlebarControls((ask, control) =>
+				send({ kind: "pointer", version: VERSION, sequence: this.#sequence, ask, control }),
 			),
 		};
 		applySafeAreas(areas, this.#started.overlay);

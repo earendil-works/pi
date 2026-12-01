@@ -2,12 +2,15 @@
 // area: WebKit has no CSS `app-region` and the web view takes the clicks in the top bar, so the page says what is under
 // the pointer (ERNDL-1084, "Window dragging"; owner, 2026-12-01). The Windows app uses the same answers: one mechanism
 // for every app. A control is the element under the point (inside open shadow roots too) that is interactive (a link, a
-// button, a field, an element with a role a person clicks, anything editable) or inside one, or the outermost element
-// whose `--app-region` custom property is `no-drag` (the stand-in for CSS `app-region`, which WebKit does not parse).
+// button, a field, an element with a role a person clicks, anything editable) or inside one, in the flat tree (an
+// element slotted into a shadow root's button is inside the button), or the outermost element whose `--app-region`
+// custom property is `no-drag` (the stand-in for CSS `app-region`, which WebKit does not parse; for a clickable element
+// of the page's own that none of these names).
 //
-// The app gives the pointer's point on each move in the area (`pointer`), and `null` once it left. The page answers at
-// once, and again at each animation frame while the pointer stays, whenever the answer changed: one `elementFromPoint`
-// a frame, and none while the pointer is elsewhere. Whatever changes what is under a resting pointer (a `:hover`, the
+// The app gives the pointer's point on each move in the area (`pointer`, numbered), and `null` once it left. The page
+// answers at once, and again at each animation frame while the pointer stays, whenever the answer changed, with the
+// number it answers: one hit test a frame (one more for each open shadow root on the way), and none while the pointer
+// is elsewhere. Whatever changes what is under a resting pointer (a `:hover`, the
 // focus, a stylesheet switched on, a transition, an animation, a timer) is answered within a frame, with nothing of the
 // page's own changes followed. Following every change instead (the design before, sampling the whole area on a grid)
 // missed one way after another and cost samples for changes far from the bar. What it cannot answer is a change in the
@@ -22,22 +25,25 @@ import { type Point, type Rect, sameRect } from "./bridge.ts";
 
 /** Answers the app's pointer in the titlebar area with the control under it, to `report`; `stop` ends it. */
 export class TitlebarControls {
-	readonly #report: (at: Point, control: Rect | null) => void;
-	/** Where the app's pointer is, while it is in the titlebar area. */
-	#at: Point | undefined;
+	readonly #report: (ask: number, control: Rect | null) => void;
+	/** Where the app's pointer is, while it is in the titlebar area, and the number the app gave it. */
+	#at: { readonly point: Point; readonly ask: number } | undefined;
 	/** The answer for `#at` given last; `undefined` before the first for it. */
 	#last: Rect | null | undefined;
 	#frame = 0;
 
-	constructor(report: (at: Point, control: Rect | null) => void) {
+	constructor(report: (ask: number, control: Rect | null) => void) {
 		this.#report = report;
 	}
 
-	/** The app's pointer is at `at` in the titlebar area, or left it (`null`): answered at once, then each frame. */
-	pointer(at: Point | null): void {
+	/**
+	 * The app's pointer numbered `ask` is at `at` in the titlebar area, or left it (`null`): answered at once, then each
+	 * frame.
+	 */
+	pointer(ask: number, at: Point | null): void {
 		cancelAnimationFrame(this.#frame);
 		this.#frame = 0;
-		this.#at = at ?? undefined;
+		this.#at = at === null ? undefined : { point: at, ask };
 		this.#last = undefined;
 		this.#answer();
 	}
@@ -52,11 +58,11 @@ export class TitlebarControls {
 	#answer(): void {
 		const at = this.#at;
 		if (at === undefined) return;
-		const control = controlAt(at);
+		const control = controlAt(at.point);
 		const last = this.#last;
 		if (last === undefined || (last === null || control === null ? last !== control : !sameRect(last, control))) {
 			this.#last = control;
-			this.#report(at, control);
+			this.#report(at.ask, control);
 		}
 		this.#frame = requestAnimationFrame(() => this.#answer());
 	}
@@ -71,12 +77,23 @@ const INTERACTIVE = [
 	"select",
 	"summary",
 	"label",
+	// The roles a person clicks, also in a list moved through by keys (`tabindex="-1"` on all but one).
 	'[role="button"]',
 	'[role="link"]',
 	'[role="tab"]',
 	'[role="menuitem"]',
+	'[role="menuitemcheckbox"]',
+	'[role="menuitemradio"]',
+	'[role="option"]',
+	'[role="treeitem"]',
+	'[role="checkbox"]',
+	'[role="radio"]',
 	'[role="switch"]',
 	'[role="slider"]',
+	'[role="combobox"]',
+	'[role="textbox"]',
+	'[role="searchbox"]',
+	'[role="spinbutton"]',
 	'[tabindex]:not([tabindex="-1"])',
 	"iframe",
 	"video",
@@ -90,7 +107,7 @@ const INTERACTIVE = [
 function controlAt(at: Point): Rect | null {
 	const hit = hitAt(at);
 	if (hit === null) return null;
-	const control = interactive(hit) ?? outermost(hit, editable) ?? outermost(hit, noDrag);
+	const control = interactive(hit) ?? editableRegion(hit) ?? outermost(hit, noDrag);
 	if (control === null) return null;
 	// The layout viewport without its scrollbars: what `elementFromPoint` hits.
 	const root = document.documentElement;
@@ -113,8 +130,12 @@ function hitAt(at: Point): Element | null {
 	return hit;
 }
 
-/** `element`'s parent, across a shadow root's boundary to its host. */
+/**
+ * `element`'s parent in the flat tree, what a click on it reaches: the slot it is assigned to, else its parent, else
+ * (at a shadow root) the root's host.
+ */
 function parentOf(element: Element): Element | null {
+	if (element.assignedSlot !== null) return element.assignedSlot;
 	if (element.parentElement !== null) return element.parentElement;
 	const root = element.getRootNode();
 	return root instanceof ShadowRoot ? root.host : null;
@@ -139,9 +160,18 @@ function outermost(hit: Element, is: (element: Element) => boolean): Element | n
 	return outer;
 }
 
-/** Whether a person edits `element` (`contenteditable`, any value but `false`, inherited). */
+/**
+ * The editable region `hit` is in (`contenteditable`, any value but `false`, inherited), or `null`: looked for from the
+ * nearest HTML element (an SVG or MathML element has no `isContentEditable`), its outermost editable ancestor.
+ */
+function editableRegion(hit: Element): Element | null {
+	let html: Element | null = hit;
+	while (html !== null && !(html instanceof HTMLElement)) html = parentOf(html);
+	return html === null ? null : outermost(html, editable);
+}
+
+/** Whether a person edits `element`. */
 function editable(element: Element): boolean {
-	// An SVG or MathML element has no `isContentEditable`; one inside an editable region is held by an HTML one.
 	return element instanceof HTMLElement && element.isContentEditable;
 }
 

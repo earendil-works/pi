@@ -22,22 +22,23 @@
 //   with such a number.
 // - `ready` is the page's answer: the values with that number are applied and a frame with them is on screen (the
 //   answer follows its state, as a Chord call's result follows the state it committed), so the app may uncover the page
-//   (no flash; it never uncovers after a timer). The
-//   page answers once when its bridge starts, with the values in `window.piHost` (a `show` sent before the bridge
-//   listened is answered so), and each `show`, the latest only, also one whose values it has already; never a change.
-//   Each answer waits until the page's first frame with content and the frame with the latest values are on screen
-//   (`page-bridge.ts`, ERNDL-1202).
+//   (no flash; it never uncovers after a timer). The page answers once when its bridge starts, with the values in
+//   `window.piHost` (a `show` sent before the bridge listened is answered so), and each `show`, the latest only, also
+//   one whose values it has already; never a change. Each answer waits until the page's first frame with content and
+//   the frame with the latest values are on screen (`page-bridge.ts`, ERNDL-1202).
 // - The pointer (owner, 2026-12-01): the app drags the window from the titlebar area where the page has no control, so
 //   it needs to know, at a mouse-down there, whether the point under the pointer is one. It tells the page where the
-//   pointer is in the area as it moves there (`pointer`; at most one a frame, the latest, is enough; `null` once it
-//   left the area or is over the window's own controls; not numbered, `window.piHost` untouched). The page answers,
-//   once values in its version came (also before its first `ready`), with the control at that point (`pointer`, with
-//   the point it is for and the current values' number), at once and again each animation frame while the pointer
-//   stays, when the answer changed: whatever changes the page under a resting pointer (a `:hover`, the focus, a
-//   stylesheet, an animation) is answered within a frame. The app takes a point as free only from an answer for that
-//   point given since the pointer last came there, so a click goes to the window's drag only where the page said none,
-//   a frame and the answer's way ago at most: a control painted in that time can lose a press to a drag
-//   (`controls.ts`).
+//   pointer is in the area as it moves there (`pointer`, the point as the app has it, not rounded; at most one a frame,
+//   the latest, is enough; `null` once it left the area or is over the window's own controls; `window.piHost`
+//   untouched), each with a number of its own (`ask`, growing with each pointer it gives, `null` too, never starting
+//   again for a web view). It gives the current pointer again, `null` included, to each new document and each new
+//   bridge in one (a `hello` in its version: an apply of this plugin), which start with none. The page answers, once
+//   values in its version came (also before its first `ready`), with the control at that point (`pointer`, with the
+//   `ask` it answers and the current values' number), at once and again each animation frame while the pointer stays,
+//   when the answer changed: whatever changes the page under a resting pointer (a `:hover`, the focus, a stylesheet, an
+//   animation) is answered within a frame. The app takes a point as free only from an answer to the pointer it gave
+//   last, so a click goes to the window's drag only where the page said none, a frame and the answer's way ago at most:
+//   a control painted in that time can lose a press to a drag (`controls.ts`).
 // - Only the Pi's page: the app defines `window.piHost` in top-level documents only (frames inside the page get none)
 //   and keeps the top-level document on the Pi's origin (a link to another site opens outside the app); it takes
 //   messages only from the top-level document on the Pi's origin.
@@ -123,12 +124,12 @@ export type HostValues = Static<typeof HostValues>;
 /**
  * The app's message to the page: the safe areas changed (`safe-areas`); a document committed and the app asks it for
  * `ready` with the current values, sent again with a new number (`show`); or the pointer moved in the titlebar area, to
- * `at`, or left it (`null`) (`pointer`).
+ * `at`, or left it (`null`), the app's pointer numbered `ask` (`pointer`).
  */
 export const HostMessage = union([
 	obj({ kind: lit("safe-areas"), version: lit(VERSION), sequence: Sequence, safeAreas: SafeAreas }),
 	obj({ kind: lit("show"), version: lit(VERSION), sequence: Sequence, safeAreas: SafeAreas }),
-	obj({ kind: lit("pointer"), version: lit(VERSION), at: union([Point, nul()]) }),
+	obj({ kind: lit("pointer"), version: lit(VERSION), ask: Sequence, at: union([Point, nul()]) }),
 ]);
 
 /** The app's message to the page. */
@@ -137,9 +138,9 @@ export type HostMessage = Static<typeof HostMessage>;
 /**
  * The page's message to the app: the bridge started in this document, in its version (once, before anything else);
  * `ready`, its answer at its start and to `show`: the values with `sequence` are applied and a frame with them is on
- * screen (the app shows the page from then on); or `pointer`, its answer about the point `at` the app gave: the control
- * there (`control`, a box in the titlebar area holding the point) or none, with the current values' number `sequence`
- * (the app drags the window only from a point the page answered with none).
+ * screen (the app shows the page from then on); or `pointer`, its answer to the app's pointer numbered `ask`: the
+ * control at its point (`control`, a box in the viewport holding the point) or none, with the current values' number
+ * `sequence` (the app drags the window only from a point the page answered with none).
  */
 export const PageMessage = union([
 	obj({ kind: lit("hello"), version: lit(VERSION) }),
@@ -148,7 +149,7 @@ export const PageMessage = union([
 		kind: lit("pointer"),
 		version: lit(VERSION),
 		sequence: Sequence,
-		at: Point,
+		ask: Sequence,
 		control: union([Rect, nul()]),
 	}),
 ]);
