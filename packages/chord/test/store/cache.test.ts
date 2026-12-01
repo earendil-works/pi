@@ -168,10 +168,16 @@ describe("map", () => {
 		const world = await cacheWorld();
 		const handle = await tableIn(world.store, Vehicles);
 		const { sql } = handle;
-		// Written by SQL: a `put` of a row without its `constructor` reads the inherited one too (the store's own case).
-		const rows = `(id, "constructor", "$v") VALUES ('a', NULL, 1), ('b', 'Ford', 1)`;
-		const insert = `INSERT OR REPLACE INTO "${sql.table}" ${rows}`;
-		await world.store.read((executor) => executor.run(insert), context);
+		const write = async (put: (changes: TableChanges) => void) => {
+			const staged: StagedWrite[] = [];
+			put(new TableChanges(handle, staged));
+			await world.store.commit(staged, { admit: () => true, adopt: () => {} }, context);
+		};
+		const vehicles = (changes: TableChanges) => {
+			changes.put({ id: "a" });
+			changes.put({ id: "b", constructor: "Ford" });
+		};
+		await write(vehicles);
 		const spec = { intern: ["constructor"], indexes: { byMaker: byEq("id", { where: { constructor: "Ford" } }) } };
 		for (const each of [spec, { ...spec, map: (row: CachedRow) => ({ ...row }) }]) {
 			const cache = new TableCache(Vehicles, sql.table, each, new Interner(), "app.store");
@@ -188,7 +194,7 @@ describe("map", () => {
 			staged.push(refresh.write);
 			await world.store.commit(staged, { admit: () => true, adopt: () => refresh.adopt() }, context);
 			expect([cache.size, cache.interned]).toEqual([1, 2]);
-			await world.store.read((executor) => executor.run(insert), context);
+			await write(vehicles);
 			cache.end(world.store, new ChordError({ code: "released", reason: "ended", message: "measured" }));
 		}
 	});
