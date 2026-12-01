@@ -1819,10 +1819,18 @@ section 2's table.
 | `PaneLayout` (`Components` token `layout.panes`) | the pane grid every view uses: splits and tab groups when wide, chips when narrow, chosen by its own width; nests (section 21) |
 | `HostedView { target, view, piece, onPiece }` | shows a registered view as a hosted part: hands it its piece of the address and receives each change (section 21) |
 | `TopBarSlot` | where the page's top view puts its own controls in the top bar (the phone's View sheet, "This tab") |
+| `SheetFrame { title, onClose, children }` | the frame of every sheet and dialog: Elanor's modal from 48rem of the viewport, a full-screen drawer below (a sheet covers the page, so the viewport decides, not the container); each dismissal (Escape, the close button, the backdrop, a swipe) calls `onClose`, the owner's `sheet.close()`, and the owner renders it while its sheet is open |
 
 Every component that opens a sheet or dialog (`AddThing`, `Invite`, `ManageDialog`, confirms) opens it through
-`useSheet`, so Back closes the topmost sheet first (section 21); each works at both widths, in the phone form below
-48rem of its own container, and is replaceable through `Components`.
+`useSheet`, so Back closes the topmost sheet first (section 21), and draws it in `SheetFrame`; each works at both
+widths, in the phone form below 48rem of its own container, and is replaceable through `Components`.
+
+**A component's token is a component.** Each component above is a `defineComponent` token (`/v1/web`), and the token
+renders as written: `<Settings target={{ kind: "workspace", workspace }} />` renders the implementation `Components`
+has for it (the things plugin's, or an app's contributed before it by plugin name: the first by plugin name wins), and
+nothing while none does. `useComponent(Settings)` still gives the implementation itself (a layout that needs the
+component type). The tokens live in the base (`/v1/web`), the implementations in their plugin, so a live apply of the
+plugin changes them on every open page.
 
 | Hook | What |
 |---|---|
@@ -1832,6 +1840,7 @@ Every component that opens a sheet or dialog (`AddThing`, `Invite`, `ManageDialo
 | `useWatch`, `useEvents`, `useAction`, `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames`, `useAgentName` | reading, events, calls, texts and names |
 | `useRegistry(Registry)` *(reference)*, `useOpenWorkspace()`, `useScreenId()` *(reference)* | a registry's value; leave for a workspace's own address (as Super Admin's Go to; inside an app, the app opens what it shows with `route.go`, section 20); the screen's id |
 | `useHostedRoute(shape, piece, onPiece)`, `useViewHost()` (a `ViewHost`: `openTarget(target, face?)`), `ViewHostProvider`, `useInheritedApp(workspace)` | routes and view hosts (section 21): a component's typed route over a piece; ask the nearest view host to show another target (the page host navigates to its address); a view host providing its own (not Chord React's `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host); the inherited-app check (`loading`, `none`, or `app` with `view`, `kind`, `workspace`, `highest` and `shown`: whether the app's registry lists this workspace kind and every one between), which the base's app route, the view order and the View menu use; an app never calls it to check its `open` |
+| `useHeld(Type, params)`, `HELD_LINGER_MS`, `HELD_LINGER_CAP` | the page's one reference to `Type(params)`, shared by every component of every plugin (none while `params` is `undefined`): a reference no component uses lingers 30 s, so Back, Forward and switching tabs or screens within that time reopen what was shown with no fetch; at most 32 linger at once, the oldest released first, and one in use never counts. The things layer's page hooks (`useThing`, `useWorkspace`, `useLocate`, the list hooks, `useWhoMay`, `useMe`) hold through it; Chord's `useHold` stays for a reference a component must own alone |
 | `useSheet()` | `open(id)`, `close()`, `finish(navigate)`, `isOpen(id)`: the one owner of sheet entries in the history (section 21). Ids are this hook's own: each `useSheet()` keys its entries apart, so `isOpen(id)` answers for this hook's sheets, and two components may both use `"new-session"` |
 
 ### Built-in kinds an app seeds

@@ -15,7 +15,7 @@ import {
 	type Reference,
 	type TableItem,
 } from "@earendil-works/p4/v1";
-import { type LiveRef, useHold, useLive, useRefState } from "@earendil-works/p4/v1/web";
+import { type LiveRef, useHeld, useLive, useRefState } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement } from "react";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
@@ -133,26 +133,26 @@ export type ThingHold<C extends Contract> =
 	| { readonly kind: "denied" }
 	| { readonly kind: "ready"; readonly ref: Reference<C> };
 
-/** Thing `thing` of kind `Kind`, seen from `workspace`, held while the component is mounted. */
+/** Thing `thing` of kind `Kind`, seen from `workspace`: the page's one reference (`useHeld`) while it is mounted. */
 export function useThing<K extends AnyKind>(Kind: K, workspace: string, thing: string): ThingHold<K["contract"]> {
-	return useHeld<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing)).hold;
+	return useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing)).hold;
 }
 
-/** Workspace `workspace`, held while the component is mounted (anyone present there is let in). */
+/** Workspace `workspace`: the page's one reference (`useHeld`) while it is mounted (anyone present there is let in). */
 export function useWorkspace(workspace: string): ThingHold<typeof Workspace> {
-	return useHeld(Workspace, { workspace }).hold;
+	return useThingHold(Workspace, { workspace }).hold;
 }
 
 const LOADING = { hold: { kind: "loading" }, error: undefined } as const;
 
 const DENIED = { kind: "denied" } as const;
 
-/** `Type` with `params` held, and where it stands; `error`: why it is denied. */
-function useHeld<C extends Contract>(
+/** `Type` with `params` held (the page's one reference), and where it stands; `error`: why it is denied. */
+function useThingHold<C extends Contract>(
 	Type: C,
 	params: ParamsOf<C>,
 ): { readonly hold: ThingHold<C>; readonly error: unknown } {
-	const ref = useHold(Type, params);
+	const ref = useHeld(Type, params);
 	const state = useRefState(ref);
 	// Live, and while it loads again after it was live (a rebind, a link drop): the view stays up.
 	// A kind's contract and `Workspace` are remote: their references have `granted`.
@@ -177,7 +177,7 @@ function useHeld<C extends Contract>(
 /** `View` of kind `Kind`, holding the thing it shows: nothing while it loads, the denial's text when denied. */
 function holding<K extends AnyKind>(Kind: K, View: ComponentType<ThingViewProps<K>>): ComponentType<ThingTarget> {
 	return function HeldThingView({ workspace, thing }: ThingTarget) {
-		const { hold, error } = useHeld<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing));
+		const { hold, error } = useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing));
 		const errorText = useErrorText();
 		switch (hold.kind) {
 			case "loading":

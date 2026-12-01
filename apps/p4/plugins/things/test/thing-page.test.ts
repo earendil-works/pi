@@ -20,6 +20,7 @@ import {
 	Translations,
 	translationsFacet,
 } from "@earendil-works/p4/v1";
+import { servePageRegistries } from "../page-registries.ts";
 import {
 	headingOf,
 	InterfaceHeadings,
@@ -33,7 +34,6 @@ import {
 	thingPage,
 	WorkspacePages,
 } from "../thing-page.ts";
-import thingsWeb from "../web.ts";
 import { Device, Remote } from "./devices.ts";
 import { Board, Defaults } from "./kinds.ts";
 
@@ -41,6 +41,9 @@ const title = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A component standing in for a view (never rendered here). */
 const View = () => null;
+
+/** The things plugin's web facet without its components (`web.tsx` imports them; Node loads no `.tsx`). */
+const thingsWeb = defineFacet((served, self) => servePageRegistries(served, self));
 
 let host: Host<P4Principal> | undefined;
 let errors: HostError[] = [];

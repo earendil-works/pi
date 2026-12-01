@@ -6,8 +6,8 @@
 // dialog, Who may) are ERNDL-1311's, its views' host ERNDL-1254's.
 
 import { BACKGROUND_CONTEXT, type Context, type Contract, type P4Principal } from "@earendil-works/p4/v1";
-import { useHost } from "@earendil-works/p4/v1/web";
-import { useCallback, useState } from "react";
+import { defineComponent, useHost } from "@earendil-works/p4/v1/web";
+import { type ReactNode, useCallback, useState } from "react";
 import { type MakeFields, makeThrough } from "./held-make.ts";
 import type { AnyKind, ThingKind } from "./kind.ts";
 import { useErrorText } from "./texts.ts";
@@ -45,6 +45,20 @@ export {
 	WorkspacePages,
 	workspacePage,
 } from "./thing-page.ts";
+
+/** What a sheet frame shows: its title, its content, and what a dismissal asks of its owner. */
+export type SheetFrameProps = {
+	readonly title: string;
+	/** A dismissal (Escape, the close button, the backdrop, a swipe): the owner closes its sheet, `sheet.close()`. */
+	readonly onClose: () => void;
+	readonly children: ReactNode;
+};
+
+/**
+ * The frame every sheet and dialog draws in: Elanor's modal from 48rem of the viewport, a full-screen drawer below
+ * (target §18). Its owner opens and closes it through `useSheet` and renders it while its sheet is open.
+ */
+export const SheetFrame = defineComponent<SheetFrameProps>("things.sheet-frame");
 
 /** A call a view makes: whether one runs, and the text of the last failure as the person reads it. */
 export type Action = {

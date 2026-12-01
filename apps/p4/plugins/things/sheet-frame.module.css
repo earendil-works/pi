@@ -1,0 +1,25 @@
+/* The sheet frame's two forms (sheet-frame.tsx): a modal from 48rem of the viewport, a full-screen drawer below. */
+
+.modal {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: min(40rem, 100%);
+	max-block-size: 85dvh;
+}
+
+.drawer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	block-size: 100dvh;
+	border: none;
+	border-radius: 0;
+}
+
+.body {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+}

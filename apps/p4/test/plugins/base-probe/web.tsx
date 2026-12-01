@@ -1,0 +1,148 @@
+// The base probe's page: the page's one slot filled with what the base's page pieces' browser tests drive, chosen by
+// the address's `?probe=`: `component` (a component token rendered as written, one with no implementation rendering
+// nothing), `sheets` (two components opening sheets with one id, in `SheetFrame`), `host` (`useViewHost` with the page
+// host's default and with a provider), `held` (two components holding one `Counter` through `useHeld`, unmounted and
+// mounted again). Test code: plain elements where Elanor's would add nothing to what is tested.
+
+import { defineFacet } from "@earendil-works/p4/v1";
+import {
+	Components,
+	componentOf,
+	defineComponent,
+	navigate,
+	PageRoot,
+	SheetFrame,
+	useHeld,
+	useRoute,
+	useSheet,
+	useViewHost,
+	useWatch,
+	type ViewHost,
+	ViewHostProvider,
+} from "@earendil-works/p4/v1/web";
+import { useState } from "react";
+import { Counter } from "./contract.ts";
+
+/** A token with an implementation (below). */
+const Placed = defineComponent<{ readonly label: string }>("base-probe.placed");
+
+/** A token no plugin implements. */
+const Unplaced = defineComponent<{ readonly label: string }>("base-probe.unplaced");
+
+export default defineFacet((_host, self) => {
+	self.contribute(PageRoot, BaseProbe);
+	self.contribute(Components, [componentOf(Placed, ({ label }) => <p data-placed>{label}</p>)]);
+});
+
+/** The probe the address names. */
+function BaseProbe() {
+	const route = useRoute();
+	const probe = new URLSearchParams(location.search).get("probe");
+	return (
+		<main data-base-probe={route.kind}>
+			{probe === "component" && <ComponentProbe />}
+			{probe === "sheets" && <SheetsProbe />}
+			{probe === "host" && <HostProbe />}
+			{probe === "held" && <HeldProbe />}
+		</main>
+	);
+}
+
+/** Tokens rendered as written. */
+function ComponentProbe() {
+	return (
+		<div data-component-probe>
+			<Placed label="placed" />
+			<Unplaced label="unplaced" />
+		</div>
+	);
+}
+
+/** Two components opening sheets with one id; the second opens a second sheet over its first. */
+function SheetsProbe() {
+	return (
+		<>
+			<SheetOwner name="a" />
+			<SheetOwner name="b" />
+		</>
+	);
+}
+
+/** One component's sheets: "same", and "over" opened from inside it. */
+function SheetOwner({ name }: { readonly name: string }) {
+	const sheet = useSheet();
+	return (
+		<section data-owner={name}>
+			<button type="button" data-open onClick={() => sheet.open("same")}>
+				open
+			</button>
+			{sheet.isOpen("same") && (
+				<SheetFrame title={`sheet ${name}`} onClose={sheet.close}>
+					<div data-sheet={name}>
+						<button type="button" data-open-over onClick={() => sheet.open("over")}>
+							over
+						</button>
+						<button type="button" data-finish onClick={() => sheet.finish(() => navigate("/w/done"))}>
+							finish
+						</button>
+					</div>
+				</SheetFrame>
+			)}
+			{sheet.isOpen("over") && (
+				<SheetFrame title={`over ${name}`} onClose={sheet.close}>
+					<div data-sheet-over={name} />
+				</SheetFrame>
+			)}
+		</section>
+	);
+}
+
+/** The page host's default, and a provider that records. */
+function HostProbe() {
+	const [recorded, setRecorded] = useState("");
+	const recording: ViewHost = { openTarget: (target, face) => setRecorded(`${target.workspace}:${face ?? "view"}`) };
+	return (
+		<>
+			<OpenButton name="page" />
+			<ViewHostProvider value={recording}>
+				<OpenButton name="provided" />
+			</ViewHostProvider>
+			<p data-recorded>{recorded}</p>
+		</>
+	);
+}
+
+/** A button asking the nearest view host to open workspace `w2`'s Settings. */
+function OpenButton({ name }: { readonly name: string }) {
+	const host = useViewHost();
+	return (
+		<button
+			type="button"
+			data-open-target={name}
+			onClick={() => host.openTarget({ kind: "workspace", workspace: "w2" }, "settings")}
+		>
+			{name}
+		</button>
+	);
+}
+
+/** Two components holding one `Counter`, shown or not. */
+function HeldProbe() {
+	const [shown, setShown] = useState(true);
+	return (
+		<>
+			<button type="button" data-held-toggle onClick={() => setShown(!shown)}>
+				toggle
+			</button>
+			{shown && <HeldCounter name="first" />}
+			{shown && <HeldCounter name="second" />}
+		</>
+	);
+}
+
+/** `Counter { id: "x" }` through `useHeld`: how many objects the server made. */
+function HeldCounter({ name }: { readonly name: string }) {
+	const ref = useHeld(Counter, { id: "x" });
+	const made = useWatch(ref?.made);
+	return <p data-held={name}>{made === undefined ? "" : String(made)}</p>;
+}

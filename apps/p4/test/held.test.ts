@@ -3,7 +3,9 @@
 // with no new object; after the linger it is released and filed no more; past the cap the oldest lingering reference is
 // released at once, a take of a lingering one takes it off the lingering list, and references in use never count;
 // other params hold apart; a reference that ended is left to its users and the next take holds anew; the store of a
-// host goes with its host.
+// host goes with its host. In a browser, on the base probe (`test/plugins/base-probe/`): two components holding one
+// `Counter` through `useHeld` share one object; both unmounted and mounted again within the linger, the page holds
+// no new one.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -18,6 +20,7 @@ import {
 	str,
 	until,
 } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, openPage } from "@earendil-works/p4/v1/testing";
 import { HELD_LINGER_CAP, HeldStore, heldStoreOf, type Taken } from "../src/api/v1/held.ts";
 import { collected, eventually, within } from "./until.ts";
 
@@ -155,5 +158,28 @@ describe("held references", () => {
 			return new WeakRef(heldStoreOf(host));
 		})();
 		assert.ok(await collected([store]));
+	});
+});
+
+describe("held references on the page", { skip: BROWSER_SKIP }, () => {
+	it("two components share one object; a remount within the linger holds no new one", async () => {
+		const page = await openPage(
+			{ plugins: ["test/plugins/base-probe"], as: { kind: "person", id: "anna", name: "Anna" }, viewport: DESKTOP },
+			context,
+		);
+		const { browser } = page;
+		const both = (made: string) =>
+			`document.querySelector('[data-held="first"]')?.textContent === "${made}" && document.querySelector('[data-held="second"]')?.textContent === "${made}"`;
+		try {
+			await page.open("/w/pi?probe=held");
+			await browser.wait(both("1"));
+			await browser.click("[data-held-toggle]");
+			await browser.wait(`document.querySelector("[data-held]") === null`);
+			await browser.click("[data-held-toggle]");
+			await browser.wait(both("1"));
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
 	});
 });

@@ -3,18 +3,18 @@
 // through `/v1/web`.
 
 import type { Reference } from "@earendil-works/p4/v1";
-import { type LiveRef, useHold, useLive, useWatch } from "@earendil-works/p4/v1/web";
+import { type LiveRef, useHeld, useLive, useWatch } from "@earendil-works/p4/v1/web";
 import { Group } from "./group.ts";
 import { Me, type MeValue } from "./me.ts";
 
-/** Group `group`, held while the component is mounted: its live reference, else `undefined`. */
+/** Group `group`, the page's one reference (`useHeld`) while the component is mounted: its live reference, else `undefined`. */
 export function useGroup(group: string): Reference<typeof Group> | undefined {
-	const ref = useHold(Group, { group });
+	const ref = useHeld(Group, { group });
 	// `Group` is remote: its reference has `granted`.
 	return useLive(ref as (Reference<typeof Group> & LiveRef) | undefined);
 }
 
 /** Who the caller is now (a person with their name and owner flag, or a session's agent); `undefined` while it loads. */
 export function useMe(): MeValue | undefined {
-	return useWatch(useLive(useHold(Me, {}) as (Reference<typeof Me> & LiveRef) | undefined)?.me);
+	return useWatch(useLive(useHeld(Me, {}) as (Reference<typeof Me> & LiveRef) | undefined)?.me);
 }

@@ -8,7 +8,15 @@
 
 import { type ConnectionState, defineRegistry, type TableItem } from "@earendil-works/chord";
 import { useRegistry } from "@earendil-works/chord/react";
-import { type ComponentType, useEffect, useMemo, useSyncExternalStore } from "react";
+import {
+	type ComponentType,
+	createElement,
+	type FunctionComponent,
+	type ReactNode,
+	useEffect,
+	useMemo,
+	useSyncExternalStore,
+} from "react";
 import { BACKGROUND_CONTEXT, reportError } from "./index.ts";
 
 export * from "@earendil-works/chord/react";
@@ -77,6 +85,8 @@ export {
 	type MakeProps,
 	type Names,
 	pluginTitle,
+	SheetFrame,
+	type SheetFrameProps,
 	type ThingHold,
 	type ThingViewProps,
 	thingPage,
@@ -94,6 +104,8 @@ export {
 	workspacePage,
 } from "../../../plugins/things/contract.web.ts";
 export { HELD_LINGER_CAP, HELD_LINGER_MS, useHeld } from "./held.ts";
+export { type Sheet, useSheet } from "./sheet.ts";
+export { useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
 
 /**
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the
@@ -107,9 +119,21 @@ export const PageConnection = defineRegistry<ConnectionState, ConnectionState>("
 /** A component a plugin offers others to place, named once, with the props it takes (`defineComponent`). */
 export type ComponentToken<Props> = { readonly name: string; readonly "~props"?: (props: Props) => Props };
 
-/** Defines a component (in its plugin's `contract.web.ts`): its name and, by type, its props. */
-export function defineComponent<Props>(name: string): ComponentToken<Props> {
-	return { name };
+/**
+ * Defines a component (in its plugin's `contract.web.ts`): its name and, by type, its props. The token is a component
+ * too: `<Settings target={target} />` renders the implementation `Components` has for it, nothing while none does;
+ * `useComponent(Settings)` gives that implementation itself.
+ */
+export function defineComponent<Props extends object>(name: string): ComponentToken<Props> & FunctionComponent<Props> {
+	const Placed = (props: Props): ReactNode => {
+		const Component = useComponent(token);
+		return Component === undefined ? null : createElement(Component, props);
+	};
+	// A function's own `name` is the component's; the token's is the registry's key.
+	Object.defineProperty(Placed, "name", { value: name });
+	Placed.displayName = name;
+	const token: ComponentToken<Props> & FunctionComponent<Props> = Placed;
+	return token;
 }
 
 /** One component and its implementation, as `Components` takes it (`componentOf` makes one with the types checked). */

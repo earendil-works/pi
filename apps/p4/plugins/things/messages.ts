@@ -47,5 +47,6 @@ export const messages = defineMessages("things", {
 			"Managing people and ticks goes to a person, a group or one session's agent, not to all agents.",
 		ownerManageTicks: "An owner's Manage ticks can't be taken away.",
 		notHere: "This is not here.",
+		close: "Close",
 	},
 });
