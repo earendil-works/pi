@@ -8,7 +8,7 @@
 
 import { mkdir, mkdtemp, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import {
 	type ChordStore,
 	createHost,
@@ -22,6 +22,7 @@ import type { Context } from "@earendil-works/chord/context";
 import {
 	testPlugin as chordTestPlugin,
 	createPlugins,
+	discoverPlugins,
 	type PluginScript,
 	type PluginsState,
 	type TestedPlugin,
@@ -334,7 +335,7 @@ async function startTestServer(
 			const dir = await pluginDirectory(plugin);
 			await symlink(dir, join(tested, basename(dir)), "dir");
 		}
-		if (kept !== undefined) await linkBuiltIn(builtIn, options.leaveOut ?? [], kept);
+		if (kept !== undefined) await linkBuiltIn(builtIn, options.leaveOut ?? [], kept, context);
 		const server = await startServer(
 			{
 				dataDir,
@@ -426,17 +427,31 @@ async function startTestServer(
 }
 
 /**
- * Links every entry of the built-in root `builtIn` into `kept` but the plugins named in `leaveOut`, each of which must
- * be one of its plugin directories.
+ * Links every entry of the built-in root `builtIn` (a relative one from the working directory) into `kept` but the
+ * plugins named in `leaveOut`, each of which must be one of its plugin directories: a directory at its top in which
+ * discovery finds a plugin, as the server's would. Each link names its entry by its absolute path, so it resolves from
+ * `kept` as from the root.
  */
-async function linkBuiltIn(builtIn: string, leaveOut: readonly string[], kept: string): Promise<void> {
-	const entries = await readdir(builtIn, { withFileTypes: true });
-	const plugins = new Set(entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name));
-	const unknown = leaveOut.filter((name) => !plugins.has(name));
+async function linkBuiltIn(
+	builtIn: string,
+	leaveOut: readonly string[],
+	kept: string,
+	context: Context,
+): Promise<void> {
+	const root = resolve(builtIn);
+	const { plugins } = await discoverPlugins([root], { kinds: Object.keys(KINDS) }, context);
+	const entries = await readdir(root, { withFileTypes: true });
+	const named = new Set<string>();
+	for (const entry of entries) {
+		if (!entry.isDirectory()) continue;
+		const dir = await realpath(join(root, entry.name));
+		if (plugins.some((plugin) => plugin.dir === dir || plugin.dir.startsWith(`${dir}${sep}`))) named.add(entry.name);
+	}
+	const unknown = leaveOut.filter((name) => !named.has(name));
 	if (unknown.length > 0) throw new Error(`testServer: leaveOut names no built-in plugin: ${unknown.join(", ")}`);
 	const left = new Set(leaveOut);
 	for (const entry of entries) {
-		if (!left.has(entry.name)) await symlink(join(builtIn, entry.name), join(kept, entry.name));
+		if (!left.has(entry.name)) await symlink(join(root, entry.name), join(kept, entry.name));
 	}
 }
 
