@@ -1,0 +1,575 @@
+// Cached tables (ERNDL-1354, design §10 "Cached tables"): a table's rows in memory, current after every adopted
+// commit, filed in declared indexes and ordered indexes, read synchronously. `self.cache(table, spec)` declares one in
+// the table owner's factory; its spec is checked here once (cached columns, index forms over them, the table index each
+// mirrors). It loads every row at activation, in one turn of the store's commit queue; from then on the commit step
+// (`cache-step.ts`) reads back the rows commits change and the cache adopts them commit by commit after `COMMIT`.
+
+import type { Context } from "../context/index.ts";
+import { bool, type CachedRowsOf, int, num, obj, opt, type Schema, str } from "../contracts/index.ts";
+import type { ChordError } from "../data/index.ts";
+import { invalid, sameJson } from "../data/internal.ts";
+import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
+import { chordMetrics } from "../telemetry.ts";
+import { VIEW_AT } from "./cache-check.ts";
+import {
+	ByEq,
+	ByPrefix,
+	type CachedRow,
+	CacheIndex,
+	type CacheValue,
+	EqKey,
+	type IndexForm,
+	type IndexFormOf,
+	type IndexValues,
+	mirroredIndex,
+	type RowKey,
+} from "./cache-index.ts";
+import { type OrderedForm, type OrderedFormOf, OrderedIndex } from "./cache-ordered.ts";
+import { CacheView, type CheckScope, Overlay, type OverlayTag } from "./cache-overlay.ts";
+import type { Column, Columns, RowOf } from "./columns.ts";
+import { Interner } from "./interner.ts";
+import { checkScalar, RowCodec, versionColumn } from "./rows.ts";
+import { quote, TableSql } from "./sql.ts";
+import type { ChordStore } from "./store.ts";
+import type { KeyOf, TableDefinition } from "./table.ts";
+
+/** What `self.cache` takes: the cached columns, the indexes and the ordered indexes over them. */
+export type CacheSpec<C extends Columns> = {
+	/** The cached columns: every scalar column by default (no `json(...)` column unless listed; never a `host(...)` one). */
+	readonly columns?: readonly (keyof C & string)[];
+	/** Indexes by name: `byEq(...)` or `byPrefix(...)` over cached index columns. */
+	readonly indexes?: { readonly [name: string]: IndexFormOf<C> };
+	/** Ordered indexes by name: per `byEq` entry, its rows in `order`. */
+	readonly ordered?: { readonly [name: string]: OrderedFormOf<C> };
+};
+
+/** A spec as Chord checks it, whatever its table's columns: what every `CacheSpec` is. */
+export type DeclaredSpec = {
+	readonly columns?: readonly string[];
+	readonly indexes?: { readonly [name: string]: IndexForm };
+	readonly ordered?: { readonly [name: string]: OrderedForm };
+};
+
+/** The columns cached by default: every column but `json(...)` ones (`opt(...)` or not) and `host(...)` ones. */
+type ScalarNames<C extends Columns> = {
+	[N in keyof C]: C[N] extends
+		| { readonly json: unknown }
+		| { readonly host: unknown }
+		| { readonly schema: { readonly json: unknown } }
+		? never
+		: N;
+}[keyof C];
+
+/** The cached columns of spec `S` over columns `C`. */
+type CachedNames<C extends Columns, S> = S extends { readonly columns: readonly (infer N)[] } ? N : ScalarNames<C>;
+
+/** A cached row of spec `S` over columns `C`: its cached columns, typed as table reads type them. */
+export type CachedRowOf<C extends Columns, S> = Pick<RowOf<C>, CachedNames<C, S> & keyof RowOf<C>>;
+
+/** Values an index read takes, by index name. */
+type ValuesByName = { readonly [name: string]: readonly unknown[] };
+
+/** A cache as its owner reads it: synchronous, as of the last adopted commit. */
+export interface CachedTable<R, K, I extends ValuesByName = ValuesByName, O extends ValuesByName = ValuesByName>
+	extends CachedRowsOf<R> {
+	/** The row with `key`, or `undefined`. */
+	get(key: K): R | undefined;
+	/** Index `name`. */
+	index<N extends keyof I & string>(name: N): CachedIndex<R, I[N]>;
+	/** Ordered index `name`. */
+	ordered<N extends keyof O & string>(name: N): CachedOrdered<R, O[N]>;
+	/** How many rows it holds. */
+	readonly size: number;
+}
+
+/** An index as reads take it. */
+export interface CachedIndex<R, V extends readonly unknown[]> {
+	/** Every row of the entry of `values`, by row key: complete, never a part. */
+	get(...values: V): ReadonlyMap<RowKey, R>;
+}
+
+/** An ordered index as reads take it. */
+export interface CachedOrdered<R, V extends readonly unknown[]> {
+	/**
+	 * The rows of the entry of `values` in the declared order: the live array, valid until the next commit's adoption
+	 * (read it now, don't keep it across turns).
+	 */
+	rows(...values: V): readonly R[];
+}
+
+/** What `self.cache(table, spec)` returns for a table of columns `C` and key `K`. */
+export type CachedTableOf<C extends Columns, K extends readonly string[], S extends CacheSpec<C>> = CachedTable<
+	CachedRowOf<C, S>,
+	KeyOf<C, K>,
+	{ readonly [N in keyof S["indexes"] & string]: IndexValues<C, NonNullable<S["indexes"]>[N]> },
+	{ readonly [N in keyof S["ordered"] & string]: IndexValues<C, NonNullable<S["ordered"]>[N]["by"]> }
+>;
+
+/** One row a commit changed: its row key, the row before (adopted or the group's) and after; `undefined`: absent. */
+export type CacheChange = {
+	readonly key: RowKey;
+	readonly before: CachedRow | undefined;
+	readonly after: CachedRow | undefined;
+};
+
+/** What an adopted commit changed in one cache, as its subscribers are told inside the commit's publication. */
+export type CacheFeed = { readonly table: string; readonly changes: readonly CacheChange[] };
+
+/** A scalar column's schema by its type. */
+const SCALARS = { str: () => str(), int: () => int(), num: () => num(), bool: () => bool() };
+
+/** The rows a load reads per statement: bounds a load's transient memory (every row is read, page by page). */
+const LOAD_PAGE = 1000;
+
+/** The bytes one array slot takes (a pointer): what a splice moves per slot. */
+const SLOT_BYTES = 8;
+
+/**
+ * One cache of a table, owned by the attempt that declared it: its rows by row key, its indexes and ordered indexes,
+ * its interned values, the overlay of a commit group not adopted yet, and its subscribers. Read anywhere on its host;
+ * written only by `load` and `adopt`.
+ */
+export class TableCache implements CachedTable<CachedRow, object> {
+	/** The table's SQL name. */
+	readonly table: string;
+	readonly label: string;
+	/** The cached columns, in the table's order. */
+	readonly columns: readonly Column[];
+	readonly #definition: TableDefinition;
+	readonly #sql: TableSql;
+	readonly #names: ReadonlySet<string>;
+	readonly #codec: RowCodec;
+	readonly #key: readonly Column[];
+	/** The text columns whose values are interned: the key's and every index's. */
+	readonly #interned: readonly string[];
+	readonly #interner = new Interner();
+	readonly #rows = new Map<RowKey, CachedRow>();
+	readonly #indexes: ReadonlyMap<string, CacheIndex>;
+	readonly #ordered: ReadonlyMap<string, OrderedIndex>;
+	/** The cached columns' physical names: the columns and each `json(...)` one's version. */
+	readonly #physical: readonly string[];
+	/** The read-back of one row by key, in the commit step. */
+	readonly readBack: string;
+	#overlay: Overlay | undefined;
+	readonly #subscribers = new Set<(feed: CacheFeed) => void>();
+	/** Set once its attempt ended: reads throw it. */
+	#ended: ChordError | undefined;
+
+	/**
+	 * Checks `spec` against table `definition`, stored as `table` (its SQL name; declaration policy: JavaScript callers
+	 * reach every check). A reload's staging makes one to check a spec, and loads none.
+	 */
+	constructor(definition: TableDefinition, table: string, spec: DeclaredSpec, label: string) {
+		const sql = new TableSql(table, definition.columns, definition.rows.physical, definition.key);
+		this.table = table;
+		this.label = `${label}: cache of "${definition.name}"`;
+		this.#definition = definition;
+		this.#sql = sql;
+		this.columns = cachedColumns(definition, spec, this.label);
+		this.#names = new Set(this.columns.map(({ name }) => name));
+		this.#key = definition.key.map((name) => definition.byName.get(name)!);
+		this.#codec = new RowCodec(this.columns, definition.key, definition.name);
+		this.#physical = [
+			...this.columns.map(({ name }) => name),
+			...this.columns.filter(({ type }) => type === "json").map(({ name }) => versionColumn(name)),
+		];
+		this.readBack = sql.getColumns(this.#physical);
+		const select = `SELECT ${this.#physical.map(quote).join(", ")} FROM ${quote(sql.table)}`;
+		this.#indexes = this.#compileIndexes(spec, select);
+		this.#ordered = this.#compileOrdered(spec, select);
+		const interned = new Set(this.#key.filter(({ type }) => type === "str").map(({ name }) => name));
+		for (const index of this.#indexes.values()) {
+			const form = index.form;
+			for (const column of form.kind === "eq" ? form.columns : [form.column]) interned.add(column);
+		}
+		for (const { by, order } of Object.values(spec.ordered ?? {}))
+			for (const column of [...by.columns, ...order]) interned.add(column);
+		this.#interned = [...interned].filter((name) => definition.byName.get(name)!.type === "str");
+	}
+
+	get(key: object): CachedRow | undefined {
+		this.#assertLive();
+		const rowKey = this.keyOfKey(key);
+		return rowKey === undefined ? undefined : this.#rows.get(rowKey);
+	}
+
+	index(name: string): CacheIndex {
+		return this.indexNamed(name);
+	}
+
+	ordered(name: string): OrderedIndex {
+		return this.orderedNamed(name);
+	}
+
+	get size(): number {
+		this.#assertLive();
+		return this.#rows.size;
+	}
+
+	/**
+	 * The schema of its rows: an `obj(...)` of the cached columns by type, without their defaults (what a `cached`
+	 * member's facts declare for it).
+	 */
+	rowSchema(): Schema {
+		const properties = this.columns.map((column) => {
+			const schema = column.type === "json" ? (column.json.schema as Schema) : SCALARS[column.type]();
+			return [column.name, column.optional ? opt(schema) : schema] as const;
+		});
+		return obj(Object.fromEntries(properties));
+	}
+
+	/** How many distinct values are interned. */
+	get interned(): number {
+		return this.#interner.size;
+	}
+
+	/** Index `name`; an unknown one is refused (`invalid/args`). */
+	indexNamed(name: string): CacheIndex {
+		const index = this.#indexes.get(name);
+		if (index === undefined) throw invalid("args", `${this.label}: no index "${name}"`);
+		return index;
+	}
+
+	/** Ordered index `name`; an unknown one is refused (`invalid/args`). */
+	orderedNamed(name: string): OrderedIndex {
+		const ordered = this.#ordered.get(name);
+		if (ordered === undefined) throw invalid("args", `${this.label}: no ordered index "${name}"`);
+		return ordered;
+	}
+
+	/** Its indexes and ordered indexes, as an overlay files a change in them. */
+	get filings(): readonly (CacheIndex | OrderedIndex)[] {
+		return [...this.#indexes.values(), ...this.#ordered.values()];
+	}
+
+	/** The adopted row of `key`. */
+	adopted(key: RowKey): CachedRow | undefined {
+		return this.#rows.get(key);
+	}
+
+	/** Whether row key `key` has an adopted row. */
+	hasAdopted(key: RowKey): boolean {
+		return this.#rows.has(key);
+	}
+
+	/** The number of adopted rows (no liveness check: a view counts through it). */
+	get adoptedSize(): number {
+		return this.#rows.size;
+	}
+
+	/** Whether any of `columns` is cached: an `update` assigning none changes no cached row. */
+	caches(columns: readonly string[]): boolean {
+		return columns.some((column) => this.#names.has(column));
+	}
+
+	/** The row key of a key object (`get`'s); `undefined` when a text part is held by no row. */
+	keyOfKey(key: object): RowKey | undefined {
+		// The key's columns as the table's types give them: strings and integers.
+		const fields = key as { readonly [column: string]: string | number };
+		if (this.#key.length === 1) return fields[this.#key[0]!.name];
+		return this.#composite((at) => fields[this.#key[at]!.name]!);
+	}
+
+	/** The row key of a key's stored values in key order (a step's changed key); `undefined` as for `keyOfKey`. */
+	keyOfParams(params: readonly SqliteValue[]): RowKey | undefined {
+		// Key columns are `str` or `int`: their stored values are strings and numbers.
+		if (this.#key.length === 1) return params[0] as RowKey;
+		return this.#composite((at) => params[at] as string | number);
+	}
+
+	/** The row key of `row`, whose text values are interned. */
+	keyOfRow(row: CachedRow): RowKey {
+		if (this.#key.length === 1) return row[this.#key[0]!.name] as RowKey;
+		return this.#composite((at) => row[this.#key[at]!.name] as string | number)!;
+	}
+
+	/** A composite row key: each part a text value's interned number or an integer's digits, joined by `.`. */
+	#composite(value: (at: number) => string | number): RowKey | undefined {
+		let key = "";
+		for (let at = 0; at < this.#key.length; at++) {
+			const part = value(at);
+			const text = typeof part === "string" ? this.#interner.id(part)?.toString(36) : String(part);
+			if (text === undefined) return undefined;
+			key += `${at === 0 ? "" : "."}${text}`;
+		}
+		return key;
+	}
+
+	/** A stored row of the cached columns as rows hold it, not yet interned; one the code cannot read throws. */
+	decode(stored: { readonly [column: string]: SqliteValue }, context: Context): CachedRow {
+		return this.#codec.decode(stored, context);
+	}
+
+	/**
+	 * Interns `row`'s key and index values, held by the row from now on (`release` lets go of them). The row is a fresh
+	 * one Chord decoded: its values are swapped for the equal interned strings before anyone keeps it.
+	 */
+	intern(row: CachedRow): void {
+		const fields = row as { [column: string]: unknown };
+		for (const column of this.#interned) fields[column] = this.#interner.acquire(fields[column] as string);
+	}
+
+	/** Lets go of `row`'s interned values (`intern`'s holds). */
+	release(row: CachedRow): void {
+		for (const column of this.#interned) this.#interner.release(row[column] as string);
+	}
+
+	/** Whether two rows of the cache hold the same values in every cached column. */
+	same(a: CachedRow, b: CachedRow): boolean {
+		for (const column of this.columns) {
+			const x = a[column.name];
+			const y = b[column.name];
+			if (x !== y && (column.type !== "json" || !sameJson(x, y))) return false;
+		}
+		return true;
+	}
+
+	/** The overlay of the commit group in `transaction`: made for it, replacing one of another (rolled-back) group. */
+	overlayFor(transaction: SqliteExecutor): Overlay {
+		if (this.#overlay?.transaction !== transaction) this.#overlay = new Overlay(transaction);
+		return this.#overlay;
+	}
+
+	/** The overlay of the group in `transaction`, if it has one. */
+	overlayAt(transaction: SqliteExecutor): Overlay | undefined {
+		return this.#overlay?.transaction === transaction ? this.#overlay : undefined;
+	}
+
+	/** The group in `transaction` rolled back or was refused: its overlay goes. */
+	dropOverlay(transaction: SqliteExecutor): void {
+		if (this.#overlay?.transaction === transaction) this.#overlay = undefined;
+	}
+
+	/** A view through the overlay of the group in `transaction`, valid while `scope` is open (a step check's `read`). */
+	[VIEW_AT](transaction: SqliteExecutor, scope: CheckScope): CacheView {
+		this.#assertLive();
+		return new CacheView(this, this.overlayAt(transaction), scope);
+	}
+
+	/**
+	 * Adopts one commit's `changes` (made in its step, tagged `tag` in the overlay): each row unfiled from the entries of
+	 * before and filed in those of after, before's interned values let go of; then its subscribers are told, inside the
+	 * commit's batch. Counts the splices and the bytes they moved.
+	 */
+	adopt(changes: readonly CacheChange[], tag: OverlayTag, context: Context): void {
+		let splices = 0;
+		let moved = 0;
+		for (const { key, before, after } of changes) {
+			if (before !== undefined) {
+				for (const index of this.#indexes.values()) index.unfile(key, before);
+				for (const ordered of this.#ordered.values()) {
+					moved += ordered.unfile(before);
+					splices++;
+				}
+				this.release(before);
+			}
+			if (after === undefined) {
+				this.#rows.delete(key);
+				continue;
+			}
+			this.#rows.set(key, after);
+			for (const index of this.#indexes.values()) index.file(key, after);
+			for (const ordered of this.#ordered.values()) {
+				moved += ordered.file(after);
+				splices++;
+			}
+		}
+		if (this.#overlay?.adopted(tag) === true) this.#overlay = undefined;
+		if (this.#ordered.size > 0) {
+			const metrics = chordMetrics(context.telemetry.metrics);
+			metrics.counter("chord.cache.splices").add(splices);
+			metrics.counter("chord.cache.bytes_moved").add(moved * SLOT_BYTES);
+		}
+		const feed: CacheFeed = { table: this.table, changes };
+		for (const subscriber of this.#subscribers) subscriber(feed);
+	}
+
+	/**
+	 * Tells `subscriber` what each adopted commit changed, inside its publication, until the returned removal (the
+	 * change feed the queries served from memory follow).
+	 */
+	subscribe(subscriber: (feed: CacheFeed) => void): () => void {
+		this.#subscribers.add(subscriber);
+		return () => this.#subscribers.delete(subscriber);
+	}
+
+	/**
+	 * Loads every row in key order, a page at a time, in one turn of the store's commit queue (no commit lands between a
+	 * read and its adoption), then takes its place in the store's caches: every later commit's step keeps it current.
+	 * A failure throws (its activation fails `broken`).
+	 */
+	async load(store: ChordStore, context: Context): Promise<void> {
+		const sql = this.#sql;
+		const definition = this.#definition;
+		const order = { columns: definition.key, direction: "asc" } as const;
+		await store.inLine(async () => {
+			let loaded = 0;
+			let after: SqliteValue[] | undefined;
+			for (;;) {
+				const statement = sql.select(undefined, order, after, LOAD_PAGE, this.#physical);
+				const page = await store.read(
+					(executor) => executor.all<{ [column: string]: SqliteValue }>(statement.sql, ...statement.params),
+					context,
+				);
+				for (const stored of page) this.#file(this.decode(stored, context));
+				loaded += page.length;
+				if (page.length < LOAD_PAGE) break;
+				const last = page.at(-1)!;
+				after = definition.key.map((column) => last[column]!);
+			}
+			chordMetrics(context.telemetry.metrics).counter("chord.cache.loaded").add(loaded);
+			store.caches.register(this);
+		}).done;
+	}
+
+	/** A loaded row put in place: interned, held by its key, filed. */
+	#file(row: CachedRow): void {
+		this.intern(row);
+		const key = this.keyOfRow(row);
+		this.#rows.set(key, row);
+		for (const index of this.#indexes.values()) index.file(key, row);
+		for (const ordered of this.#ordered.values()) ordered.file(row);
+	}
+
+	/** Its attempt ended: `store`'s commits keep it current no more, and reads throw `error` (the object's). */
+	end(store: ChordStore, error: ChordError): void {
+		this.#ended = error;
+		this.#overlay = undefined;
+		store.caches.unregister(this);
+	}
+
+	#assertLive(): void {
+		if (this.#ended !== undefined) throw this.#ended;
+	}
+
+	/** `#assertLive` as its indexes call it (one function per cache, not per index). */
+	readonly #live = (): void => this.#assertLive();
+
+	#compileIndexes(spec: DeclaredSpec, select: string): ReadonlyMap<string, CacheIndex> {
+		return new Map(
+			Object.entries(spec.indexes ?? {}).map(([name, form]) => {
+				const what = `${this.label}: index "${name}"`;
+				if (form instanceof ByEq) {
+					const columns = this.#indexColumns(form.columns, what);
+					if (columns.length === 0) throw new Error(`${what}: byEq needs a column`);
+					const eq = this.#eqKey(columns, form.where, what);
+					return [name, new CacheIndex(name, form, this.#mirror(columns, [], what), eq, select, this.#live)];
+				}
+				if (!(form instanceof ByPrefix)) throw new Error(`${what}: expected byEq(...) or byPrefix(...)`);
+				const [column] = this.#indexColumns([form.column], what);
+				if (column!.type !== "str") throw new Error(`${what}: byPrefix's column "${column!.name}" is not a str()`);
+				const eq = this.#eqKey([column!], form.where, what);
+				return [
+					name,
+					new CacheIndex(name, form, this.#mirror([column!], [], what), eq, select, this.#live),
+				] as const;
+			}),
+		);
+	}
+
+	#compileOrdered(spec: DeclaredSpec, select: string): ReadonlyMap<string, OrderedIndex> {
+		const definition = this.#definition;
+		return new Map(
+			Object.entries(spec.ordered ?? {}).map(([name, form]) => {
+				const what = `${this.label}: ordered index "${name}"`;
+				if (!(form.by instanceof ByEq)) throw new Error(`${what}: expected by: byEq(...)`);
+				const direction = form.direction ?? "asc";
+				if (direction !== "asc" && direction !== "desc") {
+					throw new Error(`${what}: direction "asc" or "desc", not ${JSON.stringify(direction)}`);
+				}
+				const by = this.#indexColumns(form.by.columns, what);
+				if (by.length === 0) throw new Error(`${what}: by: byEq needs a column`);
+				const declared = this.#indexColumns(form.order, `${what}: order`);
+				// The key ends the order (total), and a column the entry fixes orders nothing within it.
+				const names = [...declared.map(({ name }) => name), ...definition.key];
+				const order = [...new Set(names)]
+					.filter((column) => !by.some(({ name }) => name === column))
+					.map((column) => ({ name: column, text: definition.byName.get(column)!.type === "str" }));
+				const mirrors = this.#mirror(
+					by,
+					order.map(({ name }) => name),
+					what,
+				);
+				const eq = this.#eqKey(by, form.by.where, what);
+				return [name, new OrderedIndex(name, mirrors, eq, order, direction, select, this.#live)];
+			}),
+		);
+	}
+
+	/**
+	 * `names` checked as columns of an index: cached, non-`opt` `str`, `int` or `bool` (an index column of the table),
+	 * none twice.
+	 */
+	#indexColumns(names: readonly string[], what: string): Column[] {
+		if (!Array.isArray(names)) throw new Error(`${what}: expected column names`);
+		if (new Set(names).size !== names.length) throw new Error(`${what}: a column occurs twice`);
+		return names.map((name) => {
+			const column = this.#cachedColumn(name, what);
+			if (column.optional || column.type === "num" || column.type === "json") {
+				throw new Error(`${what}: column "${name}" is not a non-opt str(), int() or bool() column`);
+			}
+			return column;
+		});
+	}
+
+	/** The cached column `name`; an uncached or unknown one is refused. */
+	#cachedColumn(name: string, what: string): Column {
+		if (typeof name !== "string" || !this.#names.has(name)) {
+			throw new Error(`${what}: column ${JSON.stringify(name)} is not cached`);
+		}
+		return this.#definition.byName.get(name)!;
+	}
+
+	/** The equality part of a form, its `where` checked: cached scalar columns, values of their types. */
+	#eqKey(columns: readonly Column[], where: unknown, what: string): EqKey {
+		if (where !== undefined && (typeof where !== "object" || where === null)) {
+			throw new Error(`${what}: where is an object of column values`);
+		}
+		for (const [name, value] of Object.entries(where ?? {})) {
+			const column = this.#cachedColumn(name, `${what}: where`);
+			if (column.type === "json") throw new Error(`${what}: where: column "${name}" is a json(...) column`);
+			checkScalar(column.type, value, `${what}: where: column "${name}"`);
+		}
+		return new EqKey(columns, where as { readonly [column: string]: CacheValue } | undefined, this.#interner);
+	}
+
+	/** The table index a form mirrors (its SQL read uses it); none is refused, naming the columns it needs. */
+	#mirror(leading: readonly Column[], then: readonly string[], what: string): string {
+		const names = leading.map(({ name }) => name);
+		const found = mirroredIndex(this.#definition, names, then);
+		if (found !== undefined) return found;
+		const needed = then.length === 0 ? names.join(", ") : `${names.join(", ")}, then ${then.join(", ")}`;
+		throw new Error(`${what}: no table index starts with ${needed} (declare one in the table's indexes)`);
+	}
+}
+
+/** The cached columns of `spec` over table `definition`, checked: listed or every scalar one; the key among them. */
+function cachedColumns(definition: TableDefinition, spec: DeclaredSpec, label: string): Column[] {
+	if (typeof spec !== "object" || spec === null) throw new Error(`${label}: expected a spec object`);
+	const listed = spec.columns;
+	let columns: Column[];
+	if (listed === undefined) {
+		columns = definition.columns.filter((column) => column.type !== "json" && !isHost(column));
+	} else {
+		if (!Array.isArray(listed)) throw new Error(`${label}: columns is an array of column names`);
+		if (new Set(listed).size !== listed.length) throw new Error(`${label}: columns: a column occurs twice`);
+		const named = new Set<string>(listed);
+		for (const name of listed) definition.column(name, `${label}: columns`);
+		columns = definition.columns.filter(({ name }) => named.has(name));
+	}
+	for (const column of columns) {
+		// Rows would hold an address object per row; caches hold metadata as stored.
+		if (isHost(column)) throw new Error(`${label}: column "${column.name}" is a host(...) column: not cached`);
+	}
+	for (const name of definition.key) {
+		if (!columns.some((column) => column.name === name)) {
+			throw new Error(`${label}: the key column "${name}" is not cached`);
+		}
+	}
+	return columns;
+}
+
+/** Whether `column` is a `host(...)` column. */
+function isHost(column: Column): boolean {
+	return column.type === "str" && column.host !== undefined;
+}

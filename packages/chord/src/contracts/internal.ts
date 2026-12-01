@@ -1,6 +1,7 @@
 // Contracts for Chord's layers: accepted versions, the data behind a contract handle, and the types L4 dispatches on.
 
 export { checkAccepts } from "./accepts.ts";
+export type { CachedData } from "./cached.ts";
 export {
 	type ContractShape,
 	type CurrentMembers,
@@ -48,4 +49,4 @@ export {
 export type { Params, ParamsData } from "./params.ts";
 export { joinKey } from "./params.ts";
 export { Followed, Method } from "./schema.ts";
-export { type Snapshot, snapshotArguments } from "./snapshot.ts";
+export { type Snapshot, snapshotArguments, snapshotSchema } from "./snapshot.ts";

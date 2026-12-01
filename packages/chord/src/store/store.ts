@@ -14,6 +14,7 @@ import { chordMetrics } from "../telemetry.ts";
 import { IdAllocator } from "./allocator.ts";
 import type { ArchivePart } from "./archive.ts";
 import type { Backend } from "./backend.ts";
+import { Caches } from "./caches.ts";
 import { readCatalog, type TableRecord, writeCatalog } from "./catalog.ts";
 import { Claims } from "./claims.ts";
 import { StoreExport } from "./export.ts";
@@ -192,7 +193,7 @@ type StoreState =
 	| { readonly kind: "failed"; readonly error: unknown }
 	| { readonly kind: "closed" };
 
-const ORDER: readonly WriteOrder[] = ["retire", "create", "write"];
+const ORDER: readonly WriteOrder[] = ["check", "retire", "create", "write"];
 
 const NOTHING = (): void => {};
 
@@ -210,6 +211,8 @@ export class ChordStore implements Store {
 	readonly claims = new Claims();
 	/** Its reads by table and its column-set bindings (slice 14). */
 	readonly reads = new Reads();
+	/** The caches its commit steps keep current, by table (ERNDL-1354). */
+	readonly caches = new Caches();
 	#outbox: Outbox | undefined;
 	#state: StoreState = { kind: "open" };
 	/**
@@ -755,7 +758,7 @@ export class ChordStore implements Store {
 		try {
 			done = await this.#db.transaction(async (executor) => {
 				try {
-					const step = new Step(executor, seq, this.#ids, this.#catalog);
+					const step = new Step(executor, seq, this.#ids, this.#catalog, this.caches);
 					const nextId = await this.#write(step, writes);
 					await writeMeta(step, nextId);
 					return { step, nextId };
@@ -885,7 +888,13 @@ export class ChordStore implements Store {
 		calls: { failed: boolean },
 		progress: Progress,
 	): Promise<{ readonly error: unknown } | undefined> {
-		const step = new Step(watched, this.#nextSeq(progress), this.#ids, progress.changed ?? this.#catalog);
+		const step = new Step(
+			watched,
+			this.#nextSeq(progress),
+			this.#ids,
+			progress.changed ?? this.#catalog,
+			this.caches,
+		);
 		calls.failed = false;
 		try {
 			await commit.check(step);
@@ -913,7 +922,7 @@ export class ChordStore implements Store {
 			progress.stored.push({ seq: seq - 1, created: [] });
 			return undefined;
 		}
-		const step = new Step(executor, seq, this.#ids, progress.changed ?? this.#catalog);
+		const step = new Step(executor, seq, this.#ids, progress.changed ?? this.#catalog, this.caches);
 		progress.nextId = await this.#write(step, writes);
 		progress.statements += step.statements;
 		if (step.tables.size > 0) {

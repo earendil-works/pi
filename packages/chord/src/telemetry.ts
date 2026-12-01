@@ -355,6 +355,26 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 			description: "Rows live query runs returned (output, not what the backend scanned).",
 			attributes: {},
 		},
+		"chord.cache.loaded": {
+			kind: "counter",
+			description: "Rows cached tables loaded at their activation.",
+			attributes: {},
+		},
+		"chord.cache.read_back": {
+			kind: "counter",
+			description: "Changed keys of cached tables a commit step read back.",
+			attributes: {},
+		},
+		"chord.cache.splices": {
+			kind: "counter",
+			description: "Splices of ordered index arrays adoptions made.",
+			attributes: {},
+		},
+		"chord.cache.bytes_moved": {
+			kind: "counter",
+			description: "Bytes the splices of ordered index arrays moved (8 per slot).",
+			attributes: {},
+		},
 		"chord.cycle.visits": { kind: "counter", description: "Objects a cycle check visited.", attributes: {} },
 		"chord.derive.computes": { kind: "counter", description: "Derive computations.", attributes: {} },
 		"chord.derive.diffs": { kind: "counter", description: "Derive diffs.", attributes: {} },

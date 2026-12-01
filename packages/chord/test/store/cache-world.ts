@@ -1,0 +1,194 @@
+// The world of the cached-table tests (ERNDL-1354): a links table with indexes of every form, a cache of it loaded in a
+// store, commits that stage a transaction's writes with the caches' refresh (and step checks) as `self.tx` stages
+// them, and the oracle: every cached read equals the SQL read of the same key or entry. `cache.test.ts`,
+// `cache-step.test.ts`, `cache-index.test.ts` and `cache-check.test.ts` use it.
+
+import { expect } from "vitest";
+import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { bool, int, obj, opt, str } from "../../src/contracts/index.ts";
+import type { SqliteValue } from "../../src/sqlite/index.ts";
+import { Batch } from "../../src/state/internal.ts";
+import { type CacheFeed, type CacheSpec, type DeclaredSpec, TableCache } from "../../src/store/cache.ts";
+import { type CheckRead, stageCheck } from "../../src/store/cache-check.ts";
+import { byEq, byPrefix, type CachedRow, prefixesOf } from "../../src/store/cache-index.ts";
+import { CacheRefresh } from "../../src/store/cache-step.ts";
+import { json } from "../../src/store/json-column.ts";
+import type { ColumnRefs } from "../../src/store/query.ts";
+import type { StagedWrite } from "../../src/store/step.ts";
+import type { ChordStore } from "../../src/store/store.ts";
+import { defineTable, type TableDefinition } from "../../src/store/table.ts";
+import { TableChanges } from "../../src/store/table-changes.ts";
+import type { TableHandle } from "../../src/store/table-handle.ts";
+import { memoryStore, tableIn } from "../support.ts";
+
+/** Links of things into workspaces: paths for prefix indexes, a sort for ordered ones, a JSON column not cached. */
+export const Links = defineTable("links", {
+	version: 1,
+	columns: {
+		workspace: str(),
+		thing: str(),
+		path: str(),
+		sort: int(),
+		shown: bool(),
+		note: opt(str()),
+		meta: opt(json(obj({ n: int() }), { version: 1 })),
+	},
+	key: ["workspace", "thing"],
+	indexes: { by_thing: ["thing"], by_path: ["path"], by_sort: ["workspace", "sort"] },
+});
+
+/** A cache of every form: `byEq` on one and on two columns, `byPrefix` with and without `where`, ordered both ways. */
+export const SPEC = {
+	indexes: {
+		here: byEq("workspace"),
+		byThing: byEq("thing"),
+		pair: byEq("workspace", "thing"),
+		under: byPrefix("path"),
+		shownUnder: byPrefix("path", { where: { shown: true } }),
+	},
+	ordered: {
+		sorted: { by: byEq("workspace"), order: ["sort"] },
+		newest: { by: byEq("workspace"), order: ["sort"], direction: "desc" },
+	},
+} as const satisfies CacheSpec<ColumnsOf<typeof Links>>;
+
+/** The column references of a links condition or `set`. */
+export type LinkRefs = ColumnRefs<ColumnsOf<typeof Links>>;
+
+/** The columns of a table definition. */
+type ColumnsOf<D> = D extends TableDefinition<infer C> ? C : never;
+
+/** A link as `put` takes it. */
+export type Link = {
+	readonly workspace: string;
+	readonly thing: string;
+	readonly path: string;
+	readonly sort: number;
+	readonly shown: boolean;
+	readonly note?: string;
+	readonly meta?: { readonly n: number };
+};
+
+/** A store with the links table, a loaded cache of it, the batch its commits adopt in, and what its feed told. */
+export type CacheWorld = {
+	readonly store: ChordStore;
+	readonly handle: TableHandle;
+	readonly cache: TableCache;
+	readonly batch: Batch;
+	readonly feeds: CacheFeed[];
+};
+
+/** A fresh world: `rows` put before the cache loads (one commit), then the cache of `spec` loaded. */
+export async function cacheWorld(
+	rows: readonly Link[] = [],
+	spec: DeclaredSpec = SPEC,
+	store?: ChordStore,
+): Promise<CacheWorld> {
+	const at = store ?? (await memoryStore());
+	const handle = await tableIn(at, Links);
+	const batch = new Batch(() => {}, undefined);
+	if (rows.length > 0) {
+		const staged: StagedWrite[] = [];
+		const changes = new TableChanges(handle, staged);
+		for (const row of rows) changes.put(row);
+		await at.commit(staged, { admit: () => true, adopt: () => {} }, context);
+	}
+	const cache = new TableCache(Links, handle.sql.table, spec, "app.store");
+	await cache.load(at, context);
+	const feeds: CacheFeed[] = [];
+	cache.subscribe((feed) => feeds.push(feed));
+	return { store: at, handle, cache, batch, feeds };
+}
+
+/** What one commit does: its writes, and a step check run before them. */
+export type Commit = {
+	readonly write?: (changes: TableChanges) => void;
+	readonly check?: (read: CheckRead) => void;
+};
+
+/**
+ * Commits one transaction's writes as `self.tx` stages them (its check first, its writes, the caches' refresh),
+ * adopted in the world's batch; a refused or rolled-back commit discards the refresh. Not awaited, commits queue into
+ * one group.
+ */
+export async function commit(
+	world: CacheWorld,
+	{ write, check }: Commit,
+	counting: Context = context,
+): Promise<number> {
+	const staged: StagedWrite[] = [];
+	if (check !== undefined) staged.push(stageCheck(check, () => {}));
+	const changes = new TableChanges(world.handle, staged);
+	write?.(changes);
+	const refresh = new CacheRefresh([changes], counting);
+	staged.push(refresh.write);
+	const fence = { admit: () => true, adopt: () => world.batch.commit(() => refresh.adopt(), counting) };
+	try {
+		return await world.store.commit(staged, fence, counting);
+	} catch (error) {
+		refresh.discarded();
+		throw error;
+	}
+}
+
+/** Every row stored, by `SELECT` of the cached columns in key order, decoded as the cache decodes. */
+async function storedRows(world: CacheWorld, sql: string, params: readonly SqliteValue[]): Promise<CachedRow[]> {
+	const rows = await world.store.read(
+		(executor) => executor.all<{ [column: string]: SqliteValue }>(sql, ...params),
+		context,
+	);
+	return rows.map((row) => world.cache.decode(row, context));
+}
+
+/**
+ * The oracle: every key's cached row equals its stored row, the size the stored count, and every entry of every index
+ * and ordered index (each value and prefix the stored rows have, and one no row has) equals its SQL read, in order for
+ * an ordered one.
+ */
+export async function expectExact(world: CacheWorld): Promise<void> {
+	const { cache } = world;
+	const all = await storedRows(world, `SELECT * FROM "${cache.table}" ORDER BY workspace, thing`, []);
+	expect(cache.size).toBe(all.length);
+	for (const row of all) expect(cache.get({ workspace: row.workspace, thing: row.thing })).toEqual(row);
+	// One interned string per distinct key and index value the rows hold, none held for a row gone.
+	const values = new Set(all.flatMap((row) => [row.workspace, row.thing, row.path]));
+	expect(cache.interned).toBe(values.size);
+	const workspaces = [...new Set(all.map((row) => row.workspace as string)), "absent"];
+	const things = [...new Set(all.map((row) => row.thing as string)), "absent"];
+	const prefixes = [...new Set(all.flatMap((row) => prefixesOf(row.path as string))), "absent/"];
+	const entries: Record<string, (readonly (string | number | boolean)[])[]> = {
+		here: workspaces.map((each) => [each]),
+		byThing: things.map((each) => [each]),
+		pair: all.map((row) => [row.workspace as string, row.thing as string]),
+		under: prefixes.map((each) => [each]),
+		shownUnder: prefixes.map((each) => [each]),
+	};
+	for (const [name, list] of Object.entries(entries)) {
+		const index = cache.indexNamed(name);
+		for (const values of list) {
+			const { sql, params } = index.statement(values);
+			const expected = await storedRows(world, `${sql} ORDER BY workspace, thing`, params);
+			const actual = [...index.get(...values).values()].sort(byKey);
+			expect(actual, `${name}(${values.join(", ")})`).toEqual(expected);
+		}
+	}
+	for (const name of ["sorted", "newest"]) {
+		const ordered = cache.orderedNamed(name);
+		for (const workspace of workspaces) {
+			const { sql, params } = ordered.statement([workspace]);
+			expect(ordered.rows(workspace), `${name}(${workspace})`).toEqual(await storedRows(world, sql, params));
+		}
+	}
+}
+
+/** Rows by key: workspace, then thing (code-unit order is the code-point order of the test's ASCII keys). */
+function byKey(a: CachedRow, b: CachedRow): number {
+	const x = `${a.workspace as string}\u0000${a.thing as string}`;
+	const y = `${b.workspace as string}\u0000${b.thing as string}`;
+	return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/** A link of `workspace` and `thing` under `path`, sorted at `sort`, shown unless told. */
+export function link(workspace: string, thing: string, path: string, sort = 0, shown = true): Link {
+	return { workspace, thing, path, sort, shown };
+}

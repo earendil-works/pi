@@ -3,6 +3,7 @@
 
 import type { Context } from "../context/index.ts";
 import type { Watchable, WatchHandle } from "../watch.ts";
+import type { CachedData, CachedFactsOf, CachedMember } from "./cached.ts";
 import type { Change, CurrentStep, History, MembersShape, TicksShape } from "./history.ts";
 import type { Address, KindShape } from "./host-kind.ts";
 import { imagesAt, type TickImages } from "./images.ts";
@@ -100,7 +101,7 @@ export type Implementation<C extends Contract, X extends Context = Context> = Sh
 /**
  * Members: a `Watchable` per state member, a function per method, an `EventMember` per event member (an object's own
  * `EventSource`, or a reference's member it re-exposes) and, in a local contract, a `KeyedWatchable` per keyed member,
- * the named queries of a `queries` member and the `OrderedRows` of an ordered member.
+ * the named queries of a `queries` member, the `OrderedRows` of an ordered member and the caches of a `cached` member.
  */
 export type MembersImplementation<V extends MembersShape, X extends Context = Context> = {
 	[M in
@@ -109,7 +110,8 @@ export type MembersImplementation<V extends MembersShape, X extends Context = Co
 		| keyof NonNullable<V["keyed"]>
 		| keyof NonNullable<V["events"]>
 		| keyof NonNullable<V["queries"]>
-		| keyof NonNullable<V["ordered"]>]: M extends keyof V["methods"]
+		| keyof NonNullable<V["ordered"]>
+		| keyof NonNullable<V["cached"]>]: M extends keyof V["methods"]
 		? MethodFunction<V["methods"][M], X>
 		: M extends keyof V["state"]
 			? Watchable<Static<StateSchemaOf<V["state"][M]>>>
@@ -121,8 +123,13 @@ export type MembersImplementation<V extends MembersShape, X extends Context = Co
 						? NamedQueriesOf<NonNullable<V["queries"]>[M]>
 						: M extends keyof NonNullable<V["ordered"]>
 							? OrderedRowsOf<NonNullable<V["ordered"]>[M]>
-							: never;
+							: M extends keyof NonNullable<V["cached"]>
+								? CachedOf<NonNullable<V["cached"]>[M]>
+								: never;
 };
+
+/** The caches of a `cached` member declaration (ERNDL-1354): one per name of its facts. */
+export type CachedOf<M> = M extends CachedMember<infer F> ? CachedFactsOf<F> : never;
 
 /** The rows of an ordered member declaration. */
 export type OrderedRowsOf<O> = O extends OrderedMember<infer S> ? OrderedRows<Static<S>> : never;
@@ -251,7 +258,7 @@ export type ContractData = {
  */
 export type AdmissionData = { readonly schema: Snapshot; readonly fingerprint: string };
 
-export type MemberKind = "state" | "method" | "keyed" | "event" | "queries" | "ordered";
+export type MemberKind = "state" | "method" | "keyed" | "event" | "queries" | "ordered" | "cached";
 
 /** What a name of a contract's history is: a member of its kind, or a tick. */
 export type NameKind = MemberKind | "tick";
@@ -298,6 +305,8 @@ export type MembersData = {
 	readonly queries: ReadonlyMap<string, QueriesData>;
 	/** Ordered members (ERNDL-1317): only a local contract has any. */
 	readonly ordered: ReadonlyMap<string, OrderedData>;
+	/** `cached` members (ERNDL-1354): only a local contract has any. */
+	readonly cached: ReadonlyMap<string, CachedData>;
 };
 
 /** A `queries` member's snapshots: its items' schema, and each named query's arguments. */
@@ -356,7 +365,7 @@ export type MemberNames = {
 /**
  * The names of the state members, methods and event members of a contract's current version, grantable ones included,
  * in the order declared: for code that fills an implementation from another object's members. A local contract's keyed,
- * `queries` and ordered members are not among them.
+ * `queries`, ordered and `cached` members are not among them.
  */
 export function memberNames(contract: Contract): MemberNames {
 	const { state, methods, events } = currentMembers(contract);
@@ -399,8 +408,16 @@ export function grantedMembers(version: VersionData, granted: ReadonlySet<string
 	if (members === undefined) {
 		const plain = <T>(entries: ReadonlyMap<string, T>): ReadonlyMap<string, T> =>
 			new Map([...entries].filter(([member]) => !version.grantable.has(member) || granted.has(member)));
-		const { state, methods, keyed, events, queries, ordered } = version.members;
-		members = { state: plain(state), methods: plain(methods), keyed, events: plain(events), queries, ordered };
+		const { state, methods, keyed, events, queries, ordered, cached } = version.members;
+		members = {
+			state: plain(state),
+			methods: plain(methods),
+			keyed,
+			events: plain(events),
+			queries,
+			ordered,
+			cached,
+		};
 		const ref = new WeakRef(members);
 		shapes.byNames.set(key, ref);
 		shapes.collected.register(members, { key, ref });

@@ -90,6 +90,11 @@ export class Documents {
 		this.#owner = owner;
 	}
 
+	/** The host's store, when it has one (a transaction's step checks commit through it, ERNDL-1354). */
+	get store(): ChordStore | undefined {
+		return this.#owner.store?.store;
+	}
+
 	/**
 	 * The idle persisted keyed documents and their eviction. A sweep's only rejection is `onLine`'s `released` once
 	 * the object ended (a sweep itself drops trackers in memory and does not throw): nothing to report. One made after

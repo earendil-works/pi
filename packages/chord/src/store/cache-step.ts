@@ -1,0 +1,167 @@
+// Cached tables in the commit step (ERNDL-1354, design §10 "Cached tables"): the step names the keys a commit changes
+// in each cached table (a keyed write its key; a bulk write, before it runs, the keys of its condition, selected in the
+// step's transaction), and after the commit's writes reads each one's final row back by key, so the database decides
+// the stored values (no second evaluator). The changes become the step's part of its group's overlay and are adopted
+// after `COMMIT`, in queue order, inside the commit's batch, where the cache tells its subscribers; a refused or
+// rolled-back step adopts nothing. An untouched cached table costs a commit nothing.
+
+import type { Context } from "../context/index.ts";
+import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
+import { chordMetrics } from "../telemetry.ts";
+import type { CacheChange, TableCache } from "./cache.ts";
+import { OverlayTag } from "./cache-overlay.ts";
+import type { WhereNode } from "./expression.ts";
+import { quote, whereSql } from "./sql.ts";
+import type { StagedWrite, Step } from "./step.ts";
+import type { TableChanges } from "./table-changes.ts";
+import type { StoreWrite } from "./writes.ts";
+
+const NO_WRITES: readonly StoreWrite[] = [];
+
+/**
+ * Stages, right before a bulk write to `table` (an `updateWhere` assigning `assigned`, or a `deleteWhere`: `undefined`),
+ * the selection of the keys it changes: in the step, when a cache keeps the table current and the write can change a
+ * cached column, the keys of the rows matching `where`, with the condition the write then uses (at its search's cost).
+ */
+export function stageChangedKeys(
+	table: string,
+	key: readonly string[],
+	where: WhereNode,
+	assigned: readonly string[] | undefined,
+): StagedWrite {
+	return {
+		order: "write",
+		apply: async (step) => {
+			const cache = step.cached(table);
+			if (cache === undefined || (assigned !== undefined && !cache.caches(assigned))) return NO_WRITES;
+			await selectKeys(step, cache, where, key);
+			return NO_WRITES;
+		},
+	};
+}
+
+/** Adds the keys of `cache`'s rows matching `where` (in the step's transaction) to the step's changed keys. */
+async function selectKeys(step: Step, cache: TableCache, where: WhereNode, key: readonly string[]): Promise<void> {
+	const params: SqliteValue[] = [];
+	const condition = whereSql(where, params);
+	const rows = await step.all<{ readonly [column: string]: SqliteValue }>(
+		`SELECT ${key.map(quote).join(", ")} FROM ${quote(cache.table)} WHERE ${condition}`,
+		...params,
+	);
+	const keys = step.changedKeys(cache);
+	for (const row of rows) {
+		const values = key.map((column) => row[column]!);
+		// A key's identity is its values' JSON in key order (`EncodedKey.id`): a keyed write of it is the same key.
+		keys.set(JSON.stringify(values), values);
+	}
+}
+
+/** Adds the keys of table `table`'s rows holding `value` in `column` to the step's changed keys, when it is cached. */
+export async function changedKeysOf(
+	step: Step,
+	table: string,
+	key: readonly string[],
+	column: string,
+	value: string,
+): Promise<void> {
+	const cache = step.cached(table);
+	if (cache === undefined) return;
+	await selectKeys(step, cache, { eq: [column, value] }, key);
+}
+
+/** One step's changes to one cache, tagged in its group's overlay. */
+type Applied = { readonly cache: TableCache; readonly changes: readonly CacheChange[]; readonly tag: OverlayTag };
+
+/**
+ * The caches' part of one commit: `write` runs in the commit step after the commit's own writes and reads back the
+ * changed keys of every cached table; `adopt` hands each cache its changes inside the commit's batch. A transaction
+ * stages it when it wrote tables (`tables`, its keyed writes' keys taken in the step), a host data operation with its
+ * reads (`tables` undefined: its writes named their keys).
+ */
+export class CacheRefresh {
+	readonly #tables: readonly TableChanges[] | undefined;
+	readonly #context: Context;
+	/** The last application's changes, and the backend transaction it ran in. */
+	#applied: Applied[] = [];
+	#transaction: SqliteExecutor | undefined;
+	/** The staged write that reads back; it writes nothing and records nothing in the outbox. */
+	readonly write: StagedWrite;
+
+	constructor(tables: readonly TableChanges[] | undefined, context: Context) {
+		this.#tables = tables;
+		this.#context = context;
+		this.write = { order: "write", apply: (step) => this.#refresh(step) };
+	}
+
+	async #refresh(step: Step): Promise<readonly StoreWrite[]> {
+		// A grouped commit that rolled back applies again alone (store.ts): only the last application counts.
+		this.#release();
+		for (const changes of this.#tables ?? []) {
+			const cache = step.cached(changes.handle.sql.table);
+			if (cache !== undefined) changes.addChangedKeys(cache, step.changedKeys(cache));
+		}
+		const changed = step.changed;
+		if (changed === undefined) return NO_WRITES;
+		this.#transaction = step.executor;
+		for (const [cache, keys] of changed) {
+			const tag = new OverlayTag();
+			const changes = await readBack(cache, keys, step, tag, this.#context);
+			if (changes.length > 0) this.#applied.push({ cache, changes, tag });
+		}
+		return NO_WRITES;
+	}
+
+	/** Adopts each cache's changes, inside the commit's batch. */
+	adopt(): void {
+		for (const { cache, changes, tag } of this.#applied) cache.adopt(changes, tag, this.#context);
+		this.#applied = [];
+	}
+
+	committed(): void {}
+
+	/** The commit was refused or rolled back: its changes go, with their interned values and its group's overlays. */
+	discarded(): void {
+		this.#release();
+	}
+
+	/** Lets go of the last application (rolled back or refused): its rows' interned values, its group's overlays. */
+	#release(): void {
+		for (const { cache, changes } of this.#applied) {
+			for (const { after } of changes) if (after !== undefined) cache.release(after);
+			cache.dropOverlay(this.#transaction!);
+		}
+		this.#applied = [];
+	}
+}
+
+/**
+ * The changes of `keys` (stored values by identity) to `cache`: each key's final row read back by key in the step's
+ * transaction (an absent row a deletion), its row before taken from the group's overlay or the adopted rows; a row
+ * equal in every cached column is no change. Each change is recorded in the group's overlay under `tag`, its row
+ * after interned. Counts the rows read back.
+ */
+async function readBack(
+	cache: TableCache,
+	keys: ReadonlyMap<string, readonly SqliteValue[]>,
+	step: Step,
+	tag: OverlayTag,
+	context: Context,
+): Promise<CacheChange[]> {
+	const changes: CacheChange[] = [];
+	const filings = cache.filings;
+	const group = cache.overlayAt(step.executor);
+	for (const params of keys.values()) {
+		const stored = await step.get<{ readonly [column: string]: SqliteValue }>(cache.readBack, ...params);
+		const known = cache.keyOfParams(params);
+		const pending = known === undefined ? undefined : group?.row(known);
+		const before = pending !== undefined ? pending.row : known === undefined ? undefined : cache.adopted(known);
+		const after = stored === undefined ? undefined : cache.decode(stored, context);
+		if (after === undefined ? before === undefined : before !== undefined && cache.same(before, after)) continue;
+		if (after !== undefined) cache.intern(after);
+		const change: CacheChange = { key: after === undefined ? known! : cache.keyOfRow(after), before, after };
+		cache.overlayFor(step.executor).record(change, tag, filings);
+		changes.push(change);
+	}
+	chordMetrics(context.telemetry.metrics).counter("chord.cache.read_back").add(keys.size);
+	return changes;
+}

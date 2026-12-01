@@ -38,6 +38,7 @@ import type { Contribution, Registry, RegistryValue } from "../registries/index.
 import type { RegistryContribution, RegistryWaiter } from "../registries/internal.ts";
 import type { Writable } from "../state/index.ts";
 import { type Dependent, Derive, type DeriveSource, Source, WritableSource } from "../state/internal.ts";
+import type { CachedTableOf, CacheSpec } from "../store/cache.ts";
 import { checkExposedOnce } from "../store/column-set.ts";
 import type { Columns, RowOf } from "../store/columns.ts";
 import { checkLiveQuery, LiveQuery } from "../store/live-query.ts";
@@ -53,6 +54,8 @@ import { capped, MAX_MESSAGE, OpenSpan, spanFailed, untraced } from "../telemetr
 import type { NativeWatchable, Watchable, WatchEnd } from "../watch.ts";
 import { AdaptedMembers } from "./adapted.ts";
 import { type AdmittedValue, type Allowed, Decision, refuseAdmittedJob, type Verdict } from "./admission.ts";
+import type { ResolvedCached } from "./cached-member.ts";
+import { AttemptCaches } from "./cached-table.ts";
 import { CallContext, type Caller, type Ctx, withLinkedAbortSignal } from "./ctx.ts";
 import { Deadline } from "./deadline.ts";
 import { checkDependencies, type Dependency, ParkedLong, type Parking, parkedCause, pinKeys } from "./dependencies.ts";
@@ -317,6 +320,17 @@ export interface StoreSelf<P extends Principal = Principal> extends Self<P> {
 		builders: QueryBuilders<C, K, A>,
 	): { readonly [N in keyof A]: NamedQuery<T, A[N]> };
 	/**
+	 * A cache of `table`, a table this factory declared (ERNDL-1354, design §10 "Cached tables"): its rows in memory,
+	 * current after every adopted commit, filed in the declared indexes (`byEq`, `byPrefix`) and ordered indexes, read
+	 * synchronously. Loaded before the object goes live; every commit's step keeps it current (no one reports what it
+	 * changed). Each index mirrors a table index (refused when none does). Metadata only: no `json(...)` column unless
+	 * listed.
+	 */
+	cache<C extends Columns, K extends readonly string[], const S extends CacheSpec<C>>(
+		table: Table<C, K>,
+		spec: S,
+	): CachedTableOf<C, K, S>;
+	/**
 	 * Contributes `value` to registry `R` from the moment this object is live until it ends, fails or restarts (R21: a
 	 * host-lifetime object): a plain value, or a Chord watchable of one (followed: its change recomposes). At most one
 	 * per registry.
@@ -481,6 +495,8 @@ type AttemptExtras = {
 	 * kept only when its provider has a replacement.
 	 */
 	current: unknown;
+	/** Its caches (`self.cache`), loaded at activation and ended with it; made by the first. */
+	caches: AttemptCaches | undefined;
 };
 
 /**
@@ -666,6 +682,24 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		this.#queries = appended(this.#queries, new OwnLiveQuery(live, target, owner));
 		// Its rows are the table's, typed by `C`.
 		return live as unknown as Watchable<RowOf<C>[]>;
+	}
+
+	cache<C extends Columns, K extends readonly string[], const S extends CacheSpec<C>>(
+		table: Table<C, K>,
+		spec: S,
+	): CachedTableOf<C, K, S> {
+		this.#assertDeclaring("cache");
+		const { label } = this.#object;
+		// Plugin code may pass any table: only a handle this attempt declared is taken (its object's own table).
+		const handle: unknown = table;
+		if (!(handle instanceof TableHandle) || this.#extras?.tables?.get(handle.definition.name) !== handle) {
+			throw undeclaredTable(label, "cache");
+		}
+		this.#more().caches ??= new AttemptCaches();
+		// The spec is checked against the table's columns; its rows and reads are typed by `C`, `K` and `S`.
+		const { definition, sql, store } = handle;
+		const cache = this.#extras!.caches!.declare(definition, sql.table, store, spec, label);
+		return cache as unknown as CachedTableOf<C, K, S>;
 	}
 
 	queries<C extends Columns, K extends readonly string[], T, A extends { readonly [query: string]: unknown }>(
@@ -1438,6 +1472,15 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		return query.resolve();
 	}
 
+	/** Where its `cached` member `member` stands (ERNDL-1354): its own caches; an unknown one fails `invalid/member`. */
+	resolveCached(member: string): ResolvedCached {
+		const caches = this.#members!.cached.get(member);
+		if (caches === undefined) {
+			return { kind: "failed", error: invalid("member", `${this.#object.label} has no cached member "${member}"`) };
+		}
+		return { kind: "caches", caches };
+	}
+
 	/** Where its ordered member `member` stands (ERNDL-1317): its own source; an unknown one fails `invalid/member`. */
 	resolveOrdered(member: string): ResolvedOrdered {
 		const source = this.#members!.ordered.get(member);
@@ -1629,6 +1672,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			this.#derives.length > 0 ||
 			this.#queries.length > 0 ||
 			this.#readers.length > 0 ||
+			this.#extras?.caches !== undefined ||
 			(declarations !== undefined && declarations.writables.length > 0);
 		// Left out only when no loop below runs that takes it.
 		const ended = (takers ? this.#object.ended() : undefined) as ChordError;
@@ -1641,6 +1685,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		// The named queries it offered are offered no more (slice 14 §3.2): their readers' reads leave the store's
 		// index before a successor prepares the tables, and read the successor's queries when it is live.
 		for (const handle of this.#extras?.tables?.values() ?? NO_ITEMS) handle.store.reads.retire(handle);
+		// Its caches are kept current no more, and their reads throw the object's error.
+		this.#extras?.caches?.end(ended);
 		for (const follow of this.#follows) follow.detach();
 		for (const source of this.#extras?.sources ?? NO_ITEMS) source.detach();
 		for (const source of this.#extras?.ordered ?? NO_ITEMS) source.detach();
@@ -1688,6 +1734,9 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				const tables = this.#extras?.tables;
 				if (tables !== undefined && tables.size > 0) await this.#prepareTables(tables, deadline);
 				else if (host.store !== undefined) this.#bindSets(NO_ITEMS, host.store);
+				// Every cache loaded before the object goes live, in the gate: what loads is current (ERNDL-1354).
+				const caches = this.#extras?.caches;
+				if (caches !== undefined) await caches.load(this.#opening);
 				// With followed members its own queries load at its reader step, when something follows them (ERNDL-1242).
 				if (currentVersion(this.#object.served.contract).followed.size === 0) {
 					for (const query of this.#queries) await query.load(this.#opening);
@@ -2097,6 +2146,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				implementation,
 				this.#extras?.sourceOwner,
 				this.#extras?.ordered ?? NO_ITEMS,
+				this.#extras?.caches,
 				this.granted,
 			);
 			this.#members = members;
@@ -2288,6 +2338,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			facade: undefined,
 			ordered: undefined,
 			current: undefined,
+			caches: undefined,
 		};
 		return this.#extras;
 	}

@@ -1,6 +1,15 @@
 // Contracts for apps: declaring, evolving and implementing Chord object types.
 
 export type { AcceptsTable } from "./accepts.ts";
+export {
+	CachedFacts,
+	type CachedFactsOf,
+	CachedMember,
+	type CachedRowsOf,
+	cached,
+	cachedFacts,
+	type FactsShape,
+} from "./cached.ts";
 export type {
 	AdmittedOf,
 	AllowedOf,
