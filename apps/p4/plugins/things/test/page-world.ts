@@ -124,10 +124,8 @@ export async function pageWorld(
 				await fixtures.admit({ list, params, caller: `person:${page.as.id}`, admitted: true }, ctx);
 			}, context);
 		},
-		recordFrames: async () => {
-			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_FRAMES });
-		},
-		holds: async () => holdsOf(await page.browser.evaluate<string[]>("window.sentFrames ?? []")),
+		recordFrames: () => recordFrames(page),
+		holds: () => sentHolds(page),
 		shows: (selector) => page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`),
 		gone: (selector) => page.browser.evaluate(`document.querySelector(${JSON.stringify(selector)}) === null`),
 		probe: (probe, params = {}) =>
@@ -184,6 +182,18 @@ async function personAs(
 			return redeemed.person;
 		}
 	}
+}
+
+/**
+ * Records every frame `page`'s links send from its next document on (`sentHolds` reads them): call before the probe.
+ */
+export async function recordFrames(page: OpenedPage): Promise<void> {
+	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_FRAMES });
+}
+
+/** The holds `page` sent since `recordFrames`, in order. */
+export async function sentHolds(page: OpenedPage): Promise<readonly SentHold[]> {
+	return holdsOf(await page.browser.evaluate<string[]>("window.sentFrames ?? []"));
 }
 
 /** What the page runs before its own scripts: every frame its links send, kept in `window.sentFrames`. */
