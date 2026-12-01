@@ -181,6 +181,8 @@ describe("the entry points", () => {
 			names.filter((name) => !name.endsWith("Icon")),
 			[
 				"Components",
+				"HELD_LINGER_CAP",
+				"HELD_LINGER_MS",
 				"PageConnection",
 				"PageRoot",
 				"componentOf",
@@ -198,6 +200,7 @@ describe("the entry points", () => {
 				"useComponent",
 				"useErrorText",
 				"useGroup",
+				"useHeld",
 				"useMakeIn",
 				"useMe",
 				"useMessageText",

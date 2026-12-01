@@ -93,6 +93,7 @@ export {
 	type WorkspacePageParts,
 	workspacePage,
 } from "../../../plugins/things/contract.web.ts";
+export { HELD_LINGER_CAP, HELD_LINGER_MS, useHeld } from "./held.ts";
 
 /**
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the
