@@ -117,8 +117,8 @@ describe("the cleanup of a source", () => {
 	});
 
 	it("keeps a person someone else gave something: put in, a member of another group, or a tick", async () => {
-		const team = await store.make(
-			{ kind: "things.workspace", familyMember: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+		const team = await store.makeWorkspace(
+			{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		const thing = await store.make({ kind: Board.name, name: "x", workspace: pi, input: {}, by: BY }, context);

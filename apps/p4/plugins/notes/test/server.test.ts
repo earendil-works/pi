@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type P4Principal, type Reference, until } from "@earendil-works/p4/v1";
 import { collected, eventually, within } from "../../../test/until.ts";
-import { ThingHooks, ThingKinds } from "../../things/contract.server.ts";
+import { KindHooks, ThingKinds } from "../../things/contract.server.ts";
 import { BY, type KindServer, kindServer, type Person, refused } from "../../things/test/kind-server.ts";
 import { NotesKind } from "../contract.ts";
 import notesServer from "../server.ts";
@@ -117,7 +117,7 @@ describe("the kind", () => {
 			2000,
 		);
 		// The things layer runs `deleted` again after a failure or a restart: a second run finds nothing and succeeds.
-		const hook = (await n.host.registry(ThingHooks, context)).value.get(NotesKind.name)?.value.deleted;
+		const hook = (await n.host.registry(KindHooks, context)).value.get(NotesKind.name)?.value.deleted;
 		await n.host.root((ctx) => hook!(notebook, ctx), context);
 		assert.deepEqual(
 			(await stored(other)).map(({ text }) => text),

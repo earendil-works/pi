@@ -49,8 +49,8 @@ describe("a kind", () => {
 		const { info } = Board;
 		assert.deepEqual(info.for, { read: "all", write: "all", bash: "agents", look: "people" });
 		assert.deepEqual(
-			[info.makers, info.workspaces, info.stacking, info.one, info.family, info.contract],
-			["plugin", "many", "all", undefined, "one", Board.contract],
+			[info.makers, info.workspaces, info.stacking, info.one, info.contract],
+			["plugin", "many", "all", undefined, Board.contract],
 		);
 		assert.deepEqual(info.defaultTicks, { everyone: ["read"], agents: ["read", "bash"], guests: ["read"] });
 		assert.deepEqual(info.input, obj({}));
@@ -441,7 +441,7 @@ describe("a kind implementing an interface, its next version (`Kind.evolve`)", (
 		assert.throws(
 			// @ts-expect-error another interface
 			() => Box.evolve((e) => e, { implements: Other }),
-			/test.box implements test.device; a kind's interface is fixed: use a new kind name to implement test.other/,
+			/test.box implements test.device; evolve replays its steps only: use a new kind name to implement test.other/,
 		);
 		const atV2 = Box.evolve((e) => e, { implements: DeviceV2 });
 		assert.throws(
@@ -452,7 +452,7 @@ describe("a kind implementing an interface, its next version (`Kind.evolve`)", (
 		assert.throws(
 			// @ts-expect-error a kind that implements none
 			() => Board.evolve((e) => e, { implements: DeviceV1 }),
-			/test.board: a kind that implements no interface never adopts one: use a new kind name/,
+			/test.board: implements no interface, so evolve has no interface steps to replay/,
 		);
 	});
 

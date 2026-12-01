@@ -41,10 +41,7 @@ describe("the plans of the things store's queries", () => {
 			const by: Source = { kind: "plugin", plugin: "test" };
 			const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 			const plain = (name: string, parent: string) =>
-				things.make(
-					{ kind: "things.workspace", familyMember: "things.plain", workspace: parent, name, input: {}, by },
-					context,
-				);
+				things.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by }, context);
 			const team = await plain("team", pi);
 			await plain("other", pi);
 			const ann = await things.createPerson({ name: "Ann", madeBy: by }, context);

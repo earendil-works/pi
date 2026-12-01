@@ -2,10 +2,10 @@
 // the session workers' base and the server's own code read exactly these, and no plugin's or test's file beyond the
 // promised declarations (the things layer's and the built-in kinds' files `/v1` re-exports, ERNDL-1244). A later item
 // that adds a promised declaration to the API (a built-in kind re-exported by `/v1`) adds its file here on purpose, as
-// ERNDL-1245 adds a family's readers: `useFamilyMembers` in `/v1/web` (with `ThingKindsView`, whose member rows it
-// lists, and the part lookup it shares with the worker), `memberPartOf` in the things plugin's worker module
-// `/v1/worker` re-exports from, `familyMembersOf` in `/v1/server` (with the config binding and the member rows'
-// mapper): an edit of it then answers "restart needed", as every base file's does. What else the bases read (Chord's,
+// ERNDL-1346 adds interfaces: `defineInterface` in `/v1` (`interface.ts`, a promised declaration), `thingInterface` and
+// the kinds' composed older versions in `/v1/server` (`thing-interface.ts`, `interface-accepts.ts`); the setup-scoped
+// collector (`collect.ts`) is read only by the page's and the workers' helpers that use it: an edit of any of them
+// then answers "restart needed", as every base file's does. What else the bases read (Chord's,
 // Durable's, pi-ai's sources) is outside p4 and not listed.
 
 import assert from "node:assert/strict";
@@ -35,10 +35,9 @@ const PROMISED = [
 	"plugins/harness/contract.ts",
 	"plugins/notes/contract.ts",
 	"plugins/notes/messages.ts",
-	"plugins/things/collect.ts",
 	"plugins/things/contract.ts",
-	"plugins/things/family.ts",
 	"plugins/things/group.ts",
+	"plugins/things/interface.ts",
 	"plugins/things/kind.ts",
 	"plugins/things/makes.ts",
 	"plugins/things/messages.ts",
@@ -65,16 +64,14 @@ describe("the bases", () => {
 			ownFiles(base.inputs),
 			[
 				...PROMISED,
+				"plugins/things/collect.ts",
 				"plugins/things/contract.web.ts",
-				"plugins/things/family-parts.ts",
-				"plugins/things/kinds-view.ts",
 				"plugins/things/me.ts",
 				"plugins/things/held-make.ts",
 				"plugins/things/names.ts",
 				"plugins/things/people-page.ts",
 				"plugins/things/texts.ts",
 				"plugins/things/thing-page.ts",
-				"plugins/things/use-family-members.ts",
 				"src/api/v1/index.ts",
 				"src/api/v1/web.ts",
 				"src/api/v1/with-ticks.ts",
@@ -94,8 +91,8 @@ describe("the bases", () => {
 				...SHARED,
 				"plugins/harness/again-when.ts",
 				"plugins/harness/contract.worker.ts",
+				"plugins/things/collect.ts",
 				"plugins/things/contract.worker.ts",
-				"plugins/things/family-parts.ts",
 				"plugins/things/held-make.ts",
 				"plugins/things/thing-harness.ts",
 				"src/api/v1/chord-scope.ts",
@@ -117,9 +114,8 @@ describe("the bases", () => {
 				"plugins/things/admission.ts",
 				"plugins/things/callers.ts",
 				"plugins/things/contract.server.ts",
-				"plugins/things/family-config.ts",
-				"plugins/things/family-members.ts",
-				"plugins/things/kinds-view.ts",
+				"plugins/things/interface-accepts.ts",
+				"plugins/things/thing-interface.ts",
 				"plugins/things/thing-server.ts",
 				"plugins/things/things-object.ts",
 				"src/api/v1/server.ts",

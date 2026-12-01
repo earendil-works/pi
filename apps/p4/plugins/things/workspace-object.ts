@@ -56,18 +56,15 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					infoOf(workspace, lines.rows[0], parents.rows[0], answer ?? undefined),
 				),
 				makes: self.derive([own], ([answer]) => answer?.makes ?? NOTHING),
-				makeThing: async ({ kind, familyMember, name, input, without }, ctx) => ({
+				makeThing: async ({ kind, name, input, without }, ctx) => ({
 					thing: await store.make(
-						{
-							kind,
-							...(familyMember === undefined ? {} : { familyMember }),
-							workspace,
-							name,
-							input,
-							by: actor,
-							...(without === undefined ? {} : { without }),
-							caller,
-						},
+						{ kind, workspace, name, input, by: actor, ...(without === undefined ? {} : { without }), caller },
+						ctx,
+					),
+				}),
+				makeWorkspace: async ({ kind, name, input, without }, ctx) => ({
+					workspace: await store.makeWorkspace(
+						{ kind, workspace, name, input, by: actor, ...(without === undefined ? {} : { without }), caller },
 						ctx,
 					),
 				}),
@@ -156,7 +153,7 @@ function infoOf(
 	return {
 		workspace,
 		name: line?.name ?? "",
-		familyMember: line?.familyMember ?? "",
+		kind: line?.kind ?? "",
 		parent: parentOf(line, parent, answer),
 		archived: archivedOf(line, answer),
 		app: answer?.app ?? null,

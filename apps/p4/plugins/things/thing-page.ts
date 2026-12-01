@@ -1,5 +1,6 @@
-// A kind's page side (target §5): `thingPage` tells the page how to name, show and make things of a kind, `pluginTitle`
-// how to head a plugin's kinds in the add dialog, and `useThing`/`useWorkspace` hold one thing or workspace by id. A
+// A kind's page side (target §5): `thingPage` tells the page how to name, show and make things of a kind,
+// `workspacePage` workspaces of a workspace kind (target §8), `pluginTitle` how to head a plugin's kinds in the add
+// dialog, and `useThing`/`useWorkspace` hold one thing or workspace by id. A
 // kind's views and its Settings part get the live reference as the person (`ThingViewProps`): `thingPage` holds it and
 // draws loading and denied itself, so a view always has a held reference. Every call of a facet's setup goes into the
 // facet's one contribution to `things.pages` (the collector, target §19); the first by plugin name wins a kind, a
@@ -17,11 +18,10 @@ import {
 import { type LiveRef, useHold, useLive, useRefState } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement } from "react";
 import { collect } from "./collect.ts";
-import { contributeMember, type DeclaredMember, type MemberPart } from "./family.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { AnyKind } from "./kind.ts";
 import { useErrorText } from "./texts.ts";
-import { Workspace } from "./workspace.ts";
+import { Workspace, type WorkspaceKind } from "./workspace.ts";
 
 /** What a kind's view and its Settings part get: where the thing is seen from, the thing, and its live reference. */
 export type ThingViewProps<K extends AnyKind = AnyKind> = {
@@ -52,7 +52,7 @@ export type ThingPageParts<K extends AnyKind> = {
 };
 
 /** The make input's type of kind `K`. */
-type InputOf<K extends AnyKind> = K extends { readonly "~input"?: infer I } ? I : never;
+type InputOf<K> = K extends { readonly "~input"?: infer I } ? I : never;
 
 /** Where a thing shows on the page, without its reference: what the page's views host renders. */
 export type ThingTarget = { readonly workspace: string; readonly thing: string };
@@ -182,15 +182,36 @@ function paramsOf<K extends AnyKind>(workspace: string, thing: string): ParamsOf
 	return { workspace, thing } as ParamsOf<K["contract"]>;
 }
 
-/**
- * Contributes family member `member`'s page part (target §7, decision 171): its title, icon, views and its make step
- * (`Make`, typed by the member's input). Every call of a facet's setup goes into its one contribution to the page's
- * shared family-member registry, so a plugin may bring members of several families.
- */
-export function thingFamilyMemberPage<Member extends DeclaredMember>(
-	self: FacetSelf,
-	member: Member,
-	part: MemberPart<Member, "page">,
-): void {
-	contributeMember(self, "page", member, part);
+/** What `workspacePage` takes: the workspace kind's title and icon, and its make step (typed by its input). */
+export type WorkspacePageParts<W extends WorkspaceKind> = {
+	readonly title: MessageData;
+	readonly Icon: ComponentType;
+	readonly Make?: ComponentType<MakeProps<InputOf<W>>>;
+};
+
+/** A workspace kind's page entry as `things.workspace-pages` holds it. */
+export type WorkspacePage = {
+	readonly kind: string;
+	readonly title: MessageData;
+	readonly Icon: ComponentType;
+	readonly Make?: ComponentType<MakeProps<unknown>>;
+};
+
+/** Every workspace kind's page entry, by kind name (the first by plugin name wins a kind; a second is reported). */
+export const WorkspacePages = defineRegistry<readonly WorkspacePage[], ReadonlyMap<string, TableItem<WorkspacePage>>>(
+	"things.workspace-pages",
+	{ version: 1 },
+);
+
+/** Tells the page how to name and make workspaces of workspace kind `Kind` (target §8). */
+export function workspacePage<W extends WorkspaceKind>(self: FacetSelf, Kind: W, parts: WorkspacePageParts<W>): void {
+	const { title, Icon, Make } = parts;
+	// The page hands a workspace kind's make step only input of the kind's own schema.
+	const entry: WorkspacePage = {
+		kind: Kind.name,
+		title,
+		Icon,
+		...(Make === undefined ? {} : { Make: Make as ComponentType<MakeProps<unknown>> }),
+	};
+	collect(self, WorkspacePages, [entry]);
 }

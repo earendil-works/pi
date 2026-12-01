@@ -3,7 +3,7 @@
 // and last error in the run's state. A crash kills the process, so a run reaches `restart_limit` (cut off five times
 // in a row) across process starts; its finish runs at the next start and starts it again, carrying that process's
 // incarnation (`crashedIn`, `chainOnRestartLimit`). In that process the new run waits for new code (another
-// registration of the kind's hooks or family member, compared by value: a reload or an install) before it runs, then
+// registration of the kind's hooks, compared by value: a reload or an install) before it runs, then
 // records in its state that it passed (`passCrashGate`), so a rerun of it after a store reload doesn't wait again; a
 // later process start is possibly new code, so there it runs at once, and a hook still broken crashes up to five more
 // times before the next chain waits. Never given up, never looping within a process.
@@ -28,10 +28,8 @@ import {
 	type TableItem,
 	type Tx,
 	until,
-	withCancel,
 } from "@earendil-works/p4/v1";
-import type { ThingHook } from "./contract.server.ts";
-import type { FamilyMembersTable } from "./family.ts";
+import type { KindHook } from "./contract.server.ts";
 
 /**
  * A run's tries of work that throws (how many failed, and the last failure's text), and whether it passed its crash
@@ -124,106 +122,42 @@ export async function retrying(what: string, once: (ctx: RetryCtx) => Promise<vo
 	}
 }
 
-/** The kinds' hooks, as the things store reads them (`self.registry(ThingHooks)`). */
-export type HooksRegistry = NativeWatchable<ReadonlyMap<string, TableItem<ThingHook>>>;
+/** The kinds' hooks, as the things store reads them (`self.registry(KindHooks)`). */
+export type HooksRegistry = NativeWatchable<ReadonlyMap<string, TableItem<KindHook>>>;
 
 /**
- * The family members' server parts, as the things store reads them (`self.registry(FamilyMemberRegistries.server)`).
+ * Resolves once kind `kind`'s hooks are another contribution than the one current now (a reload, an install or an
+ * uninstall: a kind's or workspace kind's data and hooks come from one contributor, so new data comes with new hooks),
+ * compared by value: another plugin's reload changes nothing for it.
  */
-export type MembersRegistry = NativeWatchable<FamilyMembersTable>;
-
-/**
- * Resolves once kind `kind`'s hooks or its family member `familyMember`'s entry is another contribution than the one
- * current now (a reload, an install or an uninstall), compared by value: another plugin's reload changes neither.
- */
-export async function untilRegistrationChange(
-	hooks: HooksRegistry,
-	members: MembersRegistry,
-	kind: string,
-	familyMember: string,
-	ctx: Context,
-): Promise<void> {
-	// The contributions themselves: a registry composes new wrappers (`TableItem`) for unchanged entries.
+export async function untilRegistrationChange(hooks: HooksRegistry, kind: string, ctx: Context): Promise<void> {
+	// The contribution itself: a registry composes new wrappers (`TableItem`) for unchanged entries.
 	const hook = hooks.value.get(kind)?.value;
-	const member = members.value.get(kind)?.get(familyMember)?.value;
-	await untilEither(
-		hooks,
-		(now) => now.get(kind)?.value !== hook,
-		members,
-		(now) => now.get(kind)?.get(familyMember)?.value !== member,
-		ctx,
-	);
+	await until(hooks, (now) => now.get(kind)?.value !== hook, ctx);
 }
 
 /**
- * Resolves once any kind's hooks or family member is another contribution than now (a reload, an install or an
- * uninstall of any of them: new code), compared by their names and values. A new table alone is no evidence: a registry
- * composes one for a contributor that changed nothing it shows (a family member it refuses and leaves out, a facet
- * contributing the same hook object again). A crash gate's wait; `untilRegistered` wakes on any new table.
+ * Resolves once any kind's hooks are another contribution than now (a reload, an install or an uninstall of any of
+ * them: new code), compared by their names and values. A new table alone is no evidence: a registry composes one for a
+ * contributor that changed nothing it shows (a facet contributing the same hook object again). A crash gate's wait;
+ * `untilRegistered` wakes on any new table.
  */
-export async function untilAnyRegistrationChange(
-	hooks: HooksRegistry,
-	members: MembersRegistry,
-	ctx: Context,
-): Promise<void> {
-	const [hooksNow, membersNow] = [hooks.value, members.value];
-	await untilEither(
-		hooks,
-		(now) => !sameValues(now, hooksNow),
-		members,
-		(now) =>
-			now.size !== membersNow.size || [...now].some(([kind, entries]) => !sameValues(entries, membersNow.get(kind))),
-		ctx,
-	);
+export async function untilAnyRegistrationChange(hooks: HooksRegistry, ctx: Context): Promise<void> {
+	const hooksNow = hooks.value;
+	await until(hooks, (now) => !sameValues(now, hooksNow), ctx);
 }
 
 /** Whether `a` and `b` hold the same names, each with the same contribution (the entries' wrappers aside). */
-function sameValues<T>(
-	a: ReadonlyMap<string, TableItem<T>>,
-	b: ReadonlyMap<string, TableItem<T>> | undefined,
-): boolean {
-	return a.size === b?.size && [...a].every(([name, item]) => b.get(name)?.value === item.value);
+function sameValues<T>(a: ReadonlyMap<string, TableItem<T>>, b: ReadonlyMap<string, TableItem<T>>): boolean {
+	return a.size === b.size && [...a].every(([name, item]) => b.get(name)?.value === item.value);
 }
 
-/**
- * `find`'s first defined answer: asked now, and again after every new table of the hooks or the family members (a
- * cheap wake: `find` judges what it shows).
- */
-export async function untilRegistered<T>(
-	hooks: HooksRegistry,
-	members: MembersRegistry,
-	find: () => T | undefined,
-	ctx: Context,
-): Promise<T> {
+/** `find`'s first defined answer: asked now, and again after every new table of the hooks (a cheap wake). */
+export async function untilRegistered<T>(hooks: HooksRegistry, find: () => T | undefined, ctx: Context): Promise<T> {
 	for (;;) {
 		const found = find();
 		if (found !== undefined) return found;
-		const [hooksNow, membersNow] = [hooks.value, members.value];
-		await untilEither(
-			hooks,
-			(now) => now !== hooksNow,
-			members,
-			(now) => now !== membersNow,
-			ctx,
-		);
-	}
-}
-
-/** Resolves once `a` satisfies `doneA` or `b` satisfies `doneB`; the other wait is cancelled. */
-async function untilEither<A, B>(
-	a: NativeWatchable<A>,
-	doneA: (value: A) => boolean,
-	b: NativeWatchable<B>,
-	doneB: (value: B) => boolean,
-	ctx: Context,
-): Promise<void> {
-	const waiting = withCancel(ctx);
-	const waits = [until(a, doneA, waiting.context), until(b, doneB, waiting.context)];
-	// The wait that loses rejects with the cancel: nothing to report.
-	for (const wait of waits) wait.catch(() => {});
-	try {
-		await Promise.race(waits);
-	} finally {
-		waiting.cancel();
+		const hooksNow = hooks.value;
+		await until(hooks, (now) => now !== hooksNow, ctx);
 	}
 }

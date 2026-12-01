@@ -1,4 +1,5 @@
-// The things plugin's contract for web facets (target §5): `thingPage` and `pluginTitle` (`thing-page.ts`), the hooks
+// The things plugin's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
+// (`thing-page.ts`), the hooks
 // a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`, `useMessageText`; `useNames`; making a
 // thing, `useMakeIn`), and the types they take (`ThingViewProps`, `MakeProps`). Tokens, data and hooks only, no
 // component of its own: the base bundle carries this file (`/v1/web` re-exports it), so a live apply of the things
@@ -8,8 +9,8 @@
 import { BACKGROUND_CONTEXT, type Context, type Contract, type P4Principal } from "@earendil-works/p4/v1";
 import { useHost } from "@earendil-works/p4/v1/web";
 import { useCallback, useState } from "react";
-import { type HeldMakeArgs, type MakeFields, type MemberOf, makeThrough } from "./held-make.ts";
-import type { ThingKind } from "./kind.ts";
+import { type MakeFields, makeThrough } from "./held-make.ts";
+import type { AnyKind, ThingKind } from "./kind.ts";
 import { useErrorText } from "./texts.ts";
 import { Workspace } from "./workspace.ts";
 
@@ -28,12 +29,14 @@ export {
 	type ThingTarget,
 	type ThingView,
 	type ThingViewProps,
-	thingFamilyMemberPage,
 	thingPage,
 	useThing,
 	useWorkspace,
+	type WorkspacePage,
+	type WorkspacePageParts,
+	WorkspacePages,
+	workspacePage,
 } from "./thing-page.ts";
-export { type FamilyMemberListing, useFamilyMembers } from "./use-family-members.ts";
 
 /** A call a view makes: whether one runs, and the text of the last failure as the person reads it. */
 export type Action = {
@@ -63,30 +66,21 @@ export function useAction(): Action {
 
 /**
  * Makes a thing of `Kind` in `workspace` as the signed-in person, through `Workspace.makeThing` (target §8): only a
- * pair their `makes` there offers at the make's commit, the input checked on the server. The input is typed by the kind
- * (a family's: by the family member named, as `makeThing` on the server). Answers its id; refused for an ordinary
- * reason (no Make there, the input refused) with the refusal.
+ * kind their `makes` there offers at the make's commit, the input checked on the server. The input is typed by the
+ * kind. Answers its id; refused for an ordinary reason (no Make there, the input refused) with the refusal.
  */
-export type MakeIn = {
-	<C extends Contract, I>(
-		workspace: string,
-		Kind: ThingKind<C, I> & { readonly familyMember?: undefined },
-		args: MakeFields<NoInfer<I>> & { readonly familyMember?: undefined },
-		context: Context,
-	): Promise<{ readonly thing: string }>;
-	<C extends Contract, M>(
-		workspace: string,
-		Kind: ThingKind<C> & { readonly familyMember: unknown },
-		args: MakeFields<NoInfer<M>> & { readonly familyMember: MemberOf<C, M> },
-		context: Context,
-	): Promise<{ readonly thing: string }>;
-};
+export type MakeIn = <C extends Contract, I, F>(
+	workspace: string,
+	Kind: ThingKind<C, I, F>,
+	args: MakeFields<NoInfer<I>>,
+	context: Context,
+) => Promise<{ readonly thing: string }>;
 
 /** `makeIn` (see `MakeIn`): holds the workspace for the call and releases it after. */
 export function useMakeIn(): MakeIn {
 	const host = useHost<P4Principal>();
 	return useCallback(
-		async (workspace: string, Kind: ThingKind, args: HeldMakeArgs, context: Context) => {
+		async (workspace: string, Kind: AnyKind, args: MakeFields<unknown>, context: Context) => {
 			const ref = await host.get(Workspace, { workspace }, context);
 			try {
 				return await makeThrough(ref, Kind, args, context);

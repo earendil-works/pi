@@ -22,15 +22,13 @@ export type Answer =
 			readonly ticks: string[];
 			readonly depth: number;
 			readonly name: string;
-			readonly familyMember: string;
-			readonly memberVersion: number;
-			readonly memberFingerprint: string;
+			readonly implements: string;
 			readonly above?: string[];
-			readonly makes?: { kind: string; familyMembers: "all" | string[] }[];
+			readonly makes?: string[];
 			readonly archived?: "no" | "here" | "above";
 			readonly app?: {
 				view: string;
-				familyMember: string;
+				kind: string;
 				workspace: string;
 				highest: string;
 				between: string[];
@@ -38,31 +36,33 @@ export type Answer =
 	  }
 	| undefined;
 
-/** Who may make things of a kind or family member. */
+/** Who may make things of a kind. */
 type Makers = "anyone" | "people" | "plugin";
 
 /**
- * The kinds as `makes` reads them, written out by the test (no code of the plugin): each kind's makers, whether it
- * gives agents a tick, and its installed family members (a `defineThing` kind's one, named as the kind) with their
- * makers and, for workspace members, `madeIn`, `leaf` and `app`.
+ * The kinds as `makes` reads them, written out by the test (no code of the plugin): each kind's (thing kind's or
+ * workspace kind's) makers, whether it gives agents a tick, the interface it implements, and a workspace kind's `leaf`,
+ * `madeIn` and `app`.
  */
 export type MakeKinds = readonly {
 	readonly name: string;
 	readonly makers: Makers;
 	readonly agents: boolean;
-	readonly members: readonly {
-		readonly name: string;
-		readonly makers: Makers;
-		readonly madeIn?: readonly string[];
-		readonly leaf?: boolean;
-		readonly app?: string;
-	}[];
+	readonly implements?: string;
+	readonly workspace?: { readonly leaf: boolean; readonly madeIn?: readonly string[]; readonly app?: string };
 }[];
 
-/** Whom each tick of each kind is for, and how several things of the kind reaching one workspace combine. */
+/**
+ * Whom each tick of each kind is for, how several things of the kind reaching one workspace combine, and the interface
+ * it implements (none: `""`).
+ */
 export type KindTicks = ReadonlyMap<
 	string,
-	{ readonly ticks: ReadonlyMap<string, "agents" | "people" | "all">; readonly stacking: "all" | "nearest" }
+	{
+		readonly ticks: ReadonlyMap<string, "agents" | "people" | "all">;
+		readonly stacking: "all" | "nearest";
+		readonly implements?: string;
+	}
 >;
 
 /** The reference's data of `kinds` (each kind's ticks with whom they are for, and its stacking). */
@@ -82,15 +82,16 @@ export function kindTicksOf(
 
 /** Every row of every table the rules read. */
 export type Everything = {
-	readonly workspaces: { id: string; parent: string; showsThings: boolean; showsPeople: boolean; archived: boolean }[];
-	readonly things: {
-		thing: string;
+	readonly workspaces: {
+		id: string;
 		kind: string;
 		name: string;
-		familyMember: string;
-		memberVersion: number;
-		memberFingerprint: string;
+		parent: string;
+		showsThings: boolean;
+		showsPeople: boolean;
+		archived: boolean;
 	}[];
+	readonly things: { thing: string; kind: string; name: string }[];
 	readonly links: { workspace: string; thing: string; of: string }[];
 	readonly members: { workspace: string; party: string }[];
 	readonly switches: { workspace: string; item: string; person: boolean; shown: boolean }[];
@@ -132,6 +133,8 @@ export function readEverything(path: string): Everything {
 	const everything: Everything = {
 		workspaces: all("workspaces").map((r) => ({
 			id: String(r.workspace),
+			kind: String(r.kind),
+			name: String(r.name),
 			parent: String(r.parent),
 			showsThings: r.showsThings === 1,
 			showsPeople: r.showsPeople === 1,
@@ -141,9 +144,6 @@ export function readEverything(path: string): Everything {
 			thing: String(r.thing),
 			kind: String(r.kind),
 			name: String(r.name),
-			familyMember: String(r.familyMember),
-			memberVersion: Number(r.version),
-			memberFingerprint: String(r.fingerprint),
 		})),
 		links: all("links").map((r) => ({ workspace: String(r.workspace), thing: String(r.thing), of: String(r.of) })),
 		members: all("workspace-members").map((r) => ({ workspace: String(r.workspace), party: keyOf(parsed(r.party)) })),
@@ -200,18 +200,15 @@ function isOwner(all: Everything, caller: Caller): boolean {
 	return caller.kind === "person" && all.persons.some((p) => p.id === caller.person && p.owner);
 }
 
-/** Thing `thing`'s answered facts: its name, family member and the member's declaration (version, fingerprint). */
-function factsOf(
-	all: Everything,
-	thing: string,
-): { name: string; familyMember: string; memberVersion: number; memberFingerprint: string } {
+/** Thing `thing`'s answered facts: its name, and its kind's interface (as `kinds` has it). */
+function factsOf(all: Everything, kinds: KindTicks, thing: string, kind: string): { name: string; implements: string } {
 	const found = all.things.find((t) => t.thing === thing);
-	return {
-		name: found?.name ?? "",
-		familyMember: found?.familyMember ?? "",
-		memberVersion: found?.memberVersion ?? 0,
-		memberFingerprint: found?.memberFingerprint ?? "",
-	};
+	return { name: found?.name ?? "", implements: kinds.get(kind)?.implements ?? "" };
+}
+
+/** Workspace `workspace`'s kind (its line's). */
+function workspaceKindOf(all: Everything, workspace: string): string {
+	return all.workspaces.find((w) => w.id === workspace)?.kind ?? "";
 }
 
 /** The way from the root to `workspace`, root first; none when a workspace on it does not exist. */
@@ -243,7 +240,9 @@ export function ownFrom(
 	if (way === undefined) return undefined;
 	const kind = "things.workspace";
 	const ticksOf = kinds.get(kind)?.ticks ?? new Map();
-	const facts = factsOf(all, workspace);
+	// A workspace's own answer: its line's name, and no interface.
+	const facts = { name: way[way.length - 1]!.name, implements: "" };
+	const here = workspaceKindOf(all, workspace);
 	const owner = isOwner(all, caller);
 	const above: string[] = [];
 	const present = new Map<string, boolean>([[workspace, true]]);
@@ -259,7 +258,7 @@ export function ownFrom(
 	};
 	if (owner) {
 		const ticks = [...ticksOf].filter(([, forWhom]) => forWhom !== "agents").map(([tick]) => tick);
-		const makes = makesFrom(makeKinds, facts.familyMember, "person", () => true);
+		const makes = makesFrom(makeKinds, here, "person", () => true);
 		return { kind, version: 1, ticks: ticks.sort(), depth: 0, ...facts, above, makes, ...extra };
 	}
 	const state = walk(all, kinds, workspace, workspace);
@@ -278,48 +277,42 @@ export function ownFrom(
 		for (const tick of given) if (!withheld.includes(tick)) ticks.add(tick);
 	}
 	for (const g of grants.filter((g) => !g.gives && g.party === named)) ticks.delete(g.tick);
-	// A Make tick covers a pair when it names every kind, the pair's kind, or the pair itself.
-	const covers = (tick: string, k: string, m: string) =>
-		tick === "@make:*" || tick === `@make:${k}` || tick === `@make:${k}/${m}`;
+	// A Make tick covers a kind when it names every kind, the kind, or its interface.
+	const covers = (tick: string, k: MakeKinds[number]) =>
+		tick === "@make:*" ||
+		tick === `@make:${k.name}` ||
+		(k.implements !== undefined && tick === `@make:${k.implements}`);
 	const takenFromNamed = grants.filter((g) => !g.gives && g.party === named).map((g) => g.tick);
-	const makes = makesFrom(makeKinds, facts.familyMember, caller.kind === "agent" ? "agent" : "person", (k, m) => {
-		if (takenFromNamed.some((tick) => covers(tick, k, m))) return false;
+	const makes = makesFrom(makeKinds, here, caller.kind === "agent" ? "agent" : "person", (k) => {
+		if (takenFromNamed.some((tick) => covers(tick, k))) return false;
 		return parties.some((party) => {
 			const rows = grants.filter((g) => g.party === party);
-			const given = rows.some((g) => g.gives && covers(g.tick, k, m));
-			return given && !rows.some((g) => !g.gives && covers(g.tick, k, m));
+			const given = rows.some((g) => g.gives && covers(g.tick, k));
+			return given && !rows.some((g) => !g.gives && covers(g.tick, k));
 		});
 	});
 	return { kind, version: 1, ticks: [...ticks].sort(), depth: 0, ...facts, above, makes, ...extra };
 }
 
 /**
- * What `maker` may make in a workspace of family member `here`, of what `offered` offers: within the kind's and the
- * member's makers (an agent only kinds that give agents a tick), a workspace member only where `here` holds workspaces
- * and its `madeIn` names `here`; per kind the members, `"all"` when every one is.
+ * What `maker` may make in a workspace of workspace kind `here`, of what `offered` offers: within each kind's makers
+ * (an agent only kinds that give agents a tick), a workspace kind only where `here` holds workspaces and its `madeIn`
+ * names `here`; the kinds' names, sorted.
  */
 function makesFrom(
 	makeKinds: MakeKinds,
 	here: string,
 	maker: "person" | "agent",
-	offered: (kind: string, member: string) => boolean,
-): { kind: string; familyMembers: "all" | string[] }[] {
+	offered: (kind: MakeKinds[number]) => boolean,
+): string[] {
 	const admits = (makers: Makers) => makers === "anyone" || (makers === "people" && maker === "person");
-	const holds =
-		makeKinds.find((k) => k.name === "things.workspace")?.members.find((m) => m.name === here)?.leaf === false;
-	const makes: { kind: string; familyMembers: "all" | string[] }[] = [];
-	for (const kind of [...makeKinds].sort((a, b) => (a.name < b.name ? -1 : 1))) {
-		if (!admits(kind.makers) || (maker === "agent" && !kind.agents)) continue;
-		if (kind.name === "things.workspace" && !holds) continue;
-		const members = [...kind.members]
-			.sort((a, b) => (a.name < b.name ? -1 : 1))
-			.filter((m) => admits(m.makers) && (m.madeIn === undefined || m.madeIn.includes(here)))
-			.filter((m) => offered(kind.name, m.name))
-			.map((m) => m.name);
-		if (members.length === 0) continue;
-		makes.push({ kind: kind.name, familyMembers: members.length === kind.members.length ? "all" : members });
-	}
-	return makes;
+	const holds = makeKinds.find((k) => k.name === here)?.workspace?.leaf === false;
+	return [...makeKinds]
+		.sort((a, b) => (a.name < b.name ? -1 : 1))
+		.filter((kind) => admits(kind.makers) && (maker === "person" || kind.agents))
+		.filter((kind) => kind.workspace === undefined || (holds && (kind.workspace.madeIn ?? [here]).includes(here)))
+		.filter((kind) => offered(kind))
+		.map((kind) => kind.name);
 }
 
 /** Whether the last workspace of `way` is archived: by its own mark, below one marked, or not. */
@@ -329,8 +322,8 @@ function archivedFrom(way: Everything["workspaces"]): "no" | "here" | "above" {
 }
 
 /**
- * The app the last workspace of `way` inherits: the nearest at or above whose family member declares one, the highest
- * from there down where the caller is present (`present`), the family members strictly between.
+ * The app the last workspace of `way` inherits: the nearest at or above whose workspace kind declares one, the highest
+ * from there down where the caller is present (`present`), the workspace kinds strictly between.
  */
 function appFrom(
 	all: Everything,
@@ -338,18 +331,17 @@ function appFrom(
 	present: ReadonlyMap<string, boolean>,
 	makeKinds: MakeKinds,
 ): NonNullable<Answer>["app"] {
-	const members = makeKinds.find((k) => k.name === "things.workspace")?.members ?? [];
-	const memberOf = (id: string) => factsOf(all, id).familyMember;
+	const appOf = (id: string) => makeKinds.find((k) => k.name === workspaceKindOf(all, id))?.workspace?.app;
 	const up = [...way].reverse();
-	const at = up.findIndex((w) => members.find((m) => m.name === memberOf(w.id))?.app !== undefined);
+	const at = up.findIndex((w) => appOf(w.id) !== undefined);
 	if (at < 0) return null;
 	const down = up.slice(0, at + 1).reverse();
 	return {
-		view: members.find((m) => m.name === memberOf(down[0]!.id))!.app!,
-		familyMember: memberOf(down[0]!.id),
+		view: appOf(down[0]!.id)!,
+		kind: workspaceKindOf(all, down[0]!.id),
 		workspace: down[0]!.id,
 		highest: down.find((w) => present.get(w.id) === true)!.id,
-		between: down.slice(1, -1).map((w) => memberOf(w.id)),
+		between: down.slice(1, -1).map((w) => workspaceKindOf(all, w.id)),
 	};
 }
 
@@ -364,7 +356,7 @@ export function answerFrom(
 	if (wayTo(all, workspace) === undefined) return undefined;
 	const state = walk(all, kinds, workspace, thing);
 	if (state.kind === undefined) return undefined;
-	const facts = factsOf(all, thing);
+	const facts = factsOf(all, kinds, thing, state.kind);
 	if (isOwner(all, caller)) {
 		const forPeople = [...(kinds.get(state.kind)?.ticks ?? [])].filter(([, forWhom]) => forWhom !== "agents");
 		// A kind with no people tick gives the owner nothing.

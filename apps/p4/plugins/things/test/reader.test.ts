@@ -138,7 +138,7 @@ describe("reading stored ticks", () => {
 		t.after(() => later.stop(context));
 		const gives = await later.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
 		const own = gives.answers.value[pi]!;
-		assert.deepEqual(own.makes, [{ kind: Board.name, familyMembers: "all" }]);
+		assert.deepEqual(own.makes, [Board.name]);
 		assert.ok(!own.ticks.includes("link"));
 		assert.equal(refused(), 1);
 		gives.release();
@@ -200,9 +200,6 @@ describe("the kinds as the rules read them (`lookupOf`, Astra's should)", () => 
 		assert.deepEqual(
 			ownerAnswer(Wide.name, counting, 0, {
 				name: "Wide",
-				familyMember: Wide.name,
-				memberVersion: 1,
-				memberFingerprint: "f",
 			})?.ticks,
 			names,
 		);

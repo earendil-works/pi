@@ -3,20 +3,21 @@
 // write or none; a link starts with the kind's default ticks (but those `without` names) and linking again changes
 // nothing; a kind of one workspace is linked once; `setTick` replaces every source's row of a cell, under its name now;
 // a party's older rows are written back at the version now with its next write (a reset leaves none, a withheld row
-// stays withheld). Make ticks are rows at a workspace's own thing only, naming a registered kind or installed family
-// member, given to whom its `makers` admit (none for a plugin's); the internal tick `make` is never written.
+// stays withheld). Make ticks are rows at a workspace's own line only, naming a registered kind, workspace kind or
+// interface (its owner's, or one a registered kind implements), given to whom its `makers` admit (none for a
+// plugin's; an interface's to all, each kind of it capped where offered); the internal tick `make` is never written.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, obj, type Reference, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, type Reference, until } from "@earendil-works/p4/v1";
 import { within } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
-import { defineThingFamily, familyMemberParts } from "../family.ts";
+import { defineInterface } from "../interface.ts";
 import { defineThing } from "../kind.ts";
 import { MAKE_ANY, makeTick } from "../makes.ts";
-import { thingFamilyMemberServer, thingServer } from "../thing-server.ts";
-import { Pi, Plain, WorkspaceKind } from "../workspace.ts";
+import { thingServer } from "../thing-server.ts";
+import { Pi, Plain } from "../workspace.ts";
 import { BOARD_PLUGIN, Board, boardFacetOf, Login, TestSession, Tools } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -40,10 +41,7 @@ const board = (workspace: string) => store.make({ kind: Board.name, name: "b", w
 
 /** A plain workspace under Pi. */
 const plain = (name: string) =>
-	store.make(
-		{ kind: "things.workspace", familyMember: "things.plain", workspace: pi, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: "things.plain", workspace: pi, name, input: {}, by: BY }, context);
 
 /** Writes `party`'s rows of `ticks` on `thing` in `at` as `source` (`gives` left out: removed). */
 const write = (at: string, thing: string, party: Party, ticks: string[], gives?: boolean, source: Source = BY) =>
@@ -139,8 +137,8 @@ describe("linking", () => {
 		t.after(() => at.close(context));
 		const things = await at.host.get(ThingsStore, {}, context);
 		const root = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
-		const team = await things.make(
-			{ kind: "things.workspace", familyMember: "things.plain", workspace: root, name: "T", input: {}, by: BY },
+		const team = await things.makeWorkspace(
+			{ kind: "things.plain", workspace: root, name: "T", input: {}, by: BY },
 			context,
 		);
 		const thing = await things.make({ kind: Single.name, name: "s", workspace: root, input: {}, by: BY }, context);
@@ -209,30 +207,22 @@ describe("writing stored ticks back", () => {
 });
 
 describe("Make ticks (`setTicks` on a workspace's own thing)", () => {
-	it("are given at a workspace itself only, naming a registered kind or installed member, to whom its makers admit", async () => {
+	it("are given at a workspace itself only, naming a registered kind or workspace kind, to whom its makers admit", async () => {
 		const team = await plain("Team");
 		const ada = { kind: "person", person: "ada" } as const;
 		const agents = { kind: "agents" } as const;
 		await write(team, team, { kind: "everyone" }, [MAKE_ANY], true);
-		await write(team, team, agents, [MAKE_ANY, makeTick(Board), makeTick(WorkspaceKind, TestSession)], true);
-		await write(team, team, ada, [makeTick(Login), makeTick(WorkspaceKind, Plain)], true);
+		await write(team, team, agents, [MAKE_ANY, makeTick(Board), makeTick(TestSession)], true);
+		await write(team, team, ada, [makeTick(Login), makeTick(Plain)], true);
 		await write(team, team, ada, [makeTick(Board)], false);
-		assert.deepEqual(rowsOf(team, agents), [
-			`${MAKE_ANY}/1`,
-			`${makeTick(Board)}/1`,
-			`${makeTick(WorkspaceKind, TestSession)}/1`,
-		]);
-		assert.deepEqual(rowsOf(team, ada), [
-			`!${makeTick(Board)}/1`,
-			`${makeTick(Login)}/1`,
-			`${makeTick(WorkspaceKind, Plain)}/1`,
-		]);
+		assert.deepEqual(rowsOf(team, agents), [`${MAKE_ANY}/1`, `${makeTick(Board)}/1`, `${makeTick(TestSession)}/1`]);
+		assert.deepEqual(rowsOf(team, ada), [`!${makeTick(Board)}/1`, `${makeTick(Login)}/1`, `${makeTick(Plain)}/1`]);
 		// A kind or member only people make, to the agents; one only its plugin makes (Pi, the tools), to anyone.
 		await assert.rejects(write(team, team, agents, [makeTick(Login)], true), /cannot be given/);
-		await assert.rejects(write(team, team, agents, [makeTick(WorkspaceKind, Plain)], true), /cannot be given/);
+		await assert.rejects(write(team, team, agents, [makeTick(Plain)], true), /cannot be given/);
 		await assert.rejects(write(team, team, ada, [makeTick(Tools)], true), /has no tick @make:test.tools/);
-		await assert.rejects(write(team, team, ada, [makeTick(WorkspaceKind, Pi)], true), /has no tick/);
-		// Not registered: a kind (refused as any unknown kind), a member.
+		await assert.rejects(write(team, team, ada, [makeTick(Pi)], true), /has no tick/);
+		// Not registered: a name nobody registers, and the old form naming a family member.
 		await assert.rejects(write(team, team, ada, ["@make:test.nothing"], true), /test\.nothing/);
 		await assert.rejects(write(team, team, ada, ["@make:things.workspace/test.nothing"], true), /has no tick/);
 		// The internal tick `make` is never stored; a Make tick on a thing that is no workspace's own is no tick of it.
@@ -241,25 +231,19 @@ describe("Make ticks (`setTicks` on a workspace's own thing)", () => {
 		await assert.rejects(write(team, thing, ada, [makeTick(Board)], true), /has no tick @make:test.board/);
 	});
 
-	it("of a family member go to whom both its kind's and its own makers admit", async () => {
-		const Crew = defineThingFamily("test.crew", {
-			version: 1,
-			makers: "people",
-			ticks: { use: { label: label("use") } },
-			familyMembers: familyMemberParts<{ server: object; worker: object; page: object }>(),
-		});
-		const Hand = Crew.familyMember("test.hand", { version: 1, makers: "anyone", config: obj({}), input: obj({}) });
-		const crew = defineFacet((host) => {
-			thingServer(host, Crew, { implement: () => ({}) });
-			thingFamilyMemberServer(host, Hand, {});
-		});
+	it("of an interface go to all, for one its owner registers or a registered kind implements", async () => {
+		const Machine = defineInterface("test.machine", { version: 1, ticks: { use: { label: label("use") } } });
+		const Box = defineThing("test.box", { implements: Machine, version: 1, makers: "people", ticks: {} });
+		const machines = defineFacet((host) => thingServer(host, Box, { implement: () => ({}) }));
 		await w.close(context);
-		w = await world(context, [{ name: "test-crew", facet: crew }]);
+		w = await world(context, [{ name: "test-machines", facet: machines }]);
 		store = await w.host.get(ThingsStore, {}, context);
 		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 		const team = await plain("Team");
-		await write(team, team, { kind: "everyone" }, [makeTick(Crew, Hand)], true);
-		// The member anyone makes is capped by its family, only people make: never to the agents.
-		await assert.rejects(write(team, team, { kind: "agents" }, [makeTick(Crew, Hand)], true), /cannot be given/);
+		// Its owner isn't installed: the kind implementing it names it. Each kind of it is capped by its own makers
+		// where `makes` offers it, so the tick itself goes to the agents too.
+		await write(team, team, { kind: "agents" }, [makeTick(Machine)], true);
+		assert.deepEqual(rowsOf(team, { kind: "agents" }), [`${makeTick(Machine)}/1`]);
+		await assert.rejects(write(team, team, { kind: "agents" }, ["@make:test.no-interface"], true), /has no tick/);
 	});
 });

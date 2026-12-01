@@ -3,8 +3,8 @@
 // typed with p4's principals, p4's host kinds, and the helpers for plugins: `withTicks` (`with-ticks.ts`),
 // `contribute`, `until` and `reportError`. Plugins import this module, never Chord: their builds leave it out and each
 // process passes its own instance in. Browser-safe: no Node module. The built-in plugins' promised declarations
-// (target-api.md §2): the things layer's shared names and kinds (`defineThing`, `defineThingFamily`, the workspace
-// family, the shared types) and every built-in kind (`NotesKind`); later items add theirs. Their files are base files.
+// (target-api.md §2): the things layer's shared names and kinds (`defineThing`, `defineInterface`, `defineWorkspace`,
+// `Workspace`, the shared types) and every built-in kind (`NotesKind`); later items add theirs. Their files are base files.
 // Those files import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated
 // first), never a name this module defines itself.
 
@@ -61,10 +61,9 @@ export {
 	ThinkingLevel,
 } from "../../../plugins/harness/contract.ts";
 // The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
-// one of them (`contract.ts`, `family.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins import
+// one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins import
 // only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last (below).
 export { Caller, Origin, Party, partyKey, Source, sourceKey } from "../../../plugins/things/contract.ts";
-export { defineThingFamily, familyMemberParts } from "../../../plugins/things/family.ts";
 export { Group } from "../../../plugins/things/group.ts";
 export {
 	defineInterface,
@@ -74,7 +73,7 @@ export {
 } from "../../../plugins/things/interface.ts";
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
 export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things/makes.ts";
-export { Workspace, WorkspaceKind } from "../../../plugins/things/workspace.ts";
+export { defineWorkspace, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
 export { LINK_PROTOCOL, P4Principal, SIGN_IN_STORAGE, TOKEN_PROTOCOL } from "../../app.ts";
 export { type WithTicks, withTicks } from "./with-ticks.ts";
 

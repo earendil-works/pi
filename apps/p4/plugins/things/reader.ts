@@ -55,6 +55,7 @@ export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>): Kinds
 		peopleTicksOf: (kind) => (ticks.get(kind) ?? NO_TICKS).people,
 		versionOf: (kind) => table.get(kind)?.value.contract.version ?? 0,
 		stackingOf: (kind) => table.get(kind)?.value.stacking ?? "all",
+		interfaceOf: (kind) => table.get(kind)?.value.interface?.name ?? "",
 		info: (kind) => table.get(kind)?.value,
 	};
 }
@@ -112,9 +113,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 			const ticks = tickEntries(await readAll(q.ticks.here, { workspace: id }, ctx), kinds(), reported, ctx);
 			const entries: WorkspaceEntries = {
 				id,
-				familyMember: row.familyMember,
-				memberVersion: row.memberVersion,
-				memberFingerprint: row.memberFingerprint,
+				kind: row.kind,
 				name: row.name,
 				parent: row.parent,
 				showsThings: row.showsThings,
@@ -126,12 +125,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 				ownTicks: ticks.filter((row) => row.thing === id),
 				archived: row.archivedBy === null ? undefined : { at: row.archivedAt, by: row.archivedBy },
 			};
-			const facts = new Map(
-				links.map(({ thing, familyMember, memberVersion, memberFingerprint, name }) => [
-					thing,
-					{ name, familyMember, memberVersion, memberFingerprint },
-				]),
-			);
+			const facts = new Map(links.map(({ thing, name }) => [thing, { name }]));
 			return { entries, facts };
 		},
 		person: async (id, ctx) => {
@@ -147,14 +141,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 		group: async (group, ctx) => (await readAll(q.groups.one, { group }, ctx))[0]?.managedBy,
 		facts: async (thing, ctx) => {
 			const [row] = await readAll(q.things.one, { thing }, ctx);
-			return row === undefined
-				? undefined
-				: {
-						name: row.name,
-						familyMember: row.familyMember,
-						memberVersion: row.version,
-						memberFingerprint: row.fingerprint,
-					};
+			return row === undefined ? undefined : { name: row.name };
 		},
 	};
 }

@@ -48,20 +48,15 @@ export {
 } from "../../../plugins/sign-in/contract.server.ts";
 export { callerOf } from "../../../plugins/things/callers.ts";
 export { abortWhenLost, givesTo, OneThing, People, Things } from "../../../plugins/things/contract.server.ts";
-export {
-	type FamilyMemberRow,
-	type FamilyMembers,
-	familyMembersOf,
-} from "../../../plugins/things/family-members.ts";
 export { thingInterface } from "../../../plugins/things/thing-interface.ts";
 export {
 	type ThingAccepts,
 	type ThingImplementArgs,
 	type ThingImplementation,
-	thingFamilyMemberServer,
 	thingServer,
+	workspaceServer,
 } from "../../../plugins/things/thing-server.ts";
-export { makeThing } from "../../../plugins/things/things-object.ts";
+export { makeThing, makeWorkspace } from "../../../plugins/things/things-object.ts";
 export { callerKey } from "../../app.ts";
 export * from "./control.ts";
 export { SessionAgent } from "./session-agent.ts";

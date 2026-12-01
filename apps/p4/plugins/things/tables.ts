@@ -1,21 +1,9 @@
-// The things store's own tables (data model F: on disk only what people set): things and the workspace tree, links,
-// who is put in where, switches and tick rows (item 112), with the indexes their named queries and writes search; the
-// people tables are `people.ts`'s. Version 1 in p4's own data directory; until p4's first deploy they change in
-// place. What a write tells besides what it touched (`Changes`).
+// The things store's own tables (data model F: on disk only what people set): things, the workspace tree (each
+// workspace's own line: no workspace is a thing), links, who is put in where, switches and tick rows (item 112), with
+// the indexes their named queries and writes search; the people tables are `people.ts`'s. Version 1 in p4's own data
+// directory; until p4's first deploy they change in place. What a write tells besides what it touched (`Changes`).
 
-import {
-	arr,
-	bool,
-	defineColumns,
-	defineTable,
-	int,
-	json,
-	nul,
-	str,
-	type TableOf,
-	union,
-	unknown,
-} from "@earendil-works/p4/v1";
+import { arr, bool, defineColumns, defineTable, int, json, nul, str, type TableOf, union } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
 import { Item, Party, Source as SourceSchema } from "./contract.ts";
 import type { RetireArgs } from "./lifecycle.ts";
@@ -23,17 +11,12 @@ import type { PeopleTables } from "./people.ts";
 
 /**
  * A thing's facts that decide no access, joined to its links (the index's thing facts map, decision 176) and to its
- * grants (the kind their ticks are of) and a workspace's line (its family member and name): its kind, family member and
- * the member's declaration its config was written under (`version` and `fingerprint`, target §7), name, and how many
- * workspaces it is linked in.
+ * grants (the kind their ticks are of): its kind, its name, and how many workspaces it is linked in.
  */
 export const ThingColumns = defineColumns("things.thing-columns", {
 	columns: {
 		thing: str(),
 		kind: str(),
-		familyMember: str(),
-		version: int(),
-		fingerprint: str(),
 		name: str(),
 		linkCount: int(),
 	},
@@ -41,22 +24,15 @@ export const ThingColumns = defineColumns("things.thing-columns", {
 });
 
 /**
- * Every thing, a workspace too: its kind, family member and the member's declaration its config was written under (its
- * version and its config schema's fingerprint, at the make, then by `writeConfig`; `""` for a member without a config
- * and a `defineThing` kind), its config (the family member's readable part, target §7; `{}` for a `defineThing` kind
- * and for a member whose input carries none), its name, its own default view (`""`:
- * none), who made it and when, and its link count (the links it has in every workspace, kept in the commit of every
- * link and unlink by the store, its one writer: decision 176).
+ * Every thing: its kind (the interface it implements is its kind's, as registered now: target §7), its name, its own
+ * default view (`""`: none), who made it and when, and its link count (the links it has in every workspace, kept in the
+ * commit of every link and unlink by the store, its one writer: decision 176).
  */
 export const Things = defineTable("things.things", {
 	version: 1,
 	columns: {
 		thing: str(),
 		kind: str(),
-		familyMember: str(),
-		version: int(),
-		fingerprint: str(),
-		config: json(unknown(), { version: 1 }),
 		name: str(),
 		view: str(),
 		madeBy: json(SourceSchema, { version: 1 }),
@@ -71,14 +47,21 @@ export const Things = defineTable("things.things", {
 });
 
 /**
- * The tree: each workspace's parent (`""`: Pi, the root), its two defaults, its path from the root (itself last), also
- * as text (each id and a `/`): children by parent, a subtree by the text's prefix (decision 107); and its own archived
- * mark (target §8: by whom, `null` for none, which is what tells a mark; and when, 0 for none).
+ * The tree: each workspace's own line (a workspace is no thing, target §8): its workspace kind, name, own default view
+ * (`""`: none), who made it and when; its parent (`""`: Pi, the root), its two defaults, its path from the root (itself
+ * last), also as text (each id and a `/`): children by parent, a subtree by the text's prefix (decision 107); and its
+ * own archived mark (target §8: by whom, `null` for none, which is what tells a mark; and when, 0 for none).
  */
 export const Workspaces = defineTable("things.workspaces", {
 	version: 1,
 	columns: {
 		workspace: str(),
+		kind: str(),
+		name: str(),
+		view: str(),
+		madeBy: json(SourceSchema, { version: 1 }),
+		madeByKey: str(),
+		madeAt: int(),
 		parent: str(),
 		showsThings: bool(),
 		showsPeople: bool(),
@@ -91,7 +74,11 @@ export const Workspaces = defineTable("things.workspaces", {
 	indexes: { children: ["parent", "workspace"], under: ["pathText"] },
 });
 
-/** A thing linked into a workspace, with its kind (no second read for it). By thing: where it is linked. */
+/**
+ * A thing linked into a workspace, with its kind (no second read for it). By thing: where it is linked; by kind: a
+ * workspace's things of one (the one-per-workspace check of a nearest-stacking kind; "things implementing X here" is
+ * the kinds implementing X, from the registry, over it).
+ */
 export const Links = defineTable("things.links", {
 	version: 1,
 	columns: { workspace: str(), thing: str(), of: str() },
@@ -122,15 +109,18 @@ export const Switches = defineTable("things.switches", {
 });
 
 /**
- * A tick row (item 112): one source's tick on a thing for a party, written in a workspace, given or withheld,
- * at the version of the kind's contract it was written at (decision 172: read through `tickMapping`). By source (its
- * cleanup), by party (a deleted group's), by thing (a deleted thing's, wherever written).
+ * A tick row (item 112): one source's tick on a thing for a party, written in a workspace, given or withheld, of the
+ * kind whose contract it names (the thing's kind, never changed; a workspace's own rows: the `Workspace` contract's, a
+ * workspace being no thing), at the version of that contract it was written at (decision 172: read through
+ * `tickMapping`). The kind on the row spares a workspace's read a join to its things (which a workspace's own rows
+ * would miss). By source (its cleanup), by party (a deleted group's), by thing (a deleted thing's, wherever written).
  */
 export const TickRows = defineTable("things.ticks", {
 	version: 1,
 	columns: {
 		workspace: str(),
 		thing: str(),
+		kind: str(),
 		partyKey: str(),
 		party: json(Party, { version: 1 }),
 		tick: str(),
@@ -151,7 +141,7 @@ export type Changes = Touched & {
 	readonly retired: Retired[];
 	readonly signedOut: string[];
 	/** The workspaces whose lines the write cut, with their path texts: their subtrees are cleared after it. */
-	readonly cut: { readonly workspace: string; readonly pathText: string }[];
+	readonly cut: { readonly workspace: string; readonly pathText: string; readonly kind: string }[];
 	/** The workspaces the write cleared: their kinds are told they are gone after it. */
 	readonly cleared: string[];
 	readonly retiring: Retiring;
@@ -169,7 +159,7 @@ export type Retiring = {
 	readonly workspaces: Set<string>;
 };
 
-/** A thing removed: its kind and family member, and the parts whose `deleted` hooks run after the commit (both). */
+/** A thing or workspace removed: its kind, whose `deleted` hook runs after the commit. */
 export type Retired = RetireArgs;
 
 /** The store's tables, as its factory declared them. */

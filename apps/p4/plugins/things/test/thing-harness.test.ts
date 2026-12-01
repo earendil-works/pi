@@ -1,8 +1,7 @@
 // A kind's harness part (`thing-harness.ts`, target §6, §19) on a worker host with the things plugin's worker facet: a
 // facet's several `thingHarness` calls go into one contribution to `things.harness-parts`, one part per kind; a second
-// plugin's part for a taken kind is reported and the first by plugin name keeps it; the worker's shared family-member
-// registry is served there; a family's kind takes a harness part too, its held things' `familyMemberPart` typed by the
-// family's worker part.
+// plugin's part for a taken kind is reported and the first by plugin name keeps it; a kind implementing an interface
+// takes a part as any kind, its held things typed by its merged contract.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -15,10 +14,9 @@ import {
 	type P4Principal,
 	type PluginFacet,
 } from "@earendil-works/p4/v1";
-import { FamilyMemberRegistries } from "../family.ts";
 import { ThingHarnessParts, thingHarness } from "../thing-harness.ts";
 import thingsWorker from "../worker.ts";
-import { Device } from "./devices.ts";
+import { Device, Remote } from "./devices.ts";
 import { Board, Defaults } from "./kinds.ts";
 
 let host: Host<P4Principal> | undefined;
@@ -64,29 +62,30 @@ describe("a kind's harness part", () => {
 			location: async () => undefined,
 		};
 		assert.equal(parts.get(Board.name)?.value.part([], session).namespace?.description, "0 boards");
-		assert.ok((await worker.registry(FamilyMemberRegistries.worker, context)).value instanceof Map);
 		assert.deepEqual(errors, []);
 	});
 
-	it("takes a family's kind: its held things' `familyMemberPart` is the family's worker part, typed", async () => {
+	it("takes a kind implementing an interface: its held things typed by its merged contract", async () => {
 		const facet = defineFacet((_host, self) => {
-			thingHarness(self, Device, (things) => {
-				// The device family's worker part is `{ shell }`: typed, not `never`.
-				const shells = things.map(({ familyMemberPart }) => familyMemberPart?.shell ?? "none");
-				// @ts-expect-error a worker part the family doesn't declare
-				void things[0]?.familyMemberPart?.env;
-				return { namespace: { name: "devices", description: shells.join(" ") } };
+			thingHarness(self, Remote, (things) => {
+				// The interface's member and the kind's own, both on the held reference's type.
+				const offered = things.map(({ ref, implements: face }) =>
+					[face, ref.doUse === undefined ? "-" : "use", ref.setAddress === undefined ? "-" : "edit"].join(" "),
+				);
+				// @ts-expect-error a member neither the interface nor the kind declares
+				void things[0]?.ref.shell;
+				return { namespace: { name: "devices", description: offered.join(", ") } };
 			});
 		});
-		const worker = await workerHost([{ name: "test-devices", facet }]);
-		const part = (await worker.registry(ThingHarnessParts, context)).value.get(Device.name)!.value.part;
-		const held = (familyMemberPart: { readonly shell: string } | undefined) => ({
+		const worker = await workerHost([{ name: "test-remote", facet }]);
+		const part = (await worker.registry(ThingHarnessParts, context)).value.get(Remote.name)!.value.part;
+		const held = (ref: object) => ({
 			thing: "t",
 			workspace: "s1",
 			depth: 0,
-			familyMember: "test.remote",
-			familyMemberPart,
-			ref: undefined as never,
+			kind: Remote.name,
+			implements: Device.name,
+			ref,
 			granted: new Set<string>(),
 		});
 		const session = {
@@ -102,10 +101,12 @@ describe("a kind's harness part", () => {
 			},
 			location: async () => undefined,
 		};
-		// The registry keeps every kind's part as any kind's (its held things' parts unknown there): handed as the holding
-		// hands them.
-		const things = [held({ shell: "remote" }), held(undefined)] as never;
-		assert.equal(part(things, session).namespace?.description, "remote none");
+		// The registry keeps every kind's part as any kind's: handed as the holding hands them.
+		const things = [
+			held({ doUse: async () => "" }),
+			held({ doUse: async () => "", setAddress: async () => null }),
+		] as never;
+		assert.equal(part(things, session).namespace?.description, "test.device use -, test.device use edit");
 		assert.deepEqual(errors, []);
 	});
 

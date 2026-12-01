@@ -76,14 +76,10 @@ export type DefaultTicks<T extends string = string> = {
 	readonly guests?: readonly T[];
 };
 
-/**
- * A kind's one thing (target §3): made in Pi when the kind registers, made again if deleted; a family's names its
- * family member (this device).
- */
+/** A kind's one thing (target §3): made in Pi when the kind registers, made again if deleted. */
 export type OneThingDeclaration<I = unknown> = {
 	readonly name: string;
 	readonly input: I;
-	readonly familyMember?: string;
 };
 
 /**
@@ -102,11 +98,6 @@ export type KindInfo = {
 	/** The schema of what the make step hands over (an object; `obj({})` when nothing is asked). */
 	readonly input: Schema;
 	readonly one: OneThingDeclaration | undefined;
-	/**
-	 * Its family members: a `defineThing` kind has one, named as the kind (target §7); a family's come from its
-	 * plugins' contributions (`family.ts`).
-	 */
-	readonly family: "one" | "many";
 	/** The interface it implements at its current version (`undefined`: none, for its whole history). */
 	readonly interface: ThingInterface | undefined;
 	/**
@@ -151,8 +142,8 @@ export type EditorOf<C extends Contract> = Parameters<Parameters<typeof evolve<C
 export type Next<C extends Contract, E extends Edits> = ReturnType<typeof evolve<C, E>>;
 
 /**
- * What edits `E` of contract `C` must keep: where `C` has the `name` every reference has (a `defineThing` kind's,
- * a family's), it stays a string state member no tick gives and no method or event shadows; an edit that breaks it
+ * What edits `E` of contract `C` must keep: where `C` has the `name` every reference has (a `defineThing` kind's),
+ * it stays a string state member no tick gives and no method or event shadows; an edit that breaks it
  * makes this a property the edit's result lacks, so the call is refused in the types. A contract without (`Workspace`,
  * whose name is its `info`'s) keeps no such member.
  */
@@ -315,7 +306,7 @@ type VersionsOf<C extends Contract> = NonNullable<C["~shape"]>["history"][number
 
 /** What an `implements` step to another interface or an earlier version lacks (see `LaterOf`). */
 type NotLater = {
-	readonly "~implements": "a kind's interface is fixed: implements names a later version of the same interface";
+	readonly "~implements": "evolve replays its interface's steps: implements names a later version of the same interface";
 };
 
 /**
@@ -357,9 +348,8 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = undefined>
 };
 
 /**
- * A kind as the host helpers and the holding take it, a family's too: its name, contract, data and input's type. Not
- * `ThingKind` itself: a family's kind narrows `evolve` (its next version is a family again), which
- * `ThingKind<Contract>` can't stand for.
+ * A kind as the host helpers and the holding take it: its name, contract, data and input's type. Not `ThingKind`
+ * itself: its `evolve` is typed by its own contract and interface, which `ThingKind<Contract>` can't stand for.
  */
 export type AnyKind = Pick<ThingKind, "name" | "contract" | "info" | "~input">;
 
@@ -494,24 +484,6 @@ export function defineThing<
 	name: N,
 	declaration: Declaration<N, V, S, M, E, T, I, F>,
 ): ThingKind<MergedContract<N, V, S, M, E, T, F>, Static<I>, F> {
-	return declareKind<N, V, T, S, M, E, I, F>(name, declaration, "one");
-}
-
-/** A kind of `family` sort as `defineThing` and `defineThingFamily` declare it: its contract and its data. */
-export function declareKind<
-	const N extends string,
-	const V extends number,
-	const T extends ChordTicks,
-	const S extends States,
-	const M extends Methods,
-	const E extends Events,
-	const I extends Schema,
-	const F extends ThingInterface | undefined = undefined,
->(
-	name: N,
-	declaration: Declaration<N, V, S, M, E, T, I, F>,
-	family: KindInfo["family"],
-): ThingKind<MergedContract<N, V, S, M, E, T, F>, Static<I>, F> {
 	checkName(name, "a kind's name");
 	// Declaration policy JavaScript callers can skip (the types refuse it): `name` is the things layer's, on every
 	// reference.
@@ -548,7 +520,6 @@ export function declareKind<
 		stacking: declaration.stacking ?? "all",
 		input: declaration.input ?? obj({}),
 		one: declaration.one,
-		family,
 		interface: face,
 		versions: [{ contract, implements: face?.identity, changes: NO_CHANGES }],
 	});
@@ -719,18 +690,19 @@ function nextVersion(
 }
 
 /**
- * The recorded edits of each interface step after the kind's (`info`) interface version up to `target`: refused when
- * the kind implements none (it can never adopt one), when `target` is another interface or not a later version, and
- * when a step adds a name the kind's own members or ticks hold (the kind renames its own in an earlier version).
+ * The recorded edits of each interface step after the kind's (`info`) interface version up to `target`, which
+ * `Kind.evolve` replays: refused when there are none to replay (the kind implements none, `target` is another
+ * interface or not a later version: a kind taking another interface is a new kind) and when a step adds a name the
+ * kind's own members or ticks hold (the kind renames its own in an earlier version).
  */
 function stepsTo(info: KindInfo, target: ThingInterface): readonly (readonly EditOp[])[] {
 	const from = info.interface;
 	if (from === undefined) {
-		throw new Error(`${info.name}: a kind that implements no interface never adopts one: use a new kind name`);
+		throw new Error(`${info.name}: implements no interface, so evolve has no interface steps to replay`);
 	}
 	if (target.name !== from.name) {
 		throw new Error(
-			`${info.name} implements ${from.name}; a kind's interface is fixed: use a new kind name to implement ${target.name}`,
+			`${info.name} implements ${from.name}; evolve replays its steps only: use a new kind name to implement ${target.name}`,
 		);
 	}
 	if (target.version <= from.version) {
@@ -800,7 +772,7 @@ export function checkKind(info: KindInfo): void {
 
 /**
  * Whom `tick` of kind `info` is for; `undefined`: the kind's current version has no such tick (`for` names each of its
- * ticks and nothing else: `forOf` in `declareKind` and `Kind.evolve`).
+ * ticks and nothing else: `forOf` in `defineThing` and `Kind.evolve`).
  */
 export function tickFor(info: KindInfo, tick: string): TickFor | undefined {
 	return Object.hasOwn(info.for, tick) ? info.for[tick] : undefined;

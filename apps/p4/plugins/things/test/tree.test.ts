@@ -1,5 +1,5 @@
 // The tree's writes (`tree.ts`): Pi, the one root, from the first start; a plain workspace made by server code (its
-// line and path, its maker put in with every workspace tick that fits them, its family member's default ticks at
+// line with its kind, name and path, no thing row; its maker put in with every workspace tick that fits them, its kind's default ticks at
 // itself; a leaf parent refused); a thing made with its link, the default ticks and the maker's rows; a thing goes
 // with its last link (its grants and switches everywhere, then its `deleted` hooks); `linkCount` kept in the same
 // commit by a make, a link, an unlink and a workspace's clear; a kind of one workspace is linked once.
@@ -10,8 +10,6 @@ import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
-import { memberFingerprint } from "../family.ts";
-import { Plain } from "../workspace.ts";
 import { BOARD_PLUGIN, Board, HOOKS, LEAF, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -33,10 +31,7 @@ afterEach(() => w.close(context));
 
 /** A plain workspace named `name` under `parent`, made by `by`. */
 function plain(parent: string, name: string, by: Source = BY): Promise<string> {
-	return store.make(
-		{ kind: "things.workspace", familyMember: "things.plain", workspace: parent, name, input: {}, by },
-		context,
-	);
+	return store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by }, context);
 }
 
 /** A board named `name` in `workspace`, made by `by`. */
@@ -68,17 +63,16 @@ describe("the tree", () => {
 	it("starts with Pi, the one root; a plain workspace is made under one that exists", async () => {
 		const roots = (await store.workspaces.children.page({ parent: "" }, 10, context)).items;
 		assert.deepEqual(
-			roots.map(({ workspace, familyMember, name }) => [workspace, familyMember, name]),
+			roots.map(({ workspace, kind, name }) => [workspace, kind, name]),
 			[[pi, "things.pi", "Pi"]],
 		);
 		const team = await plain(pi, "Team");
 		const [row] = (await store.workspaces.one.page({ workspace: team }, 1, context)).items;
 		assert.deepEqual(row, {
 			workspace: team,
-			familyMember: "things.plain",
-			memberVersion: 1,
-			memberFingerprint: memberFingerprint(Plain.data),
+			kind: "things.plain",
 			name: "Team",
+			view: "",
 			parent: pi,
 			showsThings: true,
 			showsPeople: true,
@@ -109,8 +103,8 @@ describe("the tree", () => {
 			["@make:*", "hide", "link", "managePeople", "manageTicks", "rename"],
 		);
 		// An agent maker gets Link, Hide, Rename and Make (`@make:*`), never the management ticks.
-		const sessionAt = await store.make(
-			{ kind: "things.workspace", familyMember: TestLeaf.name, workspace: team, name: "s1", input: {}, by: BY },
+		const sessionAt = await store.makeWorkspace(
+			{ kind: TestLeaf.name, workspace: team, name: "s1", input: {}, by: BY },
 			context,
 		);
 		assert.deepEqual(LEAF.made, [sessionAt]);
@@ -131,10 +125,7 @@ describe("making and deleting a thing", () => {
 		const by: Source = { kind: "person", person: ada };
 		const thing = await board(pi, "Sketch", by);
 		const [row] = (await store.things.one.page({ thing }, 1, context)).items;
-		assert.deepEqual(
-			[row?.kind, row?.familyMember, row?.version, row?.name, row?.madeBy, row?.linkCount],
-			[Board.name, Board.name, 1, "Sketch", by, 1],
-		);
+		assert.deepEqual([row?.kind, row?.name, row?.madeBy, row?.linkCount], [Board.name, "Sketch", by, 1]);
 		assert.deepEqual(
 			(await store.links.here.page({ workspace: pi }, 10, context)).items.filter((link) => link.thing === thing),
 			[
@@ -142,9 +133,6 @@ describe("making and deleting a thing", () => {
 					workspace: pi,
 					thing,
 					kind: Board.name,
-					familyMember: Board.name,
-					memberVersion: 1,
-					memberFingerprint: "",
 					name: "Sketch",
 					linkCount: 1,
 				},
