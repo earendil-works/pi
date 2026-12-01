@@ -28,7 +28,10 @@ import { Locate, type LocateAnswer } from "./locate.ts";
 import { thingHoldOf, useThingHold } from "./thing-page.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
-/** A list as a hook answers it: loading, denied, or ready with its rows so far, whether more follow, and `more`. */
+/**
+ * A list as a hook answers it: loading, denied, failed (the host refused the hold), or ready with its rows so far,
+ * whether more follow, and `more`.
+ */
 export type ListHold<R> =
 	| { readonly kind: "loading" }
 	| { readonly kind: "denied" }

@@ -356,7 +356,7 @@ try {
   ```
 
 - **Without a browser:** what the server serves the page (Elanor's fonts and tokens, the page's links) is a plain
-  `testServer` test, part of `npm test`.
+  `testServer` test (`test/assets.test.ts`), part of `npm test`.
 - **By hand, at sign-off:** people with the devices check Safari on iOS, Firefox on Android and Chrome on Android, and
   note on the Linear issue what they used and found.
 
