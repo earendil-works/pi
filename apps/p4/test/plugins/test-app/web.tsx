@@ -7,7 +7,7 @@
 // `test-app.sheets`, two nested sheets and a pick that finishes them (`useSheet`); a home view; a person and a group
 // view.
 
-import { defineFacet, defineRegistry } from "@earendil-works/p4/v1";
+import { defineFacet, defineMessages, defineRegistry, Translations } from "@earendil-works/p4/v1";
 import {
 	type AppEntry,
 	type AppRegistry,
@@ -58,10 +58,28 @@ const TestAppWorkspaces: AppRegistry<TestEntry> = defineRegistry("test-app.works
 /** The workspace kinds the nested app shows. */
 const NestedWorkspaces: AppRegistry<TestEntry> = defineRegistry("test-app.nested-workspaces", { version: 1 });
 
-/** A message of the test app (titles only: the tests read `data-` hooks). */
-const title = (key: string) => ({ namespace: "test-app", key, params: [] });
+/** The test app's titles, a catalog of its own, so a page that renders them (Settings' Opens with) reports nothing. */
+const messages = defineMessages("test-app", {
+	en: {
+		app: "App",
+		child: "Child",
+		group: "Group",
+		items: "Items",
+		nested: "Nested",
+		other: "Other",
+		person: "Person",
+		sheets: "Sheets",
+		solo: "Solo",
+		tabs: "Tabs",
+		wide: "Wide",
+	},
+});
+
+/** A title of the test app (the tests read `data-` hooks). */
+const title = (key: Parameters<typeof messages.message>[0]) => messages.message(key);
 
 export default defineFacet((host, self) => {
+	self.contribute(Translations, messages.translations);
 	host.serve(TestAppWorkspaces, { compose: composeAppEntries });
 	host.serve(NestedWorkspaces, { compose: composeAppEntries });
 	self.contribute(TestAppWorkspaces, [{ kind: TestChild.name, Pane: ChildPane }]);

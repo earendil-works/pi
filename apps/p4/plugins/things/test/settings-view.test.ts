@@ -8,8 +8,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../contract.server.ts";
 import { type PageWorld, pageWorld, thingRow } from "./page-world.ts";
+import { paging } from "./test-app-page.ts";
 
 const BY = { kind: "plugin", plugin: "test" } as const;
 
@@ -67,6 +70,50 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await w.close();
 		}
+	});
+
+	it("a workspace's Opens with offers its kind's views, the all-workspace views and its inherited app; a choice sets it on the parent", async () => {
+		await paging(
+			"anna",
+			async (page, { A, C }) => {
+				await page.server.host.root(
+					async (ctx) =>
+						(await ctx.get(ThingsStore, {})).setTicks(
+							{
+								source: BY,
+								ticks: [
+									{
+										workspace: A,
+										thing: A,
+										party: { kind: "person", person: "anna" },
+										tick: "rename",
+										gives: true,
+									},
+								],
+							},
+							ctx,
+						),
+					context,
+				);
+				await page.open(`/w/${C}/settings`);
+				await page.browser.click("[data-things-opens-with]");
+				for (const view of ["test-app.child", "test-app.wide", "test-app.app"])
+					await page.browser.wait(`document.querySelector('[data-things-view="${view}"]') !== null`);
+				await page.browser.click(`[data-things-view="test-app.child"]`);
+				const chosen = async () =>
+					page.server.host.root(
+						async (ctx) =>
+							(await (await ctx.get(ThingsStore, {})).workspaces.one.page({ workspace: C }, 1, ctx)).items[0]
+								?.view,
+						context,
+					);
+				for (let tries = 0; (await chosen()) !== "test-app.child"; tries++) {
+					assert.ok(tries < 200, "the parent's setView wrote the child's view");
+					await new Promise((resolve) => setTimeout(resolve, 10));
+				}
+			},
+			{ fixtures: true },
+		);
 	});
 
 	it("a thing linked here: Rename, Opens with, Delete by onlyHere, the confirm ending on the workspace's Settings", async () => {

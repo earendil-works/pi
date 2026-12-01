@@ -18,7 +18,7 @@ import {
 	Switch,
 	Text,
 } from "@earendil-works/elanor-react";
-import { type Context, type MessageData, type WithTicks, type Workspace, withTicks } from "@earendil-works/p4/v1";
+import { type Context, type WithTicks, type Workspace, withTicks } from "@earendil-works/p4/v1";
 import {
 	ChevronRightIcon,
 	FromLabel,
@@ -31,7 +31,7 @@ import {
 	useMessages,
 	useMessageText,
 	useNames,
-	useRegistry,
+	useViewChoices,
 	useViewHost,
 	useWatch,
 	useWorkspace,
@@ -43,7 +43,6 @@ import { useDialog } from "./dialog.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { messageOf } from "./texts.ts";
-import { InterfaceViews, ThingPages } from "./thing-page.ts";
 import { useNarrow } from "./use-narrow.ts";
 
 /** The Settings view of `target`. */
@@ -70,7 +69,14 @@ function WorkspaceSettings({ workspace, narrow }: { readonly workspace: string; 
 	return (
 		<>
 			<Section first marker="general" narrow={narrow} title={t("general")}>
-				<General name={info.name} parent={parent} thing={workspace} view={info.view} kind={info.kind} />
+				<General
+					kind={info.kind}
+					name={info.name}
+					parent={parent}
+					target={{ kind: "workspace", workspace }}
+					thing={workspace}
+					view={info.view}
+				/>
 				{info.archived.kind === "no" ? null : (
 					<Text data-things-archived={info.archived.kind}>
 						{info.archived.kind === "here" ? t("archived") : t("archivedAbove")}
@@ -124,7 +130,14 @@ function ThingSettings({
 			<Section first marker="general" narrow={narrow} title={t("general")}>
 				{row.from.kind === "here" ? (
 					<>
-						<General kind={row.kind} name={row.name} parent={workspace} thing={thing} view={row.view} />
+						<General
+							kind={row.kind}
+							name={row.name}
+							parent={workspace}
+							target={{ kind: "thing", workspace, thing }}
+							thing={thing}
+							view={row.view}
+						/>
 						{row.fixed ? null : (
 							<Unlink
 								name={names.thing(row.kind, row.name)}
@@ -197,10 +210,14 @@ function Section({
 	);
 }
 
-/** What General shows: the name, and the view Opens with shows, of `thing` (a thing kind's or workspace kind's). */
+/**
+ * What General shows: the name, and the view Opens with shows, of `thing` (a thing kind's or workspace kind's); `target`
+ * is what its Opens with offers views of (the page's view choices).
+ */
 type GeneralProps = {
 	readonly name: string;
 	readonly thing: string;
+	readonly target: SettingsTarget;
 	readonly kind: string;
 	readonly view: string | null;
 };
@@ -223,17 +240,21 @@ function GeneralOf({ parent, ...props }: GeneralProps & { readonly parent: strin
 	return <GeneralView {...props} rename={held.kind === "ready" ? withTicks(held.ref, "rename") : undefined} />;
 }
 
-/** General as shown; Opens with offers the kind's own views and its interface's. */
+/**
+ * General as shown; Opens with offers the views the page offers for `target` (its View menu's, Settings aside): a
+ * workspace's all-workspace views, its kind's own and its inherited app; a thing's kind's and interface's.
+ */
 function GeneralView({
 	name,
 	thing,
+	target,
 	kind,
 	view,
 	rename,
 }: GeneralProps & { readonly rename: WithTicks<typeof Workspace, ["rename"]> | undefined }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const choices = useViewChoices(kind);
+	const choices = (useViewChoices(target, "page") ?? []).flatMap((choice) => (choice.kind === "view" ? [choice] : []));
 	const text = useMessageText();
 	const action = useAction();
 	const [draft, setDraft] = useState<string | undefined>(undefined);
@@ -310,16 +331,6 @@ function GeneralView({
 			)}
 		</Stack>
 	);
-}
-
-/** The views Opens with offers for things of `kind`: its own, then every plugin's for the interface it implements. */
-function useViewChoices(kind: string): readonly { readonly view: string; readonly title: MessageData }[] {
-	const pages = useRegistry(ThingPages);
-	const interfaces = useRegistry(InterfaceViews);
-	const entry = pages?.get(kind)?.value;
-	const face = entry?.info.interface?.name;
-	const shared = face === undefined ? [] : (interfaces?.get(face) ?? []).flatMap(({ value }) => value.views);
-	return [...(entry?.views ?? []), ...shared];
 }
 
 /** Archive or Restore a workspace right below `parent`, where `parent`'s reference gives Link. */

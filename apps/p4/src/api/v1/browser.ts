@@ -379,7 +379,7 @@ export class Browser {
 			if (message.params.loaderId !== undefined) this.#loaded.add(message.params.loaderId);
 		}
 		if (message.method === "Runtime.consoleAPICalled") {
-			const text = (message.params?.args ?? []).map((arg) => String(arg.value ?? arg.description)).join(" ");
+			const text = (message.params?.args ?? []).map(argText).join(" ");
 			this.console.push(text);
 			if (message.params?.type === "error") this.errors.push(text);
 		}
@@ -409,10 +409,25 @@ type Message = {
 		readonly name?: string;
 		readonly type?: string;
 		readonly loaderId?: string;
-		readonly args?: readonly { readonly value?: unknown; readonly description?: string }[];
+		readonly args?: readonly ConsoleArg[];
 		readonly exceptionDetails?: { readonly exception?: { readonly description?: string } };
 	};
 };
+
+/** A console call's argument as DevTools sends it: a value, or an object's description and preview. */
+type ConsoleArg = {
+	readonly value?: unknown;
+	readonly description?: string;
+	readonly preview?: { readonly properties?: readonly { readonly name: string; readonly value?: string }[] };
+};
+
+/** A console argument as text: its value, or an object's description with its previewed properties. */
+function argText(arg: ConsoleArg): string {
+	if (arg.value !== undefined) return String(arg.value);
+	const properties = arg.preview?.properties;
+	if (properties === undefined || properties.length === 0) return String(arg.description);
+	return `${arg.description} { ${properties.map(({ name, value }) => `${name}: ${value ?? "?"}`).join(", ")} }`;
+}
 
 /**
  * Reads `read` every 10 ms until `done` accepts its value, which it answers; a read that throws counts as not done.
