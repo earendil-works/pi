@@ -222,7 +222,6 @@ export type WorkspaceDefaultTicks = {
  * What a workspace kind declares (target §8): input `I`, its resolved input `R` (what `made` gets), its default ticks.
  */
 export type WorkspaceDeclaration<I extends Schema = Schema, R extends Schema = I> = {
-	readonly version: number;
 	/** `true`: it holds things and people, never workspaces (a session). */
 	readonly leaf: boolean;
 	/** `true`: its named agent party (`{ kind: "agent", session: <its id> }`) is put in in the make's commit. */
@@ -327,7 +326,6 @@ export const WorkspaceContractKind = kindOf<typeof Workspace, Record<never, neve
 
 /** Pi, the root (target §8): made by the things store at its first start, never made otherwise. */
 export const Pi = defineWorkspace("things.pi", {
-	version: 1,
 	leaf: false,
 	makers: "plugin",
 	input: obj({}),
@@ -335,7 +333,6 @@ export const Pi = defineWorkspace("things.pi", {
 
 /** A plain workspace (a project, Family): holds things, people and workspaces; made by people. */
 export const Plain = defineWorkspace("things.plain", {
-	version: 1,
 	leaf: false,
 	makers: "people",
 	input: obj({}),

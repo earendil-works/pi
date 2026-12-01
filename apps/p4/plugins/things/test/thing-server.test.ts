@@ -230,7 +230,6 @@ describe("the make path", () => {
 			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { title: "x" } }, context);
 			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { text: "milk" } }, context);
 			const Project = defineWorkspace("test.project", {
-				version: 1,
 				leaf: false,
 				makers: "people",
 				input: obj({ title: str() }),
@@ -272,7 +271,6 @@ describe("a workspace kind's `making`", () => {
 	it("gets the new workspace as `workspace` and its parent as `parent` (target §8)", async (t) => {
 		const made: WorkspaceMaking<unknown>[] = [];
 		const Proj = defineWorkspace("test.proj", {
-			version: 1,
 			leaf: false,
 			makers: "people",
 			input: obj({}),

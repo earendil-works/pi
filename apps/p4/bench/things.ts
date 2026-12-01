@@ -413,7 +413,6 @@ const TWIN = {
 
 /** A session's shape (target §9, ERNDL-1246): a leaf with its named agent party, whose `made` makes one board in it. */
 const BenchSession = defineWorkspace("bench.session", {
-	version: 1,
 	leaf: true,
 	agent: true,
 	makers: "anyone",
@@ -422,7 +421,6 @@ const BenchSession = defineWorkspace("bench.session", {
 
 /** A further workspace kind, installed while the bench measures a workspace kind registering. */
 const BenchArea = defineWorkspace("bench.area", {
-	version: 1,
 	leaf: false,
 	makers: "anyone",
 	input: obj({}),

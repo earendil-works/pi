@@ -66,11 +66,10 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A workspace kind a plugin of its own registers: nothing else (no thing kind). */
-const Extra = defineWorkspace("test.extra", { version: 1, leaf: false, makers: "anyone", input: obj({}) });
+const Extra = defineWorkspace("test.extra", { leaf: false, makers: "anyone", input: obj({}) });
 
 /** A workspace kind with an app view, registered by `Extra`'s plugin too. */
 const ExtraApp = defineWorkspace("test.extra-app", {
-	version: 1,
 	leaf: false,
 	makers: "anyone",
 	input: obj({}),

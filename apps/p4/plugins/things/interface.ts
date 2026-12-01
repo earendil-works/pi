@@ -11,7 +11,7 @@
 // compared by it, never by `===`. Data only: contract files import it, on every host.
 
 import {
-	type Context,
+	type AcceptsTable,
 	type Contract,
 	evolve,
 	type Followed,
@@ -24,7 +24,6 @@ import {
 	remote,
 	type Schema,
 	Server,
-	type Static,
 	str,
 	type TickInfo,
 	type TickName,
@@ -41,9 +40,9 @@ import {
 	type EditorOf,
 	type Edits,
 	type Events,
-	type GivenBy,
 	type KeepsAdmission,
 	type KeepsNameState,
+	type LooseVersion,
 	type Methods,
 	type NameState,
 	type Next,
@@ -243,70 +242,23 @@ export type InterfaceStepData<T extends string = string> = {
 };
 
 /**
- * The mappings of interface contract `C`'s next version with edits `E`, keyed by `C`'s version (the one before), typed
- * by both versions' members (`TypedStep`). Which members need one is the declaration's check (`checkStepMappings`, as
- * Chord's `checkAccepts` at a provider's load): every member is optional here, a removed method's replacement too.
+ * The mappings of interface contract `C`'s next version with edits `E`, keyed by `C`'s version (the one before):
+ * Chord's `accepts` of the next contract at that version (its rules: which members need one, each typed by both
+ * versions' schemas), a removed method's replacement optional (left out where only each kind can serve it); the
+ * version's table required when it needs any mapping.
  */
-export type StepMappingsOf<C extends Contract, E extends Edits> = {
-	readonly [K in VersionOfContract<C> & PropertyKey]?: TypedStep<
-		MembersOf<C>,
-		NonNullable<E["~members"]>,
-		GivenBy<NonNullable<E["~ticks"]>>
-	>;
-};
+export type StepMappingsOf<C extends Contract, E extends Edits> = StepTable<
+	VersionOfContract<C> & PropertyKey,
+	LooseVersion<
+		NonNullable<AcceptsTable<Next<C, E>>[VersionOfContract<C> & keyof AcceptsTable<Next<C, E>>]>,
+		Exclude<keyof MembersOf<C>["methods"], keyof MembersOf<Next<C, E>>["methods"]>
+	>
+>;
 
-/** A version's members as the step types read them (Chord's members shape). */
-type StepMembers = {
-	readonly state: { readonly [member: string]: unknown };
-	readonly methods: { readonly [member: string]: Method };
-	readonly events?: { readonly [member: string]: unknown };
-};
-
-/** A member's value type: its schema's (a followed member's rows are no step's to map). */
-type ValueOf<S> = S extends Schema ? Static<S> : unknown;
-
-/**
- * A step's mappings from members `P` (the version before) to `N` (the next, whose ticks give `G`): a kept state member
- * current to old, a removed one from the state a caller of `N` is granted (`name` and the plain members always there,
- * the given ones as granted) or refused; a kept method's arguments old to current and result current to old, or its
- * replacement, or refused; a removed method's replacement or refused; a kept event's value current to old, or refused.
- */
-type TypedStep<P extends StepMembers, N extends StepMembers, G> = {
-	readonly state?: {
-		readonly [M in Exclude<keyof P["state"], "name">]?: M extends keyof N["state"]
-			? (current: ValueOf<N["state"][M]>) => ValueOf<P["state"][M]>
-			: ((state: GrantedState<N["state"], G>) => ValueOf<P["state"][M]>) | "refuse";
-	};
-	readonly methods?: {
-		readonly [M in keyof P["methods"]]?:
-			| (M extends keyof N["methods"]
-					? {
-							readonly args?: (old: Static<P["methods"][M]["args"]>) => Static<N["methods"][M]["args"]>;
-							readonly result?: (
-								current: Static<N["methods"][M]["result"]>,
-							) => Static<P["methods"][M]["result"]>;
-							readonly call?: never;
-						}
-					: never)
-			| Replacement<P["methods"][M]>
-			| "refuse";
-	};
-	readonly events?: {
-		readonly [M in keyof NonNullable<P["events"]> & keyof NonNullable<N["events"]>]?:
-			| ((current: ValueOf<NonNullable<N["events"]>[M]>) => ValueOf<NonNullable<P["events"]>[M]>)
-			| "refuse";
-	};
-};
-
-/** A method's replacement serving an older caller: its arguments and result as that version had them. */
-type Replacement<Old extends Method> = {
-	readonly call: (args: Static<Old["args"]>, context: Context) => Promise<Static<Old["result"]>>;
-};
-
-/** The state a caller of members `S` (ticks giving `G`) is granted: given members optional, `name` and the rest there. */
-type GrantedState<S, G> = { readonly [M in keyof S as M extends G ? never : M]: ValueOf<S[M]> } & {
-	readonly [M in keyof S as M extends G ? M : never]?: ValueOf<S[M]>;
-};
+/** The one version's mappings `T` under key `K`: optional when they need nothing. */
+type StepTable<K extends PropertyKey, T> = Record<never, never> extends T
+	? { readonly [V in K]?: T }
+	: { readonly [V in K]: T };
 
 /**
  * What mappings `M` that don't fit `S` (an interface step's, `StepMappingsOf`) make the step's edit lack: a value of
@@ -345,8 +297,10 @@ type MembersOf<C extends Contract> = NonNullable<EditorOf<C>["~members"]>;
  */
 export function evolveInterface<C extends Contract, E extends Edits, const M extends object = Record<never, never>>(
 	previous: ThingInterface<C>,
-	// The mappings `M` are inferred as written and checked here, once `E` is inferred from the edit: a parameter typed
-	// by `E` would fix it before the edit's result is known.
+	// The mappings `M` are inferred as written and checked here against Chord's `accepts` of the step (`MappingsFit`),
+	// once `E` is inferred from the edit. Typing the `mappings` parameter by `E` instead (which would give its lambdas a
+	// contextual type, as Chord's `accepts` has for a declared contract) makes TypeScript fix `E` to its constraint
+	// before the edit's result is known: the editor's types are lost. So a mapping's parameter is annotated.
 	edit: (editor: EditorOf<C>) => E & KeepsNameState<E> & KeepsAdmission<E> & MappingsFit<M, StepMappingsOf<C, E>>,
 	mappings: M = {} as M,
 	data: InterfaceStepData<TickName<Next<C, E>>> = {},

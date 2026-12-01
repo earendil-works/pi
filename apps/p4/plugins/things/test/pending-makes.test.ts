@@ -409,9 +409,8 @@ describe("`made`", () => {
 
 describe("`made` and the code that reads its stored input", () => {
 	it("waits, reported, while the kind's new code can't read its stored input; runs when code that can is back", async () => {
-		const versionOf = (version: number, resolved: typeof Path | typeof Folder) =>
+		const declared = (resolved: typeof Path | typeof Folder) =>
 			defineWorkspace("test.upgraded", {
-				version,
 				leaf: true,
 				makers: "people",
 				input: obj({}),
@@ -423,7 +422,7 @@ describe("`made` and the code that reads its stored input", () => {
 		let fail = true;
 		const facetOf = (version: 1 | 2) =>
 			defineFacet((host) =>
-				workspaceServer(host, versionOf(version, version === 1 ? Path : Folder), {
+				workspaceServer(host, declared(version === 1 ? Path : Folder), {
 					making: async () => ({ input: version === 1 ? { path: "/p" } : { folder: "/f" } }),
 					made: async ({ input }) => {
 						if (fail) throw new Error("not yet");

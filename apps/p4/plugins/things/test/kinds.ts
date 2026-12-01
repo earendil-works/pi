@@ -118,7 +118,6 @@ export const LEAF = { made: [] as string[], gone: [] as string[], goneFails: 0 }
 
 /** A leaf workspace kind, a session's shape: it holds things and people, never workspaces. */
 export const TestLeaf = defineWorkspace("test.leaf", {
-	version: 1,
 	leaf: true,
 	makers: "anyone",
 	input: obj({}),
@@ -129,7 +128,6 @@ export const TestLeaf = defineWorkspace("test.leaf", {
  * (`madeIn`), by anyone; the workspaces below inherit its app.
  */
 export const TestArea = defineWorkspace("test.area", {
-	version: 1,
 	leaf: false,
 	makers: "anyone",
 	madeIn: ["things.plain"],
@@ -156,7 +154,6 @@ export const MADE = {
  * by `making` (`resolved`: what `made` gets), whose agents may make anything there by default.
  */
 export const TestSession = defineWorkspace("test.session", {
-	version: 1,
 	leaf: true,
 	agent: true,
 	makers: "anyone",

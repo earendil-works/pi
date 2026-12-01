@@ -22,7 +22,7 @@ import { defineWorkspace } from "../workspace.ts";
 import { Board, Defaults } from "./kinds.ts";
 import { world } from "./world.ts";
 
-const Project = defineWorkspace("test.project", { version: 1, leaf: false, makers: "people", input: obj({}) });
+const Project = defineWorkspace("test.project", { leaf: false, makers: "people", input: obj({}) });
 
 describe("the collector", () => {
 	it("makes one contribution of every call's entries, and keeps nothing of a setup once its host closed", async () => {

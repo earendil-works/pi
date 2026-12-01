@@ -22,8 +22,11 @@ import {
 	str,
 	tickMapping,
 	ticksOf,
+	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { defineInterface, evolveInterface, historyOf, plainMembers, sameIdentity } from "../interface.ts";
+import { kindAccepts } from "../interface-accepts.ts";
+import { defineThing } from "../kind.ts";
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
@@ -257,6 +260,30 @@ describe("an interface's next version (`evolveInterface`)", () => {
 			() => evolveInterface(DeviceV1, (e) => e.admission(obj({ x: int() }))),
 			/admission is not a function/,
 		);
+	});
+
+	it("types a step's mappings by Chord's `accepts` of the step: followed members by their schema, a needed mapping required (Astra)", () => {
+		const Documents = defineInterface("test.documents", {
+			version: 1,
+			state: { count: whileFollowed(int()) },
+			ticks: {},
+		});
+		const wrong = () =>
+			// @ts-expect-error a version-1 reader gets a number, not the string
+			evolveInterface(Documents, (e) => e.state("count", str()), { 1: { state: { count: (now: string) => now } } });
+		const missing = () =>
+			// @ts-expect-error the changed member's mapping is needed
+			evolveInterface(Documents, (e) => e.state("count", str()));
+		void [wrong, missing];
+		// Followed on the new side too: the right mapping types, and runs.
+		const Counted = evolveInterface(Documents, (e) => e.state("count", whileFollowed(str())), {
+			1: { state: { count: (now: string) => Number(now) } },
+		});
+		const Box = defineThing("test.counted", { implements: Documents, version: 1, ticks: {} });
+		const down = kindAccepts(Box.evolve((e) => e, { implements: Counted }).info).accepts[1]!.state!.count as (
+			now: string,
+		) => number;
+		assert.equal(down("3"), 3);
 	});
 
 	it("keeps `name` the things layer's: no step edits it, in the types and at declaration (Astra)", () => {

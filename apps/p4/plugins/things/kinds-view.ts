@@ -56,7 +56,6 @@ export const WorkspaceKindView = obj({
 	name: str(),
 	/** The plugin that registered it (its package name). */
 	plugin: str(),
-	version: num(),
 	leaf: bool(),
 	agent: bool(),
 	makers: MakersValue,
@@ -109,7 +108,6 @@ export function workspaceKindView(info: WorkspaceKindInfo, plugin: string): Work
 	return {
 		name: info.name,
 		plugin,
-		version: info.version,
 		leaf: info.leaf,
 		agent: info.agent === true,
 		makers: info.makers,
