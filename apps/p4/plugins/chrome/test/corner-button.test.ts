@@ -1,5 +1,5 @@
-// The corner button (`corner-button.tsx`) in a browser: a view that takes the whole page gets no bar, only the corner
-// button: on a wide viewport a menu with the crumbs, the View menu's choices and the account's entries; on a phone the
+// The corner button (`corner-button.tsx`) in a browser: a view that takes the whole page, a workspace's or a thing's,
+// gets no bar, only the corner button: on a wide viewport a menu with the crumbs, the View menu's choices and the account's entries; on a phone the
 // places sheet with the same; the viewport widening with the sheet open takes the sheet and its history entry with it;
 // no view's own layers cover it. A failed Sign out shows under it, in the menu on a wide viewport (it stays open) and
 // in the sheet on a phone, the page staying signed in; a second click signs out. Skipped without `P4_BROWSER_TESTS=1`
@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { at, chromePage, ERROR_TEXT, failSignOut, restoreSignOut, SIGN_OUT_FAILED } from "./chrome-page.ts";
+import { at, chromePage, ERROR_TEXT, failSignOut, locate, restoreSignOut, SIGN_OUT_FAILED } from "./chrome-page.ts";
 
 describe("the corner button", { skip: BROWSER_SKIP }, () => {
 	it("stands alone over a whole-page view: crumbs, the View menu's choices and the account in its menu", async () => {
@@ -23,6 +23,50 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 			await at(page, `/w/${A}?view=test-app.wide`);
 			await page.browser.wait(`document.querySelector("[data-top-bar]") !== null`);
 		});
+	});
+
+	// keeper-p3, piece B's docs pass: test 5's thing view.
+	it("stands alone over a thing's whole-page view too, its menu the thing's choices", async () => {
+		await chromePage(
+			"anna",
+			async (page, { A }) => {
+				await locate(
+					page,
+					A,
+					{ thing: "c1" },
+					{
+						kind: "ready",
+						placement: "here",
+						path: [],
+						row: {
+							thing: "c1",
+							kind: "chrome-kinds.card",
+							implements: "chrome-kinds.shape",
+							name: "Card",
+							sort: "card",
+							view: null,
+							from: { kind: "here" },
+							hidden: false,
+							available: true,
+							letIn: true,
+							fixed: false,
+							onlyHere: false,
+						},
+					},
+				);
+				await page.open(`/w/${A}/t/c1?view=chrome-kinds.poster`);
+				await page.browser.wait(`document.querySelector('[data-frame][data-area="page"]') !== null`);
+				assert.equal(await page.browser.evaluate(`document.querySelector("[data-top-bar]") === null`), true);
+				await page.browser.click("[data-corner-button]");
+				await page.browser.wait(
+					`document.querySelector('[data-corner-popup] [data-view-choice="view:chrome-kinds.front"]') !== null`,
+				);
+				await page.browser.click(`[data-corner-popup] [data-view-choice="view:chrome-kinds.front"]`);
+				await at(page, `/w/${A}/t/c1?view=chrome-kinds.front`);
+				await page.browser.wait(`document.querySelector("[data-top-bar]") !== null`);
+			},
+			{ plugins: ["test/plugins/chrome-kinds"] },
+		);
 	});
 
 	it("opens the places sheet on a phone, with the account's entries", async () => {
