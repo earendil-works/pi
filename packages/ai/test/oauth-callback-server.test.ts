@@ -1,4 +1,6 @@
+import { once } from "node:events";
 import { createServer, type Server } from "node:http";
+import { createConnection } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startOAuthCallbackServer, waitForCallbackOrManualInput } from "../src/auth/oauth/callback-server.ts";
 import type { AuthPrompt, ProviderAuthInteraction } from "../src/auth/types.ts";
@@ -167,6 +169,33 @@ describe.sequential("OAuth callback server", () => {
 			await expect(start<string>({ port: address.port })).rejects.toMatchObject({ code: "EADDRINUSE" });
 		} finally {
 			blocker.close();
+		}
+	});
+
+	// #12724
+	it("closes a browser's unused connection so a later login on the same port gets its callback", async () => {
+		const first = await start<string>({ state: "state-1" });
+		const port = Number(new URL(first.redirectUri).port);
+		const spare = createConnection({ host: "127.0.0.1", port });
+		try {
+			await once(spare, "connect");
+			const wait = first.wait().finally(() => first.close());
+			const response = await page(
+				await nativeFetch(callbackUrl(first.redirectUri, { code: "first", state: "state-1" })),
+			);
+			// close() runs as soon as wait() settles; the page must still arrive in full.
+			expect(response.status).toBe(200);
+			expect(response.body).toContain("Signed in to Example.");
+			await expect(wait).resolves.toBe("completed:first");
+			const closed = once(spare, "close").then(() => "closed");
+			const timeout = new Promise((resolve) => setTimeout(() => resolve("still open"), 2000));
+			expect(await Promise.race([closed, timeout])).toBe("closed");
+
+			const second = await start<string>({ port, state: "state-2" });
+			await nativeFetch(callbackUrl(second.redirectUri, { code: "second", state: "state-2" }));
+			await expect(second.wait()).resolves.toBe("completed:second");
+		} finally {
+			spare.destroy();
 		}
 	});
 });

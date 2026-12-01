@@ -288,11 +288,10 @@ async function loginOpenAIChatGPT(
 	} finally {
 		manualAbort.abort();
 		callback.server.close();
-		// close() only stops accepting new connections. Browsers open spare connections ahead of
-		// time, and one that has not sent a request yet stays open and attached to this server.
-		// A later login in the same process starts a new server with a new state, but the browser
-		// may send that login's callback over the spare connection. This server would then handle
-		// it and reject it with "OAuth state mismatch", and the new login would never see it.
+		// close() only stops accepting new connections. A browser may keep a connection open that has not
+		// sent a request (a preconnect or a spare keep-alive socket), and Node does not count it as idle.
+		// It stays attached to this server, so the callback of a later login on the same port can arrive
+		// here and fail with "OAuth state mismatch". The callback page has been sent by now, so drop them all.
 		callback.server.closeAllConnections();
 	}
 }
