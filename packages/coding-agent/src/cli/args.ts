@@ -4,7 +4,7 @@
 
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import chalk from "chalk";
-import { APP_NAME, CONFIG_DIR_NAME, ENV_AGENT_DIR, ENV_SESSION_DIR } from "../config.ts";
+import { APP_NAME, CONFIG_DIR_NAME, ENV_AGENT_DIR, ENV_SESSION_DIR, isXbintscBuild } from "../config.ts";
 import type { ExtensionFlag } from "../core/extensions/types.ts";
 import { getToolListError, type TuiMode } from "../core/settings-manager.ts";
 
@@ -331,6 +331,11 @@ export function printHelp(extensionFlags?: ExtensionFlag[]): void {
 					})
 					.join("\n")}\n`
 			: "";
+	// A static xbintsc binary cannot load extensions, so say so instead of letting
+	// `-e` and settings entries look effective.
+	const xbintscBuildNote = isXbintscBuild
+		? `\n${chalk.yellow("This binary was compiled with xbintsc: extensions are disabled.")}`
+		: "";
 	console.log(`${chalk.bold(APP_NAME)} - AI coding assistant with read, bash, edit, write tools
 
 ${chalk.bold("Usage:")}
@@ -396,7 +401,7 @@ ${chalk.bold("Options:")}
   --help, -h                     Show this help
   --version, -v                  Show version number
 
-Extensions can register additional flags (e.g., --plan from plan-mode extension).${extensionFlagsText}
+Extensions can register additional flags (e.g., --plan from plan-mode extension).${extensionFlagsText}${xbintscBuildNote}
 
 ${chalk.bold("Examples:")}
   # Print a provider API key for an external client

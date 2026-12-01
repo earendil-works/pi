@@ -3,11 +3,11 @@
  *
  * jiti is a runtime TypeScript transpiler built around Babel: it pulls in
  * `node:vm`, `node:v8` and a webpack-style lazy module map that xbintsc cannot
- * bundle. A compiled xbintsc binary embeds extensions at build time, so the
- * on-disk loader is never used. This stub keeps the extension loader compiling:
- * importing an extension resolves to a no-op factory, so the extension loads as
- * an empty extension, and a warning explains that the static compiler cannot
- * run dynamic extensions yet.
+ * bundle. A compiled xbintsc binary embeds its code at build time and has no
+ * loader for files on disk, so coding-agent disables the extension system in
+ * that build (see `src/main.ts`), and this stub only exists to keep the module
+ * graph resolvable. Reaching it means something asked for a dynamic extension
+ * anyway, which is a bug worth reporting rather than an empty extension.
  */
 
 export interface JitiOptions {
@@ -22,19 +22,13 @@ export interface Jiti {
 	import(id: string, options?: { default?: boolean }): Promise<unknown>;
 }
 
-let warned = false;
-
 export function createJiti(_url: string, _options?: JitiOptions): Jiti {
 	return {
 		import: async (id: string): Promise<unknown> => {
-			if (!warned) {
-				warned = true;
-				console.warn(
-					`xbintsc: the static compiler does not support loading dynamic extensions at runtime yet; ` +
-						`loaded ${id} as an empty extension`,
-				);
-			}
-			return () => {};
+			throw new Error(
+				`xbintsc: this binary was compiled statically and cannot load extensions at run time; ` +
+					`refusing to import "${id}"`,
+			);
 		},
 	};
 }

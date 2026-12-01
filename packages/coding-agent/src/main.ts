@@ -37,7 +37,15 @@ import { listModels } from "./cli/list-models.ts";
 import { createProjectTrustContext } from "./cli/project-trust.ts";
 import { selectSession } from "./cli/session-picker.ts";
 import { shouldRunFirstTimeSetup, showFirstTimeSetup, showStartupSelector } from "./cli/startup-ui.ts";
-import { APP_NAME, ENV_SESSION_DIR, expandTildePath, getAgentDir, getPackageDir, VERSION } from "./config.ts";
+import {
+	APP_NAME,
+	ENV_SESSION_DIR,
+	expandTildePath,
+	getAgentDir,
+	getPackageDir,
+	isXbintscBuild,
+	VERSION,
+} from "./config.ts";
 import { type CreateAgentSessionRuntimeFactory, createAgentSessionRuntime } from "./core/agent-session-runtime.ts";
 import {
 	type AgentSessionRuntimeDiagnostic,
@@ -599,6 +607,26 @@ function resolveCliPaths(cwd: string, paths: string[] | undefined): string[] | u
 	return paths?.map((value) => (isLocalPath(value) ? resolvePath(value, cwd) : value));
 }
 
+/**
+ * Turn extension loading off for an xbintsc-compiled binary.
+ *
+ * Distinct from `--no-extensions`: that still honors explicit `-e` paths and
+ * still runs the built-in extensions, but neither can work here. A static build
+ * embeds its own code and has no runtime TypeScript loader for files on disk,
+ * so an `-e` path becomes a warning and the built-in factories are not passed
+ * to the resource loader either (see the `extensionFactories` assignment).
+ */
+function disableExtensionsForXbintscBuild(parsed: Args): void {
+	for (const extensionPath of parsed.extensions ?? []) {
+		parsed.diagnostics.push({
+			type: "warning",
+			message: `Extensions are not supported in this build (compiled with xbintsc); ignoring "${extensionPath}".`,
+		});
+	}
+	parsed.extensions = undefined;
+	parsed.noExtensions = true;
+}
+
 export interface MainOptions {
 	extensionFactories?: InlineExtension[];
 }
@@ -619,7 +647,9 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	const programResumeToken = takeProgramResumeToken();
 	// Commands and startup selectors can load user-authored themes before runtime creation.
 	setThemeJsonValidator(validateThemeJson);
-	const extensionFactories = [...builtInExtensions, ...(options?.extensionFactories ?? [])];
+	// A static xbintsc build cannot evaluate extensions, built-in ones included:
+	// disable the whole extension system instead of loading a partial feature set.
+	const extensionFactories = isXbintscBuild ? [] : [...builtInExtensions, ...(options?.extensionFactories ?? [])];
 	const offlineMode = args.includes("--offline") || isTruthyEnvFlag(process.env.PI_OFFLINE);
 	if (offlineMode) {
 		process.env.PI_OFFLINE = "1";
@@ -676,6 +706,14 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	}
 
 	const parsed = parseArgs(args);
+	// A binary produced by xbintsc is fully static: there is no runtime TypeScript
+	// loader (jiti/Babel are not embeddable), so an extension found on disk can
+	// never be evaluated. Disable the extension system outright instead of
+	// failing later, and turn an explicit `-e` into a warning because it cannot
+	// be honored either.
+	if (isXbintscBuild) {
+		disableExtensionsForXbintscBuild(parsed);
+	}
 	if (parsed.diagnostics.length > 0) {
 		for (const d of parsed.diagnostics) {
 			const color = d.type === "error" ? chalk.red : chalk.yellow;

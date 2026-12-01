@@ -2,7 +2,7 @@ import * as os from "node:os";
 import type { AgentMessage, StreamFn, ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { contentText, normalizeContext, type RetryPolicy, uuidv7 } from "@earendil-works/pi-ai";
 import type { Api, Model, Provider, SimpleStreamOptions } from "@earendil-works/pi-ai/compat";
-import { VERSION } from "../config.ts";
+import { isXbintscBuild, VERSION } from "../config.ts";
 import { getPiUserAgent } from "../utils/pi-user-agent.ts";
 import { writeZipArchive } from "../utils/zip.ts";
 import { completeSummarization, estimateTokens, getSummarizationFailure } from "./compaction/compaction.ts";
@@ -63,12 +63,19 @@ function redactSettings(settings: Settings): Settings {
 	return redactJsonValue(rest) as Settings;
 }
 
+/** Human-readable runtime line for the report: `bun/x`, `node/x` or `xbintsc`. */
+function describeRuntime(): string {
+	if (isXbintscBuild) return "xbintsc";
+	if (process.versions.bun) return `bun/${process.versions.bun}`;
+	return `node/${process.version}`;
+}
+
 function collectEnvironment() {
 	const env = (name: string): string | null => process.env[name] || null;
 	return {
 		version: VERSION,
 		userAgent: getPiUserAgent(VERSION),
-		runtime: process.versions.bun ? `bun/${process.versions.bun}` : `node/${process.version}`,
+		runtime: describeRuntime(),
 		platform: process.platform,
 		arch: process.arch,
 		osRelease: os.release(),

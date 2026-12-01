@@ -28,6 +28,15 @@ export const isBunRuntime = !!process.versions.bun;
 declare const PI_BUNDLED_NODE: boolean;
 export const isBundledNode = typeof PI_BUNDLED_NODE !== "undefined" && PI_BUNDLED_NODE;
 
+/**
+ * Detect the xbintsc-compiled binary. xbintsc stamps `import.meta.build` into the
+ * executable it produces, so the property is `{ compiler: "xbintsc", version,
+ * target }` there and absent under Node, Bun and the esbuild-bundled Node
+ * distribution. This is a direct build stamp, not a guess from
+ * `process.versions`.
+ */
+export const isXbintscBuild = import.meta?.build?.compiler === "xbintsc";
+
 // =============================================================================
 // Install Method Detection
 // =============================================================================
