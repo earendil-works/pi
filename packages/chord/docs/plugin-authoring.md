@@ -186,7 +186,7 @@ host.serve(Store, (_params, self) => {
 ```
 
 - **Metadata only.** A cache holds every row of its table in memory (the target is at most 300 bytes a row for ids,
-  paths and flags, measured by the daily bench, `benchmarks.md`).
+  paths and flags; a links row with four indexes measures 518 B today, `benchmarks.md`, "Cached tables").
   Content (texts, JSON) stays on disk: a `json(...)` column is cached only when listed, a `host(...)` column never.
 - **Keep only what you read: `map`.** The cache can hold your own compact record of each row instead of the row:
   ```ts
@@ -216,8 +216,9 @@ host.serve(Store, (_params, self) => {
   columns. Each needs a table index it mirrors (Chord refuses one without; a prefix within `eq`: the `eq` columns, then
   the prefix column; ordered: the `by` columns, then the order).
 - **Entry reads are live:** `index(...).get(...)` gives the entry's own map and `ordered(...).rows(...)` its own
-  array, changed in place at each commit (an emptied entry is dropped, a later one is new; no entry gives a shared empty
-  one). Read them now and don't keep them across turns: call `get` or `rows` again.
+  array, changed in place at each commit (an entry growing from one row to two, or back, is a new map; an emptied entry
+  is dropped, a later one is new; no entry gives a shared empty one). Read them now and don't keep them across turns:
+  call `get` or `rows` again.
 - **Follow your cache's commits** with `cache.subscribe((changes) => …)`: once per commit that changed it, with each
   row's `{ key, before, after }` typed as the cache's rows (`undefined`: absent), after every cache of the commit
   adopted it (read any of them: they show the whole commit); it returns the removal. It runs inside the commit's

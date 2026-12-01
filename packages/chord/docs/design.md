@@ -798,8 +798,7 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   is what the factory's own `self.ordered` returned, so a facade re-exposing a reference's ordered member is refused at
   the member check; and a list reads an ordered member through a reference, so `self.list` over the object's own
   `self.ordered` source is refused (both also in a reload's staging). **`cached` members** (ERNDL-1354; `local`
-  contracts
-  only, refused in a remote one's state and events): `AccessFacts = cachedFacts({ lines: { row: LineRow, key:
+  contracts only, refused in a remote one's state and events): `AccessFacts = cachedFacts({ lines: { row: LineRow, key:
   ["workspace"], indexes: { under: byPrefix("pathText") }, ordered: { … } }, members: { … } })` declares a record of
   named caches: each cache's row schema (a snapshot), its key and the index forms and ordered indexes readers may read
   (the owner's own forms, checked against the row's fields); `members: { facts: cached(AccessFacts) }` the member. Its
@@ -810,8 +809,7 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   rows (its cached columns by type, without defaults; a mapped cache's records by the `schema` its `map` came with, and
   one without a schema is refused, the error saying so), key, or any declared index or ordered index (by name, its form:
   kind, columns, `eq`, `where`, order, direction) are not the facts'; the cache may have more indexes of its own. Also
-  in
-  a reload's staging. A holder's reference has a read handle per name (`ref.facts.lines`), typed by the declaration;
+  in a reload's staging. A holder's reference has a read handle per name (`ref.facts.lines`), typed by the declaration;
   it holds no cache and has no reads of its own (a call is a `TypeError`, a property it lacks): a step check's `read`
   (section 6) reads it, its reads typed (`get(key)` by the key, `index(name).get(...)` by the declared forms), and the
   queries served from memory add theirs. Each read resolves through the reference's binding to the caches of the
@@ -1852,7 +1850,7 @@ Spec `host-keyed/spec.md` §2 to §5.
   is admitted only while the caller's context is live; an object that cannot read an imported
   document fails alone.
 
-### Cached tables (ERNDL-1354)
+### Cached tables (ERNDL-1354, ERNDL-1380)
 
 Problem: a rule over several small tables (who sees what: workspaces, links, members, ticks) must answer live, for
 every screen and admission, from memory. Hand-building that cache means a loader with its own queue, a re-read of a
@@ -1934,7 +1932,6 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   a field the record only ever holds as `undefined` holds nothing), and Chord does not check each record against it.
   It is a static check of `map`'s inferred type: a mapper typed `any`, or a value changed through a mutable alias of
   a narrower type, is outside it, and there is no runtime validation.
-  An `opt(...)` column's value is read by own presence (an absent `constructor` is no inherited member).
 - **Each index mirrors a table index** (`mirroredIndex`, refused without one): the primary key or a declared index
   whose leading columns are the `byEq` columns (any order), or a `byPrefix`'s `eq` columns (any order) and then its
   column; for an ordered index, the `by` columns, then the order and the key in sequence. Each index has its SQL read
@@ -1948,10 +1945,10 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   order), `size`. Both entry reads give the live structure, not a copy: the entry's map or array, changed in place at
   each commit's adoption (never within a synchronous read); an entry of one row is a small one-row map, one that grows
   to two rows or shrinks to one is a new map, an emptied entry is dropped and a later one is a new map or array, and no
-  entry gives the shared empty one. So read it now and don't keep it across turns: call `get` or
-  `rows` again. A cache never shows half a commit; a refused or
-  rolled-back step changes nothing. Its attempt's end takes it out of the store's caches and its reads throw the
-  object's error. A step check reads a cache through `read` (`CachedRead`: the reads, no feed).
+  entry gives the shared empty one. So read it now and don't keep it across turns: call `get` or `rows` again. A cache
+  never shows half a commit; a refused or rolled-back step changes nothing. Its attempt's end takes it out of the
+  store's caches and its reads throw the object's error. A step check reads a cache through `read` (`CachedRead`: the
+  reads, no feed).
 - **The change feed:** `subscribe(listener)` on the owner's handle calls `listener(changes)` once per adopted commit
   that changed the cache, `changes` being that commit's `{ key, before, after }` per row (rows typed as the cache's,
   `undefined`: absent; an array the listener may keep), and returns its removal. It is called inside the commit's
@@ -1960,8 +1957,8 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   rejects `invalid/reentrant` (the batch refuses reentry), so a listener that must write does it after the batch
   (`queueMicrotask`). A listener that throws is removed and reported to the host's `onError` (`listener_error`), as a
   watch listener; the commit stands. The load tells nothing (it is no commit): a listener subscribed in the factory
-  hears from the first commit after the load. The feed ends with the attempt: its listeners are dropped, and `subscribe` on
-  an ended cache throws the object's error; a restart's successor subscribes its own in its factory.
+  hears from the first commit after the load. The feed ends with the attempt: its listeners are dropped, and
+  `subscribe` on an ended cache throws the object's error; a restart's successor subscribes its own in its factory.
   ```ts
   const links = self.cache(t.links, { indexes: { here: byEq("workspace") } });
   links.subscribe((changes) => {                            // once per commit that changed a link
@@ -2012,21 +2009,22 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
 - **Memory:** the key's, every index's equality and prefix text values and `intern`'s columns are interned per owner
   (`store/interner.ts`, one for the caches of an attempt: an id held by rows of several of its tables is one string),
   counted, released with its last holder; a `byPrefix` entry holds its prefix while it exists; order columns are not
-  interned unless listed (they form no key, so a shared string would save only their duplicated text). An index entry
+  interned unless listed (they form no key, so a shared string would save only their duplicated text); an `opt(...)`
+  column is read by its row's own property (an absent `constructor` is no inherited member). An index entry
   of one row (most entries of an index by thing, by party or by row) is a `OneRow`, its key and row, a read-only map of
   that row (two fields where a `Map` holds a hash table; measured, 77 B a row with its slot in the index against 261 B
   as a `Map` each, `benchmarks.md` "Cached tables"); a `Map` only from the second row. It needs no allocation per
   read: the rules read entries on hot paths, and steady young-generation garbage costs pauses. An entry that keeps
   changing between one row and two makes a new map each time, a `Map` of two rows at most. A key of several columns,
-  and an entry key of several columns, is
-  a short text of the values' numbers (base 36, integers as digits, booleans `t` or `f`, joined by `.`), never the
-  values joined; numbers only grow, so a key of a released value names no row again. An emptied entry and an emptied
+  and an entry key of several columns, is a short text of the values' numbers (base 36, integers as digits, booleans
+  `t` or `f`, joined by `.`), never the values joined; numbers only grow, so a key of a released value names no row
+  again. An emptied entry and an emptied
   ordered array are released. A splice of an ordered array moves O(n) slots: each adoption counts the splices that
   happened and the bytes they moved (`chord.cache.splices`, `chord.cache.bytes_moved`, 8 per slot; a row `where` leaves
   out is no splice). `test/bench/cache.ts` measures the heap per row (target 300 bytes for the things layer's rows),
   the read-back and adoption per row of an update (target 5 µs) and a load of 2 M rows (`benchmarks.md`, "Cached
-  tables"). Both targets are missed as measured (518 B a links row, 17.5 µs a row of an update), each open for its own
-  investigation.
+  tables"). Both targets are missed as measured (518 B a links row, 17.5 µs a row of an update), open in [ERNDL-1382
+  Chord: cached rows and updates miss their targets](https://linear.app/earendil/issue/ERNDL-1382).
 - **Step checks** (section 6) read caches through the overlay; **`cached` members** (section 5) let other objects on
   the host read an owner's caches inside them.
 

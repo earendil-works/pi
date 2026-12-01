@@ -1,8 +1,9 @@
 // A cache of the owner's records (ERNDL-1380): `self.cache(table, { columns, map, intern, indexes })` keeps a compact
 // record per row instead of the table row: `map` picks what the owner reads and converts it (milliseconds to seconds,
 // a JSON value to the one number the owner needs), `intern` shares the strings small enums repeat. A record keeps the
-// key and every field an index reads under the column's name with the row's value: the indexes mirror table indexes,
-// so they file what SQL finds. Reads, indexes and the change feed are typed by `map`'s result.
+// key, every field an index reads and every `intern` column under the column's name with the row's value (Chord checks
+// each record): the indexes mirror table indexes, so they file what SQL finds. Reads, indexes and the change feed are
+// typed by `map`'s result.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/91-cache-records.ts
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
