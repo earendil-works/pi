@@ -1,0 +1,232 @@
+// The World alone on the things store's tables, for its own tests: a probe object of its own (no store, no kinds'
+// plugins) opens the things tables, caches them and makes a World over them with the test's kinds and marks; the
+// tests write rows straight into the tables (one commit each, followed by the World as the store's are), and may make a
+// fresh World over the same caches (a view built from scratch: the oracle of the views' upkeep).
+
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { TestContext } from "node:test";
+import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
+import {
+	BACKGROUND_CONTEXT as context,
+	createHost,
+	defineFacet,
+	local,
+	method,
+	openStore,
+	type P4Principal,
+	type Party,
+	partyKey,
+	Server,
+	type StoreSelf,
+	sqliteBackend,
+	type TableItem,
+	type Tx,
+} from "@earendil-works/p4/v1";
+import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
+import { type Caches, openCaches } from "../caches.ts";
+import { THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
+import { type Kinds, lookupOf } from "../lookup.ts";
+import { catalogOf, type MakeCatalog } from "../makes.ts";
+import type { Mark } from "../marks.ts";
+import { openPeopleTables } from "../people.ts";
+import type { SummaryDeclaration } from "../summary.ts";
+import {
+	Links,
+	Marks,
+	SummaryForms,
+	Switches,
+	type Tables,
+	Things,
+	TickRows,
+	WorkspaceMembers,
+	Workspaces,
+} from "../tables.ts";
+import { Plain, WORKSPACE_ITEM, type WorkspaceKind } from "../workspace.ts";
+import { World, type WorldSources } from "../world.ts";
+import { BOARD_PLUGIN, Board } from "./kinds.ts";
+
+/**
+ * What a probe World reads: its kinds, catalog and marks, and each kind's summary in use (`inUse`: as the store would
+ * have judged them; the declared one when left out).
+ */
+export type ProbeKinds = {
+	readonly lookup: Kinds;
+	readonly catalog: MakeCatalog;
+	readonly marks: ReadonlyMap<string, TableItem<Mark>>;
+	/** The summaries the kinds declare, by kind. */
+	readonly declared: ReadonlyMap<string, SummaryDeclaration | undefined>;
+	readonly inUse?: Map<string, SummaryDeclaration | undefined>;
+};
+
+/** The World's sources over probe kinds `read`. */
+function sourcesOf(read: ProbeKinds): WorldSources {
+	return {
+		kinds: () => read.lookup,
+		catalog: () => read.catalog,
+		marks: () => read.marks,
+		summaries: (kind) => (read.inUse?.has(kind) === true ? read.inUse.get(kind) : read.declared.get(kind)),
+	};
+}
+
+/** The probe's kinds: the board, plain workspaces and `more` workspace kinds; `marks` declared. */
+export function probeKinds(more: readonly WorkspaceKind[] = [], marks: readonly Mark[] = []): ProbeKinds {
+	const board = { plugin: BOARD_PLUGIN, value: Board.info };
+	return {
+		lookup: lookupOf(
+			new Map([
+				[Board.name, board],
+				[WORKSPACE_KIND, WORKSPACE_ITEM],
+			]),
+			new Map(),
+		),
+		catalog: catalogOf(
+			new Map([[Board.name, board]]),
+			new Map([Plain, ...more].map((kind) => [kind.name, { plugin: THINGS_PLUGIN, value: kind.info }] as const)),
+			new Map(),
+		),
+		marks: new Map(marks.map((mark) => [mark.name, { plugin: "test", value: mark }] as const)),
+		declared: new Map([
+			[Board.name, Board.info.summary],
+			...[Plain, ...more].map((kind) => [kind.name, kind.info.summary] as const),
+		]),
+	};
+}
+
+/** The probe object: its tables' owner (what the reference reads them by). */
+const PROBE_OWNER = "test.world-probe";
+
+const Probe = local(PROBE_OWNER, { version: 1, params: {}, members: { ready: method() } });
+
+/** What the probe opened (one probe host at a time). */
+let probed:
+	| { readonly self: StoreSelf<P4Principal>; readonly t: Tables; readonly caches: Caches; readonly world: World }
+	| undefined;
+
+/** The kinds the next probe's World reads. */
+let kinds: ProbeKinds = probeKinds();
+
+const probeFacet = defineFacet((host) => {
+	host.serve(Probe, (_params, self) => {
+		const t: Tables = {
+			things: self.table(Things),
+			workspaces: self.table(Workspaces),
+			links: self.table(Links),
+			workspaceMembers: self.table(WorkspaceMembers),
+			switches: self.table(Switches),
+			ticks: self.table(TickRows),
+			marks: self.table(Marks),
+			summaryForms: self.table(SummaryForms),
+			...openPeopleTables(self),
+		};
+		const caches = openCaches(self, t);
+		const read = kinds;
+		self.open(
+			async (ctx) => {
+				const opened = new World(caches, sourcesOf(read), ctx);
+				probed = { self, t, caches, world: opened };
+				return opened;
+			},
+			(opened) => opened.close(),
+		);
+		return { ready: async () => null };
+	});
+});
+
+/** A row's facts as the tree writes a new one's (made at 0). */
+export const NO_FACTS = { touchedAt: 0, attention: "none", summary: null, summaryVersion: 0 } as const;
+
+/** A probe host with its telemetry recorder: its World, a write helper, row writers, a fresh World's factory. */
+export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
+	kinds = with_;
+	const dir = await mkdtemp(join(tmpdir(), "p4-world-probe-"));
+	const file = join(dir, "probe.sqlite");
+	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(file)), context);
+	const recorder = new InMemoryTelemetryContext();
+	const host = createHost<P4Principal>({
+		address: Server(),
+		principal: { kind: "server" },
+		store,
+		telemetry: recorder,
+		onError: (error) => console.error(error),
+	});
+	t.after(async () => {
+		await host.close(context);
+		await store.close(context);
+		await rm(dir, { recursive: true, force: true });
+	});
+	const loaded = await host.load([{ name: "test-world-probe", facet: probeFacet }], context);
+	assert.deepEqual(loaded.failed, []);
+	await (await host.get(Probe, {}, context)).ready(context);
+	const { self, t: tables, caches, world } = probed!;
+	const write = (fn: (tx: Tx) => void) => world.commit(() => self.tx(async (tx) => fn(tx), context));
+	const by = { kind: "plugin", plugin: "test" } as const;
+	const paths = new Map<string, readonly string[]>();
+	const put = {
+		line: (tx: Tx, workspace: string, parent = "", more: { kind?: string; showsPeople?: boolean } = {}) => {
+			const path = [...(paths.get(parent) ?? []), workspace];
+			paths.set(workspace, path);
+			tx.put(tables.workspaces, {
+				workspace,
+				kind: more.kind ?? Plain.name,
+				name: workspace,
+				view: "",
+				madeBy: by,
+				madeByKey: "plugin/test",
+				madeAt: 0,
+				parent,
+				showsThings: true,
+				showsPeople: more.showsPeople ?? true,
+				path,
+				archivedAt: 0,
+				archivedBy: null,
+				pathText: path.map((id) => `${id}/`).join(""),
+				...NO_FACTS,
+			});
+		},
+		member: (tx: Tx, workspace: string, party: Party) =>
+			tx.put(tables.workspaceMembers, {
+				workspace,
+				partyKey: partyKey(party),
+				party,
+				source: by,
+				sourceKey: "plugin/test",
+			}),
+		board: (tx: Tx, thing: string, workspace: string) => {
+			tx.put(tables.things, {
+				thing,
+				kind: Board.name,
+				name: thing,
+				view: "",
+				madeBy: by,
+				madeByKey: "plugin/test",
+				madeAt: 0,
+				linkCount: 1,
+				...NO_FACTS,
+			});
+			tx.put(tables.links, { workspace, thing, of: Board.name });
+			tx.put(tables.ticks, {
+				workspace,
+				thing,
+				kind: Board.name,
+				partyKey: "everyone",
+				party: { kind: "everyone" },
+				tick: "read",
+				gives: true,
+				version: Board.contract.version,
+				source: by,
+				sourceKey: "plugin/test",
+			});
+		},
+	};
+	const count = (name: string) =>
+		recorder
+			.getMetrics()
+			.filter((metric) => metric.name === name)
+			.reduce((sum, metric) => sum + metric.value, 0);
+	/** A World over the same caches, built afresh (nothing memoized): close it when done. */
+	const fresh = () => new World(caches, sourcesOf(with_), context);
+	return { world, self, write, put, tables, caches, count, fresh, file, owner: PROBE_OWNER };
+}

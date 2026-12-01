@@ -36,7 +36,15 @@ const WORKSPACES = {
 		"pathText",
 		...FACTS,
 	],
-	indexes: { children: byEq("parent"), under: byPrefix("pathText") },
+	indexes: {
+		children: byEq("parent"),
+		childrenOf: byEq("parent", "kind"),
+		under: byPrefix("pathText"),
+		underOf: byPrefix("pathText", { eq: ["kind"] }),
+		attentive: byEq("parent", "attention"),
+	},
+	// A scope's lines newest first: a view's plan walks them down to its `since`.
+	ordered: { recent: { by: byEq("parent"), order: ["touchedAt"], direction: "desc" } },
 } as const;
 
 const LINKS = { indexes: { here: byEq("workspace"), byThing: byEq("thing") } } as const;
@@ -50,7 +58,7 @@ const SWITCHES = { columns: ["workspace", "itemKey", "shown"], indexes: { here: 
 
 const TICKS = {
 	columns: ["workspace", "thing", "kind", "partyKey", "party", "tick", "gives", "version", "source", "sourceKey"],
-	indexes: { here: byEq("workspace"), byThing: byEq("thing") },
+	indexes: { here: byEq("workspace"), at: byEq("workspace", "thing"), byThing: byEq("thing") },
 } as const;
 
 const MARKS = {

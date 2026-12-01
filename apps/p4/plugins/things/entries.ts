@@ -67,6 +67,13 @@ export function personOf(c: Caches, person: string): PersonEntries {
 	return { owner: c.persons.get({ person })?.owner === 1, groups: [...groups.values()] };
 }
 
+/** Tick row `row` as the rules read it (see `tickEntries`): one row's entries, for a keyed read of one link's rows. */
+export function entriesOfRow(row: TickLine, kinds: Kinds, reported: Set<string>, context: Context): TickEntry[] {
+	const into: TickEntry[] = [];
+	tickEntries(row, kinds, reported, into, context);
+	return into;
+}
+
 /**
  * Tick row `row` as the rules read it, each tick at its kind's current version, pushed into `into`. A row at the kind's
  * version, or of a kind no plugin registers (its ticks count for nothing), reads as written; an older one through

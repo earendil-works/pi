@@ -22,11 +22,18 @@
 // write, on the next microtask. The Agents party (`AGENTS`) is an asker too: what every session's agents get in a
 // workspace.
 
-import { type CachedChange, ChordError, type Context, type FollowObserver, reportError } from "@earendil-works/p4/v1";
-import type { Caches, WorkspaceLine } from "./caches.ts";
+import {
+	type CachedChange,
+	ChordError,
+	type Context,
+	type FollowObserver,
+	reportError,
+	type TableItem,
+} from "@earendil-works/p4/v1";
+import type { Caches, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
 import { AGENTS, type Caller, type ManagedBy, partyKey } from "./contract.ts";
-import { entriesOf, personOf } from "./entries.ts";
+import { entriesOf, entriesOfRow, personOf } from "./entries.ts";
 import type { Kinds } from "./lookup.ts";
 import {
 	type MakeCatalog,
@@ -38,6 +45,7 @@ import {
 	sameCatalog,
 	sameMakeRows,
 } from "./makes.ts";
+import type { Mark } from "./marks.ts";
 import {
 	ABOVE_THE_ROOT,
 	type Answer,
@@ -45,6 +53,7 @@ import {
 	agentCounts,
 	answerOf,
 	type Counted,
+	countsAt,
 	GONE,
 	type KindsLookup,
 	makeRowsOf,
@@ -61,7 +70,11 @@ import {
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "./rules.ts";
+import type { SummaryDeclaration } from "./summary.ts";
 import type { AppInfo } from "./workspace.ts";
+import type { ViewerState } from "./world-view.ts";
+import type { ViewSpec } from "./world-view-spec.ts";
+import { Views } from "./world-views.ts";
 
 /** What a workspace gives a caller: each thing with an answer, by thing id. */
 export type Answers = Readonly<Record<string, Answer>>;
@@ -182,6 +195,17 @@ const NO_STRINGS: ReadonlySet<string> = new Set();
 /** The Agents party as the rules count it everywhere (target §11): itself, no named party, under the Agents veto. */
 const THE_AGENTS: Counted = { parties: [AGENTS], named: undefined, guests: false, agent: true };
 
+/**
+ * What a World reads besides its caches, now: the kinds, the Make catalog, the declared marks, and each kind's summary
+ * in use (the store's, `summary-forms.ts`).
+ */
+export type WorldSources = {
+	readonly kinds: () => Kinds;
+	readonly catalog: () => MakeCatalog;
+	readonly marks: () => ReadonlyMap<string, TableItem<Mark>>;
+	readonly summaries: (kind: string) => SummaryDeclaration | undefined;
+};
+
 /** The World of one store object: `attach` for `Gives`, `commit` for the store's writes. */
 export class World {
 	readonly c: Caches;
@@ -212,18 +236,38 @@ export class World {
 	readonly #ancestorsOf = new Map<string, readonly string[]>();
 	#pending: Pending = emptyPending();
 	#flushing = false;
+	/** The open views (`world-views.ts`), kept current by every flush. */
+	readonly views: Views;
 	/** While a write's transaction runs: its feed is flushed once the transaction resolved, timed as the flush. */
 	#inCommit = false;
 	#queue: Promise<unknown> = Promise.resolve();
 	#closed = false;
 	readonly #unsubscribe: (() => void)[] = [];
 
-	/** The World over caches `c`, the kinds read through `kinds`, its own work under `context` (the store attempt's). */
-	constructor(c: Caches, kinds: () => Kinds, makeCatalog: () => MakeCatalog, context: Context) {
+	/** The World over caches `c`, reading what `reads` gives, its own work under `context` (the store attempt's). */
+	constructor(c: Caches, { kinds, catalog, marks, summaries }: WorldSources, context: Context) {
 		this.c = c;
 		this.#kinds = kinds;
-		this.#makeCatalog = makeCatalog;
+		this.#makeCatalog = catalog;
 		this.#context = context;
+		this.views = new Views(
+			c,
+			{
+				c,
+				seesLine: (state, line) => this.#seesLine(state, line),
+				ownerSeesLink: (state, row, workspace) => this.#ownerSeesLink(state, row, workspace),
+				summaryOf: summaries,
+				isLeaf: (kind) => this.#catalogNow().workspaceKind(kind)?.leaf !== false,
+				kindsOf: (of) => this.#kindsOf(of),
+				marks,
+				isOwner: (person) => this.c.persons.get({ person })?.owner === 1,
+				partiesOf: (person) => [
+					partyKey({ kind: "person", person }),
+					...personOf(this.c, person).groups.map(({ party }) => party),
+				],
+			},
+			context,
+		);
 		this.#unsubscribe.push(
 			c.workspaces.subscribe((changes) => {
 				for (const { before, after } of changes) this.#line(before, after);
@@ -456,6 +500,7 @@ export class World {
 		this.#memos.clear();
 		this.#memoKids.clear();
 		for (const observer of observers) observer.end({ kind: "failed", error });
+		this.views.closeAll();
 	}
 
 	/**
@@ -464,6 +509,12 @@ export class World {
 	 * outside a write (a store transaction of a job's, which still reaches its views).
 	 */
 	flush(): void {
+		this.#flushGives();
+		this.views.flush();
+	}
+
+	/** `flush`'s part for `Gives` and group views. */
+	#flushGives(): void {
 		const pending = this.#pending;
 		this.#pending = emptyPending();
 		if (this.#closed) return;
@@ -1034,6 +1085,59 @@ export class World {
 	/** Whether `id`'s result is memoized: workspaces below it ask for it, or a view watches it. */
 	#keeps(id: string): boolean {
 		return this.#viewsAt.has(id) || this.c.workspaces.index("children").get(id).size > 0;
+	}
+
+	/**
+	 * Whether viewer `state` sees line `line` (a view's admission of a line, rule 4 for one viewer): not under a cut
+	 * line; the owner always; anyone else counted there, from the parent's memoized result and the line's own member
+	 * and switch rows read by key for the viewer's parties (a leaf builds no entries).
+	 */
+	#seesLine(state: ViewerState, line: WorkspaceLine): boolean {
+		const above = line.parent === "" ? ABOVE_THE_ROOT : this.#accessOf(line.parent, this.#context);
+		if (above === GONE) return false;
+		if (state.owner) return true;
+		const workspace = line.workspace;
+		return countsAt(
+			above,
+			line.showsPeople,
+			state.parties,
+			state.viewer.kind === "person",
+			(party) => this.c.members.get({ workspace, partyKey: party }) !== undefined,
+			(party) => this.c.switches.get({ workspace, itemKey: party })?.shown,
+		);
+	}
+
+	/**
+	 * Whether owner `state` sees thing `row` at its link in `workspace` (a view's admission of a link): the line is
+	 * seen, and a tick of the kind for people is left after what is withheld from the owner's person there.
+	 */
+	#ownerSeesLink(state: ViewerState, row: ThingLine, workspace: string): boolean {
+		if (!state.owner) return false;
+		const line = this.c.workspaces.get({ workspace });
+		if (line === undefined || !this.#seesLine(state, line)) return false;
+		const kinds = this.#kinds();
+		// The owner's route at the link: the rows there withholding from their person (rule 5 for an owner).
+		const taken = new Set<string>();
+		for (const tick of this.c.ticks.index("at").get(workspace, row.thing).values()) {
+			if (tick.gives || tick.partyKey !== state.key) continue;
+			for (const entry of entriesOfRow(tick, kinds, this.#reported, this.#context)) taken.add(entry.tick);
+		}
+		return ownerAnswer(row.kind, kinds, 0, row, taken) !== undefined;
+	}
+
+	/** The workspace kinds and thing kinds `of` selects now: those named, an interface's, or every registered one. */
+	#kindsOf(of: ViewSpec["of"]): { readonly lines: ReadonlySet<string>; readonly things: ReadonlySet<string> } {
+		const lines = new Set<string>();
+		const things = new Set<string>();
+		const kinds = this.#kinds();
+		for (const kind of this.#catalogNow().kinds) {
+			const selected =
+				of.kind === "all" ||
+				(of.kind === "kinds" && of.kinds.includes(kind.name)) ||
+				(of.kind === "interface" && kind.of === "thing" && kinds.interfaceOf(kind.name) === of.name);
+			if (selected) (kind.of === "workspace" ? lines : things).add(kind.name);
+		}
+		return { lines, things };
 	}
 
 	/** Workspace `id`'s own thing from its entries, its Make rows kept when they equal those it had (`#make`). */

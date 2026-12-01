@@ -101,7 +101,17 @@ export const Workspaces = defineTable("things.workspaces", {
 		...ROW_FACTS,
 	},
 	key: ["workspace"],
-	indexes: { children: ["parent", "workspace"], under: ["pathText"], by_summary: ["kind", "summaryVersion"] },
+	// Children by parent (and kind); a subtree by the path text's prefix (and kind); a scope's lines by activity and by
+	// attention (the views' plans); a kind's summaries below a version (their migration).
+	indexes: {
+		children: ["parent", "workspace"],
+		children_of: ["parent", "kind"],
+		under: ["pathText"],
+		under_of: ["kind", "pathText"],
+		recent: ["parent", "touchedAt", "workspace"],
+		attentive: ["parent", "attention"],
+		by_summary: ["kind", "summaryVersion"],
+	},
 });
 
 /**

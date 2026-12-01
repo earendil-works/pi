@@ -139,10 +139,10 @@ function keyOf(party: Json): string {
 	}
 }
 
-/** Reads every table of the store in `path`. */
-export function readEverything(path: string): Everything {
+/** Reads every table of the store in `path` (its tables' owner object `owner`). */
+export function readEverything(path: string, owner = "things.store"): Everything {
 	const db = new DatabaseSync(path, { readOnly: true });
-	const all = (table: string) => db.prepare(`SELECT * FROM "things.store:things.${table}"`).all();
+	const all = (table: string) => db.prepare(`SELECT * FROM "${owner}:things.${table}"`).all();
 	const parsed = (value: unknown) => JSON.parse(String(value)) as Json;
 	const everything: Everything = {
 		workspaces: all("workspaces").map((r) => ({

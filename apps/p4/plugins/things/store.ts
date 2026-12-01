@@ -190,7 +190,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		self.open(
 			async (ctx) => {
 				const catalog = () => catalogOf(kindTable(), workspaceKinds.value, ownerTable());
-				world = new World(caches, kindsNow, catalog, ctx);
+				world = new World(
+					caches,
+					{
+						kinds: kindsNow,
+						catalog,
+						marks: () => marksRegistry.value,
+						summaries: (kind) => factsKind(kind)?.summary,
+					},
+					ctx,
+				);
 				await self.tx(async (tx) => {
 					await people.ensureOwner(tx, runtime.value.machine.user);
 					return tree.ensurePi(tx);

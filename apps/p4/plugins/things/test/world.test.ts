@@ -11,51 +11,25 @@
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
-import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	BACKGROUND_CONTEXT as context,
-	createHost,
-	defineFacet,
 	type FollowObserver,
 	isChordError,
-	local,
-	method,
-	openStore,
-	type P4Principal,
 	type Reference,
-	Server,
-	type StoreSelf,
-	sqliteBackend,
-	type Tx,
 	ticksOf,
 	until,
 } from "@earendil-works/p4/v1";
-import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { eventually, within } from "../../../test/until.ts";
-import { openCaches } from "../caches.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
-import { type CleanupSource, type Party, partyKey, type Source, THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
+import { type CleanupSource, type Party, partyKey, type Source } from "../contract.ts";
 import { Group } from "../group.ts";
-import { lookupOf } from "../lookup.ts";
-import { catalogOf } from "../makes.ts";
-import { openPeopleTables } from "../people.ts";
-import {
-	Links,
-	Marks,
-	SummaryForms,
-	Switches,
-	type Tables,
-	Things,
-	TickRows,
-	WorkspaceMembers,
-	Workspaces,
-} from "../tables.ts";
-import { Plain, WORKSPACE_ITEM, Workspace, WorkspaceContractKind } from "../workspace.ts";
+import { Workspace, WorkspaceContractKind } from "../workspace.ts";
 import type { Answers } from "../world.ts";
 import { World as TheWorld } from "../world.ts";
 import { BOARD_PLUGIN, Board, Defaults, Login, Seeded, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
 import { answersFrom, type Caller, type KindTicks, kindTicksOf, type MakeKinds, readEverything } from "./reference.ts";
 import { type World, world } from "./world.ts";
+import { probe } from "./world-probe.ts";
 
 /** The workspace ticks a row may name, as `Workspace` declares them (its internal `make` never), and Make ticks. */
 const WORKSPACE_TICKS = [
@@ -687,143 +661,6 @@ describe("what a change asks", () => {
 	});
 });
 
-/** The World alone on the things store's tables (a probe object of its own: no store, no kinds' plugins). */
-const Probe = local("test.world-probe", { version: 1, params: {}, members: { ready: method() } });
-
-/** What the probe opened: its `self`, its tables and its World (one probe host at a time). */
-let probed: { readonly self: StoreSelf<P4Principal>; readonly t: Tables; readonly world: TheWorld } | undefined;
-
-const PROBE_LOOKUP = lookupOf(
-	new Map([
-		[Board.name, { plugin: BOARD_PLUGIN, value: Board.info }],
-		[WORKSPACE_KIND, WORKSPACE_ITEM],
-	]),
-	new Map(),
-);
-const PROBE_CATALOG = catalogOf(
-	new Map([[Board.name, { plugin: BOARD_PLUGIN, value: Board.info }]]),
-	new Map([[Plain.name, { plugin: THINGS_PLUGIN, value: Plain.info }]]),
-	new Map(),
-);
-
-const probeFacet = defineFacet((host) => {
-	host.serve(Probe, (_params, self) => {
-		const t: Tables = {
-			things: self.table(Things),
-			workspaces: self.table(Workspaces),
-			links: self.table(Links),
-			workspaceMembers: self.table(WorkspaceMembers),
-			switches: self.table(Switches),
-			ticks: self.table(TickRows),
-			marks: self.table(Marks),
-			summaryForms: self.table(SummaryForms),
-			...openPeopleTables(self),
-		};
-		const caches = openCaches(self, t);
-		self.open(
-			async (ctx) => {
-				const opened = new TheWorld(
-					caches,
-					() => PROBE_LOOKUP,
-					() => PROBE_CATALOG,
-					ctx,
-				);
-				probed = { self, t, world: opened };
-				return opened;
-			},
-			(opened) => opened.close(),
-		);
-		return { ready: async () => null };
-	});
-});
-
-/** A probe host with its telemetry recorder; its World, a write helper and the rows the tests put. */
-async function probe(t: TestContext) {
-	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
-	const recorder = new InMemoryTelemetryContext();
-	const host = createHost<P4Principal>({
-		address: Server(),
-		principal: { kind: "server" },
-		store,
-		telemetry: recorder,
-		onError: (error) => console.error(error),
-	});
-	t.after(async () => {
-		await host.close(context);
-		await store.close(context);
-	});
-	const loaded = await host.load([{ name: "test-world-probe", facet: probeFacet }], context);
-	assert.deepEqual(loaded.failed, []);
-	await (await host.get(Probe, {}, context)).ready(context);
-	const { self, t: tables, world: w } = probed!;
-	const write = (fn: (tx: Tx) => void) => w.commit(() => self.tx(async (tx) => fn(tx), context));
-	const by = { kind: "plugin", plugin: "test" } as const;
-	const paths = new Map<string, readonly string[]>();
-	const put = {
-		line: (tx: Tx, workspace: string, parent = "") => {
-			const path = [...(paths.get(parent) ?? []), workspace];
-			paths.set(workspace, path);
-			tx.put(tables.workspaces, {
-				workspace,
-				kind: Plain.name,
-				name: workspace,
-				view: "",
-				madeBy: by,
-				madeByKey: "plugin/test",
-				madeAt: 0,
-				parent,
-				showsThings: true,
-				showsPeople: true,
-				path,
-				archivedAt: 0,
-				archivedBy: null,
-				pathText: path.map((id) => `${id}/`).join(""),
-				...NO_FACTS,
-			});
-		},
-		member: (tx: Tx, workspace: string, party: Party) =>
-			tx.put(tables.workspaceMembers, {
-				workspace,
-				partyKey: partyKey(party),
-				party,
-				source: by,
-				sourceKey: "plugin/test",
-			}),
-		board: (tx: Tx, thing: string, workspace: string) => {
-			tx.put(tables.things, {
-				thing,
-				kind: Board.name,
-				name: thing,
-				view: "",
-				madeBy: by,
-				madeByKey: "plugin/test",
-				madeAt: 0,
-				linkCount: 1,
-				...NO_FACTS,
-			});
-			tx.put(tables.links, { workspace, thing, of: Board.name });
-			tx.put(tables.ticks, {
-				workspace,
-				thing,
-				kind: Board.name,
-				partyKey: "everyone",
-				party: { kind: "everyone" },
-				tick: "read",
-				gives: true,
-				version: Board.contract.version,
-				source: by,
-				sourceKey: "plugin/test",
-			});
-		},
-	};
-	const count = (name: string) =>
-		recorder
-			.getMetrics()
-			.filter((metric) => metric.name === name)
-			.reduce((sum, metric) => sum + metric.value, 0);
-	return { world: w, self, write, put, tables, count };
-}
-
 /** An observer that keeps what it is told. */
 function told(into: Answers[], ended: string[] = []): FollowObserver<unknown> {
 	return {
@@ -833,9 +670,6 @@ function told(into: Answers[], ended: string[] = []): FollowObserver<unknown> {
 }
 
 const ADA = { kind: "person", person: "ada" } as const;
-
-/** A row's facts as the tree writes a new one's (made at 0). */
-const NO_FACTS = { touchedAt: 0, attention: "none", summary: null, summaryVersion: 0 } as const;
 
 describe("the World's own mechanics, on its caches", () => {
 	it("a workspace watched before it exists answers nothing; made, its view is told what it gives", async (t) => {

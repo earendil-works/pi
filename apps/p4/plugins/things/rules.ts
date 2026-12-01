@@ -398,6 +398,30 @@ export function personCounts(access: WorkspaceAccess, person: PartyKey, entries:
 	return parties.length === 0 ? NOBODY : { parties, named: person, guests, agent: false };
 }
 
+/**
+ * Rules 3 and 4 at one workspace for one viewer, read by key (a list's admission of a workspace's line, which builds no
+ * entries): whether one of `parties` (a person's own first, when `person`) is present there, from `above` (what the
+ * workspace above ends up with) and the workspace's own rows asked one party at a time (`member`: put in here; `shown`:
+ * its switch here, `undefined` for none) with its people default `showsPeople`; a person hidden here (item 106: from
+ * above unless put in here, or by a switch here) counts as nothing. The same as `partiesHere` and `hiddenHere` followed
+ * by `personCounts` (the view oracle checks it against the reference model's answers).
+ */
+export function countsAt(
+	above: WorkspaceAccess,
+	showsPeople: boolean,
+	parties: readonly PartyKey[],
+	person: boolean,
+	member: (party: PartyKey) => boolean,
+	shown: (party: PartyKey) => boolean | undefined,
+): boolean {
+	if (above === GONE) return false;
+	if (person) {
+		const self = parties[0]!;
+		if (!member(self) && (above.hidden.has(self) || shown(self) === false)) return false;
+	}
+	return parties.some((party) => member(party) || (above.present.has(party) && (shown(party) ?? showsPeople)));
+}
+
 /** Rule 4 for an agent: its named party and the agents, if its named party is present. */
 export function agentCounts(access: WorkspaceAccess, agent: PartyKey): Counted {
 	return access.present.has(agent) ? { parties: [agent, AGENTS], named: agent, guests: false, agent: true } : NOBODY;
