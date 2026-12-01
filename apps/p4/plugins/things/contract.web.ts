@@ -3,7 +3,8 @@
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`), and the types they take (`ThingViewProps`, `MakeProps`).
 // The page components' tokens (`Settings`, `WhatIsHere`, `WhoIsHere`, `AddThing`, `Invite`, `ShareAndTicks`,
 // `ManageDialog`, `FromLabel`, `SettingsButton`, `SheetFrame`), the list hooks and Who may's (`lists-page.ts`,
-// `who-may-page.ts`), a kind's parts embedded (`thing-part.ts`) and the views' order (`use-view-order.ts`). Tokens,
+// `who-may-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order (`use-view-order.ts`) and whether a
+// component renders inside a hosted view (`hosted-view-scope.ts`). Tokens,
 // data and hooks only: the base bundle carries this file (`/v1/web` re-exports it); the components behind the tokens
 // are the things plugin's web facet's (`web.tsx`), so a live apply of the plugin changes them on every open page.
 
@@ -21,6 +22,7 @@ import { Workspace } from "./workspace.ts";
 export { type AppEntry, type AppRegistry, type AppShows, composeAppEntries } from "./app-entries.ts";
 export type { MakeProps } from "./hooks.ts";
 export { useHostedRoute } from "./hosted-route.ts";
+export { InHostedView, useHostedView } from "./hosted-view-scope.ts";
 export { type InheritedAppAnswer, useInheritedApp } from "./inherited-app.ts";
 export {
 	type ListFrom,

@@ -86,6 +86,7 @@ describe("the bases", () => {
 				"plugins/things/contract.web.ts",
 				"plugins/things/held-make.ts",
 				"plugins/things/hosted-route.ts",
+				"plugins/things/hosted-view-scope.ts",
 				"plugins/things/inherited-app.ts",
 				"plugins/things/lists-page.ts",
 				"plugins/things/me.ts",

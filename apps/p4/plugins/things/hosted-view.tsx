@@ -5,10 +5,12 @@
 // nothing. An app view runs through the base's app route (`useAppReading`): its corrections replace the piece in place;
 // a reader the app no longer lets in sees the target's own view, whose face the host corrects. Every other view gets
 // its route over the piece (`useHostedRoute`). It renders inside the current `ViewHostProvider`, so a hosted part's
-// `openTarget` reaches the nearest host.
+// `openTarget` reaches the nearest host, and inside `InHostedView`, so what belongs to the page's top view alone (the
+// top bar's slot) knows it is not.
 
 import type { OnPiece, Target } from "@earendil-works/p4/v1/web";
-import { useRegistry } from "@earendil-works/p4/v1/web";
+// Through `/v1/web`, not by path: the page's one context, which the top bar's slot reads.
+import { InHostedView, useRegistry } from "@earendil-works/p4/v1/web";
 import { useEffect } from "react";
 import { isAppView, useAppReading } from "./app-reading.ts";
 import { AppRun } from "./app-route.tsx";
@@ -18,8 +20,17 @@ import { NotAvailable, NoView } from "./not-available.tsx";
 import { WorkspacePages } from "./thing-page.ts";
 import { type Shown, useViewOrder } from "./use-view-order.ts";
 
-/** A registered view of `target`, hosted with its piece (see the file's head). */
-export function HostedViewPart({ target, view, piece, onPiece }: HostedViewProps) {
+/** A registered view of `target`, hosted with its piece (see the file's head), marked as hosted. */
+export function HostedViewPart(props: HostedViewProps) {
+	return (
+		<InHostedView>
+			<Hosted {...props} />
+		</InHostedView>
+	);
+}
+
+/** What `HostedViewPart` shows. */
+function Hosted({ target, view, piece, onPiece }: HostedViewProps) {
 	const pages = useRegistry(WorkspacePages);
 	const isApp = target.kind === "workspace" && isAppView(pages, view);
 	const app = useAppReading(
