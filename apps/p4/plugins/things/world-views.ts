@@ -1,4 +1,4 @@
-// The World's open views (target §14, "Views"; the proof's flush, proto-world `bench/world/world.ts`): each spec's view
+// The World's open views (target §14, "Views"; their flush as the World page proved it): each spec's view
 // opened once and shared by every screen showing it, filed by scope (those right in a workspace, those under it) and by
 // viewer, and kept current commit by commit. It classifies no commit: each changed row of each table maps to "re-check
 // these rows in these views":
@@ -89,6 +89,10 @@ export class Views implements WorldReads {
 	#draining = false;
 	readonly #idle: (() => void)[] = [];
 	#buffer: Buffer = emptyBuffer();
+	/** The key its line reads take, reused (a cached table's `get` reads its key and keeps nothing). */
+	readonly #lineKey = { workspace: "" };
+	/** The caches' feeds it listens to, released when the World closes. */
+	readonly #unsubscribe: (() => void)[] = [];
 
 	constructor(c: Caches, world: ViewsWorld, context: Context) {
 		this.c = c;
@@ -101,23 +105,28 @@ export class Views implements WorldReads {
 				const buffered = map(this.#buffer);
 				for (const change of changes) {
 					const earlier = buffered.get(change.key);
-					buffered.set(change.key, earlier === undefined ? change : { ...change, before: earlier.before });
+					if (earlier === undefined) buffered.set(change.key, change);
+					// Made and gone again before a flush: no change at all.
+					else if (earlier.before === undefined && change.after === undefined) buffered.delete(change.key);
+					else buffered.set(change.key, { ...change, before: earlier.before });
 				}
 			};
-		c.workspaces.subscribe(into((b) => b.lines));
-		c.things.subscribe(into((b) => b.things));
-		c.links.subscribe(into((b) => b.links));
-		c.members.subscribe(into((b) => b.members));
-		c.switches.subscribe(into((b) => b.switches));
-		c.ticks.subscribe(into((b) => b.ticks));
-		c.marks.subscribe(into((b) => b.marks));
-		c.groups.subscribe(into((b) => b.groups));
-		c.persons.subscribe((changes) => {
-			for (const { before, after } of changes) this.#buffer.persons.add((after ?? before)!.person);
-		});
-		c.groupMembers.subscribe((changes) => {
-			for (const { before, after } of changes) this.#buffer.persons.add((after ?? before)!.person);
-		});
+		this.#unsubscribe.push(
+			c.workspaces.subscribe(into((b) => b.lines)),
+			c.things.subscribe(into((b) => b.things)),
+			c.links.subscribe(into((b) => b.links)),
+			c.members.subscribe(into((b) => b.members)),
+			c.switches.subscribe(into((b) => b.switches)),
+			c.ticks.subscribe(into((b) => b.ticks)),
+			c.marks.subscribe(into((b) => b.marks)),
+			c.groups.subscribe(into((b) => b.groups)),
+			c.persons.subscribe((changes) => {
+				for (const { before, after } of changes) this.#buffer.persons.add((after ?? before)!.person);
+			}),
+			c.groupMembers.subscribe((changes) => {
+				for (const { before, after } of changes) this.#buffer.persons.add((after ?? before)!.person);
+			}),
+		);
 	}
 
 	seesLine(state: ViewerState, line: WorkspaceLine): boolean {
@@ -140,9 +149,11 @@ export class Views implements WorldReads {
 	pathNames(workspace: string): string {
 		const known = this.#paths.get(workspace);
 		if (known !== undefined) return known;
-		const line = this.c.workspaces.get({ workspace });
-		if (line === undefined || line.parent === "") return "";
-		const names = join(this.pathNames(line.parent), line.name);
+		this.#lineKey.workspace = workspace;
+		const line = this.c.workspaces.get(this.#lineKey);
+		if (line === undefined) return "";
+		// A root's names are none (the names start below it).
+		const names = line.parent === "" ? "" : join(this.pathNames(line.parent), line.name);
 		if (this.c.workspaces.index("children").get(workspace).size > 0) this.#paths.set(workspace, names);
 		return names;
 	}
@@ -195,9 +206,33 @@ export class Views implements WorldReads {
 		}
 	}
 
-	/** Closes every view (the World closed with its store attempt). */
+	/** Closes every view and stops listening to the caches (the World closed with its store attempt). */
 	closeAll(): void {
 		for (const view of [...this.#views]) this.close(view);
+		for (const unsubscribe of this.#unsubscribe.splice(0)) unsubscribe();
+	}
+
+	/**
+	 * What a spec means changed (kinds, workspace kinds, interfaces' owners, declared marks, the summaries in use): every
+	 * view resolved again (one a spec no longer resolves holds nothing, its observers told) and built again after the
+	 * commit, off its path; until then its touches are dropped (`stale`).
+	 */
+	redeclared(): void {
+		for (const view of this.#views) {
+			let resolved: Resolved | undefined;
+			try {
+				resolved = this.#resolve(view.spec);
+			} catch (error) {
+				reportError(`things: view ${view.id} no longer resolves; it holds nothing`, error, this.#context);
+			}
+			view.redeclare(resolved);
+			for (const name of view.resolved.marks.keys()) this.#readMarks(view.state, name);
+			if (!view.stale) {
+				view.stale = true;
+				this.#stale.add(view);
+			}
+		}
+		if (this.#stale.size > 0) this.#drain();
 	}
 
 	/** How many views are open, and the viewers, their parties' files, marks and path names kept for them. */
@@ -268,11 +303,10 @@ export class Views implements WorldReads {
 		];
 		for (const field of fields.filter((each) => each.startsWith("summary."))) {
 			const name = field.slice("summary.".length);
+			// Every selected kind's summary in use declares it (a kind with none declares no field).
 			for (const kind of [...lines, ...things]) {
-				const fieldsOf = this.#w.summaryOf(kind)?.fields as readonly string[] | undefined;
-				if (fieldsOf !== undefined && !fieldsOf.includes(name)) {
-					throw invalid("args", `things: ${kind}'s summary declares no field ${name}`);
-				}
+				const fieldsOf: readonly string[] = this.#w.summaryOf(kind)?.fields ?? [];
+				if (!fieldsOf.includes(name)) throw invalid("args", `things: ${kind}'s summary declares no field ${name}`);
 			}
 		}
 		return { lineKinds: lines, thingKinds: things, marks };
@@ -306,7 +340,7 @@ export class Views implements WorldReads {
 		if (state.viewer.kind !== "person" || state.marks.has(name)) return;
 		const rows = new Map<string, MarkValue>();
 		for (const mark of this.c.marks.index("mine").get(state.viewer.person, name).values()) {
-			rows.set(mark.row, mark.value as MarkValue);
+			rows.set(mark.row, markValue(mark));
 		}
 		state.marks.set(name, rows);
 	}
@@ -453,10 +487,16 @@ export class Views implements WorldReads {
 						for (const view of this.#placeReaders) rebuild(view);
 					} else renamed.push(after.workspace);
 				}
-			} else if (this.c.workspaces.index("children").get(line.workspace).size > 0) {
-				// A container made or cut: who is present below it changed for everyone (a cut gives nothing below).
+			} else {
+				// Its names, and its parent's if it was the last below it (its names change with its role): read anew.
 				this.#paths.delete(line.workspace);
-				this.#at(line.workspace, undefined, touch, rebuild, line);
+				if (after === undefined && this.c.workspaces.index("children").get(line.parent).size === 0) {
+					this.#paths.delete(line.parent);
+				}
+				// A container made or cut: who is present below it changed for everyone (a cut gives nothing below).
+				if (this.c.workspaces.index("children").get(line.workspace).size > 0) {
+					this.#at(line.workspace, undefined, touch, rebuild, line);
+				}
 			}
 			// Nothing a view reads or shows changed (its view, its maker): the new record only takes the old one's slot.
 			const swap = before !== undefined && after !== undefined && sameShown(before, after);
@@ -503,7 +543,11 @@ export class Views implements WorldReads {
 			return;
 		}
 		if (!line.pathText.startsWith(scope.pathText)) return;
-		if (view.spec.depth === "here" && line.parent !== scope.workspace) return;
+		if (view.spec.depth === "here") {
+			// Right in the scope: the line's own row is all a presence change at it reaches.
+			if (line.parent === scope.workspace) touch(view, { table: "line", id: line.workspace });
+			return;
+		}
 		if (this.c.workspaces.index("children").get(line.workspace).size > 0) {
 			rebuild(view);
 			return;
@@ -524,7 +568,7 @@ export class Views implements WorldReads {
 			const rows = state?.marks.get(row.mark);
 			if (rows !== undefined) {
 				if (after === undefined) rows.delete(row.row);
-				else rows.set(row.row, after.value as MarkValue);
+				else rows.set(row.row, markValue(after));
 			}
 			for (const view of this.#byViewer.get(`person/${row.person}`) ?? []) {
 				if (!view.readsMark(row.mark)) continue;
@@ -599,9 +643,17 @@ function beforesOf(b: Buffer): Befores {
 	const marks = new Map<string, Map<string, Map<string, MarkValue | undefined>>>();
 	for (const { before, after } of b.marks.values()) {
 		const row = (before ?? after)!;
-		nested(nested(marks, row.person), row.mark).set(row.row, before?.value as MarkValue | undefined);
+		nested(nested(marks, row.person), row.mark).set(row.row, before === undefined ? undefined : markValue(before));
 	}
 	return { lines, links, things, marks };
+}
+
+/**
+ * A stored mark's value: a value of its mark's schema (a flag, a number or a text), which `MarkWrites.set` checked when
+ * it was written; the column's own type is any JSON.
+ */
+function markValue(row: MarkLine): MarkValue {
+	return row.value as MarkValue;
 }
 
 /** The map under `key` in `maps`, made when absent. */

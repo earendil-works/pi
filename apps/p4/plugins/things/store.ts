@@ -160,7 +160,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const summaries = new SummariesInUse(
 			t,
 			(fn, ctx) => self.tx(fn, ctx),
-			() => migrate(),
+			() => {
+				// A summary in use changed: the stored rows migrate, and the views reading summaries read anew.
+				migrate();
+				world?.views.redeclared();
+			},
 		);
 		const notifySummaries = () => {
 			if (live === undefined) return;
@@ -379,6 +383,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// An interface's owner registered, gone or replaced: what each kind is listed as implementing (answers, the
 		// interfaces' Make offers) follows it, installed as the kinds are.
 		self.on(interfaces, () => installKinds());
+		// A mark declared or gone: the views naming marks resolve again.
+		self.on(marksRegistry, () => world?.views.redeclared());
 		// A workspace kind registered or gone: the World's catalog follows it.
 		self.on(workspaceKinds, async () => {
 			notifySummaries();

@@ -197,7 +197,7 @@ const THE_AGENTS: Counted = { parties: [AGENTS], named: undefined, guests: false
 
 /**
  * What a World reads besides its caches, now: the kinds, the Make catalog, the declared marks, and each kind's summary
- * in use (the store's, `summary-forms.ts`).
+ * in use (the store's, `summaries-in-use.ts`).
  */
 export type WorldSources = {
 	readonly kinds: () => Kinds;
@@ -257,7 +257,8 @@ export class World {
 				seesLine: (state, line) => this.#seesLine(state, line),
 				ownerSeesLink: (state, row, workspace) => this.#ownerSeesLink(state, row, workspace),
 				summaryOf: summaries,
-				isLeaf: (kind) => this.#catalogNow().workspaceKind(kind)?.leaf !== false,
+				// Only a registered leaf kind is a leaf: a workspace of a kind no plugin registers shows what is in it.
+				isLeaf: (kind) => this.#catalogNow().workspaceKind(kind)?.leaf === true,
 				kindsOf: (of) => this.#kindsOf(of),
 				marks,
 				isOwner: (person) => this.c.persons.get({ person })?.owner === 1,
@@ -397,6 +398,7 @@ export class World {
 			this.#catalog = undefined;
 			this.#pending.all = true;
 			this.flush();
+			this.views.redeclared();
 		});
 	}
 
@@ -407,6 +409,8 @@ export class World {
 	catalogChanged(): Promise<void> {
 		return this.#run(async () => {
 			const next = this.#makeCatalog();
+			// What a list view selects reads every registered workspace kind: re-resolved at any change.
+			this.views.redeclared();
 			if (this.#catalog !== undefined && sameCatalog(this.#catalog, next)) return;
 			this.#catalog = next;
 			for (const view of this.#views) this.#ask(view);

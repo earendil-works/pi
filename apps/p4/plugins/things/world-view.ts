@@ -1,4 +1,4 @@
-// One open view of the World (target §14, "Views"; the proof's view, proto-world `bench/world/view.ts`): its rows are
+// One open view of the World (target §14, "Views"; as the World page proved it): its rows are
 // the cached records themselves, held by reference in one sorted array (8 bytes a slot): a workspace's line, or a link
 // (a thing at one of its links). Its order is computed from the record (a link's: from its thing's), its summary (only
 // at its kind's summary in use) and its viewer's marks, never stored; what a page shows is made only for the rows a
@@ -85,6 +85,9 @@ export type Befores = {
 	readonly marks: ReadonlyMap<string, ReadonlyMap<string, ReadonlyMap<string, MarkValue | undefined>>>;
 };
 
+/** What a spec that no longer resolves selects: nothing. */
+const NOTHING: Resolved = { lineKinds: new Set(), thingKinds: new Set(), marks: new Map() };
+
 /** No changes: the befores outside a flush. */
 export const NO_BEFORES: Befores = { lines: new Map(), links: new Map(), things: new Map(), marks: new Map() };
 
@@ -108,10 +111,20 @@ export function isLink(ref: Ref): ref is LinkLine {
 export type Changed = number | undefined;
 
 /** What a view did: the counted tests read it (plain numbers, no telemetry: one is added per comparison). */
-export type ViewCounts = { decorated: number; compared: number; passes: number };
+export type ViewCounts = {
+	/** Orders computed once (`Decorated`). */
+	decorated: number;
+	/** Comparisons of a held row with a decorated one (searches, merges). */
+	compared: number;
+	/** Comparisons of two decorated rows (the sorts of a build and of a pass's rows anew). */
+	sorted: number;
+	/** Candidates evaluated (a build's, a settle's). */
+	evaluated: number;
+	passes: number;
+};
 
-/** A missing number: sorts last (ascending, the order every view keeps). */
-const MISSING = Number.MAX_SAFE_INTEGER;
+/** A missing number: sorts last both ways (no stored number is infinite: facts, summaries and marks are JSON). */
+const MISSING = Number.POSITIVE_INFINITY;
 
 /** A touched candidate: evaluated again, or (`swap`) only its new record taken in its slot. */
 type Touch = { readonly candidate: Candidate; readonly swap: boolean };
@@ -128,8 +141,11 @@ type Decorated = {
 	readonly second: string;
 };
 
-/** A number sort key. */
-type NumberSort = Exclude<Sort, { readonly by: "name" | "kind" | "where" }>;
+/** A number sort key, resolved once: a fact, a summary's field or a mark, and its direction. */
+type NumberKey =
+	| { readonly kind: "fact"; readonly field: "touchedAt" | "madeAt"; readonly desc: boolean }
+	| { readonly kind: "summary"; readonly field: string; readonly desc: boolean }
+	| { readonly kind: "mark"; readonly name: string; readonly desc: boolean };
 
 /** A text sort key. */
 type TextSort = Extract<Sort, { readonly by: "name" | "kind" | "where" }>;
@@ -139,12 +155,19 @@ export class View {
 	readonly id: string;
 	readonly spec: ViewSpec;
 	readonly state: ViewerState;
-	readonly resolved: Resolved;
+	resolved: Resolved;
 	/** The row fields its where, sort and group read (a change of another field leaves its order alike). */
 	readonly reads: ReadonlySet<string>;
-	readonly counts: ViewCounts = { decorated: 0, compared: 0, passes: 0 };
+	readonly counts: ViewCounts = { decorated: 0, compared: 0, sorted: 0, evaluated: 0, passes: 0 };
+	/** Whether its spec no longer resolves (a mark or a summary field no longer declared): it holds nothing. */
+	#unresolved = false;
+	/** The sorts' comparator, counted (one function for its life: a sort allocates no comparator). */
+	readonly #sortOrder = (a: Decorated, b: Decorated): number => {
+		this.counts.sorted++;
+		return compareDecorated(a, b);
+	};
 	readonly #w: WorldReads;
-	readonly #numbers: readonly NumberSort[];
+	readonly #numbers: readonly NumberKey[];
 	readonly #text: TextSort | undefined;
 	since: number;
 	keep: ReadonlySet<string>;
@@ -173,7 +196,13 @@ export class View {
 		this.#w = world;
 		this.since = spec.since ?? 0;
 		this.keep = new Set(spec.keep ?? []);
-		this.#numbers = spec.sort.filter((sort): sort is NumberSort => !isText(sort));
+		this.#numbers = spec.sort.flatMap((sort): NumberKey[] => {
+			const desc = sort.dir === "desc";
+			if (sort.by === "mark") return [{ kind: "mark", name: sort.mark, desc }];
+			if (sort.by === "summary") return [{ kind: "summary", field: sort.field, desc }];
+			if (sort.by === "touchedAt" || sort.by === "madeAt") return [{ kind: "fact", field: sort.by, desc }];
+			return [];
+		});
 		this.#text = spec.sort.find(isText);
 		const reads = new Set<string>(["name", "kind"]);
 		for (const condition of conditionsOf(spec.where)) {
@@ -198,16 +227,24 @@ export class View {
 		return this.resolved.marks.has(name);
 	}
 
+	/** Its spec resolved again (`undefined`: it no longer resolves, and holds nothing); built again by the World. */
+	redeclare(resolved: Resolved | undefined): void {
+		this.#unresolved = resolved === undefined;
+		this.resolved = resolved ?? NOTHING;
+	}
+
 	/** Builds its rows from scratch (on open, and when stale): its candidates evaluated, sorted once. */
 	build(): Changed {
 		this.#clearTouches();
 		this.stale = false;
 		const decorated: Decorated[] = [];
-		for (const candidate of this.candidates()) {
-			const ref = this.#evaluate(candidate);
-			if (ref !== undefined) decorated.push(this.#decorate(ref));
+		if (!this.#unresolved) {
+			for (const candidate of this.candidates()) {
+				const ref = this.#evaluate(candidate);
+				if (ref !== undefined) decorated.push(this.#decorate(ref));
+			}
 		}
-		decorated.sort(compareDecorated);
+		decorated.sort(this.#sortOrder);
 		const before = this.rows;
 		const after = decorated.map(({ ref }) => ref);
 		this.rows = after;
@@ -235,10 +272,18 @@ export class View {
 	#plan(scope: WorkspaceLine): Set<string> | undefined {
 		const where = this.spec.where;
 		if (this.spec.depth !== "here" || this.resolved.thingKinds.size > 0 || where === undefined) return undefined;
-		const conditions = where.op === "or" ? where.of : where.op === "and" ? undefined : [where];
-		if (conditions === undefined) return undefined;
+		// An `and` plans through any one of its conditions (the row is evaluated against all of them anyway).
+		if (where.op === "and") {
+			for (const condition of where.of) {
+				const ids = new Set<string>();
+				if (this.#planOf(condition, scope, ids)) return ids;
+			}
+			return undefined;
+		}
 		const ids = new Set<string>();
-		for (const condition of conditions) if (!this.#planOf(condition, scope, ids)) return undefined;
+		for (const condition of where.op === "or" ? where.of : [where]) {
+			if (!this.#planOf(condition, scope, ids)) return undefined;
+		}
 		return ids;
 	}
 
@@ -345,11 +390,16 @@ export class View {
 		return this.settle(NO_BEFORES);
 	}
 
-	/** Replaces `keep`: the rows kept before and now are checked again. */
+	/** Replaces `keep`: the rows kept before and now are checked again (a line, or a thing at each of its links). */
 	setKeep(keep: readonly string[]): Changed {
 		const touched = new Set([...this.keep, ...keep]);
 		this.keep = new Set(keep);
-		for (const id of touched) this.touch({ table: "line", id }, false);
+		for (const id of touched) {
+			this.touch({ table: "line", id }, false);
+			for (const link of this.#w.c.links.index("byThing").get(id).values()) {
+				this.touch({ table: "link", thing: id, at: link.workspace }, false);
+			}
+		}
 		return this.settle(NO_BEFORES);
 	}
 
@@ -360,7 +410,8 @@ export class View {
 	settle(befores: Befores): Changed {
 		const k = this.#touched;
 		if (k === 0) return undefined;
-		const n = this.rows.length;
+		// The view's size after the settle at most: an empty view filled by many rows is one sorted batch too.
+		const n = this.rows.length + k;
 		if (k * Math.log2(n + 1) > n) return this.#pass();
 		return this.#oneByOne(befores);
 	}
@@ -421,18 +472,24 @@ export class View {
 		const lines = this.#lines;
 		const links = this.#links;
 		const kept: Ref[] = [];
-		for (const ref of this.rows) {
+		// The first touched row held: what it shows may have changed though its record is the same (a link whose thing
+		// changed, a mark behind it).
+		let first = Number.MAX_SAFE_INTEGER;
+		this.rows.forEach((ref, at) => {
 			const touch = isLink(ref) ? links.get(ref.thing)?.get(ref.workspace) : lines.get(ref.workspace);
 			if (touch === undefined) kept.push(ref);
-			else if (touch.swap) kept.push(this.#refOf(touch.candidate) ?? ref);
-		}
+			else {
+				if (!touch.swap) first = Math.min(first, at);
+				if (touch.swap) kept.push(this.#refOf(touch.candidate) ?? ref);
+			}
+		});
 		const added: Decorated[] = [];
 		for (const { candidate, swap } of this.#takeTouches()) {
 			if (swap) continue;
 			const ref = this.#evaluate(candidate);
 			if (ref !== undefined) added.push(this.#decorate(ref));
 		}
-		added.sort(compareDecorated);
+		added.sort(this.#sortOrder);
 		const merged: Ref[] = [];
 		let j = 0;
 		for (const ref of kept) {
@@ -442,7 +499,9 @@ export class View {
 		while (j < added.length) merged.push(added[j++]!.ref);
 		const before = this.rows;
 		this.rows = merged;
-		return firstDifference(before, merged);
+		const changed = firstDifference(before, merged);
+		const at = Math.min(first, changed ?? Number.MAX_SAFE_INTEGER);
+		return at === Number.MAX_SAFE_INTEGER ? undefined : at;
 	}
 
 	/** The touches, taken (each once), cleared. */
@@ -586,9 +645,9 @@ export class View {
 	}
 
 	/** A number sort key's value (a descending one negated; missing: last either way). */
-	#value(sort: NumberSort, id: string, row: WorkspaceLine | ThingLine): number {
-		const n = this.#number(sort, id, row);
-		return n === MISSING ? MISSING : sort.dir === "desc" ? -n : n;
+	#value(key: NumberKey, id: string, row: WorkspaceLine | ThingLine): number {
+		const n = this.#number(key, id, row);
+		return n === MISSING ? MISSING : key.desc ? -n : n;
 	}
 
 	/** The record whose fields `ref` shows: the line itself, a link's thing (before, inside a lookup). */
@@ -601,6 +660,7 @@ export class View {
 
 	/** Its row for `candidate` now: the record, or `undefined` (gone, out of scope, not seen, filtered out). */
 	#evaluate(candidate: Candidate): Ref | undefined {
+		this.counts.evaluated++;
 		const { c } = this.#w;
 		if (candidate.table === "line") {
 			const line = c.workspaces.get({ workspace: candidate.id });
@@ -699,12 +759,20 @@ export class View {
 			: false;
 	}
 
-	#number(sort: NumberSort, id: string, row: WorkspaceLine | ThingLine): number {
-		if (sort.by === "mark") {
-			const value = this.#mark(sort.mark, id);
-			return typeof value === "boolean" ? (value ? 1 : 0) : typeof value === "number" ? value : MISSING;
+	/** A number key's value for row `id` (record `row`), read in place (no text built). */
+	#number(key: NumberKey, id: string, row: WorkspaceLine | ThingLine): number {
+		switch (key.kind) {
+			case "mark": {
+				const value = this.#mark(key.name, id);
+				return typeof value === "boolean" ? (value ? 1 : 0) : typeof value === "number" ? value : MISSING;
+			}
+			case "fact":
+				return row[key.field];
+			case "summary": {
+				const value = this.summaryOf(row)?.[key.field];
+				return typeof value === "number" ? value : MISSING;
+			}
 		}
-		return this.#field(sort.by === "summary" ? `${SUMMARY}${sort.field}` : sort.by, row) ?? MISSING;
 	}
 
 	#textOf(sort: TextSort, ref: Ref, at: string, row: WorkspaceLine | ThingLine): string {
