@@ -1,11 +1,14 @@
 // Ordered sources (ERNDL-1317, D231, D232): `self.ordered(attach)`, the implementation of an ordered member. Another
 // runtime (the things layer's access index) keeps every row of the member in its order and tells changes through a
-// synchronous observer, Chord's watch shapes as `self.follow`'s: a value (the whole array, immutable by convention)
-// and the ops that made it of the one before. The source is attached only while a list reads it (a window is open;
-// ERNDL-1242's rule), so a provider computes nothing for nobody; screens of one provider object share one attachment.
-// Each change reaches the windows inside the batch that applied it, in its adopt phase, so every list's frame is in
-// that commit; its ops are read once here, as splices of the rows before, which each window walks only as far as it
-// reaches.
+// synchronous observer, Chord's watch shapes as `self.follow`'s: a value (the whole array) and the ops that made it of
+// the one before. With `project` (ERNDL-1381) the array holds the owner's values (records), in the order of the rows
+// they project to, and each window projects only the values it shows. The array is immutable by convention, or the
+// owner's own array spliced in place: a call that hands the array the source holds is applied at once (inside the
+// batch running, or in one of its own), never queued, so no window reads an array that moved on. The source is
+// attached only while a list reads it (a window is open; ERNDL-1242's rule), so a provider computes nothing for
+// nobody; screens of one provider object share one attachment. Each change reaches the windows inside the batch that
+// applied it, in its adopt phase, so every list's frame is in that commit; its ops are read once here, as splices of
+// the rows before, which each window walks only as far as it reaches.
 
 import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
@@ -29,14 +32,33 @@ export type OrderedOwner = {
 	report(error: unknown): void;
 };
 
-/** An ordered source's rows: the whole array, in the member's order. */
-export type OrderedRowsValue = readonly JsonValue[];
+/**
+ * An ordered source's values: the whole array, in the member's order (of the rows they are, or project to). Rows of the
+ * member without `project`, the owner's values with it.
+ */
+export type OrderedRowsValue = readonly unknown[];
+
+/** How an ordered source's values become the member's rows (`self.ordered`'s `project`); none: they are its rows. */
+export type Projection = (value: unknown) => JsonValue;
 
 /**
- * One change of a source's rows as its windows take it: at `at` of the rows before, `removed` rows taken out and
+ * `self.ordered`'s options as plugin code gives them (declaration policy: bundled without type checks): none, or
+ * `{ project }`, a function.
+ */
+export function orderedProjection(options: unknown, label: string): Projection | undefined {
+	if (options === undefined) return undefined;
+	const project =
+		typeof options === "object" && options !== null ? (options as { project?: unknown }).project : undefined;
+	if (typeof project !== "function")
+		throw new Error(`${label}: self.ordered(attach, { project }): project is a function`);
+	return project as Projection;
+}
+
+/**
+ * One change of a source's values as its windows take it: at `at` of the values before, `removed` taken out and
  * `inserted` put in. A change's splices are in ascending order and do not overlap.
  */
-export type SourceSplice = { readonly at: number; readonly removed: number; readonly inserted: readonly JsonValue[] };
+export type SourceSplice = { readonly at: number; readonly removed: number; readonly inserted: readonly unknown[] };
 
 /** A window over an ordered source (`ordered-window.ts`): told of its changes, each inside the batch that made it. */
 export interface RowsListener {
@@ -71,7 +93,7 @@ type OrderedState =
 	| { readonly kind: "waiting"; readonly timer: ReturnType<typeof setTimeout> }
 	| { readonly kind: "detached" };
 
-type Detach = FollowAttachment<JsonValue[]>["detach"];
+type Detach = FollowAttachment<unknown[]>["detach"];
 
 /**
  * One attachment, by which its observer's calls are told apart: while it attaches, the last call and the end its
@@ -82,7 +104,7 @@ type Detach = FollowAttachment<JsonValue[]>["detach"];
  * host: a settlement after that detaches what it brings through the report its settlement was given.
  */
 type Pending = {
-	last: WatchCall<JsonValue[]> | undefined;
+	last: WatchCall<unknown[]> | undefined;
 	end: WatchEnd | undefined;
 	source: OrderedSource | undefined;
 };
@@ -97,7 +119,9 @@ const RETIRED_START: OrderedStart = { kind: "retired" };
 export class OrderedSource {
 	/** Type only (`OrderedRows<T>`): its rows. */
 	declare readonly "~rows": JsonValue[] | undefined;
-	readonly #attach: FollowAttach<JsonValue[]>;
+	/** How its values become the member's rows (`undefined`: they are its rows); its windows project what they show. */
+	readonly project: Projection | undefined;
+	readonly #attach: FollowAttach<unknown[]>;
 	readonly #owner: OrderedOwner;
 	readonly #windows = new Set<RowsListener>();
 	#state: OrderedState = IDLE;
@@ -110,14 +134,15 @@ export class OrderedSource {
 	/** The backoff of the attachment after a failure; reset by a value. */
 	#delay: number | undefined;
 	/** Calls not applied yet: made outside a batch, applied in one on the next microtask. */
-	#queued: WatchCall<JsonValue[]>[] = [];
+	#queued: WatchCall<unknown[]>[] = [];
 	#scheduled = false;
 	/** Whether a check of its windows is queued (a microtask after the last one closed). */
 	#checking = false;
 
-	constructor(attach: FollowAttach<JsonValue[]>, owner: OrderedOwner) {
+	constructor(attach: FollowAttach<unknown[]>, owner: OrderedOwner, project?: Projection) {
 		this.#attach = attach;
 		this.#owner = owner;
+		this.project = project;
 	}
 
 	/** Its object in errors. */
@@ -219,7 +244,7 @@ export class OrderedSource {
 				return;
 			}
 			this.#owner.metrics.counter("chord.ordered.attaches").add(1, { reason });
-			let attaching: Promise<FollowAttachment<JsonValue[]> | undefined>;
+			let attaching: Promise<FollowAttachment<unknown[]> | undefined>;
 			try {
 				attaching = this.#attach(OrderedSource.#observer(pending), this.#owner.context);
 			} catch (error) {
@@ -239,10 +264,10 @@ export class OrderedSource {
 	 */
 	static async #settle(
 		pending: Pending,
-		attaching: Promise<FollowAttachment<JsonValue[]> | undefined>,
+		attaching: Promise<FollowAttachment<unknown[]> | undefined>,
 		report: (error: unknown) => void,
 	): Promise<void> {
-		let attached: FollowAttachment<JsonValue[]> | undefined;
+		let attached: FollowAttachment<unknown[]> | undefined;
 		try {
 			attached = await attaching;
 		} catch (error) {
@@ -266,7 +291,7 @@ export class OrderedSource {
 	 * (its next value heals it: the attachment stays). No attachment (an absent address) and an end `failed` before it
 	 * resolved fail the attachment: attached again after the backoff.
 	 */
-	#resolved(pending: Pending, attached: FollowAttachment<JsonValue[]> | undefined): void {
+	#resolved(pending: Pending, attached: FollowAttachment<unknown[]> | undefined): void {
 		const { last, end } = pending;
 		// What came before it is consumed now: the attachment keeps no call of its own beyond this.
 		release(pending);
@@ -300,7 +325,7 @@ export class OrderedSource {
 	 * source through it (static: no `this` in their scope), so a runtime keeping an observer of an attachment let go of
 	 * keeps no source.
 	 */
-	static #observer(pending: Pending): FollowObserver<JsonValue[]> {
+	static #observer(pending: Pending): FollowObserver<unknown[]> {
 		return {
 			advance: (call) => {
 				const source = pending.source;
@@ -321,23 +346,32 @@ export class OrderedSource {
 
 	/**
 	 * A call of the runtime: before its attachment resolved, kept as the last one; attached, applied inside a running
-	 * batch (after what was queued), else queued for one batch on the next microtask. Calls of an attachment let go of
-	 * count nothing.
+	 * batch (after what was queued), else queued for one batch on the next microtask. A call that hands the array it
+	 * holds (spliced in place) is applied at once outside a batch too, in one of its own: queued, its ops would be read
+	 * against an array that moved on. Calls of an attachment let go of count nothing.
 	 */
-	#advance(pending: Pending, call: WatchCall<JsonValue[]>): void {
+	#advance(pending: Pending, call: WatchCall<unknown[]>): void {
 		if (this.#current(pending)) {
 			pending.last = call;
 			return;
 		}
 		const state = this.#state;
 		if (state.kind !== "attached" || state.pending !== pending) return;
-		if (!this.#owner.batch.running) {
-			this.#queued.push(call);
-			this.#schedule();
+		const batch = this.#owner.batch;
+		if (batch.running) {
+			this.#applyQueued();
+			this.#apply(call);
 			return;
 		}
-		this.#applyQueued();
-		this.#apply(call);
+		if (call.kind === "value" && call.value === this.#rows) {
+			batch.within(() => {
+				this.#applyQueued();
+				this.#apply(call);
+			}, this.#owner.context);
+			return;
+		}
+		this.#queued.push(call);
+		this.#schedule();
 	}
 
 	/**
@@ -381,7 +415,7 @@ export class OrderedSource {
 	 * Applies one call inside the running batch: its rows and their splices (whole after a failure), or its failure, told
 	 * to the windows.
 	 */
-	#apply(call: WatchCall<JsonValue[]>): void {
+	#apply(call: WatchCall<unknown[]>): void {
 		if (call.kind === "failed") {
 			this.#failed(call.error);
 			return;
@@ -478,7 +512,7 @@ export function ascendingSplices(ops: readonly Op[], rows: OrderedRowsValue): re
 	let next = 0;
 	// The splice being read, until one that does not touch it: where its rows put in start in the new rows, how many,
 	// the last op's array of them, and how many ops brought them (one: that array is all of them).
-	let run: { at: number; removed: number; start: number; count: number; inserted: readonly JsonValue[] } | undefined;
+	let run: { at: number; removed: number; start: number; count: number; inserted: readonly unknown[] } | undefined;
 	let bringing = 0;
 	const close = (): void => {
 		if (run === undefined) return;
@@ -514,4 +548,4 @@ export function ascendingSplices(ops: readonly Op[], rows: OrderedRowsValue): re
 }
 
 /** A splice as `ascendingSplices` builds it: its rows put in set once the change read as splices. */
-type Splice = { readonly at: number; readonly removed: number; inserted: readonly JsonValue[] };
+type Splice = { readonly at: number; readonly removed: number; inserted: readonly unknown[] };

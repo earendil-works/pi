@@ -464,6 +464,12 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 				},
 			},
 		},
+		"chord.ordered.projected": {
+			kind: "counter",
+			description:
+				"Values lists over ordered sources projected to rows (`self.ordered(attach, { project })`, ERNDL-1381): the values entering a window, and those compared with a window's end (the first past it, a search's probes).",
+			attributes: {},
+		},
 		"chord.ordered.rows_copied": {
 			kind: "counter",
 			description:

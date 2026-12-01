@@ -7,6 +7,7 @@ export type {
 	BuiltQuery,
 	Factory,
 	ListHandle,
+	OrderedSourceOptions,
 	QueryBuilder,
 	QueryBuilders,
 	Self,

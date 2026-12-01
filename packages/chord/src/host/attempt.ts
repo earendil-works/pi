@@ -98,7 +98,7 @@ import {
 import type { ChordObject, Served, ServedAdmission } from "./object.ts";
 import { OPENING } from "./old-work.ts";
 import type { ResolvedOrdered } from "./ordered-member.ts";
-import { OrderedSource } from "./ordered-source.ts";
+import { OrderedSource, orderedProjection } from "./ordered-source.ts";
 import { OwnLiveQuery } from "./own-query.ts";
 import { QueryFacade } from "./query-facade.ts";
 import type { Reader } from "./query-reader.ts";
@@ -269,7 +269,23 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	 * final for that attachment: its rows stay while lists read them.
 	 */
 	ordered<T extends JsonValue>(attach: FollowAttach<T[]>): OrderedRows<T>;
+	/**
+	 * An ordered member's implementation over the owner's values (ERNDL-1381): the array holds any values (cached
+	 * records), and `project` makes the member's row of one (its declared schema, order fields and key), called only for
+	 * the values a list's window shows (and to compare one with a window's end: the first past it, a search's probes).
+	 * The array is in the order of its values' current projections: whatever changes a value's projection (a mark, a
+	 * field) is told as a splice in the same batch; Chord never projects again a value it was not told of. Passing
+	 * the array the source holds, with ops, is a splice in place: applied at once (in the batch running, else in one of
+	 * its own), never queued; the arrays the ops put in are kept as given.
+	 */
+	ordered<V, T extends JsonValue>(attach: FollowAttach<V[]>, options: OrderedSourceOptions<V, T>): OrderedRows<T>;
 }
+
+/** What `self.ordered` takes besides its attachment, over the owner's values: how one becomes the member's row. */
+export type OrderedSourceOptions<V, T> = {
+	/** The member's row of `value` (pure; its projection may change only as a splice of `value` told says). */
+	readonly project: (value: V) => T;
+};
 
 /** What `self.list` returns: the list's value for a state member, and `more` for a method. */
 export type ListHandle<T> = {
@@ -789,19 +805,24 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		return { value: list as unknown as Watchable<{ rows: T[]; moreAfter: boolean }>, more: (ctx) => list.more(ctx) };
 	}
 
-	ordered<T extends JsonValue>(attach: FollowAttach<T[]>): OrderedRows<T> {
+	ordered<T extends JsonValue>(attach: FollowAttach<unknown[]>, options?: unknown): OrderedRows<T> {
 		this.#assertDeclaring("ordered");
 		const { host, label } = this.#object;
-		const source = new OrderedSource(attach, {
-			label,
-			// Its attachments run as the live object's work: no activation span, no opener mark.
-			context: withAbortSignal(this.#abort.signal, this.#context),
-			metrics: host.metrics,
-			batch: host.batch,
-			report: (error) => host.report({ kind: "follow_failed", object: label, error }),
-		});
+		const project = orderedProjection(options, label);
+		const source = new OrderedSource(
+			attach,
+			{
+				label,
+				// Its attachments run as the live object's work: no activation span, no opener mark.
+				context: withAbortSignal(this.#abort.signal, this.#context),
+				metrics: host.metrics,
+				batch: host.batch,
+				report: (error) => host.report({ kind: "follow_failed", object: label, error }),
+			},
+			project,
+		);
 		this.#more().ordered = appended(this.#extras!.ordered ?? NO_ITEMS, source);
-		// Its rows are the runtime's, `T`.
+		// Its rows are the runtime's or their projections, `T`.
 		return source as unknown as OrderedRows<T>;
 	}
 
