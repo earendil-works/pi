@@ -2618,8 +2618,9 @@ it. Opened on a workspace W (`/w/<W>?view=things.admin`) the tree starts at W; a
   and state (needs install, failed, changed, loaded: the first that applies, so a failed build Chord keeps dirty reads
   "failed · changed since"), Apply, the last apply's outcome per host (the server, each worker, the page build), each
   failure's lines as Chord gives them (`file:line:column: text` where the build located it), discovery's problems, and a
-  banner when base code changed: "Restart needed" with the files (section 2). A top-bar chip ("2 plugins changed") opens
-  the tab. A failed build keeps the old code, so every tab keeps its last good view; the owner sees the error above it.
+  banner when base code changed: "Restart needed" with the files (section 2). The top bar's Plugins chip ("2 plugins
+  changed") is a status (The chrome, below): a click on it opens this tab once Super Admin is built. A failed build
+  keeps the old code, so every tab keeps its last good view; the owner sees the error above it.
   The data is the owner's remote object `control.plugins` (the control plugin's contract, admitted for the owner only
   with `admitOwner`, section 10): `plugins` and `problems` (followed only while watched, so the chip never gets them),
   `marks` (`dirty`, `install`, `set`, and `base`, the changed base files; the base starts recording its bases when the
@@ -2687,9 +2688,10 @@ views above.
   workspaces the reader is present in, so it never names one they aren't (the hidden-names rule; a guest of one
   session sees only it); a thing's, person's or group's page ends it with that name. Hidden at home. Each crumb and the
   switcher's entries navigate to the workspace's own address, which the page host resolves in place.
-- **The Plugins chip** shows the owner, as a status (not a button), the first that applies: "Apply failed" (a plugin
-  failing now, by the control plugin's rule), "Restart needed" (base files changed), "n plugins changed" (changed or
-  needing install), else nothing. A person who isn't an owner never holds `control.plugins`.
+- **The Plugins chip** shows the owner, as a status, the first that applies: "Apply failed" (a plugin failing now, by
+  the control plugin's rule), "Restart needed" (base files changed), "n plugins changed" (changed or needing install),
+  else nothing. It is no button yet: its click, opening Super Admin's Plugins tab, comes with Super Admin. A person
+  who isn't an owner never holds `control.plugins`.
 - **The connection** is a chip in its colour (connected, connecting, offline), its word its accessible name as the
   Plugins chip's is (on both layouts); the account menu names the person, opens `/me` and signs out (section 10). A
   sign-out that fails or that the server refuses is said in the chrome's words, whole, where Sign out was: under it in

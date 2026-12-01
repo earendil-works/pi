@@ -48,9 +48,9 @@ export type PaneDropAt = { readonly group: string; readonly edge: PaneEdge | "ce
  * What a pane layout takes: the host's panes (a pane the tree names without one here is not shown), the tree, which the
  * host keeps (`onChange` gets every move, split and resize: a drag changes the arrangement only, never the focus, so
  * never the history), the focused pane (the one the host's route names) and its change (`onFocus`: the person chose
- * another pane, by its tab or by a click in it), the panes the person closes (`onClose`: by ×, middle click or the close menu; the host closes them
- * with `closePanes` and replaces its address when the focus moved), and, where the host accepts them, drops from outside
- * the layout (`onExternalDrop`, a payload `startPaneDrag` began).
+ * another pane, by its tab or by a click in it), the panes the person closes (`onClose`: by ×, middle click or the
+ * close menu; the host closes them with `closePanes` and replaces its address when the focus moved), and, where the
+ * host accepts them, drops from outside the layout (`onExternalDrop`, a payload `startPaneDrag` began).
  */
 export type PaneLayoutProps = {
 	readonly panes: readonly Pane[];

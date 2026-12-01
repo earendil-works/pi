@@ -21,7 +21,10 @@ import {
 	whileFollowed,
 } from "@earendil-works/p4/v1";
 
-/** One plugin's failure on one host: Chord's message as Chord formats it (`file:line:column: text` where located), a line each. */
+/**
+ * One plugin's failure on one host: Chord's message as Chord formats it (`file:line:column: text` where located), a
+ * line each.
+ */
 export const FailedPlugin = obj({ plugin: str(), lines: arr(str()) });
 
 /** One plugin's failure on one host (see `FailedPlugin`). */

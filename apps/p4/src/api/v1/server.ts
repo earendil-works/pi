@@ -117,10 +117,10 @@ export type ServerRuntime = {
 	 * The base's one apply path (the control plugin's `apply` command and `control.plugins`' `apply()`): builds the
 	 * changed plugins and rolls them out (the server, the running workers through the runner's step, then the page),
 	 * records the outcome and answers both (`ApplyResult`: Chord's rollout, the base files changed since the start,
-	 * `restartNeeded`, which `p4 restart` applies, whether every base was compared, and the record). It first waits for the bases'
-	 * records (a release records none), bounded by `context` and the server's close. Applies run one at a time: a call
-	 * waits for the previous one; one whose context aborts before its rollout's first step builds or rolls out nothing,
-	 * and one aborted later stops waiting while its rollout runs to its end and is recorded.
+	 * `restartNeeded`, which `p4 restart` applies, whether every base was compared, and the record). It first waits for
+	 * the bases' records (a release records none), bounded by `context` and the server's close. Applies run one at a
+	 * time: a call waits for the previous one; one whose context aborts before its rollout's first step builds or rolls
+	 * out nothing, and one aborted later stops waiting while its rollout runs to its end and is recorded.
 	 */
 	apply(context: Context): Promise<ApplyResult>;
 	/** The base's live view of plugins, for the control plugin's `control.plugins` (target §21). */

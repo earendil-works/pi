@@ -51,8 +51,8 @@ export class Applying {
 	}
 
 	/**
-	 * Applies the changed plugins for `requester` and answers the rollout with its record. `requester` bounds the bases' comparison and
-	 * the wait for its turn; once the rollout's first step started, its abort ends only this call's wait.
+	 * Applies the changed plugins for `requester` and answers the rollout with its record. `requester` bounds the bases'
+	 * comparison and the wait for its turn; once the rollout's first step started, its abort ends only this call's wait.
 	 */
 	async apply(requester: Context): Promise<ApplyResult> {
 		const { plugins, bases } = this.#options;

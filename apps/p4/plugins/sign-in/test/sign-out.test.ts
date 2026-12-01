@@ -181,7 +181,7 @@ describe("the sign-out route", () => {
 	});
 
 	// Astra and Opus, ERNDL-1271 round 3: the mark was enumerable, so a spread or `Object.assign` copy kept it.
-	it("marks only the principal it returns: no copy keeps the mark, and the route refuses a copy", async () => {
+	it("marks the principal it returns, which a spread, Object.assign, JSON or a structured clone drops; the route refuses such a copy", async () => {
 		const w = await signInWorld(context);
 		try {
 			const signedIn = await ada(w);

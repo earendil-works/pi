@@ -45,7 +45,10 @@ import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages } from "./thing-page.ts";
 
-/** What the dialog shows: the choices, a kind chosen to make (its step's input once it handed it over), or a thing to link. */
+/**
+ * What the dialog shows: the choices, a kind chosen to make (its step's input once it handed it over), or a thing to
+ * link.
+ */
 type Step =
 	| { readonly kind: "choose" }
 	| { readonly kind: "make"; readonly offer: Offer; readonly input: unknown }

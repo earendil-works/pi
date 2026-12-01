@@ -40,7 +40,10 @@ import {
 } from "./views.ts";
 import { Workspace } from "./workspace.ts";
 
-/** A view the order picked, by what it shows: a workspace's (`app`: the inherited app), a thing's, a person's, a group's. */
+/**
+ * A view the order picked, by what it shows: a workspace's (`app`: the inherited app), a thing's, a person's, a
+ * group's.
+ */
 export type Shown =
 	| { readonly of: "workspace"; readonly entry: WorkspaceEntry; readonly app: boolean }
 	| { readonly of: "thing"; readonly entry: HostedEntry<HostedThingProps> }

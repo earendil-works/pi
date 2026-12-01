@@ -138,7 +138,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/sign-in/test/sign-out.test.ts"],
 	},
 	{
-		rule: "the sign-in plugin's mark is lost by every copy",
+		rule: "the sign-in plugin's mark is dropped by a spread, Object.assign, JSON and a structured clone",
 		file: "plugins/sign-in/sign-ins.ts",
 		find: "return Object.defineProperty({ ...principal }, ISSUED, { value: true });",
 		replace: "return { ...principal, [ISSUED]: true };",

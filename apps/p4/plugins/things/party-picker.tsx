@@ -10,7 +10,10 @@ import { useDebounced } from "./debounced.ts";
 import { FoldedRows } from "./folded-rows.tsx";
 import styles from "./page-parts.module.css";
 
-/** The parties (`party`) or invite groups (`inviteGroup`) offered in `workspace`, searched; `onPick` gets the one chosen. */
+/**
+ * The parties (`party`) or invite groups (`inviteGroup`) offered in `workspace`, searched; `onPick` gets the one
+ * chosen.
+ */
 export function PartyPicker({
 	workspace,
 	purpose,
