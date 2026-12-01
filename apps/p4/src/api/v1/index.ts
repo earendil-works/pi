@@ -74,7 +74,7 @@ export {
 export type { InterfaceGranted, InterfaceRef } from "../../../plugins/things/interface-ref.ts";
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
 export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things/makes.ts";
-export { defineWorkspace, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
+export { defineWorkspace, Pi, Plain, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
 export { LINK_PROTOCOL, P4Principal, SIGN_IN_STORAGE, TOKEN_PROTOCOL } from "../../app.ts";
 export { type WithTicks, withTicks } from "./with-ticks.ts";
 

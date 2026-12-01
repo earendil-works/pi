@@ -28,11 +28,12 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
-import { type RegisteredKind, ThingsStore } from "../contract.server.ts";
+import { type RegisteredKind, type ServedBinding, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { defineInterface, evolveInterface, type ThingInterface } from "../interface.ts";
+import { kindAccepts } from "../interface-accepts.ts";
 import type { InterfaceRef } from "../interface-ref.ts";
-import { defineThing } from "../kind.ts";
+import { defineThing, type KindInfo } from "../kind.ts";
 import { ThingKindsView } from "../kinds-view.ts";
 import { type InterfaceHolder, selectBinding, thingAs } from "../thing-as.ts";
 import { thingInterface } from "../thing-interface.ts";
@@ -143,6 +144,16 @@ describe("a thing held as an interface", () => {
 
 	it("binds an older served version for an older consumer, which reads through its mappings", async (t) => {
 		const { hold } = await boxes(t, Probe1);
+		assert.equal(await hold((ref) => ref.status.value), "ready");
+	});
+
+	it("holds an older consumer's own version of a kind whose history starts at 2: it reads the mapped value (Astra)", async (t) => {
+		const K2 = defineThing("test.box", { version: 2, implements: Probe1, makers: "anyone", ticks: {} });
+		const K3 = K2.evolve((e) => e, { implements: Probe2 });
+		const box = defineFacet((host) =>
+			thingServer(host, K3, { implement: () => ({ status: constant("ok" as const), ping: async () => "" }) }),
+		);
+		const { hold } = await boxes(t, Probe1, box);
 		assert.equal(await hold((ref) => ref.status.value), "ready");
 	});
 
@@ -307,8 +318,15 @@ describe("selection by identities (pure)", () => {
 		plugin: "test-box",
 		value: { ...BoxV2.info, served },
 	});
-	const v1 = { version: 1, fingerprint: BoxV2.info.versions[0]!.contract.fingerprint, implements: Probe1.identity };
-	const v2 = { version: 2, fingerprint: BoxV2.info.versions[1]!.contract.fingerprint, implements: Probe2.identity };
+	/** What `thingServer` registers as served for `info`: each bindable version's identity with its handle. */
+	const servedOf = (info: KindInfo): RegisteredKind["served"] =>
+		kindAccepts(info).bindable.map(({ contract, implements: face }) => ({
+			version: contract.version,
+			fingerprint: contract.fingerprint,
+			implements: face,
+			contract,
+		}));
+	const [v1, v2] = servedOf(BoxV2.info) as [ServedBinding, ServedBinding];
 
 	it("takes the newest served version implementing exactly the requested identity", () => {
 		const both = selectBinding(Probe1.identity, "test.box", item([v1, v2]), undefined);
@@ -317,10 +335,23 @@ describe("selection by identities (pure)", () => {
 		assert.equal(now.kind === "bound" ? now.contract : undefined, BoxV2.contract);
 		// Of two served versions implementing it (a kind-only step after the interface's), the newer.
 		const BoxV3 = BoxV2.evolve((e) => e.addState("label", str()));
-		const v3 = { version: 3, fingerprint: BoxV3.contract.fingerprint, implements: Probe2.identity };
+		const v3 = servedOf(BoxV3.info)[2]!;
 		const three = { plugin: "test-box", value: { ...BoxV3.info, served: [v1, v2, v3] } };
 		const newest = selectBinding(Probe2.identity, "test.box", three, undefined);
 		assert.equal(newest.kind === "bound" ? newest.contract : undefined, BoxV3.contract);
+	});
+
+	it("binds a kind whose history starts above version 1 by its handle, its kind-only step too (Opus, Astra)", () => {
+		const Base = defineThing("test.box", { implements: Probe1, version: 4, ticks: {} });
+		for (const Kind of [Base, Base.evolve((e) => e.addState("label", str()))]) {
+			const chosen = selectBinding(
+				Probe1.identity,
+				Kind.name,
+				{ plugin: "p", value: { ...Kind.info, served: servedOf(Kind.info) } },
+				undefined,
+			);
+			assert.equal(chosen.kind === "bound" ? chosen.contract : undefined, Kind.contract);
+		}
 	});
 
 	it("binds what the server serves: a server rolled back to version 1 binds it for a consumer of its interface", () => {

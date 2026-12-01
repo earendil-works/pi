@@ -23,9 +23,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerOfPrincipal, SERVER } from "./callers.ts";
 import {
-	type BindingIdentity,
 	type InterfaceEntry,
 	type RegisteredKind,
+	type ServedBinding,
 	ThingInterfaces,
 	ThingKinds,
 	Things,
@@ -44,7 +44,7 @@ export type InterfaceHolder<I extends ThingInterface> = (
 
 /** The binding a holder through an interface takes, or why none fits (see `selectBinding`). */
 export type Selection =
-	| { readonly kind: "bound"; readonly binding: BindingIdentity; readonly contract: Contract }
+	| { readonly kind: "bound"; readonly binding: ServedBinding; readonly contract: Contract }
 	| { readonly kind: "refused"; readonly error: PluginError };
 
 /**
@@ -120,8 +120,7 @@ export function selectBinding(
 		const face = served[at]!.implements;
 		if (face?.name !== wants.name || face.version !== wants.version || face.fingerprint !== wants.fingerprint)
 			continue;
-		// A kind's versions are 1, 2, ... in its chain's order (`Kind.evolve`): version v's handle is at v - 1.
-		return { kind: "bound", binding: served[at]!, contract: registered.versions[served[at]!.version - 1]!.contract };
+		return { kind: "bound", binding: served[at]!, contract: served[at]!.contract };
 	}
 	return noBinding(wants, kind, plugin, served);
 }
@@ -131,7 +130,7 @@ function noBinding(
 	wants: InterfaceIdentity,
 	kind: string,
 	plugin: string,
-	served: readonly BindingIdentity[],
+	served: readonly ServedBinding[],
 ): Selection {
 	const has = [
 		...new Set(served.flatMap(({ implements: face }) => (face?.name === wants.name ? [face.version] : []))),

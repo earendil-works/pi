@@ -12,6 +12,7 @@ import {
 	arr,
 	bool,
 	type Context,
+	type Contract,
 	constant,
 	defineRegistry,
 	type FollowObserver,
@@ -489,11 +490,14 @@ export type BindingIdentity = {
 	readonly implements: InterfaceIdentity | undefined;
 };
 
+/** A version the server binds (see `BindingIdentity`), with its contract handle: what a holder binds it by. */
+export type ServedBinding = BindingIdentity & { readonly contract: Contract };
+
 /**
  * A kind as the server registered it (`thingServer`): its data, and the versions it binds: its current one and each
- * older one its `accepts` serves with no refusal.
+ * older one its `accepts` serves with no refusal, oldest first.
  */
-export type RegisteredKind = KindInfo & { readonly served: readonly BindingIdentity[] };
+export type RegisteredKind = KindInfo & { readonly served: readonly ServedBinding[] };
 
 /**
  * Every registered kind, by name, each with its plugin (the first by plugin name wins a name; a second is reported).

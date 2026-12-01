@@ -89,6 +89,7 @@ export function thingServer<C extends Contract, I, F = undefined>(
 			version: contract.version,
 			fingerprint: contract.fingerprint,
 			implements: face,
+			contract,
 		})),
 	};
 	contribute(host, `${Kind.name}.kind`, (self) => {

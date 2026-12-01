@@ -1652,6 +1652,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
+	{
+		rule: "ERNDL-1346 s5: a holder binds the served version by its own handle, not by its number",
+		file: `${T}/thing-as.ts`,
+		find: 'return { kind: "bound", binding: served[at]!, contract: served[at]!.contract };',
+		replace:
+			'return { kind: "bound", binding: served[at]!, contract: registered.versions[served[at]!.version - 1]!.contract };',
+		tests: [`${T}/test/thing-as.test.ts`],
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -122,7 +122,12 @@ export function kindView(info: RegisteredKind, plugin: string, owners: OwnerHist
 		workspaces,
 		stacking,
 		implements: implementedName(info.interface, owners),
-		served: info.served,
+		// The identities only: the handles stay on the server.
+		served: info.served.map(({ version, fingerprint, implements: face }) => ({
+			version,
+			fingerprint,
+			implements: face,
+		})),
 	} as KindView;
 }
 

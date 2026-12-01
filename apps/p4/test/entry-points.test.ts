@@ -50,6 +50,8 @@ describe("the entry points", () => {
 			"Origin",
 			"P4Principal",
 			"Party",
+			"Pi",
+			"Plain",
 			"SIGN_IN_STORAGE",
 			"Server",
 			"Session",
