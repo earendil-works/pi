@@ -143,8 +143,8 @@ public sealed class PageModelTests
 	/// <summary>A script for the current document fails twice: the model signs in again from its next turn.</summary>
 	void FailTwice(Exception error)
 	{
-		model.ScriptFailed(error, model.Generation);
-		model.ScriptFailed(error, model.Generation);
+		model.ScriptFailed(error, model.Sending);
+		model.ScriptFailed(error, model.Sending);
 	}
 
 	static WindowState Loading(long? document, bool navigating = false) =>
@@ -352,7 +352,6 @@ public sealed class PageModelTests
 			model.NavigationStarting(1, elsewhere.ToString(), new NavigationCause(UserInitiated: true, Redirected: true)),
 			"a redirect of a click");
 		Assert.AreEqual(new Navigation.Cancel(), model.NewWindow(elsewhere.ToString(), userInitiated: false));
-		Assert.AreEqual(new Navigation.Cancel(), PageNavigation.ExternalScheme(), "a frame's link to another app");
 		Assert.AreEqual(state, model.State, "nothing started");
 		var opened = new Navigation.OpenOutside(elsewhere);
 		Assert.AreEqual(opened, model.NavigationStarting(6, elsewhere.ToString(), Click));
@@ -368,14 +367,14 @@ public sealed class PageModelTests
 		SignInAndLoad();
 		model.BrowserExited();
 		view.BrowserExited = true;
-		model.ScriptFailed(error, model.Generation);
+		model.ScriptFailed(error, model.Sending);
 		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded }, view.Ends);
 		Assert.IsTrue(model.Closed);
 		// The failure first, read from the process (Opus, Astra, review round 1: a timer decided it).
 		Make();
 		view.BrowserExited = true;
 		model.Start();
-		model.ScriptFailed(error, model.Generation);
+		model.ScriptFailed(error, model.Sending);
 		model.BrowserExited();
 		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded }, view.Ends);
 		// An install the load waited for.
@@ -394,13 +393,13 @@ public sealed class PageModelTests
 		{
 			SignInAndLoad();
 			model.ContentLoading(1, errorPage: false);
-			int sentTo = model.Generation;
+			var sentTo = model.Sending;
 			model.NavigationStarting(2, Link.ToString(), ByPage);
 			model.ContentLoading(2, errorPage: false);
 			model.ScriptFailed(new InvalidOperationException("gone with its document"), sentTo);
 			// A sign-in since (the page's process ended): a script sent before it is the document before's (Astra,
 			// review round 2).
-			sentTo = model.Generation;
+			sentTo = model.Sending;
 			model.RendererExited();
 			model.ScriptFailed(new InvalidOperationException("gone with its document"), sentTo);
 			thread.Drain();
@@ -413,13 +412,13 @@ public sealed class PageModelTests
 			model.ContentLoading(3, errorPage: false);
 			model.NavigationCompleted(3, unreachable: false);
 			long sequence = view.Sequence;
-			model.ScriptFailed(current, model.Generation);
+			model.ScriptFailed(current, model.Sending);
 			Assert.AreEqual(sequence + 1, view.Sequence, "asked again");
 			Assert.AreEqual(2, channel.Asked);
-			model.ScriptFailed(current, model.Generation);
+			model.ScriptFailed(current, model.Sending);
 			// More failures before the recovery's sign-in started are its cause's: no end, no second sign-in (Opus, the
 			// Polish re-review).
-			model.ScriptFailed(current, model.Generation);
+			model.ScriptFailed(current, model.Sending);
 			Assert.AreEqual(2, channel.Asked, "from the model's next turn");
 			thread.Drain();
 			Assert.AreEqual(3, channel.Asked);
@@ -484,7 +483,7 @@ public sealed class PageModelTests
 		// A change in flight when a navigation starts: WebView2 aborts it (Opus, the Polish review).
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		long sequence = view.Sequence;
-		model.ScriptFailed(new OperationCanceledException("aborted"), model.Generation);
+		model.ScriptFailed(new OperationCanceledException("aborted"), model.Sending);
 		Assert.AreEqual(sequence, view.Sequence, "nothing sent while the navigation is under way");
 		// It ends as a download: the document stays, and is asked again.
 		model.NavigationCompleted(2, unreachable: false);
@@ -492,7 +491,7 @@ public sealed class PageModelTests
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
 		// One that commits asks its own document; the failure is forgotten.
 		model.NavigationStarting(3, Link.ToString(), ByPage);
-		model.ScriptFailed(new OperationCanceledException("aborted"), model.Generation);
+		model.ScriptFailed(new OperationCanceledException("aborted"), model.Sending);
 		model.ContentLoading(3, errorPage: false);
 		sequence = view.Sequence;
 		model.NavigationCompleted(3, unreachable: false);
@@ -503,14 +502,18 @@ public sealed class PageModelTests
 	public void ADocumentTwoDownloadsLeftIsAskedAgainEachTimeAndOnlyItsOwnFailuresSignIn() => TestThread.Run(thread =>
 	{
 		// Astra, review round 2: the second aborted script spent the document's retry and reloaded a healthy page.
+		// The abort's failure comes before the download's end, or after it (Astra, the fixes' review).
 		SignInAndShow();
-		foreach (ulong download in new ulong[] { 2, 3 })
+		foreach (ulong download in new ulong[] { 2, 3, 4, 5 })
 		{
+			bool failureFirst = download % 2 == 0;
+			var sent = model.Sending;
 			model.NavigationStarting(download, Link.ToString(), ByPage);
-			model.ScriptFailed(new OperationCanceledException("aborted"), model.Generation);
 			long sequence = view.Sequence;
+			if (failureFirst) model.ScriptFailed(new OperationCanceledException("aborted"), sent);
 			model.NavigationCompleted(download, unreachable: false);
-			Assert.AreEqual(sequence + 1, view.Sequence, "a fresh show");
+			if (!failureFirst) model.ScriptFailed(new OperationCanceledException("aborted"), sent);
+			Assert.AreEqual(sequence + 1, view.Sequence, $"a fresh show after download {download}");
 			model.Message(Pi.ToString(), Ready(view.Sequence));
 			Assert.IsInstanceOfType<WindowState.Shown>(model.State);
 		}

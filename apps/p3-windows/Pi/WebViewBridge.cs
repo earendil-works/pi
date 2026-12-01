@@ -1,14 +1,16 @@
 // The host bridge's calls into one web view (the scripts and the message rules: HostBridge in Pi.Core). It numbers the
-// values it sends: the number grows with each send and never starts again for this web view, also not at a sign-in,
-// so a number of the document before never counts for the next. The first values are the document-created script,
-// numbered 0, kept current by FirstValuesInstaller (Pi.Core), so a document that loads later starts with the current
-// values; the owner link is loaded only once it is in place (`InstalledAsync`). A change goes to the document there
-// now; each new document, when it commits, is asked for `ready` with `show` (`Show`): the current values with a new
-// number, which the window waits for. A document a page reloads itself starts with whatever script is in place then;
-// the `show` at its commit corrects it. Every call is observed, also one that fails before it returns a task: its
-// failure goes to the window's model (PageModel), which decides by state what it means. A script that throws in the
-// page completes with `null`, as one that found another origin does, so the app cannot tell: the scripts throw only
-// in a page that replaced what they use (README, Known limits).
+// values it sends: the number grows with each send and never starts again for this web view, also not at a sign-in, so
+// a number of the document before never counts for the next. The first values are the document-created script, numbered
+// 0, kept current by FirstValuesInstaller (Pi.Core), so a document that loads later starts with the current values; the
+// owner link is loaded only once it is in place (`InstalledAsync`). A change goes to the document there now; each new
+// document, when it commits, is asked for `ready` with `show` (`Show`): the current values with a new number, which the
+// window waits for. A document a page reloads itself starts with whatever script is in place then; the `show` at its
+// commit corrects it. Every script sent to the document is observed, also one that fails before it returns a task: its
+// failure goes to the window's model (PageModel), which decides by state what it means. An install's failure reaches
+// the model only through the owner link's load that waits for it (`InstalledAsync`); one no load waits for is tried
+// again at the next change (FirstValuesInstaller). A script that throws in the page completes with `null`, as one that
+// found another origin does, so the app cannot tell: the scripts throw only in a page that replaced what they use
+// (README, Known limits).
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 

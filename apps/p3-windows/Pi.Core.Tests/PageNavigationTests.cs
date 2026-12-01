@@ -3,7 +3,7 @@
 // outside; the same from a page's script or a redirect open nothing; other schemes and addresses that are none go
 // nowhere; before the app signed in, every web address a person follows opens outside. A link for a new window never
 // stays: a web address (the Pi's own too) a person opens opens outside, one a page's script opens opens nothing,
-// `about:blank` and other schemes go nowhere. Another app's scheme WebView2 would launch is never launched.
+// `about:blank` and other schemes go nowhere.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -59,7 +59,6 @@ public sealed class PageNavigationTests
 		Assert.AreEqual(new Navigation.Cancel(), PageNavigation.Decide("javascript:alert(1)", Click, Pi));
 		Assert.AreEqual(new Navigation.Cancel(), PageNavigation.Decide("ms-settings:display", Click, Pi));
 		Assert.AreEqual(new Navigation.Cancel(), PageNavigation.Decide("not a url", Click, Pi));
-		Assert.AreEqual(new Navigation.Cancel(), PageNavigation.ExternalScheme());
 	}
 
 	[TestMethod]

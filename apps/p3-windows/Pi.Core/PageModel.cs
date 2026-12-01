@@ -16,12 +16,12 @@
 // A call into the web view that fails is decided by state, never by time: a closed model drops it; one whose browser
 // process ended is retired (the window makes a new web view: WebView2 may report the failure before or after
 // `ProcessFailed`, and either order retires it once); a script sent before a later commit or sign-in had nowhere to
-// run, and one a navigation aborted is the next document's business, or asked again if none comes. A script that failed
-// for the current document is sent again as a `show` (once per document). A failed install is decided by the load that
-// waits for it; any other failure (that install, the owner link's load, a script failing twice) signs in again, which
-// loads the page and installs the first values anew. Each recovery is made once until a page is on screen again, in
-// this web view and the ones that replace it (RecoveryBudget); needed again, the app ends (`IPageView.EndApp`): no loop
-// of sign-ins or web views.
+// run, and one a navigation aborted is the next document's business, or asked again, spending nothing, if none comes. A
+// script that failed for the current document is sent again as a `show` (once per document). A failed install the owner
+// link's load waited for, a failed load or a script failing twice signs in again, which loads the page and installs the
+// first values anew; an install no load waits for is tried again at the next change. Each recovery is made once until a
+// page is on screen again, in this web view and the ones that replace it (RecoveryBudget); needed again, the app ends
+// (`IPageView.EndApp`): no loop of sign-ins or web views.
 
 namespace Pi.Core;
 
@@ -73,6 +73,13 @@ public interface IPageView
 	void EndApp(Exception error);
 }
 
+/// <summary>
+/// What a script was sent to: the document there then (<paramref name="Generation"/>) and how many navigations had
+/// started (<paramref name="Navigations"/>), so its failure tells a document replaced since from a navigation that
+/// aborted it.
+/// </summary>
+public readonly record struct ScriptSent(int Generation, int Navigations);
+
 /// <summary>Why a web view is done.</summary>
 public enum WebViewEnd
 {
@@ -121,7 +128,13 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// How many documents committed and sign-ins started in this web view: a script sent before the latest of them was
 	/// for a document replaced since.
 	/// </summary>
-	public int Generation { get; private set; }
+	int generation;
+
+	/// <summary>How many navigations of the top-level document started in this web view.</summary>
+	int navigationsStarted;
+
+	/// <summary>What a script sent now was sent to (PageHost hands it back with the script's failure).</summary>
+	public ScriptSent Sending => new(generation, navigationsStarted);
 
 	/// <summary>
 	/// The sign-ins started when a failure asked the window to sign in again, until that recovery ran: as long as no
@@ -162,6 +175,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		var decision = PageNavigation.Decide(uri, cause, State.TrustedOrigin);
 		if (decision is not Navigation.Allow || cause.Redirected) return decision;
 		navigations.Started(id);
+		navigationsStarted++;
 		startedSinceExit?.Add(id);
 		Handle(new WindowEvent.NavigationStarted());
 		return decision;
@@ -182,7 +196,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	public void ContentLoading(ulong id, bool errorPage)
 	{
 		if (Closed) return;
-		Generation++;
+		generation++;
 		if (startedSinceExit is { } started && started.Contains(id)) startedSinceExit = null;
 		navigations.Committed(id, errorPage);
 		// The number is the show's, sent on every commit. The window takes it as the number the document's messages must
@@ -220,7 +234,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			Handle(new WindowEvent.AskedAgain(number));
 		// The document a script missed while the navigation was under way stays too: it gets a fresh show, which spends
 		// nothing (the navigation aborted the script, nothing failed); only that show failing counts.
-		else if (latest && missed == Generation)
+		else if (latest && missed == generation)
 		{
 			missed = null;
 			view.AskForReady();
@@ -268,10 +282,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	public void BrowserExited() => Retire(WebViewEnd.BrowserEnded);
 
 	/// <summary>
-	/// A script sent in <paramref name="generation"/> (<see cref="Generation"/> then) failed with
+	/// A script sent when the model was at <paramref name="sent"/> (<see cref="Sending"/> then) failed with
 	/// <paramref name="error"/>.
 	/// </summary>
-	public void ScriptFailed(Exception error, int generation)
+	public void ScriptFailed(Exception error, ScriptSent sent)
 	{
 		if (Closed) return;
 		if (view.BrowserExited)
@@ -280,24 +294,30 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			return;
 		}
 		// The document it was for went away meanwhile.
-		if (generation != Generation) return;
+		if (sent.Generation != generation) return;
 		// WebView2 aborts a script when a navigation starts: the commit that comes asks its own document; a navigation
-		// that ends without one leaves this document, which is asked again then.
+		// that ends without one leaves this document, which is asked again then, or now if it ended before the failure
+		// came. Either way a fresh show, which spends nothing: the navigation aborted the script, nothing failed.
 		if (State is WindowState.Loading { Navigation: NavigationState.UnderWay }
 			or WindowState.Shown { Navigating: true })
 		{
-			missed = Generation;
+			missed = generation;
+			return;
+		}
+		if (sent.Navigations != navigationsStarted)
+		{
+			view.AskForReady();
 			return;
 		}
 		// The document there missed values, or the show it was to answer: it gets the current values again with a new
 		// number, whose ready counts for it as the one it missed would have. Once per document; a second failure signs
 		// in again.
-		if (askedAfterFailure == Generation)
+		if (askedAfterFailure == generation)
 		{
 			Failed(error);
 			return;
 		}
-		askedAfterFailure = Generation;
+		askedAfterFailure = generation;
 		view.AskForReady();
 	}
 
@@ -412,7 +432,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	async Task SignInAsync()
 	{
 		signIns++;
-		Generation++;
+		generation++;
 		navigations.Forget();
 		view.Trust(null);
 		Handle(new WindowEvent.SignInStarted());

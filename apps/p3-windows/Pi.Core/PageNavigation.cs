@@ -2,10 +2,11 @@
 // person's browser, as a browser would open it in another tab; anything else goes nowhere. Only a person opens another
 // app: a page's script that goes to another site, a redirect to one and a new window the page opens without a person's
 // gesture open nothing. A link for a new window never stays: the skeleton has one window, so a web address a person
-// follows opens in the browser (the Pi's own too) and anything else, `about:blank` among it, goes nowhere. Frames
-// inside the page are the page's business (its own content security policy decides) and never reach this decision:
-// WebView2 asks the app about the top-level document only (`NavigationStarting`, `NewWindowRequested`); an address of
-// another app's scheme a frame goes to is never launched (`LaunchingExternalUriScheme`, `ExternalScheme`).
+// follows opens in the browser (the Pi's own too) and anything else, `about:blank` among it, goes nowhere. A frame's
+// own navigations inside the page are the page's business (its own content security policy decides) and never reach
+// this decision: WebView2 asks the app about the top-level document's only (`NavigationStarting`). A new window a frame
+// opens does reach it (`NewWindowRequested`), decided as the page's. An address of another app's scheme a frame goes to
+// is never launched (`Pi/PageHost.cs`, `LaunchingExternalUriScheme`).
 namespace Pi.Core;
 
 /// <summary>What the window does with a navigation of its top-level document.</summary>
@@ -47,12 +48,6 @@ public static class PageNavigation
 	/// </summary>
 	public static Navigation DecideNewWindow(string uri, bool userInitiated) =>
 		Uri.TryCreate(uri, UriKind.Absolute, out var target) ? Outside(target, userInitiated) : new Navigation.Cancel();
-
-	/// <summary>
-	/// What the window does when WebView2 would launch the app for another scheme's address (a frame's link, a
-	/// navigation no other decision saw): nothing. The window opens another app only from its own decisions above.
-	/// </summary>
-	public static Navigation ExternalScheme() => new Navigation.Cancel();
 
 	static Navigation Outside(Uri target, bool userInitiated) =>
 		userInitiated && target.Scheme is "http" or "https" or "mailto"

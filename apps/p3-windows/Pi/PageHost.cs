@@ -125,9 +125,9 @@ sealed class PageHost : IPageView
 		prepare(started);
 		started.NavigationStarting += OnNavigationStarting;
 		started.NewWindowRequested += OnNewWindowRequested;
-		// A frame's link to another app's scheme never reaches NavigationStarting: WebView2 asks here (PageNavigation).
-		started.LaunchingExternalUriScheme += (_, args) =>
-			args.Cancel = PageNavigation.ExternalScheme() is not Navigation.Allow;
+		// A frame's link to another app's scheme never reaches NavigationStarting: WebView2 asks here, and the window
+		// opens another app only from its own decisions (PageNavigation).
+		started.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
 		started.ContentLoading += OnContentLoading;
 		started.NavigationCompleted += OnNavigationCompleted;
 		started.WebMessageReceived += OnWebMessage;
@@ -248,14 +248,14 @@ sealed class PageHost : IPageView
 	/// <summary>Tells the model if the script <paramref name="sent"/> fails, with the document it was sent to.</summary>
 	async void ObserveScript(Task sent)
 	{
-		int generation = model.Generation;
+		var to = model.Sending;
 		try
 		{
 			await sent;
 		}
 		catch (Exception error)
 		{
-			model.ScriptFailed(error, generation);
+			model.ScriptFailed(error, to);
 		}
 	}
 

@@ -1,7 +1,10 @@
 // A test's own thread for the work the code under test goes on with later (an await's continuation, `Task.Yield`):
 // queued here, never on the thread pool, and run on the test's thread only when the test lets it, so a test knows when
-// that work ran instead of guessing with a sleep. `Run` runs a test body and the queued work until the body is done;
-// `Drain` runs what is queued now, so a test can check that nothing more happens.
+// that work ran instead of guessing with a sleep. `Run` runs a test body and the queued work until the body is done,
+// then what is still queued; `Drain` runs what is queued, so a test can check that nothing more happens. Both end with
+// a failure 10 s after the test started, also when the work keeps queueing more.
+using System.Diagnostics;
+
 namespace Pi.Core.Tests;
 
 /// <summary>The test's thread, as the synchronization context of the code it runs.</summary>
@@ -9,9 +12,13 @@ sealed class TestThread : SynchronizationContext
 {
 	readonly Queue<(SendOrPostCallback Callback, object? State)> queued = [];
 	readonly SemaphoreSlim posted = new(0);
+	/// <summary>When the test started: it fails 10 s later.</summary>
+	readonly Stopwatch clock = Stopwatch.StartNew();
+	static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
 
 	/// <summary>
-	/// Runs <paramref name="body"/> on this thread with the work it queues, until it is done; fails after 10 s.
+	/// Runs <paramref name="body"/> on this thread with the work it queues until it is done, then the work still
+	/// queued; fails 10 s after it started.
 	/// </summary>
 	public static void Run(Func<TestThread, Task> body)
 	{
@@ -23,11 +30,12 @@ sealed class TestThread : SynchronizationContext
 			var done = body(thread);
 			while (!done.IsCompleted)
 			{
-				// Work from other threads (a timer's) is posted here too: waited for.
-				if (!thread.RunOne() && !thread.posted.Wait(TimeSpan.FromSeconds(10)))
-					throw new TimeoutException("the test was not done within 10 s");
+				// Work from other threads (a timer's) is posted here too: waited for, as long as the test has time left
+				// (the next look fails once it has none).
+				if (!thread.RunOne()) thread.posted.Wait(thread.Left());
 			}
 			done.GetAwaiter().GetResult();
+			thread.Drain();
 		}
 		finally
 		{
@@ -50,8 +58,18 @@ sealed class TestThread : SynchronizationContext
 		}
 	}
 
+	/// <summary>The time the test has left; throws once it has none.</summary>
+	TimeSpan Left()
+	{
+		var left = Limit - clock.Elapsed;
+		if (left <= TimeSpan.Zero) throw new TimeoutException($"the test was not done within {Limit.TotalSeconds} s");
+		return left;
+	}
+
+	/// <summary>Runs one piece of queued work, if any, while the test has time left.</summary>
 	bool RunOne()
 	{
+		Left();
 		(SendOrPostCallback Callback, object? State) next;
 		lock (queued)
 		{
