@@ -1,6 +1,10 @@
 // Signing a page out (`sign-out.ts`). On the plugin's host: a `POST` to the sign-out route with a sign-in's token ends
-// that sign-in, answers 204 and has the base close its links; one whose sign-in a request just before ended answers 204
-// too; a sign-in another authenticator issued is refused (403) and nothing ends. On p4's real server: the answer, then
+// that sign-in, answers 204 and has the base close its links, by a bearer token as by a URL token (both of the
+// authenticator's paths mark the principals they make); one whose sign-in a request just before ended answers 204
+// too, and so does one whose plugin reloaded between its authentication and its handler; a sign-in another
+// authenticator issued is refused (403) and nothing ends, also when its token has the plugin's format. On p4's real
+// server the same after a real edit and apply of the plugin (its code built and evaluated again) between a request's
+// authentication and its handler. On p4's real server: the answer, then
 // its links close, another sign-in of the same person staying; a request without a token, or with one ended already,
 // gets Chord's 401, as every route that needs a principal answers.
 
@@ -12,12 +16,16 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	SIGN_OUT_PATH,
+	until,
 } from "@earendil-works/p4/v1";
-import { Authenticators, Http } from "@earendil-works/p4/v1/server";
+import { Authenticators, Http, type HttpRequest, type Router } from "@earendil-works/p4/v1/server";
 import { testServer } from "@earendil-works/p4/v1/testing";
+import { within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
+import { kindE2E } from "../../things/test/kind-e2e.ts";
 import { SignIns } from "../contract.server.ts";
-import { request, type SignInWorld, signInWorld } from "./support.ts";
+import { issuedHere } from "../sign-ins.ts";
+import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
 
 /** A WebSocket to the server's links endpoint signed in with `token`, once it opened. */
 async function linked(port: number, token: string): Promise<WebSocket> {
@@ -58,16 +66,34 @@ async function out(w: SignInWorld, token: string): Promise<number> {
 	return (await w.fetch(request(SIGN_OUT_PATH, { method: "POST", token }))).status;
 }
 
-/** An authenticator of another plugin: the token `foreign` signs in as `principal`, with a sign-in of its own. */
-function foreignAuthenticator(principal: P4Principal): PluginFacet<P4Principal> {
+/**
+ * An authenticator of another plugin whose tokens have the sign-in plugin's format (`<id>.<secret>`): `token` signs in
+ * as `principal`, whose sign-in is the token's id.
+ */
+function foreignAuthenticator(token: string, principal: P4Principal): PluginFacet<P4Principal> {
 	return {
 		name: "test.foreign",
 		facet: defineFacet((_host, self) =>
 			self.contribute(Authenticators, (sent) =>
-				sent.headers.get("authorization") === "Bearer foreign" ? principal : undefined,
+				sent.headers.get("authorization") === `Bearer ${token}` ? principal : undefined,
 			),
 		),
 	};
+}
+
+/** A request as the HTTP component hands it to the authenticators and the route (the fields they read). */
+function asHttp(sent: Request): HttpRequest {
+	const url = new URL(sent.url);
+	return { method: sent.method, path: url.pathname, query: url.searchParams, headers: sent.headers } as HttpRequest;
+}
+
+/** The principal `w`'s authenticators sign `sent` in as, asked in order as the HTTP component asks them. */
+async function authenticated(w: SignInWorld, sent: HttpRequest): Promise<P4Principal | undefined> {
+	for (const { authenticate } of (await w.host.registry(Authenticators, context)).value) {
+		const principal = (await authenticate(sent, context)) as P4Principal | undefined;
+		if (principal !== undefined) return principal;
+	}
+	return undefined;
 }
 
 /** A wrap around the sign-out route that ends the request's sign-in first, as a request just before would. */
@@ -118,14 +144,53 @@ describe("the sign-out route", () => {
 		}
 	});
 
-	it("refuses a sign-in another authenticator issued, ending nothing", async () => {
+	// Astra, ERNDL-1271 round 2, must 1: the route told its own sign-ins by the token's format.
+	it("refuses a sign-in another authenticator issued, ending nothing, also with a token of the plugin's format", async () => {
+		const token = "elsewhere.a-secret-of-its-own";
 		const principal: P4Principal = { kind: "person", id: "ada", name: "Ada", signIn: "elsewhere" };
-		const w = await signInWorld(context, [foreignAuthenticator(principal)]);
+		const w = await signInWorld(context, [foreignAuthenticator(token, principal)]);
 		try {
 			const signedIn = await ada(w);
-			assert.equal(await out(w, "foreign"), 403);
+			assert.equal(await out(w, token), 403);
 			assert.deepEqual(await left(w, signedIn.person), [signedIn.id]);
 			assert.deepEqual(w.closed, []);
+		} finally {
+			await w.close(context);
+		}
+	});
+
+	it("marks the principals both of its authenticator's paths make, and ends a sign-in by a URL token too", async () => {
+		const w = await signInWorld(context);
+		try {
+			const signedIn = await ada(w);
+			const bearer = await authenticated(
+				w,
+				asHttp(request(SIGN_OUT_PATH, { method: "POST", token: signedIn.token })),
+			);
+			assert.equal(bearer !== undefined && issuedHere(bearer), true);
+			const { url } = await signedIn.signIns.urlToken({ signIn: signedIn.id, path: SIGN_OUT_PATH }, context);
+			const byUrl = await authenticated(w, asHttp(request(url, { method: "POST" })));
+			assert.equal(byUrl !== undefined && issuedHere(byUrl), true);
+			const again = await signedIn.signIns.urlToken({ signIn: signedIn.id, path: SIGN_OUT_PATH }, context);
+			assert.equal((await w.fetch(request(again.url, { method: "POST" }))).status, 204);
+			assert.deepEqual(await left(w, signedIn.person), []);
+		} finally {
+			await w.close(context);
+		}
+	});
+
+	it("answers 204 when the plugin reloaded between the request's authentication and its handler", async () => {
+		const w = await signInWorld(context);
+		try {
+			const signedIn = await ada(w);
+			const sent = asHttp(request(SIGN_OUT_PATH, { method: "POST", token: signedIn.token }));
+			const principal = await authenticated(w, sent);
+			await w.reload(SIGN_IN.name, context);
+			const route = (await w.host.registry(Http, context)).value.route("POST", SIGN_OUT_PATH);
+			assert.ok(route !== undefined && route !== "bad_path");
+			const answer = await w.host.root((ctx) => route.handler(sent, ctx), context, { principal });
+			assert.deepEqual(answer, { kind: "json", value: null, status: 204 });
+			assert.deepEqual(await left(w, signedIn.person), []);
 		} finally {
 			await w.close(context);
 		}
@@ -180,6 +245,52 @@ describe("signing out on p4's server", () => {
 			phoneLink.close();
 		} finally {
 			await server.close(context);
+		}
+	});
+
+	it("answers 204 when an apply rebuilt the plugin between the request's authentication and its handler", async () => {
+		const e = await kindE2E(context);
+		try {
+			const issued = await e.t.host.root(async (ctx) => {
+				const person = await (await ctx.get(ThingsStore, {})).createPerson(
+					{ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } },
+					ctx,
+				);
+				const signIns = await ctx.get(SignIns, {});
+				const made = await signIns.issue(
+					{
+						person: { id: person, name: "Ada" },
+						provider: "test",
+						subject: person,
+						label: "laptop",
+						kind: "browser",
+					},
+					ctx,
+				);
+				return { person, ...made };
+			}, context);
+			const sent = asHttp(request(SIGN_OUT_PATH, { method: "POST", token: issued.token }));
+			let principal: P4Principal | undefined;
+			for (const { authenticate } of (await e.t.host.registry(Authenticators, context)).value) {
+				principal ??= (await authenticate(sent, context)) as P4Principal | undefined;
+			}
+			const handlerOf = (router: Router) => {
+				const route = router.route("POST", SIGN_OUT_PATH);
+				return route === undefined || route === "bad_path" ? undefined : route.handler;
+			};
+			const before = handlerOf((await e.t.host.registry(Http, context)).value);
+			await e.reload("sign-in", SIGN_IN.name);
+			// The rebuilt plugin's route is contributed once its old object closed, after the apply.
+			const router = await until(
+				await e.t.host.registry(Http, context),
+				(now) => handlerOf(now) !== before,
+				within("the rebuilt route", context, 10_000),
+			);
+			const handler = handlerOf(router)!;
+			const answer = await e.t.host.root((ctx) => handler(sent, ctx), context, { principal });
+			assert.deepEqual(answer, { kind: "json", value: null, status: 204 });
+		} finally {
+			await e.close();
 		}
 	});
 });

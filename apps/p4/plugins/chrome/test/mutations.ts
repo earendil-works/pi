@@ -126,8 +126,29 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the sign-out route refuses another authenticator's sign-in",
 		file: "plugins/sign-in/sign-out.ts",
-		find: "if (requestSignIn(request) !== principal.signIn) {",
-		replace: 'if (requestSignIn(request) === "never") {',
+		find: "if (!issuedHere(principal)) {",
+		replace: "if (false) {",
+		tests: ["plugins/sign-in/test/sign-out.test.ts"],
+	},
+	{
+		rule: "the sign-in plugin's mark survives a rebuild of the plugin",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: 'Symbol.for("@earendil-works/p4-sign-in.issued")',
+		replace: 'Symbol("@earendil-works/p4-sign-in.issued")',
+		tests: ["plugins/sign-in/test/sign-out.test.ts"],
+	},
+	{
+		rule: "the bearer path marks its principals",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: "return principal === undefined ? undefined : issued(principal);",
+		replace: "return principal;",
+		tests: ["plugins/sign-in/test/sign-out.test.ts"],
+	},
+	{
+		rule: "the URL-token path marks its principals",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: "return issued(row.principal);",
+		replace: "return row.principal;",
 		tests: ["plugins/sign-in/test/sign-out.test.ts"],
 	},
 	{

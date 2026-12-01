@@ -183,10 +183,11 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				const row = await rowOf(url, context);
 				if (row === undefined) return undefined;
 				byUrlToken.set(request, url);
-				return row.principal;
+				return issued(row.principal);
 			}
 			const token = requestToken(request);
-			return token === undefined ? undefined : authenticate(token, context);
+			const principal = token === undefined ? undefined : await authenticate(token, context);
+			return principal === undefined ? undefined : issued(principal);
 		});
 		// The base recorded the link under its sign-in before this hook: a sign-in ended in between closes it. The
 		// sign-in's row is read after the record (a revoke deletes its row first, then closes its links: either this read
@@ -278,6 +279,29 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 	});
 }
 
+/**
+ * The mark on a principal this plugin's authenticator signed a request in as: how the sign-out route knows its request
+ * is one of this plugin's sign-ins, not another authenticator's (Chord gives a handler the principal, not who made it;
+ * two issuers may share a token's format). `Symbol.for`, a key of the runtime's global registry, not a symbol of this
+ * module: a reload of the plugin between a request's authentication and its handler makes a new module whose route
+ * still reads the old authenticator's mark. A symbol key is in no JSON, `Object.keys` or principal key; a principal
+ * ever copied loses it, and the route then refuses (it fails closed, never reading another's sign-in as ended).
+ */
+const ISSUED: unique symbol = Symbol.for("@earendil-works/p4-sign-in.issued");
+
+/** A principal this plugin's authenticator signed a request in as: `ISSUED`'s mark on it. */
+type Issued = P4Principal & { readonly [ISSUED]?: true };
+
+/** `principal` marked as this plugin's (a new object: the row's stays as it is). */
+function issued(principal: P4Principal): Issued {
+	return { ...principal, [ISSUED]: true };
+}
+
+/** Whether this plugin's authenticator signed in the request `principal` is of (see `ISSUED`). */
+export function issuedHere(principal: P4Principal): boolean {
+	return (principal as Issued)[ISSUED] === true;
+}
+
 /** A sign-in's row as the authenticator reads it: its hash, principal and last use. */
 type SignInRow = { readonly hash: string; readonly principal: P4Principal; readonly lastUsed: number };
 
@@ -295,14 +319,6 @@ function useOf(token: string, id: string, row: SignInRow | undefined, now: numbe
 	if (row === undefined || !matchesHash(token.slice(id.length + 1), row.hash)) return { kind: "none" };
 	if (now - row.lastUsed > SIGN_IN_IDLE_MS) return { kind: "idle" };
 	return { kind: "signed-in", principal: row.principal, touch: now - row.lastUsed > TOUCH_MS };
-}
-
-/**
- * The sign-in `request`'s token names, if it is a token of this plugin's shape (`<id>.<secret>`): none without a
- * token, or with another authenticator's.
- */
-export function requestSignIn(request: HttpRequest): string | undefined {
-	return idOf(requestToken(request));
 }
 
 /** The id of the sign-in a token names (`signInOf`), none without a token. */
