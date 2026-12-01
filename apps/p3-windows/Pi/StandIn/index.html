@@ -89,6 +89,8 @@
 	let areas;
 	let messages = 0;
 	let answers = 0;
+	/** When each answer went out (`performance.now()`), for `tools/vm measure`. */
+	window.piAnswers = [];
 	let clicks = 0;
 	let presses = 0;
 	/** The controls reported last; none before the first report. */
@@ -147,6 +149,7 @@
 		owed = false;
 		report(true);
 		post({ kind: "ready", version: VERSION, sequence });
+		window.piAnswers.push({ sequence, at: performance.now() });
 		answers++;
 		show("answers", `${answers}, last ${sequence}`);
 	}

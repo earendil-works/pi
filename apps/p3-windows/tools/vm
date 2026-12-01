@@ -17,7 +17,8 @@
 #   tools/vm dev                build + run
 #   tools/vm stop               stop the app
 #   tools/vm publish [rid]      Release, Native AOT, to C:\dev\p3-windows-publish\<rid> (setup --native-aot)
-#   tools/vm measure [rid] [n]  publish, then size, start (n launches) and idle memory of the published app
+#   tools/vm measure [rid] [n]  publish, then size, start to ready (n launches) and idle memory of the published app,
+#                               on the stand-in's page and on a blank page (tools/blank.html)
 #   tools/vm shot [file.png]    screenshot of the VM's screen, default /tmp/win11.png
 #   tools/vm page-shot [file]   screenshot of the page only (CDP), default /tmp/win11-page.png
 #   tools/vm eval '<js>'        evaluate JavaScript in the page (CDP through an SSH tunnel), print the JSON result
@@ -310,38 +311,84 @@ Remove-Item -Recurse -Force ('$PUBLISH\\' + \$rid) -ErrorAction SilentlyContinue
 if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
 }
 
-# Launch to the page's first paint: the process's start time against the page's performance.timeOrigin (one clock),
-# plus the page's first-contentful-paint; the first launch apart. Memory 20 s after the last launch, one idle window.
+# Size, start and memory of the published app (Release, Native AOT), on the stand-in's page and on a blank page that
+# speaks the bridge (tools/blank.html, put in place of the stand-in's page in the published folder for its run only,
+# put back also when the run fails: the app's own cost). Start: from the process's start to the first `ready` numbered
+# above 0 the page sent (the answer that shows it, unless a change came before the app's `show`; the page records when
+# it sent each answer, `window.piAnswers`; the process's start time and the page's timeOrigin are one clock), read over
+# DevTools; the first launch apart, the median of the rest. Memory: private bytes of the app and its WebView2 processes
+# 20 s after a launch without DevTools, three launches. The app runs with a WebView2 data folder of the measurement's
+# own (MEASURE_DATA); before each launch the one before and its WebView2 processes are gone. The Mac's load average
+# goes with each page.
+MEASURE_DATA='C:\Users\Public\pi-measure\WebView2'
+
 measure() {
-	local rid=${1:-} launches=${2:-6} dir paint start
+	local rid=${1:-} launches=${2:-10} dir exe page restore
+	case "$launches" in '' | *[!0-9]*) echo "measure: launches must be a whole number" >&2; exit 2 ;; esac
+	[ "$launches" -ge 2 ] || { echo "measure: at least 2 launches (the first is apart)" >&2; exit 2; }
 	check_rid "$rid"
 	[ -n "$rid" ] || rid=$(ps "$ARCH; \$rid" | tr -d '\r')
 	publish "$rid"
 	dir="$PUBLISH\\$rid"
+	exe="$dir\\Pi.exe"
+	page="$dir\\StandIn\\index.html"
 	echo "== size: $dir"
 	ps "& '$REMOTE\\tools\\measure.ps1' size '$dir'"
-	echo "== launch to first paint ($launches launches)"
+	measure_page "$exe" "the stand-in's page" "$launches"
+	# Put back also when the stop fails, and whatever ends the run (no dollar sign in it: the trap reads it again).
+	restore="try { & '$REMOTE\\tools\\measure.ps1' stop '$exe' '$MEASURE_DATA' } finally {
+if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' } }"
+	trap "ps \"$restore\"" EXIT
+	ps "Copy-Item -Force '$page' '$page.measured'; Copy-Item -Force '$REMOTE\\tools\\blank.html' '$page'"
+	measure_page "$exe" "a blank page" "$launches"
+	ps "$restore"
+	trap - EXIT
+}
+
+measure_page() {
+	local exe=$1 page=$2 launches=$3 warm=() first="" ready start out total deadline
+	local data="WEBVIEW2_USER_DATA_FOLDER=$MEASURE_DATA"
+	echo "== $page: start to ready ($launches launches; Mac load average: $(sysctl -n vm.loadavg))"
 	for i in $(seq 1 "$launches"); do
-		ps "Get-Process Pi -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
-C:\\Tools\\desktop-run.ps1 -Exe '$dir\\Pi.exe' -Env 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=$DEVTOOLS_PORT'" >/dev/null
+		ps "& '$REMOTE\\tools\\measure.ps1' stop '$exe' '$MEASURE_DATA'
+C:\\Tools\\desktop-run.ps1 -Exe '$exe' -Env '$data','WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=$DEVTOOLS_PORT'" >/dev/null
 		tunnel
-		paint=null
-		for _ in $(seq 1 8); do
-			paint=$(node "$HERE/cdp.mjs" "$DEVTOOLS_PORT" eval "performance.getEntriesByType('paint').find((e) => e.name === 'first-contentful-paint') ? JSON.stringify({ origin: performance.timeOrigin, fcp: performance.getEntriesByType('paint').find((e) => e.name === 'first-contentful-paint').startTime }) : null" 2>/dev/null || echo null)
-			[ "$paint" != null ] && break
+		ready=null
+		deadline=$((SECONDS + 30))
+		while [ "$SECONDS" -lt "$deadline" ]; do
+			ready=$(node "$HERE/cdp.mjs" "$DEVTOOLS_PORT" eval "(() => { const a = (window.piAnswers || []).find((x) => x.sequence > 0); return a ? JSON.stringify({ origin: performance.timeOrigin, at: a.at, page: document.title }) : null; })()" 2>/dev/null || echo null)
+			[ "$ready" != null ] && break
 			sleep 0.5
 		done
-		[ "$paint" != null ] || { echo "launch $i: no first paint"; continue; }
-		start=$(ps "& '$REMOTE\\tools\\measure.ps1' start Pi.exe" | tr -d '\r')
-		node -e '
-			const p = JSON.parse(JSON.parse(process.argv[1])), start = Number(process.argv[2]), i = process.argv[3];
-			const toNav = p.origin - start, total = toNav + p.fcp;
-			console.log(`launch ${i}${i === "1" ? " (first)" : ""}: launch to navigation ${Math.round(toNav)} ms, navigation to first paint ${Math.round(p.fcp)} ms, total ${Math.round(total)} ms`);
-		' "$paint" "$start" "$i"
+		[ "$ready" != null ] || { echo "launch $i: no ready within 30 s"; continue; }
+		start=$(ps "& '$REMOTE\\tools\\measure.ps1' start '$exe' '$MEASURE_DATA'" | tr -d '\r')
+		out=$(node -e '
+			const r = JSON.parse(JSON.parse(process.argv[1])), start = Number(process.argv[2]), i = process.argv[3];
+			const toNav = r.origin - start, total = Math.round(toNav + r.at);
+			console.log(`launch ${i}${i === "1" ? " (first)" : ""} [${r.page}]: to navigation ${Math.round(toNav)} ms, navigation to ready ${Math.round(r.at)} ms, total ${total} ms`);
+			console.log(total);
+		' "$ready" "$start" "$i")
+		echo "${out%$'\n'*}"
+		total=${out##*$'\n'}
+		if [ "$i" = 1 ]; then first=$total; else warm+=("$total"); fi
 	done
-	echo "== idle memory (20 s after the last launch)"
-	sleep 20
-	ps "& '$REMOTE\\tools\\measure.ps1' memory Pi.exe"
+	if [ ${#warm[@]} -eq 0 ]; then
+		echo "start to ready: no warm launch answered (first: ${first:-none})"
+	else
+		node -e '
+			const t = process.argv.slice(2).map(Number).sort((a, b) => a - b), of = Number(process.argv[1]);
+			const median = t.length % 2 ? t[(t.length - 1) / 2] : (t[t.length / 2 - 1] + t[t.length / 2]) / 2;
+			console.log(`start to ready, warm (${t.length} of ${of} launches after the first): median ${median} ms, ${t[0]} to ${t[t.length - 1]} ms`);
+		' "$((launches - 1))" "${warm[@]}"
+	fi
+	echo "== $page: idle memory (3 launches without DevTools, 20 s after each)"
+	for i in 1 2 3; do
+		ps "& '$REMOTE\\tools\\measure.ps1' stop '$exe' '$MEASURE_DATA'
+C:\\Tools\\desktop-run.ps1 -Exe '$exe' -Env '$data'" >/dev/null
+		sleep 20
+		ps "& '$REMOTE\\tools\\measure.ps1' memory '$exe' '$MEASURE_DATA'" | tr -d '\r'
+	done
+	echo "(Mac load average after: $(sysctl -n vm.loadavg))"
 }
 
 # DevTools listens on the VM's loopback; an SSH forward reaches it on every target. Mac port = VM port, so a tunnel to

@@ -23,7 +23,7 @@ tools/vm test              # Pi.Core's unit tests
 tools/vm format            # dotnet format in the VM, the C# files it changed copied back (--check: only report)
 tools/vm ui-test           # the UI tests (they take the VM's screen)
 tools/vm publish           # Release with Native AOT (needs the MSVC Build Tools: tools/vm setup --native-aot)
-tools/vm measure win-arm64 # publish, then size, start and idle memory
+tools/vm measure win-arm64 # publish, size; start to ready and idle memory on the stand-in's page and on a blank one
 tools/vm shot              # the VM's screen
 tools/vm eval 'innerWidth' # JavaScript in the page, over WebView2's DevTools
 tools/vm page-shot         # the page's pixels, over WebView2's DevTools
@@ -119,7 +119,8 @@ by hand (older files still have lines over it). The root `npm run check` does no
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.
 - `Pi.UITests/`: the UI tests and their driver (`PiApp.cs`).
 - `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), Windows input by hand (`input.ps1`; the
-  UI tests do the same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`).
+  UI tests do the same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`, and `blank.html`,
+  the blank page `measure` puts in place of the stand-in's page in the published folder).
 - The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.Pi.Dev\`: a development
   build never shares an installed app's (`Earendil.Pi`). In it each Pi has a WebView2 profile of its own (owner,
   2026-11-28), named from SHA-256 of `p3:<key>`, the key its data directory's real path in upper case until its id is
