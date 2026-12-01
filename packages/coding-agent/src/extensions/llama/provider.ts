@@ -73,7 +73,8 @@ function contextWindowOf(model: LlamaModelInfo, cachedContextWindow?: number): n
 	const configuredContext = configuredContextWindow(model);
 	if (configuredContext) return configuredContext;
 	if (cachedContextWindow && cachedContextWindow > 0) return cachedContextWindow;
-	const trainingContextWindow = model.meta?.n_ctx_train;
+	// Unloaded models have no `meta`; the router reports their trained context as `context_length`.
+	const trainingContextWindow = model.meta?.n_ctx_train ?? model.context_length;
 	return trainingContextWindow && trainingContextWindow > 0 ? trainingContextWindow : 128000;
 }
 
