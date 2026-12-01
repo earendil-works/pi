@@ -140,8 +140,8 @@ export class OrderedIndex {
 			rows[from] = after;
 			return;
 		}
-		// A plain loop: V8 runs `copyWithin` on an array of objects by its generic path, slot by slot (ERNDL-1382: half
-		// of a reordering update's time, a seventh after this loop).
+		// A plain loop: V8 runs `copyWithin` on an array of objects by its generic path, slot by slot (ERNDL-1382: it was
+		// half of a reordering update's time).
 		if (to > from) for (let at = from; at < to; at++) rows[at] = rows[at + 1]!;
 		else for (let at = from; at > to; at--) rows[at] = rows[at - 1]!;
 		rows[to] = after;
