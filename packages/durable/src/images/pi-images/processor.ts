@@ -54,10 +54,14 @@ export class PiImages implements ImageProcessor {
 			try {
 				return prepare(job, bytes, mimeType, limits);
 			} catch (error) {
-				// The job closed itself on the error: the next image, also one waiting, opens a new one. A trap (out of
-				// memory, a panic) is the image's: it cannot be prepared. Anything else is a bug, not an image.
+				// The job is dropped: the next image, also one waiting, opens a new one. A failure in the library closed it
+				// already, one in the policy's code did not. A trap (out of memory, a panic) is the image's: it cannot be
+				// prepared. Anything else is a bug, not an image.
 				this.#job = undefined;
-				this.#onDropped?.();
+				job.close();
+				// Told in a task of its own: until the failure unwinds, its frames still reach the instance's memory, so a
+				// collection the hook started here would not free it (measured).
+				if (this.#onDropped !== undefined) setTimeout(this.#onDropped, 0);
 				if (error instanceof WebAssembly.RuntimeError) return undefined;
 				throw error;
 			}

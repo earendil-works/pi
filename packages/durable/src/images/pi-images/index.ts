@@ -15,10 +15,10 @@ export type PiImagesOptions = {
 	 */
 	readonly idleMs?: number;
 	/**
-	 * Called once each time the processor drops an instance (after its idle time, or after an image failed on it), once
-	 * nothing of the processor's holds it any more: for a host that wants the memory back at once rather than at the
-	 * engine's next collection, which an idle process may not run for a long time. Node's `gc()` (with `--expose-gc`)
-	 * returns it then.
+	 * Called once each time the processor drops an instance (after its idle time; after an image failed on it, in a task
+	 * of its own once the failure unwound), once nothing of the processor's holds it any more: for a host that wants the
+	 * memory back at once rather than at the engine's next collection, which an idle process may not run for a long
+	 * time. Node's `gc()` (with `--expose-gc`) returns it then.
 	 */
 	readonly onDropped?: () => void;
 };
