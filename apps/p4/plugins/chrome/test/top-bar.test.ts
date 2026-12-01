@@ -1,21 +1,13 @@
 // The desktop's bar (`top-bar.tsx`) in a browser: the wordmark, the switcher, at home no breadcrumb and no View menu;
 // the connection and the account's name; one row whatever the names' length (a long one truncates, the page never
-// scrolls sideways); a long account name beside long or short crumbs leaves the navigation its share: every crumb,
-// the switcher and the View menu visible and clickable, at 768 and 1280 px. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// scrolls sideways); a long account name beside long or short crumbs leaves the navigation its share: every crumb, the
+// switcher and the View menu visible and clickable, at 768 and 1280 px. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
-import {
-	child,
-	chromePage,
-	ERROR_TEXT,
-	failSignOut,
-	locate,
-	restoreSignOut,
-	SIGN_OUT_REFUSED,
-	sits,
-} from "./chrome-page.ts";
+import { child, chromePage, locate, sits } from "./chrome-page.ts";
 
 describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 	it("at home: the wordmark, the switcher on Home, no breadcrumb, no View menu, the account's name", async () => {
@@ -128,39 +120,4 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 			});
 		}
 	}
-
-	it("keeps the navigation, the statuses whole and the account reachable beside a failure line and a long name (768 px)", async () => {
-		await chromePage(
-			"anna",
-			async (page, { A }) => {
-				await page.open(`/w/${A}?view=test-app.wide`);
-				await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
-				const connection = await page.browser.evaluate<number>(
-					`document.querySelector("[data-connection]").getBoundingClientRect().width`,
-				);
-				await failSignOut(page, 403);
-				await page.browser.click("[data-account-menu]");
-				await page.browser.click("[data-account-popup] [data-account-sign-out]");
-				await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_REFUSED)}`);
-				const sizes = await page.browser.evaluate<Record<string, number>>(`(() => {
-					const width = (selector) => document.querySelector(selector).getBoundingClientRect().width;
-					const bar = width("[data-top-bar]");
-					return {
-						actions: document.querySelector("[data-top-bar] > :last-child").getBoundingClientRect().width / bar,
-						connection: width("[data-connection]"),
-						account: width("[data-account-menu]"),
-						overflow: document.documentElement.scrollWidth - innerWidth,
-					};
-				})()`);
-				// The actions take at most half the bar: the navigation keeps the other half.
-				assert.ok(sizes.actions! <= 0.5, JSON.stringify(sizes));
-				assert.equal(sizes.connection, connection, JSON.stringify(sizes));
-				assert.ok(sizes.account! > 0 && sizes.overflow === 0, JSON.stringify(sizes));
-				await restoreSignOut(page);
-				await page.browser.click("[data-account-menu]");
-				await page.browser.wait(`document.querySelector("[data-account-popup] [data-account-sign-out]") !== null`);
-			},
-			{ viewport: { ...DESKTOP, width: 768 }, name: "W".repeat(115) },
-		);
-	});
 });

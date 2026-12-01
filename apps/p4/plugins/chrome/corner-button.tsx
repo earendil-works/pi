@@ -2,14 +2,13 @@
 // hide, with the breadcrumb's way up, the View menu's choices and the account's entries: a menu on a wide viewport
 // (`DesktopCorner`), the places sheet on a phone (`PhoneCorner`). The frame mounts one of the two by the viewport, so
 // the sheet's history entry goes with the phone's button when the viewport widens (no sheet stays open unseen). A
-// failed Sign out shows beside the desktop button (the menu closed on the click), in the sheet on a phone.
+// failed Sign out shows under Sign out, in the menu on a wide viewport (it stays open), in the sheet on a phone.
 
 import { IconButton, Menu } from "@earendil-works/elanor-react";
 import { MenuIcon, navigate, targetPath, useAction, useMessages, useSheet } from "@earendil-works/p4/v1/web";
 import { AccountItems } from "./account-menu.tsx";
 import { type Crumbs, ownerName } from "./breadcrumb.tsx";
 import styles from "./corner-button.module.css";
-import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import { PlacesSheet } from "./page-sheets.tsx";
 import { ChoiceItems, type ViewMenuChoices } from "./view-menu.tsx";
@@ -50,7 +49,6 @@ export function DesktopCorner({ crumbs, menu }: CornerProps) {
 	const action = useAction();
 	return (
 		<div className={styles.corner}>
-			<ErrorLine text={action.error} />
 			<Menu.Root>
 				<Menu.Trigger data-corner-button="desktop" render={<IconButton aria-label={t("menu")} />}>
 					<MenuIcon />

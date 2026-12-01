@@ -1,8 +1,11 @@
-/* The chrome's failure line (error-line.tsx): its words truncate with an ellipsis where its place is short of room
- * (the bar's actions beside a long account name), whole as the alert's text. Elanor's tokens only. */
+/* The chrome's failure line (error-line.tsx): its words whole, wrapping where its place is narrow, in the negative
+ * text colour, inset as a menu's items are. Elanor's tokens only. */
 
-.text {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+.line {
+	margin: 0;
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-negative);
+	overflow-wrap: anywhere;
 }

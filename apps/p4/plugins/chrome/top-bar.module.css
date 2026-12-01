@@ -2,8 +2,7 @@
  * part shrinking first; the wordmark in Elanor's app heading type; the phone's place button truncating its name with
  * an ellipsis within the bar (its text stays whole, its accessible name). On a wide viewport the actions take at most
  * half the bar, so the navigation (the switcher, the crumbs, the View menu) keeps at least half; within the actions the
- * statuses keep their size, and the account's name (capped itself) and a failure line truncate. Elanor's tokens only.
- */
+ * statuses keep their size and the account's name (capped itself) truncates. Elanor's tokens only. */
 
 .bar {
 	flex-wrap: nowrap;

@@ -1,8 +1,8 @@
 // The account menu (target §21 "The chrome"): who is signed in, their own page (`/me`) and Sign out. Signing out ends
 // the page's sign-in on the server and loads the page signed out (`signingOut`); a failure (the server down or
-// refusing) shows beside the menu, the page stays signed in and Sign out stays offered. On a phone its trigger is an
-// icon; on a wide viewport the person's name, at most a sidebar's width and truncating when the bar is short of room.
-// `AccountItems` are its entries, which the corner button's menu shows too.
+// refusing) shows in the menu under Sign out, the page stays signed in and Sign out stays offered. On a phone its
+// trigger is an icon; on a wide viewport the person's name, at most a sidebar's width and truncating when the bar is
+// short of room. `AccountItems` are its entries, which the corner button's menu shows too.
 
 import { Button, IconButton, Menu } from "@earendil-works/elanor-react";
 import {
@@ -28,7 +28,6 @@ export function AccountMenu({ narrow }: { readonly narrow: boolean }) {
 	if (me?.kind !== "person") return null;
 	return (
 		<>
-			<ErrorLine text={action.error} />
 			<Menu.Root>
 				<Menu.Trigger
 					data-account-menu=""
@@ -63,8 +62,9 @@ export function AccountMenu({ narrow }: { readonly narrow: boolean }) {
 }
 
 /**
- * The account's entries in a menu: the person's own page, and Sign out through `action` (the menu's owner shows its
- * failure outside the menu, which closes on the click).
+ * The account's entries in a menu: the person's own page, and Sign out through `action`. Sign out leaves the menu open
+ * (a success loads the page anew), so its failure shows under it, whole, with Sign out beside it to try again;
+ * reopened, the menu still shows it.
  */
 export function AccountItems({ action }: { readonly action: Action }) {
 	const { t } = useMessages(messages);
@@ -74,6 +74,7 @@ export function AccountItems({ action }: { readonly action: Action }) {
 				{t("me")}
 			</Menu.Item>
 			<Menu.Item
+				closeOnClick={false}
 				data-account-sign-out=""
 				disabled={action.pending}
 				icon={<LogoutIcon />}
@@ -81,6 +82,7 @@ export function AccountItems({ action }: { readonly action: Action }) {
 			>
 				{t("signOut")}
 			</Menu.Item>
+			<ErrorLine text={action.error} />
 		</>
 	);
 }

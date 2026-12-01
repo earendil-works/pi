@@ -4,9 +4,12 @@
 // stays signed in, and a second click signs out. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, openPage } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../things/contract.server.ts";
 import {
 	at,
 	chromePage,
@@ -52,7 +55,7 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// Opus and Astra, ERNDL-1271 round 1 (S1, must 2): the failure was the base's English text.
-	it("shows a failed sign-out in the chrome's words beside the menu, stays signed in, and signs out on a second click", async () => {
+	it("shows a failed sign-out in the chrome's words under Sign out, stays signed in, and signs out on a second click", async () => {
 		await chromePage("anna", async (page) => {
 			await page.open("/");
 			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
@@ -62,8 +65,12 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_FAILED)}`);
 			assert.notEqual(await page.browser.evaluate(TOKEN), null);
 			assert.equal(await page.browser.evaluate(`document.querySelector(".p4-signed-out") === null`), true);
+			// The menu stayed open: Sign out is beside the failure, to try again.
+			assert.equal(
+				await page.browser.evaluate(`document.querySelector("[data-account-popup] [data-chrome-error]") !== null`),
+				true,
+			);
 			await restoreSignOut(page);
-			await page.browser.click("[data-account-menu]");
 			await page.browser.click("[data-account-popup] [data-account-sign-out]");
 			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
 			assert.equal(await page.browser.evaluate(TOKEN), null);
@@ -116,6 +123,63 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			assert.ok(sizes.end <= sizes.width && sizes.scrollWidth === sizes.width, JSON.stringify(sizes));
 			await page.browser.click("[data-account-menu]");
 			await page.browser.wait(`document.querySelector("[data-account-popup] [data-account-sign-out]") !== null`);
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	// Astra, ERNDL-1271 round 4: at 768 px beside Apply failed and Connected the failure read "This si…" in the bar.
+	it("shows a refusal whole under Sign out at 768 px beside the owner's two chips, again when reopened, the bar none", async () => {
+		const page = await openPage(
+			{
+				plugins: ["test/plugins/things-fixtures"],
+				as: async (server, ctx) => {
+					const owner = await server.host.root(
+						async (rctx) => (await rctx.get(ThingsStore, {})).machineOwner({}, rctx),
+						ctx,
+					);
+					return { kind: "person", id: owner.person, name: owner.name };
+				},
+				viewport: { ...DESKTOP, width: 768 },
+			},
+			context,
+		);
+		try {
+			// A plugin of the user root whose web facet fails to build: the owner's chip says Apply failed.
+			await mkdir(page.server.userRoot, { recursive: true });
+			await writeFile(join(page.server.userRoot, "probe.web.tsx"), "export const broken = ;\n");
+			await page.server.apply(context);
+			await page.open("/");
+			await page.browser.wait(`document.querySelector("[data-plugins-chip]")?.textContent === "Apply failed"`);
+			await page.browser.wait(`document.querySelector("[data-connection]")?.textContent === "Connected"`);
+			await failSignOut(page, 403);
+			await page.browser.click("[data-account-menu]");
+			await page.browser.click("[data-account-popup] [data-account-sign-out]");
+			const READ = `(() => {
+				const line = document.querySelector("[data-account-popup] [data-chrome-error]");
+				if (line === null) return null;
+				const box = line.getBoundingClientRect();
+				return {
+					text: line.textContent,
+					whole: line.scrollWidth <= line.clientWidth && box.left >= 0 && box.right <= innerWidth,
+					bar: document.querySelector("[data-top-bar] [data-chrome-error]") === null,
+				};
+			})()`;
+			// The menu places itself again around its new line: within the window, the line whole.
+			await page.browser.wait(`${READ}?.text === ${JSON.stringify(SIGN_OUT_REFUSED)} && ${READ}.whole`);
+			assert.deepEqual(await page.browser.evaluate(READ), { text: SIGN_OUT_REFUSED, whole: true, bar: true });
+			// Closed and reopened, the menu still says why.
+			await page.browser.click("[data-account-menu]");
+			await page.browser.wait(`document.querySelector("[data-account-popup]") === null`);
+			await page.browser.click("[data-account-menu]");
+			// The menu places itself again around its new line: within the window, the line whole.
+			await page.browser.wait(`${READ}?.text === ${JSON.stringify(SIGN_OUT_REFUSED)} && ${READ}.whole`);
+			assert.deepEqual(await page.browser.evaluate(READ), { text: SIGN_OUT_REFUSED, whole: true, bar: true });
+			await restoreSignOut(page);
+			await page.browser.click("[data-account-popup] [data-account-sign-out]");
+			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
+			// The page logs the failed plugin's build.
+			page.browser.errors.splice(0);
 		} finally {
 			await page.close(context);
 		}

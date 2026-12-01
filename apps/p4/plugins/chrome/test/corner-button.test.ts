@@ -1,9 +1,9 @@
 // The corner button (`corner-button.tsx`) in a browser: a view that takes the whole page gets no bar, only the corner
 // button: on a wide viewport a menu with the crumbs, the View menu's choices and the account's entries; on a phone the
 // places sheet with the same; the viewport widening with the sheet open takes the sheet and its history entry with it;
-// no view's own layers cover it. A failed Sign out shows beside the button on a wide viewport (its menu closed on the
-// click) and in the sheet on a phone, the page staying signed in; a second click signs out. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// no view's own layers cover it. A failed Sign out shows under it, in the menu on a wide viewport (it stays open) and
+// in the sheet on a phone, the page staying signed in; a second click signs out. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -41,19 +41,19 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// Astra, ERNDL-1271 round 1, must 2: the desktop corner never showed its action's error.
-	it("shows a failed Sign out beside the button on a wide viewport, and signs out on a second click", async () => {
+	it("shows a failed Sign out under it in the corner's menu on a wide viewport, and signs out on a second click", async () => {
 		await chromePage("anna", async (page, { A }) => {
 			await page.open(`/w/${A}?view=test-app.whole`);
 			await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
 			await failSignOut(page, "network");
 			await page.browser.click("[data-corner-button]");
 			await page.browser.click("[data-corner-popup] [data-account-sign-out]");
-			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_FAILED)}`);
-			// The menu closed on the click: the failure shows outside it.
-			await page.browser.wait(`document.querySelector("[data-corner-popup]") === null`);
+			// The menu stays open, the failure under Sign out.
+			await page.browser.wait(
+				`document.querySelector("[data-corner-popup] [data-chrome-error]")?.textContent === ${JSON.stringify(SIGN_OUT_FAILED)}`,
+			);
 			assert.equal(await page.browser.evaluate(`document.querySelector(".p4-signed-out") === null`), true);
 			await restoreSignOut(page);
-			await page.browser.click("[data-corner-button]");
 			await page.browser.click("[data-corner-popup] [data-account-sign-out]");
 			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
 		});

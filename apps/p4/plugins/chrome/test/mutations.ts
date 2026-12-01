@@ -195,11 +195,18 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/account-menu.test.ts`, `${C}/test/corner-button.test.ts`, `${C}/test/me-page.test.ts`],
 	},
 	{
-		rule: "the desktop corner shows a failed Sign out outside its menu",
-		file: `${C}/corner-button.tsx`,
+		rule: "a failed Sign out shows under it in the menu",
+		file: `${C}/account-menu.tsx`,
 		find: "<ErrorLine text={action.error} />",
 		replace: "",
-		tests: [`${C}/test/corner-button.test.ts`],
+		tests: [`${C}/test/account-menu.test.ts`, `${C}/test/corner-button.test.ts`],
+	},
+	{
+		rule: "Sign out leaves its menu open",
+		file: `${C}/account-menu.tsx`,
+		find: "closeOnClick={false}",
+		replace: "",
+		tests: [`${C}/test/account-menu.test.ts`],
 	},
 	{
 		rule: "the view's area is a stacking context of its own",
