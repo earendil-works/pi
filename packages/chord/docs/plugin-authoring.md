@@ -188,7 +188,8 @@ observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []
   window's end, and the probes of a search through a kept end (`chord.ordered.projected`). Without it, the array holds
   the rows themselves. A `project` that throws fails the lists it was making rows for (reported `query_failed`, their
   last rows kept) until the next value. The observer's calls carry your values (`OrderedValueCall<V>`, any values: a
-  class with methods too), and `V` is inferred from what `attach` resolves with.
+  class with methods too), checked against them: type the attachment (`OrderedValueAttach<Record>`), or, written
+  inline, annotate its return type or `project`'s parameter (`project: (record: Record) => ...`).
 - **Keep the order of the projections.** The array is in the member's order of its values' rows as they project now.
   Whatever changes a value's row (a mark, a field) you tell as a splice of that value, out and back in at its place, in
   the same batch: Chord never projects a value again on its own.

@@ -2309,7 +2309,7 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
 - **The source** (`self.ordered(attach)`): `attach` has `self.follow`'s shape, a `FollowAttach` resolving with the
   attachment `{ value, detach }` (`undefined`: absent), its value every row in the member's order (immutable by
   convention, or spliced in place: below), each change a `WatchCall` whose ops are Chord ops on that array (its
-  `retired` flag is ignored: an ordered member is no document; a plain source's arrays are immutable by convention).
+  `retired` flag is ignored: an ordered member is no document).
   **Demand** (as ERNDL-1242's readers): it attaches on the microtask after the first
   list's window opened (a list reads only while followed; outside the window's batch, since the runtime may call Chord),
   when a window still reads it then (a window opened and closed in one turn attaches nothing, and the source is idle
@@ -2317,7 +2317,7 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   meanwhile; detached it keeps no rows. Every list over the member of one provider object (screens with equal params)
   shares one attachment; each list has its own window. A call inside a running batch (a provider adopting in the store's
   commit step) is applied there, a call outside one in one batch on the next microtask (as `self.follow`'s); applying it
-  tells every window inside that batch's adopt phase, so each list's frame is in the commit. **In place:** a call whose
+  tells every window inside that batch's adopt phase, so each list's frame is in the commit.
   **One rule per source, decided at its declaration:** a plain source (`self.ordered(attach)`) is as above: immutable
   arrays, the calls made outside a batch applied together on the next microtask, no splicing in place. A source over
   the owner's values (`self.ordered(attach, { project })`, below) applies **every** call at once: inside the running
@@ -2326,7 +2326,10 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   whole, off the commit path) and splice that one in place right after, and a mark told in a later batch is never read
   into an earlier call. Telling from the cache feed, inside the commit's batch, its frames are that commit's; a call
   outside one is a frame of its own. Either way the owner never changes an array it passed as an op's values (windows
-  keep them as given). Calls of an attachment let
+  keep them as given). **A call made while the source tells its windows another** (synchronously: a report's handler
+  repairing the runtime, a window's list) waits until they were told and applies right after, in the same turn; several
+  apply as one, the last one's values whole (or its failure): each may have spliced the array in place, so an earlier
+  one's splices are no longer the array's by then. None is overwritten by the call it came during. Calls of an attachment let
   go of count nothing; of the calls before the attachment resolved only the last counts, and is let go of once the
   attachment resolved, failed or was let go of. **Failures:** a `failed` call fails the source (the windows' lists fail
   with their last rows, the waiting `more` calls reject), reported `follow_failed { object, error }` once per failure
@@ -2364,7 +2367,8 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   (`["p", [], to, 0, [value]]`, `["p", [], from + 1, 1, []]`), one moving down out first, then in; "out, then in" for
   a move up is no ascending splices, and every window reads the array whole (example 91: 8 projections for a move that
   costs 1). The observer's calls are typed by the values (`OrderedValueCall<V>`: splices and whole replacements of
-  `V`s; JSON only after projection); it takes calls of any values, so `V` is inferred from the attachment alone.
+  `V`s; JSON only after projection), checked: `V` comes from the attachment's declared type, and an attachment written
+  inline annotates its return type or `project`'s parameter (the observer's `V` is not inferred from its use).
   There is no `compare` of two values: a window compares a value with its end, a position of the member's order fields
   (kept across restarts as data, with no value behind it), and a value-to-value comparison could not serve a kept end
   and would compare an old record with the marks as they are now. So a window projects a value when it enters the

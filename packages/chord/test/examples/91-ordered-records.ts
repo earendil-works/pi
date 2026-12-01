@@ -56,7 +56,8 @@ const Screen = local("example.sidebar-screen", {
 /**
  * 3. One person's sidebar of one workspace: the cache's records of its sessions (references, no copy), kept in the
  * order of their rows. A change of a session, or of the person's pin, takes its record out and puts it back at its
- * place, in the array itself, and tells the observers the splices with the same array (in place).
+ * place, in the array itself, and tells the observers the splices (a source with `project` applies every call at
+ * once, so its array may be spliced in place).
  */
 class View {
 	readonly workspace: string;
@@ -105,7 +106,7 @@ class View {
 			else if (to <= from) ops.push(["p", [], to, 0, [record]], ["p", [], from + 1, 1, []]);
 			else ops.push(["p", [], from, 1, []], ["p", [], to, 0, [record]]);
 		}
-		// The same array, spliced in place: Chord applies it at once.
+		// Spliced in place: a source with `project` applies every call at once.
 		for (const observer of this.observers) {
 			observer.advance({ kind: "value", value: this.records, ops, retired: false }, context);
 		}
@@ -189,7 +190,14 @@ const plugin = defineFacet((h) => {
 					const opened = openView!(workspace, person);
 					view = opened;
 					opened.observers.add(observer);
-					return { value: opened.records, detach: () => opened.detach(observer) };
+					return {
+						value: opened.records,
+						detach: () => {
+							opened.detach(observer);
+							// This attachment's view goes with it (a later attachment's stays: detaches may cross).
+							if (view === opened) view = undefined;
+						},
+					};
 				},
 				{ project: (record: Session) => view!.rowOf(record) },
 			),
