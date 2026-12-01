@@ -175,7 +175,7 @@ public sealed partial class PiWindow : Window
 		if (closed || page != gone) return;
 		if (!replaced.Add(reason))
 		{
-			App.End(new InvalidOperationException($"a web view was done again for {reason} before a page was shown"));
+			App.End(new AppEndException($"a web view was done again for {reason} before a page was shown"));
 			return;
 		}
 		if (reason == WebViewEnd.BrowserEnded) environment = CreateEnvironment();

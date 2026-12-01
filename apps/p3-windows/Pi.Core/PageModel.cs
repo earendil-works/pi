@@ -260,7 +260,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 		// re-review); the app ends.
 		if (rendererEndedUnshown)
 		{
-			End(new InvalidOperationException("the page's process ended again before it was shown"));
+			End(new AppEndException("the page's process ended again before it was shown"));
 			return;
 		}
 		rendererEndedUnshown = true;
