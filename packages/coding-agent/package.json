@@ -45,6 +45,7 @@
 		"@earendil-works/pi-ai": "1.7.0",
 		"@earendil-works/pi-codemode": "1.7.0",
 		"@earendil-works/pi-mcp": "1.7.0",
+		"@earendil-works/pi-schema": "1.7.0",
 		"@earendil-works/pi-tui": "1.7.0",
 		"@silvia-odwyer/photon-node": "0.3.4",
 		"brace-expansion": "5.0.12",
