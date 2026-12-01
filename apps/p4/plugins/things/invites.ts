@@ -30,7 +30,7 @@ import type { Caller, Source } from "./contract.ts";
 import { managedByKey, sourceKey } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Groups, Invites, type PeopleTables, type PeopleWrites } from "./people.ts";
-import { type PlacementTables, placeParty } from "./placement.ts";
+import { type PlacementTables, placementOf, placeParty } from "./placement.ts";
 import type { Changes } from "./tables.ts";
 import type { TreeWrites } from "./tree.ts";
 
@@ -165,10 +165,15 @@ export class InviteWrites {
 	/**
 	 * Where `row` brings its redeemer, if it can do all it says: a member's workspace; a guest's Guests group (none yet:
 	 * made at this first guest), refused while it exists but is taken out of the workspace; the link's group, refused
-	 * once it is gone (it went with its manager).
+	 * once it is gone (it went with its manager) or not usable there (a workspace-managed group outside its subtree, as
+	 * checked when the link was made: it holds also once workspaces can move).
 	 */
 	async #destination(tx: Tx, row: InviteRow): Promise<Destination | undefined> {
-		if (row.group !== "" && (await tx.get(this.#t.groups, { group: row.group })) === undefined) return undefined;
+		if (row.group !== "") {
+			const group = { kind: "group", group: row.group } as const;
+			if ((await tx.get(this.#t.groups, { group: row.group })) === undefined) return undefined;
+			if ((await placementOf(tx, this.#t, row.workspace, group)).kind === "outside") return undefined;
+		}
 		if (row.role === "member") return MEMBER;
 		const guests = await this.#guestsOf(tx, row.workspace);
 		if (guests === undefined) return NEW_GUESTS;

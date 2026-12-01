@@ -326,6 +326,23 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 		assert.equal(w.rows("persons").length, persons);
 	});
 
+	it("rechecks the group's subtree: a group no longer managed at or above the link's workspace is refused, writing nothing", async () => {
+		const { ws } = await family();
+		const club = await plain("Club");
+		const team = await store.makeWorkspaceGroup({ workspace: ws, name: "Team", source: BY }, context);
+		const link = await store.createInvite({ workspace: ws, role: "member", name: "x", group: team, by: BY }, context);
+		// Its manager changed under the link (a hand-edited store; once workspaces move, a move): the rule still holds.
+		const managedBy = { kind: "workspace", workspace: club };
+		const database = new DatabaseSync(w.path);
+		database
+			.prepare(`UPDATE "things.store:things.groups" SET managedBy = ?, managedByKey = ? WHERE "group" = ?`)
+			.run(JSON.stringify(managedBy), `workspace/${club}`, team);
+		database.close();
+		const persons = w.rows("persons").length;
+		assert.deepEqual(await store.redeemInvite({ link }, context), { kind: "refused" });
+		assert.equal(w.rows("persons").length, persons);
+	});
+
 	it("removed persons take the links they made; whom they brought in stays", async () => {
 		const { ws } = await family();
 		const provider: Source = { kind: "provider", name: "fixture" };

@@ -5,7 +5,7 @@
 // message people see.
 
 import { invalid, type TableOf, type Tx } from "@earendil-works/p4/v1";
-import type { Party } from "./contract.ts";
+import { type Party, partyKey } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { Groups, Persons } from "./people.ts";
 import type { Workspaces } from "./tables.ts";
@@ -28,9 +28,30 @@ export type TickRowArgs = {
 };
 
 /**
- * Throws unless `party` may be put into `workspace` or named by a row written there: a group a workspace manages only
- * where that workspace is on `workspace`'s path (one keyed read of the group, one of the line). Answers whether the
- * party is a workspace's Guests group (an outside group a workspace manages). A group no row has is no one's to check.
+ * Where `party` stands in `workspace`, for a put-in or a row written there (decision 162): `outside` for a group a
+ * workspace manages when that workspace is not on `workspace`'s path (one keyed read of the group, one of the line);
+ * `guests` for a workspace's Guests group (an outside group a workspace manages) usable there; `free` otherwise. A group
+ * no row has is no one's to check.
+ */
+export async function placementOf(tx: Tx, t: PlacementTables, workspace: string, party: Party): Promise<Placement> {
+	if (party.kind !== "group") return FREE;
+	const group = await tx.get(t.groups, { group: party.group });
+	if (group === undefined || group.managedBy.kind !== "workspace") return FREE;
+	const line = await tx.get(t.workspaces, { workspace });
+	if (line === undefined || !line.path.includes(group.managedBy.workspace)) return OUTSIDE;
+	return group.outside ? GUESTS : FREE;
+}
+
+/** Where a party stands in a workspace (see `placementOf`). */
+export type Placement = { readonly kind: "free" | "guests" | "outside" };
+
+const FREE: Placement = { kind: "free" };
+const GUESTS: Placement = { kind: "guests" };
+const OUTSIDE: Placement = { kind: "outside" };
+
+/**
+ * Throws unless `party` may be put into `workspace` or named by a row written there (`placementOf`: a group a
+ * workspace manages only at or below it). Answers whether the party is a workspace's Guests group.
  */
 export async function placeParty(
 	tx: Tx,
@@ -38,21 +59,14 @@ export async function placeParty(
 	workspace: string,
 	party: Party,
 ): Promise<{ readonly guests: boolean }> {
-	if (party.kind !== "group") return NOT_GUESTS;
-	const group = await tx.get(t.groups, { group: party.group });
-	if (group === undefined || group.managedBy.kind !== "workspace") return NOT_GUESTS;
-	const managing = group.managedBy.workspace;
-	const line = await tx.get(t.workspaces, { workspace });
-	if (line === undefined || !line.path.includes(managing)) {
-		throw invalid("args", `things: group ${party.group} is managed by ${managing}: not usable in ${workspace}`, {
+	const placement = await placementOf(tx, t, workspace, party);
+	if (placement.kind === "outside") {
+		throw invalid("args", `things: ${partyKey(party)} is managed by another workspace: not usable in ${workspace}`, {
 			message: messages.message("groupOutsideSubtree"),
 		});
 	}
-	return group.outside ? GUESTS : NOT_GUESTS;
+	return { guests: placement.kind === "guests" };
 }
-
-const GUESTS = { guests: true } as const;
-const NOT_GUESTS = { guests: false } as const;
 
 /**
  * Throws unless the tick row `row` may be written (given or withheld): its party placed (`placeParty`), never a

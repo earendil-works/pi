@@ -153,6 +153,29 @@ describe("redeeming through the provider", () => {
 		assert.equal(w.rows("invites").length, 0);
 	});
 
+	it("revokes a one-use completion's sign-in when its spend fails: no device is left signed in (Astra)", async () => {
+		const token = await link();
+		const database = new DatabaseSync(w.path);
+		try {
+			database.exec(
+				`CREATE TRIGGER fail_spend BEFORE DELETE ON "things.store:things.invites" BEGIN SELECT RAISE(ABORT, 'no spend'); END`,
+			);
+			assert.equal(
+				await post(token).then(
+					(r) => r.ok,
+					() => false,
+				),
+				false,
+			);
+		} finally {
+			database.close();
+		}
+		assert.equal(w.rows("invites").length, 1, "still marked: a retry signs the same person in");
+		const person = String(w.rows("persons").find((row) => row.name === "Leo")!.person);
+		const signIns = await w.host.get(SignIns, {}, context);
+		assert.equal((await signIns.rows.ofPerson.page({ person }, 10, context)).items.length, 0);
+	});
+
 	it("a several-use link whose sign-in failed leaves its person without one; a retry is a new person (accepted)", async () => {
 		const token = await store.createInvite(
 			{ workspace: family, name: "Fan", role: "member", uses: "several", by: { kind: "person", person: anna } },
