@@ -118,7 +118,10 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 
 const NONE = { target: undefined, ghost: undefined } as const;
 
-/** Drops `pane` on `target`: moves it, or splits the target's group; the pane is shown and focused. */
+/**
+ * Drops `pane` on `target`: moves it, or splits the target's group; the pane is its group's active tab. The focus stays
+ * (target §21: a drag changes the arrangement, not the history).
+ */
 function drop(props: PaneLayoutProps, pane: string, target: DropTarget): void {
 	const { tree } = props;
 	let next: PaneNode;
@@ -130,7 +133,6 @@ function drop(props: PaneLayoutProps, pane: string, target: DropTarget): void {
 		next = movePane(tree, pane, target.group, tabs);
 	}
 	props.onChange(next);
-	props.onFocus(pane);
 }
 
 /** A node of the tree: a split, or a group. */

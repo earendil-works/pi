@@ -4,7 +4,7 @@
 // group scrolls, with "+n" listing the tabs out of sight (Elanor's menu) to show one. Closing asks the host
 // (`onClose`), which closes them and moves the history.
 
-import { ContextMenu, IconButton, Menu, Tabs } from "@earendil-works/elanor-react";
+import { Button, ContextMenu, IconButton, Menu, Tabs } from "@earendil-works/elanor-react";
 import { CloseIcon, ExpandMoreIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { Fragment, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import type { Pane } from "./contract.web.ts";
@@ -112,15 +112,16 @@ export function TabBar({ group, panes, insertAt, onShow, onClose, onDrag }: TabB
 				<Menu.Root>
 					<Menu.Trigger
 						render={
-							<button
-								className={styles.more}
+							<Button
+								hierarchy="tertiary"
+								density="compact"
+								iconEnd={<ExpandMoreIcon aria-hidden />}
 								data-pane-more=""
-								type="button"
 								aria-label={t("hiddenTabs", hidden.length)}
 							/>
 						}
 					>
-						+{hidden.length} <ExpandMoreIcon aria-hidden />
+						+{hidden.length}
 					</Menu.Trigger>
 					<Menu.Portal>
 						<Menu.Positioner align="end" sideOffset={4}>

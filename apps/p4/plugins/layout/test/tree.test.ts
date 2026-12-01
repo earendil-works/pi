@@ -1,7 +1,8 @@
 // The pane layout's tree (`tree.ts`) as plain functions: opening beside an anchor (a new right split when no other
 // group exists), moving within and between groups, splitting at each edge (merging into a split of the same
-// direction), closing with the neighbour activated and empty groups collapsed, resizing clamped to the smallest share,
-// keeping only known panes, and reading a tree from untrusted JSON.
+// direction), closing with the neighbour activated and empty groups collapsed, resizing clamped to the smallest share
+// (or what a side has, where a split of many children leaves the pair less: no share reaches 0, the tree still reads
+// back), keeping only known panes, and reading a tree from untrusted JSON.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -161,6 +162,21 @@ describe("resizing", () => {
 			if (tree.kind !== "split") assert.fail("still a split");
 			assert.ok(Math.min(...tree.sizes) >= MIN_SHARE - 1e-9);
 			assert.ok(Math.abs(tree.sizes[0]! + tree.sizes[1]! - 1) < 1e-9);
+		}
+	});
+
+	it("keeps every share above 0 in a split of six, so the resized tree reads back (Astra)", () => {
+		let tree: PaneNode = paneTree(["a", "b", "c", "d", "e", "f"]);
+		for (const pane of ["b", "c", "d", "e", "f"]) tree = splitPane(tree, pane, "g1", "right");
+		if (tree.kind !== "split") assert.fail("a split");
+		// The first two hold less than twice the smallest share together.
+		assert.ok(tree.sizes[0]! + tree.sizes[1]! < 2 * MIN_SHARE);
+		for (const delta of [0.01, -0.01, 5, -5]) {
+			const resized = resizeSplit(tree, [], 0, delta);
+			if (resized.kind !== "split") assert.fail("still a split");
+			const least = Math.min(tree.sizes[0]!, tree.sizes[1]!);
+			assert.ok(Math.min(resized.sizes[0]!, resized.sizes[1]!) >= least - 1e-12, `${delta}: ${resized.sizes}`);
+			assert.deepEqual(parsePaneTree(JSON.parse(JSON.stringify(resized))), resized);
 		}
 	});
 

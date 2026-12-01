@@ -32,18 +32,3 @@
 	flex: none;
 	width: var(--semantic-dimension-border-width-large);
 }
-
-.more {
-	align-items: center;
-	background: var(--semantic-color-background-fill-ghost-neutral);
-	border: none;
-	border-radius: var(--semantic-dimension-radius-small);
-	color: var(--semantic-color-text-secondary);
-	display: inline-flex;
-	flex: none;
-	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
-}
-
-.more:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
-}

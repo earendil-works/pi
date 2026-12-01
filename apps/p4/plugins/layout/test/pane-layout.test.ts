@@ -2,13 +2,17 @@
 // test app's tabs host (`test/plugins/test-app/`) shows a tab whose view is itself a layout of two panes. A tab
 // dragged to a group's edge splits that group, in its own layout only; a tab dragged out over the outer layout
 // changes neither; a drag from outside a layout is taken where the host accepts outside drops; the close menu's
-// "Close others" and a middle click close through the host. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// "Close others" and a middle click close through the host; an overflowing tab bar's "+n" menu lists the hidden tabs and
+// shows one picked. A drag changes the arrangement only: dragging the focused
+// tab or another one to a group's edge adds no history entry and keeps the focus (the address). Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
+import { at, paging } from "../../things/test/test-app-page.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -81,6 +85,27 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
+	it(`list an overflowing bar's hidden tabs under "+n", and show one picked there`, async () => {
+		await nested(async (page, { A }) => {
+			// A tab per target (they show "Not available": none of them exists).
+			const keys = Array.from({ length: 12 }, (_, i) => `missing-workspace-${i}~test-app.wide`);
+			for (const key of keys) {
+				await page.browser.evaluate(`document.querySelector("[data-tab-target]").value = ""`);
+				await page.browser.type("[data-tab-target]", key);
+				await page.browser.click("[data-tab-open]");
+				await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${A}/${key}`)}`);
+			}
+			await page.browser.click("[data-tabs] > [data-pane-layout] [data-pane-more]");
+			await page.browser.wait(`document.querySelector("[data-pane-hidden]") !== null`);
+			const hidden = await page.browser.evaluate<string>(
+				`document.querySelector("[data-pane-hidden]").dataset.paneHidden`,
+			);
+			await page.browser.click(`[data-pane-hidden="${hidden}"]`);
+			await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${A}/${hidden}~test-app.wide`)}`);
+			await page.browser.wait(`document.querySelector('[data-pane-tab="${hidden}"][data-active]') !== null`);
+		});
+	});
+
 	it("close through the host: the close menu's Close others, and a middle click", async () => {
 		await nested(async (page) => {
 			await page.browser.evaluate(
@@ -95,6 +120,37 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector("[data-items] [data-pane-tab='p1'] [role='tab']").dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 }))`,
 			);
 			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p1']") === null`);
+		});
+	});
+});
+
+describe("a drag and the history", { skip: BROWSER_SKIP }, () => {
+	it("dragging the focused tab or another one to a group's edge adds no entry and keeps the focus (Astra)", async () => {
+		await paging("anna", async (page, { C }) => {
+			for (const pane of ["p1", "p2"]) {
+				const path = `/w/${C}/p1?view=test-app.items`;
+				// Each case from the one group the view starts with: the grid the last one stored goes.
+				await page.browser.evaluate(
+					`Object.keys(localStorage).filter((key) => key.startsWith("p4.grid.")).forEach((key) => localStorage.removeItem(key))`,
+				);
+				await page.open(path);
+				await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='${pane}']") !== null`);
+				assert.equal(
+					await page.browser.evaluate(`document.querySelectorAll("[data-items] [data-pane-group]").length`),
+					1,
+				);
+				const before = await page.browser.history();
+				const body = await page.browser.box("[data-items] [data-pane-body]");
+				await page.browser.drag(
+					`[data-items] [data-pane-tab='${pane}'] [role='tab']`,
+					body.x + body.width - 4,
+					body.y + body.height / 2,
+				);
+				await page.browser.wait(`document.querySelectorAll("[data-items] [data-pane-group]").length === 2`);
+				await at(page, path);
+				assert.deepEqual(await page.browser.history(), before, pane);
+				assert.equal(await page.browser.evaluate(`document.querySelector("[data-items]").dataset.focused`), "p1");
+			}
 		});
 	});
 });

@@ -104,13 +104,16 @@ export function splitPane(tree: PaneNode, pane: string, group: string, edge: Pan
 
 /**
  * `tree` with the divider after child `index` of the split at `path` (child indexes from the root) moved by `delta`
- * (a share of the split's size): the two children beside it change, each keeping at least `MIN_SHARE`.
+ * (a share of the split's size): the two children beside it change, each keeping at least `MIN_SHARE`, or what it has
+ * where that is less (a split of many children, whose pair together holds less than twice `MIN_SHARE`): a share never
+ * reaches 0.
  */
 export function resizeSplit(tree: PaneNode, path: readonly number[], index: number, delta: number): PaneNode {
 	return atPath(tree, path, (node) => {
 		if (node.kind !== "split" || index < 0 || index + 1 >= node.sizes.length) return node;
 		const pair = node.sizes[index]! + node.sizes[index + 1]!;
-		const first = Math.min(Math.max(node.sizes[index]! + delta, MIN_SHARE), pair - MIN_SHARE);
+		const least = Math.min(MIN_SHARE, node.sizes[index]!, node.sizes[index + 1]!);
+		const first = Math.min(Math.max(node.sizes[index]! + delta, least), pair - least);
 		const sizes = [...node.sizes];
 		sizes[index] = first;
 		sizes[index + 1] = pair - first;
