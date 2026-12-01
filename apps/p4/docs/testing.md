@@ -170,7 +170,11 @@ and restarts nothing. Never edit the checkout's own base files in a test.
    repository's (linking the whole scope makes p4 resolve to the checkout, and mutations do nothing);
    `test/copied.ts` makes this layout for a test. `test/mutate.ts` runs a plugin's list of mutations in such a copy
    (`--rule=<rule>` for only the named ones), as `plugins/things/test/mutations.ts` and
-   `plugins/harness/test/mutations.ts` do.
+   `plugins/harness/test/mutations.ts` do. A test must fail at the rule's own assertion, not elsewhere (a page that
+   never loads fails every case): a mutation's `fails` names what its check must print (the assertion's message, or
+   the expression a wait gave up on), and a check failing without it counts as not caught (`ELSEWHERE`). Chord is
+   linked into the copy, not copied: a rule of a Chord hook `/v1/web` re-exports is undone by shadowing the re-export
+   with a broken hook, which an explicit export does.
 10. **Serial and loaded:** the suite passes with `--test-concurrency=1` and with four `npm test` at once.
 11. **No leaks:** a failed case closes its sockets and processes (`t.after`, `finally`); one leak hangs the runner.
 12. **Benches with every feature** that could regress performance (`performance.md`, "How to measure"): its
@@ -314,18 +318,24 @@ try {
   of its own for the owner, a member and a guest, at `PHONE` and `DESKTOP`, light and dark, each case ending with a
   screenshot and no error on the page or the server; `recordFrames()` and `holds()` count the holds the page sends (its
   link frames), for a test of what a view holds.
+- **The page's link frames:** one recorder (`plugins/things/test/page-world.ts`): `recordFrames(page)` keeps every
+  frame the page's links send from its next document on, `sentFrames` reads them (a hold with its id, contract and
+  params, a release, a call: one reader of Chord's binary link codec, `packages/chord/src/link/binary.ts`), `sentHolds`
+  the holds; its gate holds back every frame from the first one naming a text until the test lets them go
+  (`gateFrames`, `gatedFrames`, `heldFrames`, `releaseFrames(page, count?)`), so a hold stays loading, or a call
+  under way, for exactly as long as the case needs.
 - **A page hook's world:** `hooksWorld()` (`plugins/things/test/hooks-world.ts`) opens a page on the hooks probe
   (`test/plugins/hooks-probe/`: a kind with a state, a method and an event, and one hook per `?probe=`) with the
-  things fixtures; it records the page's link frames as bytes (`holds()`, `releases()`, `released(id)`), holds back
-  every frame from the first one naming a text until the test lets them go (`gate`, `gated`, `release`), so a hold
-  stays loading for exactly as long as the case needs, and drops the page's links as a revoke would (`dropLinks`), so a
-  reference loads again after it was live.
+  things fixtures and the recorder; it drops the page's links as a revoke would (`dropLinks`), so a reference loads
+  again after it was live, and with `scheduleLongTimers` holds the page's timers of 10 s and more for the test to see
+  and fire (a lingering reference's release: its delay and the moment it is armed, never a wait of its length).
 - **Every case** looks at the phone's viewport (`PHONE`, 390x844, touch emulated) and the desktop's (`DESKTOP`,
   1280x900), light and dark. The exception is a test of a hook's logic, which draws nothing of its own (the things
   layer's page hooks: `useThing`, `useNames`, `useAgentName`, `useAction`, the texts, `useEvents`): it runs at
-  `DESKTOP`, light, once; what the hook's answer is drawn with is tested at every look by its component's tests. Wait for what the page shows (`wait`), never sleep; before a screenshot of a dialog or a
-  popup, `settled` waits until its animations ended and checks it is on top. The last case asserts that the server
-  reported nothing (`server.errors`) and the page logged no error (`browser.errors`).
+  `DESKTOP`, light, once; what the hook's answer is drawn with is tested at every look by its component's tests. Wait
+  for what the page shows (`wait`), never sleep; before a screenshot of a dialog or a popup, `settled` waits until its
+  animations ended and checks it is on top. The last case asserts that the server reported nothing (`server.errors`)
+  and the page logged no error (`browser.errors`).
 - **Nothing hangs:** a `wait` gives up after 20 s (its failure names the expression, the page's console and a
   screenshot), a DevTools call after 60 s, a closed DevTools socket fails every call waiting; `close` stops Chromium
   by signals if it doesn't close by itself. At a load near 100 (others' suites on slayer) a case can miss a wait:
