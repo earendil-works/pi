@@ -2,7 +2,8 @@
 // object goes live, a failed load fails the activation `broken`, declarations are checked (also by a reload's staging),
 // a host data import or delete keeps it current, an ended attempt's cache is let go of (reads throw, it is collected),
 // a reload while held restarts the owner with its table unchanged, with an added index and with a dropped one; and the
-// owner's change feed (`subscribe`, typed by the cache's rows) tells each adopted commit once every cache of it adopted.
+// owner's change feed (`subscribe`, typed by the cache's rows) tells each adopted commit once every cache of it
+// adopted; and a cache of the owner's records (`map`, ERNDL-1380) is typed by them in its reads, indexes and feed.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -481,6 +482,59 @@ describe("the change feed", () => {
 		expect(subscribed.length).toBe(3);
 		expect(told).toEqual(["attempt 2"]);
 		expect(() => subscribed[0]!.notes.subscribe(() => {})).toThrow(/released|ended/);
+		await host.close(context);
+	});
+});
+
+describe("map", () => {
+	/** Serves `NoteStore` with a cache of the owner's records of notes: each note's label, rank and body's length. */
+	function serveRecords(h: FacetHost, seen: { cache?: unknown; told: unknown[] }): void {
+		h.serve(NoteStore, (_, self: StoreSelf) => {
+			const notes = self.table(Notes);
+			const records = self.cache(notes, {
+				columns: ["id", "label", "rank", "body"],
+				map: ({ id, label, rank, body }) => ({ id, label, rank, length: body.text.length }),
+				intern: ["label"],
+				indexes: { byLabel: byEq("label") },
+			});
+			// Typed by map's result: its reads, its indexes' entries and its feed.
+			type Note = { id: string; label: string; rank: number; length: number };
+			expectTypeOf(records.get({ id: "n1" })).toEqualTypeOf<Note | undefined>();
+			expectTypeOf(records.index("byLabel").get("a").values().next().value).toEqualTypeOf<Note | undefined>();
+			records.subscribe((changes) => {
+				expectTypeOf(changes[0]!.after).toEqualTypeOf<Note | undefined>();
+				seen.told.push(changes.map(({ after }) => after));
+			});
+			// @ts-expect-error no index of that name
+			() => records.index("byRank");
+			// @ts-expect-error a json(...) column is read back only when listed
+			() => self.cache(notes, { map: ({ id, label, body }) => ({ id, label, body }) });
+			// @ts-expect-error an index over a field the record does not keep
+			() => self.cache(notes, { map: ({ id }) => ({ id }), indexes: { byLabel: byEq("label") } });
+			// @ts-expect-error a record without the key
+			() => self.cache(notes, { map: ({ label }) => ({ label }) });
+			// @ts-expect-error intern names text columns
+			() => self.cache(notes, { map: ({ id, rank }) => ({ id, rank }), intern: ["rank"] });
+			seen.cache = records;
+			return {
+				put: async ({ id, label, rank }, ctx) => {
+					await self.tx(async (tx) => tx.put(notes, { id, label, rank, body: { text: "hello" } }), ctx);
+					return null;
+				},
+			};
+		});
+	}
+
+	it("keeps the owner's records, typed by map: its reads, its indexes and its feed", async () => {
+		const seen: { cache?: unknown; told: unknown[] } = { told: [] };
+		const { host } = await loaded((h) => serveRecords(h, seen), { store: await memoryStore() });
+		const notes = await host.get(NoteStore, {}, context);
+		await notes.put({ id: "n1", label: "a", rank: 1 }, context);
+		const record = { id: "n1", label: "a", rank: 1, length: 5 };
+		const cache = seen.cache as CachedTable<CachedRow, object>;
+		expect(cache.get({ id: "n1" })).toEqual(record);
+		expect([...cache.index("byLabel").get("a").values()]).toEqual([record]);
+		expect(seen.told).toEqual([[record]]);
 		await host.close(context);
 	});
 });

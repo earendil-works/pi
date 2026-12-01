@@ -1,11 +1,13 @@
-// The world of the cached-table tests (ERNDL-1354): a links table with indexes of every form, a cache of it loaded in a
-// store, commits that stage a transaction's writes with the caches' refresh (and step checks) as `self.tx` stages
-// them, and the oracle: every cached read equals the SQL read of the same key or entry. `cache.test.ts`,
-// `cache-step.test.ts`, `cache-index.test.ts` and `cache-check.test.ts` use it.
+// The world of the cached-table tests (ERNDL-1354, ERNDL-1380): a links table with indexes of every form, a cache of it
+// (of rows, or of the owner's records through `map`) loaded in a store, commits that stage a transaction's writes with
+// the caches' refresh (and step checks) as `self.tx` stages them, the oracle (every cached read equals the SQL read of
+// the same key or entry), and the heap a cache takes per row. `cache.test.ts`, `cache-step.test.ts`,
+// `cache-index.test.ts` and `cache-check.test.ts` use it.
 
 import { expect } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { bool, byEq, byPrefix, int, obj, opt, str } from "../../src/contracts/index.ts";
+import { ChordError } from "../../src/data/index.ts";
 import type { SqliteValue } from "../../src/sqlite/index.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { type CacheChange, type CacheSpec, type DeclaredSpec, TableCache } from "../../src/store/cache.ts";
@@ -20,7 +22,7 @@ import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable, type TableDefinition } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import type { TableHandle } from "../../src/store/table-handle.ts";
-import { memoryStore, tableIn } from "../support.ts";
+import { memoryStore, settledHeap, tableIn } from "../support.ts";
 
 /** Links of things into workspaces: paths for prefix indexes, a sort for ordered ones, a JSON column not cached. */
 export const Links = defineTable("links", {
@@ -56,6 +58,22 @@ export const SPEC = {
 		newest: { by: byEq("workspace"), order: ["sort"], direction: "desc" },
 	},
 } as const satisfies CacheSpec<ColumnsOf<typeof Links>>;
+
+/**
+ * `SPEC` over the owner's records of links: each keeps the key and every column an index reads as stored, adds the
+ * path's depth, and leaves out the note.
+ */
+export const MAPPED: DeclaredSpec = {
+	...SPEC,
+	map: ({ workspace, thing, path, sort, shown }) => ({
+		workspace,
+		thing,
+		path,
+		sort,
+		shown,
+		depth: (path as string).split("/").length - 1,
+	}),
+};
 
 /** The column references of a links condition or `set`. */
 export type LinkRefs = ColumnRefs<ColumnsOf<typeof Links>>;
@@ -154,13 +172,13 @@ export async function commit(
 	}
 }
 
-/** Every row stored, by `SELECT` of the cached columns in key order, decoded as the cache decodes. */
+/** Every row stored, by `SELECT` of the cached columns in key order, as the cache holds it (decoded, mapped). */
 async function storedRows(world: CacheWorld, sql: string, params: readonly SqliteValue[]): Promise<CachedRow[]> {
 	const rows = await world.store.read(
 		(executor) => executor.all<{ [column: string]: SqliteValue }>(sql, ...params),
 		context,
 	);
-	return rows.map((row) => world.cache.decode(row, context));
+	return rows.map((row) => world.cache.record(row, context));
 }
 
 /**
@@ -215,4 +233,18 @@ function byKey(a: CachedRow, b: CachedRow): number {
 /** A link of `workspace` and `thing` under `path`, sorted at `sort`, shown unless told. */
 export function link(workspace: string, thing: string, path: string, sort = 0, shown = true): Link {
 	return { workspace, thing, path, sort, shown };
+}
+
+/**
+ * The heap a cache of `spec` takes per row, loaded over `world`'s rows: the settled heap with it loaded, less the
+ * settled heap before (one load, kept reachable until measured).
+ */
+export async function heapPerRow(world: CacheWorld, spec: DeclaredSpec): Promise<number> {
+	const base = await settledHeap();
+	const cache = new TableCache(Links, world.handle.sql.table, spec, new Interner(), "app.store");
+	await cache.load(world.store, unreported, context);
+	const loaded = await settledHeap();
+	const rows = cache.size;
+	cache.end(world.store, new ChordError({ code: "released", reason: "ended", message: "measured" }));
+	return (loaded - base) / rows;
 }

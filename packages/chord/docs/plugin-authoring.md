@@ -188,6 +188,24 @@ host.serve(Store, (_params, self) => {
 - **Metadata only.** A cache holds every row of its table in memory (the target is at most 300 bytes a row for ids,
   paths and flags, measured by the daily bench, `benchmarks.md`).
   Content (texts, JSON) stays on disk: a `json(...)` column is cached only when listed, a `host(...)` column never.
+- **Keep only what you read: `map`.** The cache can hold your own compact record of each row instead of the row:
+  ```ts
+  const sessions = self.cache(t.sessions, {
+  	columns: ["id", "parent", "pathText", "kind", "attention", "touchedAt", "summary"], // what map gets, typed
+  	map: (row) => ({
+  		id: row.id, parent: row.parent, pathText: row.pathText, kind: row.kind, attention: row.attention,
+  		touched: Math.floor(row.touchedAt / 1000), // seconds: a small integer
+  		turns: row.summary.turns, // the one field of the summary you show
+  	}),
+  	intern: ["kind", "attention"], // one shared string per value, however many rows repeat it
+  	indexes: { children: byEq("parent"), underOf: byPrefix("pathText", { eq: ["kind"] }) },
+  });
+  ```
+  Reads, index entries and the change feed give your records, typed by `map`. Keep the key and every column an index
+  reads under the column's name with the row's value (Chord checks each record and refuses one that doesn't, naming
+  the field); everything else is yours to convert or leave out. Return a fresh plain object; reference other records
+  by their ids, never by object (a record is replaced at every change of its row). To expose a mapped cache through a
+  `cached(...)` member, give `map` a `schema` of the record. `intern` works without `map` too.
 - **Nothing to report.** Write as always; the commit step reads every changed row back and the cache adopts it after
   `COMMIT`, a bulk `updateWhere` or `deleteWhere` included. An `update` of uncached columns costs the cache nothing.
 - **Indexes are declarations** over the row's own cached columns: `byEq(...columns, { where? })`, `byPrefix(column, {

@@ -64,7 +64,11 @@ export function checkCached(
 
 /** Checks `cache` against the facts' declaration of it: its rows, its key and every declared form, by name. */
 function checkFact(cache: TableCache, fact: FactData, what: string): void {
-	const rows = snapshotSchema(cache.rowSchema(), what).normal;
+	const schema = cache.rowSchema();
+	if (schema === undefined) {
+		throw new Error(`${what}: the cache maps its rows to records without a schema: give its map a schema`);
+	}
+	const rows = snapshotSchema(schema, what).normal;
 	if (!sameJson(rows, fact.row.normal)) {
 		throw new Error(
 			`${what}: the cache's rows are ${JSON.stringify(rows)}, the facts declare ${JSON.stringify(fact.row.normal)}`,

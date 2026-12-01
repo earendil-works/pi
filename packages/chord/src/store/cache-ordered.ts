@@ -13,10 +13,10 @@ import type { Columns, IndexColumn } from "./columns.ts";
 import { quote, type Statement } from "./sql.ts";
 import { compareText } from "./text.ts";
 
-/** The ordered indexes a cache over columns `C` may declare: over index columns of the table. */
-export type OrderedFormOf<C extends Columns> = {
-	readonly by: ByEq<readonly IndexColumn<C>[]>;
-	readonly order: readonly IndexColumn<C>[];
+/** The ordered indexes a cache over columns `C` may declare: over index columns of the table (among fields `F`). */
+export type OrderedFormOf<C extends Columns, F extends string = keyof C & string> = {
+	readonly by: ByEq<readonly (IndexColumn<C> & F)[]>;
+	readonly order: readonly (IndexColumn<C> & F)[];
 	readonly direction?: "asc" | "desc";
 };
 
