@@ -1,12 +1,13 @@
 // The add dialog's offers (`add-offers.ts`): grouped by interface, then by plugin, kinds implementing none by plugin,
 // a plugin with one entry a plain row, each plugin's by title; the search's words each start a word of the folded
-// title; default ticks in words per party, and what an unticked party sends.
+// title; default ticks in words per party, and what an unticked party sends; the grouping's work linear in the offers.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { defaultsOf, groupOffers, listed, matches, withoutOf, wordsOf } from "../add-offers.ts";
 
-const offer = (kind: string, plugin: string, title: string, face = "") => ({ kind, plugin, implements: face, title });
+const offer = (kind: string, plugin: string, title: string, face = "") =>
+	({ of: "thing", kind, plugin, implements: face, title }) as const;
 
 describe("the add dialog's offers", () => {
 	const offers = [
@@ -46,6 +47,30 @@ describe("the add dialog's offers", () => {
 				plugins: [{ plugin: "env", heading: false, offers: [offers[2]] }],
 			},
 		]);
+	});
+
+	it("groups in work linear in the offers: twice the offers, about twice the array visits (no copy per insertion)", () => {
+		const visits = (count: number) => {
+			const many = Array.from({ length: count }, (_, i) => offer(`p.k${i}`, "p", `K${i}`, "face"));
+			const iterate = Array.prototype[Symbol.iterator];
+			let counted = 0;
+			// Counts every array iteration groupOffers makes (spreads and for-of loops alike).
+			Array.prototype[Symbol.iterator] = function* (this: unknown[]) {
+				for (let i = 0; i < this.length; i++) {
+					counted += 1;
+					yield this[i];
+				}
+			} as typeof iterate;
+			try {
+				assert.equal(groupOffers(many, "").length, 1);
+			} finally {
+				Array.prototype[Symbol.iterator] = iterate;
+			}
+			return counted;
+		};
+		const hundred = visits(100);
+		const twoHundred = visits(200);
+		assert.ok(twoHundred <= 2.5 * hundred, JSON.stringify({ hundred, twoHundred }));
 	});
 
 	it("previews default ticks per party in words; an unticked party sends all of its defaults withheld", () => {

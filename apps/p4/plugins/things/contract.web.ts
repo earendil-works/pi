@@ -1,9 +1,11 @@
 // The things plugin's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
 // (`thing-page.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`,
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`), and the types they take (`ThingViewProps`, `MakeProps`).
-// Tokens, data and hooks only, no component of its own: the base bundle carries this file (`/v1/web` re-exports it), so
-// a live apply of the things plugin doesn't change them for other plugins. The page's components (Settings, the add
-// dialog, Who may) are ERNDL-1311's, its views' host ERNDL-1254's.
+// The page components' tokens (`Settings`, `WhatIsHere`, `WhoIsHere`, `AddThing`, `Invite`, `ShareAndTicks`,
+// `ManageDialog`, `FromLabel`, `SettingsButton`, `SheetFrame`), the list hooks and Who may's (`lists-page.ts`,
+// `who-may-page.ts`), a kind's parts embedded (`thing-part.ts`) and the views' order (`use-view-order.ts`). Tokens,
+// data and hooks only: the base bundle carries this file (`/v1/web` re-exports it); the components behind the tokens
+// are the things plugin's web facet's (`web.tsx`), so a live apply of the plugin changes them on every open page.
 
 import { BACKGROUND_CONTEXT, type Context, type Contract, type P4Principal } from "@earendil-works/p4/v1";
 import { defineComponent, type OnPiece, type Target, useHost } from "@earendil-works/p4/v1/web";

@@ -2,10 +2,14 @@
 // the interface they implement (the owner's heading), then by plugin (its title) inside a group, kinds implementing
 // none grouped by plugin, a plugin with one entry a plain row; filtered on the page by the search field's words (each
 // starting a word of the folded title); and the kind's default ticks per party, in words, with what an unticked party
-// sends (`without: { <party>: "all" }`, U68). Pure: the dialog hands it titles already in the reader's language.
+// sends (`without: { <party>: "all" }`). Pure: the dialog hands it titles already in the reader's language.
 
-/** One kind offered: its name, plugin, the interface it implements (`""`: none) and its title. */
+/**
+ * One kind offered: a thing kind or a workspace kind (`of`, as the server's kinds view says: what the make calls), its
+ * name, plugin, the interface it implements (`""`: none) and its title.
+ */
 export type Offer = {
+	readonly of: "thing" | "workspace";
 	readonly kind: string;
 	readonly plugin: string;
 	readonly implements: string;
@@ -28,7 +32,7 @@ export function groupOffers(offers: readonly Offer[], query: string): readonly O
 	const alone: Offer[] = [];
 	for (const offer of shown) {
 		if (offer.implements === "") alone.push(offer);
-		else byInterface.set(offer.implements, [...(byInterface.get(offer.implements) ?? []), offer]);
+		else appended(byInterface, offer.implements, offer);
 	}
 	const interfaces = [...byInterface].sort(([a], [b]) => compare(a, b));
 	return [
@@ -40,14 +44,22 @@ export function groupOffers(offers: readonly Offer[], query: string): readonly O
 /** `offers` by plugin (by name), each plugin's by title; one offer is a plain row. */
 function byPlugin(offers: readonly Offer[]): PluginOffers[] {
 	const plugins = new Map<string, Offer[]>();
-	for (const offer of offers) plugins.set(offer.plugin, [...(plugins.get(offer.plugin) ?? []), offer]);
+	for (const offer of offers) appended(plugins, offer.plugin, offer);
 	return [...plugins]
 		.sort(([a], [b]) => compare(a, b))
 		.map(([plugin, own]) => ({
 			plugin,
 			heading: own.length > 1,
-			offers: [...own].sort((a, b) => compare(fold(a.title), fold(b.title))),
+			// `own` is this call's array: sorted in place, once.
+			offers: own.sort((a, b) => compare(fold(a.title), fold(b.title))),
 		}));
+}
+
+/** Appends `offer` to `groups`' own array for `key` (made at its first offer): one push, no copy per insertion. */
+function appended(groups: Map<string, Offer[]>, key: string, offer: Offer): void {
+	const group = groups.get(key);
+	if (group === undefined) groups.set(key, [offer]);
+	else group.push(offer);
 }
 
 /** Whether every word of the query starts a word of `title` (both folded); no words: every title. */

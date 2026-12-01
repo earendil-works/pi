@@ -89,6 +89,7 @@ export {
 	PickerList,
 	PickerRow,
 	PickerRowOrder,
+	QUERY_MAX,
 	RootsList,
 	ThingListRow,
 	ThingRowOrder,

@@ -3,17 +3,15 @@
 // above" for a Hide holder, and Add (the add dialog) where Make or Link is held. One list per part, the management
 // listing (`useManagedThings`: bare rows for Hide, Link and Manage ticks holders, a non-holder gets the plain rows),
 // paged with "More", no counts. A row's name opens it through the view host; a bare row opens its Share dialog for a
-// Manage ticks holder and nothing for anyone else (U71).
+// Manage ticks holder and nothing for anyone else.
 
-import { Button, Collapsible, SelectionControlAndLabel, Stack, Switch } from "@earendil-works/elanor-react";
+import { Button, SelectionControlAndLabel, Switch } from "@earendil-works/elanor-react";
 import { type ManagedRow, withTicks } from "@earendil-works/p4/v1";
 import {
 	AddIcon,
 	AddThing,
-	ChevronRightIcon,
 	DescriptionIcon,
 	FromLabel,
-	type ListHold,
 	type ListOf,
 	ManageDialog,
 	useAction,
@@ -25,7 +23,9 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
+import { ActionError } from "./action-error.tsx";
+import { FoldedRows } from "./folded-rows.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { ThingPages } from "./thing-page.ts";
@@ -84,22 +84,16 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 					>
 						{t("showsThings")}
 					</SelectionControlAndLabel>
-				) : (
-					<span />
-				)}
+				) : null}
 				{mayAdd ? (
 					<Button data-things-add="" hierarchy="secondary" iconStart={<AddIcon />} onClick={() => setAdding(true)}>
 						{t("add")}
 					</Button>
 				) : null}
 			</div>
-			{action.error === undefined ? null : (
-				<p className={styles.error} data-things-error="">
-					{t("failed", action.error)}
-				</p>
-			)}
-			<Rows hold={here} empty={t("nothingHere")} marker="here" render={rowOf} />
-			<Rows hold={above} empty={undefined} marker="above" render={rowOf} />
+			<ActionError error={action.error} />
+			<FoldedRows empty={t("nothingHere")} hidden={isHidden} hold={here} marker="here" render={rowOf} />
+			<FoldedRows empty={undefined} hidden={isHidden} hold={above} marker="above" render={rowOf} />
 			{adding ? (
 				<AddThing of={of} onAdded={() => setAdding(false)} onClose={() => setAdding(false)} workspace={workspace} />
 			) : null}
@@ -107,55 +101,6 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 				<ManageDialog onClose={() => setSharing(undefined)} part="share" thing={sharing} workspace={workspace} />
 			)}
 		</section>
-	);
-}
-
-/**
- * One list's rows: the shown ones, then the hidden ones folded under "Hidden" (only a Hide holder gets those), and
- * "More" while rows follow; `empty` when it has none.
- */
-function Rows({
-	hold,
-	empty,
-	marker,
-	render,
-}: {
-	readonly hold: ListHold<ManagedRow>;
-	readonly empty: string | undefined;
-	readonly marker: string;
-	readonly render: (row: ManagedRow) => ReactNode;
-}) {
-	const { t } = useMessages(page);
-	const action = useAction();
-	if (hold.kind !== "ready") return null;
-	const shown = hold.rows.filter((row) => !row.hidden);
-	const hidden = hold.rows.filter((row) => row.hidden);
-	if (hold.rows.length === 0) return empty === undefined ? null : <p className={styles.faded}>{empty}</p>;
-	return (
-		<Stack align="stretch" data-things-rows={marker} gap="xSmall">
-			<ul className={styles.rows}>{shown.map(render)}</ul>
-			{hidden.length === 0 ? null : (
-				<Collapsible.Root>
-					<Collapsible.Trigger className={styles.fold} data-things-hidden-fold={marker}>
-						<ChevronRightIcon />
-						{t("hidden")}
-					</Collapsible.Trigger>
-					<Collapsible.Panel>
-						<ul className={styles.rows}>{hidden.map(render)}</ul>
-					</Collapsible.Panel>
-				</Collapsible.Root>
-			)}
-			{hold.moreAfter ? (
-				<Button
-					data-things-more={marker}
-					density="compact"
-					hierarchy="tertiary"
-					onClick={() => action.run((ctx) => hold.more(ctx))}
-				>
-					{t("more")}
-				</Button>
-			) : null}
-		</Stack>
 	);
 }
 
@@ -221,3 +166,6 @@ function ThingRow({
 		</li>
 	);
 }
+
+/** Whether a row is hidden here (folded under "Hidden"). */
+const isHidden = (row: ManagedRow) => row.hidden;

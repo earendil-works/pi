@@ -18,7 +18,7 @@ import {
 import {
 	type LiveRef,
 	type RouteShape,
-	useHeld,
+	useHeldOutcome,
 	useLive,
 	useRefState,
 	type ViewRoute,
@@ -196,7 +196,7 @@ export function useWorkspace(workspace: string): ThingHold<typeof Workspace> {
 	return useThingHold(Workspace, { workspace }).hold;
 }
 
-const LOADING = { hold: { kind: "loading" }, error: undefined } as const;
+const LOADING = { hold: { kind: "loading" }, error: undefined, refused: false } as const;
 
 const DENIED = { kind: "denied" } as const;
 
@@ -207,14 +207,17 @@ const DENIED = { kind: "denied" } as const;
 export function useThingHold<C extends Contract>(
 	Type: C,
 	params: ParamsOf<C> | undefined,
-): { readonly hold: ThingHold<C>; readonly error: unknown } {
-	const ref = useHeld(Type, params);
+): { readonly hold: ThingHold<C>; readonly error: unknown; readonly refused: boolean } {
+	const outcome = useHeldOutcome(Type, params);
+	const ref = outcome.kind === "held" ? outcome.ref : undefined;
 	const state = useRefState(ref);
 	// Live, and while it loads again after it was live (a rebind, a link drop): the view stays up.
 	// A kind's contract and `Workspace` are remote: their references have `granted`.
 	const live = useLive(ref as LiveRef | undefined);
+	// The host refused the hold itself (params its schema refuses): denied, with why, never a throw.
+	if (outcome.kind === "refused") return { hold: DENIED, error: outcome.error, refused: true };
 	if (ref === undefined || state === undefined) return LOADING;
-	if (live !== undefined) return { hold: { kind: "ready", ref }, error: undefined };
+	if (live !== undefined) return { hold: { kind: "ready", ref }, error: undefined, refused: false };
 	switch (state.kind) {
 		case "loading":
 			return LOADING;
@@ -222,11 +225,11 @@ export function useThingHold<C extends Contract>(
 			// A transient failure retries and one waiting is woken: both still load. A denial or a broken object does
 			// not.
 			if (state.cause.kind === "transient" || state.cause.kind === "waiting") return LOADING;
-			return { hold: DENIED, error: state.cause.error };
+			return { hold: DENIED, error: state.cause.error, refused: false };
 		case "ended":
-			return { hold: DENIED, error: state.error };
+			return { hold: DENIED, error: state.error, refused: false };
 		case "live":
-			return { hold: { kind: "ready", ref }, error: undefined };
+			return { hold: { kind: "ready", ref }, error: undefined, refused: false };
 	}
 }
 

@@ -62,7 +62,9 @@ export function useWhoMay(
 	const manage = held.kind === "ready" ? withTicks(held.ref, "manageTicks") : undefined;
 	if (hold.kind === "denied") return DENIED;
 	if (ref === undefined || columns === undefined || list === undefined) return LOADING;
-	const lines = list.rows.filter((line) => shows(line.party.kind));
+	// The params already narrow persons, groups and named agents on the server; Everyone here and Agents, which come
+	// always, are narrowed here (two lines at most: they come first).
+	const lines = parties === undefined ? list.rows : list.rows.filter((line) => shows(line.party.kind));
 	const set = async (party: Party, tick: string, value: CellValue, ctx: Context): Promise<null> => {
 		// Only a Manage ticks holder is offered a change (`next` is empty for anyone else).
 		if (manage === undefined) throw new Error("Who may: changing a cell needs Manage ticks here");

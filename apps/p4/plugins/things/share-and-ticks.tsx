@@ -2,23 +2,14 @@
 // `useWhoMay`. One line per party (Everyone here, Agents, then persons, groups and named session agents), one column
 // per tick; a cell shows ✓ (given here), ✕ (withheld here), a greyed ✓ (another route gives it), empty, or locked (an
 // owner's Manage ticks), its reason as a tooltip, and a click writes the first value its `next` offers (the cycle the
-// server computed; nothing offered: no click). On a workspace the Make grants fold into one Make column (U66) whose
+// server computed; nothing offered: no click). On a workspace the Make grants fold into one Make column whose
 // cell reads All, Some or None and opens a popover (a sheet on a phone) with a row per `@make:*`, each interface with
 // its kinds, and the other kinds, each cycling as any cell. A party is added through the picker: its line shows until
 // a cell is set for it. Two layouts, `table` and `cards` (one card per party), by the component's own width unless
-// `layout` names one (U67). The warnings of target §11 are ERNDL-1250's.
+// `layout` names one. The warnings of target §11 are ERNDL-1250's.
 
-import { Button, Card, Field, Heading, Input, Popover, Stack, Table, Tooltip } from "@earendil-works/elanor-react";
-import {
-	type Cell,
-	type CellValue,
-	type Column,
-	type Context,
-	type Line,
-	type MessageData,
-	type Party,
-	partyKey,
-} from "@earendil-works/p4/v1";
+import { Button, Card, Heading, Popover, Stack, Table, Tooltip } from "@earendil-works/elanor-react";
+import type { Cell, CellValue, Column, Context, Line, MessageData, Party } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
 	ChevronRightIcon,
@@ -29,7 +20,6 @@ import {
 	useHeld,
 	useMessages,
 	useMessageText,
-	usePicker,
 	useRegistry,
 	useSheet,
 	useWatch,
@@ -37,11 +27,12 @@ import {
 	type WhoMayParties,
 } from "@earendil-works/p4/v1/web";
 import { type ReactElement, type ReactNode, useState } from "react";
-import { useDebounced } from "./debounced.ts";
+import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
+import { PartyPicker } from "./party-picker.tsx";
 import { ThingPages, WorkspacePages } from "./thing-page.ts";
 import { useNarrow } from "./use-narrow.ts";
 
@@ -99,11 +90,7 @@ export function ShareAndTicks({
 	const cards = (layout ?? (narrow ? "cards" : "table")) === "cards";
 	return (
 		<div className={styles.part} data-things-who-may={cards ? "cards" : "table"} ref={box}>
-			{action.error === undefined ? null : (
-				<p className={styles.error} data-things-error="">
-					{t("failed", action.error)}
-				</p>
-			)}
+			<ActionError error={action.error} />
 			{cards ? (
 				<Stack gap="small">
 					{lines.map((line) => (
@@ -218,17 +205,10 @@ function CellButton({
 	const text = useMessageText();
 	// A column whose audience doesn't cover the party has no cell for it.
 	if (cell === undefined) return null;
-	const looks = {
-		given: "cellGiven",
-		withheld: "cellWithheld",
-		inherited: "cellInherited",
-		empty: "cellEmpty",
-		locked: "cellLocked",
-	} as const;
 	const next = cell.next[0];
 	const button = (
 		<Button
-			aria-label={t(looks[cell.look], label)}
+			aria-label={t(LOOKS[cell.look], label)}
 			className={styles.cell}
 			data-look={cell.look}
 			data-things-next={next ?? ""}
@@ -244,6 +224,15 @@ function CellButton({
 	);
 	return cell.reason === undefined ? button : <Reason reason={cell.reason} text={text} trigger={button} />;
 }
+
+/** Each cell look's words, for its label. */
+const LOOKS = {
+	given: "cellGiven",
+	withheld: "cellWithheld",
+	inherited: "cellInherited",
+	empty: "cellEmpty",
+	locked: "cellLocked",
+} as const;
 
 /** A cell's look as a glyph: ✓, ✕, a greyed ✓, nothing, or a locked ✓. */
 function glyphOf(look: Cell["look"]): ReactNode {
@@ -282,7 +271,7 @@ function Reason({
 }
 
 /**
- * A line's one Make cell (U66): All (`@make:*` in effect), Some (any other Make grant in effect) or None; it opens the
+ * A line's one Make cell: All (`@make:*` in effect), Some (any other Make grant in effect) or None; it opens the
  * Make grants, each a cell: in a popover on a wide container, in a sheet on a narrow one.
  */
 function MakeCell({
@@ -395,7 +384,10 @@ function MakeGrants({
 	);
 }
 
-/** The picker in a sheet: a party chosen gets a line here, until a cell is set for it. */
+/**
+ * The picker in a sheet: a party chosen gets a line here, until a cell is set for it; the sheet closes (it ends
+ * without navigating), the dialog under it stays.
+ */
 function AddParty({
 	workspace,
 	onPick,
@@ -407,40 +399,19 @@ function AddParty({
 }) {
 	const { t } = useMessages(page);
 	const { sheet, open } = useDialog(onClose);
-	const [query, setQuery] = useState("");
-	const picker = usePicker(workspace, { query: useDebounced(query), purpose: "party" });
-	const action = useAction();
 	if (!open) return null;
 	return (
 		<SheetFrame onClose={sheet.close} title={t("addParty")}>
 			<div className={styles.fields} data-things-add-party-sheet="">
-				<Field.Root>
-					<Field.Label>{t("search")}</Field.Label>
-					<Input data-things-picker-query="" onValueChange={(value: string) => setQuery(value)} value={query} />
-				</Field.Root>
-				{picker.kind !== "ready" ? null : (
-					<ul className={styles.rows}>
-						{picker.rows.map((row) => (
-							<li className={styles.row} key={row.key}>
-								<Button
-									data-things-pick={row.key}
-									hierarchy="tertiary"
-									onClick={() => {
-										onPick(row.party, partyKey(row.party), row.label);
-										sheet.finish(() => {});
-									}}
-								>
-									{row.label}
-								</Button>
-							</li>
-						))}
-					</ul>
-				)}
-				{picker.kind === "ready" && picker.moreAfter ? (
-					<Button density="compact" hierarchy="tertiary" onClick={() => action.run((ctx) => picker.more(ctx))}>
-						{t("more")}
-					</Button>
-				) : null}
+				<PartyPicker
+					label={t("search")}
+					onPick={(row) => {
+						onPick(row.party, row.key, row.label);
+						sheet.close();
+					}}
+					purpose="party"
+					workspace={workspace}
+				/>
 			</div>
 		</SheetFrame>
 	);

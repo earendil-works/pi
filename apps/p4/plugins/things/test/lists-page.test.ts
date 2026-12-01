@@ -13,6 +13,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type LocateAnswer,
 	NotesKind,
+	QUERY_MAX,
 	type Reference,
 	type ThingListRow,
 } from "@earendil-works/p4/v1";
@@ -226,6 +227,14 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-screen]").textContent === ${JSON.stringify(first)}`);
 			await browser.forward();
 			await browser.wait(`document.querySelector("[data-screen]").textContent === ${JSON.stringify(second)}`);
+		});
+	});
+
+	it("a hold the host refuses (a query past the wire bound) is the list's failed state; the page goes on", async () => {
+		await probing(async (page) => {
+			await page.open(`/w/w?probe=linkable&query=${"x".repeat(QUERY_MAX + 1)}`);
+			await shows(page, `a.kind === "failed"`);
+			assert.equal(await page.browser.evaluate(`document.querySelector("[data-lists-probe]") !== null`), true);
 		});
 	});
 });

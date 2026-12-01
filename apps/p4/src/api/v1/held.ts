@@ -8,7 +8,15 @@
 
 import { useHost } from "@earendil-works/chord/react";
 import { useEffect, useState } from "react";
-import { BACKGROUND_CONTEXT, type Contract, type Host, type ParamsOf, type Reference } from "./index.ts";
+import {
+	BACKGROUND_CONTEXT,
+	type Contract,
+	type Host,
+	type ParamsOf,
+	type Reference,
+	reportError,
+	withAbortSignal,
+} from "./index.ts";
 
 /** How long a reference no component uses stays held. */
 export const HELD_LINGER_MS = 30_000;
@@ -16,8 +24,30 @@ export const HELD_LINGER_MS = 30_000;
 /** At most this many references no component uses linger at once; past it the oldest is released at once. */
 export const HELD_LINGER_CAP = 32;
 
-/** The page's one reference to `Type(params)`, shared by every component of every plugin; none while `params` is none. */
+/**
+ * The page's one reference to `Type(params)`, shared by every component of every plugin; none while `params` is none,
+ * and none for a hold the host refused (reported; `useHeldOutcome` says why, for a hook that shows it).
+ */
 export function useHeld<C extends Contract>(Type: C, params: ParamsOf<C> | undefined): Reference<C> | undefined {
+	const outcome = useHeldOutcome(Type, params);
+	const refused = outcome.kind === "refused" ? outcome.error : undefined;
+	useEffect(() => {
+		if (refused !== undefined) reportError("p4 web: a hold the host refused", refused, BACKGROUND_CONTEXT);
+	}, [refused]);
+	return outcome.kind === "held" ? outcome.ref : undefined;
+}
+
+/** What `useHeldOutcome` answers: nothing yet (no params, or before the first take), the reference, or the refusal. */
+export type HeldOutcome<C extends Contract> =
+	| { readonly kind: "none" }
+	| { readonly kind: "held"; readonly ref: Reference<C> }
+	| { readonly kind: "refused"; readonly error: unknown };
+
+/**
+ * `useHeld` with the host's refusal kept as a value (params a schema refuses, a contract the page's host doesn't know),
+ * so a hook shows it as its own error state instead of a throw out of an effect, which would unmount the page.
+ */
+export function useHeldOutcome<C extends Contract>(Type: C, params: ParamsOf<C> | undefined): HeldOutcome<C> {
 	const store = heldStoreOf(useHost());
 	const key = params === undefined ? undefined : paramsKey(params);
 	const [lease, setLease] = useState<Lease<C> | undefined>(undefined);
@@ -25,18 +55,27 @@ export function useHeld<C extends Contract>(Type: C, params: ParamsOf<C> | undef
 	useEffect(() => {
 		if (params === undefined || key === undefined) return;
 		const taken = store.take(Type, params, key);
-		setLease({ Type, key, ref: taken.ref });
+		if (taken.kind === "refused") {
+			setLease({ Type, key, outcome: taken });
+			return;
+		}
+		setLease({ Type, key, outcome: { kind: "held", ref: taken.ref } });
 		return taken.give;
 	}, [store, Type, key]);
-	if (key === undefined) return undefined;
-	if (lease !== undefined && lease.Type === Type && lease.key === key) return lease.ref;
+	if (key === undefined) return NONE;
+	if (lease !== undefined && lease.Type === Type && lease.key === key) return lease.outcome;
 	// Before this component's own take (its first render, or new params): what the page holds already, so a screen
 	// reopened within the linger renders at once.
-	return store.peek(Type, key);
+	const peeked = store.peek(Type, key);
+	return peeked === undefined ? NONE : { kind: "held", ref: peeked };
 }
 
-/** What a component took: the reference, and the call that gives it back. */
-export type Taken<C extends Contract> = { readonly ref: Reference<C>; readonly give: () => void };
+const NONE = { kind: "none" } as const;
+
+/** What a component took: the reference and the call that gives it back, or the host's refusal to hold it. */
+export type Taken<C extends Contract> =
+	| { readonly kind: "held"; readonly ref: Reference<C>; readonly give: () => void }
+	| { readonly kind: "refused"; readonly error: unknown };
 
 /** How long references linger and how many at most. */
 export type HeldOptions = { readonly lingerMs: number; readonly cap: number };
@@ -63,26 +102,34 @@ export class HeldStore {
 	}
 
 	/**
-	 * Takes `Type(params)`: the held reference (held now if there is none, or the one held ended) with one more user;
-	 * `give` takes the user back, once.
+	 * Takes `Type(params)`: the held reference (held now if there is none, or the one held ended) with one more user; `give` takes the user
+	 * back, once. A hold the host refuses (it throws: params its schema refuses) is answered as such, nothing filed.
 	 */
 	take<C extends Contract>(Type: C, params: ParamsOf<C>, key: string): Taken<C> {
 		let entry = this.#entries.get(Type)?.get(key);
 		if (entry !== undefined && entry.ref.state.value.kind === "ended") {
-			// Revoked or closed: it stays with the components using it (they show why); the next use holds anew.
+			// Ended before its follow told the store (that runs a tick later): it stays with its users, a new one is held.
 			this.#forget(entry);
 			entry = undefined;
 		}
 		if (entry === undefined) {
-			entry = { Type, key, ref: this.#host.hold(Type, params, BACKGROUND_CONTEXT), users: 0, timer: undefined };
+			let ref: Reference<C>;
+			try {
+				ref = this.#host.hold(Type, params, BACKGROUND_CONTEXT);
+			} catch (error) {
+				return { kind: "refused", error };
+			}
+			entry = { Type, key, ref, users: 0, timer: undefined, stop: new AbortController() };
 			const byKey = this.#entries.get(Type) ?? new Map<string, Entry>();
 			byKey.set(key, entry);
 			this.#entries.set(Type, byKey);
+			this.#follow(entry);
 		}
 		this.#use(entry);
 		const used = entry;
 		let given = false;
 		return {
+			kind: "held",
 			// The entry was made for `Type`.
 			ref: used.ref as Reference<C>,
 			give: () => {
@@ -105,6 +152,31 @@ export class HeldStore {
 		clearTimeout(entry.timer);
 		entry.timer = undefined;
 		this.#lingering.delete(entry);
+	}
+
+	/**
+	 * Follows `entry`'s state: once it ended (revoked, its host closing), the entry leaves at once, so nothing peeks an
+	 * ended reference and the next take holds anew; a lingering one is released, one in use stays with its users.
+	 */
+	#follow(entry: Entry): void {
+		const ended = () => {
+			if (this.#current(entry) !== entry) return;
+			if (entry.users === 0) this.#release(entry);
+			else this.#forget(entry);
+		};
+		void entry.ref.state
+			.watch(withAbortSignal(entry.stop.signal, BACKGROUND_CONTEXT))
+			.then((handle) => {
+				if (handle.value.kind === "ended") ended();
+				handle.start(async (call) => {
+					if (call.kind === "value" && call.value.kind === "ended") ended();
+				});
+				// A reference's state watch ends with the reference (released, its host closed): it ended too. The
+				// store's own stop (the entry forgotten) finds it filed no more.
+				void handle.closed.then(ended);
+			})
+			// The watch ends with the entry (its signal aborted): nothing to follow then.
+			.catch(() => {});
 	}
 
 	/** `entry` loses a user; with none left it lingers, or goes at once when it ended or the cap is passed. */
@@ -133,8 +205,9 @@ export class HeldStore {
 		entry.ref.release();
 	}
 
-	/** Files `entry` no more (its reference is left to its users). */
+	/** Files `entry` no more (its reference is left to its users) and stops following it. */
 	#forget(entry: Entry): void {
+		entry.stop.abort();
 		if (entry.timer !== undefined) clearTimeout(entry.timer);
 		entry.timer = undefined;
 		this.#lingering.delete(entry);
@@ -155,13 +228,15 @@ type Entry = {
 	readonly ref: Held;
 	users: number;
 	timer: ReturnType<typeof setTimeout> | undefined;
+	/** Stops following its state once it is filed no more. */
+	readonly stop: AbortController;
 };
 
-/** What the store uses of a reference of any contract: its state, and its release. */
-type Held = { readonly state: { readonly value: { readonly kind: string } }; release(): void };
+/** What the store uses of a reference of any contract: its state (followed), and its release. */
+type Held = Pick<Reference<Contract>, "state" | "release">;
 
 /** A component's taken reference, with what it was taken for. */
-type Lease<C extends Contract> = { readonly Type: C; readonly key: string; readonly ref: Reference<C> };
+type Lease<C extends Contract> = { readonly Type: C; readonly key: string; readonly outcome: HeldOutcome<C> };
 
 /** Each page host's store, gone with its host. */
 const stores = new WeakMap<HoldingHost, HeldStore>();

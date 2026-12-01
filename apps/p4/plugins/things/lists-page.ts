@@ -1,6 +1,7 @@
 // The things layer's lists on the page (target §14, §18): one hook per list object of `lists.ts`, and `useLocate`.
 // Each holds its object through `useHeld` (the page's one reference per params), for the screen it is on
-// (`useScreenId`, or the `screen` a page-wide caller names), and answers loading, denied (not present there; for the picker, neither Manage people nor Manage
+// (`useScreenId`, or the `screen` a page-wide caller names), and answers loading, failed (the hold itself refused),
+// denied (not present there; for the picker, neither Manage people nor Manage
 // ticks), or ready with the rows loaded so far, whether more follow, and `more`. Filters take tokens and the hook
 // sends their names. Hooks only: the base bundle carries this file through `/v1/web`.
 
@@ -31,6 +32,8 @@ import type { WorkspaceKind } from "./workspace.ts";
 export type ListHold<R> =
 	| { readonly kind: "loading" }
 	| { readonly kind: "denied" }
+	/** The host refused to hold the list (its params refused): `error` says why; the page goes on. */
+	| { readonly kind: "failed"; readonly error: unknown }
 	| {
 			readonly kind: "ready";
 			readonly rows: readonly R[];
@@ -200,9 +203,10 @@ type ListContract =
 
 /** `Type(params)` held as a list of `R`, its own row (see `ListHold`). */
 function useList<R, C extends ListContract = ListContract>(Type: C, params: ParamsOf<C>): ListHold<R> {
-	const { hold } = useThingHold<ListContract>(Type, params);
+	const { hold, error, refused } = useThingHold<ListContract>(Type, params);
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
 	const list = useWatch(ref?.list);
+	if (refused) return { kind: "failed", error };
 	if (hold.kind === "denied") return DENIED;
 	if (ref === undefined || list === undefined) return LOADING;
 	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.

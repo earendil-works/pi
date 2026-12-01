@@ -2,36 +2,28 @@
 // labels under the hidden-names rule; a guest gets their own row only), for a Manage people holder each from above
 // with its switch (`hideParty`, the hidden ones folded), Take out for one put in here (never a session's own agent in
 // its session), the workspace's default "Show people from above", Make group, Add (someone already on this Pi, through
-// the picker, U69) and Invite. Paged with "More", no counts.
+// the picker) and Invite. Paged with "More", no counts.
 
-import {
-	Button,
-	Collapsible,
-	Field,
-	Input,
-	SelectionControlAndLabel,
-	Stack,
-	Switch,
-} from "@earendil-works/elanor-react";
+import { Button, Field, Input, SelectionControlAndLabel, Stack, Switch } from "@earendil-works/elanor-react";
 import { type Context, type PartyRow, type PickerRow, withTicks } from "@earendil-works/p4/v1";
 import {
-	ChevronRightIcon,
 	FromLabel,
 	Invite,
 	PersonAddIcon,
 	SheetFrame,
 	useAction,
 	useMessages,
-	usePicker,
 	useWatch,
 	useWorkspace,
 	useWorkspacePeople,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { useDebounced } from "./debounced.ts";
+import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
+import { FoldedRows } from "./folded-rows.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
+import { PartyPicker } from "./party-picker.tsx";
 import { useNarrow } from "./use-narrow.ts";
 
 /** Who is here in `workspace`. */
@@ -45,7 +37,6 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 	const people = useWorkspacePeople(workspace);
 	const action = useAction();
 	const [dialog, setDialog] = useState<"add" | "group" | "invite" | undefined>(undefined);
-	if (people.kind !== "ready") return null;
 	const row = (party: PartyRow) => (
 		<li className={styles.row} data-narrow={narrow ? "" : undefined} data-things-party={party.key} key={party.key}>
 			<span className={styles.name}>{party.label}</span>
@@ -74,8 +65,6 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 			)}
 		</li>
 	);
-	const shown = people.rows.filter((party) => !party.hidden);
-	const hidden = people.rows.filter((party) => party.hidden);
 	return (
 		<section
 			className={styles.part}
@@ -85,9 +74,7 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 		>
 			{manage === undefined ? null : (
 				<div className={styles.head}>
-					{info === undefined ? (
-						<span />
-					) : (
+					{info === undefined ? null : (
 						<SelectionControlAndLabel
 							control={
 								<Switch.Root
@@ -120,34 +107,8 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 					</Stack>
 				</div>
 			)}
-			{action.error === undefined ? null : (
-				<p className={styles.error} data-things-error="">
-					{t("failed", action.error)}
-				</p>
-			)}
-			{people.rows.length === 0 ? <p className={styles.faded}>{t("nobodyHere")}</p> : null}
-			<ul className={styles.rows}>{shown.map(row)}</ul>
-			{hidden.length === 0 ? null : (
-				<Collapsible.Root>
-					<Collapsible.Trigger className={styles.fold} data-things-hidden-fold={"people"}>
-						<ChevronRightIcon />
-						{t("hidden")}
-					</Collapsible.Trigger>
-					<Collapsible.Panel>
-						<ul className={styles.rows}>{hidden.map(row)}</ul>
-					</Collapsible.Panel>
-				</Collapsible.Root>
-			)}
-			{people.moreAfter ? (
-				<Button
-					data-things-more="people"
-					density="compact"
-					hierarchy="tertiary"
-					onClick={() => action.run((ctx) => people.more(ctx))}
-				>
-					{t("more")}
-				</Button>
-			) : null}
+			<ActionError error={action.error} />
+			<FoldedRows empty={t("nobodyHere")} hidden={isHidden} hold={people} marker="people" render={row} />
 			{manage !== undefined && dialog === "add" ? (
 				<AddPerson
 					onClose={() => setDialog(undefined)}
@@ -165,7 +126,10 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 	);
 }
 
-/** The Add sheet (U69): the picker searched and paged; a choice is put in, and the sheet ends with `finish`. */
+/**
+ * The Add sheet: someone already on this Pi, through the picker; a choice is put in here and the sheet closes (it ends
+ * without navigating, so `close`, not `finish`).
+ */
 function AddPerson({
 	workspace,
 	onPick,
@@ -177,47 +141,23 @@ function AddPerson({
 }) {
 	const { t } = useMessages(page);
 	const { sheet, open } = useDialog(onClose);
-	const [query, setQuery] = useState("");
-	const picker = usePicker(workspace, { query: useDebounced(query), purpose: "party" });
 	const action = useAction();
 	if (!open) return null;
 	return (
 		<SheetFrame onClose={sheet.close} title={t("addPerson")}>
 			<div className={styles.fields} data-things-add-person-sheet="">
-				<Field.Root>
-					<Field.Label>{t("search")}</Field.Label>
-					<Input data-things-picker-query="" onValueChange={(value: string) => setQuery(value)} value={query} />
-				</Field.Root>
-				{action.error === undefined ? null : (
-					<p className={styles.error} data-things-error="">
-						{t("failed", action.error)}
-					</p>
-				)}
-				{picker.kind !== "ready" ? null : (
-					<ul className={styles.rows}>
-						{picker.rows.map((row) => (
-							<li className={styles.row} key={row.key}>
-								<Button
-									data-things-pick={row.key}
-									hierarchy="tertiary"
-									onClick={() =>
-										action.run(async (ctx) => {
-											await onPick(row, ctx);
-											sheet.finish(() => {});
-										})
-									}
-								>
-									{row.label}
-								</Button>
-							</li>
-						))}
-					</ul>
-				)}
-				{picker.kind === "ready" && picker.moreAfter ? (
-					<Button density="compact" hierarchy="tertiary" onClick={() => action.run((ctx) => picker.more(ctx))}>
-						{t("more")}
-					</Button>
-				) : null}
+				<PartyPicker
+					label={t("search")}
+					onPick={(row) =>
+						action.run(async (ctx) => {
+							await onPick(row, ctx);
+							sheet.close();
+						})
+					}
+					purpose="party"
+					workspace={workspace}
+				/>
+				<ActionError error={action.error} />
 			</div>
 		</SheetFrame>
 	);
@@ -243,11 +183,7 @@ function MakeGroup({
 					<Field.Label>{t("groupName")}</Field.Label>
 					<Input data-things-group-name="" onValueChange={(value: string) => setName(value)} value={name} />
 				</Field.Root>
-				{action.error === undefined ? null : (
-					<p className={styles.error} data-things-error="">
-						{t("failed", action.error)}
-					</p>
-				)}
+				<ActionError error={action.error} />
 				<Stack direction="row" gap="small">
 					<Button
 						data-things-make-group-save=""
@@ -255,7 +191,7 @@ function MakeGroup({
 						onClick={() =>
 							action.run(async (ctx) => {
 								await onMake(name.trim(), ctx);
-								sheet.finish(() => {});
+								sheet.close();
 							})
 						}
 					>
@@ -269,3 +205,6 @@ function MakeGroup({
 		</SheetFrame>
 	);
 }
+
+/** Whether a party is hidden here (folded under "Hidden"). */
+const isHidden = (row: PartyRow) => row.hidden;

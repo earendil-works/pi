@@ -16,6 +16,11 @@
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
+}
+
+/* A lone control (no default switch for this reader) keeps to the end. */
+.head > :only-child {
+	margin-inline-start: auto;
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 

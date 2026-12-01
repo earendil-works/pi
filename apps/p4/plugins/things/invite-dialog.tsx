@@ -4,12 +4,13 @@
 
 import { Button, CopyButton, Field, Input, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
-import { SheetFrame, useAction, useMessages, usePicker, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { SheetFrame, useAction, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { useDebounced } from "./debounced.ts";
+import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
+import { PartyPicker } from "./party-picker.tsx";
 
 /** How long an invite may be valid, in days (the wire allows a minute to 90 days). */
 const VALID_DAYS = [1, 7, 30] as const;
@@ -77,11 +78,7 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 							</SegmentedControl.Root>
 						</Stack>
 						<GroupField group={group} onGroup={setGroup} workspace={workspace} />
-						{action.error === undefined ? null : (
-							<p className={styles.error} data-things-error="">
-								{t("failed", action.error)}
-							</p>
-						)}
+						<ActionError error={action.error} />
 						<Button
 							data-things-invite-go=""
 							disabled={manage === undefined || name.trim() === "" || action.pending}
@@ -113,7 +110,7 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 	);
 }
 
-/** The optional group: the groups an invite from here may join, searched; one chosen, or none. */
+/** The optional group: the groups an invite from here may join, searched (the picker's `inviteGroup`); one, or none. */
 function GroupField({
 	workspace,
 	group,
@@ -124,15 +121,17 @@ function GroupField({
 	readonly onGroup: (group: { readonly group: string; readonly label: string } | undefined) => void;
 }) {
 	const { t } = useMessages(page);
-	const [query, setQuery] = useState("");
-	const groups = usePicker(workspace, { query: useDebounced(query), purpose: "inviteGroup" });
-	const action = useAction();
 	return (
 		<Stack data-things-invite-group="" gap="xSmall">
-			<Field.Root>
-				<Field.Label>{t("inviteGroup")}</Field.Label>
-				<Input data-things-invite-group-query="" onValueChange={(value: string) => setQuery(value)} value={query} />
-			</Field.Root>
+			<PartyPicker
+				label={t("inviteGroup")}
+				onPick={({ party, label }) => {
+					// The inviteGroup list offers groups only.
+					if (party.kind === "group") onGroup({ group: party.group, label });
+				}}
+				purpose="inviteGroup"
+				workspace={workspace}
+			/>
 			{group === undefined ? null : (
 				<Stack align="center" direction="row" gap="small">
 					<Text data-things-invite-group-chosen={group.group}>{group.label}</Text>
@@ -141,34 +140,6 @@ function GroupField({
 					</Button>
 				</Stack>
 			)}
-			{groups.kind !== "ready" ? null : (
-				<ul className={styles.rows}>
-					{groups.rows.flatMap((row) =>
-						row.party.kind !== "group"
-							? []
-							: [
-									<li className={styles.row} key={row.key}>
-										<Button
-											data-things-invite-group-pick={row.key}
-											density="compact"
-											hierarchy="tertiary"
-											onClick={() => {
-												if (row.party.kind === "group")
-													onGroup({ group: row.party.group, label: row.label });
-											}}
-										>
-											{row.label}
-										</Button>
-									</li>,
-								],
-					)}
-				</ul>
-			)}
-			{groups.kind === "ready" && groups.moreAfter ? (
-				<Button density="compact" hierarchy="tertiary" onClick={() => action.run((ctx) => groups.more(ctx))}>
-					{t("more")}
-				</Button>
-			) : null}
 		</Stack>
 	);
 }

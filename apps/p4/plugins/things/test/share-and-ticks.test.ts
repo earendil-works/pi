@@ -159,6 +159,25 @@ describe("Who may on the page", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	it("in the Share dialog, a party picked gets its line and the dialog stays (the picker's sheet alone closes)", async () => {
+		const w = await pageWorld({ ticks: ["manageTicks"] });
+		try {
+			await whoMay(w);
+			await w.list("things.picker-list", { workspace: w.team, query: "", purpose: "party" }, [
+				{ party: { kind: "person", person: "leo" }, key: "person/leo", label: "Leo", sort: "leo" },
+			]);
+			await w.probe("manage-share", { t: w.team });
+			await w.page.browser.click("[data-things-add-party]");
+			await w.page.browser.click(`[data-things-pick="person/leo"]`);
+			await w.page.browser.wait(`document.querySelector("[data-things-add-party-sheet]") === null`);
+			await w.shows(`[data-things-manage="share"] [data-things-line="person/leo"]`);
+			assert.ok(await w.gone("[data-closed]"), "the Share dialog stays open");
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("its own width decides, not the viewport's: in the Share dialog on a desktop it shows cards", async () => {
 		const w = await pageWorld({ ticks: ["manageTicks"], viewport: DESKTOP });
 		try {

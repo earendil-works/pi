@@ -25,8 +25,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { Origin, Party } from "./contract.ts";
 
-/** A query's wire bound: a name is at most 200 characters, so a query saying something about one is never longer. */
-const Query = str({ max: 200 });
+/**
+ * A search query's wire bound: a name is at most 200 characters, so a query saying something about one is never
+ * longer. A page's search field carries it as its `maxLength`, so typed or pasted text never exceeds it.
+ */
+export const QUERY_MAX = 200;
+
+/** A search query, bounded (see `QUERY_MAX`). */
+const Query = str({ max: QUERY_MAX });
 
 /**
  * A thing as a list shows it to the caller: its id, kind and the interface the kind implements (`""`: none), its name

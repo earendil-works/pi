@@ -3,7 +3,8 @@
 // with no new object; after the linger it is released and filed no more; past the cap the oldest lingering reference is
 // released at once, a take of a lingering one takes it off the lingering list, and references in use never count;
 // other params hold apart; a reference that ended is left to its users and the next take holds anew; the store of a
-// host goes with its host. In a browser, on the base probe (`test/plugins/base-probe/`): two components holding one
+// host goes with its host; an ended reference (released, its host closed) leaves at once, a lingering one released and
+// another's live lease untouched; a hold the host refuses is answered as a refusal, nothing filed. In a browser, on the base probe (`test/plugins/base-probe/`): two components holding one
 // `Counter` through `useHeld` share one object; both unmounted and mounted again within the linger, the page holds
 // no new one.
 import assert from "node:assert/strict";
@@ -50,6 +51,7 @@ async function counting(t: { after(fn: () => unknown): void }) {
 /** Takes `Counted { id }` and waits until its object is made. */
 async function take(store: HeldStore, id: string) {
 	const taken = store.take(Counted, { id }, id);
+	if (taken.kind !== "held") throw taken.error;
 	await until(taken.ref.state, (state) => state.kind === "live", within(`${id} live`, context));
 	return taken;
 }
@@ -98,7 +100,7 @@ describe("held references", () => {
 		const { host } = await counting(t);
 		const store = new HeldStore(host, { lingerMs: 2_000, cap: HELD_LINGER_CAP });
 		const used = await take(store, "in-use");
-		const taken: Taken<typeof Counted>[] = [];
+		const taken: Extract<Taken<typeof Counted>, { kind: "held" }>[] = [];
 		for (let i = 0; i < HELD_LINGER_CAP + 1; i++) taken.push(await take(store, `n${i}`));
 		for (const one of taken) one.give();
 		await eventually(
@@ -121,6 +123,44 @@ describe("held references", () => {
 			(kind) => kind === "ended",
 		);
 		assert.equal(used.ref.state.value.kind, "live");
+	});
+
+	it("an ended reference leaves at once: nothing peeks it, none lingers; another's live lease stays", async (t) => {
+		const { host } = await counting(t);
+		const store = new HeldStore(host, { lingerMs: 30_000, cap: 32 });
+		const kept = await take(store, "kept");
+		const gone = await take(store, "gone");
+		gone.give();
+		assert.equal(store.lingering, 1);
+		gone.ref.release();
+		await eventually(
+			() => ({ peeked: store.peek(Counted, "gone"), lingering: store.lingering }),
+			({ peeked, lingering }) => peeked === undefined && lingering === 0,
+		);
+		assert.equal(kept.ref.state.value.kind, "live", "another's lease is not ended");
+		assert.equal(store.peek(Counted, "kept"), kept.ref);
+		kept.give();
+	});
+
+	it("a host close leaves no ended reference for a first render to peek", async (t) => {
+		const { host } = await counting(t);
+		const store = new HeldStore(host, { lingerMs: 30_000, cap: 32 });
+		const one = await take(store, "x");
+		one.give();
+		await host.close(context);
+		await eventually(
+			() => ({ peeked: store.peek(Counted, "x"), lingering: store.lingering }),
+			({ peeked, lingering }) => peeked === undefined && lingering === 0,
+		);
+	});
+
+	it("a hold the host refuses (params its schema refuses) is answered as a refusal, nothing filed", async (t) => {
+		const { host } = await counting(t);
+		const store = new HeldStore(host, { lingerMs: 500, cap: 4 });
+		const refused = store.take(Counted, { id: 1 } as never, "bad");
+		assert.equal(refused.kind, "refused");
+		assert.equal(store.peek(Counted, "bad"), undefined);
+		assert.equal(store.lingering, 0);
 	});
 
 	it("other params hold apart", async (t) => {

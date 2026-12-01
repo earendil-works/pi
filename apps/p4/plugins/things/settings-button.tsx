@@ -1,4 +1,4 @@
-// `SettingsButton` (target §18, U30): a gear that opens that workspace's Settings through the nearest view host
+// `SettingsButton` (target §18): a gear that opens that workspace's Settings through the nearest view host
 // (`useViewHost().openTarget(target, "settings")`): the page navigates to `/w/<ws>/settings`, Super Admin opens or
 // focuses its tab on Settings, and on the host's own target that is the face switch. Back returns.
 

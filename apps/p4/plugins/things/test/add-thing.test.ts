@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { QUERY_MAX } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
 import { pageWorld, thingRow } from "./page-world.ts";
 
@@ -62,6 +63,26 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.click("[data-things-link-go]");
 			// A fixture's row is no thing of the store: the link is refused, and the refusal is shown.
 			await w.shows("[data-things-add-thing] [data-things-error]");
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("a paste past the search's wire bound stops at it: the dialog stays usable, nothing refused", async () => {
+		const w = await pageWorld({ ticks: ["link"] });
+		try {
+			await w.list("things.linkable-list", { workspace: w.team, of: "", query: "" }, [thingRow("a", "Plan")]);
+			await w.probe("add");
+			await w.page.browser.click(`[data-things-add-part="link"]`);
+			await w.shows(`[data-things-link="a"]`);
+			await w.page.browser.type("[data-things-add-query]", "x".repeat(QUERY_MAX + 1));
+			assert.equal(
+				await w.page.browser.evaluate(`document.querySelector("[data-things-add-query]").value.length`),
+				QUERY_MAX,
+			);
+			await w.page.browser.wait(`document.querySelector('[data-things-link="a"]') === null`);
+			assert.equal(await w.page.browser.evaluate(`document.querySelectorAll("[data-things-add-query]").length`), 1);
+			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
 		}

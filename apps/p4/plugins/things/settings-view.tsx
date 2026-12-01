@@ -1,8 +1,8 @@
 // `Settings` (target §18): the generic Settings view of a workspace or a thing, its sections stacked and each
-// collapsible (U70: all open on a wide container, the first on a narrow one; a collapsed section renders nothing, so
+// collapsible (all open on a wide container, the first on a narrow one; a collapsed section renders nothing, so
 // it holds no list). A workspace: General (its name with Rename and Opens with where its parent gives them, its
 // archived state with Archive or Restore where the parent gives Link), What is here, Who is here, Who may. A thing as
-// seen from the workspace it is linked in or comes down to (U34, U42): its name; linked there, Rename, Opens with and,
+// seen from the workspace it is linked in or comes down to: its name; linked there, Rename, Opens with and,
 // unless fixed, Remove or Delete by `onlyHere` (with `expect`); from above, its Hide switch and where it comes from;
 // then its kind's Settings part, then Who may. A bare row shows Who may only (a Manage ticks holder's).
 
@@ -39,6 +39,7 @@ import {
 	WhoIsHere,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
+import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
@@ -166,11 +167,7 @@ function ThingSettings({
 								{t("shownHere")}
 							</SelectionControlAndLabel>
 						)}
-						{action.error === undefined ? null : (
-							<p className={styles.error} data-things-error="">
-								{t("failed", action.error)}
-							</p>
-						)}
+						<ActionError error={action.error} />
 					</Stack>
 				)}
 				<ThingPart part="Settings" thing={thing} workspace={workspace} />
@@ -324,11 +321,7 @@ function GeneralView({
 					</Dropdown.Portal>
 				</Dropdown.Root>
 			)}
-			{action.error === undefined ? null : (
-				<p className={styles.error} data-things-error="">
-					{t("failed", action.error)}
-				</p>
-			)}
+			<ActionError error={action.error} />
 		</Stack>
 	);
 }
@@ -357,11 +350,7 @@ function ArchiveButton({
 			>
 				{archived ? t("restore") : t("archive")}
 			</Button>
-			{action.error === undefined ? null : (
-				<p className={styles.error} data-things-error="">
-					{t("failed", action.error)}
-				</p>
-			)}
+			<ActionError error={action.error} />
 		</Stack>
 	);
 }
@@ -369,7 +358,7 @@ function ArchiveButton({
 /**
  * Remove from here or Delete (by `onlyHere`), behind a confirm that sends what the person confirmed (`expect`); a
  * Remove refused as the last link (`last_link`) asks again with Delete (U4). Done, it opens the workspace's Settings
- * (U72): the confirm's sheet finished first, then the host's navigation.
+ * (pushed, so Back returns to the removed thing's address): the confirm's sheet finished first, then the host's navigation.
  */
 function Unlink({
 	workspace,
@@ -437,11 +426,7 @@ function Confirm({
 		<SheetFrame onClose={sheet.close} title={expect === "delete" ? t("delete") : t("remove")}>
 			<Stack data-things-confirm={expect} gap="medium">
 				<Text>{expect === "delete" ? t("confirmDelete", name) : t("confirmRemove", name)}</Text>
-				{action.error === undefined ? null : (
-					<p className={styles.error} data-things-error="">
-						{t("failed", action.error)}
-					</p>
-				)}
+				<ActionError error={action.error} />
 				<Stack direction="row" gap="small">
 					<Button
 						data-things-confirm-yes=""

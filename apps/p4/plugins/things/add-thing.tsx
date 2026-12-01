@@ -1,10 +1,11 @@
 // `AddThing` (target §18): the add dialog, in a sheet (Back closes it first). Two parts: Make, what `makes` offers
 // (thing kinds and workspace kinds in one list, grouped by interface under its owner's heading, then by plugin under
 // its title, a plugin with one entry a plain row; then the kind's make step when it has one, else a name), and Link,
-// what may be linked here (`useLinkable`, Link alone). One search field over both (U73: Make's offers filtered on the
-// page, Link's through the list's `query`, debounced). Before the make or the link, the kind's default ticks per party
-// in plain words, one checkbox each; unticked sends `without: { <party>: "all" }` (U68). Done, the sheet finishes and
-// `onAdded` gets the new thing.
+// what may be linked here (`useLinkable`, Link alone): two modes of one dialog, a segmented control on every width.
+// One search field over both, bounded by the query's wire bound (Make's offers filtered on the page, Link's through the
+// list's `query`, debounced). Before the make or the link, the kind's default ticks per party in plain words, one
+// checkbox each; unticked sends `without: { <party>: "all" }`. Done, the sheet closes and `onAdded` gets the new thing
+// (the dialog it was opened from stays).
 
 import {
 	Button,
@@ -17,7 +18,7 @@ import {
 	Stack,
 	Text,
 } from "@earendil-works/elanor-react";
-import { type MessageData, type ThingListRow, ticksOf, Workspace, withTicks } from "@earendil-works/p4/v1";
+import { type MessageData, QUERY_MAX, type ThingListRow, ticksOf, Workspace, withTicks } from "@earendil-works/p4/v1";
 import {
 	DescriptionIcon,
 	KindMake,
@@ -33,11 +34,13 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useState } from "react";
+import { type ComponentType, useRef, useState } from "react";
+import { ActionError } from "./action-error.tsx";
 import { type DefaultParty, defaultsOf, groupOffers, listed, type Offer, withoutOf } from "./add-offers.ts";
 import { useDebounced } from "./debounced.ts";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
+import { isMakeTick, makeTickTarget } from "./makes.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages } from "./thing-page.ts";
@@ -61,7 +64,9 @@ export function AddThing({
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
-	const { sheet, open } = useDialog(onClose);
+	// What was added, once the sheet closed: the dialog ends with `onAdded` then, else (Back, its close) `onClose`.
+	const made = useRef<string | undefined>(undefined);
+	const { sheet, open } = useDialog(() => (made.current === undefined ? onClose() : onAdded(made.current)));
 	const held = useWorkspace(workspace);
 	const ws = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ws?.info);
@@ -70,7 +75,11 @@ export function AddThing({
 	const [query, setQuery] = useState("");
 	const [step, setStep] = useState<Step>({ kind: "choose" });
 	if (!open) return null;
-	const added = (thing: string) => sheet.finish(() => onAdded(thing));
+	// It ends without navigating (the caller's `onAdded` decides what follows), so the sheet closes, not finishes.
+	const added = (thing: string) => {
+		made.current = thing;
+		sheet.close();
+	};
 	return (
 		<SheetFrame onClose={sheet.close} title={t("addTo", info?.name ?? "")}>
 			<div className={styles.fields} data-things-add-thing={workspace}>
@@ -91,7 +100,12 @@ export function AddThing({
 						)}
 						<Field.Root>
 							<Field.Label>{t("search")}</Field.Label>
-							<Input data-things-add-query="" onValueChange={(value: string) => setQuery(value)} value={query} />
+							<Input
+								data-things-add-query=""
+								maxLength={QUERY_MAX}
+								onValueChange={(value: string) => setQuery(value)}
+								value={query}
+							/>
 						</Field.Root>
 						{part === "make" || link === undefined ? (
 							<MakeChoices
@@ -215,11 +229,14 @@ function useOffers(workspace: string, of: ListOf | undefined): readonly Offer[] 
 	return (makes ?? []).flatMap((name): Offer[] => {
 		const kind = kinds?.[name];
 		const workspaceKind = workspaceKinds?.[name];
-		const plugin = kind?.plugin ?? workspaceKind?.plugin;
-		if (plugin === undefined) return [];
 		const face = kind?.implements ?? "";
 		if (of !== undefined && of.name !== name && of.name !== face) return [];
-		return [{ kind: name, plugin, implements: face, title: titleOf(name) }];
+		if (kind !== undefined)
+			return [{ of: "thing", kind: name, plugin: kind.plugin, implements: face, title: titleOf(name) }];
+		if (workspaceKind !== undefined)
+			return [{ of: "workspace", kind: name, plugin: workspaceKind.plugin, implements: "", title: titleOf(name) }];
+		// Not in the kinds view yet (it is a moment behind `makes`): offered once it is.
+		return [];
 	});
 }
 
@@ -258,6 +275,7 @@ function LinkChoices({
 	const icon = useKindIcon();
 	const linkable = useLinkable(workspace, { of, query: useDebounced(query) });
 	const action = useAction();
+	if (linkable.kind === "failed") return <ActionError error={{ failure: linkable.error }} />;
 	if (linkable.kind !== "ready") return null;
 	if (linkable.rows.length === 0) return <p className={styles.faded}>{t("nothingToAdd")}</p>;
 	return (
@@ -314,7 +332,6 @@ function MakeStep({
 	const [unticked, setUnticked] = useState<ReadonlySet<DefaultParty>>(new Set());
 	const action = useAction();
 	if (hasStep && input === undefined) return <KindMake kind={offer.kind} onReady={onInput} workspace={workspace} />;
-	const workspaceKind = workspaces?.get(offer.kind) !== undefined && things?.get(offer.kind) === undefined;
 	return (
 		<Stack data-things-make-step={offer.kind} gap="medium">
 			<Field.Root>
@@ -322,11 +339,7 @@ function MakeStep({
 				<Input data-things-make-name="" onValueChange={(value: string) => setName(value)} value={name} />
 			</Field.Root>
 			<Defaults kind={offer.kind} onChange={setUnticked} title={offer.title} unticked={unticked} />
-			{action.error === undefined ? null : (
-				<p className={styles.error} data-things-error="">
-					{t("failed", action.error)}
-				</p>
-			)}
+			<ActionError error={action.error} />
 			<Stack direction="row" gap="small">
 				<Button
 					data-things-make-go=""
@@ -341,7 +354,7 @@ function MakeStep({
 								without: withoutOf(unticked),
 							};
 							onAdded(
-								workspaceKind
+								offer.of === "workspace"
 									? (await make.makeWorkspace(args, ctx)).workspace
 									: (await make.makeThing(args, ctx)).thing,
 							);
@@ -381,11 +394,7 @@ function LinkStep({
 		<Stack data-things-link-step={row.thing} gap="medium">
 			<Heading level={4}>{title}</Heading>
 			<Defaults kind={row.kind} onChange={setUnticked} title={title} unticked={unticked} />
-			{action.error === undefined ? null : (
-				<p className={styles.error} data-things-error="">
-					{t("failed", action.error)}
-				</p>
-			)}
+			<ActionError error={action.error} />
 			<Stack direction="row" gap="small">
 				<Button
 					data-things-link-go=""
@@ -434,8 +443,10 @@ function Defaults({
 		if (own !== undefined) return text(own);
 		const workspaceTick = ticksOf(Workspace).find(({ name }) => name === tick)?.label;
 		if (workspaceTick !== undefined) return text(workspaceTick);
-		// A Make tick of a workspace kind's defaults: `@make:<kind>`.
-		return tick.startsWith(MAKE) ? `${t("make")} ${titleOf(tick.slice(MAKE.length))}` : tick;
+		// A Make tick of a workspace kind's defaults: `@make:<kind>`, `@make:*`.
+		if (!isMakeTick(tick)) return tick;
+		const target = makeTickTarget(tick);
+		return target.kind === "any" ? t("makeAnything") : `${t("make")} ${titleOf(target.name)}`;
 	};
 	const defaults = defaultsOf(thingKind?.defaultTicks ?? workspaceKind?.defaultTicks ?? {}, label);
 	if (defaults.length === 0) return null;
@@ -466,6 +477,3 @@ function Defaults({
 		</Stack>
 	);
 }
-
-/** The prefix of a Make tick's name. */
-const MAKE = "@make:";
