@@ -77,7 +77,8 @@ export class TitlebarControls {
 
 /**
  * What a person clicks: such an element, or anything inside one, is a control. A role is any of the attribute's tokens
- * (the first the browser knows counts, which may be any of them).
+ * (the first the browser knows counts, which may be any of them), in any ASCII case, as the browser reads it (Astra,
+ * review round 13).
  */
 const INTERACTIVE = [
 	":any-link",
@@ -88,22 +89,22 @@ const INTERACTIVE = [
 	"summary",
 	"label",
 	// The roles a person clicks, also in a list moved through by keys (`tabindex="-1"` on all but one).
-	'[role~="button"]',
-	'[role~="link"]',
-	'[role~="tab"]',
-	'[role~="menuitem"]',
-	'[role~="menuitemcheckbox"]',
-	'[role~="menuitemradio"]',
-	'[role~="option"]',
-	'[role~="treeitem"]',
-	'[role~="checkbox"]',
-	'[role~="radio"]',
-	'[role~="switch"]',
-	'[role~="slider"]',
-	'[role~="combobox"]',
-	'[role~="textbox"]',
-	'[role~="searchbox"]',
-	'[role~="spinbutton"]',
+	'[role~="button" i]',
+	'[role~="link" i]',
+	'[role~="tab" i]',
+	'[role~="menuitem" i]',
+	'[role~="menuitemcheckbox" i]',
+	'[role~="menuitemradio" i]',
+	'[role~="option" i]',
+	'[role~="treeitem" i]',
+	'[role~="checkbox" i]',
+	'[role~="radio" i]',
+	'[role~="switch" i]',
+	'[role~="slider" i]',
+	'[role~="combobox" i]',
+	'[role~="textbox" i]',
+	'[role~="searchbox" i]',
+	'[role~="spinbutton" i]',
 	'[tabindex]:not([tabindex="-1"])',
 	"iframe",
 	"video",

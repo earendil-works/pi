@@ -39,8 +39,9 @@ export function applySafeAreas(areas: SafeAreas, overlay: Overlay | undefined): 
 	for (const [name, value] of PROPERTIES) {
 		// A declaration the page made since the last write is the one to give back (Astra, review round 12).
 		const last = installation.last[name];
-		if (last !== undefined && (style.getPropertyValue(name) !== last || style.getPropertyPriority(name) !== "")) {
-			installation.before[name] = { value: style.getPropertyValue(name), priority: style.getPropertyPriority(name) };
+		if (last !== undefined) {
+			const now = declaration(style, name);
+			if (!bridges(now, last)) installation.before[name] = now;
 		}
 		const text = `${value(areas)}px`;
 		style.setProperty(name, text);
@@ -60,10 +61,27 @@ export function applySafeAreas(areas: SafeAreas, overlay: Overlay | undefined): 
 type Installation = {
 	overlay: Overlay | undefined;
 	navigator: PropertyDescriptor | undefined;
-	readonly before: Record<string, { readonly value: string; readonly priority: string }>;
+	readonly before: Record<string, Declaration | undefined>;
 	/** None before the first write. */
 	readonly last: Partial<Record<string, string>>;
 };
+
+/** An inline declaration: its value (empty for an empty custom property) and its priority. */
+type Declaration = { readonly value: string; readonly priority: string };
+
+/**
+ * `style`'s inline declaration of `name`, or `undefined` for none: an empty custom property reads as an empty value
+ * too, so whether one is there is the declaration block's to say (Astra, review round 13).
+ */
+function declaration(style: CSSStyleDeclaration, name: string): Declaration | undefined {
+	if (!Array.prototype.includes.call(style, name)) return undefined;
+	return { value: style.getPropertyValue(name), priority: style.getPropertyPriority(name) };
+}
+
+/** Whether `now` is still the bridge's write of `last`: that value, with no priority. */
+function bridges(now: Declaration | undefined, last: string): boolean {
+	return now !== undefined && now.value === last && now.priority === "";
+}
 
 /** The key of the page's `Installation`. */
 const INSTALLED: unique symbol = Symbol.for("p3.host-bridge.layout.v1");
@@ -76,12 +94,7 @@ function installed(): Installation | undefined {
 
 /** A new installation on the page, with its inline declarations of the properties as they are now (`style`'s). */
 function install(style: CSSStyleDeclaration): Installation {
-	const before = Object.fromEntries(
-		PROPERTIES.map(([name]) => [
-			name,
-			{ value: style.getPropertyValue(name), priority: style.getPropertyPriority(name) },
-		]),
-	);
+	const before = Object.fromEntries(PROPERTIES.map(([name]) => [name, declaration(style, name)]));
 	const installation: Installation = { overlay: undefined, navigator: undefined, before, last: {} };
 	Reflect.set(document, INSTALLED, installation);
 	return installation;
@@ -100,10 +113,12 @@ export function withdrawLayout(): void {
 	const style = document.documentElement.style;
 	for (const [name] of PROPERTIES) {
 		// A declaration the page changed since, also only its priority (Astra, review round 11), stays.
-		if (style.getPropertyValue(name) !== installation.last[name] || style.getPropertyPriority(name) !== "") continue;
+		const last = installation.last[name];
+		if (last === undefined || !bridges(declaration(style, name), last)) continue;
 		const before = installation.before[name];
-		if (before.value === "") style.removeProperty(name);
-		else style.setProperty(name, before.value, before.priority);
+		if (before === undefined) style.removeProperty(name);
+		// An empty custom property is one all the same (a `var()` fallback does not apply): a space keeps it there.
+		else style.setProperty(name, before.value === "" ? " " : before.value, before.priority);
 	}
 	const overlay = installation.overlay;
 	if (overlay === undefined) return;

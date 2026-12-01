@@ -704,6 +704,11 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				`(() => { const e = document.createElement("div"); e.setAttribute("role", "switch checkbox"); e.tabIndex = -1; return e; })()`,
 				"left: 1195px; top: 0; width: 30px; height: 30px",
 			);
+			// Astra, review round 13: a role in another case, which the browser reads as that role.
+			await place(
+				`(() => { const e = document.createElement("div"); e.setAttribute("role", "Button"); e.tabIndex = -1; return e; })()`,
+				"left: 1240px; top: 0; width: 30px; height: 30px",
+			);
 			const cases = [
 				[410, { x: 400, y: 0, width: 40, height: 30 }],
 				[470, { x: 460, y: 0, width: 40, height: 30 }],
@@ -725,6 +730,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				// An area's box is the browser's to say: a control at least.
 				[1160, "area"],
 				[1200, { x: 1195, y: 0, width: 30, height: 30 }],
+				[1245, { x: 1240, y: 0, width: 30, height: 30 }],
 			] as const;
 			for (const [x, box] of cases) {
 				await move({ x, y: 10 });
@@ -1178,6 +1184,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				new MutationObserver((_, observer) => {
 					if (document.documentElement === null) return;
 					document.documentElement.style.setProperty("--titlebar-area-width", "420px", "important");
+					// An empty custom property: there all the same, no var() fallback for it (Astra, review round 13).
+					document.documentElement.style.cssText += "; --safe-area-inset-bottom: !important; padding-bottom: var(--safe-area-inset-bottom, 13px);";
 					observer.disconnect();
 				}).observe(document, { childList: true, subtree: true });`,
 			})) as { identifier: string };
@@ -1190,12 +1198,15 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			// only in its priority (Astra, review round 11).
 			await browser.evaluate(`(() => {
 				navigator.windowControlsOverlay.addEventListener("geometrychange", (event) => { window.__visible = event.visible; });
-				document.documentElement.style.setProperty("--safe-area-inset-left", "7px");
-				document.documentElement.style.setProperty("--safe-area-inset-right", "0px", "important");
 				// One the bridge's next values write over (Astra, review round 12).
 				document.documentElement.style.setProperty("--titlebar-area-height", "33px", "important");
 			})()`);
 			await browser.evaluate(change(areas(DESKTOP.width - 100, 60)));
+			// Made after the bridge's last write (Astra, review round 13: the resize had written over these too).
+			await browser.evaluate(`(() => {
+				document.documentElement.style.setProperty("--safe-area-inset-left", "7px");
+				document.documentElement.style.setProperty("--safe-area-inset-right", "0px", "important");
+			})()`);
 			await rm(join(builtIn, "host-bridge"), { recursive: true });
 			await until(t.plugins, (state) => state.dirty.length > 0, within("the removal seen", context, 10_000));
 			await t.apply(context);
@@ -1216,6 +1227,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await priority("--titlebar-area-width"), "important");
 			assert.equal(await priority("--safe-area-inset-right"), "important");
 			assert.equal(await priority("--titlebar-area-height"), "important");
+			assert.equal(await priority("--safe-area-inset-bottom"), "important");
+			assert.equal(await browser.evaluate("getComputedStyle(document.documentElement).paddingBottom"), "0px");
 			assert.equal(await browser.evaluate("window.__visible"), false, "the emulated overlay's listeners told");
 			assert.equal(await browser.evaluate("navigator.windowControlsOverlay === window.__before"), true);
 			assert.equal(

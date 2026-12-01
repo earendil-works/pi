@@ -351,6 +351,7 @@ import Testing
 	@Test func whileAMenuTracksNoPointIsThePagesAndTheLastMenuClosingAsksAnew() throws {
 		// Opus and Astra, review round 11: a commit, a hello, the area set or the window moved while a menu tracked
 		// gave the point again, and an answer to that came to count after the menu closed.
+		var reads = 0
 		try eventDrag({ drag, window, sent in
 			let menu = NSMenu()
 			// A submenu too, which closes first (Astra, review round 12).
@@ -365,13 +366,17 @@ import Testing
 			#expect(sent() == [nil], "a new bridge still gets its nil")
 			NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: submenu)
 			#expect(sent() == [nil], "the menu still tracks")
+			#expect(reads == 0, "the pointer not even read while a menu tracks (Astra, review round 13)")
 			NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
 			drag.take(PointerAnswer(ask: during, control: nil))
 			#expect(sent() == [nil, point])
 			#expect(!window.isMovable, "the visit after the menu has no answer yet")
 			try send(.leftMouseDown, at: CGPoint(x: point.x, y: 400 - point.y), to: window, through: drag)
 			#expect(window.drags == 0)
-		}, now: { point })
+		}, now: {
+			reads += 1
+			return point
+		})
 	}
 
 	@Test func anAnswerTakenWhileAnotherWindowCoversThePointEndsTheVisit() throws {
@@ -397,18 +402,23 @@ import Testing
 		// at P again before the drag at Q was dispatched; the visit at P went on, and its late free answer dragged.
 		var now: CGPoint?
 		try eventDrag({ drag, window, sent in
+			// A panel 200 points to the left: its coordinates are not the page window's (Astra, review round 13).
 			let panel = NSPanel(
-				contentRect: CGRect(x: 0, y: 0, width: 200, height: 400), styleMask: .borderless, backing: .buffered, defer: false)
+				contentRect: CGRect(x: -200, y: 0, width: 400, height: 400), styleMask: .borderless, backing: .buffered,
+				defer: false)
 			let at = CGPoint(x: point.x, y: 400 - point.y)
-			let away = CGPoint(x: 120, y: at.y)
+			let atInPanel = panel.convertPoint(fromScreen: window.convertPoint(toScreen: at))
+			// The same numbers in the panel: 200 points left of the point.
+			let away = at
 			drag.area = area
 			drag.topmost = { [window, panel] screen in screen.x < 200 ? panel.windowNumber : window.windowNumber }
 			try send(.leftMouseDown, at: away, to: panel, through: drag)
 			now = point
-			try send(.leftMouseDragged, at: at, to: panel, through: drag)
+			try send(.leftMouseDragged, at: atInPanel, to: panel, through: drag)
 			let first = try #require(drag.pointer.asked)
 			try send(.leftMouseDragged, at: away, to: panel, through: drag)
-			try send(.leftMouseUp, at: at, to: panel, through: drag)
+			#expect(sent() == [point, nil, point], "the visit ends at the event away from the point")
+			try send(.leftMouseUp, at: atInPanel, to: panel, through: drag)
 			drag.take(PointerAnswer(ask: first, control: nil))
 			try send(.leftMouseDown, at: at, to: window, through: drag)
 			#expect(sent() == [point, nil, point])

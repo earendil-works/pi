@@ -34,4 +34,9 @@ extension NSWindow {
 		if !content.isFlipped { local.y = content.bounds.height - local.y }
 		return local
 	}
+
+	/// A point of the screen as a point of the page.
+	func pagePoint(ofScreen point: NSPoint) -> CGPoint? {
+		pagePoint(convertPoint(fromScreen: point))
+	}
 }

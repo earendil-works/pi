@@ -65,7 +65,7 @@ final class TitlebarDrag {
 		pointer = PagePointer(send: send)
 		pointerNow = { [weak window] in
 			guard let window, !window.styleMask.contains(.fullScreen) else { return nil }
-			return window.pagePoint(window.convertPoint(fromScreen: NSEvent.mouseLocation))
+			return window.pagePoint(ofScreen: NSEvent.mouseLocation)
 		}
 		window.acceptsMouseMovedEvents = true
 		monitor = MouseMonitor(Self.events) { [weak self] event in
@@ -114,7 +114,7 @@ final class TitlebarDrag {
 
 	/// Gives the page the pointer again, where it is now: a new document, or a new bridge in it, has not heard of it.
 	func giveAgain() {
-		let point = pointerOnPage(pointerNow())
+		let point = pointerOnPage()
 		pointer.giveAgain(point)
 		followMovable(point)
 	}
@@ -122,18 +122,7 @@ final class TitlebarDrag {
 	/// The monitor's look at `event`: `nil` once it started the window's drag, else the event to let through.
 	func handle(_ event: NSEvent) -> NSEvent? {
 		guard let window, menus == 0, event.window === window, !window.styleMask.contains(.fullScreen) else {
-			// Elsewhere, in full screen, or while a menu tracks.
-			let now = pointerOnPage(pointerNow())
-			// Another window's event away from the pointer's point now (a drag it captured, dispatched after the
-			// pointer came back): the pointer was elsewhere meanwhile, so the visit at that point ended (Astra, review
-			// round 12).
-			if let now, let window, let source = event.window, source !== window,
-				window.pagePoint(window.convertPoint(fromScreen: source.convertPoint(toScreen: event.locationInWindow))) != now
-			{
-				pointer.give(nil)
-			}
-			pointer.give(now)
-			followMovable(now)
+			followElsewhere(event)
 			return event
 		}
 		guard event.type != .mouseExited, let point = window.pagePoint(event.locationInWindow) else {
@@ -167,9 +156,23 @@ final class TitlebarDrag {
 		return nil
 	}
 
+	/// Follows the pointer for an event elsewhere (another window's), in full screen, or while a menu tracks. Another
+	/// window's event away from the pointer's point now (a drag it captured, dispatched after the pointer came back)
+	/// tells the pointer was elsewhere meanwhile: the visit at that point ended (Astra, review round 12).
+	private func followElsewhere(_ event: NSEvent) {
+		let point = pointerOnPage()
+		if let point, let window, let source = event.window, source !== window,
+			window.pagePoint(ofScreen: source.convertPoint(toScreen: event.locationInWindow)) != point
+		{
+			pointer.give(nil)
+		}
+		pointer.give(point)
+		followMovable(point)
+	}
+
 	/// Gives the page the pointer where it is now, if it is the page's, and sets the window movable for it.
 	private func followPointer() {
-		let point = pointerOnPage(pointerNow())
+		let point = pointerOnPage()
 		pointer.give(point)
 		followMovable(point)
 	}
@@ -180,11 +183,11 @@ final class TitlebarDrag {
 		window?.isMovable = point.map(pointer.isFree(at:)) ?? true
 	}
 
-	/// The pointer's point `now` (read once by the caller) if it is the page's: none while a menu tracks (it takes the
-	/// pointer's moves: Opus and Astra, review round 11); else decided by the area first, the window server asked only
-	/// for a point in it (Astra, review round 10).
-	private func pointerOnPage(_ now: CGPoint?) -> CGPoint? {
-		guard menus == 0, let window, let now, isPage(now), let screen = window.screenPoint(ofPage: now),
+	/// The pointer's point now if it is the page's: none while a menu tracks (it takes the pointer's moves: Opus and
+	/// Astra, review round 11), without reading it (Astra, review round 13); else read once, decided by the area first,
+	/// the window server asked only for a point in it (Astra, review round 10).
+	private func pointerOnPage() -> CGPoint? {
+		guard menus == 0, let window, let now = pointerNow(), isPage(now), let screen = window.screenPoint(ofPage: now),
 			topmost(screen) == window.windowNumber
 		else { return nil }
 		return now
