@@ -236,58 +236,49 @@ class Chain {
 		return compose(maps);
 	}
 
-	/** Removed state member `member`'s value at `from`, from the whole current state (see `valueAt`). */
+	/**
+	 * Removed state member `member`'s value at `from`, from the whole current state (as a caller is granted it): the
+	 * state mapped down step by step, each step once (a member at both versions through its step's mapping where the
+	 * step changed it, one the step removed through its removal's mapping of that version's state, `name` carried); a
+	 * current member the caller isn't granted stays absent. `"refuse"` where a step on the way refuses; `undefined` where
+	 * one leaves it to each kind (a removal without a mapping).
+	 */
 	removedState(member: string): WholeState | "refuse" | undefined {
-		return this.#valueAt(member, this.#from);
-	}
-
-	/**
-	 * State member `member`'s value at `version` (where it is a member), from the whole current state: mapped down from
-	 * its current value where it stayed a member; else the removal step's mapping of the state at that step (itself
-	 * reconstructed from the current state, `name` included), mapped down from there. A current member the caller isn't
-	 * granted is absent from the state, and so from what is reconstructed. `"refuse"` where a step on the way refuses;
-	 * `undefined` where one leaves it to each kind (removed and added again, a removal without a mapping).
-	 */
-	#valueAt(member: string, version: number): WholeState | "refuse" | undefined {
-		const last = this.#lastWith(member, version);
-		if (last === this.#to) {
-			const down = this.stateDown(member, this.#to, version);
-			return down === undefined ? undefined : (state) => down(state[member] as never);
+		// What each version's state must hold for the value at `from`: the member there; above a step that removed one
+		// of them, that version's whole state (a removal's mapping reads it); else the same members.
+		const needed = new Map<number, ReadonlySet<string>>([[this.#from, new Set([member])]]);
+		for (let version = this.#from + 1; version <= this.#to; version++) {
+			const below = needed.get(version - 1)!;
+			const state = this.dataAt(version).state;
+			const removes = [...below].some((name) => !Object.hasOwn(state, name));
+			needed.set(version, removes ? new Set(Object.keys(state)) : below);
 		}
-		const removal = this.#step(last + 1).mappings.state?.[member];
-		if (removal === undefined || removal === "refuse") return removal;
-		const down = this.stateDown(member, last, version);
-		const then = this.#stateAt(last + 1);
-		if (down === undefined || then === undefined || then === "refuse") return down === undefined ? undefined : then;
-		return (state) => down((removal as Map1)(then(state) as never) as never);
-	}
-
-	/**
-	 * The state at interface version `version` reconstructed from the whole current state (see `valueAt`): each of its
-	 * members present in it, and `name`.
-	 */
-	#stateAt(version: number): ((state: Record<string, unknown>) => Record<string, unknown>) | "refuse" | undefined {
-		const members: [string, WholeState][] = [];
-		for (const name of Object.keys(this.dataAt(version).state)) {
-			const value = this.#valueAt(name, version);
-			if (value === undefined || value === "refuse") return value;
-			members.push([name, value]);
-		}
-		return (state) => {
-			const then: Record<string, unknown> = Object.hasOwn(state, "name") ? { name: state.name } : {};
-			for (const [name, value] of members) {
-				// A current member the caller isn't granted is absent from the state: absent at `version` too.
-				if (this.#lastWith(name, version) < this.#to || Object.hasOwn(state, name)) then[name] = value(state);
+		// Each step down from the current state: one transform per step, built once, run once per call.
+		const steps: ((state: Record<string, unknown>) => Record<string, unknown>)[] = [];
+		for (let version = this.#to; version > this.#from; version--) {
+			const step = this.#step(version);
+			const kept = this.dataAt(version).state;
+			const members: [string, (state: Record<string, unknown>) => unknown, boolean][] = [];
+			for (const name of needed.get(version - 1)!) {
+				if (Object.hasOwn(kept, name)) {
+					// A member at both versions: its step's mapping where the step changed it; absent stays absent.
+					const map = step.changes.has(`${name}:state`) ? (step.mappings.state![name] as Map1) : undefined;
+					members.push([name, (state) => (map === undefined ? state[name] : map(state[name] as never)), true]);
+					continue;
+				}
+				const removal = step.mappings.state?.[name];
+				if (removal === undefined || removal === "refuse") return removal;
+				members.push([name, (state) => (removal as Map1)(state as never), false]);
 			}
-			return then;
-		};
-	}
-
-	/** The last interface version up to which state member `member`, a member at `version`, stays one. */
-	#lastWith(member: string, version: number): number {
-		let last = version;
-		while (last < this.#to && Object.hasOwn(this.dataAt(last + 1).state, member)) last++;
-		return last;
+			steps.push((state) => {
+				// `name` is on every version's state: carried down as it is.
+				const then: Record<string, unknown> = Object.hasOwn(state, "name") ? { name: state.name } : {};
+				for (const [name, value, kept] of members)
+					if (!kept || Object.hasOwn(state, name)) then[name] = value(state);
+				return then;
+			});
+		}
+		return (state) => steps.reduce((at, step) => step(at), state)[member];
 	}
 
 	/**

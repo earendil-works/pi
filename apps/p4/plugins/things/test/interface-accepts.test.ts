@@ -370,6 +370,31 @@ describe("a removed state member's mapping from the whole state (Astra)", () => 
 		assert.equal((table.state!.b as (state: { c: string }) => string)({ c: "c" }), "cb");
 	});
 
+	it("maps the state down once per step: one value read through six removals calls each removal's mapping once (Astra)", () => {
+		let calls = 0;
+		const back = () => {
+			calls++;
+			return "old";
+		};
+		const V1 = defineInterface("test.updates", {
+			version: 1,
+			state: { a: str(), b: str(), c: str(), d: str(), e: str(), f: str() },
+			ticks: {},
+		});
+		const V2 = evolveInterface(V1, (e) => e.removeState("a"), { 1: { state: { a: back } } });
+		const V3 = evolveInterface(V2, (e) => e.removeState("b"), { 2: { state: { b: back } } });
+		const V4 = evolveInterface(V3, (e) => e.removeState("c"), { 3: { state: { c: back } } });
+		const V5 = evolveInterface(V4, (e) => e.removeState("d"), { 4: { state: { d: back } } });
+		const V6 = evolveInterface(V5, (e) => e.removeState("e"), { 5: { state: { e: back } } });
+		const V7 = evolveInterface(V6, (e) => e.removeState("f"), { 6: { state: { f: back } } });
+		const Box = defineThing("test.updated", { implements: V1, version: 1, ticks: {} }).evolve((e) => e, {
+			implements: V7,
+		});
+		const a = kindAccepts(Box.info).accepts[1]!.state!.a as (state: { name: string }) => string;
+		assert.equal(a({ name: "X" }), "old");
+		assert.equal(calls, 6);
+	});
+
 	it("leaves a current member the caller isn't granted absent from the reconstructed state", () => {
 		const Face1 = defineInterface("test.granted", {
 			version: 1,
