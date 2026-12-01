@@ -39,22 +39,22 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: a kind's view draws nothing while its thing loads",
 		file: `${T}/thing-page.ts`,
-		find: 'case "loading":\n\t\t\t\treturn null;\n\t\t\tcase "denied":\n\t\t\t\treturn createElement("p", { role: "status" }, errorText(error));',
+		find: 'case "loading":\n\t\t\t\treturn null;\n\t\t\tcase "denied":\n\t\t\tcase "refused":',
 		replace:
-			'case "loading":\n\t\t\tcase "denied":\n\t\t\t\treturn createElement("p", { role: "status" }, errorText(error));',
+			'case "loading":\n\t\t\t\treturn createElement("p", { role: "status" });\n\t\t\tcase "denied":\n\t\t\tcase "refused":',
 		tests: [HOOKS.page],
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a kind's view says the denial's message when denied",
 		file: `${T}/thing-page.ts`,
-		find: 'return createElement("p", { role: "status" }, errorText(error));',
+		find: 'return createElement("p", { role: "status" }, errorText(held.error));',
 		replace: 'return createElement("p", { role: "status" });',
 		tests: [HOOKS.page],
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a kind's view gets the live reference when ready",
 		file: `${T}/thing-page.ts`,
-		find: "return createElement(View, { workspace, thing, ref: hold.ref, route });\n\t\t}\n\t};\n}\n\n/** A kind's Settings part",
+		find: "return createElement(View, { workspace, thing, ref: held.ref, route });\n\t\t}\n\t};\n}\n\n/** A kind's Settings part",
 		replace:
 			"return createElement(View, { workspace, thing, ref: undefined as never, route });\n\t\t}\n\t};\n}\n\n/** A kind's Settings part",
 		tests: [HOOKS.page],
@@ -62,14 +62,14 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: a hold stays ready while it loads again after it was live",
 		file: `${T}/thing-page.ts`,
-		find: 'if (live !== undefined) return { hold: { kind: "ready", ref }, error: undefined, refused: false };',
+		find: 'if (live !== undefined) return { kind: "ready", ref };',
 		replace: "",
 		tests: [HOOKS.page],
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useThing and useWorkspace answer a denial as denied",
 		file: `${T}/thing-page.ts`,
-		find: "return { hold: DENIED, error: state.cause.error, refused: false };",
+		find: 'return { kind: "denied", error: state.cause.error };',
 		replace: "return LOADING;",
 		tests: [HOOKS.page],
 	},
@@ -218,8 +218,8 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: a page without a token deletes nothing from storage",
 		file: "src/web/page.tsx",
-		find: "if (token === null) signOut();",
-		replace: "if (token === null) localStorage.clear(), signOut();",
+		find: "\tsessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);\n\tsignOut();",
+		replace: "\tsessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);\n\tlocalStorage.clear();\n\tsignOut();",
 		tests: [HOOKS.signedOut],
 	},
 	{

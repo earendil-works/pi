@@ -39,9 +39,9 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 
 	it("useNames names a kind by its title (else A thing) and a thing by its name, else by its kind's title", async () => {
 		await w.probe("names");
-		await w.shows("[data-names]");
-		const names = JSON.parse(await w.value<string>(`document.querySelector("[data-names]").dataset.names`));
-		assert.deepEqual(names, ["Bell", "A thing", "Bell", "Bell", "Plans", "A thing"]);
+		// The names settle once the page has its registries and its language (the first render may come before).
+		const names = JSON.stringify(["Bell", "A thing", "Bell", "Bell", "Plans", "A thing"]);
+		await w.page.browser.wait(`document.querySelector("[data-names]")?.dataset.names === ${JSON.stringify(names)}`);
 	});
 
 	it("useAgentName: an agent while the session first loads, then its name for a reader present there, live", async () => {
