@@ -2133,25 +2133,57 @@ are skipped), B = rw-1320 `301c05f08` (review round 2).
   constant, 1 µs); a cache by the options' content would compare them by serializing them, which the code rules refuse
   (accepted, D286).
 
-## Cached tables (ERNDL-1354)
+## Cached tables (ERNDL-1354, ERNDL-1380)
 
 `test/bench/cache.ts`: a links table of the things layer's shape (UUID workspaces and things, a path, a sort), cached
 with the access model's indexes (by workspace, by thing, under a path, ordered by sort per workspace). Per run: the
 load of every row (ms) and the heap it holds per row; one `updateWhere` of a workspace's rows (the step's key
 selection, read-back and adoption, µs per row); single keyed updates moving a row in its ordered index (µs per
-commit); the counters `chord.cache.read_back` and `chord.cache.bytes_moved`. Run through `heavy.sh bench`:
+commit); the counters `chord.cache.read_back` and `chord.cache.bytes_moved`. ERNDL-1380 added: the heap an index
+takes per row over entries of one row each and of two rows each (a marks table keyed by row and mark, indexed by row,
+against the same cache with no index); and a workspaces table of the World's shape (50,000 rows: 50 homes, 500
+projects, sessions under them; UUID ids, paths of ids, millisecond timestamps, a JSON summary) with the World's four
+indexes, cached whole and as the owner's records through `map` (the sidebar's fields, timestamps in seconds, kind,
+attention and author interned). Run through `heavy.sh bench`:
 
 ```
-node --conditions=source --experimental-strip-types --expose-gc test/bench/cache.ts [rows] [batch]
+node --conditions=source --experimental-strip-types --expose-gc test/bench/cache.ts [rows] [batch] [extra]
 ```
 
 Targets: at most 300 bytes per cached row of the things layer's tables, interned; an update's read-back and adoption
-at most 5 µs per row; the load of 2,000,000 rows reported with its heap. Builds no longer run benches; the numbers of
-this table come from the first daily run of it on main.
+at most 5 µs per row; the load of 2,000,000 rows reported with its heap.
 
-| measure | target | measured |
-| --- | --- | --- |
-| heap per cached row (200,000 rows) | ≤ 300 B | first daily run |
-| `updateWhere` of 1,000 rows, per row | ≤ 5 µs | first daily run |
-| keyed update moving a row, per commit | – | first daily run |
-| load of 2,000,000 rows (ms, heap) | reported | first daily run |
+One run each, slayer, Node 24.4.1 (`/home/badlogic/node-v24.4.1-linux-x64`, put first on `PATH` by the runs' shell;
+the logs, made before the bench printed its Node version, do not show it), source layout, `heavy.sh bench` (CPUs 0-7;
+peak 1-minute load 14.8 and 17.6, under the limit of 24): A = main `dd3e229c1` (logs
+`/tmp/rework/1380/bench/main-dd3e229c1.log`; arguments `200000 1000 entries,whole`: `map` absent, so no records
+row), B = rw-1380 `8651d6e7f`, landed as `428ab8d4d` (`/tmp/rework/1380/bench/rw-1380-8651d6e7f.log`; no
+arguments: 200,000 links rows, batches of 1,000, every section). Times are medians of 50 rounds (min-max).
+
+| measure | target | A (main) | B (ERNDL-1380) |
+| --- | --- | --- | --- |
+| heap per cached links row (200,000 rows) | ≤ 300 B | 703 B (missed) | 518 B (missed) |
+| `updateWhere` of 1,000 rows, per row | ≤ 5 µs | 17.32 µs (15.85-20.96; missed) | 17.52 µs (15.75-20.18; missed) |
+| keyed update moving a row, per commit | – | 89.61 µs (74.35-367.56) | 80.61 µs (73.80-191.20) |
+| load of 200,000 rows | reported | 596 ms | 591 ms |
+| an index's entries of one row each, per row | – | 261 B | 77 B |
+| an index's entries of two rows each, per row | – | 130 B | 110 B |
+| World workspaces cached whole, per row (50,000) | – | 1,591 B | 1,224 B |
+| World workspaces as records through `map`, per row | – | – | 945 B |
+| load of 2,000,000 rows (ms, heap) | reported | not run | not run |
+
+- An entry of one row (a `OneRow`: its key and row) costs 77 B a row with its slot in the index, against 261 B as a
+  `Map` each; entries of two rows lose their wrapper object (130 to 110 B). The links row's drop (703 to 518 B, 185 B)
+  matches what its index by thing saves (its only index of one-row entries: 261 to 77 B, 184 B), an inference from the
+  two measurements. The whole World row's drop (1,591 to 1,224 B) likely has the same cause (each session's own path
+  opens a one-row entry in both prefix indexes); not broken down by this run.
+- The World's records hold 945 B a row, 279 B less than the whole row: the routed fields (key, parent, kind, path) and
+  the interned enums and the summary's `turns` stay; the name, flags, made-at, order, summary version and the rest of
+  the summary go. How the 945 B divide between the records and the four indexes was not measured in this run.
+- **Both targets are missed, before and after this change.** The 300 B target: a links row holds 518 B, of which this
+  run does not say how much each index takes. The 5 µs target: an update costs 17.5 µs a row, about the same before
+  and after ERNDL-1380 in this workload; where the time goes (key selection, read-back, adoption with its ordered moves:
+  110 MB of slots moved over the run) is not broken down here. Both are open in [ERNDL-1382 Chord: cached rows and
+  updates miss their targets](https://linear.app/earendil/issue/ERNDL-1382).
+- The World's prototype measured its own shape (deeper paths, names; its page gives 1,747 B for a workspaces row); this
+  bench's shape is smaller, so its whole-row figure is not that one.

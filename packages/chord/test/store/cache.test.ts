@@ -1,14 +1,16 @@
 // Tests of a cached table (ERNDL-1354, design §10 "Cached tables"): it loads every row in key order a page at a time
 // in one turn of the commit queue; reads are synchronous and exact; row keys of several columns are short texts of
-// interned numbers; an ended cache's reads throw; the change feed tells each adopted commit once, inside its
-// publication, with its rows before and after; and distinct ids written and deleted leave no interned value, entry or
-// heap behind.
+// interned numbers; an ended cache's reads throw; `map` (ERNDL-1380) loads every row through it once, refuses a record
+// that does not keep the key's, an index's or an intern field's value, interns the listed columns and holds less than
+// the row; the change feed tells each adopted commit once, inside its publication, with its rows before and after; and
+// distinct ids written and deleted leave no interned value, entry or heap behind.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { str } from "../../src/contracts/index.ts";
+import { byEq, opt, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { type CachedRowOf, TableCache } from "../../src/store/cache.ts";
+import type { CachedRow } from "../../src/store/cache-index.ts";
 import { CacheRefresh } from "../../src/store/cache-step.ts";
 import { eq } from "../../src/store/expression.ts";
 import { Interner } from "../../src/store/interner.ts";
@@ -16,10 +18,27 @@ import type { StagedWrite } from "../../src/store/step.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import { holdNextCommit, metered, settledHeap, tableIn } from "../support.ts";
-import { cacheWorld, commit, expectExact, type LinkRefs, Links, link, SPEC, unreported } from "./cache-world.ts";
+import {
+	cacheWorld,
+	commit,
+	expectExact,
+	heapPerRow,
+	type LinkRefs,
+	Links,
+	link,
+	MAPPED,
+	SPEC,
+	unreported,
+} from "./cache-world.ts";
+
+/**
+ * How long loading 2,500 rows may take, checked against SQL and a fresh load: 2.5 s alone, more than vitest's 5 s
+ * default under the load of a full gates run (ERNDL-1380's); a bound against a hang, not a measurement.
+ */
+const LOADED = { timeout: 30_000 };
 
 describe("load", () => {
-	it("reads every row in key order, a page of 1,000 at a time", async () => {
+	it("reads every row in key order, a page of 1,000 at a time", LOADED, async () => {
 		const rows = Array.from({ length: 2500 }, (_, at) => link(`w${at % 7}`, `t${at}`, `pi/${at % 5}/`, at));
 		const world = await cacheWorld(rows);
 		const { context: counting, counts } = await metered();
@@ -91,6 +110,130 @@ describe("reads", () => {
 		expect(() => cache.index("here").get("w")).toThrow(ended);
 		expect(() => cache.ordered("sorted").rows("w")).toThrow(ended);
 		expect(store.caches.get(handle.sql.table)).toBeUndefined();
+	});
+});
+
+describe("map", () => {
+	it("loads every row through map once: the cache holds the owner's records", async () => {
+		const rows = Array.from({ length: 1500 }, (_, at) => link("w", `t${at}`, "pi/a/", at));
+		const world = await cacheWorld(rows);
+		let calls = 0;
+		const again = new TableCache(
+			Links,
+			world.handle.sql.table,
+			{
+				...MAPPED,
+				map: (row) => {
+					calls++;
+					return MAPPED.map!(row);
+				},
+			},
+			new Interner(),
+			"app.store",
+		);
+		await again.load(world.store, unreported, context);
+		expect(calls).toBe(1500);
+		expect(again.get({ workspace: "w", thing: "t7" })).toEqual({
+			workspace: "w",
+			thing: "t7",
+			path: "pi/a/",
+			sort: 7,
+			shown: true,
+			depth: 2,
+		});
+	});
+
+	it("a record that does not keep the key's, an index's or an intern field's value fails the load, naming it", async () => {
+		const world = await cacheWorld([{ ...link("w", "a", "pi/a/"), note: "Note" }]);
+		for (const [map, field] of [
+			[({ workspace, path }: CachedRow) => ({ workspace, path }), "thing"],
+			[(row: CachedRow) => ({ ...row, sort: 1 }), "sort"],
+			[(row: CachedRow) => ({ ...row, shown: "yes" }), "shown"],
+			[({ note, ...row }: CachedRow) => ({ ...row, text: note }), "note"],
+			[(row: CachedRow) => ({ ...row, note: (row.note as string).toLowerCase() }), "note"],
+		] as const) {
+			const spec = { ...SPEC, map, intern: ["note"] };
+			const cache = new TableCache(Links, world.handle.sql.table, spec, new Interner(), "app.store");
+			await expect(cache.load(world.store, unreported, context)).rejects.toThrow(`in "${field}", the row`);
+		}
+		// A record whose fields cannot be written: Chord interns them in place.
+		const frozen = { ...SPEC, map: (row: CachedRow) => Object.freeze({ ...row }) };
+		const cache = new TableCache(Links, world.handle.sql.table, frozen, new Interner(), "app.store");
+		await expect(cache.load(world.store, unreported, context)).rejects.toThrow(
+			'map\'s record does not let its field "workspace" be written',
+		);
+		expect(cache.interned).toBe(0);
+	});
+
+	it("an absent opt column named like an Object.prototype member is absent: nothing interned, nothing filed", async () => {
+		const Vehicles = defineTable("vehicles", {
+			version: 1,
+			columns: { id: str(), constructor: opt(str()) },
+			key: ["id"],
+		});
+		const world = await cacheWorld();
+		const handle = await tableIn(world.store, Vehicles);
+		const { sql } = handle;
+		const write = async (put: (changes: TableChanges) => void) => {
+			const staged: StagedWrite[] = [];
+			const changes = new TableChanges(handle, staged);
+			put(changes);
+			// A refresh with no cache of the table reads nothing back.
+			const refresh = new CacheRefresh([changes], context);
+			staged.push(refresh.write);
+			await world.store.commit(staged, { admit: () => true, adopt: () => refresh.adopt() }, context);
+		};
+		const vehicles = (changes: TableChanges) => {
+			changes.put({ id: "a" });
+			changes.put({ id: "b", constructor: "Ford" });
+		};
+		await write(vehicles);
+		const spec = { intern: ["constructor"], indexes: { byMaker: byEq("id", { where: { constructor: "Ford" } }) } };
+		for (const each of [spec, { ...spec, map: (row: CachedRow) => ({ ...row }) }]) {
+			const cache = new TableCache(Vehicles, sql.table, each, new Interner(), "app.store");
+			await cache.load(world.store, unreported, context);
+			// a, b and Ford: no inherited function interned for a's absent value, and a filed nowhere.
+			expect(cache.interned).toBe(3);
+			expect(Object.hasOwn(cache.get({ id: "a" })!, "constructor")).toBe(false);
+			expect([cache.index("byMaker").get("a").size, cache.index("byMaker").get("b").size]).toEqual([0, 1]);
+			// Its deletion lets go of what it holds: its id, and nothing for its absent value.
+			await write((changes) => changes.delete({ id: "a" }));
+			expect([cache.size, cache.interned]).toEqual([1, 2]);
+			await write(vehicles);
+			cache.end(world.store, new ChordError({ code: "released", reason: "ended", message: "measured" }));
+		}
+	});
+
+	it("interns the listed text columns: one string per distinct value, however many rows hold it", async () => {
+		// The last row has no note: an absent `opt(...)` value is interned as nothing.
+		const rows = Array.from({ length: 101 }, (_, at) => ({
+			...link("w", `t${at}`, "p/"),
+			...(at < 100 ? { note: `note ${at % 2}` } : {}),
+		}));
+		const plain = await cacheWorld(rows, { ...SPEC, intern: ["note"] });
+		const mapped = await cacheWorld(rows, {
+			...MAPPED,
+			map: (row) => ({ ...MAPPED.map!(row), note: row.note }),
+			intern: ["note"],
+		});
+		for (const { cache } of [plain, mapped]) {
+			// w, the 101 things, p/ and the two notes.
+			expect(cache.interned).toBe(105);
+		}
+		await commit(plain, { write: (tx) => tx.deleteWhere((row: LinkRefs) => eq(row.workspace, "w")) });
+		expect(plain.cache.interned).toBe(0);
+	});
+
+	it("a record holds what map keeps: less memory than the row", async () => {
+		const rows = Array.from({ length: 20_000 }, (_, at) => ({
+			...link("w", `t${at}`, `pi/${crypto.randomUUID()}/`, at),
+			note: crypto.randomUUID(),
+		}));
+		const world = await cacheWorld(rows, {});
+		const whole = await heapPerRow(world, {});
+		const kept = await heapPerRow(world, { map: ({ workspace, thing }) => ({ workspace, thing }) });
+		// A bound, not a measurement (`test/bench/cache.ts` measures through heavy.sh bench, `benchmarks.md`).
+		expect(whole - kept).toBeGreaterThan(100);
 	});
 });
 

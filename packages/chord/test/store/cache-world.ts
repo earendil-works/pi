@@ -1,16 +1,18 @@
-// The world of the cached-table tests (ERNDL-1354): a links table with indexes of every form, a cache of it loaded in a
-// store, commits that stage a transaction's writes with the caches' refresh (and step checks) as `self.tx` stages
-// them, and the oracle: every cached read equals the SQL read of the same key or entry. `cache.test.ts`,
-// `cache-step.test.ts`, `cache-index.test.ts` and `cache-check.test.ts` use it.
+// The world of the cached-table tests (ERNDL-1354, ERNDL-1380): a links table with indexes of every form, a cache of it
+// (of rows, or of the owner's records through `map`) loaded in a store, commits that stage a transaction's writes with
+// the caches' refresh (and step checks) as `self.tx` stages them, the oracle (every cached read equals the SQL read of
+// the same key or entry), and the heap a cache takes per row. `cache.test.ts`, `cache-step.test.ts`,
+// `cache-index.test.ts` and `cache-check.test.ts` use it.
 
 import { expect } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { bool, byEq, byPrefix, int, obj, opt, str } from "../../src/contracts/index.ts";
+import { ChordError } from "../../src/data/index.ts";
 import type { SqliteValue } from "../../src/sqlite/index.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { type CacheChange, type CacheSpec, type DeclaredSpec, TableCache } from "../../src/store/cache.ts";
 import { type CheckRead, stageCheck } from "../../src/store/cache-check.ts";
-import { type CachedRow, prefixesOf } from "../../src/store/cache-index.ts";
+import { type CachedRow, prefixesOf, type RowKey } from "../../src/store/cache-index.ts";
 import { CacheRefresh } from "../../src/store/cache-step.ts";
 import { Interner } from "../../src/store/interner.ts";
 import { json } from "../../src/store/json-column.ts";
@@ -20,7 +22,7 @@ import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable, type TableDefinition } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import type { TableHandle } from "../../src/store/table-handle.ts";
-import { memoryStore, tableIn } from "../support.ts";
+import { memoryStore, settledHeap, tableIn } from "../support.ts";
 
 /** Links of things into workspaces: paths for prefix indexes, a sort for ordered ones, a JSON column not cached. */
 export const Links = defineTable("links", {
@@ -57,6 +59,22 @@ export const SPEC = {
 	},
 } as const satisfies CacheSpec<ColumnsOf<typeof Links>>;
 
+/**
+ * `SPEC` over the owner's records of links: each keeps the key and every column an index reads as stored, adds the
+ * path's depth, and leaves out the note.
+ */
+export const MAPPED: DeclaredSpec = {
+	...SPEC,
+	map: ({ workspace, thing, path, sort, shown }) => ({
+		workspace,
+		thing,
+		path,
+		sort,
+		shown,
+		depth: (path as string).split("/").length - 1,
+	}),
+};
+
 /** The column references of a links condition or `set`. */
 export type LinkRefs = ColumnRefs<ColumnsOf<typeof Links>>;
 
@@ -74,11 +92,15 @@ export type Link = {
 	readonly meta?: { readonly n: number };
 };
 
-/** A store with the links table, a loaded cache of it, the batch its commits adopt in, and what its feed told. */
+/**
+ * A store with the links table, a loaded cache of it and its spec, the batch its commits adopt in, and what its feed
+ * told.
+ */
 export type CacheWorld = {
 	readonly store: ChordStore;
 	readonly handle: TableHandle;
 	readonly cache: TableCache;
+	readonly spec: DeclaredSpec;
 	readonly batch: Batch;
 	readonly feeds: (readonly CacheChange[])[];
 };
@@ -107,7 +129,7 @@ export async function cacheWorld(
 	await cache.load(at, unreported, context);
 	const feeds: (readonly CacheChange[])[] = [];
 	cache.subscribe((changes) => feeds.push(changes));
-	return { store: at, handle, cache, batch, feeds };
+	return { store: at, handle, cache, spec, batch, feeds };
 }
 
 /** What one commit does: its writes, a step check run before them, and a refusal at the end of its step. */
@@ -154,19 +176,24 @@ export async function commit(
 	}
 }
 
-/** Every row stored, by `SELECT` of the cached columns in key order, decoded as the cache decodes. */
+/** Every row stored, by `SELECT` of the cached columns in key order, as the cache holds it (decoded, mapped). */
 async function storedRows(world: CacheWorld, sql: string, params: readonly SqliteValue[]): Promise<CachedRow[]> {
 	const rows = await world.store.read(
 		(executor) => executor.all<{ [column: string]: SqliteValue }>(sql, ...params),
 		context,
 	);
-	return rows.map((row) => world.cache.decode(row, context));
+	return rows.map((row) => world.cache.recordOf(row, context));
 }
 
+/** The ordered indexes of `SPEC` (and `MAPPED`). */
+const ORDERED = ["sorted", "newest"];
+
 /**
- * The oracle: every key's cached row equals its stored row, the size the stored count, and every entry of every index
+ * The oracles: every key's cached row equals its stored row, the size the stored count, and every entry of every index
  * and ordered index (each value and prefix the stored rows have, and one no row has) equals its SQL read, in order for
- * an ordered one.
+ * an ordered one, each row of an entry under its own row key; and the cache, kept current commit by commit, equals a
+ * fresh load of the same spec: every row, every index's entries with their form (a one-row map or a `Map`), keys and
+ * count, every ordered array, the interned count.
  */
 export async function expectExact(world: CacheWorld): Promise<void> {
 	const { cache } = world;
@@ -176,10 +203,50 @@ export async function expectExact(world: CacheWorld): Promise<void> {
 	// One interned string per distinct key and index value the rows hold and per prefix entry, none for a row gone.
 	const values = new Set(all.flatMap((row) => [row.workspace, row.thing, ...prefixesOf(row.path as string)]));
 	expect(cache.interned).toBe(values.size);
+	const read = candidates(all);
+	for (const [name, list] of Object.entries(read.entries)) {
+		const index = cache.index(name);
+		for (const values of list) {
+			const { sql, params } = index.statement(values);
+			const expected = await storedRows(world, `${sql} ORDER BY workspace, thing`, params);
+			const entry = index.get(...values);
+			expect([...entry.values()].sort(byKey), `${name}(${values.join(", ")})`).toEqual(expected);
+			expectKeyed(cache, entry, `${name}(${values.join(", ")})`);
+		}
+	}
+	for (const name of ORDERED) {
+		const ordered = cache.ordered(name);
+		for (const workspace of read.workspaces) {
+			const { sql, params } = ordered.statement([workspace]);
+			expect(ordered.rows(workspace), `${name}(${workspace})`).toEqual(await storedRows(world, sql, params));
+		}
+	}
+	await expectAsFresh(world, all, read);
+}
+
+/** Each row of `entry` is under its own row key in `cache`, and `entry` gives it by that key. */
+function expectKeyed(cache: TableCache, entry: ReadonlyMap<RowKey, CachedRow>, what: string): void {
+	for (const [key, row] of entry) {
+		expect(key, `${what}: the key of ${JSON.stringify(row)}`).toBe(cache.keyOfRow(row));
+		expect(entry.get(key), what).toBe(row);
+	}
+}
+
+/** The values the oracles read the indexes at: by index name, and the workspaces the ordered ones are read at. */
+type Candidates = {
+	readonly entries: Record<string, (readonly (string | number | boolean)[])[]>;
+	readonly workspaces: readonly string[];
+};
+
+/**
+ * The values the oracles read each index of `SPEC` at, from rows `all`: each value and prefix the rows have and one
+ * no row has; and the workspaces, with one no row has.
+ */
+function candidates(all: readonly CachedRow[]): Candidates {
 	const workspaces = [...new Set(all.map((row) => row.workspace as string)), "absent"];
 	const things = [...new Set(all.map((row) => row.thing as string)), "absent"];
 	const prefixes = [...new Set(all.flatMap((row) => prefixesOf(row.path as string))), "absent/"];
-	const entries: Record<string, (readonly (string | number | boolean)[])[]> = {
+	const entries = {
 		here: workspaces.map((each) => [each]),
 		byThing: things.map((each) => [each]),
 		pair: all.map((row) => [row.workspace as string, row.thing as string]),
@@ -187,20 +254,46 @@ export async function expectExact(world: CacheWorld): Promise<void> {
 		shownUnder: prefixes.map((each) => [each]),
 		underIn: prefixes.flatMap((each) => workspaces.map((workspace) => [each, workspace])),
 	};
-	for (const [name, list] of Object.entries(entries)) {
-		const index = cache.index(name);
+	return { entries, workspaces };
+}
+
+/** The end a fresh cache of an oracle or a measurement is given once read. */
+const MEASURED = new ChordError({ code: "released", reason: "ended", message: "measured" });
+
+/**
+ * The fresh-build oracle: `world`'s cache, kept current commit by commit, equals a cache of its spec loaded now over
+ * the stored rows `all`, read at `read`. The fresh one takes the table's place in the store's caches while it loads;
+ * the world's cache takes it back after.
+ */
+async function expectAsFresh(world: CacheWorld, all: readonly CachedRow[], read: Candidates): Promise<void> {
+	const { cache, store } = world;
+	const fresh = new TableCache(Links, world.handle.sql.table, world.spec, new Interner(), "app.store");
+	await fresh.load(store, unreported, context);
+	fresh.end(store, MEASURED);
+	store.caches.register(cache);
+	expect(cache.size).toBe(fresh.adoptedSize);
+	expect(cache.interned).toBe(fresh.interned);
+	for (const row of all) {
+		const key = { workspace: row.workspace, thing: row.thing };
+		expect(cache.get(key)).toEqual(fresh.adopted(fresh.keyOfKey(key)!));
+	}
+	for (const [name, list] of Object.entries(read.entries)) {
+		const [live, built] = [cache.index(name), fresh.index(name)];
+		expect(live.size, `${name}: entries`).toBe(built.size);
 		for (const values of list) {
-			const { sql, params } = index.statement(values);
-			const expected = await storedRows(world, `${sql} ORDER BY workspace, thing`, params);
-			const actual = [...index.get(...values).values()].sort(byKey);
-			expect(actual, `${name}(${values.join(", ")})`).toEqual(expected);
+			const [kept, loaded] = [live.rowsOf(values), built.rowsOf(values)];
+			const what = `${name}(${values.join(", ")})`;
+			expect(kept.constructor, `${what}: form`).toBe(loaded.constructor);
+			expect([...kept.values()].sort(byKey), what).toEqual([...loaded.values()].sort(byKey));
+			expectKeyed(cache, kept, what);
+			expectKeyed(fresh, loaded, `${what}, fresh`);
 		}
 	}
-	for (const name of ["sorted", "newest"]) {
-		const ordered = cache.ordered(name);
-		for (const workspace of workspaces) {
-			const { sql, params } = ordered.statement([workspace]);
-			expect(ordered.rows(workspace), `${name}(${workspace})`).toEqual(await storedRows(world, sql, params));
+	for (const name of ORDERED) {
+		const [live, built] = [cache.ordered(name), fresh.ordered(name)];
+		expect(live.size, `${name}: entries`).toBe(built.size);
+		for (const workspace of read.workspaces) {
+			expect(live.rowsOf([workspace]), `${name}(${workspace})`).toEqual(built.rowsOf([workspace]));
 		}
 	}
 }
@@ -215,4 +308,19 @@ function byKey(a: CachedRow, b: CachedRow): number {
 /** A link of `workspace` and `thing` under `path`, sorted at `sort`, shown unless told. */
 export function link(workspace: string, thing: string, path: string, sort = 0, shown = true): Link {
 	return { workspace, thing, path, sort, shown };
+}
+
+/**
+ * The heap a cache of `spec` takes per row, loaded over `world`'s rows: the settled heap with it loaded, less the
+ * settled heap before (one load, kept reachable until measured; the world's cache takes the table's place back after).
+ */
+export async function heapPerRow(world: CacheWorld, spec: DeclaredSpec): Promise<number> {
+	const base = await settledHeap();
+	const cache = new TableCache(Links, world.handle.sql.table, spec, new Interner(), "app.store");
+	await cache.load(world.store, unreported, context);
+	const loaded = await settledHeap();
+	const rows = cache.size;
+	cache.end(world.store, MEASURED);
+	world.store.caches.register(world.cache);
+	return (loaded - base) / rows;
 }

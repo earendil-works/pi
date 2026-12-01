@@ -81,7 +81,11 @@ const copy = await importStore(sqliteBackend(db), decodeJsonl(bytes), ctx);
   write first selects the keys of its condition, then the changed keys' final rows are read back by key after the
   writes; the changes are the step's part of its group's overlay (`cache-overlay.ts`) and are adopted after `COMMIT`,
   commit by commit, inside the commit's batch (a row whose routing is unchanged replaced in place), then the change feed
-  (`subscribe`, public on the owner's `CachedTable`; a throwing listener removed and reported) tells them. Text values of the key and indexes are interned in the owner's `interner.ts`.
+  (`subscribe`, public on the owner's `CachedTable`; a throwing listener removed and reported) tells them. Text values
+  of the key, the indexes and `intern`'s columns are interned in the owner's `interner.ts`. With `map` (ERNDL-1380) the
+  cache holds the owner's record of each row (`TableCache.recordOf`: decoded, mapped, its key, index and intern fields
+  checked against the stored values); an index entry of one row is a `OneRow`, a `Map` from its second row
+  (`cache-index.ts`).
   Step checks (`tx.check((read) => …)`, synchronous, `cache-check.ts`) run first in the step, reading caches through the
   overlay; a throw refuses the commit. Counters: `chord.cache.loaded`, `.read_back`, `.splices`, `.bytes_moved`.
 - Writes in `self.tx`: `put` (an upsert), `update(key, set)`, `delete(key)`, `updateWhere(where, set)`,
@@ -123,4 +127,4 @@ histories and migrations (`table.ts`, `table-evolve.ts`, `table-history.ts`, `ta
 Tests: `test/store/` (one file per source; `cache-world.ts` is the cached tables' world and oracle); the benchmarks in
 `test/bench/store.ts`, `test/bench/live-query.ts` and `test/bench/cache.ts`
 (results in `docs/benchmarks.md`). Examples: `20-tables.ts`, `22-migrations.ts`, `25-export-import.ts`,
-`90-cached-tables.ts`.
+`90-cached-tables.ts`, `91-cache-records.ts`.

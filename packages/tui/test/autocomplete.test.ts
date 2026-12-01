@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it, test } from "node:test";
@@ -265,6 +265,39 @@ describe("CombinedAutocompleteProvider", () => {
 				["@pages/[", "@pages/[id].tsx"],
 				["@pages/(", "@pages/(group).ts"],
 				["@[id", "@pages/[id].tsx"],
+			] as const) {
+				const result = await getSuggestions(provider, [line], 0, line.length);
+				assert.deepStrictEqual(
+					result?.items.map((item) => item.value),
+					[expected],
+					line,
+				);
+			}
+		});
+
+		// #12719
+		test("matches leading-hyphen queries literally without treating them as fd flags", async () => {
+			setupFolder(baseDir, {
+				dirs: [".git"],
+				files: {
+					".gitignore": "ignored-u.txt\nignored--no-ignore.txt\n",
+					"ignored-u.txt": "ignored",
+					"ignored--no-ignore.txt": "ignored",
+					"user-test.ts": "x",
+					"src/-config.ts": "x",
+					"-top.ts": "x",
+					"flag-u.ts": "x",
+					"flag--no-ignore.ts": "x",
+				},
+			});
+
+			const provider = new CombinedAutocompleteProvider([], baseDir, requireFdPath());
+			for (const [line, expected] of [
+				["@-test", "@user-test.ts"],
+				["@src/-config", "@src/-config.ts"],
+				["@-top", "@-top.ts"],
+				["@-u", "@flag-u.ts"],
+				["@--no-ignore", "@flag--no-ignore.ts"],
 			] as const) {
 				const result = await getSuggestions(provider, [line], 0, line.length);
 				assert.deepStrictEqual(
@@ -574,6 +607,78 @@ describe("CombinedAutocompleteProvider", () => {
 
 			const applied = provider.applyCompletion([line], 0, cursorCol, item!, result!.prefix);
 			assert.strictEqual(applied.lines[0], '@"my folder/test.txt" ');
+		});
+	});
+
+	describe("fd @ file invocation arguments", { skip: process.platform === "win32" }, () => {
+		let rootDir = "";
+		let baseDir = "";
+		let stubFdPath = "";
+		let argvLogPath = "";
+
+		beforeEach(() => {
+			rootDir = mkdtempSync(join(tmpdir(), "pi-autocomplete-fd-args-"));
+			baseDir = join(rootDir, "repo");
+			mkdirSync(baseDir, { recursive: true });
+			argvLogPath = join(rootDir, "argv.jsonl");
+			const scriptPath = join(rootDir, "fake-fd.mjs");
+			writeFileSync(
+				scriptPath,
+				`import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(argvLogPath)}, JSON.stringify(process.argv.slice(2)) + "\\n");\n`,
+			);
+			stubFdPath = join(rootDir, "fake-fd");
+			writeFileSync(
+				stubFdPath,
+				`#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(scriptPath)} "$@"\n`,
+			);
+			chmodSync(stubFdPath, 0o755);
+		});
+
+		afterEach(() => {
+			rmSync(rootDir, { recursive: true, force: true });
+		});
+
+		const readInvocations = (): string[][] =>
+			readFileSync(argvLogPath, "utf-8")
+				.trim()
+				.split("\n")
+				.filter(Boolean)
+				.map((line) => JSON.parse(line) as string[]);
+
+		// #12719
+		test("passes -- before the fd query pattern so leading hyphens are not parsed as flags", async () => {
+			setupFolder(baseDir, {
+				files: {
+					"src/-config.ts": "x",
+				},
+			});
+
+			const provider = new CombinedAutocompleteProvider([], baseDir, stubFdPath);
+			for (const [line, expectedPattern] of [
+				["@-test", "-test"],
+				["@src/-config", "-config"],
+				["@-u", "-u"],
+				["@--no-ignore", "--no-ignore"],
+			] as const) {
+				writeFileSync(argvLogPath, "");
+				await getSuggestions(provider, [line], 0, line.length);
+				const invocations = readInvocations();
+				assert.ok(invocations.length > 0, `expected fd to be invoked for ${line}`);
+				for (const args of invocations) {
+					assert.deepStrictEqual(args.slice(-2), ["--", expectedPattern], `${line}: ${JSON.stringify(args)}`);
+				}
+			}
+		});
+
+		test("omits -- when the @ query is empty", async () => {
+			const provider = new CombinedAutocompleteProvider([], baseDir, stubFdPath);
+			writeFileSync(argvLogPath, "");
+			await getSuggestions(provider, ["@"], 0, 1);
+			const invocations = readInvocations();
+			assert.ok(invocations.length > 0, "expected fd to be invoked for empty @ query");
+			for (const args of invocations) {
+				assert.ok(!args.includes("--"), `did not expect -- for empty query: ${JSON.stringify(args)}`);
+			}
 		});
 	});
 

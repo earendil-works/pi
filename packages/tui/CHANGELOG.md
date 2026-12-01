@@ -14,6 +14,7 @@
 - Fixed `Input.setValue()` not being an undo step and not ending the current typing, kill, or yank, as `Editor.setText()` does: undo after a programmatic clear could skip the cleared value and restore older text, the next kill was appended to the previous kill ring entry, and yank-pop deleted characters of the new value
 - Fixed `Input` dropping shifted printable keys (uppercase letters, `"`, `:`) sent as xterm `modifyOtherKeys` sequences, and `decodeKittyPrintable()`/`decodePrintableKey()` returning DEL for Shift+Backspace and C1 control characters. `decodePrintableKey()` is now exported ([#12727](https://github.com/earendil-works/pi/issues/12727), [#12728](https://github.com/earendil-works/pi/pull/12728) by [@acmerfight](https://github.com/acmerfight))
 - Fixed Shift+Backspace and Shift+Delete doing nothing in `Input` with the Kitty keyboard protocol or xterm `modifyOtherKeys`, while the `Editor` deletes with them ([#12727](https://github.com/earendil-works/pi/issues/12727))
+- Fixed `@` file autocomplete passing queries that start with `-` to `fd` as options: `@-test` showed no suggestions, and `@-u` or `@--no-ignore` listed `.gitignore`d files. Also fixed suggestions such as `@src/./-config.ts` for file names starting with `-`, which `fd` 10.5 and 8.3 to 8.4 print with a `./` prefix ([#12719](https://github.com/earendil-works/pi/issues/12719), [#12720](https://github.com/earendil-works/pi/pull/12720) by [@acmerfight](https://github.com/acmerfight))
 
 ## [1.7.0] - 2026-11-27
 

@@ -2,15 +2,17 @@
 // `byPrefix` row filed under every `/`-ending prefix with its own value, sibling paths apart, `where` keeping rows in
 // and out as their own columns change; declarations over the row's own cached columns only (no function, no uncached
 // or unindexable column, a table index to mirror); and each index's SQL read using the index it mirrors (plan tests,
-// no temporary B-tree for an ordered one), its prefix range ending at the next code point (supplementary-plane text).
+// no temporary B-tree for an ordered one), its prefix range ending at the next code point (supplementary-plane text);
+// one-row entries (ERNDL-1380) held as a one-row map, a `Map` from the second row and one row again, and what each
+// form costs per row.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { byEq, byPrefix } from "../../src/contracts/index.ts";
 import { TableCache } from "../../src/store/cache.ts";
-import { mirroredIndex, prefixesOf } from "../../src/store/cache-index.ts";
+import { mirroredIndex, OneRow, prefixesOf } from "../../src/store/cache-index.ts";
 import { Interner } from "../../src/store/interner.ts";
-import { cacheWorld, commit, expectExact, Links, link } from "./cache-world.ts";
+import { cacheWorld, commit, expectExact, heapPerRow, Links, link, MAPPED, SPEC } from "./cache-world.ts";
 
 describe("forms", () => {
 	it("byEq takes its columns and, last, its options; byPrefix its column and options", () => {
@@ -115,6 +117,67 @@ describe("filing", () => {
 	});
 });
 
+describe("one-row entries", () => {
+	it("an entry of one row is a one-row map; a second row makes it a Map, a removal one row again, the last none", async () => {
+		const world = await cacheWorld([link("w1", "a", "pi/a/")]);
+		const byThing = world.cache.index("byThing");
+		const one = byThing.get("a");
+		expect(one).toBeInstanceOf(OneRow);
+		const [key] = one.keys();
+		const row = world.cache.get({ workspace: "w1", thing: "a" });
+		expect([one.size, one.get(key!), one.has(key!), one.get("other"), one.has("other")]).toEqual([
+			1,
+			row,
+			true,
+			undefined,
+			false,
+		]);
+		expect([...one]).toEqual([[key, row]]);
+		expect([...one.entries()]).toEqual([[key, row]]);
+		expect([...one.values()]).toEqual([row]);
+		const told: unknown[] = [];
+		const receiver = {};
+		one.forEach(function (this: unknown, value, at, map) {
+			told.push(this, value, at, map);
+		}, receiver);
+		expect(told).toEqual([receiver, row, key, one]);
+		await commit(world, { write: (tx) => tx.put(link("w2", "a", "pi/b/")) });
+		const two = byThing.get("a");
+		expect(two).toBeInstanceOf(Map);
+		expect([...two.values()].map((each) => each.workspace).sort()).toEqual(["w1", "w2"]);
+		await commit(world, { write: (tx) => tx.delete({ workspace: "w1", thing: "a" }) });
+		const left = byThing.get("a");
+		expect(left).toBeInstanceOf(OneRow);
+		expect([...left.values()].map((each) => each.workspace)).toEqual(["w2"]);
+		await expectExact(world);
+		await commit(world, { write: (tx) => tx.delete({ workspace: "w2", thing: "a" }) });
+		expect(byThing.get("a").size).toBe(0);
+		expect(byThing.size).toBe(0);
+		await expectExact(world);
+	});
+
+	it("a change that keeps a one-row entry's row in it replaces the row in place", async () => {
+		const world = await cacheWorld([link("w1", "a", "pi/a/", 1)]);
+		const one = world.cache.index("byThing").get("a");
+		await commit(world, { write: (tx) => tx.update({ workspace: "w1", thing: "a" }, { sort: 2 }) });
+		expect(world.cache.index("byThing").get("a")).toBe(one);
+		expect([...one.values()].map((row) => row.sort)).toEqual([2]);
+	});
+
+	it("prefix entries within equality grow and shrink the same, each holding its prefix while it exists", async () => {
+		const world = await cacheWorld([link("w", "a", "pi/a/")]);
+		const underIn = world.cache.index("underIn");
+		expect(underIn.get("pi/a/", "w")).toBeInstanceOf(OneRow);
+		await commit(world, { write: (tx) => tx.put(link("w", "b", "pi/a/")) });
+		expect(underIn.get("pi/a/", "w")).toBeInstanceOf(Map);
+		await commit(world, { write: (tx) => tx.delete({ workspace: "w", thing: "a" }) });
+		expect(underIn.get("pi/a/", "w")).toBeInstanceOf(OneRow);
+		await expectExact(world);
+		await commit(world, { write: (tx) => tx.delete({ workspace: "w", thing: "b" }) });
+		expect(world.cache.interned).toBe(0);
+	});
+});
+
 describe("declarations", () => {
 	const refusals: [string, object, string][] = [
 		[
@@ -162,6 +225,13 @@ describe("declarations", () => {
 			'direction "asc" or "desc"',
 		],
 		["the key not cached", { columns: ["workspace", "path"] }, 'the key column "thing" is not cached'],
+		["an int column interned", { intern: ["sort"] }, 'intern: column "sort" is not a str() column'],
+		[
+			"an uncached column interned",
+			{ columns: ["workspace", "thing"], intern: ["path"] },
+			'column "path" is not cached',
+		],
+		["a map that is no function", { map: "row" }, "map is a function from a row to its record"],
 	];
 
 	for (const [what, spec, message] of refusals) {
@@ -199,8 +269,15 @@ describe("plans", () => {
 	const using = (mirrors: string) =>
 		mirrors === "primary key" ? "USING PRIMARY KEY" : `USING INDEX app.store:links:${mirrors}`;
 
-	it("every index's SQL read uses the index it mirrors", async () => {
-		const world = await cacheWorld();
+	/** The caches the plans are checked for: of rows, and of records over the columns `map` reads. */
+	const specs = [
+		["rows", SPEC],
+		["records", MAPPED],
+		["records of fewer columns", { ...MAPPED, columns: ["workspace", "thing", "path", "sort", "shown"] }],
+	] as const;
+
+	it.each(specs)("every index's SQL read uses the index it mirrors (%s)", async (_, spec) => {
+		const world = await cacheWorld([], spec);
 		for (const [name, values] of [
 			["here", ["w"]],
 			["pair", ["w", "t"]],
@@ -215,13 +292,40 @@ describe("plans", () => {
 		}
 	});
 
-	it("an ordered index's SQL read is served in order: its index, no temporary B-tree, both directions", async () => {
-		const world = await cacheWorld();
-		for (const name of ["sorted", "newest"]) {
-			const ordered = world.cache.ordered(name);
-			const planned = await plan(world, ordered.statement(["w"]));
-			expect(planned).toContain(using(ordered.mirrors));
-			expect(planned).not.toContain("TEMP B-TREE");
+	it.each(specs)(
+		"an ordered index's SQL read is served in order: its index, no temporary B-tree, both directions (%s)",
+		async (_, spec) => {
+			const world = await cacheWorld([], spec);
+			for (const name of ["sorted", "newest"]) {
+				const ordered = world.cache.ordered(name);
+				const planned = await plan(world, ordered.statement(["w"]));
+				expect(planned).toContain(using(ordered.mirrors));
+				expect(planned).not.toContain("TEMP B-TREE");
+			}
+		},
+	);
+});
+
+/**
+ * How long reading 20,000 rows' heap after settled collections may take: 1.6 s alone, more than vitest's 5 s default
+ * under the load of a full gates run (ERNDL-1380's); a bound against a hang, not a measurement.
+ */
+const SETTLED_HEAP = { timeout: 30_000 };
+
+describe("memory", () => {
+	it("an entry of one row costs a small one-row map, an entry of two a Map shared by both", SETTLED_HEAP, async () => {
+		const rows = Array.from({ length: 20_000 }, (_, at) => link("w", `t${at}`, "p/"));
+		const pairs = rows.map((row, at) => ({ ...row, workspace: `w${at & 1}`, thing: `t${at >> 1}` }));
+		// The things are the key's, interned without the index too: what is measured is the index's entries.
+		const index = { indexes: { byThing: byEq("thing") } };
+		for (const [stored, most] of [
+			[rows, 120],
+			[pairs, 135],
+		] as const) {
+			const world = await cacheWorld(stored, {});
+			const entries = (await heapPerRow(world, index)) - (await heapPerRow(world, {}));
+			// Bounds, not measurements (`test/bench/cache.ts` measures through heavy.sh bench, `benchmarks.md`).
+			expect(entries).toBeLessThan(most);
 		}
 	});
 });

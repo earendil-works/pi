@@ -1,7 +1,8 @@
 // Tests of `cached` members on a host (ERNDL-1354, design §11 "Cached tables"): the owner implements one with its
 // own `self.cache` handles, checked against the facts' row schemas; a holder reads the owner's caches through a step
 // check's `read` (the whole member or one cache), and nowhere else; the owner's restart moves every reader to its
-// successor's caches; a read while the owner has no live instance refuses the commit `unavailable`.
+// successor's caches; a read while the owner has no live instance refuses the commit `unavailable`; a mapped cache
+// (ERNDL-1380) implements one with its records' schema only.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -284,6 +285,19 @@ describe("the member check", () => {
 		expect(await checked(ordered, spec)).toContain('the cache has no ordered index "byRank"');
 		expect(await checked({ ...grantsFact, indexes: { here: byPrefix("workspace") } }, spec)).toContain(
 			'index "here" is',
+		);
+	});
+
+	it("takes a mapped cache with its records' schema; one without is refused, saying why", async () => {
+		const map = ({ workspace, person }: { readonly workspace: string; readonly person: string }) => ({
+			workspace,
+			person,
+			rank: 1,
+		});
+		const schema = obj({ workspace: str(), person: str(), rank: int() });
+		expect(await checked(grantsFact, { ...spec, map, schema })).toBe("live");
+		expect(await checked(grantsFact, { ...spec, map })).toContain(
+			"the cache maps its rows to records without a schema: give its map a schema",
 		);
 	});
 

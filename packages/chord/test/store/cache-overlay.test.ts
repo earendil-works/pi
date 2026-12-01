@@ -1,5 +1,6 @@
 // Tests of a commit group's overlay of a cache (ERNDL-1354): each row key's and entry's state after the group's steps,
-// a later step's change replacing an earlier one's; and a view through it (rows, entries, ordered entries, size).
+// a later step's change replacing an earlier one's; and a view through it (rows, entries as `ReadonlyMap`s, ordered
+// entries, size).
 
 import { describe, expect, it } from "vitest";
 import type { SqliteExecutor } from "../../src/sqlite/index.ts";
@@ -38,6 +39,16 @@ describe("overlay", () => {
 		expect(view.size).toBe(1);
 		expect([...view.index("under").get("p/b/").values()].map((row) => row.thing)).toEqual(["a"]);
 		expect(view.index("under").get("p/a/").size).toBe(0);
+		// A patched entry is a `ReadonlyMap`: its `forEach` calls back with `thisArg`.
+		const told: unknown[] = [];
+		const receiver = {};
+		view
+			.index("here")
+			.get("w")
+			.forEach(function (this: unknown, row) {
+				told.push(this, row.thing);
+			}, receiver);
+		expect(told).toEqual([receiver, "a"]);
 		expect(
 			view
 				.ordered("sorted")

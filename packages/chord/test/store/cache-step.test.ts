@@ -2,13 +2,24 @@
 // bulk write the keys of its condition, each read back by key after the writes (the database evaluates expressions);
 // an update of no cached column is no change; a group's later step reads its earlier steps' changes; a refused step
 // replayed alone adopts only its own; adoption is commit by commit; and after random writes, refusals and groups,
-// every cached read equals the SQL read of the same key or entry.
+// every cached read equals the SQL read of the same key or entry, for rows and for the owner's records (ERNDL-1380: a
+// change its record leaves equal is no change, a record that does not keep an index field's value refuses its commit).
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { add, concat, eq, gt, lt, prefix, replacePrefix } from "../../src/store/expression.ts";
 import { metered, rejection } from "../support.ts";
-import { cacheWorld, commit, expectExact, type Link, type LinkRefs, link, Refused, SPEC } from "./cache-world.ts";
+import {
+	cacheWorld,
+	commit,
+	expectExact,
+	type Link,
+	type LinkRefs,
+	link,
+	MAPPED,
+	Refused,
+	SPEC,
+} from "./cache-world.ts";
 
 /** The things of `rows`, in key order. */
 function things(rows: ReadonlyMap<unknown, { readonly thing?: unknown }> | readonly { readonly thing?: unknown }[]) {
@@ -92,6 +103,20 @@ describe("keyed writes", () => {
 		expect(world.feeds).toEqual([]);
 		expect(world.cache.get({ workspace: "w1", thing: "a" })).toBe(before);
 	});
+
+	it("a change its record leaves equal is no change: the note read back, the record kept, nothing told", async () => {
+		const { context: counting, counts } = await metered();
+		const world = await cacheWorld([link("w1", "a", "pi/a/", 2)], MAPPED);
+		const before = world.cache.get({ workspace: "w1", thing: "a" });
+		expect(before).toEqual({ workspace: "w1", thing: "a", path: "pi/a/", sort: 2, shown: true, depth: 2 });
+		await commit(world, { write: (tx) => tx.update({ workspace: "w1", thing: "a" }, { note: "n" }) }, counting);
+		expect(counts()["chord.cache.read_back"]).toBe(1);
+		expect(world.feeds).toEqual([]);
+		expect(world.cache.get({ workspace: "w1", thing: "a" })).toBe(before);
+		await commit(world, { write: (tx) => tx.update({ workspace: "w1", thing: "a" }, { path: "pi/a/b/" }) });
+		expect(world.feeds.map((changes) => changes.map(({ after }) => after?.depth))).toEqual([[3]]);
+		await expectExact(world);
+	});
 });
 
 describe("bulk writes", () => {
@@ -172,30 +197,114 @@ describe("group commit", () => {
 		expect(world.cache.interned).toBe(0);
 	});
 
-	it("a read-back failing midway releases what it took, alone and in a group replayed alone", async () => {
-		const spec = { ...SPEC, columns: ["workspace", "thing", "path", "sort", "shown", "meta"] };
-		const world = await cacheWorld([{ ...link("w", "old", "p/"), meta: { n: 1 } }], spec);
-		const base = world.cache.interned;
-		// The old row's note at a version the code cannot read: its read-back throws after the new row's interned.
-		await world.store.read(
-			(executor) => executor.run(`UPDATE "${world.cache.table}" SET "meta$v" = 5 WHERE thing = 'old'`),
-			context,
+	it.each([
+		["rows", SPEC],
+		["the owner's records", MAPPED],
+	] as const)(
+		"a read-back failing midway releases what it took, alone and in a group replayed alone (%s)",
+		async (_, of) => {
+			const spec = { ...of, columns: ["workspace", "thing", "path", "sort", "shown", "meta"] };
+			const world = await cacheWorld([{ ...link("w", "old", "p/"), meta: { n: 1 } }], spec);
+			const base = world.cache.interned;
+			// The old row's note at a version the code cannot read: its read-back throws after the new row's interned.
+			await world.store.read(
+				(executor) => executor.run(`UPDATE "${world.cache.table}" SET "meta$v" = 5 WHERE thing = 'old'`),
+				context,
+			);
+			const failing = () =>
+				commit(world, {
+					write: (tx) => {
+						tx.put(link("new-w", "new-thing", "new-path/"));
+						tx.update({ workspace: "w", thing: "old" }, { sort: 2 });
+					},
+				});
+			await expect(failing()).rejects.toThrow("newer");
+			expect([world.cache.size, world.feeds.length, world.cache.interned]).toEqual([1, 0, base]);
+			const first = commit(world, { write: (tx) => tx.put(link("w2", "b", "q/")) });
+			const grouped = failing();
+			const [stored, outcome] = await Promise.allSettled([first, grouped]);
+			expect([stored.status, outcome.status]).toEqual(["fulfilled", "rejected"]);
+			// w2, b and q/ are the first commit's; nothing of the failed one stays.
+			expect([world.cache.size, world.feeds.length, world.cache.interned]).toEqual([2, 1, base + 3]);
+		},
+	);
+
+	it("a record that gains or loses a field is a change: one holding undefined, one named like a prototype's", async () => {
+		const key = { workspace: "w", thing: "a" };
+		for (const extra of [{ mark: undefined }, { constructor: "atelier" }]) {
+			// The note itself is not in the record: only the extra field tells a noted link from another.
+			const spec = {
+				...SPEC,
+				map: ({ workspace, thing, path, sort, shown, note }: { readonly [column: string]: unknown }) => ({
+					workspace,
+					thing,
+					path,
+					sort,
+					shown,
+					...(note === undefined ? {} : extra),
+				}),
+			};
+			const world = await cacheWorld([link("w", "a", "p/")], spec);
+			await commit(world, { write: (tx) => tx.update(key, { note: "n" }) });
+			const [field] = Object.keys(extra);
+			expect([Object.hasOwn(world.cache.get(key)!, field!), world.feeds.length]).toEqual([true, 1]);
+			await commit(world, { write: (tx) => tx.update(key, { note: undefined }) });
+			expect([Object.hasOwn(world.cache.get(key)!, field!), world.feeds.length]).toEqual([false, 2]);
+			await expectExact(world);
+		}
+	});
+
+	it("a record that does not keep an index field's value refuses its commit, holding nothing it interned", async () => {
+		const spec = {
+			...SPEC,
+			map: (row: { readonly [column: string]: unknown }) => (row.thing === "bad" ? { ...row, path: "x/" } : row),
+		};
+		const world = await cacheWorld([], spec);
+		const outcome = commit(world, {
+			write: (tx) => {
+				tx.put(link("w", "good", "pi/g/"));
+				tx.put(link("w", "bad", "pi/b/"));
+			},
+		});
+		await expect(outcome).rejects.toThrow('map\'s record holds "x/" in "path", the row "pi/b/"');
+		expect([world.cache.size, world.cache.interned, world.feeds.length]).toEqual([0, 0, 0]);
+		await commit(world, { write: (tx) => tx.put(link("w", "good", "pi/g/")) });
+		await expectExact(world);
+	});
+
+	it("a map that changes the row it is handed is refused by the stored value, not the changed one", async () => {
+		const spec = {
+			...SPEC,
+			map: (row: { readonly [column: string]: unknown }) => ({
+				...Object.assign(row, { path: (row.path as string).toUpperCase() }),
+			}),
+		};
+		const world = await cacheWorld([], spec);
+		await expect(commit(world, { write: (tx) => tx.put(link("w", "a", "p/")) })).rejects.toThrow(
+			'holds "P/" in "path", the row "p/"',
 		);
-		const failing = () =>
-			commit(world, {
-				write: (tx) => {
-					tx.put(link("new-w", "new-thing", "new-path/"));
-					tx.update({ workspace: "w", thing: "old" }, { sort: 2 });
-				},
-			});
-		await expect(failing()).rejects.toThrow("newer");
-		expect([world.cache.size, world.feeds.length, world.cache.interned]).toEqual([1, 0, base]);
-		const first = commit(world, { write: (tx) => tx.put(link("w2", "b", "q/")) });
-		const grouped = failing();
-		const [stored, outcome] = await Promise.allSettled([first, grouped]);
-		expect([stored.status, outcome.status]).toEqual(["fulfilled", "rejected"]);
-		// w2, b and q/ are the first commit's; nothing of the failed one stays.
-		expect([world.cache.size, world.feeds.length, world.cache.interned]).toEqual([2, 1, base + 3]);
+		expect([world.cache.size, world.cache.interned, world.feeds.length]).toEqual([0, 0, 0]);
+	});
+
+	it("a record whose fields cannot be written is refused, holding nothing: 32 commits, nothing interned", async () => {
+		const world = await cacheWorld([], { ...SPEC, map: (row) => Object.freeze({ ...row }) });
+		for (let at = 0; at < 32; at++) {
+			await expect(commit(world, { write: (tx) => tx.put(link(`w${at}`, "a", "p/")) })).rejects.toThrow(
+				'map\'s record does not let its field "workspace" be written',
+			);
+		}
+		expect([world.cache.size, world.feeds.length, world.cache.interned]).toEqual([0, 0, 0]);
+		// A record whose later field alone cannot be written: the earlier ones it interned are let go of too.
+		const late = await cacheWorld([], {
+			...SPEC,
+			map: (row) => Object.defineProperty({ ...row }, "thing", { value: row.thing, writable: false }),
+		});
+		for (let at = 0; at < 32; at++) {
+			await expect(commit(late, { write: (tx) => tx.put(link(`w${at}`, "a", "p/")) })).rejects.toThrow(
+				'does not let its field "thing" be written',
+			);
+		}
+		expect([late.cache.size, late.feeds.length, late.cache.interned]).toEqual([0, 0, 0]);
 	});
 
 	it("a refused commit adopts nothing and holds nothing it interned", async () => {
@@ -226,68 +335,80 @@ describe("cost", () => {
 	});
 });
 
+/**
+ * How long 150 random rounds may take, each checked against SQL and a fresh load: 1 s alone, more than vitest's 5 s
+ * default under the load of a full gates run (ERNDL-1380's); a bound against a hang, not a measurement.
+ */
+const RANDOM_ROUNDS = { timeout: 30_000 };
+
 describe("exactness", () => {
-	it("after random keyed and bulk writes, refusals and groups, every read equals the SQL read", async () => {
-		const world = await cacheWorld();
-		// xorshift32: integers throughout, so every bit a draw takes varies.
-		let seed = 0x9e3779b9;
-		const random = (n: number) => {
-			seed ^= seed << 13;
-			seed ^= seed >>> 17;
-			seed ^= seed << 5;
-			return (seed >>> 0) % n;
-		};
-		const paths = ["pi/", "pi/a/", "pi/a/s/", "pi/b/", "pi/\u{1f600}/", "pi/\uffff/"];
-		const randomLink = (): Link => ({
-			...link(`w${random(3)}`, `t${random(6)}`, paths[random(paths.length)]!, random(4), random(2) === 0),
-			...(random(3) === 0 ? { note: "n" } : {}),
+	for (const [what, spec] of [
+		["rows", SPEC],
+		["the owner's records", MAPPED],
+	] as const) {
+		const name = `after random keyed and bulk writes, refusals and groups, every read equals the SQL read (${what})`;
+		it(name, RANDOM_ROUNDS, async () => {
+			const world = await cacheWorld([], spec);
+			// xorshift32: integers throughout, so every bit a draw takes varies.
+			let seed = 0x9e3779b9;
+			const random = (n: number) => {
+				seed ^= seed << 13;
+				seed ^= seed >>> 17;
+				seed ^= seed << 5;
+				return (seed >>> 0) % n;
+			};
+			const paths = ["pi/", "pi/a/", "pi/a/s/", "pi/b/", "pi/\u{1f600}/", "pi/\uffff/"];
+			const randomLink = (): Link => ({
+				...link(`w${random(3)}`, `t${random(6)}`, paths[random(paths.length)]!, random(4), random(2) === 0),
+				...(random(3) === 0 ? { note: "n" } : {}),
+			});
+			let groups = 0;
+			let refusals = 0;
+			for (let round = 0; round < 150; round++) {
+				const commits: { readonly refused: boolean; readonly outcome: Promise<number> }[] = [];
+				const size = random(4) + 1;
+				// The commits of a round are queued at once: one group in the store's queue.
+				if (size > 1) groups++;
+				for (let each = size; each > 0; each--) {
+					const kind = random(8);
+					const refused = kind === 0;
+					const outcome = commit(world, {
+						...(refused ? { refuse: true as const } : {}),
+						write: (tx) => {
+							// Refused at the end of its step (in a group: the group rolls back, its commits run alone).
+							if (kind === 0) tx.put(randomLink());
+							else if (kind === 1) tx.deleteWhere((row: LinkRefs) => eq(row.workspace, `w${random(3)}`));
+							else if (kind === 2) {
+								const from = paths[random(paths.length)]!;
+								tx.updateWhere(
+									(row: LinkRefs) => prefix(row.path, from),
+									(row: LinkRefs) => ({ path: replacePrefix(row.path, from, "pi/b/") }),
+								);
+							} else if (kind === 3) tx.delete({ workspace: `w${random(3)}`, thing: `t${random(6)}` });
+							else if (kind === 4)
+								tx.update({ workspace: `w${random(3)}`, thing: `t${random(6)}` }, { shown: random(2) === 0 });
+							else if (kind === 5)
+								tx.update({ workspace: `w${random(3)}`, thing: `t${random(6)}` }, { sort: random(5) });
+							else {
+								tx.put(randomLink());
+								tx.put(randomLink());
+							}
+						},
+					});
+					commits.push({ refused, outcome });
+				}
+				const settled = await Promise.allSettled(commits.map(({ outcome }) => outcome));
+				for (const [at, result] of settled.entries()) {
+					// Only the refusing commits are refused, and with their own error.
+					expect(result.status === "rejected" ? result.reason : undefined).toEqual(
+						commits[at]!.refused ? expect.any(Refused) : undefined,
+					);
+					if (result.status === "rejected") refusals++;
+				}
+				await expectExact(world);
+			}
+			expect(groups).toBeGreaterThan(50);
+			expect(refusals).toBeGreaterThan(10);
 		});
-		let groups = 0;
-		let refusals = 0;
-		for (let round = 0; round < 150; round++) {
-			const commits: { readonly refused: boolean; readonly outcome: Promise<number> }[] = [];
-			const size = random(4) + 1;
-			// The commits of a round are queued at once: one group in the store's queue.
-			if (size > 1) groups++;
-			for (let each = size; each > 0; each--) {
-				const kind = random(8);
-				const refused = kind === 0;
-				const outcome = commit(world, {
-					...(refused ? { refuse: true as const } : {}),
-					write: (tx) => {
-						// Refused at the end of its step (in a group: the group rolls back, its commits run alone).
-						if (kind === 0) tx.put(randomLink());
-						else if (kind === 1) tx.deleteWhere((row: LinkRefs) => eq(row.workspace, `w${random(3)}`));
-						else if (kind === 2) {
-							const from = paths[random(paths.length)]!;
-							tx.updateWhere(
-								(row: LinkRefs) => prefix(row.path, from),
-								(row: LinkRefs) => ({ path: replacePrefix(row.path, from, "pi/b/") }),
-							);
-						} else if (kind === 3) tx.delete({ workspace: `w${random(3)}`, thing: `t${random(6)}` });
-						else if (kind === 4)
-							tx.update({ workspace: `w${random(3)}`, thing: `t${random(6)}` }, { shown: random(2) === 0 });
-						else if (kind === 5)
-							tx.update({ workspace: `w${random(3)}`, thing: `t${random(6)}` }, { sort: random(5) });
-						else {
-							tx.put(randomLink());
-							tx.put(randomLink());
-						}
-					},
-				});
-				commits.push({ refused, outcome });
-			}
-			const settled = await Promise.allSettled(commits.map(({ outcome }) => outcome));
-			for (const [at, result] of settled.entries()) {
-				// Only the refusing commits are refused, and with their own error.
-				expect(result.status === "rejected" ? result.reason : undefined).toEqual(
-					commits[at]!.refused ? expect.any(Refused) : undefined,
-				);
-				if (result.status === "rejected") refusals++;
-			}
-			await expectExact(world);
-		}
-		expect(groups).toBeGreaterThan(50);
-		expect(refusals).toBeGreaterThan(10);
-	});
+	}
 });

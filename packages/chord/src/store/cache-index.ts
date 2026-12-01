@@ -1,7 +1,9 @@
 // A cached table's indexes (ERNDL-1354, design §10 "Cached tables"): an index's entries (every row of one value,
 // complete) for its form (`byEq`, `byPrefix` with its `eq` columns, `contracts/cache-forms.ts`), filed and unfiled as
-// rows change and replaced in place when a change leaves a row's entries as they were; the table index each mirrors,
-// found at declaration; and its SQL read, which loads an entry from disk by that index.
+// rows change and replaced in place when a change leaves a row's entries as they were; an entry of one row is held as
+// a small one-row map (`OneRow`), a `Map` only from its second row (most entries of an index by a thing or a party
+// hold one row); the table index each mirrors, found at declaration; and its SQL read, which loads an entry from disk
+// by that index.
 
 import type { CacheValue, IndexForm, IndexWhere } from "../contracts/index.ts";
 import type { SqliteValue } from "../sqlite/index.ts";
@@ -12,7 +14,7 @@ import { quote, type Statement } from "./sql.ts";
 import type { TableDefinition } from "./table.ts";
 import { prefixUpperBound } from "./text.ts";
 
-/** A cached row: its cached columns' values (an `opt(...)` column absent when `NULL`). */
+/** A cached row: its cached columns' values (an `opt(...)` column absent when `NULL`), or the owner's mapped record. */
 export type CachedRow = { readonly [column: string]: unknown };
 
 /** A row's key in a cache: the key itself for a key of one column, else a short text of interned numbers. */
@@ -50,6 +52,7 @@ export class EqKey {
 
 	/** Whether `row` is in the index at all: its own columns match `where`. */
 	admits(row: CachedRow): boolean {
+		// An absent `opt(...)` column's inherited member (`constructor`) is no scalar: it never equals `value` either.
 		for (const [column, value] of this.where) if (row[column] !== value) return false;
 		return true;
 	}
@@ -112,13 +115,63 @@ function whereTerms(where: EqKey["where"], params: SqliteValue[]): string[] {
 	});
 }
 
-/** An index entry: its rows by row key, and for a `byPrefix` entry the interned prefix it holds. */
-type Entry = { readonly rows: Map<RowKey, CachedRow>; readonly prefix: string | undefined };
+/**
+ * An entry of one row: the row and its key, read as a `ReadonlyMap` of that one row, with no allocation per read
+ * (two fields where a `Map` holds a hash table; `benchmarks.md`, "Cached tables", measures both). Its row is replaced
+ * in place when a change keeps it in the entry.
+ */
+export class OneRow implements ReadonlyMap<RowKey, CachedRow> {
+	readonly key: RowKey;
+	row: CachedRow;
+
+	constructor(key: RowKey, row: CachedRow) {
+		this.key = key;
+		this.row = row;
+	}
+
+	get size(): number {
+		return 1;
+	}
+
+	get(key: RowKey): CachedRow | undefined {
+		return key === this.key ? this.row : undefined;
+	}
+
+	has(key: RowKey): boolean {
+		return key === this.key;
+	}
+
+	*entries(): MapIterator<[RowKey, CachedRow]> {
+		yield [this.key, this.row];
+	}
+
+	*keys(): MapIterator<RowKey> {
+		yield this.key;
+	}
+
+	*values(): MapIterator<CachedRow> {
+		yield this.row;
+	}
+
+	[Symbol.iterator](): MapIterator<[RowKey, CachedRow]> {
+		return this.entries();
+	}
+
+	forEach(
+		callback: (row: CachedRow, key: RowKey, map: ReadonlyMap<RowKey, CachedRow>) => void,
+		thisArg?: unknown,
+	): void {
+		callback.call(thisArg, this.row, this.key, this);
+	}
+}
+
+/** An index entry: one row, or from the second row on its rows by row key. */
+type Entry = OneRow | Map<RowKey, CachedRow>;
 
 /**
  * One index of a cache: its entries, each every row of one value (complete), kept by `file`, `unfile` and `replace`
  * as rows change; the table index it mirrors (`mirrors`) and the SQL read of one entry by it (`statement`). A
- * `byPrefix` entry holds its prefix in the owner's interner while it exists.
+ * `byPrefix` entry holds its prefix in the owner's interner while it exists (released by value when it goes).
  */
 export class CacheIndex {
 	readonly name: string;
@@ -163,32 +216,20 @@ export class CacheIndex {
 	/** The adopted rows of the entry of `values`, as a view through an overlay reads them. */
 	rowsOf(values: readonly CacheValue[]): ReadonlyMap<RowKey, CachedRow> {
 		const key = this.#keyOfValues(values);
-		return key === undefined ? NO_ROWS : (this.#entries.get(key)?.rows ?? NO_ROWS);
+		return key === undefined ? NO_ROWS : (this.#entries.get(key) ?? NO_ROWS);
 	}
 
 	/** Files `row` (its text values interned) under its entries. */
 	file(key: RowKey, row: CachedRow): void {
 		if (!this.#eq.admits(row)) return;
 		if (this.#prefix === undefined) {
-			const at = this.#eq.ofRow(row);
-			let entry = this.#entries.get(at);
-			if (entry === undefined) {
-				entry = { rows: new Map(), prefix: undefined };
-				this.#entries.set(at, entry);
-			}
-			entry.rows.set(key, row);
+			this.#fileAt(this.#eq.ofRow(row), key, row);
 			return;
 		}
 		for (const prefix of prefixesOf(row[this.#prefix] as string)) {
 			// Held while its entry exists: its number is the entry key's part.
 			const held = this.#interner.acquire(prefix);
-			const at = this.#prefixKey(held, row);
-			let entry = this.#entries.get(at);
-			if (entry === undefined) {
-				entry = { rows: new Map(), prefix: held };
-				this.#entries.set(at, entry);
-			} else this.#interner.release(held);
-			entry.rows.set(key, row);
+			if (!this.#fileAt(this.#prefixKey(held, row), key, row)) this.#interner.release(held);
 		}
 	}
 
@@ -196,10 +237,12 @@ export class CacheIndex {
 	unfile(key: RowKey, row: CachedRow): void {
 		if (!this.#eq.admits(row)) return;
 		if (this.#prefix === undefined) {
-			this.#unfileAt(this.#eq.ofRow(row), key);
+			this.#unfileAt(this.#eq.ofRow(row), key, undefined);
 			return;
 		}
-		for (const prefix of prefixesOf(row[this.#prefix] as string)) this.#unfileAt(this.#prefixKey(prefix, row), key);
+		for (const prefix of prefixesOf(row[this.#prefix] as string)) {
+			this.#unfileAt(this.#prefixKey(prefix, row), key, prefix);
+		}
 	}
 
 	/**
@@ -219,11 +262,11 @@ export class CacheIndex {
 		}
 		if (!admitted) return;
 		if (this.#prefix === undefined) {
-			this.#entries.get(this.#eq.ofRow(after))!.rows.set(key, after);
+			this.#replaceAt(this.#eq.ofRow(after), key, after);
 			return;
 		}
 		for (const prefix of prefixesOf(after[this.#prefix] as string)) {
-			this.#entries.get(this.#prefixKey(prefix, after))!.rows.set(key, after);
+			this.#replaceAt(this.#prefixKey(prefix, after), key, after);
 		}
 	}
 
@@ -285,12 +328,44 @@ export class CacheIndex {
 		return `${this.#interner.id(prefix)!.toString(36)}:${this.#eq.partsOfRow(row)}`;
 	}
 
-	#unfileAt(key: CacheValue, row: RowKey): void {
-		const entry = this.#entries.get(key)!;
-		entry.rows.delete(row);
-		if (entry.rows.size > 0) return;
-		this.#entries.delete(key);
-		if (entry.prefix !== undefined) this.#interner.release(entry.prefix);
+	/** Files `row` (row key `key`) in entry `at`: a one-row entry when new (returns `true`), a `Map` from its second. */
+	#fileAt(at: CacheValue, key: RowKey, row: CachedRow): boolean {
+		const entry = this.#entries.get(at);
+		if (entry === undefined) {
+			this.#entries.set(at, new OneRow(key, row));
+			return true;
+		}
+		if (entry instanceof OneRow) {
+			this.#entries.set(
+				at,
+				new Map([
+					[entry.key, entry.row],
+					[key, row],
+				]),
+			);
+		} else entry.set(key, row);
+		return false;
+	}
+
+	/** Unfiles row key `key` from entry `at`: a `Map` left with one row becomes a one-row entry; an emptied one goes. */
+	#unfileAt(at: CacheValue, key: RowKey, prefix: string | undefined): void {
+		const entry = this.#entries.get(at)!;
+		if (entry instanceof OneRow) {
+			this.#entries.delete(at);
+			if (prefix !== undefined) this.#interner.release(prefix);
+			return;
+		}
+		entry.delete(key);
+		if (entry.size > 1) return;
+		const [kept, row] = entry.entries().next().value!;
+		this.#entries.set(at, new OneRow(kept, row));
+	}
+
+	/** Takes `row` in the place of row key `key`'s row in entry `at`. */
+	#replaceAt(at: CacheValue, key: RowKey, row: CachedRow): void {
+		const entry = this.#entries.get(at)!;
+		if (entry instanceof OneRow) entry.row = row;
+		else entry.set(key, row);
 	}
 }
 

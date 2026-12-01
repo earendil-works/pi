@@ -38,7 +38,17 @@ import type { Contribution, Registry, RegistryValue } from "../registries/index.
 import type { RegistryContribution, RegistryWaiter } from "../registries/internal.ts";
 import type { Writable } from "../state/index.ts";
 import { type Dependent, Derive, type DeriveSource, Source, WritableSource } from "../state/internal.ts";
-import type { CachedTableOf, CacheSpec } from "../store/cache.ts";
+import type {
+	CachedTableOf,
+	CacheSpec,
+	DeclaredSpec,
+	ExactlyTheSchema,
+	IndexFormOf,
+	MappedSpec,
+	MappedTableOf,
+	ScalarNames,
+} from "../store/cache.ts";
+import type { OrderedFormOf } from "../store/cache-ordered.ts";
 import { checkExposedOnce } from "../store/column-set.ts";
 import type { Columns, RowOf } from "../store/columns.ts";
 import { checkLiveQuery, LiveQuery } from "../store/live-query.ts";
@@ -47,7 +57,7 @@ import type { LiveTarget } from "../store/shared-read.ts";
 import type { Order } from "../store/sql.ts";
 import { tableSqlName } from "../store/sql.ts";
 import type { ChordStore } from "../store/store.ts";
-import type { TableDefinition } from "../store/table.ts";
+import type { KeyOf, TableDefinition } from "../store/table.ts";
 import { type Table, TableHandle } from "../store/table-handle.ts";
 import { prepareTables } from "../store/table-migration.ts";
 import { capped, MAX_MESSAGE, OpenSpan, spanFailed, untraced } from "../telemetry.ts";
@@ -324,12 +334,23 @@ export interface StoreSelf<P extends Principal = Principal> extends Self<P> {
 	 * current after every adopted commit, filed in the declared indexes (`byEq`, `byPrefix`) and ordered indexes, read
 	 * synchronously. Loaded before the object goes live; every commit's step keeps it current (no one reports what it
 	 * changed). Each index mirrors a table index (refused when none does). Metadata only: no `json(...)` column unless
-	 * listed.
+	 * listed. With `map`, it holds the owner's compact record of each row instead (`MappedSpec`), typed by `map`'s
+	 * result; with `schema` beside it too (to implement a `cached` member), the record holds exactly the schema's fields,
+	 * of its types.
 	 */
 	cache<C extends Columns, K extends readonly string[], const S extends CacheSpec<C>>(
 		table: Table<C, K>,
 		spec: S,
 	): CachedTableOf<C, K, S>;
+	cache<
+		C extends Columns,
+		K extends readonly string[],
+		const N extends keyof C & string = ScalarNames<C> & string,
+		M extends KeyOf<C, K> & ExactlyTheSchema<M, Sc> = never,
+		const I extends { readonly [name: string]: IndexFormOf<C, keyof M & string> } = Record<never, never>,
+		const O extends { readonly [name: string]: OrderedFormOf<C, keyof M & string> } = Record<never, never>,
+		const Sc extends Schema | undefined = undefined,
+	>(table: Table<C, K>, spec: MappedSpec<C, N, M, I, O> & { readonly schema?: Sc }): MappedTableOf<C, K, M, I, O>;
 	/**
 	 * Contributes `value` to registry `R` from the moment this object is live until it ends, fails or restarts (R21: a
 	 * host-lifetime object): a plain value, or a Chord watchable of one (followed: its change recomposes). At most one
@@ -684,22 +705,17 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		return live as unknown as Watchable<RowOf<C>[]>;
 	}
 
-	cache<C extends Columns, K extends readonly string[], const S extends CacheSpec<C>>(
-		table: Table<C, K>,
-		spec: S,
-	): CachedTableOf<C, K, S> {
+	cache(table: unknown, spec: object): never {
 		this.#assertDeclaring("cache");
 		const { label } = this.#object;
 		// Plugin code may pass any table: only a handle this attempt declared is taken (its object's own table).
-		const handle: unknown = table;
-		if (!(handle instanceof TableHandle) || this.#extras?.tables?.get(handle.definition.name) !== handle) {
+		if (!(table instanceof TableHandle) || this.#extras?.tables?.get(table.definition.name) !== table) {
 			throw undeclaredTable(label, "cache");
 		}
-		this.#more().caches ??= new AttemptCaches(handle.store);
-		// The spec is checked against the table's columns; its rows and reads are typed by `C`, `K` and `S`.
-		const { definition, sql } = handle;
-		const cache = this.#extras!.caches!.declare(definition, sql.table, spec, label);
-		return cache as unknown as CachedTableOf<C, K, S>;
+		this.#more().caches ??= new AttemptCaches(table.store);
+		// The spec is checked against the table's columns; its rows and reads are typed by `StoreSelf.cache`'s forms.
+		const { definition, sql } = table;
+		return this.#extras!.caches!.declare(definition, sql.table, spec as DeclaredSpec, label) as never;
 	}
 
 	queries<C extends Columns, K extends readonly string[], T, A extends { readonly [query: string]: unknown }>(
