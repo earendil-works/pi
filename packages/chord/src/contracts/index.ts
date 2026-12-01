@@ -48,6 +48,7 @@ export type {
 export { memberNames } from "./contract.ts";
 export { local, remote, type TickDeclaration, type TicksOf } from "./declare.ts";
 export { evolve } from "./evolve.ts";
+export { schemaFingerprint } from "./fingerprint.ts";
 export { type Address, type HostKind, hostKind, type KindShape, type ParamsOfKind } from "./host-kind.ts";
 export type { TickImages } from "./images.ts";
 export { OrderedMember, type OrderedOptions, ordered } from "./ordered.ts";

@@ -1579,6 +1579,11 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
     so a wrong shape is wrong at its first call; checking every call would cost one validation per created document
     and catch nothing more). A failing singleton `initial()` fails its object's activation (`broken`); a failing
     keyed one fails only the transaction that drafts the absent document, naming the definition (slice 1).
+- **The same fingerprint for an app's own shapes:** `schemaFingerprint(schema, name)` is that fingerprint of any
+  schema (its normal form: annotations left out, keys sorted; an Error naming `name` for a schema outside the
+  vocabulary). An app that stores values of a shape it declares outside documents (p4's per-kind row summaries) keeps
+  the shape's version and fingerprint and compares them at the next declaration, as documents do: the same shape
+  built anew by reloaded code has the same fingerprint, a changed one at the same version another.
 - Old code whose definition is older than the document throws on access. Without `migrate` the access is refused and
   the data kept. A changed meaning without a bump cannot be detected.
 - Singleton documents migrate during activation and after reload (hydration counts as access). A hydration or
