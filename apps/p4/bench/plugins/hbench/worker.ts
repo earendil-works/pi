@@ -139,6 +139,10 @@ export default defineFacet((host, facet) => {
 	host.serve(HBench, (_params, _principal, self) => {
 		const harness = self.registry(SessionHarness);
 		const runtime = self.registry(WorkerRuntime);
+		// Each size's PNG made once, before the image rows: making one holds its raw rows whole (12 MB for 4000x3000),
+		// and the second buffer that size, after glibc raised its mmap threshold to the first, stays in glibc's arena once
+		// freed (measured: +11.4 MiB settled after the repeated images), memory of the bench, not of the processor.
+		const pngs = new Map<string, Uint8Array>();
 		return {
 			pid: constant(process.pid),
 			resumed: async (_args, ctx) => {
@@ -153,10 +157,15 @@ export default defineFacet((host, facet) => {
 				const submission = await open!.durable.submission(id, ctx);
 				return (await submission!.wait(ctx)).status;
 			},
-			image: async () => {
-				const limits = { maxWidth: 2000, maxHeight: 2000, maxBytes: 4.5 * 1024 * 1024 };
-				await runtime.value.images.prepare(png(3000, 2000), "image/png", limits);
+			makeImages: async (sizes) => {
+				for (const { width, height } of sizes) pngs.set(`${width}x${height}`, png(width, height));
 				return null;
+			},
+			image: async ({ width, height }) => {
+				const limits = { maxWidth: 2000, maxHeight: 2000, maxBytes: 4.5 * 1024 * 1024 };
+				const prepared = await runtime.value.images.prepare(pngs.get(`${width}x${height}`)!, "image/png", limits);
+				const fitted = prepared?.resized?.to ?? { width: 0, height: 0 };
+				return { ...fitted, length: prepared?.data.length ?? 0 };
 			},
 			heap: async () => {
 				const { used_heap_size, total_physical_size, malloced_memory, external_memory } = getHeapStatistics();
@@ -187,15 +196,12 @@ function png(width: number, height: number): Uint8Array {
 	header.set([8, 0, 0, 0, 0], 8);
 	const row = Buffer.alloc(width + 1, 0x80);
 	row[0] = 0;
-	// A copy in an ArrayBuffer of its own: the processor hands it to its thread, which a pooled Buffer's can't be.
-	return new Uint8Array(
-		Buffer.concat([
-			Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-			chunk("IHDR", header),
-			chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))),
-			chunk("IEND", Buffer.alloc(0)),
-		]),
-	);
+	return Buffer.concat([
+		Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+		chunk("IHDR", header),
+		chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))),
+		chunk("IEND", Buffer.alloc(0)),
+	]);
 }
 
 /** PNG's CRC-32. */

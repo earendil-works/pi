@@ -210,7 +210,7 @@ describe("builtin providers", () => {
 			["fireworks", "accounts/fireworks/models/deepseek-v4p1-flash"],
 			["openai", "gpt-4.1"],
 			["openai", "gpt-5.2"],
-			["anthropic", "claude-sonnet-4-5"],
+			["anthropic", "claude-sonnet-4-6"],
 			["google", "gemini-2.5-pro"],
 			["opencode", "gpt-5.2"],
 			["opencode", "claude-sonnet-4-5"],

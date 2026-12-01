@@ -7,9 +7,10 @@ import { checkSessionId } from "./filesystem.ts";
 import type { Seq } from "./remote.ts";
 
 /**
- * Sync state in a directory, one JSON file per session, replaced through a temporary file flushed to disk and a
- * rename. Losing the directory loses nothing that matters: a copy without commits of its own takes the remote's head,
- * and one with commits finds out by uploading. So a file it cannot read (torn by a power loss) reads as lost too.
+ * Sync state in a directory, one JSON file per session, replaced through a temporary file flushed to disk, a rename
+ * and a flush of the directory. Losing the directory loses nothing that matters: a copy without commits of its own
+ * takes the remote's head, and one with commits finds out by uploading. So a file it cannot read (torn by a power
+ * loss) reads as lost too.
  */
 export class FileSyncStateStore implements SyncStateStore {
 	readonly #fs: SyncFileSystem;
@@ -34,6 +35,8 @@ export class FileSyncStateStore implements SyncStateStore {
 		// Renamed before its content reached the disk, a power loss could leave the file empty under its name.
 		unwrap(await this.#fs.flushFile(temporary, context));
 		unwrap(await this.#fs.renameFile(temporary, path, context));
+		// The new name reaches the disk with its directory: a power loss could undo the rename otherwise.
+		unwrap(await this.#fs.flushDir(this.#directory, context));
 	}
 
 	/** Forget a session, as when the remote lost it (`remote_empty`) or its copy is deleted. */

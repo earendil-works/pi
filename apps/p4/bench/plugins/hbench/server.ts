@@ -1,8 +1,10 @@
 // The harness bench on the server (see `contract.ts`): commands over the data directory's socket for a launched
 // `p4 server`: `hbench.start` starts the worker of a new session (held by the server until it closes) and answers once
 // its harness resumed, with its session and pid; `hbench.answer` has every held worker stream one answer at once;
-// `hbench.burst` has every held worker take 20 turns, two in three with a tool call; `hbench.image` has every held
-// worker prepare one image; `hbench.heap` answers what every held worker's V8 holds, with its pid.
+// `hbench.burst` has every held worker take 20 turns, two in three with a tool call; `hbench.make-images` has every
+// held worker make the images' PNGs; `hbench.image` and `hbench.large-image` have every held worker prepare its
+// 3000x2000 or 4000x3000 PNG, failing unless each fitted it; `hbench.heap` answers what every held worker's V8 holds,
+// with its pid.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -14,6 +16,12 @@ import {
 } from "@earendil-works/p4/v1";
 import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { HBench } from "./contract.ts";
+
+/** The images' commands, each with its PNG's size and the size it fits into 2000x2000 at. */
+const IMAGES = [
+	{ name: "hbench.image", size: { width: 3000, height: 2000 }, fitted: { width: 2000, height: 1333 } },
+	{ name: "hbench.large-image", size: { width: 4000, height: 3000 }, fitted: { width: 2000, height: 1500 } },
+] as const;
 
 /** The tags of the burst's turns, in turn: what the stub answers (`bench/support/stub.ts`). */
 const BURST = ["[tool:read]", "[tool:bash]", "[text]"] as const;
@@ -48,15 +56,32 @@ export default defineFacet((host) => {
 			run: (ctx) => everyWorker(held, ["[stream] a question"], ctx),
 		});
 	});
-	contribute(host, "hbench.image", (self) => {
+	contribute(host, "hbench.make-images", (self) => {
 		self.contribute(ServerCommands, {
-			name: "hbench.image",
+			name: "hbench.make-images",
 			run: async (ctx) => {
-				await Promise.all(held.map((bench) => bench.image({}, ctx)));
+				const sizes = IMAGES.map(({ size }) => size);
+				await Promise.all(held.map((bench) => bench.makeImages(sizes, ctx)));
 				return { workers: held.length };
 			},
 		});
 	});
+	for (const { name, size, fitted } of IMAGES) {
+		contribute(host, name, (self) => {
+			self.contribute(ServerCommands, {
+				name,
+				run: async (ctx) => {
+					const results = await Promise.all(held.map((bench) => bench.image(size, ctx)));
+					// An image the processor did not fit must fail the bench, not lower its rows.
+					for (const { width, height, length } of results) {
+						if (width !== fitted.width || height !== fitted.height || length === 0)
+							throw new Error(`hbench: ${name} fitted to ${width}x${height} (${length} base64 bytes)`);
+					}
+					return { workers: held.length };
+				},
+			});
+		});
+	}
 	contribute(host, "hbench.heap", (self) => {
 		self.contribute(ServerCommands, {
 			name: "hbench.heap",

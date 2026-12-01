@@ -1,6 +1,7 @@
 // The sign-ins (`sign-ins.ts`): a token authenticates as a bearer token or as a link's second
 // subprotocol, never by a cookie (none is set); a person's sign-ins list in one order, by when they were made and then
-// by id (also two made in one millisecond); a revoke ends the token and has the base close the sign-in's
+// by id (also two made in one millisecond); a use writes its last use at most once a minute (one write for concurrent
+// uses); a revoke ends the token and has the base close the sign-in's
 // links, and refuses another person's sign-in; a cleanup's sign-outs end every sign-in of its persons; a sign-in
 // unused for 400 days ends (at its next use, at a restart, or while the server runs, its links closed); a URL token
 // works once, only for its path, and not after 60 s; the link check closes a link it signed in whose sign-in ended, and
@@ -8,6 +9,7 @@
 
 import assert from "node:assert/strict";
 import { createHook } from "node:async_hooks";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
 import { Authenticators, LinkOpened } from "@earendil-works/p4/v1/server";
@@ -80,6 +82,26 @@ describe("a sign-in's token", () => {
 		assert.equal(await status(request("/_p4/signed-in", { token: ada.token })), 401);
 		assert.equal(await status(request("/_p4/signed-in", { token: kim.token })), 200);
 		assert.deepEqual(w.closed, [ada.id]);
+	});
+
+	it("writes its last use at most once a minute: of 32 uses at once past the minute one writes, one within it none", async (t: TestContext) => {
+		const { token, id } = await signedIn();
+		// Every write of `lastUsed`, counted in the store's file.
+		const file = new DatabaseSync(w.path);
+		t.after(() => file.close());
+		file.exec(
+			`CREATE TABLE touches (n INTEGER); CREATE TRIGGER touched AFTER UPDATE OF lastUsed ON "sign-in.sign-ins:sign-in.sign-ins" BEGIN INSERT INTO touches VALUES (1); END`,
+		);
+		const touches = () => (file.prepare("SELECT COUNT(*) AS n FROM touches").get() as { n: number }).n;
+		const later = Date.now() + 60_001;
+		const now = t.mock.method(Date, "now", () => later);
+		const uses = await Promise.all(Array.from({ length: 32 }, () => signIns.verify(token, context)));
+		assert.ok(uses.every((principal) => principal?.kind === "person" && principal.signIn === id));
+		assert.equal(touches(), 1);
+		assert.equal((await signIns.rows.all.page({}, 10, context)).items.find((row) => row.id === id)?.lastUsed, later);
+		now.mock.mockImplementation(() => later + 59_000);
+		await signIns.verify(token, context);
+		assert.equal(touches(), 1);
 	});
 
 	it("ends after 400 days unused, its row gone", async (t: TestContext) => {
@@ -186,12 +208,15 @@ describe("a sign-in's token", () => {
 		let closed = 0;
 		const before = await opened();
 		hook(before, () => closed++);
-		assert.equal(closed, 0);
+		// Its check reads the row after the open, in order: the closes below are the later opens'.
 		// Authenticated, then revoked before its open.
 		const racing = await opened();
 		await signIns.revoke({ person: ada.person, id: ada.id }, context);
 		hook(racing, () => closed++);
-		assert.equal(closed, 1);
+		await eventually(
+			() => closed,
+			(count) => count === 1,
+		);
 	});
 
 	it("closes a revoked sign-in's link at its open also when a reload of the plugin came between its authentication and its open (Opus)", async () => {
@@ -208,7 +233,10 @@ describe("a sign-in's token", () => {
 		// The link opens: the base records it, then the new attempt's check closes it.
 		let closed = 0;
 		(await w.host.registry(LinkOpened, context)).value(asHttp, () => closed++);
-		assert.equal(closed, 1);
+		await eventually(
+			() => closed,
+			(count) => count === 1,
+		);
 	});
 
 	it("leaves a link another authenticator signed in to that authenticator (a test server's own sign-ins)", async () => {

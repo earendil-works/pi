@@ -23,7 +23,7 @@ PiDataDirectory <path>`. It never starts or stops a Pi: while none answers, it w
 
 ```sh
 xcodebuild test -scheme Pi -derivedDataPath build/dd     # the gate: UI tests and the package's tests (or ⌘U in Xcode)
-(cd PiKit && swift test)                                 # the package's tests alone, no Xcode project, no screen
+(cd PiKit && swift test)                                 # the package's tests alone, no Xcode project (windows open briefly, no pointer)
 ```
 
 The scheme's Test action starts a p3 from this checkout for the UI tests and stops it after them
@@ -42,7 +42,9 @@ scripts/measure.sh        # memory and time to the page on screen, 5 launches pe
 It builds the Release app and measures it on a blank page from a stand-in Pi (`scripts/stand-in-pi.mjs`: the app's own
 budget) and on p3's page from this checkout, as ERNDL-1084 decided ("How it is measured"): phys_footprint of the app
 and the WebKit processes it started, once settled; the page processes' memory by category; and the time from the
-process's start to the window's log line "window: shown". The Mac should be otherwise idle.
+process's start to the window's log line "window: shown". Each page's first launch is printed apart and counts for no
+median: the blank page's is a cold start when the run follows a restart (p3's page comes after it, warm). The Mac
+should be otherwise idle.
 
 ## Known limits
 
@@ -50,17 +52,25 @@ process's start to the window's log line "window: shown". The Mac should be othe
   its commit (or a later one), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator
   on the way to the page), so the window shows no page when that never comes: a p3 without the host bridge plugin or
   with one of another version, a server error page. What a person sees when a Pi cannot be reached is ERNDL-1185.
+- The window drags from a point of the top bar only once the page answered that there is no control there (it is
+  asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page, and
+  the window does not move. The answer is a frame and its way to the app old: a control the page paints in that time
+  under a resting pointer can lose a press to a drag. While the page is covered, the whole bar drags the window.
 - The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
   the page gets no context menu there.
+- In full screen with the transparent bar, the bar's window lies over the page's top bar: the app passes its presses
+  and scrolls on to the page, but not the pointer's moves, so the page's top bar shows no hover, tooltip or cursor of
+  its own there.
 
 ## How it is built
 
 - `PiKit/`: a Swift package with all the code, its strings and its unit tests: the window (`PiWindow.swift`,
   `PiWindowModel.swift`, its states in `WindowState.swift`), the Pi's command channel (`CommandChannel.swift`), the
   app's own sign-in with the owner link (`OwnerSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`),
-  the safe areas and how the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`), the host bridge's
-  app side (`HostBridge.swift`; its wire format is `apps/p3/plugins/host-bridge/bridge.ts`), window dragging
-  (`TitlebarDrag.swift`, on `MouseMonitor.swift`), the full-screen bar's two modes and the Debug menu
+  the safe areas and how the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`; the window buttons
+  as drawn in `WindowButtons.swift`), the host bridge's app side (`HostBridge.swift`; its wire format is
+  `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on `MouseMonitor.swift`; the pointer
+  as the page hears of it in `PagePointer.swift`), the full-screen bar's two modes and the Debug menu
   (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`) and dialogs
   (`PageDialogs.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
@@ -70,5 +80,5 @@ process's start to the window's log line "window: shown". The Mac should be othe
 - The bundle identifier is `com.earendil.pi.dev`, so it never collides with an installed app (`com.earendil.pi`).
 - **Debug › Full-Screen Bar** switches how the bar with the window buttons behaves over a full-screen window, kept as
   the user default `fullScreenBar`: `transparent` (the default; the page keeps its top bar in the bar's row, the app
-  passes the clicks there on to the page; hiding the bar's background is the one use of a macOS internal, a view's class
-  name) or `opaque` (macOS's own bar, public API only; the page gets its height as its top inset).
+  passes the clicks and scrolls there on to the page; hiding the bar's background is the one use of a macOS internal, a
+  view's class name) or `opaque` (macOS's own bar, public API only; the page gets its height as its top inset).

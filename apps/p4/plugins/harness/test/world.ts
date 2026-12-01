@@ -47,7 +47,7 @@ import {
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
-import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
+import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import thingsWorker from "../../things/worker.ts";
 import harnessWorker from "../worker.ts";
 
@@ -138,7 +138,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		store,
 		dir,
 		idleMs: options.idleMs ?? 300_000,
-		images: await createNodePhotonImages(),
+		images: await createNodePiImages({ worker: false }),
 		close: () => void closes++,
 	};
 	const writables: { holding?: Writable<Holding | undefined>; settings?: Writable<SessionSettings | undefined> } = {};

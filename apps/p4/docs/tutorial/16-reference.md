@@ -5,7 +5,7 @@
 You know the chapters and need one item fast: its host, its shape, and the chapter that teaches it. This chapter has the
 whole API in one place, by host, each item with the chapter that introduces it. Nothing here is new. Items marked \* no
 chapter teaches; they are listed so the tables are complete, and the target API describes them. The source of truth is
-the target API, [`target-api.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/target-api.md) in the pi repository (`apps/p4/docs/`), with its decisions 1 to 178 in
+the target API, [`target-api.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/target-api.md) in the pi repository (`apps/p4/docs/`), with its decisions 1 to 183 in
 [`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md); section numbers below (§) are `target-api.md`'s. After the tables: what changes from
 main, the open points, the order the rework is built in, and a glossary.
 
@@ -116,7 +116,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `thingFamilyMemberServer(host, Member, part)` | a family member's server part: the family's functions with its config first, its hooks (its `making` gets its input typed); one call per member, each its own object (one plugin serves a member name: a second fails to load) | [9](09-families-machines.md), [10](10-logins-and-secrets.md) |
 | `makeThing(things, Kind, { familyMember?, workspace, name, input, by, seed?, fixed?, without? }, ctx)` | make as trusted code; seeds, fixed seeds | [11](11-sessions.md), [12](12-an-app.md) |
 | `requestThing(things, Kind, { familyMember?, workspace, why, key, by }, ctx)` | ask people for a thing, no reply | [10](10-logins-and-secrets.md) |
-| `Things` (`make`, `request`, `answerOf`\*) | the things layer for server code | [10](10-logins-and-secrets.md), [11](11-sessions.md) |
+| `Things` (`make`, `request`, `answerOf`\*, `archivedOf`) | the things layer for server code | [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `People` (`persons.ofIds`) | names for authors; people writes are internal to the things plugin | [1](01-hello-thing.md), [6](06-people.md) |
 | `SignIns`\*, `SignInFlow`\*, `SignInProviders`\* | the sign-in plugin's: sign-ins (`issue`, `revoke`, `urlToken`, ...), what a provider calls once someone proved who they are, the providers' routes under `/_p4/sign-in/<name>/` (§10) | [15](15-under-the-hood.md) |
 | `Secrets` (`put`, `get`, `replace`, `remove`) | the vault, server only | [10](10-logins-and-secrets.md) |
@@ -138,7 +138,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `useSheet`, `TopBarSlot`\*, `AppEntry`, `AppRegistry`, `composeAppEntries` | sheets in the history (Back closes them first); a top view's own controls in the top bar; an app's registry of the workspaces it shows, and the compose its app serves it with | [12](12-an-app.md), [13](13-super-admin.md) |
 | `personView`\*, `groupView`\*, `preferenceView` | views of persons, groups; a part in `/me` | [13](13-super-admin.md), [14](14-approvals-and-more.md) |
 | `toolCard(self, tool, { describe, running, failure, summary, hasResult, Result, Detail, CallInput, CallDetail })` | a tool's transcript card; its call carries `session` | [11](11-sessions.md), [13b](13b-polls.md) |
-| `useWatch`, `useAction`, `useMessages`, `useErrorText`\*, `useNames`, `useEvents` | reading, calls, texts, authors' names, events | [1](01-hello-thing.md), [13b](13b-polls.md) (`useEvents`) |
+| `useWatch`, `useAction`, `useMessages`, `useErrorText`\*, `useNames`, `useAgentName`, `useEvents` | reading, calls, texts, authors' names, events | [1](01-hello-thing.md), [13b](13b-polls.md) (`useEvents`) |
 | `useWorkspace`, `useThing` (loading, denied or ready), `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `useWorkspacePeople`, `useLocate`, `useFamilyMembers`, `useNearest`, `useHere`, `useMakeIn` | references and lists | [5](05-workspaces.md), [9](09-families-machines.md), [11](11-sessions.md), [12](12-an-app.md), [13](13-super-admin.md), [13b](13b-polls.md) |
 | `useWhoMay`, `usePerson`\*, `useGroup`, `useMe`\*, `usePreference` | Who may, people, preferences | [6](06-people.md), [7](07-who-may.md), [14](14-approvals-and-more.md) |
 | `useSessionRows` (with `markRead`), `useSessionRowsOf`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail, an app's pins, pickers | [9](09-families-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
@@ -157,7 +157,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | part fields `env`, `providers`, `ready` | a machine's environment, a login's providers | [9](09-families-machines.md), [10](10-logins-and-secrets.md) |
 | part field `gates` | approval gates | [14](14-approvals-and-more.md) |
 | `HeldThing` (`thing`, `workspace`, `depth`, `familyMember`, `familyMemberPart`, `ref`, `granted`) | one held thing, nearest last; `familyMemberPart` its family member's worker part | [2](02-agents-use-it.md), [9](09-families-machines.md) |
-| `HarnessSession` (`session`, `workspace`, `makes`, `make`, `hold`, `request`, `things`, `location`) | the session, built once | [2](02-agents-use-it.md), [4](04-making-things.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
+| `HarnessSession` (`session`, `workspace`, `makes`, `make`, `hold`, `request`, `things`, `location`; `makes` and `make` with the holding, ERNDL-1250), `makeAsAgent` (`AgentMake`) | the session, built once | [2](02-agents-use-it.md), [4](04-making-things.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `defineTool({ name, description, parameters, structuredOutputSchema, replay, direct?, scope?, execute })` | a tool; kind tools behind code mode | [2](02-agents-use-it.md), [11](11-sessions.md) |
 | `thingFamilyMemberHarness(self, Member, part)`, `HarnessPlugins`\*, `PromptSection`, `HarnessEffects`\*, `defineSignal`\*, `createCodingTools` | family member worker parts, always-on extensions, prompt sections, effects, signals, the coding tools | [8](08-contributions.md), [9](09-families-machines.md), [11](11-sessions.md), [14](14-approvals-and-more.md) |
 | `chord(fn, context)`\*, `HarnessSettings`\*, `ToolTask`\*, `GenerationTask`\*, `CompactionTask`\* | a tool's Chord calls as the session's worker, references released when `fn` settles (§6); Durable's run settings a plugin gives the session (§19); the built-in tasks' tokens, for an always-installed extension's hooks (§2) | [10](10-logins-and-secrets.md) |
@@ -168,7 +168,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 
 | Member | Needs | Ch. |
 |---|---|---|
-| `info` (`{ workspace, name, familyMember, parent, seeds, archived, app }`), `makes` | presence | [5](05-workspaces.md), [12](12-an-app.md) |
+| `info` (`{ workspace, name, familyMember, parent, seeds, archived, app, showsThings, showsPeople }`), `makes` | presence | [5](05-workspaces.md), [12](12-an-app.md) |
 | `requestThing({ kind, familyMember?, why })` | presence, not a guest (the internal tick `request`) | [10](10-logins-and-secrets.md) |
 | `makeThing({ kind, familyMember?, name, input, without? })` | Make (the internal tick `make`, granted while `makes` is not empty) | [4](04-making-things.md) |
 | `linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })` (answers `removed` or `deleted`), `moveThing({ thing, from, without? })`, `archiveThing({ thing, archived })` | Link | [5](05-workspaces.md), [13](13-super-admin.md) |
@@ -320,7 +320,7 @@ change bumps its version.
 ## Recap
 
 This chapter adds no API. Use it to find the chapter that teaches an item; for the reasons behind a rule, follow the
-decisions the target API cites ([`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md), decisions 1 to 178).
+decisions the target API cites ([`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md), decisions 1 to 183).
 
 ## Glossary
 
@@ -389,7 +389,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | Settings part | a kind's part in a thing's Settings view | [3](03-read-and-write.md) |
 | Share modal, Who may table | the table of who may do what with a thing (`ShareAndTicks`) | [7](07-who-may.md) |
 | shell row | a rail row for a session the reader is present in but not let in on: its name only | [12](12-an-app.md) |
-| source | who caused a change: a person, an agent, a thing, a sign-in provider or a plugin | [4](04-making-things.md) |
+| source | who caused a change: a thing, a sign-in provider or a plugin (automated: taken back when it goes), `manual` (a person's or an agent's act by hand: no one's to take back), and as `madeBy` the person or agent who made something | [4](04-making-things.md), [6](06-people.md) |
 | stacking | whether every thing of a kind that reaches a workspace applies (`all`) or only the nearest (`nearest`) | [8](08-contributions.md) |
 | store object | a plugin's own `local` that owns its tables and does its writes; server only | [1](01-hello-thing.md) |
 | Super Admin | home and Pi's view: the tree of every workspace the reader is present in, and what they open in a pane grid | [13](13-super-admin.md) |

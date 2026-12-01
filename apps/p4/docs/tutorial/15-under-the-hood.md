@@ -50,12 +50,12 @@ from Everyone here.*
 
 ## The store and its tables
 
-The things store is one Chord object on the server: a `local` with empty params, so there is exactly one. It owns
-p4's model tables; its members are named queries over them, and the writes. It is trusted server code and checks no
-caller: a person's change goes through `Workspace`, which their ticks admit, and that object calls the store with the
-person as the source. Kinds keep their content in their own stores (chapter 1): the things store knows that Groceries
-exists, its name and where it is linked; the notes store holds its notes, keyed by Groceries' id. The two never write
-each other's tables; the things store calls the kind's hooks.
+The things store is one Chord object on the server: a `local` with empty params, so there is exactly one. It owns p4's
+model tables; its members are named queries over them, and the writes. It is trusted server code and checks no caller: a
+person's change goes through `Workspace`, which their ticks admit, and that object calls the store as `manual`, the
+source of an act by hand (decision 182). Kinds keep their content in their own stores (chapter 1): the things store
+knows that Groceries exists, its name and where it is linked; the notes store holds its notes, keyed by Groceries' id.
+The two never write each other's tables; the things store calls the kind's hooks.
 
 *The things store's tables on main (the target keeps them and adds the rows below): one row per fact people set,
 nothing derived on disk.*
@@ -93,9 +93,9 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 | `things.workspace-members` | a party put into a workspace, and by whom |
 | `things.switches` | a thing or party from above, shown or hidden in a workspace by hand |
 | `things.ticks` | one tick, on one thing, for one party, written in one workspace, by one source, given or withheld, at the kind's version (its contract's) |
-| `things.persons`, `groups`, `group-members`, `group-managers`, `invites`, `sign-outs` | people (the owner flag on a person), groups and who manages them, invite links (hashed), sign-ins still to end |
+| `things.persons`, `groups`, `group-members`, `group-managers`, `invites` | people (the owner flag on a person), groups and who manages them, invite links (hashed) |
 | `sign-in.sign-ins`, `sign-in.identities` | the sign-in plugin's: a sign-in (its secret's hash, provider and subject, label, kind, the person, when made and last used), and an identity a provider proved, mapped to its person |
-| `things.pending`, `things.removing` | bookkeeping, each row written in the commit that makes it due: hook runs still owed, workspace removals in progress |
+| the things store's jobs (Chord's run records) | what is due after a commit, each started in the commit that makes it due: a removed thing's delete hooks (`things.retire`), a workspace's removal (`things.remove`), the telling of a cleared workspace's kinds (`things.gone`), a removed person's sign-outs (`things.sign-out`); a make's `made` (`things.made`), and a make under way before its commit (`things.making`) |
 
 **Cells are rows.** A cell of the Who may table (chapter 7) is the rows of one party and tick there, from every source:
 Groceries in Family has Write for Everyone here (source: the kind's defaults of chapter 1), Read for Everyone here and
@@ -109,14 +109,16 @@ or none.
 | Table (target) | One row is |
 |---|---|
 | `things.things` (new columns) | a thing's `familyMember`, `version`, `config` and `linkCount` (how many workspaces link it, kept in the commit that links or unlinks it) |
-| `things.pending-makes` | a make from `making` until its `made` has run: new id, parent, kind, family member and version, resolved input, source, phase (`making`, then `committed`), retry state; a restart finds a committed make whose `made` didn't finish and runs `made` again |
 | `things.seeds` | a seed key per workspace and kind, and its thing, or `removed` once people removed it, so a retried `made` doesn't bring it back |
 | `things.requests` | a request, its derived reply address and its `RequestOutcome` (chapter 10) |
 | `things.approvals` | an approval record (chapter 14) |
 | `things.secrets` | which secrets a vault holds; a make in progress reserves one with `reserved: true` |
 | `things.preferences` | one value per person and key |
 
-Deletion keeps `things.pending` (below).
+Deletion runs as the `things.retire` job (below). A make is two jobs, each only when a part has the hook:
+`things.making` from its first write until it commits (cut off by a crash, its finish clears what `making` may have
+prepared, unless the thing committed) and `things.made`, started in the commit with the resolved input, run again after
+a restart until `made` succeeded.
 
 ## One commit per write
 
@@ -133,9 +135,9 @@ Who gets what isn't a table: the **access index** computes it in memory, inside 
 with a handful of reads; each workspace's result comes from its parent's and is kept. After a commit, **access is
 never patched**: links, grants, switches, members and workspace lines are access facts, and the touched workspaces are
 read again whole, results at and below them dropped, and their watchers asked. **Facts that decide no access are
-patched by key** (decision 176): the index keeps one entry per thing a loaded workspace links (its name, family member
-and link count), shared by every workspace that links it; a rename is one keyed read of that thing, and only the
-watchers at or below a workspace linking it are asked (a count alone asks nobody: no answer carries it). Only a
+patched by key** (decision 176): the index keeps one entry per thing a loaded workspace links (its name and family
+member), shared by every workspace that links it; a rename is one keyed read of that thing, and only the watchers at
+or below a workspace linking it are asked (a link count is the store's, for lists: the index reads none). Only a
 changed answer is told, as a new object, so a rename re-admits each holder of the thing once (every reference's `name`
 comes from its answer).
 
@@ -235,7 +237,7 @@ sequenceDiagram
   participant T as Server: things store
   participant N as Server: NotesStore
   W->>O: notes_write → add "Milk" (count 1)
-  T->>T: removal commit + pending row
+  T->>T: removal commit, its delete job started
   T->>N: run 1: deleted → clear
   O->>N: the add commits late: an orphan row
   O-->>W: add answers (count 0)
@@ -243,15 +245,19 @@ sequenceDiagram
   O->>T: a call ran beside run 1: run again
   T->>N: run 2: deleted → clear (orphan gone)
   end
-  T->>T: no call beside run 2: drop the pending row
+  T->>T: no call beside run 2: the job finishes
 ```
 
-1. **Removal:** the commit that removes the thing also writes a pending row `{ thing, kind }`.
-2. **First run:** the lifecycle runs the kind's `deleted` hook. It clears the data and must be safe to repeat.
+1. **Removal:** the commit that removes the thing also starts its delete, a persisted job of the things store
+   (`things.retire`, keyed by the thing: Chord keeps its record until it finishes).
+2. **First run:** the job runs the kind's `deleted` hook, once a plugin serves the kind. It clears the data and must
+   be safe to repeat; a hook that throws is tried again with backoff.
 3. **Running calls:** `thingServer` counts the calls running on each thing: every method of its objects, for every
-   caller, and the things store's own hook calls. If calls ran while the hook ran, the pending row stays and the hook
-   runs again when the last of them has ended, until a run had no call beside it. Then the row goes.
-4. **Restart:** a pending row left at a start gets one final run; nothing from before a restart still runs.
+   caller, and the things store's own hook calls. If calls ran while the hook ran, the job runs the hook again when the
+   last of them has ended, until a run had no call beside it. Then it finishes.
+4. **Restart:** a run cut off by a restart runs again at the start; nothing from before a restart still runs. Cut off
+   by five crashes in a row, it waits for new code (a reload of the kind's plugin, or the next start) instead of
+   crashing again at once.
 5. **Server callers:** the server's admission denies a thing whose row is gone, so server code holding an old
    reference can't start new calls on it.
 
@@ -413,10 +419,10 @@ sequenceDiagram
 reference loses the writes; the add box goes. An `add` Leo had already sent is rejected by the seal.
 
 **Anna unlinks Groceries while the agent adds "Milk"** (the deletion diagram): one commit removes the link, its grants,
-the thing everywhere, and writes the pending row. Run 1 clears the notes; the late add commits; the count drops to
-zero; run 2 clears "Milk"; the pending row goes. The agent's next `notes_list` doesn't name Groceries.
+the thing everywhere, and starts its delete. Run 1 clears the notes; the late add commits; the count drops to
+zero; run 2 clears "Milk"; the job finishes. The agent's next `notes_list` doesn't name Groceries.
 
-**The server restarts between the two runs.** The pending row is still there; at start it gets one final run, which
+**The server restarts between the two runs.** The job's record is still there; at start its run runs again, which
 clears "Milk". No call from before the restart can still be running.
 
 ## Recap
@@ -426,7 +432,7 @@ clears "Milk". No call from before the restart can still be running.
 | the things store, one commit per write | a change and the access it gives never disagree ([16 · Reference](16-reference.md)) |
 | the access index | answers computed top down, kept per workspace, re-read only where a commit touched |
 | `admitThing`, `Gives`, seals | a reference loses members the moment a tick goes; running calls are rejected |
-| option R (pending row, counted calls, rerun) | a late write is removed; a kind writes only a repeatable `deleted` |
+| option R (a delete job, counted calls, rerun) | a late write is removed; a kind writes only a repeatable `deleted` |
 | `evolveTable`, a kind's `version` with `Kind.evolve` and `tickMapping` | stored data and grants survive changes from p4's first deploy on |
 | the links by sign-in | a revoke closes exactly that sign-in's open links, never another device's |
 | live reload, restart needed | a plugin change restarts nothing; a base change is named by the apply and applied by a restart, after which pages reload and Durable resumes the workers |

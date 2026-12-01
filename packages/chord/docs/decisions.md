@@ -4651,3 +4651,49 @@ Everything else from earlier lists is decided (see the entries above and `packag
   language or theme pick once), so one rule: old picks are never read again and age out under the bound. Rejected: an
   order list beside the picks (a splice per choice); the `{` carve-out; migrating old entries (they can't be told
   apart from a custom JSON key).
+
+## A replacement gets the object's current members (ERNDL-1358, owner, 2026-12-01)
+
+- **The problem:** a removed method is served to older holders by the provider's replacement in `accepts`, which Chord
+  called as `call(args, ctx)`: it had the caller's arguments and the call's context, nothing of the object it runs on.
+  `accepts` is passed to `host.serve` beside the factory, not built by it, so a replacement cannot close over an
+  object's state. For an object of which there is one per thing (one `MachineV2` per machine), the replacement of
+  `exec` could not reach that machine's `run`; removing a method was unimplementable for such objects (a kind or an
+  interface removing a method, ERNDL-1346).
+- **Taken: `call(args, ctx, current)`.** `current` is the object's current methods and state members as its factory
+  returned them for the caller (`grantedImplementation`'s object: the given members it was granted), typed by the
+  current version with given members optional. It is the attempt's own object, so a per-object replacement reaches its
+  object, and a replacement started before a restart finishes on the old instance's members, as a handler does. Calls
+  through it are the provider's own code: no admission, argument check or call count (the call's grant check of the
+  old method ran first). Same on this host and over a link: the replacement always runs in the provider's attempt.
+- **The context is the call's:** the factory's methods run with the handler's `Ctx`, and the direct call builds none,
+  so `call` is generic in its context, `<X extends Context>(args, ctx: X, current)`, with `current`'s methods taking
+  `X`: a replacement passes its own `ctx` on, and another context (`withCancel(ctx).context`) is a type error, which
+  at runtime would lack the handler's `trace` and `get`. Type-only. Rejected: typing `ctx` as the handler's `Ctx<P>`
+  (`AcceptsTable` would take the principal type, and a facet host typed by its principal would no longer pass where
+  one typed by the base principal is asked for).
+- **An absent member is absent:** the object a grant exposes has a shared empty prototype of no members, so a given
+  method named `toString` not granted reads `undefined`, not `Object.prototype.toString`; it stays a fast object, as
+  one made by `{}` (`Object.create(null)` would make a dictionary-mode object). The prototype is frozen: every
+  projection shares it. A method without
+  arguments is wrapped outside the member check, whose scope a wrapper made there kept, and with it the factory's
+  whole returned object, for the attempt's life (found by this item's GC test).
+- **Methods and state, nothing else:** state too, so a method removed in favour of a state member is served by reading
+  it (`current.notes.value`); events, keyed, `queries` and ordered members stay out of the type (a replacement serves
+  a method; nobody needs them there). Rejected: methods only (that case could not be served); the whole implementation
+  typed (surface nobody uses).
+- **Kept only where needed:** an attempt keeps the object only when its provider has a replacement (`Provider.replaces`,
+  recorded once per binding from its dispatch table), in its rarely used fields; every other attempt keeps nothing more.
+  Rejected: keeping it on every attempt (a pointer and, for a type with given members, the exposed object on every
+  per-thing object, for a feature few providers use).
+- **One rule for an older holder's grant (owner):** "A tick of the holder's version counts as granted only when every
+  member it gives there is. A member removed since counts as granted when a tick that gave it is granted." Two gaps it
+  closes. A removed method a tick gave was refused `forbidden` to every older consumer, and its replacement never ran
+  (the same for a removed given state member's mapping): given members were granted by name under the current grant,
+  which a removed member is in none of. And a member moved to another tick left the older tick listed without it
+  (v1's `work` gave `exec`, v2's `run` gives it: a v1 holder granted `work` alone was shown `work` and no `exec`, so
+  code narrowing by ticks found the member missing). Applied alike by `grantedAt`, the hold's names and `bound.granted`
+  on the wire, the call's and the state member's grant checks, and a reference's last values. Rejected: documenting
+  that only a plain method's replacement runs (every p4 kind gives its methods by ticks, so removing one would be
+  unservable); granting a moved member through the older tick (it would override the provider's newer decision to put
+  it under another tick).

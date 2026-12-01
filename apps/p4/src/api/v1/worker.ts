@@ -96,12 +96,15 @@ export {
 	SessionSettings,
 } from "../../../plugins/harness/contract.worker.ts";
 export {
+	type AgentMade,
+	type AgentMake,
 	type HarnessEffects,
 	type HarnessLocation,
 	type HarnessPart,
 	type HarnessSession,
 	type HarnessTool,
 	type HeldThing,
+	makeAsAgent,
 	type ThingHarness,
 	ThingHarnessParts,
 	thingFamilyMemberHarness,
@@ -120,8 +123,9 @@ export type WorkerRuntime = {
 	/** How long the worker may idle before it stops itself (the runner's choice, from its start). */
 	readonly idleMs: number;
 	/**
-	 * Fits images to a model's limits (Photon, in a worker thread that starts on the first image and exits after 30 s
-	 * idle): one per worker, for `read`, the harness's image fitting and the transcript's attachments.
+	 * Fits images to a model's limits (Durable's pi-images processor on the worker's own thread: one library instance
+	 * per burst of images, dropped a second after the last and collected then, so the worker's memory settles back):
+	 * one per worker, for `read`, the harness's image fitting and the transcript's attachments.
 	 */
 	readonly images: ImageProcessor;
 	/**

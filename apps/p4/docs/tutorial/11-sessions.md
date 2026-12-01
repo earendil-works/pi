@@ -261,7 +261,9 @@ export const AgentKind = defineThing("harness.agent", {
 ```
 
 - **`resolved`** is new: what `making` resolves is stored with the pending make and handed to `made`, so the
-  seed sees the final `shared`, not the form's.
+  seed sees the final `shared`, not the form's. A `made` still pending meets a new version of the plugin with its input
+  as stored, and runs only once the code's `resolved` accepts it (it waits, reported, until then): change `resolved` so
+  it still reads what was stored (new fields optional).
 - **`agents` is observed, the rest desired.** `settings`, `model`, `location`, `archived` are what people and agents
   chose. `agents` is what the worker last reported. A report never writes a setting; the worker follows the settings.
 - **`settings` per conversation:** with `conversation`, `setModel` and `moveLocation` change that conversation (it wins

@@ -25,7 +25,7 @@ import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { type P4Principal, Server, Session } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
 import type { WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
+import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import controlServer from "../plugins/control/server.ts";
 import runnerServer from "../plugins/runner/server.ts";
@@ -111,7 +111,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 			readyTimeout: READY,
 			onError: (error) => errors.push(error),
 		});
-		const images = await createNodePhotonImages();
+		const images = await createNodePiImages({ worker: false });
 		const runtime: WorkerRuntime = {
 			session,
 			host,

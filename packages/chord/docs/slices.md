@@ -205,6 +205,15 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   under a key that is never an array index (`surfaces/preference.ts`); tests in `test/surfaces/messages.test.ts`,
   `translations.test.ts`, `format.test.ts`, `preference.test.ts`, `test/host/facet.test.ts`; example 88;
   `test/bench/messages.ts`.
+- **A replacement gets the object's current members** (built 2026-12-01, no slice of its own; decision of the same
+  name, ERNDL-1358): `call(args, ctx, current)` typed by the current version (`ReplacementMembers` in
+  `contracts/accepts.ts`), `Provider.replaces` (`data/args.ts`), the exposed members kept for it in an attempt's extras
+  (`host/attempt.ts`); one rule for an older consumer's grant (a tick only with every member it gives there, a member
+  removed since through a tick that gave it: `grantedAt` in `contracts/contract.ts`, the model in
+  `test/host/grantable-model/case.ts`, the call's check in `host/attempt.ts`, a hold's names in `remote/hold.ts`,
+  `host/adapted.ts`, a reference's last values in `host/reference.ts`); tests in `test/host/adapted.test.ts` (the
+  describe "a replacement of a removed method gets the object's current members"), `test/contracts/accepts.test.ts`,
+  `contract.test.ts`, `test/data/args.test.ts`, `test/remote/remote-object.test.ts`; example 89.
 
 ## The slices
 
@@ -346,6 +355,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 23 | `useLive` (`chord/react`), `TuiScope.live`: a reference read while live, following its `granted` (replace `useVariant` and `TuiScope.variant`) | 15 |
 | 23 | workers: a worker's exit published after its link's work ended, its incarnation in `WorkerState`; a route's `opened(incarnation)` (§3) | after 14 (2026-11-15) |
 | 27 | event edits (`event`, `addEvent`, `removeEvent`), `accepts.events`, one mapping per emit per older version (`event_mapping_failed`) | events |
+| 27 | a replacement's `current`: the object's current methods and state members (`call(args, ctx, current)`), kept by an attempt only when its provider has a replacement | ERNDL-1358 |
 | 23 | HTTP (routes, wraps, responses as descriptions, request bodies, plugin sockets), workers; channels and chunked transfers stay owner patterns until a second user | 10 |
 | 23 | the app kit: `startServer`, `startWorker`, start-data objects, deny by default, sign-ins (`SignIns`), owner link and token file, device pairing, files (with chunked transfers), export and import per address, plugin roots and "apply changes", optional users, invite and ephemeral-login plugins | 13 |
 | 23 | web and TUI: base bundles, registered plugin scripts and the combined file, `WebScripts`/`TuiScripts`, `startPage` with the connection loop and in-place reloads, React bindings, the sandboxed terminal (launcher, sandbox, `TuiScope`), themes (`Themes`, `ThemeChoice`, CSS variables, terminal colours), CSS modules | 11 |

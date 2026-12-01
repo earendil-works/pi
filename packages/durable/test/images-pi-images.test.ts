@@ -32,11 +32,15 @@ afterEach(() => {
 });
 
 /**
- * `WebAssembly.instantiate`, counted, keeping each instance weakly (by hand: a vitest spy keeps every result it
- * returns, which would keep the instances alive).
+ * `WebAssembly.instantiate`, counted, keeping each instance and its memory weakly (by hand: a vitest spy keeps every
+ * result it returns, which would keep the instances alive).
  */
-function instances(): { readonly made: WeakRef<WebAssembly.Instance>[] } {
+function instances(): {
+	readonly made: WeakRef<WebAssembly.Instance>[];
+	readonly memories: WeakRef<WebAssembly.Memory>[];
+} {
 	const made: WeakRef<WebAssembly.Instance>[] = [];
+	const memories: WeakRef<WebAssembly.Memory>[] = [];
 	const original = instantiate.bind(WebAssembly) as (
 		module: WebAssembly.Module,
 		imports: WebAssembly.Imports,
@@ -44,9 +48,10 @@ function instances(): { readonly made: WeakRef<WebAssembly.Instance>[] } {
 	WebAssembly.instantiate = (async (source: WebAssembly.Module, imports: WebAssembly.Imports) => {
 		const instance = await original(source, imports);
 		made.push(new WeakRef(instance));
+		memories.push(new WeakRef(instance.exports.memory as WebAssembly.Memory));
 		return instance;
 	}) as typeof WebAssembly.instantiate;
-	return { made };
+	return { made, memories };
 }
 
 const png = () => encode(400, 100, "png");
@@ -202,6 +207,122 @@ describe("traps", () => {
 		const images = createPiImages(module);
 		await expect(images.prepare(png(), "image/png", LIMITS)).rejects.toBe(failure);
 		expect((await images.prepare(png(), "image/png", LIMITS))?.mimeType).toBe("image/png");
+	});
+});
+
+describe("onDropped", () => {
+	it("is called once each time an instance is dropped after its idle time, never while one is in use", async () => {
+		let dropped = 0;
+		const images = createPiImages(module, { idleMs: 50, onDropped: () => dropped++ });
+		await images.prepare(png(), "image/png", LIMITS);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		await images.prepare(png(), "image/png", LIMITS);
+		expect(dropped).toBe(0);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(dropped).toBe(1);
+		await images.prepare(png(), "image/png", LIMITS);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(dropped).toBe(2);
+	});
+
+	it("is called for the instance an image failed on, not for an open that failed", async () => {
+		let dropped = 0;
+		const trapping = createPiImages(module, { idleMs: 60_000, onDropped: () => dropped++ });
+		expect(await trapping.prepare(gif(16_000, 16_000), "image/gif", DEFAULT_IMAGE_LIMITS)).toBeUndefined();
+		// Not before the failure unwound: in a task of its own.
+		expect(dropped).toBe(0);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(dropped).toBe(1);
+		// The next image's instance is kept for its idle time: no second call.
+		await trapping.prepare(png(), "image/png", LIMITS);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(dropped).toBe(1);
+
+		const failure = new Error("instantiate failed");
+		WebAssembly.instantiate = (async () => {
+			throw failure;
+		}) as typeof WebAssembly.instantiate;
+		let unopened = 0;
+		const failing = createPiImages(module, { idleMs: 0, onDropped: () => unopened++ });
+		await expect(failing.prepare(png(), "image/png", LIMITS)).rejects.toBe(failure);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(unopened).toBe(0);
+	});
+
+	it("on the Node entry's calling thread, lets a collection it starts free the dropped instance at once", async () => {
+		setFlagsFromString("--expose-gc");
+		const gc = runInNewContext("gc") as () => void;
+		const { made } = instances();
+		let dropped = 0;
+		const images = await createNodePiImages({
+			worker: false,
+			idleMs: 0,
+			onDropped: () => {
+				gc();
+				dropped++;
+			},
+		});
+		await images.prepare(png(), "image/png", LIMITS);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(dropped).toBe(1);
+		// The hook's one collection, nothing else: `deref()` in a later job than the collection.
+		expect(made[0]!.deref()).toBeUndefined();
+	});
+
+	// Astra, ERNDL-1340 part 3 review round 1: called from the failure's catch, the hook's collection left the
+	// instance's memory live (the failure's frames still reached it).
+	it("after a failed image, lets a collection it starts free the instance the image failed on", async () => {
+		setFlagsFromString("--expose-gc");
+		const gc = runInNewContext("gc") as () => void;
+		const { memories } = instances();
+		let dropped = 0;
+		const images = createPiImages(module, {
+			idleMs: 60_000,
+			onDropped: () => {
+				gc();
+				dropped++;
+			},
+		});
+		// Each failure on an instance an image used before: the drop that image armed (and the next one cleared) must
+		// not keep it either.
+		await images.prepare(png(), "image/png", LIMITS);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		// A trap in the library, which closes the job: past the memory ceiling.
+		expect(await images.prepare(gif(16_000, 16_000), "image/gif", DEFAULT_IMAGE_LIMITS)).toBeUndefined();
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(dropped).toBe(1);
+		expect(memories[0]!.deref()).toBeUndefined();
+
+		await images.prepare(png(), "image/png", LIMITS);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		// An error in the policy's own code, outside the library's calls, which leaves the job open; two images wait for
+		// the same job meanwhile, and hold it until their new one opened: a slow open, past the hook's task.
+		const bug = new Error("a bug in the policy's code");
+		const btoa = globalThis.btoa;
+		const counted = WebAssembly.instantiate;
+		WebAssembly.instantiate = (async (source: WebAssembly.Module, imports: WebAssembly.Imports) => {
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			return counted(source, imports);
+		}) as typeof WebAssembly.instantiate;
+		let thrown = false;
+		globalThis.btoa = (data) => {
+			if (thrown) return btoa(data);
+			thrown = true;
+			throw bug;
+		};
+		try {
+			const [failed, ...waited] = await Promise.allSettled([
+				images.prepare(png(), "image/png", LIMITS),
+				images.prepare(png(), "image/png", LIMITS),
+				images.prepare(png(), "image/png", LIMITS),
+			]);
+			expect(failed).toEqual({ status: "rejected", reason: bug });
+			expect(waited.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+		} finally {
+			globalThis.btoa = btoa;
+		}
+		expect(dropped).toBe(2);
+		expect(memories[1]!.deref()).toBeUndefined();
 	});
 });
 

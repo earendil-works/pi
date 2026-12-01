@@ -22,6 +22,12 @@ export const Probe = remote("probe.probe", {
 		vanish: method(obj({}), num()),
 		/** Switches the session store's outbox, as the backup plugin does (`store.setOutbox`). */
 		outbox: method(bool()),
+		/**
+		 * Fits a 2x1 PNG into 1x1 with the worker's image processor, then answers the size it was fitted to (0x0 for
+		 * none) and whether a forced full collection followed within 10 s (the worker's `gc()` once the processor
+		 * dropped the image's instance, a second after it).
+		 */
+		collectsAfterImage: method(obj({}), obj({ width: num(), height: num(), collected: bool() })),
 	},
 });
 

@@ -11,13 +11,15 @@
 //   Shown          the page is on screen; a navigation away from it may be under way
 //
 // Which document a page message belongs to is told by number, never by when it came: WebView2 tells of a commit
-// (`ContentLoading`) in no order with the page's messages. After a document committed, the app sends it the current
-// values again with a new number (the bridge's `sequence`); only that document can answer with it, so a `ready` (in the
-// app's version) or controls with that number or a later one are that document's, and anything older counts for nothing
-// (it may be the document before's). The page is shown on such a `ready` with no navigation away from it under way. A
-// `ready` during such a navigation is kept, also when another navigation replaces it (the page says `ready` once for
-// its values): the document is shown once the latest navigation ends without a commit. Only a commit or a `hello` in
-// another version drops it.
+// (`ContentLoading`) in no order with the page's messages. After a document committed, the app asks it for `ready` with
+// `show`: the current values again with a new number (the bridge's `sequence`), which only that document can answer
+// with, so a `ready` (in the app's version) or controls with that number or a later one are that document's, and
+// anything older counts for nothing (it may be the document before's). The page is shown on such a `ready` with no
+// navigation away from it under way. A `ready` during such a navigation is kept, also when another navigation replaces
+// it (the page answers a `show` once only): the document is shown once the latest navigation ends without a commit.
+// Only a commit or a `hello` in another version drops it. A document a replaced navigation committed has no number;
+// when the latest navigation ends without a document of its own, that document stays, and the app asks it again with a
+// new `show` (`AskedAgain`), as it asks a document at its commit.
 //
 // Trust: only a commit of the latest navigation started in this sign-in gives the document a number (an error page's
 // none: it is no document of the Pi), and a navigation another replaced is not the one whose end counts
@@ -37,7 +39,11 @@ public abstract record WindowState
 	/// <summary>
 	/// Signed in to the Pi at <paramref name="Origin"/>; <paramref name="OwnerLink"/> loads once the window is measured.
 	/// </summary>
-	public sealed record Measuring(Uri Origin, Uri OwnerLink) : WindowState;
+	public sealed record Measuring(Uri Origin, Uri OwnerLink) : WindowState
+	{
+		/// <summary>Without the owner link, which signs a browser in: kept out of logs.</summary>
+		public override string ToString() => $"Measuring {{ Origin = {Origin} }}";
+	}
 
 	/// <summary>
 	/// A document of the Pi at <paramref name="Origin"/> loads, covered. <paramref name="Document"/>: the number its
@@ -118,7 +124,11 @@ public abstract record WindowEvent
 	/// The Pi at <paramref name="Origin"/> answered with <paramref name="OwnerLink"/>;
 	/// <paramref name="AlreadyMeasured"/>: the window already has its safe areas.
 	/// </summary>
-	public sealed record SignedIn(Uri Origin, Uri OwnerLink, bool AlreadyMeasured) : WindowEvent;
+	public sealed record SignedIn(Uri Origin, Uri OwnerLink, bool AlreadyMeasured) : WindowEvent
+	{
+		/// <summary>Without the owner link, which signs a browser in: kept out of logs.</summary>
+		public override string ToString() => $"SignedIn {{ Origin = {Origin}, AlreadyMeasured = {AlreadyMeasured} }}";
+	}
 
 	/// <summary>The window has its first safe areas.</summary>
 	public sealed record Measured : WindowEvent;
@@ -138,21 +148,31 @@ public abstract record WindowEvent
 	/// </summary>
 	public sealed record NavigationEnded(bool Replaced) : WindowEvent;
 
+	/// <summary>
+	/// The latest navigation ended without a document of its own, and the document a replaced navigation committed
+	/// there was asked for <c>ready</c> again: <paramref name="Document"/>, the number of the values sent to it.
+	/// </summary>
+	public sealed record AskedAgain(long Document) : WindowEvent;
+
 	/// <summary>The page's bridge said hello in <paramref name="Version"/>.</summary>
 	public sealed record Hello(long Version) : WindowEvent;
 
 	/// <summary>
-	/// The page said the values numbered <paramref name="Sequence"/> are on screen, speaking
-	/// <paramref name="Version"/>.
+	/// The page said the values numbered <paramref name="Sequence"/> are on screen, in the app's version
+	/// (<see cref="PageMessage.Parse"/> takes no other).
 	/// </summary>
-	public sealed record Ready(long Version, long Sequence) : WindowEvent;
+	public sealed record Ready(long Sequence) : WindowEvent;
 }
 
 /// <summary>What the window does after a transition.</summary>
 public abstract record WindowEffect
 {
 	/// <summary>Load <paramref name="Link"/> (the owner link), once the first values are in place.</summary>
-	public sealed record Load(Uri Link) : WindowEffect;
+	public sealed record Load(Uri Link) : WindowEffect
+	{
+		/// <summary>Without the owner link, which signs a browser in: kept out of logs.</summary>
+		public override string ToString() => "Load";
+	}
 
 	/// <summary>
 	/// The page's controls are unknown (they were another document's, or another version's): the window's caption is
@@ -202,24 +222,41 @@ public static class WindowStates
 				WindowState.Shown shown => shown with { Navigating = false },
 				_ => state,
 			}, []),
+			WindowEvent.AskedAgain asked => (state switch
+			{
+				WindowState.Loading { Document: null, Navigation: NavigationState.None } loading =>
+					loading with { Document = asked.Document },
+				_ => state,
+			}, []),
 			WindowEvent.Hello hello => Greet(state, hello.Version),
-			WindowEvent.Ready ready => (Ready(state, ready.Version, ready.Sequence), []),
+			WindowEvent.Ready ready => (Ready(state, ready.Sequence), []),
 			_ => (state, []),
 		};
 
 	/// <summary>
 	/// Whether the window lost its Pi after a navigation ended, in <paramref name="state"/>, and signs in again: covered
 	/// with no navigation under way, and either no document has a number (the owner link's load failed, WebView2's error
-	/// page committed, or a replaced navigation's document is there) and the navigation that ended is the latest and
-	/// failed as if the Pi were gone (<paramref name="latestUnreachable"/>), or the document there was cut off before it
-	/// was shown (<paramref name="cutOff"/>, <see cref="NavigationIds.DocumentCutOff"/>), in whichever order its failure
-	/// and the end of a navigation away from it came. A navigation that ends in a download commits nothing and leaves a
-	/// numbered document there, shown or still covered. A load of the document cancelled by a newer navigation
-	/// (WebView2's <c>OperationCanceled</c>) cuts nothing off: no sign of a Pi gone, and not measured.
+	/// page committed, or a replaced navigation's document is there) and the latest navigation failed as if the Pi were
+	/// gone (<see cref="NavigationIds.LatestUnreachable"/>), or the document there was cut off before it was shown
+	/// (<see cref="NavigationIds.DocumentCutOff"/>), in whichever order its failure and the end of a navigation away
+	/// from it came. A navigation that ends in a download commits nothing and leaves a numbered document there, shown or
+	/// still covered. A load of the document cancelled by a newer navigation (WebView2's <c>OperationCanceled</c>) cuts
+	/// nothing off: no sign of a Pi gone, and not measured.
 	/// </summary>
-	public static bool LostThePi(WindowState state, bool latestUnreachable, bool cutOff) =>
+	public static bool LostThePi(WindowState state, NavigationIds navigations) =>
 		state is WindowState.Loading { Navigation: NavigationState.None } loading &&
-		((latestUnreachable && loading.Document is null) || cutOff);
+		((navigations.LatestUnreachable && loading.Document is null) || navigations.DocumentCutOff);
+
+	/// <summary>
+	/// Whether the window asks the document there for <c>ready</c> again, in <paramref name="state"/> after a commit or
+	/// a navigation's end: covered with no navigation under way and no document numbered (the latest navigation ended
+	/// without a document of its own), the document there one that can be asked
+	/// (<see cref="NavigationIds.DocumentAskable"/>: a replaced navigation of this sign-in committed it, before the
+	/// latest ended or after). Else nothing would ever show it.
+	/// </summary>
+	public static bool AsksAgain(WindowState state, NavigationIds navigations) =>
+		state is WindowState.Loading { Document: null, Navigation: NavigationState.None } &&
+		navigations.DocumentAskable;
 
 	/// <summary>
 	/// Loading the owner link of the Pi at <paramref name="origin"/>: nothing committed yet, its navigation under way.
@@ -234,15 +271,21 @@ public static class WindowStates
 	{
 		// A replaced navigation's document, or an error page: a navigation under way stays under way (the latest, or the
 		// error page's own, which ends next), and its end still counts.
-		WindowState.Loading or WindowState.Shown when document is null => (
-			new WindowState.Loading(state.TrustedOrigin!, null,
-				state is WindowState.Loading { Navigation: NavigationState.UnderWay }
-					or WindowState.Shown { Navigating: true }
+		WindowState.Loading loading when document is null => (
+			new WindowState.Loading(loading.Origin, null,
+				loading.Navigation is NavigationState.UnderWay
 					? new NavigationState.UnderWay(false)
 					: new NavigationState.None()),
 			[new WindowEffect.ClearControls()]),
-		WindowState.Loading or WindowState.Shown => (
-			new WindowState.Loading(state.TrustedOrigin!, document, new NavigationState.None()),
+		WindowState.Shown shown when document is null => (
+			new WindowState.Loading(shown.Origin, null,
+				shown.Navigating ? new NavigationState.UnderWay(false) : new NavigationState.None()),
+			[new WindowEffect.ClearControls()]),
+		WindowState.Loading loading => (
+			new WindowState.Loading(loading.Origin, document, new NavigationState.None()),
+			[new WindowEffect.ClearControls()]),
+		WindowState.Shown shown => (
+			new WindowState.Loading(shown.Origin, document, new NavigationState.None()),
 			[new WindowEffect.ClearControls()]),
 		// The document of a sign-in given up, or of none yet (an `about:` page): the window is signing in anew.
 		_ => (state, [new WindowEffect.ClearControls()]),
@@ -272,14 +315,13 @@ public static class WindowStates
 	};
 
 	/// <summary>
-	/// A ready in <paramref name="version"/> for the values numbered <paramref name="sequence"/>: shows the loading
-	/// document if it is the app's version and that document's number or a later one, or keeps it while a navigation
-	/// away is under way.
+	/// A ready for the values numbered <paramref name="sequence"/>: shows the loading document if it is that document's
+	/// number or a later one, or keeps it while a navigation away is under way.
 	/// </summary>
-	static WindowState Ready(WindowState state, long version, long sequence) => state switch
+	static WindowState Ready(WindowState state, long sequence) => state switch
 	{
-		WindowState.Loading { Document: { } document } loading when version == HostBridge.Version &&
-			sequence >= document => loading.Navigation is NavigationState.UnderWay
+		WindowState.Loading { Document: { } document } loading when sequence >= document =>
+			loading.Navigation is NavigationState.UnderWay
 				? loading with { Navigation = new NavigationState.UnderWay(true) }
 				: new WindowState.Shown(loading.Origin, document, false),
 		_ => state,

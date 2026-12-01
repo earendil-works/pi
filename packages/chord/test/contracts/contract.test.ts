@@ -260,6 +260,46 @@ describe("the granted set at an older version (grantedAt, D153 Q1)", () => {
 		expect(grantedAt(V2, 1, NO_GRANTS)).toBe(NO_GRANTS);
 	});
 
+	// ERNDL-1358: a removed given method's replacement (and a removed given state member's mapping) is reachable.
+	it("grants a given member removed since as the ticks granted at its version give it there", () => {
+		const V3 = evolve(V2, (e) => e.removeMethod("remove"));
+		// At v1 `write` gave `remove`; it is granted when `compose` and `prune` are (its split's targets).
+		expect([...grantedAt(V3, 1, set("compose", "prune", "add", "edit"))].sort()).toEqual([
+			"add",
+			"edit",
+			"remove",
+			"write",
+		]);
+		expect([...grantedAt(V3, 1, set("compose", "add", "edit"))].sort()).toEqual(["add", "edit"]);
+		// At v2 `prune` gave it.
+		expect([...grantedAt(V3, 2, set("prune"))].sort()).toEqual(["prune", "remove"]);
+		expect(grantIndexes(V3, 2, set("prune"))).toEqual([
+			currentVersion(V2).grants.indexOf("prune"),
+			currentVersion(V2).grants.indexOf("remove"),
+		]);
+	});
+
+	it("lists a tick of its version only when every member it gives there is granted: a moved member takes it away", () => {
+		const Device1 = remote("device", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			methods: { exec: method(str(), str()) },
+			ticks: { work: { gives: ["exec"] }, manage: { gives: ["work"] } },
+		});
+		const Device2 = evolve(Device1, (e) => e.changeTick("work", { gives: [] }).addTick("run", { gives: ["exec"] }));
+		// Leo holds `work` only: at v2 it gives nothing, and `exec` is `run`'s.
+		expect(grantedAt(Device2, 1, set("work"))).toBe(NO_GRANTS);
+		expect(grantedAt(Device2, 1, set("manage", "work"))).toBe(NO_GRANTS);
+		// Ann holds `work` and `run`.
+		expect([...grantedAt(Device2, 1, set("work", "run", "exec"))].sort()).toEqual(["exec", "work"]);
+		expect([...grantedAt(Device2, 1, set("manage", "work", "run", "exec"))].sort()).toEqual([
+			"exec",
+			"manage",
+			"work",
+		]);
+	});
+
 	// Found by the review of round 1 (Astra 4): the current version walked the history on every bind.
 	it("finds a version by its distance from the base: one read of the base's version per lookup (cost guard)", () => {
 		let long: Contract = V2;

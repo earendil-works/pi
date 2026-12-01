@@ -42,9 +42,12 @@ export function checkSessionId(sessionId: string): string {
  * file (two `putMeta` at once) cannot share its temporary file. Across processes nothing guards it (the file
  * operations have no exclusive create): an app with several processes routes their writes through one.
  *
- * Every file is flushed to disk before it is renamed into place, so a slot that exists survives a power loss with its
- * body. The head of a session's history is kept in a file, written after each slot, so creating one reads a few files,
- * not every slot.
+ * Every file is flushed to disk before it is renamed into place, and its directory after, before the write resolves:
+ * a slot answered created survives a power loss with its body. A session's `slots` and `batches` are made once, before
+ * its first file, with their names flushed in the session's directory and the session's in the root. The root is the
+ * host's: never made here (a missing root fails the write: it may be a drive not connected), and its own name is the
+ * host's to flush. The head of a session's history is kept in a file, written after each slot, so creating one reads a
+ * few files, not every slot.
  *
  * ```text
  * {root}/{session}/slots/{after}.json     { after, to, device, archive?, folded? }, written once
@@ -101,8 +104,10 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 	): Promise<PutBatchResult> {
 		const existing = await this.#slot(sessionId, after, context);
 		if (existing !== undefined) return { type: "exists", to: existing.to, device: existing.device };
-		const head = await this.#head(sessionId, context);
+		const filed = await this.#headFile(sessionId, context);
+		const head = await this.#chainEnd(sessionId, filed ?? LOG_START, context);
 		if (after !== head) return { type: "not_head", head };
+		if (filed === undefined) await this.#makeDirectories(sessionId, context);
 		await this.#write(sessionId, ["batches"], `${pad(after)}.batch`, body, context);
 		// The slot is written last: it is what makes the batch exist.
 		const slot: BatchInfo = { after, to, device, ...(options.archive === true ? { archive: true as const } : {}) };
@@ -128,13 +133,38 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 	 * head file leaves the file behind by that slot; a directory written before head files walks the chain once.
 	 */
 	async #head(sessionId: string, context: Context): Promise<Seq> {
+		return this.#chainEnd(sessionId, (await this.#headFile(sessionId, context)) ?? LOG_START, context);
+	}
+
+	/** The head the session's head file names; `undefined` before its first slot. */
+	async #headFile(sessionId: string, context: Context): Promise<Seq | undefined> {
 		const bytes = await this.#read(context, sessionId, "head.json");
-		let at = bytes === undefined ? LOG_START : (JSON.parse(new TextDecoder().decode(bytes)) as { head: Seq }).head;
+		return bytes === undefined ? undefined : (JSON.parse(new TextDecoder().decode(bytes)) as { head: Seq }).head;
+	}
+
+	/** Where the chain of slots from `at` ends. */
+	async #chainEnd(sessionId: string, at: Seq, context: Context): Promise<Seq> {
 		for (let next = await this.#slot(sessionId, at, context); next !== undefined; ) {
 			at = next.to;
 			next = await this.#slot(sessionId, at, context);
 		}
 		return at;
+	}
+
+	/**
+	 * Makes the session's directories and flushes their names and the session's. Run while the head file is missing,
+	 * not while the directories are: after a crash between the creates and the flushes they exist, maybe only in memory.
+	 */
+	async #makeDirectories(sessionId: string, context: Context): Promise<void> {
+		// The root is never made: missing (a drive or share not connected), the write fails rather than going to the
+		// disk below where it would be mounted.
+		unwrap(await this.#fs.listDir(this.#root, context));
+		for (const directory of ["slots", "batches"]) {
+			const path = await this.#path(context, sessionId, directory);
+			unwrap(await this.#fs.createDir(path, { recursive: true }, context));
+		}
+		unwrap(await this.#fs.flushDir(await this.#path(context, sessionId), context));
+		unwrap(await this.#fs.flushDir(this.#root, context));
 	}
 
 	async getBatch(sessionId: string, after: Seq, context: Context): Promise<SyncBody | undefined> {
@@ -148,7 +178,16 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 	}
 
 	putSnapshot(sessionId: string, to: Seq, body: SyncBody, context: Context): Promise<void> {
-		return this.#queued(sessionId, () => this.#write(sessionId, ["snapshots"], `${pad(to)}.batch`, body, context));
+		return this.#queued(sessionId, async () => {
+			// Made at each snapshot, not with the session's other directories: snapshots are rare, and a session written
+			// before those were made once has none. Its session's directory must be there: neither it nor the root is made.
+			unwrap(await this.#fs.listDir(await this.#path(context, sessionId), context));
+			unwrap(
+				await this.#fs.createDir(await this.#path(context, sessionId, "snapshots"), { recursive: true }, context),
+			);
+			unwrap(await this.#fs.flushDir(await this.#path(context, sessionId), context));
+			await this.#write(sessionId, ["snapshots"], `${pad(to)}.batch`, body, context);
+		});
 	}
 
 	foldBatches(sessionId: string, afters: readonly Seq[], context: Context): Promise<void> {
@@ -220,7 +259,11 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 
 	putMeta(sessionId: string, meta: JsonObject, context: Context): Promise<void> {
 		const body = once(new TextEncoder().encode(JSON.stringify(meta)));
-		return this.#queued(sessionId, () => this.#write(sessionId, [], "meta.json", body, context));
+		return this.#queued(sessionId, async () => {
+			// A description may come before the session's first slot.
+			if ((await this.#headFile(sessionId, context)) === undefined) await this.#makeDirectories(sessionId, context);
+			await this.#write(sessionId, [], "meta.json", body, context);
+		});
 	}
 
 	async getMeta(sessionId: string, context: Context): Promise<JsonObject | undefined> {
@@ -257,8 +300,9 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 	}
 
 	/**
-	 * Write a body through a temporary file, flushed to disk, and a rename, so a reader never sees half a file and a
-	 * renamed file keeps its content after a power loss; the body is appended chunk by chunk as it streams.
+	 * Write a body through a temporary file, flushed to disk, a rename and a flush of its directory, so a reader never
+	 * sees half a file and a renamed file keeps its name and content after a power loss; the body is appended chunk by
+	 * chunk as it streams. The directory exists (`#makeDirectories`).
 	 */
 	async #write(
 		sessionId: string,
@@ -267,9 +311,6 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 		body: SyncBody,
 		context: Context,
 	): Promise<void> {
-		unwrap(
-			await this.#fs.createDir(await this.#path(context, sessionId, ...directory), { recursive: true }, context),
-		);
 		const path = await this.#path(context, sessionId, ...directory, name);
 		const temporary = await this.#path(context, sessionId, ...directory, `${name}.tmp`);
 		unwrap(await this.#fs.writeFile(temporary, new Uint8Array(), context));
@@ -281,6 +322,7 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 			throw error;
 		}
 		unwrap(await this.#fs.renameFile(temporary, path, context));
+		unwrap(await this.#fs.flushDir(await this.#path(context, sessionId, ...directory), context));
 	}
 
 	async #path(context: Context, sessionId: string, ...parts: string[]): Promise<string> {

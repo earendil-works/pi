@@ -1,7 +1,7 @@
 // The things layer's promised server objects (target §2, §4, §10): `Things`, through which server code of any plugin
-// makes a thing (`makeThing`, typed by the kind) and asks a caller's answer now, and `People`, persons' names, a facade
-// over the store's named query (ERNDL-1290: a reader holds `People` only). Both trusted, server code only: the store
-// they forward to checks no caller.
+// makes a thing (`makeThing`, typed by the kind), asks a caller's answer now and whether workspaces are archived, and
+// `People`, persons' names, a facade over the store's named query (ERNDL-1290: a reader holds `People` only). Both
+// trusted, server code only: the store they forward to checks no caller.
 
 import type { Context, Contract, FacetHost, P4Principal, Reference } from "@earendil-works/p4/v1";
 import { People, Things, ThingsStore } from "./contract.server.ts";
@@ -16,6 +16,7 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 		return {
 			make: async (args, ctx) => ({ thing: await store.make(args, ctx) }),
 			answerOf: (args, ctx) => store.answerOf(args, ctx),
+			archivedOf: (args, ctx) => store.archivedOf(args, ctx),
 		};
 	});
 	host.serve(People, (_params, self) => ({ persons: self.get(ThingsStore, {}).personNames }));

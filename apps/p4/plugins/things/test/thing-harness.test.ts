@@ -53,6 +53,10 @@ describe("a kind's harness part", () => {
 		const session = {
 			session: "s1",
 			workspace: "s1",
+			makes: [],
+			make: () => {
+				throw new Error("not made here");
+			},
 			things: () => [],
 			hold: () => {
 				throw new Error("not held here");
@@ -88,6 +92,10 @@ describe("a kind's harness part", () => {
 		const session = {
 			session: "s1",
 			workspace: "s1",
+			makes: [],
+			make: () => {
+				throw new Error("nothing is made here");
+			},
 			things: () => [],
 			hold: () => {
 				throw new Error("not held here");

@@ -861,7 +861,9 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
 - **Providers** (`bindProvider(Type, accepts)`, L1): runs `checkAccepts` once per load and reload and keeps the
   validated mappings; per call `checkArgs(provider, method, raw, boundVersion, context)` returns a tagged value,
   `{ kind: "method"; args; result? }` (current-shape arguments and, for an old-version caller, the result mapping back)
-  or `{ kind: "call"; args; call }` (the provider's own replacement of a removed method, invoked by Chord, slice 7b). The
+  or `{ kind: "call"; args; call }` (the provider's own replacement of a removed method, invoked by Chord, slice 7b, as
+  `call(args, ctx, current)` with the object's current members, §27). The binding records whether a mapping replaces a
+  method, so only then does an attempt keep its factory's members for it. The
   binding is held only by the served type's registration and by calls in flight (GC-tested; no global strong cache).
 - **Errors** (L1, slice 3a): `ChordError` with a code and, for some codes, a reason, a closed union that is part of the
   link protocol (adding one bumps the protocol version; a receiver rejects unknown reasons; a test pins the list):
@@ -1172,12 +1174,18 @@ location are dropped.
   live or denied every given member is there, so a factory wires a `self.get` dependency that has not bound yet (its
   reads and calls fail `forbidden` once it binds without the grant). `granted` is the reference's own: the grant of the
   last binding it saw live, at the reference's version (review round 2); kept while it loads, waits or fails, emptied
-  by a denial, empty before the first. **An older consumer's grant** (D153 Q1) is its version's names: a tick of its
-  version when every tick it became (`tickMapping`, §27) is granted (a rename reads back under its old name, a split
-  only when all its targets are granted, a removed tick never), and its version's given members by name under the
-  current grant (`grantedAt` in `contracts/contract.ts`, one set per version and grant, kept weakly; the same on this
-  host and over a link, where the provider sends it). Member availability for an older consumer is the current grant's,
-  by name, as before. In the types given members are optional
+  by a denial, empty before the first. **An older consumer's grant** (decision "Ticks across versions"; ERNDL-1358) is
+  its version's names, by one rule: **a tick of its version counts as granted only when every member it gives there is;
+  a member removed since counts as granted when a tick that gave it is granted.** In full: a tick of its version when
+  every tick it became (`tickMapping`, §27) is granted (a rename reads back under its old name, a split only when all
+  its targets are granted, a removed tick never) and every member it gives at that version (through the ticks it gives
+  too) is granted, so a member moved to another tick takes the tick away from a holder without that tick (v1's `work`
+  gave `exec`, v2's `run` gives it: a v1 holder granted `work` alone has neither); its version's given members by name
+  under the current grant; and a given member removed since through the ticks of its version so granted that gave it (it
+  is in no current grant; the provider's replacement or mapping serves it, §27). `grantedAt` in `contracts/contract.ts`,
+  one set per version and grant, kept weakly; the same on this host and over a link, where the provider sends it
+  (`bound.granted`) and decodes the hold's calls by it, and the call's own grant check reads it. Member availability for
+  an older consumer is this set, by name. In the types given members are optional
   (`if (ref.add) await ref.add(args, ctx)`). A UI reads a held reference through its binding (`useLive`,
   `TuiScope.live`, §23), which follows the reference's state and its `granted`.
 - **References are the only indirection** (owner, 2026-10-29; supersedes 6a's member source per object and 7b's
@@ -1220,7 +1228,9 @@ location are dropped.
   waiting path, owner, 2026-10-29) (one frame, watches and derives heal, keyed pins re-pin, parked calls flush or reject, presence lists it
   again). A reference of an older version a provider accepts reads its state members through the object instance's
   shared mapping for its version (and keyed members per key), and its calls are mapped forwards and their results
-  back, or run the provider's replacement of a removed method (`checkArgs`). A reference knows its version from the
+  back, or run the provider's replacement of a removed method (`checkArgs`) with the members of the instance it runs
+  on (§27: a replacement started before a restart finishes on the old instance's, as a handler does). A reference
+  knows its version from the
   contract token it was made with; one made by outside code keeps the token its caller passed (Chord reloads no caller
   code).
 - **Members:** each state member of a reference is a watchable of the provider's member (a replica over a link);
@@ -4186,7 +4196,7 @@ const accepted = checkAccepts(NotesV2, {
   the objects layer) requires, at type level and again at runtime, a mapping for every member that exists in the old
   version and changed or was removed since: changed state `(currentMember) => oldMember`, removed state `(current
   state) => oldMember` or `"refuse"` (the state the instance's caller was granted), `args: (old) => current`, `result: (current) => old`, removed methods
-  `{ call }` or `"refuse"`, changed keyed members `(current document) => old document` or `"refuse"` (mapped per key
+  `{ call }` or `"refuse"` (a changed one may take `{ call }` too; below), changed keyed members `(current document) => old document` or `"refuse"` (mapped per key
   for an older local consumer), removed keyed members `"refuse"`, changed event members `(current value) => old
   value` or `"refuse"` (section `events`, flat as every section: `{ 1: {
   events: { paddle: (current) => old } } }`; `"refuse"` refuses that version's binding, as a refused state
@@ -4203,6 +4213,28 @@ const accepted = checkAccepts(NotesV2, {
   version (the instance keeps one mapping per version while a reference of it is bound, dropped with the last one and
   at the instance's end); a mapping that throws drops that emit for that version only, reported once per failure
   episode (`event_mapping_failed { object, member, version, error }`), and is tried again at the next emit.
+- **A replacement** (`{ call }`) serves an older version's method through the current API, on the provider's host for a
+  caller on any host granted the old method (which methods a holder is granted: §7, "An older consumer's grant"; a
+  removed one a tick gave: through a tick of the holder's version that gave it; a caller without it is refused
+  `forbidden` before the replacement runs): `call(args, ctx, current)` gets the old arguments (checked against the old
+  schema) and returns the old result; `current` is the object's current methods and state members as its factory
+  returned them for the caller (the given ones it was granted; the attempt's own members, so a per-object replacement
+  reaches its own object), typed by the current version, a given member optional:
+
+  ```ts
+  const MachineV2 = evolve(MachineV1, (e) => e.removeMethod("exec").addMethod("run", RunArgs, str()));
+  host.serve(MachineV2, ({ id }) => ({ name: constant(id), run: (args, ctx) => runOn(id, args, ctx) }), {
+    accepts: { 1: { methods: { exec: { call: (args, ctx, current) => current.run({ ...args, cwd: "~" }, ctx) } } } },
+  });
+  ```
+
+  The replacement is the provider's own code: `current.run` is the factory's function, called directly, with no
+  admission, argument check or call count of its own (the call's own grant check, of the old method, ran first). So
+  the replacement passes its own `ctx` on, the handler's context the factory's methods run with: `current`'s methods
+  take exactly the type of that `ctx` (a context of its own, `withCancel(ctx).context`, is a type error). The attempt
+  keeps the members it exposed only when its provider has a replacement; they go with the attempt. A member not
+  granted is absent (`undefined`), also one named like `Object.prototype`'s: the grant's projection inherits no
+  `Object.prototype` fields (its prototype is shared, frozen and has no members).
 - **The fingerprint** is a hash (`hash64`, portable, not a security boundary) of a schema-aware, data-only normal form
   (`NORMAL_FORM_VERSION`, tied to the protocol; each member a node of its kind: `{ state }` (`{ state, followed: true }`
   for a followed one), `{ args, result }`, `{ keyed }`, `{ event }`, so a contract without keyed, event or followed

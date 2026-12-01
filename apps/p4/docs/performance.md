@@ -1,7 +1,8 @@
 # Memory and performance
 
-p4 runs dozens to hundreds of session workers on one machine, a phone among the targets. Every package measures what
-it touches and reports the numbers in its Linear issue; a number that gets worse says why.
+p4 runs dozens to hundreds of session workers on one machine, a phone among the targets. Every package ships benches
+for what it touches; the daily run on main measures them ("How to measure"), their numbers go into the package's
+Linear issue, and a number that gets worse is chased from there.
 
 ## The budget: 55 MiB per session worker
 
@@ -24,7 +25,8 @@ Where it stands, measured on p3's old base (slayer, Node 26.11.1, the release, U
 | --- | --- | --- | --- | --- |
 | 17.9 | 28.6 | 41.4 | 33.8 | 46.7 (worst worker 47.9) |
 
-The margin is about 7 MiB. **A package that adds to the worker shows the memory test before and after.** Known
+The margin is about 7 MiB. **A package that adds to the worker says so in its plan, and the memory test's rows of the
+daily run show what it added once it lands.** Known
 costs to plan for: code mode inline adds about 10 MiB after its first script and peaks near the budget; an SSH
 environment adds under 1 MiB in the worker plus 1.6 MiB for its `ssh` process; a provider's first request loads its
 SDK and Node's HTTP client.
@@ -32,7 +34,9 @@ SDK and Node's HTTP client.
 What keeps it there (do not undo): each process has a bundle of its own (a worker loads none of the server's code);
 the provider SDKs are bundled and load per provider on first use; the worker's V8 flags (`WORKER_V8_FLAGS` in
 `apps/p4/src/install.ts`: `--liftoff-only`, `--optimize-for-size`, `--max-semi-space-size=4`,
-`--gc-memory-reducer-start-delay-ms=8000`, `--managed-zone-memory`); the compile cache flushed after a worker starts.
+`--gc-memory-reducer-start-delay-ms=8000`, `--managed-zone-memory`, `--expose-gc`); the compile cache flushed after a
+worker starts; images prepared on the worker's own thread with pi-images, whose instance is dropped a second after a
+burst of images and collected then (`gc()`), not at V8's next collection.
 
 ## Other numbers
 
@@ -200,26 +204,62 @@ the harness, the coding tools and a subagent tool: never compare the two.
   | peak in the answer and until settled after it; after the answer | 33.7; 34.2 / 30.8; 31.3 | – / 28.6 |
   | peak in the burst and until settled after it; after the burst | 42.3; 44.4 / 34.1; 35.0 | 41.4 / 33.8 |
   | after the burst: V8 heap resident, live; glibc's arena; native (USS less V8's resident heap) | 20.8, 18.4; 7.9; 13.6 | – |
-  | peak while one 3000x2000 PNG is prepared (Photon's thread starts); after its thread exited | 170.1; 170.9 / 43.5; 44.2 | – |
-  | a bare Node process with the worker's flags; with Durable's image processor made | 8.0; 9.3 | – |
+  | peak while a 3000x2000 PNG is prepared; settled after it | 43.0; 43.6 / 34.9; 35.5 | – |
+  | peak while a 4000x3000 PNG is prepared; settled after it | 44.6; 45.2 / 34.8; 35.6 | – |
+  | peak in five 4000x3000 PNGs 35 s apart; settled after the last | 44.5; 45.1 / 35.3; 35.9 | – |
+  | a bare Node process with the worker's flags; with Durable's image processor made | 8.0; 9.2 | – |
   | a grant change of 1 of 10 kinds applied (p4, p3) | 0.01 ms, 0.01 ms (n 999) | – |
   | heap one installed part keeps (p4, p3) | 1,753, 1,644 bytes | – |
 
   The harness's own idle share is 0.9 MiB (17.8 against 16.9 without the plugin: its script, Durable opened on the
-  store, the registry, the root conversation); the memory test's phases stay within the budget (worst worker 44.4
-  MiB). An image's preparation exceeds it while Photon's thread lives (about 30 s after the last image); the worker
-  switches to a smaller image library with [ERNDL-1340 pi-images: a small wasm image library, offered by Durable beside
-  Photon](https://linear.app/earendil/issue/ERNDL-1340). From source (as `bench:compare` runs the bench) the
-  same workers read near twice these: 34.9 idle, 55.7 at the burst's peak (3 workers, a quick run), which is why the
-  budget is declared in a release run only.
+  store, the registry, the root conversation); the memory test's phases stay within the budget (worst worker 44.4 MiB).
+  The image rows (2026-12-01, two runs of the same release, the first given) measure the worker's processor, Durable's
+  pi-images on the worker's thread ([ERNDL-1340 pi-images: a small wasm image library, offered by Durable beside
+  Photon](https://linear.app/earendil/issue/ERNDL-1340)), on grey PNGs the bench plugin makes before the image rows: the
+  worker settles back within about 1 MiB of where it was after the burst (34.1), after one image and after five, so dead
+  instances do not pile up. That takes the collection after each burst: an idle worker's V8 may not run one for a long
+  time; without it the worker settled about 9 MiB higher in this bench (43 to 44 MiB), and a standalone run of five
+  images held two dead instances at once. An image's peak, about 10 MiB over the after-burst level, is inside its tool
+  call; the budget is for settled memory, and a larger image may pass it for the fraction of a second it is prepared.
+  With Photon in its thread (main before this change, the same bench), one 3000x2000 PNG peaked at 170.3 MiB, stayed at
+  168.4 while the thread lived (30 s after the last image) and settled at 40.3 after it exited; a process with the
+  processor made read 11.1 MiB against 9.2. From source (as `bench:compare` runs the bench) the same workers read near
+  twice these: 34.9 idle, 55.7 at the burst's peak (3 workers, a quick run), which is why the budget is declared in a
+  release run only.
+- **T1's polish** (ERNDL-1244: the store's runners as Chord persisted jobs, sign-ins read by key, no per-admission
+  decision cache; the same bench, the main before it against the polish, 5 rounds alternated in one `heavy.sh bench`,
+  peak load 2.9): a source's cleanup with 50 persons 1.77 against 1.74 ms (its "something left" reads changed, the time
+  did not); a plain workspace made 0.69 → 0.46 ms and a removal's first commit 0.18 → 0.95 ms: the cut's commit now
+  writes a persisted job's run record, and the run's reservation is a commit of its own before it runs (the price of a
+  removal that survives a crash and counts it); a family member uninstalled with 100 holders of its thing and 100 of
+  another member's: the last holder sees it unavailable after 8.06 ms against 4.50 (the reinstall 4.29 against 4.05).
+  The uninstall's share is the cache's alone (the commits right before and after its removal, alternated: 4.30 → 8.16
+  ms). Counted in the uninstall: the 100 holders of the uninstalled member are re-admitted either way (each object
+  rebuilt once), the other member's 100 never are; without the cache their admissions each build a new decision, which
+  Chord reads as equal (one comparison each, no rebuild), where the cache handed back the same object. About 36 µs per
+  holder on a rare event (a member's plugin uninstalled); no hand-made cache for it.
+- **The workspace family on p4** (ERNDL-1246: makes, the make's two jobs, moving, archiving, `info.app`; the same bench
+  in the result format, its p4 side on the item's head, one `heavy.sh bench` run, peak load 3.9, medians of 20 runs, n
+  as printed): a new session (a test member with `agent: true` whose `made` makes one thing at S2) reaches its commit in
+  0.45 ms and its `made` done in 1.82 ms (the `things.made` job's record and state written in the make's commit, its run
+  after it); a plain workspace made by server code 0.49 ms (no job: no part has a hook). Archiving or restoring a team
+  with 400 sessions below, 100 `Workspace` holders below it: the commit 3.50 ms, the last holder's new `info.archived`
+  3.82 ms, no object built (archived decides no access). `Things.archivedOf` of all 2,000 sessions: 12.3 ms cold, 9.7 ms
+  warm (two keyed reads). The own answer (`makes`, `archived`, `app`) per call under 0.01 ms at depths 1 to 4 (one walk
+  up the stored path, in memory). A workspace member installed or removed with those 100 holders offered it: the last
+  holder's `makes` after 5.05 ms, 189 views asked once (the make catalog differs), no object built. T1's rows on the
+  same run: heap per held thing 15.70 KiB (0.76 KiB over Chord's own), a root change to the last of 100 agent holders
+  14.6 ms, a removal's first commit 0.90 ms, a source's cleanup 1.75 ms; a family member uninstalled with 100 holders of
+  its thing 10.0 ms to its last holder (8.06 in T1's polish run above: the index now also builds the make catalog again
+  and asks the views where it differs).
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.
 
 ## A kind's numbers
 
-What a kind measures and reports in its issue, as a table `| | target | measured |`. A number not measured says "not
-measured" and why; one above its target says so in bold.
+What a kind's benches measure, read from the daily run once the kind lands and reported in its issue, as a table
+`| | target | measured |`. A number not measured says "not measured" and why; one above its target says so in bold.
 
 | Number | Target | How | Example |
 | --- | --- | --- | --- |
@@ -235,8 +275,18 @@ measured" and why; one above its target says so in bold.
 Every package that could regress performance (a hot path, memory per holder, session or worker, startup, builds,
 bytes on the wire, anything that grows with data or people) ships benches for what it adds: throughput, latency
 (medians, the cold first run apart), memory (settled USS of server and worker, the heap after N operations), bytes on
-the wire, and a cost guard test for counted work (`testing.md`). Before review it runs `bench:compare` against
-origin/main and puts its output in its report; a regression or an undecided row needs a why.
+the wire, and a cost guard test for counted work (`testing.md`). The benches are not run while the package is built,
+reviewed or gated: they only have to type-check (`cd apps/p4 && npm run check` covers `bench/**`), and a change that
+breaks one fixes it to compile.
+
+### The daily run
+
+Once a day the build machine runs every `bench/*.ts` on origin/main, one after another through `heavy.sh bench`, and
+the benches' tests (`npm run test:bench`), and keeps the results per day with the commit they measured (on slayer:
+`/home/badlogic/rework-notes/bench-daily/<date>/`, `summary.txt` and one log per bench). A number that got worse is
+chased from there: the commits since the last good day, `bench:compare` between them (below), and a fix in an item of
+its own where one is needed. It also installs a release and runs its benches (`npm run release:p4:local -- --bench`),
+so the 55 MiB worker budget is checked every day.
 
 ### Readings
 
@@ -316,6 +366,9 @@ await results.write();
 - A bench with a p3 side takes `--app p3` (`support/p3-side.ts`) and records the same names.
 
 ### Comparing: `bench:compare`
+
+The A/B of a base ref against a checkout, for chasing a regression the daily run shows. It is not a step of building,
+a review round or the gates.
 
 ```sh
 cd apps/p4 && git fetch origin
@@ -405,12 +458,14 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
 - Caches are `WeakMap`s keyed by their owner, with a GC test. No module-level strong caches: after a reload they keep
   the old code alive.
 - Plugins load whole at start (no `import()`). Keep worker facets small; put rarely used heavy code on the server, not
-  in every worker. A heavy library in a worker facet: measure its cost per idle worker and bring it to Mario first.
+  in every worker. A heavy library in a worker facet: state its expected cost per idle worker in the plan and bring it
+  to Mario first.
 - Two plugins inlining the same library load it twice per process: share it through a contract or a registry.
 - Open natives (sandboxes, connections) on first use and reuse one per worker; a process or thread per task is
   expensive.
 - Hot values (streaming text, progress) never go into a table a list reads.
-- No new dependency, flag or process without a measurement before and after.
+- No new dependency, flag or process without its expected cost stated in the plan; the daily run's rows show it once
+  it lands, and a regression gets a fix item.
 - No `--enable-source-maps` in workers: Node parses the whole map at the first stack trace (tens of MiB).
 
 ## Traps seen so far

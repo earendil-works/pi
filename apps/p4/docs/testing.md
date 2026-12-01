@@ -21,9 +21,10 @@ repository, and slayer's `/tmp` has a `.git`: `TMPDIR=$(mktemp -d /var/tmp/x-XXX
 | Command (in `apps/p4`) | What |
 | --- | --- |
 | `npm run check` | Biome and TypeScript over p4 (the root check skips `apps/`); clean before every report |
-| `npm test` | every `test/*.test.ts`, `plugins/*/test/*.test.ts` and `bench/test/*.test.ts` (the compare's and each bench's, run quick), from source (with the terminals item, it builds the daemon first: `npm run build:daemon` in `apps/p3` today) |
+| `npm test` | every `test/*.test.ts` and `plugins/*/test/*.test.ts`, from source (with the terminals item, it builds the daemon first: `npm run build:daemon` in `apps/p3` today) |
+| `npm run test:bench` | every `bench/test/*.test.ts` (the compare's and each bench's, run quick): the daily run on main runs it, never an item's rounds or gates (rule 12) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test <file>` | one test file |
-| `npm run bench:compare -- [--quick] [bench ...]` | the benches A/B against origin/main (`performance.md`, "Comparing"); on slayer `--prepare` under `heavy.sh test`, then the compare under `heavy.sh bench` |
+| `npm run bench:compare -- [--quick] [bench ...]` | the benches A/B against origin/main (`performance.md`, "Comparing"), for chasing a regression of the daily run, never while building, reviewing or gating; on slayer `--prepare` under `heavy.sh test`, then the compare under `heavy.sh bench` |
 | `npm run release:p4:local -- --out /tmp/p4-release --force` (from the repository root) | builds and installs the release outside the repository and runs `test/release/*.test.ts` against it; `--bench` runs `bench/skeleton.ts` and `bench/harness.ts` against it: the latter's worker part is the memory test (p3's old base's, ported), and it fails when a worker passed the 55 MiB budget, which only a release run checks (`performance.md`) |
 
 Run the release command when your package changes what the release ships (its files, its dependencies) or what a
@@ -89,8 +90,8 @@ test sign-ins end when the server stops), `host` (the server's host: `root`, the
 `close(ctx)`; workers idle 300 ms by default (`idleMs`). The test sign-ins sit beside the built-in sign-in plugin,
 whose link check judges a link by the token it carries and leaves a test token (another shape) alone. The tests' own `test/support.ts` adds the probe (`PROBE`:
 a plugin under test that drives a session's worker, serves the route's `SessionAgent` as a test sets it with `letIn` and
-`shut`, has the commands `probe.start` and `probe.commit` for a launched server, and whose route `GET /_probe/principal`
-answers who a request signed in as), the person `ANN`, `constantPlugin(name, value)` (a single-file worker plugin
+`shut`, has the commands `probe.start`, `probe.image` (the last started worker fits an image and collects after it) and
+`probe.commit` for a launched server, and whose route `GET /_probe/principal` answers who a request signed in as), the person `ANN`, `constantPlugin(name, value)` (a single-file worker plugin
 serving one value), `alive`, and for launched processes `launch` (a foreground `p4 server`) and `childrenOf`. Models:
 `test/skeleton.test.ts`, `plugins/runner/test/runner-e2e.test.ts`.
 
@@ -119,12 +120,13 @@ token (no cookie; the link is used up); a client links with that token as its su
 answers the owner, who reads and writes a notebook server code made in Pi (`test/plugins/boot/`).
 
 **5. The release** (`test/release/release.test.ts`, run by `npm run release:p4:local` against the install it makes
-outside the repository): what the package holds, the command, a worker forked from the release's own bundle, the
-page's base built in the install (an apply's web step reloaded, `GET /_chord/web/base` answers its hash), and a
-third-party plugin written against the installed API alone (type-checked; its own tests run on the installed
-`/v1/testing`, the plugin tier and end to end, the installed server forking its workers from the release's bundle;
-loaded from the Pi's user root, asked over the data directory's socket: a launched server has no sign-in to connect
-a client with). Run the bench against the install with `--release` (or the script's `--bench`).
+outside the repository): what the package holds, the command, a worker forked from the release's own bundle (it fits an
+image with the installed pi-images and collects after it), the page's base built in the install (an apply's web step
+reloaded, `GET /_chord/web/base` answers its hash), and a third-party plugin written against the installed API alone
+(type-checked; its own tests run on the installed `/v1/testing`, the plugin tier and end to end, the installed server
+forking its workers from the release's bundle; loaded from the Pi's user root, asked over the data directory's socket: a
+launched server has no sign-in to connect a client with). Run the bench against the install with `--release` (or the
+script's `--bench`).
 
 **6. An edit of the base** (`test/apply.test.ts`): a copy of p4 (`test/copied.ts`, rule 9's layout) launched as
 `p4 server`, its base files edited as an owner editing p4 does, then applied: the apply names them as restart needed
@@ -172,8 +174,11 @@ and restarts nothing. Never edit the checkout's own base files in a test.
 11. **No leaks:** a failed case closes its sockets and processes (`t.after`, `finally`); one leak hangs the runner.
 12. **Benches with every feature** that could regress performance (`performance.md`, "How to measure"): its
     benches in the result format, each with a test in `bench/test/` that runs it quick and pins the metrics it
-    declares (`bench/test/skeleton.test.ts`); `bench:compare` against origin/main before review, its output in the
-    report.
+    declares (`bench/test/skeleton.test.ts`, `bench/test/things.test.ts`). While the item is built, reviewed and gated
+    they only type-check (`npm run check` covers `bench/**`; a change that breaks a bench fixes it to compile): no
+    bench, bench test (`npm run test:bench`) or `bench:compare` runs then. Every bench and bench test runs once a day on
+    main (`performance.md`, "The daily run"), and a regression is chased from there. A bench with a p3 side records the
+    same names there (`--app p3`), so one run compares the two.
 
 ## A kind's tests
 
@@ -183,7 +188,8 @@ prefix are under `apps/p4/`; a case p4 has no kind for yet points at p3's (`apps
 
 **The helpers:** `kindServer` (`kind-server.ts`; its `giving` hands `fn` the kind's `HarnessPart` built from real
 references held as the session's worker, and `runTool`/`toolNames` take that part), `refused`, `checkCatalog`
-(`catalog.ts`), the test host `world` (`world.ts`, with `stop` for a restart on the same file), the reference model of
+(`catalog.ts`), the test host `world` (`world.ts`, with `stop` for a restart on the same file, `crash` for a process
+dying under its store, `runs(job)` for the things store's unsettled job runs), the reference model of
 the access rules (`reference.ts`, against which `access.test.ts` runs random writes), the family tests' device family
 (`devices.ts`: two members from two plugins, the remote one at version 2 with a `migrate`, and that plugin at version 1
 for a downgrade) and the mutation check (`mutations.ts`, on the shared runner `test/mutate.ts`, run by hand through

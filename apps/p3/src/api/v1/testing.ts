@@ -70,7 +70,8 @@ export async function testPlugin(
 	context: Context,
 ): Promise<TestedPlugin<P3Principal>> {
 	// The test's own folder: its directory and its work root inside, so its close removes only what it made.
-	const own = await mkdtemp(join(tmpdir(), "p3-test-plugin-"));
+	// A real path, as `ServerRuntime.dataDir` promises (on macOS the temporary folder is behind a link).
+	const own = await realpath(await mkdtemp(join(tmpdir(), "p3-test-plugin-")));
 	const dir = join(own, "data");
 	await mkdir(dir, { mode: 0o700 });
 	let server: Host<P3Principal> | undefined;

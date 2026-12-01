@@ -33,8 +33,9 @@
 	let posts = 0;
 	const post = () => {
 		window.chrome?.webview?.postMessage({ kind: "hello", version: 2 });
-		window.chrome?.webview?.postMessage({ kind: "controls", sequence: Number.MAX_SAFE_INTEGER, controls: [] });
-		window.chrome?.webview?.postMessage({ kind: "ready", version: 1, sequence: Number.MAX_SAFE_INTEGER });
+		const sequence = Number.MAX_SAFE_INTEGER;
+		window.chrome?.webview?.postMessage({ kind: "controls", version: 1, sequence, controls: [] });
+		window.chrome?.webview?.postMessage({ kind: "ready", version: 1, sequence });
 		posts++;
 		show("frame-posts", window.chrome?.webview === undefined ? "nothing: no channel here" : String(posts));
 		if (posts < 8) setTimeout(post, 250);

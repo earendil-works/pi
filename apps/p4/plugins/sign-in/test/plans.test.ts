@@ -1,8 +1,9 @@
-// The plans of the sign-in plugin's reads (testing.md rule 5), as SQLite runs them: `rows.ofPerson` searches
-// `by_person` (in its order: created, then id), `rows.ofIdentity` searches `by_identity`, `rows.all` walks the key in
-// its order, none sorts in a temporary B-tree; the writes that look rows up (a revoke, a person's revokes, a
-// completion's identity) search the key or an index. Read whole on purpose: the sign-ins at the start (the
-// authenticator keeps every sign-in in memory, things-decisions 178).
+// The plans of the sign-in plugin's reads (testing.md rule 5), as SQLite runs them: the start reads the earliest
+// sign-in by `by_last_used` (the idle routine's live query) and nothing whole; a request's token is one read, a search
+// of the key; `rows.ofPerson` searches `by_person` (in its order: created, then id), `rows.ofIdentity` searches
+// `by_identity`, `rows.all` walks the key in its order, none sorts in a temporary B-tree; the writes that look rows up
+// (a revoke, a person's revokes, a completion's identity) search the key or an index. Only `rows.all` reads the
+// sign-ins whole (nothing of the table is kept in memory, things-decisions 178).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
@@ -16,6 +17,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, createHttp } from "@earendil-works/p4/v1/server";
 import { serverCoreFacet } from "../../../src/server.ts";
+import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { assertPlans, pages, recorded } from "../../things/test/plans.ts";
 import { THINGS } from "../../things/test/world.ts";
@@ -24,10 +26,13 @@ import { runtime, SIGN_IN } from "./support.ts";
 
 const S = "sign-in.sign-ins:sign-in.sign-ins";
 
+/** Whether plan step `step` reads the sign-ins whole: a walk of the table not in an index's order. */
+const whole = (step: string) => /^SCAN t( |$)/.test(step) && !step.startsWith(`SCAN t USING INDEX ${S}:by_last_used`);
+
 describe("the plans of the sign-in plugin's reads", () => {
 	it("search their index or the key, and never sort", async () => {
 		const recording = recorded(/sign-in\.(sign-ins|flow):/);
-		const { ever, plan, plansOf } = recording;
+		const { ever, reads, runs, plan, plansOf } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
 		const host = createHost<P4Principal>({
 			address: Server(),
@@ -51,6 +56,20 @@ describe("the plans of the sign-in plugin's reads", () => {
 			const things = await host.get(ThingsStore, {}, context);
 			const signIns = await host.get(SignIns, {}, context);
 			const flow = await host.get(SignInFlow, {}, context);
+			// The start, through the idle routine's first read (the earliest sign-in by `by_last_used`, then it waits):
+			// nothing read whole, nothing sorted.
+			const ofSignIns = (sql: string) => sql.includes(`"${S}"`);
+			const started = await eventually(
+				() => [...reads].filter(ofSignIns),
+				(read) => read.some((sql) => plan(sql).some((step) => step.includes(`${S}:by_last_used`))),
+			);
+			for (const sql of started) {
+				const steps = plan(sql);
+				assert.ok(
+					!steps.some((step) => whole(step) || step.includes("TEMP B-TREE")),
+					`the start: ${steps.join(" | ")}`,
+				);
+			}
 			const by = { kind: "plugin", plugin: "test" } as const;
 			const ann = await things.createPerson({ name: "Ann", madeBy: by }, context);
 			const ben = await things.createPerson({ name: "Ben", madeBy: by }, context);
@@ -68,14 +87,27 @@ describe("the plans of the sign-in plugin's reads", () => {
 			const first = await issue(ann, "Ann");
 			await issue(ann, "Ann");
 			await issue(ben, "Ben");
-			// Each issue woke the idle check, which reads `by_last_used` once in the store's queue: a write queued
-			// after it ends after that read, so nothing of it lands among the recorded reads below.
+			// Each issue changed the idle routine's live query of the earliest sign-in, which reads `by_last_used` again
+			// in the store's queue: a write queued after it ends after that read, so nothing of it lands among the
+			// recorded reads below.
 			await signIns.revokeOf({ persons: [] }, context);
+			// A request's token: one physical read, its sign-in's row by key (in the transaction that would write its last
+			// use), nothing else.
+			runs.length = 0;
+			await signIns.verify(first.token, context);
+			const checked = runs.filter(ofSignIns);
+			assert.equal(checked.length, 1, `a token's check: ${checked.join(" | ")}`);
+			const keyed = plan(checked[0]!);
+			assert.ok(
+				keyed.length === 1 && keyed[0]!.startsWith(`SEARCH ${S} USING PRIMARY KEY `),
+				`a token's check: ${keyed.join(" | ")}`,
+			);
 			await assertPlans(recording, [
 				["rows.ofPerson", pages(signIns.rows.ofPerson, { person: ann }), `${S}:by_person`],
 				["rows.ofIdentity", pages(signIns.rows.ofIdentity, { provider: "test", subject: ann }), `${S}:by_identity`],
 			]);
 			// Every sign-in, in the key's order: a walk of the key from the bookmark on, never a sort.
+			const readWhole = new Set<string>();
 			for (const read of pages(signIns.rows.all, {})) {
 				for (const plan of await plansOf(read)) {
 					assert.ok(
@@ -83,6 +115,7 @@ describe("the plans of the sign-in plugin's reads", () => {
 						`rows.all: ${plan.join(" | ")}`,
 					);
 				}
+				for (const sql of reads) readWhole.add(sql);
 			}
 			// The writes that look rows up (a completion reads its identity by key).
 			await flow.identify({ provider: "test", subject: "ben", person: ben }, context);
@@ -106,18 +139,12 @@ describe("the plans of the sign-in plugin's reads", () => {
 					}
 				}
 			}
-			// Of everything read since the start, only the load at the start (and `rows.all`) reads the sign-ins whole;
-			// the idle check walks `by_last_used` from its start (its earliest row, the rows due).
-			const scans = [...ever].filter((sql) => plan(sql).some((step) => /^SCAN t( |$)/.test(step)));
-			assert.ok(
-				scans.length > 0 &&
-					scans.every(
-						(sql) =>
-							plan(sql).some((step) => step.includes(`INDEX ${S}:by_last_used`)) ||
-							(sql.includes(`"${S}"`) && !/ WHERE /.test(sql)),
-					),
-				scans.join(" | "),
+			// Of everything read since the start, only `rows.all` reads the sign-ins whole; the idle routine walks
+			// `by_last_used` from its start (its earliest row, the rows due).
+			const scans = [...ever].filter(
+				(sql) => ofSignIns(sql) && !readWhole.has(sql) && plan(sql).some((step) => whole(step)),
 			);
+			assert.deepEqual(scans, []);
 		} finally {
 			await http.close(context);
 			await host.close(context);

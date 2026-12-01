@@ -1,8 +1,9 @@
 // The probe on the server: `SessionAgent` served from the answers a test set (`ProbeAgents`), so the route to session
 // workers admits whom a test names, as the harness plugin's answer does in a Pi; `GET /_probe/principal`, which answers
-// who a request signed in as (401 for nobody: the route is not public); and two commands over the data directory's
-// socket for a launched `p4 server`, which no test can sign in to: `probe.start` starts the worker of a new session
-// (held by the server until it closes) and answers its session and pid, `probe.commit` commits one row.
+// who a request signed in as (401 for nobody: the route is not public); and commands over the data directory's socket
+// for a launched `p4 server`, which no test can sign in to: `probe.start` starts the worker of a new session (held by
+// the server until it closes) and answers its session and pid, `probe.image` has the last started worker fit an image
+// (`Probe.collectsAfterImage`), `probe.commit` commits one row.
 
 import {
 	and,
@@ -64,9 +65,10 @@ export default defineFacet((host) => {
 			),
 		};
 	});
+	/** The workers `probe.start` started, each held until its object ends (the server's close, a reload of the probe). */
+	const held: Reference<typeof Probe>[] = [];
 	contribute(host, "probe.start", (self) => {
 		const runtime = self.registry(ServerRuntime);
-		const held: Reference<typeof Probe>[] = [];
 		// The server's holds end with this object (the server's close, a reload of the probe).
 		self.open(
 			async () => held,
@@ -84,6 +86,13 @@ export default defineFacet((host) => {
 				await until(probe.state, (state) => state.kind === "live", ctx);
 				return { session, pid: probe.pid.value };
 			},
+		});
+	});
+	contribute(host, "probe.image", (self) => {
+		self.contribute(ServerCommands, {
+			name: "probe.image",
+			// The last started worker fits an image and says whether it collected after it (`Probe.collectsAfterImage`).
+			run: (ctx) => held.at(-1)!.collectsAfterImage({}, ctx),
 		});
 	});
 	contribute(host, "probe.commit", (self) => {

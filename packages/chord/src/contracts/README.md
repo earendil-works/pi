@@ -107,6 +107,13 @@ Rules:
   member maps each current value back (`events`, flat by member, as `state`)
   or refuses that version's binding (`"refuse"`); a removed or an added one needs none (an older consumer receives none
   of a removed one).
+- A removed method (or a changed one) may be served by a replacement, `{ call }`: `call(args, context, current)` gets
+  the old version's arguments and returns its result, for a caller granted the old method (a removed one a tick gave:
+  through a tick of the caller's version that gave it); `current` is the object's current methods and state members as
+  its factory returned them for the caller (`current.run(args, context)`, `current.notes.value`), typed by the current
+  version, a member a tick gives optional (there only while granted), its methods taking the replacement's own
+  `context` (`call` is generic in it: pass it on). Its calls are the provider's own code: no admission, argument check
+  or count of their own.
 - Contracts are branded: a spread or hand-built copy is refused everywhere.
 
 ## For Chord's layers (`internal.ts`)
@@ -124,7 +131,8 @@ Rules:
 - `currentVersion(contract)`, `currentMembers(contract)`, `versionAt(contract, version)`; `grantedMembers(version,
   granted)`: the members a binding granted `granted` has (shared per version and grant, a `WeakMap` by version);
   `grantedAt(contract, version, granted)`: the names a binding of an older `version` has when the current version
-  granted `granted` (its ticks read back through `imagesAt`, its given members by name; `granted` itself at the
+  granted `granted` (its ticks read back through `imagesAt`, each only when every member it gives there is granted;
+  its given members by name; a given member removed since through those ticks that gave it; `granted` itself at the
   current version; one set per version and grant, kept weakly); `grantIndexes(contract, version, granted)`: the wire's
   indexes of that set; `NO_GRANTS`; `takesNoArgs(method)`: whether its
   argument schema is `null`, so references and implementations omit the argument; `MembersImplementation` is a

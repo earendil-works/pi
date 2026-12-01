@@ -7,8 +7,11 @@ import { compileImages } from "@earendil-works/pi-images";
 import type { ImageProcessor } from "../../tools/image-processor.ts";
 import { type InstanceLifetime, PiImages } from "./processor.ts";
 
-/** A processor on the installed package's wasm, keeping its instance for `lifetime`, loaded on its first image. */
-export function installedPiImages(lifetime: InstanceLifetime): ImageProcessor {
+/**
+ * A processor on the installed package's wasm, keeping its instance for `lifetime` (`onDropped` as `createPiImages`
+ * takes it), loaded on its first image.
+ */
+export function installedPiImages(lifetime: InstanceLifetime, onDropped?: () => void): ImageProcessor {
 	let images: ImageProcessor | undefined;
 	return {
 		prepare(bytes, mimeType, limits) {
@@ -17,6 +20,7 @@ export function installedPiImages(lifetime: InstanceLifetime): ImageProcessor {
 				images = new PiImages(
 					readFile(path).then((wasm) => compileImages(wasm)),
 					lifetime,
+					onDropped,
 				);
 			}
 			return images.prepare(bytes, mimeType, limits);

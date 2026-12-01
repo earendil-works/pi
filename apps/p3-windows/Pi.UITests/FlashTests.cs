@@ -27,22 +27,29 @@ public sealed partial class FlashTests
 		using var animation = Settings.NoWindowAnimation();
 		// What is on screen before the app starts: what is behind its window until DWM composed it.
 		using var before = new ScreenSnapshot();
-		var process = Process.Start(PiApp.Executable)!;
-		int id = process.Id;
+		var data = PiApp.NewDataFolder();
+		// The started process is the test's own, from the start (Astra, the Polish re-review); UI Automation gets a
+		// handle of its own, which it disposes with the app.
+		Process? owned = null;
 		try
 		{
-			// UI Automation takes the process over (and disposes it with the app).
-			ReadTheWindowComingOnScreen(process, background, before);
+			owned = Process.Start(PiApp.StartInfo(data))!;
+			ReadTheWindowComingOnScreen(Process.GetProcessById(owned.Id), data, background, before);
 		}
 		finally
 		{
 			// Whatever failed, no app is left for the next test.
-			if (Process.GetProcesses().FirstOrDefault(running => running.Id == id) is { } left) left.Kill();
+			if (owned is { HasExited: false }) owned.Kill();
+			owned?.Dispose();
+			PiApp.RemoveFolder(data);
 		}
 	}
 
-	/// <summary>The readings of <paramref name="process"/>'s window from the moment it is on screen, asserted.</summary>
-	static void ReadTheWindowComingOnScreen(Process process, Rgb background, ScreenSnapshot before)
+	/// <summary>
+	/// The readings of <paramref name="process"/>'s window from the moment it is on screen, asserted;
+	/// <paramref name="data"/>, its WebView2 user data folder.
+	/// </summary>
+	static void ReadTheWindowComingOnScreen(Process process, string data, Rgb background, ScreenSnapshot before)
 	{
 		nint window = 0;
 		var clock = Stopwatch.StartNew();
@@ -59,8 +66,16 @@ public sealed partial class FlashTests
 		long shownTicks = 0;
 		var watching = Task.Run(() =>
 		{
-			var app = PiApp.Attach(process);
-			PiApp.Until(() => "the page shown", () => app.Shown);
+			var app = PiApp.Attach(process, data);
+			try
+			{
+				PiApp.Until(() => "the page shown", () => app.Shown);
+			}
+			catch
+			{
+				app.Dispose();
+				throw;
+			}
 			Interlocked.Exchange(ref shownTicks, clock.Elapsed.Ticks);
 			return app;
 		});

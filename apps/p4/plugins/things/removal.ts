@@ -1,170 +1,161 @@
-// Removing a workspace and telling the kinds a workspace is gone. A removal cuts the workspace's line in one commit
-// (its whole subtree gives nothing from then on: the index finds no way up), and a durable row in `things.removing`
-// keeps the rest due: background commits of one workspace each clear the subtree (links, grants, switches, members,
-// the things linked nowhere else with their delete hooks), the deepest text first is not needed (every workspace below
-// a cut line is gone already). Each cleared workspace gets a durable row in `things.gone`, and every kind's
-// `workspaceGone` hook runs for it, again with backoff and at every start, until all succeeded. One routine per store
-// attempt; a removal or a telling never runs twice at once.
+// Removing a workspace and telling the kinds a workspace is gone, as persisted jobs of the things store. A removal cuts
+// the workspace's line in one commit (its whole subtree gives nothing from then on: the index finds no way up) and
+// starts `things.remove` in it: its run clears the subtree in background commits of one workspace each (links, grants,
+// switches, members, the things linked nowhere else with their delete hooks), then the workspace itself. Each clear
+// starts `things.gone` in its commit: every kind's `workspaceGone` hook runs for the workspace. One run per workspace
+// (the key); a crash or a reload resumes it (`rerun`: clearing and telling are safe to repeat); what throws is tried
+// again with backoff (`retrying`). A run cut off by crashes waits for new code before it runs again (`jobs.ts`): the
+// telling for another registration of the kinds' hooks, the removal (the things store's own code) for the next process.
 
 import {
 	type Ctx,
-	defineTable,
+	defineJob,
+	type JobHandle,
+	obj,
 	type P4Principal,
-	query,
-	reportError,
-	sleep,
+	type Static,
+	type StoreSelf,
 	str,
-	type TableOf,
 	type Tx,
 	untilAborted,
 } from "@earendil-works/p4/v1";
 import type { ServerHooks } from "./hooks.ts";
+import {
+	CHAINED,
+	chainOnRestartLimit,
+	type HooksRegistry,
+	type MembersRegistry,
+	passCrashGate,
+	RetryState,
+	retrying,
+	untilAnyRegistrationChange,
+} from "./jobs.ts";
 
 /** A workspace being removed, with its path text: what is under it is cleared in background commits. */
-export const Removing = defineTable("things.removing", {
+export const RemoveArgs = obj({ workspace: str(), pathText: str(), ...CHAINED });
+
+/** What a `things.remove` run clears (see `RemoveArgs`). */
+export type RemoveArgs = Static<typeof RemoveArgs>;
+
+/** A workspace's removal: its subtree cleared, then itself (see the file's head). */
+export const Remove = defineJob("things.remove", {
 	version: 1,
-	columns: { workspace: str(), pathText: str() },
-	key: ["workspace"],
+	args: RemoveArgs,
+	result: obj({}),
+	state: RetryState,
+	persist: { resume: "rerun" },
 });
 
-/** A workspace gone (removed) whose kinds' `workspaceGone` hooks have not all run yet. */
-export const Gone = defineTable("things.gone", {
+/** A workspace gone (cleared) whose kinds are told. */
+export const GoneArgs = obj({ workspace: str(), ...CHAINED });
+
+/** What a `things.gone` run tells (see `GoneArgs`). */
+export type GoneArgs = Static<typeof GoneArgs>;
+
+/** Every kind's `workspaceGone` for one gone workspace (see the file's head). */
+export const Gone = defineJob("things.gone", {
 	version: 1,
-	columns: { workspace: str() },
-	key: ["workspace"],
+	args: GoneArgs,
+	result: obj({}),
+	state: RetryState,
+	persist: { resume: "rerun" },
 });
 
-/** What the removal needs of the store: its writes (one commit each, the index following) and its reads. */
+/** Who is told a workspace is gone: a kind (`kind`), or a member `member` of family `family`. */
+export type Told =
+	| { readonly kind: "kind"; readonly name: string }
+	| { readonly kind: "member"; readonly family: string; readonly member: string };
+
+/** What the removal needs of the store: its reads and writes, the registries, the process's incarnation. */
 export type RemovalStore = {
-	readonly removing: TableOf<typeof Removing>;
-	readonly gone: TableOf<typeof Gone>;
-	/** Runs `fn` as one transaction of the store that writes nothing the index reads. */
-	read<R>(fn: (tx: Tx) => Promise<R>, ctx: Ctx<P4Principal>): Promise<R>;
 	/** One workspace under `pathPrefix` that still has its line, if any (the named query `workspaces.under`). */
 	under(pathPrefix: string, ctx: Ctx<P4Principal>): Promise<string | undefined>;
-	/**
-	 * Clears workspace `workspace` in one write: everything written there, its line and thing; its `Gone` row put;
-	 * with `removed`, its `Removing` row goes in the same commit.
-	 */
-	clear(workspace: string, removed: boolean, ctx: Ctx<P4Principal>): Promise<void>;
-	/** Every registered kind's and family member's `workspaceGone` hook now, by the name of who gave it. */
-	workspaceGones(): ReadonlyMap<string, NonNullable<ServerHooks<unknown>["workspaceGone"]>>;
+	/** Clears workspace `workspace` in one write: everything written there, its line and thing; its telling started. */
+	clear(workspace: string, ctx: Ctx<P4Principal>): Promise<void>;
+	readonly hooks: HooksRegistry;
+	readonly members: MembersRegistry;
+	/** Who gives a `workspaceGone` now: each kind and family member with one. */
+	workspaceGoneNames(): readonly Told[];
+	/** The `workspaceGone` `told` gives now, if it still does: looked up as it is called, never kept across an await. */
+	workspaceGoneOf(told: Told): NonNullable<ServerHooks<unknown>["workspaceGone"]> | undefined;
+	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
+	incarnation(): string;
 };
 
-/** The delay after a failure; it doubles up to `LONGEST`. */
-const FIRST_DELAY = 1_000;
-const LONGEST = 60_000;
+/** Starts a workspace's removal and the tellings of gone workspaces, in a transaction, with its commit. */
+export type Removal = {
+	/** In `tx`: workspace `workspace`, whose line `tx` cuts, is cleared after the commit. */
+	removeIn(tx: Tx, args: RemoveArgs): void;
+	/** In `tx`: every kind is told workspace `workspace`, which `tx` clears, is gone. */
+	goneIn(tx: Tx, workspace: string): void;
+};
 
-/** The removals and gone workspaces of one store object (see the file's head). */
-export class Removal {
-	readonly #store: RemovalStore;
-	readonly #live = Promise.withResolvers<Ctx<P4Principal>>();
-	/** The store's own context once it serves. */
-	#serving: Ctx<P4Principal> | undefined;
-	/** The removals and tellings running, by workspace, so none runs twice at once. */
-	readonly #running = new Map<string, Promise<void>>();
-
-	constructor(store: RemovalStore) {
-		this.#store = store;
-	}
-
-	/**
-	 * The store's routine while it is live (its `ctx` the store's own): resumes what was due, then waits; once the
-	 * attempt ends, it ends after the work it started (the next attempt's resume never overlaps it).
-	 */
-	async serve(ctx: Ctx<P4Principal>): Promise<void> {
-		this.#serving = ctx;
-		this.#live.resolve(ctx);
-		await this.resume(ctx);
-		await untilAborted(ctx);
-		await Promise.all(this.#running.values());
-	}
-
-	/**
-	 * Every removal and telling due, started again: at the start, and whenever the kinds' hooks change. It ends with
-	 * `routine` (the caller's context) when the store never got to serve (its `onLive` failed first), so a close never
-	 * waits for it (ERNDL-1187).
-	 */
-	async resume(routine: Ctx<P4Principal>): Promise<void> {
-		const ctx =
-			this.#serving ?? (await Promise.race([this.#live.promise, untilAborted(routine).then(() => undefined)]));
-		if (ctx === undefined) return;
-		// Whole tables: the removals and tellings due are few rows, read at the start and when the hooks change.
-		const { removing, gone } = await this.#store.read(async (tx) => {
-			const due = { removing: [] as { workspace: string; pathText: string }[], gone: [] as { workspace: string }[] };
-			for await (const row of tx.rows(this.#store.removing, query(Removing))) due.removing.push(row);
-			for await (const row of tx.rows(this.#store.gone, query(Gone))) due.gone.push(row);
-			return due;
-		}, ctx);
-		for (const { workspace, pathText } of removing)
-			this.#start(`remove ${workspace}`, () => this.#clear(workspace, pathText));
-		for (const { workspace } of gone) this.tell(workspace);
-	}
-
-	/** The subtree of `workspace`, whose line a commit cut with its `Removing` row: cleared in the background. */
-	removed(workspace: string, pathText: string): void {
-		this.#start(`remove ${workspace}`, () => this.#clear(workspace, pathText));
-	}
-
-	/** `workspace` is gone and its `Gone` row written: every kind's `workspaceGone` runs (again, until all succeed). */
-	tell(workspace: string): void {
-		this.#start(`gone ${workspace}`, () => this.#tell(workspace));
-	}
-
-	/** Runs `work` under `key` unless it runs already. */
-	#start(key: string, work: () => Promise<void>): void {
-		if (this.#running.has(key)) return;
-		const running = work().finally(() => this.#running.delete(key));
-		this.#running.set(key, running);
-	}
-
-	/** Clears every workspace under `pathText`, one commit each, then `workspace` itself with its `Removing` row. */
-	async #clear(workspace: string, pathText: string): Promise<void> {
-		await this.#retried(`things: the removal of workspace ${workspace}`, async (ctx) => {
-			const store = this.#store;
-			for (;;) {
-				const below = await store.under(pathText, ctx);
-				if (below === undefined) break;
-				await store.clear(below, false, ctx);
-				this.tell(below);
-			}
-			await store.clear(workspace, true, ctx);
-			this.tell(workspace);
-			return true;
-		});
-	}
-
-	/** One telling of `workspace`: every kind's hook, then its row goes; whether all succeeded. */
-	async #tell(workspace: string): Promise<void> {
-		await this.#retried(`things: telling the kinds workspace ${workspace} is gone`, async (ctx) => {
-			let all = true;
-			for (const [kind, workspaceGone] of this.#store.workspaceGones()) {
-				try {
-					await workspaceGone(workspace, ctx);
-				} catch (error) {
-					all = false;
-					reportError(`things: ${kind}'s workspaceGone for ${workspace}; tried again later`, error, ctx);
-				}
-			}
-			if (!all) return false;
-			await this.#store.read(async (tx) => {
-				tx.delete(this.#store.gone, { workspace });
-				return null;
-			}, ctx);
-			return true;
-		});
-	}
-
-	/** Tries `once` until it answers true, with backoff; a throw is reported and tried again at the next start. */
-	async #retried(what: string, once: (ctx: Ctx<P4Principal>) => Promise<boolean>): Promise<void> {
-		const ctx = await this.#live.promise;
-		try {
-			for (let delay = FIRST_DELAY; !(await once(ctx)); delay = Math.min(delay * 2, LONGEST))
-				await sleep(delay, ctx);
-		} catch (error) {
-			// The store's attempt ended (its context aborted the wait): the next one resumes from what is due.
-			if (ctx.abortSignal?.aborted === true) return;
-			reportError(`${what}; tried again at the next start`, error, ctx);
-		}
-	}
+/** Declares the things store's `things.remove` and `things.gone` jobs on `self` (see the file's head). */
+export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore): Removal {
+	const remove: JobHandle<RemoveArgs, unknown, unknown> = self.job(Remove, {
+		run: async ({ workspace, pathText, crashedIn }, ctx) => {
+			// The store's own code crashed: it changes with the next process (a restart, an upgrade), never in this one.
+			await passCrashGate(
+				crashedIn,
+				async (gate) => {
+					await untilAborted(gate);
+					throw gate.abortSignal!.reason;
+				},
+				ctx,
+			);
+			await retrying(
+				`things: the removal of workspace ${workspace}`,
+				async (once) => {
+					for (;;) {
+						const below = await store.under(pathText, once);
+						if (below === undefined) break;
+						await store.clear(below, once);
+					}
+					await store.clear(workspace, once);
+				},
+				ctx,
+			);
+			return {};
+		},
+		finish: chainOnRestartLimit(
+			() => remove,
+			(args) => args.workspace,
+			store.incarnation,
+		),
+	});
+	const gone: JobHandle<GoneArgs, unknown, unknown> = self.job(Gone, {
+		run: async ({ workspace, crashedIn }, ctx) => {
+			await passCrashGate(crashedIn, (gate) => untilAnyRegistrationChange(store.hooks, store.members, gate), ctx);
+			await retrying(
+				`things: telling the kinds workspace ${workspace} is gone`,
+				async (once) => {
+					// Every hook runs even when one throws; the run tries them all again. Who to tell is taken now, each
+					// hook looked up as it is called (a plugin may reload during the one before; one gone is skipped).
+					const failed: unknown[] = [];
+					for (const told of store.workspaceGoneNames()) {
+						const workspaceGone = store.workspaceGoneOf(told);
+						if (workspaceGone === undefined) continue;
+						try {
+							await workspaceGone(workspace, once);
+						} catch (error) {
+							const name = told.kind === "kind" ? told.name : `${told.family}'s ${told.member}`;
+							failed.push(new Error(`${name}'s workspaceGone`, { cause: error }));
+						}
+					}
+					if (failed.length > 0) throw new AggregateError(failed, `${failed.length} workspaceGone hooks failed`);
+				},
+				ctx,
+			);
+			return {};
+		},
+		finish: chainOnRestartLimit(
+			() => gone,
+			(args) => args.workspace,
+			store.incarnation,
+		),
+	});
+	return {
+		removeIn: (tx, args) => void tx.start(remove, args, { key: args.workspace }),
+		goneIn: (tx, workspace) => void tx.start(gone, { workspace }, { key: workspace }),
+	};
 }

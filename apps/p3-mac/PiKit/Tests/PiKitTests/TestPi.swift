@@ -3,8 +3,9 @@
 // sign-in cookie for the current token, named per Pi as p3's `p3-<id>`, a 403 for any other) and answers every other
 // request with an empty document, as a p3 whose page has not rendered yet would look to the app (`/early`: one whose
 // script says `ready` at once and to each `show`; `/cut`: the start of one, then the connection reset; `/stall`: the
-// start of one, never the rest), recording the sign-in cookies it came with, its own and any other Pi's. Its answers
-// can be held back (`hold`) to keep a navigation provisional.
+// start of one, never the rest; `/garbled`: the start of one, then what is no HTTP; `/redirect-loop`: a redirect to
+// itself), recording the sign-in cookies it came with, its own and any other Pi's. Its answers can be held back
+// (`hold`) to keep a navigation provisional.
 import Darwin
 import Foundation
 @testable import PiKit
@@ -100,8 +101,23 @@ final class TestPi: @unchecked Sendable {
 				start(client, reset: path == "/cut")
 				return
 			}
-			let body = path == "/early" ? Self.early : "<!doctype html><title>Pi</title><div id=root></div>"
-			response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+			if path == "/garbled" {
+				// The start of a document in a chunk, enough to commit, then a chunk that is none.
+				let start = "<!doctype html><title>Pi</title><div id=root></div>" + String(repeating: " ", count: 8192)
+				let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\n"
+				let chunk = String(start.utf8.count, radix: 16) + "\r\n" + start + "\r\n"
+				_ = Array((head + chunk).utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
+				usleep(500_000)
+				let garbage = "zz-not-a-chunk\r\n\r\n"
+				_ = Array(garbage.utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
+				return
+			}
+			if path == "/redirect-loop" {
+				response = "HTTP/1.1 302 Found\r\nLocation: /redirect-loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+			} else {
+				let body = path == "/early" ? Self.early : "<!doctype html><title>Pi</title><div id=root></div>"
+				response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+			}
 		}
 		_ = Array(response.utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
 	}
@@ -146,8 +162,8 @@ final class TestPi: @unchecked Sendable {
 	/// The page's origin.
 	var origin: URL { URL(string: "http://127.0.0.1:\(port)")! }
 
-	/// The owner link's post: reads its body, answers a sign-in cookie for the current token (`cookieName`, the token its
-	/// value), 403 for any other.
+	/// The owner link's post: reads its body, answers a sign-in cookie for the current token (`cookieName`, the token
+	/// its value), 403 for any other.
 	private func signIn(_ head: String, _ client: Int32) -> String {
 		let length = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }
 			.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
@@ -173,7 +189,8 @@ final class TestPi: @unchecked Sendable {
 	/// The pages requested so far, each with the sign-in cookies it came with, by name.
 	var pages: [(path: String, cookies: [String: String])] { lock.withLock { pageRequests } }
 
-	/// Leaves the next request on the command channel unanswered, the connection open: the client waits out its timeout.
+	/// Leaves the next request on the command channel unanswered, the connection open: the client waits out its
+	/// timeout.
 	func silenceNextChannelRequest() {
 		silent.add()
 	}

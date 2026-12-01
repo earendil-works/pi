@@ -1,8 +1,8 @@
 // The backup plugin's contracts. Each store (the server's, and one per session) uploads its outbox to a backup target.
 //
 // Who uses which contract:
-// - the owner: `Backups` (whether sessions are backed up by default, and an overview) and `BackupsList` (the sessions
-//   in one state);
+// - the owner: `Backups` (whether sessions are backed up by default, where backups go, and an overview) and
+//   `BackupsList` (the sessions in one state);
 // - a session's worker: `SessionBackup` (whether to back up its store, and where its backup stands).
 //
 // What is stored: a session's row keeps only its state (`BackupState`) and changes only when that state changes.
@@ -25,10 +25,12 @@ import {
 	type Static,
 	str,
 	union,
+	unknown,
 } from "@earendil-works/p3/v1";
 
 /**
- * Where a store's backup stands. This is what a session's row stores.
+ * Where a store's backup stands. A session's row stores it as `store.ts`'s own frozen copy (`StoredState`), so a change
+ * here (a new reason) also needs a new version there; the type check at the store's door says so.
  * - `synced`: everything is uploaded.
  * - `retrying`: the last upload failed; it is retried by itself.
  * - `paused` (`off`): backup is off. The outbox keeps the commits, so turning it on again uploads only those.
@@ -60,7 +62,13 @@ export const BackupStatus = obj({
 /** What an uploader reports. */
 export type BackupStatus = Static<typeof BackupStatus>;
 
-/** How many sessions are in each state. */
+/** The kind of a state a session's row stores: every `BackupState` kind. */
+export const StateKind = oneOf("synced", "retrying", "paused", "stopped");
+
+/** The kind of a state a session's row stores. */
+export type StateKind = Static<typeof StateKind>;
+
+/** How many sessions are in each state, stored as `store.ts`'s own frozen copy (`StoredCounts`), as `BackupState`. */
 export const Counts = obj({ synced: num(), retrying: num(), paused: num(), stopped: num() });
 
 /** How many sessions are in each state. */
@@ -73,20 +81,31 @@ export const SessionBackupRow = obj({ session: str(), state: BackupState, since:
 export type SessionBackupRow = Static<typeof SessionBackupRow>;
 
 /**
- * The owner's overview: whether sessions are backed up by default, the server store's status (`null` until it first
- * reports), and how many sessions are in each state.
+ * Where backups go, as the owner chose it: a target type (`BackupTargets` in `targets.ts`: `folder`, `radius`, …)
+ * and its settings, of that type's schema.
+ */
+export const TargetChoice = obj({ type: str({ min: 1, max: 100 }), settings: unknown() });
+
+/** Where backups go, as the owner chose it. */
+export type TargetChoice = Static<typeof TargetChoice>;
+
+/**
+ * The owner's overview: whether sessions are backed up by default, where backups go (`null` until chosen), the server
+ * store's status (`null` until it first reports), and how many sessions are in each state.
  *
  * The default applies to every session that has no choice of its own. A session's own choice (on or off) stays when the
  * default changes.
  */
 export const Backups = remote("backup.backups", {
-	version: 1,
+	// Version 2: where backups go (`target`, `setTarget`).
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	// The owners' only: admitted by the things plugin's `admitOwner`.
 	admission: obj({}),
 	state: {
 		defaultEnabled: bool(),
+		target: union([TargetChoice, nul()]),
 		server: union([BackupStatus, nul()]),
 		counts: Counts,
 	},
@@ -95,6 +114,11 @@ export const Backups = remote("backup.backups", {
 		setDefault: method(bool()),
 		/** Sets session `session`'s own choice: on, off, or `null` to follow the default again. */
 		setSession: method(obj({ session: str(), enabled: union([bool(), nul()]) })),
+		/**
+		 * Sets where backups go, or `null` for nowhere. A choice is checked against its target type's settings and opened
+		 * once: one that does not open now is refused with why (the folder not there, the machine not reachable).
+		 */
+		setTarget: method(union([TargetChoice, nul()])),
 	},
 });
 
@@ -104,7 +128,7 @@ export const Backups = remote("backup.backups", {
  */
 export const BackupsList = remote("backup.list", {
 	version: 1,
-	params: { view: str(), state: oneOf("synced", "retrying", "paused", "stopped") },
+	params: { view: str(), state: StateKind },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(SessionBackupRow) },

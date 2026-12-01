@@ -5,6 +5,7 @@
 import {
 	and,
 	bool,
+	type Ctx,
 	defineState,
 	defineTable,
 	eq,
@@ -13,36 +14,51 @@ import {
 	host as hostColumn,
 	int,
 	invalid,
+	type JsonValue,
+	json,
+	lit,
 	local,
 	method,
 	ne,
 	nul,
+	num,
 	obj,
 	oneOf,
+	opt,
 	type P3Principal,
 	queries,
 	query,
+	type Reference,
 	Session,
+	type Static,
 	str,
+	type TableItem,
 	union,
+	unknown,
 } from "@earendil-works/p3/v1";
 import { SessionsStore } from "@earendil-works/p3/v1/server";
-import { type BackupState, BackupStatus, Counts, SessionBackupRow } from "./contract.ts";
+import { type BackupState, BackupStatus, Counts, SessionBackupRow, StateKind, TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
 
 /**
- * The backup's store, once per server: whether sessions are backed up by default, each session's own choice, and each
- * session's backup state.
+ * The backup's store, once per server: whether sessions are backed up by default, where backups go, each session's own
+ * choice, and each session's backup state.
  */
 export const BackupStore = local("backup.store", {
-	version: 1,
+	// Version 2: where backups go (`target`, `setTarget`).
+	version: 2,
 	params: {},
 	members: {
 		defaultEnabled: bool(),
 		/** Sets whether sessions without a choice of their own are backed up. */
 		setDefault: method(bool()),
-		/** Each session's own choice: `default` (follow it), `on` or `off`. A session without a row follows the default. */
-		choices: queries(obj({ choice: oneOf("default", "on", "off") }), {
+		/** Where backups go; `null` until the owner chose. */
+		target: union([TargetChoice, nul()]),
+		/** Sets where backups go (checked and opened once, refused with why), or `null` for nowhere. */
+		setTarget: method(union([TargetChoice, nul()])),
+		/** Each session's own choice: on, off, or `null` to follow the default. A session without a row follows it. */
+		choices: queries(obj({ enabled: union([bool(), nul()]) }), {
 			/** Session `session`'s own choice, if it has one. */
 			one: obj({ session: str() }),
 		}),
@@ -53,7 +69,7 @@ export const BackupStore = local("backup.store", {
 			/** Session `session`'s state, if it reported one. */
 			one: obj({ session: str() }),
 			/** The sessions in state `state`, the longest in it first. */
-			inState: obj({ state: str() }),
+			inState: obj({ state: StateKind }),
 		}),
 		/** How many sessions are in each state. */
 		counts: Counts,
@@ -73,6 +89,20 @@ const Settings = defineState("backup.settings", {
 });
 
 /**
+ * Where backups go, version 1: one row (`id` is `pi`) once the owner chose, none before. A target type's name and its
+ * settings, opaque here (each target type checks its own with its schema), so a new target type needs no migration. A
+ * table, not a document: settings are any JSON value, and a document's schema cannot say so.
+ */
+const Targets = defineTable("backup.target", {
+	version: 1,
+	columns: { id: str(), type: str(), settings: json(unknown(), { version: 1 }) },
+	key: ["id"],
+});
+
+/** The key of the one row of `Targets`. */
+const PI = { id: "pi" };
+
+/**
  * Version 1 (596540d43): each session's own choice, one row per session that has one: `on` or `off`. Kept as it was
  * deployed: a history is never edited in place (decision 125).
  */
@@ -83,16 +113,11 @@ const SessionsV1 = defineTable("backup.sessions", {
 });
 
 /**
- * One row per session that has a choice of its own or reported a state. Keyed by the session, so a session's export
- * and delete carry it. A row that would hold neither (`default`, `none`) is deleted.
- * - `choice`: `default`, `on` or `off`.
- * - `state`: `BackupState`'s kind (`none` before the first report), with its `reason` and `error` (empty when it has
- *   none), and `since`, when it got this state. Written only when the state changes, never per report.
- * - By state, for the owner's list.
- * Version 2 adds the state; a row of version 1 holds a choice only, so it gets `NO_STATE` and stored data survives the
- * update (decision 125).
+ * Version 2 (d725b9d53): the state as text columns: `state` (`BackupState`'s kind, `none` before the first report),
+ * its `reason` and `error` (empty when it has none), `since`, and the index `by_state`. A row of version 1 holds a
+ * choice only, so it gets no state. Kept as it was deployed (decision 125).
  */
-const Sessions = evolveTable(SessionsV1, (t) =>
+const SessionsV2 = evolveTable(SessionsV1, (t) =>
 	t
 		.add("state", str({ default: "none" }))
 		.add("reason", str({ default: "" }))
@@ -101,8 +126,76 @@ const Sessions = evolveTable(SessionsV1, (t) =>
 		.index("by_state", ["state", "since"]),
 );
 
-/** A row's state before the session's first report. */
-const NO_STATE = { state: "none", reason: "", error: "", since: 0 };
+/**
+ * A session's backup state as `backup.sessions` stores it, version 1: `BackupState` as it was when version 3 of the
+ * table was made, frozen here. The contract's `BackupState` may change (a new reason); this may not, as Chord records
+ * its fingerprint with the table: a change is a new version, `json(StoredStateV2, { version: 2, migrate })` in a new
+ * table version, with its test (decision 125). The two are the same shape today, so a state passes from one to the
+ * other as it is, and a contract edit fails the type check here.
+ */
+const StoredState = union([
+	obj({ kind: lit("synced") }),
+	obj({ kind: lit("retrying"), error: str() }),
+	obj({ kind: lit("paused"), reason: oneOf("off") }),
+	obj({ kind: lit("stopped"), reason: oneOf("diverged", "behind", "refused"), error: str() }),
+]);
+
+/** A session's backup state as `backup.sessions` stores it. */
+type StoredState = Static<typeof StoredState>;
+
+/**
+ * One row per session that has a choice of its own or reported a state. Keyed by the session.
+ * - `enabled`: the session's own choice, on or off; missing, it follows the default.
+ * - `state`: its backup state, missing before the first report; `since`, when its kind last changed. Written only
+ *   when the state changes, never per report.
+ * - `kind`: `state`'s kind, or `none` without one: text, because the owner's list reads it through the index
+ *   `by_state`, and a `json(...)` column has no index.
+ *
+ * Version 3 stores the choice and the state as typed values; version 2 kept them as text, read back with casts. The
+ * data step converts each version 2 row (`enabledOfText`, `stateOfText`). Both new columns are `opt(...)`, as Chord's
+ * `add` needs for rows already there, and both are missing for a reason: `enabled` for a session that follows the
+ * default, `state` for one that never reported (`kind` is then `none`).
+ */
+const Sessions = evolveTable(SessionsV2, (t) =>
+	t
+		.rename("state", "kind")
+		.add("enabled", opt(bool()))
+		.add("state", opt(json(StoredState, { version: 1 })))
+		.rows((row) => ({ enabled: enabledOfText(row.choice), state: stateOfText(row.kind, row.reason, row.error) }))
+		.drop("choice")
+		.drop("reason")
+		.drop("error"),
+);
+
+/** Version 2's choice text as `enabled`: `on` and `off`; `default` follows the default (missing). */
+function enabledOfText(text: string): boolean | undefined {
+	return text === "on" ? true : text === "off" ? false : undefined;
+}
+
+/**
+ * Version 2's state columns as a `StoredState`, none for `none`. Only this plugin wrote them, always one of the
+ * kinds with its own reasons; a reason it never wrote reads as the first of its kind.
+ */
+function stateOfText(kind: string, reason: string, error: string): StoredState | undefined {
+	switch (kind) {
+		case "synced":
+			return { kind: "synced" };
+		case "retrying":
+			return { kind: "retrying", error };
+		case "paused":
+			return { kind: "paused", reason: "off" };
+		case "stopped":
+			return { kind: "stopped", reason: reason === "behind" || reason === "refused" ? reason : "diverged", error };
+		default:
+			return undefined;
+	}
+}
+
+/**
+ * How many sessions are in each state as `backup.counts` stores it, version 1: the contract's `Counts`, frozen here for
+ * the reason `StoredState` is (a new state in the contract is a new version of this state, with its migration).
+ */
+const StoredCounts = obj({ synced: num(), retrying: num(), paused: num(), stopped: num() });
 
 /**
  * How many sessions are in each state, kept as the rows change: in the same commit as the row whose state changes.
@@ -110,7 +203,7 @@ const NO_STATE = { state: "none", reason: "", error: "", since: 0 };
  * every session to `retrying` and back would read the whole table once per session.
  */
 const StateCounts = defineState("backup.counts", {
-	schema: Counts,
+	schema: StoredCounts,
 	version: 1,
 	initial: () => ({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
 	persist: true,
@@ -122,6 +215,14 @@ const StateCounts = defineState("backup.counts", {
 export function serveStore(host: FacetHost<P3Principal>): void {
 	host.serve(BackupStore, (_params, self) => {
 		const settings = self.state(Settings);
+		const targetRows = self.table(Targets);
+		// The key. Its one row, live: run again only by a commit that writes it (`setTarget`), never by a report.
+		const targetRow = self.query(
+			targetRows,
+			query(Targets).where((c) => eq(c.id, PI.id)),
+			1,
+		);
+		const targets = self.registry(BackupTargets);
 		const rows = self.table(Sessions);
 		const counts = self.state(StateCounts);
 		const sessions = self.get(SessionsStore, {});
@@ -133,10 +234,23 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 				}, ctx);
 				return null;
 			},
+			target: self.derive([targetRow], ([rows]) => {
+				const row = rows[0];
+				// A json column holds JSON.
+				return row === undefined ? null : { type: row.type, settings: row.settings as JsonValue };
+			}),
+			setTarget: async (choice, ctx) => {
+				if (choice !== null) await checkTarget(targets.value, choice, ctx);
+				await self.tx(async (tx) => {
+					if (choice === null) tx.delete(targetRows, PI);
+					else tx.put(targetRows, { ...PI, ...choice });
+					return null;
+				}, ctx);
+				return null;
+			},
 			choices: self.queries(
 				rows,
-				// `choice` holds only what this plugin wrote.
-				{ map: (row) => ({ choice: row.choice as "default" | "on" | "off" }) },
+				{ map: (row) => ({ enabled: row.enabled ?? null }), reads: ["enabled"] },
 				{
 					// The key.
 					one: ({ session }: { session: string }) =>
@@ -145,51 +259,64 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 			),
 			states: self.queries(
 				rows,
-				{ map: (row) => ({ session: row.session.params.id, state: stateOf(row), since: row.since }) },
+				// Neither query reads a row without a state: `one` leaves out `none`, and `inState` takes a stored kind only.
+				{
+					map: (row) => ({ session: row.session.params.id, state: row.state!, since: row.since }),
+					reads: ["session", "state", "since"],
+				},
 				{
 					// The key; a row without a reported state is left out.
 					one: ({ session }: { session: string }) =>
-						query(Sessions).where((c) => and(eq(c.session, Session({ id: session })), ne(c.state, "none"))),
+						query(Sessions).where((c) => and(eq(c.session, Session({ id: session })), ne(c.kind, "none"))),
 					// Index `by_state`.
-					inState: ({ state }: { state: string }) =>
+					inState: ({ state }: { state: StateKind }) =>
 						query(Sessions)
-							.where((c) => eq(c.state, state))
+							.where((c) => eq(c.kind, state))
 							.orderBy((c) => c.since, "asc"),
 				},
 			),
 			counts,
 			report: async ({ session, status }, ctx) => {
-				const stored = storedOf(status);
+				const state = status.state;
 				// `uploading` and the last commit change on every upload: they are never stored.
-				if (stored === undefined) return null;
-				await self.tx(async (tx) => {
-					const key = { session: Session({ id: session }) };
-					const row = await tx.get(rows, key);
-					if (row === undefined) tx.put(rows, { ...key, choice: "default", ...stored, since: status.at });
-					else if (row.state !== stored.state || row.reason !== stored.reason || row.error !== stored.error) {
-						tx.update(rows, key, { ...stored, since: status.at });
-					} else return null;
-					// A new reason or error in the same state changes no count.
-					if (row?.state !== stored.state) recount(await tx.draft(counts), row?.state, stored.state);
-					return null;
-				}, ctx);
+				if (state.kind === "uploading") return null;
+				const key = { session: Session({ id: session }) };
+				/** Stores the state; `false` when the session has no row and `exists` is not known. */
+				const store = (exists: boolean) =>
+					self.tx(async (tx) => {
+						const row = await tx.get(rows, key);
+						if (row === undefined && !exists) return false;
+						const from = row?.state;
+						if (from !== undefined && sameState(from, state)) return true;
+						// Another reason or error in the same kind: `since` stays, so the list keeps the longest first.
+						if (from?.kind === state.kind) {
+							tx.update(rows, key, { state });
+							return true;
+						}
+						const written = { kind: state.kind, state, since: status.at };
+						if (row === undefined) tx.put(rows, { ...key, ...written });
+						else tx.update(rows, key, written);
+						recount(await tx.draft(counts), from?.kind, state.kind);
+						return true;
+					}, ctx);
+				// A late report of a deleted session would make its row again: a session's first report checks it exists.
+				if (!(await store(false))) {
+					await mustExist(sessions, session, ctx);
+					await store(true);
+				}
 				return null;
 			},
 			setSession: async ({ session, enabled }, ctx) => {
-				// A choice for a session that does not exist would be a document nobody reads.
-				const found = await sessions.sessions.one.page({ id: session }, 1, ctx);
-				if (found.items.length === 0) {
-					throw invalid("args", `backup: no session ${session}`, { message: messages.message("noSession") });
-				}
+				// A choice for a session that does not exist would be a row nobody reads.
+				await mustExist(sessions, session, ctx);
 				await self.tx(async (tx) => {
 					const key = { session: Session({ id: session }) };
-					const choice = enabled === null ? "default" : enabled ? "on" : "off";
 					const row = await tx.get(rows, key);
 					if (row === undefined) {
-						if (choice !== "default") tx.put(rows, { ...key, choice, ...NO_STATE });
-					} else if (choice === "default" && row.state === "none") tx.delete(rows, key);
-					// The row also holds the session's state: only `choice` changes.
-					else tx.update(rows, key, { choice });
+						if (enabled !== null) tx.put(rows, { ...key, enabled, kind: "none", since: 0 });
+					} else if (enabled === null && row.state === undefined) tx.delete(rows, key);
+					// The row also holds the session's state: only `enabled` changes (`undefined` clears it).
+					else tx.update(rows, key, { enabled: enabled ?? undefined });
 					return null;
 				}, ctx);
 				return null;
@@ -198,40 +325,47 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 	});
 }
 
-/** A reported status as its row keeps it: its kind, reason and error; `undefined` for `uploading`, never stored. */
-function storedOf(status: BackupStatus): { state: keyof Counts; reason: string; error: string } | undefined {
-	const state = status.state;
-	switch (state.kind) {
-		case "uploading":
-			return undefined;
+/** Refuses `choice` unless it opens now with the target types `types`; the target opened is closed again. */
+async function checkTarget(
+	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
+	choice: TargetChoice,
+	ctx: Ctx<P3Principal>,
+): Promise<void> {
+	const opened = await openChoice(types, choice, ctx);
+	if (opened.kind !== "open") {
+		throw invalid("args", `backup: target ${choice.type} did not open (${opened.kind})`, { message: opened.message });
+	}
+	await opened.target.close(ctx);
+}
+
+/** Refuses session `session` when the sessions plugin has none of that id. */
+async function mustExist(
+	sessions: Reference<typeof SessionsStore>,
+	session: string,
+	ctx: Ctx<P3Principal>,
+): Promise<void> {
+	const found = await sessions.sessions.one.page({ id: session }, 1, ctx);
+	if (found.items.length === 0) {
+		throw invalid("args", `backup: no session ${session}`, { message: messages.message("noSession") });
+	}
+}
+
+/** Whether `a` and `b` are the same state: the same kind, reason and error. */
+function sameState(a: StoredState, b: BackupState): boolean {
+	switch (a.kind) {
 		case "synced":
-			return { state: state.kind, reason: "", error: "" };
+			return b.kind === "synced";
 		case "retrying":
-			return { state: state.kind, reason: "", error: state.error };
+			return b.kind === "retrying" && b.error === a.error;
 		case "paused":
-			return { state: state.kind, reason: state.reason, error: "" };
+			return b.kind === "paused" && b.reason === a.reason;
 		case "stopped":
-			return { state: state.kind, reason: state.reason, error: state.error };
+			return b.kind === "stopped" && b.reason === a.reason && b.error === a.error;
 	}
 }
 
-/** A row's state as `BackupState`. Its columns hold only what `storedOf` wrote. */
-function stateOf(row: { state: string; reason: string; error: string }): BackupState {
-	switch (row.state) {
-		case "retrying":
-			return { kind: "retrying", error: row.error };
-		case "paused":
-			return { kind: "paused", reason: row.reason as "off" };
-		case "stopped":
-			return { kind: "stopped", reason: row.reason as "diverged" | "behind" | "refused", error: row.error };
-		default:
-			return { kind: "synced" };
-	}
-}
-
-/** Moves one session from state `from` (`none` or missing: not counted yet) to state `to` in `counts`. */
-function recount(counts: Counts, from: string | undefined, to: keyof Counts): void {
-	// `from` holds only what `storedOf` wrote, or `none`.
-	if (from !== undefined && from !== "none") counts[from as keyof Counts] -= 1;
+/** Moves one session from state `from` (`undefined`: not counted yet) to state `to` in `counts`. */
+function recount(counts: Counts, from: keyof Counts | undefined, to: keyof Counts): void {
+	if (from !== undefined) counts[from] -= 1;
 	counts[to] += 1;
 }

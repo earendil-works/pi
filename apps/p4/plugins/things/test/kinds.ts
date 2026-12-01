@@ -1,20 +1,25 @@
 // The things plugin's tests' kinds: a board with the prototype's four ticks (read, write, draw, moderate: for everyone,
 // so any grant the random tests write is accepted), a tick only for agents (`bash`) and one only for people (`look`),
 // served with `thingServer` (the members as the ticks give them; hooks that record what they were called with); and
-// the workspace tests' kinds: a leaf workspace family member (a session's shape), a kind only people make (a login),
+// the workspace tests' kinds: a leaf workspace family member (a session's shape), one with an app view, a kind only
+// people make (a login),
 // and one that stacks `nearest` (session defaults).
 
 import {
+	bool,
 	constant,
 	defineFacet,
 	memberNames,
 	method,
 	obj,
+	opt,
 	type P4Principal,
 	type PluginFacet,
 	str,
+	untilAborted,
 } from "@earendil-works/p4/v1";
 import { defineThing, type ThingKind } from "../kind.ts";
+import { catalogOf, MAKE_ANY } from "../makes.ts";
 import { thingFamilyMemberServer, thingServer } from "../thing-server.ts";
 import { WorkspaceKind } from "../workspace.ts";
 
@@ -120,6 +125,56 @@ export const TestLeaf = WorkspaceKind.familyMember("test.leaf", {
 	input: obj({}),
 });
 
+/**
+ * A workspace family member with an app view (an app's own workspace, the coding app's shape): made only in a plain
+ * workspace (`madeIn`), by anyone; the workspaces below inherit its app.
+ */
+export const TestArea = WorkspaceKind.familyMember("test.area", {
+	version: 1,
+	leaf: false,
+	makers: "anyone",
+	madeIn: ["things.plain"],
+	input: obj({}),
+	app: "test.app",
+});
+
+/** What the session-shaped member's and the seeded kind's hooks were called with, and what they are told to do. */
+export const MADE = {
+	making: [] as string[],
+	made: [] as string[],
+	deleted: [] as string[],
+	/** How many `made` calls fail before one succeeds, and how many there were. */
+	madeFails: 0,
+	calls: 0,
+	/** What `making` waits for before it answers (`undefined`: nothing). */
+	gate: undefined as Promise<void> | undefined,
+	/** What the seeded kind's `made` waits for, once counted, before it goes on (`undefined`: nothing; a stop ends it). */
+	madeGate: undefined as Promise<void> | undefined,
+};
+
+/**
+ * A session's shape (target §9): a leaf whose named agent party is put in at the make (`agent`), its input resolved
+ * by `making` (`resolved`: what `made` gets), whose agents may make anything there by default.
+ */
+export const TestSession = WorkspaceKind.familyMember("test.session", {
+	version: 1,
+	leaf: true,
+	agent: true,
+	makers: "anyone",
+	input: obj({ shared: opt(bool()) }),
+	resolved: obj({ shared: bool() }),
+	defaultTicks: { agents: [MAKE_ANY] },
+});
+
+/** A kind whose `making` may wait and whose `made` may fail (a seed's shape): Use, for everyone and the agents. */
+export const Seeded = defineThing("test.seeded", {
+	version: 1,
+	makers: "anyone",
+	ticks: { use: { label: label("use") } },
+	defaultTicks: { everyone: ["use"], agents: ["use"] },
+	input: obj({ text: opt(str()) }),
+});
+
 /** A kind only people make (a login): Use, for agents. */
 export const Login = defineThing("test.login", {
 	version: 1,
@@ -147,22 +202,70 @@ export const Tools = defineThing("test.tools", {
 /** The plugin of the workspace tests' kinds. */
 export const SPACES_PLUGIN = "p4-test-spaces";
 
-/** The workspace tests' kinds served: the leaf family member with hooks that record, the login, the defaults, the tools. */
-export const spacesFacet = defineFacet((host) => {
-	thingFamilyMemberServer(host, TestLeaf, {
-		making: async ({ thing }) => void LEAF.made.push(thing),
-		workspaceGone: async (workspace) => {
-			if (LEAF.goneFails > 0) {
-				LEAF.goneFails--;
-				throw new Error("the leaf's cleanup failed");
-			}
-			LEAF.gone.push(workspace);
-		},
+/**
+ * The workspace tests' kinds served: the leaf family member with hooks that record, the area, the session-shaped
+ * member (unless `session` is false: as after its removal), the seeded kind, the login, the defaults, the tools.
+ */
+export function spacesFacetOf({ session }: { readonly session: boolean }) {
+	return defineFacet((host) => {
+		thingFamilyMemberServer(host, TestLeaf, {
+			making: async ({ thing }) => void LEAF.made.push(thing),
+			workspaceGone: async (workspace) => {
+				if (LEAF.goneFails > 0) {
+					LEAF.goneFails--;
+					throw new Error("the leaf's cleanup failed");
+				}
+				LEAF.gone.push(workspace);
+			},
+		});
+		thingFamilyMemberServer(host, TestArea, {});
+		if (session)
+			thingFamilyMemberServer(host, TestSession, {
+				making: async ({ workspace, input }) => {
+					MADE.making.push(workspace);
+					await MADE.gate;
+					return { input: { shared: input.shared ?? true }, showsThings: false, view: "test.view" };
+				},
+				made: async ({ workspace, input }) => {
+					MADE.calls++;
+					if (MADE.madeFails > 0) {
+						MADE.madeFails--;
+						throw new Error("the session's seeds could not be made");
+					}
+					MADE.made.push(`${workspace} ${input.shared}`);
+				},
+				deleted: async (workspace) => void MADE.deleted.push(workspace),
+			});
+		thingServer(host, Seeded, {
+			implement: () => ({}),
+			making: async ({ thing }) => {
+				MADE.making.push(thing);
+				await MADE.gate;
+			},
+			made: async ({ thing, input }, ctx) => {
+				MADE.calls++;
+				// Waited for until it opens, or until the store stops (its context aborts).
+				await Promise.race([MADE.madeGate, untilAborted(ctx)]);
+				ctx.abortSignal?.throwIfAborted();
+				if (MADE.madeFails > 0) {
+					MADE.madeFails--;
+					throw new Error("the seed could not be made");
+				}
+				MADE.made.push(`${thing} ${input.text ?? ""}`);
+			},
+			deleted: async (thing) => void MADE.deleted.push(thing),
+		});
+		thingServer(host, Login, { implement: () => ({}) });
+		thingServer(host, Defaults, { implement: () => ({}) });
+		thingServer(host, Tools, { implement: () => ({}) });
 	});
-	thingServer(host, Login, { implement: () => ({}) });
-	thingServer(host, Defaults, { implement: () => ({}) });
-	thingServer(host, Tools, { implement: () => ({}) });
-});
+}
+
+/** The workspace tests' kinds served (see `spacesFacetOf`). */
+export const spacesFacet = spacesFacetOf({ session: true });
 
 /** The workspace tests' kinds' plugin as a host loads it. */
 export const SPACES: PluginFacet<P4Principal> = { name: SPACES_PLUGIN, facet: spacesFacet };
+
+/** No kinds and no family members: the make catalog of an index tested without kinds' data (`makes` empty). */
+export const NO_CATALOG = () => catalogOf(new Map(), new Map());

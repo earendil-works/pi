@@ -2,10 +2,11 @@
 // buttons float over the page (the page learns where through the safe areas). The toolbar holds only a flexible space:
 // it makes the bar 52 points tall, as it will be with the native controls to come (Home, Share), so the page's top bar
 // fits in it (owner, 2026-11-28). The space lets left clicks through to the page but takes right-clicks across the
-// middle of the bar (measured in the spike). In full screen the bar shows only while the pointer is at the top
-// (`windowToolbarFullScreenVisibility(.onHover)`), as a title bar without a toolbar does: otherwise it would stay over
-// the page's top bar for good. Until the page is ready, the cover in the page's background colour covers it, saying the
-// window's state. The window drags from what the page leaves empty in the titlebar area (TitlebarDrag.swift).
+// middle of the bar (measured in the spike). In full screen the bar stays, as a browser's toolbar does (owner,
+// 2026-12-01: as Safari); macOS reveals its window buttons in place while the menu bar shows, and the page's top bar
+// makes room for them in step (ChromeTracker.swift). Until the page is ready, the cover in the page's background colour
+// covers it, saying the window's state. The window drags from what the page leaves empty in the titlebar area
+// (TitlebarDrag.swift).
 import AppKit
 import SwiftUI
 import WebKit
@@ -30,7 +31,6 @@ public struct PiWindow: View {
 		}
 		.ignoresSafeArea()
 		.toolbar { ToolbarSpacer(.flexible) }
-		.windowToolbarFullScreenVisibility(.onHover)
 		.toolbar(removing: .title)
 		.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
 		.task {

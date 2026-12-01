@@ -3,14 +3,19 @@
 // removed one counts for nothing (reported once), a name its version never had is kept on disk and ignored, the disk
 // unchanged by the read; a row at a version the history lacks (the plugin went back) fails closed: a given one counts
 // for nothing, a withheld one withholds every tick of the kind from its party there, each reported once (main's test,
-// carried).
+// carried). A Make tick is no tick of a contract: its row reads as written at any version.
 
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineThing, type Reference, until } from "@earendil-works/p4/v1";
 import { within } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
+import { makeTick } from "../makes.ts";
 import { lookupOf } from "../reader.ts";
 import { type KindsLookup, ownerAnswer } from "../rules.ts";
 import { BOARD, BOARD_PLUGIN, Board, boardFacetOf } from "./kinds.ts";
@@ -110,6 +115,32 @@ describe("reading stored ticks", () => {
 		await store.putParty({ workspace: pi, party: { kind: "agent", session: "s1" }, source: BY }, context);
 		assert.equal(refused(), 1);
 		assert.ok(w.rows("ticks").some((row) => row.tick === "look"));
+		gives.release();
+	});
+
+	it("reads a Make tick's row as written at any version, where a workspace tick's at that version fails closed", async (t) => {
+		const ada = await personIn("Ada");
+		await writeRows(store, pi, pi, ada.party, [makeTick(Board), "link"], true);
+		// A copy of the store whose rows of Ada at Pi itself are at a version the workspace family's history lacks.
+		const copy = join(await mkdtemp(join(tmpdir(), "p4-make-rows-")), "store.sqlite");
+		t.after(() => rm(dirname(copy), { recursive: true, force: true }));
+		const db = new DatabaseSync(w.path, { readOnly: true });
+		db.exec(`VACUUM INTO '${copy}'`);
+		db.close();
+		const old = new DatabaseSync(copy);
+		old.prepare(`UPDATE "things.store:things.ticks" SET version = 7 WHERE thing = ? AND party = ?`).run(
+			pi,
+			JSON.stringify(ada.party),
+		);
+		old.close();
+		const refused = refusals(t);
+		const later = await world(context, [], { at: copy });
+		t.after(() => later.stop(context));
+		const gives = await later.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
+		const own = gives.answers.value[pi]!;
+		assert.deepEqual(own.makes, [{ kind: Board.name, familyMembers: "all" }]);
+		assert.ok(!own.ticks.includes("link"));
+		assert.equal(refused(), 1);
 		gives.release();
 	});
 

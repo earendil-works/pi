@@ -14,6 +14,7 @@
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import type { Context } from "../context/index.ts";
 import {
+	grantedAt,
 	grantedMembers,
 	grantIndexes,
 	type MemberNames,
@@ -829,8 +830,10 @@ export class Hold implements Holder, UnboundRequest {
 	 * host's own messages.
 	 */
 	#bindTo(instance: Attempt): Bound {
-		const version = versionAt(instance.served.contract, this.contract.version);
-		const members = grantedMembers(version, instance.granted);
+		const { contract } = instance.served;
+		const version = versionAt(contract, this.contract.version);
+		// Its version's names (an older consumer's: a given member removed since included), as its `bound` grants them.
+		const members = grantedMembers(version, grantedAt(contract, this.contract.version, instance.granted));
 		const names = memberOrder(members);
 		const state: Bound = { kind: "bound", version, members, names, followed: NO_ITEMS, instance };
 		const latest = this.#latest;

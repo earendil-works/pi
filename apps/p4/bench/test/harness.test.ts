@@ -1,6 +1,6 @@
 // The harness bench (`bench/harness.ts`) in the result format: run quick, it records each row as a metric (the applies'
 // times with their cold first apart, counted publications, heap per apply and per part; the workers' starts, phases
-// and peaks, V8's heap against the rest, an image and the processor alone), each with its declared threshold, and the
+// and peaks, V8's heap against the rest, the images and the processor alone), each with its declared threshold, and the
 // memory test's rows (idle, the answer, the burst), which carry the 55 MiB budget in a release run only (a run from
 // source, as this one and `bench:compare`, reads its workers near twice a release's).
 
@@ -57,11 +57,14 @@ describe("the harness bench", () => {
 			worker("worker, after the burst"),
 			...heapAndNative("after the burst"),
 			worker("worker, peak in idle, the answer and the burst"),
-			worker("worker, peak while the image is prepared (Photon's thread starting)"),
-			worker("worker, while Photon's thread lives (settled, or at 25 s)"),
-			worker("worker, after Photon's thread exited"),
-			...heapAndNative("after Photon's thread exited"),
-			worker("worker, peak in any phase, the image's included"),
+			worker("worker, peak while a 3000x2000 PNG is prepared"),
+			worker("worker, after the 3000x2000 PNG (settled, or at 40 s)"),
+			worker("worker, peak while a 4000x3000 PNG is prepared"),
+			worker("worker, after the 4000x3000 PNG (settled, or at 40 s)"),
+			worker("worker, peak in repeated 4000x3000 PNGs, 35 s apart"),
+			worker("worker, after repeated 4000x3000 PNGs, 35 s apart (settled after the last, or at 40 s)"),
+			...heapAndNative("after the images"),
+			worker("worker, peak in any phase, the images' included"),
 			["a bare Node process with the worker's flags, idle", "MiB", MIB, undefined, false, 5],
 			["the same, Durable's image processor made", "MiB", MIB, undefined, false, 5],
 		]);

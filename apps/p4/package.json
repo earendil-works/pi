@@ -48,7 +48,8 @@
 		"check": "node ../../scripts/biome-check.mjs && tsc --noEmit",
 		"format": "node ../../scripts/biome-check.mjs --write",
 		"bench:compare": "node --conditions=source --disable-warning=ExperimentalWarning bench/compare/compare.ts",
-		"test": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.ts\" \"plugins/*/test/*.test.ts\" \"bench/test/*.test.ts\"",
+		"test": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.ts\" \"plugins/*/test/*.test.ts\"",
+		"test:bench": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"bench/test/*.test.ts\"",
 		"test:release": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1 --test-timeout=900000 --test-force-exit \"test/release/*.test.ts\""
 	},
 	"engines": {
@@ -56,10 +57,10 @@
 	},
 	"dependencies": {
 		"@earendil-works/chord": "1.7.0",
-		"@earendil-works/design-tokens": "0.1.1",
+		"@earendil-works/design-tokens": "0.1.2",
 		"@earendil-works/elanor-fonts": "0.1.0",
 		"@earendil-works/elanor-icons-react": "0.1.0",
-		"@earendil-works/elanor-react": "0.1.2",
+		"@earendil-works/elanor-react": "0.1.3",
 		"@earendil-works/pi-ai": "1.7.0",
 		"@earendil-works/pi-durable": "1.7.0",
 		"@earendil-works/pi-schema": "1.7.0",

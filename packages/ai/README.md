@@ -816,7 +816,7 @@ for (const block of result.output) {
 }
 ```
 
-The third argument takes the usual request options plus `aspectRatio` (e.g. `'16:9'`) and `size` (e.g. `'1K'`, `'2K'`, `'4K'`). `openrouter-images` sends them to OpenRouter's `image_config` unchanged. Which values work depends on the model, and OpenRouter may reject the ones a model does not support:
+The third argument takes the usual request options plus `aspectRatio` (e.g. `'16:9'`) and `size` (e.g. `'1K'`, `'2K'`, `'4K'`). `openrouter-chat-images` sends them in OpenRouter's `image_config`, while `openrouter-images` sends them as top-level `aspect_ratio` and `resolution`. Which values work depends on the model, and OpenRouter may reject the ones a model does not support:
 
 ```typescript
 const wide = await models.generateImages(

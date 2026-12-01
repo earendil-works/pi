@@ -3,12 +3,23 @@
 // people tables are `people.ts`'s. Version 1 in p4's own data directory; until p4's first deploy they change in
 // place. What a write tells besides what it touched (`Changes`).
 
-import { arr, bool, defineColumns, defineTable, int, json, str, type TableOf, unknown } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bool,
+	defineColumns,
+	defineTable,
+	int,
+	json,
+	nul,
+	str,
+	type TableOf,
+	union,
+	unknown,
+} from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
 import { Item, Party, Source as SourceSchema } from "./contract.ts";
-import type { Pending, PendingRow } from "./lifecycle.ts";
+import type { RetireArgs } from "./lifecycle.ts";
 import type { PeopleTables } from "./people.ts";
-import type { Gone, Removing } from "./removal.ts";
 
 /**
  * A thing's facts that decide no access, joined to its links (the index's thing facts map, decision 176) and to its
@@ -60,8 +71,9 @@ export const Things = defineTable("things.things", {
 });
 
 /**
- * The tree: each workspace's parent (`""`: Pi, the root), its two defaults, and its path from the root (itself last),
- * also as text (each id and a `/`): children by parent, a subtree by the text's prefix (decision 107).
+ * The tree: each workspace's parent (`""`: Pi, the root), its two defaults, its path from the root (itself last), also
+ * as text (each id and a `/`): children by parent, a subtree by the text's prefix (decision 107); and its own archived
+ * mark (target §8: by whom, `null` for none, which is what tells a mark; and when, 0 for none).
  */
 export const Workspaces = defineTable("things.workspaces", {
 	version: 1,
@@ -71,6 +83,8 @@ export const Workspaces = defineTable("things.workspaces", {
 		showsThings: bool(),
 		showsPeople: bool(),
 		path: json(arr(str()), { version: 1 }),
+		archivedAt: int(),
+		archivedBy: json(union([SourceSchema, nul()]), { version: 1 }),
 		pathText: str(),
 	},
 	key: ["workspace"],
@@ -82,7 +96,7 @@ export const Links = defineTable("things.links", {
 	version: 1,
 	columns: { workspace: str(), thing: str(), of: str() },
 	key: ["workspace", "thing"],
-	indexes: { by_thing: ["thing"] },
+	indexes: { by_thing: ["thing"], by_kind: ["workspace", "of"] },
 });
 
 /** A party put into a workspace, and who did it. By party; by source (its cleanup). */
@@ -136,6 +150,10 @@ export const TickRows = defineTable("things.ticks", {
 export type Changes = Touched & {
 	readonly retired: Retired[];
 	readonly signedOut: string[];
+	/** The workspaces whose lines the write cut, with their path texts: their subtrees are cleared after it. */
+	readonly cut: { readonly workspace: string; readonly pathText: string }[];
+	/** The workspaces the write cleared: their kinds are told they are gone after it. */
+	readonly cleared: string[];
 	readonly retiring: Retiring;
 };
 
@@ -152,7 +170,7 @@ export type Retiring = {
 };
 
 /** A thing removed: its kind and family member, and the parts whose `deleted` hooks run after the commit (both). */
-export type Retired = PendingRow;
+export type Retired = RetireArgs;
 
 /** The store's tables, as its factory declared them. */
 export type Tables = PeopleTables & {
@@ -162,11 +180,4 @@ export type Tables = PeopleTables & {
 	readonly workspaceMembers: TableOf<typeof WorkspaceMembers>;
 	readonly switches: TableOf<typeof Switches>;
 	readonly ticks: TableOf<typeof TickRows>;
-};
-
-/** The tables the writes write: the store's, and the lifecycle's and the removal's. */
-export type WriteTables = Tables & {
-	readonly pending: TableOf<typeof Pending>;
-	readonly removing: TableOf<typeof Removing>;
-	readonly gone: TableOf<typeof Gone>;
 };

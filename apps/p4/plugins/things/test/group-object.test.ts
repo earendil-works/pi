@@ -168,6 +168,8 @@ describe("who changes a group's members", () => {
 			await until(ref.state, () => ref.addMember !== undefined, within("Ann manages", ctx));
 			await ref.addMember!({ person: leo.id }, ctx);
 			await until(ref.members, (list) => list.rows.some(({ person: id }) => id === leo.id), within("Leo in", ctx));
+			// Added by hand: `manual`, no one's to take back (Mario).
+			assert.deepEqual(ref.members.value.rows.find(({ person: id }) => id === leo.id)?.source, { kind: "manual" });
 			await ref.removeMember!({ person: leo.id }, ctx);
 			await until(ref.members, (list) => list.rows.length === 0, within("Leo out", ctx));
 		});

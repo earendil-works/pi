@@ -1,26 +1,179 @@
-// Where the window drags (TitlebarDrag.swift): in the titlebar area, outside the page's controls and a 2 pt margin
-// around each; nowhere outside the area.
+// Where the window drags (TitlebarDrag.swift), on a window of its own: it is movable at the pointer's point in the
+// titlebar area only once the page answered that pointer with no control there; the pointer is given to the page while
+// the area is there and taken back once it went; given again with a new number, where it is now, when asked to. With
+// the window's events as the drag's monitor sees them (no real pointer), on a window that is not key: the event's point
+// exactly as AppKit has it, taken back on an exit through the window's top edge, the window movable again on a release
+// outside the area; a press on a window button, also one fading under the area, is the button's, and the page is not
+// asked about its point.
+import AppKit
 import CoreGraphics
 import Testing
 @testable import PiKit
 
-@Suite struct TitlebarDragTests {
-	let area = CGRect(x: 77, y: 0, width: 1023, height: 32)
-	let menu = CGRect(x: 1030, y: 15, width: 58, height: 17)
+@Suite @MainActor struct TitlebarDragTests {
+	let point = CGPoint(x: 300.5, y: 10.25)
+	let area = CGRect(x: 80, y: 0, width: 520, height: 32)
 
-	@Test func dragsFromTheAreasEmptyParts() {
-		#expect(TitlebarDrag.drags(at: CGPoint(x: 600, y: 16), area: area, controls: [menu]))
+	/// A drag on a new window, its pointer at `point`, recording what it gives the page (numbered from 1).
+	private func drag(_ body: (TitlebarDrag, NSWindow, () -> [CGPoint?]) -> Void) {
+		_ = NSApplication.shared
+		let window = NSWindow(
+			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
+			backing: .buffered, defer: false)
+		var sent: [CGPoint?] = []
+		let drag = TitlebarDrag(window: window) { point in
+			sent.append(point)
+			return sent.count
+		}
+		defer { drag.stop() }
+		drag.pointerNow = { [point] in point }
+		body(drag, window, { sent })
 	}
 
-	@Test func leavesThePagesControlsAndTheirEdgeToThePage() {
-		#expect(!TitlebarDrag.drags(at: CGPoint(x: 1050, y: 20), area: area, controls: [menu]))
-		#expect(!TitlebarDrag.drags(at: CGPoint(x: 1029, y: 20), area: area, controls: [menu]))
-		#expect(TitlebarDrag.drags(at: CGPoint(x: 1026, y: 20), area: area, controls: [menu]))
+	@Test func theWindowIsMovableAtThePointerOnlyOnceThePageAnsweredItWithNoControl() {
+		drag { drag, window, _ in
+			drag.area = area
+			#expect(!window.isMovable, "not answered yet")
+			drag.take(PointerAnswer(ask: 1, control: CGRect(x: 290, y: 4, width: 40, height: 24)))
+			#expect(!window.isMovable, "a control")
+			drag.take(PointerAnswer(ask: 1, control: nil))
+			#expect(window.isMovable)
+			drag.area = .zero
+			#expect(window.isMovable, "outside the area (the page covered): the window drags as any")
+		}
 	}
 
-	@Test func leavesEverythingOutsideTheAreaToThePage() {
-		#expect(!TitlebarDrag.drags(at: CGPoint(x: 600, y: 40), area: area, controls: []))
-		#expect(!TitlebarDrag.drags(at: CGPoint(x: 40, y: 16), area: area, controls: []))
-		#expect(!TitlebarDrag.drags(at: CGPoint(x: 600, y: 16), area: .zero, controls: []))
+	@Test func theAreaComingAndGoingGivesThePointerAndTakesItBack() {
+		// Astra, review round 4: an area gone (the page covered) leaves the page nothing to look at.
+		drag { drag, _, sent in
+			drag.area = area
+			drag.area = .zero
+			#expect(sent() == [point, nil])
+		}
+	}
+
+	@Test func givenAgainThePointerGoesWhereItIsNowWithANewNumber() {
+		drag { drag, window, sent in
+			drag.area = area
+			drag.take(PointerAnswer(ask: 1, control: nil))
+			drag.giveAgain()
+			#expect(!window.isMovable, "the page has not answered this pointer")
+			#expect(sent() == [point, point])
+		}
+	}
+
+	/// A window that records the drags it is asked to perform.
+	private final class DragWindow: NSWindow {
+		var drags = 0
+		override func performDrag(with event: NSEvent) { drags += 1 }
+	}
+
+	/// A drag on a window 600 by 400 points (not key: the pointer is followed over a window in the background too), its
+	/// pointer where `now` says, recording what it gives the page; with the window buttons when `buttons`.
+	private func eventDrag(
+		buttons: Bool = false, _ body: (TitlebarDrag, DragWindow, () -> [CGPoint?]) throws -> Void,
+		now: @escaping () -> CGPoint?
+	) rethrows {
+		_ = NSApplication.shared
+		let window = DragWindow(
+			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400),
+			styleMask: buttons ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : .borderless,
+			backing: .buffered, defer: false)
+		var sent: [CGPoint?] = []
+		let drag = TitlebarDrag(window: window) { point in
+			sent.append(point)
+			return sent.count
+		}
+		defer { drag.stop() }
+		drag.pointerNow = now
+		try body(drag, window, { sent })
+	}
+
+	/// A mouse event of `type` at `location` in `window`'s coordinates (its bottom-left corner), as `drag`'s monitor
+	/// sees it.
+	private func send(_ type: NSEvent.EventType, at location: CGPoint, to window: NSWindow, through drag: TitlebarDrag) throws {
+		let event = try #require(
+			type == .mouseExited
+				? NSEvent.enterExitEvent(
+					with: type, location: location, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
+					context: nil, eventNumber: 1, trackingNumber: 1, userData: nil)
+				: NSEvent.mouseEvent(
+					with: type, location: location, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
+					context: nil, eventNumber: 1, clickCount: 1, pressure: 0))
+		_ = drag.handle(event)
+	}
+
+	@Test func anExitThroughTheTopEdgeTakesThePointerBackAndTheEventsPointIsTakenExactly() throws {
+		// Astra, review round 6: onto the desktop no move of the window follows; a point rounded once went unnoticed.
+		var now: CGPoint?
+		try eventDrag({ drag, window, sent in
+			drag.area = area
+			now = point
+			try send(.mouseMoved, at: CGPoint(x: point.x, y: 400 - point.y), to: window, through: drag)
+			#expect(sent() == [point])
+			// The exit's point still on the window's edge, in the area; the pointer is gone.
+			now = nil
+			try send(.mouseExited, at: CGPoint(x: point.x, y: 399.75), to: window, through: drag)
+			#expect(sent() == [point, nil])
+			let tracking = window.contentView?.trackingAreas.first { $0.owner !== window.contentView }
+			#expect(tracking?.options.isSuperset(of: [.mouseEnteredAndExited, .mouseMoved, .activeAlways]) == true)
+		}, now: { now })
+	}
+
+	@Test func aReleaseOutsideTheAreaLeavesTheWindowMovable() throws {
+		// Astra, review round 6: no answer comes for `nil`, which would make it movable again.
+		var now: CGPoint? = point
+		try eventDrag({ drag, window, sent in
+			drag.area = area
+			drag.take(PointerAnswer(ask: 1, control: CGRect(x: 290, y: 4, width: 40, height: 20)))
+			#expect(!window.isMovable)
+			now = CGPoint(x: 300, y: 150)
+			try send(.rightMouseDragged, at: CGPoint(x: 300, y: 250), to: window, through: drag)
+			try send(.rightMouseUp, at: CGPoint(x: 300, y: 250), to: window, through: drag)
+			#expect(sent() == [point, nil])
+			#expect(window.isMovable)
+		}, now: { now })
+	}
+
+	@Test func aPressOnAFadingWindowButtonIsTheButtonsNeverTheWindowsDrag() throws {
+		// Astra, review round 7: windowed again after full screen, the area reaches under the buttons fading in; the
+		// page there answers free.
+		var now: CGPoint?
+		try eventDrag(buttons: true, { drag, window, sent in
+			let zoom = try #require(window.standardWindowButton(.zoomButton))
+			try #require(zoom.superview).alphaValue = 0.5
+			let inWindow = zoom.convert(CGPoint(x: zoom.bounds.midX, y: zoom.bounds.midY), to: nil)
+			let onZoom = try #require(window.pagePoint(inWindow))
+			drag.area = CGRect(x: 38.5, y: 0, width: 561.5, height: 32)
+			try #require(drag.area.contains(onZoom))
+			now = onZoom
+			drag.giveAgain()
+			drag.take(PointerAnswer(ask: sent().count, control: nil))
+			let down = try #require(NSEvent.mouseEvent(
+				with: .leftMouseDown, location: inWindow, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
+				context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+			#expect(drag.handle(down) != nil, "the button gets the press")
+			#expect(window.drags == 0)
+			#expect(sent().last == .some(nil), "the page is not asked about a point of the buttons")
+		}, now: { now })
+	}
+
+	@Test func aWindowInTheBackgroundDragsFromAFreePointToo() throws {
+		// Opus, review round 7, owner 2026-12-01: else a background window dragged from its whole top bar, the page's
+		// controls included.
+		var now: CGPoint?
+		try eventDrag({ drag, window, sent in
+			try #require(!window.isKeyWindow)
+			drag.area = area
+			now = point
+			let at = CGPoint(x: point.x, y: 400 - point.y)
+			try send(.mouseMoved, at: at, to: window, through: drag)
+			drag.take(PointerAnswer(ask: sent().count, control: nil))
+			let down = try #require(NSEvent.mouseEvent(
+				with: .leftMouseDown, location: at, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
+				context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+			#expect(drag.handle(down) == nil)
+			#expect(window.drags == 1)
+		}, now: { now })
 	}
 }

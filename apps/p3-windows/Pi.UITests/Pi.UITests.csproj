@@ -22,6 +22,8 @@
     <ProjectReference Include="..\Pi.Core\Pi.Core.csproj" />
     <!-- The app's real-path rule, tested here: it needs Windows, Pi.Core.Tests runs anywhere. -->
     <Compile Include="..\Pi\PiDataDirectory.cs" Link="PiDataDirectory.cs" />
+    <!-- The app's web view options, so the profile tests make web views as the app does. -->
+    <Compile Include="..\Pi\PiWebView.cs" Link="PiWebView.cs" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />

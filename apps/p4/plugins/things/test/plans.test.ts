@@ -1,9 +1,8 @@
 // The plans of the things store's named queries (testing.md rule 5), as SQLite runs them: each read (its first page and
 // the page after a bookmark) searches the index its comment names, or the key, with no temporary B-tree; the reads of
 // the writes that look rows up (an unlink that removes the thing, the cleanup by source, a tick set, a workspace's
-// removal) search an index too. Some reads are whole-table scans on purpose: the pending deletes (`things.pending`),
-// removals (`things.removing`), gone workspaces (`things.gone`) and sign-outs still to end (`things.sign-outs`), few
-// rows each, read at the start and when the hooks change. The notes store's queries are checked with their plugin.
+// removal) search an index too. No table of the store is read whole (what is due after a commit is Chord's persisted
+// jobs). The notes store's queries are checked with their plugin.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -142,7 +141,10 @@ describe("the plans of the things store's queries", () => {
 				async () => {
 					await things.removeWorkspace({ workspace: team }, context);
 					await eventually(
-						() => unrecorded(`SELECT count(*) AS n FROM "${T}.removing"`).get()!.n,
+						() =>
+							unrecorded(
+								`SELECT count(*) AS n FROM chord_documents WHERE namespace = 'chord.jobs' AND kind = 'things.remove' AND retired_at IS NULL`,
+							).get()!.n,
 						(n) => n === 0,
 					);
 				},
@@ -153,13 +155,11 @@ describe("the plans of the things store's queries", () => {
 					}
 				}
 			}
-			// Of everything read since the start, only the few-row tables are read whole.
-			const scans = [...ever].filter((sql) => plan(sql).some((step) => /^SCAN t( |$)/.test(step)));
-			const whole = [`"${T}.pending"`, `"${T}.removing"`, `"${T}.gone"`, `"${T}.sign-outs"`];
-			assert.ok(
-				scans.length > 0 && scans.every((sql) => whole.some((table) => sql.includes(table))),
-				scans.join(" | "),
+			// Of everything read since the start, no table of the store is read whole.
+			const scans = [...ever].filter(
+				(sql) => sql.includes(`"${T}.`) && plan(sql).some((step) => /^SCAN t( |$)/.test(step)),
 			);
+			assert.deepEqual(scans, []);
 			people.release();
 		} finally {
 			await host.close(context);

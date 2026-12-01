@@ -2542,7 +2542,7 @@ describe("an older consumer's ticks over a link (D153 Q1)", () => {
 			.addTick("admin", { gives: ["purge"] }),
 	);
 
-	it("are the same-host older consumer's, and withhold a member moved under a tick not granted", async () => {
+	it("are the same-host older consumer's, and withhold a member moved under a tick not granted, and that tick", async () => {
 		const { server, client } = await linked((h) =>
 			h.serve(
 				DocsV2,
@@ -2559,7 +2559,8 @@ describe("an older consumer's ticks over a link (D153 Q1)", () => {
 		const local = await server.get(DocsV1, {}, context);
 		const held = client.hold(DocsV1, {}, context);
 		await waitLive(held);
-		const older = ["add", "edit", "export", "list", "read", "remove", "write"];
+		// `read` gave `purge` at v1, which `admin` gives now: not granted, so v1's `read` is not either (ERNDL-1358).
+		const older = ["add", "edit", "export", "list", "remove", "write"];
 		expect([[...local.granted].sort(), [...held.granted].sort()]).toEqual([older, older]);
 		expect([local.purge, held.purge]).toEqual([undefined, undefined]);
 		local.release();

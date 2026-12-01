@@ -3,8 +3,9 @@
 // and the session (`HarnessSession`), and answers what it gives the agent (`HarnessPart`): its code-mode namespace,
 // tools, prompt sections, tasks, a one-time effect, how it follows live state, an execution environment, model
 // providers, and when it is complete. Types only beside the re-exports: the holding (ERNDL-1250) publishes the held
-// things to the harness, which builds the session and calls the parts (ERNDL-1265); approval gates come with
-// ERNDL-1281, `makes`/`make` with ERNDL-1246, `request` with step 5. `/v1/worker` re-exports it.
+// things to the harness, which builds the session and calls the parts (ERNDL-1265); the session's `makes` and `make`
+// (`AgentMake` over `makeAsAgent`, `held-make.ts`) come with the holding; approval gates come with ERNDL-1281,
+// `request` with step 5. `/v1/worker` re-exports it.
 
 import type { Context, Contract, ParamsOf, Reference } from "@earendil-works/p4/v1";
 import type {
@@ -16,10 +17,12 @@ import type {
 	Provider,
 } from "@earendil-works/p4/v1/worker";
 import type { Harness, Submission, SubmissionId } from "@earendil-works/pi-durable";
-import type { AnyKind } from "./kind.ts";
+import type { MakeFields, MemberOf } from "./held-make.ts";
+import type { AnyKind, ThingKind } from "./kind.ts";
 import type { FamilyWorkerPart } from "./thing-harness.ts";
 
 export { memberPartOf } from "./family-parts.ts";
+export { makeAsAgent } from "./held-make.ts";
 export {
 	type FamilyWorkerPart,
 	type ThingHarness,
@@ -48,6 +51,28 @@ export type HeldThing<K extends AnyKind = AnyKind> = {
 	 * reference's now); the reference decides at the call, so a tick taken back after the offer refuses it.
 	 */
 	readonly granted: ReadonlySet<string>;
+};
+
+/** What an agent's make answers (`makeAsAgent`, `AgentMake`): the new thing's id and its held thing. */
+export type AgentMade<K extends ThingKind> = { readonly thing: string; readonly held: HeldThing<K> };
+
+/**
+ * An agent's make, its input typed by the kind (a family's: by the family member named, as `makeThing`): the type of
+ * `HarnessSession.make`, which the holding (ERNDL-1250) adds over `makeAsAgent`.
+ */
+export type AgentMake = {
+	<C extends Contract, I>(
+		Kind: ThingKind<C, I> & { readonly familyMember?: undefined },
+		args: MakeFields<NoInfer<I>> & { readonly familyMember?: undefined },
+		context: Context,
+	): Promise<AgentMade<ThingKind<C, I>>>;
+	// `F` is the family's own type (its parts' types ride on it): the new held thing is typed as `session.things` types
+	// the family's held things.
+	<C extends Contract, M, F extends { readonly familyMember: unknown }>(
+		Kind: ThingKind<C> & F,
+		args: MakeFields<NoInfer<M>> & { readonly familyMember: MemberOf<C, M> },
+		context: Context,
+	): Promise<AgentMade<ThingKind<C> & F>>;
 };
 
 /** Where a conversation works: a machine (its thing's id) and a folder on it. */

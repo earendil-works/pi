@@ -193,7 +193,7 @@ describe("races, failures and restarts", () => {
 			() => calls.length,
 			(count) => count >= 1,
 		);
-		assert.equal(first.rows("pending").length, 1);
+		assert.equal(first.runs("things.retire"), 1);
 		// The host ends; a fresh one on the same file runs the delete again at its start.
 		await first.stop(context);
 		failing = false;
@@ -203,7 +203,7 @@ describe("races, failures and restarts", () => {
 			await first.close(context);
 		});
 		await eventually(
-			() => second.rows("pending").length,
+			() => second.runs("things.retire"),
 			(count) => count === 0,
 		);
 		assert.ok(calls.length >= 2);
@@ -217,11 +217,11 @@ describe("races, failures and restarts", () => {
 			defineFacet(() => {}),
 		);
 		await store.unlink({ workspace: pi, thing }, context);
-		assert.equal(w.rows("pending").length, 1);
+		assert.equal(w.runs("things.retire"), 1);
 		assert.ok(!HOOKS.includes(`deleted ${thing}`));
 		await w.reload(BOARD_PLUGIN, context, boardFacet);
 		await eventually(
-			() => w.rows("pending").length,
+			() => w.runs("things.retire"),
 			(count) => count === 0,
 		);
 		assert.ok(HOOKS.includes(`deleted ${thing}`));
@@ -246,14 +246,14 @@ describe("races, failures and restarts", () => {
 		DEVICE_HOOKS.length = 0;
 		await w.reload(REMOTE.name, context, NO_REMOTE);
 		await store.unlink({ workspace: pi, thing: box }, context);
-		assert.equal(w.rows("pending").length, 1);
+		assert.equal(w.runs("things.retire"), 1);
 		// The family's plugin reloaded (its hooks registered anew): the delete still waits for the member.
 		await w.reload(DEVICES.name, context);
 		assert.deepEqual(DEVICE_HOOKS, []);
-		assert.equal(w.rows("pending").length, 1);
+		assert.equal(w.runs("things.retire"), 1);
 		await w.reload(REMOTE.name, context, REMOTE.facet);
 		await eventually(
-			() => w.rows("pending").length,
+			() => w.runs("things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(DEVICE_HOOKS, [`remote deleted ${box}`, `family deleted ${box}`]);
@@ -280,10 +280,8 @@ describe("races, failures and restarts", () => {
 		await things.unlink({ workspace: root, thing: box }, context);
 		// The family's plugin reloaded (its hooks registered anew): version 1's code doesn't clear a version-2 thing.
 		await first.reload(DEVICES.name, context);
-		assert.deepEqual(
-			first.rows("pending").map(({ thing, familyMember, memberVersion }) => [thing, familyMember, memberVersion]),
-			[[box, "test.remote", 2]],
-		);
+		assert.equal(first.runs("things.retire"), 1);
+		assert.deepEqual(DEVICE_HOOKS, []);
 		// A fresh host on the same disk, still at version 1: the delete waits on; version 2 back runs it.
 		await first.stop(context);
 		w = await world(context, [DEVICES, { name: REMOTE.name, facet: REMOTE_V1 }], { at: first.path });
@@ -293,10 +291,10 @@ describe("races, failures and restarts", () => {
 			await first.close(context);
 		});
 		store = await w.host.get(ThingsStore, {}, context);
-		assert.equal(w.rows("pending").length, 1);
+		assert.equal(w.runs("things.retire"), 1);
 		await w.reload(REMOTE.name, context, REMOTE.facet);
 		await eventually(
-			() => w.rows("pending").length,
+			() => w.runs("things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(DEVICE_HOOKS, [`remote deleted ${box}`, `family deleted ${box}`]);

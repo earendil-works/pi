@@ -1,50 +1,83 @@
-// The sign-outs of removed persons: a commit that removes persons (the cleanup of a source) writes a row per person in
-// `things.sign-outs`; after the commit their sign-ins are ended through the sign-in plugin's `SignOuts`, and the rows
-// dropped. Without that plugin, or on a failure, the rows stay for the next start (and the next contribution of
-// `SignOuts`).
+// The sign-outs of removed persons, a persisted job of the things store: a commit that removes persons (the cleanup of
+// a source) starts `things.sign-out` with them; its run waits for the sign-in plugin's `SignOuts` (none: nothing to end
+// yet) and ends their sign-ins through it, tried again with backoff when it throws (`retrying`). A crash or a reload
+// resumes it (`rerun`: ending sign-ins is safe to repeat); a run cut off by crashes waits for another `SignOuts` (new
+// code) before it runs again (`jobs.ts`).
 
-import { type Ctx, type P4Principal, query, reportError, type Tx } from "@earendil-works/p4/v1";
+import {
+	arr,
+	defineJob,
+	type JobHandle,
+	obj,
+	type P4Principal,
+	type RegistryValue,
+	type Static,
+	type StoreSelf,
+	str,
+	type Tx,
+	until,
+} from "@earendil-works/p4/v1";
 import type { SignOut } from "./contract.server.ts";
-import { type PeopleTables, SignOuts } from "./people.ts";
+import { CHAINED, chainOnRestartLimit, passCrashGate, RetryState, retrying } from "./jobs.ts";
 
-/** What `SignOutRuns` works with: the sign-in plugin's `SignOut` now, the rows' table, and a transaction. */
+/** The persons a commit removed, whose sign-ins end. */
+export const SignOutArgs = obj({ persons: arr(str()), ...CHAINED });
+
+/** What a `things.sign-out` run ends (see `SignOutArgs`). */
+export type SignOutArgs = Static<typeof SignOutArgs>;
+
+/** The sign-ins of removed persons ended (see the file's head). */
+export const SignOutJob = defineJob("things.sign-out", {
+	version: 1,
+	args: SignOutArgs,
+	result: obj({}),
+	state: RetryState,
+	persist: { resume: "rerun" },
+});
+
+/** What the sign-outs need of the store: the sign-in plugin's `SignOuts` and the process's incarnation. */
 export type SignOutStore = {
-	signOut(): SignOut | undefined;
-	readonly rows: PeopleTables["signOuts"];
-	tx<R>(fn: (tx: Tx) => Promise<R>, ctx: Ctx<P4Principal>): Promise<R>;
+	readonly signOuts: RegistryValue<SignOut | undefined>;
+	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
+	incarnation(): string;
 };
 
-/** The store's ending of removed persons' sign-ins. */
-export class SignOutRuns {
-	readonly #store: SignOutStore;
+/** Starts the ending of removed persons' sign-ins in a transaction, with its commit. */
+export type SignOutRuns = {
+	/** In `tx`: the sign-ins of `persons`, whom `tx` removes, end after the commit. */
+	endIn(tx: Tx, persons: readonly string[]): void;
+};
 
-	constructor(store: SignOutStore) {
-		this.#store = store;
-	}
-
-	/** Ends the sign-ins of the removed persons `persons` (their rows written in the commit that removed them). */
-	async end(persons: readonly string[], ctx: Ctx<P4Principal>): Promise<void> {
-		const end = this.#store.signOut();
-		if (end === undefined) return;
-		try {
-			await end(persons, ctx);
-			await this.#store.tx(async (tx) => {
-				for (const person of persons) tx.delete(this.#store.rows, { person });
-				return null;
-			}, ctx);
-		} catch (error) {
-			reportError("things: the sign-ins of removed persons; tried again at the next start", error, ctx);
-		}
-	}
-
-	/** The sign-outs still to end, at the start and when the sign-in plugin's `SignOuts` arrives: one read of the table. */
-	async left(ctx: Ctx<P4Principal>): Promise<void> {
-		// The whole table: removed persons whose sign-ins are still to end are few.
-		const persons = await this.#store.tx(async (tx) => {
-			const left: string[] = [];
-			for await (const { person } of tx.rows(this.#store.rows, query(SignOuts))) left.push(person);
-			return left;
-		}, ctx);
-		if (persons.length > 0) await this.end(persons, ctx);
-	}
+/** Declares the things store's `things.sign-out` job on `self` (see the file's head). */
+export function serveSignOuts(self: StoreSelf<P4Principal>, store: SignOutStore): SignOutRuns {
+	const { signOuts } = store;
+	const job: JobHandle<SignOutArgs, unknown, unknown> = self.job(SignOutJob, {
+		run: async ({ persons, crashedIn }, ctx) => {
+			await passCrashGate(
+				crashedIn,
+				async (gate) => {
+					const crashed = signOuts.value;
+					await until(signOuts, (now) => now !== crashed, gate);
+				},
+				ctx,
+			);
+			await retrying(
+				"things: the sign-ins of removed persons",
+				async (once) => {
+					// `until` answers a value its test passed: the plugin's `SignOut`.
+					const end = await until(signOuts, (now) => now !== undefined, once);
+					await end!(persons, once);
+				},
+				ctx,
+			);
+			return {};
+		},
+		// Unkeyed: one run per commit that removed persons.
+		finish: chainOnRestartLimit(
+			() => job,
+			() => undefined,
+			store.incarnation,
+		),
+	});
+	return { endIn: (tx, persons) => void tx.start(job, { persons: [...persons] }) };
 }
