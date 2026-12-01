@@ -2309,7 +2309,8 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
 - **The source** (`self.ordered(attach)`): `attach` has `self.follow`'s shape, a `FollowAttach` resolving with the
   attachment `{ value, detach }` (`undefined`: absent), its value every row in the member's order (immutable by
   convention, or spliced in place: below), each change a `WatchCall` whose ops are Chord ops on that array (its
-  `retired` flag is ignored: an ordered member is no document). **Demand** (as ERNDL-1242's readers): it attaches on the microtask after the first
+  `retired` flag is ignored: an ordered member is no document; a plain source's arrays are immutable by convention).
+  **Demand** (as ERNDL-1242's readers): it attaches on the microtask after the first
   list's window opened (a list reads only while followed; outside the window's batch, since the runtime may call Chord),
   when a window still reads it then (a window opened and closed in one turn attaches nothing, and the source is idle
   again: a window opening later attaches it), and detaches a microtask after the last window closed, if none opened
@@ -2317,11 +2318,15 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   shares one attachment; each list has its own window. A call inside a running batch (a provider adopting in the store's
   commit step) is applied there, a call outside one in one batch on the next microtask (as `self.follow`'s); applying it
   tells every window inside that batch's adopt phase, so each list's frame is in the commit. **In place:** a call whose
-  value is the very array the source holds, with ops, is the provider's array spliced in place; it is applied at once,
-  inside the running batch or, outside one, in a commit of its own (`batch.within`), never queued: by the next microtask
-  the array would have moved on, and a window (or a `more`) would read rows its splices never told it of. The provider
-  tells each splice before anything else reads the array (from the cache feed, inside the commit's batch, its frames
-  are that commit's), and never changes an array it passed in an op's rows (windows keep them as given). Calls of an attachment let
+  **One rule per source, decided at its declaration:** a plain source (`self.ordered(attach)`) is as above: immutable
+  arrays, the calls made outside a batch applied together on the next microtask, no splicing in place. A source over
+  the owner's values (`self.ordered(attach, { project })`, below) applies **every** call at once: inside the running
+  batch, or outside one in a commit of its own (`batch.within`), never queued. So each call is read against the array
+  and the projections as they are at that call: its owner may splice its array in place, hand a new one (a rebuild,
+  whole, off the commit path) and splice that one in place right after, and a mark told in a later batch is never read
+  into an earlier call. Telling from the cache feed, inside the commit's batch, its frames are that commit's; a call
+  outside one is a frame of its own. Either way the owner never changes an array it passed as an op's values (windows
+  keep them as given). Calls of an attachment let
   go of count nothing; of the calls before the attachment resolved only the last counts, and is let go of once the
   attachment resolved, failed or was let go of. **Failures:** a `failed` call fails the source (the windows' lists fail
   with their last rows, the waiting `more` calls reject), reported `follow_failed { object, error }` once per failure
@@ -2355,15 +2360,20 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   splice values; the windows project. The owner's rule: the array is in the order of its values' current projections
   (the member's declared order), and whatever changes a value's projection (a mark, a field) is told as a splice of
   that value (out, and back in at its place) in the same batch: Chord never projects again a value it was not told of.
+  A move is told as ascending splices: a value moving up goes in at its new place first, then out behind it
+  (`["p", [], to, 0, [value]]`, `["p", [], from + 1, 1, []]`), one moving down out first, then in; "out, then in" for
+  a move up is no ascending splices, and every window reads the array whole (example 91: 8 projections for a move that
+  costs 1). The observer's calls are typed by the values (`OrderedValueCall<V>`: splices and whole replacements of
+  `V`s; JSON only after projection); it takes calls of any values, so `V` is inferred from the attachment alone.
   There is no `compare` of two values: a window compares a value with its end, a position of the member's order fields
   (kept across restarts as data, with no value behind it), and a value-to-value comparison could not serve a kept end
   and would compare an old record with the marks as they are now. So a window projects a value when it enters the
   window (its first value, a change, a `more`), and besides only to compare one with its end: the first value past it,
-  for a splice reaching past its last row (one ending before it puts its values between two window rows: no
-  comparison), and the probes of a binary search through a kept end (a whole value: a first value, a value after a
-  failure, a restart, ops that are no splices), O(log n). Counted: `chord.ordered.projected`. Nothing is cached per
+  for a splice reaching past its last row, and the probes of a binary search through a kept end (a whole value: a first value, a value after a
+  failure, a restart, ops that are no splices), O(log n). Counted as each is made (one that throws too):
+  `chord.ordered.projected`. Nothing is cached per
   value: a window holds the projections of its own rows, each list its own (two screens of one view project its first
-  rows twice); a projection made to compare goes once compared. A `project` that throws is the list's own row-making
+  rows twice); a projection made to compare goes once compared. A `project` that is no function, or throws, is the list's own row-making
   code failing, as a SQL list's mapping that throws on a loaded row: nothing of the window changes, its list fails with
   its last rows and reports it (`query_failed`, once per failure episode), a `more` whose page it fills rejects (its
   request kept), and the next value heals it, taken whole. A source's own failure stays the source's: reported once as

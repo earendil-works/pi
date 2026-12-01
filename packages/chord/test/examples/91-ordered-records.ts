@@ -3,14 +3,14 @@
 // the array; `project` makes the member's row of a record (its order fields computed from the record and the person's
 // pins), and a window calls it only for the records it shows. A pin is a mark: it changes a record's row, so the view
 // tells it as a splice of that record (out, and back at its new place), in the commit's batch. Readers are unchanged:
-// `self.list`, `more`, `moreAfter`.
+// `self.list`, `more`, `moreAfter`. It prints the sidebar after each step and what Chord projected for it: the first
+// page 3, a record moving into the window 1, a pin 1, a rename behind the window 0, a `more` 3.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/91-ordered-records.ts
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT as context, withTelemetry } from "../../src/context/index.ts";
 import { byEq, int, listOf, local, method, obj, ordered, type Static, str } from "../../src/contracts/index.ts";
-import type { Op } from "../../src/delta/index.ts";
-import { createHost, defineFacet, type FollowObserver } from "../../src/host/index.ts";
+import { createHost, defineFacet, type OrderedValueObserver, type OrderedValueOp } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { defineTable, openStore, sqliteBackend } from "../../src/store/index.ts";
 
@@ -61,13 +61,22 @@ const Screen = local("example.sidebar-screen", {
 class View {
 	readonly workspace: string;
 	readonly records: Session[];
-	readonly observers = new Set<FollowObserver<unknown>>();
+	readonly observers = new Set<OrderedValueObserver<Session>>();
 	readonly #pinned: (session: string) => boolean;
+
+	/** Called when its last observer left: its store lets go of it. */
+	closed: () => void = () => {};
 
 	constructor(workspace: string, records: Iterable<Session>, pinned: (session: string) => boolean) {
 		this.workspace = workspace;
 		this.#pinned = pinned;
 		this.records = [...records].sort((a, b) => SidebarRows.compare(this.rowOf(a), this.rowOf(b)));
+	}
+
+	/** `observer` reads it no more; with the last it is closed. */
+	detach(observer: OrderedValueObserver<Session>): void {
+		this.observers.delete(observer);
+		if (this.observers.size === 0) this.closed();
 	}
 
 	/** A record's row: what Chord's windows show, computed from the record and the person's pins. */
@@ -86,7 +95,7 @@ class View {
 		// Its place by its id: its row before the change is no longer what `rowOf` gives (a real view keeps it).
 		const from = this.records.findIndex((each) => each.id === id);
 		if (from !== -1) this.records.splice(from, 1);
-		const ops: Op[] = [];
+		const ops: OrderedValueOp<Session>[] = [];
 		if (record === undefined) {
 			if (from !== -1) ops.push(["p", [], from, 1, []]);
 		} else {
@@ -116,13 +125,16 @@ class View {
 	}
 }
 
-/** The open views, by workspace and person: what the store's cache feeds tell after each commit. */
-const views = new Map<string, View>();
+/** A view's key among the store's open views: its workspace and person. */
 const viewKey = (workspace: string, person: string) => `${workspace} ${person}`;
 
 const plugin = defineFacet((h) => {
+	/** Opens a person's view of a workspace (one while observed): set by the store's factory, which owns the caches. */
+	let openView: ((workspace: string, person: string) => View) | undefined;
 	h.serve(Workspace, (_, self) => {
 		const tables = { sessions: self.table(Sessions), pins: self.table(Pins) };
+		/** The store's open views, by workspace and person: what its cache feeds tell after each commit. */
+		const views = new Map<string, View>();
 		const sessions = self.cache(tables.sessions, { indexes: { inWorkspace: byEq("workspace") } });
 		const pins = self.cache(tables.pins, {});
 		// 4. After each commit, inside its batch: every view a changed row reaches moves that row's record.
@@ -150,6 +162,8 @@ const plugin = defineFacet((h) => {
 				const pinned = (session: string) => pins.get({ person, session }) !== undefined;
 				view = new View(workspace, sessions.index("inWorkspace").get(workspace).values(), pinned);
 				views.set(key, view);
+				// Closed with its last observer: a view nobody reads is neither kept nor told commits.
+				view.closed = () => views.delete(key);
 			}
 			return view;
 		};
@@ -167,14 +181,17 @@ const plugin = defineFacet((h) => {
 	// 5. The sidebar's ordered member: the view's records, projected at each window's edge.
 	h.serve(Sidebar, ({ workspace, person }, self) => {
 		self.get(Workspace, {});
+		// The view of the attachment: its windows project through it (Chord projects only while one is attached).
+		let view: View | undefined;
 		return {
 			rows: self.ordered(
 				async (observer) => {
-					const view = openView!(workspace, person);
-					view.observers.add(observer);
-					return { value: view.records, detach: () => view.observers.delete(observer) };
+					const opened = openView!(workspace, person);
+					view = opened;
+					opened.observers.add(observer);
+					return { value: opened.records, detach: () => opened.detach(observer) };
 				},
-				{ project: (record: Session) => openView!(workspace, person).rowOf(record) },
+				{ project: (record: Session) => view!.rowOf(record) },
 			),
 		};
 	});
@@ -183,9 +200,6 @@ const plugin = defineFacet((h) => {
 		return { list: list.value, more: (ctx) => list.more(ctx) };
 	});
 });
-
-/** Opens (or finds) a person's view of a workspace: set by the store's factory, which owns the caches. */
-let openView: ((workspace: string, person: string) => View) | undefined;
 
 const telemetry = new InMemoryTelemetryContext();
 const counting = withTelemetry(await telemetry.startSpan({ name: "example" }, (span) => span), context);

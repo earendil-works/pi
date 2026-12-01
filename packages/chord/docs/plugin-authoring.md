@@ -187,7 +187,8 @@ observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []
   and `project` makes the member's row of one; Chord calls it only for the values a window shows, the first past a
   window's end, and the probes of a search through a kept end (`chord.ordered.projected`). Without it, the array holds
   the rows themselves. A `project` that throws fails the lists it was making rows for (reported `query_failed`, their
-  last rows kept) until the next value.
+  last rows kept) until the next value. The observer's calls carry your values (`OrderedValueCall<V>`, any values: a
+  class with methods too), and `V` is inferred from what `attach` resolves with.
 - **Keep the order of the projections.** The array is in the member's order of its values' rows as they project now.
   Whatever changes a value's row (a mark, a field) you tell as a splice of that value, out and back in at its place, in
   the same batch: Chord never projects a value again on its own.
@@ -195,11 +196,13 @@ observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []
   it: `["p", [], to, 0, [value]]`, then `["p", [], from + 1, 1, []]`; one moving down goes out first, then in.
   "Out, then in" for a move up is not ascending, and every window reads the array whole again: in example 91, 8
   projections for a move that costs 1.
-- **Splice in place, or hand a new array.** Passing the same array with ops means you spliced it in place: Chord
-  applies it at once, so tell each splice before anything else reads the array, and never change an array you passed
-  as an op's rows. A new array each time (immutable) is fine too: calls made outside a batch are then applied together
-  on the next microtask. Ops are top-level splices `["p", [], at, removed, values]` in ascending order;
-  `sortedSplices(before, after, Rows)` makes them for rows recomputed whole.
+- **Every call is applied at once.** With `{ project }`, Chord applies each call as you make it (inside the batch
+  running, else in a commit of its own), never later: splice your array in place, or hand a new one (a rebuild, as
+  `["r", values]`) and splice that one in place right after, at any time. Tell each change from the cache feed inside
+  the commit's batch to make it part of that commit's frames; never change an array you passed as an op's values.
+  Ops are top-level splices `["p", [], at, removed, values]` in ascending order, or `["r", values]`. A plain
+  `self.ordered(attach)` stays as it was: a new immutable array each time, calls made outside a batch applied together
+  on the next microtask, and `sortedSplices(before, after, Rows)` makes its ops for rows recomputed whole.
 
 ## Tables in memory: cached tables
 
