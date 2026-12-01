@@ -5,8 +5,8 @@
 #
 #   ./scripts/dmg.sh <Pi.app> [identity]   → build/dist/Pi.dmg
 set -euo pipefail
-cd "$(dirname "$0")/.."
 app="$(cd "${1:?usage: dmg.sh <Pi.app> [identity]}" && pwd)"
+cd "$(dirname "$0")/.."
 identity="${2:--}"
 staging=build/dmg
 dmg=build/dist/Pi.dmg
