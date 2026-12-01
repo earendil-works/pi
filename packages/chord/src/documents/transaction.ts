@@ -512,7 +512,7 @@ export class Transaction implements Tx {
 
 	/** The slot behind a handle of this object, after the handle's version fence (R15). */
 	#slotOf(handle: SingletonHandle<JsonObject> | KeyedHandle<JsonObject, unknown>): SingletonSlot | KeyedSlot {
-		// Handles are Chord's own: `self.state` made them.
+		// Handles are Chord's own: `self.document` made them.
 		const { slot, version } = handle as Singleton | Keyed;
 		slot.definition.assertVersion(version);
 		return slot;

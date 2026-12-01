@@ -22,7 +22,7 @@ import type {
 import { contractData, currentVersion, grantedAt, NO_GRANTS, type ShapeOf, versionAt } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
 import { asChordError, checkArgs, checkParams, invalid, openFailure, stackless, type Value } from "../data/internal.ts";
-import type { HandleOf, JsonObject, KeyedBy, StateDefinition, Tx } from "../documents/index.ts";
+import type { DocumentDefinition, HandleOf, JsonObject, KeyedBy, Tx } from "../documents/index.ts";
 import {
 	type AnyDefinition,
 	type KeyDeclarer,
@@ -121,13 +121,13 @@ import {
 } from "./routines.ts";
 
 /**
- * What a factory declares with. Declarations (`state`, `derive`, `get`, `registry`, `writable`, `events`, `retryOn`,
+ * What a factory declares with. Declarations (`document`, `derive`, `get`, `registry`, `writable`, `events`, `retryOn`,
  * `open`, `on`, `onLive`, `job`; `table`, `query` and `contribute` in `StoreSelf`) are valid only while it runs. `P` is
  * the app's principal type, which the ctx of routine calls and job runs carry.
  */
 export interface Self<P extends Principal = Principal> extends RoutineDeclarations<P> {
 	/** This object's documents of `definition`, in memory for its life (across its attempts). */
-	state<D extends StateDefinition<JsonObject, KeyedBy, false>>(definition: D): HandleOf<D>;
+	document<D extends DocumentDefinition<JsonObject, KeyedBy, false>>(definition: D): HandleOf<D>;
 	/**
 	 * A value computed from `sources` (JSON watchables and native ones: a `writable`, a registry value, `ref.state`) by
 	 * the pure, synchronous `compute`; always JSON.
@@ -292,7 +292,7 @@ export type QueryBuilders<C extends Columns, K extends readonly string[], A> = {
  */
 export interface StoreSelf<P extends Principal = Principal> extends Self<P> {
 	/** This object's documents of `definition`: in memory for its life, or persisted in the host's store. */
-	state<D extends StateDefinition<JsonObject, KeyedBy, boolean>>(definition: D): HandleOf<D>;
+	document<D extends DocumentDefinition<JsonObject, KeyedBy, boolean>>(definition: D): HandleOf<D>;
 	/** This object's table `definition` in the host's store, once per table name. */
 	table<C extends Columns, K extends readonly string[]>(definition: TableDefinition<C, K>): Table<C, K>;
 	/**
@@ -597,9 +597,9 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		this.#trace = trace;
 	}
 
-	state<D extends StateDefinition<JsonObject, KeyedBy, boolean>>(definition: D): HandleOf<D> {
-		this.#assertDeclaring("state");
-		const what = `state "${definition.name}"`;
+	document<D extends DocumentDefinition<JsonObject, KeyedBy, boolean>>(definition: D): HandleOf<D> {
+		this.#assertDeclaring("document");
+		const what = `document "${definition.name}"`;
 		this.#declared ??= new Map();
 		if (this.#declared.has(definition.name)) throw new Error(`${this.#object.label}: ${what} is declared twice`);
 		if (definition.persist) {
@@ -612,7 +612,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/** `handle.at(key)`: pins `key` of `slot` while this attempt's factory's pins are held, and returns its source. */
 	at(slot: KeyedSlot, key: string): KeySource {
-		this.#assertDeclaring("state(...).at");
+		this.#assertDeclaring("document(...).at");
 		this.#pins = appended(this.#pins, slot.pin(key, this.#opening));
 		return slot.source(key);
 	}

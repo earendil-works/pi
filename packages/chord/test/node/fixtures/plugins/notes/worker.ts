@@ -1,14 +1,14 @@
 // Fixture plugin (slice 7c): the worker facet, serving `Notes` with a count document.
 
-import { constant, defineFacet, defineState, int, obj } from "@earendil-works/chord";
+import { constant, defineDocument, defineFacet, int, obj } from "@earendil-works/chord";
 import { Notes } from "../contracts/contract.ts";
 import { label } from "./label.ts";
 
-const Count = defineState("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Count = defineDocument("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 export default defineFacet((host) =>
 	host.serve(Notes, (_params, _principal, self) => {
-		const doc = self.state(Count);
+		const doc = self.document(Count);
 		return {
 			label: constant(label),
 			count: self.derive([doc], ([value]) => value.n),

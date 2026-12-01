@@ -19,7 +19,7 @@ import {
 import { broken, ChordError } from "../../src/data/index.ts";
 import type * as Delta from "../../src/delta/index.ts";
 import { decoder } from "../../src/delta/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import {
 	allow,
 	type Ctx,
@@ -86,7 +86,7 @@ vi.mock("../../src/delta/index.ts", async (importOriginal) => {
 /** Every hold started while this file runs, weakly. */
 const holds = instancesOf(Hold, "start");
 
-const N = defineState("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const N = defineDocument("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 /** `half` throws once `n` is 2: a member failing after the object is live (W1). */
 const Halves = remote("app.halves", {
@@ -104,7 +104,7 @@ const HALVES = wireNames(Halves);
 async function halves() {
 	const linked = await rawLinked((h) =>
 		h.serve(Halves, (_, _principal, self) => {
-			const n = self.state(N);
+			const n = self.document(N);
 			return {
 				n,
 				half: self.derive([n], ([{ n }]) => {
@@ -212,7 +212,7 @@ forEachCodec(() => {
 		it("reach a client's watch over the link as one failure call, then the healed value: the watch stays open", async () => {
 			const { server, client } = await linked((h) =>
 				h.serve(Halves, (_, _principal, self) => {
-					const n = self.state(N);
+					const n = self.document(N);
 					return {
 						n,
 						half: self.derive([n], ([{ n }]) => {
@@ -526,7 +526,7 @@ forEachCodec(() => {
 				});
 				h.serve(Halves, (_, _principal, self) => {
 					const core = self.get(Core, {});
-					const n = self.state(N);
+					const n = self.document(N);
 					return {
 						n,
 						half: self.derive([core.n], ([c]) => c),
@@ -572,7 +572,7 @@ forEachCodec(() => {
 		/** A server serving `Tally` (lingering a minute) and `Fresh` (not lingering, its native's close waits for `closing`). */
 		async function served(closing: Promise<void>) {
 			const serve = (self: Self) => {
-				const doc = self.state(N);
+				const doc = self.document(N);
 				return {
 					n: doc,
 					bump: async (ctx: Context) => {
@@ -660,7 +660,7 @@ async function retiring() {
 				name: "@test/app",
 				facet: defineFacet<TestPrincipal>((h) =>
 					h.serve(Retiring, (_, _principal, self) => {
-						const doc = self.state(N);
+						const doc = self.document(N);
 						return {
 							doc,
 							big: self.derive([doc], ([{ n }]) => n > 10),
@@ -937,7 +937,7 @@ const ShownV2 = evolve(Shown, (e) => e.state("label", obj({ text: str() })));
 /** Serves `Shown` labelled `label` (with a native when `native`); `bump` adds 1 to its in-memory counter. */
 function serveShown(h: FacetHost<TestPrincipal>, label: string, native = false): void {
 	h.serve(Shown, (_, _principal, self) => {
-		const doc = self.state(N);
+		const doc = self.document(N);
 		if (native)
 			self.open(
 				async () => label,
@@ -961,7 +961,7 @@ function serveShownV2(h: FacetHost<TestPrincipal>, text: string, accept: boolean
 	h.serve(
 		ShownV2,
 		(_, _principal, self) => {
-			const doc = self.state(N);
+			const doc = self.document(N);
 			return {
 				label: constant({ text }),
 				n: self.derive([doc], ([d]) => d.n),
@@ -1117,7 +1117,7 @@ describe("holds across a reload (slice 7b §6)", () => {
 				h.serve(
 					Two,
 					(_, _principal, _admitted, self) => {
-						const doc = self.state(N);
+						const doc = self.document(N);
 						const ping = async () => 7;
 						const bump = async (ctx: Context) => {
 							await doc.change((draft) => {
@@ -1144,7 +1144,7 @@ describe("holds across a reload (slice 7b §6)", () => {
 			h.serve(
 				Two,
 				(_, _principal, _admitted, self) => ({
-					label: self.derive([self.state(N)], ([d]) => `n ${d.n}`),
+					label: self.derive([self.document(N)], ([d]) => `n ${d.n}`),
 					bump: async () => 0,
 					ping: async () => 7,
 				}),
@@ -1231,7 +1231,7 @@ describe("holds across a reload (slice 7b §6)", () => {
 						async () => code,
 						() => {},
 					);
-					const doc = self.state(N);
+					const doc = self.document(N);
 					const job = self.job(Wait, {
 						run: (_args, ctx) =>
 							new Promise<string>((resolve) =>
@@ -1408,11 +1408,11 @@ describe("holds across more than one reload (fix round 1)", () => {
 			state: { x: int() },
 			methods: { set: method(int()) },
 		});
-		const Doc = defineState("wire", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+		const Doc = defineDocument("wire", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 		const facet = (choice: { kind: "constant"; n: number } | { kind: "dynamic" }) =>
 			defineFacet<P>((h) =>
 				h.serve(Type, (_, _principal, self) => {
-					const doc = self.state(Doc);
+					const doc = self.document(Doc);
 					return {
 						x: choice.kind === "constant" ? constant(choice.n) : self.derive([doc], ([value]) => value.n),
 						set: async (n: number, ctx: Context) => {
@@ -1619,8 +1619,8 @@ describe('calls over a link while a restart waits (decision "Reload restarts eve
 		members: { name: str(), entries: keyed(obj({ n: int() })), set: method(int()) },
 	});
 	const ENTRIES = { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }), keyed: true } as const;
-	const Entries = defineState("entries", ENTRIES);
-	const PersistedEntries = defineState("entries", { ...ENTRIES, persist: true, checkpointWhen: () => false });
+	const Entries = defineDocument("entries", ENTRIES);
+	const PersistedEntries = defineDocument("entries", { ...ENTRIES, persist: true, checkpointWhen: () => false });
 	/** A local type whose native opens once `opened` resolves. */
 	const Slow = local("app.gate-slow", { version: 1, params: {}, members: { name: str() } });
 	/** A remote object over the provider: `bump` answers its code's number. */
@@ -1650,7 +1650,7 @@ describe('calls over a link while a restart waits (decision "Reload restarts eve
 	function serveProvider(h: FacetHost<TestPrincipal>, name: string, options: { slow?: boolean; persisted?: boolean }) {
 		h.serve(Provider, (_, self) => {
 			if (options.slow === true) self.get(Slow, {});
-			const entries = self.state(options.persisted === true ? PersistedEntries : Entries);
+			const entries = self.document(options.persisted === true ? PersistedEntries : Entries);
 			return {
 				name: constant(name),
 				entries,

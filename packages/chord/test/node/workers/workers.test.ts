@@ -18,7 +18,7 @@ import { describe, expect, it, vi } from "vitest";
 import { withAbortSignal } from "../../../src/context/index.ts";
 import { arr, local, method, obj, remote, str } from "../../../src/contracts/index.ts";
 import { isChordError } from "../../../src/data/index.ts";
-import { defineState } from "../../../src/documents/index.ts";
+import { defineDocument } from "../../../src/documents/index.ts";
 import { allow, createHost, defineFacet, deny } from "../../../src/host/index.ts";
 import { memoryLinkPair } from "../../../src/link/index.ts";
 import type { RolloutHost } from "../../../src/node/plugins/index.ts";
@@ -100,9 +100,9 @@ const Journal = local("test.journal", {
 
 const LINES = { schema: obj({ lines: arr(str()) }), version: 1, initial: () => ({ lines: [] }) } as const;
 
-const Lines = defineState("lines", LINES);
+const Lines = defineDocument("lines", LINES);
 
-const StoredLines = defineState("lines", { ...LINES, persist: true, checkpointWhen: () => false });
+const StoredLines = defineDocument("lines", { ...LINES, persist: true, checkpointWhen: () => false });
 
 /**
  * A server facet serving `Reports` into `Journal` (persisted when `persist`): a report is `received` (with what
@@ -119,7 +119,7 @@ function reporting(
 ) {
 	return defineFacet<TestPrincipal>((facet) => {
 		facet.serve(Journal, (_, self) => {
-			const lines = self.state(options.persist === true ? StoredLines : Lines);
+			const lines = self.document(options.persist === true ? StoredLines : Lines);
 			return {
 				lines: self.derive([lines], ([value]) => value.lines),
 				append: async (text, ctx) => {

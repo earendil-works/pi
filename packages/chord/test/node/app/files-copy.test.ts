@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { local, method, obj, str } from "../../../src/contracts/index.ts";
-import { defineState } from "../../../src/documents/index.ts";
+import { defineDocument } from "../../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../../src/host/index.ts";
 import { copyFiles, Files, filesFacet } from "../../../src/node/app/index.ts";
 import { openNodeSqliteDatabase } from "../../../src/sqlite/node.ts";
@@ -19,7 +19,7 @@ const encoder = new TextEncoder();
 /** Another object of the same store, whose document a copy of the files must leave behind. */
 const Notes = local("test.notes", { version: 1, params: {}, members: { text: str(), write: method(str()) } });
 
-const NotesDoc = defineState("notes", {
+const NotesDoc = defineDocument("notes", {
 	schema: obj({ text: str() }),
 	version: 1,
 	initial: () => ({ text: "" }),
@@ -29,7 +29,7 @@ const NotesDoc = defineState("notes", {
 
 const notesFacet = defineFacet((host) =>
 	host.serve(Notes, (_params, self) => {
-		const doc = self.state(NotesDoc);
+		const doc = self.document(NotesDoc);
 		return {
 			text: self.derive([doc], ([value]) => value.text),
 			write: async (text, ctx) => {

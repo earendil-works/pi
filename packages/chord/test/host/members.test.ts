@@ -13,7 +13,7 @@ import {
 	str,
 } from "../../src/contracts/index.ts";
 import { NO_GRANTS } from "../../src/contracts/internal.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet } from "../../src/host/index.ts";
 import { checkImplementation, grantedImplementation } from "../../src/host/members.ts";
 import { constant } from "../../src/state/index.ts";
@@ -176,13 +176,13 @@ describe("a checked implementation's members after a kept editor changed them", 
 });
 
 describe("host-keyed keyed members", () => {
-	const Meta = defineState("meta", {
+	const Meta = defineDocument("meta", {
 		schema: obj({ title: str() }),
 		version: 1,
 		initial: () => ({ title: "" }),
 		keyed: Session,
 	});
-	const Plain = defineState("plain", {
+	const Plain = defineDocument("plain", {
 		schema: obj({ title: str() }),
 		version: 1,
 		initial: () => ({ title: "" }),
@@ -203,7 +203,7 @@ describe("host-keyed keyed members", () => {
 	it("are read by address through a reference, pinned by `at(address)` in another factory; strings refused", async () => {
 		const { host } = await loaded((facet) => {
 			facet.serve(Store, (_, self) => {
-				const meta = self.state(Meta);
+				const meta = self.document(Meta);
 				return {
 					meta,
 					set: async ({ id, title }, ctx) => {
@@ -237,7 +237,7 @@ describe("host-keyed keyed members", () => {
 
 	it("refuse a handle keyed otherwise", async () => {
 		const { host } = await loaded((facet) =>
-			facet.serve(Store, (_, self) => ({ meta: self.state(Plain) as never, set: async () => null })),
+			facet.serve(Store, (_, self) => ({ meta: self.document(Plain) as never, set: async () => null })),
 		);
 		expect(await rejection(host.get(Store, {}, context))).toMatchObject({
 			message: expect.stringContaining("meta: declared with addresses of session, implemented with string keys"),

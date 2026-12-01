@@ -17,7 +17,7 @@ import { createHost, defineFacet, sleep } from "./index.ts";
 
 const facet = defineFacet<AppPrincipal>((host) => {     // a facet declares only: types to serve
 	host.serve(Notes, (_, self) => {                       // empty params: activated at load, lives until close
-		const notes = self.state(NotesDoc);
+		const notes = self.document(NotesDoc);
 		const info = self.get(SessionInfo, {});
 		const watcher = self.open(                          // a native: opened during activation, closed at the end
 			async (ctx) => watchDir(info.dataDir.value, ctx.abortSignal),
@@ -398,7 +398,7 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   one open host at a time (`invalid/args` otherwise) and closes after it. A backend error stops the store: the host
   reports `storage_failed` once and closes itself. A `local` type with empty params may then declare
   `self.table(definition)` (once per table name), live queries over them (`self.query(table, q, limit)`, below) and
-  persisted documents (`defineState(..., { persist: true, checkpointWhen })`); the types refuse them elsewhere (P3),
+  persisted documents (`defineDocument(..., { persist: true, checkpointWhen })`); the types refuse them elsewhere (P3),
   and so does the factory at runtime. Its activation loads the persisted singletons and pinned keys, then creates or
   migrates its tables (the `readyTimeout` deadline paused meanwhile, resumed with its remaining budget), then runs its
   live queries, then binds its references.
@@ -489,7 +489,7 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
 - A table or document the code cannot read (a newer version, a history edited in place, a failed `rows` step or
   `migrate`) fails the object `broken`; a live object whose read fails so fails while live (`object_failed`), keeping
   its documents for the next attempt.
-- A factory `(params, self) => implementation` declares with `self.state`, `self.derive`, `self.get`, `self.open`,
+- A factory `(params, self) => implementation` declares with `self.document`, `self.derive`, `self.get`, `self.open`,
   `self.on`, `self.onLive`, `self.job` (`jobs/`), `self.registry`, `self.writable` and `self.retryOn` (below), and
   writes with `self.tx`. It runs once per attempt. The implementation has exactly the contract's members: state
   members are JSON watchables (document handles, derives, reference members, constants), methods `(args, ctx) =>

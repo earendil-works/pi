@@ -1,4 +1,4 @@
-// Document definitions: `defineState(name, ...)`, its fingerprint, the one check of a definition's `initial()` (R8),
+// Document definitions: `defineDocument(name, ...)`, its fingerprint, the one check of a definition's `initial()` (R8),
 // the checked `migrate` of an older value and, for a persisted document, its checkpoint rule (slice 6a §10).
 
 import type { Context } from "../context/index.ts";
@@ -34,8 +34,8 @@ export type CheckpointWhen<T> = (value: T, ops: readonly Op[], info: CheckpointI
 /** What a definition is keyed by: nothing (`false`, a singleton), string keys (`true`) or addresses of a host kind. */
 export type KeyedBy = boolean | KindShape;
 
-/** What `defineState` takes for any document. */
-type StateOptions<S extends Schema, K extends KeyedBy> = {
+/** What `defineDocument` takes for any document. */
+type DocumentOptions<S extends Schema, K extends KeyedBy> = {
 	readonly schema: S;
 	readonly version: number;
 	readonly initial: () => DocumentOf<S>;
@@ -59,26 +59,26 @@ type PersistOptions<S extends Schema> = {
  * imports and deletes it with the host's data); with `persist: true` stored in the host's store. Its name is a
  * restricted name (lowercase `[a-z0-9@/._~-]`).
  */
-export function defineState<S extends Schema, K extends KeyedBy = false>(
+export function defineDocument<S extends Schema, K extends KeyedBy = false>(
 	name: string,
-	options: StateOptions<S, K> & { readonly persist?: false; readonly checkpointWhen?: never },
-): StateDefinition<DocumentOf<S>, K, false>;
-export function defineState<S extends Schema, K extends KeyedBy = false>(
+	options: DocumentOptions<S, K> & { readonly persist?: false; readonly checkpointWhen?: never },
+): DocumentDefinition<DocumentOf<S>, K, false>;
+export function defineDocument<S extends Schema, K extends KeyedBy = false>(
 	name: string,
-	options: StateOptions<S, K> & PersistOptions<S>,
-): StateDefinition<DocumentOf<S>, K, true>;
-export function defineState<S extends Schema, K extends KeyedBy>(
+	options: DocumentOptions<S, K> & PersistOptions<S>,
+): DocumentDefinition<DocumentOf<S>, K, true>;
+export function defineDocument<S extends Schema, K extends KeyedBy>(
 	name: string,
-	options: StateOptions<S, K> & {
+	options: DocumentOptions<S, K> & {
 		readonly persist?: boolean;
 		readonly checkpointWhen?: CheckpointWhen<DocumentOf<S>>;
 	},
-): StateDefinition<DocumentOf<S>, K, boolean> {
-	checkName(name, "A state name");
+): DocumentDefinition<DocumentOf<S>, K, boolean> {
+	checkName(name, "A document name");
 	const { schema, version, initial, migrate, keyed, persist, checkpointWhen } = options;
 	// Declaration policy: only a declared host kind keys documents (its params decode the keys).
 	if (keyed !== undefined && typeof keyed !== "boolean") kindParams(keyed);
-	return new StateDefinition(
+	return new DocumentDefinition(
 		name,
 		schema,
 		version,
@@ -96,7 +96,7 @@ type DocumentOf<S extends Schema> = Static<S> extends JsonObject ? Static<S> : n
 const NEVER: CheckpointWhen<JsonObject> = () => false;
 
 /** A declared document; `T` is its value, `K` what it is keyed by, `P` whether it is persisted. */
-export class StateDefinition<T extends JsonObject, K extends KeyedBy, P extends boolean = false> {
+export class DocumentDefinition<T extends JsonObject, K extends KeyedBy, P extends boolean = false> {
 	readonly name: string;
 	readonly schema: Schema;
 	readonly version: number;
@@ -116,7 +116,7 @@ export class StateDefinition<T extends JsonObject, K extends KeyedBy, P extends 
 	declare readonly "~persist"?: P;
 	readonly #initial: () => T;
 	readonly #migrate: ((old: JsonObject, from: number) => T) | undefined;
-	/** Method-typed so that a definition of a narrower `T` still is a `StateDefinition<JsonObject, ...>`. */
+	/** Method-typed so that a definition of a narrower `T` still is a `DocumentDefinition<JsonObject, ...>`. */
 	readonly #checkpointWhen: { rule(value: T, ops: readonly Op[], info: CheckpointInfo): boolean }["rule"];
 	#checked = false;
 

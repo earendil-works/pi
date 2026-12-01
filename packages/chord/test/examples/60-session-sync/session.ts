@@ -3,7 +3,7 @@
 // claims, so a batch may apply to its store afterwards).
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { arr, int, local, method, obj, str } from "../../../src/contracts/index.ts";
-import { defineState } from "../../../src/documents/index.ts";
+import { defineDocument } from "../../../src/documents/index.ts";
 import { createHost, defineFacet, type Reference } from "../../../src/host/index.ts";
 import { defineTable, query, type Store } from "../../../src/store/index.ts";
 
@@ -13,7 +13,7 @@ const Messages = defineTable("messages", {
 	key: ["n"],
 });
 
-const Title = defineState("title", {
+const Title = defineDocument("title", {
 	schema: obj({ text: str() }),
 	version: 1,
 	initial: () => ({ text: "untitled" }),
@@ -36,7 +36,7 @@ export const Session = local("example.session", {
 const facet = defineFacet((host) => {
 	host.serve(Session, (_, self) => {
 		const messages = self.table(Messages);
-		const title = self.state(Title);
+		const title = self.document(Title);
 		const all = query(Messages).orderBy((m) => m.n, "asc");
 		return {
 			title,

@@ -6,9 +6,9 @@ import { defineRegistry } from "../../../../src/index.ts";
 
 export {
 	constant,
+	defineDocument,
 	defineFacet,
 	defineRegistry,
-	defineState,
 	int,
 	local,
 	method,

@@ -2,10 +2,10 @@
 // params, the worker's one copy: a persisted state needs a stable identity), its attachments in the project's files
 // (the kit's `Files`), and the start data the app gave the worker (`WorkerInfo`).
 
-import { defineFacet, defineState, Files, local, method, obj, str, WorkerInfo } from "@notes/app/v1";
+import { defineDocument, defineFacet, Files, local, method, obj, str, WorkerInfo } from "@notes/app/v1";
 import { Notes } from "./contract.ts";
 
-const Text = defineState("notes.text", {
+const Text = defineDocument("notes.text", {
 	schema: obj({ text: str() }),
 	version: 1,
 	initial: () => ({ text: "" }),
@@ -18,7 +18,7 @@ const Store = local("notes.store", { version: 1, params: {}, members: { text: st
 
 export default defineFacet((host) => {
 	host.serve(Store, (_params, self) => {
-		const text = self.state(Text);
+		const text = self.document(Text);
 		return {
 			text: self.derive([text], ([value]) => value.text),
 			write: async (next, ctx) => {

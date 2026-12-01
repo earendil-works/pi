@@ -8,7 +8,7 @@
 import { BACKGROUND_CONTEXT } from "../context/index.ts";
 import { hostKind, local, map, method, obj, remote, type Schema, str } from "../contracts/index.ts";
 import type { Principal } from "../data/index.ts";
-import { defineState } from "../documents/index.ts";
+import { defineDocument } from "../documents/index.ts";
 import { defineFacet, type Facet } from "../host/index.ts";
 import type { JsonValue } from "../json.ts";
 
@@ -39,7 +39,7 @@ export function preferenceFacet<P extends Principal>(
 	pick: Schema<JsonValue>,
 	none: JsonValue,
 ): Facet<P> {
-	const Picks = defineState(store, {
+	const Picks = defineDocument(store, {
 		schema: obj({ picks: map(pick) }),
 		version: 1,
 		initial: () => ({ picks: {} }),
@@ -54,7 +54,7 @@ export function preferenceFacet<P extends Principal>(
 	});
 	return defineFacet<P>((host) => {
 		host.serve(PickStore, (_params, self) => {
-			const picks = self.state(Picks);
+			const picks = self.document(Picks);
 			return {
 				picks: self.derive([picks], ([value]) => value.picks),
 				set: async ({ key, pick: next }, ctx) => {

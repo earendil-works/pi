@@ -11,7 +11,7 @@
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, hostKind, local, method, obj, remote, str } from "../../src/contracts/index.ts";
 import { isChordError } from "../../src/data/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { type Compression, type Link, memoryLinkPair, type PartLimits } from "../../src/link/index.ts";
 import { nodeCompression } from "../../src/node/compression.ts";
@@ -41,7 +41,7 @@ const Conversation = remote("example.conversation", {
 	methods: { append: method(Entry) },
 });
 
-const Entries = defineState("entries", {
+const Entries = defineDocument("entries", {
 	schema: obj({ list: arr(Entry) }),
 	version: 1,
 	initial: () => ({ list: [] }),
@@ -49,7 +49,7 @@ const Entries = defineState("entries", {
 
 const facet = defineFacet<P>((host) => {
 	host.serve(Store, (_, self) => {
-		const doc = self.state(Entries);
+		const doc = self.document(Entries);
 		return {
 			entries: self.derive([doc], ([d]) => d.list),
 			append: async (entry, ctx) => {

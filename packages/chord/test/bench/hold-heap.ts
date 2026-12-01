@@ -13,7 +13,7 @@
 import { fork, spawnSync } from "node:child_process";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, bool, hostKind, int, local, method, obj, queries, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet } from "../../src/host/index.ts";
 import { ipcLink } from "../../src/link/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
@@ -34,7 +34,7 @@ const Store = local("bench.store", {
 	members: { rows: queries(Item, { one: obj({ id: str() }) }), seed: method(arr(Item)) },
 });
 const Roles = local("bench.roles", { version: 1, params: {}, members: { names: arr(str()) } });
-const Count = defineState("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Count = defineDocument("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 /** A tick's label: a message as data, declared here (the test support would load Vitest into the benchmark). */
 const EXPORT = { namespace: "bench", key: "export", params: [] };
@@ -147,7 +147,7 @@ async function server(number: number): Promise<void> {
 		h.serve(Bare, ({ id }) => ({ name: constant(id), use: async (text) => text }));
 		h.serve(Granted, ({ id }) => made(id), { admit: () => constant(allow({ granted: ["adder", "export"] })) });
 		h.serve(Followed, (_params, _principal, self) => {
-			const count = self.state(Count);
+			const count = self.document(Count);
 			return {
 				a: self.derive([count], ([{ n }]) => n),
 				b: self.derive([count], ([{ n }]) => n + 1),

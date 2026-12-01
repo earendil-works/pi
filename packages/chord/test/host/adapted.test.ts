@@ -18,7 +18,7 @@ import {
 	remote,
 	str,
 } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { AdaptedMembers } from "../../src/host/adapted.ts";
 import { EventNode } from "../../src/host/events.ts";
 import { allow, createHost, defineFacet, type FacetHost, type Host, type HostError } from "../../src/host/index.ts";
@@ -59,13 +59,13 @@ const NotesV2 = evolve(NotesV1, (e) =>
 		.keyed("notes", obj({ title: str(), body: str() })),
 );
 
-const Items = defineState("items", {
+const Items = defineDocument("items", {
 	schema: obj({ items: arr(obj({ text: str(), tag: str() })) }),
 	version: 1,
 	initial: () => ({ items: [] }),
 });
 
-const Notes = defineState("notes", {
+const Notes = defineDocument("notes", {
 	schema: obj({ title: str(), body: str() }),
 	version: 1,
 	initial: () => ({ title: "", body: "" }),
@@ -78,8 +78,8 @@ function serveV2(h: FacetHost, refuse = false): void {
 	h.serve(
 		NotesV2,
 		(_, self) => {
-			const items = self.state(Items);
-			const notes = self.state(Notes);
+			const items = self.document(Items);
+			const notes = self.document(Notes);
 			return {
 				items: self.derive([items], ([value]) => value.items),
 				notes,
@@ -397,7 +397,7 @@ describe("reload: keyed members of an older version follow the provider (fix rou
 	it("updates an open old-version watch when only its mapping changes", async () => {
 		const V1 = local("astra.keyed", { version: 1, params: {}, members: { rows: keyed(int()), set: method(int()) } });
 		const V2 = evolve(V1, (e) => e.keyed("rows", obj({ n: int() })));
-		const Rows = defineState("rows", {
+		const Rows = defineDocument("rows", {
 			version: 1,
 			schema: obj({ n: int() }),
 			initial: () => ({ n: 0 }),
@@ -408,7 +408,7 @@ describe("reload: keyed members of an older version follow the provider (fix rou
 				h.serve(
 					V2,
 					(_, self) => {
-						const rows = self.state(Rows);
+						const rows = self.document(Rows);
 						return {
 							rows,
 							set: async (n, ctx) => {
@@ -453,7 +453,7 @@ describe("reload: keyed members of an older version follow the provider (fix rou
 		});
 		const V2 = evolve(V1, (e) => e.keyed("entries", obj({ n: int() })));
 		const V3 = evolve(V2, (e) => e.keyed("entries", obj({ n: int() })));
-		const Doc = defineState("entries", {
+		const Doc = defineDocument("entries", {
 			version: 1,
 			schema: obj({ n: int() }),
 			keyed: true,
@@ -476,7 +476,7 @@ describe("reload: keyed members of an older version follow the provider (fix rou
 							h.serve(
 								V2,
 								(_, self) => {
-									const entries = self.state(Doc);
+									const entries = self.document(Doc);
 									return {
 										entries,
 										set: async (n: number, ctx: Context) => {
@@ -512,7 +512,7 @@ describe("reload: keyed members of an older version follow the provider (fix rou
 							h.serve(
 								V3,
 								(_, self) => {
-									const entries = self.state(Doc);
+									const entries = self.document(Doc);
 									return {
 										entries,
 										set: async (n: number, ctx: Context) => {
@@ -583,7 +583,12 @@ describe("reload: keyed members unchanged at a consumer's version follow a later
 	const RowsV2 = evolve(RowsV1, (e) => e.addState("extra", int()));
 	/** v3 changes `rows` (same shape): v1 and v2 consumers read it mapped. */
 	const RowsV3 = evolve(RowsV2, (e) => e.keyed("rows", obj({ n: int() })));
-	const Rows = defineState("rows", { version: 1, schema: obj({ n: int() }), initial: () => ({ n: 0 }), keyed: true });
+	const Rows = defineDocument("rows", {
+		version: 1,
+		schema: obj({ n: int() }),
+		initial: () => ({ n: 0 }),
+		keyed: true,
+	});
 	const View = local("app.rows.view", { version: 1, params: {}, members: { n: int() } });
 	const ten = (value: { readonly n: number }) => ({ n: value.n * 10 });
 
@@ -593,7 +598,7 @@ describe("reload: keyed members unchanged at a consumer's version follow a later
 			h.serve(
 				contract as typeof RowsV3,
 				(_, self) => {
-					const docs = self.state(Rows);
+					const docs = self.document(Rows);
 					const set = async (n: number, ctx: Context) => {
 						await docs.change(
 							"k",
@@ -676,7 +681,12 @@ describe("reload: keyed sources of an older version through a removal (fix round
 		members: { rows: keyed(int()), set: method(int()) },
 	});
 	const V2 = evolve(V1, (e) => e.keyed("rows", obj({ n: int() })));
-	const Rows = defineState("rows", { version: 1, schema: obj({ n: int() }), initial: () => ({ n: 0 }), keyed: true });
+	const Rows = defineDocument("rows", {
+		version: 1,
+		schema: obj({ n: int() }),
+		initial: () => ({ n: 0 }),
+		keyed: true,
+	});
 	const View = local("app.keyed.removal.view", { version: 1, params: {}, members: { n: int() } });
 	const keyMappings = instancesOf(AdaptedMembers, "key");
 
@@ -686,7 +696,7 @@ describe("reload: keyed sources of an older version through a removal (fix round
 			h.serve(
 				V2,
 				(_, self) => {
-					const docs = self.state(Rows);
+					const docs = self.document(Rows);
 					const set = async (n: number, ctx: Context) => {
 						await docs.change(
 							"a",
@@ -934,7 +944,12 @@ describe("reload: references keep their last values through a removal, a refusal
 		members: { rows: keyed(int()), set: method(int()) },
 	});
 	const V2 = evolve(V1, (e) => e.keyed("rows", obj({ n: int() })));
-	const Rows = defineState("rows", { version: 1, schema: obj({ n: int() }), initial: () => ({ n: 0 }), keyed: true });
+	const Rows = defineDocument("rows", {
+		version: 1,
+		schema: obj({ n: int() }),
+		initial: () => ({ n: 0 }),
+		keyed: true,
+	});
 	const keyMappings = instancesOf(AdaptedMembers, "key");
 
 	/** Serves `V2`, `set` writing row "a"; mapping v1's rows times `factor`, or refusing v1 without one. */
@@ -943,7 +958,7 @@ describe("reload: references keep their last values through a removal, a refusal
 			h.serve(
 				V2,
 				(_, self) => {
-					const docs = self.state(Rows);
+					const docs = self.document(Rows);
 					const set = async (n: number, ctx: Context) => {
 						await docs.change(
 							"a",
@@ -1142,7 +1157,7 @@ describe("reload: stopping a keyed watch drops its pin and last value while its 
 			members: { rows: keyed(obj({ n: int() })), extra: int(), set: method(int()) },
 		});
 		const K2 = evolve(K1, (e) => e.state("extra", int()));
-		const Doc = defineState("rows", {
+		const Doc = defineDocument("rows", {
 			version: 1,
 			schema: obj({ n: int() }),
 			initial: () => ({ n: 1 }),
@@ -1152,7 +1167,7 @@ describe("reload: stopping a keyed watch drops its pin and last value while its 
 			h.serve(
 				K2,
 				(_, self) => {
-					const rows = self.state(Doc);
+					const rows = self.document(Doc);
 					const set = async (n: number, ctx: Context) => {
 						await rows.change(
 							"k",
@@ -1431,12 +1446,12 @@ describe("an instance's mapping detaches only what it made (final review)", () =
 	it("keeps an unchanged member, the instance's own derive, when the last older reference leaves (Astra)", async () => {
 		const D1 = local("app.shared-derive", { version: 1, params: {}, members: { n: int(), set: method(int()) } });
 		const D2 = evolve(D1, (e) => e.addState("extra", int()));
-		const Counter = defineState("counter", { version: 1, schema: obj({ n: int() }), initial: () => ({ n: 1 }) });
+		const Counter = defineDocument("counter", { version: 1, schema: obj({ n: int() }), initial: () => ({ n: 1 }) });
 		const facet = defineFacet((h) =>
 			h.serve(
 				D2,
 				(_, self) => {
-					const counter = self.state(Counter);
+					const counter = self.document(Counter);
 					const set = async (n: number, ctx: Context) => {
 						await counter.change((draft) => {
 							draft.n = n;
@@ -1472,7 +1487,7 @@ describe("keyed mappings per member (final review)", () => {
 			members: { first: keyed(int()), second: keyed(int()), set: method(int()) },
 		});
 		const K2 = evolve(K1, (e) => e.keyed("first", obj({ n: int() })).keyed("second", obj({ n: int() })));
-		const Rows = defineState("rows", {
+		const Rows = defineDocument("rows", {
 			version: 1,
 			schema: obj({ n: int() }),
 			initial: () => ({ n: 0 }),
@@ -1482,7 +1497,7 @@ describe("keyed mappings per member (final review)", () => {
 			h.serve(
 				K2,
 				(_, self) => {
-					const rows = self.state(Rows);
+					const rows = self.document(Rows);
 					const set = async (n: number, ctx: Context) => {
 						await rows.change(
 							"a",

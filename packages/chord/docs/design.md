@@ -773,7 +773,7 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   a declared schema is an object without a field `granted`. It is not part of the fingerprint and is never validated
   at runtime (its own fingerprint, with the contract's ticks and what they give, is what a reload's staging compares).
   `evolve`'s `admission(schema)` replaces it (the last edit of a version). `local` types have none. Section 6.
-- **Names** (owner, 2026-10-27): object type names, host kind names, document (`defineState`) and job (`defineJob`)
+- **Names** (owner, 2026-10-27): object type names, host kind names, document (`defineDocument`) and job (`defineJob`)
   names use `[a-z0-9@/._~-]`, lowercase, checked at declaration (they become SQL table names in the store, joined with `:`).
 - **Keyed state members** (owner, 2026-10-26; `local` contracts only): `members: { notes: keyed(NoteSchema) }`; the
   provider returns a keyed document handle; a consumer on the same host takes `ref.notes.at(key)` in its factory (a
@@ -1151,8 +1151,8 @@ self.tx(async (tx) => {
 
 ```ts
 host.serve(NoteStore, ({ session }, self) => {
-  const notes = self.state(NoteDoc);                                    // section 9
-  const index = self.state(Index);
+  const notes = self.document(NoteDoc);                                    // section 9
+  const index = self.document(Index);
   const count = self.derive([index], ([i]) => i.ids.length);           // section 12
   const watcher = self.open(async (context) => watch(dir, { signal: context.abortSignal }), (w) => w.close());   // section 13
   self.onLive(async (ctx) => { for (;;) { await sleep(HOUR, ctx); await cleanup(ctx); } });   // section 14
@@ -1437,14 +1437,14 @@ list: async ({ path }, ctx) => {
 ### Definition and handles
 
 ```ts
-const Settings = defineState("settings", {
+const Settings = defineDocument("settings", {
   schema: SettingsSchema,
   version: 1,
   initial: () => ({ theme: "dark" }),
   persist: true,                                   // default: in memory
   checkpointWhen: () => true,                      // required for persisted documents; small: a base per write
 });
-const Draft = defineState("draft", {
+const Draft = defineDocument("draft", {
   schema: DraftSchema,
   version: 2,
   migrate: (old, from) => ({ body: old.text }),    // pure
@@ -1455,8 +1455,8 @@ const Draft = defineState("draft", {
 });
 
 host.serve(DraftStore, (_, self) => {               // local, empty params: may persist (P3)
-  const settings = self.state(Settings);          // THE settings document
-  const drafts = self.state(Draft);               // all Draft documents of this object
+  const settings = self.document(Settings);          // THE settings document
+  const drafts = self.document(Draft);               // all Draft documents of this object
   return {
     settings,                                      // a singleton handle is an exposable Watchable
     get: ({ conversation }, ctx) => drafts.get(conversation, ctx),
@@ -1565,7 +1565,7 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
 
 - A shape or meaning change raises `version` with a pure `migrate(old, from)`. A document migrates on access by the
   new definition (in memory too); the migrated base is persisted with the next commit.
-- **Schema fingerprints instead of value validation:** `defineState` computes the fingerprint of its structural schema
+- **Schema fingerprints instead of value validation:** `defineDocument` computes the fingerprint of its structural schema
   once (descriptions and titles ignored) and keeps it on the token; every document record stores the fingerprint it was
   written with (at creation, and with the new base after a `migrate`). On access Chord compares the token's fingerprint
   with the record's: the same version with a different fingerprint fails the object `broken` ("schema changed without
@@ -1607,7 +1607,7 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
   Why not elsewhere: a `remote` object's identity contains the principal key (provenance, grant revision), so its
   persisted documents would scatter across access paths and be orphaned after a reconnect; a shared storage key
   (`storeKey`) would put two objects with two lines on one document, so it does not exist; params would orphan data
-  on a params change. Enforced at the type level (`self.state(…, persist)` and `self.table` only in factories of
+  on a params change. Enforced at the type level (`self.document(…, persist)` and `self.table` only in factories of
   `local` types with empty params) and as a declaration error at runtime ("persist needs a stable identity: put the
   documents into a local shared store").
 - **Durable plugin state:** whatever must survive a host teardown (crash, restart, a DO eviction) is a persisted
@@ -1984,7 +1984,7 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
 
 | Kind | For | API |
 | --- | --- | --- |
-| document | data the object owns | `self.state`, `self.tx` |
+| document | data the object owns | `self.document`, `self.tx` |
 | derive | computed values | `self.derive(sources, fn)` |
 | Durable's views | the conversation view, task graph and Durable documents | `self.follow(attach)` over Durable's observers, `self.follow(over, attach)` over each runtime a registry gives (§24); feed derives and state members |
 | paged method | large or queryable collections | a method returning pages (chat history) |
@@ -2682,7 +2682,7 @@ Decided with the owner on 2026-10-24 (decision log "Routines and jobs open point
 handling"; C3 settled this way); slice 5 builds jobs in memory, slice 6 persistence, slice 7 their reload rules.
 
 ```ts
-const ShellState = defineState("chat.shell.state", {
+const ShellState = defineDocument("chat.shell.state", {
   schema: obj({ output: str() }), version: 1, initial: () => ({ output: "" }),
 });
 const ShellJob = defineJob("chat.shell", {
@@ -2694,7 +2694,7 @@ const ShellJob = defineJob("chat.shell", {
 });
 
 host.serve(ChatStore, ({ conversation }, self) => {          // local: no principals; views filter (below)
-  const entries = self.state(ChatEntries);
+  const entries = self.document(ChatEntries);
   const shell = self.job(ShellJob, {
     run: async ({ command }, ctx) => {
       const out = new OutputBuffer({ maxLines: 2000, retain: "tail" });

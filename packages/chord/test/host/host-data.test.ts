@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
 import { arr, int, keyed, local, method, obj, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { HostDataGate } from "../../src/host/host-data.ts";
 import { createHost, defineFacet, type FacetHost, type Host, type Reference } from "../../src/host/index.ts";
 import type { ArchivePart } from "../../src/store/archive.ts";
@@ -18,7 +18,7 @@ import { defineTable } from "../../src/store/table.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
 import { delivered, framesOf, holdNextCommit, loaded, memoryStore, rejection, Session } from "../support.ts";
 
-const Meta = defineState("meta", {
+const Meta = defineDocument("meta", {
 	schema: obj({ title: str() }),
 	version: 1,
 	initial: () => ({ title: "" }),
@@ -28,7 +28,7 @@ const Meta = defineState("meta", {
 });
 
 /** `Meta` at version 2: an archive of it cannot be read by version 1's code. */
-const MetaV2 = defineState("meta", {
+const MetaV2 = defineDocument("meta", {
 	schema: obj({ title: str() }),
 	version: 2,
 	initial: () => ({ title: "" }),
@@ -103,7 +103,7 @@ function setup(
 ) {
 	return (facet: FacetHost): void => {
 		facet.serve(Board, (_, self) => {
-			const meta = self.state(metaDefinition as typeof Meta);
+			const meta = self.document(metaDefinition as typeof Meta);
 			// Version 2 adds a defaulted column only: version 1's puts and queries fit both.
 			const labels = self.table(labelsDefinition as typeof Labels);
 			const pinned = meta.at(S1);

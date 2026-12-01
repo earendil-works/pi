@@ -382,9 +382,9 @@ class RecordingSelf {
 		};
 	}
 
-	state(definition: AnyDefinition): never {
-		this.#assertDeclaring("state");
-		const what = `state "${definition.name}"`;
+	document(definition: AnyDefinition): never {
+		this.#assertDeclaring("document");
+		const what = `document "${definition.name}"`;
 		if (this.#documents.has(definition.name)) throw new Error(`${this.#object.label}: ${what} is declared twice`);
 		if (definition.persist) this.#assertClaimable(what, ["chord"]);
 		this.#object.documents.check(definition);

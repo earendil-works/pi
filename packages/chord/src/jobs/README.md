@@ -9,7 +9,7 @@ transaction), run (any effect), finish (a transaction on the current code). Pers
 ```ts
 import { defineJob } from "./index.ts";
 
-const ShellState = defineState("chat.shell.state", { schema: obj({ output: str() }), version: 1, initial: () => ({ output: "" }) });
+const ShellState = defineDocument("chat.shell.state", { schema: obj({ output: str() }), version: 1, initial: () => ({ output: "" }) });
 const ShellJob = defineJob("chat.shell", {
 	version: 1,
 	args: obj({ command: str(), author: Author }),          // closed, JSON only: checked at every start
@@ -19,7 +19,7 @@ const ShellJob = defineJob("chat.shell", {
 });
 
 host.serve(ChatStore, (_, self) => {
-	const entries = self.state(Entries);
+	const entries = self.document(Entries);
 	const shell = self.job(ShellJob, {
 		run: async ({ command }, ctx) => {                  // outside transactions; ctx.jobId, ctx.state
 			const out = new OutputBuffer({ maxBytes: 64 * 1024, maxLines: 2_000, retain: "tail" });
@@ -108,7 +108,7 @@ host.serve(ChatStore, (_, self) => {
 - Inside: `JobRun` (one run: record, phase, its current `Invocation`, `running` entry, the `Run` handle over its
   detachable waiters; an `Invocation` is one call of `run` with its own seal token, abort signal and join, captured by
   its ctx and its settling, so an invocation a seal replaced never writes or records for the next one), the
-  run states (a keyed `DocumentHandle` by run id, apart from `self.state`'s, never drafted while absent) and `Running`
+  run states (a keyed `DocumentHandle` by run id, apart from `self.document`'s, never drafted while absent) and `Running`
   (`running`'s list, copied per change; while watched it records the ops of each change, a run's state ops re-pathed
   under its entry, delivered as one frame per batch).
 

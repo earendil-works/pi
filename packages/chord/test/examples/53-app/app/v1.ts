@@ -9,9 +9,9 @@ import { defineRegistry, hostKind, str } from "../../../../src/index.ts";
 export {
 	arr,
 	constant,
+	defineDocument,
 	defineFacet,
 	defineRegistry,
-	defineState,
 	defineTable,
 	int,
 	local,
