@@ -34,7 +34,7 @@ sealed class WebViewBridge
 		this.script = script;
 		first = new FirstValuesInstaller(
 			source => core.AddScriptToExecuteOnDocumentCreatedAsync(source).AsTask(),
-			id => Remove(id, install),
+			core.RemoveScriptToExecuteOnDocumentCreated,
 			install);
 	}
 
@@ -69,22 +69,6 @@ sealed class WebViewBridge
 
 	/// <summary>Done once the first values' script gives the current values to the trusted origin.</summary>
 	public Task InstalledAsync() => first.InstalledAsync();
-
-	/// <summary>
-	/// Removes the document-created script <paramref name="id"/>; WebView2 refuses at once once its browser ended: that
-	/// goes to <paramref name="install"/> as an install's failure (Opus, the Polish review).
-	/// </summary>
-	void Remove(string id, Action<Task> install)
-	{
-		try
-		{
-			core.RemoveScriptToExecuteOnDocumentCreated(id);
-		}
-		catch (Exception error)
-		{
-			install(Task.FromException(error));
-		}
-	}
 
 	/// <summary>
 	/// Numbers the current values anew and sends them to the document there as the message <paramref name="message"/>

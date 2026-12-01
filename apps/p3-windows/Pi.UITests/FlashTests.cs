@@ -28,19 +28,19 @@ public sealed partial class FlashTests
 		// What is on screen before the app starts: what is behind its window until DWM composed it.
 		using var before = new ScreenSnapshot();
 		var data = PiApp.NewDataFolder();
-		var process = Process.Start(PiApp.StartInfo(data))!;
-		// A handle of the test's own: UI Automation takes the started process over and disposes it.
-		using var owned = Process.GetProcessById(process.Id);
-		_ = owned.SafeHandle;
+		// The started process is the test's own, from the start (Astra, the Polish re-review); UI Automation gets a
+		// handle of its own, which it disposes with the app.
+		Process? owned = null;
 		try
 		{
-			// UI Automation takes the process over (and disposes it, and the data folder, with the app).
-			ReadTheWindowComingOnScreen(process, data, background, before);
+			owned = Process.Start(PiApp.StartInfo(data))!;
+			ReadTheWindowComingOnScreen(Process.GetProcessById(owned.Id), data, background, before);
 		}
 		finally
 		{
 			// Whatever failed, no app is left for the next test.
-			if (!owned.HasExited) owned.Kill();
+			if (owned is { HasExited: false }) owned.Kill();
+			owned?.Dispose();
 			PiApp.RemoveFolder(data);
 		}
 	}

@@ -171,16 +171,25 @@ sealed class PageHost : IPageView
 		if (browser is BrowserProcess.Held held) held.Process.Dispose();
 		browser = new BrowserProcess.Ended();
 		if (id is not { } running) return;
+		Process? process = null;
 		try
 		{
-			var process = Process.GetProcessById(running);
+			process = Process.GetProcessById(running);
 			// Opened now and kept: its exit is read from this handle, never from an id another process may get later.
 			_ = process.SafeHandle;
 			browser = new BrowserProcess.Held(process);
 		}
-		catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception)
+		catch (Exception error) when (error is ArgumentException or InvalidOperationException)
 		{
 			// It ended already.
+			process?.Dispose();
+		}
+		catch (Win32Exception)
+		{
+			// It runs but cannot be opened: unknown, never taken for ended (Astra, the Polish re-review); the
+			// environment still says when it ends.
+			process?.Dispose();
+			browser = new BrowserProcess.Unknown();
 		}
 	}
 
@@ -238,13 +247,14 @@ sealed class PageHost : IPageView
 	/// <summary>Tells the model if the install <paramref name="installing"/> fails.</summary>
 	async void ObserveInstall(Task installing)
 	{
+		int signIn = model.SignIns;
 		try
 		{
 			await installing;
 		}
 		catch (Exception error)
 		{
-			model.InstallFailed(error);
+			model.InstallFailed(error, signIn);
 		}
 	}
 

@@ -105,6 +105,10 @@ check` does not cover C#.
 - F11 is a hot key while the window is active: WebView2 keeps the keys the page does not handle away from XAML, so a
   XAML keyboard accelerator never sees F11 once the page has the keyboard (`Pi/FullScreenKey.cs`).
 - The page's scrollbar runs under the caption buttons, as on macOS: CSS has no scrollbar inset (ERNDL-1186).
+- The app's scripts in the page use the page's own `dispatchEvent` and `CustomEvent`: a page that replaces them can make
+  a script throw, which WebView2 reports as a script that ran (its result is `null`, as for a document on another
+  origin), so the app cannot tell. Such a page misses the values or the `show` and stays covered, as one without the
+  bridge does.
 - A page's `requestFullscreen` is not handled: WebView2 fills the window with the element but the window stays as it
   is (its caption buttons over the page, no full screen). The app's answer to it, as the macOS app's, is ERNDL-1211
   and ERNDL-1204.

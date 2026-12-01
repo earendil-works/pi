@@ -75,6 +75,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	Task signingIn = Task.CompletedTask;
 	/// <summary>How many sign-ins started: a load of an earlier one's owner link is dropped.</summary>
 	int signIns;
+	/// <summary>
+	/// Whether the page's process ended and no document committed since: WebView2 then adds no document-created script
+	/// until a document loads (measured), so the owner link's load must not wait for one.
+	/// </summary>
+	bool rendererGone;
 
 	/// <summary>What the window shows: changed only through <see cref="Handle"/>.</summary>
 	public WindowState State { get; private set; } = new WindowState.SigningIn();
@@ -143,6 +148,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	{
 		if (Closed) return;
 		Generation++;
+		rendererGone = false;
 		navigations.Committed(id, errorPage);
 		// The number is the show's, sent on every commit. The window takes it as the number the document's messages must
 		// reach only for a document of the latest navigation that is no error page (WebView2's never says ready).
@@ -215,7 +221,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	/// <summary>The page's process ended: the window signs in again with a fresh owner link.</summary>
 	public void RendererExited()
 	{
-		if (!Closed) SignIn();
+		if (Closed) return;
+		rendererGone = true;
+		SignIn();
 	}
 
 	/// <summary>WebView2's browser process ended: this model is retired and the window makes a new web view.</summary>
@@ -262,10 +270,18 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 		view.AskForReady();
 	}
 
-	/// <summary>An install of the first values failed with <paramref name="error"/>.</summary>
-	public void InstallFailed(Exception error)
+	/// <summary>How many sign-ins started: an install the view observes is told by it.</summary>
+	public int SignIns => signIns;
+
+	/// <summary>
+	/// An install of the first values, started in sign-in <paramref name="signIn"/> (<see cref="SignIns"/> then), failed
+	/// with <paramref name="error"/>: one of an earlier sign-in is dropped unless the browser ended (the sign-in now
+	/// installs anew for its own load; Astra, the Polish re-review).
+	/// </summary>
+	public void InstallFailed(Exception error, int signIn)
 	{
-		if (!Closed) Failed(error);
+		if (Closed || (signIn != signIns && !view.BrowserExited)) return;
+		Failed(error);
 	}
 
 	/// <summary>
@@ -397,14 +413,19 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	async Task LoadAsync(Uri link)
 	{
 		int signIn = signIns;
-		try
+		// After the page's process ended an install would wait for the load that waits for it: the commit's show gives
+		// the document the current values, under the cover (Astra, the Polish re-review).
+		if (!rendererGone)
 		{
-			await view.InstalledAsync();
-		}
-		catch (Exception)
-		{
-			// The view reported it to InstallFailed, which decided by state (Opus, Astra, review round 1).
-			return;
+			try
+			{
+				await view.InstalledAsync();
+			}
+			catch (Exception)
+			{
+				// The view reported it to InstallFailed, which decided by state (Opus, Astra, review round 1).
+				return;
+			}
 		}
 		// A sign-in started meanwhile (the page's process ended under the install) loads its own link.
 		if (Closed || signIn != signIns) return;

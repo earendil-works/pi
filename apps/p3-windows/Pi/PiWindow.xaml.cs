@@ -164,9 +164,9 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// The browser process of <paramref name="gone"/> ended: a new environment, a new web view, signed in again. One that
-	/// ends again before a page was shown since ends the app (`Run`): no endless loop of web views (Opus, the Polish
-	/// re-review).
+	/// The browser process of <paramref name="gone"/> ended: a new environment, a new web view, signed in again. One
+	/// that ends again before a page was shown since ends the app (`Run`): no endless loop of web views (Opus, the
+	/// Polish re-review).
 	/// </summary>
 	void ReplacePage(PageHost gone)
 	{

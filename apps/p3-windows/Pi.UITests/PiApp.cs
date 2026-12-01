@@ -73,23 +73,34 @@ sealed partial class PiApp : IDisposable
 	/// <summary>
 	/// The app at <c>PI_APP</c>, launched with a WebView2 user data folder of its own; its window found.
 	/// </summary>
-	public static PiApp Launch()
-	{
-		var folder = NewDataFolder();
-		return new(() => Application.Launch(StartInfo(folder)), folder, null);
-	}
+	public static PiApp Launch() => LaunchFresh(null);
 
 	/// <summary>
 	/// The app at <c>PI_APP</c>, launched as <see cref="Launch"/> with WebView2's DevTools on a free port
 	/// (<see cref="DevTools"/>).
 	/// </summary>
-	public static PiApp LaunchWithDevTools()
+	public static PiApp LaunchWithDevTools() => LaunchFresh(FreePort());
+
+	/// <summary>
+	/// The app at <c>PI_APP</c>, launched with a WebView2 user data folder of its own, owned from its creation (Astra,
+	/// the Polish re-review), and with DevTools on <paramref name="devToolsPort"/> if given.
+	/// </summary>
+	static PiApp LaunchFresh(int? devToolsPort)
 	{
 		var folder = NewDataFolder();
-		int port = FreePort();
-		var start = StartInfo(folder);
-		start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={port}";
-		return new(() => Application.Launch(start), folder, port);
+		ProcessStartInfo start;
+		try
+		{
+			start = StartInfo(folder);
+			if (devToolsPort is { } port)
+				start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={port}";
+		}
+		catch
+		{
+			RemoveFolder(folder);
+			throw;
+		}
+		return new(() => Application.Launch(start), folder, devToolsPort);
 	}
 
 	/// <summary>

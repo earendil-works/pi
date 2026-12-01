@@ -1,11 +1,13 @@
 # Measures a published build of the app inside the VM (tools/vm measure runs it over SSH), as the macOS app is measured
 # (ERNDL-1084, "How it is measured"; apps/p3-mac/scripts/measure.swift):
 #   measure.ps1 size <dir>                 MB on disk by part: .NET, Windows App SDK, C#/WinRT projection, WebView2 SDK, app
-#   measure.ps1 run <exe> <data> <runs>    in the desktop session: a first launch (its time printed apart), then <runs>
+#   measure.ps1 run <exe> <data> <runs> <id>
+#                                          in the desktop session: a first launch (its time printed apart), then <runs>
 #                                          launches, each its time to the page shown and its settled memory; medians
 #                                          and ranges. Stops at the first launch that goes wrong (exit 1), or when the
-#                                          file <data>.stop appears (exit 130: tools/vm was interrupted; tools/vm
-#                                          removes it before it starts a run, never this script)
+#                                          file <data>.<id>.stop appears (exit 130: tools/vm measure <id> was
+#                                          interrupted; each measure has an id of its own, so no marker is left for
+#                                          another)
 #   measure.ps1 stop <exe> <data>          ends the app and waits until it and its WebView2 processes are gone (they end
 #                                          with it; ended after 15 s; fails after 30 s)
 # Time: from the process's start to the app's switch to shown, seen from outside through UI Automation as the macOS
@@ -21,7 +23,10 @@
 # NuGet cache. The app is the process of that exe path; its WebView2 processes are those whose user data folder is
 # <data> (the measurement's own, given to the app as WEBVIEW2_USER_DATA_FOLDER: a Debug build's are never counted or
 # ended).
-param([Parameter(Mandatory)] [string]$Command, [Parameter(Mandatory)] [string]$Target, [string]$Data, [int]$Runs = 5)
+param(
+  [Parameter(Mandatory)] [string]$Command, [Parameter(Mandatory)] [string]$Target, [string]$Data, [int]$Runs = 5,
+  [string]$Id = ''
+)
 $ErrorActionPreference = 'Stop'
 
 function App { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Target }) }
@@ -57,7 +62,7 @@ function Stop {
 
 # Stops the measurement if tools/vm asked for it (it was interrupted).
 function CheckStop {
-  if (Test-Path "$Data.stop") {
+  if (Test-Path "$Data.$Id.stop") {
     Stop
     Write-Output 'measurement stopped: tools/vm was interrupted'
     exit 130
@@ -92,11 +97,13 @@ function WaitShown($process) {
       if ($window -and -not $seen) {
         # The cover comes before the web view, so this search stops at it while it is up.
         $up = $window.FindFirst('Descendants', $cover)
-        if ($up) {
+        # From then on only the cover's parent's children are looked at: a search through the web view's own tree
+        # would turn on the page's accessibility, which costs memory and time (Opus, the Polish review). Seen only
+        # with its parent found: a cover gone meanwhile is a look missed (Astra, the Polish re-review).
+        $above = if ($up) { [Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($up) } else { $null }
+        if ($above) {
+          $parent = $above
           $seen = $true
-          # From now on only the cover's parent's children are looked at: a search through the web view's own tree
-          # would turn on the page's accessibility, which costs memory and time (Opus, the Polish review).
-          $parent = [Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($up)
         }
         elseif ($clock.Elapsed.TotalSeconds - $found -gt 15) {
           throw 'missed: UI Automation never saw the cover (shown before it could look, or never laid out)'

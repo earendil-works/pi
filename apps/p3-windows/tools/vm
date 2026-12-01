@@ -326,6 +326,8 @@ MEASURE_DATA='$env:LOCALAPPDATA\pi-measure\WebView2'
 
 measure() {
 	local rid=${1:-} runs=${2:-5} dir exe page
+	# This measure's own: its stop marker and its scheduled tasks are told by it (Astra, the Polish re-review).
+	MEASURE_ID=measure-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')
 	case "$runs" in '' | *[!0-9]*) echo "measure: runs must be a whole number" >&2; exit 2 ;; esac
 	[ "$runs" -ge 1 ] || { echo "measure: at least 1 run after the first launch" >&2; exit 2; }
 	check_rid "$rid"
@@ -338,13 +340,13 @@ measure() {
 	ps "& '$REMOTE\\tools\\measure.ps1' size '$dir'"
 	# Asks a run under way to stop, ends the measured app, puts the stand-in's page back. Global, not local: the trap
 	# reads it when bash exits.
-	cleanup="New-Item -Force -ItemType File \"$MEASURE_DATA.stop\" | Out-Null; Start-Sleep 5
+	cleanup="New-Item -Force -ItemType File \"$MEASURE_DATA.$MEASURE_ID.stop\" | Out-Null; Start-Sleep 5
 try { & '$REMOTE\\tools\\measure.ps1' stop '$exe' \"$MEASURE_DATA\" } finally {
 if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }
-# The run's scheduled task, left registered when the SSH command that waited for it was cut off; only one that runs
-# measure.ps1 (its command is encoded in its arguments), never another session's (Opus, the Polish re-review).
+# This measure's scheduled task, left registered when the SSH command that waited for it was cut off: told by the id
+# in its command (encoded in its arguments), never another session's (Opus, Astra, the Polish re-review).
 Get-ScheduledTask -TaskName 'desktop-run-*' | Where-Object { \$_.State -ne 'Running' -and
-[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String((\$_.Actions[0].Arguments -split ' ')[-1])) -match 'measure\.ps1' } |
+[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String((\$_.Actions[0].Arguments -split ' ')[-1])) -match '$MEASURE_ID' } |
 Unregister-ScheduledTask -Confirm:\$false }"
 	trap 'ps "$cleanup"' EXIT
 	measure_page "$exe" "the stand-in's page" "$runs"
@@ -358,10 +360,7 @@ Unregister-ScheduledTask -Confirm:\$false }"
 measure_page() {
 	local exe=$1 page=$2 runs=$3
 	echo "== $page (Mac load average: $(sysctl -n vm.loadavg))"
-	# A stop asked for before is cleared here, before the run is scheduled, never by the run: a cleanup that comes
-	# while the run waits to start still stops it (Astra, the Polish review).
-	ps "Remove-Item -Force \"$MEASURE_DATA.stop\" -ErrorAction SilentlyContinue"
-	ps "C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Wait -TimeoutSec 3600 -Arguments ('-NoProfile -ExecutionPolicy Bypass -File $REMOTE\\tools\\measure.ps1 run \"$exe\" \"' + \"$MEASURE_DATA\" + '\" $runs')
+	ps "C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Wait -TimeoutSec 3600 -Arguments ('-NoProfile -ExecutionPolicy Bypass -File $REMOTE\\tools\\measure.ps1 run \"$exe\" \"' + \"$MEASURE_DATA\" + '\" $runs $MEASURE_ID')
 exit \$LASTEXITCODE" | tr -d '\r'
 	echo "(Mac load average after: $(sysctl -n vm.loadavg))"
 }

@@ -326,7 +326,7 @@ public sealed class PageModelTests
 		SignInAndLoad();
 		model.BrowserExited();
 		view.BrowserExited = true;
-		model.InstallFailed(error);
+		model.InstallFailed(error, model.SignIns);
 		model.ScriptFailed(error, model.Generation);
 		Assert.AreEqual(1, view.Gone);
 		Assert.IsTrue(model.Closed);
@@ -336,7 +336,7 @@ public sealed class PageModelTests
 		model.Start();
 		model.ScriptFailed(error, model.Generation);
 		model.BrowserExited();
-		model.InstallFailed(error);
+		model.InstallFailed(error, model.SignIns);
 		Assert.AreEqual(1, later.Gone);
 	}
 
@@ -372,11 +372,12 @@ public sealed class PageModelTests
 		// More failures before the recovery's sign-in started are its cause's: no end, no second sign-in (Opus, review
 		// round 3).
 		model.ScriptFailed(current, model.Generation);
-		model.InstallFailed(current);
+		model.InstallFailed(current, model.SignIns);
 		await third.Task.WaitAsync(TimeSpan.FromSeconds(10));
 		await Eventually(() => view.Navigated.Contains(LinkOf(3)));
 		// Again before a page was shown: the app ends, no loop of sign-ins.
-		Assert.AreSame(current, Assert.Throws<InvalidOperationException>(() => model.InstallFailed(current)));
+		Assert.AreSame(
+			current, Assert.Throws<InvalidOperationException>(() => model.InstallFailed(current, model.SignIns)));
 		// Shown since: a failure signs in again.
 		model.NavigationStarting(9, LinkOf(3).ToString());
 		model.ContentLoading(9, errorPage: false);
@@ -384,13 +385,13 @@ public sealed class PageModelTests
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
 		var fourth = channel.Reached(4);
-		model.InstallFailed(current);
+		model.InstallFailed(current, model.SignIns);
 		await fourth.Task.WaitAsync(TimeSpan.FromSeconds(10));
 		// A closed model drops everything.
 		await Eventually(() => view.Navigated.Contains(LinkOf(4)));
 		model.Close();
 		model.ScriptFailed(current, model.Generation);
-		model.InstallFailed(current);
+		model.InstallFailed(current, model.SignIns);
 	}
 
 	[TestMethod]
@@ -448,13 +449,29 @@ public sealed class PageModelTests
 		model.ContentLoading(1, errorPage: false);
 		model.NavigationCompleted(1, unreachable: false);
 		var failed = new InvalidOperationException("the current document's");
-		model.InstallFailed(failed);
+		model.InstallFailed(failed, model.SignIns);
 		// The page's process ended: that sign-in loads the page anew (Opus, the Polish re-review: the recovery signed in
 		// again).
 		model.RendererExited();
 		await Settled();
 		Assert.AreEqual(2, channel.Asked);
 		CollectionAssert.AreEqual(new[] { LinkOf(1), LinkOf(2) }, view.Navigated);
+	}
+
+	[TestMethod]
+	public void AfterThePagesProcessEndedTheOwnerLinkLoadsWithoutWaitingForAnInstall()
+	{
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false);
+		// An install that cannot finish until a document loads (Astra, the Polish re-review: the window resized while
+		// the page's process was gone).
+		view.Installed = new TaskCompletionSource().Task;
+		int before = model.SignIns;
+		model.RendererExited();
+		CollectionAssert.AreEqual(new[] { LinkOf(1), LinkOf(2) }, view.Navigated);
+		// An install of the sign-in before failing now is that sign-in's: dropped.
+		model.InstallFailed(new InvalidOperationException("the earlier sign-in's"), before);
+		Assert.AreEqual(2, channel.Asked);
 	}
 
 	[TestMethod]

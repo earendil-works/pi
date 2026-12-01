@@ -1,7 +1,8 @@
 // The first values' document-created script (FirstValuesInstaller.cs): one installer puts the latest values in place,
 // skipping values a later change replaced while an add was under way, and removes the script before it; the owner link
-// waits for it; signed out the script in place stays, and a sign-in to another origin replaces it; a failed add reaches
-// the observer and the next change tries again.
+// waits for it, but not for a failed add of values replaced since; signed out the script in place stays, and a sign-in
+// to another origin replaces it; a failed add reaches the observer and the next change tries again; a removal that
+// failed stays owed until a later run removes it.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -79,6 +80,49 @@ public sealed class FirstValuesInstallerTests
 		await Finish(1, "two");
 		StringAssert.Contains(adds[1].Source, "other.example");
 		CollectionAssert.AreEqual(new[] { "one" }, removed);
+	}
+
+	[TestMethod]
+	public async Task AFailedAddForValuesReplacedSinceFailsNoLaterWait()
+	{
+		installer.Trust(Pi);
+		installer.Update(Width(1000));
+		await Finish(0, "one");
+		installer.Update(Width(1001));
+		installer.Update(Width(1000));
+		// The add of 1001 fails; 1000 is in place already (Astra, the Polish re-review: the owner link never loaded).
+		adds[1].Done.SetException(new InvalidOperationException("failed"));
+		await Task.Delay(50);
+		Assert.IsTrue(installer.InstalledAsync().IsCompletedSuccessfully);
+	}
+
+	[TestMethod]
+	public async Task AScriptWhoseRemovalFailedStaysOwedAndIsRemovedByTheNextRun()
+	{
+		var failRemoval = true;
+		var owed = new FirstValuesInstaller(
+			source =>
+			{
+				var done = new TaskCompletionSource<string>();
+				adds.Add((source, done));
+				return done.Task;
+			},
+			id =>
+			{
+				if (failRemoval) throw new InvalidOperationException("refused");
+				removed.Add(id);
+			},
+			observed.Add);
+		owed.Trust(Pi);
+		owed.Update(Width(1000));
+		await Finish(0, "one");
+		owed.Update(Width(1001));
+		await Finish(1, "two");
+		Assert.IsTrue(observed[^1].IsFaulted, "the removal's failure is the run's");
+		failRemoval = false;
+		await owed.InstalledAsync();
+		CollectionAssert.AreEqual(new[] { "one" }, removed, "removed by the next run, nothing added again");
+		Assert.AreEqual(2, adds.Count);
 	}
 
 	[TestMethod]

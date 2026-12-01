@@ -19,6 +19,8 @@ public sealed class FirstValuesInstaller(Func<string, Task<string>> add, Action<
 	(SafeAreas Areas, Uri Origin, string Id)? installed;
 	/// <summary>The installer under way, or the last one.</summary>
 	Task installing = Task.CompletedTask;
+	/// <summary>Scripts replaced whose removal is still owed: one that failed is tried again by the next run.</summary>
+	readonly List<string> replaced = [];
 
 	/// <summary>The values documents that start from now on get.</summary>
 	public void Update(SafeAreas next)
@@ -45,7 +47,9 @@ public sealed class FirstValuesInstaller(Func<string, Task<string>> add, Action<
 	{
 		if (areas is null || origin is null) return Task.CompletedTask;
 		Install();
-		return installing;
+		// Idle with the current values in place: an earlier run's failure is no failure of these (Astra, the Polish
+		// re-review).
+		return installing.IsCompleted && UpToDate ? Task.CompletedTask : installing;
 	}
 
 	bool UpToDate => installed is { } now && now.Areas.Equals(areas) && now.Origin == origin;
@@ -53,19 +57,27 @@ public sealed class FirstValuesInstaller(Func<string, Task<string>> add, Action<
 	/// <summary>Starts the installer unless it runs, or nothing is to be installed.</summary>
 	void Install()
 	{
-		if (!installing.IsCompleted || areas is null || origin is null || UpToDate) return;
+		if (!installing.IsCompleted || areas is null || origin is null || (UpToDate && replaced.Count == 0)) return;
 		installing = InstallAsync();
 		observe(installing);
 	}
 
-	/// <summary>Puts the latest values in place until the script there has them.</summary>
+	/// <summary>
+	/// Puts the latest values in place until the script there has them, then removes the scripts it replaced. A removal
+	/// that fails fails the run, and the script stays owed: never lost while still registered.
+	/// </summary>
 	async Task InstallAsync()
 	{
 		while (areas is { } values && origin is { } trusted && !UpToDate)
 		{
 			var id = await add(HostBridge.FirstValues(values, trusted));
-			if (installed is { } before) remove(before.Id);
+			if (installed is { } before) replaced.Add(before.Id);
 			installed = (values, trusted, id);
+		}
+		while (replaced.Count > 0)
+		{
+			remove(replaced[0]);
+			replaced.RemoveAt(0);
 		}
 	}
 }
