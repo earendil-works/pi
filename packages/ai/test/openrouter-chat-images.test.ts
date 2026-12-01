@@ -49,14 +49,14 @@ function makeFetch(responseBody?: unknown) {
 	};
 }
 
-describe("openrouter images", () => {
+describe("openrouter-chat-images", () => {
 	it("returns text plus images in final output", async () => {
 		const mock = makeFetch();
-		const model: ImageModel<"openrouter-images"> = {
+		const model: ImageModel<"openrouter-chat-images"> = {
 			type: "image",
 			id: "google/gemini-3.1-flash-image-preview",
 			name: "Gemini 3.1 Flash Image Preview",
-			api: "openrouter-images",
+			api: "openrouter-chat-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: ["text", "image"],
@@ -87,11 +87,11 @@ describe("openrouter images", () => {
 
 	it("passes through abort signal and returns aborted result", async () => {
 		const mock = makeFetch();
-		const model: ImageModel<"openrouter-images"> = {
+		const model: ImageModel<"openrouter-chat-images"> = {
 			type: "image",
 			id: "google/gemini-3.1-flash-image-preview",
 			name: "Gemini 3.1 Flash Image Preview",
-			api: "openrouter-images",
+			api: "openrouter-chat-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: ["text", "image"],
@@ -116,11 +116,11 @@ describe("openrouter images", () => {
 
 	it("generateImages resolves the final assistant images result", async () => {
 		const mock = makeFetch();
-		const model: ImageModel<"openrouter-images"> = {
+		const model: ImageModel<"openrouter-chat-images"> = {
 			type: "image",
 			id: "black-forest-labs/flux.2-pro",
 			name: "FLUX.2 Pro",
-			api: "openrouter-images",
+			api: "openrouter-chat-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: ["text", "image"],
@@ -140,11 +140,11 @@ describe("openrouter images", () => {
 
 	it("maps aspectRatio and size options to OpenRouter image_config", async () => {
 		const mock = makeFetch();
-		const model: ImageModel<"openrouter-images"> = {
+		const model: ImageModel<"openrouter-chat-images"> = {
 			type: "image",
 			id: "google/gemini-2.5-flash-image",
 			name: "Gemini 2.5 Flash Image",
-			api: "openrouter-images",
+			api: "openrouter-chat-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: ["text", "image"],
@@ -190,11 +190,11 @@ describe("openrouter images", () => {
 				},
 			],
 		});
-		const model: ImageModel<"openrouter-images"> = {
+		const model: ImageModel<"openrouter-chat-images"> = {
 			type: "image",
 			id: "openai/gpt-5-image",
 			name: "GPT-5 Image",
-			api: "openrouter-images",
+			api: "openrouter-chat-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: ["text", "image"],
@@ -216,11 +216,11 @@ describe("openrouter images", () => {
 	});
 
 	it("returns stopReason error when OpenRouter returns no choices or a choice error", async () => {
-		const model: ImageModel<"openrouter-images"> = {
+		const model: ImageModel<"openrouter-chat-images"> = {
 			type: "image",
 			id: "openai/gpt-5-image",
 			name: "GPT-5 Image",
-			api: "openrouter-images",
+			api: "openrouter-chat-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: ["text", "image"],
@@ -301,11 +301,11 @@ describe("openrouter images", () => {
 				},
 			],
 		});
-		const model: ImageModel<"openrouter-images"> = {
+		const model: ImageModel<"openrouter-chat-images"> = {
 			type: "image",
 			id: "google/gemini-2.5-flash-image",
 			name: "Gemini 2.5 Flash Image",
-			api: "openrouter-images",
+			api: "openrouter-chat-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: ["text", "image"],
@@ -343,11 +343,11 @@ describe("openrouter images", () => {
 				},
 			],
 		});
-		const model: ImageModel<"openrouter-images"> = {
+		const model: ImageModel<"openrouter-chat-images"> = {
 			type: "image",
 			id: "google/gemini-3-pro-image",
 			name: "Gemini 3 Pro Image",
-			api: "openrouter-images",
+			api: "openrouter-chat-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: ["text", "image"],
@@ -375,11 +375,11 @@ describe("openrouter images", () => {
 				headers: { "content-type": "application/json" },
 			}),
 		);
-		const model: ImageModel<"openrouter-images"> = {
+		const model: ImageModel<"openrouter-chat-images"> = {
 			type: "image",
 			id: "google/gemini-2.5-flash-image",
 			name: "Gemini 2.5 Flash Image",
-			api: "openrouter-images",
+			api: "openrouter-chat-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: ["text", "image"],

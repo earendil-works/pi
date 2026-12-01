@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- Renamed OpenRouter's chat-completions image API from `openrouter-images` to `openrouter-chat-images`
+
 ### Added
 
 - Added `sessionId` to `ClassifierOptions` and `ImagesOptions`, forwarded by `pi-decision` and `pi-image`

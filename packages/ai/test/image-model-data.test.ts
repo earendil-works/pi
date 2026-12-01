@@ -60,7 +60,7 @@ describe("OpenRouter catalog parsing", () => {
 			expect.objectContaining({
 				type: "image",
 				id: "example/image-model",
-				api: "openrouter-images",
+				api: "openrouter-chat-images",
 				input: ["text", "image"],
 				output: ["image"],
 				cost: expect.objectContaining({ input: 1, output: 2 }),

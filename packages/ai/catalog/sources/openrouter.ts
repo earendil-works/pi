@@ -34,7 +34,7 @@ export interface OpenRouterModelListItem extends OpenRouterModel {
 
 export interface OpenRouterCatalog {
 	chat: Model<"anthropic-messages" | "openai-completions">[];
-	images: ImageModel<"openrouter-images">[];
+	images: ImageModel<"openrouter-chat-images">[];
 	classifiers: ClassifierModel<"typesafe-system-one">[];
 }
 
@@ -96,7 +96,7 @@ export function buildOpenRouterCatalog(
 			type: "image",
 			id: model.id,
 			name: model.name,
-			api: "openrouter-images",
+			api: "openrouter-chat-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: input.length > 0 ? input : ["text"],

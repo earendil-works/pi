@@ -1,4 +1,4 @@
-import type { generateImages as generateImagesOpenRouterFunction } from "../../api/openrouter-images.ts";
+import type { generateImages as generateChatImagesOpenRouterFunction } from "../../api/openrouter-chat-images.ts";
 import { registerImagesApiProvider } from "../../images-api-registry.ts";
 import type {
 	AssistantImages,
@@ -9,11 +9,11 @@ import type {
 	ImagesOptions,
 } from "../../types.ts";
 
-interface OpenRouterImagesProviderModule {
-	generateImages: typeof generateImagesOpenRouterFunction;
+interface OpenRouterChatImagesProviderModule {
+	generateImages: typeof generateChatImagesOpenRouterFunction;
 }
 
-let openRouterImagesProviderModulePromise: Promise<OpenRouterImagesProviderModule> | undefined;
+let openRouterChatImagesProviderModulePromise: Promise<OpenRouterChatImagesProviderModule> | undefined;
 
 function createLazyLoadErrorImages(model: ImageModel<ImageApi>, error: unknown): AssistantImages {
 	return {
@@ -27,20 +27,20 @@ function createLazyLoadErrorImages(model: ImageModel<ImageApi>, error: unknown):
 	};
 }
 
-function loadOpenRouterImagesProviderModule(): Promise<OpenRouterImagesProviderModule> {
-	openRouterImagesProviderModulePromise ||= import("../../api/openrouter-images.ts").then(
-		(module) => module as OpenRouterImagesProviderModule,
+function loadOpenRouterChatImagesProviderModule(): Promise<OpenRouterChatImagesProviderModule> {
+	openRouterChatImagesProviderModulePromise ||= import("../../api/openrouter-chat-images.ts").then(
+		(module) => module as OpenRouterChatImagesProviderModule,
 	);
-	return openRouterImagesProviderModulePromise;
+	return openRouterChatImagesProviderModulePromise;
 }
 
-export const generateImagesOpenRouter: ImagesFunction<ImagesOptions> = async (
+export const generateChatImagesOpenRouter: ImagesFunction<ImagesOptions> = async (
 	model: ImageModel<ImageApi>,
 	context: ImagesContext,
 	options?: ImagesOptions,
 ) => {
 	try {
-		const module = await loadOpenRouterImagesProviderModule();
+		const module = await loadOpenRouterChatImagesProviderModule();
 		return await module.generateImages(model, context, options);
 	} catch (error) {
 		return createLazyLoadErrorImages(model, error);
@@ -49,8 +49,8 @@ export const generateImagesOpenRouter: ImagesFunction<ImagesOptions> = async (
 
 export function registerBuiltInImagesApiProviders(): void {
 	registerImagesApiProvider({
-		api: "openrouter-images",
-		generateImages: generateImagesOpenRouter,
+		api: "openrouter-chat-images",
+		generateImages: generateChatImagesOpenRouter,
 	});
 }
 
