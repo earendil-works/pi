@@ -8,6 +8,10 @@
 // and a run past its wait doesn't wait again when a things reload resumes it. A reload of the things plugin while a
 // delete hook runs: a question asked meanwhile loads one index (the next store's), and a thing held across it stays
 // live (never `failed`): the old store's runs drain as jobs, not in a routine that keeps it serving.
+// The four jobs' cases live here, not beside `lifecycle.ts`, `removal.ts` and `sign-outs.ts`: they are one schedule
+// over the shared rules of `jobs.ts` (a crash, five in a row through `world.crash`, the chained run's wait,
+// `runs(job)`), each job's run the same shape; what removal and sign-outs do apart from their jobs is in
+// `removal.test.ts` and `sign-outs.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, type TestContext } from "node:test";

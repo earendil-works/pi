@@ -50,12 +50,12 @@ from Everyone here.*
 
 ## The store and its tables
 
-The things store is one Chord object on the server: a `local` with empty params, so there is exactly one. It owns
-p4's model tables; its members are named queries over them, and the writes. It is trusted server code and checks no
-caller: a person's change goes through `Workspace`, which their ticks admit, and that object calls the store with the
-person as the source. Kinds keep their content in their own stores (chapter 1): the things store knows that Groceries
-exists, its name and where it is linked; the notes store holds its notes, keyed by Groceries' id. The two never write
-each other's tables; the things store calls the kind's hooks.
+The things store is one Chord object on the server: a `local` with empty params, so there is exactly one. It owns p4's
+model tables; its members are named queries over them, and the writes. It is trusted server code and checks no caller: a
+person's change goes through `Workspace`, which their ticks admit, and that object calls the store as `manual`, the
+source of an act by hand (decision 182). Kinds keep their content in their own stores (chapter 1): the things store
+knows that Groceries exists, its name and where it is linked; the notes store holds its notes, keyed by Groceries' id.
+The two never write each other's tables; the things store calls the kind's hooks.
 
 *The things store's tables on main (the target keeps them and adds the rows below): one row per fact people set,
 nothing derived on disk.*

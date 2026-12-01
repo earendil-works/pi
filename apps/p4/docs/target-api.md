@@ -2575,8 +2575,8 @@ named):
 What is due after a commit is a persisted job of the things store, never a table of its own: a removed thing's delete
 (`things.retire`, section 22, carrying the family member, its version and fingerprint the thing was at: a delete waits
 for a member that reads it, section 7), a cut workspace's removal (`things.remove`), the telling of a cleared
-workspace's kinds (`things.gone`) and a removed person's sign-outs (`things.sign-out`); main's `things.pending`,
-`things.removing`, `things.gone` and `things.sign-outs` go.
+workspace's kinds (`things.gone`) and a removed person's sign-outs (`things.sign-out`); main's tables
+`things.pending`, `things.removing`, `things.gone` and `things.sign-outs` go.
 
 ---
 

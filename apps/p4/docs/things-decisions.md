@@ -1216,11 +1216,11 @@ problem and recommendation.
      new table for a contributor that shows nothing new (a family member it refuses, the same hook object again). A run
      let through records it in its state (`passed`), so its rerun after a reload of the things plugin doesn't wait
      again. The shared pieces are `jobs.ts`'s (`chainOnRestartLimit`, the finish of every job; `passCrashGate`;
-     `retrying`; `untilRegistrationChange`, `untilAnyRegistrationChange`, `untilRegistered`), which the pending makes
-     use too. Rejected: hand-made runners (a table, a map of what runs, a backoff loop and a re-read at every start and
-     hooks change), whose routine kept a store attempt serving through a reload; restarting a chained run at once (a
-     crash loop); a persisted identity of code (no object can read one); comparing a kind's registry entry (another
-     kind's reload would release its crashed run).
+     `retrying`; `untilRegistrationChange`, `untilAnyRegistrationChange`, `untilRegistered`). Rejected: hand-made
+     runners (a table, a map of what runs, a backoff loop and a re-read at every start and hooks change), whose routine
+     kept a store attempt serving through a reload; restarting a chained run at once (a crash loop); a persisted
+     identity of code (no object can read one); comparing a kind's registry entry (another kind's reload would release
+     its crashed run).
 182. DECIDED (Mario, 2026-12-01, by voice; built in T1's polish): **a person's or an agent's acts by hand are no one's
      to take back, and a source's persons stay only for what others gave them.** `Source` gains `{ kind: "manual" }`: a
      put-in, a member added or a group made by a person or a session's agent records it (as ERNDL-1247's cells set by

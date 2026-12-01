@@ -475,8 +475,8 @@ export const ThingHooks = defineRegistry<ThingHook, ReadonlyMap<string, TableIte
 });
 
 /**
- * Ends every sign-in of the persons a commit removed (the cleanup of a source, `things.sign-outs` written in that
- * commit): the sign-in plugin contributes it; the store calls it after the commit, and at its start for what is left.
+ * Ends every sign-in of the persons a commit removed (the cleanup of a source): the sign-in plugin contributes it; the
+ * commit starts the store's `things.sign-out` job, whose run calls it (and tries again until it succeeds).
  */
 export type SignOut = (persons: readonly string[], context: Context) => Promise<void>;
 

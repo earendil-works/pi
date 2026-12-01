@@ -259,7 +259,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			await seeding.all(ctx);
 		});
 		// A plugin loaded, reloaded or removed: the new kinds are installed in the index's queue, ticks read anew,
-		// every loaded workspace read again; a kind's one thing made, its waiting deletes run.
+		// every loaded workspace read again; a kind's one thing made (a delete waiting for the kind wakes on the registries
+		// itself, in its job).
 		self.on(kinds, async () => {
 			const snapshot = kinds.value;
 			const install = () => {
