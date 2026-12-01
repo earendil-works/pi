@@ -188,36 +188,48 @@ export type ThingHold<C extends Contract> =
 
 /** Thing `thing` of kind `Kind`, seen from `workspace`: the page's one reference (`useHeld`) while it is mounted. */
 export function useThing<K extends AnyKind>(Kind: K, workspace: string, thing: string): ThingHold<K["contract"]> {
-	return useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing)).hold;
+	return thingHoldOf(useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing)));
 }
 
 /** Workspace `workspace`: the page's one reference (`useHeld`) while it is mounted (anyone present there is let in). */
 export function useWorkspace(workspace: string): ThingHold<typeof Workspace> {
-	return useThingHold(Workspace, { workspace }).hold;
+	return thingHoldOf(useThingHold(Workspace, { workspace }));
 }
 
-const LOADING = { hold: { kind: "loading" }, error: undefined, refused: false } as const;
+/**
+ * One hold as the things layer's hooks read it: loading; denied (no access there, or gone), with why; refused (the
+ * host refused the hold itself: params its schema refuses, a contract it doesn't know; reported once, never a throw);
+ * or ready with its live reference.
+ */
+export type HoldAnswer<C extends Contract> =
+	| { readonly kind: "loading" }
+	| { readonly kind: "denied"; readonly error: unknown }
+	| { readonly kind: "refused"; readonly error: unknown }
+	| { readonly kind: "ready"; readonly ref: Reference<C> };
+
+/** `held` as a hook that shows no error answers it: a refusal is a denial there (it was reported). */
+export function thingHoldOf<C extends Contract>(held: HoldAnswer<C>): ThingHold<C> {
+	return held.kind === "denied" || held.kind === "refused" ? DENIED : held;
+}
+
+const LOADING = { kind: "loading" } as const;
 
 const DENIED = { kind: "denied" } as const;
 
 /**
- * `Type` with `params` held (the page's one reference), and where it stands; `error`: why it is denied. No `params`:
- * nothing held, loading (a hold that waits for what decides it).
+ * `Type` with `params` held (the page's one reference), and where it stands (see `HoldAnswer`). No `params`: nothing
+ * held, loading (a hold that waits for what decides it).
  */
-export function useThingHold<C extends Contract>(
-	Type: C,
-	params: ParamsOf<C> | undefined,
-): { readonly hold: ThingHold<C>; readonly error: unknown; readonly refused: boolean } {
+export function useThingHold<C extends Contract>(Type: C, params: ParamsOf<C> | undefined): HoldAnswer<C> {
 	const outcome = useHeldOutcome(Type, params);
 	const ref = outcome.kind === "held" ? outcome.ref : undefined;
 	const state = useRefState(ref);
 	// Live, and while it loads again after it was live (a rebind, a link drop): the view stays up.
 	// A kind's contract and `Workspace` are remote: their references have `granted`.
 	const live = useLive(ref as LiveRef | undefined);
-	// The host refused the hold itself (params its schema refuses): denied, with why, never a throw.
-	if (outcome.kind === "refused") return { hold: DENIED, error: outcome.error, refused: true };
+	if (outcome.kind === "refused") return { kind: "refused", error: outcome.error };
 	if (ref === undefined || state === undefined) return LOADING;
-	if (live !== undefined) return { hold: { kind: "ready", ref }, error: undefined, refused: false };
+	if (live !== undefined) return { kind: "ready", ref };
 	switch (state.kind) {
 		case "loading":
 			return LOADING;
@@ -225,11 +237,11 @@ export function useThingHold<C extends Contract>(
 			// A transient failure retries and one waiting is woken: both still load. A denial or a broken object does
 			// not.
 			if (state.cause.kind === "transient" || state.cause.kind === "waiting") return LOADING;
-			return { hold: DENIED, error: state.cause.error, refused: false };
+			return { kind: "denied", error: state.cause.error };
 		case "ended":
-			return { hold: DENIED, error: state.error, refused: false };
+			return { kind: "denied", error: state.error };
 		case "live":
-			return { hold: { kind: "ready", ref }, error: undefined, refused: false };
+			return { kind: "ready", ref };
 	}
 }
 
@@ -242,15 +254,16 @@ function holding<K extends AnyKind, R>(
 	View: ComponentType<ThingViewProps<K, R>>,
 ): ComponentType<HostedThingProps & { readonly route: ViewRoute<R> }> {
 	return function HeldThingView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<R> }) {
-		const { hold, error } = useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing));
+		const held = useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing));
 		const errorText = useErrorText();
-		switch (hold.kind) {
+		switch (held.kind) {
 			case "loading":
 				return null;
 			case "denied":
-				return createElement("p", { role: "status" }, errorText(error));
+			case "refused":
+				return createElement("p", { role: "status" }, errorText(held.error));
 			case "ready":
-				return createElement(View, { workspace, thing, ref: hold.ref, route });
+				return createElement(View, { workspace, thing, ref: held.ref, route });
 		}
 	};
 }

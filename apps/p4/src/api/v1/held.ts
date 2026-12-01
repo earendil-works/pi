@@ -30,10 +30,6 @@ export const HELD_LINGER_CAP = 32;
  */
 export function useHeld<C extends Contract>(Type: C, params: ParamsOf<C> | undefined): Reference<C> | undefined {
 	const outcome = useHeldOutcome(Type, params);
-	const refused = outcome.kind === "refused" ? outcome.error : undefined;
-	useEffect(() => {
-		if (refused !== undefined) reportError("p4 web: a hold the host refused", refused, BACKGROUND_CONTEXT);
-	}, [refused]);
 	return outcome.kind === "held" ? outcome.ref : undefined;
 }
 
@@ -45,7 +41,8 @@ export type HeldOutcome<C extends Contract> =
 
 /**
  * `useHeld` with the host's refusal kept as a value (params a schema refuses, a contract the page's host doesn't know),
- * so a hook shows it as its own error state instead of a throw out of an effect, which would unmount the page.
+ * so a hook shows it as its own error state instead of a throw out of an effect, which would unmount the page. A
+ * refusal is a bug of the caller's: it is reported once per refusal, whoever shows it.
  */
 export function useHeldOutcome<C extends Contract>(Type: C, params: ParamsOf<C> | undefined): HeldOutcome<C> {
 	const store = heldStoreOf(useHost());
@@ -56,6 +53,7 @@ export function useHeldOutcome<C extends Contract>(Type: C, params: ParamsOf<C> 
 		if (params === undefined || key === undefined) return;
 		const taken = store.take(Type, params, key);
 		if (taken.kind === "refused") {
+			reportError("p4 web: a hold the host refused", taken.error, BACKGROUND_CONTEXT);
 			setLease({ store, Type, key, outcome: taken });
 			return;
 		}

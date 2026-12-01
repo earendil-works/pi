@@ -20,6 +20,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, Browser, DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
 import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
+import { eventually } from "../../../test/until.ts";
 
 const ANNA = { kind: "person", id: "anna", name: "Anna" } as const;
 const CALLER = "person:anna";
@@ -231,15 +232,24 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("a hold the host refuses (a query past the wire bound) is the list's failed state; the page goes on", async () => {
+	it("a hold the host refuses (a query past the wire bound) is the list's failed state, reported once; the page goes on", async () => {
 		await probing(async (page) => {
 			await page.open(`/w/w?probe=linkable&query=${"x".repeat(QUERY_MAX + 1)}`);
 			await shows(page, `a.kind === "failed"`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-lists-probe]") !== null`), true);
+			// A refusal is the caller's bug: told once, whoever shows it.
+			const reported = await eventually(
+				() => page.browser.errors.slice(),
+				(errors) => errors.length > 0,
+			);
+			assert.equal(reported.length, 1);
+			assert.match(reported[0]!, /a hold the host refused/);
+			page.browser.errors.splice(0);
 		});
 	});
 
-	it("useScreenId: the entry the document loaded on has its own, kept by a replace and a reload (Opus)", async () => {
+	// Opus's round-1 finding: a replace keeps the screen.
+	it("useScreenId: the entry the document loaded on has its own, kept by a replace and a reload", async () => {
 		await probing(async (page) => {
 			const { browser } = page;
 			const screen = () => browser.text("[data-screen]");
@@ -255,7 +265,8 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("two cold pages of one person page the same list apart (Astra)", async () => {
+	// Astra's round-1 probe.
+	it("two cold pages of one person page the same list apart", async () => {
 		await probing(async (page, fixtures) => {
 			const list = "things.things-list";
 			const params = { workspace: "w", from: "", of: "" };

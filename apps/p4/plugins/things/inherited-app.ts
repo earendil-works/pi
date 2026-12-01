@@ -7,7 +7,7 @@
 
 import { useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import type { AppEntry } from "./app-entries.ts";
-import { type OwnView, useThingHold, WorkspacePages } from "./thing-page.ts";
+import { type OwnView, thingHoldOf, useThingHold, WorkspacePages } from "./thing-page.ts";
 import type { WorkspaceEntry } from "./views.ts";
 import { type AppInfo, Workspace } from "./workspace.ts";
 
@@ -44,7 +44,7 @@ export type InheritedRead =
 
 /** The app `workspace` inherits, with its view's entry (see `InheritedRead`); none for no workspace. */
 export function useInheritedAppEntry(workspace: string | undefined): InheritedRead {
-	const held = useThingHold(Workspace, workspace === undefined ? undefined : { workspace }).hold;
+	const held = thingHoldOf(useThingHold(Workspace, workspace === undefined ? undefined : { workspace }));
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const pages = useRegistry(WorkspacePages);
 	const app = info?.app ?? null;

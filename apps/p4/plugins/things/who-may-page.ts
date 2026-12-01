@@ -17,7 +17,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { useWatch } from "@earendil-works/p4/v1/web";
 import { type ListScreen, useView } from "./lists-page.ts";
-import { useThingHold, useWorkspace } from "./thing-page.ts";
+import { thingHoldOf, useThingHold, useWorkspace } from "./thing-page.ts";
 
 /** What `useWhoMay` answers: loading, denied, or the table with its writes. */
 export type WhoMayHold =
@@ -47,14 +47,16 @@ export function useWhoMay(
 	const view = useView(options);
 	const { parties, ticks } = options;
 	const shows = (kind: Party["kind"]) => parties === undefined || parties.includes(kind);
-	const { hold } = useThingHold(WhoMay, {
-		workspace,
-		thing,
-		view,
-		persons: shows("person"),
-		groups: shows("group"),
-		agents: shows("agent"),
-	});
+	const hold = thingHoldOf(
+		useThingHold(WhoMay, {
+			workspace,
+			thing,
+			view,
+			persons: shows("person"),
+			groups: shows("group"),
+			agents: shows("agent"),
+		}),
+	);
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
 	const columns = useWatch(ref?.ticks);
 	const list = useWatch(ref?.lines);

@@ -25,7 +25,7 @@ import {
 	ThingsList,
 } from "./lists.ts";
 import { Locate, type LocateAnswer } from "./locate.ts";
-import { useThingHold } from "./thing-page.ts";
+import { thingHoldOf, useThingHold } from "./thing-page.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /** A list as a hook answers it: loading, denied, or ready with its rows so far, whether more follow, and `more`. */
@@ -164,8 +164,7 @@ export function useLocate(
 		  }
 		| undefined,
 ): { readonly kind: "loading" } | LocateAnswer {
-	const { hold } = useThingHold(
-		Locate,
+	const params =
 		target === undefined
 			? undefined
 			: {
@@ -174,8 +173,8 @@ export function useLocate(
 					person: target.person ?? "",
 					group: target.group ?? "",
 					under: target.under ?? "",
-				},
-	);
+				};
+	const hold = thingHoldOf(useThingHold(Locate, params));
 	const located = useWatch(hold.kind === "ready" ? hold.ref.located : undefined);
 	if (hold.kind === "denied") return DENIED;
 	return located ?? LOADING;
@@ -203,10 +202,10 @@ type ListContract =
 
 /** `Type(params)` held as a list of `R`, its own row (see `ListHold`). */
 function useList<R, C extends ListContract = ListContract>(Type: C, params: ParamsOf<C>): ListHold<R> {
-	const { hold, error, refused } = useThingHold<ListContract>(Type, params);
+	const hold = useThingHold<ListContract>(Type, params);
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
 	const list = useWatch(ref?.list);
-	if (refused) return { kind: "failed", error };
+	if (hold.kind === "refused") return { kind: "failed", error: hold.error };
 	if (hold.kind === "denied") return DENIED;
 	if (ref === undefined || list === undefined) return LOADING;
 	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.

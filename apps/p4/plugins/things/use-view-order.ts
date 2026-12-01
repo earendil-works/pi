@@ -15,6 +15,7 @@ import {
 	InterfaceViews,
 	type OwnView,
 	ThingPages,
+	thingHoldOf,
 	useThingHold,
 	WorkspacePages,
 } from "./thing-page.ts";
@@ -153,7 +154,7 @@ function useFacts(target: Target | undefined, asked: string | undefined): Facts 
 	const bare = target?.kind === "thing" && locatedThing(located)?.letIn === false;
 	// A workspace target's own workspace; a bare row's, whose Manage ticks decide its Settings face.
 	const workspace = target?.kind === "workspace" || bare ? target.workspace : undefined;
-	const { hold } = useThingHold(Workspace, workspace === undefined ? undefined : { workspace });
+	const hold = thingHoldOf(useThingHold(Workspace, workspace === undefined ? undefined : { workspace }));
 	const info = useWatch(hold.kind === "ready" && target?.kind === "workspace" ? hold.ref.info : undefined);
 	const app = useInheritedAppEntry(target?.kind === "workspace" ? target.workspace : undefined);
 	const workspacePages = useRegistry(WorkspacePages);

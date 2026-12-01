@@ -17,7 +17,7 @@ import type { InterfaceRef } from "./interface-ref.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
-import { type ThingPage, ThingPages, useThingHold } from "./thing-page.ts";
+import { type ThingPage, ThingPages, thingHoldOf, useThingHold } from "./thing-page.ts";
 
 /** One thing held as an interface: loading, denied (as for any hold), unavailable (why it can't be bound), or ready. */
 export type InterfaceHold<I extends ThingInterface> =
@@ -41,9 +41,8 @@ export function useThingAs<I extends ThingInterface>(Interface: I, workspace: st
 		[Interface, kind, page, kinds, pages],
 	);
 	const bound = choice?.kind === "bound" ? choice.binding : undefined;
-	const { hold } = useThingHold(
-		bound?.contract ?? Interface.contract,
-		bound === undefined ? undefined : { workspace, thing },
+	const hold = thingHoldOf(
+		useThingHold(bound?.contract ?? Interface.contract, bound === undefined ? undefined : { workspace, thing }),
 	);
 	useEffect(() => {
 		if (choice?.kind === "refused" && page !== undefined) reportOnce(page.value, Interface, choice.error);

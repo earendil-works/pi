@@ -10,7 +10,7 @@ import { useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import { type AppHost, type AppReading, type InfoRead, type OpenedRead, readAppAddress } from "./app-address.ts";
 import type { AppEntry } from "./app-entries.ts";
 import { appEntryOf, showsAll } from "./inherited-app.ts";
-import { useThingHold, type WorkspacePage, WorkspacePages } from "./thing-page.ts";
+import { thingHoldOf, useThingHold, type WorkspacePage, WorkspacePages } from "./thing-page.ts";
 import type { WorkspaceEntry } from "./views.ts";
 import { Workspace } from "./workspace.ts";
 
@@ -84,7 +84,7 @@ function appKindOf(
 
 /** Workspace `workspace` with its hold as the reading takes it (`undefined`: none asked). */
 function useInfo(workspace: string | undefined): OpenedRead | undefined {
-	const { hold } = useThingHold(Workspace, workspace === undefined ? undefined : { workspace });
+	const hold = thingHoldOf(useThingHold(Workspace, workspace === undefined ? undefined : { workspace }));
 	const info = useWatch(hold.kind === "ready" ? hold.ref.info : undefined);
 	if (workspace === undefined) return undefined;
 	if (hold.kind === "denied") return { workspace, info: DENIED };
