@@ -199,7 +199,7 @@ async function readBatch(
 		const after = stored === undefined ? undefined : cache.recordOf(stored, context);
 		if (after === undefined ? before === undefined : before !== undefined && cache.same(before, after)) continue;
 		if (after !== undefined) cache.intern(after);
-		const change: CacheChange = { key: after === undefined ? known! : cache.keyOfRow(after), before, after };
+		const change: CacheChange = { key: cache.keyOfChange(known, after), before, after };
 		changes.push(change);
 		cache.overlayFor(step.executor).record(change, filings);
 	}

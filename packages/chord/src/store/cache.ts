@@ -474,6 +474,16 @@ export class TableCache implements CachedTable<CachedRow, object> {
 		return this.#composite((at) => params[at] as string | number);
 	}
 
+	/**
+	 * The row key of a change to `after` (`undefined`: a deletion) whose key's stored values gave `known`
+	 * (`keyOfParams`): for a key of one column the row's own value, interned (the rows' map holds it); for several,
+	 * `known` when its text parts were all held, else made from `after` (a new row's: interned now).
+	 */
+	keyOfChange(known: RowKey | undefined, after: CachedRow | undefined): RowKey {
+		if (after === undefined) return known!;
+		return this.#keyColumns.length === 1 ? this.keyOfRow(after) : (known ?? this.keyOfRow(after));
+	}
+
 	/** The row key of `row`, whose text values are interned. */
 	keyOfRow(row: CachedRow): RowKey {
 		if (this.#keyColumns.length === 1) return row[this.#keyColumns[0]!.name] as RowKey;
