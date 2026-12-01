@@ -1371,7 +1371,7 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   storage holds at the click: another tab may have stored another token, or none. It goes over HTTP, not the page's
   link: ending the sign-in closes that link, so an answer sent over it would be lost. The route ends only sign-ins the
   sign-in plugin's own authenticator made (it marks the principals it signs requests in as, a mark a reload of the
-  plugin keeps), whatever a token looks like: a request another authenticator signed in is refused (403), and
+  plugin keeps and no copy of a principal does), whatever a token looks like: a request another authenticator signed in is refused (403), and
   `signOut` rejects with Chord's `forbidden`; a server that can't be reached or fails rejects with an error; either way
   the page stays signed in.
 - **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its

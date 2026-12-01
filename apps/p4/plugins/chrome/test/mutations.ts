@@ -138,6 +138,27 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/sign-in/test/sign-out.test.ts"],
 	},
 	{
+		rule: "the sign-in plugin's mark is lost by every copy",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: "return Object.defineProperty({ ...principal }, ISSUED, { value: true });",
+		replace: "return { ...principal, [ISSUED]: true };",
+		tests: ["plugins/sign-in/test/sign-out.test.ts"],
+	},
+	{
+		rule: "the desktop account name is capped by the sidebar's width",
+		file: "plugins/chrome/account-menu.module.css",
+		find: "max-inline-size: var(--semantic-dimension-size-sidebar);",
+		replace: "",
+		tests: ["plugins/chrome/test/top-bar.test.ts"],
+	},
+	{
+		rule: "the bar's actions take at most half the bar",
+		file: "plugins/chrome/top-bar.module.css",
+		find: "max-inline-size: 50%;",
+		replace: "",
+		tests: ["plugins/chrome/test/top-bar.test.ts"],
+	},
+	{
 		rule: "the bearer path marks its principals",
 		file: "plugins/sign-in/sign-ins.ts",
 		find: "return principal === undefined ? undefined : issued(principal);",
