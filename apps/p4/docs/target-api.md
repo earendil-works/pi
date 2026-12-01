@@ -749,6 +749,10 @@ export const SshHostV2 = SshHost.evolve((e) => e.addState("label", str()), { imp
 - **Choose an interface's ticks carefully before publishing:** renaming or splitting an interface tick in a later
   version means every kind tick that includes it should be updated by its author (or callers use the new tick name
   with `withTicks`). The types keep a kind tick's `gives` as declared; the runtime has Chord's exact rewrite.
+- **A step's replacement reads only members later steps keep unchanged:** a removed method's replacement (`call(args,
+  ctx, current)`) is written against its step's version, but it gets the object's current members. When a later step
+  changes a member an earlier replacement reads, that later step's mapping supplies what the old replacement needs (or
+  the kinds do, in their `accepts`); nothing maps `current` down for it.
 - **Served and known.** Known is this host's chain; served is what the server binds (`ThingKindsView`'s `served`).
   Selection intersects identities, never version numbers: a server rolled back to K4 while a worker knows K5 binds K4;
   the server's and the page's K5 built separately (different fingerprints) bind their shared K4; two copies of one
