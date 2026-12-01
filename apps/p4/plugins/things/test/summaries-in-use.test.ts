@@ -25,8 +25,10 @@ import { setRowFacts, Things, thingServer, workspaceServer } from "@earendil-wor
 import { collected, eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
+import { RowFacts } from "../row-facts.ts";
 import { SummariesInUse } from "../summaries-in-use.ts";
 import type { SummaryDeclaration } from "../summary.ts";
+import type { WorkspaceKind } from "../workspace.ts";
 import { THINGS, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -237,24 +239,21 @@ describe("a summary write", () => {
 		const Chat = chat();
 		const row = await store.makeWorkspace({ kind: Chat.name, workspace: pi, name: "c", input: {}, by: BY }, context);
 		await setRowFacts(things, Chat, { row, summary: { turns: 1 } }, context);
-		// The registry handler's judgment of the next version is held back until the write is done.
+		// The registry handler's notification of the next version is held back until the write is done.
 		const seen = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const judge = SummariesInUse.prototype.judge;
+		const notify = SummariesInUse.prototype.notify;
 		const held = t.mock.method(
 			SummariesInUse.prototype,
-			"judge",
-			function (
-				this: SummariesInUse,
-				declared: () => Iterable<readonly [string, SummaryDeclaration]>,
-				ctx: Context,
-			) {
-				const pairs = [...declared()];
+			"notify",
+			function (this: SummariesInUse, declared: Iterable<readonly [string, SummaryDeclaration]>, ctx: Context) {
+				const pairs = [...declared];
 				if (!pairs.some(([kind, summary]) => kind === Chat.name && summary.version === 2)) {
-					return judge.call(this, () => pairs, ctx);
+					notify.call(this, pairs, ctx);
+					return;
 				}
 				seen.resolve();
-				return release.promise.then(() => judge.call(this, () => pairs, ctx));
+				void release.promise.then(() => notify.call(this, pairs, ctx));
 			},
 		);
 		try {
@@ -267,5 +266,166 @@ describe("a summary write", () => {
 			release.resolve();
 			held.mock.restore();
 		}
+	});
+});
+
+/**
+ * A `SummariesInUse` over recorded forms in memory: its transactions read and write `forms`; a read of the form of a
+ * kind in `paused` waits until released.
+ */
+function judging() {
+	const forms = new Map<string, { readonly kind: string; readonly version: number; readonly fingerprint: string }>();
+	const reads: string[] = [];
+	const paused = new Map<string, PromiseWithResolvers<void>>();
+	const reached = new Map<string, PromiseWithResolvers<void>>();
+	const tx = {
+		get: async (_table: unknown, { kind }: { readonly kind: string }) => {
+			reads.push(kind);
+			reached.get(kind)?.resolve();
+			await paused.get(kind)?.promise;
+			return forms.get(kind);
+		},
+		put: (_table: unknown, row: { readonly kind: string; readonly version: number; readonly fingerprint: string }) =>
+			void forms.set(row.kind, row),
+	};
+	const summaries = new SummariesInUse({ summaryForms: {} } as never, (fn) => fn(tx as never));
+	return {
+		summaries,
+		forms,
+		reads,
+		/** Pauses the form reads of kind `kind`: answers when one is reached, and the release. */
+		pause(kind: string) {
+			paused.set(kind, Promise.withResolvers());
+			reached.set(kind, Promise.withResolvers());
+			return { reached: reached.get(kind)!.promise, release: () => paused.get(kind)!.resolve() };
+		},
+	};
+}
+
+const turns = () => defineSummary({ version: 1, schema: obj({ turns: int() }), fields: [] });
+const words = () => defineSummary({ version: 1, schema: obj({ words: int() }), fields: [] });
+const blocker = defineSummary({ version: 1, schema: obj({ block: int() }), fields: [] });
+
+describe("registry changes behind a running judgment", () => {
+	for (const transition of ["gone", "declaring no summary"]) {
+		it(`a kind ${transition}, then back with a changed shape at its version, is no direct replacement`, async (t) => {
+			const reported = mockErrors(t);
+			const { summaries, pause } = judging();
+			const accepted = turns();
+			summaries.notify([["chat", accepted]], context);
+			await summaries.settled();
+			assert.equal(summaries.of("chat"), accepted);
+			// Another kind's judgment runs (its form read paused) while the kind goes and comes back.
+			const held = pause("blocker");
+			summaries.notify(
+				[
+					["chat", accepted],
+					["blocker", blocker],
+				],
+				context,
+			);
+			await held.reached;
+			// Gone and declaring none read alike here: the registries leave it out.
+			summaries.notify([["blocker", blocker]], context);
+			summaries.notify(
+				[
+					["chat", words()],
+					["blocker", blocker],
+				],
+				context,
+			);
+			held.release();
+			await summaries.settled();
+			assert.equal(summaries.of("chat"), undefined);
+			assert.ok(refusals(reported).some((text) => text.includes("chat") && text.includes("it has none")));
+		});
+	}
+
+	it("keep nothing per notification: one judgment runs again for the latest declarations, the ones between let go", async () => {
+		const { summaries, reads, pause } = judging();
+		const held = pause("blocker");
+		summaries.notify(
+			[
+				["blocker", blocker],
+				["queue-0", turns()],
+			],
+			context,
+		);
+		await held.reached;
+		const between: WeakRef<object>[] = [];
+		// Each notification's declarations built where nothing of the test keeps them.
+		const notifyNext = (k: number) => {
+			const summary = turns();
+			if (k < 32) between.push(new WeakRef(summary));
+			summaries.notify(
+				[
+					["blocker", blocker],
+					[`queue-${k}`, summary],
+				],
+				context,
+			);
+		};
+		for (let k = 1; k <= 32; k++) notifyNext(k);
+		assert.ok(await collected(between), "a notification behind the running judgment keeps its declarations");
+		held.release();
+		await summaries.settled();
+		// The paused judgment read the first kind's form; the one after it, the latest: no kind between.
+		assert.deepEqual(
+			reads.filter((kind) => kind.startsWith("queue-")),
+			["queue-0", "queue-32"],
+		);
+		assert.ok(summaries.of("queue-32") !== undefined && summaries.of("queue-0") === undefined);
+	});
+});
+
+/** The plugin serving the thing kind and `workspaces`. */
+const serving = (...workspaces: WorkspaceKind[]): Facet<P4Principal> =>
+	defineFacet((host) => {
+		thingServer(host, note(), { implement: () => ({}) });
+		for (const kind of workspaces) workspaceServer(host, kind, {});
+	});
+
+describe("a running migration", () => {
+	it("holds no gone kind's declaration across its batches: it reads each kind's summary by name", async (t) => {
+		const { w, store, things, pi } = await opened();
+		t.after(() => w.close(context));
+		const Chat = chat();
+		const row = await store.makeWorkspace({ kind: Chat.name, workspace: pi, name: "c", input: {}, by: BY }, context);
+		await setRowFacts(things, Chat, { row, summary: { turns: 1 } }, context);
+		// Its writes pause after the first batch that moved rows.
+		const moved = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		t.after(() => release.resolve());
+		const migrate = RowFacts.prototype.migrate;
+		t.mock.method(RowFacts.prototype, "migrate", function (this: RowFacts, write: never, ctx: Context) {
+			const paused = async (fn: never, c: Context) => {
+				const n = await (write as (fn: never, c: Context) => Promise<number>)(fn, c);
+				if (n > 0) {
+					moved.resolve();
+					await release.promise;
+				}
+				return n;
+			};
+			return migrate.call(this, paused as never, ctx);
+		});
+		const others: WeakRef<object>[] = [];
+		// Built where nothing of the test keeps them: only the plugin they are served by.
+		const cohort = () =>
+			Array.from({ length: 8 }, (_, i) => {
+				const migrateOther = () => ({ k: i }) as never;
+				others.push(new WeakRef(migrateOther));
+				return defineWorkspace(`test.form-cohort-${i}`, {
+					leaf: true,
+					makers: "anyone",
+					input: obj({}),
+					summary: defineSummary({ version: 2, schema: obj({ k: int() }), fields: [], migrate: migrateOther }),
+				});
+			});
+		const ChatV2 = chat(obj({ words: int() }), 2, () => ({ words: 1 }) as never);
+		await w.reload(PLUGIN, context, serving(...cohort(), ChatV2));
+		await moved.promise;
+		await w.reload(PLUGIN, context, serving(ChatV2));
+		assert.ok(await collected(others), "the migration holds the declarations it started with");
+		release.resolve();
 	});
 });

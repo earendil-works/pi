@@ -551,8 +551,30 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §14: a kind gone or declaring no summary has none in use, its declaration let go",
 		file: `${T}/summaries-in-use.ts`,
-		find: "\t\t\t\tthis.#judged.delete(kind);\n\t\t\t\tthis.#inUse.delete(kind);\n",
+		find: "\t\t\t\tentry.judged = undefined;\n\t\t\t\tentry.inUse = undefined;\n",
 		replace: "",
+		tests: [`${T}/test/summaries-in-use.test.ts`],
+	},
+	{
+		rule: "target §14: a kind gone and back is no direct replacement, whatever judgment runs meanwhile",
+		file: `${T}/summaries-in-use.ts`,
+		find: "\t\t\tentry.removed = true;\n",
+		replace: "",
+		tests: [`${T}/test/summaries-in-use.test.ts`],
+	},
+	{
+		rule: "target §14: a notification behind a running judgment runs it once more",
+		file: `${T}/summaries-in-use.ts`,
+		find: "\t\t\tthis.#again = true;\n",
+		replace: "",
+		tests: [`${T}/test/summaries-in-use.test.ts`],
+	},
+	{
+		rule: "target §14: a migration reads each kind's summary by name per batch, holding no declaration",
+		file: `${T}/row-facts.ts`,
+		find: "\t\tfor (const kind of this.#kinds.names()) {\n",
+		replace:
+			"\t\tconst held = this.#kinds.names().map((name) => [name, this.#kinds.kind(name)] as const);\n\t\tfor (const [kind] of held) {\n",
 		tests: [`${T}/test/summaries-in-use.test.ts`],
 	},
 	{

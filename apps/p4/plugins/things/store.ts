@@ -70,6 +70,7 @@ import { serveRemoval } from "./removal.ts";
 import { type FactsKind, RowFacts } from "./row-facts.ts";
 import { serveSignOuts } from "./sign-outs.ts";
 import { SummariesInUse } from "./summaries-in-use.ts";
+import type { SummaryDeclaration } from "./summary.ts";
 import {
 	type Changes,
 	HomeMark,
@@ -155,27 +156,29 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const invites = new InviteWrites(t, tree, people);
 		const marksRegistry = self.registry(ThingMarks);
 		const marks = new MarkWrites(t, () => marksRegistry.value);
-		// Each kind's summary in use, judged against the form recorded for the kind at every registration change.
+		// Each kind's summary in use, judged against the form recorded for the kind; told every registry change at once.
 		const summaries = new SummariesInUse(t, (fn, ctx) => self.tx(fn, ctx));
-		const judgeSummaries = (ctx: Context) =>
-			summaries.judge(function* () {
-				for (const [name, { value }] of kindTable()) if (value.summary !== undefined) yield [name, value.summary];
-				for (const [name, { value }] of workspaceKinds.value) {
-					if (value.summary !== undefined) yield [name, value.summary];
-				}
-			}, ctx);
-		// A kind's rows and summary as the facts' writes and the summaries' migration read them, now.
-		const declaredKind = (name: string) => kindTable().get(name)?.value ?? workspaceKinds.value.get(name)?.value;
+		const notifySummaries = () => {
+			if (live === undefined) return;
+			const declared: [string, SummaryDeclaration][] = [];
+			for (const [name, { value }] of kinds.value)
+				if (value.summary !== undefined) declared.push([name, value.summary]);
+			for (const [name, { value }] of workspaceKinds.value) {
+				if (value.summary !== undefined) declared.push([name, value.summary]);
+			}
+			summaries.notify(declared, live);
+		};
+		// A kind's rows and summary as the facts' writes and the summaries' migration read them: the registries' now.
+		const declaredKind = (name: string) => kinds.value.get(name)?.value ?? workspaceKinds.value.get(name)?.value;
 		const factsKind = (name: string): FactsKind | undefined => {
 			const declared = declaredKind(name);
 			if (declared === undefined) return undefined;
 			const summary = declared.summary === undefined ? undefined : summaries.of(name);
-			return { of: kindTable().has(name) ? "thing" : "workspace", summary };
+			return { of: kinds.value.has(name) ? "thing" : "workspace", summary };
 		};
 		const facts = new RowFacts(t, {
 			kind: factsKind,
-			all: () =>
-				[...kindTable().keys(), ...workspaceKinds.value.keys()].map((name) => [name, factsKind(name)!] as const),
+			names: () => [...kinds.value.keys(), ...workspaceKinds.value.keys()],
 		});
 		// Set by `open`, before the store goes live: its own members (writes, the picker, `answerOf`) run only once
 		// live, so they read it set (`world!`); the handles other objects call may come before, so they ask
@@ -334,7 +337,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 		self.onLive(async (ctx) => {
 			live = ctx;
-			judgeSummaries(ctx);
+			notifySummaries();
 			migrate();
 			await seeding.all(ctx);
 		});
@@ -356,8 +359,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// view asked again; a kind's one thing made (a delete waiting for the kind wakes on the registries
 		// itself, in its job).
 		self.on(kinds, async () => {
+			notifySummaries();
 			await installKinds();
-			if (live !== undefined) judgeSummaries(live);
 			migrate();
 			if (live !== undefined) await seeding.all(live);
 		});
@@ -366,8 +369,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		self.on(interfaces, () => installKinds());
 		// A workspace kind registered or gone: the World's catalog follows it.
 		self.on(workspaceKinds, async () => {
+			notifySummaries();
 			await world?.catalogChanged();
-			if (live !== undefined) judgeSummaries(live);
 			migrate();
 		});
 		return {

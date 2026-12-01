@@ -36,10 +36,10 @@ export type FactsKind = {
 	readonly summary: SummaryDeclaration | undefined;
 };
 
-/** The kinds as the facts' writes see them now: one by name (`undefined`: nobody registers it), and every one. */
+/** The kinds as the facts' writes see them now: one by name (`undefined`: nobody registers it), and every name. */
 export type FactsKinds = {
 	kind(name: string): FactsKind | undefined;
-	all(): Iterable<readonly [string, FactsKind]>;
+	names(): readonly string[];
 };
 
 /** A row's facts as a write sets them (the table's own columns: a rename breaks this): those left out stay. */
@@ -94,17 +94,19 @@ export class RowFacts {
 
 	/**
 	 * Migrates every stored summary below its kind's version now, `MIGRATION_BATCH` a commit (each through `write`, so
-	 * the World follows it), kind after kind, until none is left; a registration meanwhile is read at the next batch.
-	 * A store attempt ending meanwhile ends it quietly (the next attempt migrates what is left).
+	 * the World follows it), kind after kind by name, until none is left; each batch reads its kind's summary now (a
+	 * registration meanwhile is read at the next batch, and no gone plugin's declaration is held across batches). A
+	 * store attempt ending meanwhile ends it quietly (the next attempt migrates what is left).
 	 */
 	async migrate(
 		write: (fn: (tx: Tx, changes: Changes) => Promise<number>, ctx: Context) => Promise<number>,
 		ctx: Context,
 	): Promise<void> {
-		for (const [kind, of] of this.#kinds.all()) {
-			if (of.summary === undefined || of.summary.version === 1) continue;
+		for (const kind of this.#kinds.names()) {
 			for (;;) {
 				if (ctx.abortSignal?.aborted === true) return;
+				const version = this.#kinds.kind(kind)?.summary?.version;
+				if (version === undefined || version === 1) break;
 				const moved = await write((tx) => this.#batch(tx, kind, ctx), ctx);
 				if (moved === 0) break;
 			}
@@ -173,9 +175,9 @@ function migrationOf(declared: SummaryDeclaration, old: unknown, from: number): 
 }
 
 /**
- * Why `summary` is no summary of `declared` (`undefined`: it is): it is no strict JSON (a `bigint`, a non-finite number,
- * a class instance, an accessor), its schema refuses it, or its JSON is longer than `SUMMARY_MAX_BYTES` in UTF-8. The
- * one check of every summary written, set or migrated.
+ * Why `summary` is no summary of `declared` (`undefined`: it is): it is no strict JSON (a `bigint`, a non-finite
+ * number, a class instance, an accessor), its schema refuses it, or its JSON is longer than `SUMMARY_MAX_BYTES` in
+ * UTF-8. The one check of every summary written, set or migrated.
  */
 export function refusal(declared: SummaryDeclaration, summary: unknown): string | undefined {
 	// Strict JSON first: its walk reads only data properties, so no accessor of a value refused here ever runs.
