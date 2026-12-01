@@ -6,6 +6,259 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 
 const T = "plugins/things";
 
+/** The page hooks' browser tests (ERNDL-1271, moved there from ERNDL-1244): run with `P4_BROWSER_TESTS=1`. */
+const HOOKS = {
+	page: `${T}/test/thing-page.test.ts`,
+	names: `${T}/test/names.test.ts`,
+	texts: `${T}/test/texts.test.ts`,
+	action: `${T}/test/contract.web.test.ts`,
+	events: "test/web.test.ts",
+	signedOut: "test/page-storage.test.ts",
+	rows: "plugins/notes/test/notes-view.test.ts",
+};
+
+/**
+ * `useEvents` as `/v1/web` would answer it were Chord's hook broken as `effect` says (an effect over `deps` of the
+ * member, the listener and a state setter `rendered`): Chord's own source is linked into the copy, not copied, so the
+ * mutant is the base's re-export shadowed by an explicit export, which wins over `export *`.
+ */
+function brokenUseEvents(effect: string, deps: string): string {
+	return `export * from "@earendil-works/chord/react";
+import { useState as useMutantState } from "react";
+import { withAbortSignal as mutantSignal } from "@earendil-works/chord";
+export function useEvents(member: any, listener: any): void {
+	const [, rendered] = useMutantState(0);
+	useEffect(() => {
+		${effect}
+	}, [${deps}]);
+}`;
+}
+
+/** The moved-in page hooks' rules, each undone (ERNDL-1271). */
+const MOVED_IN: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1271 moved-in: a kind's view draws nothing while its thing loads",
+		file: `${T}/thing-page.ts`,
+		find: 'case "loading":\n\t\t\t\treturn null;\n\t\t\tcase "denied":\n\t\t\t\treturn createElement("p", { role: "status" }, errorText(error));',
+		replace:
+			'case "loading":\n\t\t\tcase "denied":\n\t\t\t\treturn createElement("p", { role: "status" }, errorText(error));',
+		tests: [HOOKS.page],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: a kind's view says the denial's message when denied",
+		file: `${T}/thing-page.ts`,
+		find: 'return createElement("p", { role: "status" }, errorText(error));',
+		replace: 'return createElement("p", { role: "status" });',
+		tests: [HOOKS.page],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: a kind's view gets the live reference when ready",
+		file: `${T}/thing-page.ts`,
+		find: "return createElement(View, { workspace, thing, ref: hold.ref, route });\n\t\t}\n\t};\n}\n\n/** A kind's Settings part",
+		replace:
+			"return createElement(View, { workspace, thing, ref: undefined as never, route });\n\t\t}\n\t};\n}\n\n/** A kind's Settings part",
+		tests: [HOOKS.page],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: a hold stays ready while it loads again after it was live",
+		file: `${T}/thing-page.ts`,
+		find: 'if (live !== undefined) return { hold: { kind: "ready", ref }, error: undefined, refused: false };',
+		replace: "",
+		tests: [HOOKS.page],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useThing and useWorkspace answer a denial as denied",
+		file: `${T}/thing-page.ts`,
+		find: "return { hold: DENIED, error: state.cause.error, refused: false };",
+		replace: "return LOADING;",
+		tests: [HOOKS.page],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useNames names a kind by its page entry's title",
+		file: `${T}/names.ts`,
+		find: 'return title === undefined ? t("aThing") : text(title);',
+		replace: 'return t("aThing");',
+		tests: [HOOKS.names],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useNames names a thing without a name by its kind",
+		file: `${T}/names.ts`,
+		find: 'name === undefined || name === "" ? kind(of) : name',
+		replace: "name === undefined ? kind(of) : name",
+		tests: [HOOKS.names],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useAgentName says an agent while loading, denied or ended",
+		file: `${T}/names.ts`,
+		find: 'return useWatch(live?.info)?.name ?? t("anAgent");',
+		replace: "return useWatch(live?.info)?.name ?? session;",
+		tests: [HOOKS.names],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useAgentName keeps the name while the session loads again",
+		file: `${T}/names.ts`,
+		find: "const live = useLive(useHeld(Workspace, { workspace: session }));",
+		replace:
+			'const held = useHeld(Workspace, { workspace: session });\n\tconst live = useWatch(held?.state)?.kind === "live" ? held : undefined;',
+		tests: [HOOKS.names],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: the session's hold is released with the last component naming it",
+		file: "src/api/v1/held.ts",
+		find: "entry.users -= 1;",
+		replace: "entry.users -= 0;",
+		tests: [HOOKS.names],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useAction is pending while its call runs",
+		file: `${T}/contract.web.ts`,
+		find: "setPending(true);",
+		replace: "",
+		tests: [HOOKS.action],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useAction's error is the refusal's message as text",
+		file: `${T}/contract.web.ts`,
+		find: ".catch((failure: unknown) => setError(errorText(failure)))",
+		replace: '.catch(() => setError("failed"))',
+		tests: [HOOKS.action],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useAction's next call clears the last error",
+		file: `${T}/contract.web.ts`,
+		find: "setError(undefined);",
+		replace: "",
+		tests: [HOOKS.action],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useAction answers one run per language (a row's callbacks stay)",
+		file: `${T}/contract.web.ts`,
+		find: "\t\t[errorText],",
+		replace: "\t\t[errorText, pending],",
+		tests: [HOOKS.rows],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useErrorText says the message a failure carries",
+		file: `${T}/texts.ts`,
+		find: "if (message !== undefined) return text(message);",
+		replace: "",
+		tests: [HOOKS.texts],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useMessageText renders in the page's language",
+		file: `${T}/texts.ts`,
+		find: "language === undefined ? message.key : renderMessage(message, language)",
+		replace: "language === undefined ? message.key : renderMessage(message, { ...language, chain: [] })",
+		tests: [HOOKS.texts],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useMessageText answers one function per language (in a browser)",
+		file: `${T}/texts.ts`,
+		find: "return useCallback((message: MessageData) => messageText(message, language), [language]);",
+		replace: "return (message: MessageData) => messageText(message, language);",
+		tests: [HOOKS.texts, HOOKS.rows],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useEvents calls the latest listener",
+		file: "src/api/v1/web.ts",
+		find: 'export * from "@earendil-works/chord/react";',
+		replace: brokenUseEvents(
+			"if (member === undefined) return;\n\t\tconst abort = new AbortController();\n\t\tmember.on(listener, mutantSignal(abort.signal, BACKGROUND_CONTEXT)).catch(() => {});\n\t\treturn () => abort.abort();",
+			"member",
+		),
+		tests: [HOOKS.events],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useEvents subscribes once per member, not per listener",
+		file: "src/api/v1/web.ts",
+		find: 'export * from "@earendil-works/chord/react";',
+		replace: brokenUseEvents(
+			"if (member === undefined) return;\n\t\tconst abort = new AbortController();\n\t\tmember.on(listener, mutantSignal(abort.signal, BACKGROUND_CONTEXT)).catch(() => {});\n\t\treturn () => abort.abort();",
+			"member, listener",
+		),
+		tests: [HOOKS.events],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: an event re-renders nothing by itself",
+		file: "src/api/v1/web.ts",
+		find: 'export * from "@earendil-works/chord/react";',
+		replace: brokenUseEvents(
+			"if (member === undefined) return;\n\t\tconst abort = new AbortController();\n\t\tmember.on((event: unknown) => { listener(event); rendered((n) => n + 1); }, mutantSignal(abort.signal, BACKGROUND_CONTEXT)).catch(() => {});\n\t\treturn () => abort.abort();",
+			"member",
+		),
+		tests: [HOOKS.events],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: useEvents does nothing for an undefined member",
+		file: "src/api/v1/web.ts",
+		find: 'export * from "@earendil-works/chord/react";',
+		replace: brokenUseEvents(
+			"const abort = new AbortController();\n\t\tmember.on(listener, mutantSignal(abort.signal, BACKGROUND_CONTEXT)).catch(() => {});\n\t\treturn () => abort.abort();",
+			"member",
+		),
+		tests: [HOOKS.events],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: unmounting stops useEvents",
+		file: "src/api/v1/web.ts",
+		find: 'export * from "@earendil-works/chord/react";',
+		replace: brokenUseEvents(
+			"if (member === undefined) return;\n\t\tmember.on((event: unknown) => latest.current(event), BACKGROUND_CONTEXT).catch(() => {});",
+			"member",
+		).replace("const [, rendered]", "const latest = { current: listener };\n\tconst [, rendered]"),
+		tests: [HOOKS.events],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: the page and its scripts load signed out",
+		file: "src/server.ts",
+		find: "// Page code and plugin names are no secret; every piece of data flows over the authenticated link only.\n\t\t\t\tpublic: true,",
+		replace: "public: false,",
+		tests: [HOOKS.signedOut],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: a page without a token deletes nothing from storage",
+		file: "src/web/page.tsx",
+		find: "if (token === null) signOut();",
+		replace: "if (token === null) localStorage.clear(), signOut();",
+		tests: [HOOKS.signedOut],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: a refused token signs the page out",
+		file: "src/web/page.tsx",
+		find: "if (response?.status !== 401) return true;",
+		replace: "return true;",
+		tests: [HOOKS.signedOut],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: a refused token still kept is forgotten (in a browser)",
+		file: "src/web/page.tsx",
+		find: "\t\tlocalStorage.removeItem(SIGN_IN_STORAGE);",
+		replace: "",
+		tests: [HOOKS.signedOut],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: a refused token is forgotten only while it is still the one kept (in a browser)",
+		file: "src/web/page.tsx",
+		find: "if (refused !== undefined && localStorage.getItem(SIGN_IN_STORAGE) === refused) {",
+		replace: "if (refused !== undefined) {",
+		tests: [HOOKS.signedOut],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: a note's row renders only when its note or the writer changes (memo)",
+		file: "plugins/notes/notes-view.tsx",
+		find: "const NoteRow = memo(function NoteRow({",
+		replace: "const NoteRow = (function NoteRow({",
+		tests: [HOOKS.rows],
+	},
+	{
+		rule: "ERNDL-1271 moved-in: a row's edit callback stays while the writer and run stay",
+		file: "plugins/notes/notes-view.tsx",
+		find: "\t\t[write, run],\n\t);",
+		replace: "\t\t[write, run, list],\n\t);",
+		tests: [HOOKS.rows],
+	},
+];
+
 /** The mutations, one per rule or fix the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
@@ -1667,6 +1920,7 @@ const MUTATIONS: readonly Mutation[] = [
 			'return { kind: "bound", binding: { ...served[at]!, contract: registered.versions[served[at]!.version - 1]!.contract } };',
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
+	...MOVED_IN,
 ];
 
 await mutate(MUTATIONS);
