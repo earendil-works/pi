@@ -2,9 +2,9 @@
 // spliced in place after each commit, and Chord's list windows read it. `self.ordered(attach, { project })` hands Chord
 // the array; `project` makes the member's row of a record (its order fields computed from the record and the person's
 // pins), and a window calls it only for the records it shows. A pin is a mark: it changes a record's row, so the view
-// tells it as a splice of that record (out, and back at its new place), in the commit's batch. Readers are unchanged:
-// `self.list`, `more`, `moreAfter`. It prints the sidebar after each step and what Chord projected for it: the first
-// page 3, a record moving into the window 1, a pin 1, a rename behind the window 0, a `more` 3.
+// tells it as ascending splices of that record (in at its new place, out behind), in the commit's batch. Readers are
+// unchanged: `self.list`, `more`, `moreAfter`. It prints the sidebar after each step and what Chord projected for it:
+// the first page 3, a record moving into the window 1, a pin 1, a rename behind the window 0, a `more` 3.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/91-ordered-records.ts
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";

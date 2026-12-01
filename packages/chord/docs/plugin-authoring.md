@@ -176,22 +176,19 @@ contract, implemented by `self.ordered(attach)`, and screens list it with `self.
 rows: self.ordered(async (observer) => {
 	view.observers.add(observer);
 	return { value: view.records, detach: () => view.observers.delete(observer) };
-}, { project: (record) => ({ id: record.id, name: record.name, hidden: marks.hidden(record.id) }) }),
+}, { project: (record: Session) => ({ id: record.id, name: record.name, hidden: marks.hidden(record.id) }) }),
 
 // after a commit, inside its batch: splice the array in place, then tell it
 view.records.splice(at, 1);
 observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []]], retired: false }, ctx);
 ```
 
-- **Hold your own values, project at the window.** With `{ project }` the array holds anything (your cached records)
-  and `project` makes the member's row of one; Chord calls it only for the values a window shows, the first past a
-  window's end, and the probes of a search through a kept end (`chord.ordered.projected`). Without it, the array holds
-  the rows themselves. A `project` that throws fails the lists it was making rows for (reported `query_failed`, their
-  last rows kept) until the next value. These reports, and a source's `follow_failed`, reach `onError` a microtask
-  later, once the failing call is applied: a handler that corrects your runtime there (drops the record it could not
-  read) makes ordinary calls. The observer's calls carry your values (`OrderedValueCall<V>`, any values: a
-  class with methods too), checked against them: type the attachment (`OrderedValueAttach<Record>`), or, written
-  inline, annotate its return type or `project`'s parameter (`project: (record: Record) => ...`).
+- **Hold your own values, project at the window.** With `{ project }` the array holds anything (your cached records,
+  a class with methods) and `project` makes the member's row of one; Chord calls it only for the values a window
+  shows, the first past a window's end, and the probes of a search through a kept end (`chord.ordered.projected`).
+  Without it, the array holds the rows themselves.
+- **Typed by your values.** The observer's calls carry them (`OrderedValueCall<V>`), checked: type the attachment
+  (`OrderedValueAttach<Session>`), or, written inline, annotate its return type or `project`'s parameter, as above.
 - **Keep the order of the projections.** The array is in the member's order of its values' rows as they project now.
   Whatever changes a value's row (a mark, a field) you tell as a splice of that value, out and back in at its place, in
   the same batch: Chord never projects a value again on its own.
@@ -206,6 +203,10 @@ observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []
   Ops are top-level splices `["p", [], at, removed, values]` in ascending order, or `["r", values]`. A plain
   `self.ordered(attach)` stays as it was: a new immutable array each time, calls made outside a batch applied together
   on the next microtask, and `sortedSplices(before, after, Rows)` makes its ops for rows recomputed whole.
+- **Failures.** A `project` that throws fails the lists it was making rows for (`query_failed`, their last rows kept)
+  until the next value; a failed call or a failed end of your runtime fails the source (`follow_failed`). Both reach
+  `onError` a microtask later, once the failing call is applied: a handler that corrects your runtime there (drops the
+  record it could not read, supplies a fallback) makes ordinary calls, each applied in its own right.
 
 ## Tables in memory: cached tables
 
