@@ -31,8 +31,14 @@ import {
 	unreported,
 } from "./cache-world.ts";
 
+/**
+ * How long loading 2,500 rows may take, checked against SQL and a fresh load: 2.5 s alone, more than vitest's 5 s
+ * default under the load of a full gates run (ERNDL-1380's); a bound against a hang, not a measurement.
+ */
+const LOADED = { timeout: 30_000 };
+
 describe("load", () => {
-	it("reads every row in key order, a page of 1,000 at a time", async () => {
+	it("reads every row in key order, a page of 1,000 at a time", LOADED, async () => {
 		const rows = Array.from({ length: 2500 }, (_, at) => link(`w${at % 7}`, `t${at}`, `pi/${at % 5}/`, at));
 		const world = await cacheWorld(rows);
 		const { context: counting, counts } = await metered();

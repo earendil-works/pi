@@ -306,8 +306,14 @@ describe("plans", () => {
 	);
 });
 
+/**
+ * How long reading 20,000 rows' heap after settled collections may take: 1.6 s alone, more than vitest's 5 s default
+ * under the load of a full gates run (ERNDL-1380's); a bound against a hang, not a measurement.
+ */
+const SETTLED_HEAP = { timeout: 30_000 };
+
 describe("memory", () => {
-	it("an entry of one row costs a small one-row map, an entry of two a Map shared by both", async () => {
+	it("an entry of one row costs a small one-row map, an entry of two a Map shared by both", SETTLED_HEAP, async () => {
 		const rows = Array.from({ length: 20_000 }, (_, at) => link("w", `t${at}`, "p/"));
 		const pairs = rows.map((row, at) => ({ ...row, workspace: `w${at & 1}`, thing: `t${at >> 1}` }));
 		// The things are the key's, interned without the index too: what is measured is the index's entries.

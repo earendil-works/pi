@@ -335,12 +335,19 @@ describe("cost", () => {
 	});
 });
 
+/**
+ * How long 150 random rounds may take, each checked against SQL and a fresh load: 1 s alone, more than vitest's 5 s
+ * default under the load of a full gates run (ERNDL-1380's); a bound against a hang, not a measurement.
+ */
+const RANDOM_ROUNDS = { timeout: 30_000 };
+
 describe("exactness", () => {
 	for (const [what, spec] of [
 		["rows", SPEC],
 		["the owner's records", MAPPED],
 	] as const) {
-		it(`after random keyed and bulk writes, refusals and groups, every read equals the SQL read (${what})`, async () => {
+		const name = `after random keyed and bulk writes, refusals and groups, every read equals the SQL read (${what})`;
+		it(name, RANDOM_ROUNDS, async () => {
 			const world = await cacheWorld([], spec);
 			// xorshift32: integers throughout, so every bit a draw takes varies.
 			let seed = 0x9e3779b9;
