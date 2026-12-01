@@ -29,6 +29,7 @@ import {
 import { runAuthLogin } from "./cli/auth-login.ts";
 import { runAuthLogout } from "./cli/auth-logout.ts";
 import { createProcessLoginTerminal } from "./cli/auth-terminal.ts";
+import { registerBuiltInAuthProviders } from "./cli/builtin-auth-providers.ts";
 import { resolveCredentialForPrint } from "./cli/credential-print.ts";
 import { processFileArguments } from "./cli/file-processor.ts";
 import { buildInitialMessage } from "./cli/initial-message.ts";
@@ -140,6 +141,7 @@ async function runAuthLoginCommand(args: string[]): Promise<number> {
 	applyHttpProxySettings(settingsManager.getGlobalSettings().httpProxy);
 	configureHttpDispatcher(settingsManager.getHttpIdleTimeoutMs());
 	const modelRuntime = await ModelRuntime.create({ allowModelNetwork: false, signal: AbortSignal.timeout(15_000) });
+	registerBuiltInAuthProviders(modelRuntime);
 
 	const controller = new AbortController();
 	const interrupt = () => controller.abort();
@@ -161,6 +163,7 @@ async function runAuthLoginCommand(args: string[]): Promise<number> {
 async function runAuthLogoutCommand(args: string[]): Promise<number> {
 	const signal = AbortSignal.timeout(15_000);
 	const modelRuntime = await ModelRuntime.create({ allowModelNetwork: false, signal });
+	registerBuiltInAuthProviders(modelRuntime);
 	return runAuthLogout(args, {
 		modelRuntime,
 		terminal: { write: (line) => console.log(line), error: (line) => console.error(line) },
@@ -209,6 +212,7 @@ async function runAuthCommand(args: string[]): Promise<boolean> {
 		if (command.kind !== "check") {
 			const signal = AbortSignal.timeout(15_000);
 			const modelRuntime = await ModelRuntime.create({ allowModelNetwork: false, signal });
+			registerBuiltInAuthProviders(modelRuntime);
 			const credential = await resolveCredentialForPrint(
 				parsed,
 				modelRuntime,
