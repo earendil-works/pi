@@ -49,7 +49,7 @@ public sealed class FirstValuesInstaller(Func<string, Task<string>> add, Action<
 		Install();
 		// Idle with the current values in place: an earlier run's failure is no failure of these (Astra, the Polish
 		// re-review).
-		return installing.IsCompleted && UpToDate ? Task.CompletedTask : installing;
+		return installing.IsCompleted && UpToDate && replaced.Count == 0 ? Task.CompletedTask : installing;
 	}
 
 	bool UpToDate => installed is { } now && now.Areas.Equals(areas) && now.Origin == origin;

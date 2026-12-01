@@ -7,7 +7,8 @@
 // number, which the window waits for. A document a page reloads itself starts with whatever script is in place then;
 // the `show` at its commit corrects it. Every call is observed, also one that fails before it returns a task: its
 // failure goes to the window's model (PageModel), which decides by state what it means. A script that throws in the
-// page completes with `null`, as one that found another origin does: the scripts are the app's own and throw nothing.
+// page completes with `null`, as one that found another origin does, so the app cannot tell: the scripts throw only
+// in a page that replaced what they use (README, Known limits).
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 

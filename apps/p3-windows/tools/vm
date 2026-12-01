@@ -344,10 +344,13 @@ measure() {
 try { & '$REMOTE\\tools\\measure.ps1' stop '$exe' \"$MEASURE_DATA\" } finally {
 if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }
 # This measure's scheduled task, left registered when the SSH command that waited for it was cut off: told by the id
-# in its command (encoded in its arguments), never another session's (Opus, Astra, the Polish re-review).
-Get-ScheduledTask -TaskName 'desktop-run-*' | Where-Object { \$_.State -ne 'Running' -and
-[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String((\$_.Actions[0].Arguments -split ' ')[-1])) -match '$MEASURE_ID' } |
-Unregister-ScheduledTask -Confirm:\$false
+# in its command (encoded in its arguments), never another session's (Opus, Astra, the Polish re-review); one still
+# running is given 30 s to see the stop and end first.
+\$ours = { @(Get-ScheduledTask -TaskName 'desktop-run-*' | Where-Object {
+[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String((\$_.Actions[0].Arguments -split ' ')[-1])) -match '$MEASURE_ID' }) }
+\$deadline = (Get-Date).AddSeconds(30)
+while (@(& \$ours | Where-Object State -eq 'Running').Count -gt 0 -and (Get-Date) -lt \$deadline) { Start-Sleep 1 }
+& \$ours | Unregister-ScheduledTask -Confirm:\$false
 # Last: no task of this measure is left to start and miss it (Opus, the Polish re-review: the markers piled up).
 Remove-Item -Force \"$MEASURE_DATA.$MEASURE_ID.stop\" -ErrorAction SilentlyContinue }"
 	trap 'ps "$cleanup"' EXIT

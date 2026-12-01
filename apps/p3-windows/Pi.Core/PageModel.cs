@@ -336,11 +336,14 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	void Handle(WindowEvent @event)
 	{
 		var (next, effects) = WindowStates.Next(State, @event);
+		bool newlyShown = next is WindowState.Shown && State is not WindowState.Shown;
 		State = next;
+		// The retry budget is back only when a page comes on screen: an event that leaves a page shown is no new page
+		// (Astra, the Polish re-review), and a recovery pending still runs.
+		if (newlyShown) recoveryFrom = null;
 		if (State is WindowState.Shown)
 		{
 			navigations.DocumentShown();
-			recoveryFrom = null;
 		}
 		view.Show(State);
 		foreach (var effect in effects)

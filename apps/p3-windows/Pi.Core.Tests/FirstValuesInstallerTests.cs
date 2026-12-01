@@ -119,6 +119,8 @@ public sealed class FirstValuesInstallerTests
 		owed.Update(Width(1001));
 		await Finish(1, "two");
 		Assert.IsTrue(observed[^1].IsFaulted, "the removal's failure is the run's");
+		// Failing again: never done while the replaced script is still registered (Astra, the Polish re-review).
+		Assert.IsTrue(owed.InstalledAsync().IsFaulted);
 		failRemoval = false;
 		await owed.InstalledAsync();
 		CollectionAssert.AreEqual(new[] { "one" }, removed, "removed by the next run, nothing added again");

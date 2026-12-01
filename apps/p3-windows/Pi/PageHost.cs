@@ -125,8 +125,9 @@ sealed class PageHost : IPageView
 	}
 
 	/// <summary>
-	/// Holds the browser process <paramref name="environment"/> lists; an environment that lists none, or cannot say,
-	/// has lost it (Opus, the Polish re-review).
+	/// Holds the browser process <paramref name="environment"/> lists; an environment that lists none has lost it. One
+	/// that cannot say leaves it unknown (Astra, the Polish re-review: taken for ended, it hid the start's own error);
+	/// the environment's own event still says when it ends.
 	/// </summary>
 	void HoldBrowser(CoreWebView2Environment environment)
 	{
@@ -137,7 +138,7 @@ sealed class PageHost : IPageView
 		}
 		catch (Exception)
 		{
-			browser = new BrowserProcess.Ended();
+			browser = new BrowserProcess.Unknown();
 			return;
 		}
 		Hold(processes.FirstOrDefault(info => info.Kind == CoreWebView2ProcessKind.Browser)?.ProcessId);

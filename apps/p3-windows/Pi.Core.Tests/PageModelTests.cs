@@ -505,6 +505,19 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
+	public async Task ARecoveryPendingWhileAPageStaysShownStillSignsIn()
+	{
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		model.NavigationStarting(2, Link.ToString());
+		model.InstallFailed(new InvalidOperationException("failed"), model.SignIns);
+		// A download ends the navigation: the page stays shown, which is no new page (Astra, the Polish re-review).
+		model.NavigationCompleted(2, unreachable: false);
+		await Eventually(() => channel.Asked == 2);
+	}
+
+	[TestMethod]
 	public void ARedirectIsNoNewNavigation()
 	{
 		// Navigation 1 is replaced by 2, then redirected: WebView2 raises it with 1's id (Astra, the Polish review).
