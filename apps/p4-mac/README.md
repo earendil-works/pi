@@ -83,9 +83,9 @@ four scripts, one per step of CI's jobs (ERNDL-1089):
   Rust for this Mac's pi-env daemon, as p3's tests do. CI adds every system's daemons through `PI_ENV_DAEMONS`.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in.
 - `scripts/sign-app.sh <app> [identity]` signs the payload's code by name (Node with `node.entitlements`, esbuild,
-  pi-env's darwin daemons) and refuses any other Mach-O file (`scripts/macho.sh`). It then writes the payload's
-  `MANIFEST` (each file's sha256 and size) and signs the app. `-`, the default, signs ad hoc; a Developer ID adds the
-  hardened runtime.
+  pi-env's darwin daemons: `scripts/payload-code.txt`) and refuses any other Mach-O file (`scripts/payload-code.sh`).
+  It then writes the payload's `MANIFEST` (each file's sha256 and size) and signs the app. `-`, the default, signs ad
+  hoc; a Developer ID adds the hardened runtime.
 - `scripts/smoke-app.sh` checks each signature, copies the payload with the app's own code
   (`scripts/copy-runtime.swift`), checks every hash, starts that p3 in a bare environment, and runs p3's release test
   against it with that Node.

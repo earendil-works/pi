@@ -67,6 +67,11 @@ public enum RuntimeCopyError: Error, Equatable {
 	case noBuild
 	/// A key to remove is not 64 lowercase hex digits.
 	case notAKey(String)
+	/// The payload changed while it was copied (the app was replaced under it): the copy is dropped, and the next
+	/// call copies the payload as it is then.
+	case changed
+	/// The quarantine could not be taken off the copy's file.
+	case quarantined(String)
 }
 
 /// The copy of `payload` in `root`, made now unless it is there: `payload` is a folder with a `MANIFEST`, `root` the
@@ -80,14 +85,19 @@ public func copyRuntime(from payload: URL, into root: URL) throws -> RuntimeCopy
 	let lock = try RuntimeLock(root)
 	defer { lock.release() }
 	// Also when the copy is there: a crashed copy of another payload would otherwise stay as long as this one is used.
-	try removeStaging(in: root)
+	removeStaging(in: root)
 	let directory = root.appending(path: key, directoryHint: .isDirectory)
 	if !FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) {
 		let entries = try manifestEntries(manifest)
 		let staging = stagingFolder(in: root)
 		do {
 			try clone(payload, to: staging)
-			unquarantine(try check(staging, against: entries), in: staging)
+			// The key comes from the manifest read before the clone: an app replaced in between (an update) would put
+			// another build under it. The staged manifest is the one the check holds the copy to.
+			guard (try? Data(contentsOf: staging.appending(path: "MANIFEST"))) == manifest else {
+				throw RuntimeCopyError.changed
+			}
+			try unquarantine(try check(staging, against: entries), in: staging)
 			_ = try runtimeBuild(in: staging)
 			try FileManager.default.moveItem(at: staging, to: directory)
 		} catch {
@@ -99,39 +109,36 @@ public func copyRuntime(from payload: URL, into root: URL) throws -> RuntimeCopy
 }
 
 /// Removes the copy `key` from `root`, if there, under the lock. For the updater's pruning (ERNDL-1197); inside
-/// `withRuntimeLock`, use `LockedRuntimeRoot.removeCopy`.
+/// `withRuntimeLock`, use the `removeCopy` it hands its body.
 public func removeRuntimeCopy(_ key: String, from root: URL) throws {
 	guard FileManager.default.fileExists(atPath: root.path(percentEncoded: false)) else { return }
-	try withRuntimeLock(root) { try $0.removeCopy(key) }
+	try withRuntimeLock(root) { removeCopy in try removeCopy(key) }
 }
 
 /// Runs `body` holding the lock of the copies in `root` (made when missing), which `copyRuntime` takes too: the
 /// updater's switch writes its `Current` link and records and prunes under it, so no copy is made or cleared halfway
-/// through (ERNDL-1197). It blocks until the lock is free. `body` must not call `copyRuntime` or `removeRuntimeCopy`,
-/// which would wait for the lock it holds.
-public func withRuntimeLock<T>(_ root: URL, _ body: (LockedRuntimeRoot) throws -> T) throws -> T {
+/// through (ERNDL-1197). `body` gets `removeCopy`, which removes a copy by its key and, as a parameter, cannot outlive
+/// the lock. It blocks until the lock is free, and is not reentrant: `body` must not call `withRuntimeLock`,
+/// `copyRuntime` or `removeRuntimeCopy` for the same root, which would wait for the lock it holds.
+public func withRuntimeLock<T>(
+	_ root: URL, _ body: (_ removeCopy: (_ key: String) throws -> Void) throws -> T
+) throws -> T {
 	try makeRoot(root)
 	let lock = try RuntimeLock(root)
 	defer { lock.release() }
-	return try body(LockedRuntimeRoot(root: root))
+	return try body { key in try removeCopy(key, from: root) }
 }
 
-/// The root of the copies while its lock is held: valid only inside `withRuntimeLock`'s body, which it must not leave.
-public struct LockedRuntimeRoot {
-	/// The root.
-	public let root: URL
-
-	/// Removes the copy `key`, if there: renamed away first, so no folder under a key is ever half deleted, then
-	/// deleted (what a crash leaves, the next copy clears). A key is 64 lowercase hex digits, never a path: the updater
-	/// reads keys from a file of its own, and `../Backups` would remove another folder.
-	public func removeCopy(_ key: String) throws {
-		guard key.count == 64, key.allSatisfy(\.isLowercaseHexDigit) else { throw RuntimeCopyError.notAKey(key) }
-		let directory = root.appending(path: key, directoryHint: .isDirectory)
-		guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else { return }
-		let away = stagingFolder(in: root)
-		try FileManager.default.moveItem(at: directory, to: away)
-		try FileManager.default.removeItem(at: away)
-	}
+/// Removes the copy `key` from `root`, if there, its lock held: renamed away first, so no folder under a key is ever
+/// half deleted, then deleted (what a crash leaves, the next copy clears). A key is 64 lowercase hex digits, never a
+/// path: the updater reads keys from a file of its own, and `../Backups` would remove another folder.
+private func removeCopy(_ key: String, from root: URL) throws {
+	guard key.count == 64, key.allSatisfy(\.isLowercaseHexDigit) else { throw RuntimeCopyError.notAKey(key) }
+	let directory = root.appending(path: key, directoryHint: .isDirectory)
+	guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else { return }
+	let away = stagingFolder(in: root)
+	try FileManager.default.moveItem(at: directory, to: away)
+	try FileManager.default.removeItem(at: away)
 }
 
 /// `root`, made when missing and kept out of Time Machine: about 230 MB a copy, which the bundle can always make again.
@@ -215,7 +222,7 @@ private func check(_ copy: URL, against entries: [String: Int]) throws -> [Strin
 	guard let walk = FileManager.default.enumerator(
 		at: copy, includingPropertiesForKeys: Array(keys), options: [.producesRelativePathURLs])
 	else { throw RuntimeCopyError.missing(".") }
-	var found = 0
+	var unseen = Set(entries.keys)
 	var executables: [String] = []
 	for case let url as URL in walk {
 		let values = try url.resourceValues(forKeys: keys)
@@ -225,15 +232,9 @@ private func check(_ copy: URL, against entries: [String: Int]) throws -> [Strin
 		guard values.isRegularFile == true, let size = entries[path] else { throw RuntimeCopyError.unlisted(path) }
 		guard values.fileSize == size else { throw RuntimeCopyError.differs(path) }
 		if values.isExecutable == true { executables.append(path) }
-		found += 1
+		unseen.remove(path)
 	}
-	// Every file counted is listed, and each once: fewer found than listed means a listed file is not there.
-	if found < entries.count {
-		let missing = entries.keys.sorted().first {
-			!FileManager.default.fileExists(atPath: copy.appending(path: $0).path(percentEncoded: false))
-		}!
-		throw RuntimeCopyError.missing(missing)
-	}
+	if let missing = unseen.min() { throw RuntimeCopyError.missing(missing) }
 	return executables
 }
 
@@ -243,17 +244,36 @@ private func check(_ copy: URL, against entries: [String: Int]) throws -> [Strin
 /// first start (measured). The app itself passed Gatekeeper before it ran, and the copy holds the bytes it was assessed
 /// with. Only the executable files (11 of 27,000): Gatekeeper assesses what is executed, and taking it off every file
 /// cost 4 s (measured).
-private func unquarantine(_ paths: [String], in copy: URL) {
+private func unquarantine(_ paths: [String], in copy: URL) throws {
 	for path in paths {
-		removexattr(copy.appending(path: path).path(percentEncoded: false), "com.apple.quarantine", XATTR_NOFOLLOW)
+		let file = copy.appending(path: path).path(percentEncoded: false)
+		if removexattr(file, "com.apple.quarantine", XATTR_NOFOLLOW) == 0 || errno == ENOATTR { continue }
+		// A file without its owner's write bit (`0555`) keeps its attributes too: write it for the removal, then
+		// give it its mode back.
+		var status = stat()
+		guard errno == EACCES || errno == EPERM, lstat(file, &status) == 0, chmod(file, status.st_mode | S_IWUSR) == 0
+		else { throw RuntimeCopyError.quarantined(path) }
+		let removed = removexattr(file, "com.apple.quarantine", XATTR_NOFOLLOW) == 0 || errno == ENOATTR
+		guard chmod(file, status.st_mode & 0o7777) == 0, removed else { throw RuntimeCopyError.quarantined(path) }
 	}
 }
 
-/// Removes the staging folders a crashed copy or removal left in `root`.
-private func removeStaging(in root: URL) throws {
-	for name in try FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))
-	where name.hasPrefix(".staging-") {
-		try FileManager.default.removeItem(at: root.appending(path: name, directoryHint: .isDirectory))
+/// Removes the staging folders a crashed copy or removal left in `root`, as far as it can: a folder that stays (one a
+/// person made read-only) never stops a copy, which stages under a name of its own.
+private func removeStaging(in root: URL) {
+	guard let names = try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false)) else {
+		return
+	}
+	for name in names where name.hasPrefix(".staging-") {
+		let folder = root.appending(path: name, directoryHint: .isDirectory)
+		if (try? FileManager.default.removeItem(at: folder)) != nil { continue }
+		// The app's own staging folder: everything in it made the owner's to change again, then removed. A folder is
+		// made writable as the walk reaches it, before the walk reads it.
+		chmod(folder.path(percentEncoded: false), 0o700)
+		if let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) {
+			for case let url as URL in walk { chmod(url.path(percentEncoded: false), 0o700) }
+		}
+		try? FileManager.default.removeItem(at: folder)
 	}
 }
 

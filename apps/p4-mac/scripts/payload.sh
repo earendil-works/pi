@@ -10,8 +10,8 @@
 #
 # The release is built and installed by that Node, so nothing of the builder's Node ends up in it. pi-env's daemons:
 # this Mac's, built from the checkout by release:p3:local; with PI_ENV_DAEMONS (CI: the artifacts of env-daemons.yml,
-# folders `pi-env-<platform>-<arch>/`) every other system's beside it in the payload, where a published pi-env has
-# them. The checkout is left as it was. sign-app.sh writes the manifest after signing.
+# folders `pi-env-<platform>-<arch>/`) each of the other seven systems' beside it in the payload, where a published
+# pi-env has them, all required. The checkout is left as it was. sign-app.sh writes the manifest after signing.
 #
 #   ./scripts/payload.sh                 → build/runtime
 #
@@ -25,6 +25,18 @@ root="$(cd ../.. && pwd)"
 
 NODE_VERSION=v26.13.1
 NODE_SHA256=af6202f5370a3a5209e85dc543758dfd9f44c8726626a236730cd603a67a8559
+
+# With PI_ENV_DAEMONS, every other system env-daemons.yml builds, each its daemon itself, checked before anything is
+# built: a download that missed one would leave the Pi without hands there. This Mac's own stays the one
+# release:p3:local builds from this commit.
+systems=(linux-x64 linux-arm64 android-arm64 android-x64 darwin-x64 windows-x64 windows-arm64)
+daemon() { case "$1" in windows-*) echo pi-env.exe ;; *) echo pi-env ;; esac; }
+if [ -n "${PI_ENV_DAEMONS:-}" ]; then
+	for system in "${systems[@]}"; do
+		[ -f "$PI_ENV_DAEMONS/pi-env-$system/$(daemon "$system")" ] ||
+			{ echo "payload: PI_ENV_DAEMONS lacks pi-env-$system/$(daemon "$system")" >&2; exit 1; }
+	done
+fi
 
 runtime="$PWD/build/runtime"
 cache="$PWD/build/cache"
@@ -62,14 +74,14 @@ find "$runtime/p3/node_modules" -name .bin -type d -prune -exec rm -rf {} +
 daemons="$runtime/p3/node_modules/@earendil-works/pi-env/bin"
 required=(p3/node_modules/@earendil-works/p3/dist/p3.js
 	p3/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env)
+# Only this Mac's daemon came from this commit: any other in pi-env's package is an older build's, left in the
+# checkout's packages/env/bin.
+find "$daemons" -mindepth 1 -maxdepth 1 ! -name pi-env-darwin-arm64 -exec rm -rf {} +
 if [ -n "${PI_ENV_DAEMONS:-}" ]; then
-	for daemon in "$PI_ENV_DAEMONS"/pi-env-*; do
-		name="$(basename "$daemon")"
-		# This Mac's own stays the one release:p3:local built from this commit.
-		[ "$name" = pi-env-darwin-arm64 ] && continue
-		rm -rf "${daemons:?}/$name"
-		cp -R "$daemon" "$daemons/$name"
-		required+=("p3/node_modules/@earendil-works/pi-env/bin/$name")
+	for system in "${systems[@]}"; do
+		mkdir -p "$daemons/pi-env-$system"
+		cp "$PI_ENV_DAEMONS/pi-env-$system/$(daemon "$system")" "$daemons/pi-env-$system/"
+		required+=("p3/node_modules/@earendil-works/pi-env/bin/pi-env-$system/$(daemon "$system")")
 	done
 fi
 
@@ -87,7 +99,7 @@ if [ -n "$links" ]; then
 	exit 1
 fi
 for path in "${required[@]}"; do
-	[ -e "$runtime/$path" ] || { echo "payload: $path is missing" >&2; exit 1; }
+	[ -f "$runtime/$path" ] || { echo "payload: $path is missing" >&2; exit 1; }
 done
 du -sh "$runtime/node" "$runtime/p3" "$runtime/p3/node_modules/@esbuild" "$daemons"
 echo "$runtime"

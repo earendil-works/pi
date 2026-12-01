@@ -3,8 +3,9 @@
 // nothing under the key; a manifest line that is malformed, repeated or names a path outside the payload is refused,
 // as is a manifest without the build, Node or p3, and a payload without a manifest or a readable build; a copy already
 // there is used as it is; a new payload's copy leaves the other copies and the updater's files alone; a removed copy
-// is gone at once and its key copied anew, and a key that is no key is refused; what a crash left is cleared, also
-// when the copy asked for is there; copies at once make one folder, a copy waits for the lock the updater holds, and
+// is gone at once and its key copied anew, and a key that is no key is refused; a payload replaced while it is copied
+// lands nothing; what a crash left is cleared, also when the copy asked for is there, and a staging folder made
+// read-only never stops a copy; copies at once make one folder, a copy waits for the lock the updater holds, and
 // the updater removes a copy and writes `Current` under one lock; the copy's executables carry no quarantine; the root
 // is kept out of Time Machine.
 import CryptoKit
@@ -250,10 +251,10 @@ import Testing
 		try fixture.write("a newer node", at: "node/bin/node")
 		try fixture.writeManifest(files)
 		let new = try fixture.copy()
-		try withRuntimeLock(fixture.root) { locked in
+		try withRuntimeLock(fixture.root) { removeCopy in
 			try FileManager.default.createSymbolicLink(
-				atPath: locked.root.appending(path: "Current").path(percentEncoded: false), withDestinationPath: new.key)
-			try locked.removeCopy(old.key)
+				atPath: fixture.root.appending(path: "Current").path(percentEncoded: false), withDestinationPath: new.key)
+			try removeCopy(old.key)
 		}
 		#expect(try fixture.copies() == ["Current", new.key].sorted())
 	}
@@ -267,6 +268,40 @@ import Testing
 		_ = try fixture.copy()
 		#expect(throws: RuntimeCopyError.notAKey(key)) { try removeRuntimeCopy(key, from: fixture.root) }
 		#expect(FileManager.default.fileExists(atPath: outside.path(percentEncoded: false)))
+	}
+
+	@Test func aPayloadReplacedWhileItIsCopiedLeavesNothingUnderTheKeyItWasReadAs() throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		let (payload, root) = (fixture.payload, fixture.root)
+		let copied = DispatchSemaphore(value: 0)
+		let result = Results()
+		var files = Fixture.files
+		files["build.json"] = #"{ "commit": "def456", "committedAt": "2026-12-02T15:04:05Z", "node": "v26.13.1" }"#
+		try withRuntimeLock(root) { _ in
+			// The copy reads the manifest, then waits for the lock; the app is replaced meanwhile (an update).
+			DispatchQueue.global().async {
+				result.add(Result { try copyRuntime(from: payload, into: root) })
+				copied.signal()
+			}
+			Thread.sleep(forTimeInterval: 0.3)
+			try fixture.write(files["build.json"]!, at: "build.json")
+			try fixture.writeManifest(files)
+		}
+		copied.wait()
+		#expect(throws: RuntimeCopyError.changed) { try result.all.first!.get() }
+		#expect(try fixture.copies() == [])
+		#expect(try fixture.copy().build.commit == "def456", "the next copy is the payload as it is then")
+	}
+
+	@Test func aListedFileThatIsAFolderInTheCopyIsMissing() throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		let path = "p3/node_modules/with space/a file.js"
+		try FileManager.default.removeItem(at: fixture.payload.appending(path: path))
+		try FileManager.default.createDirectory(at: fixture.payload.appending(path: path), withIntermediateDirectories: true)
+		#expect(throws: RuntimeCopyError.missing(path)) { try fixture.copy() }
+		#expect(try fixture.copies() == [])
 	}
 
 	@Test func whatACrashLeftInAStagingFolderIsClearedByTheNextCopy() throws {
@@ -288,6 +323,19 @@ import Testing
 		let copy = try fixture.copy()
 		let left = fixture.root.appending(path: ".staging-other", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: left, withIntermediateDirectories: true)
+		#expect(try fixture.copy() == copy)
+		#expect(try fixture.copies() == [copy.key])
+	}
+
+	@Test func aReadOnlyStagingFolderNeverStopsACopy() throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		let copy = try fixture.copy()
+		let inner = fixture.root.appending(path: ".staging-left/inner", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+		try Data("half".utf8).write(to: inner.appending(path: "half"))
+		#expect(chmod(inner.path(percentEncoded: false), 0o555) == 0)
+		#expect(chmod(inner.deletingLastPathComponent().path(percentEncoded: false), 0o555) == 0)
 		#expect(try fixture.copy() == copy)
 		#expect(try fixture.copies() == [copy.key])
 	}
@@ -319,6 +367,21 @@ import Testing
 		let copy = try fixture.copy()
 		#expect(getxattr(copy.node.path(percentEncoded: false), "com.apple.quarantine", nil, 0, 0, 0) == -1)
 		#expect(getxattr(node, "com.apple.quarantine", nil, 0, 0, 0) == quarantine.utf8.count, "the payload keeps it")
+	}
+
+	@Test func aReadOnlyExecutableLosesItsQuarantineAndKeepsItsMode() throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		let quarantine = "0081;00000000;Safari;"
+		let node = fixture.payload.appending(path: "node/bin/node").path(percentEncoded: false)
+		#expect(setxattr(node, "com.apple.quarantine", quarantine, quarantine.utf8.count, 0, 0) == 0)
+		#expect(chmod(node, 0o555) == 0)
+		let copy = try fixture.copy()
+		let copied = copy.node.path(percentEncoded: false)
+		#expect(getxattr(copied, "com.apple.quarantine", nil, 0, 0, 0) == -1)
+		var status = stat()
+		#expect(stat(copied, &status) == 0)
+		#expect(status.st_mode & 0o777 == 0o555)
 	}
 
 	@Test func theRootIsKeptOutOfTimeMachine() throws {

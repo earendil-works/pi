@@ -2,11 +2,12 @@
 # Signs Pi.app with its payload from the innermost code outwards (ERNDL-1375), then writes the payload's manifest and
 # signs the app, which seals it:
 #
-#   1. the payload's code, by name, and nothing else: Node with node.entitlements (V8's JIT under the hardened
-#      runtime), esbuild, pi-env's darwin daemons. Any other Mach-O file in the payload (scripts/macho.sh: by content,
-#      whatever its mode or name, thin or universal) fails the script: this is the allowlist of CI's sign job
-#      (ERNDL-1089), so a build job that planted a binary gets nothing signed, and native code nobody listed is never
-#      shipped unsigned. Other systems' daemons (ELF, PE) are data to macOS and stay as built;
+#   1. the payload's code, by name, and nothing else (scripts/payload-code.txt): Node with node.entitlements (V8's JIT
+#      under the hardened runtime), esbuild, pi-env's darwin daemons, each with its identifier. Any other Mach-O file
+#      in the payload, found by content whatever its mode or name, fails the script (scripts/payload-code.sh): this is
+#      the allowlist of CI's sign job (ERNDL-1089), so a build job that planted a binary gets nothing signed, and native
+#      code nobody listed is never shipped unsigned. Other systems' daemons (ELF, PE) are data to macOS and stay as
+#      built;
 #   2. runtime/MANIFEST: every payload file's sha256 and size, after its signature. Its own sha256 names the copy the
 #      app makes out of its bundle (Runtime.swift), which checks every file's size against it; the smoke test checks
 #      the hashes too;
@@ -30,33 +31,12 @@ sign=(codesign --force --sign "$identity")
 if [ "$identity" != "-" ]; then sign+=(--options runtime --timestamp); fi
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
 
-# The payload's code: path, identifier, required. The identifiers keep a designated requirement from matching another
-# app's Node signed by the same team (p2-mac's).
-code=(
-	"node/bin/node|$bundle_id.node|required"
-	"p3/node_modules/@esbuild/darwin-arm64/bin/esbuild|$bundle_id.esbuild|required"
-	"p3/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env|$bundle_id.pi-env|required"
-	"p3/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-x64/pi-env|$bundle_id.pi-env|optional"
-)
-./scripts/macho.sh "$runtime" >"$work/found"
-printf '%s\n' "${code[@]}" | cut -d'|' -f1 | LC_ALL=C sort >"$work/allowed"
-unexpected="$(comm -23 "$work/found" "$work/allowed")"
-if [ -n "$unexpected" ]; then
-	echo "sign-app: Mach-O files the payload must not hold (not on the list of its code):" >&2
-	echo "$unexpected" >&2
-	exit 1
-fi
-for entry in "${code[@]}"; do
-	IFS='|' read -r path identifier need <<<"$entry"
-	if [ ! -f "$runtime/$path" ]; then
-		[ "$need" = optional ] && continue
-		echo "sign-app: $path is missing" >&2
-		exit 1
-	fi
-	options=(--identifier "$identifier")
+./scripts/payload-code.sh "$runtime" >"$work/code"
+while IFS=$'\t' read -r path suffix; do
+	options=(--identifier "$bundle_id.$suffix")
 	if [ "$path" = node/bin/node ]; then options+=(--entitlements scripts/node.entitlements); fi
 	"${sign[@]}" "${options[@]}" "$runtime/$path"
-done
+done <"$work/code"
 
 # The manifest, one line per payload file in byte order of its path: `<sha256> <size> <path>`. Written outside the
 # payload first, so the listing never meets its own output; a path shasum would escape (a backslash or a newline in it)
