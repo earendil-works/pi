@@ -173,8 +173,9 @@ and restarts nothing. Never edit the checkout's own base files in a test.
 11. **No leaks:** a failed case closes its sockets and processes (`t.after`, `finally`); one leak hangs the runner.
 12. **Benches with every feature** that could regress performance (`performance.md`, "How to measure"): its
     benches in the result format, each with a test in `bench/test/` that runs it quick and pins the metrics it
-    declares (`bench/test/skeleton.test.ts`); `bench:compare` against origin/main before review, its output in the
-    report.
+    declares (`bench/test/skeleton.test.ts`, `bench/test/things.test.ts`); `bench:compare` against origin/main before
+    review, its output in the report. A bench with a p3 side records the same names there (`--app p3`), so one run
+    compares the two.
 
 ## A kind's tests
 

@@ -155,7 +155,7 @@ there is decided by their ticks on that thing (chapter 3). The workspace ticks o
 | Workspace tick | Gives (on `Workspace`) | In the Family tree |
 |---|---|---|
 | **Make** (`@make:<kind>`, ...) | entries in `makes`, and `makeThing` (chapter 4) | Anna makes Wish list in Kids' corner, for Leo |
-| **Link** (`link`) | `linkThing`, `unlinkThing` | Anna links Wish list into Birthday |
+| **Link** (`link`) | `linkThing`, `unlinkThing`, `moveThing`, `archiveThing` (chapter 13) | Anna links Wish list into Birthday |
 | **Hide** (`hide`) | `hideThing`, `setShowsThings`; hidden rows in lists | Anna hides Groceries in Kids' corner |
 | **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` for things here and workspaces right below | Anna renames Kids' corner, on Family |
 | **Manage people** (`managePeople`) | invite, put in, take out, hide people, make groups | chapter 6 |
@@ -208,6 +208,9 @@ is now (she holds Link in Kids' corner) and may link here. After the link, Wish 
   page that asked the person to confirm passes what they confirmed, `expect: "remove"` or `"delete"`, so a link that
   went meanwhile can't turn a confirmed Remove into a Delete (chapter 13).
 - **A thing from above can't be unlinked below;** hide it instead.
+- **Moving is one commit:** `moveThing({ thing, from })` on the destination's `Workspace` takes the link at `from` (with
+  its ticks there) and links the thing here with the kind's default ticks, checked at both ends as `linkThing` is. The
+  thing never has zero links, so its `deleted` hook doesn't run.
 
 ## Hidden names: `Origin`
 
@@ -330,7 +333,7 @@ A header that says where the open workspace sits reads `info.parent`, an `Origin
 ```tsx
 // excerpt: page code
 const held = useWorkspace(workspace);
-const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);     // { workspace, name, familyMember, parent, seeds, archived, app }
+const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);   // { name, parent, archived, app, ... }
 <h1>{info?.parent && <FromLabel origin={info.parent} />} › {info?.name}</h1>
 ```
 
@@ -377,9 +380,9 @@ she is let in on there (chapter 6 says which); none of them names Family.
 | API | What it does |
 |---|---|
 | `things.workspace`, `things.plain`, `sessions.session` | one family of workspaces; a family member decides the kind of place ([reference](16-reference.md)) |
-| `useWorkspace(workspace)`, `info` | a workspace's reference as the person (`loading`, `denied` or `ready`); `info` is `{ workspace, name, familyMember, parent, seeds, archived, app }` (`archived`: chapter 13; `app`: chapter 12) |
+| `useWorkspace(workspace)`, `info` | a workspace's reference as the person (`loading`, `denied` or `ready`); `info` is `{ workspace, name, familyMember, parent, seeds, archived, app, showsThings, showsPeople }` (`archived`: chapter 13; `app`: chapter 12) |
 | `useThings(workspace, { from, kind, familyMember })` | things here and from above that the person is let in on, live and paged |
-| `Workspace.linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })` | one thing in several workspaces; the last unlink deletes it, the answer says which (Link) |
+| `Workspace.linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })`, `moveThing({ thing, from, without? })` | one thing in several workspaces; the last unlink deletes it, the answer says which; a move in one commit (Link) |
 | `useLinkable(workspace, filter)`, `AddThing` | what the person may link here; the add dialog that makes or links |
 | `Workspace.hideThing({ thing, shown })`, `setShowsThings({ shown })`, `showsThings` | take away what comes from above, one thing or by default (Hide) |
 | `Workspace.renameThing({ thing, name })`, `setView` | rename things here and workspaces right below (Rename) |

@@ -236,6 +236,20 @@ the harness, the coding tools and a subagent tool: never compare the two.
   rebuilt once), the other member's 100 never are; without the cache their admissions each build a new decision, which
   Chord reads as equal (one comparison each, no rebuild), where the cache handed back the same object. About 36 µs per
   holder on a rare event (a member's plugin uninstalled); no hand-made cache for it.
+- **The workspace family on p4** (ERNDL-1246: makes, the make's two jobs, moving, archiving, `info.app`; the same bench
+  in the result format, its p4 side on the item's head, one `heavy.sh bench` run, peak load 3.9, medians of 20 runs, n
+  as printed): a new session (a test member with `agent: true` whose `made` makes one thing at S2) reaches its commit in
+  0.45 ms and its `made` done in 1.82 ms (the `things.made` job's record and state written in the make's commit, its run
+  after it); a plain workspace made by server code 0.49 ms (no job: no part has a hook). Archiving or restoring a team
+  with 400 sessions below, 100 `Workspace` holders below it: the commit 3.50 ms, the last holder's new `info.archived`
+  3.82 ms, no object built (archived decides no access). `Things.archivedOf` of all 2,000 sessions: 12.3 ms cold, 9.7 ms
+  warm (two keyed reads). The own answer (`makes`, `archived`, `app`) per call under 0.01 ms at depths 1 to 4 (one walk
+  up the stored path, in memory). A workspace member installed or removed with those 100 holders offered it: the last
+  holder's `makes` after 5.05 ms, 189 views asked once (the make catalog differs), no object built. T1's rows on the
+  same run: heap per held thing 15.70 KiB (0.76 KiB over Chord's own), a root change to the last of 100 agent holders
+  14.6 ms, a removal's first commit 0.90 ms, a source's cleanup 1.75 ms; a family member uninstalled with 100 holders of
+  its thing 10.0 ms to its last holder (8.06 in T1's polish run above: the index now also builds the make catalog again
+  and asks the views where it differs).
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.

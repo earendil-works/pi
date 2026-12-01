@@ -116,7 +116,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `thingFamilyMemberServer(host, Member, part)` | a family member's server part: the family's functions with its config first, its hooks (its `making` gets its input typed); one call per member, each its own object (one plugin serves a member name: a second fails to load) | [9](09-families-machines.md), [10](10-logins-and-secrets.md) |
 | `makeThing(things, Kind, { familyMember?, workspace, name, input, by, seed?, fixed?, without? }, ctx)` | make as trusted code; seeds, fixed seeds | [11](11-sessions.md), [12](12-an-app.md) |
 | `requestThing(things, Kind, { familyMember?, workspace, why, key, by }, ctx)` | ask people for a thing, no reply | [10](10-logins-and-secrets.md) |
-| `Things` (`make`, `request`, `answerOf`\*) | the things layer for server code | [10](10-logins-and-secrets.md), [11](11-sessions.md) |
+| `Things` (`make`, `request`, `answerOf`\*, `archivedOf`) | the things layer for server code | [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `People` (`persons.ofIds`) | names for authors; people writes are internal to the things plugin | [1](01-hello-thing.md), [6](06-people.md) |
 | `SignIns`\*, `SignInFlow`\*, `SignInProviders`\* | the sign-in plugin's: sign-ins (`issue`, `revoke`, `urlToken`, ...), what a provider calls once someone proved who they are, the providers' routes under `/_p4/sign-in/<name>/` (§10) | [15](15-under-the-hood.md) |
 | `Secrets` (`put`, `get`, `replace`, `remove`) | the vault, server only | [10](10-logins-and-secrets.md) |
@@ -157,7 +157,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | part fields `env`, `providers`, `ready` | a machine's environment, a login's providers | [9](09-families-machines.md), [10](10-logins-and-secrets.md) |
 | part field `gates` | approval gates | [14](14-approvals-and-more.md) |
 | `HeldThing` (`thing`, `workspace`, `depth`, `familyMember`, `familyMemberPart`, `ref`, `granted`) | one held thing, nearest last; `familyMemberPart` its family member's worker part | [2](02-agents-use-it.md), [9](09-families-machines.md) |
-| `HarnessSession` (`session`, `workspace`, `makes`, `make`, `hold`, `request`, `things`, `location`) | the session, built once | [2](02-agents-use-it.md), [4](04-making-things.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
+| `HarnessSession` (`session`, `workspace`, `makes`, `make`, `hold`, `request`, `things`, `location`; `makes` and `make` with the holding, ERNDL-1250), `makeAsAgent` (`AgentMake`) | the session, built once | [2](02-agents-use-it.md), [4](04-making-things.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `defineTool({ name, description, parameters, structuredOutputSchema, replay, direct?, scope?, execute })` | a tool; kind tools behind code mode | [2](02-agents-use-it.md), [11](11-sessions.md) |
 | `thingFamilyMemberHarness(self, Member, part)`, `HarnessPlugins`\*, `PromptSection`, `HarnessEffects`\*, `defineSignal`\*, `createCodingTools` | family member worker parts, always-on extensions, prompt sections, effects, signals, the coding tools | [8](08-contributions.md), [9](09-families-machines.md), [11](11-sessions.md), [14](14-approvals-and-more.md) |
 | `chord(fn, context)`\*, `HarnessSettings`\*, `ToolTask`\*, `GenerationTask`\*, `CompactionTask`\* | a tool's Chord calls as the session's worker, references released when `fn` settles (§6); Durable's run settings a plugin gives the session (§19); the built-in tasks' tokens, for an always-installed extension's hooks (§2) | [10](10-logins-and-secrets.md) |
@@ -168,7 +168,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 
 | Member | Needs | Ch. |
 |---|---|---|
-| `info` (`{ workspace, name, familyMember, parent, seeds, archived, app }`), `makes` | presence | [5](05-workspaces.md), [12](12-an-app.md) |
+| `info` (`{ workspace, name, familyMember, parent, seeds, archived, app, showsThings, showsPeople }`), `makes` | presence | [5](05-workspaces.md), [12](12-an-app.md) |
 | `requestThing({ kind, familyMember?, why })` | presence, not a guest (the internal tick `request`) | [10](10-logins-and-secrets.md) |
 | `makeThing({ kind, familyMember?, name, input, without? })` | Make (the internal tick `make`, granted while `makes` is not empty) | [4](04-making-things.md) |
 | `linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })` (answers `removed` or `deleted`), `moveThing({ thing, from, without? })`, `archiveThing({ thing, archived })` | Link | [5](05-workspaces.md), [13](13-super-admin.md) |
