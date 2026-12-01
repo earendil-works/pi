@@ -172,6 +172,39 @@ describe("reports of a session's workers out of order", () => {
 		assert.deepEqual(shown(failures), []);
 	});
 
+	// Astra, piece B round 3 recheck 2: a healthy worker replaced while its predecessor's exit was in transit republished
+	// the unchanged list.
+	it("publish nothing for a next worker with its predecessor's list before the predecessor's exit, and keep its number", async () => {
+		const failures = new PluginFailures();
+		failures.worker("s1", { kind: "ready", incarnation: 1, report: failing() });
+		const before = failures.followed.value;
+		const observer = recording<HostFailures[]>();
+		await failures.followed.attach(observer, context);
+		failures.worker("s1", { kind: "ready", incarnation: 2, report: failing() });
+		failures.worker("s1", { kind: "exited", incarnation: 1 });
+		assert.deepEqual(observer.values, []);
+		assert.equal(failures.followed.value, before);
+		// The kept number is the next worker's: its exit removes the entry.
+		failures.worker("s1", { kind: "exited", incarnation: 2 });
+		assert.deepEqual(observer.values, [[]]);
+	});
+
+	it("publish a next worker's entry that moves or whose list changed", async () => {
+		const failures = new PluginFailures();
+		failures.worker("s1", { kind: "ready", incarnation: 1, report: failing() });
+		failures.worker("s2", { kind: "ready", incarnation: 2, report: failing() });
+		const observer = recording<HostFailures[]>();
+		await failures.followed.attach(observer, context);
+		// `s1`'s next worker goes last, behind `s2`; then the one after it fails `x`.
+		failures.worker("s1", { kind: "ready", incarnation: 3, report: failing() });
+		failures.worker("s1", { kind: "ready", incarnation: 4, report: failing("x") });
+		assert.equal(observer.values.length, 2);
+		assert.deepEqual(shown(failures), [
+			["session s2", []],
+			["session s1", ["x"]],
+		]);
+	});
+
 	it("drop the older worker's reports while the newer one runs, and apply the newer one's", () => {
 		const failures = new PluginFailures();
 		failures.worker("s1", { kind: "ready", incarnation: 1, report: failing("a") });

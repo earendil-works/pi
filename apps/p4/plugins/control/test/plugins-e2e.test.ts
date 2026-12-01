@@ -629,6 +629,47 @@ export default defineFacet(() => {
 		);
 	});
 
+	// Astra, piece B round 3 recheck 2: the next worker's `ready` with the same (empty) list, before its predecessor's
+	// exit arrived, published the unchanged list once.
+	it("publishes nothing when a healthy worker's successor is ready before the worker's exit arrives", async () => {
+		const { t } = await serverWith({});
+		const view = await ownersView(t);
+		const owner = await ownerOf(t);
+		await letIn(t.host, "s1", owner, context);
+		const runtime = (await t.host.registry(ServerRuntime, context)).value;
+		const delivered = runtime.workerReported;
+		// A wrap's channel holding the session's exits only.
+		const held: WorkerPluginsReport[] = [];
+		runtime.workerReported = (session, report) => {
+			if (session === "s1" && report.kind === "exited") held.push(report);
+			else delivered(session, report);
+		};
+		const probe = await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
+		await until(
+			view.failures,
+			(hosts) => hosts.some(({ host }) => isSession(host, "s1")),
+			within("the first worker's ready", context, 10_000),
+		);
+		const old = probe.pid.value;
+		const observer = recording<unknown>();
+		const attached = await runtime.plugins.failures(observer, context);
+		try {
+			const runner = (await t.host.registry(WorkerRunners, context)).value!;
+			await runner.stop("s1");
+			runner.retry("s1");
+			// The probe answers from the next worker once it is ready: its `ready` was delivered.
+			await until(probe.pid, (pid) => pid !== old, within("the next worker", context, 15_000));
+			assert.equal(held.length, 1);
+			delivered("s1", held[0]!);
+			assert.deepEqual(observer.values, []);
+		} finally {
+			attached?.detach();
+		}
+		const now = await runtime.plugins.failures(recording(), context);
+		assert.equal(now?.value, attached?.value);
+		now?.detach();
+	});
+
 	it("publishes nothing for a clean apply with nothing edited", async () => {
 		const { t } = await serverWith({});
 		const view = await ownersView(t);

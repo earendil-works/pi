@@ -2617,8 +2617,9 @@ it. Opened on a workspace W (`/w/<W>?view=things.admin`) the tree starts at W; a
   higher. Reports of two workers of a session may arrive in any order (a wrap's channels): a report of a lower number
   than the entry's (a late one of a worker that crashed or was replaced, its start's included) is dropped, and only the
   current number's exit removes the entry, the number with it; a dead worker's late start report after its successor
-  exited shows it again only until its own exit, which follows it. The list is published only when an entry changed,
-  compared plugin by plugin and line by line), `lastApply` (history: each host's outcome with its failures' lines, the
+  exited shows it again only until its own exit, which follows it. The list is published only when it changed: a host
+  came or went, an entry moved, or an entry's list changed (compared plugin by plugin and line by line); a session's
+  next worker with its predecessor's list, its entry last already, only raises the kept number), `lastApply` (history: each host's outcome with its failures' lines, the
   step that stopped it, `restartNeeded` and `comparison`, recorded by the base's one apply path, which `apply()`,
   `p4 apply` and an agent's shell share, in the data directory, so it outlives its requester and a restart; a
   requester gone after the rollout's first step leaves the rollout to run to its end, recorded) and `apply()`
