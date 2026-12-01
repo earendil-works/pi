@@ -384,4 +384,48 @@ describe("personalized catalog provider", () => {
 		expect(provider.getModels()).toEqual([]);
 		expect(provider.getAllModels?.().map((entry) => entry.id)).toEqual(["image"]);
 	});
+
+	it("restores image models saved by pi 1.7.0 with the chat completions image API", async () => {
+		// pi 1.7.0 saved chat completions image models as openrouter-images, which now means POST /images.
+		const personalize: PersonalizeCatalog = async () => {
+			throw new Error("not used offline");
+		};
+		const store = new InMemoryModelsStore();
+		const provider = withPersonalizedCatalog(builtinProvider(), personalize);
+		const oldImageModel = { ...imageModel, api: "openrouter-images" };
+
+		await store.write(provider.id, { models: [model("allowed"), oldImageModel], checkedAt: 1 });
+		await refreshProvider(provider, store, { allowNetwork: false });
+		expect(provider.getAllModels?.()).toEqual([model("allowed"), imageModel]);
+	});
+
+	it("restores a list saved after the rename unchanged, keeping openrouter-images for POST /images", async () => {
+		const personalize: PersonalizeCatalog = async () => {
+			throw new Error("not used offline");
+		};
+		const store = new InMemoryModelsStore();
+		const provider = withPersonalizedCatalog(builtinProvider(), personalize);
+		const imagesEndpointModel = { ...imageModel, id: "images-endpoint", api: "openrouter-images" };
+
+		await store.write(provider.id, { models: [imageModel, imagesEndpointModel], checkedAt: 1 });
+		await refreshProvider(provider, store, { allowNetwork: false });
+		expect(provider.getAllModels?.()).toEqual([imageModel, imagesEndpointModel]);
+	});
+
+	it("migrates a pre-rename remote catalog so it does not overwrite chat image models with openrouter-images", async () => {
+		const oldImageModel = { ...imageModel, api: "openrouter-images" };
+		vi.spyOn(globalThis, "fetch").mockResolvedValue(
+			new Response(JSON.stringify([model("remote"), oldImageModel]), {
+				status: 200,
+				headers: { "last-modified": "Tue, 01 Dec 2026 12:00:00 GMT" },
+			}),
+		);
+		const personalize: PersonalizeCatalog = async (catalog) => catalog;
+		const store = new InMemoryModelsStore();
+		const provider = withPersonalizedCatalog(builtinProvider(), personalize);
+
+		await refreshProvider(provider, store, { allowNetwork: true });
+		expect(provider.getAllModels?.()).toEqual([model("static"), model("remote"), imageModel]);
+		expect((await store.read(provider.id))?.models).toEqual([model("static"), model("remote"), imageModel]);
+	});
 });
