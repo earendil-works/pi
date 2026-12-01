@@ -725,4 +725,18 @@ describe("Input component", () => {
 			assert.strictEqual(input.getValue(), "");
 		});
 	});
+
+	// #12727
+	it("accepts shifted xterm modifyOtherKeys and Kitty CSI-u printable input", () => {
+		const input = new Input();
+
+		input.handleInput("\x1b[27;2;69~"); // modifyOtherKeys Shift+E
+		input.handleInput("\x1b[27;2;34~"); // modifyOtherKeys "
+		input.handleInput("\x1b[27;2;58~"); // modifyOtherKeys :
+		input.handleInput("\x1b[97:65;2u"); // Kitty CSI-u Shift+A
+		input.handleInput("\x1b[98u"); // Kitty CSI-u b
+		input.handleInput("\x1b[27;5;69~"); // Ctrl+E (cursorLineEnd, must not insert)
+
+		assert.strictEqual(input.getValue(), 'E":Ab');
+	});
 });
