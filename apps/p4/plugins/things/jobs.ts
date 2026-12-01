@@ -12,7 +12,7 @@ import {
 	bool,
 	type Context,
 	type Ctx,
-	defineState,
+	defineDocument,
 	int,
 	type JobCtx,
 	type JobHandle,
@@ -38,7 +38,7 @@ import type { KindHook } from "./contract.server.ts";
 const Retries = obj({ attempts: int(), error: opt(str()), passed: opt(bool()) });
 
 /** The state document of a job whose run retries (`retrying`), persisted with the run. */
-export const RetryState = defineState("things.job.retry", {
+export const RetryState = defineDocument("things.job.retry", {
 	schema: Retries,
 	version: 1,
 	initial: () => ({ attempts: 0 }),

@@ -13,7 +13,7 @@ import {
 	bool,
 	type Context,
 	type Ctx,
-	defineState,
+	defineDocument,
 	defineTable,
 	eq,
 	evolveTable,
@@ -92,7 +92,7 @@ const Rows = evolveTable(RowsV2, (t) => t.rename("environment", "machine"));
  * Where each session's moved conversations work: one document per session with a move, read whole by its Manage and
  * its worker.
  */
-const Moved = defineState("sessions.moved", {
+const Moved = defineDocument("sessions.moved", {
 	schema: SessionDetail,
 	version: 1,
 	initial: () => ({ locations: {} }),
@@ -115,7 +115,7 @@ const MOVED_MAX = 1000;
 const OLD_DEVICE = "this-device";
 
 /** Which one-time rewrites of the rows this Pi has run: the old device id's (decision 125). */
-const Rewrites = defineState("sessions.rewrites", {
+const Rewrites = defineDocument("sessions.rewrites", {
 	schema: obj({ thisDevice: bool() }),
 	version: 1,
 	initial: () => ({ thisDevice: false }),
@@ -128,13 +128,13 @@ const Rewrites = defineState("sessions.rewrites", {
 export function serveStore(host: FacetHost<P3Principal>): void {
 	host.serve(SessionsStore, (_params, self) => {
 		const rows = self.table(Rows);
-		const rewrites = self.state(Rewrites);
+		const rewrites = self.document(Rewrites);
 		const things = self.get(ThingsStore, {});
 		// This device's machine: where a session works unless it says otherwise.
 		const device = self.get(OneThing, { kind: MACHINE_KIND });
 		const runtime = self.registry(ServerRuntime);
 		const runners = self.registry(WorkerRunners);
-		const moved = self.state(Moved);
+		const moved = self.document(Moved);
 		// Where this Pi's sessions get their own folders: `<work root>/<Pi's id>`, so Pis on one machine never share one
 		// (deck2, p3-base). Pi stays, so its id is read once.
 		let pi: Promise<string> | undefined;

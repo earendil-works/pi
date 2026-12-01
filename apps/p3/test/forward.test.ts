@@ -7,8 +7,8 @@ import { createHost } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
 	constant,
+	defineDocument,
 	defineFacet,
-	defineState,
 	forward,
 	int,
 	keyed,
@@ -29,7 +29,11 @@ const Store = local("test.store", {
 	members: { count: int(), secret: str(), add: method(int(), int()), reset: method() },
 });
 
-const Count = defineState("test.count", { schema: obj({ count: int() }), version: 1, initial: () => ({ count: 0 }) });
+const Count = defineDocument("test.count", {
+	schema: obj({ count: int() }),
+	version: 1,
+	initial: () => ({ count: 0 }),
+});
 
 /** The view: the store's `count`, `add` and `reset`, and `who`, which needs its caller. */
 const View = remote("test.view", {
@@ -42,7 +46,7 @@ const View = remote("test.view", {
 
 const facet = defineFacet((host) => {
 	host.serve(Store, (_params, self) => {
-		const state = self.state(Count);
+		const state = self.document(Count);
 		const add = async (by: number, ctx: Parameters<typeof state.change>[1]) => {
 			await state.change((draft) => {
 				draft.count += by;

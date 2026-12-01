@@ -93,7 +93,7 @@ public instance at p2.mariozechner.at is gone). Node 24: `~/node-v24.4.1-linux-x
 ## Architecture in five minutes
 
 - **Chord v2** (`packages/chord`, `docs/design.md` there): objects per (type, params, principal) placed on host kinds
-  (`Server`, `Session({ id })`), JSON Schema contracts, held references, documents (`defineState`) and derives,
+  (`Server`, `Session({ id })`), JSON Schema contracts, held references, documents (`defineDocument`) and derives,
   natives (`self.open`), keyed registries, binary links over WebSocket and IPC with routes (browser → server →
   worker), the workers component (`createWorkers`) and the plugins component (`createPlugins`: build, load,
   rollout). How p2 uses it: `docs/p2-notes.md` **Chord v2**.

@@ -9,8 +9,8 @@ import { runInNewContext } from "node:vm";
 import {
 	applyBatch,
 	createHost,
+	defineDocument,
 	defineFacet,
-	defineState,
 	importStore,
 	int,
 	local,
@@ -196,7 +196,7 @@ describe("the store's semantics (D4)", () => {
 	});
 });
 
-const MemoDoc = defineState("memo", {
+const MemoDoc = defineDocument("memo", {
 	schema: obj({ m: int() }),
 	version: 1,
 	initial: () => ({ m: 1 }),
@@ -272,7 +272,7 @@ describe("archives and batches of Durable data", () => {
 		const host = createHost({ store, onError: () => {} });
 		const facet = defineFacet((h) =>
 			h.serve(Memo, (_, self) => {
-				const memo = self.state(MemoDoc);
+				const memo = self.document(MemoDoc);
 				return {
 					memo,
 					set: async (ctx) => {

@@ -6,7 +6,7 @@ import {
 	and,
 	bool,
 	type Ctx,
-	defineState,
+	defineDocument,
 	defineTable,
 	eq,
 	evolveTable,
@@ -79,7 +79,7 @@ export const BackupStore = local("backup.store", {
 });
 
 /** Whether sessions are backed up by default. Off until the owner turns it on. */
-const Settings = defineState("backup.settings", {
+const Settings = defineDocument("backup.settings", {
 	schema: obj({ defaultEnabled: bool() }),
 	version: 1,
 	initial: () => ({ defaultEnabled: false }),
@@ -202,7 +202,7 @@ const StoredCounts = obj({ synced: num(), retrying: num(), paused: num(), stoppe
  * Why not count the rows: a count reads every row in the state each time a row changes state, so an outage that turns
  * every session to `retrying` and back would read the whole table once per session.
  */
-const StateCounts = defineState("backup.counts", {
+const StateCounts = defineDocument("backup.counts", {
 	schema: StoredCounts,
 	version: 1,
 	initial: () => ({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
@@ -214,7 +214,7 @@ const StateCounts = defineState("backup.counts", {
 /** Serves `BackupStore` on `host`. */
 export function serveStore(host: FacetHost<P3Principal>): void {
 	host.serve(BackupStore, (_params, self) => {
-		const settings = self.state(Settings);
+		const settings = self.document(Settings);
 		const targetRows = self.table(Targets);
 		// The key. Its one row, live: run again only by a commit that writes it (`setTarget`), never by a report.
 		const targetRow = self.query(
@@ -224,7 +224,7 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 		);
 		const targets = self.registry(BackupTargets);
 		const rows = self.table(Sessions);
-		const counts = self.state(StateCounts);
+		const counts = self.document(StateCounts);
 		const sessions = self.get(SessionsStore, {});
 		return {
 			defaultEnabled: self.derive([settings], ([value]) => value.defaultEnabled),

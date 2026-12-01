@@ -8,8 +8,8 @@ import { bool, obj, str } from "@earendil-works/pi-schema";
 import {
 	type Context,
 	contribute,
+	defineDocument,
 	defineFacet,
-	defineState,
 	deriveTyped,
 	eq,
 	forbidden,
@@ -39,7 +39,7 @@ import { BY_POSITION, CoordinatorRows, MemberRows, type ProjectRow, ProjectRows 
 type Place = Project["places"][number];
 
 /** Whether projects.json and the earlier memberships were imported into the tables (once). */
-const Imported = defineState("p2.projects-imported", {
+const Imported = defineDocument("p2.projects-imported", {
 	schema: obj({ imported: bool() }),
 	version: 1,
 	initial: () => ({ imported: false }),
@@ -48,7 +48,7 @@ const Imported = defineState("p2.projects-imported", {
 });
 
 /** Where memberships lived before the tables: read once by the import, never written. */
-const EarlierMemberships = defineState("p2.project-sessions", {
+const EarlierMemberships = defineDocument("p2.project-sessions", {
 	schema: obj({ sessions: record(str()) }),
 	version: 1,
 	initial: () => ({ sessions: {} }),
@@ -69,8 +69,8 @@ export default defineFacet((host) => {
 			const server = self.get(Server, {});
 			const catalog = self.get(Catalog, {});
 			const operations = self.get(SessionOperations, {});
-			const imported = self.state(Imported);
-			const earlier = self.state(EarlierMemberships);
+			const imported = self.document(Imported);
+			const earlier = self.document(EarlierMemberships);
 			const projectTable = self.table(ProjectRows);
 			const memberTable = self.table(MemberRows);
 			const projectRows = self.query(projectTable, BY_POSITION, WINDOW);

@@ -21,8 +21,8 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	createHost,
+	defineDocument,
 	defineFacet,
-	defineState,
 	defineTable,
 	evolveTable,
 	host as hostColumn,
@@ -434,7 +434,7 @@ describe("a store version 1 wrote (decision 125)", () => {
 });
 
 /** The counts as the plugin stores them (version 1): what an older version wrote with its rows. */
-const CountsV1 = defineState("backup.counts", {
+const CountsV1 = defineDocument("backup.counts", {
 	schema: obj({ synced: num(), retrying: num(), paused: num(), stopped: num() }),
 	version: 1,
 	initial: () => ({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
@@ -463,7 +463,7 @@ describe("a store version 2 wrote (decision 125)", () => {
 			const path = join(dir, "v2.sqlite");
 			await writtenByOlder(path, (self) => {
 				const rows = self.table(SessionsV2);
-				const counts = self.state(CountsV1);
+				const counts = self.document(CountsV1);
 				return (ctx) =>
 					self.tx(async (tx) => {
 						tx.put(
@@ -553,7 +553,7 @@ describe("the store's work", () => {
 			// Two sessions with rows: a report needs a session's row or the session itself.
 			await writtenByOlder(path, (self) => {
 				const rows = self.table(SessionsV2);
-				const counts = self.state(CountsV1);
+				const counts = self.document(CountsV1);
 				return (ctx) =>
 					self.tx(async (tx) => {
 						tx.put(rows, row("s1", { choice: "on", state: "none", since: 0 }));
