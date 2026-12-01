@@ -111,6 +111,8 @@ export class TableSql {
 	/** The columns a read selects: the declared ones and each `json(...)` column's version. */
 	readonly #select: string;
 	readonly #byKey: string;
+	/** Each key column equal to its value in a bound JSON array's element `j.value` (`getManyColumns`). */
+	readonly #onKey: string;
 	/** `INSERT OR REPLACE` of a whole row, in `RowCodec.physical`'s order (`put` is an upsert). */
 	readonly put: string;
 	readonly get: string;
@@ -129,6 +131,7 @@ export class TableSql {
 			...columns.filter(({ type }) => type === "json").map(({ name }) => quote(versionColumn(name))),
 		].join(", ");
 		this.#byKey = key.map((column) => `${quote(column)} = ?`).join(" AND ");
+		this.#onKey = key.map((column, at) => `t.${quote(column)} = json_extract(j.value, '$[${at}]')`).join(" AND ");
 		this.put = putSql(table, physical);
 		this.get = `SELECT ${this.#select} FROM ${id} WHERE ${this.#byKey}`;
 		this.delete = `DELETE FROM ${id} WHERE ${this.#byKey}`;
@@ -140,16 +143,14 @@ export class TableSql {
 	}
 
 	/**
-	 * `SELECT` of `columns` of the rows of `count` keys, their values bound in key order one key after another: `"k" IN
-	 * (?, …)` for a key of one column, `("a", "b") IN (VALUES (?, ?), …)` for one of several (point lookups by the
-	 * primary key).
+	 * `SELECT` of `columns` of the rows of any number of keys bound as one JSON array, each key the array of its values in
+	 * key order (`[["w","a"],["w","b"]]`), each row with its key's place in the array as `"~at"` (no column's name: names
+	 * are identifiers): one text and one bound value whatever the count, as `inArray` binds its values; SQLite searches
+	 * the primary key once per key.
 	 */
-	getManyColumns(columns: readonly string[], key: readonly string[], count: number): string {
-		const tuple = key.length === 1 ? "?" : `(${key.map(() => "?").join(", ")})`;
-		const keys = key.length === 1 ? quote(key[0]!) : `(${key.map(quote).join(", ")})`;
-		const values = Array.from({ length: count }, () => tuple).join(", ");
-		const list = key.length === 1 ? `(${values})` : `(VALUES ${values})`;
-		return `SELECT ${columns.map(quote).join(", ")} FROM ${quote(this.table)} WHERE ${keys} IN ${list}`;
+	getManyColumns(columns: readonly string[]): string {
+		const selected = columns.map((column) => `t.${quote(column)}`).join(", ");
+		return `SELECT j.key AS "~at", ${selected} FROM json_each(?) AS j JOIN ${quote(this.table)} AS t ON ${this.#onKey}`;
 	}
 
 	/** `UPDATE` of one row by key; `versions` gives each `json(...)` column's version to stamp. */

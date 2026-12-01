@@ -285,13 +285,6 @@ type Mapping = {
 /** A scalar column's schema by its type. */
 const SCALARS = { str: () => str(), int: () => int(), num: () => num(), bool: () => bool() };
 
-/**
- * The changed keys a read-back reads per statement (ERNDL-1382: one statement a key cost a call and an await each),
- * every batch of this size so the statement is prepared once (a short batch repeats its last key; a single key is read
- * by its own point lookup); a few hundred bound values at most, far under SQLite's limit.
- */
-export const READ_BACK_KEYS = 128;
-
 /** The rows a load reads per statement: bounds a load's transient memory (every row is read, page by page). */
 const LOAD_PAGE = 1000;
 
@@ -337,8 +330,8 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	readonly #ordered: ReadonlyMap<string, OrderedIndex>;
 	/** The cached columns' physical names: the columns and each `json(...)` one's version. */
 	readonly #physical: readonly string[];
-	/** The read-back of one row by key, and of `READ_BACK_KEYS` rows, in the commit step. */
-	readonly readBack: { readonly one: string; readonly many: string };
+	/** The read-back of the rows of a commit's changed keys, bound as one JSON array, in the commit step. */
+	readonly readBack: string;
 	#overlay: Overlay | undefined;
 	readonly #subscriptions = new Set<Subscription>();
 	/** Where a throwing listener's error goes (its host's `onError`), from its load on: only a loaded cache is told. */
@@ -366,10 +359,7 @@ export class TableCache implements CachedTable<CachedRow, object> {
 			...this.columns.map(({ name }) => name),
 			...this.columns.filter(({ type }) => type === "json").map(({ name }) => versionColumn(name)),
 		];
-		this.readBack = {
-			one: sql.getColumns(this.#physical),
-			many: sql.getManyColumns(this.#physical, definition.key, READ_BACK_KEYS),
-		};
+		this.readBack = sql.getManyColumns(this.#physical);
 		const select = `SELECT ${this.#physical.map(quote).join(", ")} FROM ${quote(sql.table)}`;
 		this.#indexes = this.#compileIndexes(spec, select);
 		this.#ordered = this.#compileOrdered(spec, select);

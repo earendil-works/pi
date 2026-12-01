@@ -7,7 +7,6 @@
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { READ_BACK_KEYS } from "../../src/store/cache.ts";
 import { add, concat, eq, gt, lt, prefix, replacePrefix } from "../../src/store/expression.ts";
 import type { TableChanges } from "../../src/store/table-changes.ts";
 import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
@@ -164,7 +163,7 @@ describe("bulk writes", () => {
 		);
 		// The update and the metadata: no key selection, no read-back.
 		expect(counts()["chord.store.statements"]).toBe(2);
-		expect(counts()["chord.cache.read_back"]).toBe(0);
+		expect(counts()["chord.cache.read_back"]).toBeUndefined();
 		expect(world.feeds).toEqual([]);
 	});
 });
@@ -337,33 +336,41 @@ describe("cost", () => {
 		expect(counts()["chord.cache.read_back"]).toBe(3);
 	});
 
-	it("reads changed keys back READ_BACK_KEYS a statement: 300 keys in three", async () => {
+	it("reads 300 changed keys back by one statement", async () => {
 		const rows = Array.from({ length: 300 }, (_, at) => link("w1", `t${at}`, "pi/a/", at));
 		const world = await cacheWorld(rows);
 		const { context: counting, counts } = await metered();
-		const shift = (sort: number) => (tx: TableChanges) =>
-			tx.updateWhere((row: LinkRefs) => eq(row.workspace, "w1"), { sort });
-		await commit(world, { write: shift(0) }, counting);
-		// The selection, the update, ceil(300 / 128) = 3 read-backs, the metadata.
-		expect(counts()["chord.store.statements"]).toBe(1 + 1 + Math.ceil(300 / READ_BACK_KEYS) + 1);
+		await commit(
+			world,
+			{ write: (tx) => tx.updateWhere((row: LinkRefs) => eq(row.workspace, "w1"), { sort: 0 }) },
+			counting,
+		);
+		// The selection, the update, the read-back, the metadata.
+		expect(counts()["chord.store.statements"]).toBe(4);
 		expect(counts()["chord.cache.read_back"]).toBe(300);
 		await expectExact(world);
 	});
 
-	it.skipIf(!COUNTS_COMPILES)("prepares the read-back once, for full and short batches alike", async () => {
+	it.skipIf(!COUNTS_COMPILES)("prepares the read-back once, whatever the count of keys", async () => {
 		const rows = Array.from({ length: 300 }, (_, at) => link("w1", `t${at}`, "pi/a/", at));
 		const { store, compiles } = await compileCountingStore();
 		const world = await cacheWorld(rows, SPEC, store);
-		const shift = (sort: number) => (tx: TableChanges) =>
-			tx.updateWhere((row: LinkRefs) => eq(row.workspace, "w1"), { sort });
-		const touch = (sort: number) => (tx: TableChanges) => tx.update({ workspace: "w1", thing: "t1" }, { sort });
-		await commit(world, { write: shift(0) });
-		await commit(world, { write: touch(5) });
+		const below = (sort: number, shown: boolean) => (tx: TableChanges) =>
+			tx.updateWhere((row: LinkRefs) => lt(row.sort, sort), { shown });
+		const touch =
+			(...things: string[]) =>
+			(tx: TableChanges) => {
+				for (const thing of things) tx.update({ workspace: "w1", thing }, { shown: false });
+			};
+		await commit(world, { write: below(300, false) });
+		await commit(world, { write: touch("t1") });
 		const compiled = compiles();
-		await commit(world, { write: shift(1) });
-		await commit(world, { write: touch(6) });
-		// Two full batches and a short one, then a single key's point lookup: each statement prepared once.
+		// Counts of keys no read-back had before, through the same statements: 211, 37, and a keyed commit's two.
+		await commit(world, { write: below(211, true) });
+		await commit(world, { write: below(37, false) });
+		await commit(world, { write: touch("t2", "t3") });
 		expect(compiles()).toBe(compiled);
+		await expectExact(world);
 	});
 });
 

@@ -1983,11 +1983,12 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
      <its condition>` in the step's transaction, at its search's cost, the same condition the write then uses; a host
      data delete selects the keys holding the address, an import names the keys it puts.
   2. **The writes** run as before.
-  3. **The read-back**, staged after the commit's writes (`CacheRefresh`): each changed key's final row by key,
-     `READ_BACK_KEYS` (128) keys a statement, `IN` over the primary key (a short batch repeats its last key, so the
-     statement is prepared once per table; a single key, a keyed write's, is its point lookup): one statement and one
-     await per key cost about 2 µs a row (ERNDL-1382). The database evaluates every expression (`concat`,
-     `replacePrefix`, `add`): there is no second evaluator. An absent row is a deletion; a row equal in every cached
+  3. **The read-back**, staged after the commit's writes (`CacheRefresh`): every changed key's final row by one
+     statement per table, the keys bound as one JSON array (`json_each(?)` joined on the key's columns, as `inArray`
+     binds its values; SQLite searches the primary key once per key): one text whatever the count, so it is prepared
+     once per table, and one bound value, so no adapter's limit on bound variables applies (a Durable Object's SQLite
+     refuses a few hundred). One statement and one await per key cost about 2 µs a row (ERNDL-1382). The database
+     evaluates every expression (`concat`, `replacePrefix`, `add`): there is no second evaluator. An absent row is a deletion; a row equal in every cached
      column to its row before (a record: equal as JSON) is no change. Its text values are interned at once; each
      change is registered with the refresh as it is made, so a read-back failing midway (a cell the code cannot read)
      releases what it took when the step does not stand.
