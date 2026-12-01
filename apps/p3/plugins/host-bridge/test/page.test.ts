@@ -37,9 +37,9 @@
 // before off (an overlay the page put in place stays); one that brings a bridge of another version leaves the page as
 // in a browser, the overlay's listeners told; one that removes the bridge has it say `bye` after its last answer, and
 // nothing after it, and gives the page back its own layout (its own declarations before the bridge's, those it made
-// since, also only in priority, its own navigator property; the emulated overlay's listeners told). A point's mark is
-// read once a look, and none for a control. Screenshots go to `/tmp/p3-base/shots/` (`P3_SHOTS` names another
-// directory).
+// since, also only in priority, also those the bridge wrote over since, its own navigator property as it was; the
+// emulated overlay's listeners told). A point's mark is read once a look, and none for a control. Screenshots go to
+// `/tmp/p3-base/shots/` (`P3_SHOTS` names another directory).
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -1172,7 +1172,9 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			// removed bridge's last values kept the page's top bar laid out for a window size gone since; rounds 10 and
 			// 11: the page's own declaration and navigator property before the bridge's were lost.
 			const own = (await browser.call("Page.addScriptToEvaluateOnNewDocument", {
-				source: `Object.defineProperty(navigator, "windowControlsOverlay", { value: (window.__before = {}), configurable: true });
+				source: `window.__before = {};
+				window.__beforeGet = () => window.__before;
+				Object.defineProperty(navigator, "windowControlsOverlay", { get: window.__beforeGet, enumerable: true, configurable: true });
 				new MutationObserver((_, observer) => {
 					if (document.documentElement === null) return;
 					document.documentElement.style.setProperty("--titlebar-area-width", "420px", "important");
@@ -1190,7 +1192,10 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				navigator.windowControlsOverlay.addEventListener("geometrychange", (event) => { window.__visible = event.visible; });
 				document.documentElement.style.setProperty("--safe-area-inset-left", "7px");
 				document.documentElement.style.setProperty("--safe-area-inset-right", "0px", "important");
+				// One the bridge's next values write over (Astra, review round 12).
+				document.documentElement.style.setProperty("--titlebar-area-height", "33px", "important");
 			})()`);
+			await browser.evaluate(change(areas(DESKTOP.width - 100, 60)));
 			await rm(join(builtIn, "host-bridge"), { recursive: true });
 			await until(t.plugins, (state) => state.dirty.length > 0, within("the removal seen", context, 10_000));
 			await t.apply(context);
@@ -1204,13 +1209,22 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				"--titlebar-area-width": "420px",
 				"--safe-area-inset-left": "7px",
 				"--safe-area-inset-right": "0px",
+				"--titlebar-area-height": "33px",
 			});
 			const priority = (name: string) =>
 				browser.evaluate(`document.documentElement.style.getPropertyPriority(${JSON.stringify(name)})`);
 			assert.equal(await priority("--titlebar-area-width"), "important");
 			assert.equal(await priority("--safe-area-inset-right"), "important");
+			assert.equal(await priority("--titlebar-area-height"), "important");
 			assert.equal(await browser.evaluate("window.__visible"), false, "the emulated overlay's listeners told");
 			assert.equal(await browser.evaluate("navigator.windowControlsOverlay === window.__before"), true);
+			assert.equal(
+				await browser.evaluate(
+					`Object.getOwnPropertyDescriptor(navigator, "windowControlsOverlay").get === window.__beforeGet`,
+				),
+				true,
+				"the page's own property as it was, a getter (Astra, review round 12)",
+			);
 		});
 	});
 });

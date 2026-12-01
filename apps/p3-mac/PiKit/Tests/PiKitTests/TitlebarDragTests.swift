@@ -7,10 +7,10 @@
 // asked about its point (AppKit's hit test says where a button is, edges included); a point where another window is on
 // top is not the page's, also for a drag or a release that comes to the window of its press, which ends the visit there
 // also when the pointer is back by then; the pointer is given as it enters and where a menu left it, with no move
-// after; an exit or a menu ends the visit also when the pointer is back by then, and no point is the page's while a
-// menu tracks; an answer taken while another window covers the point ends the visit; moves below the bar, also another
-// window's, ask the window server nothing and read the pointer once; a menu tracking makes the window movable until it
-// ends.
+// after; an exit, a menu, or another window's event away from the point ends the visit also when the pointer is back by
+// then, and no point is the page's while any menu tracks; an answer taken while another window covers the point ends
+// the visit; moves below the bar, also another window's, ask the window server nothing and read the pointer once; a
+// menu tracking makes the window movable until it ends.
 import AppKit
 import CoreGraphics
 import Testing
@@ -353,13 +353,18 @@ import Testing
 		// gave the point again, and an answer to that came to count after the menu closed.
 		try eventDrag({ drag, window, sent in
 			let menu = NSMenu()
+			// A submenu too, which closes first (Astra, review round 12).
+			let submenu = NSMenu()
 			NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+			NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: submenu)
 			drag.area = area
 			drag.giveAgain()
 			NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window)
 			try send(.mouseMoved, at: CGPoint(x: point.x, y: 400 - point.y), to: window, through: drag)
 			let during = try #require(drag.pointer.asked)
 			#expect(sent() == [nil], "a new bridge still gets its nil")
+			NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: submenu)
+			#expect(sent() == [nil], "the menu still tracks")
 			NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
 			drag.take(PointerAnswer(ask: during, control: nil))
 			#expect(sent() == [nil, point])
@@ -385,5 +390,29 @@ import Testing
 			#expect(window.drags == 0, "the page has not answered the visit after")
 			#expect(sent() == [point, nil, point])
 		}, now: { point })
+	}
+
+	@Test func anotherWindowsEventAwayFromThePointEndsTheVisitAlsoWhenThePointerIsBackThere() throws {
+		// Astra, review round 12: a drag a panel captured crossed the page at P, went back to the panel at Q and was
+		// at P again before the drag at Q was dispatched; the visit at P went on, and its late free answer dragged.
+		var now: CGPoint?
+		try eventDrag({ drag, window, sent in
+			let panel = NSPanel(
+				contentRect: CGRect(x: 0, y: 0, width: 200, height: 400), styleMask: .borderless, backing: .buffered, defer: false)
+			let at = CGPoint(x: point.x, y: 400 - point.y)
+			let away = CGPoint(x: 120, y: at.y)
+			drag.area = area
+			drag.topmost = { [window, panel] screen in screen.x < 200 ? panel.windowNumber : window.windowNumber }
+			try send(.leftMouseDown, at: away, to: panel, through: drag)
+			now = point
+			try send(.leftMouseDragged, at: at, to: panel, through: drag)
+			let first = try #require(drag.pointer.asked)
+			try send(.leftMouseDragged, at: away, to: panel, through: drag)
+			try send(.leftMouseUp, at: at, to: panel, through: drag)
+			drag.take(PointerAnswer(ask: first, control: nil))
+			try send(.leftMouseDown, at: at, to: window, through: drag)
+			#expect(sent() == [point, nil, point])
+			#expect(window.drags == 0, "no answer to the visit after the excursion")
+		}, now: { now })
 	}
 }

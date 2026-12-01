@@ -37,6 +37,11 @@ export function applySafeAreas(areas: SafeAreas, overlay: Overlay | undefined): 
 	const style = document.documentElement.style;
 	const installation = installed() ?? install(style);
 	for (const [name, value] of PROPERTIES) {
+		// A declaration the page made since the last write is the one to give back (Astra, review round 12).
+		const last = installation.last[name];
+		if (last !== undefined && (style.getPropertyValue(name) !== last || style.getPropertyPriority(name) !== "")) {
+			installation.before[name] = { value: style.getPropertyValue(name), priority: style.getPropertyPriority(name) };
+		}
 		const text = `${value(areas)}px`;
 		style.setProperty(name, text);
 		installation.last[name] = text;
@@ -48,15 +53,16 @@ export function applySafeAreas(areas: SafeAreas, overlay: Overlay | undefined): 
  * What codes of this plugin installed on the page, kept on the document under `INSTALLED` (the contract between codes,
  * as `DATA`: a changed shape needs a new key): the overlay they emulated, if they could, and the navigator's own
  * property it shadowed, if the page had one; for each CSS property the page's own inline declaration before (its value
- * and priority) and the value set last. A code takes over the overlay installed, never one the page put on the
- * navigator since, takes off only what one of them installed, and gives the page back what it had (Opus and Astra,
- * review rounds 9 to 11).
+ * and priority; the page's later one where it wrote over the bridge's since) and the value set last. A code takes over
+ * the overlay installed, never one the page put on the navigator since, takes off only what one of them installed, and
+ * gives the page back what it had (Opus and Astra, review rounds 9 to 12).
  */
 type Installation = {
 	overlay: Overlay | undefined;
 	navigator: PropertyDescriptor | undefined;
 	readonly before: Record<string, { readonly value: string; readonly priority: string }>;
-	readonly last: Record<string, string>;
+	/** None before the first write. */
+	readonly last: Partial<Record<string, string>>;
 };
 
 /** The key of the page's `Installation`. */
