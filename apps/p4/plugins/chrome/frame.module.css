@@ -1,5 +1,7 @@
 /* The page's frame (frame.tsx): Elanor's layout filling the viewport, the main area taking the rest below the bar;
- * the bar sticks at the top over the canvas. Elanor's tokens only. */
+ * the bar sticks at the top over the canvas. The main area is a stacking context of its own: whatever a view layers
+ * (a fixed toolbar, any z-index) stays inside it, under the bar and the corner button, which come around it. Elanor's
+ * tokens only. */
 
 .frame {
 	min-block-size: 100dvh;
@@ -14,6 +16,7 @@
 }
 
 .main {
+	isolation: isolate;
 	display: flex;
 	flex-direction: column;
 	min-inline-size: 0;

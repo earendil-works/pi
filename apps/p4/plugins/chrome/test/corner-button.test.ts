@@ -1,7 +1,7 @@
 // The corner button (`corner-button.tsx`) in a browser: a view that takes the whole page gets no bar, only the corner
 // button: on a wide viewport a menu with the crumbs, the View menu's choices and the account's entries; on a phone the
 // places sheet with the same; the viewport widening with the sheet open takes the sheet and its history entry with
-// it. A failed Sign out shows beside the button on a wide viewport (its menu closed on the
+// it; no view's own layers cover it. A failed Sign out shows beside the button on a wide viewport (its menu closed on the
 // click) and in the sheet on a phone, the page staying signed in; a second click signs out. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -101,5 +101,22 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 			},
 			{ viewport: PHONE },
 		);
+	});
+
+	// Astra, ERNDL-1271 round 1, must 3: a view's fixed toolbar at z-index 2 covered the corner (here the highest).
+	it("stays above whatever a whole-page view layers, a fixed toolbar with a z-index of its own", async () => {
+		await chromePage("anna", async (page, { A }) => {
+			await page.open(`/w/${A}?view=test-app.whole`);
+			await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
+			const hit = await page.browser.evaluate(`(() => {
+				const toolbar = document.createElement("header");
+				toolbar.style.cssText = "position: fixed; inset: 0 0 auto; height: 64px; z-index: 2147483647";
+				document.querySelector("[data-whole]").append(toolbar);
+				const corner = document.querySelector("[data-corner-button]");
+				const box = corner.getBoundingClientRect();
+				return corner.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+			})()`);
+			assert.equal(hit, true);
+		});
 	});
 });

@@ -1,5 +1,6 @@
 /* The corner button (corner-button.tsx): fixed at the page's end corner, in Elanor's medium padding from the edges,
- * a failure line beside it. Elanor's tokens only. */
+ * a failure line beside it. It comes after the view's area, a stacking context of its own (frame.module.css), so
+ * nothing a view draws covers it. Elanor's tokens only. */
 
 .corner {
 	position: fixed;
