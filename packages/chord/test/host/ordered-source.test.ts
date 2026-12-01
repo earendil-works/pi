@@ -16,7 +16,7 @@ import type {
 	OrderedValueObserver,
 	OrderedValueOp,
 } from "../../src/host/index.ts";
-import { createHost, defineFacet } from "../../src/host/index.ts";
+import { createHost, defineFacet, type HostError } from "../../src/host/index.ts";
 import {
 	ascendingSplices,
 	type OrderedOwner,
@@ -1170,3 +1170,209 @@ async function heldSuccessor(kind: "plain" | "projected", fromHandler: boolean) 
 	await host.close(context);
 	return { ids, outcome, reports };
 }
+
+describe("the reports of an ordered source and its lists, on microtasks (ERNDL-1381)", () => {
+	/** A projected source over `initial`'s rows (whole values), its project refusing one id, its detach `detached`. */
+	function runtimeOf(initial: string, detached: () => void = () => {}) {
+		let observer: OrderedValueObserver<Row> | undefined;
+		let refused = "";
+		let detaches = 0;
+		const provider = {
+			name: "@test/source",
+			facet: defineFacet((h) =>
+				h.serve(Source, (_, self) => ({
+					rows: self.ordered(
+						async (attached) => {
+							observer = attached;
+							return {
+								value: rowsOf(initial),
+								detach: () => {
+									detaches++;
+									detached();
+								},
+							};
+						},
+						{
+							project: (value: Row) => {
+								if (value.id === refused) throw new Error(`refused ${value.id}`);
+								return value;
+							},
+						},
+					),
+					touch: async () => null,
+				})),
+			),
+		};
+		return {
+			provider,
+			get detaches() {
+				return detaches;
+			},
+			value(ids: string, refuse = "") {
+				refused = refuse;
+				const value = rowsOf(ids);
+				observer!.advance({ kind: "value", value, ops: [["r", value]], retired: false }, context);
+			},
+			fail: (message: string) => observer!.advance({ kind: "failed", error: new Error(message) }, context),
+			end: (message: string) => observer!.end({ kind: "failed", error: new Error(message) }),
+		};
+	}
+
+	/** A host over `runtime` with two screens of four rows; the host's errors to `onError`. */
+	async function hostOver(runtime: ReturnType<typeof runtimeOf>, onError: (error: HostError) => void) {
+		const host = createHost({ onError });
+		const screens = screenPlugin(4, { screens: 0, sources: 0 });
+		await host.load([runtime.provider, screens], context);
+		const lists = await Promise.all(
+			["x", "y"].map(async (view) => following(await host.get(Screen, { view, group: "grp" }, context), "list")),
+		);
+		return { host, screens, shown: () => lists.map((screen) => shownOf(screen.list)) };
+	}
+
+	const told = (error: HostError) => `${error.kind}: ${((error as { error: unknown }).error as Error).message}`;
+
+	it("come in the order of their episodes, after the calls of the turn, none collapsed", async () => {
+		const events: string[] = [];
+		const seen: string[][] = [];
+		const runtime = runtimeOf("ac");
+		const w = await hostOver(runtime, (error) => {
+			events.push(told(error));
+			seen.push(w.shown());
+		});
+		runtime.fail("f1");
+		runtime.fail("same episode");
+		runtime.value("ab");
+		runtime.value("abc", "b");
+		runtime.value("abc", "c");
+		runtime.value("de");
+		runtime.value("def", "e");
+		runtime.value("g");
+		runtime.fail("f2");
+		runtime.value("hi");
+		expect(events).toEqual([]);
+		await flushed();
+		expect(events).toEqual([
+			"follow_failed: f1",
+			"query_failed: refused b",
+			"query_failed: refused b",
+			"query_failed: refused e",
+			"query_failed: refused e",
+			"follow_failed: f2",
+		]);
+		expect(seen).toEqual(Array(6).fill(["hi", "hi"]));
+		await w.host.close(context);
+	});
+
+	it("leave a standing failure as it is: one report per episode, the lists failed with the newest", async () => {
+		const events: string[] = [];
+		const runtime = runtimeOf("ac");
+		const w = await hostOver(runtime, (error) => events.push(told(error)));
+		runtime.fail("a");
+		runtime.value("xy");
+		runtime.fail("b");
+		runtime.fail("b again");
+		await flushed();
+		expect([events, w.shown()]).toEqual([
+			["follow_failed: a", "follow_failed: b"],
+			["failed: b again", "failed: b again"],
+		]);
+		await w.host.close(context);
+	});
+
+	it("survive a provider's reload made before them: their labels kept, the old observer's calls reach nothing", async () => {
+		const old = runtimeOf("ac");
+		const successor = runtimeOf("de");
+		const errors: HostError[] = [];
+		const w = await hostOver(old, (error) => {
+			errors.push(error);
+			old.value("z");
+		});
+		const reload = w.host.reload([successor.provider, w.screens], context);
+		old.value("abc", "b");
+		await reload;
+		await flushed();
+		old.fail("stale");
+		await flushed();
+		expect([errors.map(told), w.shown(), old.detaches, successor.detaches]).toEqual([
+			["query_failed: refused b", "query_failed: refused b"],
+			["de", "de"],
+			1,
+			0,
+		]);
+		expect((errors[0] as { query: string }).query).toContain("grp");
+		await w.host.close(context);
+	});
+
+	it("still come when the host's close began before them, and none after it closed", async () => {
+		const runtime = runtimeOf("ac");
+		const events: string[] = [];
+		const w = await hostOver(runtime, (error) => {
+			events.push(told(error));
+			runtime.value("z");
+		});
+		runtime.value("abc", "b");
+		const closing = w.host.close(context);
+		expect(events).toEqual([]);
+		await closing;
+		expect(events).toEqual(["query_failed: refused b", "query_failed: refused b"]);
+		runtime.fail("past close");
+		await flushed();
+		expect([events.length, runtime.detaches]).toEqual([2, 1]);
+	});
+
+	it("tell the failure that ended an attachment before its detach that threw", async () => {
+		const observed: string[] = [];
+		const runtime = runtimeOf("ac", () => {
+			throw new Error("detach threw");
+		});
+		const w = await hostOver(runtime, (error) => observed.push(told(error)));
+		runtime.end("gone");
+		expect(observed).toEqual([]);
+		await flushed();
+		expect([observed, runtime.detaches, w.shown()]).toEqual([
+			["follow_failed: gone", "follow_failed: detach threw"],
+			1,
+			["failed: gone", "failed: gone"],
+		]);
+		await w.host.close(context);
+	});
+
+	it("tell the failure that ended an attachment before it resolved before that attachment's detach that threw", async () => {
+		const observed: string[] = [];
+		const w = await hostOver(runtimeOf("ac"), (error) => observed.push(told(error)));
+		const gate = Promise.withResolvers<void>();
+		let detaches = 0;
+		const successor = {
+			name: "@test/source",
+			facet: defineFacet((h) =>
+				h.serve(Source, (_, self) => ({
+					rows: self.ordered(
+						async (observer) => {
+							await gate.promise;
+							observer.end({ kind: "failed", error: new Error("gone") });
+							return {
+								value: rowsOf("de"),
+								detach: () => {
+									detaches++;
+									throw new Error("detach threw");
+								},
+							};
+						},
+						{ project: (value: Row) => value },
+					),
+					touch: async () => null,
+				})),
+			),
+		};
+		await w.host.reload([successor, w.screens], context);
+		await flushed();
+		gate.resolve();
+		await flushed();
+		expect([observed, detaches, w.shown()]).toEqual([
+			["follow_failed: gone", "follow_failed: detach threw"],
+			1,
+			["failed: gone", "failed: gone"],
+		]);
+		await w.host.close(context);
+	});
+});

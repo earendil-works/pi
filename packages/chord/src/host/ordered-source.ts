@@ -332,8 +332,9 @@ export class OrderedSource {
 		// Taken apart: the state keeps `detach` alone, never the attachment and its first value.
 		const { value, detach } = attached;
 		if (end?.kind === "failed") {
-			this.#cleanUp(detach);
+			// The failure first: its report comes before a throwing detach's.
 			this.#fail(end.error);
+			this.#cleanUp(detach);
 			return;
 		}
 		// Ended by its runtime before it resolved, its calls count no more (`ended` holds no token).
@@ -503,12 +504,16 @@ export class OrderedSource {
 	}
 }
 
-/** Detaches a runtime; a detach that throws is reported (`follow_failed`). */
+/**
+ * Detaches a runtime; a detach that throws is reported (`follow_failed`) on a microtask, as the source's failures are:
+ * after the failure that ended the attachment, which was reported first.
+ */
 function cleanUp(detach: Detach, report: (error: unknown) => void): void {
 	try {
 		detach();
 	} catch (error) {
-		report(handedOut(error));
+		const reported = handedOut(error);
+		queueMicrotask(() => report(reported));
 	}
 }
 

@@ -2344,7 +2344,8 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   attaches again. The attempt's end detaches it and retires its windows. An attachment's observer and its pending
   settlement reach the source only through the attachment's token, which the source cuts when it lets the attachment go:
   a runtime keeping an old observer, or an attach still pending, keeps no source (a superseded provider's source is
-  collected while its attach pends), and a late attachment is detached once, its errors reported.
+  collected while its attach pends), and a late attachment is detached once, its errors reported. A `detach` that
+  throws is reported (`follow_failed`) on a microtask too, so after the failure that ended its attachment.
 - **The ops the windows follow:** top-level splices `["p", [], at, removed, rows]` in ascending order (each at or after
   the rows the one before put in) are the cheap path, read once by the source as splices of the rows before
   (`ascendingSplices`: one pass over the ops, whatever the number of windows): splices that touch (one starting where
