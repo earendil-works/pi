@@ -48,12 +48,11 @@ import {
 import { createPlugins, type PluginsError, type PluginsState, type RolloutStep } from "@earendil-works/chord/plugins";
 import { type PageAssets, pageScripts, WEB_PREFIX, webSurface } from "@earendil-works/chord/surfaces";
 import * as v1 from "@earendil-works/p4/v1";
-import { reportError, Server, Session, until } from "@earendil-works/p4/v1";
+import { reportError, Server, type ServerBase, Session, until } from "@earendil-works/p4/v1";
 import * as v1server from "@earendil-works/p4/v1/server";
 import {
 	LinkOpened,
 	type LinkOpenedHook,
-	type ServerBase,
 	ServerCommands,
 	ServerRuntime,
 	SessionAgent,
@@ -64,11 +63,15 @@ import {
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
 import { API, callerKey, KINDS, type P4Principal, SERVER, SIGNED_IN_PATH, workerPrincipal } from "./app.ts";
+import { ApplyRecords } from "./apply-records.ts";
+import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { openDataDir, openPrivateStore, privateDirectory } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
 import { SignInLinks } from "./links.ts";
 import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
+import { ObservedPlugins } from "./observed-plugins.ts";
+import { PluginFailures } from "./plugin-failures.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 
 /** What the server's start takes. */
@@ -115,7 +118,9 @@ export type ServerError =
 	/** A plugin of a root that is not required failed at the start (its build, evaluation or setup): left out. */
 	| { readonly kind: "plugin_failed"; readonly error: PluginFailure }
 	/** A base did not build (the page's) or scan (the server's, the workers'): not compared until it does. */
-	| { readonly kind: "base"; readonly base: ServerBase; readonly error: unknown };
+	| { readonly kind: "base"; readonly base: ServerBase; readonly error: unknown }
+	/** The last apply's record could not be read at the start (taken as none) or written after an apply. */
+	| { readonly kind: "apply_record"; readonly error: unknown };
 
 /** A running server. */
 export type RunningServer = {
@@ -212,16 +217,24 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		);
 		// Closed before the host: it drains the requests the host's close would seal.
 		closers.push((ctx) => http.close(ctx));
-		const plugins = createPlugins(
-			{
-				roots: options.roots,
-				api: API,
-				kinds: KINDS,
-				// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
-				publicPath: `${WEB_PREFIX}assets/`,
-				onError: (error) => options.onError({ kind: "plugins", error }),
-			},
-			context,
+		// Each running host's current failures, and the last apply's record (read now: the next one's number follows it).
+		const failures = new PluginFailures();
+		const records = await ApplyRecords.open(dataDir, (error) => options.onError({ kind: "apply_record", error }));
+		closers.push(() => records.written());
+		// Every call into the plugins component goes through this one, so `control.plugins` sees every discovery.
+		const plugins = new ObservedPlugins(
+			createPlugins(
+				{
+					roots: options.roots,
+					api: API,
+					kinds: KINDS,
+					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
+					publicPath: `${WEB_PREFIX}assets/`,
+					onError: (error) => options.onError({ kind: "plugins", error }),
+				},
+				context,
+			),
+			failures,
 		);
 		closers.push(() => plugins.close());
 		// The server's own work after the start (the page's build, the bases' scans): it ends at the close.
@@ -291,6 +304,18 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				return runner === undefined ? { hosts: [] } : runner.reload(stepContext);
 			},
 		};
+		// The bases recorded first (D136 amendment: the answer covers every base file saved before the call), then one
+		// build and rollout at a time (Chord's `Plugins.apply`): the server, the workers, then the page.
+		const applying = new Applying(
+			{
+				plugins,
+				bases,
+				steps: () => ({ server: plugins.step("server", host), workers, web: web.step("web") }),
+				records,
+				failures,
+			},
+			own.context,
+		);
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
 			dataDir,
@@ -303,13 +328,15 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			workerIdleMs: options.workerIdleMs ?? IDLE_MS,
 			workerScripts: async (ctx) => plugins.current("worker") ?? (await plugins.scripts("worker", ctx)),
 			listening: () => listening,
-			// The bases recorded first (D136 amendment: the answer covers every base file saved before the call), then one
-			// build and rollout at a time (Chord's `Plugins.apply`): the server, the workers, then the page.
-			apply: async (ctx) => {
-				const comparison = await bases.compared(ctx);
-				const applied = await plugins.apply([plugins.step("server", host), workers, web.step("web")], ctx);
-				return { ...applied, comparison };
+			apply: (ctx) => applying.apply(ctx),
+			plugins: {
+				marks: plugins.marks,
+				discovery: plugins.discoveryRows.attach,
+				failedAtStart: failures.followed.attach,
+				lastApply: records.followed.attach,
+				recordBases: () => bases.record(),
 			},
+			workerReported: (session, report) => failures.worker(session, report),
 			stop: () => options.onStop({ kind: "stopped" }),
 			closeLinks: (signIn) => signInLinks.close(signIn),
 		};
@@ -326,6 +353,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		];
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
+		failures.serverStarted(loaded);
 		linkOpened = await host.registry(LinkOpened, context);
 		// Its registries read now: a status while the host closes (which refuses reads) still names the workers.
 		await used.now(context);

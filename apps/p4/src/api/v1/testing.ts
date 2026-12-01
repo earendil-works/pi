@@ -31,7 +31,9 @@ import type { ApplyResult, ServerRuntime, WorkerState } from "@earendil-works/p4
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import { API, callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
+import { idlePluginsView } from "../../idle-plugins-view.ts";
 import { INSTALLED, PLUGINS, WORKER } from "../../install.ts";
+import { PluginFailures } from "../../plugin-failures.ts";
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
 import {
 	admitRoute,
@@ -168,6 +170,7 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		},
 		context,
 	);
+	const failures = new PluginFailures();
 	const runtime: ServerRuntime = {
 		dataDir,
 		workRoot,
@@ -180,6 +183,8 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		workerScripts: async () => [],
 		listening: () => undefined,
 		apply: () => Promise.reject(new Error("testPlugin: the plugin tier applies nothing")),
+		plugins: idlePluginsView(failures),
+		workerReported: (session, report) => failures.worker(session, report),
 		stop: () => {},
 		// The plugin tier opens no link.
 		closeLinks: () => {},
@@ -273,7 +278,10 @@ export type TestServer = {
 	token(principal: P4Principal): string;
 	/** Each session's worker as the runner the base uses sees it (the one runner with the wraps over it). */
 	workers(context: Context): Promise<Readonly<Record<string, WorkerState>>>;
-	/** Builds the changed plugins and rolls them out, as `p4 apply` does, and names the base files that need a restart. */
+	/**
+	 * Builds the changed plugins and rolls them out through the base's one apply path, as `p4 apply` does: the rollout,
+	 * the base files that need a restart, whether every base was compared, and the apply's record.
+	 */
 	apply(context: Context): Promise<ApplyResult>;
 	/**
 	 * Stops the server, then starts a new one on the same data directory with the same options: the new one owns the

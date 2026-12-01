@@ -31,6 +31,8 @@ import controlServer from "../plugins/control/server.ts";
 import runnerServer from "../plugins/runner/server.ts";
 import runnerWorker from "../plugins/runner/worker.ts";
 import { callerKey, SERVER, workerPrincipal } from "../src/app.ts";
+import { idlePluginsView } from "../src/idle-plugins-view.ts";
+import { PluginFailures } from "../src/plugin-failures.ts";
 import { admitRoute, serverCoreFacet } from "../src/server.ts";
 import { workerCoreFacet } from "../src/worker.ts";
 import probeServer from "./plugins/probe/server.ts";
@@ -133,6 +135,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 		return { link: down, principal: workerPrincipal(session), trusted: true as const };
 	};
 	const sessions = server.route(Session, { authorize: () => true, admit: admitRoute, resolve: startWorker }, context);
+	const failures = new PluginFailures();
 	const runtime: ServerRuntime = {
 		dataDir,
 		workRoot: join(root, "work"),
@@ -145,6 +148,9 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 		workerScripts: async () => [],
 		listening: () => undefined,
 		apply: () => Promise.reject(new Error("topology: no apply")),
+		// No apply and no runner here: its workers are hosts, which report nothing.
+		plugins: idlePluginsView(failures),
+		workerReported: (session, report) => failures.worker(session, report),
 		stop: () => {},
 		// No listener: no link to close.
 		closeLinks: () => {},

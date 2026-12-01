@@ -10,7 +10,8 @@
 // lists every worker process not exited. Most cases fork a stand-in worker (`stand-in.ts`) that speaks the control
 // messages and is steered by the test over a socket; the session's lock and the worker's close fork the real worker
 // (`WORKER` of p4's base) with the fixture plugins in `workers/`, built by `workerScripts` as a Pi builds them, which
-// tell the test over the same socket where they are: no test reads a process's state from `/proc`.
+// tell the test over the same socket where they are: no test reads a process's state from `/proc`. What it reports of
+// its workers' plugins (their `ready`, each reload's answer, their exit) reaches the base in that order.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -75,6 +76,8 @@ type Rig = {
 	settled: () => Promise<void>;
 	/** The route's `suspend`, `retry` and `recover` calls, in order. */
 	readonly route: string[];
+	/** What the runner reported of its workers' plugins (`workerReported`), in order: `<kind> <session>[: <failed>]`. */
+	readonly reported: string[];
 	/** The next stand-in that connects to the gate. */
 	standIn(): Promise<StandIn>;
 	close(): Promise<void>;
@@ -92,6 +95,7 @@ async function rig(worker?: RunnerRuntime["worker"]): Promise<Rig> {
 	});
 	await new Promise<void>((resolve) => gate.listen(join(dataDir, "gate.sock"), resolve));
 	const route: string[] = [];
+	const reported: string[] = [];
 	/** What the route was asked for session `id`, and what its worker was doing then. */
 	const asked = (call: string, { params }: Addressed): void =>
 		void route.push(`${call} ${params.id}: ${t.runner.state()[params.id]?.status ?? "none"}`);
@@ -103,6 +107,10 @@ async function rig(worker?: RunnerRuntime["worker"]): Promise<Rig> {
 		worker: worker ?? { entry: STAND_IN, execArgv: ["--conditions=source", "--disable-warning=ExperimentalWarning"] },
 		workerIdleMs: 60_000,
 		workerScripts: () => t.scripts(),
+		workerReported: (session, report) => {
+			const failed = report.kind === "exited" ? [] : report.report.failed.map(({ plugin }) => plugin);
+			reported.push(`${report.kind} ${session}${failed.length === 0 ? "" : `: ${failed.join(", ")}`}`);
+		},
 		sessions: {
 			suspend: (address) => {
 				asked("suspend", address);
@@ -118,6 +126,7 @@ async function rig(worker?: RunnerRuntime["worker"]): Promise<Rig> {
 		scripts: async () => scriptsOf("1"),
 		settled: async () => {},
 		route,
+		reported,
 		standIn: async () =>
 			standInOf(arrivals.shift() ?? (await new Promise<Socket>((resolve) => waiting.push(resolve)))),
 		close: async () => {
@@ -195,6 +204,45 @@ async function settledSoon(promise: Promise<unknown>): Promise<boolean> {
 	for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
 	return settled;
 }
+
+describe("what the local runner reports of its workers' plugins", () => {
+	let t: Rig;
+	beforeEach(async () => {
+		t = await rig();
+	});
+	afterEach(() => t.close());
+
+	it("reports a worker's ready, each reload's answer with what failed there, and its exit, in that order", async () => {
+		t.scripts = async () => scriptsWith({ p: "1", q: "1" });
+		await t.runner.start(Session({ id: "a" }), context);
+		const worker = await t.standIn();
+		await worker.next();
+		worker.say("failing");
+		assert.deepEqual(await worker.next(), { event: "failing", scripts: "" });
+		worker.say("ready");
+		await stateOf(t.runner, "a", (status) => status === "running");
+		t.scripts = async () => scriptsWith({ p: "2", q: "2" });
+		assert.deepEqual(await rollout(t), [{ kind: "reloaded", host: "a" }]);
+		worker.say("exit");
+		await eventually(
+			() => t.reported,
+			(reported) => reported.includes("exited a"),
+		);
+		assert.deepEqual(t.reported, ["ready a: q", "reloaded a", "exited a"]);
+	});
+
+	it("reports the exit of a worker that never said it was ready", async () => {
+		await t.runner.start(Session({ id: "a" }), context);
+		const worker = await t.standIn();
+		await worker.next();
+		worker.say("exit");
+		await eventually(
+			() => t.reported,
+			(reported) => reported.includes("exited a"),
+		);
+		assert.deepEqual(t.reported, ["exited a"]);
+	});
+});
 
 describe("the local runner's rollouts", () => {
 	let t: Rig;

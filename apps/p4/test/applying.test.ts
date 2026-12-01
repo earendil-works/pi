@@ -1,0 +1,152 @@
+// The base's one apply path (`src/applying.ts`), over a stand-in of Chord's apply that runs the steps it is given in
+// order and stops at an aborted context, as Chord's does: each apply is recorded with the next number, its hosts'
+// outcomes as lines, the server's and the page's reloads taken out of the start failures; a requester aborted before
+// the rollout's first step builds nothing and records nothing; one aborted during the rollout gets its abort while the
+// rollout runs to its end under the server's own context and is recorded; the server's close ends it.
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
+import type { AppliedChanges, Built, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
+import { ApplyRecords } from "../src/apply-records.ts";
+import { Applying } from "../src/applying.ts";
+import { INSTALLED_BASES } from "../src/base-code.ts";
+import { PluginFailures } from "../src/plugin-failures.ts";
+
+/** A reload report with `changed` reloaded and `failed` failing. */
+const report = (changed: readonly string[], failed: readonly string[] = []) => ({
+	plugins: { added: [], changed: [...changed], removed: [] },
+	failed: failed.map((plugin) => ({ plugin, error: new Error(`${plugin}.tsx:1:2: broken`) })),
+	objects: [],
+});
+
+/** A step whose one host `host` reloads with `reloaded`'s report, after `gate` when given. */
+function step(name: string, host: string, reloaded: ReturnType<typeof report>, gate?: Promise<void>): RolloutStep {
+	return {
+		name,
+		kinds: [name],
+		reload: async () => {
+			await gate;
+			return { hosts: [{ kind: "reloaded", host, report: reloaded } satisfies RolloutHost] };
+		},
+	};
+}
+
+/** Chord's apply as far as the path relies on it: its turn, then each step in order, stopping at an aborted context. */
+function chordApply(turn: Promise<void>) {
+	const ran: string[] = [];
+	return {
+		ran,
+		apply: async (steps: readonly RolloutStep[], ctx: Context): Promise<AppliedChanges> => {
+			await turn;
+			const done: AppliedChanges["steps"][number][] = [];
+			for (const each of steps) {
+				ctx.abortSignal?.throwIfAborted();
+				ran.push(each.name);
+				done.push({ name: each.name, hosts: (await each.reload({} as Built, ctx)).hosts });
+			}
+			return { steps: done, stopped: undefined, restartNeeded: ["/p4/src/app.ts"] };
+		},
+	};
+}
+
+let dataDir: string;
+let records: ApplyRecords;
+let failures: PluginFailures;
+let own: ReturnType<typeof withCancel>;
+
+beforeEach(async () => {
+	dataDir = await mkdtemp(join(tmpdir(), "p4-applying-"));
+	await mkdir(join(dataDir, "server"));
+	records = await ApplyRecords.open(dataDir, (error) => assert.fail(String(error)));
+	failures = new PluginFailures();
+	own = withCancel(context);
+});
+
+afterEach(async () => {
+	await records.written();
+	await rm(dataDir, { recursive: true, force: true });
+});
+
+/** The path over `chord`, its workers step waiting for `workers` when given. */
+function applying(chord: ReturnType<typeof chordApply>, workers?: Promise<void>): Applying {
+	return new Applying(
+		{
+			plugins: chord,
+			bases: INSTALLED_BASES,
+			steps: () => ({
+				server: step("server", "server", report(["a"])),
+				workers: step("workers", "s1", report([]), workers),
+				web: step("web", "web", report([], ["c"])),
+			}),
+			records,
+			failures,
+		},
+		own.context,
+	);
+}
+
+describe("the one apply path", () => {
+	it("records each apply with the next number, its hosts' failures as lines, the server's reloads out of its start failures", async () => {
+		failures.serverStarted({ failed: [{ plugin: "a", error: new Error("a: broken") }] });
+		const path = applying(chordApply(Promise.resolve()));
+		const first = await path.apply(context);
+		assert.equal(first.record.seq, 1);
+		assert.deepEqual(first.record.steps, [
+			{ name: "server", hosts: [{ kind: "reloaded", host: "server", failed: [] }] },
+			{ name: "workers", hosts: [{ kind: "reloaded", host: "s1", failed: [] }] },
+			{
+				name: "web",
+				hosts: [{ kind: "reloaded", host: "web", failed: [{ plugin: "c", lines: ["c.tsx:1:2: broken"] }] }],
+			},
+		]);
+		assert.deepEqual(first.record.restartNeeded, ["/p4/src/app.ts"]);
+		assert.deepEqual(first.record.comparison, { kind: "compared" });
+		// The rollout as Chord gave it, beside the record.
+		assert.deepEqual(first.restartNeeded, ["/p4/src/app.ts"]);
+		assert.deepEqual(failures.followed.value, [{ host: "server", failed: [] }]);
+		assert.equal(records.followed.value, first.record);
+		assert.equal((await path.apply(context)).record.seq, 2);
+	});
+
+	it("builds and records nothing for a requester gone before the rollout's first step", async () => {
+		const turn = Promise.withResolvers<void>();
+		const chord = chordApply(turn.promise);
+		const requester = withCancel(context);
+		const applied = applying(chord).apply(requester.context);
+		requester.cancel(new Error("the requester left"));
+		turn.resolve();
+		await assert.rejects(applied, /the requester left/);
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.deepEqual(chord.ran, []);
+		assert.equal(records.followed.value, null);
+	});
+
+	it("ends only the wait of a requester gone during the rollout: the rollout runs on and is recorded", async () => {
+		const workers = Promise.withResolvers<void>();
+		const chord = chordApply(Promise.resolve());
+		const requester = withCancel(context);
+		const applied = applying(chord, workers.promise).apply(requester.context);
+		// The server's step ran; the workers' waits for a slow worker.
+		while (!chord.ran.includes("workers")) await new Promise((resolve) => setImmediate(resolve));
+		requester.cancel(new Error("the control object restarted"));
+		await assert.rejects(applied, /the control object restarted/);
+		workers.resolve();
+		while (records.followed.value === null) await new Promise((resolve) => setImmediate(resolve));
+		assert.deepEqual(chord.ran, ["server", "workers", "web"]);
+		assert.equal(records.followed.value.steps.length, 3);
+	});
+
+	it("ends at the server's close, recording nothing", async () => {
+		const turn = Promise.withResolvers<void>();
+		const chord = chordApply(turn.promise);
+		const applied = applying(chord).apply(context);
+		own.cancel(new Error("the server closed"));
+		turn.resolve();
+		await assert.rejects(applied, /the server closed/);
+		assert.equal(records.followed.value, null);
+	});
+});

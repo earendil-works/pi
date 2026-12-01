@@ -29,11 +29,12 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
 }
 
 /**
- * The promised declarations `/v1` re-exports, which every base reads (ERNDL-1244, ERNDL-1265, ERNDL-1311): the things
- * layer's shared names, kinds and lists (what they import of the things plugin with them), the harness's shared names,
- * and the built-in kinds.
+ * The promised declarations `/v1` re-exports, which every base reads (ERNDL-1244, ERNDL-1265, ERNDL-1311, ERNDL-1312):
+ * the things layer's shared names, kinds and lists (what they import of the things plugin with them), the harness's
+ * shared names, the control plugin's contract, and the built-in kinds.
  */
 const PROMISED = [
+	"plugins/control/contract.ts",
 	"plugins/harness/contract.ts",
 	"plugins/notes/contract.ts",
 	"plugins/notes/messages.ts",
@@ -146,19 +147,26 @@ describe("the bases", () => {
 				"plugins/things/callers.ts",
 				"plugins/things/contract.server.ts",
 				"plugins/things/interface-accepts.ts",
+				"plugins/things/owner-access.ts",
 				"plugins/things/thing-as.ts",
 				"plugins/things/thing-interface.ts",
 				"plugins/things/thing-server.ts",
 				"plugins/things/things-object.ts",
 				"src/api/v1/server.ts",
 				"src/api/v1/session-agent.ts",
+				"src/apply-records.ts",
+				"src/applying.ts",
 				"src/base-code.ts",
 				"src/bin.ts",
 				"src/closing-link.ts",
 				"src/install.ts",
 				"src/links.ts",
 				"src/local-socket.ts",
+				"src/failure-lines.ts",
+				"src/followed-value.ts",
 				"src/minimum-node.ts",
+				"src/observed-plugins.ts",
+				"src/plugin-failures.ts",
 				"src/route-recovery.ts",
 				"src/server.ts",
 			].sort(),

@@ -5,7 +5,8 @@
 // the commits its calls queued in the server's store settled, so nothing it reported lands after it. A worker whose
 // link is gone, by either side (Chord's `TellingLink` tells which), gets the grace to exit and is killed after it. It
 // decides a rollout as Chord's workers do (`sameStart` before `ready`, `runsAll` after) and keeps no plugin code for
-// it.
+// it. What its plugins did goes to the base (`ServerRuntime.workerReported`): its `ready` report, each reload's, and its
+// exit, so the owner's `control.plugins` shows each running worker's failures.
 
 import { type ChildProcess, type ForkOptions, fork, type SpawnOptions } from "node:child_process";
 import { join } from "node:path";
@@ -41,7 +42,10 @@ import {
  * What the runner reads of the server's runtime (read at each use): where workers keep what they keep and how they
  * start, the scripts they get, the store's queued commits an exit waits for, and the route's controls of a session.
  */
-export type RunnerRuntime = Pick<ServerRuntime, "dataDir" | "worker" | "workerIdleMs" | "workerScripts"> & {
+export type RunnerRuntime = Pick<
+	ServerRuntime,
+	"dataDir" | "worker" | "workerIdleMs" | "workerScripts" | "workerReported"
+> & {
 	readonly store: Pick<ChordStore, "settled">;
 	readonly sessions: Pick<RouteHandle<typeof Session>, "suspend" | "retry" | "recover">;
 };
@@ -78,6 +82,8 @@ export class WorkerProcess {
 	status: "starting" | "running" | "stopping" = "starting";
 	readonly #process: ChildProcess;
 	readonly #session: string;
+	/** Where its plugins' reports go (`ServerRuntime.workerReported`): its `ready`, each reload, its exit. */
+	readonly #reported: RunnerRuntime["workerReported"];
 	/** The start's context: what the worker reports later is reported in it. */
 	readonly #context: Context;
 	/** What it runs, as a rollout decides from it. */
@@ -110,6 +116,7 @@ export class WorkerProcess {
 		context: Context,
 	) {
 		this.#session = start.session;
+		this.#reported = runtime.workerReported;
 		this.#context = context;
 		this.#runs = { kind: "starting", start: startSetOf(start.scripts) };
 		// `fork` hands its options to `spawn`, which takes `windowsHide`; Node's types leave it out of `ForkOptions`.
@@ -149,6 +156,8 @@ export class WorkerProcess {
 			this.link.end();
 			this.#started.resolve();
 			this.#reloaded?.({ kind: "exited" });
+			// Before its exit counts: the session's next worker, which waits for it, reports after it.
+			this.#reported(this.#session, { kind: "exited" });
 			void runtime.store.settled().then(() => exited.resolve(exit));
 		};
 		this.#process.on("message", (message: unknown) => this.#control(workerControl<FromWorker>(message)));
@@ -293,6 +302,7 @@ export class WorkerProcess {
 				if (this.status === "starting") this.status = "running";
 				this.#runs = { kind: "said", runs: message.runs };
 				this.#started.resolve();
+				this.#reported(this.#session, { kind: "ready", report: uncrossedReport(message.report) });
 				if (message.report.failed.length > 0) {
 					reportError(`p4 runner: ${this.#session}: plugins failed`, message.report.failed, this.#context);
 				}
@@ -302,6 +312,10 @@ export class WorkerProcess {
 				void this.stop();
 				return;
 			case "reloaded":
+				this.#runs = { kind: "said", runs: message.runs };
+				this.#reported(this.#session, { kind: "reloaded", report: uncrossedReport(message.report) });
+				this.#reloaded?.(message);
+				return;
 			case "reload_failed":
 				this.#runs = { kind: "said", runs: message.runs };
 				this.#reloaded?.(message);
