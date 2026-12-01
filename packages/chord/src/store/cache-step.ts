@@ -17,9 +17,10 @@ import type { TableChanges } from "./table-changes.ts";
 import type { StoreWrite } from "./writes.ts";
 
 /**
- * Stages, right before a bulk write to `table` (an `updateWhere` assigning `assigned`, or a `deleteWhere`: `undefined`),
- * the selection of the keys it changes: in the step, when a cache keeps the table current and the write can change a
- * cached column, the keys of the rows matching `where`, with the condition the write then uses (at its search's cost).
+ * Stages, right before a bulk write to `table` (an `updateWhere` assigning `assigned`, or a `deleteWhere`:
+ * `undefined`), the selection of the keys it changes: in the step, when a cache keeps the table current and the write
+ * can change a cached column, the keys of the rows matching `where`, with the condition the write then uses (at its
+ * search's cost).
  */
 export function stageChangedKeys(
 	table: string,

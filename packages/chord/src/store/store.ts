@@ -426,8 +426,8 @@ export class ChordStore implements Store {
 
 	/**
 	 * Commits `writes` as one seq when the commit queue reaches it: `fence.admit()` at the entry of its step (its
-	 * group's), the writes in their order (step checks, retirements, creations, the rest), the outbox commit, `lastSeq` and the
-	 * allocator's value, `COMMIT`, then `fence.adopt` before the next step starts. Resolves with the seq. A refused
+	 * group's), the writes in their order (step checks, retirements, creations, the rest), the outbox commit, `lastSeq`
+	 * and the allocator's value, `COMMIT`, then `fence.adopt` before the next step starts. Resolves with the seq. A refused
 	 * admission rejects `released`. A step the backend rolled back after the step's own code threw (a refusal, D4)
 	 * rejects with that error unchanged and the store goes on; any other failure (`BEGIN`, `COMMIT`, `ROLLBACK`, a
 	 * throwing `adopt` or metrics adapter) is an unknown outcome that stops the store (`storage_failed`). `context`

@@ -131,8 +131,9 @@ export class OrderedIndex {
 		if (!admitted) return;
 		const rows = this.#entries.get(this.#eq.ofRow(before))!;
 		const from = this.#slotOf(rows, before);
-		// Where `after` goes among the others: its place in the array, less one when that is behind its own slot.
-		const place = this.#place(rows, after);
+		// Where `after` goes among the others: its place in the array, less one when that is behind its own slot (an
+		// unchanged order is its slot: no second search).
+		const place = this.compare(before, after) === 0 ? from + 1 : this.#place(rows, after);
 		const to = place > from ? place - 1 : place;
 		// Its place is its slot (its order unchanged, or the newest bumped again): written there, nothing moved.
 		if (to === from) {

@@ -62,10 +62,11 @@ export function fingerprintOf(normal: JsonValue): string {
 
 /**
  * Members as a sorted dictionary of `{ state }` (`{ state, followed: true }` for a followed one, ERNDL-1242),
- * `{ args, result }`, `{ keyed }` (`{ keyed, key }` keyed by a host kind), `{ event }` or `{ ordered: { item, key,
- * order, direction } }` or `{ cached: { <cache>: { row, key, indexes, ordered } } }` (slice 6a §12, decision "Events: fire-and-forget members",
- * ERNDL-1317, ERNDL-1354: a node of its own per kind, so contracts without keyed, event, ordered or `cached` members
- * keep their fingerprints and `NORMAL_FORM_VERSION` stays; so do contracts without followed members).
+ * `{ args, result }`, `{ keyed }` (`{ keyed, key }` keyed by a host kind), `{ event }`, `{ ordered: { item, key,
+ * order, direction } }` or `{ cached: { <cache>: { row, key, indexes, ordered } } }` (slice 6a §12, decision "Events:
+ * fire-and-forget members", ERNDL-1317, ERNDL-1354: a node of its own per kind, so contracts without keyed, event,
+ * ordered or `cached` members keep their fingerprints and `NORMAL_FORM_VERSION` stays; so do contracts without
+ * followed members).
  */
 function membersNormal(
 	{ state, methods, keyed, events, queries, ordered, cached }: MembersData,

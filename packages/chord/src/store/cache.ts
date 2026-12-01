@@ -50,7 +50,7 @@ export type IndexFormOf<C extends Columns> =
 
 /** What `self.cache` takes: the cached columns, the indexes and the ordered indexes over them. */
 export type CacheSpec<C extends Columns> = {
-	/** The cached columns: every scalar column by default (no `json(...)` column unless listed; never a `host(...)` one). */
+	/** The cached columns: every scalar one by default (a `json(...)` one only when listed; never a `host(...)` one). */
 	readonly columns?: readonly (keyof C & string)[];
 	/** Indexes by name: `byEq(...)` or `byPrefix(...)` over cached index columns. */
 	readonly indexes?: { readonly [name: string]: IndexFormOf<C> };
@@ -159,7 +159,7 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	readonly key: readonly string[];
 	/** Its indexes and ordered indexes, as an overlay records a change in them. */
 	readonly filings: readonly (CacheIndex | OrderedIndex)[];
-	/** Its indexes' and ordered indexes' forms in normal form, by name (a `cached` member's facts are compared to them). */
+	/** Its indexes' and ordered indexes' forms in normal form, by name: what a `cached` member's facts are compared to. */
 	readonly forms: {
 		readonly indexes: ReadonlyMap<string, JsonValue>;
 		readonly ordered: ReadonlyMap<string, JsonValue>;

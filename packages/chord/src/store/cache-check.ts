@@ -39,7 +39,7 @@ export interface CheckRead {
  * union, no type parameter, so `Parameters<Tx["check"]>[0]` still refuses an async function.
  */
 export type CheckResult =
-	// biome-ignore lint/suspicious/noConfusingVoidType: a check calling a `void` helper returns `void`, which only `void` takes.
+	// biome-ignore lint/suspicious/noConfusingVoidType: a check calling a `void` helper returns `void`.
 	void | null | boolean | number | string | symbol | bigint | (object & { readonly then?: never });
 
 /** What a check's `read` takes: something that gives its view through a step's group (a cache, a read handle). */

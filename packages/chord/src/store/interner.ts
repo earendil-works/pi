@@ -7,8 +7,8 @@
 type Interned = { readonly value: string; readonly id: number; holders: number };
 
 /**
- * One owner's interned values (the caches of an attempt share them). Numbers grow and are never given again: a key built from a released number names no
- * row ever after (a dependency kept on an absent key stays exact).
+ * One owner's interned values (the caches of an attempt share them). Numbers grow and are never given again: a key
+ * built from a released number names no row ever after (a dependency kept on an absent key stays exact).
  */
 export class Interner {
 	readonly #values = new Map<string, Interned>();

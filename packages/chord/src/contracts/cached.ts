@@ -38,7 +38,7 @@ type FactOver<R> = {
 	};
 };
 
-/** A cache as a contract version keeps it: its row snapshot, key and forms in normal form, and its node's normal form. */
+/** A cache as a contract version keeps it: its row snapshot, its key and forms in normal form, its node's normal. */
 export type FactData = {
 	readonly row: Snapshot;
 	readonly key: readonly string[];

@@ -96,6 +96,23 @@ describe("moves", () => {
 		await expectExact(world);
 	});
 
+	it("a change of no order column searches its entry once", async () => {
+		const n = 1024;
+		const world = await cacheWorld(
+			Array.from({ length: n }, (_, at) => link("w", String(at), "p/", at)),
+			{ ordered: { sorted: { by: byEq("workspace"), order: ["sort"] } } },
+		);
+		const compared = vi.spyOn(OrderedIndex.prototype, "compare");
+		try {
+			await commit(world, { write: (tx) => tx.update({ workspace: "w", thing: "521" }, { note: "renamed" }) });
+			expect(world.cache.ordered("sorted").rows("w")[521]?.note).toBe("renamed");
+			// One binary search for its slot, and the one comparison that finds its order unchanged.
+			expect(compared.mock.calls.length).toBeLessThanOrEqual(Math.ceil(Math.log2(n + 1)) + 1);
+		} finally {
+			compared.mockRestore();
+		}
+	});
+
 	it("a bump that leaves the row in its slot moves nothing and counts nothing", async () => {
 		const { context: counting, counts } = await metered();
 		const world = await cacheWorld([link("w", "a", "p/", 1), link("w", "b", "p/", 2)]);

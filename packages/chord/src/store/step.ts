@@ -46,7 +46,7 @@ export class Step {
 	rows = 0;
 	/** The store's caches; none for a replica's or an import's step (no owner holds a cache then). */
 	readonly #caches: Caches | undefined;
-	/** The keys of cached tables its writes changed: per cache, each key's stored values by its identity; made by the first. */
+	/** The keys of cached tables its writes changed: per cache, each key's stored values by identity; made by the first. */
 	#changed: Map<TableCache, Map<string, readonly SqliteValue[]>> | undefined;
 
 	constructor(

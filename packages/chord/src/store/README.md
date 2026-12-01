@@ -72,7 +72,8 @@ const copy = await importStore(sqliteBackend(db), decodeJsonl(bytes), ctx);
   `chord.query.rows`.
 - Cached tables (ERNDL-1354): `self.cache(table, { columns?, indexes?, ordered? })` in the owner's factory keeps the
   table's rows in memory (`cache.ts`), filed in indexes declared over the row's own cached columns (the forms are the
-  contracts': `byEq(...columns, { where? })`, `byPrefix(column, { eq?, where? })`: under every `/`-ending prefix, its own
+  contracts': `byEq(...columns, { where? })`, `byPrefix(column, { eq?, where? })`: under every `/`-ending prefix, its
+  own
   value included, within equal `eq` values; `cache-index.ts`) and ordered indexes (`{ by: byEq(...), order, direction?
   }`, `cache-ordered.ts`), each mirroring a table index (refused without one); reads synchronous (`get`,
   `index(n).get(...)`, `ordered(n).rows(...)`, `size`). It loads every row in key order, 1,000 per statement, in one
@@ -122,4 +123,5 @@ histories and migrations (`table.ts`, `table-evolve.ts`, `table-history.ts`, `ta
 
 Tests: `test/store/` (one file per source; `cache-world.ts` is the cached tables' world and oracle); the benchmarks in
 `test/bench/store.ts`, `test/bench/live-query.ts` and `test/bench/cache.ts`
-(results in `docs/benchmarks.md`). Examples: `20-tables.ts`, `22-migrations.ts`, `25-export-import.ts`, `89-cached-tables.ts`.
+(results in `docs/benchmarks.md`). Examples: `20-tables.ts`, `22-migrations.ts`, `25-export-import.ts`,
+`89-cached-tables.ts`.
