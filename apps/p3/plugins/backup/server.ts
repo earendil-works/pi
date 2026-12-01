@@ -42,10 +42,7 @@ export default defineFacet((host) => {
 		const store = self.get(BackupStore, {});
 		const own = self.liveQuery(store.choices.one, { session: principal.session }, { first: 1 });
 		return {
-			enabled: self.derive([own, store.defaultEnabled], ([{ rows }, byDefault]) => {
-				const choice = rows[0]?.choice ?? "default";
-				return choice === "default" ? byDefault : choice === "on";
-			}),
+			enabled: self.derive([own, store.defaultEnabled], ([{ rows }, byDefault]) => rows[0]?.enabled ?? byDefault),
 			report: ({ status }, ctx) => store.report({ session: principal.session, status }, ctx),
 		};
 	});
