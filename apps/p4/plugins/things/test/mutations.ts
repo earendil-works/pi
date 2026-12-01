@@ -840,7 +840,8 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "a rename asks only the views where the thing is available",
 		file: `${T}/world.ts`,
 		find: "\t\t\tfor (const at of this.#watchedUnder(linking)) {\n\t\t\t\tfor (const view of this.#viewsAt.get(at) ?? []) {\n\t\t\t\t\tif (asked.has(view) || view.last[thing] === undefined) continue;",
-		replace: "\t\t\tfor (const at of this.#viewsAt.keys()) {\n\t\t\t\tfor (const view of this.#viewsAt.get(at) ?? []) {\n\t\t\t\t\tif (asked.has(view)) continue;",
+		replace:
+			"\t\t\tfor (const at of this.#viewsAt.keys()) {\n\t\t\t\tfor (const view of this.#viewsAt.get(at) ?? []) {\n\t\t\t\t\tif (asked.has(view)) continue;",
 		tests: [`${T}/test/world.test.ts`],
 	},
 	{
@@ -1341,7 +1342,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §6, §7: the host helpers take a kind implementing an interface, its held things' parts typed by its merged contract",
 		file: `${T}/kind.ts`,
-		find: 'export type AnyKind = Pick<ThingKind, "of" | "name" | "contract" | "info" | "~input">;',
+		find: 'export type AnyKind = Pick<ThingKind, "of" | "name" | "contract" | "info" | "~input" | "~views">;',
 		replace: "export type AnyKind = ThingKind;",
 		tests: [`${T}/test/thing-harness.test.ts`, `${T}/test/thing-page.test.ts`],
 		types: true,
@@ -1821,8 +1822,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r2: a make below a removed workspace is refused (the whole path)",
 		file: `${T}/tree.ts`,
-		find: "if ((await tx.get(this.#t.workspaces, { workspace: at })) === undefined) {",
-		replace: "if (false) {",
+		find: "if ((await tx.get(this.#t.workspaces, { workspace: at })) === undefined) return CUT;",
+		replace: "if (false) return CUT;",
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
@@ -2075,8 +2076,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346: one cell's own-row lookup on a workspace reads its line",
 		file: `${T}/ticks.ts`,
-		find: "\t\t\t\t? await this.#workspaceOwn(tx, workspace)\n\t\t\t\t: ((await tx.get",
-		replace: "\t\t\t\t? (await tx.get(this.#t.things, { thing }))?.kind\n\t\t\t\t: ((await tx.get",
+		find: "\t\t\t\t? await this.#workspaceOwn(tx, workspace)\n\t\t\t\t: (link?.of",
+		replace: "\t\t\t\t? (await tx.get(this.#t.things, { thing }))?.kind\n\t\t\t\t: (link?.of",
 		tests: [`${T}/test/plans.test.ts`, `${T}/test/ticks.test.ts`, `${T}/test/world.test.ts`],
 	},
 	{
@@ -2216,8 +2217,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s1: ThingKind stands for any kind (types)",
 		file: `${T}/kind.ts`,
-		find: "export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown> = {",
-		replace: "export type ThingKind<C extends Contract = Contract, I = unknown, F = undefined> = {",
+		find: "export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown, W extends ViewIds = ViewIds> = {",
+		replace:
+			"export type ThingKind<C extends Contract = Contract, I = unknown, F = undefined, W extends ViewIds = ViewIds> = {",
 		tests: [`${T}/test/kind.test.ts`],
 		types: true,
 	},
@@ -2237,28 +2239,28 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1346 s4: a holder binds only a version implementing exactly its identity (fingerprint too)",
-		file: `${T}/thing-as.ts`,
+		file: `${T}/binding.ts`,
 		find: " || face.fingerprint !== wants.fingerprint)",
 		replace: ")",
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	{
 		rule: "ERNDL-1346 s4: a holder binds the newest fitting served version",
-		file: `${T}/thing-as.ts`,
+		file: `${T}/binding.ts`,
 		find: "for (let at = served.length - 1; at >= 0; at--) {",
 		replace: "for (let at = 0; at < served.length; at++) {",
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	{
 		rule: "ERNDL-1346 s4: a holder's copy its installed owner declares otherwise is refused",
-		file: `${T}/thing-as.ts`,
+		file: `${T}/binding.ts`,
 		find: "if (owner !== undefined && contradicts(wants, owner.value.versions)) {",
 		replace: "if (false) {",
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	{
 		rule: "ERNDL-1346 s4: the same interface version with another fingerprint is interface_mismatch, not interface_version",
-		file: `${T}/thing-as.ts`,
+		file: `${T}/binding.ts`,
 		find: "if (has.includes(wants.version)) {",
 		replace: "if (false) {",
 		tests: [`${T}/test/thing-as.test.ts`],
@@ -2372,9 +2374,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s5: a holder binds the served version by its own handle, not by its number",
 		file: `${T}/thing-as.ts`,
-		find: 'return { kind: "bound", binding: served[at]! };',
+		find: "return (await ctx.get(chosen.binding.contract, { workspace, thing } as never))",
 		replace:
-			'return { kind: "bound", binding: { ...served[at]!, contract: registered.versions[served[at]!.version - 1]!.contract } };',
+			"return (await ctx.get(item!.value.versions[chosen.binding.version - 1]!.contract, { workspace, thing } as never))",
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	...MOVED_IN,
