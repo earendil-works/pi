@@ -15,6 +15,7 @@ import { ApplyRecords } from "../src/apply-records.ts";
 import { Applying } from "../src/applying.ts";
 import { INSTALLED_BASES } from "../src/base-code.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
+import { eventually } from "./until.ts";
 
 /** A reload report with `changed` reloaded and `failed` failing. */
 const report = (changed: readonly string[], failed: readonly string[] = []) => ({
@@ -131,13 +132,19 @@ describe("the one apply path", () => {
 		const requester = withCancel(context);
 		const applied = applying(chord, workers.promise).apply(requester.context);
 		// The server's step ran; the workers' waits for a slow worker.
-		while (!chord.ran.includes("workers")) await new Promise((resolve) => setImmediate(resolve));
+		await eventually(
+			() => chord.ran,
+			(ran) => ran.includes("workers"),
+		);
 		requester.cancel(new Error("the control object restarted"));
 		await assert.rejects(applied, /the control object restarted/);
 		workers.resolve();
-		while (records.followed.value === null) await new Promise((resolve) => setImmediate(resolve));
+		const recorded = await eventually(
+			() => records.followed.value,
+			(last) => last !== null,
+		);
 		assert.deepEqual(chord.ran, ["server", "workers", "web"]);
-		assert.equal(records.followed.value.steps.length, 3);
+		assert.equal(recorded?.steps.length, 3);
 	});
 
 	it("ends at the server's close, recording nothing", async () => {
