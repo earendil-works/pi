@@ -2,9 +2,9 @@
 // ids for workspaces and things, a path, a sort, a kind) with `rows` rows, cached with the indexes the access model
 // declares (by workspace, by thing, under a path, ordered by sort per workspace). Measured:
 // - `activation`: the cache's load of every row (ms) and the heap it holds per row (bytes, interned);
-// - `update`: one `updateWhere` changing `batch` rows (their sort): the step's key selection, read-back and the
-//   adoption, per row (µs), and the counters `chord.cache.read_back` and `chord.cache.bytes_moved` (the targets are
-//   per part: `parts` and `costs` below, `benchmarks.md`);
+// - `update`: one `updateWhere` changing `batch` rows (their sort): the whole commit per row (µs), and the counters
+//   `chord.cache.read_back` and `chord.cache.bytes_moved` (the targets are per part: `parts` and `costs` below,
+//   `benchmarks.md`);
 // - `keyed`: single keyed updates, one commit each (µs per commit);
 // - `entries` (ERNDL-1380): the heap an index takes per row, over `rows` rows whose entries hold one row each and over
 //   `rows` rows whose entries hold two (an index by row of a marks table keyed by row and mark), less the same cache
@@ -17,10 +17,12 @@
 // - `parts` (ERNDL-1382): the links row's heap part by part, each spec loaded alone and adding one part to the one
 //   before: the key's columns, the other columns, a byEq index of shared entries (`here`), one of one-row entries
 //   (`byThing`), a prefix index (`under`), an ordered index (`inOrder`);
-// - `costs` (ERNDL-1382): an `updateWhere` of a workspace's `batch` rows timed without a cache, with the cache but no
-//   ordered index, and with the bench's spec, each on workspaces no round touched before; the read-back and adoption
-//   per row is the second's median less the first's, the ordered moves per slot the third's less the second's over
-//   the slots moved (`chord.cache.bytes_moved` / 8): both derived from the medians.
+// - `costs` (ERNDL-1382): an `updateWhere` of a workspace's `batch` rows timed without a cache (the whole uncached
+//   commit), with the cache but no ordered index, and with the bench's spec, each on workspaces no round touched
+//   before; keeping the cache current per row (the key selection, the read-back, the overlay's recording, adoption) is
+//   the second's median less the first's, and the ordered index's share the third's less the second's, amortized over
+//   this workload's moves (per slot moved: over `chord.cache.bytes_moved` / 8): both derived from the medians. It needs
+//   `rows` a multiple of `batch` (whole workspaces) and at least 9 workspaces (3 variants of 2 warm rounds and 1).
 // Medians (min and max) of 50 rounds after 5 warm ones (`costs`: the workspaces shared out, after 2 warm ones each);
 // six GCs 20 ms apart before each heap reading. Run through heavy.sh bench (the daily run on main), by hand from
 // packages/chord:
@@ -75,6 +77,20 @@ const Store = local("bench.links", {
 /** The workspaces the rows are spread over (each holding `batchSize` rows), and every row's thing. */
 const workspaces = Array.from({ length: Math.max(1, Math.ceil(rowCount / batchSize)) }, () => crypto.randomUUID());
 const things = Array.from({ length: rowCount }, () => crypto.randomUUID());
+
+/** The warm rounds of each `costs` variant, on workspaces of their own. */
+const COST_WARM = 2;
+
+/**
+ * The scored rounds of each `costs` variant: the workspaces shared out among its three variants. Each round's figure
+ * is a workspace's time over `batch`, so the section needs whole workspaces of `batch` rows and a round to score.
+ */
+const costRounds = Math.floor(workspaces.length / 3) - COST_WARM;
+if (extra.has("costs") && (rowCount % batchSize !== 0 || costRounds < 1)) {
+	throw new Error(
+		`costs: needs rows a multiple of batch (whole workspaces) and at least ${3 * (COST_WARM + 1)} workspaces; ${rowCount} rows, batch ${batchSize}`,
+	);
+}
 
 const facet = defineFacet((h) => {
 	h.serve(Store, (_, self) => {
@@ -385,10 +401,13 @@ if (extra.has("whole") || extra.has("records")) {
 	await worldStore.close(context);
 }
 
+/** The columns of the `parts` and `costs` sections' links: `Links`' columns. */
+const PART_COLUMNS = { workspace: str(), thing: str(), of: str(), path: str(), sort: int() };
+
 /** The links of the `parts` and `costs` sections: `Links`' shape in a store of their own, cached as `cachedAs` says. */
 const PartLinks = defineTable("bench.parts", {
 	version: 1,
-	columns: { workspace: str(), thing: str(), of: str(), path: str(), sort: int() },
+	columns: PART_COLUMNS,
 	key: ["workspace", "thing"],
 	indexes: { by_thing: ["thing"], by_path: ["path"], by_sort: ["workspace", "sort"] },
 });
@@ -406,12 +425,12 @@ const INDEXES = { here: byEq("workspace"), byThing: byEq("thing"), under: byPref
 const ORDERED = { inOrder: { by: byEq("workspace"), order: ["sort"] } } as const;
 
 /** The spec the next activation of `Parts` caches with; `undefined`: no cache. */
-let cachedAs: object | undefined;
+let cachedAs: CacheSpec<typeof PART_COLUMNS> | undefined;
 
 const partsFacet = defineFacet((h) => {
 	h.serve(Parts, (_, self) => {
 		const links = self.table(PartLinks);
-		if (cachedAs !== undefined) self.cache(links, cachedAs as never);
+		if (cachedAs !== undefined) self.cache(links, cachedAs);
 		return {
 			fill: async ({ from, count }, ctx) => {
 				await self.tx(async (tx) => {
@@ -468,15 +487,16 @@ if (extra.has("parts") || extra.has("costs")) {
 
 	if (extra.has("costs")) {
 		const variants = [
-			["no cache", undefined],
+			["no cache (the whole uncached commit)", undefined],
 			["the cache without its ordered index", { indexes: INDEXES }],
 			["the bench's spec", { indexes: INDEXES, ordered: ORDERED }],
 		] as const;
-		const rounds = Math.floor(workspaces.length / variants.length) - 2;
-		console.log(`costs: updateWhere of a workspace's ${batchSize} rows, µs per row, ${rounds} rounds after 2 each`);
+		console.log(
+			`costs: updateWhere of a workspace's ${batchSize} rows, µs per row, ${costRounds} rounds after ${COST_WARM} each`,
+		);
 		let next = 0;
 		const medians: number[] = [];
-		let slotsPerRow = 0;
+		const movedBytes: number[] = [];
 		for (const [what, spec] of variants) {
 			cachedAs = spec;
 			const meter = new InMemoryTelemetryContext();
@@ -486,25 +506,31 @@ if (extra.has("parts") || extra.has("costs")) {
 			const parts = await timed.get(Parts, {}, metered);
 			const perRow: number[] = [];
 			let moved = 0;
-			for (let round = 0; round < 2 + rounds; round++) {
+			for (let round = 0; round < COST_WARM + costRounds; round++) {
 				const workspace = workspaces[next]!;
-				const before = round < 2 ? 0 : bytesMoved(meter);
+				const before = round < COST_WARM ? 0 : bytesMoved(meter);
 				const at = performance.now();
 				await parts.shift({ workspace, by: next++ }, metered);
-				if (round < 2) continue;
+				if (round < COST_WARM) continue;
 				perRow.push(((performance.now() - at) * 1000) / batchSize);
 				moved += bytesMoved(meter) - before;
 			}
 			const sorted = [...perRow].sort((a, b) => a - b);
 			medians.push(sorted[Math.floor(sorted.length / 2)]!);
-			slotsPerRow = moved / 8 / (rounds * batchSize);
+			movedBytes.push(moved);
 			console.log(`  ${what}: ${summary(perRow)}`);
 			await timed.close(context);
 		}
 		const [none, unordered, ordered] = medians as [number, number, number];
-		console.log(`  read-back and adoption per row (derived): ${(unordered - none).toFixed(2)} µs`);
+		// Only the ordered index moves slots: the third variant's.
+		const slotsPerRow = movedBytes[2]! / 8 / (costRounds * batchSize);
 		console.log(
-			`  ordered moves (derived): ${(ordered - unordered).toFixed(2)} µs a row, ${slotsPerRow.toFixed(0)} slots moved a row, ${((1000 * (ordered - unordered)) / slotsPerRow).toFixed(2)} ns a slot`,
+			`  keeping the cache current (derived: key selection, read-back, the overlay's recording, adoption): ${(unordered - none).toFixed(2)} µs a row`,
+		);
+		const share = ordered - unordered;
+		const perSlot = slotsPerRow === 0 ? "" : `, ${((1000 * share) / slotsPerRow).toFixed(2)} ns a slot moved`;
+		console.log(
+			`  the ordered index's share (derived, amortized over this workload's moves): ${share.toFixed(2)} µs a row; ${slotsPerRow.toFixed(0)} slots moved a row${perSlot}`,
 		);
 	}
 	await partsStore.close(context);
