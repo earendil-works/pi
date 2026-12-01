@@ -10,12 +10,12 @@
 // The copy is a clone of the payload's folder: one `clonefile`, under 1 s for p3's 27,000 files on an M2, where cloning
 // them one by one took 12 s. Across volumes, where APFS cannot clone, it is copied file by file instead (`copyItem`,
 // about as slow as cloning them one by one, or slower). It is made in a staging folder, checked (every file the
-// manifest lists, with its size, and nothing else) and renamed into place, under a lock (`<root>/.lock`, `flock`), so
-// two app instances make one copy, and a folder under a key is always a complete copy: the rename is the copy's last
-// step, and `removeRuntimeCopy` renames a copy away before it deletes it. What a crash leaves (a staging folder, half
-// copied or half deleted) the next copy clears. The check reads no file's bytes (5 s for the payload's 234 MB): the
-// bundle's signature covers them, and the clone shares them. The smoke test checks the hashes. The copy carries no
-// quarantine (`check`).
+// manifest lists, with its size, and nothing else) and renamed into place, under a lock (`<root>/.lock`, `flock`; the
+// updater's switch takes it too, `withRuntimeLock`), so two app instances make one copy, and a folder under a key is
+// always a complete copy: the rename is the copy's last step, and a removal renames a copy away before it deletes it.
+// What a crash leaves (a staging folder, half copied or half deleted) the next copy clears. The check reads no file's
+// bytes (5 s for the payload's 234 MB): the bundle's signature covers them, and the clone shares them. The smoke test
+// checks the hashes. The copy's executables carry no quarantine (`check`).
 import CryptoKit
 import Darwin
 import Foundation
@@ -94,17 +94,38 @@ public func copyRuntime(from payload: URL, into root: URL) throws -> RuntimeCopy
 	return RuntimeCopy(key: key, directory: directory, build: try runtimeBuild(in: directory))
 }
 
-/// Removes the copy `key` from `root`, if there: renamed away under the lock first, so no folder under a key is ever
-/// half deleted, then deleted (what a crash leaves, the next copy clears). For the updater's pruning (ERNDL-1197).
+/// Removes the copy `key` from `root`, if there, under the lock. For the updater's pruning (ERNDL-1197); inside
+/// `withRuntimeLock`, use `LockedRuntimeRoot.removeCopy`.
 public func removeRuntimeCopy(_ key: String, from root: URL) throws {
 	guard FileManager.default.fileExists(atPath: root.path(percentEncoded: false)) else { return }
+	try withRuntimeLock(root) { try $0.removeCopy(key) }
+}
+
+/// Runs `body` holding the lock of the copies in `root` (made when missing), which `copyRuntime` takes too: the
+/// updater's switch writes its `Current` link and records and prunes under it, so no copy is made or cleared halfway
+/// through (ERNDL-1197). It blocks until the lock is free. `body` must not call `copyRuntime` or `removeRuntimeCopy`,
+/// which would wait for the lock it holds.
+public func withRuntimeLock<T>(_ root: URL, _ body: (LockedRuntimeRoot) throws -> T) throws -> T {
+	try makeRoot(root)
 	let lock = try RuntimeLock(root)
 	defer { lock.release() }
-	let directory = root.appending(path: key, directoryHint: .isDirectory)
-	guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else { return }
-	let away = stagingFolder(in: root)
-	try FileManager.default.moveItem(at: directory, to: away)
-	try FileManager.default.removeItem(at: away)
+	return try body(LockedRuntimeRoot(root: root))
+}
+
+/// The root of the copies while its lock is held (`withRuntimeLock`).
+public struct LockedRuntimeRoot: Sendable {
+	/// The root.
+	public let root: URL
+
+	/// Removes the copy `key`, if there: renamed away first, so no folder under a key is ever half deleted, then
+	/// deleted (what a crash leaves, the next copy clears).
+	public func removeCopy(_ key: String) throws {
+		let directory = root.appending(path: key, directoryHint: .isDirectory)
+		guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else { return }
+		let away = stagingFolder(in: root)
+		try FileManager.default.moveItem(at: directory, to: away)
+		try FileManager.default.removeItem(at: away)
+	}
 }
 
 /// `root`, made when missing and kept out of Time Machine: about 230 MB a copy, which the bundle can always make again.

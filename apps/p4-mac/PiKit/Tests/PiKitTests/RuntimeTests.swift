@@ -4,7 +4,8 @@
 // as is a manifest without the build, Node or p3, and a payload without a manifest or a readable build; a copy already
 // there is used as it is; a new payload's copy leaves the other copies and the updater's files alone; a removed copy
 // is gone at once and its key copied anew; what a crash left is cleared, also when the copy asked for is there; copies
-// at once make one folder; the copy's executables carry no quarantine; the root is kept out of Time Machine.
+// at once make one folder, and a copy waits for the lock the updater holds; the copy's executables carry no
+// quarantine; the root is kept out of Time Machine.
 import CryptoKit
 import Foundation
 import Testing
@@ -215,6 +216,35 @@ import Testing
 		#expect(!FileManager.default.fileExists(atPath: again.directory.appending(path: "kept").path(percentEncoded: false)))
 	}
 
+	@Test func aCopyWaitsForTheLockTheUpdaterHolds() throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		let (payload, root) = (fixture.payload, fixture.root)
+		let order = Order()
+		let copied = DispatchSemaphore(value: 0)
+		try withRuntimeLock(root) { locked in
+			DispatchQueue.global().async {
+				_ = try? copyRuntime(from: payload, into: root)
+				order.add("copied")
+				copied.signal()
+			}
+			// Long enough for the copy to have run, had it not waited: it takes milliseconds.
+			Thread.sleep(forTimeInterval: 0.3)
+			order.add("switched")
+			#expect(locked.root == root)
+		}
+		copied.wait()
+		#expect(order.all == ["switched", "copied"])
+	}
+
+	@Test func aCopyRemovedUnderTheLockIsGone() throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		let copy = try fixture.copy()
+		try withRuntimeLock(fixture.root) { try $0.removeCopy(copy.key) }
+		#expect(try fixture.copies() == [])
+	}
+
 	@Test func whatACrashLeftInAStagingFolderIsClearedByTheNextCopy() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
@@ -272,6 +302,18 @@ import Testing
 		defer { fixture.done() }
 		_ = try fixture.copy()
 		#expect(try fixture.root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+	}
+
+	/// What happened, in order, across threads.
+	private final class Order: @unchecked Sendable {
+		private let lock = NSLock()
+		private var events: [String] = []
+
+		func add(_ event: String) {
+			lock.withLock { events.append(event) }
+		}
+
+		var all: [String] { lock.withLock { events } }
 	}
 
 	/// The results of concurrent copies, collected under a lock.
