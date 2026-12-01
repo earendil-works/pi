@@ -2,17 +2,31 @@
 // the address's `?probe=`: `component` (a component token rendered as written, one with no implementation rendering
 // nothing), `sheets` (two components opening sheets with one id, in `SheetFrame`), `host` (`useViewHost` with the page
 // host's default and with a provider), `held` (two components holding one `Counter` through `useHeld`, unmounted and
-// mounted again). Test code: plain elements where Elanor's would add nothing to what is tested.
+// mounted again), `hosts` (one reader moved from one Chord host to another: each render's host and value kept in
+// `window.heldReads`). Test code: plain elements where Elanor's would add nothing to what is tested.
 
-import { defineFacet } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	constant,
+	createHost,
+	defineFacet,
+	type Host,
+	local,
+	type P4Principal,
+	Server,
+	str,
+} from "@earendil-works/p4/v1";
 import {
 	Components,
 	componentOf,
 	defineComponent,
+	HostProvider,
 	navigate,
 	PageRoot,
 	SheetFrame,
 	useHeld,
+	useHeldOutcome,
+	useRefState,
 	useRoute,
 	useSheet,
 	useViewHost,
@@ -20,7 +34,7 @@ import {
 	type ViewHost,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Counter } from "./contract.ts";
 
 /** A token with an implementation (below). */
@@ -44,6 +58,7 @@ function BaseProbe() {
 			{probe === "sheets" && <SheetsProbe />}
 			{probe === "host" && <HostProbe />}
 			{probe === "held" && <HeldProbe />}
+			{probe === "hosts" && <HostsProbe />}
 		</main>
 	);
 }
@@ -145,4 +160,49 @@ function HeldCounter({ name }: { readonly name: string }) {
 	const ref = useHeld(Counter, { id: "x" });
 	const made = useWatch(ref?.made);
 	return <p data-held={name}>{made === undefined ? "" : String(made)}</p>;
+}
+
+/** A local object per host, its value the host's name. */
+const Who = local("base-probe.who", { version: 1, params: {}, members: { who: str() } });
+
+/** Two Chord hosts of the page's own, each serving `Who` as its name; one reader under the first, then the second. */
+function HostsProbe() {
+	const [hosts, setHosts] = useState<readonly Host<P4Principal>[] | undefined>(undefined);
+	const [at, setAt] = useState(0);
+	useEffect(() => {
+		const made = ["A", "B"].map((name) => {
+			const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+			void host.load(
+				[{ name: "who", facet: defineFacet((served) => served.serve(Who, () => ({ who: constant(name) }))) }],
+				BACKGROUND_CONTEXT,
+			);
+			return host;
+		});
+		setHosts(made);
+		return () => {
+			for (const host of made) void host.close(BACKGROUND_CONTEXT);
+		};
+	}, []);
+	if (hosts === undefined) return null;
+	return (
+		<>
+			<button type="button" data-switch-host onClick={() => setAt(1)}>
+				B
+			</button>
+			<HostProvider host={hosts[at]!}>
+				<WhoReader host={at === 0 ? "A" : "B"} />
+			</HostProvider>
+		</>
+	);
+}
+
+/** `Who` through `useHeldOutcome` under the nearest host, each render's (host, value) kept. */
+function WhoReader({ host }: { readonly host: string }) {
+	const outcome = useHeldOutcome(Who, {});
+	const ref = outcome.kind === "held" ? outcome.ref : undefined;
+	const live = useRefState(ref)?.kind === "live";
+	const who = ref !== undefined && live ? ref.who.value : "";
+	const reads = ((globalThis as { heldReads?: [string, string][] }).heldReads ??= []);
+	reads.push([host, who]);
+	return <span data-who={who} />;
 }

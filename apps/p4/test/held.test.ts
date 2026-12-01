@@ -6,7 +6,7 @@
 // host goes with its host; an ended reference (released, its host closed) leaves at once, a lingering one released and
 // another's live lease untouched; a hold the host refuses is answered as a refusal, nothing filed. In a browser, on the base probe (`test/plugins/base-probe/`): two components holding one
 // `Counter` through `useHeld` share one object; both unmounted and mounted again within the linger, the page holds
-// no new one.
+// no new one; a reader moved under another host never shows the first host's reference.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -218,6 +218,28 @@ describe("held references on the page", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-held-toggle]");
 			await browser.wait(both("1"));
 			assert.deepEqual(browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	it("a reader moved to another host never shows the first host's reference: each render reads its own host's", async () => {
+		const page = await openPage(
+			{ plugins: ["test/plugins/base-probe"], as: { kind: "person", id: "anna", name: "Anna" }, viewport: DESKTOP },
+			context,
+		);
+		try {
+			await page.open("/w/pi?probe=hosts");
+			await page.browser.wait(`document.querySelector('[data-who="A"]') !== null`);
+			await page.browser.click("[data-switch-host]");
+			await page.browser.wait(`document.querySelector('[data-who="B"]') !== null`);
+			const reads = await page.browser.evaluate<[string, string][]>("globalThis.heldReads");
+			assert.deepEqual(
+				reads.filter(([host, who]) => host === "B" && who === "A"),
+				[],
+				JSON.stringify(reads),
+			);
+			assert.deepEqual(page.browser.errors, []);
 		} finally {
 			await page.close(context);
 		}

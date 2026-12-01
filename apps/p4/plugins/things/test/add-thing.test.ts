@@ -14,7 +14,7 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld({ ticks: ["@make:notes.notes"] });
 		try {
 			await w.probe("add");
-			await w.shows(`[data-things-make="notes.notes"]`);
+			await w.shows(`[data-things-add-thing][data-things-held] [data-things-make="notes.notes"]`);
 			assert.ok(await w.gone("[data-things-add-part]"), "no Link here: no Link part");
 			await w.page.browser.type("[data-things-add-query]", "zzz");
 			await w.page.browser.wait(`document.querySelector('[data-things-make="notes.notes"]') === null`);
@@ -93,7 +93,8 @@ describe("the add dialog on every page", { skip: BROWSER_SKIP }, () => {
 	onEveryPage("add-thing", async (w, role) => {
 		await w.list("things.linkable-list", { workspace: w.team, of: "", query: "" }, []);
 		await w.probe("add");
-		await w.shows("[data-things-add-thing]");
+		// Absence is read only once the workspace's reference and its `makes` are in.
+		await w.shows("[data-things-add-thing][data-things-held]");
 		// The owner may make notes here (every Make by the owner route) and link; a member or guest neither.
 		if (role === "owner") {
 			await w.shows(`[data-things-make="notes.notes"]`);

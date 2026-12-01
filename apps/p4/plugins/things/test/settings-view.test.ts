@@ -66,6 +66,8 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			);
 			await w.store((store, ctx) => store.setArchived({ parent: w.pi, thing: w.team, archived: true, by: BY }, ctx));
 			await w.probe("settings", { w: inner });
+			// Absence is read once the parent (Team) is held: Archive comes from its Link.
+			await w.shows(`[data-things-general="held"]`);
 			await w.shows(`[data-things-archived="above"]`);
 			assert.ok(await w.gone("[data-things-archive]"));
 			assert.deepEqual(w.page.browser.errors, []);
@@ -109,10 +111,8 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 								?.view,
 						context,
 					);
-				for (let tries = 0; (await chosen()) !== "test-app.child"; tries++) {
-					assert.ok(tries < 200, "the parent's setView wrote the child's view");
-					await new Promise((resolve) => setTimeout(resolve, 10));
-				}
+				// The parent's setView wrote the child's view.
+				await eventually(chosen, (view) => view === "test-app.child");
 			},
 			{ fixtures: true },
 		);
@@ -233,8 +233,13 @@ describe("the Settings view on every page", { skip: BROWSER_SKIP }, () => {
 	onEveryPage("settings", async (w, role) => {
 		await w.probe("settings");
 		await w.shows(`[data-things-section="general"] [data-things-general]`);
-		// Rename on Team is its parent's (Pi's): only the owner holds it there.
-		assert.equal(!(await w.gone("[data-things-rename-input]")), role === "owner");
+		// Rename on Team is its parent's (Pi's): only the owner holds it there. For anyone else Team's parent is above
+		// them, unnamed, so the name shows without Rename at once, and stays so.
+		if (role === "owner") await w.shows("[data-things-rename-input]");
+		else {
+			await w.shows(`[data-things-general="held"] [data-things-name]`);
+			assert.ok(await w.gone("[data-things-rename-input]"));
+		}
 		assert.ok(!(await w.gone(`[data-things-section="who-may"]`)));
 	});
 });

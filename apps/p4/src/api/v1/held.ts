@@ -56,14 +56,15 @@ export function useHeldOutcome<C extends Contract>(Type: C, params: ParamsOf<C> 
 		if (params === undefined || key === undefined) return;
 		const taken = store.take(Type, params, key);
 		if (taken.kind === "refused") {
-			setLease({ Type, key, outcome: taken });
+			setLease({ store, Type, key, outcome: taken });
 			return;
 		}
-		setLease({ Type, key, outcome: { kind: "held", ref: taken.ref } });
+		setLease({ store, Type, key, outcome: { kind: "held", ref: taken.ref } });
 		return taken.give;
 	}, [store, Type, key]);
 	if (key === undefined) return NONE;
-	if (lease !== undefined && lease.Type === Type && lease.key === key) return lease.outcome;
+	// The lease is this host's: a component moved under another host (its provider changed) shows that host's.
+	if (lease !== undefined && lease.store === store && lease.Type === Type && lease.key === key) return lease.outcome;
 	// Before this component's own take (its first render, or new params): what the page holds already, so a screen
 	// reopened within the linger renders at once.
 	const peeked = store.peek(Type, key);
@@ -235,8 +236,13 @@ type Entry = {
 /** What the store uses of a reference of any contract: its state (followed), and its release. */
 type Held = Pick<Reference<Contract>, "state" | "release">;
 
-/** A component's taken reference, with what it was taken for. */
-type Lease<C extends Contract> = { readonly Type: C; readonly key: string; readonly outcome: HeldOutcome<C> };
+/** A component's taken reference, with what it was taken for: the host's store, the contract and the params. */
+type Lease<C extends Contract> = {
+	readonly store: HeldStore;
+	readonly Type: C;
+	readonly key: string;
+	readonly outcome: HeldOutcome<C>;
+};
 
 /** Each page host's store, gone with its host. */
 const stores = new WeakMap<HoldingHost, HeldStore>();

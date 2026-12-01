@@ -69,6 +69,8 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 		<section
 			className={styles.part}
 			data-narrow={narrow ? "" : undefined}
+			// Set once the workspace's reference is in: what the people controls are offered from.
+			data-things-held={info === undefined ? undefined : ""}
 			data-things-who-is-here={workspace}
 			ref={box}
 		>
@@ -107,7 +109,7 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 					</Stack>
 				</div>
 			)}
-			<ActionError error={action.error} />
+			<ActionError text={action.error} />
 			<FoldedRows empty={t("nobodyHere")} hidden={isHidden} hold={people} marker="people" render={row} />
 			{manage !== undefined && dialog === "add" ? (
 				<AddPerson
@@ -157,7 +159,7 @@ function AddPerson({
 					purpose="party"
 					workspace={workspace}
 				/>
-				<ActionError error={action.error} />
+				<ActionError text={action.error} />
 			</div>
 		</SheetFrame>
 	);
@@ -183,7 +185,7 @@ function MakeGroup({
 					<Field.Label>{t("groupName")}</Field.Label>
 					<Input data-things-group-name="" onValueChange={(value: string) => setName(value)} value={name} />
 				</Field.Root>
-				<ActionError error={action.error} />
+				<ActionError text={action.error} />
 				<Stack direction="row" gap="small">
 					<Button
 						data-things-make-group-save=""

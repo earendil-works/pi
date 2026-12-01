@@ -96,7 +96,7 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 		try {
 			await people(w);
 			await w.probe("who");
-			await w.shows(`[data-things-party="group/kids"][data-narrow]`);
+			await w.shows(`[data-things-who-is-here][data-things-held] [data-things-party="group/kids"][data-narrow]`);
 			for (const control of [
 				"[data-things-hide-party]",
 				"[data-things-take-out]",
@@ -133,10 +133,14 @@ describe("Who is here on every page", { skip: BROWSER_SKIP }, () => {
 		// As the World answers: a guest sees no other members, only their own row.
 		await w.list("things.people-list", { workspace: w.team }, role === "guest" ? [me] : [me, leo]);
 		await w.probe("who");
-		await w.shows(`[data-things-party="${me.key}"]`);
+		// Absence is read only once the workspace's reference is in (the controls come from it); the rows are one list's.
+		await w.shows(`[data-things-who-is-here][data-things-held] [data-things-party="${me.key}"]`);
 		assert.equal(await w.gone(`[data-things-party="person/leo"]`), role === "guest");
-		assert.equal(!(await w.gone("[data-things-invite-open]")), role === "owner");
-		if (role !== "owner") return;
+		if (role !== "owner") {
+			assert.ok(await w.gone("[data-things-invite-open]"));
+			return;
+		}
+		await w.shows("[data-things-invite-open]");
 		await w.list("things.picker-list", { workspace: w.team, query: "", purpose: "inviteGroup" }, []);
 		await w.page.browser.click("[data-things-invite-open]");
 		await w.page.browser.type("[data-things-invite-name]", "Kim");

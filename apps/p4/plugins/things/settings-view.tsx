@@ -75,7 +75,6 @@ function WorkspaceSettings({ workspace, narrow }: { readonly workspace: string; 
 					name={info.name}
 					parent={parent}
 					target={{ kind: "workspace", workspace }}
-					thing={workspace}
 					view={info.view}
 				/>
 				{info.archived.kind === "no" ? null : (
@@ -136,7 +135,6 @@ function ThingSettings({
 							name={row.name}
 							parent={workspace}
 							target={{ kind: "thing", workspace, thing }}
-							thing={thing}
 							view={row.view}
 						/>
 						{row.fixed ? null : (
@@ -167,7 +165,7 @@ function ThingSettings({
 								{t("shownHere")}
 							</SelectionControlAndLabel>
 						)}
-						<ActionError error={action.error} />
+						<ActionError text={action.error} />
 					</Stack>
 				)}
 				<ThingPart part="Settings" thing={thing} workspace={workspace} />
@@ -208,12 +206,11 @@ function Section({
 }
 
 /**
- * What General shows: the name, and the view Opens with shows, of `thing` (a thing kind's or workspace kind's); `target`
- * is what its Opens with offers views of (the page's view choices).
+ * What General shows of `target` (a workspace, or a thing seen from a workspace): its name, its kind (a thing kind or a
+ * workspace kind) and the view its Opens with shows; Opens with offers the page's view choices for it.
  */
 type GeneralProps = {
 	readonly name: string;
-	readonly thing: string;
 	readonly target: SettingsTarget;
 	readonly kind: string;
 	readonly view: string | null;
@@ -225,7 +222,7 @@ type GeneralProps = {
  */
 function General({ parent, ...props }: GeneralProps & { readonly parent: string | undefined }) {
 	return parent === undefined ? (
-		<GeneralView {...props} rename={undefined} />
+		<GeneralView {...props} parentHeld rename={undefined} />
 	) : (
 		<GeneralOf parent={parent} {...props} />
 	);
@@ -234,7 +231,13 @@ function General({ parent, ...props }: GeneralProps & { readonly parent: string 
 /** General, with `parent` held for its Rename. */
 function GeneralOf({ parent, ...props }: GeneralProps & { readonly parent: string }) {
 	const held = useWorkspace(parent);
-	return <GeneralView {...props} rename={held.kind === "ready" ? withTicks(held.ref, "rename") : undefined} />;
+	return (
+		<GeneralView
+			{...props}
+			parentHeld={held.kind !== "loading"}
+			rename={held.kind === "ready" ? withTicks(held.ref, "rename") : undefined}
+		/>
+	);
 }
 
 /**
@@ -243,21 +246,27 @@ function GeneralOf({ parent, ...props }: GeneralProps & { readonly parent: strin
  */
 function GeneralView({
 	name,
-	thing,
 	target,
 	kind,
 	view,
 	rename,
-}: GeneralProps & { readonly rename: WithTicks<typeof Workspace, ["rename"]> | undefined }) {
+	parentHeld,
+}: GeneralProps & {
+	readonly rename: WithTicks<typeof Workspace, ["rename"]> | undefined;
+	/** Whether the parent's reference is in (or there is none): Rename's absence means no Rename only then. */
+	readonly parentHeld: boolean;
+}) {
 	const { t } = useMessages(page);
 	const names = useNames();
+	// What Rename and Opens with name on the parent: the workspace itself, or the thing.
+	const thing = target.kind === "workspace" ? target.workspace : target.thing;
 	const choices = (useViewChoices(target, "page") ?? []).flatMap((choice) => (choice.kind === "view" ? [choice] : []));
 	const text = useMessageText();
 	const action = useAction();
 	const [draft, setDraft] = useState<string | undefined>(undefined);
 	const shown = names.thing(kind, name);
 	return (
-		<Stack data-things-general="" gap="small">
+		<Stack data-things-general={parentHeld ? "held" : "loading"} gap="small">
 			{rename === undefined ? (
 				<Heading data-things-name="" level={4}>
 					{shown}
@@ -321,7 +330,7 @@ function GeneralView({
 					</Dropdown.Portal>
 				</Dropdown.Root>
 			)}
-			<ActionError error={action.error} />
+			<ActionError text={action.error} />
 		</Stack>
 	);
 }
@@ -350,14 +359,14 @@ function ArchiveButton({
 			>
 				{archived ? t("restore") : t("archive")}
 			</Button>
-			<ActionError error={action.error} />
+			<ActionError text={action.error} />
 		</Stack>
 	);
 }
 
 /**
  * Remove from here or Delete (by `onlyHere`), behind a confirm that sends what the person confirmed (`expect`); a
- * Remove refused as the last link (`last_link`) asks again with Delete (U4). Done, it opens the workspace's Settings
+ * Remove refused as the last link (`last_link`) asks again with Delete. Done, it opens the workspace's Settings
  * (pushed, so Back returns to the removed thing's address): the confirm's sheet finished first, then the host's navigation.
  */
 function Unlink({
@@ -426,7 +435,7 @@ function Confirm({
 		<SheetFrame onClose={sheet.close} title={expect === "delete" ? t("delete") : t("remove")}>
 			<Stack data-things-confirm={expect} gap="medium">
 				<Text>{expect === "delete" ? t("confirmDelete", name) : t("confirmRemove", name)}</Text>
-				<ActionError error={action.error} />
+				<ActionError text={action.error} />
 				<Stack direction="row" gap="small">
 					<Button
 						data-things-confirm-yes=""

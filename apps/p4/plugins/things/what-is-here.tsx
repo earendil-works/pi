@@ -66,6 +66,8 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 		<section
 			className={styles.part}
 			data-narrow={narrow ? "" : undefined}
+			// Set once the workspace's reference and its `makes` are in: what the switches and Add are offered from.
+			data-things-held={info === undefined || makes === undefined ? undefined : ""}
 			data-things-what-is-here={workspace}
 			ref={box}
 		>
@@ -91,7 +93,7 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 					</Button>
 				) : null}
 			</div>
-			<ActionError error={action.error} />
+			<ActionError text={action.error} />
 			<FoldedRows empty={t("nothingHere")} hidden={isHidden} hold={here} marker="here" render={rowOf} />
 			<FoldedRows empty={undefined} hidden={isHidden} hold={above} marker="above" render={rowOf} />
 			{adding ? (

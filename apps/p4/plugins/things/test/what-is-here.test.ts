@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { onEveryPage, pageWorld, thingRow } from "./page-world.ts";
 
 const LIST = "things.managed-things-list";
@@ -42,9 +43,13 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 					async (store, ctx) => (await store.workspaces.one.page({ workspace: w.team }, 1, ctx)).items[0],
 				);
 				assert.equal(line?.showsThings, false);
-				// The row's switch writes the thing's switch here (`hideThing`), as the person: nothing refused.
+				// The row's switch writes the thing's switch here (`hideThing`), as the person.
 				await w.page.browser.click(`[data-things-hide="b"]`);
-				assert.ok(await w.gone("[data-things-error]"));
+				await eventually(
+					() =>
+						w.store(async (store, ctx) => (await store.switches.here.page({ workspace: w.team }, 10, ctx)).items),
+					(rows) => rows.some(({ item, shown }) => item.kind === "thing" && item.thing === "b" && !shown),
+				);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();
@@ -60,7 +65,9 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 				thingRow("b", "Groceries", { from: { kind: "aboveUnnamed" } }),
 			]);
 			await w.probe("what");
-			await w.shows(`[data-things-row="b"] [data-things-from="aboveUnnamed"]`);
+			await w.shows(
+				`[data-things-what-is-here][data-things-held] [data-things-row="b"] [data-things-from="aboveUnnamed"]`,
+			);
 			assert.ok(await w.gone("[data-things-hide]"));
 			assert.ok(await w.gone("[data-things-shows-things]"));
 			assert.ok(await w.gone("[data-things-add]"));
@@ -111,10 +118,15 @@ describe("What is here on every page", { skip: BROWSER_SKIP }, () => {
 			thingRow("b", "Groceries", { from: { kind: "aboveUnnamed" } }),
 		]);
 		await w.probe("what");
-		await w.shows(`[data-things-row="b"]`);
+		// Absence is read only once the workspace's reference is in: what the switches and Add come from.
+		await w.shows(`[data-things-what-is-here][data-things-held] [data-things-row="b"]`);
 		// The owner holds every workspace tick by the owner route: Hide's switches and Add; a member or guest neither.
-		const manages = role === "owner";
-		assert.equal(!(await w.gone(`[data-things-hide="b"]`)), manages);
-		assert.equal(!(await w.gone("[data-things-add]")), manages);
+		if (role === "owner") {
+			await w.shows(`[data-things-hide="b"]`);
+			await w.shows("[data-things-add]");
+		} else {
+			assert.ok(await w.gone(`[data-things-hide="b"]`));
+			assert.ok(await w.gone("[data-things-add]"));
+		}
 	});
 });

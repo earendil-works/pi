@@ -70,6 +70,7 @@ export function AddThing({
 	const held = useWorkspace(workspace);
 	const ws = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ws?.info);
+	const makes = useWatch(ws?.makes);
 	const link = ws && withTicks(ws, "link");
 	const [part, setPart] = useState<"make" | "link">("make");
 	const [query, setQuery] = useState("");
@@ -82,7 +83,12 @@ export function AddThing({
 	};
 	return (
 		<SheetFrame onClose={sheet.close} title={t("addTo", info?.name ?? "")}>
-			<div className={styles.fields} data-things-add-thing={workspace}>
+			<div
+				className={styles.fields}
+				data-things-add-thing={workspace}
+				// Set once the workspace's reference and its `makes` are in: what Make and Link are offered from.
+				data-things-held={info === undefined || makes === undefined ? undefined : ""}
+			>
 				{step.kind === "choose" ? (
 					<>
 						{link === undefined ? null : (
@@ -275,7 +281,7 @@ function LinkChoices({
 	const icon = useKindIcon();
 	const linkable = useLinkable(workspace, { of, query: useDebounced(query) });
 	const action = useAction();
-	if (linkable.kind === "failed") return <ActionError error={{ failure: linkable.error }} />;
+	if (linkable.kind === "failed") return <ActionError failure={linkable.error} />;
 	if (linkable.kind !== "ready") return null;
 	if (linkable.rows.length === 0) return <p className={styles.faded}>{t("nothingToAdd")}</p>;
 	return (
@@ -339,7 +345,7 @@ function MakeStep({
 				<Input data-things-make-name="" onValueChange={(value: string) => setName(value)} value={name} />
 			</Field.Root>
 			<Defaults kind={offer.kind} onChange={setUnticked} title={offer.title} unticked={unticked} />
-			<ActionError error={action.error} />
+			<ActionError text={action.error} />
 			<Stack direction="row" gap="small">
 				<Button
 					data-things-make-go=""
@@ -394,7 +400,7 @@ function LinkStep({
 		<Stack data-things-link-step={row.thing} gap="medium">
 			<Heading level={4}>{title}</Heading>
 			<Defaults kind={row.kind} onChange={setUnticked} title={title} unticked={unticked} />
-			<ActionError error={action.error} />
+			<ActionError text={action.error} />
 			<Stack direction="row" gap="small">
 				<Button
 					data-things-link-go=""

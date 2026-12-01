@@ -24,7 +24,7 @@ export function FoldedRows<R>({
 }) {
 	const { t } = useMessages(page);
 	const action = useAction();
-	if (hold.kind === "failed") return <ActionError error={{ failure: hold.error }} />;
+	if (hold.kind === "failed") return <ActionError failure={hold.error} />;
 	if (hold.kind !== "ready") return null;
 	if (hold.rows.length === 0) return empty === undefined ? null : <p className={styles.faded}>{empty}</p>;
 	const folded = hold.rows.filter(hidden);
@@ -52,7 +52,7 @@ export function FoldedRows<R>({
 					{t("more")}
 				</Button>
 			) : null}
-			<ActionError error={action.error} />
+			<ActionError text={action.error} />
 		</Stack>
 	);
 }
