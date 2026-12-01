@@ -2,9 +2,9 @@
 # Checks that a packaged Pi.app runs its own Pi (ERNDL-1375), in a bare environment: no Node, npm or tools of the
 # builder on the PATH, a throwaway home. CI's verify job runs it on the signed app (ERNDL-1089).
 #
-#   0. the payload's code is signed by sign-app.sh, as the app is: each Mach-O file with the identifier sign-app.sh
-#      gives it, the app's Team ID, the hardened runtime when the app has it, never the linker's signature alone; Node
-#      with exactly node.entitlements;
+#   0. the app's seal is valid, and the payload's code is signed by sign-app.sh, as the app is: each Mach-O file valid,
+#      with the identifier sign-app.sh gives it, the app's Team ID, the hardened runtime when the app has it, never the
+#      linker's signature alone; Node with exactly node.entitlements;
 #   1. the payload is copied out of the bundle by the app's own code (Runtime.swift's `copyRuntime`, compiled here), and
 #      the copy is checked against every hash of its manifest;
 #   2. the copy's Node starts the copy's p3 in the background on a throwaway data directory, twice (cold and warm):
@@ -29,7 +29,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 0. The signatures.
+# 0. The signatures: valid (the app's seal over every resource, each file's own), then whose.
+codesign --verify --deep --strict "$app"
 signature() { codesign -dv "$1" 2>&1; }
 field() { sed -n "s/^$1=//p"; }
 app_signature="$(signature "$app")"
@@ -37,6 +38,7 @@ bundle_id="$(echo "$app_signature" | field Identifier)"
 team="$(echo "$app_signature" | field TeamIdentifier)"
 ./scripts/macho.sh "$runtime" >"$work/code"
 while IFS= read -r file; do
+	codesign --verify --strict "$runtime/$file" || { echo "smoke: $file has no valid signature" >&2; exit 1; }
 	found="$(signature "$runtime/$file")"
 	flags="$(echo "$found" | sed -n 's/^CodeDirectory .*flags=[^(]*(\([^)]*\)).*/\1/p')"
 	case "$(echo "$found" | field Identifier)" in "$bundle_id".*) ;; *)

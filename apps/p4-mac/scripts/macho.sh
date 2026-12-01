@@ -6,8 +6,8 @@
 #   ./scripts/macho.sh <folder>
 set -euo pipefail
 cd "${1:?usage: macho.sh <folder>}"
-# A universal file gets a line of its own and one per architecture, `<path> (for architecture <arch>):`: the file's
-# own line is the one kept.
-find . -type f -print0 | xargs -0 file -N -F $'\t' --mime-type |
-	awk -F '\t' '$2 ~ /x-mach-binary/ && $1 !~ / \(for architecture [^)]*\):$/ { sub(/^\.\//, "", $1); print $1 }' |
-	LC_ALL=C sort
+# `file -0` ends a file's own name with a NUL, so no name is read by its characters (a tab, or one that looks like the
+# `<path> (for architecture <arch>):` lines a universal file adds, which carry no NUL and are skipped). A newline in a
+# name splits its line: the part left names no file of the payload's code, and sign-app.sh then fails.
+find . -type f -print0 | xargs -0 file -N -0 --mime-type |
+	perl -ne 'print "$1\n" if m{^\./([^\0]*)\0: .*x-mach-binary}' | LC_ALL=C sort

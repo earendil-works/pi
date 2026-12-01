@@ -3,9 +3,10 @@
 // nothing under the key; a manifest line that is malformed, repeated or names a path outside the payload is refused,
 // as is a manifest without the build, Node or p3, and a payload without a manifest or a readable build; a copy already
 // there is used as it is; a new payload's copy leaves the other copies and the updater's files alone; a removed copy
-// is gone at once and its key copied anew; what a crash left is cleared, also when the copy asked for is there; copies
-// at once make one folder, and a copy waits for the lock the updater holds; the copy's executables carry no
-// quarantine; the root is kept out of Time Machine.
+// is gone at once and its key copied anew, and a key that is no key is refused; what a crash left is cleared, also
+// when the copy asked for is there; copies at once make one folder, a copy waits for the lock the updater holds, and
+// the updater removes a copy and writes `Current` under one lock; the copy's executables carry no quarantine; the root
+// is kept out of Time Machine.
 import CryptoKit
 import Foundation
 import Testing
@@ -170,7 +171,7 @@ import Testing
 		files[path] = nil
 		let fixture = try Fixture(files)
 		defer { fixture.done() }
-		#expect(throws: RuntimeCopyError.missing(path)) { try fixture.copy() }
+		#expect(throws: RuntimeCopyError.unlisted(required: path)) { try fixture.copy() }
 		#expect(try fixture.copies() == [])
 	}
 
@@ -222,27 +223,50 @@ import Testing
 		let (payload, root) = (fixture.payload, fixture.root)
 		let order = Order()
 		let copied = DispatchSemaphore(value: 0)
-		try withRuntimeLock(root) { locked in
+		let result = Results()
+		try withRuntimeLock(root) { _ in
 			DispatchQueue.global().async {
-				_ = try? copyRuntime(from: payload, into: root)
+				result.add(Result { try copyRuntime(from: payload, into: root) })
 				order.add("copied")
 				copied.signal()
 			}
-			// Long enough for the copy to have run, had it not waited: it takes milliseconds.
+			// Long enough for the copy to have run, had it not waited: it takes milliseconds. Not a synchronization: the
+			// order below is what the lock guarantees.
 			Thread.sleep(forTimeInterval: 0.3)
 			order.add("switched")
-			#expect(locked.root == root)
 		}
 		copied.wait()
 		#expect(order.all == ["switched", "copied"])
+		let copy = try #require(result.all.first).get()
+		#expect(try fixture.copies() == [copy.key])
 	}
 
-	@Test func aCopyRemovedUnderTheLockIsGone() throws {
+	@Test func theUpdaterRemovesACopyAndWritesCurrentUnderOneLock() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
-		let copy = try fixture.copy()
-		try withRuntimeLock(fixture.root) { try $0.removeCopy(copy.key) }
-		#expect(try fixture.copies() == [])
+		let old = try fixture.copy()
+		var files = Fixture.files
+		files["node/bin/node"] = "a newer node"
+		try fixture.write("a newer node", at: "node/bin/node")
+		try fixture.writeManifest(files)
+		let new = try fixture.copy()
+		try withRuntimeLock(fixture.root) { locked in
+			try FileManager.default.createSymbolicLink(
+				atPath: locked.root.appending(path: "Current").path(percentEncoded: false), withDestinationPath: new.key)
+			try locked.removeCopy(old.key)
+		}
+		#expect(try fixture.copies() == ["Current", new.key].sorted())
+	}
+
+	@Test(arguments: ["../outside", "Current", String(repeating: "A", count: 64)])
+	func aKeyThatIsNoKeyIsNotRemoved(key: String) throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		let outside = fixture.root.deletingLastPathComponent().appending(path: "outside", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+		_ = try fixture.copy()
+		#expect(throws: RuntimeCopyError.notAKey(key)) { try removeRuntimeCopy(key, from: fixture.root) }
+		#expect(FileManager.default.fileExists(atPath: outside.path(percentEncoded: false)))
 	}
 
 	@Test func whatACrashLeftInAStagingFolderIsClearedByTheNextCopy() throws {

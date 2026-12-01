@@ -15,7 +15,7 @@
 // always a complete copy: the rename is the copy's last step, and a removal renames a copy away before it deletes it.
 // What a crash leaves (a staging folder, half copied or half deleted) the next copy clears. The check reads no file's
 // bytes (5 s for the payload's 234 MB): the bundle's signature covers them, and the clone shares them. The smoke test
-// checks the hashes. The copy's executables carry no quarantine (`check`).
+// checks the hashes. The copy's executables carry no quarantine (`unquarantine`).
 import CryptoKit
 import Darwin
 import Foundation
@@ -55,6 +55,8 @@ public enum RuntimeCopyError: Error, Equatable {
 	/// A line of the manifest is not `<sha256> <size> <path>` with a relative path inside the payload, listed once
 	/// (1-based).
 	case badManifest(line: Int)
+	/// The manifest does not list a file every copy needs: its build, Node or p3.
+	case unlisted(required: String)
 	/// The copy lacks a file the manifest lists.
 	case missing(String)
 	/// The copy holds a file the manifest lists with another size.
@@ -63,6 +65,8 @@ public enum RuntimeCopyError: Error, Equatable {
 	case unlisted(String)
 	/// The copy's `build.json` is not readable.
 	case noBuild
+	/// A key to remove is not 64 lowercase hex digits.
+	case notAKey(String)
 }
 
 /// The copy of `payload` in `root`, made now unless it is there: `payload` is a folder with a `MANIFEST`, `root` the
@@ -83,7 +87,7 @@ public func copyRuntime(from payload: URL, into root: URL) throws -> RuntimeCopy
 		let staging = stagingFolder(in: root)
 		do {
 			try clone(payload, to: staging)
-			try check(staging, against: entries)
+			unquarantine(try check(staging, against: entries), in: staging)
 			_ = try runtimeBuild(in: staging)
 			try FileManager.default.moveItem(at: staging, to: directory)
 		} catch {
@@ -112,14 +116,16 @@ public func withRuntimeLock<T>(_ root: URL, _ body: (LockedRuntimeRoot) throws -
 	return try body(LockedRuntimeRoot(root: root))
 }
 
-/// The root of the copies while its lock is held (`withRuntimeLock`).
-public struct LockedRuntimeRoot: Sendable {
+/// The root of the copies while its lock is held: valid only inside `withRuntimeLock`'s body, which it must not leave.
+public struct LockedRuntimeRoot {
 	/// The root.
 	public let root: URL
 
 	/// Removes the copy `key`, if there: renamed away first, so no folder under a key is ever half deleted, then
-	/// deleted (what a crash leaves, the next copy clears).
+	/// deleted (what a crash leaves, the next copy clears). A key is 64 lowercase hex digits, never a path: the updater
+	/// reads keys from a file of its own, and `../Backups` would remove another folder.
 	public func removeCopy(_ key: String) throws {
+		guard key.count == 64, key.allSatisfy(\.isLowercaseHexDigit) else { throw RuntimeCopyError.notAKey(key) }
 		let directory = root.appending(path: key, directoryHint: .isDirectory)
 		guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else { return }
 		let away = stagingFolder(in: root)
@@ -178,7 +184,7 @@ private func manifestEntries(_ manifest: Data) throws -> [String: Int] {
 	}
 	for path in ["build.json", "node/bin/node", "p3/node_modules/@earendil-works/p3/dist/p3.js"]
 	where entries[path] == nil {
-		throw RuntimeCopyError.missing(path)
+		throw RuntimeCopyError.unlisted(required: path)
 	}
 	return entries
 }
@@ -200,13 +206,9 @@ private func clone(_ source: URL, to destination: URL) throws {
 	try FileManager.default.copyItem(at: source, to: destination)
 }
 
-/// Checks that `copy` holds every file of `entries` with its size, and no other file or link besides the manifest, and
-/// takes the quarantine off its executable files. An app opened from a download carries `com.apple.quarantine` on every
-/// file of its bundle, and a clone keeps it; Gatekeeper then assesses the copy's Node on its own when it is executed,
-/// outside the app it was notarized with, and a Node signed ad hoc was killed on its first start (measured). The app
-/// itself passed Gatekeeper before it ran, and the copy holds the bytes it was assessed with. Only executable files
-/// (11 of 27,000): Gatekeeper assesses what is executed, and taking it off every file cost 4 s (measured).
-private func check(_ copy: URL, against entries: [String: Int]) throws {
+/// Checks that `copy` holds every file of `entries` with its size, and no other file or link besides the manifest;
+/// answers its executable files.
+private func check(_ copy: URL, against entries: [String: Int]) throws -> [String] {
 	// The URL enumerator with its keys prefetched: 0.3 s for p3's 27,000 files, where the path enumerator's attributes
 	// took 4 s.
 	let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey, .isExecutableKey]
@@ -214,6 +216,7 @@ private func check(_ copy: URL, against entries: [String: Int]) throws {
 		at: copy, includingPropertiesForKeys: Array(keys), options: [.producesRelativePathURLs])
 	else { throw RuntimeCopyError.missing(".") }
 	var found = 0
+	var executables: [String] = []
 	for case let url as URL in walk {
 		let values = try url.resourceValues(forKeys: keys)
 		if values.isDirectory == true { continue }
@@ -221,9 +224,7 @@ private func check(_ copy: URL, against entries: [String: Int]) throws {
 		if path == "MANIFEST" { continue }
 		guard values.isRegularFile == true, let size = entries[path] else { throw RuntimeCopyError.unlisted(path) }
 		guard values.fileSize == size else { throw RuntimeCopyError.differs(path) }
-		if values.isExecutable == true {
-			removexattr(copy.appending(path: path).path(percentEncoded: false), "com.apple.quarantine", XATTR_NOFOLLOW)
-		}
+		if values.isExecutable == true { executables.append(path) }
 		found += 1
 	}
 	// Every file counted is listed, and each once: fewer found than listed means a listed file is not there.
@@ -232,6 +233,19 @@ private func check(_ copy: URL, against entries: [String: Int]) throws {
 			!FileManager.default.fileExists(atPath: copy.appending(path: $0).path(percentEncoded: false))
 		}!
 		throw RuntimeCopyError.missing(missing)
+	}
+	return executables
+}
+
+/// Takes the quarantine off the files `paths` of `copy`. An app opened from a download carries
+/// `com.apple.quarantine` on every file of its bundle, and a clone keeps it; Gatekeeper then assesses the copy's Node
+/// on its own when it is executed, outside the app it was notarized with, and a Node signed ad hoc was killed on its
+/// first start (measured). The app itself passed Gatekeeper before it ran, and the copy holds the bytes it was assessed
+/// with. Only the executable files (11 of 27,000): Gatekeeper assesses what is executed, and taking it off every file
+/// cost 4 s (measured).
+private func unquarantine(_ paths: [String], in copy: URL) {
+	for path in paths {
+		removexattr(copy.appending(path: path).path(percentEncoded: false), "com.apple.quarantine", XATTR_NOFOLLOW)
 	}
 }
 

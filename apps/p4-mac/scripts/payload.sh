@@ -73,7 +73,9 @@ if [ -n "${PI_ENV_DAEMONS:-}" ]; then
 	done
 fi
 
+# A build of uncommitted changes says so: release:p3:local builds the working tree, not the commit.
 commit="$(git -C "$root" rev-parse HEAD)"
+if [ -n "$(git -C "$root" status --porcelain)" ]; then commit="$commit-dirty"; fi
 committed="$(TZ=UTC git -C "$root" log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
 printf '{ "commit": "%s", "committedAt": "%s", "node": "%s" }\n' "$commit" "$committed" "$NODE_VERSION" \
 	>"$runtime/build.json"
