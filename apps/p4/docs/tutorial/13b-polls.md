@@ -218,6 +218,7 @@ export type Voted = Static<typeof Voted>;
  */
 export const PollsKind = defineThing("polls.poll", {
   version: 1,
+  views: ["polls.poll"],
   makers: "anyone",
   state: {
     question: str(),

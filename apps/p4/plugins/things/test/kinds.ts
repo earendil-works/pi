@@ -42,6 +42,7 @@ const label = (key: string) => ({ namespace: "test", key, params: [] });
  */
 export const Board = defineThing("test.board", {
 	version: 1,
+	views: ["test.board", "test.board.full"],
 	makers: "anyone",
 	state: { title: str(), notes: obj({ text: str() }) },
 	methods: {

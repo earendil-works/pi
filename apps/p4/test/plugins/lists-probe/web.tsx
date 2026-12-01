@@ -1,16 +1,22 @@
-// The list hooks' probe page (`lists-page.test.ts`): the page's one slot showing what one hook answers, chosen by the
-// address's `?probe=` (`things`, `managed`, `linkable`, `children`, `roots`, `people`, `picker`, `locate`), on
+// The things layer's page probe (`lists-page.test.ts`, `thing-part.test.ts`): the page's one slot showing what one
+// hook or part answers, chosen by the address's `?probe=` (`things`, `managed`, `linkable`, `children`, `roots`,
+// `people`, `picker`, `locate`; `part`: `ThingPart` of thing `t` with `part=`; `make`: `KindMake` of `kind=`), on
 // workspace `w`, with the filters the test sets in its params (`of=notes`, `from=above`, `kinds=1`, `query=...`), its
 // answer as JSON and a button for `more`; the screen's id (`useScreenId`); buttons that navigate away and to a new
 // entry showing the roots again (page-wide with `screen=p4.page`). Test code: plain elements.
 
-import { defineFacet, defineWorkspace, NotesKind, obj } from "@earendil-works/p4/v1";
+import { defineFacet, defineThing, defineWorkspace, NotesKind, obj, str } from "@earendil-works/p4/v1";
 import {
+	KindMake,
 	type ListFrom,
 	type ListHold,
 	type ListOf,
+	type MakeProps,
 	navigate,
 	PageRoot,
+	SettingsIcon,
+	ThingPart,
+	thingPage,
 	useAction,
 	useChildren,
 	useLinkable,
@@ -23,14 +29,37 @@ import {
 	useThings,
 	useWorkspacePeople,
 } from "@earendil-works/p4/v1/web";
+import { useState } from "react";
 
 /** Two workspace kinds for `useChildren`'s `kinds` (declared, never served: only their names are sent). */
 const Beta = defineWorkspace("lists-probe.beta", { leaf: false, makers: "people", input: obj({}) });
 const Alpha = defineWorkspace("lists-probe.alpha", { leaf: false, makers: "people", input: obj({}) });
 
+/** A kind registered on the page only, for `KindMake`: its make step asks a title. */
+const Poster = defineThing("lists-probe.poster", {
+	version: 1,
+	ticks: { read: { label: { namespace: "test", key: "read", params: [] } } },
+	input: obj({ title: str() }),
+});
+
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, ListsProbe);
+	thingPage(self, Poster, {
+		title: { namespace: "test", key: "poster", params: [] },
+		Icon: SettingsIcon,
+		views: [],
+		Make: PosterMake,
+	});
 });
+
+/** Poster's make step: one button that hands over its input. */
+function PosterMake({ onReady }: MakeProps<{ title: string }>) {
+	return (
+		<button type="button" data-poster-make onClick={() => onReady({ title: "made" })}>
+			make
+		</button>
+	);
+}
 
 /** The probe the address names. */
 function ListsProbe() {
@@ -72,6 +101,14 @@ function Probe({ probe, query }: { readonly probe: string; readonly query: URLSe
 			return <Picker query={query} />;
 		case "locate":
 			return <Located />;
+		case "part":
+			return (
+				<div data-part>
+					<ThingPart workspace="w" thing="t" part={query.get("part") ?? "Settings"} />
+				</div>
+			);
+		case "make":
+			return <Make kind={query.get("kind") ?? ""} />;
 		default:
 			return null;
 	}
@@ -118,6 +155,17 @@ function Picker({ query }: { readonly query: URLSearchParams }) {
 
 function Located() {
 	return <p data-answer>{JSON.stringify(useLocate({ workspace: "w", thing: "t" }))}</p>;
+}
+
+/** `KindMake` of `kind`, and what its step handed over. */
+function Make({ kind }: { readonly kind: string }) {
+	const [input, setInput] = useState<unknown>(undefined);
+	return (
+		<div data-make>
+			<KindMake kind={kind} workspace="w" onReady={setInput} />
+			<p data-ready>{input === undefined ? "" : JSON.stringify(input)}</p>
+		</div>
+	);
 }
 
 /** A list hook's answer as JSON, and its `more`. */

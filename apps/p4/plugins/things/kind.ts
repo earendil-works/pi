@@ -104,6 +104,11 @@ export type KindInfo = {
 	/** The schema of what the make step hands over (an object; `obj({})` when nothing is asked). */
 	readonly input: Schema;
 	readonly one: OneThingDeclaration | undefined;
+	/**
+	 * The ids of its views, in order (the first is its default): what its `thingPage` registers, exactly (target §5).
+	 * Page data, not versioned: every version keeps them.
+	 */
+	readonly views: readonly string[];
 	/** The interface it implements at its current version (`undefined`: none, for its whole history). */
 	readonly interface: ThingInterface | undefined;
 	/**
@@ -303,7 +308,7 @@ type NotLater = {
  * `defineThing` types a kind implementing none; the default `unknown` stands for any, as consumers take a kind), and
  * how to make its next version.
  */
-export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown> = {
+export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown, W extends ViewIds = ViewIds> = {
 	/** What it is, beside an interface where a helper takes either (`thingHarness`). */
 	readonly of: "thing";
 	readonly name: string;
@@ -313,6 +318,8 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown> =
 	readonly "~input"?: I;
 	/** The interface it implements (type only: `info.interface` at runtime). */
 	readonly "~interface"?: F;
+	/** Its view ids, in order (type only: `info.views` at runtime), which type its `thingPage` and `ThingPart`. */
+	readonly "~views"?: W;
 	/**
 	 * The kind's next version: its contract `evolve(contract, edit)` (member and tick edits; `name` kept, its interface's
 	 * part untouched), its things data carried over and overridden by `data` (typed by the next version's ticks; a new
@@ -323,7 +330,7 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown> =
 		data?: KindData<Exclude<TickName<Next<C, E>>, keyof Inherited<F>["ticks"]>, In> & {
 			readonly implements?: undefined;
 		},
-	): ThingKind<Next<C, E>, [In] extends [never] ? I : Static<In>, F>;
+	): ThingKind<Next<C, E>, [In] extends [never] ? I : Static<In>, F, W>;
 	/**
 	 * The kind's next version implementing `implements`, a later version of its interface: the interface's steps
 	 * applied to its contract first (Chord's own edits, as the interface recorded them), then the kind's own `edit`, in
@@ -339,15 +346,19 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown> =
 	): ThingKind<
 		Next<C, WithChanges<E, InterfaceChanges<F, IC>>>,
 		[In] extends [never] ? I : Static<In>,
-		ThingInterface<IC>
+		ThingInterface<IC>,
+		W
 	>;
 };
+
+/** A kind's view ids, in order. */
+export type ViewIds = readonly string[];
 
 /**
  * A kind as the host helpers and the holding take it: its name, contract, data and input's type. Not `ThingKind`
  * itself: its `evolve` is typed by its own contract and interface, which `ThingKind<Contract>` can't stand for.
  */
-export type AnyKind = Pick<ThingKind, "of" | "name" | "contract" | "info" | "~input">;
+export type AnyKind = Pick<ThingKind, "of" | "name" | "contract" | "info" | "~input" | "~views">;
 
 /** The state a kind's contract has: its own, and `name`. */
 type WithName<S extends States> = S & NameState;
@@ -402,6 +413,7 @@ export type Declaration<
 	T extends ChordTicks,
 	I extends Schema,
 	F = undefined,
+	W extends ViewIds = readonly [],
 > = {
 	readonly implements?: F;
 	readonly version: V;
@@ -426,6 +438,8 @@ export type Declaration<
 	readonly stacking?: Stacking;
 	readonly input?: I;
 	readonly one?: OneThingDeclaration<Static<I>>;
+	/** Its view ids, in order (the first is its default): its `thingPage` registers exactly these. None by default. */
+	readonly views?: W;
 };
 
 /** The contract of a kind declared with these members and ticks, implementing `F` (its members and ticks merged in). */
@@ -463,10 +477,11 @@ export function defineThing<
 	const E extends Events = Record<never, never>,
 	const I extends Schema = ReturnType<typeof obj<Record<never, never>>>,
 	const F extends ThingInterface | undefined = undefined,
+	const W extends ViewIds = readonly [],
 >(
 	name: N,
-	declaration: Declaration<N, V, S, M, E, T, I, F>,
-): ThingKind<MergedContract<N, V, S, M, E, T, F>, Static<I>, F> {
+	declaration: Declaration<N, V, S, M, E, T, I, F, W>,
+): ThingKind<MergedContract<N, V, S, M, E, T, F>, Static<I>, F, W> {
 	checkName(name, "a kind's name");
 	// Declaration policy JavaScript callers can skip (the types refuse it): `name` is the things layer's, on every
 	// reference.
@@ -503,10 +518,14 @@ export function defineThing<
 		stacking: declaration.stacking ?? "all",
 		input: declaration.input ?? obj({}),
 		one: declaration.one,
+		views: declaration.views ?? NO_VIEWS,
 		interface: face,
 		versions: [{ contract, implements: face?.identity, changes: NO_CHANGES }],
 	});
 }
+
+/** A kind's views when it declares none. */
+const NO_VIEWS: ViewIds = [];
 
 /** A first version's changes: none. */
 const NO_CHANGES: StepChanges = new Set();
@@ -610,7 +629,10 @@ function ownDefaults(merged: DefaultTicks, data: InterfaceData | undefined): Def
 }
 
 /** The kind of `contract` with `info`, checked against the declaration policy; how its next version is made. */
-export function kindOf<C extends Contract, I, F = undefined>(contract: C, info: KindInfo): ThingKind<C, I, F> {
+export function kindOf<C extends Contract, I, F = undefined, W extends ViewIds = ViewIds>(
+	contract: C,
+	info: KindInfo,
+): ThingKind<C, I, F, W> {
 	checkKind(info);
 	return {
 		of: "thing",
@@ -619,7 +641,7 @@ export function kindOf<C extends Contract, I, F = undefined>(contract: C, info: 
 		info,
 		// One implementation for both overloads: the types of each are checked at its call.
 		evolve: ((edit: (editor: object) => object, data: KindData & { readonly implements?: ThingInterface } = {}) =>
-			kindOf(...nextVersion(contract, info, edit, data))) as ThingKind<C, I, F>["evolve"],
+			kindOf(...nextVersion(contract, info, edit, data))) as ThingKind<C, I, F, W>["evolve"],
 	};
 }
 

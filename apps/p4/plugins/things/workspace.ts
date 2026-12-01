@@ -354,6 +354,7 @@ const WORKSPACE_INFO: KindInfo = {
 	stacking: "all",
 	input: obj({}),
 	one: undefined,
+	views: [],
 	interface: undefined,
 	versions: [{ contract: Workspace, implements: undefined, changes: new Set() }],
 };

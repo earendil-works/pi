@@ -252,6 +252,7 @@ export type NotesPage = Static<typeof NotesPage>;
 /** A notebook: Read sees its notes and order, Write adds, edits and removes notes and sets the order. */
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
+  views: ["notes.notes"],
   state: {
     order: NotesOrder,
     list: listOf(Note),

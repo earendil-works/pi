@@ -291,6 +291,7 @@ export type Note = Static<typeof Note>;
 /** A notebook: a list of notes, newest first. Write adds notes. */
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
+  views: ["notes.notes"],                              // its views' ids, in order: its thingPage registers exactly these
   state: {
     list: listOf(Note),          // the pages this caller loaded: { rows, moreAfter }, live while watched
   },

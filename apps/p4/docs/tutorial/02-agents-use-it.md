@@ -194,6 +194,7 @@ export type NotesPage = Static<typeof NotesPage>;
 /** A notebook: a list of notes, newest first. Write adds notes. */
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
+  views: ["notes.notes"],
   state: {
     list: listOf(Note),
   },

@@ -58,6 +58,7 @@ export const Address = obj({ host: str({ min: 1 }) });
 export const Remote = defineThing("test.remote", {
 	implements: Device,
 	version: 1,
+	views: ["test.remote"],
 	makers: "people",
 	state: { address: str() },
 	methods: { setAddress: method(Address) },

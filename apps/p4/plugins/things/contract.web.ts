@@ -59,6 +59,7 @@ export {
 	WorkspacePages,
 	workspacePage,
 } from "./thing-page.ts";
+export { KindMake, type KindMakeProps, ThingPart, type ThingPartProps } from "./thing-part.ts";
 
 /** What a sheet frame shows: its title, its content, and what a dismissal asks of its owner. */
 export type SheetFrameProps = {

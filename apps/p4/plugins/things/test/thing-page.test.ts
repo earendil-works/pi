@@ -13,6 +13,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	type FacetSelf,
 	type Host,
 	type HostError,
 	type P4Principal,
@@ -132,7 +133,16 @@ describe("a kind's page entry", () => {
 
 	it("keeps a taken kind's entry of the first plugin by name and reports the second", async () => {
 		const page = (key: string) =>
-			defineFacet((_host, self) => thingPage(self, Board, { title: title(key), Icon: View, views: [] }));
+			defineFacet((_host, self) =>
+				thingPage(self, Board, {
+					title: title(key),
+					Icon: View,
+					views: [
+						{ view: "test.board", title: title("view"), area: "main", View },
+						{ view: "test.board.full", title: title("full"), area: "page", View },
+					],
+				}),
+			);
 		const pages = (
 			await (
 				await pageHost([
@@ -143,6 +153,46 @@ describe("a kind's page entry", () => {
 		).value;
 		assert.deepEqual([pages.get(Board.name)?.plugin, pages.get(Board.name)?.value.title?.key], ["test-a", "a"]);
 		assert.ok(JSON.stringify(errors).includes("contributed twice"), JSON.stringify(errors));
+	});
+});
+
+describe("a kind's declared views (typed parts)", () => {
+	it("thingPage registers exactly the declared ids in their order: the types refuse others, and so does the load", async () => {
+		const view = <const Id extends string>(id: Id) => ({ view: id, title: title(id), area: "main" as const, View });
+		const parts = (views: readonly { readonly view: string }[]) => ({ title: title("board"), Icon: View, views });
+		for (const views of [
+			[view("test.board")],
+			[view("test.board.full"), view("test.board")],
+			[view("test.board"), view("test.other")],
+		]) {
+			// The types refuse each of these too (below); a JavaScript caller or a cast reaches the load's check.
+			const facet = defineFacet((_host, self) => {
+				thingPage(self, Board, parts(views) as never);
+			});
+			const tried = createHost<P4Principal>({ readyTimeout: 2000, onError: () => {} });
+			try {
+				const loaded = await tried.load([{ name: "test-views", facet }], context);
+				assert.match(
+					String(loaded.failed[0]?.error),
+					/test\.board: thingPage's views \[.*\] are not the kind's declared views \[test\.board, test\.board\.full\]/,
+				);
+			} finally {
+				await tried.close(context);
+			}
+		}
+		// Type tests: never run, only checked.
+		const _typed = (self: FacetSelf) => {
+			const board = view("test.board");
+			const full = view("test.board.full");
+			const other = view("test.defaults");
+			// @ts-expect-error a missing view
+			thingPage(self, Board, { ...parts([board]), views: [board] });
+			// @ts-expect-error another order
+			thingPage(self, Board, { ...parts([]), views: [full, board] });
+			// @ts-expect-error a view the kind doesn't declare
+			thingPage(self, Defaults, { ...parts([]), views: [other] });
+			thingPage(self, Board, { ...parts([]), views: [board, full] });
+		};
 	});
 });
 

@@ -33,8 +33,8 @@ export type ThingViewProps<K extends AnyKind = AnyKind> = {
 };
 
 /** One way to look at things of a kind: its id, its title under "Open with", where it sits, and its component. */
-export type ThingView<K extends AnyKind = AnyKind> = {
-	readonly view: string;
+export type ThingView<K extends AnyKind = AnyKind, Id extends string = string> = {
+	readonly view: Id;
 	readonly title: MessageData;
 	/** `main`: beside the navigation; `page`: the whole page (it may draw its own navigation). */
 	readonly area: "main" | "page";
@@ -42,15 +42,31 @@ export type ThingView<K extends AnyKind = AnyKind> = {
 };
 
 /**
- * What `thingPage` takes: the kind's title and icon, its views (the first is the default), its Settings part and make
- * step.
+ * What `thingPage` takes: the kind's title and icon, its views (exactly the ids the kind declares, in its order: the
+ * first is the default), its Settings part and make step.
  */
 export type ThingPageParts<K extends AnyKind> = {
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
-	readonly views: readonly ThingView<K>[];
+	readonly views: ViewsOf<K>;
 	readonly Settings?: ComponentType<ThingViewProps<K>>;
 	readonly Make?: ComponentType<MakeProps<InputOf<K>>>;
+};
+
+/** A kind's view ids as its declaration typed them (any ids for a kind typed loosely, as `AnyKind`). */
+export type ViewIdsOf<K> = K extends { readonly "~views"?: infer W extends readonly string[] } ? W : readonly string[];
+
+/**
+ * The views `thingPage` takes for kind `K`: one per declared id, in order (a tuple typed by the ids); any list for a
+ * kind typed loosely.
+ */
+type ViewsOf<K extends AnyKind> = number extends ViewIdsOf<K>["length"]
+	? readonly ThingView<K>[]
+	: ViewTuple<K, ViewIdsOf<K>>;
+
+/** One view per id of `W`, in its order (a mapped tuple). */
+type ViewTuple<K extends AnyKind, W extends readonly string[]> = {
+	readonly [I in keyof W]: ThingView<K, W[I] & string>;
 };
 
 /** The make input's type of kind `K`. */
@@ -103,7 +119,10 @@ export function thingPage<K extends AnyKind>(self: FacetSelf, Kind: K, parts?: T
 		collect(self, ThingPages, [{ kind: Kind.name, info: Kind.info, views: [] }]);
 		return;
 	}
-	const { title, Icon, views, Settings, Make } = parts;
+	const { title, Icon, Settings, Make } = parts;
+	// The tuple type is the declaration's ids, one view each.
+	const views = parts.views as readonly ThingView<K>[];
+	checkViews(Kind, views);
 	const entry: ThingPage = {
 		kind: Kind.name,
 		info: Kind.info,
@@ -120,6 +139,19 @@ export function thingPage<K extends AnyKind>(self: FacetSelf, Kind: K, parts?: T
 		...(Make === undefined ? {} : { Make: Make as ComponentType<MakeProps<unknown>> }),
 	};
 	collect(self, ThingPages, [entry]);
+}
+
+/**
+ * Declaration policy the types check too (a JavaScript caller, a cast): a kind's page registers exactly the views the
+ * kind declares, in that order, so a `ThingPart` typed by the declaration finds each.
+ */
+function checkViews(Kind: AnyKind, views: readonly { readonly view: string }[]): void {
+	const declared = Kind.info.views;
+	if (views.length === declared.length && views.every(({ view }, i) => view === declared[i])) return;
+	const ids = (list: readonly string[]) => `[${list.join(", ")}]`;
+	throw new Error(
+		`${Kind.name}: thingPage's views ${ids(views.map(({ view }) => view))} are not the kind's declared views ${ids(declared)}`,
+	);
 }
 
 /** Gives the add dialog the heading of the calling plugin's kinds: its title and icon (once per facet). */
