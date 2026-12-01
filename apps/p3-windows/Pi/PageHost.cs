@@ -2,8 +2,9 @@
 // (WebViewBridge.cs) and WebView2's navigation, message and process events, each told to the window's model of the page
 // (PageModel in Pi.Core), which signs in, says what the window shows and decides what to do. This is the model's view:
 // it does what the model asks with WebView2. The window (PiWindow.xaml.cs) measures, draws the cover and marks the
-// caption; it makes a new PageHost when WebView2's browser process ended. A host that is closed (the window closed, or
-// its browser process ended) changes nothing more: its late events are dropped and its unfinished work ends quietly.
+// caption; it makes a new PageHost when this one is done (WebView2's browser process ended, or the model asked for a
+// web view with a renderer: WebViewEnd). A host that is closed changes nothing more: its late events are dropped and
+// its unfinished work ends quietly.
 //
 // Whether the browser process ended is read from the process itself (held by its handle from the web view's start),
 // never guessed from time: WebView2 may fail a call because it ended before it raises `ProcessFailed`, and a browser

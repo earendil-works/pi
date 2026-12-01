@@ -1,8 +1,8 @@
 // The window's model of its page: what one web view hears, without WebView2 (`Pi/PageHost.cs` is the web view and
 // tells this model every event), taken through the window's state machine (WindowState.cs) and the navigation ids
 // (NavigationIds.cs), and what the web view does next (`IPageView`). It lives and dies with its web view: once closed
-// (the window closed, or WebView2's browser process ended) it changes nothing more, its late events are dropped and its
-// unfinished work ends quietly.
+// (the window closed, WebView2's browser process ended, or after the page's process ended no first values' script in
+// place serves the Pi) it changes nothing more, its late events are dropped and its unfinished work ends quietly.
 //
 // It signs in: it asks the channel (`IPiChannel`) for the Pi's address and an owner link (again every second while no
 // Pi answers: the app never starts one) and loads the link once the window's safe areas are in place for the first

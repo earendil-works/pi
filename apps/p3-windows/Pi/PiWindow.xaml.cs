@@ -47,8 +47,8 @@ public sealed partial class PiWindow : Window
 	bool closed;
 	/// <summary>Whether the cover holds the keyboard it took from the page.</summary>
 	bool keyboardHeld;
-	/// <summary>Whether a web view was replaced and no page was shown since.</summary>
-	bool replaced;
+	/// <summary>Whether a web view was replaced, for each reason, and no page was shown since.</summary>
+	readonly HashSet<WebViewEnd> replaced = [];
 
 	/// <summary>A window, centred on its screen, that starts showing the Pi once it is laid out.</summary>
 	public PiWindow()
@@ -166,23 +166,36 @@ public sealed partial class PiWindow : Window
 
 	/// <summary>
 	/// <paramref name="gone"/> is done for <paramref name="reason"/>: a new web view, signed in again; after its browser
-	/// ended, in a new environment. A browser that ends again before a page was shown since ends the app (`Run`): no
-	/// endless loop of web views (Opus, the Polish re-review). A web view replaced for want of a script counts for
-	/// nothing: it starts with a renderer, so it needs no other.
+	/// ended, in a new environment. A web view done again for the same reason before a page was shown since ends the app
+	/// (`Run`): no endless loop of web views (Opus, the Polish re-reviews). The reasons count apart: a web view replaced
+	/// for want of a script after a browser ended is no browser ending again.
 	/// </summary>
 	void ReplacePage(PageHost gone, WebViewEnd reason)
 	{
 		if (closed || page != gone) return;
-		if (reason == WebViewEnd.BrowserEnded)
-		{
-			if (replaced) throw new InvalidOperationException("WebView2's browser ended again before a page was shown");
-			replaced = true;
-			environment = CreateEnvironment();
-		}
-		gone.Close();
-		Root.Children.Remove(gone.View);
+		if (!replaced.Add(reason))
+			throw new InvalidOperationException($"a web view was done again for {reason} before a page was shown");
+		if (reason == WebViewEnd.BrowserEnded) environment = CreateEnvironment();
 		OnControls([]);
-		Run.Unawaited(StartPageAsync());
+		Run.Unawaited(ReplaceAsync(gone));
+	}
+
+	/// <summary>
+	/// Starts the next web view, then closes <paramref name="gone"/>: in the same environment, closing its last web view
+	/// first would end the browser under the new one, which would take that for its own browser ending (Astra, the
+	/// Polish re-review). <paramref name="gone"/>'s model is closed already: it changes nothing meanwhile.
+	/// </summary>
+	async Task ReplaceAsync(PageHost gone)
+	{
+		try
+		{
+			await StartPageAsync();
+		}
+		finally
+		{
+			gone.Close();
+			Root.Children.Remove(gone.View);
+		}
 	}
 
 	/// <summary>
@@ -222,7 +235,7 @@ public sealed partial class PiWindow : Window
 		bool shown = state is WindowState.Shown;
 		if (shown)
 		{
-			replaced = false;
+			replaced.Clear();
 			GiveKeyboardToPage();
 		}
 		Cover.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
