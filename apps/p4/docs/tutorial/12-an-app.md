@@ -565,12 +565,11 @@ import { type ReactNode, useState } from "react";
 import { mayMake, SessionWorkspace } from "@earendil-works/p4/v1";
 import {
   type WorkspaceViewProps, SessionMark, SettingsButton, useAction, useChildren, useMessages, useRegistry, useSessionRows,
-  useSheet, useWatch, useWorkspace, type ViewRoute,
+  SheetFrame, useSheet, useWatch, useWorkspace, type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type CodingWorkspace, CodingWorkspaces } from "./contract.web.tsx";
 import { messages } from "./messages.ts";
 import { NewSessionForm } from "./new-session.tsx";
-import { SheetFrame } from "./sheet-frame.tsx";
 
 /** What the app opens: a workspace's id, or undefined at its start. */
 type Open = string | undefined;
@@ -696,51 +695,10 @@ function NewSession({ workspace, onOpen }: { workspace: string; onOpen: OnOpen }
 }
 ```
 
-The form sits in a sheet's frame, a small component of the coding plugin: Elanor's `Modal` from 48rem, a full-screen
-`Drawer` below, each popup inside its `Viewport`, which places it above the backdrop. Its close button, Escape and a
-click on the backdrop all call `onClose`, which closes the sheet through `useSheet`, so the history entry goes with it.
-
-```tsx
-// coding/sheet-frame.tsx: a sheet's frame: a modal from 48rem, a full-screen drawer below; every way to dismiss it
-// calls onClose (the owner's sheet.close()).
-import { type ReactNode, useSyncExternalStore } from "react";
-import { Drawer, Modal } from "@earendil-works/elanor-react";
-
-export function SheetFrame({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const wide = useSyncExternalStore(subscribeWide, () => matchMedia(WIDE).matches, () => true);
-  const onOpenChange = (open: boolean) => { if (!open) onClose(); };   // Escape, the backdrop, the close button
-  return wide ? (
-    <Modal.Root open onOpenChange={onOpenChange}>
-      <Modal.Portal>
-        <Modal.Backdrop />
-        <Modal.Viewport>
-          <Modal.Popup><Modal.Title>{title}</Modal.Title><Modal.Body>{children}</Modal.Body><Modal.Close>×</Modal.Close></Modal.Popup>
-        </Modal.Viewport>
-      </Modal.Portal>
-    </Modal.Root>
-  ) : (
-    <Drawer.Root open onOpenChange={onOpenChange}>
-      <Drawer.Portal>
-        <Drawer.Backdrop />
-        <Drawer.Viewport>
-          <Drawer.Popup style={FULL_SCREEN}><Drawer.Title>{title}</Drawer.Title>{children}<Drawer.Close>×</Drawer.Close></Drawer.Popup>
-        </Drawer.Viewport>
-      </Drawer.Portal>
-    </Drawer.Root>
-  );
-}
-
-const WIDE = "(min-width: 48rem)";
-// A drawer's popup is as tall as its content by default; on a phone the sheet takes the whole screen.
-const FULL_SCREEN = { inlineSize: "100%", blockSize: "100%" };
-
-/** Calls `changed` when the window crosses `WIDE`. */
-function subscribeWide(changed: () => void): () => void {
-  const query = matchMedia(WIDE);
-  query.addEventListener("change", changed);
-  return () => query.removeEventListener("change", changed);
-}
-```
+The form sits in `/v1/web`'s sheet frame, `SheetFrame { title, onClose, children }`: Elanor's `Modal` from 48rem of
+the viewport, a full-screen `Drawer` below (a sheet covers the page, so the viewport decides). Its close button,
+Escape and a click on the backdrop all call `onClose`, which closes the sheet through `useSheet`, so the history
+entry goes with it; the frame never closes itself.
 
 - **The rail opens with the route,** never with `useOpenWorkspace`: `route.go(session)` writes the app's piece through
   its host (the page, or a Super Admin tab), so Back steps through the sessions and projects Anna clicked, full page and

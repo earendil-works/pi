@@ -1448,13 +1448,16 @@ Two footguns, both documented in `thing-practices.md`:
    yet (a person, a group, one session's agent) is added by setting a tick for it; the form offers parties through the
    picker.
 2. **Headless:** `useWhoMay(workspace, thing, { ticks?, parties? })` answers `{ kind: "loading" }`,
-   `{ kind: "denied" }` or `{ kind: "ready", ticks, lines, set, toggle }`. A line is `{ party, label, cells }`; a cell
-   `{ local, effective, look, next, canTurn: { on, off }, reason? }`. `local` is the cell's own value; `look` is
+   `{ kind: "denied" }` or `{ kind: "ready", ticks, lines, moreAfter, more, set, toggle }` (`ticks` the columns, only
+   those named; `lines` only the party kinds named, paged). A line is `{ party, key, rank, label, sort, cells }`
+   (`key` its `partyKey`, `rank` 0 for Everyone here, 1 for Agents, 2 for the others: the order is `rank`, `sort`,
+   `key`), `cells` a map by column name; a cell `{ local, effective, others, look, next, canTurn: { on, off },
+   reason? }`. `local` is the cell's own value; `others` whether another route gives the tick; `look` is
    `"given" | "withheld" | "inherited" | "empty" | "locked"` (✓, ✕, greyed ✓, empty, the owner's Manage ticks); `next`
    lists the values a click may write, in the cycle's order (none → given → withheld); `reason` says why a change
    isn't offered.
-3. **Components:** `<ShareAndTicks workspace thing layout="table" | "cards" | "compact" ticks? parties? />`, the Who may
-   table in the Share modal.
+3. **Components:** `<ShareAndTicks workspace thing layout?="table" | "cards" ticks? parties? />`, the Who may table
+   (section 18), in the Share modal too; the layout by its own width unless `layout` names one.
 
 Writes:
 - `setTick` / `set(party, tick, value, ctx)`: the one local cell (this workspace, party, tick): its row of the manual
@@ -1474,7 +1477,7 @@ function RobotTalkers({ robot, agent }: { robot: string; agent: string }) {
   const action = useAction();
   if (form.kind !== "ready") return null;
   return form.lines.map((line) => {
-    const cell = line.cells.get("send")!;
+    const cell = line.cells.send!;
     return <Switch key={partyKey(line.party)} label={line.label} checked={cell.effective} hint={cell.reason}
       disabled={cell.effective ? !cell.canTurn.off : !cell.canTurn.on}
       onCheckedChange={(on) => action.run((ctx) => form.toggle(line.party, "send", on, ctx))} />;
@@ -1820,11 +1823,11 @@ section 2's table.
 | `ThingPart { kind?, workspace, thing, part }` | a kind's own part, embedded: its Settings part or one of its views, as its plugin registered it, holding the thing as the person; the thing's kind found where it sits (`useLocate`), never from the caller; nothing while it loads, for a bare row, or for a part the kind doesn't have. `part` is `"Settings" \| <view id>`; with `kind` it is typed by the kind's declared views (`<ThingPart kind={NotesKind} part="notes.notes" ... />`), without it any id (generic callers such as Super Admin) |
 | `KindMake { workspace, kind, onReady }` *(reference)* | a kind's or workspace kind's make step (its `Make`, given `MakeProps<Input>`), `kind` by name; nothing for a kind without one |
 | `AddThing { workspace, of?, onAdded, onClose }` (`of`: a kind or an interface, as list filters take it) | make (what `makes` offers) or link (what `useLinkable` offers) |
-| `WhatIsHere { workspace, kinds? }` | things here and from above, with Hide switches and the workspace default "Show things from above" (`setShowsThings`); the management listing for Hide, Link and Manage ticks holders; paged, no counts |
-| `WhoIsHere { workspace }` | people here and from above (`useWorkspacePeople`), with switches, Take out and the workspace default "Show people from above" (`setShowsPeople`) for Manage people holders; Invite, Make group |
-| `Invite { workspace, onClose }` | the invite dialog |
-| `ShareAndTicks { workspace, thing, layout?, ticks?, parties? }` | the Who may table (section 11) |
-| `ManageDialog { workspace, part: "what" \| "share", thing?, onClose }` | What is here or the Share modal (the Who may table of `thing`) in a modal or a phone sheet |
+| `WhatIsHere { workspace, of? }` (`of`: a kind or an interface) | things here and from above (the hidden ones folded for a Hide holder), with Hide switches and the workspace default "Show things from above" (`setShowsThings`); the management listing for Hide, Link and Manage ticks holders, a bare row opening its Share dialog for a Manage ticks holder; a row's name opens it through the view host; Add (the add dialog) with Make or Link; paged with "More", no counts |
+| `WhoIsHere { workspace }` | people here and from above (`useWorkspacePeople`), with switches, Take out (never a session's own agent there) and the workspace default "Show people from above" (`setShowsPeople`) for Manage people holders; Invite, Make group, and Add (someone already on this Pi, through the picker, then `putIn`) |
+| `Invite { workspace, onClose }` | the invite dialog: member or guest, one use or several, how long it is valid, an optional group (`usePicker`'s `inviteGroup`); the link to copy (`Workspace.invite`) |
+| `ShareAndTicks { workspace, thing, layout?, ticks?, parties? }` | the Who may table (section 11): a line per party, a column per tick, each cell's look with its reason as a tooltip, a click writing its first `next` value; on a workspace one Make column reading All, Some or None, its grants (`@make:*`, each interface with its kinds, the other kinds) in a popover or a phone sheet; a party added through the picker; `table` or `cards` by its own width unless `layout` names one |
+| `ManageDialog { workspace, onClose } & ({ part: "what" } \| { part: "share", thing })` | What is here or the Share modal (the Who may table of `thing`) in a modal or a phone sheet |
 | `ModelPicker { models, value, onChange? }` | picks a `ModelChoice` from `SessionModels`' or `NewSessionModels`' `models`; read-only without `onChange` |
 | `FromLabel { origin }` | "from Coding" or "from above", an `Origin` under the hidden-names rule |
 | `SettingsButton { workspace }` | opens **that** workspace's Settings: on the host's own target it switches the face to Settings, otherwise it asks the host (`useViewHost().openTarget({ kind: "workspace", workspace }, "settings")`): in Super Admin's Coding tab showing session S, S's gear opens S's tab on Settings; full page it navigates to `/w/<S>/settings` |

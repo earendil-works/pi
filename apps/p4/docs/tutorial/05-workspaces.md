@@ -304,7 +304,7 @@ import { AddThing } from "@earendil-works/p4/v1/web";
 import { NotesKind } from "@earendil-works/p4/v1";            // p4 promises every built-in kind
 
 // Birthday's "Add a notebook" button: make a new one, or link one from elsewhere (Leo's Wish list)
-{adding && <AddThing workspace={birthday} kinds={[NotesKind]} onAdded={() => setAdding(false)} onClose={() => setAdding(false)} />}
+{adding && <AddThing workspace={birthday} of={NotesKind} onAdded={() => setAdding(false)} onClose={() => setAdding(false)} />}
 ```
 
 What its Link tab does underneath, with the same calls any page may use:
