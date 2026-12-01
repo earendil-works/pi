@@ -406,6 +406,20 @@ public sealed class PageModelTests
 		model.Measured();
 		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded }, view.Ends);
 		Assert.AreEqual(0, view.Ended.Count);
+		// A commit's show WebView2 fails at once because the browser ended: the commit changes nothing after that (Opus,
+		// the fixes' reviews).
+		Make();
+		SignInAndLoad();
+		view.Stamp = () => model.Sending;
+		view.FailAtOnce = sent =>
+		{
+			view.BrowserExited = true;
+			model.ScriptFailed(error, sent);
+		};
+		int shown = view.Shown.Count;
+		model.ContentLoading(1, errorPage: false);
+		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded }, view.Ends);
+		Assert.AreEqual(shown, view.Shown.Count, "nothing shown after the model closed");
 	}
 
 	[TestMethod]

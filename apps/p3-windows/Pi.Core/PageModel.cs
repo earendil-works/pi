@@ -216,6 +216,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		committingLatest = counts;
 		var document = view.AskForReady();
 		committingLatest = false;
+		// A failure WebView2 reported at once may have closed the model (the browser ended, a recovery spent).
+		if (Closed) return;
 		Handle(new WindowEvent.Committed(counts ? document : null));
 		// A replaced navigation's document after the latest ended: the show just sent asks it.
 		if (WindowStates.AsksAgain(State, navigations) && document is { } asked)
@@ -242,9 +244,12 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			SignIn();
 			return;
 		}
-		// A replaced navigation's document stays: nothing else would ever ask it.
-		if (WindowStates.AsksAgain(State, navigations) && view.AskForReady() is { } number)
-			Handle(new WindowEvent.AskedAgain(number));
+		// A replaced navigation's document stays: nothing else would ever ask it. A failure WebView2 reports at once may
+		// close the model meanwhile.
+		if (WindowStates.AsksAgain(State, navigations))
+		{
+			if (view.AskForReady() is { } number && !Closed) Handle(new WindowEvent.AskedAgain(number));
+		}
 		// The document a script missed while the navigation was under way stays too: it gets a fresh show, which spends
 		// nothing (the navigation aborted the script, nothing failed); only that show failing counts.
 		else if (latest && missed == generation)
