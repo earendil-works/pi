@@ -1,17 +1,18 @@
 // The window's states and their transitions (WindowState.cs), event by event as the macOS app's: signing in, waiting
 // for a Pi and measuring before the first load; a commit of the latest navigation, which starts a covered document
-// numbered by the values sent to it again and clears the controls; a ready in the app's version with that number or a
-// later one shows the document, an older number (the first values' 0 included) or another version nothing; a ready
-// during a navigation away from the document is kept and shows it when the latest navigation ends without a commit,
-// also when another one replaced the first, and is dropped by a commit or a hello in another version; a hello in
-// another version covers a shown page, one in the app's changes nothing; the page's controls count only with the
-// current document's number or a later one; a replaced navigation's commit gives no number and its end changes the
-// state in nothing (an error page's commit gives none either: PageHost); the window lost its Pi, and signs in again,
-// once no navigation is under way, when the latest navigation failed as if the Pi were gone and left no numbered
-// document, or when the document there was cut off before it was shown, in either order of its failure and a navigation
-// away from it; a download does not itself sign in; each reachable state's debug string and progress indicator, in the
-// macOS app's words; and which navigation counts (NavigationIds.cs): the latest of this sign-in, none of an earlier
-// one, and whether the navigation that committed the document there failed before it was shown.
+// numbered by the values sent to it again and clears the controls; a ready with that number or a later one shows the
+// document, an older number (the first values' 0 included) nothing (one in another version never comes: the parse
+// drops it, HostBridgeTests); a ready during a navigation away from the document is kept and shows it when the
+// latest navigation ends without a commit, also when another one replaced the first, and is dropped by a commit or a
+// hello in another version; a hello in another version covers a shown page, one in the app's changes nothing; the
+// page's controls count only with the current document's number or a later one; a replaced navigation's commit gives
+// no number and its end changes the state in nothing (an error page's commit gives none either: PageHost); the
+// window lost its Pi, and signs in again, once no navigation is under way, when the latest navigation failed as if
+// the Pi were gone and left no numbered document, or when the document there was cut off before it was shown, in
+// either order of its failure and a navigation away from it; a download does not itself sign in; each reachable
+// state's debug string and progress indicator, in the macOS app's words; and which navigation counts
+// (NavigationIds.cs): the latest of this sign-in, none of an earlier one, and whether the navigation that committed
+// the document there failed before it was shown.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -69,8 +70,7 @@ public sealed class WindowStateTests
 		CollectionAssert.AreEqual(effects, done.ToArray(), why ?? $"{state} after {@event}");
 	}
 
-	static WindowEvent Ready(long sequence, int version = HostBridge.Version) =>
-		new WindowEvent.Ready(version, sequence);
+	static WindowEvent Ready(long sequence) => new WindowEvent.Ready(sequence);
 
 	static readonly WindowEvent Started = new WindowEvent.NavigationStarted();
 	static readonly WindowEvent Ended = new WindowEvent.NavigationEnded(Replaced: false);
@@ -223,14 +223,12 @@ public sealed class WindowStateTests
 	}
 
 	[TestMethod]
-	public void AReadyWithTheDocumentsNumberOrALaterOneInTheAppsVersionShowsIt()
+	public void AReadyWithTheDocumentsNumberOrALaterOneShowsIt()
 	{
 		AssertNext(Loading(4), Ready(4), Shown(4), Nothing);
 		AssertNext(Loading(4), Ready(9), Shown(4), Nothing, "later values of the same document");
 		AssertNext(Loading(4), Ready(3), Loading(4), Nothing, "the document before's");
 		AssertNext(Loading(4), Ready(0), Loading(4), Nothing, "the first values: the next document's, maybe");
-		AssertNext(Loading(4), Ready(4, HostBridge.Version + 1), Loading(4), Nothing, "a bridge of another version");
-		AssertNext(Loading(4, navigating: true), Ready(4, HostBridge.Version + 1), Loading(4, navigating: true), Nothing);
 		AssertNext(Loading(null), Ready(9), Loading(null), Nothing, "no document of the signed-in Pi");
 		AssertNext(Loading(4, navigating: true), Ready(4), Loading(4, navigating: true, readyMeanwhile: true), Nothing);
 		AssertNext(Shown(4), Ready(9), Shown(4), Nothing);
@@ -264,7 +262,7 @@ public sealed class WindowStateTests
 		var kept = Loading(4, navigating: true, readyMeanwhile: true);
 		AssertNext(kept, Ended, Shown(4), Nothing);
 		AssertNext(kept, Replaced, kept, Nothing, "another navigation is under way");
-		// A navigation replacing the one under way keeps it: the page says ready once for its values (Astra, Fable,
+		// A navigation replacing the one under way keeps it: the page answers a show once only (Astra, Fable,
 		// review of the state machine: it stayed covered for good).
 		AssertNext(kept, Started, kept, Nothing);
 		AssertNext(Loading(4, navigating: true), Ended, Loading(4), Nothing);

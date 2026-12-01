@@ -11,13 +11,13 @@
 //   Shown          the page is on screen; a navigation away from it may be under way
 //
 // Which document a page message belongs to is told by number, never by when it came: WebView2 tells of a commit
-// (`ContentLoading`) in no order with the page's messages. After a document committed, the app sends it the current
-// values again with a new number (the bridge's `sequence`); only that document can answer with it, so a `ready` (in the
-// app's version) or controls with that number or a later one are that document's, and anything older counts for nothing
-// (it may be the document before's). The page is shown on such a `ready` with no navigation away from it under way. A
-// `ready` during such a navigation is kept, also when another navigation replaces it (the page says `ready` once for
-// its values): the document is shown once the latest navigation ends without a commit. Only a commit or a `hello` in
-// another version drops it.
+// (`ContentLoading`) in no order with the page's messages. After a document committed, the app asks it for `ready` with
+// `show`: the current values again with a new number (the bridge's `sequence`), which only that document can answer
+// with, so a `ready` (in the app's version) or controls with that number or a later one are that document's, and
+// anything older counts for nothing (it may be the document before's). The page is shown on such a `ready` with no
+// navigation away from it under way. A `ready` during such a navigation is kept, also when another navigation replaces
+// it (the page answers a `show` once only): the document is shown once the latest navigation ends without a commit.
+// Only a commit or a `hello` in another version drops it.
 //
 // Trust: only a commit of the latest navigation started in this sign-in gives the document a number (an error page's
 // none: it is no document of the Pi), and a navigation another replaced is not the one whose end counts
@@ -142,10 +142,10 @@ public abstract record WindowEvent
 	public sealed record Hello(long Version) : WindowEvent;
 
 	/// <summary>
-	/// The page said the values numbered <paramref name="Sequence"/> are on screen, speaking
-	/// <paramref name="Version"/>.
+	/// The page said the values numbered <paramref name="Sequence"/> are on screen, in the app's version
+	/// (<see cref="PageMessage.Parse"/> takes no other).
 	/// </summary>
-	public sealed record Ready(long Version, long Sequence) : WindowEvent;
+	public sealed record Ready(long Sequence) : WindowEvent;
 }
 
 /// <summary>What the window does after a transition.</summary>
@@ -203,7 +203,7 @@ public static class WindowStates
 				_ => state,
 			}, []),
 			WindowEvent.Hello hello => Greet(state, hello.Version),
-			WindowEvent.Ready ready => (Ready(state, ready.Version, ready.Sequence), []),
+			WindowEvent.Ready ready => (Ready(state, ready.Sequence), []),
 			_ => (state, []),
 		};
 
@@ -272,14 +272,13 @@ public static class WindowStates
 	};
 
 	/// <summary>
-	/// A ready in <paramref name="version"/> for the values numbered <paramref name="sequence"/>: shows the loading
-	/// document if it is the app's version and that document's number or a later one, or keeps it while a navigation
-	/// away is under way.
+	/// A ready for the values numbered <paramref name="sequence"/>: shows the loading document if it is that document's
+	/// number or a later one, or keeps it while a navigation away is under way.
 	/// </summary>
-	static WindowState Ready(WindowState state, long version, long sequence) => state switch
+	static WindowState Ready(WindowState state, long sequence) => state switch
 	{
-		WindowState.Loading { Document: { } document } loading when version == HostBridge.Version &&
-			sequence >= document => loading.Navigation is NavigationState.UnderWay
+		WindowState.Loading { Document: { } document } loading when sequence >= document =>
+			loading.Navigation is NavigationState.UnderWay
 				? loading with { Navigation = new NavigationState.UnderWay(true) }
 				: new WindowState.Shown(loading.Origin, document, false),
 		_ => state,

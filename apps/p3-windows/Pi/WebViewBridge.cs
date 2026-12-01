@@ -5,9 +5,9 @@
 // script asynchronously, so replacements run one after another, each putting in place the values current when it runs;
 // the owner link is loaded only once no replacement is under way and the script in place has the current values
 // (`InstalledAsync`). A replacement that failed is reported to whoever awaits it (the sign-in) and does not stop the
-// next. A change goes to the document there now, and again to each new document when it commits, with a new number
-// (`Send`), which the window waits for. A document a page reloads itself starts with whatever script is in place
-// then; the change at its commit corrects it.
+// next. A change goes to the document there now; each new document, when it commits, is asked for `ready` with `show`
+// (`Show`): the current values with a new number, which the window waits for. A document a page reloads itself starts
+// with whatever script is in place then; the `show` at its commit corrects it.
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 
@@ -36,20 +36,26 @@ sealed class WebViewBridge(CoreWebView2 core)
 		// Not awaited here: the sign-in awaits the installs before it loads the owner link; a failed one is tried again
 		// by the next (WebView2 fails one only when its browser process ended, and then this web view is replaced).
 		_ = Install();
-		_ = Send();
+		_ = Send(HostBridge.Change);
 	}
 
 	/// <summary>
-	/// Numbers the current values anew and sends them to the document there as a change (a new document, or one whose
-	/// values changed); the number, none before any values or while signed out. A new document's ready with that number
-	/// or a later one is the first that can count for it.
+	/// Asks the document committed just now for <c>ready</c> (the bridge's <c>show</c>): the current values with a new
+	/// number, which it returns (none before any values or while signed out). The document's ready with that number or a
+	/// later one is the first that can count for it.
 	/// </summary>
-	public long? Send()
+	public long? Show() => Send(HostBridge.Show);
+
+	/// <summary>
+	/// Numbers the current values anew and sends them to the document there as the message <paramref name="script"/>
+	/// makes; the number, none before any values or while signed out.
+	/// </summary>
+	long? Send(Func<SafeAreas, long, Uri, string> script)
 	{
 		if (areas is null || Origin is null) return null;
 		sequence++;
 		// Fire and forget: a document that went away meanwhile gets the next document's values from the script instead.
-		_ = core.ExecuteScriptAsync(HostBridge.Change(areas, sequence, Origin));
+		_ = core.ExecuteScriptAsync(script(areas, sequence, Origin));
 		return sequence;
 	}
 

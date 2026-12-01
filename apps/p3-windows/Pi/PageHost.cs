@@ -7,11 +7,11 @@
 // It signs in: it asks the channel for the Pi's address and an owner link (again every second while no Pi answers: the
 // app never starts one) and loads the link once the window's safe areas are in place for the first document, so the
 // page's first layout has them. Every event goes through the window's state machine, which says what the window shows
-// and what to do next (load the owner link, forget the page's controls). After a document committed, the host sends it
-// the values again with a new number; the window shows the document once it said `ready` in the app's version with that
-// number or a later one (the values with it are on screen), and takes its controls only with such a number. When the
-// page's process ends or the Pi goes away it signs in again with a fresh owner link (the one before is used up). One
-// sign-in at a time.
+// and what to do next (load the owner link, forget the page's controls). After a document committed, the host asks it
+// for `ready` with `show`: the values again with a new number; the window shows the document once it said `ready` in
+// the app's version with that number or a later one (the values with it are on screen), and takes its controls only
+// with such a number. When the page's process ends or the Pi goes away it signs in again with a fresh owner link (the
+// one before is used up). One sign-in at a time.
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
@@ -242,16 +242,16 @@ sealed class PageHost
 	static void OpenOutside(string uri) => _ = Launcher.LaunchUriAsync(new Uri(uri));
 
 	/// <summary>
-	/// A new document committed: give it the current values again with a new number, and cover it until it said ready
-	/// with that number or a later one.
+	/// A new document committed: ask it for ready with the current values and a new number (<c>show</c>), and cover it
+	/// until it said ready with that number or a later one.
 	/// </summary>
 	void OnContentLoading(CoreWebView2 sender, CoreWebView2ContentLoadingEventArgs args)
 	{
 		if (closed.IsCancellationRequested) return;
 		navigations.Committed(args.NavigationId);
-		// The number is the send's, sent on every commit. The window takes it as the number the document's messages must
+		// The number is the show's, sent on every commit. The window takes it as the number the document's messages must
 		// reach only for a document of the latest navigation that is no error page (WebView2's never says ready).
-		var document = bridge!.Send();
+		var document = bridge!.Show();
 		bool counts = navigations.IsLatest(args.NavigationId) && !args.IsErrorPage;
 		Handle(new WindowEvent.Committed(counts ? document : null));
 	}
@@ -291,7 +291,7 @@ sealed class PageHost
 				Handle(new WindowEvent.Hello(hello.Version));
 				break;
 			case PageMessage.Ready ready:
-				Handle(new WindowEvent.Ready(ready.Version, ready.Sequence));
+				Handle(new WindowEvent.Ready(ready.Sequence));
 				break;
 			case PageMessage.Controls reported when state.TakesControls(reported.Sequence):
 				events.Controls(reported.Rects);

@@ -5,12 +5,12 @@
 // test answers caption on the empty bar, client on the page's controls and the content, and minimize, maximize (Snap
 // Layouts) and close on the caption buttons. A click on a page control reaches the page; a drag on the empty bar moves
 // the window, one from a control does not (the control got the press). The values and the caption follow a resize (also
-// of the height alone), maximized and back, minimized and back, and full screen (F11, also with the page focused): the
-// whole top edge the page's, no caption buttons, no caption; F11 again, windowed as before. A frame inside the page
-// gets no `window.piHost`, and what it posts changes nothing. A reloaded document is shown again, with values numbered
-// higher than the document before's. After the page's process ended the window signs in again and shows a new
-// document, its values numbered on (the web view stays); after WebView2's browser process ended it makes a new web view
-// and shows a new document.
+// of the height alone), maximized and back, minimized and back (the page answers none of these changes), and full
+// screen (F11, also with the page focused): the whole top edge the page's, no caption buttons, no caption; F11 again,
+// windowed as before. A frame inside the page gets no `window.piHost`, and what it posts changes nothing. A reloaded
+// document is shown again, with values numbered higher than the document before's. After the page's process ended the
+// window signs in again and shows a new document, its values numbered on (the web view stays); after WebView2's browser
+// process ended it makes a new web view and shows a new document.
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using FlaUI.Core.WindowsAPI;
@@ -114,6 +114,9 @@ public sealed class WindowTests
 	public void TheValuesAndTheCaptionFollowAResizeAMaximizeAndAMinimize()
 	{
 		var before = app.Bounds;
+		// The answer that showed the page, numbered as its values: UI Automation may still read an earlier one, or none
+		// (Opus, Astra, Fable, review of the envelope).
+		string answered = app.ValueUntil("answers", value => value.EndsWith($", last {app.Value("sequence")}"));
 		int narrower = before.Width - (int)(200 * app.Scale);
 		app.Resize(narrower, before.Height);
 		PiApp.Until(() => "the window narrower", () => app.Bounds.Width == narrower);
@@ -139,6 +142,8 @@ public sealed class WindowTests
 		PiApp.Until(() => "the window back", () => !app.Minimized);
 		AssertControlsAreClient();
 		Assert.AreEqual("caption", app.HitTest(4, Bar / 2));
+		// The page answers a show only: no change was (Fable, review of show).
+		Assert.AreEqual(answered, app.Value("answers"));
 	}
 
 	[TestMethod]

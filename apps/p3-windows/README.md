@@ -65,7 +65,8 @@ by hand (older files still have lines over it). The root `npm run check` does no
     on the caption buttons; a click on a control reaches the page, a drag on the empty bar moves the window, one from a
     control does not;
   - the values and the caption follow a resize (also of the height alone), a maximize, a minimize and full screen (F11,
-    also with the page focused), and a larger text size (the page's CSS pixels are then not DIPs);
+    also with the page focused), and a larger text size (the page's CSS pixels are then not DIPs); the page answers
+    none of these changes (it answers the app's `show` only);
   - a frame inside the page gets no `window.piHost` and what it posts changes nothing;
   - a reloaded document is shown again, with values numbered higher; after the page's or WebView2's browser process
     ended, the window shows a new document (after the page's, its values numbered on);
@@ -85,9 +86,9 @@ by hand (older files still have lines over it). The root `npm run check` does no
 
 ## Known limits
 
-- The cover stays until the page says `ready` in the app's version with the number of the values the app sent it after
-  its commit (or a later one), so the window shows no page when that never comes (a page without the host bridge or
-  with one of another version, an error page). The fallback screen is ERNDL-1185.
+- The cover stays until the page answers the app's `show` (sent after its commit) with `ready` in the app's version and
+  the `show`'s number (or a later one), so the window shows no page when that never comes (a page without the host
+  bridge or with one of another version, an error page). The fallback screen is ERNDL-1185.
 - The flash test reads the screen about every 25 to 40 ms, so a flash of a single frame can pass it; it catches the
   flashes the window had before `FirstFrame.cs` (in the VM without a GPU, in most runs), and Chromium's empty canvas
   that showed when the page said it was ready right after its paint, before WebView2 presented it (with a GPU, 2 of 20

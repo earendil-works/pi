@@ -84,7 +84,6 @@ public sealed record SafeAreas(Insets Insets, Rect TitlebarArea, IReadOnlyList<R
 		using (var json = new Utf8JsonWriter(buffer))
 		{
 			json.WriteStartObject();
-			json.WriteNumber("version", HostBridge.Version);
 			json.WriteStartObject("insets");
 			json.WriteNumber("top", Insets.Top);
 			json.WriteNumber("right", Insets.Right);

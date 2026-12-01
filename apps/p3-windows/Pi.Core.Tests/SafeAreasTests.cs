@@ -21,8 +21,8 @@ public sealed class SafeAreasTests
 		var areas = SafeAreas.Measure(1100, Tall);
 		using var json = JsonDocument.Parse(areas.ToJson());
 		var root = json.RootElement;
-		CollectionAssert.AreEqual(new[] { "version", "insets", "titlebarArea", "regions" }, Names(root));
-		Assert.AreEqual(1, root.GetProperty("version").GetInt32());
+		// No version: the bridge's messages carry it, around the safe areas.
+		CollectionAssert.AreEqual(new[] { "insets", "titlebarArea", "regions" }, Names(root));
 		CollectionAssert.AreEqual(new[] { "top", "right", "bottom", "left" }, Names(root.GetProperty("insets")));
 		Assert.AreEqual(48, root.GetProperty("insets").GetProperty("top").GetDouble());
 		CollectionAssert.AreEqual(new[] { "x", "y", "width", "height" }, Names(root.GetProperty("titlebarArea")));
