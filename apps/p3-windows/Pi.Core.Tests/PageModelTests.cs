@@ -607,6 +607,8 @@ public sealed class PageModelTests
 		var ended = new PageModel(channel, view, TimeSpan.FromMilliseconds(1), false);
 		ended.Start();
 		ended.RendererExited();
+		// Its browser ends: retiring it changes nothing of what it carries.
+		ended.BrowserExited();
 		Assert.IsTrue(ended.PageProcessEndedUnshown);
 		model = new PageModel(channel, view, TimeSpan.FromMilliseconds(1), ended.PageProcessEndedUnshown);
 		SignInAndLoad();
