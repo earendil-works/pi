@@ -1341,9 +1341,9 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   an anonymous one gets a new person, made and put in in one commit, then signed in (`SignInFlow.identify` and
   `complete` with `makes: "none"`), then a one-use link is spent. Until then the link stays marked with its new person,
   so a failed sign-in spends nothing and the next post signs the same person in; of two completions racing, only the one
-  that spends the link keeps its sign-in (the other's is revoked). A several-use link marks no one: a redemption whose
-  sign-in failed leaves its person without a sign-in, and a retry is a new redemption, a new person (several uses make
-  distinct people by design). A several-use link can't be revoked before it expires (at most 90 days). A person sees and
+  that spends the link keeps its sign-in (the other's is revoked, as is one whose spend fails). A several-use link marks
+  no one: a redemption whose sign-in failed leaves its person without a sign-in, and a retry is a new redemption, a new
+  person (several uses make distinct people by design). A several-use link can't be revoked before it expires (at most 90 days). A person sees and
   ends their own sign-ins on `/me` (`SignIns`: `revoke({ person, id })`).
 - **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its
   secret's hash, provider and subject, label, kind, the person), read by key for each request in the transaction that

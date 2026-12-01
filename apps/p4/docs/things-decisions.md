@@ -1356,11 +1356,11 @@ problem and recommendation.
        its ticks each kind's `guests` ticks capped per tick by Everyone here, never rows of its own; shares and their
        levels (98, 100, 103) come later with their own item.
      - **An invite redeems first, then signs in:** the redemption makes the new person and puts them in in one commit
-       (checked again: the maker's Manage people, the group's manager, expiry), then the sign-in plugin's `invite`
-       provider issues the sign-in, then the link is spent; a one-use link stays marked with its new person until then,
-       so a failed sign-in spends nothing, and of two completions racing only the one that spends the link keeps its
-       sign-in (the other's is revoked). Rejected: making the person through the sign-in flow first (a redemption
-       refused afterwards left a person in no workspace). A person's or an agent's invite writes by hand (182); an
+       (checked again: the maker's Manage people, the group's manager and subtree, expiry), then the sign-in plugin's
+       `invite` provider issues the sign-in, then the link is spent; a one-use link stays marked with its new person
+       until then, so a failed sign-in spends nothing, and of two completions racing only the one that spends the link
+       keeps its sign-in (the other's is revoked, as is one whose spend fails). Rejected: making the person through the
+       sign-in flow first (a redemption refused afterwards left a person in no workspace). A person's or an agent's invite writes by hand (182); an
        automated source's writes are its own, taken back by its cleanup with the links it made; a removed person's links
        go with them.
      - **A redemption does all the link says or nothing:** a guest link is refused while the Guests group is taken out
