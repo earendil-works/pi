@@ -1,0 +1,13 @@
+// The base page's own texts (everything that reaches the page is a message): what the page signed out says. The page
+// signed out has no host, so no reader's language: it reads the first catalog, English.
+
+import { defineMessages } from "@earendil-works/p4/v1";
+
+/** The page's messages, by key. */
+export const messages = defineMessages("p4.page", {
+	en: {
+		signedOut: "Signed out",
+		signInHere: "Open a sign-in link to use Pi here.",
+		ownerLink: "On the computer Pi runs on, the p4 command prints the owner's sign-in link.",
+	},
+});

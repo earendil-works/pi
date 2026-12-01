@@ -112,9 +112,11 @@ describe("the bases", () => {
 				"src/api/v1/web.ts",
 				"src/api/v1/with-ticks.ts",
 				"src/app.ts",
+				"src/web/messages.ts",
 				"src/web/page.css",
 				"src/web/page.tsx",
 				"src/web/reset.css",
+				"src/web/signed-out.tsx",
 			].sort(),
 		);
 	});

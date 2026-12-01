@@ -21,6 +21,7 @@ import * as jsx from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
 import { keyEntry } from "../api/v1/route.ts";
 import { LINK_PROTOCOL, PAGE_SIGN_IN_STORAGE, SIGN_IN_STORAGE, SIGNED_IN_PATH, TOKEN_PROTOCOL } from "../app.ts";
+import { SignedOut } from "./signed-out.tsx";
 
 /** The connection's state, kept from the first report on: the page facet's object may go live after it. */
 let connection: ConnectionState = "connecting";
@@ -54,16 +55,6 @@ const pageFacet = defineFacet((host) => {
 		self.contribute(PageConnection, state);
 	});
 });
-
-/** The page signed out: no token, or one the server refuses (revoked, expired). */
-function SignedOut() {
-	return (
-		<main className="p4-signed-out">
-			<h1>Signed out</h1>
-			<p>Open a sign-in link to use Pi here. On the computer Pi runs on, `p4` prints the owner's.</p>
-		</main>
-	);
-}
 
 /** The page's one React root (the entry's page template has the element): the page, or the signed-out view. */
 const root = createRoot(document.getElementById("root")!);

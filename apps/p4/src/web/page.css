@@ -8,3 +8,8 @@
 
 @import "./reset.css" layer(reset);
 @import "@earendil-works/elanor-react/elanor.min.css";
+
+/* The page signed out (signed-out.tsx): Elanor's empty state kept off the window's edges on a phone. */
+.p4-signed-out {
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+}
