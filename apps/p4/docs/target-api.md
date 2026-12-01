@@ -1365,12 +1365,15 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   one of theirs and closes its links). **Signing out** is `signOut(ctx)` (`/v1/web`): a `POST` to `SIGN_OUT_PATH`
   (`/_p4/sign-out`), authenticated as every route that needs a principal is (Chord's 401 without one), ends the sign-in
   it is authenticated as and answers 204 (also when a request just before ended it); then the page forgets its token,
-  only while it is still the one stored, and loads signed out. The sign-in it ends is the one the page started with
-  (its link's; the page keeps that token in this tab's `sessionStorage`), never whatever the origin's storage holds at
-  the click: another tab may have stored another token, or none. It goes over HTTP, not the page's link: ending the
-  sign-in closes that link, so an answer sent over it would be lost. Only a sign-in the sign-in plugin issued ends
-  there: one another authenticator signed the request in with is refused (403), and `signOut` rejects with Chord's
-  `forbidden`; a server that can't be reached or fails rejects with an error; either way the page stays signed in.
+  only while it is still the one stored, and loads again: signed out, or, when another tab stored another sign-in
+  meanwhile, signed in with that one (whoever it signs in, another person included). The sign-in it ends is the one the
+  page started with (its link's; the page keeps that token in this tab's `sessionStorage`), never whatever the origin's
+  storage holds at the click: another tab may have stored another token, or none. It goes over HTTP, not the page's
+  link: ending the sign-in closes that link, so an answer sent over it would be lost. The route ends only sign-ins the
+  sign-in plugin's own authenticator made (it marks the principals it signs requests in as, a mark a reload of the
+  plugin keeps), whatever a token looks like: a request another authenticator signed in is refused (403), and
+  `signOut` rejects with Chord's `forbidden`; a server that can't be reached or fails rejects with an error; either way
+  the page stays signed in.
 - **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its
   secret's hash, provider and subject, label, kind, the person), read by key for each request in the transaction that
   writes its last use (at most once a minute; nothing of the table is kept in memory): a page sends its token as its
