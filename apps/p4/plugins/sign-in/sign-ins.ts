@@ -297,6 +297,14 @@ function useOf(token: string, id: string, row: SignInRow | undefined, now: numbe
 	return { kind: "signed-in", principal: row.principal, touch: now - row.lastUsed > TOUCH_MS };
 }
 
+/**
+ * The sign-in `request`'s token names, if it is a token of this plugin's shape (`<id>.<secret>`): none without a
+ * token, or with another authenticator's.
+ */
+export function requestSignIn(request: HttpRequest): string | undefined {
+	return idOf(requestToken(request));
+}
+
 /** The id of the sign-in a token names (`signInOf`), none without a token. */
 function idOf(token: string | undefined): string | undefined {
 	return token === undefined ? undefined : signInOf(token);
