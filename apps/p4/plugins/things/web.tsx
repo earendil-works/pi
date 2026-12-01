@@ -1,13 +1,39 @@
 // The things plugin's web facet: its page registries and texts (`page-registries.ts`) and the page's components
-// behind `/v1/web`'s tokens (`SheetFrame`; target §18). The views' host is ERNDL-1254's.
+// behind `/v1/web`'s tokens (target §18: Settings, What is here, Who is here, the add dialog, the manage dialog, the
+// from label, the Settings button, the sheet frame). The views' host is ERNDL-1254's.
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { Components, componentOf } from "@earendil-works/p4/v1/web";
-import { SheetFrame } from "./contract.web.ts";
+import { AddThing as AddThingView } from "./add-thing.tsx";
+import {
+	AddThing,
+	FromLabel,
+	ManageDialog,
+	Settings,
+	SettingsButton,
+	SheetFrame,
+	WhatIsHere,
+	WhoIsHere,
+} from "./contract.web.ts";
+import { FromLabel as FromLabelView } from "./from-label.tsx";
+import { ManageDialog as ManageDialogView } from "./manage-dialog.tsx";
 import { servePageRegistries } from "./page-registries.ts";
+import { SettingsButton as SettingsButtonView } from "./settings-button.tsx";
+import { Settings as SettingsView } from "./settings-view.tsx";
 import { FramedSheet } from "./sheet-frame.tsx";
+import { WhatIsHere as WhatIsHereView } from "./what-is-here.tsx";
+import { WhoIsHere as WhoIsHereView } from "./who-is-here.tsx";
 
 export default defineFacet((host, self) => {
 	servePageRegistries(host, self);
-	self.contribute(Components, [componentOf(SheetFrame, FramedSheet)]);
+	self.contribute(Components, [
+		componentOf(SheetFrame, FramedSheet),
+		componentOf(Settings, SettingsView),
+		componentOf(WhatIsHere, WhatIsHereView),
+		componentOf(WhoIsHere, WhoIsHereView),
+		componentOf(AddThing, AddThingView),
+		componentOf(ManageDialog, ManageDialogView),
+		componentOf(FromLabel, FromLabelView),
+		componentOf(SettingsButton, SettingsButtonView),
+	]);
 });

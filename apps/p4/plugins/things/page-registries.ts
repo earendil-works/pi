@@ -8,6 +8,7 @@ import { type FacetHost, type FacetSelf, type P4Principal, Translations } from "
 import { FolderIcon } from "@earendil-works/p4/v1/web";
 import { collectedByKey, collectedByPlugin } from "./collect.ts";
 import { messages } from "./messages.ts";
+import { page } from "./page-messages.ts";
 import {
 	InterfaceHeadings,
 	InterfaceViews,
@@ -38,5 +39,5 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	pluginTitle(self, { title: messages.message("workspaces"), Icon: FolderIcon });
 	workspacePage(self, Pi, { title: messages.message("pi"), Icon: FolderIcon });
 	workspacePage(self, Plain, { title: messages.message("plainWorkspace"), Icon: FolderIcon });
-	self.contribute(Translations, messages.translations);
+	self.contribute(Translations, [...messages.translations, ...page.translations]);
 }

@@ -16,8 +16,11 @@ export type PagePerson = Extract<P4Principal, { readonly kind: "person" }>;
 export type OpenPageOptions = {
 	/** The plugins under test, as `testServer` takes them. */
 	readonly plugins: readonly string[];
-	/** Whom the page is signed in as. */
-	readonly as: PagePerson;
+	/**
+	 * Whom the page is signed in as: a person, or what makes one on the started server (a person of its store, put in
+	 * where the test needs them) before the page signs in.
+	 */
+	readonly as: PagePerson | ((server: TestServer, context: Context) => Promise<PagePerson>);
 	readonly viewport: Viewport;
 	/** The system's colour scheme the page sees; the browser's default (light) without it. */
 	readonly colorScheme?: "light" | "dark";
@@ -31,6 +34,8 @@ export type OpenedPage = {
 	readonly origin: string;
 	/** Opens `path` (`/w/<workspace>/settings`) of the server's page and waits for its document. */
 	open(path: string): Promise<void>;
+	/** Whom the page is signed in as. */
+	readonly as: PagePerson;
 	/** Closes the browser, then the server, also when the browser's close failed. */
 	close(context: Context): Promise<void>;
 };
@@ -40,7 +45,7 @@ export async function openPage(options: OpenPageOptions, context: Context): Prom
 	const server = await testServer({ plugins: options.plugins }, context);
 	let browser: Browser | undefined;
 	try {
-		const { id, name } = options.as;
+		const { id, name } = typeof options.as === "function" ? await options.as(server, context) : options.as;
 		const issued = await server.host.root(
 			async (ctx) =>
 				(await ctx.get(SignIns, {})).issue(
@@ -62,6 +67,7 @@ export async function openPage(options: OpenPageOptions, context: Context): Prom
 		return {
 			server,
 			browser: opened,
+			as: { kind: "person", id, name },
 			origin,
 			open: (path) => opened.open(`${origin}${path}`),
 			close: async (ctx) => {

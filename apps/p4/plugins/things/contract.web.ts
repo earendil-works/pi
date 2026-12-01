@@ -8,8 +8,10 @@
 import { BACKGROUND_CONTEXT, type Context, type Contract, type P4Principal } from "@earendil-works/p4/v1";
 import { defineComponent, useHost } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useState } from "react";
+import type { Origin, Party } from "./contract.ts";
 import { type MakeFields, makeThrough } from "./held-make.ts";
 import type { AnyKind, ThingKind } from "./kind.ts";
+import type { ListOf } from "./lists-page.ts";
 import { useErrorText } from "./texts.ts";
 import { Workspace } from "./workspace.ts";
 
@@ -74,6 +76,57 @@ export type SheetFrameProps = {
  * (target §18). Its owner opens and closes it through `useSheet` and renders it while its sheet is open.
  */
 export const SheetFrame = defineComponent<SheetFrameProps>("things.sheet-frame");
+
+/** A workspace, or a thing as seen from a workspace: what the generic Settings view shows. */
+export type SettingsTarget =
+	| { readonly kind: "workspace"; readonly workspace: string }
+	| { readonly kind: "thing"; readonly workspace: string; readonly thing: string };
+
+/** The generic Settings view of a workspace or a thing (target §18). */
+export const Settings = defineComponent<{ readonly target: SettingsTarget }>("things.settings");
+
+/** Things here and from above, with their switches and the workspace's default; `of` narrows them to a kind. */
+export const WhatIsHere = defineComponent<{ readonly workspace: string; readonly of?: ListOf }>("things.what-is-here");
+
+/** People here and from above, with their switches, Take out, Invite, Make group and Add. */
+export const WhoIsHere = defineComponent<{ readonly workspace: string }>("things.who-is-here");
+
+/** The add dialog: make what `makes` offers, or link what may be linked; `of` narrows both to a kind or interface. */
+export const AddThing = defineComponent<{
+	readonly workspace: string;
+	readonly of?: ListOf;
+	readonly onAdded: (thing: string) => void;
+	readonly onClose: () => void;
+}>("things.add-thing");
+
+/** The invite dialog: member or guest, uses, expiry, an optional group; the link to copy. */
+export const Invite = defineComponent<{ readonly workspace: string; readonly onClose: () => void }>("things.invite");
+
+/** Which party lines Who may shows (all by default). */
+export type PartyKind = Party["kind"];
+
+/** The Who may table of `thing` in `workspace` (the workspace itself when `thing` is it), as a table or cards. */
+export const ShareAndTicks = defineComponent<{
+	readonly workspace: string;
+	readonly thing: string;
+	readonly layout?: "table" | "cards";
+	readonly ticks?: readonly string[];
+	readonly parties?: readonly PartyKind[];
+}>("things.share-and-ticks");
+
+/** What is here, or the Share dialog of one thing (its Who may), in a sheet. */
+export const ManageDialog = defineComponent<
+	{ readonly workspace: string; readonly onClose: () => void } & (
+		| { readonly part: "what" }
+		| { readonly part: "share"; readonly thing: string }
+	)
+>("things.manage-dialog");
+
+/** Where something comes from, under the hidden-names rule: "set here", "from Coding", "from above". */
+export const FromLabel = defineComponent<{ readonly origin: Origin }>("things.from-label");
+
+/** A gear that opens `workspace`'s Settings through the nearest view host. */
+export const SettingsButton = defineComponent<{ readonly workspace: string }>("things.settings-button");
 
 /** A call a view makes: whether one runs, and the text of the last failure as the person reads it. */
 export type Action = {
