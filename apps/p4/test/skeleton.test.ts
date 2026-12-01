@@ -126,7 +126,11 @@ describe("session workers", () => {
 
 	it("a worker collects its image processor's dropped instance with a full collection, not at V8's leisure", async () => {
 		const { t, id } = await withSession();
-		assert.equal(await (await probe(t, id)).collectsAfterImage({}, context), true);
+		assert.deepEqual(await (await probe(t, id)).collectsAfterImage({}, context), {
+			width: 1,
+			height: 1,
+			collected: true,
+		});
 	});
 
 	it("a worker that crashes fails its session until retry", async () => {

@@ -68,8 +68,8 @@ const BUILT_FLAG = "--disable-warning=ExperimentalWarning";
  * - `--gc-memory-reducer-start-delay-ms=8000`: V8 starts shrinking the heap 8 s after work, not 30 s;
  * - `--managed-zone-memory`: V8 pools its compilers' zone memory itself, so glibc keeps less freed memory;
  * - `--expose-gc`: the worker's image processor collects the instance it drops after a burst of images at once (a few
- *   milliseconds), since an idle worker's V8 may not collect it for a long time (measured: settled at 43 to 52 MiB
- *   after 4000x3000 PNGs instead of about 30).
+ *   milliseconds), since an idle worker's V8 may not collect it for a long time (measured: settled at 43 to 44 MiB
+ *   after a 4000x3000 PNG instead of about 35, and two dead instances held at once in a run of five).
  */
 export const WORKER_V8_FLAGS: readonly string[] = [
 	"--liftoff-only",

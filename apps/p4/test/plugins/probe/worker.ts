@@ -45,8 +45,9 @@ export default defineFacet((host) => {
 				observer.observe({ entryTypes: ["gc"] });
 				const timeout = setTimeout(() => forced.resolve(false), 10_000);
 				try {
-					await runtime.value.images.prepare(GREY_PIXEL, "image/png", LIMITS);
-					return await forced.promise;
+					const prepared = await runtime.value.images.prepare(TWO_GREY_PIXELS, "image/png", ONE_PIXEL);
+					const { width, height } = prepared?.resized?.to ?? { width: 0, height: 0 };
+					return { width, height, collected: await forced.promise };
 				} finally {
 					clearTimeout(timeout);
 					observer.disconnect();
@@ -56,14 +57,14 @@ export default defineFacet((host) => {
 	});
 });
 
-/** A 1x1 grey PNG: within the limits, still decoded, so the processor opens an instance for it. */
-const GREY_PIXEL = Buffer.from(
-	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==",
+/** A 2x1 grey PNG, which `ONE_PIXEL` makes the processor decode, fit and encode. */
+const TWO_GREY_PIXELS = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNoaAAAAYMBARg1IhUAAAAASUVORK5CYII=",
 	"base64",
 );
 
-/** A model's default image limits. */
-const LIMITS = { maxWidth: 2000, maxHeight: 2000, maxBytes: 4_500_000 };
+/** Limits of one pixel. */
+const ONE_PIXEL = { maxWidth: 1, maxHeight: 1, maxBytes: 4_500_000 };
 
 /** Whether `entry` (a `gc` entry) is a full collection that `gc()` forced, not one V8 chose. */
 function isForcedFullCollection(entry: PerformanceEntry): boolean {

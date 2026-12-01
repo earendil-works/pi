@@ -139,9 +139,9 @@ export default defineFacet((host, facet) => {
 	host.serve(HBench, (_params, _principal, self) => {
 		const harness = self.registry(SessionHarness);
 		const runtime = self.registry(WorkerRuntime);
-		// Each size's PNG made once: making one holds its raw rows whole (12 MB for 4000x3000), and the second buffer
-		// that size, after glibc raised its mmap threshold to the first, stays in glibc's arena once freed (measured:
-		// +11.4 MiB settled after the repeated images), memory of the bench, not of the worker's processor.
+		// Each size's PNG made once, before the image rows: making one holds its raw rows whole (12 MB for 4000x3000),
+		// and the second buffer that size, after glibc raised its mmap threshold to the first, stays in glibc's arena once
+		// freed (measured: +11.4 MiB settled after the repeated images), memory of the bench, not of the processor.
 		const pngs = new Map<string, Uint8Array>();
 		return {
 			pid: constant(process.pid),
@@ -157,12 +157,15 @@ export default defineFacet((host, facet) => {
 				const submission = await open!.durable.submission(id, ctx);
 				return (await submission!.wait(ctx)).status;
 			},
+			makeImages: async (sizes) => {
+				for (const { width, height } of sizes) pngs.set(`${width}x${height}`, png(width, height));
+				return null;
+			},
 			image: async ({ width, height }) => {
 				const limits = { maxWidth: 2000, maxHeight: 2000, maxBytes: 4.5 * 1024 * 1024 };
-				const size = `${width}x${height}`;
-				if (!pngs.has(size)) pngs.set(size, png(width, height));
-				await runtime.value.images.prepare(pngs.get(size)!, "image/png", limits);
-				return null;
+				const prepared = await runtime.value.images.prepare(pngs.get(`${width}x${height}`)!, "image/png", limits);
+				const fitted = prepared?.resized?.to ?? { width: 0, height: 0 };
+				return { ...fitted, length: prepared?.data.length ?? 0 };
 			},
 			heap: async () => {
 				const { used_heap_size, total_physical_size, malloced_memory, external_memory } = getHeapStatistics();

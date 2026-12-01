@@ -121,8 +121,8 @@ export type WorkerRuntime = {
 	readonly idleMs: number;
 	/**
 	 * Fits images to a model's limits (Durable's pi-images processor on the worker's own thread: one library instance
-	 * per burst of images, dropped a second after the last and collected then, so the worker's memory settles back): one per worker, for
-	 * `read`, the harness's image fitting and the transcript's attachments.
+	 * per burst of images, dropped a second after the last and collected then, so the worker's memory settles back):
+	 * one per worker, for `read`, the harness's image fitting and the transcript's attachments.
 	 */
 	readonly images: ImageProcessor;
 	/**

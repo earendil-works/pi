@@ -13,14 +13,15 @@
 //   plugin's): a worker's start until its harness resumed (the first cold), idle, a streamed answer, a burst of 20
 //   turns (two in three with a tool call), V8's heap against the rest after it, and images through the worker's
 //   processor (pi-images on the worker's thread: a 3000x2000 and a 4000x3000 PNG, each read at its peak and settled
-//   after it, then five 4000x3000 PNGs 35 s apart, two in a quick run, settled after the last). Each worker's USS is sampled every 250 ms once its fleet's workers
-//   all started, until its run ends, and read settled by p3's memory test's rule (`support/memory.ts`): the memory
-//   test of performance.md (p3's old base, `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: its idle,
-//   answer and burst rows, and the settled rows after the images, carry the 55 MiB budget in a release run
-//   (`--release`; the images' peaks carry none: the budget is for settled memory), and
-//   such a run exits non-zero when a worker passed it (`npm run release:p4:local -- --bench` runs it so). A source
-//   run's workers, as `bench:compare` runs them, transpile and load unbundled sources, about twice the USS: no budget.
-//   The coding tools and a subagent tool join it with ERNDL-1268 and ERNDL-1266.
+//   after it, then five 4000x3000 PNGs 35 s apart, two in a quick run, settled after the last; the PNGs made before).
+//   Each worker's USS is sampled every 250 ms once its fleet's workers all started, until its run ends, and read
+//   settled by p3's memory test's rule (`support/memory.ts`): the memory test of performance.md (p3's old base,
+//   `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: its idle, answer and burst rows, and the settled
+//   rows after the images, carry the 55 MiB budget in a release run (`--release`; the images' peaks carry none: the
+//   budget is for settled memory), and such a run exits non-zero when a worker passed it
+//   (`npm run release:p4:local -- --bench` runs it so). A source run's workers, as `bench:compare` runs them,
+//   transpile and load unbundled sources, about twice the USS: no budget. The coding tools and a subagent tool join it
+//   with ERNDL-1268 and ERNDL-1266.
 // A quick run (`P4_BENCH_QUICK=1`) applies 100 times and starts 3 workers per fleet instead of 1,000 and 10.
 // Run from apps/p4, with Node 26, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/harness.ts [--release <dir>]
@@ -258,6 +259,9 @@ async function memoryTest(fleet: Fleet): Promise<void> {
 	results.memory("worker, after the burst", bursted, BUDGET);
 	await heapAndNative(fleet, "after the burst", bursted);
 	results.memory("worker, peak in idle, the answer and the burst", fleet.peaks(0), BUDGET);
+	// The PNGs made first, settled after: no image row counts the bench making one.
+	await command(fleet.dataDir, "hbench.make-images");
+	await fleet.settled();
 	// Each image's library instance goes a second after it and is collected then (`src/worker.ts`): settled within 40 s.
 	let after: number[] = [];
 	for (const [name, size] of [
