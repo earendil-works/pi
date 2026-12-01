@@ -132,7 +132,7 @@ describe("the plans of the things store's queries", () => {
 				() => things.deleteEverythingFrom({ source: by }, context),
 				() =>
 					things.setTick(
-						{ workspace: team, thing: team, party: { kind: "everyone" }, tick: "link", gives: true, source: by },
+						{ workspace: team, thing: team, party: { kind: "everyone" }, tick: "link", gives: true },
 						context,
 					),
 				async () => {

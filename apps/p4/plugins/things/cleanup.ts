@@ -32,7 +32,7 @@ export class Cleanup {
 
 	/**
 	 * The cleanup when an automated source goes (one policy, one commit): (1) what `source` wrote (grants, group
-	 * members, workspace members); (2) the groups it manages, with all that names them, whoever wrote it; (3) the
+	 * members, workspace members, invite links); (2) the groups it manages, with all that names them, whoever wrote it; (3) the
 	 * persons it made of whom nothing is left, decided at the write's end (`settle`: their sign-ins end after the
 	 * commit). A person's or an agent's acts by hand are `manual`, no source's: the types keep them out of reach.
 	 */
@@ -49,6 +49,8 @@ export class Cleanup {
 			touched.workspaces,
 			"workspace",
 		);
+		// The invite links it made (index `by_maker`).
+		tx.deleteWhere(t.invites, (r) => eq(r.byKey, key));
 		await this.#removeManaged(tx, touched, key);
 		touched.retiring.sources.add(key);
 		return null;

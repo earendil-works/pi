@@ -21,6 +21,7 @@ import {
 import type { KindInfo } from "./kind.ts";
 import { MAKE_ANY } from "./makes.ts";
 import { messages } from "./messages.ts";
+import { placeParty } from "./placement.ts";
 import {
 	type Changes,
 	Links,
@@ -220,6 +221,8 @@ export class TreeWrites {
 		tx.deleteWhere(t.ticks, (g) => eq(g.workspace, workspace));
 		tx.deleteWhere(t.switches, (w) => eq(w.workspace, workspace));
 		tx.deleteWhere(t.workspaceMembers, (m) => eq(m.workspace, workspace));
+		// Its invite links: nobody can be brought into it any more (index `by_workspace`).
+		tx.deleteWhere(t.invites, (i) => eq(i.workspace, workspace));
 		const agent = partyKey({ kind: "agent", session: workspace });
 		// Its agent put in elsewhere goes too: who is present there changed.
 		await deleteTold(
@@ -448,7 +451,10 @@ export class TreeWrites {
 		return null;
 	}
 
-	/** Puts a person, a group or a session's agent into a workspace. */
+	/**
+	 * Puts a person, a group or a session's agent into a workspace: a group a workspace manages only at or below it
+	 * (decision 162, `placeParty`).
+	 */
 	async putParty(
 		tx: Tx,
 		touched: Touched,
@@ -458,6 +464,7 @@ export class TreeWrites {
 			throw invalid("args", `things: ${party.kind} is no party one puts in`);
 		}
 		await this.mustBeWorkspace(tx, workspace);
+		await placeParty(tx, this.#t, workspace, party);
 		this.#member(tx, touched, workspace, party, source);
 		return null;
 	}
@@ -467,6 +474,21 @@ export class TreeWrites {
 		tx.delete(this.#t.workspaceMembers, { workspace, partyKey: partyKey(party) });
 		touched.workspaces.add(workspace);
 		return null;
+	}
+
+	/** Whether `party` has an entry of its own in `workspace` (put in there, by any source). */
+	async isPutIn(tx: Tx, workspace: string, party: Party): Promise<boolean> {
+		return (await tx.get(this.#t.workspaceMembers, { workspace, partyKey: partyKey(party) })) !== undefined;
+	}
+
+	/** Whether `workspace` and every workspace on its path exist (`mustBeWorkspace`'s test, answered). */
+	async isLive(tx: Tx, workspace: string): Promise<boolean> {
+		const line = await tx.get(this.#t.workspaces, { workspace });
+		if (line === undefined) return false;
+		for (const at of line.path.slice(0, -1)) {
+			if ((await tx.get(this.#t.workspaces, { workspace: at })) === undefined) return false;
+		}
+		return true;
 	}
 
 	/**

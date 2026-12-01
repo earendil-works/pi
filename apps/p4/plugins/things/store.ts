@@ -42,6 +42,7 @@ import {
 } from "./contract.server.ts";
 import { type Caller, type Party, partyKey, WORKSPACE_KIND } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
+import { InviteWrites, makeCheck, redeemCheck } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
 import type { KindInfo } from "./kind.ts";
 import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
@@ -134,6 +135,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			makeTargetOf(kindTable(), workspaceKinds.value, interfaces.value, name),
 		);
 		const tree = new TreeWrites(t, { kind: kindOf, workspaceKind }, grants, cleanup);
+		const invites = new InviteWrites(t, tree, people);
 		// The grants a kind cannot read, reported once each for this object's life.
 		const reported = new Set<string>();
 		// Set by `open`, before the store goes live: its own members (writes, the picker, `answerOf`) run only once
@@ -329,7 +331,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			setDefaults: (args, ctx) => write((tx, touched) => tree.setDefaults(tx, touched, args), ctx),
 			setTicks: ({ source, ticks: rows }, ctx) =>
 				write((tx, touched) => grants.setTicks(tx, touched, source, rows), ctx),
-			setTick: (args, ctx) => write((tx, touched) => grants.setTick(tx, touched, args), ctx),
+			setTick: ({ caller, ...args }, ctx) =>
+				write(
+					(tx, touched) => grants.setTick(tx, touched, args),
+					ctx,
+					caller === undefined || caller.kind === "server" || args.thing === args.workspace
+						? undefined
+						: hereCheck(args, ctx),
+				),
 			putParty: ({ caller, ...args }, ctx) =>
 				write(
 					(tx, touched) => tree.putParty(tx, touched, args),
@@ -365,6 +374,15 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const keys = await offeredTo(q, offeredNow, { workspace, caller }, ctx);
 				return namesOf(q, keys, text, ctx);
 			},
+			createInvite: ({ caller, ...args }, ctx) =>
+				write(
+					(tx) => invites.create(tx, args),
+					ctx,
+					caller === undefined || caller.kind === "server" ? undefined : makeCheck(args.group, caller, ctx),
+				),
+			redeemInvite: ({ link, person }, ctx) =>
+				write((tx, changes) => invites.redeem(tx, changes, link, person), ctx, redeemCheck(t, link, ctx)),
+			spendInvite: ({ link, person }, ctx) => write((tx) => invites.spend(tx, link, person), ctx),
 			setProviderGroups: (args, ctx) => write((tx, touched) => people.setProviderGroups(tx, touched, args), ctx),
 			removeFromGroup: (args, ctx) => write((tx, touched) => people.removeFromGroup(tx, touched, args), ctx),
 			removeMember: (args, ctx) => write((tx, touched) => people.removeMember(tx, touched, args), ctx),
@@ -397,6 +415,24 @@ function offered(
 		refused: () => {
 			throw invalid("args", `things: ${partyKey(party)} is not offered to the caller here`, {
 				message: messages.message("notOffered"),
+			});
+		},
+	};
+}
+
+/**
+ * A cell's check (`Workspace.setTick`, target §8: Manage ticks sets ticks on every thing here), asked in the write's
+ * operation: `thing` is available in `workspace` (linked here, or coming down and not hidden). Refused with `notHere`.
+ */
+function hereCheck(
+	{ workspace, thing }: { readonly workspace: string; readonly thing: string },
+	ctx: Context,
+): Checked<null> {
+	return {
+		allowed: (asks) => asks.available(workspace, thing, ctx),
+		refused: () => {
+			throw invalid("args", `things: ${thing} is not available in ${workspace}`, {
+				message: messages.message("notHere"),
 			});
 		},
 	};

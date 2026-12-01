@@ -1,7 +1,8 @@
 // Tick rows (`ticks.ts`, item 112, target §11, §23): one row per tick, given only where the thing is linked, withheld
 // anywhere, removed with `gives` left out; a tick the kind lacks, or one for another audience, refused; all of one
 // write or none; a link starts with the kind's default ticks (but those `without` names) and linking again changes
-// nothing; a kind of one workspace is linked once; `setTick` replaces every source's row of a cell, under its name now;
+// nothing; a kind of one workspace is linked once; `setTick` sets a cell's manual row only, under its name now, every
+// other source's rows staying;
 // a party's older rows are written back at the version now with its next write (a reset leaves none, a withheld row
 // stays withheld). Make ticks are rows at a workspace's own line only, naming a registered kind, workspace kind or
 // interface (its owner's, or one a registered kind implements), given to whom its `makers` admit (none for a
@@ -58,6 +59,14 @@ const write = (at: string, thing: string, party: Party, ticks: string[], gives?:
 		},
 		context,
 	);
+
+/** The source keys of `party`'s rows of `tick` on `thing`, sorted. */
+const sourcesOf = (thing: string, party: Party, tick: string) =>
+	w
+		.rows("ticks")
+		.filter((row) => row.thing === thing && row.tick === tick && String(row.party) === JSON.stringify(party))
+		.map((row) => String(row.sourceKey))
+		.sort();
 
 /** The stored rows of `party` on `thing`: `tick/version` (`!` for a withheld one), sorted. */
 const rowsOf = (thing: string, party: Party) =>
@@ -154,33 +163,45 @@ describe("linking", () => {
 	});
 });
 
-describe("a cell (`setTick`)", () => {
-	it("replaces every source's row of a party's tick with one, or none", async () => {
+describe("a cell (`setTick`, target §11)", () => {
+	it("sets the cell's manual row only: every other source's rows of the cell stay, as routes (D303 Q1)", async () => {
 		const thing = await board(pi);
 		const ada = { kind: "person", person: "ada" } as const;
 		await write(pi, thing, ada, ["draw"], true);
 		await write(pi, thing, ada, ["draw"], true, { kind: "plugin", plugin: "other" });
-		const editor: Source = { kind: "person", person: "mario" };
-		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw", gives: false, source: editor }, context);
-		assert.deepEqual(rowsOf(thing, ada), ["!draw/1"]);
-		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw", source: editor }, context);
-		assert.deepEqual(rowsOf(thing, ada), []);
+		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw", gives: false }, context);
+		assert.deepEqual(rowsOf(thing, ada), ["!draw/1", "draw/1", "draw/1"]);
+		assert.deepEqual(sourcesOf(thing, ada, "draw"), ["manual", "plugin/other", "plugin/test"]);
+		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw", gives: true }, context);
+		assert.deepEqual(rowsOf(thing, ada), ["draw/1", "draw/1", "draw/1"]);
+		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw" }, context);
+		assert.deepEqual(sourcesOf(thing, ada, "draw"), ["plugin/other", "plugin/test"]);
 	});
 
-	it("resets all sources of a cell by its tick's name now, its older rows too (Astra, main's round 1)", async () => {
+	it("a manual ✕ beside a given row of another source withholds; clearing it gives again (the routes add up)", async () => {
 		const thing = await board(pi);
 		const ada = { kind: "person", person: "ada" } as const;
 		await store.putParty({ workspace: pi, party: ada, source: BY }, context);
 		await write(pi, thing, ada, ["draw"], true);
+		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw", gives: false }, context);
+		const off = await store.answerOf({ workspace: pi, thing, caller: "person:ada" }, context);
+		assert.equal(off?.ticks.includes("draw") === true, false);
+		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw" }, context);
+		const on = await store.answerOf({ workspace: pi, thing, caller: "person:ada" }, context);
+		assert.equal(on?.ticks.includes("draw"), true);
+	});
+
+	it("clears the manual row by its tick's name now, its older row too (Astra, main's round 1)", async () => {
+		const thing = await board(pi);
+		const ada = { kind: "person", person: "ada" } as const;
+		await store.putParty({ workspace: pi, party: ada, source: BY }, context);
+		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw", gives: true }, context);
 		const gives = await w.host.get(Gives, { workspace: pi, caller: "person:ada" }, context);
 		await w.reload(BOARD_PLUGIN, context, boardFacetOf(Board.evolve((e) => e.renameTick("draw", "paint"))));
 		await until(gives.answers, (answers) => answers[thing]?.ticks.includes("paint") === true, within("v2", context));
-		await store.setTick(
-			{ workspace: pi, thing, party: ada, tick: "paint", source: { kind: "plugin", plugin: "editor" } },
-			context,
-		);
+		await store.setTick({ workspace: pi, thing, party: ada, tick: "paint" }, context);
 		const answer = await store.answerOf({ workspace: pi, thing, caller: "person:ada" }, context);
-		assert.equal(answer?.ticks.includes("paint"), false);
+		assert.equal(answer?.ticks.includes("paint") === true, false);
 		assert.deepEqual(rowsOf(thing, ada), []);
 		gives.release();
 	});

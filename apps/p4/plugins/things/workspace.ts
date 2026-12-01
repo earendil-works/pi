@@ -4,8 +4,8 @@
 // `defaultTicks`, `showsPeople`, `showsThings`, `app`), its hooks (`workspaceServer`) and its look (`workspacePage`). A
 // workspace is no thing: its own line in `things.workspaces` holds its kind, name and maker beside its place in the tree.
 // Everyone present sees `info` and `makes`; the workspace ticks give only management methods (Link, Hide, Rename; Manage
-// people's calls; Manage ticks' `setTick` comes with its item, the contract changing in place at version 1 until p4's
-// first deploy). Make is no stored tick: Make ticks are reserved names (`makes.ts`), and the contract's internal tick
+// people's calls and `invite`; Manage ticks' `setTick`, the contract changing in place at version 1 until p4's first
+// deploy). Make is no stored tick: Make ticks are reserved names (`makes.ts`), and the contract's internal tick
 // `make`, which gives `makeThing` and `makeWorkspace`, is granted by the admission while `makes` offers anything
 // (decision 173): never written, listed or given by default. The things plugin declares its two workspace kinds itself,
 // `things.pi`, the root, and `things.plain`.
@@ -98,6 +98,12 @@ export const WorkspaceInfo = obj({
 /** A workspace as everyone present sees it (see `WorkspaceInfo`). */
 export type WorkspaceInfo = Static<typeof WorkspaceInfo>;
 
+/** A minute, in ms: the shortest an invite is valid (a link is sent before it is used). */
+const MINUTE = 60_000;
+
+/** A day, in ms: an invite is valid at most 90 of them (the wire's bound: a link is not a standing door). */
+const DAY = 24 * 60 * MINUTE;
+
 /** A make's request over the wire: the kind (a thing kind, or a workspace kind), the name, its input, what to leave out. */
 const MakeArgs = obj({
 	kind: str(),
@@ -110,8 +116,8 @@ const MakeArgs = obj({
  * A workspace, held by anyone present there (target §8): its info and what the caller may make here, and every change
  * one of its ticks gives. Method names differ from tick names (decision 173): Link gives `linkThing`, `unlinkThing`,
  * `moveThing` and `archiveThing`; Hide `hideThing`/`setShowsThings`; Rename `renameThing`/`setView`; Manage people the
- * people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `picker`); the internal tick `make`
- * gives `makeThing` and `makeWorkspace`. Manage ticks gives no member until ERNDL-1247 adds `setTick`.
+ * people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `picker`, `invite`); Manage ticks
+ * `setTick`; the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
 export const Workspace = remote("things.workspace", {
 	version: 1,
@@ -174,6 +180,29 @@ export const Workspace = remote("things.workspace", {
 		makeGroup: method(obj({ name: str({ min: 1, max: 200 }) }), str()),
 		/** The parties the caller may put in here whose name has `query` in it, by name. */
 		picker: method(obj({ query: str({ max: 200 }) }), arr(obj({ party: Party, name: str() }))),
+		/**
+		 * An invite link into here (target §10): `member` puts its redeemer in by name, `guest` into this workspace's
+		 * Guests group; for one use (the default) or several, valid `expires` ms (7 days when left out), joining `group`
+		 * too. Answers its path, the secret only in the fragment (kept hashed). Checked in the write: the group's
+		 * manager check passed by the caller, and a group a workspace manages used only at or below it.
+		 */
+		invite: method(
+			obj({
+				name: str({ min: 1, max: 200 }),
+				role: oneOf("member", "guest"),
+				uses: opt(oneOf("one", "several")),
+				expires: opt(int({ min: MINUTE, max: 90 * DAY })),
+				group: opt(str()),
+			}),
+			obj({ url: str() }),
+		),
+		/**
+		 * Sets one cell (target §11): `party`'s `tick` on `thing` (the workspace itself, or a thing available here) in
+		 * this workspace, its manual row given, withheld or none; every other source's rows stay. Given only where the
+		 * thing is linked here (or on the workspace itself); never a management tick to the Agents row, never an owner's
+		 * Manage ticks withheld, never a row of a Guests group, a workspace-managed group only at or below its manager.
+		 */
+		setTick: method(obj({ thing: str(), party: Party, tick: str(), value: oneOf("none", "given", "withheld") })),
 	},
 	ticks: {
 		make: { label: messages.message("tickMake"), gives: ["makeThing", "makeWorkspace"] },
@@ -185,9 +214,9 @@ export const Workspace = remote("things.workspace", {
 		rename: { label: messages.message("tickRename"), gives: ["renameThing", "setView"] },
 		managePeople: {
 			label: messages.message("tickManagePeople"),
-			gives: ["putIn", "takeOut", "hideParty", "setShowsPeople", "makeGroup", "picker"],
+			gives: ["putIn", "takeOut", "hideParty", "setShowsPeople", "makeGroup", "picker", "invite"],
 		},
-		manageTicks: { label: messages.message("tickManageTicks") },
+		manageTicks: { label: messages.message("tickManageTicks"), gives: ["setTick"] },
 	},
 });
 
@@ -208,6 +237,11 @@ type ManagementTick = "managePeople" | "manageTicks";
 
 /** The management ticks (see `ManagementTick`), as the declaration check reads them. */
 const MANAGEMENT: ReadonlySet<string> = new Set<ManagementTick>(["managePeople", "manageTicks"]);
+
+/** Whether `tick` is a management tick (decision 164): given only to named parties. */
+export function isManagementTick(tick: string): boolean {
+	return MANAGEMENT.has(tick);
+}
 
 /**
  * A workspace kind's default ticks: workspace ticks and Make ticks, the agents' never a management tick (decision

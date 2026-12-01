@@ -20,7 +20,7 @@
 // count is the store's column for the lists: no answer carries it, and the index reads and tells nothing for it.
 
 import { ChordError, type Context, type FollowObserver, reportError } from "@earendil-works/p4/v1";
-import { type Caller, partyKey } from "./contract.ts";
+import { type Caller, type ManagedBy, partyKey } from "./contract.ts";
 import { FactsMap } from "./facts.ts";
 import { type MakeCatalog, type MakeRows, type Makes, makesOf, sameCatalog, sameMakeRows } from "./makes.ts";
 import type { Reader } from "./reader.ts";
@@ -72,6 +72,12 @@ export type Asks = {
 	answer(workspace: string, thing: string, caller: Caller, context: Context): Promise<Answer | undefined>;
 	available(workspace: string, thing: string, context: Context): Promise<boolean>;
 	offered: Offered;
+	/**
+	 * Whether `caller` passes group `group`'s manager check now (target §10; the group view's `change`, not live): the
+	 * server always; Manage people at the managing workspace itself for a workspace-managed group; an owner for one
+	 * `people` manage; nobody here for a share's, a provider's or a plugin's. False for a group that doesn't exist.
+	 */
+	mayChange(group: string, caller: Caller, context: Context): Promise<boolean>;
 };
 
 /**
@@ -295,6 +301,11 @@ export class AccessIndex {
 				available: async (workspace, thing, context) => {
 					await this.#ensure(workspace, context);
 					return this.#accessOf(workspace, context).things.has(thing);
+				},
+				mayChange: async (group, caller, context) => {
+					if (caller.kind === "server") return true;
+					const managedBy = await this.#reader.group(group, context);
+					return managedBy !== undefined && (await this.#manages(managedBy, caller, new Set(), context));
 				},
 			};
 			try {
@@ -597,11 +608,7 @@ export class AccessIndex {
 		if (caller.kind === "person") keys.add(caller.person);
 		for (const { party } of entries?.groups ?? []) keys.add(party);
 		if (managedBy.kind === "workspace") view.managing = managedBy.workspace;
-		const manager =
-			managedBy.kind === "workspace"
-				? await this.#managesPeopleAt(managedBy.workspace, caller, looked, context)
-				: managedBy.kind === "people" && entries?.owner === true;
-		if (manager) {
+		if (await this.#manages(managedBy, caller, looked, context)) {
 			view.last = "change";
 			return;
 		}
@@ -639,6 +646,21 @@ export class AccessIndex {
 		}
 		for (const at of meetings) looked.add(at);
 		view.last = "none";
+	}
+
+	/**
+	 * The manager check (target §10): for a workspace-managed group, Manage people at the managing workspace itself;
+	 * for one `people` manage, an owner; for a share's, a provider's or a plugin's, nobody here. Notes what it looked at.
+	 */
+	async #manages(managedBy: ManagedBy, caller: Caller, looked: Set<string>, context: Context): Promise<boolean> {
+		switch (managedBy.kind) {
+			case "workspace":
+				return this.#managesPeopleAt(managedBy.workspace, caller, looked, context);
+			case "people":
+				return caller.kind === "person" && (await this.#person(caller.person, context)).owner;
+			default:
+				return false;
+		}
 	}
 
 	/** Whether `caller` holds Manage people at `workspace` itself (its own answer there), noting what it looked at. */

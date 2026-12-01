@@ -3,8 +3,8 @@
 // only): anyone present is let in with zero workspace ticks and sees its info and what they may make there; each
 // workspace tick they hold grants its members (Link: `linkThing`, `unlinkThing`, `moveThing`, `archiveThing`; Hide:
 // `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`; Manage people: `putIn`, `takeOut`, `hideParty`,
-// `setShowsPeople`, `makeGroup`, `picker`), and the internal tick `make` (`makeThing`) is granted while `makes` offers
-// anything (decision 173). Every change is one write of the things store; a person's or an agent's is by hand (source
+// `setShowsPeople`, `makeGroup`, `picker`, `invite`; Manage ticks: `setTick`, one cell's manual row), and the internal
+// tick `make` (`makeThing`) is granted while `makes` offers anything (decision 173). Every change is one write of the things store; a person's or an agent's is by hand (source
 // `manual`, no one's to take back), the server's the things plugin's; a make and an archive keep who did them (the
 // person, the agent or the plugin) as history. What the design checks at the commit (a make's pair, a move's two ends,
 // an archive's Link) is checked in the write's own operation.
@@ -24,7 +24,7 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import { actorOfPrincipal, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
-import { Gives, ThingsStore, type WorkspaceRow } from "./contract.server.ts";
+import { Gives, INVITE_PATH, ThingsStore, type WorkspaceRow } from "./contract.server.ts";
 import type { Origin } from "./contract.ts";
 import type { Makes } from "./makes.ts";
 import { messages } from "./messages.ts";
@@ -110,7 +110,27 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				setShowsPeople: ({ shown }, ctx) => store.setDefaults({ workspace, showsPeople: shown }, ctx),
 				makeGroup: ({ name }, ctx) => store.makeWorkspaceGroup({ workspace, name, source }, ctx),
 				picker: ({ query }, ctx) => store.picker({ workspace, caller, query }, ctx),
-				// Given by Manage ticks: `setTick` comes with ERNDL-1247.
+				invite: async ({ name, role, uses, expires, group }, ctx) => {
+					const link = await store.createInvite(
+						{
+							workspace,
+							name,
+							role,
+							...(uses === undefined ? {} : { uses }),
+							...(expires === undefined ? {} : { expires }),
+							...(group === undefined ? {} : { group }),
+							by: actor,
+							caller,
+						},
+						ctx,
+					);
+					return { url: `${INVITE_PATH}#${link}` };
+				},
+				setTick: ({ thing, party, tick, value }, ctx) =>
+					store.setTick(
+						{ workspace, thing, party, tick, ...(value === "none" ? {} : { gives: value === "given" }), caller },
+						ctx,
+					),
 			};
 		},
 		{ admit: admitWorkspace },

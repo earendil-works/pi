@@ -431,6 +431,75 @@ describe("the people calls (Manage people)", () => {
 	});
 });
 
+describe("setting a cell (`setTick`, Manage ticks)", () => {
+	it("is given by Manage ticks only, and writes the cell's manual row on a thing here, from above or the workspace", async () => {
+		const family = await plain(pi, "Family");
+		const shop = await plain(family, "Weekly shop");
+		const anna = await person("Anna", family);
+		const leo = await person("Leo", family);
+		const groceries = await store.make(
+			{ kind: Board.name, name: "Groceries", workspace: family, input: {}, by: BY },
+			context,
+		);
+		await holding(anna.principal, family, async (ref) => {
+			assert.equal(ref.setTick, undefined, "no Manage ticks: no setTick");
+		});
+		await give(family, anna.party, ["manageTicks"]);
+		await give(shop, anna.party, ["manageTicks"]);
+		await holding(anna.principal, family, async (ref, ctx) => {
+			await until(ref.state, () => ref.setTick !== undefined, within("Manage ticks", ctx));
+			await ref.setTick!({ thing: groceries, party: leo.party, tick: "draw", value: "withheld" }, ctx);
+			await ref.setTick!({ thing: family, party: leo.party, tick: "link", value: "given" }, ctx);
+		});
+		await holding(anna.principal, shop, async (ref, ctx) => {
+			await until(ref.state, () => ref.setTick !== undefined, within("Manage ticks below", ctx));
+			await assert.rejects(
+				ref.setTick!({ thing: groceries, party: leo.party, tick: "draw", value: "given" }, ctx),
+				/not linked in/,
+				"below the link only withholding",
+			);
+			await ref.setTick!({ thing: groceries, party: { kind: "agents" }, tick: "draw", value: "withheld" }, ctx);
+		});
+		const manual = w.rows("ticks").filter((row) => row.sourceKey === "manual");
+		assert.deepEqual(
+			manual.map((row) => `${row.workspace === family ? "family" : "shop"}:${row.tick}:${row.gives}`).sort(),
+			["family:draw:0", "family:link:1", "shop:draw:0"],
+		);
+		await holding(anna.principal, family, async (ref, ctx) => {
+			await until(ref.state, () => ref.setTick !== undefined, within("Manage ticks", ctx));
+			await ref.setTick!({ thing: groceries, party: leo.party, tick: "draw", value: "none" }, ctx);
+		});
+		assert.equal(w.rows("ticks").filter((row) => row.sourceKey === "manual").length, 2);
+	});
+
+	it("refuses a thing that is not here (hidden here, or linked elsewhere only), checked in the write's operation", async () => {
+		const family = await plain(pi, "Family");
+		const shop = await plain(family, "Weekly shop");
+		const club = await plain(pi, "Club");
+		const anna = await person("Anna", shop);
+		const groceries = await store.make(
+			{ kind: Board.name, name: "Groceries", workspace: family, input: {}, by: BY },
+			context,
+		);
+		const elsewhere = await store.make(
+			{ kind: Board.name, name: "Club board", workspace: club, input: {}, by: BY },
+			context,
+		);
+		await store.setSwitch({ workspace: shop, item: { kind: "thing", thing: groceries }, shown: false }, context);
+		await give(shop, anna.party, ["manageTicks"]);
+		await holding(anna.principal, shop, async (ref, ctx) => {
+			await until(ref.state, () => ref.setTick !== undefined, within("Manage ticks", ctx));
+			for (const thing of [groceries, elsewhere]) {
+				await assert.rejects(
+					ref.setTick!({ thing, party: anna.party, tick: "draw", value: "withheld" }, ctx),
+					/not available in/,
+				);
+			}
+		});
+		assert.equal(w.rows("ticks").filter((row) => row.sourceKey === "manual").length, 0);
+	});
+});
+
 describe("moving a thing (`moveThing`, one commit)", () => {
 	/** Team and Club under Pi, the plan linked in Team, Ada present in Pi with Link in both. */
 	async function moving() {

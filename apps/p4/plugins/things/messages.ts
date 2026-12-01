@@ -41,5 +41,11 @@ export const messages = defineMessages("things", {
 		pi: "Pi",
 		plainWorkspace: "Workspace",
 		anAgent: "an agent",
+		groupOutsideSubtree: "This group belongs to another workspace: it can be used only there and below it.",
+		guestsNoCells: "Guests get what each kind gives its guests here; their row can't be changed.",
+		managementToNamed:
+			"Managing people and ticks goes to a person, a group or one session's agent, not to all agents.",
+		ownerManageTicks: "An owner's Manage ticks can't be taken away.",
+		notHere: "This is not here.",
 	},
 });
