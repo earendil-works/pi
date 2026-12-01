@@ -10,21 +10,27 @@ import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { endOf } from "../../src/contracts/internal.ts";
 import { applyImmutable, type Op } from "../../src/delta/index.ts";
-import { sortedSplices } from "../../src/host/index.ts";
+import { type FollowAttach, sortedSplices } from "../../src/host/index.ts";
 import {
 	ascendingSplices,
 	OrderedSource,
 	type OrderedStart,
+	type Projection,
 	type RowsListener,
 	type SourceSplice,
 } from "../../src/host/ordered-source.ts";
-import { type OrderedChange, type OrderedFrom, OrderedWindow } from "../../src/host/ordered-window.ts";
+import {
+	type OrderedChange,
+	type OrderedFrom,
+	OrderedWindow,
+	type WindowFailure,
+} from "../../src/host/ordered-window.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
 import { expectCollected, flushed, following, metered } from "../support.ts";
 import { idsOf, type Row, Rows, Runtime, row, rowsOf, Screen, sorted } from "./fixtures/ordered.ts";
-import { projectedWorld } from "./fixtures/records.ts";
+import { projectedWorld, Records } from "./fixtures/records.ts";
 
 /** A stub source: rows given by the test, a start it answers. */
 class StubSource {
@@ -674,6 +680,7 @@ describe("projections of a source over the owner's values (ERNDL-1381)", () => {
 		await expectCollected(...unshown);
 		await w.host.close(context);
 	});
+
 	it("count each projection as it is made: a page that fails on its second row counts both", async () => {
 		const w = await projectedWorld(3);
 		for (const id of "abcdefg") w.records.put({ id, name: id });
@@ -684,5 +691,33 @@ describe("projections of a source over the owner's values (ERNDL-1381)", () => {
 		await expect(screen.more(context)).rejects.toThrow(/no row for e/);
 		expect([w.records.calls - made.before, w.projected() - made.counted]).toEqual([2, 2]);
 		await w.host.close(context);
+	});
+
+	it("shows a first page once it heals when its first page's projection threw", async () => {
+		const records = new Records();
+		for (const id of "bdfh") records.put({ id, name: id });
+		records.refused.add("d");
+		const batch = new Batch(() => {}, undefined);
+		const owner = { label: "app.source", context, metrics: chordMetrics(undefined), report: () => {}, batch };
+		const source = new OrderedSource(records.attach as FollowAttach<unknown[]>, owner, records.project as Projection);
+		const read = { kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data } as const;
+		const failures: string[] = [];
+		const failed = (_window: OrderedWindow, { error }: WindowFailure) => void failures.push((error as Error).message);
+		const window = new OrderedWindow(
+			source,
+			read,
+			2,
+			{ kind: "first" },
+			0,
+			{ shown() {}, failed, retired() {} },
+			context,
+		);
+		batch.within(() => window.open(), context);
+		await flushed();
+		expect([failures, window.rows]).toEqual([["no row for d"], undefined]);
+		records.refused.delete("d");
+		records.put({ id: "a", name: "a" });
+		expect([idsOf({ rows: window.rows as Row[] }), window.moreAfter]).toEqual(["ab", true]);
+		source.detach();
 	});
 });

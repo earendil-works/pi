@@ -44,7 +44,10 @@ export type Projection = (value: unknown) => JsonValue;
 /**
  * A change of the owner's values as `self.ordered(attach, { project })`'s observer takes it: splices of the values
  * (`["p", [], at, removed, values]`, top-level, ascending: the cheap path) or the values whole (`["r", values]`);
- * the values are the owner's, never JSON on the wire (each window sends their projections).
+ * the values are the owner's, never JSON on the wire (each window sends their projections). A value whose row moves is
+ * two ascending splices: moving up, in at its new place first, then out behind it (`["p", [], to, 0, [value]]`,
+ * `["p", [], from + 1, 1, []]`); moving down, out first, then in. "Out, then in" for a move up is no ascending
+ * splices: every window reads the values whole.
  */
 export type OrderedValueOp<V> =
 	| readonly ["p", readonly [], number, number, readonly V[]]
@@ -69,12 +72,12 @@ export type OrderedValueObserver<V> = {
 };
 
 /**
- * What `self.ordered(attach, { project })` takes: attaches its observer, resolving with the values and `detach`. The
- * observer takes calls of any values (it only records them; an owner may keep it as an `OrderedValueObserver` of its
- * own values), so `V` is inferred from the attachment alone (as `FollowAttach`'s `T`).
+ * What `self.ordered(attach, { project })` takes: attaches its observer, resolving with the values and `detach`. Its
+ * observer takes calls of its values, `V`, checked: so `V` comes from the attachment's declared type, or, for an
+ * attachment written inline, from its return type or `project`'s parameter, one of which it annotates.
  */
 export type OrderedValueAttach<V> = (
-	observer: OrderedValueObserver<unknown>,
+	observer: OrderedValueObserver<NoInfer<V>>,
 	context: Context,
 ) => Promise<FollowAttachment<readonly V[]> | undefined>;
 
@@ -159,6 +162,9 @@ export class OrderedSource {
 	#delay: number | undefined;
 	/** Calls not applied yet: made outside a batch, applied in one on the next microtask. */
 	#queued: WatchCall<unknown[]>[] = [];
+	/** Whether it tells its windows now, and the last call made meanwhile: applied once it told them (`#tell`). */
+	#telling = false;
+	#meanwhile: WatchCall<unknown[]> | undefined;
 	#scheduled = false;
 	/** Whether a check of its windows is queued (a microtask after the last one closed). */
 	#checking = false;
@@ -439,6 +445,11 @@ export class OrderedSource {
 	 * to the windows.
 	 */
 	#apply(call: WatchCall<unknown[]>): void {
+		if (this.#telling) {
+			// Made while its windows are told another (a report's handler repairing the runtime): applied right after.
+			this.#meanwhile = call;
+			return;
+		}
 		if (call.kind === "failed") {
 			this.#failed(call.error);
 			return;
@@ -452,17 +463,42 @@ export class OrderedSource {
 		this.#failure = undefined;
 		this.#failing = false;
 		this.#delay = undefined;
-		for (const window of this.#windows) window.sourceChanged(rows, splices);
+		this.#tell(() => {
+			for (const window of this.#windows) window.sourceChanged(rows, splices);
+		});
 	}
 
 	/** A failure, inside a batch: the windows are told, the episode reported once; the rows stay as the last ones. */
 	#failed(error: unknown): void {
 		this.#failure = { error };
-		if (!this.#failing) {
-			this.#failing = true;
-			this.#owner.report(handedOut(error));
+		this.#tell(() => {
+			if (!this.#failing) {
+				this.#failing = true;
+				this.#owner.report(handedOut(error));
+			}
+			for (const window of this.#windows) window.sourceFailed(error);
+		});
+	}
+
+	/**
+	 * Tells its windows (`work`). The calls its runtime makes meanwhile (synchronously: a report's handler repairing it,
+	 * a window's list) wait until they were told, then apply right after, in the same turn, as one: the last of them,
+	 * its values whole (each window reads them through its end, or its failure), so none is overwritten by the one it
+	 * came during. Whole, not one by one: every one of them may have spliced the array in place, so an earlier one's
+	 * splices are no longer the array's when it would apply; the last one's values are the array as all of them left it.
+	 */
+	#tell(work: () => void): void {
+		this.#telling = true;
+		try {
+			work();
+		} finally {
+			this.#telling = false;
 		}
-		for (const window of this.#windows) window.sourceFailed(error);
+		const last = this.#meanwhile;
+		if (last === undefined) return;
+		this.#meanwhile = undefined;
+		if (last.kind === "failed") this.#failed(last.error);
+		else this.#take(last.value, undefined);
 	}
 
 	/**

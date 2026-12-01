@@ -20,7 +20,7 @@ export type Item = { readonly id: string; readonly name: string };
 
 /**
  * The owner's values kept in place, in the order of their projections: records, their marks, and the observers it
- * tells each splice of its array (in the batch running, or outside one: `outside`).
+ * tells each splice of its array (in the batch running, or outside one: its caller's).
  */
 export class Records {
 	/** Its array: spliced in place, never replaced. */
@@ -92,8 +92,7 @@ export class Records {
 			this.values.splice(to, 0, item);
 			if (from === -1) ops.push(["p", [], to, 0, [item]]);
 			else if (to <= from && !this.outFirst) ops.push(["p", [], to, 0, [item]], ["p", [], from + 1, 1, []]);
-			// Out, then in (`outFirst`): for a record moving up no ascending splices, its windows read the array whole.
-			else if (to <= from) ops.push(["p", [], from, 1, []], ["p", [], to, 0, [item]]);
+			// Moving down; or up, told out first (`outFirst`): no ascending splices then, its windows read the array whole.
 			else ops.push(["p", [], from, 1, []], ["p", [], to, 0, [item]]);
 		}
 		this.#tell(ops);

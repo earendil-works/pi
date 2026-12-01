@@ -16,6 +16,7 @@ import type {
 	OrderedValueObserver,
 	OrderedValueOp,
 } from "../../src/host/index.ts";
+import { createHost } from "../../src/host/index.ts";
 import {
 	ascendingSplices,
 	type OrderedOwner,
@@ -27,8 +28,9 @@ import { OrderedWindow } from "../../src/host/ordered-window.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
-import { expectCollected, fakeTimers, flushed, metered } from "../support.ts";
-import { idsOf, type Row, Rows, Runtime, row, rowsOf, slicesOf } from "./fixtures/ordered.ts";
+import { expectCollected, fakeTimers, flushed, following, metered } from "../support.ts";
+import { idsOf, type Row, Rows, Runtime, row, rowsOf, Screen, slicesOf } from "./fixtures/ordered.ts";
+import { projectedPlugins, Records } from "./fixtures/records.ts";
 
 /** What a window was told, in order. */
 type Told =
@@ -833,5 +835,73 @@ describe("a source over the owner's values (ERNDL-1381)", () => {
 		]);
 		w.source.detach();
 		plainSource.detach();
+	});
+});
+
+describe("a call made while a source tells its windows another (ERNDL-1381)", () => {
+	/** Two screens over projected records `aceg`, the host's errors told to `repair` as they come (synchronously). */
+	async function repairing(repair: (kind: string, records: Records) => void) {
+		const records = new Records();
+		for (const id of "aceg") records.put({ id, name: id });
+		const errors: string[] = [];
+		const host = createHost({
+			onError: (error) => {
+				errors.push(error.kind);
+				repair(error.kind, records);
+			},
+		});
+		const plugins = projectedPlugins(records, new Runtime(), 4);
+		await host.load([plugins.source(), plugins.screens()], context);
+		const screens = [
+			await following(await host.get(Screen, { group: "records", view: "a" }, context), "list"),
+			await following(await host.get(Screen, { group: "records", view: "b" }, context), "list"),
+		];
+		const shown = () =>
+			screens.map((screen) => {
+				try {
+					return idsOf(screen.list.value);
+				} catch (error) {
+					return `failed: ${(error as Error).message}`;
+				}
+			});
+		const owner = () => records.values.map(({ id }) => id).join("");
+		return { records, host, errors, shown, owner };
+	}
+
+	it("is applied right after it: a report's handler that drops the record a projection refused heals every window", async () => {
+		let repairs = 0;
+		const w = await repairing((kind, records) => {
+			if (kind === "query_failed" && repairs++ === 0) records.drop("b");
+		});
+		w.records.refused.add("b");
+		w.records.put({ id: "b", name: "b" });
+		await flushed();
+		expect([w.owner(), w.shown()]).toEqual(["aceg", ["aceg", "aceg"]]);
+		await w.host.close(context);
+	});
+
+	it("is applied right after it: a report's handler that restores a failed source heals every window", async () => {
+		const w = await repairing((kind, records) => {
+			if (kind === "follow_failed") records.put({ id: "b", name: "b" });
+		});
+		w.records.fail(new Error("offline"));
+		await flushed();
+		expect([w.owner(), w.shown(), w.errors]).toEqual(["abceg", ["abceg", "abceg"], ["follow_failed"]]);
+		await w.host.close(context);
+	});
+
+	it("takes several calls made meanwhile as their last one's values, whole: in-place splices are applied once", async () => {
+		let repairs = 0;
+		const w = await repairing((kind, records) => {
+			if (kind !== "query_failed" || repairs++ > 0) return;
+			// Two calls, the array spliced in place by each: one by one, the second would be applied twice.
+			records.drop("b");
+			records.put({ id: "d", name: "d" });
+		});
+		w.records.refused.add("b");
+		w.records.put({ id: "b", name: "b" });
+		await flushed();
+		expect([w.owner(), w.shown()]).toEqual(["acdeg", ["acdeg", "acdeg"]]);
+		await w.host.close(context);
 	});
 });
