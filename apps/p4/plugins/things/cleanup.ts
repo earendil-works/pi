@@ -168,6 +168,8 @@ export class Cleanup {
 		tx.deleteWhere(t.workspaceMembers, (r) => inArray(r.partyKey, parties));
 		tx.deleteWhere(t.ticks, (r) => inArray(r.partyKey, parties));
 		tx.deleteWhere(t.switches, (r) => inArray(r.itemKey, parties));
+		// Their marks (the key's prefix).
+		tx.deleteWhere(t.marks, (r) => inArray(r.person, persons));
 		// The invite links they made (index `by_maker`); whom they brought in stays.
 		const makers = persons.map((person) => sourceKey({ kind: "person", person }));
 		tx.deleteWhere(t.invites, (r) => inArray(r.byKey, makers));

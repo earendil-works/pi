@@ -224,6 +224,8 @@ export class TreeWrites {
 		tx.deleteWhere(t.ticks, (g) => eq(g.partyKey, agent));
 		// What other workspaces wrote about it: switches on its agent elsewhere (index `by_item`).
 		tx.deleteWhere(t.switches, (w) => eq(w.itemKey, agent));
+		// Everyone's marks on it (index `by_row`).
+		tx.deleteWhere(t.marks, (m) => eq(m.row, workspace));
 		tx.delete(t.workspaces, { workspace });
 		if (ofKind !== undefined) changes.retired.push({ thing: workspace, kind: ofKind });
 		changes.cleared.push(workspace);
@@ -359,6 +361,7 @@ export class TreeWrites {
 		tx.deleteWhere(t.links, (l) => eq(l.thing, thing));
 		tx.deleteWhere(t.ticks, (g) => eq(g.thing, thing));
 		tx.deleteWhere(t.switches, (w) => eq(w.itemKey, item));
+		tx.deleteWhere(t.marks, (m) => eq(m.row, thing));
 		changes.retiring.things.add(thing);
 		await this.#cleanup.deleteEverythingFrom(tx, changes, { kind: "thing", thing });
 		tx.delete(t.things, { thing });
@@ -517,6 +520,7 @@ export class TreeWrites {
 		{ thing, kind, name, by, view }: Pick<Made, "thing" | "kind" | "name" | "by" | "view">,
 		links: number,
 	): void {
+		const now = Date.now();
 		tx.put(this.#t.things, {
 			thing,
 			kind,
@@ -524,8 +528,9 @@ export class TreeWrites {
 			view,
 			madeBy: by,
 			madeByKey: sourceKey(by),
-			madeAt: Date.now(),
+			madeAt: now,
 			linkCount: links,
+			...newFacts(now),
 		});
 	}
 
@@ -537,6 +542,7 @@ export class TreeWrites {
 		shows: { readonly showsThings: boolean; readonly showsPeople: boolean },
 	): void {
 		const path = [...(parent?.path ?? []), made.workspace];
+		const now = Date.now();
 		tx.put(this.#t.workspaces, {
 			workspace: made.workspace,
 			kind: made.kind,
@@ -544,13 +550,14 @@ export class TreeWrites {
 			view: made.view,
 			madeBy: made.by,
 			madeByKey: sourceKey(made.by),
-			madeAt: Date.now(),
+			madeAt: now,
 			parent: parent?.workspace ?? "",
 			...shows,
 			path,
 			pathText: pathTextOf(path),
 			archivedAt: 0,
 			archivedBy: null,
+			...newFacts(now),
 		});
 	}
 
@@ -585,4 +592,9 @@ export function lastLink(thing: string) {
 /** A path as text: each id followed by `/`, so a subtree's texts start with its root's (no id holds a `/`). */
 function pathTextOf(path: readonly string[]): string {
 	return path.map((id) => `${id}/`).join("");
+}
+
+/** A new row's facts: touched when made, asking nothing, no summary yet. */
+function newFacts(now: number) {
+	return { touchedAt: now, attention: "none", summary: null, summaryVersion: 0 };
 }

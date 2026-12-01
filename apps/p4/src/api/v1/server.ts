@@ -66,6 +66,7 @@ export {
 	People,
 	Things,
 } from "../../../plugins/things/contract.server.ts";
+export { serveMarks } from "../../../plugins/things/my-marks.ts";
 export { admitOwner } from "../../../plugins/things/owner-access.ts";
 export { type InterfaceHolder, thingAs } from "../../../plugins/things/thing-as.ts";
 export { thingInterface } from "../../../plugins/things/thing-interface.ts";
@@ -76,7 +77,7 @@ export {
 	thingServer,
 	workspaceServer,
 } from "../../../plugins/things/thing-server.ts";
-export { makeThing, makeWorkspace } from "../../../plugins/things/things-object.ts";
+export { makeThing, makeWorkspace, setRowFacts } from "../../../plugins/things/things-object.ts";
 export { callerKey } from "../../app.ts";
 // `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.
 export { checkValue } from "./check-value.ts";

@@ -1,0 +1,154 @@
+// Marks (`marks.ts`, `my-marks.ts`, target §14): a plugin declares its marks (`serveMarks`); a person sets their own on
+// a row they are let in on (`MyMarks`), checked against the mark's schema, its fallback deleting the stored row; refused
+// alike for a row they aren't let in on and one that doesn't exist, for a mark nobody declares (its plugin gone: the
+// rows stay stored) and a value its schema refuses; nobody but a person holds `MyMarks`; a row's marks go with the row,
+// a person's with the person.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	bool,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	defineMark,
+	int,
+	isChordError,
+	MyMarks,
+	type P4Principal,
+	type Reference,
+} from "@earendil-works/p4/v1";
+import { serveMarks } from "@earendil-works/p4/v1/server";
+import { eventually } from "../../../test/until.ts";
+import { ThingsStore } from "../contract.server.ts";
+import type { Source } from "../contract.ts";
+import { Board } from "./kinds.ts";
+import { type World, world } from "./world.ts";
+
+const BY: Source = { kind: "plugin", plugin: "test" };
+const Pinned = defineMark("test.pinned", bool(), false);
+const ReadAt = defineMark("test.read-at", int(), 0);
+const MARKS_PLUGIN = "p4-test-marks";
+const marksFacet = defineFacet((host) => serveMarks(host, [Pinned, ReadAt]));
+
+let w: World;
+let store: Reference<typeof ThingsStore>;
+let pi: string;
+
+beforeEach(async () => {
+	w = await world(context, [{ name: MARKS_PLUGIN, facet: marksFacet }]);
+	store = await w.host.get(ThingsStore, {}, context);
+	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+});
+
+afterEach(() => w.close(context));
+
+/** A person put into `workspace`; their principal. */
+async function person(name: string, workspace?: string): Promise<Extract<P4Principal, { kind: "person" }>> {
+	const id = await store.createPerson({ name, madeBy: BY }, context);
+	if (workspace !== undefined)
+		await store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, context);
+	return { kind: "person", id, name };
+}
+
+/** Sets a mark as `principal`. */
+function set(principal: P4Principal, args: { workspace: string; row: string; mark: string; value: unknown }) {
+	return w.host.root(
+		async (ctx) => {
+			const marks = await ctx.get(MyMarks, {}, { readyTimeout: 500 });
+			return marks.set(args, ctx);
+		},
+		context,
+		{ principal },
+	);
+}
+
+/** The marks on disk. */
+const stored = () =>
+	w.rows("marks").map((row) => ({
+		person: String(row.person),
+		row: String(row.row),
+		mark: String(row.mark),
+		value: JSON.parse(String(row.value)) as unknown,
+	}));
+
+describe("a person's marks", () => {
+	it("sets a mark on a row they are let in on; its fallback deletes the stored row", async () => {
+		const ada = await person("Ada", pi);
+		const board = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
+		await set(ada, { workspace: pi, row: board, mark: Pinned.name, value: true });
+		await set(ada, { workspace: pi, row: pi, mark: ReadAt.name, value: 12 });
+		assert.deepEqual(
+			stored().sort((a, b) => (a.mark < b.mark ? -1 : 1)),
+			[
+				{ person: ada.id, row: board, mark: Pinned.name, value: true },
+				{ person: ada.id, row: pi, mark: ReadAt.name, value: 12 },
+			],
+		);
+		await set(ada, { workspace: pi, row: board, mark: Pinned.name, value: false });
+		assert.deepEqual(
+			stored().map(({ mark }) => mark),
+			[ReadAt.name],
+		);
+	});
+
+	it("refuses alike a row they aren't let in on and one that doesn't exist, an undeclared mark, a value its schema refuses", async () => {
+		const ada = await person("Ada", pi);
+		const team = await store.makeWorkspace(
+			{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+			context,
+		);
+		await store.setDefaults({ workspace: team, showsPeople: false }, context);
+		const notGiven = (error: unknown) => isChordError(error, "forbidden");
+		await assert.rejects(set(ada, { workspace: team, row: team, mark: Pinned.name, value: true }), notGiven);
+		await assert.rejects(
+			set(ada, { workspace: "nowhere", row: "nowhere", mark: Pinned.name, value: true }),
+			notGiven,
+		);
+		const invalid = (error: unknown) => isChordError(error, "invalid");
+		await assert.rejects(set(ada, { workspace: pi, row: pi, mark: "test.nobody", value: true }), invalid);
+		await assert.rejects(set(ada, { workspace: pi, row: pi, mark: Pinned.name, value: 3 }), invalid);
+		assert.deepEqual(stored(), []);
+	});
+
+	it("is a person's object only: the server holds no `MyMarks`", async () => {
+		await assert.rejects(set({ kind: "server" }, { workspace: pi, row: pi, mark: Pinned.name, value: true }));
+	});
+
+	it("a mark's plugin gone: its rows stay stored, and no write names it", async () => {
+		const ada = await person("Ada", pi);
+		await set(ada, { workspace: pi, row: pi, mark: Pinned.name, value: true });
+		await w.reload(
+			MARKS_PLUGIN,
+			context,
+			defineFacet(() => {}),
+		);
+		await assert.rejects(set(ada, { workspace: pi, row: pi, mark: Pinned.name, value: false }), (error) =>
+			isChordError(error, "invalid"),
+		);
+		assert.equal(stored().length, 1);
+	});
+
+	it("go with their row, and with their person", async () => {
+		const share: Source = { kind: "thing", thing: "share" };
+		const id = await store.createPerson({ name: "Kim", madeBy: share }, context);
+		await store.putParty({ workspace: pi, party: { kind: "person", person: id }, source: share }, context);
+		const kim = { kind: "person", id, name: "Kim" } as const;
+		const board = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
+		const team = await store.makeWorkspace(
+			{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+			context,
+		);
+		await set(kim, { workspace: pi, row: board, mark: Pinned.name, value: true });
+		await set(kim, { workspace: team, row: team, mark: Pinned.name, value: true });
+		await set(kim, { workspace: pi, row: pi, mark: Pinned.name, value: true });
+		await store.unlink({ workspace: pi, thing: board }, context);
+		await store.removeWorkspace({ workspace: team }, context);
+		await eventually(
+			() => Promise.resolve(stored().map(({ row }) => row)),
+			(rows) => rows.length === 1 && rows[0] === pi,
+		);
+		// The share that made Kim goes: Kim with it (nothing else gives her anything), her marks too.
+		await store.deleteEverythingFrom({ source: share }, context);
+		assert.deepEqual(stored(), []);
+	});
+});

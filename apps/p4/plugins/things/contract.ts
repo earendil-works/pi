@@ -143,6 +143,12 @@ export const ThingAdmission = obj({ caller: Caller, name: str() });
 /** The params of every thing's object: the workspace it is held in, and the thing. */
 export const THING_PARAMS = { workspace: str(), thing: str() };
 
+/** What a row asks of its viewers (its `attention`, target §14): nothing, it is working, it waits for someone, it failed. */
+export const ATTENTION = ["none", "working", "needs-you", "failed"] as const;
+
+/** What a row asks of its viewers (see `ATTENTION`). */
+export type Attention = (typeof ATTENTION)[number];
+
 /** The key of `party`: what the tables store and every map in memory is keyed by. The only writer of such a text. */
 export function partyKey(party: Party): string {
 	switch (party.kind) {

@@ -4,7 +4,19 @@
 // `people.ts`'s. Version 1 in p4's own data directory; until p4's first deploy they change in place. What a write tells
 // besides the rows it changed (`Changes`).
 
-import { arr, bool, defineColumns, defineTable, int, json, nul, str, type TableOf, union } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bool,
+	defineColumns,
+	defineTable,
+	int,
+	json,
+	nul,
+	str,
+	type TableOf,
+	union,
+	unknown,
+} from "@earendil-works/p4/v1";
 import { Item, Party, Source as SourceSchema } from "./contract.ts";
 import type { RetireArgs } from "./lifecycle.ts";
 import type { PeopleTables } from "./people.ts";
@@ -24,9 +36,22 @@ export const ThingColumns = defineColumns("things.thing-columns", {
 });
 
 /**
+ * A row's facts every list may show, filter and sort by (target §14, "Row facts, summaries and marks"), on things and
+ * workspaces alike: when it was last active (`touchedAt`, ms; its making at first), what it asks of its viewers
+ * (`attention`, one of `ATTENTION`), and its kind's summary (`summary`, `null` for none) with the summary's version it
+ * was written at (`summaryVersion`, 0 for none): written by the kind's plugin (`Things.setFacts`).
+ */
+const ROW_FACTS = {
+	touchedAt: int(),
+	attention: str(),
+	summary: json(unknown(), { version: 1 }),
+	summaryVersion: int(),
+};
+
+/**
  * Every thing: its kind (the interface it implements is its kind's, as registered now: target §7), its name, its own
- * default view (`""`: none), who made it and when, and its link count (the links it has in every workspace, kept in the
- * commit of every link and unlink by the store, its one writer: decision 176).
+ * default view (`""`: none), who made it and when, its link count (the links it has in every workspace, kept in the
+ * commit of every link and unlink by the store, its one writer: decision 176), and its row facts.
  */
 export const Things = defineTable("things.things", {
 	version: 1,
@@ -39,10 +64,12 @@ export const Things = defineTable("things.things", {
 		madeByKey: str(),
 		madeAt: int(),
 		linkCount: int(),
+		...ROW_FACTS,
 	},
 	key: ["thing"],
-	// A plugin's one thing of a kind (`one.ts`), and the cleanup's "made by a source".
-	indexes: { by_maker: ["madeByKey", "kind"] },
+	// A plugin's one thing of a kind (`one.ts`), and the cleanup's "made by a source"; a kind's summaries below a
+	// version (their migration, `summaries.ts`).
+	indexes: { by_maker: ["madeByKey", "kind"], by_summary: ["kind", "summaryVersion"] },
 	exposes: ThingColumns,
 });
 
@@ -50,7 +77,8 @@ export const Things = defineTable("things.things", {
  * The tree: each workspace's own line (a workspace is no thing, target §8): its workspace kind, name, own default view
  * (`""`: none), who made it and when; its parent (`""`: Pi, the root), its two defaults, its path from the root (itself
  * last), also as text (each id and a `/`): children by parent, a subtree by the text's prefix (decision 107); and its
- * own archived mark (target §8: by whom, `null` for none, which is what tells a mark; and when, 0 for none).
+ * own archived mark (target §8: by whom, `null` for none, which is what tells a mark; and when, 0 for none); and its
+ * row facts (a session's activity and summary).
  */
 export const Workspaces = defineTable("things.workspaces", {
 	version: 1,
@@ -69,9 +97,10 @@ export const Workspaces = defineTable("things.workspaces", {
 		archivedAt: int(),
 		archivedBy: json(union([SourceSchema, nul()]), { version: 1 }),
 		pathText: str(),
+		...ROW_FACTS,
 	},
 	key: ["workspace"],
-	indexes: { children: ["parent", "workspace"], under: ["pathText"] },
+	indexes: { children: ["parent", "workspace"], under: ["pathText"], by_summary: ["kind", "summaryVersion"] },
 });
 
 /**
@@ -98,6 +127,18 @@ export const WorkspaceMembers = defineTable("things.workspace-members", {
 	},
 	key: ["workspace", "partyKey"],
 	indexes: { by_party: ["partyKey"], by_source: ["sourceKey"] },
+});
+
+/**
+ * A person's mark on a row (target §14, "Marks"): one row per set mark (none for a mark at its fallback), its value as
+ * the mark's schema says (`marks.ts`). Private: only the person's own lists read it. By row (a removed row's marks go
+ * with it); by person and mark (a list's plan over one person's marks).
+ */
+export const Marks = defineTable("things.marks", {
+	version: 1,
+	columns: { person: str(), row: str(), mark: str(), value: json(unknown(), { version: 1 }) },
+	key: ["person", "row", "mark"],
+	indexes: { by_row: ["row"], by_person_mark: ["person", "mark"] },
 });
 
 /** A thing or party from above, shown or hidden in a workspace by hand. By item: a deleted thing's switches. */
@@ -178,4 +219,5 @@ export type Tables = PeopleTables & {
 	readonly switches: TableOf<typeof Switches>;
 	readonly ticks: TableOf<typeof TickRows>;
 	readonly home: TableOf<typeof HomeMark>;
+	readonly marks: TableOf<typeof Marks>;
 };

@@ -1,7 +1,8 @@
 // The things store's tables in memory (Chord's cached tables, design §10): every live table the World reads, cached
 // whole in the store's factory, with the indexes its rules and lists read. Each index mirrors a table index
-// (`tables.ts`, `people.ts`). The `json` columns a rule or a Who may line shows are listed (a tick row's party and
-// source, a member's source, an archived mark's author); the rest stay on disk (a path, a maker).
+// (`tables.ts`, `people.ts`). The `json` columns a rule, a list or a Who may line shows are listed (a tick row's party
+// and source, a member's source, an archived mark's author, a row's summary, a mark's value); the rest stay on disk (a
+// path, a maker).
 
 import {
 	byEq,
@@ -12,9 +13,12 @@ import {
 	type TableDefinition,
 } from "@earendil-works/p4/v1";
 import type { GroupMembers, Groups, Persons } from "./people.ts";
-import type { Links, Switches, Tables, Things, TickRows, WorkspaceMembers, Workspaces } from "./tables.ts";
+import type { Links, Marks, Switches, Tables, Things, TickRows, WorkspaceMembers, Workspaces } from "./tables.ts";
 
-const THINGS = { columns: ["thing", "kind", "name", "view", "madeByKey", "madeAt", "linkCount"] } as const;
+/** A row's facts every list may read (`tables.ts`): cached with the row. */
+const FACTS = ["touchedAt", "attention", "summary", "summaryVersion"] as const;
+
+const THINGS = { columns: ["thing", "kind", "name", "view", "madeByKey", "madeAt", "linkCount", ...FACTS] } as const;
 
 const WORKSPACES = {
 	columns: [
@@ -30,6 +34,7 @@ const WORKSPACES = {
 		"archivedAt",
 		"archivedBy",
 		"pathText",
+		...FACTS,
 	],
 	indexes: { children: byEq("parent"), under: byPrefix("pathText") },
 } as const;
@@ -46,6 +51,11 @@ const SWITCHES = { columns: ["workspace", "itemKey", "shown"], indexes: { here: 
 const TICKS = {
 	columns: ["workspace", "thing", "kind", "partyKey", "party", "tick", "gives", "version", "source", "sourceKey"],
 	indexes: { here: byEq("workspace"), byThing: byEq("thing") },
+} as const;
+
+const MARKS = {
+	columns: ["person", "row", "mark", "value"],
+	indexes: { byRow: byEq("row"), mine: byEq("person", "mark") },
 } as const;
 
 const PERSONS = { columns: ["person", "name", "owner"] } as const;
@@ -75,6 +85,7 @@ export type Caches = {
 	readonly persons: CacheOf<typeof Persons, typeof PERSONS>;
 	readonly groups: CacheOf<typeof Groups, typeof GROUPS>;
 	readonly groupMembers: CacheOf<typeof GroupMembers, typeof GROUP_MEMBERS>;
+	readonly marks: CacheOf<typeof Marks, typeof MARKS>;
 };
 
 /** Every cached table of the things store, opened in its factory over its tables `t`. */
@@ -89,6 +100,7 @@ export function openCaches(self: StoreSelf, t: Tables): Caches {
 		persons: self.cache(t.persons, PERSONS),
 		groups: self.cache(t.groups, GROUPS),
 		groupMembers: self.cache(t.groupMembers, GROUP_MEMBERS),
+		marks: self.cache(t.marks, MARKS),
 	};
 }
 
@@ -100,3 +112,4 @@ export type MemberLine = NonNullable<ReturnType<Caches["members"]["get"]>>;
 export type SwitchLine = NonNullable<ReturnType<Caches["switches"]["get"]>>;
 export type TickLine = NonNullable<ReturnType<Caches["ticks"]["get"]>>;
 export type GroupLine = NonNullable<ReturnType<Caches["groups"]["get"]>>;
+export type MarkLine = NonNullable<ReturnType<Caches["marks"]["get"]>>;

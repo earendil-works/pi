@@ -38,6 +38,7 @@ describe("the entry points", () => {
 		// Chord's names target §2 promises by name (re-exported, not p4's own): times in the reader's language.
 		assert.equal(typeof v1.formatTime, "function");
 		assert.deepEqual(own(v1, chord), [
+			"ATTENTION",
 			"AppliedHost",
 			"ApplyRecord",
 			"ArchivedMark",
@@ -69,6 +70,7 @@ describe("the entry points", () => {
 			"ManagedRowOrder",
 			"ManagedThingsList",
 			"ModelChoice",
+			"MyMarks",
 			"MySignIn",
 			"MySignIns",
 			"NotesKind",
@@ -108,6 +110,8 @@ describe("the entry points", () => {
 			"conversationId",
 			"conversationKey",
 			"defineInterface",
+			"defineMark",
+			"defineSummary",
 			"defineThing",
 			"defineWorkspace",
 			"evolveInterface",
@@ -160,6 +164,8 @@ describe("the entry points", () => {
 			"processLock",
 			"runsAll",
 			"sameStart",
+			"serveMarks",
+			"setRowFacts",
 			"startSetOf",
 			"thingAs",
 			"thingInterface",

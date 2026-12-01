@@ -9,13 +9,22 @@
 
 import { defineFacet, keyedEntries } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
-import { AccessHandles, KindHooks, SignOuts, ThingInterfaces, ThingKinds, WorkspaceKinds } from "./contract.server.ts";
+import {
+	AccessHandles,
+	KindHooks,
+	SignOuts,
+	ThingInterfaces,
+	ThingKinds,
+	ThingMarks,
+	WorkspaceKinds,
+} from "./contract.server.ts";
 import { THINGS_PLUGIN } from "./contract.ts";
 import { serveGroup } from "./group-object.ts";
 import { serveHomeDefault } from "./home-default-object.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import { kindView, ThingKindsView, workspaceKindView } from "./kinds-view.ts";
 import { serveMe } from "./me-object.ts";
+import { serveMyMarks } from "./my-marks.ts";
 import { serveOne } from "./one.ts";
 import { serveOwnerAccess } from "./owner-access.ts";
 import { serveStore } from "./store.ts";
@@ -37,6 +46,9 @@ export default defineFacet((host) => {
 	});
 	host.serve(KindHooks, {
 		compose: (table, { report }) => keyedEntries(table, (hook) => ({ [hook.kind]: hook }), report),
+	});
+	host.serve(ThingMarks, {
+		compose: (table, { report }) => keyedEntries(table, (mark) => ({ [mark.name]: mark }), report),
 	});
 	// Only the things plugin's own store contributes the index admissions read; any other contribution is ignored.
 	host.serve(AccessHandles, { compose: (table) => table.find(({ plugin }) => plugin === THINGS_PLUGIN)?.value });
@@ -72,4 +84,5 @@ export default defineFacet((host) => {
 	serveMe(host);
 	serveHomeDefault(host);
 	serveOwnerAccess(host);
+	serveMyMarks(host);
 });

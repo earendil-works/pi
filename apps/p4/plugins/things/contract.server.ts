@@ -38,11 +38,12 @@ import {
 	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
+import { ATTENTION, Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
 import { Makes } from "./makes.ts";
+import type { Mark } from "./marks.ts";
 import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
 import type { Attachment, GroupAttachment } from "./world.ts";
 
@@ -221,6 +222,15 @@ export const ArchivedOf = obj({ workspace: str(), archived: Archived });
 
 /** Whether one workspace is archived now (see `ArchivedOf`). */
 export type ArchivedOf = Static<typeof ArchivedOf>;
+
+/** A row's facts as its kind's plugin sets them (see `Things.setFacts`); a field left out stays as it is. */
+export const RowFactsArgs = obj({
+	row: str(),
+	kind: str(),
+	touchedAt: opt(int()),
+	attention: opt(oneOf(...ATTENTION)),
+	summary: opt(unknown()),
+});
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = local("things.store", {
@@ -420,6 +430,13 @@ export const ThingsStore = local("things.store", {
 		 * nothing). Not live.
 		 */
 		answerOf: method(obj({ workspace: str(), thing: str(), caller: str() }), union([Answer, nul()])),
+		/** Sets row `row`'s facts (see `Things.setFacts`). */
+		setFacts: method(RowFactsArgs),
+		/**
+		 * Sets person `person`'s mark `mark` on row `row` to `value` (its fallback deletes it): checked against the
+		 * declared mark (`ThingMarks`), refused unless the person is let in on the row in `workspace` (`MyMarks.set`).
+		 */
+		setMark: method(obj({ person: str(), workspace: str(), row: str(), mark: str(), value: unknown() })),
 	},
 });
 
@@ -444,6 +461,13 @@ export const Things = local("things.things", {
 		 * caller over the wire is bounded at its own method.
 		 */
 		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
+		/**
+		 * Sets the facts of row `row` (a thing or a workspace) of kind `kind` (target §14, "Row facts, summaries and
+		 * marks"): when it was last active, what it asks of its viewers, its summary (checked against the kind's
+		 * declared summary, at most `SUMMARY_MAX_BYTES` of JSON). Written by the kind's plugin, in its server code: a
+		 * row of another kind is refused. One commit; every list showing the row follows.
+		 */
+		setFacts: method(RowFactsArgs),
 	},
 });
 
@@ -601,6 +625,9 @@ export type KindHook = ServerHooks<unknown> & { readonly kind: string };
 export const KindHooks = defineRegistry<KindHook, ReadonlyMap<string, TableItem<KindHook>>>("things.kind-hooks", {
 	version: 1,
 });
+
+/** Every declared mark, by name, each with its plugin (`serveMarks`: the first by plugin name wins a name). */
+export const ThingMarks = defineRegistry<Mark, ReadonlyMap<string, TableItem<Mark>>>("things.marks", { version: 1 });
 
 /**
  * Ends every sign-in of the persons a commit removed (the cleanup of a source): the sign-in plugin contributes it; the

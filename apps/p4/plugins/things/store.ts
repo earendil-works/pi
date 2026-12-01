@@ -19,6 +19,7 @@ import {
 	type P4Principal,
 	prefix,
 	query,
+	reportError,
 	type Schema,
 	type StoreSelf,
 	type TableItem,
@@ -36,6 +37,7 @@ import {
 	SignOuts,
 	ThingInterfaces,
 	ThingKinds,
+	ThingMarks,
 	ThingsStore,
 	WorkspaceKinds,
 } from "./contract.server.ts";
@@ -49,6 +51,7 @@ import { type Kinds, lookupOf } from "./lookup.ts";
 import { type MakeStore, make } from "./make.ts";
 import { catalogOf } from "./makes.ts";
 import { messages } from "./messages.ts";
+import { MarkWrites } from "./my-marks.ts";
 import { OneSeeding } from "./one.ts";
 import { type MadeNow, PendingMakesRun } from "./pending-makes.ts";
 import {
@@ -63,11 +66,13 @@ import {
 import { namesOf, offeredTo, offers, type PickerReads } from "./picker.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
+import { type FactsKind, RowFacts } from "./row-facts.ts";
 import { serveSignOuts } from "./sign-outs.ts";
 import {
 	type Changes,
 	HomeMark,
 	Links,
+	Marks,
 	type Retired,
 	type Retiring,
 	Switches,
@@ -100,6 +105,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			switches: self.table(Switches),
 			ticks: self.table(TickRows),
 			home: self.table(HomeMark),
+			marks: self.table(Marks),
 			...openPeopleTables(self),
 		};
 		const kinds = self.registry(ThingKinds);
@@ -143,6 +149,20 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		);
 		const tree = new TreeWrites(t, { kind: kindOf, workspaceKind }, grants, cleanup);
 		const invites = new InviteWrites(t, tree, people);
+		const marksRegistry = self.registry(ThingMarks);
+		const marks = new MarkWrites(t, () => marksRegistry.value);
+		// A kind's rows and summary as the facts' writes and the summaries' migration read them, now.
+		const factsKind = (name: string): FactsKind | undefined => {
+			const thing = kindTable().get(name)?.value;
+			if (thing !== undefined) return { of: "thing", summary: thing.summary };
+			const workspace = workspaceKinds.value.get(name)?.value;
+			return workspace === undefined ? undefined : { of: "workspace", summary: workspace.summary };
+		};
+		const facts = new RowFacts(t, {
+			kind: factsKind,
+			all: () =>
+				[...kindTable().keys(), ...workspaceKinds.value.keys()].map((name) => [name, factsKind(name)!] as const),
+		});
 		// Set by `open`, before the store goes live: its own members (writes, the picker, `answerOf`) run only once
 		// live, so they read it set (`world!`); the handles other objects call may come before, so they ask
 		// (`world?.`).
@@ -272,8 +292,30 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			make: makeStore,
 		});
 		const signOuts = serveSignOuts(self, { signOuts: signOutsRegistry, incarnation });
+		// The summaries' migration, one run at a time, again when a registration changed while one ran.
+		let migrating: Promise<void> | undefined;
+		let again = false;
+		const migrate = () => {
+			if (live === undefined) return;
+			if (migrating !== undefined) {
+				again = true;
+				return;
+			}
+			const ctx = live;
+			migrating = (async () => {
+				do {
+					again = false;
+					await facts.migrate((fn, c) => write(fn, c), ctx);
+				} while (again);
+			})()
+				.catch((error) => reportError("things: the summaries' migration failed", error, ctx))
+				.finally(() => {
+					migrating = undefined;
+				});
+		};
 		self.onLive(async (ctx) => {
 			live = ctx;
+			migrate();
 			await seeding.all(ctx);
 		});
 		// The kinds and the interfaces' owners now, installed in the World's queue (one generation per write).
@@ -295,6 +337,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// itself, in its job).
 		self.on(kinds, async () => {
 			await installKinds();
+			migrate();
 			if (live !== undefined) await seeding.all(live);
 		});
 		// An interface's owner registered, gone or replaced: what each kind is listed as implementing (answers, the
@@ -303,6 +346,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// A workspace kind registered or gone: the World's catalog follows it.
 		self.on(workspaceKinds, async () => {
 			await world?.catalogChanged();
+			migrate();
 		});
 		return {
 			...q,
@@ -409,6 +453,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				write((tx, changes) => cleanup.deleteEverythingFrom(tx, changes, source), ctx),
 			answerOf: async ({ workspace, thing, caller }, ctx) =>
 				world!.answerNow(workspace, thing, callerOfKey(caller), ctx) ?? null,
+			setFacts: (args, ctx) => write((tx) => facts.set(tx, args), ctx),
+			setMark: ({ person, workspace, ...args }, ctx) =>
+				write(
+					async (tx) => marks.set(tx, { person, ...args }),
+					ctx,
+					letIn(workspace, args.row, { kind: "person", person }, ctx),
+				),
 		};
 	});
 }
@@ -509,6 +560,20 @@ function moveCheck(
 			throw invalid("args", `things: no Link where ${thing} is and here`, {
 				message: messages.message("mayNotMove"),
 			});
+		},
+	};
+}
+
+/**
+ * `caller` let in on `thing` in `workspace` (a workspace's own: `thing` is it), asked in the write's operation (a
+ * person's mark on a row they see there); refused with `notGiven` alike for a row they don't see and one that doesn't
+ * exist.
+ */
+function letIn<R>(workspace: string, thing: string, caller: Caller, ctx: Context): Checked<R> {
+	return {
+		allowed: async (asks) => (await asks.answer(workspace, thing, caller, ctx)) !== undefined,
+		refused: () => {
+			throw forbidden(`things: ${thing} is not given in ${workspace}`, { message: messages.message("notGiven") });
 		},
 	};
 }

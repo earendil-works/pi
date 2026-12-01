@@ -36,6 +36,7 @@ import { checkDefaults, checkName } from "./declaration.ts";
 import { type KindInfo, kindOf, type Makers } from "./kind.ts";
 import { isMakeTick, Makes, type MakeTick } from "./makes.ts";
 import { messages } from "./messages.ts";
+import type { SummaryDeclaration } from "./summary.ts";
 
 /**
  * What a new link of a thing leaves out of its kind's default ticks (target §8: `without` only subtracts): per party
@@ -286,6 +287,8 @@ export type WorkspaceDeclaration<
 	 * what its `workspacePage` registers, exactly (target §8). None when left out.
 	 */
 	readonly views?: W;
+	/** Its rows' summary (`defineSummary`, target §14): a session's, shown to anyone who sees it. */
+	readonly summary?: SummaryDeclaration;
 };
 
 /** A workspace kind as the things layer reads it from the plugin that registered it: its name and declaration. */
@@ -368,6 +371,7 @@ const WORKSPACE_INFO: KindInfo = {
 	one: undefined,
 	views: [],
 	interface: undefined,
+	summary: undefined,
 	versions: [{ contract: Workspace, implements: undefined, changes: new Set() }],
 };
 

@@ -39,7 +39,7 @@ import { Group } from "../group.ts";
 import { lookupOf } from "../lookup.ts";
 import { catalogOf } from "../makes.ts";
 import { openPeopleTables } from "../people.ts";
-import { Links, Switches, type Tables, Things, TickRows, WorkspaceMembers, Workspaces } from "../tables.ts";
+import { Links, Marks, Switches, type Tables, Things, TickRows, WorkspaceMembers, Workspaces } from "../tables.ts";
 import { Plain, WORKSPACE_ITEM, Workspace, WorkspaceContractKind } from "../workspace.ts";
 import type { Answers } from "../world.ts";
 import { World as TheWorld } from "../world.ts";
@@ -642,6 +642,7 @@ const probeFacet = defineFacet((host) => {
 			workspaceMembers: self.table(WorkspaceMembers),
 			switches: self.table(Switches),
 			ticks: self.table(TickRows),
+			marks: self.table(Marks),
 			...openPeopleTables(self),
 		};
 		const caches = openCaches(self, t);
@@ -703,6 +704,7 @@ async function probe(t: TestContext) {
 				archivedAt: 0,
 				archivedBy: null,
 				pathText: path.map((id) => `${id}/`).join(""),
+				...NO_FACTS,
 			});
 		},
 		member: (tx: Tx, workspace: string, party: Party) =>
@@ -723,6 +725,7 @@ async function probe(t: TestContext) {
 				madeByKey: "plugin/test",
 				madeAt: 0,
 				linkCount: 1,
+				...NO_FACTS,
 			});
 			tx.put(tables.links, { workspace, thing, of: Board.name });
 			tx.put(tables.ticks, {
@@ -756,6 +759,9 @@ function told(into: Answers[], ended: string[] = []): FollowObserver<unknown> {
 }
 
 const ADA = { kind: "person", person: "ada" } as const;
+
+/** A row's facts as the tree writes a new one's (made at 0). */
+const NO_FACTS = { touchedAt: 0, attention: "none", summary: null, summaryVersion: 0 } as const;
 
 describe("the World's own mechanics, on its caches", () => {
 	it("a workspace watched before it exists answers nothing; made, its view is told what it gives", async (t) => {

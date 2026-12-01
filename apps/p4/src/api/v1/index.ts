@@ -68,6 +68,8 @@ export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";
 // one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins
 // import only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last (below).
 export {
+	ATTENTION,
+	type Attention,
 	Caller,
 	Origin,
 	Party,
@@ -109,6 +111,8 @@ export {
 } from "../../../plugins/things/lists.ts";
 export { Locate, LocateAnswer } from "../../../plugins/things/locate.ts";
 export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things/makes.ts";
+export { defineMark, type Mark, type MarkValue, MyMarks } from "../../../plugins/things/marks.ts";
+export { defineSummary, type SummaryDeclaration, type SummaryField } from "../../../plugins/things/summary.ts";
 export { Cell, CellValue, Column, Line, LineOrder, WhoMay } from "../../../plugins/things/who-may.ts";
 export { defineWorkspace, Pi, Plain, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
 export {
