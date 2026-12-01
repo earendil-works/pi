@@ -78,7 +78,8 @@ export type Method = (args: unknown, context: Context) => Promise<unknown>;
 
 /**
  * A projection's prototype: nothing of `Object.prototype`'s, so a member not granted reads `undefined` (a member named
- * `toString` included). Shared and empty: a projection stays a fast object, as one made by `{}`.
+ * `toString` included). Shared and empty: a projection stays a fast object, as one made by `{}`. Frozen: every
+ * projection of every type shares it, so a write to it would show on all of them.
  */
 const NO_MEMBERS: object = Object.freeze(Object.create(null));
 

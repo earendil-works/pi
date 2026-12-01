@@ -4213,13 +4213,13 @@ const accepted = checkAccepts(NotesV2, {
   version (the instance keeps one mapping per version while a reference of it is bound, dropped with the last one and
   at the instance's end); a mapping that throws drops that emit for that version only, reported once per failure
   episode (`event_mapping_failed { object, member, version, error }`), and is tried again at the next emit.
-- **A replacement** (`{ call }`) serves an older version's method through the current API, on the provider's host for
-  a caller on any host granted the old method (a given one through a tick of its version that gave it: §7, "An older
-  consumer's grant"; a caller without it is refused `forbidden` before the replacement runs): `call(args, ctx, current)`
-  gets the old arguments (checked against the old schema) and returns the old result; `current` is the object's current
-  methods and state members as its factory returned them for the caller (the given ones it was granted; the attempt's
-  own members, so a per-object replacement reaches its own object), typed by the current version, a given member
-  optional:
+- **A replacement** (`{ call }`) serves an older version's method through the current API, on the provider's host for a
+  caller on any host granted the old method (which methods a holder is granted: §7, "An older consumer's grant"; a
+  removed one a tick gave: through a tick of the holder's version that gave it; a caller without it is refused
+  `forbidden` before the replacement runs): `call(args, ctx, current)` gets the old arguments (checked against the old
+  schema) and returns the old result; `current` is the object's current methods and state members as its factory
+  returned them for the caller (the given ones it was granted; the attempt's own members, so a per-object replacement
+  reaches its own object), typed by the current version, a given member optional:
 
   ```ts
   const MachineV2 = evolve(MachineV1, (e) => e.removeMethod("exec").addMethod("run", RunArgs, str()));
@@ -4233,8 +4233,8 @@ const accepted = checkAccepts(NotesV2, {
   the replacement passes its own `ctx` on, the handler's context the factory's methods run with: `current`'s methods
   take exactly the type of that `ctx` (a context of its own, `withCancel(ctx).context`, is a type error). The attempt
   keeps the members it exposed only when its provider has a replacement; they go with the attempt. A member not
-  granted is absent (`undefined`), also one named like `Object.prototype`'s: the exposed object has no prototype of
-  its own.
+  granted is absent (`undefined`), also one named like `Object.prototype`'s: the grant's projection inherits no
+  `Object.prototype` fields (its prototype is shared, frozen and has no members).
 - **The fingerprint** is a hash (`hash64`, portable, not a security boundary) of a schema-aware, data-only normal form
   (`NORMAL_FORM_VERSION`, tied to the protocol; each member a node of its kind: `{ state }` (`{ state, followed: true }`
   for a followed one), `{ args, result }`, `{ keyed }`, `{ event }`, so a contract without keyed, event or followed

@@ -4672,9 +4672,10 @@ Everything else from earlier lists is decided (see the entries above and `packag
   at runtime would lack the handler's `trace` and `get`. Type-only. Rejected: typing `ctx` as the handler's `Ctx<P>`
   (`AcceptsTable` would take the principal type, and a facet host typed by its principal would no longer pass where
   one typed by the base principal is asked for).
-- **An absent member is absent:** the object a grant exposes has a shared empty prototype of no members (a fast
-  object, as one made by `{}`; `Object.create(null)` would make it a dictionary, about 350 B more per object), so a
-  given method named `toString` not granted reads `undefined`, not `Object.prototype.toString`. A method without
+- **An absent member is absent:** the object a grant exposes has a shared empty prototype of no members, so a given
+  method named `toString` not granted reads `undefined`, not `Object.prototype.toString`; it stays a fast object, as
+  one made by `{}` (`Object.create(null)` would make a dictionary-mode object). The prototype is frozen: every
+  projection shares it. A method without
   arguments is wrapped outside the member check, whose scope a wrapper made there kept, and with it the factory's
   whole returned object, for the attempt's life (found by this item's GC test).
 - **Methods and state, nothing else:** state too, so a method removed in favour of a state member is served by reading
