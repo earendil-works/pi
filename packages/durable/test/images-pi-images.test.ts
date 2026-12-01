@@ -205,6 +205,62 @@ describe("traps", () => {
 	});
 });
 
+describe("onDropped", () => {
+	it("is called once each time an instance is dropped after its idle time, never while one is in use", async () => {
+		let dropped = 0;
+		const images = createPiImages(module, { idleMs: 50, onDropped: () => dropped++ });
+		await images.prepare(png(), "image/png", LIMITS);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		await images.prepare(png(), "image/png", LIMITS);
+		expect(dropped).toBe(0);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(dropped).toBe(1);
+		await images.prepare(png(), "image/png", LIMITS);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(dropped).toBe(2);
+	});
+
+	it("is called for the instance an image failed on, not for an open that failed", async () => {
+		let dropped = 0;
+		const trapping = createPiImages(module, { idleMs: 60_000, onDropped: () => dropped++ });
+		expect(await trapping.prepare(gif(16_000, 16_000), "image/gif", DEFAULT_IMAGE_LIMITS)).toBeUndefined();
+		expect(dropped).toBe(1);
+		// The next image's instance is kept for its idle time: no second call.
+		await trapping.prepare(png(), "image/png", LIMITS);
+		expect(dropped).toBe(1);
+
+		const failure = new Error("instantiate failed");
+		WebAssembly.instantiate = (async () => {
+			throw failure;
+		}) as typeof WebAssembly.instantiate;
+		let unopened = 0;
+		const failing = createPiImages(module, { idleMs: 0, onDropped: () => unopened++ });
+		await expect(failing.prepare(png(), "image/png", LIMITS)).rejects.toBe(failure);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(unopened).toBe(0);
+	});
+
+	it("on the Node entry's calling thread, lets a collection it starts free the dropped instance at once", async () => {
+		setFlagsFromString("--expose-gc");
+		const gc = runInNewContext("gc") as () => void;
+		const { made } = instances();
+		let dropped = 0;
+		const images = await createNodePiImages({
+			worker: false,
+			idleMs: 0,
+			onDropped: () => {
+				gc();
+				dropped++;
+			},
+		});
+		await images.prepare(png(), "image/png", LIMITS);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(dropped).toBe(1);
+		// The hook's one collection, nothing else: `deref()` in a later job than the collection.
+		expect(made[0]!.deref()).toBeUndefined();
+	});
+});
+
 describe("in a thread", () => {
 	it("keeps its instance as long as the thread lives, not a shorter time of its own", async () => {
 		// Thread idleMs 5 s; images 1.2 s apart: the thread and its one instance serve both.

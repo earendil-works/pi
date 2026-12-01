@@ -5,19 +5,16 @@ import { threadedImages } from "../thread.ts";
 import { installedPiImages } from "./installed.ts";
 import { DEFAULT_IDLE_MS } from "./processor.ts";
 
-/** Where `createNodePiImages` prepares images, and how long it keeps what it holds for them. */
-export type NodePiImagesOptions = {
-	/**
-	 * Prepare images in a worker thread, so a large photo does not block the event loop for the 0.2 to 0.8 s it takes.
-	 * Default `true`; `false` prepares them on the calling thread, with no thread to start or keep.
-	 */
-	readonly worker?: boolean;
-	/**
-	 * How long what holds the memory stays after the last image: on the calling thread the library's instance (default
-	 * 1 s), in a worker the thread (default 30 s). The next image opens a new one.
-	 */
-	readonly idleMs?: number;
-};
+/**
+ * Where `createNodePiImages` prepares images, and how long it keeps what it holds for them. `worker` (default `true`)
+ * prepares them in a worker thread, so a large photo does not block the event loop for the 0.2 to 0.8 s it takes; the
+ * thread exits `idleMs` after its last image (default 30 s) and holds the library's instance until then. `worker:
+ * false` prepares them on the calling thread, with no thread to start or keep: the instance goes `idleMs` after the
+ * last image (default 1 s), and `onDropped` is called each time it does (`PiImagesOptions.onDropped`).
+ */
+export type NodePiImagesOptions =
+	| { readonly worker?: true; readonly idleMs?: number }
+	| { readonly worker: false; readonly idleMs?: number; readonly onDropped?: () => void };
 
 /**
  * `createPiImages()` for Node and Bun, by default in a worker thread that keeps the process alive only while it
@@ -26,7 +23,9 @@ export type NodePiImagesOptions = {
  * library's instance until it exits.
  */
 export async function createNodePiImages(options: NodePiImagesOptions = {}): Promise<ImageProcessor> {
-	if (options.worker === false) return installedPiImages({ kind: "idle", ms: options.idleMs ?? DEFAULT_IDLE_MS });
+	if (options.worker === false) {
+		return installedPiImages({ kind: "idle", ms: options.idleMs ?? DEFAULT_IDLE_MS }, options.onDropped);
+	}
 	// Run from source under a TypeScript runtime, as in tests; built, the worker sits next to this file as JS.
 	const file = new URL(import.meta.url.endsWith(".ts") ? "./node-worker.ts" : "./node-worker.js", import.meta.url);
 	return threadedImages(file, options.idleMs ?? 30_000, async () =>

@@ -14,6 +14,13 @@ export type PiImagesOptions = {
 	 * Default 1 s, an unreferenced timer, which never keeps a Node process alive.
 	 */
 	readonly idleMs?: number;
+	/**
+	 * Called once each time the processor drops an instance (after its idle time, or after an image failed on it), once
+	 * nothing of the processor's holds it any more: for a host that wants the memory back at once rather than at the
+	 * engine's next collection, which an idle process may not run for a long time. Node's `gc()` (with `--expose-gc`)
+	 * returns it then.
+	 */
+	readonly onDropped?: () => void;
 };
 
 /**
@@ -37,5 +44,5 @@ export function createPiImages(
 	module: WebAssembly.Module | Promise<WebAssembly.Module>,
 	options: PiImagesOptions = {},
 ): ImageProcessor {
-	return new PiImages(module, { kind: "idle", ms: options.idleMs ?? DEFAULT_IDLE_MS });
+	return new PiImages(module, { kind: "idle", ms: options.idleMs ?? DEFAULT_IDLE_MS }, options.onDropped);
 }
