@@ -107,6 +107,11 @@ Rules:
   member maps each current value back (`events`, flat by member, as `state`)
   or refuses that version's binding (`"refuse"`); a removed or an added one needs none (an older consumer receives none
   of a removed one).
+- A removed method (or a changed one) may be served by a replacement, `{ call }`: `call(args, context, current)` gets
+  the old version's arguments and returns its result; `current` is the object's current methods and state members as
+  its factory returned them for the caller (`current.run(args, context)`, `current.notes.value`), typed by the current
+  version, a member a tick gives optional (there only while granted). Its calls are the provider's own code: no
+  admission, argument check or count of their own.
 - Contracts are branded: a spread or hand-built copy is refused everywhere.
 
 ## For Chord's layers (`internal.ts`)

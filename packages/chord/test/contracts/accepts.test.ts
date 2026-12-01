@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import type { Context } from "../../src/context/index.ts";
 import {
 	type AcceptsTable,
 	arr,
@@ -15,6 +16,7 @@ import {
 	str,
 } from "../../src/contracts/index.ts";
 import { checkAccepts } from "../../src/contracts/internal.ts";
+import type { Watchable } from "../../src/watch.ts";
 
 const Server = hostKind("server");
 
@@ -164,6 +166,30 @@ describe("method mappings", () => {
 		).toThrow('notes accepts[1].methods.add: expected { call } or "refuse"');
 		// @ts-expect-error: call returns the old result type
 		checkAccepts(v2, { 1: { methods: { add: { call: async () => 1 } } } });
+	});
+
+	it("a replacement gets the object's current methods and state members, typed by the current version", () => {
+		const v2 = evolve(NotesV1, (e) => e.removeMethod("add").addMethod("append", NoteV2, int()));
+		const accepts: AcceptsTable<typeof v2> = {
+			1: {
+				methods: {
+					add: {
+						call: async (old, ctx, current) => {
+							expectTypeOf(current.notes).toEqualTypeOf<Watchable<{ text: string }[]>>();
+							// Given by the tick `owner`: there only while the caller is granted it.
+							expectTypeOf(current.count).toEqualTypeOf<Watchable<number> | undefined>();
+							expectTypeOf(current.clear).toEqualTypeOf<((context: Context) => Promise<null>) | undefined>();
+							// @ts-expect-error: append takes the current version's arguments
+							void current.append({ text: old.text }, ctx);
+							// @ts-expect-error: the current version has no method "add"
+							void current.add;
+							return String(await current.append({ ...old, tag: "v1" }, ctx));
+						},
+					},
+				},
+			},
+		};
+		expect(() => checkAccepts(v2, accepts)).not.toThrow();
 	});
 
 	it("added methods need nothing, given ones too", () => {

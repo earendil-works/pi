@@ -476,6 +476,11 @@ type AttemptExtras = {
 	facade: QueryFacade | undefined;
 	/** Its ordered sources (`self.ordered`), detached at its end; made by the first. */
 	ordered: readonly OrderedSource[] | undefined;
+	/**
+	 * Its factory's members as exposed to its caller, which its provider's replacements of a method get as `current`;
+	 * kept only when its provider has a replacement.
+	 */
+	current: unknown;
 };
 
 /**
@@ -1349,7 +1354,9 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			if (at !== undefined && refused) throw lacking(this.#object.label, served.contract, method, "method", at);
 			checked = checkArgs(served.provider, method, args, version, context);
 			const call = checked.kind === "call" ? checked.call : undefined;
-			handler = call !== undefined ? (callArgs, ctx) => call(callArgs as Value, ctx) : own;
+			// The provider's own code over this attempt's members (kept since its provider replaces a method): what it
+			// calls through them is no call of this object, with no check or count of its own.
+			handler = call !== undefined ? (callArgs, ctx) => call(callArgs as Value, ctx, this.#extras!.current) : own;
 			if (handler === undefined) throw lacking(this.#object.label, served.contract, method, "method");
 		} catch (error) {
 			return Promise.reject(error);
@@ -2091,6 +2098,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				this.granted,
 			);
 			this.#members = members;
+			if (this.#served.provider.replaces) this.#more().current = implementation;
 			// Fed by their references from now on (the object's bindings tap them once it is live).
 			for (const node of members.events.values()) if (node instanceof ReexposedEvents) node.attach();
 			// Told to its holders as they come: an attempt not yet live leaves its readers' path not bound (they wait, D125),
@@ -2277,6 +2285,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			reloaded: undefined,
 			facade: undefined,
 			ordered: undefined,
+			current: undefined,
 		};
 		return this.#extras;
 	}

@@ -28,9 +28,11 @@ import {
 	expectCollected,
 	flushed,
 	instancesOf,
+	linked,
 	metered,
 	rejection,
 	Server,
+	type TestPrincipal,
 	valuesOf,
 	waitLive,
 } from "../support.ts";
@@ -1775,5 +1777,181 @@ describe("an older consumer of given members not granted (review round 1, Astra 
 		expect(old.title.value).toBe("board");
 		expect(asked).toEqual([]);
 		await host.close(context);
+	});
+});
+
+describe("a replacement of a removed method gets the object's current members (ERNDL-1358)", () => {
+	/** v1: a machine's name, `exec` and `whoami`; v2 renames `exec` to `run` (with a directory) and serves `whoami` as state. */
+	const MachineV1 = local("app.machine", {
+		version: 1,
+		params: { id: str() },
+		members: {
+			name: str(),
+			exec: method(obj({ command: str() }), str()),
+			whoami: method(undefined, str()),
+		},
+	});
+	const MachineV2 = evolve(MachineV1, (e) =>
+		e
+			.removeMethod("exec")
+			.removeMethod("whoami")
+			.addMethod("run", obj({ command: str(), cwd: str() }), str()),
+	);
+
+	/** Serves `MachineV2` as `generation`; `gate`, when given, holds each `exec` replacement before it runs `run`. */
+	function machines(generation: string, gate?: Promise<void>) {
+		return defineFacet((h) =>
+			h.serve(
+				MachineV2,
+				({ id }) => ({
+					name: constant(id),
+					run: async ({ command, cwd }: { command: string; cwd: string }) =>
+						`${generation} ${id} ${cwd}$ ${command}`,
+				}),
+				{
+					accepts: {
+						1: {
+							methods: {
+								exec: {
+									call: async ({ command }, ctx, current) => {
+										await gate;
+										return current.run({ command, cwd: "~" }, ctx);
+									},
+								},
+								whoami: { call: async (_args, _ctx, current) => current.name.value },
+							},
+						},
+					},
+				},
+			),
+		);
+	}
+
+	it("serves each object's old call through that object's own current methods and state", async () => {
+		const host = createHost({ onError: () => {} });
+		await host.load([{ name: "@test/machines", facet: machines("v2") }], context);
+		const a = await host.get(MachineV1, { id: "a" }, context);
+		const b = await host.get(MachineV1, { id: "b" }, context);
+		expect(await a.exec({ command: "ls" }, context)).toBe("v2 a ~$ ls");
+		expect(await b.exec({ command: "pwd" }, context)).toBe("v2 b ~$ pwd");
+		expect(await a.whoami(context)).toBe("a");
+		expect(await b.whoami(context)).toBe("b");
+		await host.close(context);
+	});
+
+	it("runs the current method as the provider's own code: one argument check, of the old call", async () => {
+		const { telemetry, context: counted, counts } = await metered();
+		const host = createHost({ telemetry, onError: () => {} });
+		await host.load([{ name: "@test/machines", facet: machines("v2") }], context);
+		const a = await host.get(MachineV1, { id: "a" }, context);
+		const before = counts()["chord.data.validations"] ?? 0;
+		expect(await a.exec({ command: "ls" }, counted)).toBe("v2 a ~$ ls");
+		expect((counts()["chord.data.validations"] ?? 0) - before).toBe(1);
+		await host.close(context);
+	});
+
+	it("finishes a replacement that started before a reload on the old attempt's members", async () => {
+		const gate = Promise.withResolvers<void>();
+		const host = createHost({ onError: () => {} });
+		await host.load([{ name: "@test/machines", facet: machines("first", gate.promise) }], context);
+		const a = await host.get(MachineV1, { id: "a" }, context);
+		const running = a.exec({ command: "ls" }, context);
+		await host.reload([{ name: "@test/machines", facet: machines("second") }], context);
+		gate.resolve();
+		expect(await running).toBe("first a ~$ ls");
+		expect(await a.exec({ command: "ls" }, context)).toBe("second a ~$ ls");
+		await host.close(context);
+	});
+
+	it("keeps the members for its replacements with its attempt: gone with the object (GC)", async () => {
+		const made: WeakRef<object>[] = [];
+		const host = createHost({ onError: () => {} });
+		const facet = defineFacet((h) =>
+			h.serve(
+				MachineV2,
+				({ id }) => {
+					const members = { name: constant(id), run: async () => id };
+					made.push(new WeakRef(members));
+					return members;
+				},
+				{
+					accepts: {
+						1: {
+							methods: {
+								exec: { call: (_args, ctx, current) => current.run({ command: "", cwd: "" }, ctx) },
+								whoami: { call: async (_args, _ctx, current) => current.name.value },
+							},
+						},
+					},
+				},
+			),
+		);
+		await host.load([{ name: "@test/machines", facet }], context);
+		const a = await host.get(MachineV1, { id: "a" }, context);
+		expect(await a.exec({ command: "ls" }, context)).toBe("a");
+		a.release();
+		await flushed();
+		expect(made).toHaveLength(1);
+		await expectCollected(...made);
+		await host.close(context);
+	});
+
+	/** v1's plain `exec`; v2 replaces it with `run`, which its tick `use` gives. */
+	const DeviceV1 = remote("app.device", {
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		state: {},
+		methods: { exec: method(obj({ command: str() }), str()) },
+	});
+	const DeviceV2 = evolve(DeviceV1, (e) =>
+		e
+			.removeMethod("exec")
+			.addMethod("run", obj({ command: str(), cwd: str() }), str())
+			.addTick("use", { gives: ["run"] }),
+	);
+
+	/** Serves `DeviceV2` granting `use` to the owner only; v1's `exec` replaced through `run` when granted. */
+	function serveDevice(h: FacetHost<TestPrincipal>): void {
+		h.serve(DeviceV2, () => ({ run: async ({ command, cwd }) => `${cwd}$ ${command}` }), {
+			admit: (_params, principal) => constant(principal.kind === "owner" ? allow({ granted: ["use"] }) : allow({})),
+			accepts: {
+				1: {
+					methods: {
+						exec: {
+							call: async ({ command }, ctx, current) =>
+								current.run === undefined ? "not granted" : current.run({ command, cwd: "~" }, ctx),
+						},
+					},
+				},
+			},
+		});
+	}
+
+	it("gets the given members of its caller's grant: a member not granted is absent", async () => {
+		const host = createHost<TestPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		await host.load([{ name: "@test/device", facet: defineFacet<TestPrincipal>(serveDevice) }], context);
+		const owner = await host.root(
+			async (ctx) => (await ctx.get(DeviceV1, {})).exec({ command: "ls" }, ctx),
+			context,
+			{ principal: { kind: "owner" } },
+		);
+		expect(owner).toBe("~$ ls");
+		const server = await host.get(DeviceV1, {}, context);
+		expect(await server.exec({ command: "ls" }, context)).toBe("not granted");
+		await host.close(context);
+	});
+
+	it("runs on the provider's host for a holder over a link, as for one on its host", async () => {
+		for (const [child, answer] of [
+			[{ kind: "owner" }, "~$ ls"],
+			[{ kind: "guest", session: "S1" }, "not granted"],
+		] as const) {
+			const { server, client } = await linked(serveDevice, { child });
+			const device = await client.get(DeviceV1, {}, context);
+			expect(await device.exec({ command: "ls" }, context)).toBe(answer);
+			await client.close(context);
+			await server.close(context);
+		}
 	});
 });
