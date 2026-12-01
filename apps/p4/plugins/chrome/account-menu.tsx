@@ -1,7 +1,8 @@
 // The account menu (target §21 "The chrome"): who is signed in, their own page (`/me`) and Sign out. Signing out ends
 // the page's sign-in on the server and loads the page signed out (`signingOut`); a failure (the server down or
 // refusing) shows beside the menu, the page stays signed in and Sign out stays offered. On a phone its trigger is an
-// icon; on a wide viewport the person's name, truncating when the bar is short of room. `AccountItems` are its entries, which the corner button's menu shows too.
+// icon; on a wide viewport the person's name, at most a sidebar's width and truncating when the bar is short of room.
+// `AccountItems` are its entries, which the corner button's menu shows too.
 
 import { Button, IconButton, Menu } from "@earendil-works/elanor-react";
 import {

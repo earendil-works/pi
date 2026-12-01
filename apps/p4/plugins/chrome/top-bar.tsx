@@ -37,7 +37,7 @@ export function TopBar({ home, crumbs, menu, chip }: BarProps) {
 				{crumbs === undefined ? null : <Breadcrumb crumbs={crumbs} />}
 				{menu === undefined ? null : <ViewMenu menu={menu} />}
 			</TopNavigation.Identity>
-			<TopNavigation.Actions className={styles.actions}>
+			<TopNavigation.Actions className={`${styles.actions} ${styles.boundedActions}`}>
 				{chip.kind === "none" ? null : <PluginsChip narrow={false} state={chip} />}
 				<ConnectionStatus narrow={false} />
 				<AccountMenu narrow={false} />

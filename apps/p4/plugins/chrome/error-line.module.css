@@ -1,0 +1,8 @@
+/* The chrome's failure line (error-line.tsx): its words truncate with an ellipsis where its place is short of room
+ * (the bar's actions beside a long account name), whole as the alert's text. Elanor's tokens only. */
+
+.text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

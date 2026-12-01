@@ -14,7 +14,7 @@ export { at, locate, type Tree, type Who };
 export function chromePage(
 	who: Who,
 	fn: (page: OpenedPage, tree: Tree) => Promise<void>,
-	options: { readonly viewport?: Viewport; readonly plugins?: readonly string[] } = {},
+	options: { readonly viewport?: Viewport; readonly plugins?: readonly string[]; readonly name?: string } = {},
 ): Promise<void> {
 	return paging(
 		who,

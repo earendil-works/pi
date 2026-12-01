@@ -40,6 +40,8 @@ export async function paging(
 		readonly plugins?: readonly string[];
 		/** The chrome as the page's root, in place of the test frame (the chrome's own tests). */
 		readonly chrome?: boolean;
+		/** The person's name as the page shows it; `who` by default. */
+		readonly name?: string;
 	} = {},
 ): Promise<void> {
 	const plugins = [
@@ -53,7 +55,7 @@ export async function paging(
 		{
 			plugins,
 			leaveOut: options.chrome === true ? [] : ["chrome"],
-			as: { kind: "person", id: who, name: who },
+			as: { kind: "person", id: who, name: options.name ?? who },
 			viewport,
 		},
 		context,
