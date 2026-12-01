@@ -70,8 +70,9 @@ needed (a checkout's bases are recorded at the first apply; a release records no
   `server.ts`, `worker.ts`, `supervisor.ts`), the Pis and their data directories (`files.ts`), the sockets that are the
   locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, kinds and principals), and the
   API (`src/api/v1/`).
-- `plugins/`: everything else, one directory per plugin (`runner`, `control`, `things`, `notes`, `sign-in`, `harness`:
-  the agent's runtime on a session's worker, Durable with the kinds' parts, `target-api.md` §6).
+- `plugins/`: everything else, one directory per plugin (`runner`; `control`: the command's `apply` and the owner's
+  `control.plugins`; `things`, `notes`, `sign-in`, `layout`: the pane grid; `harness`: the agent's runtime on a
+  session's worker, Durable with the kinds' parts, `target-api.md` §6).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
   `support.ts`, `until.ts`, `copied.ts`, `mutate.ts`: the mutation check's runner) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its
