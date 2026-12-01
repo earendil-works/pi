@@ -15,7 +15,7 @@ import type { Source } from "../contract.ts";
 import { FactsMap } from "../facts.ts";
 import type { Reader } from "../reader.ts";
 import type { KindsLookup, WorkspaceEntries } from "../rules.ts";
-import { Board } from "./kinds.ts";
+import { Board, NO_CATALOG } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -175,6 +175,7 @@ describe("a facts change found by a whole re-read (Fable, Astra)", () => {
 			memberFingerprint: "f",
 			name: id,
 			parent: "",
+			archived: undefined,
 			showsThings: true,
 			showsPeople: true,
 			links: new Map(links[id]!.map((thing) => [thing, "board"])),
@@ -211,7 +212,7 @@ describe("a facts change found by a whole re-read (Fable, Astra)", () => {
 			versionOf: () => 1,
 			stackingOf: () => "all",
 		};
-		const index = new AccessIndex(reader, () => kinds, context);
+		const index = new AccessIndex(reader, () => kinds, NO_CATALOG, context);
 		const heard: Record<string, Answers[]> = {};
 		const attach = async (workspace: string) => {
 			const into: Answers[] = [];

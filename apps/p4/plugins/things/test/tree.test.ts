@@ -84,6 +84,8 @@ describe("the tree", () => {
 			showsPeople: true,
 			path: [pi, team],
 			pathText: `${pi}/${team}/`,
+			archivedAt: 0,
+			archivedBy: null,
 		});
 		await assert.rejects(plain("nowhere", "x"), /no workspace nowhere/);
 		// After a reload of the plugin Pi is still the one root.
@@ -104,9 +106,9 @@ describe("the tree", () => {
 			grantsOf(team, team)
 				.map(({ tick }) => tick)
 				.sort(),
-			["hide", "link", "managePeople", "manageTicks", "rename"],
+			["@make:*", "hide", "link", "managePeople", "manageTicks", "rename"],
 		);
-		// An agent maker gets Link, Hide and Rename only.
+		// An agent maker gets Link, Hide, Rename and Make (`@make:*`), never the management ticks.
 		const sessionAt = await store.make(
 			{ kind: "things.workspace", familyMember: TestLeaf.name, workspace: team, name: "s1", input: {}, by: BY },
 			context,
@@ -117,7 +119,7 @@ describe("the tree", () => {
 			grantsOf(inner, inner)
 				.map(({ tick }) => tick)
 				.sort(),
-			["hide", "link", "rename"],
+			["@make:*", "hide", "link", "rename"],
 		);
 		await assert.rejects(plain(sessionAt, "below a leaf"), /holds no workspaces/);
 	});

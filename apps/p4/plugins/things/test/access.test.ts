@@ -21,18 +21,82 @@ import {
 import { AccessIndex, type Answers, type Touched } from "../access.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import { type CleanupSource, type Party, type Source, THINGS_PLUGIN } from "../contract.ts";
+import { catalogOf } from "../makes.ts";
 import { lookupOf, type Reader, readerOf } from "../reader.ts";
-import { ABOVE_THE_ROOT, accessHere, type KindsLookup, type WorkspaceEntries } from "../rules.ts";
-import { Workspace, WorkspaceKind } from "../workspace.ts";
-import { BOARD_PLUGIN, Board, Defaults, Login, SPACES_PLUGIN, TestLeaf } from "./kinds.ts";
-import { answersFrom, type Caller, type Everything, type KindTicks, kindTicksOf, readEverything } from "./reference.ts";
+import {
+	ABOVE_THE_ROOT,
+	accessHere,
+	type KindsLookup,
+	ownHere,
+	type WorkspaceAccess,
+	type WorkspaceEntries,
+} from "../rules.ts";
+import { Pi, Plain, Workspace, WorkspaceKind } from "../workspace.ts";
+import {
+	BOARD_PLUGIN,
+	Board,
+	Defaults,
+	Login,
+	NO_CATALOG,
+	Seeded,
+	SPACES_PLUGIN,
+	TestArea,
+	TestLeaf,
+	TestSession,
+	Tools,
+} from "./kinds.ts";
+import {
+	answersFrom,
+	type Caller,
+	type Everything,
+	type KindTicks,
+	kindTicksOf,
+	type MakeKinds,
+	readEverything,
+} from "./reference.ts";
 import { type World, world } from "./world.ts";
 
-/** The workspace ticks, as `Workspace` declares them. */
-const WORKSPACE_TICKS = ticksOf(Workspace).map(({ name }) => name);
+/** What a workspace ends up with, its own thing taken from its entries (as the index computes and keeps it). */
+const accessOf = (above: WorkspaceAccess, own: WorkspaceEntries, kinds: KindsLookup) =>
+	accessHere(above, own, kinds, ownHere(own, kinds));
+
+/** The workspace ticks a row may name, as `Workspace` declares them (its internal `make` never), and Make ticks. */
+const WORKSPACE_TICKS = [
+	...ticksOf(Workspace)
+		.map(({ name }) => name)
+		.filter((name) => name !== "make"),
+	"@make:*",
+	"@make:test.board",
+	"@make:test.login",
+	"@make:things.workspace",
+	"@make:things.workspace/things.plain",
+	"@make:things.workspace/test.leaf",
+	"@make:things.workspace/test.area",
+];
 
 const TICKS = ["read", "write", "draw", "moderate", "read", "write", "draw", "moderate", "bash", "look"];
 const KINDS: KindTicks = kindTicksOf([Board, WorkspaceKind, Defaults, Login]);
+
+/** The kinds as `makes` reads them, written out (the reference uses no code of the plugin): the world's registered ones. */
+const MAKE_KINDS: MakeKinds = [
+	{ name: Board.name, makers: "anyone", agents: true, members: [{ name: Board.name, makers: "anyone" }] },
+	{ name: Defaults.name, makers: "anyone", agents: true, members: [{ name: Defaults.name, makers: "anyone" }] },
+	{ name: Login.name, makers: "people", agents: true, members: [{ name: Login.name, makers: "people" }] },
+	{ name: Tools.name, makers: "plugin", agents: true, members: [{ name: Tools.name, makers: "plugin" }] },
+	{ name: Seeded.name, makers: "anyone", agents: true, members: [{ name: Seeded.name, makers: "anyone" }] },
+	{
+		name: WorkspaceKind.name,
+		makers: "anyone",
+		agents: true,
+		members: [
+			{ name: "things.pi", makers: "plugin", leaf: false },
+			{ name: "things.plain", makers: "people", leaf: false },
+			{ name: TestLeaf.name, makers: "anyone", leaf: true },
+			{ name: TestArea.name, makers: "anyone", leaf: false, madeIn: ["things.plain"], app: "test.app" },
+			{ name: TestSession.name, makers: "anyone", leaf: true },
+		],
+	},
+];
 const MAX_DEPTH = 6;
 
 /** A small seeded random number generator (mulberry32). */
@@ -149,12 +213,11 @@ class Run {
 			this.things.push(await this.make(Board.name, `t${i}`, pi!.workspace, plugin));
 			this.links.push({ workspace: pi!.workspace, thing: this.things[i]! });
 		}
-		// Three of a kind that stacks `nearest` (decision 75): linked nearer later, they replace the farther below.
-		for (let i = 0; i < 3; i++) {
-			const thing = await this.make(Defaults.name, `d${i}`, pi!.workspace, plugin);
-			this.things.push(thing);
-			this.links.push({ workspace: pi!.workspace, thing });
-		}
+		// One of a kind that stacks `nearest` (decision 75; one per workspace: a second here is refused): the random
+		// writes make and link more of it nearer, which replace it below.
+		const thing = await this.make(Defaults.name, "d0", pi!.workspace, plugin);
+		this.things.push(thing);
+		this.links.push({ workspace: pi!.workspace, thing });
 	}
 
 	make(kind: string, name: string, workspace: string, by: Source): Promise<string> {
@@ -176,8 +239,8 @@ class Run {
 		if (roll < 8) {
 			const parent = this.pick(this.workspaces.filter((w) => (this.depth.get(w) ?? 0) < MAX_DEPTH));
 			const by: Source = { kind: "plugin", plugin: "test" };
-			// Some are leaves (sessions): a workspace under one is refused.
-			const familyMember = this.chance(0.25) ? TestLeaf.name : "things.plain";
+			// Some are leaves (sessions): a workspace under one is refused; some have an app (made in a plain one only).
+			const familyMember = this.chance(0.25) ? TestLeaf.name : this.chance(0.15) ? TestArea.name : "things.plain";
 			const id = await s.make(
 				{ kind: "things.workspace", familyMember, workspace: parent, name: "w", input: {}, by },
 				context,
@@ -189,6 +252,13 @@ class Run {
 			if (this.chance(0.1)) await s.setDefaults({ workspace: id, showsPeople: false }, context);
 			if (this.chance(0.7))
 				await s.putParty({ workspace: id, party: { kind: "agent", session: id }, source: by }, context);
+		} else if (roll < 12 && this.chance(0.3)) {
+			// Archived or restored, by its own mark: what is below reads it from above.
+			const thing = this.pick(this.workspaces.slice(1));
+			const parent = this.parents.get(thing);
+			if (thing !== undefined && parent !== undefined) {
+				await s.setArchived({ parent, thing, archived: this.chance(0.6), by: this.pick(this.sources) }, context);
+			}
 		} else if (roll < 12) {
 			const shown = this.chance(0.7);
 			await s.setDefaults(
@@ -363,7 +433,7 @@ async function run(t: TestContext, seed: number, writes: number, forgetting: boo
 		for (const watcher of watchers) {
 			assert.deepEqual(
 				sorted(watcher.last),
-				sorted(answersFrom(all, KINDS, watcher.workspace, watcher.caller)),
+				sorted(answersFrom(all, KINDS, MAKE_KINDS, watcher.workspace, watcher.caller)),
 				`step ${step}: a watcher is behind`,
 			);
 		}
@@ -372,7 +442,7 @@ async function run(t: TestContext, seed: number, writes: number, forgetting: boo
 			const answers = await asked(w, workspace, caller);
 			assert.deepEqual(
 				sorted(answers),
-				sorted(answersFrom(all, KINDS, workspace, caller)),
+				sorted(answersFrom(all, KINDS, MAKE_KINDS, workspace, caller)),
 				`step ${step}: a question`,
 			);
 			sampled++;
@@ -391,7 +461,7 @@ async function run(t: TestContext, seed: number, writes: number, forgetting: boo
 		]) {
 			assert.deepEqual(
 				sorted(await asked(w, workspace, caller)),
-				sorted(answersFrom(all, KINDS, workspace, caller)),
+				sorted(answersFrom(all, KINDS, MAKE_KINDS, workspace, caller)),
 			);
 		}
 	}
@@ -415,12 +485,34 @@ async function run(t: TestContext, seed: number, writes: number, forgetting: boo
 }
 
 /** The test kinds as the store's index looks kinds up. */
-const LOOKUP = lookupOf(
+/** The world's registered kinds, as the second index reads them. */
+const KIND_TABLE = new Map([
+	[Board.name, { plugin: BOARD_PLUGIN, value: Board.info }],
+	[WorkspaceKind.name, { plugin: THINGS_PLUGIN, value: WorkspaceKind.info }],
+	[Defaults.name, { plugin: SPACES_PLUGIN, value: Defaults.info }],
+	[Login.name, { plugin: SPACES_PLUGIN, value: Login.info }],
+	[Tools.name, { plugin: SPACES_PLUGIN, value: Tools.info }],
+	[Seeded.name, { plugin: SPACES_PLUGIN, value: Seeded.info }],
+]);
+
+const LOOKUP = lookupOf(KIND_TABLE);
+
+/** The world's installed workspace family members, as the second index's make catalog reads them. */
+const CATALOG = catalogOf(
+	KIND_TABLE,
 	new Map([
-		[Board.name, { plugin: BOARD_PLUGIN, value: Board.info }],
-		[WorkspaceKind.name, { plugin: THINGS_PLUGIN, value: WorkspaceKind.info }],
-		[Defaults.name, { plugin: SPACES_PLUGIN, value: Defaults.info }],
-		[Login.name, { plugin: SPACES_PLUGIN, value: Login.info }],
+		[
+			WorkspaceKind.name,
+			new Map(
+				[Pi, Plain, TestLeaf, TestArea, TestSession].map((member) => [
+					member.name,
+					{
+						plugin: SPACES_PLUGIN,
+						value: { family: WorkspaceKind.name, familyMember: member.name, data: member.data, part: {} },
+					},
+				]),
+			),
+		],
 	]),
 );
 
@@ -438,6 +530,7 @@ class SecondIndex {
 		this.#index = new AccessIndex(
 			readerOf(r.store, () => LOOKUP, new Set()),
 			() => LOOKUP,
+			() => CATALOG,
 			context,
 			2,
 		);
@@ -478,7 +571,7 @@ class SecondIndex {
 		for (const watcher of this.#watchers) {
 			assert.deepEqual(
 				sorted(watcher.last),
-				sorted(answersFrom(all, KINDS, watcher.workspace, watcher.caller)),
+				sorted(answersFrom(all, KINDS, MAKE_KINDS, watcher.workspace, watcher.caller)),
 				`step ${step}: the second index is behind`,
 			);
 		}
@@ -524,6 +617,7 @@ function rows(
 		memberFingerprint: "f",
 		name: id,
 		parent,
+		archived: undefined,
 		showsThings: true,
 		showsPeople: true,
 		links: new Map(ids.map((thing) => [thing, "board"])),
@@ -598,6 +692,7 @@ describe("the index's own mechanics", () => {
 		const index = new AccessIndex(
 			readerOver((id) => workspaces.get(id)),
 			() => kinds,
+			NO_CATALOG,
 			context,
 		);
 		const heard: Answers[] = [];
@@ -629,6 +724,9 @@ describe("the index's own mechanics", () => {
 					memberVersion: 1,
 					memberFingerprint: "f",
 					above: [],
+					makes: [],
+					archived: "no",
+					app: null,
 				},
 			},
 		]);
@@ -641,7 +739,7 @@ describe("the index's own mechanics", () => {
 			id === "pi"
 				? rows("pi", "", ["sketch"], { ticks: [everyoneA("sketch")] })
 				: rows("w", "pi", [], { switches: new Map([["thing/sketch", shown]]) });
-		const index = new AccessIndex(readerOver(workspaces), () => kinds, context);
+		const index = new AccessIndex(readerOver(workspaces), () => kinds, NO_CATALOG, context);
 		const checked = Promise.withResolvers<void>();
 		const go = Promise.withResolvers<void>();
 		const order: string[] = [];
@@ -715,7 +813,7 @@ describe("the index's own mechanics", () => {
 			meetings: async () => new Set(),
 			group: async () => undefined,
 		};
-		const index = new AccessIndex(reader, () => kinds, context);
+		const index = new AccessIndex(reader, () => kinds, NO_CATALOG, context);
 		const [atPi, atOther]: Answers[][] = [[], []];
 		const pi = (await index.attach("pi", who, told(atPi), context))!;
 		const other = (await index.attach("other", who, told(atOther), context))!;
@@ -738,6 +836,7 @@ describe("the index's own mechanics", () => {
 		const index = new AccessIndex(
 			readerOver((id) => (id === "pi" ? rows("pi", "", []) : undefined)),
 			() => kinds,
+			NO_CATALOG,
 			context,
 		);
 		const ended: string[] = [];
@@ -771,7 +870,7 @@ describe("the index under races, failures and load", () => {
 				return { entries: rows("w", "", []), facts: new Map() };
 			},
 		};
-		const index = new AccessIndex(reader, () => kinds, context);
+		const index = new AccessIndex(reader, () => kinds, NO_CATALOG, context);
 		const pending = index.attach("w", who, none, context);
 		await started.promise;
 		index.close();
@@ -792,7 +891,7 @@ describe("the index under races, failures and load", () => {
 			},
 		};
 		const ended: string[] = [];
-		const index = new AccessIndex(reader, () => kinds, context);
+		const index = new AccessIndex(reader, () => kinds, NO_CATALOG, context);
 		await index.attach("w", who, { advance() {}, end: (end) => void ended.push(end.kind) }, context);
 		entries = rows("w", "", ["new-board"]);
 		fail = true;
@@ -811,6 +910,7 @@ describe("the index under races, failures and load", () => {
 		const index = new AccessIndex(
 			owner(() => rows("w", "", [])),
 			() => kinds,
+			NO_CATALOG,
 			context,
 			2,
 		);
@@ -827,6 +927,7 @@ describe("the index under races, failures and load", () => {
 		const index = new AccessIndex(
 			owner(() => entries),
 			() => kinds,
+			NO_CATALOG,
 			context,
 		);
 		let detachSecond = () => {};
@@ -855,6 +956,7 @@ describe("the index under races, failures and load", () => {
 		const index = new AccessIndex(
 			owner(() => rows("w", "", [])),
 			() => kinds,
+			NO_CATALOG,
 			context,
 		);
 		for (let i = 0; i < 256; i++) (await index.attach(String(i), who, none, context))?.detach();
@@ -884,7 +986,7 @@ describe("the index under races, failures and load", () => {
 				return id;
 			},
 		}));
-		accessHere(ABOVE_THE_ROOT, rows("w", "", ids, { ticks: grants }), kinds);
+		accessOf(ABOVE_THE_ROOT, rows("w", "", ids, { ticks: grants }), kinds);
 		assert.ok(visits <= 2 * n, `${visits} reads of a grant's thing for ${n} links and ${n} grants`);
 	});
 
@@ -892,6 +994,7 @@ describe("the index under races, failures and load", () => {
 		const index = new AccessIndex(
 			readerOver(() => rows("w", "", [])),
 			() => kinds,
+			NO_CATALOG,
 			context,
 			2,
 		);
@@ -904,6 +1007,7 @@ describe("the index under races, failures and load", () => {
 		const index = new AccessIndex(
 			readerOver((id) => (id === "pi" ? entries : rows(id, "pi", []))),
 			() => kinds,
+			NO_CATALOG,
 			context,
 			2,
 		);
@@ -925,6 +1029,7 @@ describe("the index under races, failures and load", () => {
 		const index = new AccessIndex(
 			owner(() => rows("w", "", [])),
 			() => kinds,
+			NO_CATALOG,
 			context,
 			2,
 		);
@@ -954,7 +1059,7 @@ describe("the index under races, failures and load", () => {
 				return { kind: "people" };
 			},
 		};
-		const index = new AccessIndex(reader, () => kinds, context, 2);
+		const index = new AccessIndex(reader, () => kinds, NO_CATALOG, context, 2);
 		const heard: string[] = [];
 		const attached = await index.attachGroup(
 			"kids",
@@ -993,7 +1098,7 @@ describe("the index under races, failures and load", () => {
 				return undefined;
 			},
 		};
-		const index = new AccessIndex(reader, () => kinds, context);
+		const index = new AccessIndex(reader, () => kinds, NO_CATALOG, context);
 		const heard: unknown[] = [];
 		const attached = await index.attachGroup(
 			"g",
@@ -1031,7 +1136,7 @@ describe("the index under races, failures and load", () => {
 			person: async () => ({ owner: false, groups: [] }),
 			group: async () => ({ kind: "workspace", workspace: managing }),
 		};
-		const index = new AccessIndex(reader, () => kinds, context);
+		const index = new AccessIndex(reader, () => kinds, NO_CATALOG, context);
 		const ended: unknown[] = [];
 		await index.attachGroup(
 			"g",
@@ -1077,7 +1182,7 @@ describe("the index under races, failures and load", () => {
 				return new Set(["leaf"]);
 			},
 		};
-		const index = new AccessIndex(reader, () => kinds, context);
+		const index = new AccessIndex(reader, () => kinds, NO_CATALOG, context);
 		const held = [];
 		for (const person of persons) {
 			const attached = await index.attachGroup("g", { kind: "person", person }, { advance() {}, end() {} }, context);
@@ -1099,7 +1204,7 @@ describe("the index under races, failures and load", () => {
 			person: async () => ({ owner: true, groups: [] }),
 			group: async () => ({ kind: "people" }),
 		};
-		const index = new AccessIndex(reader, () => kinds, context, 2);
+		const index = new AccessIndex(reader, () => kinds, NO_CATALOG, context, 2);
 		const hold = (person: string) =>
 			index.attachGroup("g", { kind: "person", person }, { advance() {}, end() {} }, context);
 		const held = [];
@@ -1123,7 +1228,7 @@ describe("the index under races, failures and load", () => {
 			return iterate.call(this);
 		};
 		try {
-			accessHere(ABOVE_THE_ROOT, rows("w", "", ["board"], { ticks: grants }), kinds);
+			accessOf(ABOVE_THE_ROOT, rows("w", "", ["board"], { ticks: grants }), kinds);
 		} finally {
 			Map.prototype[Symbol.iterator] = iterate;
 		}
@@ -1136,6 +1241,7 @@ describe("the index under races, failures and load", () => {
 		const index = new AccessIndex(
 			owner(() => entries),
 			() => kinds,
+			NO_CATALOG,
 			context,
 		);
 		const observer: FollowObserver<unknown> = {
@@ -1159,6 +1265,7 @@ describe("the index under races, failures and load", () => {
 		const index = new AccessIndex(
 			readerOver((id) => rows(id, "", ["shared", `own-${id}`])),
 			() => kinds,
+			NO_CATALOG,
 			context,
 			0,
 		);

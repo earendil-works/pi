@@ -22,12 +22,18 @@ import {
 	answerOf,
 	GONE,
 	type KindsLookup,
+	ownHere,
 	personCounts,
 	type TickEntry,
+	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "../rules.ts";
 import { BOARD_PLUGIN, Board, boardFacetOf, Tools } from "./kinds.ts";
 import { type World, world } from "./world.ts";
+
+/** What a workspace ends up with, its own thing taken from its entries (as the index computes and keeps it). */
+const accessOf = (above: WorkspaceAccess, own: WorkspaceEntries, kinds: KindsLookup) =>
+	accessHere(above, own, kinds, ownHere(own, kinds));
 
 const MARIO: Source = { kind: "person", person: "mario" };
 const KIND_PLUGIN: Source = { kind: "plugin", plugin: BOARD_PLUGIN };
@@ -379,6 +385,7 @@ describe("the rules alone", () => {
 		familyMember: "things.plain",
 		memberVersion: 1,
 		memberFingerprint: "f",
+		archived: undefined,
 		name: "w",
 		ownTicks: [],
 		parent: "",
@@ -410,7 +417,7 @@ describe("the rules alone", () => {
 	});
 
 	it("below a gone workspace (its line cut by a removal) nothing counts, whatever is written there", () => {
-		const below = accessHere(
+		const below = accessOf(
 			GONE,
 			entries({ links: new Map([["sketch", "k"]]), members: new Set(["person/ada"]), ticks: [grantOf({})] }),
 			lookup,
@@ -420,12 +427,12 @@ describe("the rules alone", () => {
 	});
 
 	it("a giving grant stored below the link anyway counts for nothing", () => {
-		const top = accessHere(
+		const top = accessOf(
 			ABOVE_THE_ROOT,
 			entries({ links: new Map([["sketch", "k"]]), members: new Set(["person/ada"]), ticks: [grantOf({})] }),
 			lookup,
 		);
-		const below = accessHere(top, entries({ ticks: [grantOf({ tick: "draw" })] }), lookup);
+		const below = accessOf(top, entries({ ticks: [grantOf({ tick: "draw" })] }), lookup);
 		const ada = personCounts(below, "person/ada", { owner: false, groups: [] });
 		assert.deepEqual(answerOf(below.things.get("sketch")!, ada, lookup, 1, SKETCH), {
 			kind: "k",
@@ -442,7 +449,7 @@ describe("the rules alone", () => {
 	it("a row of a tick that counts lets its party in; one that counts for nothing, or withheld, lets nobody in (146)", () => {
 		const onlyRead = kindsOf((_kind, tick) => (tick === "read" ? "all" : undefined), ["read"]);
 		const answer = (...grants: TickEntry[]) => {
-			const here = accessHere(
+			const here = accessOf(
 				ABOVE_THE_ROOT,
 				entries({ links: new Map([["sketch", "k"]]), members: new Set(["person/ada"]), ticks: grants }),
 				onlyRead,

@@ -40,6 +40,7 @@ const PROMISED = [
 	"plugins/things/family.ts",
 	"plugins/things/group.ts",
 	"plugins/things/kind.ts",
+	"plugins/things/makes.ts",
 	"plugins/things/messages.ts",
 	"plugins/things/workspace.ts",
 ];
@@ -68,6 +69,7 @@ describe("the bases", () => {
 				"plugins/things/family-parts.ts",
 				"plugins/things/kinds-view.ts",
 				"plugins/things/me.ts",
+				"plugins/things/held-make.ts",
 				"plugins/things/names.ts",
 				"plugins/things/people-page.ts",
 				"plugins/things/texts.ts",
@@ -94,6 +96,7 @@ describe("the bases", () => {
 				"plugins/harness/contract.worker.ts",
 				"plugins/things/contract.worker.ts",
 				"plugins/things/family-parts.ts",
+				"plugins/things/held-make.ts",
 				"plugins/things/thing-harness.ts",
 				"src/api/v1/chord-scope.ts",
 				"src/api/v1/worker.ts",
