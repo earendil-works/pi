@@ -2,9 +2,10 @@
 //
 // The controls are the system's own: the window buttons in the title bar, which the page fills (a full-size content
 // view with a transparent title bar). The system lays them out and animates them (full screen, the menu bar sliding in
-// over a full-screen window), so the tracker never computes positions: it reads the frames AppKit ended up with, in
-// screen coordinates, because in full screen the title bar lives in a window of its own that slides down with the
-// menu bar.
+// over a full-screen window, the window buttons fading in and out there), so the tracker never computes positions: it
+// reads the frames AppKit ended up with, in screen coordinates, because in full screen the title bar lives in a window
+// of its own that moves down with the menu bar, and how opaque the buttons are drawn this frame, so the page's top bar
+// makes room for them as they fade in and takes it back as they fade out (`SafeAreas.measured`).
 //
 // Timing: a resize (also of the content's layout) and full-screen transitions arrive as notifications, the Debug
 // menu's mode as a defaults change. Nothing announces the menu bar sliding in over a full-screen window, so while in
@@ -91,19 +92,22 @@ final class ChromeTracker: NSObject {
 		let buttons = buttonViews.compactMap { local($0, in: window, content: content) }.reduce(CGRect.null) { $0.union($1) }
 		// The bar the buttons sit in: their container, the title bar view.
 		let bar = local(buttonViews.first?.superview, in: window, content: content)
-		let measured = SafeAreas.measured(viewport: content.bounds.size, bar: bar, buttons: buttons.isNull ? nil : buttons)
+		let shown = buttonViews.first.map(opacity(of:)) ?? 0
+		let measured = SafeAreas.measured(
+			viewport: content.bounds.size, bar: bar, buttons: buttons.isNull ? nil : buttons, shown: shown)
 		let areas = fullScreen && mode == .opaque ? measured.underOpaqueBar(width: content.bounds.width) : measured
 		guard areas != current else { return }
 		current = areas
 		onChange?(areas)
 	}
 
-	/// `view`'s frame in the content view's top-left coordinates, while it is shown and inside the window. A view of the
+	/// `view`'s frame in the content view's top-left coordinates, while it is shown (more than 1% opaque on screen) and
+	/// inside the window. A view of the
 	/// window itself counts also before the window is on screen (attached before it is ordered in, which sends no
 	/// resize); one in the full-screen bar's own window only while that window is (the bar is away otherwise).
 	private func local(_ view: NSView?, in window: NSWindow, content: NSView) -> CGRect? {
 		guard let view, let host = view.window, host === window || host.isVisible, !view.isHiddenOrHasHiddenAncestor,
-			alpha(of: view) > 0.01
+			opacity(of: view) > 0.01
 		else { return nil }
 		let screen = host.convertToScreen(view.convert(view.bounds, to: nil))
 		var rect = content.convert(window.convertFromScreen(screen), from: nil)
@@ -113,14 +117,16 @@ final class ChromeTracker: NSObject {
 		return visible.width >= 1 && visible.height >= 1 ? rect : nil
 	}
 
-	/// How opaque `view` is drawn: its window's and every ancestor's alpha (the full-screen bar fades in and out).
-	private func alpha(of view: NSView) -> CGFloat {
-		var alpha = view.window?.alphaValue ?? 1
+	/// How opaque `view` is on screen now: its window's alpha and every ancestor's opacity as drawn this frame (macOS
+	/// fades the full-screen bar and its window buttons in and out; a view's `alphaValue` is the fade's end at once,
+	/// its layer's presentation the value on screen).
+	private func opacity(of view: NSView) -> CGFloat {
+		var opacity = view.window?.alphaValue ?? 1
 		var node: NSView? = view
 		while let current = node {
-			alpha *= current.alphaValue
+			opacity *= current.layer?.presentation().map { CGFloat($0.opacity) } ?? current.alphaValue
 			node = current.superview
 		}
-		return alpha
+		return opacity
 	}
 }

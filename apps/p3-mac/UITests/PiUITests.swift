@@ -91,7 +91,7 @@ final class PiUITests: XCTestCase {
 
 	func testTheEmptyPartOfTheTopBarDragsTheWindowAndThePagesControlsThereDoNot() throws {
 		pageShown()
-		// The page's controls are known to the app once its top bar is complete (the person menu comes last).
+		// The top bar is complete once its person menu is there (it comes last); the page answers about the pointer from then.
 		let menu = personMenu()
 		// In the middle of the screen (the window's frame is kept between runs): no screen edge holds the drag back.
 		app.menuBars.menuBarItems["Window"].click()
@@ -165,11 +165,11 @@ final class PiUITests: XCTestCase {
 	}
 
 	/**
-	 Puts the window in full screen and checks a click on the page's person menu with the bar away, then shows the bar (the
-	 pointer at the screen's top edge) and runs `revealed` with the menu, the bar's top in the window (below the menu bar
-	 on a display without a notch, 0 on one with a notch, whose menu bar is above the window) and the bar's height,
-	 measured before; leaves full screen. The bar's window buttons are not in the accessibility tree there; the menu bar,
-	 which slides in with the bar, says whether it shows.
+	 Puts the window in full screen and checks a click on the page's person menu with the menu bar away (the bar's window
+	 buttons hidden), then shows the menu bar (the pointer at the screen's top edge) and runs `revealed` with the menu,
+	 the bar's top in the window (below the menu bar on a display without a notch, 0 on one with a notch, whose menu bar
+	 is above the window) and the bar's height, measured before; leaves full screen. The bar's window buttons are not in
+	 the accessibility tree there; the menu bar, which they show with, says whether they show.
 	 */
 	private func fullScreen(_ revealed: (XCUIElement, CGFloat, CGFloat) -> Void) {
 		let windowed = window.frame
@@ -177,12 +177,12 @@ final class PiUITests: XCTestCase {
 		app.menuBars.menuItems["Enter Full Screen"].click()
 		wait(until: "in full screen") { [window] in window.exists && window.frame.height > windowed.height + 50 }
 		let menuBar = app.menuBars.menuBarItems["Debug"]
-		// The pointer in the middle: the bar away, the page has the whole top edge.
+		// The pointer in the middle: the menu bar away, the window buttons hidden.
 		window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
-		wait(until: "the bar away") { !menuBar.isHittable }
+		wait(until: "the menu bar away") { !menuBar.isHittable }
 		let menu = personMenu()
 		click(menu, atWindowY: menu.frame.midY - window.frame.minY)
-		XCTAssertTrue(personMenuOpened(), "a click on the page's top bar reaches the page with the bar away")
+		XCTAssertTrue(personMenuOpened(), "a click on the page's top bar reaches the page with the menu bar away")
 		showBar(menuBar)
 		addScreenshot("full-screen-bar-shown")
 		revealed(personMenu(), max(0, app.menuBars.firstMatch.frame.maxY - window.frame.minY), bar)
@@ -193,7 +193,7 @@ final class PiUITests: XCTestCase {
 		wait(until: "windowed again") { [window] in window.exists && abs(window.frame.height - windowed.height) < 2 }
 	}
 
-	/// The pointer at the screen's top edge, moved along it: the menu bar and the full-screen bar slide in.
+	/// The pointer at the screen's top edge, moved along it: the menu bar slides in, the window buttons show.
 	private func showBar(_ menuBar: XCUIElement) {
 		let above = CGVector(dx: 0, dy: -window.frame.minY)
 		window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(above).hover()

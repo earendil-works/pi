@@ -58,8 +58,10 @@ struct SafeAreas: Equatable, Encodable {
 	static let gap: CGFloat = 8
 
 	/// The safe areas of a viewport of `viewport` whose top bar (`bar`, none while no bar is on screen) holds the
-	/// window buttons (`buttons`), the page keeping its top bar in the bar's row.
-	static func measured(viewport: CGSize, bar: CGRect?, buttons: CGRect?) -> SafeAreas {
+	/// window buttons (`buttons`, drawn `shown` opaque, from 0 to 1), the page keeping its top bar in the bar's row. The
+	/// titlebar area starts after the buttons as far as they are shown: as macOS fades them in over a full-screen
+	/// window, the page's top bar makes room for them in step, as a browser's toolbar does.
+	static func measured(viewport: CGSize, bar: CGRect?, buttons: CGRect?, shown: CGFloat) -> SafeAreas {
 		var areas = SafeAreas()
 		guard let bar, bar.height > 0 else {
 			// No bar on screen (full screen, the menu bar away): the whole top edge is the page's, as the Window
@@ -70,11 +72,11 @@ struct SafeAreas: Equatable, Encodable {
 		let bottom = max(0, bar.maxY)
 		areas.insets.top = bottom.rounded(.up)
 		let top = max(0, bar.minY)
-		let leading = buttons.map { $0.maxX + gap } ?? 0
+		let leading = buttons.map { ($0.maxX + gap) * min(max(shown, 0), 1) } ?? 0
 		areas.titlebarArea = CGRect(x: leading, y: top, width: max(0, viewport.width - leading), height: bottom - top).quantized
 		// Only what is inside the viewport: the bar slides in from above it, and the bridge takes no negative lengths.
-		let shown = buttons?.intersection(CGRect(origin: .zero, size: viewport))
-		if let shown, !shown.isNull { areas.regions = [Region(id: "window-controls", rect: shown.quantized)] }
+		let inside = buttons?.intersection(CGRect(origin: .zero, size: viewport))
+		if let inside, !inside.isNull { areas.regions = [Region(id: "window-controls", rect: inside.quantized)] }
 		return areas
 	}
 
