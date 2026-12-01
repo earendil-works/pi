@@ -486,7 +486,8 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   cache's units load from disk on read and may leave memory; a cross-unit index loads by its SQL read (`statement`,
   built in ERNDL-1354 for that, its plan tested); a read of an index neither loaded nor whole is pending, never short.
   Until then every cache is resident whole.
-- **Queries served from memory** ([ERNDL-1356 Chord: queries served from memory](https://linear.app/earendil/issue/ERNDL-1356)):
+- **Queries served from memory** ([ERNDL-1356 Chord: queries served from
+  memory](https://linear.app/earendil/issue/ERNDL-1356)):
   `self.cachedQueries` over cached tables, following the change feed (`TableCache.subscribe`) in the commit's
   publication; reads of a `cached` member inside its functions and memos (today only a step check's `read` reads one).
 

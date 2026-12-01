@@ -797,7 +797,8 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   ref.rows, { first })`: the reference's member is a handle, no watchable. **Limits** (D232 6a, 6c): an ordered member
   is what the factory's own `self.ordered` returned, so a facade re-exposing a reference's ordered member is refused at
   the member check; and a list reads an ordered member through a reference, so `self.list` over the object's own
-  `self.ordered` source is refused (both also in a reload's staging). **`cached` members** (ERNDL-1354; `local` contracts
+  `self.ordered` source is refused (both also in a reload's staging). **`cached` members** (ERNDL-1354; `local`
+  contracts
   only, refused in a remote one's state and events): `AccessFacts = cachedFacts({ lines: { row: LineRow, key:
   ["workspace"], indexes: { under: byPrefix("pathText") }, ordered: { … } }, members: { … } })` declares a record of
   named caches: each cache's row schema (a snapshot), its key and the index forms and ordered indexes readers may read
@@ -807,12 +808,14 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   returns `{ lines, members }`: its own `self.cache` handles by name; the member check refuses a missing or extra name,
   anything but this attempt's own cache (a reference's read handle re-exposed included: no facade), and a cache whose
   rows (its cached columns by type, without defaults), key, or any declared index or ordered index (by name, its form:
-  kind, columns, `eq`, `where`, order, direction) are not the facts'; the cache may have more indexes of its own. Also in
+  kind, columns, `eq`, `where`, order, direction) are not the facts'; the cache may have more indexes of its own. Also
+  in
   a reload's staging. A holder's reference has a read handle per name (`ref.facts.lines`), typed by the declaration;
   it holds no cache and has no reads of its own (a call is a `TypeError`, a property it lacks): a step check's `read`
   (section 6) reads it, its reads typed (`get(key)` by the key, `index(name).get(...)` by the declared forms), and the
   queries served from memory add theirs. Each read resolves through the reference's binding to the caches of the
-  instance the object serves now, so the owner's restart moves every reader to its successor's caches. **Host-keyed members** (decision "Documents and
+  instance the object serves now, so the owner's restart moves every reader to its successor's caches. **Host-keyed
+  members** (decision "Documents and
   table rows can belong to a host", 2026-11-09; spec `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member
   by addresses of a host kind; its implementation is a handle of a definition keyed by that kind (`keyed: Session`;
   another key kind fails the activation), the reference's member takes addresses (`ref.meta.at(Session({ id }))`,
@@ -1944,7 +1947,8 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
 - **Memory:** the key's and every index's equality and prefix text values are interned per owner (`store/interner.ts`,
   one for the caches of an attempt: an id held by rows of several of its tables is one string), counted, released with
   its last holder; a `byPrefix` entry holds its prefix while it exists; order columns are not interned (they form no
-  key, so a shared string would save only their duplicated text). A key of several columns, and an entry key of several columns, is
+  key, so a shared string would save only their duplicated text). A key of several columns, and an entry key of several
+  columns, is
   a short text of the values' numbers (base 36, integers as digits, booleans `t` or `f`, joined by `.`), never the
   values joined; numbers only grow, so a key of a released value names no row again. An emptied entry and an emptied
   ordered array are released. A splice of an ordered array moves O(n) slots: each adoption counts the splices that
@@ -4492,7 +4496,8 @@ Chord reports traces, events and metrics through `@earendil-works/pi-telemetry`;
   Chord records with its attributes; the cost counters (`chord.data.*`, `chord.link.*`, `chord.store.*`,
   `chord.query.runs`, `chord.query.probes`, `chord.query.skips`, `chord.query.rows` (rows returned to Chord: output,
   not what the backend scanned), `chord.cache.loaded`, `chord.cache.read_back`, `chord.cache.splices`,
-  `chord.cache.bytes_moved` (cached tables, ERNDL-1354), `chord.cycle.visits`, `chord.follow.attaches`, `chord.derive.*`, `chord.registry.*`, `chord.contract.adapts`) are recorded
+  `chord.cache.bytes_moved` (cached tables, ERNDL-1354), `chord.cycle.visits`, `chord.follow.attaches`,
+  `chord.derive.*`, `chord.registry.*`, `chord.contract.adapts`) are recorded
   through it (`chordMetrics(metrics)`: typed instruments made once per adapter's metrics object and name, a `WeakMap`;
   the NOOP metrics share one set). Ids (object labels, run ids, address keys) are span attributes only.
 - **Spans:** `chord.call` (a consumer's call of a remote member, until its reply), `chord.method` (a provider running a

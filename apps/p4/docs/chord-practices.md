@@ -229,7 +229,8 @@ contract's names) is not in p4's API: `thingServer` replaces that pattern; never
   them through a `cached` member whose `cachedFacts` declare each cache's row, key and the indexes it may read.
 - **A write allowed by a rule is checked in its commit:** `tx.check((read) => …)` over the caches (an own one with
   `read(cache)`, another plugin's through its `cached` member, `read(ref.facts)`), before the writes; throw the plugin's
-  own refusal. Checks are synchronous: no `await` inside one. No queue of the plugin's own around such writes (p4's `commitIf` goes when the things layer adopts it).
+  own refusal. Checks are synchronous: no `await` inside one. No queue of the plugin's own around such writes (p4's
+  `commitIf` goes when the things layer adopts it).
 - A table's definition (columns, key, indexes) is part of its version: changing it means a new version and a migration.
   Chord refuses to open a version recorded with another definition ("a history edited in place"). Until p4's first
   deploy (p3-base switching from p3 to p4, once p4 can sign in and show its chrome) p4's tables and contracts change in
