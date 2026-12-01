@@ -56,7 +56,7 @@ public enum RuntimeCopyError: Error, Equatable {
 	/// (1-based).
 	case badManifest(line: Int)
 	/// The manifest does not list a file every copy needs: its build, Node or p3.
-	case unlisted(required: String)
+	case incompleteManifest(String)
 	/// The copy lacks a file the manifest lists.
 	case missing(String)
 	/// The copy holds a file the manifest lists with another size.
@@ -191,7 +191,7 @@ private func manifestEntries(_ manifest: Data) throws -> [String: Int] {
 	}
 	for path in ["build.json", "node/bin/node", "p3/node_modules/@earendil-works/p3/dist/p3.js"]
 	where entries[path] == nil {
-		throw RuntimeCopyError.unlisted(required: path)
+		throw RuntimeCopyError.incompleteManifest(path)
 	}
 	return entries
 }
@@ -251,7 +251,8 @@ private func unquarantine(_ paths: [String], in copy: URL) throws {
 		// A file without its owner's write bit (`0555`) keeps its attributes too: write it for the removal, then
 		// give it its mode back.
 		var status = stat()
-		guard errno == EACCES || errno == EPERM, lstat(file, &status) == 0, chmod(file, status.st_mode | S_IWUSR) == 0
+		guard errno == EACCES || errno == EPERM, lstat(file, &status) == 0,
+			chmod(file, (status.st_mode & 0o7777) | S_IWUSR) == 0
 		else { throw RuntimeCopyError.quarantined(path) }
 		let removed = removexattr(file, "com.apple.quarantine", XATTR_NOFOLLOW) == 0 || errno == ENOATTR
 		guard chmod(file, status.st_mode & 0o7777) == 0, removed else { throw RuntimeCopyError.quarantined(path) }
@@ -268,10 +269,10 @@ private func removeStaging(in root: URL) {
 		let folder = root.appending(path: name, directoryHint: .isDirectory)
 		if (try? FileManager.default.removeItem(at: folder)) != nil { continue }
 		// The app's own staging folder: everything in it made the owner's to change again, then removed. A folder is
-		// made writable as the walk reaches it, before the walk reads it.
+		// made writable as the walk reaches it, before the walk reads it; a link's own mode, never its target's.
 		chmod(folder.path(percentEncoded: false), 0o700)
 		if let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) {
-			for case let url as URL in walk { chmod(url.path(percentEncoded: false), 0o700) }
+			for case let url as URL in walk { lchmod(url.path(percentEncoded: false), 0o700) }
 		}
 		try? FileManager.default.removeItem(at: folder)
 	}

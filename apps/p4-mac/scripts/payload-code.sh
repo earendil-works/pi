@@ -10,10 +10,12 @@ list="$(cd "$(dirname "$0")" && pwd)/payload-code.txt"
 cd "${1:?usage: payload-code.sh <runtime folder>}"
 fail() { echo "payload-code: $*" >&2; exit 1; }
 
+# A newline in a path would split the lines below (and the manifest's): no payload has one.
+newline="$(find . -name $'*\n*' -print -quit)"
+[ -z "$newline" ] || fail "a payload path holds a newline: $newline"
 # The Mach-O files by content (`file`'s MIME type), thin or universal, whatever their mode. `file -0` ends a file's own
 # name with a NUL, so no name is read by its characters (a tab, or one that looks like the `<path> (for architecture
-# <arch>):` lines a universal file adds, which carry no NUL and are skipped). A newline in a name splits its line: the
-# part left names no listed file, and the check below fails.
+# <arch>):` lines a universal file adds, which carry no NUL and are skipped).
 found="$(find . -type f -print0 | xargs -0 file -N -0 --mime-type |
 	perl -ne 'print "$1\n" if m{^\./([^\0]*)\0: .*x-mach-binary}' | LC_ALL=C sort)"
 

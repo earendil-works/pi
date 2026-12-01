@@ -172,7 +172,7 @@ import Testing
 		files[path] = nil
 		let fixture = try Fixture(files)
 		defer { fixture.done() }
-		#expect(throws: RuntimeCopyError.unlisted(required: path)) { try fixture.copy() }
+		#expect(throws: RuntimeCopyError.incompleteManifest(path)) { try fixture.copy() }
 		#expect(try fixture.copies() == [])
 	}
 
@@ -279,12 +279,14 @@ import Testing
 		var files = Fixture.files
 		files["build.json"] = #"{ "commit": "def456", "committedAt": "2026-12-02T15:04:05Z", "node": "v26.13.1" }"#
 		try withRuntimeLock(root) { _ in
-			// The copy reads the manifest, then waits for the lock; the app is replaced meanwhile (an update).
+			// The copy reads the manifest, then waits for the lock; the app is replaced meanwhile (an update). The
+			// second is for the copy's thread to have read the manifest; on a machine so loaded that it has not, the
+			// copy reads the new payload and the test fails without a bug.
 			DispatchQueue.global().async {
 				result.add(Result { try copyRuntime(from: payload, into: root) })
 				copied.signal()
 			}
-			Thread.sleep(forTimeInterval: 0.3)
+			Thread.sleep(forTimeInterval: 1)
 			try fixture.write(files["build.json"]!, at: "build.json")
 			try fixture.writeManifest(files)
 		}
