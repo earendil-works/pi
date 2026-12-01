@@ -1,6 +1,6 @@
 // Signing a page out (`sign-out.ts`). On the plugin's host: a `POST` to the sign-out route with a sign-in's token ends
 // that sign-in, answers 204 and has the base close its links, by a bearer token as by a URL token (both of the
-// authenticator's paths mark the principals they make); one whose sign-in a request just before ended answers 204
+// authenticator's paths mark the principals they make, and no copy of one keeps the mark); one whose sign-in a request just before ended answers 204
 // too, and so does one whose plugin reloaded between its authentication and its handler; a sign-in another
 // authenticator issued is refused (403) and nothing ends, also when its token has the plugin's format. On p4's real
 // server the same after a real edit and apply of the plugin (its code built and evaluated again) between a request's
@@ -13,6 +13,7 @@ import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	isChordError,
 	type P4Principal,
 	type PluginFacet,
 	SIGN_OUT_PATH,
@@ -174,6 +175,36 @@ describe("the sign-out route", () => {
 			const again = await signedIn.signIns.urlToken({ signIn: signedIn.id, path: SIGN_OUT_PATH }, context);
 			assert.equal((await w.fetch(request(again.url, { method: "POST" }))).status, 204);
 			assert.deepEqual(await left(w, signedIn.person), []);
+		} finally {
+			await w.close(context);
+		}
+	});
+
+	// Astra and Opus, ERNDL-1271 round 3: the mark was enumerable, so a spread or `Object.assign` copy kept it.
+	it("marks only the principal it returns: no copy keeps the mark, and the route refuses a copy", async () => {
+		const w = await signInWorld(context);
+		try {
+			const signedIn = await ada(w);
+			const sent = asHttp(request(SIGN_OUT_PATH, { method: "POST", token: signedIn.token }));
+			const principal = await authenticated(w, sent);
+			assert.ok(principal !== undefined && issuedHere(principal));
+			const copies = {
+				spread: { ...principal },
+				assign: Object.assign({}, principal),
+				clone: structuredClone(principal),
+				json: JSON.parse(JSON.stringify(principal)) as P4Principal,
+			};
+			for (const [how, copy] of Object.entries(copies)) {
+				assert.deepEqual(copy, principal, how);
+				assert.equal(issuedHere(copy), false, how);
+			}
+			const route = (await w.host.registry(Http, context)).value.route("POST", SIGN_OUT_PATH);
+			assert.ok(route !== undefined && route !== "bad_path");
+			await assert.rejects(
+				w.host.root((ctx) => route.handler(sent, ctx), context, { principal: copies.spread }),
+				(error: unknown) => isChordError(error, "forbidden"),
+			);
+			assert.deepEqual(await left(w, signedIn.person), [signedIn.id]);
 		} finally {
 			await w.close(context);
 		}
