@@ -3,10 +3,10 @@
 // the pointer (ERNDL-1084, "Window dragging"; owner, 2026-12-01). The Windows app uses the same answers: one mechanism
 // for every app. A control is the element under the point (inside open shadow roots too) that is interactive (a link or
 // an image map's area, a button, a field, a `<details>` with the summary the browser draws for it, an element with a
-// role a person clicks among its role's tokens, anything editable) or inside one, in the flat tree (an element slotted
-// into a shadow root's button is inside the button), or the outermost element whose `--app-region` custom property is
-// `no-drag` (the stand-in for CSS `app-region`, which WebKit does not parse; for a clickable element of the page's own
-// that none of these names).
+// role a person clicks among its role's tokens, anything editable, a scroller) or inside one, in the flat tree (an
+// element slotted into a shadow root's button is inside the button), or the outermost element whose `--app-region`
+// custom property is `no-drag` (the stand-in for CSS `app-region`, which WebKit does not parse; for a clickable element
+// of the page's own that none of these names).
 //
 // The app gives the pointer's point on each move in the area (`pointer`, numbered), and `null` once it left. The page
 // answers at once, and again at each animation frame while the pointer stays, whenever the answer changed, with the
@@ -111,7 +111,8 @@ const INTERACTIVE = [
 function controlAt(at: Point): Rect | null {
 	const hit = hitAt(at);
 	if (hit === null) return null;
-	const control = interactive(hit) ?? implicitSummary(hit) ?? editableRegion(hit) ?? outermost(hit, noDrag);
+	const control =
+		interactive(hit) ?? implicitSummary(hit) ?? editableRegion(hit) ?? outermost(hit, noDrag) ?? scroller(hit);
 	if (control === null) return null;
 	// The layout viewport without its scrollbars: what `elementFromPoint` hits.
 	const root = document.documentElement;
@@ -124,20 +125,22 @@ function controlAt(at: Point): Rect | null {
 }
 
 /**
- * The element at `at`, looked for inside open shadow roots too (the document's hit is their host). Text slotted
- * straight into a shadow root's element is hit as the host by Chromium's `elementFromPoint`, also the root's: then the
- * root's topmost element there, when it is the root's own (Astra, review round 6).
+ * The element at `at`, looked for inside open shadow roots too (the document's hit is their host), descending only to
+ * an element of the root looked in: for text slotted straight into a shadow root's element Chromium's
+ * `elementFromPoint` gives the host, also the root's, and for text passed on through two slots the inner root's gives
+ * the outer host (Astra, review rounds 6 and 7: going back there never ends). Then the root's topmost element there,
+ * when it is the root's own.
  */
 function hitAt(at: Point): Element | null {
 	let hit = document.elementFromPoint(at.x, at.y);
 	while (hit?.shadowRoot) {
 		const root = hit.shadowRoot;
 		let inner = root.elementFromPoint(at.x, at.y);
-		if (inner === hit) {
+		if (inner?.getRootNode() !== root) {
 			const top = root.elementsFromPoint(at.x, at.y)[0];
-			if (top?.getRootNode() === root) inner = top;
+			inner = top?.getRootNode() === root ? top : null;
 		}
-		if (inner === null || inner === hit) break;
+		if (inner === null) break;
 		hit = inner;
 	}
 	return hit;
@@ -194,6 +197,26 @@ function editableRegion(hit: Element): Element | null {
 /** Whether a person edits `element`. */
 function editable(element: Element): boolean {
 	return element instanceof HTMLElement && element.isContentEditable;
+}
+
+/**
+ * The nearest of `hit` and its ancestors that scrolls (but the document itself), or `null`: a person drags its
+ * scrollbar, which is no element of its own (Opus, review round 7: a tab strip scrolling across the bar). The whole
+ * scroller is one control: with overlay scrollbars the page cannot tell where the scrollbar is.
+ */
+function scroller(hit: Element): Element | null {
+	for (let element: Element | null = hit; element !== null; element = parentOf(element)) {
+		if (element === document.scrollingElement || element === document.body) return null;
+		// Layout first, which a frame has ready: the computed style only for an element whose content overflows it.
+		const overflows = element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight;
+		if (overflows && scrolls(getComputedStyle(element))) return element;
+	}
+	return null;
+}
+
+/** Whether an element of `style` scrolls its overflow, either way. */
+function scrolls(style: CSSStyleDeclaration): boolean {
+	return [style.overflowX, style.overflowY].some((overflow) => overflow === "auto" || overflow === "scroll");
 }
 
 /** Whether `element` is marked `--app-region: no-drag`. */

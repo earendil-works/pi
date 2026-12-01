@@ -2,7 +2,8 @@
 // JSON has the bridge's shape (`apps/p3/plugins/host-bridge/bridge.ts`); windowed, the titlebar area starts after the
 // window buttons and the top inset covers the bar; with no bar on screen the page has the whole top edge; under an
 // opaque full-screen bar the page keeps out of its row; a bar sliding in from above the viewport gives no negative
-// lengths; as the buttons fade in, the titlebar area makes room for them in step.
+// lengths; as the buttons fade in, the titlebar area makes room for them in step, on their side, also on the right (a
+// right-to-left layout).
 import Foundation
 import Testing
 @testable import PiKit
@@ -75,6 +76,17 @@ import Testing
 		let half = SafeAreas.measured(viewport: viewport, bar: bar, buttons: buttons, shown: 0.5)
 		#expect(half.titlebarArea.width == 1430)
 		#expect(half.regions == [.init(id: "window-controls", rect: buttons)], "where the buttons are, however shown")
+	}
+
+	@Test func windowButtonsOnTheRightLeaveTheLeftToThePage() {
+		// Astra, review round 7: the frames of a 480-point AppKit window in a right-to-left layout.
+		let buttons = CGRect(x: 411, y: 9, width: 60, height: 14)
+		for (shown, width) in [(CGFloat(0), CGFloat(480)), (0.5, 441.5), (1, 403)] {
+			let areas = SafeAreas.measured(
+				viewport: CGSize(width: 480, height: 360), bar: CGRect(x: 0, y: 0, width: 480, height: 32), buttons: buttons,
+				shown: shown)
+			#expect(areas.titlebarArea == CGRect(x: 0, y: 0, width: width, height: 32), "\(shown)")
+		}
 	}
 
 	@Test func rectsAreQuantizedToQuarterPoints() {

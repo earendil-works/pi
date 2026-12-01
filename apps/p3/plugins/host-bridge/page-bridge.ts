@@ -9,8 +9,10 @@
 // values is, with the latest values' number (the app uncovers the page only on a `ready` with a number it sent after
 // the document's commit: no flash). A page that comes back from the back-forward cache needs nothing of its own: the
 // app's `show` asks it. A bridge that stops (an apply of the plugin replaced or removed it) says `bye`: the app asks
-// again, so an answer of its about the pointer counts no more. A malformed message from the app is ignored and
-// reported: the page keeps the values it had; one in another version is ignored quietly.
+// again, so an answer of its about the pointer counts no more. Removed for good, it also takes the safe areas off the
+// page, which is laid out as in a browser again (Astra, review round 7: else a removed bridge's last values stayed). A
+// malformed message from the app is ignored and reported: the page keeps the values it had; one in another version is
+// ignored quietly.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -31,14 +33,18 @@ import {
 	VERSION,
 } from "./bridge.ts";
 import { TitlebarControls } from "./controls.ts";
-import { applySafeAreas, emulateOverlay, type Overlay } from "./safe-areas.ts";
+import { applySafeAreas, emulateOverlay, type Overlay, withdrawSafeAreas } from "./safe-areas.ts";
 
 /** Serves the page's side of the host bridge on `host` (Chord's: this page's). */
 export function servePageBridge(host: FacetHost<P3Principal>): void {
 	contribute(host, "host-bridge.page", (self) => {
 		self.open(
 			async () => pageBridge(),
-			(bridge) => bridge?.stop(),
+			(bridge, reason) => {
+				bridge?.stop();
+				// The plugin removed (`end`); replaced (`reload`), the next code takes the layout over as it is.
+				if (reason.kind === "end") bridge?.withdraw();
+			},
 		);
 	});
 }
@@ -121,6 +127,11 @@ class PageBridge {
 		this.#started?.controls.stop();
 		this.#cancelFirst();
 		this.#cancelSettle();
+	}
+
+	/** Takes the safe areas off the page, once stopped for good: the page is laid out as in a browser again. */
+	withdraw(): void {
+		if (this.#started !== undefined) withdrawSafeAreas(this.#started.overlay);
 	}
 
 	/**

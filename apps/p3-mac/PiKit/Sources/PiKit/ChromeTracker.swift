@@ -87,14 +87,14 @@ final class ChromeTracker: NSObject {
 		if fullScreen, let bar = window.standardWindowButton(.closeButton)?.window, bar !== window {
 			background.follow(mode, bar: bar)
 		}
-		let buttonViews = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+		let buttonViews = window.windowButtons
 		let buttons = buttonViews.compactMap { local($0, in: window, content: content) }.reduce(CGRect.null) { $0.union($1) }
 		// The bar the buttons sit in: their container, the title bar view.
 		let bar = local(buttonViews.first?.superview, in: window, content: content)
-		let shown = buttonViews.first.map(opacity(of:)) ?? 0
+		let shown = buttonViews.first?.drawnOpacity ?? 0
 		// A fade under way is followed to its end, also after the last event, which may come mid-fade (opus, review
 		// round 6).
-		followFrames(transitioning || fullScreen || buttonViews.first.map(fading) == true)
+		followFrames(transitioning || fullScreen || buttonViews.first?.isFading == true)
 		let measured = SafeAreas.measured(
 			viewport: content.bounds.size, bar: bar, buttons: buttons.isNull ? nil : buttons, shown: shown)
 		let areas = fullScreen && mode == .opaque ? measured.underOpaqueBar(width: content.bounds.width) : measured
@@ -109,7 +109,7 @@ final class ChromeTracker: NSObject {
 	/// is away otherwise).
 	private func local(_ view: NSView?, in window: NSWindow, content: NSView) -> CGRect? {
 		guard let view, let host = view.window, host === window || host.isVisible, !view.isHiddenOrHasHiddenAncestor,
-			opacity(of: view) > 0.01
+			view.drawnOpacity > 0.01
 		else { return nil }
 		let screen = host.convertToScreen(view.convert(view.bounds, to: nil))
 		var rect = content.convert(window.convertFromScreen(screen), from: nil)
@@ -117,28 +117,5 @@ final class ChromeTracker: NSObject {
 		if !content.isFlipped { rect.origin.y = size.height - rect.maxY }
 		let visible = rect.intersection(CGRect(origin: .zero, size: size))
 		return visible.width >= 1 && visible.height >= 1 ? rect : nil
-	}
-
-	/// How opaque `view` is on screen now: its window's alpha and every ancestor's opacity as drawn this frame (macOS
-	/// fades the full-screen bar and its window buttons in and out; a view's `alphaValue` is the fade's end at once,
-	/// its layer's presentation the value on screen).
-	private func opacity(of view: NSView) -> CGFloat {
-		var opacity = view.window?.alphaValue ?? 1
-		var node: NSView? = view
-		while let current = node {
-			opacity *= current.layer?.presentation().map { CGFloat($0.opacity) } ?? current.alphaValue
-			node = current.superview
-		}
-		return opacity
-	}
-
-	/// Whether `view` or an ancestor fades now: its layer is drawn at another opacity than the one it ends with.
-	private func fading(_ view: NSView) -> Bool {
-		var node: NSView? = view
-		while let current = node {
-			if let layer = current.layer, let drawn = layer.presentation(), drawn.opacity != layer.opacity { return true }
-			node = current.superview
-		}
-		return false
 	}
 }

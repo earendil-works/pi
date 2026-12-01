@@ -21,16 +21,17 @@
 // The control under the app's pointer: answered at once with the values' number, nothing before a pointer; a control's
 // box, none over the bar's empty part, also for each of two free points in one task; a link (an image map's area too),
 // a role (one of two tokens too), an editable region (plain text too, an SVG in one), a control inside an open shadow
-// root (and one slotted into it, plain text too), a `<details>` with the summary the browser draws, a row moved through
-// by keys, the outermost `--app-region: no-drag`, not a plain element; for a control of no box of its own or a part
-// outside its control's box, the box of what was hit. Under a resting pointer, within frames and once per change: an
-// element added and removed, a stylesheet switched on and off, the focus, a `:hover`, a transition. One
-// `elementFromPoint` a frame while the pointer is in the area, also after many moves, none before it came (text
-// streaming, a resize) or once it left. Answered before the first `ready` once values came. An apply of the plugin
-// takes over the current values, the overlay and its listeners, with this code's methods and one bridge (the stopped
-// one says `bye`, the new one `hello`; one answer about the pointer, none from the stopped one), and retires the
-// stopped bridge's waiting answer; one that removes the bridge has it say `bye` after its last answer, and nothing
-// after it. Screenshots go to `/tmp/p3-base/shots/` (`P3_SHOTS` names another directory).
+// root (and one slotted into it, plain text too, also through two slots), a `<details>` with the summary the browser
+// draws, a scroller (not the document), a row moved through by keys, the outermost `--app-region: no-drag`, not a plain
+// element; for a control of no box of its own or a part outside its control's box, the box of what was hit. Under a
+// resting pointer, within frames and once per change: an element added and removed, a stylesheet switched on and off,
+// the focus, a `:hover`, a transition. One `elementFromPoint` a frame while the pointer is in the area, also after many
+// moves, none before it came (text streaming, a resize) or once it left. Answered before the first `ready` once values
+// came. An apply of the plugin takes over the current values, the overlay and its listeners, with this code's methods
+// and one bridge (the stopped one says `bye`, the new one `hello`; one answer about the pointer, none from the stopped
+// one), and retires the stopped bridge's waiting answer; one that removes the bridge has it say `bye` after its last
+// answer, and nothing after it, and leaves the page as in a browser (no properties, the browser's own overlay).
+// Screenshots go to `/tmp/p3-base/shots/` (`P3_SHOTS` names another directory).
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -93,9 +94,9 @@ type AppOptions = {
  * `__sent` (for `ready` also its number, whether a frame began after the first contentful paint was reported, whether
  * it came in a task after that frame's callbacks, and the frames begun so far, in `__ready`), the frames begun in
  * `__frames` (and at the first contentful paint, `__contentfulAt`), the last number sent in `__sequence`, and the
- * page's `elementFromPoint` calls counted in `__points`. With `valuesAtContentfulPaint` the app sends those values as a change when the first
- * contentful paint is reported (noting the frame in `__changedAt`), before the page's first `ready`. With
- * `pointerAtStart` the app gives that pointer as the first contentful paint is reported.
+ * page's `elementFromPoint` calls counted in `__points`. With `valuesAtContentfulPaint` the app sends those values as a
+ * change when the first contentful paint is reported (noting the frame in `__changedAt`), before the page's first
+ * `ready`. With `pointerAtStart` the app gives that pointer as the first contentful paint is reported.
  */
 function appScript(first: unknown, options: AppOptions = {}): string {
 	return `(() => {
@@ -680,6 +681,65 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
+		it("is a scroller, whose scrollbar is no element of its own, but not the document", async () => {
+			// Opus, review round 7: a tab strip scrolling across the bar; a press on its scrollbar dragged the window.
+			await open(areas(DESKTOP.width));
+			await ready();
+			await browser.evaluate(`(() => {
+				// A styled scrollbar is a classic one, also where the system's are overlays.
+				const style = document.createElement("style");
+				style.textContent = "#strip::-webkit-scrollbar { height: 12px } #strip::-webkit-scrollbar-thumb { background: gray }";
+				document.head.append(style);
+				const strip = document.createElement("div");
+				strip.id = "strip";
+				strip.style.cssText = "position: fixed; z-index: 99999; left: 400px; top: 0; width: 200px; height: 40px; overflow-x: scroll; overflow-y: hidden";
+				const wide = document.createElement("div");
+				wide.style.cssText = "width: 1000px; height: 10px";
+				strip.append(wide);
+				document.body.append(strip);
+			})()`);
+			// On its scrollbar, and on its content.
+			for (const y of [37, 5]) {
+				await move({ x: 500, y });
+				await answered(isBox("control", { x: 400, y: 0, width: 200, height: 40 }));
+			}
+			// A page taller than the window, scrolling also by its own style: its own scrolling makes no control of the
+			// bar.
+			await browser.evaluate(`(() => {
+				document.documentElement.style.overflowY = "auto";
+				document.body.style.overflowY = "auto";
+				document.body.append(Object.assign(document.createElement("div"), { style: "height: 5000px" }));
+			})()`);
+			await move(await emptyPoint());
+			await answered("control === null");
+		});
+
+		it("is the button text passed through two slots is in, the hit test going to each shadow root once", async () => {
+			// Astra, review round 7: the inner root's hit is the outer host, and the walk went back there for good.
+			await open(areas(DESKTOP.width));
+			await ready();
+			await place(
+				`(() => { const host = document.createElement("div"); host.textContent = "Open"; const outer = host.attachShadow({ mode: "open" }); outer.innerHTML = "<x-inner><slot></slot></x-inner>"; outer.firstElementChild.attachShadow({ mode: "open" }).innerHTML = '<button style="display: block; width: 50px; height: 30px; padding: 0; border: 0"><slot></slot></button>'; return host; })()`,
+				"left: 400px; top: 0; width: 50px; height: 30px",
+			);
+			// A root looked in twice throws, rather than hang the test.
+			await browser.evaluate(`(() => {
+				const look = ShadowRoot.prototype.elementFromPoint;
+				const seen = new Set();
+				ShadowRoot.prototype.elementFromPoint = function (x, y) {
+					if (seen.has(this)) throw new Error("a shadow root looked in twice");
+					seen.add(this);
+					return look.call(this, x, y);
+				};
+				try {
+					${pointer({ x: 415, y: 15 })};
+				} finally {
+					ShadowRoot.prototype.elementFromPoint = look;
+				}
+			})()`);
+			assert.notEqual(await browser.evaluate(`${LAST_ANSWER}.control`), null);
+		});
+
 		it("is, for a control of no box of its own or a part outside its control's box, the box of what was hit", async () => {
 			// Astra, review rounds 2 and 3: a link of `display: contents` around two spans; a link's badge outside it.
 			await open(areas(DESKTOP.width));
@@ -943,8 +1003,9 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			);
 		});
 
-		it("that removes the bridge says bye after its last answer, and nothing after it", async () => {
-			// Astra, review round 6: else the app keeps a removed bridge's last free answer for good.
+		it("that removes the bridge says bye after its last answer, and nothing after it, and leaves the page as in a browser", async () => {
+			// Astra, review round 6: else the app keeps a removed bridge's last free answer for good; round 7: else the
+			// removed bridge's last values kept the page's top bar laid out for a window size gone since.
 			await open(areas(DESKTOP.width));
 			await ready();
 			await move({ x: 420, y: 16 });
@@ -957,6 +1018,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await place(`document.createElement("button")`, "left: 400px; top: 4px; width: 50px; height: 24px");
 			await frames(5);
 			assert.deepEqual((await sent()).at(-1), { kind: "bye", version: VERSION });
+			assert.deepEqual(await set(), expected(undefined));
+			assert.equal(await browser.evaluate("navigator.windowControlsOverlay instanceof WindowControlsOverlay"), true);
 		});
 	});
 });

@@ -10,28 +10,39 @@
 //   (not the `ongeometrychange` property).
 //
 // Nothing is removed when this plugin's code is replaced (an apply): the next code finds the same properties, and the
-// same overlay object with the listeners page code added to it. The object keeps only data across codes: each code
+// same overlay object with the listeners page code added to it. When the plugin is removed, both go: the browser's own
+// overlay is back in its place. The object keeps only data across codes: each code
 // puts its own methods on it, so an earlier code is not kept alive by it.
 
 import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p3/v1";
 import { type Rect, type SafeAreas, sameRect } from "./bridge.ts";
 
+/** The CSS properties, each with its value in a page's safe areas. */
+const PROPERTIES: ReadonlyArray<readonly [string, (areas: SafeAreas) => number]> = [
+	["--safe-area-inset-top", (areas) => areas.insets.top],
+	["--safe-area-inset-right", (areas) => areas.insets.right],
+	["--safe-area-inset-bottom", (areas) => areas.insets.bottom],
+	["--safe-area-inset-left", (areas) => areas.insets.left],
+	["--titlebar-area-x", (areas) => areas.titlebarArea.x],
+	["--titlebar-area-y", (areas) => areas.titlebarArea.y],
+	["--titlebar-area-width", (areas) => areas.titlebarArea.width],
+	["--titlebar-area-height", (areas) => areas.titlebarArea.height],
+];
+
 /** Applies `areas` to the page: the CSS properties, and the titlebar area to `overlay` (none when it could not be). */
 export function applySafeAreas(areas: SafeAreas, overlay: Overlay | undefined): void {
 	const style = document.documentElement.style;
-	const { insets, titlebarArea } = areas;
-	const values = [
-		["--safe-area-inset-top", insets.top],
-		["--safe-area-inset-right", insets.right],
-		["--safe-area-inset-bottom", insets.bottom],
-		["--safe-area-inset-left", insets.left],
-		["--titlebar-area-x", titlebarArea.x],
-		["--titlebar-area-y", titlebarArea.y],
-		["--titlebar-area-width", titlebarArea.width],
-		["--titlebar-area-height", titlebarArea.height],
-	] as const;
-	for (const [name, value] of values) style.setProperty(name, `${value}px`);
-	if (overlay !== undefined) moveOverlay(overlay, titlebarArea);
+	for (const [name, value] of PROPERTIES) style.setProperty(name, `${value(areas)}px`);
+	if (overlay !== undefined) moveOverlay(overlay, areas.titlebarArea);
+}
+
+/** Takes the safe areas off the page: the CSS properties, and `overlay` (none: the page's could not be replaced). */
+export function withdrawSafeAreas(overlay: Overlay | undefined): void {
+	const style = document.documentElement.style;
+	for (const [name] of PROPERTIES) style.removeProperty(name);
+	// The browser's own overlay is the navigator's prototype's: the emulated one shadows it on the navigator itself.
+	const own = Object.getOwnPropertyDescriptor(navigator, "windowControlsOverlay");
+	if (overlay !== undefined && own?.value === overlay) Reflect.deleteProperty(navigator, "windowControlsOverlay");
 }
 
 /** The emulated overlay: an event target with its titlebar area as data. */

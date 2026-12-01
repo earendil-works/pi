@@ -82,7 +82,8 @@ import Testing
 		let buttons = try #require(window.standardWindowButton(.closeButton)?.superview)
 		buttons.wantsLayer = true
 		let fade = CABasicAnimation(keyPath: "opacity")
-		fade.fromValue = 0
+		// From nearly opaque (Astra, review round 7: a threshold on how opaque they are stopped one frame early).
+		fade.fromValue = 0.993
 		fade.toValue = 1
 		fade.duration = 0.4
 		try #require(buttons.layer).add(fade, forKey: "fade")

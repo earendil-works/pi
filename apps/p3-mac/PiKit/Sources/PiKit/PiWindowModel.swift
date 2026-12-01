@@ -152,7 +152,7 @@ final class PiWindowModel {
 	}
 
 	private func measured(_ areas: SafeAreas) {
-		forwarder?.areas = areas
+		forwarder?.area = areas.titlebarArea
 		followArea()
 		bridge.update(areas)
 		apply(.measured)
