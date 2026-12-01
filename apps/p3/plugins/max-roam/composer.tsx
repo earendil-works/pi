@@ -1,8 +1,7 @@
-// The conversation's composer in p2 Elanor's dock: p3's composer (the transcript plugin's `Composer`, on Elanor's
-// Composer) with p2 Elanor's pickers and figures in its footer (actions.tsx). The dock measures what of it is below
-// the field (`data-composer-field`, the composer's contract), so the transcript's content keeps clear of it and the
-// iOS app can lift it with the keyboard (chat.module.css, `--dock-under`); it says whether the field hangs out of the
-// column (chat.module.css, `--transcript-composer-hang`).
+// The transcript plugin's `Composer` in p2 Elanor's dock, with p2 Elanor's pickers and figures in its footer
+// (actions.tsx). The dock measures how far it reaches below the field (`data-composer-field`, the composer's contract)
+// as `--dock-under`, so the transcript's content keeps clear of it and the iOS app can lift it with the keyboard;
+// chat.module.css also sets whether the field hangs out of the column (`--transcript-composer-hang`).
 
 import { useComponent } from "@earendil-works/p3/v1/web";
 import { useLayoutEffect, useRef } from "react";
@@ -10,14 +9,14 @@ import { useLayoutEffect, useRef } from "react";
 import { Composer, type ComposerProps } from "../transcript/contract.web.tsx";
 import styles from "./chat/chat.module.css";
 
-/** The composer (see `ComposerProps`), in the dock; `footer`'s children are the items of the row below the field. */
+/** The transcript's `Composer` in the dock; each child of `footer` is an item of the row below the field. */
 export function RoamComposer(props: ComposerProps) {
 	const Placed = useComponent(Composer);
 	const dock = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		const element = dock.current;
 		if (!element) return;
-		// The field comes once the composer knows who the person is: the dock's resize measures it then.
+		// The field renders only once the person is known, so each measure looks it up; the dock's resize fires then.
 		const measure = (): void => {
 			const field = element.querySelector("[data-composer-field]");
 			if (!field || document.documentElement.hasAttribute("data-keyboard")) return;

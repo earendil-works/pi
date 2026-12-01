@@ -108,7 +108,7 @@ export function RoamWorkspaceView(props: ThingViewProps) {
 	const [folder, setFolder] = useState("");
 	const [first, setFirst] = useState<{ readonly session: string } & FirstMessage>();
 	const [archiving, setArchiving] = useState<readonly string[]>([]);
-	// A refused make rejects: the composer puts the message back and says why above its field.
+	// Rejects when the make is refused: the composer then puts the message back and shows why.
 	const create = async (by: NonNullable<typeof maker>, text: string, ctx: Context) => {
 		// A folder names where the session works; `Location.folder` is required, so without one (or without a machine to
 		// pin it to) the kind's own default applies (a folder of the session's own).
@@ -120,8 +120,8 @@ export function RoamWorkspaceView(props: ThingViewProps) {
 		setFolder("");
 		setSelected(session);
 	};
-	// The first message's send, kept with it: a session view mounted again meanwhile shows that send, never a second one.
-	// Settled, whatever its answer (a refusal is the composer's to show), it is done.
+	// Keeps the first message's send with it, so a remounted session view reuses it instead of sending again. Once
+	// settled either way, the first message is dropped (the composer shows a refusal).
 	const firstSent = useCallback((session: string, sent: Promise<unknown>) => {
 		setFirst((now) => (now?.session === session ? { ...now, sent } : now));
 		const done = () => setFirst((now) => (now?.session === session ? undefined : now));

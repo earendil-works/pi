@@ -105,10 +105,7 @@ function useSessionViews(session: string): readonly [Views, (change: (views: Vie
 	return [views, change];
 }
 
-/**
- * The first message of a session made from the new-session screen: its text, the id it is sent with (made once), and
- * its send once it went (`sent`).
- */
+/** The first message of a session made on the new-session screen; `requestId` is made once, `sent` set once sent. */
 export type FirstMessage = {
 	readonly text: string;
 	readonly requestId: string;
@@ -133,7 +130,7 @@ export function RoamSessionView(props: {
 	const sender = withGranted(live, "send");
 	const stopper = withGranted(live, "stop");
 	const state = useRefState(ref);
-	// The worker sends Durable's conversation view as it is (`null` until it arrived).
+	// The worker sends Durable's conversation view unchanged (`null` until it arrives).
 	const view = (useWatch(reader?.view) ?? undefined) as ConversationView | null | undefined;
 	const read = useMemo<EntriesReader | undefined>(
 		// Its items are Durable's entries, as the worker read them.
@@ -143,9 +140,9 @@ export function RoamSessionView(props: {
 	);
 	const earlier = useEarlier(read, view ?? undefined);
 	const me = useWatch(useLive(useHold(Me, {}))?.me);
-	// The first message of a session made from the new-session screen, sent once (a mount after it went shows that
-	// send). A refusal is the composer's to show (`sending`): the text back in the field, the reason above it. Kept
-	// here as well as told: the send may settle before the view hears of it again.
+	// The first message of a session made on the new-session screen, sent once: a later mount reuses `first.sent`. The
+	// composer shows a refusal (`sending`). The send is kept in state as well as reported: it may settle before
+	// `firstMessage` comes back with it.
 	const first = props.firstMessage;
 	const [sending, setSending] = useState<ComposerProps["sending"]>();
 	const onFirstMessageSent = props.onFirstMessageSent;
@@ -310,7 +307,8 @@ export function RoamSessionView(props: {
 	const empty = !loading && shown.length === 0 && queued.length === 0;
 	const denied = state?.kind === "failed" && state.cause.kind === "denied";
 
-	// The row below the field, made again only when what it shows changed: not with each piece of a streaming answer.
+	// Memoized: a new footer renders the composer's root again, which must not happen with each piece of a streaming
+	// answer.
 	const usageDoc = view === undefined || view === null ? undefined : view.docs["pi.usage"];
 	const fresh = loading ? false : transcript.items.length === 0;
 	const footer = useMemo(
@@ -327,7 +325,7 @@ export function RoamSessionView(props: {
 		),
 		[facts, modelSetter, choose, lastAssistant, usageDoc, fresh],
 	);
-	// A reader who may not send gets no composer (Max's Composer spec): a field that cannot be used is noise.
+	// No composer for a reader who may not send (Max's Composer spec): a field that cannot be used is noise.
 	const dock =
 		sender === undefined ? null : (
 			<RoamComposer

@@ -1,6 +1,6 @@
-// What goes in the composer's footer, p2 Elanor's (plugins/chat/composer.tsx): the model and thinking pickers (ghost
-// triggers, each a child of `Composer.Footer`) and the figures at its end (context, cache hit, cost), as Elanor's
-// composer example lays them out, wired to p3. The models come from `SessionModels` (per login the session may Use), the
+// The composer's footer items, after p2 Elanor's (plugins/chat/composer.tsx) and Elanor's composer example: the model
+// and thinking pickers (ghost triggers, each a direct child of `Composer.Footer`) and, at its end, the figures
+// (context, cache hit, cost), wired to p3. The models come from `SessionModels` (per login the session may Use), the
 // choice is the session's (`SessionObject.setModel`, the Manage tick), the figures from the transcript's last
 // assistant usage and the conversation's `pi.usage` ledger.
 
@@ -236,7 +236,7 @@ export function ConversationStatus({
 					}
 					aria-hidden="true"
 					className={styles.meter}
-					// Inside the figure's button: phrasing content only, so spans where Base UI draws divs.
+					// The figure is a button, which takes only phrasing content: spans instead of Base UI's divs.
 					render={<span />}
 				>
 					<Meter.Track className={styles.meterTrack} render={<span />}>

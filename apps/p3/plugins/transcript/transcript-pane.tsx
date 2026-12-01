@@ -36,7 +36,7 @@ export function TranscriptPane(props: { readonly session: string }) {
 	if (state?.kind === "failed" && state.cause.kind === "denied") return <p className={styles.note}>{t("denied")}</p>;
 	if (state?.kind === "ended") return <p className={styles.note}>{t("ended")}</p>;
 	// The window's documents are Durable's built-in ones: `pi.live` is the live state, `pi.inbox` the inputs waiting for
-	// the run's next step or its end (none until the first one came).
+	// the run's next step or its end (absent until the first input).
 	const liveState = (view?.docs["pi.live"] ?? {}) as LiveState;
 	const queued = ((view?.docs["pi.inbox"] as InboxState | undefined)?.items ?? []).filter(
 		(item) => item.mode !== "write",
@@ -79,9 +79,9 @@ export function TranscriptPane(props: { readonly session: string }) {
 						<MessageComposer
 							draft={props.session}
 							send={(text, ctx) => {
-								// A message sent: the list goes to its end, where it will stand.
+								// The sent message will appear at the end.
 								scroller.toEnd();
-								// One id per message: the worker takes a send it already took (the link's resend) once.
+								// One id per message: the worker takes a resend of it (by the link) only once.
 								return sender.send({ text, requestId: crypto.randomUUID() }, ctx);
 							}}
 							stop={

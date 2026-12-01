@@ -1,10 +1,9 @@
-// The composer (`Composer` of `contract.web.tsx`), on Elanor's Composer (Max's Composer spec): the message's words and
-// chips (mentions, long pastes) in one field, sent with Enter (Shift+Enter for a new line; on a touch screen Enter adds
-// a line and the send button sends) or the send button; while the agent works, the stop button in its place while
-// nothing is written, and Escape. `@` suggests the workspace's people and its agent. The draft is the person's, per
-// draft key (`draft.ts`): a reload of the plugin or the page keeps it. A send leaves the composer at once, so one goes
-// on writing; one that is refused comes back before what was written since, and the composer says why above the field
-// (also one sent for the draft from elsewhere: `sending`).
+// The composer (`Composer` of contract.web.tsx) on Elanor's Composer (Max's Composer spec): words and chips (mentions,
+// long pastes) in one field. Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and only the
+// send button sends. While the agent works and the field is empty, Stop replaces Send, and Escape stops. The draft is
+// per person and draft key (draft.ts); a reload of the plugin or the page keeps it. A send empties the field at once,
+// so one can go on writing; a refused one comes back before what was written since, with the reason above the field
+// (also for a send started elsewhere: `sending`).
 
 import {
 	announce,
@@ -43,25 +42,25 @@ import { type DraftStore, useDraftStore } from "./draft.ts";
 import { messages } from "./messages.ts";
 import { MessageSuggestions } from "./suggestions.tsx";
 
-/** The composer, once the page knows who the person is: the draft is theirs. */
+/** The composer, rendered once the person is known: the draft is theirs. */
 export function MessageComposer(props: ComposerProps) {
 	const me = useWatch(useLive(useHold(Me, {}))?.me);
 	return me?.kind === "person" ? <PersonComposer {...props} person={me.id} /> : null;
 }
 
 /**
- * Person `person`'s composer. The placing view renders it again with each change of its own (each piece of a
- * streaming answer), with new `send` and `stop` functions: they are read when used, and the field, the prompt and the
- * suggestions are made once, so such a render reaches only the footer the view gave.
+ * `person`'s composer. The placing view renders it again on each change of its own (each piece of a streaming answer)
+ * with new `send` and `stop` functions. Those are read when used, and the field, prompt and suggestions are memoized,
+ * so such a render reaches only the view's footer.
  */
 function PersonComposer(props: ComposerProps & { readonly person: string }) {
 	const { t } = useMessages(messages);
 	const errorText = useErrorText();
-	// Whether the page is used by touch, followed as it changes (a tablet's keyboard attached).
+	// Can change while mounted (a tablet's keyboard attached).
 	const touch = useSyncExternalStore(subscribeTouch, isTouch);
 	const store = useDraftStore(props.person, props.draft);
 	const actions = useRef<ComposerActions<MessageChip>>(null);
-	// What the last render gave, for the handlers below: they stay the same functions, so nothing they reach renders.
+	// The latest props for the handlers below, so the handlers keep their identity and the memoized parts do not render.
 	const latest = useRef({ props, errorText });
 	useLayoutEffect(() => {
 		latest.current = { props, errorText };
@@ -73,12 +72,12 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 	}, [store]);
 	const onSubmit = useCallback(
 		(message: Message, details: ComposerSubmitDetails) => {
-			// Enter submits without the send button's check: an empty message is not sent.
+			// Enter submits even when the send button is disabled: drop an empty message here.
 			const text = toText(message).trim();
 			if (text === "") return;
 			if (details.event?.type === "click") {
-				// A tap on Send closes a phone's keyboard (the spec's row); pressed with a keyboard, Send turns disabled as
-				// the field empties: the focus goes back to the text, to go on writing.
+				// A tap on Send closes a phone's keyboard (spec row). Pressed with a keyboard, Send turns disabled as the
+				// field empties, so the focus goes back to the text.
 				if (touch) actions.current?.blur();
 				else actions.current?.focus({ at: "end" });
 			}
@@ -96,7 +95,7 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 	}, [sending, store]);
 	const onClose = useCallback(() => {
 		store.dismiss();
-		// Back to writing where it was; on a touch screen the focus would raise the keyboard unasked.
+		// Not on a touch screen: the focus would raise the keyboard unasked.
 		if (!touch) actions.current?.focus({ at: "caret" });
 	}, [store, touch]);
 	const field = useMemo(
@@ -119,7 +118,7 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 					className={styles.panel}
 					data-composer=""
 					onKeyDown={(event) => {
-						// Bubbling: whatever is open in the composer (the suggestions) takes Escape first, preventing it.
+						// Handled on bubbling: an open popup (the suggestions) takes Escape first and prevents it.
 						if (event.key !== "Escape" || event.defaultPrevented || latest.current.props.stop === undefined)
 							return;
 						event.preventDefault();
@@ -144,13 +143,10 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 	);
 }
 
-/**
- * The composer's root over the draft `store`: typing renders only it and the prompt, never `children`, which the
- * composer made.
- */
+/** The composer's root over draft `store`, memoized: typing renders only it and the prompt, never `children`. */
 const DraftRoot = memo(function DraftRoot(props: {
 	readonly store: DraftStore;
-	/** The draft's key: its own undo history. */
+	/** The draft's key; each draft has its own undo history. */
 	readonly draft: string;
 	readonly touch: boolean;
 	readonly actions: RefObject<ComposerActions<MessageChip> | null>;
@@ -162,7 +158,7 @@ const DraftRoot = memo(function DraftRoot(props: {
 	const value = useSyncExternalStore(store.subscribe, () => store.read().value);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: focused once, when the composer comes.
 	useEffect(() => {
-		// With a keyboard one can start typing at once; on a touch screen the focus would raise the keyboard unasked.
+		// Not on a touch screen: the focus would raise the keyboard unasked.
 		if (!props.touch) actions.current?.focus({ at: "end" });
 	}, []);
 	return (
@@ -176,7 +172,7 @@ const DraftRoot = memo(function DraftRoot(props: {
 			onSubmit={props.onSubmit}
 			onValueChange={store.edit}
 			renderChip={renderChip}
-			// With no keyboard to send with, Enter adds a line on a touch screen; the send button sends.
+			// On a touch screen Enter adds a line; only the send button sends.
 			submitShortcut={props.touch ? "mod-enter" : "enter"}
 			toText={toText}
 			value={value}
@@ -197,7 +193,7 @@ function SendOrStop({ stop }: { readonly stop: (() => void) | undefined }) {
 	);
 }
 
-/** What the composer says about draft `store` above the field: that it is not saved, and why a send failed. */
+/** The notices above the field for draft `store`: the draft not saved, the last failure. */
 function DraftNotices({ store, onClose }: { readonly store: DraftStore; readonly onClose: () => void }) {
 	const { t } = useMessages(messages);
 	const unsaved = useSyncExternalStore(store.subscribe, () => store.read().unsaved);
@@ -211,21 +207,21 @@ function DraftNotices({ store, onClose }: { readonly store: DraftStore; readonly
 }
 
 /**
- * What the composer has to say above the field (Elanor has no Notice yet: this stands in for it): an event (a refused
- * send), negative, with a ×, until it is closed or the next send; a state (the draft not saved), a warning, without
- * one, until the state goes.
+ * A notice above the field, standing in for a Notice Elanor does not have yet. An event (a refused send) is negative,
+ * has a × and stays until closed or the next send; a state (the draft not saved) is a warning without a × and stays
+ * while the state holds.
  */
 type NoticeOf =
 	| { readonly kind: "event"; readonly text: string; readonly onClose: () => void }
 	| { readonly kind: "state"; readonly text: string };
 
-/** One notice (see `NoticeOf`): an event is announced at once (an alert); a state politely, once it is there. */
+/** One notice: an event is an alert, announced at once; a state is announced politely after it renders. */
 function Notice({ notice }: { readonly notice: NoticeOf }) {
 	const { t } = useMessages(messages);
 	const element = useRef<HTMLDivElement>(null);
 	const { kind, text } = notice;
 	useEffect(() => {
-		// Most screen readers do not read a live region that comes with its text: the state is said once it is there.
+		// Most screen readers skip a live region that mounts with its text, so the state is announced after it renders.
 		if (kind === "state" && element.current !== null) announce(text, element.current, "polite");
 	}, [kind, text]);
 	return (
@@ -250,7 +246,7 @@ function Notice({ notice }: { readonly notice: NoticeOf }) {
 	);
 }
 
-/** A touch screen: no keyboard to send with, and a focus that raises one. */
+/** A touch screen: no hardware keyboard, and focusing the field raises the on-screen one. */
 const TOUCH = "(pointer: coarse)";
 
 /** Calls `changed` when `TOUCH` starts or stops matching; one function, so React subscribes once. */
@@ -260,7 +256,6 @@ function subscribeTouch(changed: () => void): () => void {
 	return () => query.removeEventListener("change", changed);
 }
 
-/** Whether `TOUCH` matches now. */
 function isTouch(): boolean {
 	return matchMedia(TOUCH).matches;
 }

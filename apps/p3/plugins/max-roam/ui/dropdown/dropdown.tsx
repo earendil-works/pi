@@ -28,8 +28,8 @@ export const elanorVariant = (variant: DropdownTriggerVariant): "default" | "gho
 	variant === "ghost" ? "ghost" : "default";
 
 /**
- * Elanor's `Dropdown.Trigger`, its variant named as p2 Elanor names it (`field`, `ghost`), drawn by Elanor. Elanor
- * renders `data-variant` from `variant`; one passed beside it is overwritten.
+ * Elanor's `Dropdown.Trigger` with p2 Elanor's variant names (`field`, `ghost`). Elanor sets `data-variant` from
+ * `variant`, overwriting one passed in.
  */
 export function Trigger({ variant = "field", ...props }: DropdownTriggerProps) {
 	return <Dropdown.Trigger {...props} variant={elanorVariant(variant)} />;

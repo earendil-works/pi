@@ -1,7 +1,6 @@
-// The composer's one suggestions list: `@` at a word start lists the workspace's people and, in a session, its agent,
-// filtered by the start of their names as one types, under "People and agents"; picking one puts a mention in place of
-// what was typed. The people come from the workspace's `WorkspacePeople` (those present, not hidden; the list is read
-// whole, it has no further pages), held while the composer is and followed only while a trigger is typed.
+// The composer's `@` suggestions: the workspace's people and, in a session, its agent, filtered by name prefix; picking
+// one replaces what was typed with a mention. The people come from `WorkspacePeople` (present, not hidden; read whole,
+// the list has no further pages), held while the composer is mounted and watched only while a trigger is typed.
 
 import { Composer, type ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
 import { type Party, WorkspacePeople } from "@earendil-works/p3/v1";
@@ -13,25 +12,24 @@ import type { MessageChip } from "./chips.tsx";
 import styles from "./composer.module.css";
 import { messages } from "./messages.ts";
 
-/** Someone the list offers: a person by their name, or the session's agent. */
 type Mentionable = { readonly key: string; readonly party: "person" | "agent"; readonly name: string };
 
-/** The triggers the list opens at; one array for the composer's life (Elanor compares it by identity). */
+/** The triggers the list opens at, one array for the module: Elanor compares it by identity. */
 const TRIGGERS: readonly ComposerSuggestionTrigger[] = [{ character: "@" }];
 
 /**
- * How the session's agent is mentioned, in the text the model reads: its party has no name of its own, and the handle
- * is the same in every language, never a text of the catalog (the placeholder's "Pi", the product's name, is one).
+ * How the session's agent is mentioned in the text the model reads. The agent party has no name, and the handle is the
+ * same in every language, so it is not a catalog text (the placeholder's "Pi" is one).
  */
 const AGENT_HANDLE = "pi";
 
-/** The suggestions of a composer writing in workspace `workspace`, inside its `Composer.Root`. */
+/** The `@` suggestions for workspace `workspace`; renders inside a `Composer.Root`. */
 export function MessageSuggestions(props: { readonly workspace: string }) {
 	const { t } = useMessages(messages);
 	const { insert } = Composer.useActions<MessageChip>();
 	const match = Composer.useSuggestionMatch(TRIGGERS);
 	const live = useLive(useHold(WorkspacePeople, { workspace: props.workspace, view: useScreenId() }));
-	// Followed only while a trigger is typed: the list runs only while followed.
+	// Watched only while a trigger is typed: an unwatched list does not run.
 	const list = useWatch(match === null ? undefined : live?.list);
 	const people = useMemo(
 		() => (list === undefined ? undefined : mentionable(list.rows, props.workspace)),
@@ -79,13 +77,10 @@ export function MessageSuggestions(props: { readonly workspace: string }) {
 	);
 }
 
-/** A row of `WorkspacePeople`, as far as the list reads it. */
+/** The fields of a `WorkspacePeople` row that this list reads. */
 type PeopleRow = { readonly party: Party; readonly name: string; readonly hidden: boolean };
 
-/**
- * Who of workspace `workspace`'s people `rows` one can mention: its agent first (a session's own), then the people
- * present, in the list's order.
- */
+/** Who in `rows` can be mentioned: the agent of session `workspace` first, then the visible people, in list order. */
 function mentionable(rows: readonly PeopleRow[], workspace: string): readonly Mentionable[] {
 	const people = rows.flatMap(({ party, name, hidden }): Mentionable[] =>
 		!hidden && party.kind === "person" && name !== "" ? [{ key: party.person, party: "person", name }] : [],

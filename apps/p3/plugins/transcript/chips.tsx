@@ -1,8 +1,7 @@
-// The chips a message holds in the composer's text, beside its words: a mention of a person or an agent, sent as
-// `@name`, and a long pasted text (more than ten lines), sent as that text in its place. What each is sent as, what
-// Backspace does to it (a mention turns back into its text and the suggestions open on it; a paste is selected first,
-// it is costly to lose) and how it renders (Elanor's Mention and Chip, each with a tooltip). Kept at module scope:
-// the prompt renders every chip again when these change.
+// The chips in the composer's text: a mention of a person or an agent, sent as `@name`, and a pasted text of more than
+// ten lines, sent as that text. Backspace turns a mention back into its text (the suggestions open on it) and selects
+// a paste first, as a paste is costly to lose. The callbacks are module-level: the prompt renders every chip again
+// when one changes identity.
 
 import { Chip, Composer, type ComposerValue, Mention, Tooltip } from "@earendil-works/elanor-react";
 import { arr, lit, obj, oneOf, type Static, str, union } from "@earendil-works/p3/v1";
@@ -11,31 +10,30 @@ import type { ReactElement, ReactNode } from "react";
 import styles from "./composer.module.css";
 import { messages } from "./messages.ts";
 
-/** A mention: whom it names (a person or an agent) and the name it is sent as. */
+/** A mention of a person or an agent; `label` is the name it is sent as. */
 const MentionChip = obj({ kind: lit("mention"), id: str(), label: str(), party: oneOf("person", "agent") });
 
-/** A long pasted text: the text sent in its place and how many lines it has, as its label says. */
+/** A long pasted text, sent as `text`; `label` gives its line count. */
 const PasteChip = obj({ kind: lit("paste"), id: str(), label: str(), text: str() });
 
-/** One segment of a message: words, or a chip. */
 const Segment = union([str(), MentionChip, PasteChip]);
 
-/** A message as the composer holds it: words and chips in order (Elanor's `ComposerValue`). */
+/** The schema of a message, words and chips in order; checks a stored draft (draft.ts). */
 export const Message = arr(Segment);
 
-/** A chip of a message (see `MentionChip`, `PasteChip`). */
+/** A chip in a message: a mention or a long paste. */
 export type MessageChip = Static<typeof MentionChip> | Static<typeof PasteChip>;
 
-/** A message as the composer holds it (see `Message`). */
+/** A message as the composer holds it (Elanor's `ComposerValue`). */
 export type Message = ComposerValue<MessageChip>;
 
 /** The message as text: what is sent, copied, and what a reverted mention becomes. */
 export const toText = (value: Message): string => Composer.valueToText(value, chipText);
 
-/** A mention turns back into its text, a paste is selected before it goes. */
+/** Backspace on a chip: a mention turns back into its text, a paste is selected first. */
 export const chipDeletion = (chip: MessageChip) => (chip.kind === "mention" ? "revert" : "select");
 
-/** A mention is quick to type again: the arrows move past it in one press, never selecting it. */
+/** The arrow keys move past a mention in one press instead of selecting it: it is quick to type again. */
 export const chipSelectable = (chip: MessageChip) => chip.kind !== "mention";
 
 /** A chip's content in the prompt, with its text in a tooltip. */
@@ -44,14 +42,13 @@ export const renderChip = (chip: MessageChip): ReactNode => <ChipView chip={chip
 /** More lines than this (more than the field shows) go in as a chip when pasted. */
 const MAX_PASTED_LINES = 10;
 
-/** A pasted `text` as it goes in: itself, or a chip once it has more lines than the field shows. */
+/** A pasted `text` as it goes in: itself, or a chip past `MAX_PASTED_LINES`. */
 export function pastedValue(text: string, label: (lines: number) => string): Message {
 	const lines = text.split("\n").length;
 	if (lines <= MAX_PASTED_LINES) return [text];
 	return [{ kind: "paste", id: crypto.randomUUID(), label: label(lines), text }];
 }
 
-/** What a chip is sent as. */
 function chipText(chip: MessageChip): string {
 	switch (chip.kind) {
 		case "mention":
@@ -61,10 +58,8 @@ function chipText(chip: MessageChip): string {
 	}
 }
 
-/** How many of a pasted text's lines its tooltip shows. */
 const TOOLTIP_LINES = 4;
 
-/** One chip: a mention (whom it names in its tooltip) or a paste (its first lines in its tooltip). */
 function ChipView(props: { readonly chip: MessageChip }) {
 	const { chip } = props;
 	const { t } = useMessages(messages);
@@ -95,7 +90,7 @@ function ChipView(props: { readonly chip: MessageChip }) {
 	}
 }
 
-/** `render` with `tooltip` shown under a pointer (a finger opens none: `getChipDescription` says it for those). */
+/** `render` with a tooltip. A touch opens no tooltip; `getChipDescription` (composer.tsx) describes the chip there. */
 function WithTooltip(props: { readonly render: ReactElement; readonly tooltip: string; readonly children: ReactNode }) {
 	return (
 		<Tooltip.Root>

@@ -1,7 +1,6 @@
 /*
- * The composer: Elanor's field (its fill, frame and buttons are Elanor's) filling its place, hung out of it by its text
- * inset where the placing view says its place has room for that (`--transcript-composer-hang: 1`, contract.web.tsx;
- * the text then lines up with the content around it); a notice above it; its chips and suggestions.
+ * The composer's rules over Elanor's field (its fill, frame and buttons stay Elanor's): the hang
+ * (`--transcript-composer-hang`, contract.web.tsx), the notices above the field, the chips and the suggestions.
  */
 
 .panel {
@@ -27,12 +26,12 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-/* A notice without a ×: its text keeps the row's height a ×'s would give it. */
+/* A notice without a × is as tall as one with it. */
 .notice:not(:has(.noticeClose)) {
 	min-block-size: calc(var(--semantic-dimension-size-small) + 2 * var(--semantic-dimension-space-padding-xx-small));
 }
 
-/* Where colours are forced the fill is gone: a border keeps the notice apart from the field, both notices as tall. */
+/* Forced colours drop the fill: a border keeps the notice apart from the field, and the height counts it. */
 @media (forced-colors: active) {
 	.notice {
 		border: var(--semantic-dimension-border-width-small) solid transparent;
@@ -79,7 +78,7 @@
 	white-space: pre-wrap;
 }
 
-/* Elanor's item lays out its icon and name; the icon at the icons' size. */
+/* Elanor's item lays out its icon and name; only the icon's size is set here. */
 .suggestion svg {
 	flex: none;
 	inline-size: var(--semantic-dimension-size-icon);

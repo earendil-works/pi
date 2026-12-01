@@ -1,7 +1,7 @@
 /*
- * The transcript: the entries scroll above the composer, which stays at the bottom, both on one column. Below 40rem of
- * the pane the column fills it, the field on its edges and the entries' text a hair inside the field's; from 40rem the
- * column has room on both sides, and the field hangs past it so its text lines up with the entries'.
+ * The transcript: the entries scroll above the composer, which stays at the bottom; both share one column. Below 40rem
+ * of pane width the column fills the pane, the field at its edges and the entries' text a hair inside; from 40rem the
+ * column has room at both sides and the field hangs past it, its text in line with the entries'.
  */
 
 .pane {
@@ -16,8 +16,8 @@
 	min-block-size: 0;
 	flex: 1 1 auto;
 	overflow-y: auto;
-	/* A classic scrollbar (one that takes room) moves neither the entries nor their column off the composer's: the
-	   dock keeps the same gutter. */
+	/* A classic scrollbar (one that takes room) must not move the entries off the composer's column: the dock keeps
+	   the same gutter. */
 	scrollbar-gutter: stable both-edges;
 	padding-block: var(--semantic-dimension-space-padding-small);
 	/* The entries' text stands a hair inside the field's edge (clear of its rounded corners). */
@@ -48,7 +48,7 @@
 /* The composer's place: the transcript's text column, with room at its sides for the field to hang into. */
 .dock {
 	flex: none;
-	/* It never scrolls; the gutter puts its column where the entries' is (the suggestions are in a portal). */
+	/* It never scrolls (the suggestions are in a portal); the gutter only lines its column up with the entries'. */
 	overflow: hidden;
 	scrollbar-gutter: stable both-edges;
 	padding-block: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
@@ -60,7 +60,7 @@
 	margin-inline: auto;
 }
 
-/* From 40rem the column stands as the entries' (their padding), the field hanging past it into the dock's. */
+/* From 40rem the entries' padding sets the column; the field hangs past it into the dock's padding. */
 @container transcript (width >= 40rem) {
 	.scroll {
 		padding-block: var(--semantic-dimension-space-padding-large);

@@ -108,7 +108,7 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-/* A queued message reads as the others: only its label says it waits. */
+/* A queued message looks like a sent one; only this label marks it. */
 .queued {
 	display: block;
 	color: var(--semantic-color-text-secondary);

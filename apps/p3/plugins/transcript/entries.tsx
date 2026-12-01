@@ -1,7 +1,7 @@
 // A transcript's entries as people read them: their messages, the agent's answers with their tool calls (each with
 // its output: the result once there, the running output from `pi.live` while it runs), markers where the context
 // was summarized or started over, the answer being streamed (`pi.live`'s partial message), and the messages queued
-// for the run (`pi.inbox`), shown as they will stand, marked queued.
+// for the run (`pi.inbox`), marked queued.
 
 import type {
 	AssistantMessage,

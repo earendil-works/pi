@@ -66,11 +66,11 @@
 	--chat-icon-start: calc(-0.2 * var(--semantic-dimension-size-icon));
 
 	/*
-	 * How far the composer's frame hangs out of the column at its sides in a wide view (its text lines up with the
-	 * transcript's; the dock asks the composer for that below): Elanor's text inset (`--composer-text-inset`, set on
-	 * the composer's panel, so not readable here), in Elanor's terms: the field's padding, a medium control's room
-	 * around its icon and a fifth of the icon. The conversation's other surfaces (bubbles, a wheel's fill) hang out as
-	 * far, so their edges are the frame's. On a phone the frame hangs out only a hair (below).
+	 * How far the composer's frame hangs out of the column at its sides in a wide view, so its text lines up with the
+	 * transcript's (the dock asks the composer for that below). It repeats Elanor's `--composer-text-inset`, which is
+	 * set on the composer's panel and so not readable here: the field's padding, a medium control's room around its
+	 * icon and a fifth of the icon. The conversation's other surfaces (bubbles, a wheel's fill) hang out as far, so
+	 * their edges are the frame's. On a phone the frame hangs out only a hair (below).
 	 */
 	--chat-hang: calc(
 		var(--semantic-dimension-space-padding-small) +
@@ -437,8 +437,8 @@
 	padding-block-end: var(--semantic-dimension-space-padding-x-large);
 }
 
-/* A wide view: the composer's field hangs out of the column into the dock's padding (`--chat-hang`), its text on the
-   transcript's (the transcript plugin's contract). A narrow one keeps it inside. */
+/* In a wide view the composer's field hangs into the dock's padding (`--chat-hang`), its text in line with the
+   transcript's (the transcript plugin's contract); a narrow view keeps it inside. */
 .chat:not([data-narrow]) .dock {
 	--transcript-composer-hang: 1;
 }
@@ -489,9 +489,9 @@
 }
 
 /*
- * The figures (context, cache, cost) at the end of the composer's footer, kept whole, as Elanor's composer example
- * has them: tertiary text, tabular figures that hold still as they change, ending where the footer's controls end
- * their text (a small control's padding inside the row). Each is a ghost control: pressed, it opens more about itself
+ * The figures (context, cache, cost) at the end of the composer's footer, unwrapped, as in Elanor's composer example:
+ * tertiary text, tabular figures so they hold still as they change, inset by a small control's padding so they end
+ * where the footer's controls end their text. Each is a ghost control: pressed, it opens more about itself
  * (figures.tsx), its fill reaching `--figure-reach` past its text on `::before`. Their texts stand twice that apart,
  * so two fills never meet; on a phone, where they stand closer, the reach is half.
  */
@@ -510,7 +510,7 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* The context's meter in the line, as Elanor's composer example: its value on the figures' baseline, its short, thin
+/* The context's meter inline, as in Elanor's composer example: its value on the figures' baseline, its short, thin
    track centred on the line. */
 .meter {
 	display: inline-flex;
@@ -525,18 +525,18 @@
 	block-size: var(--semantic-dimension-size-xxx-small);
 }
 
-/* Spans in the figure's button (actions.tsx): the indicator takes the track's height and its own width. */
+/* The indicator is a span here (actions.tsx): as a block it takes the track's height and its set width. */
 .meterIndicator {
 	display: block;
 }
 
-/* The figures' value takes their text instead of the meter's own. */
+/* The value uses the figures' font, not the meter's. */
 .meterValue {
 	font: inherit;
 }
 
-/* Neutral, in the primary border's colour, as the figures beside it (Elanor's own is a chart's fill); warning and
-   negative keep Elanor's border colours. Forced colours keep the system's. */
+/* A neutral meter takes the primary border's colour, as the figures beside it (Elanor's is a chart's fill); warning
+   and negative keep Elanor's colours, forced colours the system's. */
 @media not (forced-colors: active) {
 	.meter[data-semantic="neutral"] .meterIndicator {
 		background: var(--semantic-color-border-primary);
@@ -974,12 +974,12 @@
  * below it (the pickers, the figures, the room for the screen's corners) is out of the way until the writing is done.
  * - In a browser it goes as the field takes the focus (the browser says nothing of the keyboard before it is up).
  * - In p2's iOS app, which says when the keyboard comes and how (`data-keyboard-app`, p2's src/web/keyboard.ts; p3
- *   sets it nowhere yet), it goes
- *   under the keyboard instead: the dock reaches that far past the screen's end (`--dock-under`, measured by the
- *   dock), less a little room above the keyboard, so the field goes up with the keyboard as one. While the keyboard
- *   moves, the dock and the transcript's content are moved by transforms alone, in the keyboard's time and on its
- *   curve, from the page laid out without the keyboard (`data-keyboard-moving`); the page is laid out for it once it
- *   is up. The way: the keyboard's height, and the room above it, less what goes under it.
+ *   sets it nowhere yet), it goes under the keyboard instead: the dock reaches that far past the screen's end
+ *   (`--dock-under`, measured by the dock), less a little room above the keyboard, so the field goes up with the
+ *   keyboard as one. While the keyboard moves, the dock and the transcript's content are moved by transforms alone,
+ *   in the keyboard's time and on its curve, from the page laid out without the keyboard (`data-keyboard-moving`);
+ *   the page is laid out for it once it is up. The way: the keyboard's height, and the room above it, less what goes
+ *   under it.
  */
 @media (max-width: 40rem) and (pointer: coarse) {
 	:root:not([data-keyboard-app]) .dock:has([contenteditable]:not([contenteditable="false"]):focus) {
