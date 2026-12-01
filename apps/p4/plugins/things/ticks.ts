@@ -19,8 +19,9 @@ import {
 import type { Touched } from "./access.ts";
 import type { TickInput } from "./contract.server.ts";
 import { type Party, partyKey, type Source, sourceKey, type TickFor, WORKSPACE_KIND } from "./contract.ts";
+import type { DefaultTicks } from "./declaration.ts";
 import { covers } from "./declaration.ts";
-import { type DefaultTicks, type KindInfo, type Makers, tickFor } from "./kind.ts";
+import { type KindInfo, type Makers, tickFor } from "./kind.ts";
 import { isMakeTick, type MakeTick, makeTickTarget } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { audienceOf } from "./rules.ts";

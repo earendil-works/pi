@@ -1,8 +1,9 @@
-// The tree as the store writes it, inside its transactions (data model F): things and their links, workspaces and
-// their lines (a workspace's own row: its kind, name and maker beside its place, target §8), who is put in where, switches, a removal's first commit (`cut`) and a workspace's clear. Each write
-// says what it touched (`Touched`: the workspaces read again whole, the things whose facts are patched by key, decision
-// 176) and what it removed (`Changes.retired`: their `deleted` hooks run after the commit). A thing's link count is
-// kept here, in the commit of every link and unlink (the store is its one writer). None checks a caller: server code.
+// The tree as the store writes it, inside its transactions (data model F): things and their links, workspaces and their
+// lines (a workspace's own row: its kind, name and maker beside its place, target §8), who is put in where, switches, a
+// removal's first commit (`cut`) and a workspace's clear. Each write says what it touched (`Touched`: the workspaces
+// read again whole, the things whose facts are patched by key, decision 176) and what it removed (`Changes.retired`:
+// their `deleted` hooks run after the commit). A thing's link count is kept here, in the commit of every link and
+// unlink (the store is its one writer). None checks a caller: server code.
 
 import { and, eq, invalid, query, type TableItem, type Tx } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
@@ -108,11 +109,7 @@ export class TreeWrites {
 		await this.mustBeWorkspace(tx, made.workspace);
 		await this.#oneHere(tx, made.workspace, item.value);
 		this.#putThing(tx, made, 1);
-		tx.put(this.#t.links, {
-			workspace: made.workspace,
-			thing: made.thing,
-			of: made.kind,
-		});
+		tx.put(this.#t.links, { workspace: made.workspace, thing: made.thing, of: made.kind });
 		this.#grants.defaults(tx, {
 			workspace: made.workspace,
 			thing: made.thing,

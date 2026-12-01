@@ -12,12 +12,12 @@
 // The patch rule (decision 176): access facts (links, grants, switches, members, workspace lines and their marks) are
 // never patched: after a commit the touched workspaces and persons that are loaded are read again whole by the function
 // that loaded them, the results at and below them dropped, and the watchers there asked again. Facts that decide no
-// access and an answer carries (a thing's name and interface: the thing facts map, `facts.ts`) are patched by key:
-// one keyed read per thing a commit's `Touched.facts` names and the map holds, a new entry; only when one changed are
-// the watchers that can show the thing asked (at or below a loaded workspace linking it), and an unchanged answer keeps
-// its object. Facts a commit's whole re-read of a workspace already brought are not read again by key; a name changed
-// there is told the same way, to every loaded workspace linking the thing. A thing's link count is the store's column
-// for the lists: no answer carries it, and the index reads and tells nothing for it.
+// access and an answer carries (a thing's name: the thing facts map, `facts.ts`; its interface comes from the kinds
+// lookup) are patched by key: one keyed read per thing a commit's `Touched.facts` names and the map holds, a new entry;
+// only when one changed are the watchers that can show the thing asked (at or below a loaded workspace linking it), and
+// an unchanged answer keeps its object. Facts a commit's whole re-read of a workspace already brought are not read
+// again by key; a name changed there is told the same way, to every loaded workspace linking the thing. A thing's link
+// count is the store's column for the lists: no answer carries it, and the index reads and tells nothing for it.
 
 import { ChordError, type Context, type FollowObserver, reportError } from "@earendil-works/p4/v1";
 import { type Caller, partyKey } from "./contract.ts";

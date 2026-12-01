@@ -1,5 +1,5 @@
 // The `Workspace` object (`workspace-object.ts`, target §8, §14): everyone present is let in with zero workspace ticks
-// and sees `info` (its name and family member, its parent named only where they are present, decision 96), nobody else;
+// and sees `info` (its name and workspace kind, its parent named only where they are present, decision 96), nobody else;
 // each workspace tick gives its methods (Link: `linkThing`/`unlinkThing`; Hide: `hideThing`/`setShowsThings`; Rename:
 // `renameThing`/`setView`), live; `linkThing` checks both ends (Link here, and Link where the thing comes from above
 // with the caller let in on it there) and refuses a thing hidden between; `unlinkThing` takes a link (its last deletes

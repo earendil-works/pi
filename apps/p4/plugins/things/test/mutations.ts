@@ -801,15 +801,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a78: `@make:<kind>` covers the kind",
 		file: `${T}/makes.ts`,
-		find: "ticks.has(MAKE_ANY) || ticks.has(kind.tick) || (kind.interfaceTick !== undefined && ticks.has(kind.interfaceTick))",
-		replace: "ticks.has(MAKE_ANY) || (kind.interfaceTick !== undefined && ticks.has(kind.interfaceTick))",
+		find: "ticks.has(MAKE_ANY) || ticks.has(kind.tick) || (interfaceTick !== undefined && ticks.has(interfaceTick))",
+		replace: "ticks.has(MAKE_ANY) || (interfaceTick !== undefined && ticks.has(interfaceTick))",
 		tests: [`${T}/test/makes.test.ts`],
 	},
 	{
 		rule: "target \u00a78: `@make:*` covers every kind",
 		file: `${T}/makes.ts`,
-		find: "ticks.has(MAKE_ANY) || ticks.has(kind.tick) || (kind.interfaceTick !== undefined && ticks.has(kind.interfaceTick))",
-		replace: "ticks.has(kind.tick) || (kind.interfaceTick !== undefined && ticks.has(kind.interfaceTick))",
+		find: "ticks.has(MAKE_ANY) || ticks.has(kind.tick) || (interfaceTick !== undefined && ticks.has(interfaceTick))",
+		replace: "ticks.has(kind.tick) || (interfaceTick !== undefined && ticks.has(interfaceTick))",
 		tests: [`${T}/test/makes.test.ts`],
 	},
 	{
@@ -1330,7 +1330,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346: `@make:<interface>` covers every kind of it",
 		file: `${T}/makes.ts`,
-		find: "ticks.has(MAKE_ANY) || ticks.has(kind.tick) || (kind.interfaceTick !== undefined && ticks.has(kind.interfaceTick))",
+		find: "ticks.has(MAKE_ANY) || ticks.has(kind.tick) || (interfaceTick !== undefined && ticks.has(interfaceTick))",
 		replace: "ticks.has(MAKE_ANY) || ticks.has(kind.tick)",
 		tests: [`${T}/test/makes.test.ts`],
 	},
@@ -1386,9 +1386,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s1: a removed member's state at its removal is reconstructed through later removals",
 		file: `${T}/interface-accepts.ts`,
-		find: "\t\tconst then = this.#stateAt(last + 1);",
-		replace:
-			"\t\tconst then = undefined as ((state: Record<string, unknown>) => Record<string, unknown>) | undefined;",
+		find: "needed.set(version, removes ? new Set(Object.keys(state)) : below);",
+		replace: "needed.set(version, below);",
 		tests: [`${T}/test/interface-accepts.test.ts`],
 	},
 	{
@@ -1401,7 +1400,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s1: a current member not granted stays absent in the reconstructed state",
 		file: `${T}/interface-accepts.ts`,
-		find: "if (this.#lastWith(name, version) < this.#to || Object.hasOwn(state, name)) then[name] = value(state);",
+		find: "if (!kept || Object.hasOwn(state, name)) then[name] = value(state);",
 		replace: "then[name] = value(state);",
 		tests: [`${T}/test/interface-accepts.test.ts`],
 	},
@@ -1504,6 +1503,20 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "export type ThingKind<C extends Contract = Contract, I = unknown, F = undefined> = {",
 		tests: [`${T}/test/kind.test.ts`],
 		types: true,
+	},
+	{
+		rule: "ERNDL-1346 s2: a make keeps to the registration its input was checked by, before making",
+		file: `${T}/make.ts`,
+		find: "\t\t\tunchanged();\n\t\t\tstarted = true;",
+		replace: "\t\t\tstarted = true;",
+		tests: [`${T}/test/make.test.ts`],
+	},
+	{
+		rule: "ERNDL-1346 s2: the Workspace contract is looked up beside the kinds",
+		file: `${T}/store.ts`,
+		find: "const item = kind === WORKSPACE_KIND ? WORKSPACE_ITEM : kindTable().get(kind);",
+		replace: "const item = kindTable().get(kind);",
+		tests: [`${T}/test/workspace-object.test.ts`, `${T}/test/tree.test.ts`],
 	},
 ];
 

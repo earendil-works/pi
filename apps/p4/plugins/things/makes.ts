@@ -64,17 +64,18 @@ export type CatalogWorkspaceKind = {
 };
 
 /**
- * One registered kind as the rules read it: its makers, whether it gives agents a tick, its Make tick and its
- * interface's (none for a kind implementing none), and a workspace kind's data.
+ * One registered kind as the rules read it: its makers, whether it gives agents a tick, its Make tick; a thing kind's
+ * interface's Make tick (none for a kind implementing none), a workspace kind's data.
  */
 type CatalogKind = {
 	readonly name: string;
 	readonly makers: Makers;
 	readonly agents: boolean;
 	readonly tick: MakeTick;
-	readonly interfaceTick: MakeTick | undefined;
-	readonly workspace: CatalogWorkspaceKind | undefined;
-};
+} & (
+	| { readonly of: "thing"; readonly interfaceTick: MakeTick | undefined }
+	| { readonly of: "workspace"; readonly workspace: CatalogWorkspaceKind }
+);
 
 /**
  * The registered kinds as `makes` and `info.app` read them, one per registries' generation (kinds by name).
@@ -100,20 +101,13 @@ export function catalogOf(
 		const agents = Object.values(value.for).some((of) => of !== "people");
 		const face = value.interface;
 		const interfaceTick = face === undefined ? undefined : makeTick(face);
-		listed.push({ name, makers: value.makers, agents, tick: makeTick(value), interfaceTick, workspace: undefined });
+		listed.push({ of: "thing", name, makers: value.makers, agents, tick: makeTick(value), interfaceTick });
 	}
 	for (const [name, { value }] of workspaceKinds) {
 		const workspace = { leaf: value.leaf, madeIn: value.madeIn, app: value.app };
 		byWorkspaceKind.set(name, workspace);
 		// A workspace's ticks are for all (a setup agent may hold them): every workspace kind gives agents a tick.
-		listed.push({
-			name,
-			makers: value.makers,
-			agents: true,
-			tick: makeTick(value),
-			interfaceTick: undefined,
-			workspace,
-		});
+		listed.push({ of: "workspace", name, makers: value.makers, agents: true, tick: makeTick(value), workspace });
 	}
 	listed.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 	const owners = new Map<string, Makes>();
@@ -184,9 +178,8 @@ export function makesOf(
 
 /** Whether one of `ticks` covers `kind`: every kind, the kind itself, or its interface. */
 function covers(ticks: ReadonlySet<string>, kind: CatalogKind): boolean {
-	return (
-		ticks.has(MAKE_ANY) || ticks.has(kind.tick) || (kind.interfaceTick !== undefined && ticks.has(kind.interfaceTick))
-	);
+	const interfaceTick = kind.of === "thing" ? kind.interfaceTick : undefined;
+	return ticks.has(MAKE_ANY) || ticks.has(kind.tick) || (interfaceTick !== undefined && ticks.has(interfaceTick));
 }
 
 /** The kinds `offered` names within the ceiling for `maker` in a workspace of workspace kind `here`, as `Makes`. */
@@ -196,7 +189,7 @@ function offerOf(catalog: MakeCatalog, here: string, maker: Maker, offered: (kin
 	const makes: string[] = [];
 	for (const kind of catalog.kinds) {
 		if (!admits(kind.makers, maker) || (maker === "agent" && !kind.agents)) continue;
-		if (kind.workspace !== undefined) {
+		if (kind.of === "workspace") {
 			if (!holdsWorkspaces) continue;
 			if (kind.workspace.madeIn !== undefined && !kind.workspace.madeIn.includes(here)) continue;
 		}
@@ -217,11 +210,11 @@ export function sameCatalog(a: MakeCatalog, b: MakeCatalog): boolean {
 		const x = a.kinds[i]!;
 		const y = b.kinds[i]!;
 		if (x.name !== y.name || x.makers !== y.makers || x.agents !== y.agents) return false;
-		if (x.interfaceTick !== y.interfaceTick) return false;
-		if (x.workspace === undefined || y.workspace === undefined) {
-			if (x.workspace !== y.workspace) return false;
+		if (x.of === "thing") {
+			if (y.of !== "thing" || x.interfaceTick !== y.interfaceTick) return false;
 			continue;
 		}
+		if (y.of !== "workspace") return false;
 		const p = x.workspace;
 		const q = y.workspace;
 		if (p.leaf !== q.leaf || p.app !== q.app || !sameList(p.madeIn, q.madeIn)) return false;

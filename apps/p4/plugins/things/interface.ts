@@ -37,6 +37,7 @@ import {
 	checkName,
 	checkTicks,
 	chordTicks,
+	type DefaultTicks,
 	type EditorOf,
 	type Edits,
 	type Events,
@@ -49,7 +50,6 @@ import {
 	type States,
 	type VersionOfContract,
 } from "./declaration.ts";
-import type { DefaultTicks } from "./kind.ts";
 
 /** An interface's identity: its name, version and fingerprint (its contract's with whom each tick is for). */
 export type InterfaceIdentity = { readonly name: string; readonly version: number; readonly fingerprint: string };

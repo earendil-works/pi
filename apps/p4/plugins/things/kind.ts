@@ -4,14 +4,13 @@
 // (`info`: whom each tick is for, the default ticks, who makes things of the kind, where they may be linked, how
 // several combine, the make input, the plugin's one thing, the interface it implements and its chain of versions). A
 // kind implementing an interface (target §7) has the interface's members and ticks merged into its declaration before
-// its contract is made, under two tick rules (a plain interface member stays plain; a kind adds nothing to an
-// interface tick) and with every inherited name reserved. A kind's next version is `Kind.evolve(editor, data?)`:
-// Chord's `evolve` on the contract (its edits recorded, a kind's own refused where they touch its interface's part),
-// with `data.implements` its interface's later steps replayed first, the things data carried and overridden.
-// Declaration policy Chord can't know (audience over the closure, default ticks against `for`, labels required,
-// reserved names: `declaration.ts`, shared with interfaces and workspace kinds; the interface rules: here) is checked
-// in the types and at declaration. Data only: kinds' contract files import it, on
-// every host.
+// its contract is made, under two tick rules (a plain interface member stays plain; a kind adds nothing to an interface
+// tick) and with every inherited name reserved. A kind's next version is `Kind.evolve(editor, data?)`: Chord's `evolve`
+// on the contract (its edits recorded, a kind's own refused where they touch its interface's part), with
+// `data.implements` its interface's later steps replayed first, the things data carried and overridden. Declaration
+// policy Chord can't know (audience over the closure, default ticks against `for`, labels required, reserved names:
+// `declaration.ts`, shared with interfaces and workspace kinds; the interface rules: here) is checked in the types and
+// at declaration. Data only: kinds' contract files import it, on every host.
 
 import {
 	type Contract,
@@ -37,6 +36,7 @@ import {
 	checkName,
 	checkTicks,
 	chordTicks,
+	type DefaultTicks,
 	type EditorOf,
 	type Edits,
 	type Events,
@@ -82,16 +82,6 @@ export type Workspaces = "one" | "many";
 /** How several things of a kind reaching one workspace combine (decision 75): all apply, or only the nearest. */
 export type Stacking = "all" | "nearest";
 
-/**
- * What a new link of a thing of a kind starts with, as tick rows: the ticks of everyone here and of the agents; and
- * what a share's guests get under Read (`guests`, decision 100: ticks that change nothing, never written per link).
- */
-export type DefaultTicks<T extends string = string> = {
-	readonly everyone?: readonly T[];
-	readonly agents?: readonly T[];
-	readonly guests?: readonly T[];
-};
-
 /** A kind's one thing (target §3): made in Pi when the kind registers, made again if deleted. */
 export type OneThingDeclaration<I = unknown> = {
 	readonly name: string;
@@ -136,8 +126,7 @@ export type KindVersion = {
 /**
  * The things layer's data a kind's next version may change (`Kind.evolve`'s `data`): `for` and the default ticks
  * typed by the next version's own tick names `T` (an interface's come with the interface, refused at declaration too),
- * a new make input
- * `I` (its type the next kind's).
+ * a new make input `I` (its type the next kind's).
  */
 export type KindData<T extends string = string, I extends Schema = Schema> = {
 	readonly for?: { readonly [K in T]?: TickFor };

@@ -289,8 +289,11 @@ describe("an interface's next version (`evolveInterface`)", () => {
 	it("keeps `name` the things layer's: no step edits it, in the types and at declaration (Astra)", () => {
 		const Aged = defineInterface("test.aged", { version: 1, state: { age: int() }, ticks: {} });
 		assert.throws(
-			// @ts-expect-error retyping `name`
-			() => evolveInterface(Aged, (e) => e.state("name", int())),
+			() =>
+				// @ts-expect-error retyping `name`, even with a mapping
+				evolveInterface(Aged, (e) => e.state("name", int()), {
+					1: { state: { name: (now: number) => String(now) } },
+				}),
 			/test.aged v2: "name" is on every reference: no edit changes it/,
 		);
 		assert.throws(

@@ -342,13 +342,15 @@ describe("a kind's own mappings checked by Chord (Astra)", () => {
 });
 
 describe("a removed state member's mapping from the whole state (Astra)", () => {
-	it("gets `name`, which every state has", () => {
+	it("gets `name`, which every state has, also through a later step", () => {
 		const Face1 = defineInterface("test.aged", { version: 1, state: { age: int() }, ticks: {} });
 		const Face2 = evolveInterface(Face1, (e) => e.removeState("age"), {
 			1: { state: { age: (state: { name: string }) => state.name.length } },
 		});
+		// A later step: the state at the removal is mapped down from the current one, `name` carried.
+		const Face3 = evolveInterface(Face2, (e) => e.addState("label", str()));
 		const Box = defineThing("test.aged-box", { implements: Face1, version: 1, ticks: {} }).evolve((e) => e, {
-			implements: Face2,
+			implements: Face3,
 		});
 		const age = kindAccepts(Box.info).accepts[1]!.state!.age as (state: { name: string }) => number;
 		assert.equal(age({ name: "abc" }), 3);
@@ -395,7 +397,7 @@ describe("a removed state member's mapping from the whole state (Astra)", () => 
 		assert.equal(calls, 6);
 	});
 
-	it("leaves a current member the caller isn't granted absent from the reconstructed state", () => {
+	it("leaves a current member the caller isn't granted absent from the reconstructed state, through a later step", () => {
 		const Face1 = defineInterface("test.granted", {
 			version: 1,
 			state: { a: str(), secret: str() },
@@ -404,8 +406,9 @@ describe("a removed state member's mapping from the whole state (Astra)", () => 
 		const Face2 = evolveInterface(Face1, (e) => e.removeState("a"), {
 			1: { state: { a: (state: { secret?: string }) => (Object.hasOwn(state, "secret") ? "seen" : "hidden") } },
 		});
+		const Face3 = evolveInterface(Face2, (e) => e.addState("label", str()));
 		const Box = defineThing("test.granted-box", { implements: Face1, version: 1, ticks: {} }).evolve((e) => e, {
-			implements: Face2,
+			implements: Face3,
 		});
 		const a = kindAccepts(Box.info).accepts[1]!.state!.a as (state: Record<string, string>) => string;
 		assert.deepEqual([a({ name: "n" }), a({ name: "n", secret: "s" })], ["hidden", "seen"]);

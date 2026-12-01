@@ -1,9 +1,9 @@
-// The thing facts map (decision 176): the facts about a thing that decide no access but an answer carries (its name), one
-// entry per thing a loaded workspace links, shared by every
-// workspace that links it (not a copy per link). Loaded with the link rows (joined with `ThingColumns`: no read of its
-// own), counted by the loaded workspaces that link the thing, gone with the last of them. Patched by key (the patch
-// rule): a rename is one keyed read and a new entry object; access facts are never patched. A thing's link count is
-// no answer's (ERNDL-1248's lists read it from their own sources), so it is not here.
+// The thing facts map (decision 176): the facts about a thing that decide no access but an answer carries (its name),
+// one entry per thing a loaded workspace links, shared by every workspace that links it (not a copy per link). Loaded
+// with the link rows (joined with `ThingColumns`: no read of its own), counted by the loaded workspaces that link the
+// thing, gone with the last of them. Patched by key (the patch rule): a rename is one keyed read and a new entry
+// object; access facts are never patched. A thing's link count is no answer's (ERNDL-1248's lists read it from their
+// own sources), so it is not here.
 
 /** What the index knows of a thing beyond access: its name (every reference's). */
 export type ThingFacts = { readonly name: string };

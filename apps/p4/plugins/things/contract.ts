@@ -10,7 +10,7 @@
 
 import { lit, obj, oneOf, type Static, str, union } from "@earendil-works/p4/v1";
 
-/** The workspace family's kind: every workspace's own thing is of it. */
+/** The `Workspace` contract's name: the kind a workspace's own tick rows are of (a workspace is no thing). */
 export const WORKSPACE_KIND = "things.workspace";
 
 /** The prefix of the things layer's reserved names: a kind's or tick's own name never holds it. */

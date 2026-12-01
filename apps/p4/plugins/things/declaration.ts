@@ -16,7 +16,16 @@ import type {
 	TickInfo,
 } from "@earendil-works/p4/v1";
 import { RESERVED, type TickFor } from "./contract.ts";
-import type { DefaultTicks } from "./kind.ts";
+
+/**
+ * What a new link of a thing of a kind starts with, as tick rows: the ticks of everyone here and of the agents; and
+ * what a share's guests get under Read (`guests`, decision 100: ticks that change nothing, never written per link).
+ */
+export type DefaultTicks<T extends string = string> = {
+	readonly everyone?: readonly T[];
+	readonly agents?: readonly T[];
+	readonly guests?: readonly T[];
+};
 
 /** Refuses a name with a `/` (Make ticks read `@make:<kind>`) or the reserved `@`. */
 export function checkName(name: string, what: string): void {

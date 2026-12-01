@@ -1,10 +1,10 @@
 // A kind's page side (target §5): `thingPage` tells the page how to name, show and make things of a kind,
 // `workspacePage` workspaces of a workspace kind (target §8), `pluginTitle` how to head a plugin's kinds in the add
-// dialog, and `useThing`/`useWorkspace` hold one thing or workspace by id. A
-// kind's views and its Settings part get the live reference as the person (`ThingViewProps`): `thingPage` holds it and
-// draws loading and denied itself, so a view always has a held reference. Every call of a facet's setup goes into the
-// facet's one contribution to `things.pages` (the collector, target §19); the first by plugin name wins a kind, a
-// second is reported. Tokens, data and hooks: the base bundle carries this file through `/v1/web`.
+// dialog, and `useThing`/`useWorkspace` hold one thing or workspace by id. A kind's views and its Settings part get the
+// live reference as the person (`ThingViewProps`): `thingPage` holds it and draws loading and denied itself, so a view
+// always has a held reference. Every call of a facet's setup goes into the facet's one contribution to `things.pages`
+// (the collector, target §19); the first by plugin name wins a kind, a second is reported. Tokens, data and hooks: the
+// base bundle carries this file through `/v1/web`.
 
 import {
 	type Contract,

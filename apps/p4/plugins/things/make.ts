@@ -1,21 +1,21 @@
 // The make path (target §4, §8): what `makeThing`, `Workspace.makeThing`, `Workspace.makeWorkspace` and a kind's one
-// thing go through. A make is of a thing kind or of a workspace kind, each looked up in its own registry
-// (`ThingKinds`, `WorkspaceKinds`), its hooks contribution taken with it: the registration the whole make keeps to.
-// The input is checked against the registered kind's `input`, a trust boundary; for a caller over the wire, the kind
-// it asks for is checked against its `makes` before anything is written; a new id; the make is written down
-// (`pending-makes.ts`, phase `making`) when the kind has a `making` hook; `making` runs if the registration is still
-// the one the input was checked by (a throw makes nothing; a workspace kind's gets the new workspace and its parent, and
-// may answer its resolved input, `showsThings` and its view; a workspace kind that declares a resolved input and gets
-// none from `making` is refused unless the input fits it; an answer's `view` becomes the thing's Opens with); then one
-// commit writes the thing or the workspace's line, its link, the default ticks but those `without` names, the maker's
-// rows (decision 90), and the pending make as committed. The commit is checked first: for a caller over the wire, that
-// `makes` still offers the kind there (so presence and Make still hold); for every caller, that the kind's
-// registration is still that one (an uninstall, a reinstall or a reload of its plugin refuses it; another plugin's
-// reload doesn't), and the tree's rules (the parent and every workspace above it there, a leaf holds no workspaces,
-// `madeIn`, one nearest-stacking thing per workspace). When `making` throws or the commit is refused, the kind's
-// `deleted` runs as the lifecycle's `things.retire` job (started under the store's own context, so a cancelled call
-// still clears what it prepared); a make refused before `making` started clears nothing. After the commit `made` runs,
-// retried until it succeeds (`pending-makes.ts`).
+// thing go through. A make is of a thing kind or of a workspace kind, each looked up in its own registry (`ThingKinds`,
+// `WorkspaceKinds`), its hooks contribution taken with it: the registration the whole make keeps to. The input is
+// checked against the registered kind's `input`, a trust boundary; for a caller over the wire, the kind it asks for is
+// checked against its `makes` before anything is written; a new id; the make is written down (`pending-makes.ts`, phase
+// `making`) when the kind has a `making` hook; `making` runs if the registration is still the one the input was checked
+// by (a throw makes nothing; a workspace kind's gets the new workspace and its parent, and may answer its resolved
+// input, `showsThings` and its view; a workspace kind that declares a resolved input and gets none from `making` is
+// refused unless the input fits it; an answer's `view` becomes the thing's Opens with); then one commit writes the
+// thing or the workspace's line, its link, the default ticks but those `without` names, the maker's rows (decision 90),
+// and the pending make as committed. The commit is checked first: for a caller over the wire, that `makes` still offers
+// the kind there (so presence and Make still hold); for every caller, that the kind's registration is still that one
+// (an uninstall, a reinstall or a reload of its plugin refuses it; another plugin's reload doesn't), and the tree's
+// rules (the parent and every workspace above it there, a leaf holds no workspaces, `madeIn`, one nearest-stacking
+// thing per workspace). When `making` throws or the commit is refused, the kind's `deleted` runs as the lifecycle's
+// `things.retire` job (started under the store's own context, so a cancelled call still clears what it prepared); a
+// make refused before `making` started clears nothing. After the commit `made` runs, retried until it succeeds
+// (`pending-makes.ts`).
 
 import {
 	type Ctx,
@@ -173,9 +173,9 @@ type Prepared = { readonly input: unknown; readonly view: string; readonly shows
 
 /**
  * `making`'s `answer` (none: no `making`, or it answered nothing) as the commit takes it, for `target` made with
- * `input` (as checked). A workspace kind that
- * declares a `resolved` input gets the input as checked only if it fits that schema (`making` answered none): `made`
- * must get what the declaration says (target §8). A resolution of `null` stands as `null`.
+ * `input` (as checked). A workspace kind that declares a `resolved` input gets the input as checked only if it fits
+ * that schema (`making` answered none): `made` must get what the declaration says (target §8). A resolution of `null`
+ * stands as `null`.
  */
 function prepared(answer: WorkspaceMakingAnswer<unknown>, target: MakeTarget, input: unknown): Prepared {
 	const resolved = answer?.input;
