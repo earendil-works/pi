@@ -118,8 +118,14 @@ const INTERACTIVE = [
 function controlAt(at: Point): Rect | null {
 	const hit = hitAt(at);
 	if (hit === null) return dot(at);
+	// Read once a frame: `--app-region` as `hit` inherits it.
+	const marked = region(hit);
 	const control =
-		interactive(hit) ?? implicitSummary(hit) ?? editableRegion(hit) ?? outermost(hit, noDrag) ?? unmarked(hit);
+		interactive(hit) ??
+		implicitSummary(hit) ??
+		editableRegion(hit) ??
+		(marked === "no-drag" ? outermost(hit, noDrag) : null) ??
+		(marked === "drag" ? null : hit);
 	if (control === null) return null;
 	// The layout viewport without its scrollbars: what `elementFromPoint` hits.
 	const root = document.documentElement;
@@ -209,11 +215,6 @@ function editableRegion(hit: Element): Element | null {
 /** Whether a person edits `element`. */
 function editable(element: Element): boolean {
 	return element instanceof HTMLElement && element.isContentEditable;
-}
-
-/** `hit` when the page has not marked it for dragging (`--app-region: drag`, inherited): it is the page's. */
-function unmarked(hit: Element): Element | null {
-	return region(hit) === "drag" ? null : hit;
 }
 
 /** Whether `element` is marked `--app-region: no-drag`. */

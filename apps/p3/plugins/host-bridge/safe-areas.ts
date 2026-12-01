@@ -34,25 +34,36 @@ const PROPERTIES: ReadonlyArray<readonly [string, (areas: SafeAreas) => number]>
 export function applySafeAreas(areas: SafeAreas, overlay: Overlay | undefined): void {
 	const style = document.documentElement.style;
 	for (const [name, value] of PROPERTIES) style.setProperty(name, `${value(areas)}px`);
+	Reflect.set(document, INSTALLED, true);
 	if (overlay !== undefined) moveOverlay(overlay, areas.titlebarArea);
 }
 
 /**
- * Takes the safe areas off the page: the CSS properties, and `overlay` (none: the page's could not be replaced), whose
- * listeners hear that its titlebar area went (Astra, review round 8) before the browser's own is back in its place.
+ * The mark of this plugin's layout on the page (its properties and its overlay), the contract between codes of this
+ * plugin as `DATA`: a code takes off only a layout one of them installed, never the page's own properties (Astra,
+ * review round 9).
  */
-export function withdrawSafeAreas(overlay: Overlay | undefined): void {
+const INSTALLED: unique symbol = Symbol.for("p3.host-bridge.layout.v1");
+
+/**
+ * Takes this plugin's layout off the page, if a code of it installed one: the CSS properties, and the emulated overlay,
+ * whose listeners hear that its titlebar area went (Astra, review round 8) before the browser's own is back in its
+ * place.
+ */
+export function withdrawLayout(): void {
+	if (Reflect.get(document, INSTALLED) !== true) return;
+	Reflect.deleteProperty(document, INSTALLED);
 	const style = document.documentElement.style;
 	for (const [name] of PROPERTIES) style.removeProperty(name);
+	const overlay = earlierOverlay();
 	if (overlay === undefined) return;
 	moveOverlay(overlay, { x: 0, y: 0, width: 0, height: 0 });
 	// The browser's own overlay is the navigator's prototype's: the emulated one shadows it on the navigator itself.
-	const own = Object.getOwnPropertyDescriptor(navigator, "windowControlsOverlay");
-	if (own?.value === overlay) Reflect.deleteProperty(navigator, "windowControlsOverlay");
+	Reflect.deleteProperty(navigator, "windowControlsOverlay");
 }
 
-/** The overlay an earlier code of this plugin emulated, if the page has one. */
-export function earlierOverlay(): Overlay | undefined {
+/** The overlay a code of this plugin emulated, if the page has one. */
+function earlierOverlay(): Overlay | undefined {
 	// What the page's global holds: the browser's own overlay, an earlier code's, or none.
 	const existing = (navigator as { readonly windowControlsOverlay?: unknown }).windowControlsOverlay as
 		| Partial<Overlay>

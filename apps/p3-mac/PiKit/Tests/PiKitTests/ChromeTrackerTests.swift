@@ -85,14 +85,15 @@ import Testing
 		// From nearly opaque (Astra, review round 7: a threshold on how opaque they are stopped one frame early).
 		fade.fromValue = 0.993
 		fade.toValue = 1
-		fade.duration = 0.4
+		// Long enough to be mid-way at the event also on a busy machine (the UI tests' run).
+		fade.duration = 2
 		try #require(buttons.layer).add(fade, forKey: "fade")
 		CATransaction.flush()
 		try await Task.sleep(for: .milliseconds(100))
 		tracker.update()
 		#expect(try #require(tracker.current?.titlebarArea.minX) < settled, "mid-fade the area makes room in step")
-		// The fade ends 0.3 s later, with no event after it; a busy main thread may delay the frames.
-		let deadline = ContinuousClock.now + .seconds(5)
+		// The fade ends with no event after it; a busy main thread may delay the frames.
+		let deadline = ContinuousClock.now + .seconds(8)
 		while tracker.current?.titlebarArea.minX != settled, ContinuousClock.now < deadline {
 			try await Task.sleep(for: .milliseconds(50))
 		}

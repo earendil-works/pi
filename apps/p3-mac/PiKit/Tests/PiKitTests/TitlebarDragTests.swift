@@ -4,8 +4,11 @@
 // the window's events as the drag's monitor sees them (no real pointer), on a window that is not key: the event's point
 // exactly as AppKit has it, taken back on an exit through the window's top edge, the window movable again on a release
 // outside the area; a press on a window button, also one fading under the area, is the button's, and the page is not
-// asked about its point; a point where another window is on top is not the page's, also for a drag or a release that
-// comes to the window of its press; a menu tracking makes the window movable until it ends.
+// asked about its point (AppKit's hit test says where a button is, edges included); a point where another window is on
+// top is not the page's, also for a drag or a release that comes to the window of its press, which ends the visit
+// there also when the pointer is back by then; the pointer is given as it enters and where a menu left it, with no
+// move after; moves below the bar ask the window server nothing; a menu tracking makes the window movable until it
+// ends.
 import AppKit
 import CoreGraphics
 import Testing
@@ -96,7 +99,7 @@ import Testing
 	/// sees it.
 	private func send(_ type: NSEvent.EventType, at location: CGPoint, to window: NSWindow, through drag: TitlebarDrag) throws {
 		let event = try #require(
-			type == .mouseExited
+			type == .mouseExited || type == .mouseEntered
 				? NSEvent.enterExitEvent(
 					with: type, location: location, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
 					context: nil, eventNumber: 1, trackingNumber: 1, userData: nil)
@@ -213,6 +216,86 @@ import Testing
 			#expect(window.isMovable, "Window › Center while a menu tracks")
 			NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
 			#expect(!window.isMovable)
+		}
+	}
+
+	@Test func aDragUnderAnotherWindowEndsTheVisitAlsoWhenThePointerIsBackThere() throws {
+		// Astra, review round 9: the live pointer back at the point gave it again, unchanged, and the ended visit's
+		// free answer made the next press drag the window.
+		var now: CGPoint?
+		try eventDrag({ drag, window, sent in
+			drag.area = area
+			let at = CGPoint(x: point.x, y: 400 - point.y)
+			let other = window.convertPoint(toScreen: CGPoint(x: at.x + 30, y: at.y))
+			drag.topmost = { [window] screen in screen == other ? window.windowNumber + 1 : window.windowNumber }
+			now = point
+			try send(.mouseMoved, at: at, to: window, through: drag)
+			let ended = try #require(drag.pointer.asked)
+			try send(.rightMouseDragged, at: CGPoint(x: at.x + 30, y: at.y), to: window, through: drag)
+			try send(.rightMouseUp, at: at, to: window, through: drag)
+			drag.take(PointerAnswer(ask: ended, control: nil))
+			let press = try #require(NSEvent.mouseEvent(
+				with: .leftMouseDown, location: at, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
+				context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+			#expect(drag.handle(press) != nil, "the page's until it answers this visit")
+			#expect(window.drags == 0)
+			#expect(sent() == [point, nil, point])
+		}, now: { now })
+	}
+
+	@Test func thePointerIsGivenAsItEntersAndWhereAMenuLeftItWithNoMoveAfter() throws {
+		// Astra, review round 9: else a marked empty spot could not drag on the first press, however long the pointer
+		// rested.
+		var now: CGPoint?
+		try eventDrag({ drag, window, sent in
+			drag.area = area
+			now = point
+			#expect(TitlebarDrag.events.contains(.mouseEntered))
+			try send(.mouseEntered, at: CGPoint(x: point.x, y: 400 - point.y), to: window, through: drag)
+			#expect(sent() == [point])
+			#expect(!window.isMovable, "not answered yet")
+			let menu = NSMenu()
+			now = nil
+			NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+			try send(.mouseExited, at: CGPoint(x: point.x, y: 401), to: window, through: drag)
+			// The menu closed (Escape) with the pointer over the bar; the menu took its moves.
+			now = point
+			NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+			#expect(sent() == [point, nil, point])
+			#expect(!window.isMovable, "not answered yet")
+		}, now: { now })
+	}
+
+	@Test func movesBelowTheBarAskTheWindowServerNothing() throws {
+		// Astra, review round 9: each move asked which window is on top, 0.1 ms each.
+		try eventDrag({ drag, window, sent in
+			drag.area = area
+			var asked = 0
+			drag.topmost = { [window] _ in
+				asked += 1
+				return window.windowNumber
+			}
+			for x in 1...100 { try send(.mouseMoved, at: CGPoint(x: CGFloat(x), y: 80), to: window, through: drag) }
+			#expect(sent().isEmpty)
+			#expect(asked == 0)
+		}, now: { nil })
+	}
+
+	@Test func aWindowButtonIsWhereAppKitsHitTestFindsItEdgesIncluded() throws {
+		// Astra, review round 9: the frame said the button where AppKit hit the title bar.
+		_ = NSApplication.shared
+		let window = NSWindow(
+			contentRect: CGRect(x: 0, y: 0, width: 480, height: 360),
+			styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+		let button = try #require(window.standardWindowButton(.zoomButton))
+		let container = try #require(button.superview)
+		for edge in [
+			CGPoint(x: button.bounds.minX, y: button.bounds.midY), CGPoint(x: button.bounds.maxX, y: button.bounds.midY),
+			CGPoint(x: button.bounds.midX, y: button.bounds.minY), CGPoint(x: button.bounds.midX, y: button.bounds.maxY),
+		] {
+			let page = try #require(window.pagePoint(button.convert(edge, to: nil)))
+			let hit = container.hitTest(button.convert(edge, to: container.superview))
+			#expect(window.windowButton(at: page) == (hit === button || hit?.isDescendant(of: button) == true), "\(edge)")
 		}
 	}
 }

@@ -9,14 +9,15 @@
 // first. The first values are applied before the first render, every property from its own value, at the phone's and
 // the desktop's size, light and dark; once the page's first contentful paint was reported and the next frame began, it
 // sends `ready` with the values' number, in a task after that frame's callbacks; in WebView2 (the Windows app) through
-// `chrome.webview`. A `show` is answered the same way once its frame was painted and the next one began, also in a
-// page restored from the back-forward cache, also one whose values the page has already (it came late; older values
-// are ignored); a change is not answered; a change before the first `ready` or while a `show` waits is the one the
-// answer says, two frames after it; of `show`s close together only the latest is answered. A change updates the
-// properties and the overlay, which fires one `geometrychange`. Malformed values, the first or a change, are ignored
-// and reported, the values before them kept, and nothing but `hello` comes without values. Values in another version,
-// the first or a message, are ignored quietly: the page stays as it is, with the browser's own overlay, says only
-// `hello`, and answers no pointer. An overlay the page does not let be replaced is reported, the rest works.
+// `chrome.webview`. A `show` is answered the same way once its frame was painted and the next one began, also in a page
+// restored from the back-forward cache, also one whose values the page has already (it came late; older values are
+// ignored); a change is not answered; a change before the first `ready` or while a `show` waits is the one the answer
+// says, two frames after it; of `show`s close together only the latest is answered. A change updates the properties and
+// the overlay, which fires one `geometrychange`. Malformed values, the first or a change, are ignored and reported, the
+// values before them kept, and nothing but `hello` comes without values; a pointer given meanwhile is answered once
+// valid values came. Values in another version, the first or a message, are ignored quietly: the page stays as it is,
+// with the browser's own overlay and its own safe-area properties, says only `hello`, and answers no pointer. An
+// overlay the page does not let be replaced is reported, the rest works.
 //
 // The control under the app's pointer: answered at once with the values' number, nothing before a pointer; a control's
 // box, none over the empty part of p3's top bar (which marks itself for dragging), also for each of two free points in
@@ -31,7 +32,8 @@
 // area, also after many moves, none before it came (text streaming, a resize) or once it left. Answered before the
 // first `ready` once values came. An apply of the plugin takes over the current values, the overlay and its listeners,
 // with this code's methods and one bridge (the stopped one says `bye`, the new one `hello`; one answer about the
-// pointer, none from the stopped one), and retires the stopped bridge's waiting answer; one that brings a bridge of
+// pointer, none from the stopped one), and retires the stopped bridge's waiting answer; one that finds no app global
+// any more takes the layout before off; one that brings a bridge of
 // another version leaves the page as in a browser, the overlay's listeners told; one that removes the bridge has
 // it say `bye` after its last answer, and nothing after it, and leaves the page as in a browser (no properties, the
 // browser's own overlay). Screenshots go to `/tmp/p3-base/shots/` (`P3_SHOTS` names another directory).
@@ -506,6 +508,17 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			assert.equal(reports.filter((line) => line.includes("malformed first values")).length, 1);
 			assert.equal(reports.filter((line) => line.includes("a malformed message from the app")).length, 1);
 		});
+
+		it("first, leave a pointer given meanwhile to be answered once valid values came", async () => {
+			// Astra, review round 9: the pointer was dropped before the answers started, and never answered.
+			const good = areas(DESKTOP.width);
+			await open({ ...good, insets: { ...good.insets, top: -1 } });
+			await move({ x: 600, y: 20 });
+			await frames(4);
+			assert.deepEqual(await sent(), [{ kind: "hello", version: VERSION }]);
+			await browser.evaluate(change(good));
+			await answered("control === null");
+		});
 	});
 
 	describe("values in another version", () => {
@@ -535,6 +548,24 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				browser.console.slice(consoleBefore).filter((line) => line.includes("host-bridge: ")),
 				[],
 			);
+		});
+
+		it("leave the page's own safe-area properties as they are", async () => {
+			// Astra, review round 9: the bridge took off what it never put there.
+			const own = (await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `new MutationObserver((_, observer) => {
+					if (document.documentElement === null) return;
+					document.documentElement.style.setProperty("--titlebar-area-width", "420px");
+					observer.disconnect();
+				}).observe(document, { childList: true, subtree: true });`,
+			})) as { identifier: string };
+			try {
+				await open(areas(DESKTOP.width), DESKTOP, { version: 2 });
+				await browser.wait("window.__frames > window.__contentfulAt + 3");
+				assert.equal((await set())["--titlebar-area-width"], "420px");
+			} finally {
+				await browser.call("Page.removeScriptToEvaluateOnNewDocument", own);
+			}
 		});
 	});
 
@@ -1027,6 +1058,23 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				browser.console.filter((line) => line.includes("uncaught")),
 				[],
 			);
+		});
+
+		it("that finds no app global any more takes the layout before off", async () => {
+			// Astra, review round 9: the new code returned early and left the one before's layout for good.
+			await open(areas(DESKTOP.width));
+			await ready();
+			await browser.evaluate("window.piHost = null");
+			const file = join(builtIn, "host-bridge", "web.tsx");
+			await writeFile(
+				file,
+				`${await readFile(file, "utf8")}\n(globalThis as { __replaced?: boolean }).__replaced = true;\n`,
+			);
+			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
+			await t.apply(context);
+			await browser.wait("window.__replaced === true");
+			assert.deepEqual(await set(), expected(undefined));
+			assert.equal(await browser.evaluate("navigator.windowControlsOverlay instanceof WindowControlsOverlay"), true);
 		});
 
 		it("that brings a bridge of another version leaves the page as in a browser, the overlay's listeners told", async () => {

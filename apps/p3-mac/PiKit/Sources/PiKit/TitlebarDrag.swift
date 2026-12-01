@@ -10,17 +10,19 @@
 // Which point is free is the page's to say (owner, 2026-12-01; PagePointer.swift): the pointer's point in the area goes
 // to the page as it moves over the window, key or not (owner, 2026-12-01, review round 7: else a press with a slight
 // move on a page's control in a background window moved the window), as AppKit has it (`nil` once it left the area or
-// the window, is on one of the window's buttons, or the area went, as while the page is covered; where it is now once
-// the window moved under it), and again to each new document and each new bridge in one (`giveAgain`). A mouse-down in
-// the area at a point the page answered with no control for starts the window's drag and never reaches the page; any
-// other is the page's, also when it moves: the window is not movable while the pointer is in the area at such a point
-// (`isMovable`, set as the pointer moves, drags or is released and as the area or the answer change: macOS decides
-// before the app sees the mouse-down; only then, since a window that is not movable also ignores Window › Center and
-// the tiling commands, so it is movable again when a menu opens). A press on a window button is AppKit's, also while
-// the buttons fade and the area reaches under them (`NSWindow.windowButton(at:)`). A point the page has not answered
-// for yet counts as a control: a click there is never lost to a drag, at most a drag waits for the answer. What the
-// page answered is a frame and the answer's way old at most: a control painted in that time can lose a press to a
-// drag. In full screen, where a window does not move, every click goes to the page and the page is asked nothing.
+// the window, is on one of the window's buttons or under another window, or the area went, as while the page is
+// covered; given as it enters, also with no move after; where it is now once the window moved under it or a menu
+// closed), and again to each new document and each new bridge in one (`giveAgain`). A visit ends where it left: a drag
+// or a release under another window ends it, and the pointer back at the same point is a new visit, asked anew. A
+// mouse-down in the area at a point the page answered with no control for starts the window's drag and never reaches
+// the page; any other is the page's, also when it moves: the window is not movable while the pointer is in the area at
+// such a point (`isMovable`, set as the pointer moves, drags or is released and as the area or the answer change: macOS
+// decides before the app sees the mouse-down; only then, since a window that is not movable also ignores Window ›
+// Center and the tiling commands, so it is movable again when a menu opens). A press on a window button is AppKit's,
+// also while the buttons fade and the area reaches under them (`NSWindow.windowButton(at:)`). A point the page has not
+// answered for yet counts as a control: a click there is never lost to a drag, at most a drag waits for the answer.
+// What the page answered is a frame and the answer's way old at most: a control painted in that time can lose a press
+// to a drag. In full screen, where a window does not move, every click goes to the page and the page is asked nothing.
 import AppKit
 
 @MainActor
@@ -49,6 +51,13 @@ final class TitlebarDrag {
 	/// The number of the window on top at a point of the screen.
 	var topmost: (CGPoint) -> Int = { NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: 0) }
 
+	/// What the monitor looks at: the pointer's moves, also while a button is down (a drag may leave the area), the
+	/// releases, the entries (with no move after them, Astra, review round 9) and the exits.
+	static let events: NSEvent.EventTypeMask = [
+		.leftMouseDown, .mouseMoved, .leftMouseDragged, .leftMouseUp, .rightMouseDragged, .rightMouseUp, .otherMouseDragged,
+		.otherMouseUp, .mouseEntered, .mouseExited,
+	]
+
 	/// Drags `window` from the free parts of its titlebar area, the page told of the pointer through `send` (which
 	/// returns the number it gave it).
 	init(window: NSWindow, send: @escaping (CGPoint?) -> Int) {
@@ -56,12 +65,7 @@ final class TitlebarDrag {
 		pointer = PagePointer(send: send)
 		pointerNow = { [weak self] in self?.pagePoint(atScreen: NSEvent.mouseLocation) }
 		window.acceptsMouseMovedEvents = true
-		// The pointer's moves, also while a button is down (a drag may leave the area), the releases and the exits.
-		let events: NSEvent.EventTypeMask = [
-			.leftMouseDown, .mouseMoved, .leftMouseDragged, .leftMouseUp, .rightMouseDragged, .rightMouseUp,
-			.otherMouseDragged, .otherMouseUp, .mouseExited,
-		]
-		monitor = MouseMonitor(events) { [weak self] event in
+		monitor = MouseMonitor(Self.events) { [weak self] event in
 			guard let self else { return event }
 			return self.handle(event)
 		}
@@ -80,6 +84,9 @@ final class TitlebarDrag {
 		}
 		observers.observe(NSMenu.didEndTrackingNotification, object: nil) { drag in
 			drag.menus = max(0, drag.menus - 1)
+			// The pointer may have come over the bar while the menu tracked, which took its moves (Astra, review round
+			// 9).
+			if drag.menus == 0 { drag.pointer.give(drag.pointerInArea()) }
 			drag.followPointer()
 		}
 	}
@@ -117,23 +124,33 @@ final class TitlebarDrag {
 
 	/// The monitor's look at `event`: `nil` once it started the window's drag, else the event to let through.
 	func handle(_ event: NSEvent) -> NSEvent? {
-		// A drag or a release comes to the window of its press also where another window covers it (Astra, review round
-		// 8): the point counts only where this window is on top.
-		guard let window, event.window === window, event.type != .mouseExited,
-			let point = pagePoint(atScreen: window.convertPoint(toScreen: event.locationInWindow))
+		guard let window, event.window === window, event.type != .mouseExited, !window.styleMask.contains(.fullScreen),
+			let point = window.pagePoint(event.locationInWindow)
 		else {
-			// Elsewhere, in full screen, under another window, or out of the window: an exit's point may still be on
-			// the window's edge, and no move may follow it (onto the desktop), so where the pointer is now counts.
+			// Elsewhere, in full screen, or out of the window: an exit's point may still be on the window's edge, and
+			// no move may follow it (onto the desktop), so where the pointer is now counts.
 			pointer.give(pointerInArea())
 			followPointer()
 			return event
 		}
-		let page = isPage(point)
-		pointer.give(page ? point : nil)
-		// Only a point of the page's is given: another is never free. Also on a release or a drag: no answer comes for
-		// a pointer that left the area.
+		// Below the bar no question to the window server (Astra, review round 9: one a move cost 0.1 ms).
+		guard isPage(point) else {
+			pointer.give(nil)
+			window.isMovable = true
+			return event
+		}
+		guard topmost(window.convertPoint(toScreen: event.locationInWindow)) == window.windowNumber else {
+			// Under another window: a drag or a release comes to the window of its press wherever it is (Astra, review
+			// round 8). The visit at the event's point ended, also when the pointer is back there by now: its answer
+			// counts no more (Astra, review round 9), and where the pointer is now is a visit of its own.
+			pointer.give(nil)
+			pointer.give(pointerInArea())
+			followPointer()
+			return event
+		}
+		pointer.give(point)
 		let free = pointer.isFree(at: point)
-		window.isMovable = menus > 0 || free || !page
+		window.isMovable = menus > 0 || free
 		guard event.type == .leftMouseDown, free else { return event }
 		if event.clickCount == 2 { window.performTitleBarDoubleClick() } else { window.performDrag(with: event) }
 		return nil

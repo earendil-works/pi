@@ -5,7 +5,7 @@
 // while the button is hidden or not drawn; a scroll in the titlebar area reaches the page's window with its deltas,
 // fractions and phases, a press of another button with its button number, its drag (with its movement) and its release
 // after it; each button's release follows its own press, also while another button is pressed; none past the window's
-// full screen; the pointer's moves over the bar go to the page and stay the bar's.
+// full screen; nothing in the opaque mode.
 import AppKit
 import Testing
 @testable import PiKit
@@ -203,13 +203,36 @@ import Testing
 		}
 	}
 
-	@Test func thePointersMovesOverTheBarGoToThePageAndStayTheBars() throws {
-		// Owner, review round 8: the page's hover, tooltips and cursor under the bar; the buttons' own hover.
+	@Test func inTheOpaqueModeEveryPressStaysTheBars() throws {
+		// Astra, review round 9: the mode's guard was not pinned.
 		try forwarding { page, bar, forwarder in
-			for point in [onPage, onButton] { try send(.mouseMoved, at: point, to: bar, through: forwarder) }
-			#expect(page.received.map(\.type) == [.mouseMoved, .mouseMoved])
-			#expect(page.received.map(\.locationInWindow) == [local(onPage), local(onButton)])
-			#expect(bar.received.map(\.type) == [.mouseMoved, .mouseMoved])
+			let defaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+			UserDefaults.standard.setVolatileDomain(
+				defaults.merging([FullScreenBar.key: FullScreenBar.opaque.rawValue]) { $1 }, forName: UserDefaults.argumentDomain)
+			defer { UserDefaults.standard.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain) }
+			try send(.leftMouseDown, at: onPage, to: bar, through: forwarder)
+			try send(.leftMouseUp, at: onPage, to: bar, through: forwarder)
+			try scroll(at: onPage, to: bar, through: forwarder)
+			#expect(page.received.isEmpty)
+			#expect(bar.received.map(\.type) == [.leftMouseDown, .leftMouseUp, .scrollWheel])
+		}
+	}
+
+	@Test func aPressAtTheButtonsEdgeGoesWhereAppKitsHitTestSends() throws {
+		// Astra, review round 9: the button's frame held points AppKit gives the bar, and the other way round.
+		try forwarding { page, bar, forwarder in
+			let button = try #require(page.barButton)
+			let container = try #require(button.superview)
+			for y in [button.bounds.minY, button.bounds.maxY] {
+				let edge = CGPoint(x: button.bounds.midX, y: y)
+				let point = try #require(page.pagePoint(button.convert(edge, to: nil)))
+				let hit = container.hitTest(button.convert(edge, to: container.superview))
+				let onButton = hit === button || hit?.isDescendant(of: button) == true
+				let before = page.received.count
+				try send(.leftMouseDown, at: point, to: bar, through: forwarder)
+				try send(.leftMouseUp, at: point, to: bar, through: forwarder)
+				#expect((page.received.count > before) == !onButton, "\(point)")
+			}
 		}
 	}
 }

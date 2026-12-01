@@ -5,10 +5,10 @@
 // area is made again for the page's window at the same screen point and sent there instead, its button and movement or
 // its scroll's deltas and phases kept. Each button's drags and release follow its own press, while another button may
 // be pressed too; none is followed past the window's full screen. A press on a window button is AppKit's, also while
-// the page's titlebar area reaches under the buttons as they fade (`NSWindow.windowButton(at:)`). The pointer's moves
-// over the bar's window go to the page too (its hover, tooltips and cursor), and stay the bar's. Gestures (a pinch, a
-// rotation, a swipe) are not passed on: AppKit makes them for no window of the app's choosing (README, "Known
-// limits").
+// the page's titlebar area reaches under the buttons as they fade (`NSWindow.windowButton(at:)`). Neither the pointer's
+// moves nor gestures are passed on: WebKit drops a move made for its window while another window is under the pointer
+// (Opus, review round 9: measured), and AppKit makes gestures for no window of the app's choosing; the page shows no
+// hover, tooltip or cursor of its own in the bar's row (README, "Known limits").
 import AppKit
 
 @MainActor
@@ -25,7 +25,7 @@ final class FullScreenClickForwarder {
 		self.window = window
 		let types: NSEvent.EventTypeMask = [
 			.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged,
-			.otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel, .mouseMoved,
+			.otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel,
 		]
 		monitor = MouseMonitor(types) { [weak self] event in
 			guard let self else { return event }
@@ -59,12 +59,6 @@ final class FullScreenClickForwarder {
 			forwarding.insert(event.buttonNumber)
 		case .scrollWheel:
 			guard isPage(inWindow, of: window) else { return event }
-		case .mouseMoved:
-			// The page's hover, tooltips and cursor under the bar (owner, review round 8); the bar's window gets the
-			// move too, for its buttons' own hover.
-			guard FullScreenBar.current == .transparent, let copy = event.made(for: window, at: inWindow) else { return event }
-			window.sendEvent(copy)
-			return event
 		case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
 			guard forwarding.contains(event.buttonNumber) else { return event }
 		case .leftMouseUp, .rightMouseUp, .otherMouseUp:
@@ -93,12 +87,11 @@ extension NSEvent {
 	/// mouse event for the window turned into a scroll (its Core Graphics event's type and scroll fields).
 	@MainActor fileprivate func made(for window: NSWindow, at location: NSPoint) -> NSEvent? {
 		let scroll = type == .scrollWheel
-		let press = !scroll && type != .mouseMoved
-		// A scroll has no event number, click count or pressure (AppKit raises when asked for them), a move no click.
+		// A scroll has no event number, click count or pressure (AppKit raises when asked for them).
 		guard let made = NSEvent.mouseEvent(
 			with: scroll ? .mouseMoved : type, location: location, modifierFlags: modifierFlags, timestamp: timestamp,
 			windowNumber: window.windowNumber, context: nil, eventNumber: scroll ? 0 : eventNumber,
-			clickCount: press ? clickCount : 0, pressure: press ? pressure : 0),
+			clickCount: scroll ? 0 : clickCount, pressure: scroll ? 0 : pressure),
 			let original = cgEvent, let copy = made.cgEvent?.copy()
 		else { return nil }
 		if scroll {
