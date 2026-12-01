@@ -135,16 +135,17 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 
 	/// <summary>
 	/// Whether the show of a commit that ends its navigation's wait is being sent: it is sent before the state machine
-	/// hears of the commit, and stamped as the state after it, with no navigation under way.
+	/// hears of the commit, so until then the state after it counts, with no navigation under way, for its stamp and for
+	/// a failure WebView2 reports at once.
 	/// </summary>
 	bool committingLatest;
 
 	/// <summary>What a script sent now was sent to (PageHost hands it back with the script's failure).</summary>
-	public ScriptSent Sending => new(generation, navigationsStarted, Navigating && !committingLatest);
+	public ScriptSent Sending => new(generation, navigationsStarted, Navigating);
 
 	/// <summary>Whether a navigation away from the document there is under way.</summary>
-	bool Navigating =>
-		State is WindowState.Loading { Navigation: NavigationState.UnderWay } or WindowState.Shown { Navigating: true };
+	bool Navigating => !committingLatest && State is WindowState.Loading { Navigation: NavigationState.UnderWay }
+		or WindowState.Shown { Navigating: true };
 
 	/// <summary>
 	/// The sign-ins started when a failure asked the window to sign in again, until that recovery ran: as long as no

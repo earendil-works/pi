@@ -81,11 +81,12 @@ sealed class WebViewBridge
 	long? Send(Func<SafeAreas, long, Uri, string> message)
 	{
 		if (areas is null || origin is null) return null;
-		sequence++;
+		// Kept: a failure the observer hears at once may send the next numbers before this one returns.
+		long number = ++sequence;
 		Task sent;
 		try
 		{
-			sent = core.ExecuteScriptAsync(message(areas, sequence, origin)).AsTask();
+			sent = core.ExecuteScriptAsync(message(areas, number, origin)).AsTask();
 		}
 		catch (Exception error)
 		{
@@ -93,6 +94,6 @@ sealed class WebViewBridge
 			sent = Task.FromException(error);
 		}
 		script(sent);
-		return sequence;
+		return number;
 	}
 }

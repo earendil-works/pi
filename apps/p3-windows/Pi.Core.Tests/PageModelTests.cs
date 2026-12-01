@@ -65,10 +65,19 @@ public sealed class PageModelTests
 		/// </summary>
 		public Func<ScriptSent>? Stamp { get; set; }
 
+		/// <summary>
+		/// Told of each show with what it was sent to, before the call returns: a failure WebView2 reports at once.
+		/// </summary>
+		public Action<ScriptSent>? FailAtOnce { get; set; }
+
 		public long? AskForReady()
 		{
-			if (Stamp is { } stamp) Asked.Add(stamp());
-			return Trusted is null ? null : ++Sequence;
+			if (Stamp is not { } stamp) return Trusted is null ? null : ++Sequence;
+			var sent = stamp();
+			Asked.Add(sent);
+			long? number = Trusted is null ? null : ++Sequence;
+			FailAtOnce?.Invoke(sent);
+			return number;
 		}
 
 		public Task InstalledAsync() => Installed.TryDequeue(out var next) ? next : Task.CompletedTask;
@@ -556,6 +565,20 @@ public sealed class PageModelTests
 		model.ScriptFailed(failed, view.Asked[^1]);
 		Assert.AreEqual(2, view.Asked.Count, "asked again once");
 		model.ScriptFailed(failed, view.Asked[^1]);
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked, "then a sign-in");
+
+		// WebView2 reports the failure at once, before the show's call returns: the same, with no navigation's end.
+		Make();
+		SignInAndLoad();
+		view.Stamp = () => model.Sending;
+		int failures = 0;
+		view.FailAtOnce = sent =>
+		{
+			if (failures++ < 2) model.ScriptFailed(failed, sent);
+		};
+		model.ContentLoading(1, errorPage: false);
+		Assert.AreEqual(2, view.Asked.Count, "asked again once, at once");
 		thread.Drain();
 		Assert.AreEqual(2, channel.Asked, "then a sign-in");
 	});
