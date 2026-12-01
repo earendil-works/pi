@@ -74,6 +74,13 @@ export function callerKey(principal: P4Principal): string {
  */
 export const SIGN_IN_STORAGE = "p4.sign-in";
 
+/**
+ * Where a page keeps the token it started with (`sessionStorage`, this tab's): the sign-in its link uses and its Sign
+ * out ends, whatever another tab keeps in `SIGN_IN_STORAGE` later. Storage, not a module's variable: the page's entry
+ * and `/v1/web` may be two copies of the base's modules (a release's `/v1/web` is built, its entry is source).
+ */
+export const PAGE_SIGN_IN_STORAGE = "p4.page-sign-in";
+
 /** The subprotocol a page offers first, which the server answers (so the token's own subprotocol is never echoed). */
 export const LINK_PROTOCOL = "p4";
 

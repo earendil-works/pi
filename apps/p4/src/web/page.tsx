@@ -4,9 +4,10 @@
 // renders the one slot, `PageRoot`, which the chrome plugin fills; everything else on the page is a plugin. Light and
 // dark follow the system through Elanor's tokens, so Chord's own themes are off. Signing in: the page connects with
 // the token a sign-in provider's route left in `localStorage`, as its link's second subprotocol (the server answers the
-// first, so the token is never echoed); no cookie. Without a token, or once the server refuses it (asked before each
-// reconnect), it shows itself signed out, in its one React root; it forgets the refused token only while it is still
-// the one kept (another tab may have kept a new one).
+// first, so the token is never echoed); no cookie. The token read at the start is the page's for its life: its link,
+// its reconnects and its Sign out use it (Sign out reads it from this tab's `PAGE_SIGN_IN_STORAGE`). Without a token,
+// or once the server refuses it (asked before each reconnect), it shows itself signed out, in its one React root; it
+// forgets the refused token only while it is still the one kept (another tab may have kept a new one).
 
 import "./page.css";
 import { startPage } from "@earendil-works/chord/web";
@@ -19,7 +20,7 @@ import * as React from "react";
 import * as jsx from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
 import { keyEntry } from "../api/v1/route.ts";
-import { LINK_PROTOCOL, SIGN_IN_STORAGE, SIGNED_IN_PATH, TOKEN_PROTOCOL } from "../app.ts";
+import { LINK_PROTOCOL, PAGE_SIGN_IN_STORAGE, SIGN_IN_STORAGE, SIGNED_IN_PATH, TOKEN_PROTOCOL } from "../app.ts";
 
 /** The connection's state, kept from the first report on: the page facet's object may go live after it. */
 let connection: ConnectionState = "connecting";
@@ -102,10 +103,16 @@ function Root() {
 keyEntry();
 
 const token = localStorage.getItem(SIGN_IN_STORAGE);
-if (token === null) signOut();
-else start(token);
+// This document's sign-in for its life (an earlier document of the tab may have left another).
+if (token === null) {
+	sessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);
+	signOut();
+} else {
+	sessionStorage.setItem(PAGE_SIGN_IN_STORAGE, token);
+	start(token);
+}
 
-/** Starts the page signed in with `token`. */
+/** Starts the page signed in with `token`: what its link and its Sign out use, whatever storage keeps later. */
 function start(token: string): void {
 	void startPage<P4Principal>({
 		connect: () =>

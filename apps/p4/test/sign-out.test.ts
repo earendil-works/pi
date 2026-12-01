@@ -1,6 +1,8 @@
 // Signing the page out (`src/api/v1/sign-out.ts`, `/v1/web`'s `signOut`) in a browser, through the chrome's account
-// menu: the sign-in ends on the server and the page loads signed out; a token another tab kept meanwhile stays. (A refused or unreachable sign-out:
-// `plugins/chrome/test/account-menu.test.ts`.) Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// menu: the sign-in ends on the server and the page loads signed out; a token another tab kept meanwhile stays; the
+// sign-in ended is the one the page started with, also when another tab replaced or forgot the stored token before the
+// click. (A refused or unreachable sign-out: `plugins/chrome/test/account-menu.test.ts`.) Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -29,6 +31,33 @@ async function signedIn(fn: (page: OpenedPage) => Promise<void>): Promise<void> 
 	}
 }
 
+/** Anna's sign-ins left on the server, by id. */
+function left(page: OpenedPage): Promise<readonly string[]> {
+	return page.server.host.root(
+		async (ctx) =>
+			(await (await ctx.get(SignIns, {})).rows.ofPerson.page({ person: "anna" }, 10, ctx)).items.map(({ id }) => id),
+		context,
+	);
+}
+
+/** Another sign-in of Anna's, as another tab of the origin signing in again makes. */
+function anotherTab(page: OpenedPage): Promise<{ readonly id: string; readonly token: string }> {
+	return page.server.host.root(
+		async (ctx) =>
+			(await ctx.get(SignIns, {})).issue(
+				{
+					person: { id: "anna", name: "anna" },
+					provider: "test",
+					subject: "anna",
+					label: "tab 2",
+					kind: "browser",
+				},
+				ctx,
+			),
+		context,
+	);
+}
+
 /** Clicks the account menu's Sign out. */
 async function signOut(page: OpenedPage): Promise<void> {
 	await page.browser.click("[data-account-menu]");
@@ -41,30 +70,13 @@ describe("signing the page out", { skip: BROWSER_SKIP }, () => {
 			await signOut(page);
 			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
 			assert.equal(await page.browser.evaluate(TOKEN), null);
-			const left = await page.server.host.root(
-				async (ctx) => (await (await ctx.get(SignIns, {})).rows.ofPerson.page({ person: "anna" }, 10, ctx)).items,
-				context,
-			);
-			assert.deepEqual(left, []);
+			assert.deepEqual(await left(page), []);
 		});
 	});
 
 	it("keeps a token another tab kept meanwhile", async () => {
 		await signedIn(async (page) => {
-			const other = await page.server.host.root(
-				async (ctx) =>
-					(await ctx.get(SignIns, {})).issue(
-						{
-							person: { id: "anna", name: "anna" },
-							provider: "test",
-							subject: "anna",
-							label: "tab 2",
-							kind: "browser",
-						},
-						ctx,
-					),
-				context,
-			);
+			const other = await anotherTab(page);
 			// Another tab of the origin signed in again: the fetch is on its way when it stores its token.
 			await page.browser.evaluate(`(() => {
 				const real = window.fetch;
@@ -77,6 +89,33 @@ describe("signing the page out", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(
 				`document.querySelector("[data-account-menu]") !== null && ${TOKEN} === ${JSON.stringify(other.token)}`,
 			);
+		});
+	});
+
+	// Astra, ERNDL-1271 round 1, must 1: the click read the stored token, not the page's.
+	it("ends the sign-in the page started with when another tab stored another before the click", async () => {
+		await signedIn(async (page) => {
+			const [mine] = await left(page);
+			const other = await anotherTab(page);
+			await page.browser.evaluate(
+				`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(other.token)})`,
+			);
+			await signOut(page);
+			// The page loads again on the other tab's sign-in, which stays; the page's own ended.
+			await page.browser.wait(
+				`document.querySelector("[data-account-menu]") !== null && ${TOKEN} === ${JSON.stringify(other.token)}`,
+			);
+			assert.notEqual(mine, other.id);
+			assert.deepEqual(await left(page), [other.id]);
+		});
+	});
+
+	it("ends the sign-in the page started with when another tab forgot the stored token before the click", async () => {
+		await signedIn(async (page) => {
+			await page.browser.evaluate(`localStorage.removeItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
+			await signOut(page);
+			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
+			assert.deepEqual(await left(page), []);
 		});
 	});
 });
