@@ -89,8 +89,8 @@ test sign-ins end when the server stops), `host` (the server's host: `root`, the
 `close(ctx)`; workers idle 300 ms by default (`idleMs`). The test sign-ins sit beside the built-in sign-in plugin,
 whose link check judges a link by the token it carries and leaves a test token (another shape) alone. The tests' own `test/support.ts` adds the probe (`PROBE`:
 a plugin under test that drives a session's worker, serves the route's `SessionAgent` as a test sets it with `letIn` and
-`shut`, has the commands `probe.start` and `probe.commit` for a launched server, and whose route `GET /_probe/principal`
-answers who a request signed in as), the person `ANN`, `constantPlugin(name, value)` (a single-file worker plugin
+`shut`, has the commands `probe.start`, `probe.image` (the last started worker fits an image and collects after it) and
+`probe.commit` for a launched server, and whose route `GET /_probe/principal` answers who a request signed in as), the person `ANN`, `constantPlugin(name, value)` (a single-file worker plugin
 serving one value), `alive`, and for launched processes `launch` (a foreground `p4 server`) and `childrenOf`. Models:
 `test/skeleton.test.ts`, `plugins/runner/test/runner-e2e.test.ts`.
 
@@ -119,12 +119,13 @@ token (no cookie; the link is used up); a client links with that token as its su
 answers the owner, who reads and writes a notebook server code made in Pi (`test/plugins/boot/`).
 
 **5. The release** (`test/release/release.test.ts`, run by `npm run release:p4:local` against the install it makes
-outside the repository): what the package holds, the command, a worker forked from the release's own bundle, the
-page's base built in the install (an apply's web step reloaded, `GET /_chord/web/base` answers its hash), and a
-third-party plugin written against the installed API alone (type-checked; its own tests run on the installed
-`/v1/testing`, the plugin tier and end to end, the installed server forking its workers from the release's bundle;
-loaded from the Pi's user root, asked over the data directory's socket: a launched server has no sign-in to connect
-a client with). Run the bench against the install with `--release` (or the script's `--bench`).
+outside the repository): what the package holds, the command, a worker forked from the release's own bundle (it fits an
+image with the installed pi-images and collects after it), the page's base built in the install (an apply's web step
+reloaded, `GET /_chord/web/base` answers its hash), and a third-party plugin written against the installed API alone
+(type-checked; its own tests run on the installed `/v1/testing`, the plugin tier and end to end, the installed server
+forking its workers from the release's bundle; loaded from the Pi's user root, asked over the data directory's socket: a
+launched server has no sign-in to connect a client with). Run the bench against the install with `--release` (or the
+script's `--bench`).
 
 **6. An edit of the base** (`test/apply.test.ts`): a copy of p4 (`test/copied.ts`, rule 9's layout) launched as
 `p4 server`, its base files edited as an owner editing p4 does, then applied: the apply names them as restart needed

@@ -4745,14 +4745,15 @@ thread lives, whose idle exit is the one clock); a trap of the instance (its
 512 MiB memory ceiling, a panic) answers `undefined`, any other error rejects,
 and either loses only that instance. `onDropped` (on the calling thread) is
 called once each time an instance is dropped, after the processor let go of
-it (after a failed image, in a task of its own once the failure unwound, whose
-frames still reach the instance), so a host that wants the memory back before
-the engine's next collection can start one there. Each has a `/node` entry, which reads the
-wasm from the installed package and prepares images in a worker thread that
-exits after 30 s without images (`{ worker: false }` prepares them on the
-calling thread), and a `/cloudflare` entry, which imports the wasm as a
-Workers module and prepares on the calling thread (pi-images with `idleMs: 0`:
-no timer that only frees memory stays armed). None is loaded unless imported.
+it (after a failed image, in a task of its own, once the failure's frames,
+which still reach the instance, have unwound), so a host that wants the memory
+back before the engine's next collection can start one there. Each has a
+`/node` entry, which reads the wasm from the installed package and prepares
+images in a worker thread that exits after 30 s without images (`{ worker:
+false }` prepares them on the calling thread), and a `/cloudflare` entry,
+which imports the wasm as a Workers module and prepares on the calling thread
+(pi-images with `idleMs: 0`: no timer that only frees memory stays armed).
+None is loaded unless imported.
 A conversation whose model does not take images still gets the image; pi-ai
 replaces it with a placeholder in requests, and the diagnostic says so.
 
