@@ -29,8 +29,9 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
 }
 
 /**
- * The promised declarations `/v1` re-exports, which every base reads (ERNDL-1244, ERNDL-1265): the things layer's shared
- * names and kinds (what they import of the things plugin with them), the harness's shared names, and the built-in kinds.
+ * The promised declarations `/v1` re-exports, which every base reads (ERNDL-1244, ERNDL-1265, ERNDL-1311): the things
+ * layer's shared names, kinds and lists (what they import of the things plugin with them), the harness's shared names,
+ * and the built-in kinds.
  */
 const PROMISED = [
 	"plugins/harness/contract.ts",
@@ -41,8 +42,12 @@ const PROMISED = [
 	"plugins/things/group.ts",
 	"plugins/things/interface.ts",
 	"plugins/things/kind.ts",
+	"plugins/things/kinds-view.ts",
+	"plugins/things/lists.ts",
+	"plugins/things/locate.ts",
 	"plugins/things/makes.ts",
 	"plugins/things/messages.ts",
+	"plugins/things/who-may.ts",
 	"plugins/things/workspace.ts",
 ];
 
@@ -70,11 +75,17 @@ describe("the bases", () => {
 				"plugins/things/contract.web.ts",
 				"plugins/things/me.ts",
 				"plugins/things/held-make.ts",
+				"plugins/things/lists-page.ts",
 				"plugins/things/names.ts",
 				"plugins/things/people-page.ts",
 				"plugins/things/texts.ts",
 				"plugins/things/thing-page.ts",
+				"plugins/things/thing-part.ts",
+				"src/api/v1/held.ts",
 				"src/api/v1/index.ts",
+				"src/api/v1/route.ts",
+				"src/api/v1/sheet.ts",
+				"src/api/v1/view-host.ts",
 				"src/api/v1/web.ts",
 				"src/api/v1/with-ticks.ts",
 				"src/app.ts",
