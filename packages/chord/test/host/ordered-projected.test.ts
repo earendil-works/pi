@@ -21,7 +21,7 @@ import { OrderedSource, type Projection } from "../../src/host/ordered-source.ts
 import { OrderedWindow } from "../../src/host/ordered-window.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
-import { expectCollected, flushed, following, metered } from "../support.ts";
+import { valuesOf as callValues, changesOf, expectCollected, flushed, following, metered } from "../support.ts";
 import { idsOf, type Row, Rows, Runtime, Screen, Source } from "./fixtures/ordered.ts";
 
 /** A record of the owner's: what its array holds (its row's `hidden` is the viewer's mark, not the record's). */
@@ -40,9 +40,12 @@ class Records {
 	readonly made: { readonly id: string; readonly row: WeakRef<Row> }[] = [];
 	/** Whether `made` records the projections. */
 	recording = false;
+	/** The records whose projection throws (an owner's bug a test makes). */
+	readonly refused = new Set<string>();
 
 	/** The member's row of `item`: its order fields its name and its mark. */
 	readonly project = (item: Item): Row => {
+		if (this.refused.has(item.id)) throw new Error(`no row for ${item.id}`);
 		const row = { id: item.id, name: item.name, hidden: this.marks.get(item.id) === true };
 		if (this.recording) this.made.push({ id: item.id, row: new WeakRef(row) });
 		return row;
@@ -89,7 +92,7 @@ class Records {
 	}
 
 	#in(item: Item): Op {
-		const row = this.project(item);
+		const row = this.#rowOf(item);
 		let at = 0;
 		while (at < this.values.length && Rows.compare(this.#rowOf(this.values[at]!), row) < 0) at++;
 		this.values.splice(at, 0, item);
@@ -99,6 +102,11 @@ class Records {
 	/** A value's row for the owner's own sorting (not counted as Chord's projections). */
 	#rowOf(item: Item): Row {
 		return { id: item.id, name: item.name, hidden: this.marks.get(item.id) === true };
+	}
+
+	/** A failure call: the source fails (its runtime's). */
+	fail(error: unknown): void {
+		for (const observer of [...this.#observers]) observer.advance({ kind: "failed", error }, context);
 	}
 
 	#tell(ops: Op[]): void {
@@ -380,6 +388,85 @@ describe("an array spliced in place", () => {
 		expect(inPlace.window.rows).toEqual(copied.window.rows);
 		projected.detach();
 		plainSource.detach();
+	});
+});
+
+describe("a project that throws", () => {
+	/** The messages of `w`'s host errors of `kind`. */
+	const reports = (errors: readonly HostError[], kind: string) =>
+		errors.filter((error) => error.kind === kind).map((error) => (error as { error: Error }).error.message);
+
+	it("fails the list whose window it fills, keeping its last rows, reported once per episode; the next value heals it", async () => {
+		const w = await world(2);
+		for (const id of "bdf") w.records.put({ id, name: id });
+		const narrow = await following(await w.host.get(Screen, { view: "narrow", group: "records" }, context), "list");
+		const wide = await w.host.get(Screen, { view: "wide", group: "records" }, context);
+		const calls = changesOf(await wide.list.watch(context));
+		await wide.more(context);
+		await flushed();
+		expect([idsOf(narrow.list.value), idsOf(wide.list.value)]).toEqual(["bd", "bdf"]);
+		// "e", named to sort behind "f", enters only the wide window (the narrow one's splices stop before it): its
+		// projection throws there, twice: one failure episode, one report.
+		w.records.refused.add("e");
+		w.records.put({ id: "e", name: "g" });
+		w.records.put({ id: "e", name: "h" });
+		await flushed();
+		const told = callValues(calls);
+		expect(told.at(-1)).toEqual({ failed: "no row for e" });
+		expect(told.at(-2)).toMatchObject({ rows: [{ id: "b" }, { id: "d" }, { id: "f" }] });
+		expect(idsOf(narrow.list.value)).toBe("bd");
+		expect(reports(w.errors, "query_failed")).toEqual(["no row for e"]);
+		// Fixed, the next value heals it, taken whole.
+		w.records.refused.delete("e");
+		w.records.put({ id: "a", name: "a" });
+		await flushed();
+		expect([idsOf(wide.list.value), idsOf(narrow.list.value)]).toEqual(["abdfe", "abd"]);
+		// Throwing again is a new episode: reported again.
+		w.records.refused.add("c");
+		w.records.put({ id: "c", name: "i" });
+		await flushed();
+		expect(reports(w.errors, "query_failed")).toEqual(["no row for e", "no row for c"]);
+		expect(reports(w.errors, "follow_failed")).toEqual([]);
+		await w.host.close(context);
+	});
+
+	it("rejects a more whose page it fills and leaves the window as it was; the healed value reads its page", async () => {
+		const w = await world(2);
+		for (const id of "bdfh") w.records.put({ id, name: id });
+		const screen = await w.host.get(Screen, { view: "v", group: "records" }, context);
+		const calls = changesOf(await screen.list.watch(context));
+		await flushed();
+		expect(idsOf(screen.list.value)).toBe("bd");
+		w.records.refused.add("f");
+		await expect(screen.more(context)).rejects.toThrow(/no row for f/);
+		await flushed();
+		// Its one call: the failure (no rows changed before it).
+		expect(callValues(calls)).toEqual([{ failed: "no row for f" }]);
+		w.records.refused.delete("f");
+		w.records.put({ id: "a", name: "a" });
+		await flushed();
+		// The page asked while it failed is read by the value that heals it.
+		expect(idsOf(screen.list.value)).toBe("abdfh");
+		expect(reports(w.errors, "query_failed")).toEqual(["no row for f"]);
+		await w.host.close(context);
+	});
+
+	it("leaves a source's failure to the source: reported once as its own, its lists quiet", async () => {
+		const w = await world(2);
+		for (const id of "bdf") w.records.put({ id, name: id });
+		const one = await following(await w.host.get(Screen, { view: "one", group: "records" }, context), "list");
+		const two = await w.host.get(Screen, { view: "two", group: "records" }, context);
+		const calls = changesOf(await two.list.watch(context));
+		await flushed();
+		w.records.fail(new Error("the view is down"));
+		await flushed();
+		expect(callValues(calls).at(-1)).toEqual({ failed: "the view is down" });
+		expect(() => one.list.value).toThrow(/the view is down/);
+		expect([reports(w.errors, "follow_failed"), reports(w.errors, "query_failed")]).toEqual([
+			["the view is down"],
+			[],
+		]);
+		await w.host.close(context);
 	});
 });
 

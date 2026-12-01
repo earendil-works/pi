@@ -36,10 +36,18 @@ export type OrderedFrom = { readonly kind: "first" } | { readonly kind: "end"; r
  */
 export type OrderedChange = { readonly kind: "whole" } | { readonly kind: "ops"; readonly ops: Op[] };
 
+/**
+ * Why a window has no current rows: its source failed (the source reports it, once), or a row of its own could not be
+ * made (a `project` that threw: its list reports it, as a SQL list's mapping that throws).
+ */
+export type WindowFailure =
+	| { readonly kind: "source"; readonly error: unknown }
+	| { readonly kind: "row"; readonly error: unknown };
+
 /** Who a window tells: its list. */
 export interface OrderedWindowOwner {
 	shown(window: OrderedWindow, change: OrderedChange): void;
-	failed(window: OrderedWindow, error: unknown): void;
+	failed(window: OrderedWindow, failure: WindowFailure): void;
 	retired(window: OrderedWindow): void;
 }
 
@@ -167,27 +175,48 @@ export class OrderedWindow implements RowsListener {
 			this.#asked++;
 			return;
 		}
-		const ops = this.#extend();
+		let ops: Op[];
+		try {
+			ops = this.#extend();
+		} catch (error) {
+			if (!(error instanceof Unprojected)) throw error;
+			// Its rows unchanged; it fails as below, the request kept for the value that heals it (a failed list's `more`).
+			this.#asked++;
+			this.#rowFailed(error);
+			return;
+		}
 		this.#took++;
 		if (ops.length > 0) this.#owner.shown(this, { kind: "ops", ops });
 	}
 
 	sourceChanged(rows: OrderedRowsValue, splices: readonly SourceSplice[] | undefined): void {
 		const before = this.#rows;
-		const ops =
-			splices === undefined || before === undefined || this.#failed ? undefined : this.#follow(rows, splices);
-		this.#failed = false;
-		if (ops === undefined) {
-			this.#whole(rows);
-			this.#owner.shown(this, { kind: "whole" });
-		} else if (ops.length > 0) {
-			this.#owner.shown(this, { kind: "ops", ops });
+		let ops: Op[] | undefined;
+		try {
+			ops = splices === undefined || before === undefined || this.#failed ? undefined : this.#follow(rows, splices);
+			if (ops === undefined) this.#whole(rows);
+		} catch (error) {
+			if (!(error instanceof Unprojected)) throw error;
+			// A `project` threw (the owner's code, as a SQL list's mapping that throws on a loaded row): nothing of the
+			// window changed; its list fails with its last rows (and reports it once per failure episode), and the next
+			// value heals it, taken whole.
+			this.#rowFailed(error);
+			return;
 		}
+		this.#failed = false;
+		if (ops === undefined) this.#owner.shown(this, { kind: "whole" });
+		else if (ops.length > 0) this.#owner.shown(this, { kind: "ops", ops });
 	}
 
 	sourceFailed(error: unknown): void {
 		this.#failed = true;
-		this.#owner.failed(this, error);
+		this.#owner.failed(this, { kind: "source", error });
+	}
+
+	/** A `project` threw (`Unprojected`): it fails as for its source, its own failure (the next value heals it). */
+	#rowFailed(thrown: Unprojected): void {
+		this.#failed = true;
+		this.#owner.failed(this, { kind: "row", error: thrown.error });
 	}
 
 	sourceRetired(): void {
@@ -206,7 +235,6 @@ export class OrderedWindow implements RowsListener {
 		// follows; a kept end with no page asked stays.
 		let moves: boolean;
 		if (this.#firstPage) {
-			this.#firstPage = false;
 			count = Math.min(this.#first * (1 + asked), rows.length);
 			moves = true;
 		} else {
@@ -214,7 +242,9 @@ export class OrderedWindow implements RowsListener {
 			moves = asked > 0 && this.#end !== undefined;
 			if (moves) count = Math.min(count + asked * this.#first, rows.length);
 		}
+		// Projected before anything changes: a `project` that throws leaves the window as it was.
 		const shown = this.#rowsOf(rows, 0, count);
+		this.#firstPage = false;
 		if (moves) this.#end = count < rows.length ? endOf(this.#data, fields(shown[count - 1])) : undefined;
 		this.#took += asked;
 		this.#asked = 0;
@@ -372,7 +402,7 @@ export class OrderedWindow implements RowsListener {
 		const project = this.#project;
 		if (project === undefined) return values.slice(from, to) as JsonValue[];
 		const rows = new Array<JsonValue>(to - from);
-		for (let at = from; at < to; at++) rows[at - from] = project(values[at]);
+		for (let at = from; at < to; at++) rows[at - from] = projectedBy(project, values[at]);
 		chordMetrics(this.context.telemetry.metrics)
 			.counter("chord.ordered.projected")
 			.add(to - from);
@@ -382,7 +412,25 @@ export class OrderedWindow implements RowsListener {
 	/** `value` projected to its row (counted: `chord.ordered.projected`). */
 	#projected(project: Projection, value: unknown): JsonValue {
 		chordMetrics(this.context.telemetry.metrics).counter("chord.ordered.projected").add(1);
+		return projectedBy(project, value);
+	}
+}
+
+/** What a `project` threw, carried out of the window's work (told apart from Chord's own throws), never further. */
+class Unprojected {
+	readonly error: unknown;
+
+	constructor(error: unknown) {
+		this.error = error;
+	}
+}
+
+/** `value`'s row by `project` (the owner's code): what it throws comes out as `Unprojected`. */
+function projectedBy(project: Projection, value: unknown): JsonValue {
+	try {
 		return project(value);
+	} catch (error) {
+		throw new Unprojected(error);
 	}
 }
 

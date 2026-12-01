@@ -186,7 +186,8 @@ observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []
 - **Hold your own values, project at the window.** With `{ project }` the array holds anything (your cached records)
   and `project` makes the member's row of one; Chord calls it only for the values a window shows, the first past a
   window's end, and the probes of a search through a kept end (`chord.ordered.projected`). Without it, the array holds
-  the rows themselves.
+  the rows themselves. A `project` that throws fails the lists it was making rows for (reported `query_failed`, their
+  last rows kept) until the next value.
 - **Keep the order of the projections.** The array is in the member's order of its values' rows as they project now.
   Whatever changes a value's row (a mark, a field) you tell as a splice of that value, out and back in at its place, in
   the same batch: Chord never projects a value again on its own.

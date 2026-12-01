@@ -82,7 +82,7 @@ async function windowOn(source: StubSource, first: number, from: OrderedFrom = {
 				if (change.kind === "ops") expect(applyImmutable(value as unknown as JsonValue, change.ops)).toEqual(next);
 				value = next;
 			},
-			failed: (_window, error) => void failures.push(error),
+			failed: (_window, { error }) => void failures.push(error),
 			retired: () => void retired++,
 		},
 		context,

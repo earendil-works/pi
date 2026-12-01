@@ -2363,7 +2363,11 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   comparison), and the probes of a binary search through a kept end (a whole value: a first value, a value after a
   failure, a restart, ops that are no splices), O(log n). Counted: `chord.ordered.projected`. Nothing is cached per
   value: a window holds the projections of its own rows, each list its own (two screens of one view project its first
-  rows twice); a projection made to compare goes once compared.
+  rows twice); a projection made to compare goes once compared. A `project` that throws is the list's own row-making
+  code failing, as a SQL list's mapping that throws on a loaded row: nothing of the window changes, its list fails with
+  its last rows and reports it (`query_failed`, once per failure episode), a `more` whose page it fills rejects (its
+  request kept), and the next value heals it, taken whole. A source's own failure stays the source's: reported once as
+  `follow_failed`, its lists quiet.
 - **The window** (one per list, `ordered-window.ts`): the source's rows from the start of the order through the end, a
   position (the end row's values of the effective order, `OrderedEnd`), or all rows while it has none. The first value
   is a first page (`first` rows, the end at the last of them when more rows follow) or, opening through a kept end, the
