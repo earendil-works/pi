@@ -11,6 +11,7 @@
 // computed from it and the caller's rows, never stored.
 
 import { arr, type Static, str, type TableItem } from "@earendil-works/p4/v1";
+import { AGENTS, EVERYONE } from "./contract.ts";
 import { implementedName, type OwnerHistories } from "./interface.ts";
 import type { KindInfo, Makers } from "./kind.ts";
 import type { Counted } from "./rules.ts";
@@ -92,6 +93,9 @@ export type MakeCatalog = {
 	ownerMakes(here: string): Makes;
 };
 
+/** A kind's or workspace kind's guests defaults when it declares none. */
+export const NO_GUESTS: readonly string[] = [];
+
 /**
  * The catalog of `kinds` (the registered thing kinds) and `workspaceKinds` (the registered workspace kinds), with the
  * interfaces' owners `owners` installed: a kind's interface Make tick only where it is listed as implementing it
@@ -133,9 +137,6 @@ export function catalogOf(
 	};
 	return catalog;
 }
-
-/** A workspace kind's guests defaults when it declares none. */
-const NO_GUESTS: readonly string[] = [];
 
 /** A party's Make ticks in a workspace: those it is given there and those withheld from it there. */
 export type MakeRows = {
@@ -180,14 +181,18 @@ export function makesOf(
 	const vetoed = counted.agent ? rows.withheld.get(AGENTS) : undefined;
 	const everyone = rows.given.get(EVERYONE);
 	const everyoneWithheld = rows.withheld.get(EVERYONE);
-	const guestTicks =
-		counted.guests && everyone !== undefined
-			? new Set(guests.filter((tick) => everyone.has(tick) && everyoneWithheld?.has(tick) !== true))
-			: undefined;
+	const guestDefaults = counted.guests && guests.length > 0 ? new Set(guests) : undefined;
+	// Per kind: a guest default covers it and Everyone may make it here (after Everyone's withholdings).
+	const guestsMake = (kind: CatalogKind) =>
+		guestDefaults !== undefined &&
+		covers(guestDefaults, kind) &&
+		everyone !== undefined &&
+		covers(everyone, kind) &&
+		(everyoneWithheld === undefined || !covers(everyoneWithheld, kind));
 	return offerOf(catalog, here, maker, (kind) => {
 		if (takenFromNamed !== undefined && covers(takenFromNamed, kind)) return false;
 		if (vetoed !== undefined && covers(vetoed, kind)) return false;
-		if (guestTicks !== undefined && covers(guestTicks, kind)) return true;
+		if (guestsMake(kind)) return true;
 		for (const party of counted.parties) {
 			const given = rows.given.get(party);
 			if (given === undefined || !covers(given, kind)) continue;
@@ -208,10 +213,6 @@ export function ownerMakesOf(catalog: MakeCatalog, here: string, taken: Readonly
 	const offered = new Set(all);
 	return catalog.kinds.filter((kind) => offered.has(kind.name) && !covers(taken, kind)).map(({ name }) => name);
 }
-
-/** The party keys of everyone here and of the agents (`partyKey`'s). */
-const EVERYONE = "everyone";
-const AGENTS = "agents";
 
 /** Whether one of `ticks` covers `kind`: every kind, the kind itself, or its interface. */
 function covers(ticks: ReadonlySet<string>, kind: CatalogKind): boolean {

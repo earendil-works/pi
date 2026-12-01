@@ -6,6 +6,7 @@ import type { TableItem } from "@earendil-works/p4/v1";
 import { ticksOf } from "@earendil-works/p4/v1";
 import { implementedName, type OwnerHistories } from "./interface.ts";
 import { type KindInfo, tickFor } from "./kind.ts";
+import { NO_GUESTS } from "./makes.ts";
 import type { KindsLookup } from "./rules.ts";
 
 /** The kinds as the store reads them: the rules' lookup, and each kind's data. */
@@ -15,9 +16,6 @@ export type Kinds = KindsLookup & { info(kind: string): KindInfo | undefined };
 type KindTicks = { readonly all: readonly string[]; readonly people: readonly string[] };
 
 const NO_TICKS: KindTicks = { all: [], people: [] };
-
-/** A kind's guests defaults when it declares none. */
-const NO_GUESTS: readonly string[] = [];
 
 /**
  * The kinds of `table` (the `ThingKinds` registry's value, one generation) as `Kinds`, with the interfaces' owners

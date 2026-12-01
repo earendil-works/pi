@@ -36,7 +36,7 @@ export async function offeredTo(
 	if (caller.kind === "person" && isOwner(q, caller.person)) return everyone(q, context);
 	const at = whereFrom(q, keysOf(q, caller));
 	const parties = new Set<string>();
-	for (const party of await offered(workspace, at, caller, context)) if (NAMED.test(party)) parties.add(party);
+	for (const party of offered(workspace, at, caller, context)) if (NAMED.test(party)) parties.add(party);
 	return parties;
 }
 
@@ -64,9 +64,9 @@ export async function offers(
 	}
 	const key = partyKey(party);
 	if (!NAMED.test(key)) return false;
-	if (workspace !== undefined && (await offered(workspace, [], caller, context)).has(key)) return true;
+	if (workspace !== undefined && offered(workspace, [], caller, context).has(key)) return true;
 	const meets = q.meetings(keysOf(q, caller), key);
-	return meets.size > 0 && (await offered(undefined, meets, caller, context)).has(key);
+	return meets.size > 0 && offered(undefined, meets, caller, context).has(key);
 }
 
 /**

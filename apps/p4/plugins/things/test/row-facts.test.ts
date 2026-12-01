@@ -1,30 +1,42 @@
-// A row's facts (`row-facts.ts`, target §14): a kind's plugin sets when a thing or a workspace of its kind was last
-// active, what it asks of its viewers and its summary, in one commit, a field left out kept; refused for a row of
-// another kind, a kind declaring no summary, a summary its schema refuses or longer than 512 bytes, an attention that
-// is none of the four; a new summary version migrates every stored summary below it once its plugin registers it,
-// in batches, and one `migrate` turns into what its schema refuses becomes none, reported.
+// A row's facts (`row-facts.ts`, target §14): a kind's plugin publishes, after its own commit, when a thing or a
+// workspace of its kind was last active, what it asks of its viewers and its summary, a field left out kept; a kind's
+// start publishes them again (a crash between heals); a fact asks no view; refused for a row of
+// another kind, a kind declaring no summary, a summary its schema refuses or longer than 512 bytes of UTF-8, an
+// attention that is none of the four; a new summary version migrates every stored summary below it once its plugin
+// registers it, in batches read in index order, and a `migrate` result its declaration refuses, or a `migrate` that
+// throws, leaves that row with none, reported; a workspace kind's summary follows the version rule.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
+import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	BACKGROUND_CONTEXT as context,
+	createHost,
 	defineFacet,
 	defineSummary,
 	defineThing,
 	defineWorkspace,
 	int,
 	isChordError,
+	local,
+	method,
 	obj,
+	openStore,
 	opt,
+	type P4Principal,
 	type Reference,
+	Server,
+	sqliteBackend,
 	str,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
+import { World as TheWorld } from "../world.ts";
 import { Board } from "./kinds.ts";
-import { type World, world } from "./world.ts";
+import { recorded } from "./plans.ts";
+import { RUNTIME, THINGS, type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
@@ -185,6 +197,248 @@ describe("a kind's next summary", () => {
 	it("a summary its migrate turns into what its schema refuses becomes none, reported", async (t) => {
 		const { rows, reported } = await three(t);
 		assert.deepEqual(factsOf("things", rows[2]!).summary, null);
-		assert.ok(reported.mock.calls.some((call) => String(call.arguments[0]).includes("test.noted summary migrated")));
+		assert.ok(reported.mock.calls.some((call) => String(call.arguments[0]).includes("could not be migrated")));
 	});
 });
+
+describe("a summary's bound", () => {
+	it("is 512 bytes of JSON in UTF-8, ASCII or not; a refused write changes nothing", async () => {
+		const thing = await noted();
+		const ascii = (n: number) => ({ title: "x".repeat(n) });
+		const accents = (n: number, more = "") => ({ title: "é".repeat(n) + more });
+		// `{"title":""}` is 12 bytes.
+		await setRowFacts(things, Noted, { row: thing, summary: ascii(500) }, context);
+		await refused(setRowFacts(things, Noted, { row: thing, touchedAt: 7, summary: ascii(501) }, context));
+		await setRowFacts(things, Noted, { row: thing, summary: accents(250) }, context);
+		await refused(setRowFacts(things, Noted, { row: thing, touchedAt: 7, summary: accents(250, "x") }, context));
+		assert.deepEqual(factsOf("things", thing).summary, accents(250));
+		assert.notEqual(factsOf("things", thing).touchedAt, 7);
+	});
+
+	it("holds for a migrated summary: one over it becomes none, reported, the others migrate", async (t) => {
+		const [long, short] = [await noted("long"), await noted("short")];
+		await setRowFacts(things, Noted, { row: long, summary: { title: "x".repeat(300) } }, context);
+		await setRowFacts(things, Noted, { row: short, summary: { title: "y" } }, context);
+		const Doubled = defineSummary({
+			version: 2,
+			schema: obj({ title: str() }),
+			fields: ["title"],
+			migrate: (old) => ({ title: `${(old as { title: string }).title}${(old as { title: string }).title}` }),
+		});
+		const reported = t.mock.method(console, "error", () => {});
+		await w.reload(PLUGIN, context, notedFacet(Noted.evolve((e) => e, { summary: Doubled })));
+		await eventually(
+			() => Promise.resolve(factsOf("things", short).summaryVersion),
+			(version) => version === 2,
+		);
+		assert.deepEqual(factsOf("things", short).summary, { title: "yy" });
+		assert.deepEqual([factsOf("things", long).summary, factsOf("things", long).summaryVersion], [null, 0]);
+		assert.ok(reported.mock.calls.some((call) => String(call.arguments[0]).includes(long)));
+	});
+});
+
+describe("a migration", () => {
+	it("a migrate that throws for one row leaves that row with none, reported; the batch, the other kinds go on", async (t) => {
+		const rows = [await noted("a"), await noted("boom"), await noted("c")];
+		for (const row of rows)
+			await setRowFacts(things, Noted, { row, summary: { title: row === rows[1] ? "boom" : "ok" } }, context);
+		const chats: string[] = [];
+		for (let i = 0; i < 3; i++) {
+			const chat = await store.makeWorkspace(
+				{ kind: Chat.name, workspace: pi, name: `c${i}`, input: {}, by: BY },
+				context,
+			);
+			await setRowFacts(things, Chat, { row: chat, summary: { turns: i === 1 ? 13 : i } }, context);
+			chats.push(chat);
+		}
+		const throwing = (bad: (old: unknown) => boolean) => (old: unknown) => {
+			if (bad(old)) throw new Error("this row's shape");
+			return old as never;
+		};
+		const NotedNext = defineSummary({
+			version: 2,
+			schema: NotedV1.schema,
+			fields: [],
+			migrate: throwing((old) => (old as { title?: string }).title === "boom"),
+		});
+		const ChatNext = defineSummary({
+			version: 2,
+			schema: Chat.info.summary!.schema,
+			fields: [],
+			migrate: throwing((old) => (old as { turns: number }).turns === 13),
+		});
+		const reported = t.mock.method(console, "error", () => {});
+		const ChatV2 = defineWorkspace(Chat.name, { ...Chat.info, summary: ChatNext });
+		await w.reload(
+			PLUGIN,
+			context,
+			defineFacet((host) => {
+				thingServer(host, Noted.evolve((e) => e, { summary: NotedNext }) as unknown as typeof Noted, {
+					implement: () => ({}),
+				});
+				workspaceServer(host, ChatV2, {});
+			}),
+		);
+		await eventually(
+			() =>
+				Promise.resolve([
+					...rows.map((row) => factsOf("things", row).summaryVersion),
+					...chats.map((chat) => factsOf("workspaces", chat).summaryVersion),
+				]),
+			(versions) => versions.join() === "2,0,2,2,0,2",
+		);
+		assert.equal(
+			reported.mock.calls.filter((call) => String(call.arguments[0]).includes("could not be migrated")).length,
+			2,
+		);
+	});
+
+	it("reads, for each batch, only its own rows: index `by_summary` in its order, no sort", async (t) => {
+		const recording = recorded(/things\.store:things\.(things|workspaces)/);
+		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
+		const host = createHost<P4Principal>({
+			address: Server(),
+			principal: { kind: "server" },
+			store,
+			onError: () => {},
+		});
+		t.after(async () => {
+			await host.close(context);
+			await store.close(context);
+		});
+		const facets = [THINGS, RUNTIME, { name: PLUGIN, facet: notedFacet(Noted) }];
+		await host.load(facets, context);
+		const s = await host.get(ThingsStore, {}, context);
+		const t2 = await host.get(Things, {}, context);
+		const root = (await s.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const made = await s.make({ kind: Noted.name, name: "n", workspace: root, input: {}, by: BY }, context);
+		await setRowFacts(t2, Noted, { row: made, summary: { title: "t" } }, context);
+		const plans = await recording.plansOf(async (begin) => {
+			begin();
+			await host.reload(
+				[THINGS, RUNTIME, { name: PLUGIN, facet: notedFacet(Noted.evolve((e) => e, { summary: NotedV2 })) }],
+				context,
+			);
+			await eventually(
+				async () =>
+					(
+						await recording
+							.unrecorded(`SELECT summaryVersion AS v FROM "things.store:things.things" WHERE thing = ?`)
+							.get(made)
+					)?.v,
+				(v) => v === 2,
+			);
+		});
+		const migrations = plans.filter((plan) => plan.some((step) => step.includes("by_summary")));
+		assert.ok(migrations.length > 0, plans.map((plan) => plan.join(" | ")).join("\n"));
+		for (const plan of migrations) assert.ok(!plan.some((step) => step.includes("TEMP B-TREE")), plan.join(" | "));
+	});
+});
+
+describe("facts and the World", () => {
+	it("a fact published asks no view and computes nothing, a group view and watched workspaces below too", async (t) => {
+		const flush = t.mock.method(TheWorld.prototype, "flush");
+		const fresh = await world(context, [{ name: PLUGIN, facet: notedFacet(Noted) }]);
+		t.after(() => fresh.close(context));
+		const s = await fresh.host.get(ThingsStore, {}, context);
+		const t2 = await fresh.host.get(Things, {}, context);
+		const engine = flush.mock.calls[0]!.this as TheWorld;
+		flush.mock.restore();
+		const root = (await s.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const team = await s.makeWorkspace(
+			{ kind: "things.plain", workspace: root, name: "Team", input: {}, by: BY },
+			context,
+		);
+		const chat = await s.makeWorkspace({ kind: Chat.name, workspace: team, name: "c", input: {}, by: BY }, context);
+		const owner = (await s.machineOwner({}, context)).person;
+		const quiet = { advance() {}, end() {} };
+		const held = [
+			await engine.attach(chat, { kind: "person", person: owner }, quiet, context),
+			await engine.attach(team, { kind: "person", person: owner }, quiet, context),
+		];
+		const group = await s.makeWorkspaceGroup({ workspace: team, name: "g", source: BY }, context);
+		const groupView = await engine.attachGroup(group, { kind: "person", person: owner }, quiet, context);
+		const [asks, computes, groupAsks] = ["things.world.asks", "things.world.computes", "things.world.group_asks"].map(
+			(n) => fresh.count(n),
+		);
+		const iterate = Map.prototype[Symbol.iterator];
+		let visited = 0;
+		Map.prototype[Symbol.iterator] = function (this: Map<unknown, unknown>) {
+			visited += this.size;
+			return iterate.call(this);
+		};
+		try {
+			await setRowFacts(
+				t2,
+				Chat,
+				{ row: chat, touchedAt: 99, attention: "working", summary: { turns: 4 } },
+				context,
+			);
+		} finally {
+			Map.prototype[Symbol.iterator] = iterate;
+		}
+		assert.deepEqual(
+			["things.world.asks", "things.world.computes", "things.world.group_asks"].map((n) => fresh.count(n)),
+			[asks, computes, groupAsks],
+		);
+		assert.ok(visited < 16, `${visited} Map entries visited`);
+		for (const attached of [...held, groupView]) attached?.detach();
+	});
+
+	it("a kind publishes its rows' facts again at its start: a crash between its commit and the facts heals", async () => {
+		// The kind's own state (its plugin's store, here a map): what its facts should be.
+		const own = new Map<string, number>();
+		const republishing = () =>
+			defineFacet((host) => {
+				thingServer(host, Noted, { implement: () => ({}) });
+				workspaceServer(host, Chat, {});
+				host.serve(Reconcile, (_params, self) => {
+					const t2 = self.get(Things, {});
+					self.onLive(async (ctx) => {
+						for (const [row, turns] of own) await setRowFacts(t2, Chat, { row, summary: { turns } }, ctx);
+					});
+					return { ready: async () => null };
+				});
+			});
+		await w.reload(PLUGIN, context, republishing());
+		const chat = await store.makeWorkspace({ kind: Chat.name, workspace: pi, name: "c", input: {}, by: BY }, context);
+		await setRowFacts(things, Chat, { row: chat, summary: { turns: 1 } }, context);
+		// The kind commits turn 2 and crashes before publishing it.
+		own.set(chat, 2);
+		await w.reload(PLUGIN, context, republishing());
+		await (await w.host.get(Reconcile, {}, context)).ready(context);
+		await eventually(
+			() => Promise.resolve(factsOf("workspaces", chat).summary),
+			(summary) => (summary as { turns: number } | null)?.turns === 2,
+		);
+	});
+
+	it("a workspace kind's summary of a new shape at the same version is refused, reported; the one before stays", async (t) => {
+		const chat = await store.makeWorkspace({ kind: Chat.name, workspace: pi, name: "c", input: {}, by: BY }, context);
+		const reported = t.mock.method(console, "error", () => {});
+		const Reshaped = defineWorkspace(Chat.name, {
+			...Chat.info,
+			summary: defineSummary({ version: 1, schema: obj({ words: int() }), fields: [] }),
+		});
+		await w.reload(
+			PLUGIN,
+			context,
+			defineFacet((host) => {
+				thingServer(host, Noted, { implement: () => ({}) });
+				workspaceServer(host, Reshaped, {});
+			}),
+		);
+		await eventually(
+			() =>
+				Promise.resolve(
+					reported.mock.calls.some((call) => String(call.arguments[0]).includes("summary is refused")),
+				),
+			(seen) => seen,
+		);
+		await setRowFacts(things, Chat, { row: chat, summary: { turns: 5 } }, context);
+		await refused(setRowFacts(things, Chat, { row: chat, summary: { words: 5 } }, context));
+	});
+});
+
+/** The reconciling kind's object (`a kind publishes its rows' facts again at its start`). */
+const Reconcile = local("test.noted-reconcile", { version: 1, params: {}, members: { ready: method() } });

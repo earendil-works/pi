@@ -202,7 +202,7 @@ function mayNotMake(request: MakeRequest): Error {
 function offered(request: MakeRequest, caller: Caller, ctx: Ctx<P4Principal>): Checked<string> {
 	return {
 		allowed: async (asks) => {
-			const makes = (await asks.answer(request.workspace, request.workspace, caller, ctx))?.makes ?? [];
+			const makes = asks.answer(request.workspace, request.workspace, caller, ctx)?.makes ?? [];
 			return mayMake(makes, { name: request.kind });
 		},
 		refused: () => {

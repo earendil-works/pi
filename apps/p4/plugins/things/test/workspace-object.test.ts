@@ -34,6 +34,7 @@ import { thingServer, workspaceServer } from "../thing-server.ts";
 import { TickWrites } from "../ticks.ts";
 import { TreeWrites } from "../tree.ts";
 import { defineWorkspace, Workspace } from "../workspace.ts";
+import { World as TheWorld } from "../world.ts";
 import { refused } from "./kind-server.ts";
 import {
 	Board,
@@ -284,7 +285,7 @@ describe("linking", () => {
 });
 
 describe("what linking costs", () => {
-	it("reads, for its check, the link of each workspace above only, not the thing's links elsewhere (cost audit)", async () => {
+	it("reads, for its check, the link of each workspace above only, not the thing's links elsewhere (cost audit)", async (t) => {
 		// A plan made in Pi and linked in 60 other workspaces; Ada, with Link in Pi and Team, links it into Team.
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", pi);
@@ -293,13 +294,22 @@ describe("what linking costs", () => {
 		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
 		for (let i = 0; i < 60; i++)
 			await store.link({ workspace: await plain(pi, `elsewhere ${i}`), thing: plan }, context);
+		// The check runs in the World's `commitIf`: every read of where the plan is linked, counted there.
+		let everyLink = 0;
+		const commitIf = TheWorld.prototype.commitIf;
+		t.mock.method(TheWorld.prototype, "commitIf", function (this: TheWorld, ...args: Parameters<typeof commitIf>) {
+			const index = this.c.links.index.bind(this.c.links);
+			t.mock.method(this.c.links, "index", (name: "here" | "byThing") => {
+				if (name === "byThing") everyLink++;
+				return index(name);
+			});
+			return commitIf.apply(this, args);
+		});
 		await holding(ada.principal, team, async (ref, ctx) => {
 			await until(ref.state, () => ref.linkThing !== undefined, within("Link in Team", ctx));
-			const rows = w.count("things.world.computes");
 			await ref.linkThing!({ thing: plan }, ctx);
-			const read = w.count("things.world.computes") - rows;
-			// Team's line and Pi's link of the plan, then Team read again by the commit: none of the 60 other links.
-			assert.ok(read <= 20, `linking read ${read} rows`);
+			// Pi's link of the plan by key: none of the 61 links read as a set.
+			assert.equal(everyLink, 0);
 		});
 	});
 });

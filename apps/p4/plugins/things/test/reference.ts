@@ -8,7 +8,8 @@ import { DatabaseSync } from "node:sqlite";
 /** A caller as the tests name them. */
 export type Caller =
 	| { readonly kind: "person"; readonly person: string }
-	| { readonly kind: "agent"; readonly session: string };
+	| { readonly kind: "agent"; readonly session: string }
+	| { readonly kind: "agents" };
 
 /**
  * What a caller gets for one thing: its kind, version, ticks (sorted), depth and name, or nothing; on a workspace's own
@@ -273,7 +274,7 @@ export function ownFrom(
 		archived: archivedFrom(way),
 		app: appFrom(all, way, present, makeKinds),
 	};
-	const named = caller.kind === "person" ? `person/${caller.person}` : `agent/${caller.session}`;
+	const named = namedOf(caller);
 	const grants = all.grants.filter((g) => g.workspace === workspace && g.thing === workspace);
 	// A Make tick covers a kind when it names every kind, the kind, or its interface.
 	const covers = (tick: string, k: MakeKinds[number]) =>
@@ -294,7 +295,7 @@ export function ownFrom(
 	const state = walk(all, kinds, workspace, workspace);
 	const parties = counted(all, caller, state);
 	if (parties.length === 0) return undefined;
-	const agent = caller.kind === "agent";
+	const agent = caller.kind !== "person";
 	const vetoed = grants.filter((g) => !g.gives && g.party === "agents").map((g) => g.tick);
 	const asGuest = isGuest(all, caller, state);
 	const guestDefaults = makeKinds.find((k) => k.name === here)?.workspace?.guests ?? [];
@@ -302,6 +303,12 @@ export function ownFrom(
 	const everyoneHas = (tick: string) =>
 		everyoneRows.some((g) => g.gives && g.tick === tick) && !everyoneRows.some((g) => !g.gives && g.tick === tick);
 	const guestTicks = asGuest ? guestDefaults.filter(everyoneHas) : [];
+	// A guest makes a kind a guest default covers when Everyone may make it here.
+	const everyoneMakes = (k: MakeKinds[number]) =>
+		everyoneRows.some((g) => g.gives && covers(g.tick, k)) &&
+		!everyoneRows.some((g) => !g.gives && covers(g.tick, k));
+	const guestsMake = (k: MakeKinds[number]) =>
+		asGuest && guestDefaults.some((tick) => covers(tick, k)) && everyoneMakes(k);
 	const forOf = (tick: string) => ticksOf.get(tick);
 	const ticks = new Set<string>();
 	for (const party of parties) {
@@ -318,7 +325,7 @@ export function ownFrom(
 	const makes = makesFrom(makeKinds, here, agent ? "agent" : "person", (k) => {
 		if (takenFromNamed.some((tick) => covers(tick, k))) return false;
 		if (agent && vetoed.some((tick) => covers(tick, k))) return false;
-		if (guestTicks.some((tick) => covers(tick, k))) return true;
+		if (guestsMake(k)) return true;
 		return parties.some((party) => {
 			const rows = grants.filter((g) => g.party === party);
 			const given = rows.some((g) => g.gives && covers(g.tick, k));
@@ -393,8 +400,8 @@ export function answerFrom(
 	const facts = factsOf(all, kinds, thing, state.kind);
 	// A tick withheld from the caller's person or session agent applies whatever route they count by (item 106), the
 	// owner's too.
-	const named = caller.kind === "person" ? `person/${caller.person}` : `agent/${caller.session}`;
-	const taken = state.taken.get(named) ?? [];
+	const named = namedOf(caller);
+	const taken = named === undefined ? [] : (state.taken.get(named) ?? []);
 	if (isOwner(all, caller)) {
 		const forPeople = [...(kinds.get(state.kind)?.ticks ?? [])]
 			.filter(([tick, forWhom]) => forWhom !== "agents" && !taken.includes(tick))
@@ -411,7 +418,7 @@ export function answerFrom(
 		for (const tick of kinds.get(state.kind)?.guests ?? []) if (everyone.includes(tick)) ticks.add(tick);
 	}
 	// The Agents row's ✕ at or below the link vetoes every agent route.
-	const vetoed = caller.kind === "agent" ? state.vetoed : [];
+	const vetoed = caller.kind !== "person" ? state.vetoed : [];
 	const kept = [...ticks].filter((tick) => !taken.includes(tick) && !vetoed.includes(tick)).sort();
 	if (kept.length === 0) return undefined;
 	return { kind: state.kind, version: 1, ticks: kept, depth: state.depth, ...facts };
@@ -495,6 +502,8 @@ function walk(all: Everything, kinds: KindTicks, workspace: string, thing: strin
 
 /** Rule 4: whom the caller counts as. */
 function counted(all: Everything, caller: Caller, state: State): string[] {
+	// The Agents party counts as itself everywhere: what every session's agents get before their own rows.
+	if (caller.kind === "agents") return ["agents"];
 	if (caller.kind === "agent") {
 		const self = `agent/${caller.session}`;
 		return state.present.includes(self) ? [self, "agents"] : [];
@@ -507,13 +516,17 @@ function counted(all: Everything, caller: Caller, state: State): string[] {
 		parties.push(self);
 		everyone = true;
 	}
+	let guest = false;
 	for (const group of all.groups) {
 		const key = `group/${group.id}`;
 		if (!all.memberships.some((m) => m.group === group.id && m.person === caller.person)) continue;
 		if (!state.present.includes(key)) continue;
 		parties.push(key);
 		if (!group.outside) everyone = true;
+		if (group.guests) guest = true;
 	}
+	// A guest's own rows count, as anyone's (never Everyone's).
+	if (guest && !parties.includes(self)) parties.push(self);
 	if (everyone) parties.push("everyone");
 	return parties;
 }
@@ -527,4 +540,16 @@ function isGuest(all: Everything, caller: Caller, state: State): boolean {
 			state.present.includes(`group/${group.id}`) &&
 			all.memberships.some((m) => m.group === group.id && m.person === caller.person),
 	);
+}
+
+/** The caller's named party (whose withheld ticks hold by every route): a person's, an agent's; none for the Agents. */
+function namedOf(caller: Caller): string | undefined {
+	switch (caller.kind) {
+		case "person":
+			return `person/${caller.person}`;
+		case "agent":
+			return `agent/${caller.session}`;
+		case "agents":
+			return undefined;
+	}
 }

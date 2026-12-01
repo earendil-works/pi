@@ -110,6 +110,13 @@ describe("a person's marks", () => {
 		assert.deepEqual(stored(), []);
 	});
 
+	it("refuses, where it is registered, a mark whose fallback is no value of its schema", async () => {
+		const Rank = defineMark("test.rank", int({ min: 1 }), 0);
+		await assert.rejects(
+			world(context, [{ name: "p4-test-rank", facet: defineFacet((host) => serveMarks(host, [Rank])) }]),
+		);
+	});
+
 	it("is a person's object only: the server holds no `MyMarks`", async () => {
 		await assert.rejects(set({ kind: "server" }, { workspace: pi, row: pi, mark: Pinned.name, value: true }));
 	});

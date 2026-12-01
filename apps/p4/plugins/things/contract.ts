@@ -143,6 +143,10 @@ export const ThingAdmission = obj({ caller: Caller, name: str() });
 /** The params of every thing's object: the workspace it is held in, and the thing. */
 export const THING_PARAMS = { workspace: str(), thing: str() };
 
+/** The party keys of everyone present and of the agents (what `partyKey` writes for them). */
+export const EVERYONE = "everyone";
+export const AGENTS = "agents";
+
 /** What a row asks of its viewers (its `attention`, target §14): nothing, it is working, it waits for someone, it failed. */
 export const ATTENTION = ["none", "working", "needs-you", "failed"] as const;
 

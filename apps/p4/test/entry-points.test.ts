@@ -132,6 +132,7 @@ describe("the entry points", () => {
 	it("`/v1/server`: Chord's HTTP surface, and p4's own names", () => {
 		assert.deepEqual(missing(server, http), []);
 		assert.deepEqual(own(server, http), [
+			"AGENTS",
 			"FileSystemSyncRemote",
 			"LinkOpened",
 			"OneThing",

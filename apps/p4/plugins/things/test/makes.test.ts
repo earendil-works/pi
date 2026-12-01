@@ -189,6 +189,31 @@ describe("the meaning rules in what a caller may make (ERNDL-1247)", () => {
 		assert.ok(!mayMake(made, Board) && mayMake(made, Login));
 	});
 
+	it("a Guests group's Make follows what Everyone may make, kind by kind: a wildcard, an interface, exceptions", () => {
+		const guest: Counted = { parties: ["group/guests"], named: "person/bo", guests: true, agent: false };
+		const made = (r: MakeRows, guests: string[]) => makesOf(r, guest, "person", Plain.name, CATALOG, guests);
+		const any = rows({ everyone: [MAKE_ANY] });
+		assert.ok(mayMake(asPerson(any), Board));
+		assert.deepEqual(made(any, [makeTick(Board)]), [Board.name]);
+		// An interface default, Everyone's wildcard: every kind of it Everyone may make.
+		assert.deepEqual(made(any, [makeTick(Machine)]), [Device.name, Ssh.name].sort());
+		// Everyone may make everything but the board: the guests' board default gives nothing.
+		const butBoard = rows({ everyone: [MAKE_ANY] }, { everyone: [makeTick(Board)] });
+		assert.deepEqual(made(butBoard, [makeTick(Board)]), []);
+		// The guests' route is never more than Everyone's.
+		for (const r of [any, butBoard, rows({ everyone: [makeTick(Login)] })]) {
+			const everyone = makesOf(
+				r,
+				{ ...guest, parties: ["everyone"], guests: false },
+				"person",
+				Plain.name,
+				CATALOG,
+				[],
+			);
+			for (const kind of made(r, [MAKE_ANY])) assert.ok(everyone.includes(kind), kind);
+		}
+	});
+
 	it("a Guests group makes what its workspace kind's guests defaults name where Everyone may", () => {
 		const guest: Counted = { parties: ["group/guests"], named: "person/bo", guests: true, agent: false };
 		const everyone = rows({ everyone: [MAKE_ANY, makeTick(Board)] });

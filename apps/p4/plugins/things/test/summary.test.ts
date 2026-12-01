@@ -1,27 +1,19 @@
-// A kind's summary declaration (`summary.ts`, target §14): an object schema, a positive integer version, fields that are
-// its numbers or texts, a `migrate` from version 2 on; a kind's next version keeps its summary or declares one of a
+// A kind's summary declaration (`summary.ts`, target §14): an object schema (its fields typed by it), a positive
+// integer version, a `migrate` from version 2 on; a kind's next version keeps its summary or declares one of a
 // higher version (a new shape at the same version, or a lower version, is refused).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { arr, bool, defineSummary, defineThing, int, obj, opt, str } from "@earendil-works/p4/v1";
+import { defineSummary, defineThing, int, obj, opt, str } from "@earendil-works/p4/v1";
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 const V1 = defineSummary({ version: 1, schema: obj({ turns: int(), title: opt(str()) }), fields: ["turns", "title"] });
 const Kind = defineThing("test.summed", { version: 1, ticks: { read: { label: label("read") } }, summary: V1 });
 
 describe("declaring a summary", () => {
-	it("takes an object schema and fields that are its numbers or texts", () => {
+	it("takes an object schema", () => {
 		assert.equal(V1.version, 1);
-		assert.throws(() => defineSummary({ version: 1, schema: int() as never, fields: [] }), /is an object/);
-		assert.throws(
-			() => defineSummary({ version: 1, schema: obj({ done: bool() }), fields: ["done" as never] }),
-			/no number or text/,
-		);
-		assert.throws(
-			() => defineSummary({ version: 1, schema: obj({ tags: arr(str()) }), fields: ["tags" as never] }),
-			/no number or text/,
-		);
+		assert.throws(() => defineSummary({ version: 1, schema: int(), fields: [] as never[] }), /is an object/);
 	});
 
 	it("needs a positive integer version, and a migrate from version 2 on", () => {

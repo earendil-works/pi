@@ -24,10 +24,12 @@ const MARK_NAME = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 
 /**
  * Declares mark `name` of `schema` (a flag, a number or a text: marks are what a person notes about a row, never
- * content), `fallback` when nothing is stored. Declaration policy JavaScript callers can skip: the name's shape.
+ * content), `fallback` when nothing is stored. Checked here what types can't state: the name's shape (that the fallback
+ * is a value of the schema is checked where the mark is registered, `serveMarks`: shared code has no validator).
  */
 export function defineMark<S extends Schema<MarkValue>>(name: string, schema: S, fallback: Static<S>): Mark<Static<S>> {
 	if (!MARK_NAME.test(name)) throw new Error(`defineMark: "${name}" is no <plugin>.<mark>`);
+	// `S` is a schema of `MarkValue`s; its static type is what the mark holds.
 	return { name, schema: schema as Schema<Static<S>>, fallback };
 }
 

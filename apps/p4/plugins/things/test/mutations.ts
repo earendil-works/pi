@@ -498,33 +498,127 @@ const BY_VIEWPORT: readonly Mutation[] = [
 /** The mutations, one per rule or fix the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "target §14: a summary is checked against its kind's schema",
+		file: `${T}/row-facts.ts`,
+		find: "\tif (reason !== undefined) return reason;\n\tconst bytes",
+		replace: "\tconst bytes",
+		tests: [`${T}/test/row-facts.test.ts`],
+	},
+	{
+		rule: "target §14: a summary is at most 512 bytes of UTF-8 JSON",
+		file: `${T}/row-facts.ts`,
+		find: 'const bytes = Buffer.byteLength(JSON.stringify(summary), "utf8");',
+		replace: "const bytes = JSON.stringify(summary).length;",
+		tests: [`${T}/test/row-facts.test.ts`],
+	},
+	{
+		rule: "target §14: a migrated summary its declaration refuses becomes none",
+		file: `${T}/row-facts.ts`,
+		find: 'return refused === undefined ? { kind: "migrated", summary: next } : { kind: "none", reason: refused };',
+		replace: 'return { kind: "migrated", summary: next };',
+		tests: [`${T}/test/row-facts.test.ts`],
+	},
+	{
+		rule: "target §14: a migrate that throws for a row fails that row only",
+		file: `${T}/row-facts.ts`,
+		find: '\t} catch (error) {\n\t\treturn { kind: "none", reason: error };',
+		replace: "\t} catch (error) {\n\t\tthrow error;",
+		tests: [`${T}/test/row-facts.test.ts`],
+	},
+	{
+		rule: "target §14: a migration batch reads in index order",
+		file: `${T}/row-facts.ts`,
+		find: '\t\t\tconst below = query(Things)\n\t\t\t\t.where((r) => and(eq(r.kind, kind), gt(r.summaryVersion, 0), lt(r.summaryVersion, version)))\n\t\t\t\t.orderBy((r) => r.summaryVersion, "asc");',
+		replace:
+			"\t\t\tconst below = query(Things).where((r) => and(eq(r.kind, kind), gt(r.summaryVersion, 0), lt(r.summaryVersion, version)));",
+		tests: [`${T}/test/row-facts.test.ts`],
+	},
+	{
+		rule: "target §14: a workspace kind's summary follows the version rule",
+		file: `${T}/store.ts`,
+		find: "\t\t\t\t\tcheckNextSummary(name, before, next);\n",
+		replace: "",
+		tests: [`${T}/test/row-facts.test.ts`],
+	},
+	{
+		rule: "target §14: a fact decides no access",
+		file: `${T}/world.ts`,
+		find: "\t\tbefore.kind !== after.kind ||",
+		replace: "\t\tbefore.touchedAt !== after.touchedAt ||\n\t\tbefore.kind !== after.kind ||",
+		tests: [`${T}/test/row-facts.test.ts`],
+	},
+	{
+		rule: "target §14: a mark's fallback is a value of its schema",
+		file: `${T}/my-marks.ts`,
+		find: `if (reason !== undefined) throw new Error(\`serveMarks: \${mark.name}'s fallback is no value of it: \${reason}\`);`,
+		replace: "",
+		tests: [`${T}/test/my-marks.test.ts`],
+	},
+
+	{
+		rule: "ERNDL-1247: a tick given by name reaches a guest",
+		file: `${T}/rules.ts`,
+		find: "\tif (guests && !self) parties.push(person);\n",
+		replace: "",
+		tests: [`${T}/test/world.test.ts`, `${T}/test/rules.test.ts`],
+	},
+	{
+		rule: "ERNDL-1247: a Guests group makes only what Everyone may make here",
+		file: `${T}/makes.ts`,
+		find: "\t\tcovers(everyone, kind) &&\n",
+		replace: "",
+		tests: [`${T}/test/makes.test.ts`, `${T}/test/world.test.ts`],
+	},
+	{
+		rule: "the World: a parent left without children, unwatched, forgets its memo",
+		file: `${T}/world.ts`,
+		find: "\t\tif (left !== undefined && left !== after?.parent && !this.#keeps(left)) this.#forget(left);\n",
+		replace: "",
+		tests: [`${T}/test/world.test.ts`],
+	},
+	{
+		rule: "the World: a write's views are told once its transaction resolved",
+		file: `${T}/world.ts`,
+		find: "\t\tif (this.#flushing || this.#inCommit) return;",
+		replace: "\t\tif (this.#flushing) return;",
+		tests: [`${T}/test/world.test.ts`],
+	},
+	{
+		rule: "the World: a change reaches the watched workspaces below it",
+		file: `${T}/world.ts`,
+		find: "\t\t\tfor (const below of this.#watchedBelow.get(workspace) ?? []) watched.add(below);\n",
+		replace: "",
+		tests: [`${T}/test/world.test.ts`],
+	},
+	{
+		rule: "the World: a rename patches the answers by key",
+		file: `${T}/world.ts`,
+		find: "for (const view of this.#viewsAt.get(at) ?? []) if (!asked.has(view)) this.#rename(view, things);",
+		replace: "for (const view of this.#viewsAt.get(at) ?? []) if (!asked.has(view)) this.#ask(view);",
+		tests: [`${T}/test/world.test.ts`],
+	},
+	{
+		rule: "the World: a group view keeps where its parties meet",
+		file: `${T}/world.ts`,
+		find: "\t\tfor (const view of again) this.#askGroup(view, false);",
+		replace: "\t\tfor (const view of again) this.#askGroup(view, true);",
+		tests: [`${T}/test/world.test.ts`],
+	},
+	{
+		rule: "1247 §9: the Agents party counts as itself everywhere",
+		file: `${T}/world.ts`,
+		find: '\t\t\tcase "agents":\n\t\t\t\treturn THE_AGENTS;',
+		replace: '\t\t\tcase "agents":\n\t\t\t\treturn NOBODY;',
+		tests: [`${T}/test/world.test.ts`],
+	},
+	{
 		rule: "target §14: a row's facts are set only by its own kind",
 		file: `${T}/row-facts.ts`,
 		find: `if (line?.kind !== kind) throw invalid("args", \`things: \${row} is no \${kind}\`);`,
 		replace: `if (line === undefined) throw invalid("args", \`things: \${row} is no \${kind}\`);`,
 		tests: [`${T}/test/row-facts.test.ts`],
 	},
-	{
-		rule: "target §14: a summary is checked against its kind's schema",
-		file: `${T}/row-facts.ts`,
-		find: `if (reason !== undefined) throw invalid("args", \`things: a \${kind} summary: \${reason}\`);`,
-		replace: "",
-		tests: [`${T}/test/row-facts.test.ts`],
-	},
-	{
-		rule: "target §14: a summary is at most 512 bytes of JSON",
-		file: `${T}/row-facts.ts`,
-		find: "if (JSON.stringify(summary).length > SUMMARY_MAX_BYTES) {",
-		replace: "if (false) {",
-		tests: [`${T}/test/row-facts.test.ts`],
-	},
-	{
-		rule: "target §14: a migrated summary its schema refuses becomes none",
-		file: `${T}/row-facts.ts`,
-		find: "if (reason === undefined) return { summary: next, summaryVersion: version };",
-		replace: "return { summary: next, summaryVersion: version };",
-		tests: [`${T}/test/row-facts.test.ts`],
-	},
+
 	{
 		rule: "target §14: a mark's value is checked against its schema",
 		file: `${T}/my-marks.ts`,
@@ -693,7 +787,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (before === undefined || after === undefined) {",
 		tests: [`${T}/test/world.test.ts`, `${T}/test/admission.test.ts`],
 	},
-
 	{
 		rule: "a leaf nobody watches is computed when asked, never kept",
 		file: `${T}/world.ts`,
@@ -725,14 +818,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: linking checks where the thing is linked above",
 		file: `${T}/store.ts`,
-		find: "if ((await readAll(q.links.one, { workspace: at, thing }, ctx)).length === 0) continue;",
+		find: "if (c.links.get({ workspace: at, thing }) === undefined) continue;",
 		replace: "",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
 		rule: "target §8: linking refuses a thing hidden between",
 		file: `${T}/store.ts`,
-		find: "if (line === undefined || !(await asks.available(workspace, thing, ctx))) return false;",
+		find: "if (line === undefined || !asks.available(workspace, thing, ctx)) return false;",
 		replace: "if (line === undefined) return false;",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
@@ -1018,7 +1111,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (refused !== undefined) {",
 		tests: ["test/page-storage.test.ts"],
 	},
-
 	{
 		rule: "a group's presence is looked for where its lines and the caller's meet: the deeper of each pair",
 		file: "plugins/things/world.ts",
@@ -1061,7 +1153,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["plugins/things/test/group-object.test.ts"],
 	},
-
 	{
 		rule: "a group's admission denies once its row is gone (its holders' info is the admitted row)",
 		file: "plugins/things/group-object.ts",
@@ -1087,8 +1178,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "linking's check reads the link of each workspace above only",
 		file: "plugins/things/store.ts",
-		find: "for (const at of line.path.slice(0, -1)) {",
-		replace: "await readAll(q.links.where, { thing }, ctx);\n\t\t\tfor (const at of line.path.slice(0, -1)) {",
+		find: "if (c.links.get({ workspace: at, thing }) === undefined) continue;",
+		replace:
+			'for (const _ of c.links.index("byThing").get(thing).values()) c.workspaces.get({ workspace: at });\n\t\t\t\tif (c.links.get({ workspace: at, thing }) === undefined) continue;',
 		tests: ["plugins/things/test/workspace-object.test.ts"],
 	},
 	{
@@ -1609,8 +1701,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "decision 183: a thing moved down from above must not be hidden on the way",
 		file: `${T}/store.ts`,
-		find: "return line !== undefined && (!line.path.includes(from) || (await asks.available(workspace, thing, ctx)));",
-		replace: "return line !== undefined;",
+		find: "return !below || asks.available(workspace, thing, ctx);",
+		replace: "return true;",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{

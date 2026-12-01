@@ -20,8 +20,16 @@ import { type Mark, MyMarks } from "./marks.ts";
 import { messages } from "./messages.ts";
 import type { Tables } from "./tables.ts";
 
-/** Declares `marks` on `host` (a plugin's server facet): each in `ThingMarks` while the plugin is installed. */
+/**
+ * Declares `marks` on `host` (a plugin's server facet): each in `ThingMarks` while the plugin is installed. A mark
+ * whose fallback is no value of its schema is refused (its plugin fails to load): a row with no mark would hold none of
+ * the mark's own values, and setting it back would be refused.
+ */
 export function serveMarks(host: FacetHost<P4Principal>, marks: readonly Mark[]): void {
+	for (const mark of marks) {
+		const reason = checkValue(mark.schema, mark.fallback);
+		if (reason !== undefined) throw new Error(`serveMarks: ${mark.name}'s fallback is no value of it: ${reason}`);
+	}
 	for (const mark of marks) contribute(host, `${mark.name}.mark`, (self) => self.contribute(ThingMarks, mark));
 }
 

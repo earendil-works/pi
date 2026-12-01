@@ -1,9 +1,9 @@
 // A kind's summary (target §14, "Row facts, summaries and marks"): a small typed value per row of the kind (a session's
-// last answer, its running subagents, its title), declared by the kind, written by its plugin in the commit of the
-// change it reflects, and shown to anyone who sees the row, so it holds nothing a tick guards. Lists may filter and sort
-// by its declared `fields` only (numbers and texts at its top level). A kind's next version may declare a new summary
-// at a higher `version` with a pure `migrate` from the one before; when it registers, the store migrates the stored
-// summaries of the kind in batches (`summaries.ts`), and until a row is migrated it shows no summary.
+// last answer, its running subagents, its title), declared by the kind, published by its plugin after the commit of the
+// change it reflects (`row-facts.ts`), and shown to anyone who sees the row, so it holds nothing a tick guards. Lists may filter and
+// sort by its declared `fields` only (numbers and texts at its top level). A kind's next version may declare a new
+// summary at a higher `version` with a pure `migrate` from the one before; when it registers, the store migrates the
+// stored summaries of the kind in batches (`row-facts.ts`), and until a row is migrated it shows no summary.
 
 import type { Schema, Static } from "@earendil-works/p4/v1";
 
@@ -24,25 +24,22 @@ export type SummaryDeclaration<S extends Schema = Schema> = {
 	readonly migrate?: (old: unknown, from: number) => Static<S>;
 };
 
-/** A summary's JSON is at most this long: every row's summary is in memory and shown to everyone who sees the row. */
+/**
+ * A summary's JSON is at most this many bytes in UTF-8: every row's summary is in memory and shown to everyone who
+ * sees the row.
+ */
 export const SUMMARY_MAX_BYTES = 512;
 
 /**
- * Declares a summary (see `SummaryDeclaration`); declaration policy the types state but JavaScript callers can skip is
- * checked here: an object schema, a positive integer version, fields that are its numbers or texts, and a `migrate`
- * from version 2 on.
+ * Declares a summary (see `SummaryDeclaration`): its fields are typed by its schema; checked here is what types can't
+ * state: an integer version of 1 or more, a `migrate` from version 2 on, and an object schema (`Schema` admits others).
  */
 export function defineSummary<const S extends Schema>(declaration: SummaryDeclaration<S>): SummaryDeclaration<S> {
-	const { version, schema, fields, migrate } = declaration;
+	const { version, schema, migrate } = declaration;
 	if (!Number.isInteger(version) || version < 1) throw new Error(`a summary's version is 1 or more, not ${version}`);
 	if (version > 1 && migrate === undefined) throw new Error(`a summary of version ${version} migrates the one before`);
-	const properties = propertiesOf(schema);
-	for (const field of fields) {
-		const type = typeOf(properties[field]);
-		if (type !== "number" && type !== "integer" && type !== "string") {
-			throw new Error(`a summary's field "${field}" is no number or text of its schema`);
-		}
-	}
+	// A Chord schema is a JSON Schema: an object's is of type `object`.
+	if ((schema as { readonly type?: unknown }).type !== "object") throw new Error("a summary's schema is an object");
 	return declaration;
 }
 
@@ -53,16 +50,4 @@ export function checkNextSummary(kind: string, before: SummaryDeclaration | unde
 	if (next.version === before.version && next.schema !== before.schema) {
 		throw new Error(`${kind}: a new summary shape needs a higher version`);
 	}
-}
-
-/** The properties of an object schema, by name (a trust boundary: a declaration's schema). */
-function propertiesOf(schema: Schema): Readonly<Record<string, unknown>> {
-	const shape = schema as { readonly type?: unknown; readonly properties?: Readonly<Record<string, unknown>> };
-	if (shape.type !== "object" || shape.properties === undefined) throw new Error("a summary's schema is an object");
-	return shape.properties;
-}
-
-/** The JSON type of a property schema (`undefined`: none such). */
-function typeOf(property: unknown): unknown {
-	return (property as { readonly type?: unknown } | undefined)?.type;
 }

@@ -14,7 +14,7 @@
 import type { Static } from "@earendil-works/p4/v1";
 import type { Answer as AnswerSchema, Archived } from "./contract.server.ts";
 import type { TickFor } from "./contract.ts";
-import { type Party, type Source, WORKSPACE_KIND } from "./contract.ts";
+import { AGENTS, EVERYONE, type Party, type Source, WORKSPACE_KIND } from "./contract.ts";
 import type { Stacking } from "./kind.ts";
 import { isMakeTick, type MakeRows, sameMakes } from "./makes.ts";
 import type { AppInfo } from "./workspace.ts";
@@ -178,8 +178,6 @@ export const GONE: WorkspaceAccess = {
 /** Counts as nothing. */
 export const NOBODY: Counted = { parties: [], named: undefined, guests: false, agent: false };
 
-const EVERYONE = "everyone";
-const AGENTS = "agents";
 const NO_TICKS: ReadonlyMap<PartyKey, ReadonlySet<string>> = new Map();
 const NO_NAMES_SET: ReadonlySet<string> = new Set();
 
@@ -378,9 +376,9 @@ function hiddenHere(above: ReadonlySet<PartyKey>, own: WorkspaceEntries): Readon
 }
 
 /**
- * Rule 4 for a person: themself if their person is present, each of their groups present, and everyone if present as
- * themself or through a group that is not outside (a Guests group is outside: its members count as it only). A person
- * hidden here counts as nothing.
+ * Rule 4 for a person: themself if their person is present (or through a Guests group: a row naming them counts as
+ * anyone's), each of their groups present, and everyone if present as themself or through a group that is not outside
+ * (a Guests group is outside: its members never count as everyone). A person hidden here counts as nothing.
  */
 export function personCounts(access: WorkspaceAccess, person: PartyKey, entries: PersonEntries): Counted {
 	if (access.hidden.has(person)) return NOBODY;
@@ -394,6 +392,8 @@ export function personCounts(access: WorkspaceAccess, person: PartyKey, entries:
 		if (!group.outside) partOfEveryone = true;
 		if (group.guests) guests = true;
 	}
+	// A guest's own rows count on their own (a Draw given by name), as anyone's do; only Everyone's never reach them.
+	if (guests && !self) parties.push(person);
 	if (partOfEveryone) parties.push(EVERYONE);
 	return parties.length === 0 ? NOBODY : { parties, named: person, guests, agent: false };
 }

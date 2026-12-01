@@ -253,7 +253,7 @@ type InviteRow = typeof Invites extends TableDefinition<infer C> ? RowOf<C> : ne
  */
 export function makeCheck(group: string | undefined, caller: Caller, context: Context) {
 	return {
-		allowed: async (asks: Asks) => group === undefined || (await asks.mayChange(group, caller, context)),
+		allowed: async (asks: Asks) => group === undefined || asks.mayChange(group, caller, context),
 		refused: (): never => {
 			throw invalid("args", `things: the caller may not add people to ${group}`, {
 				message: messages.message("groupNotManaged"),
@@ -275,9 +275,9 @@ export function redeemCheck(t: Pick<PeopleTables, "invites">, link: string, cont
 			if (row === undefined) return true;
 			const maker = callerOf(row.by);
 			if (maker.kind === "server") return true;
-			const there = await asks.answer(row.workspace, row.workspace, maker, context);
+			const there = asks.answer(row.workspace, row.workspace, maker, context);
 			if (there?.ticks.includes("managePeople") !== true) return false;
-			return row.group === "" || (await asks.mayChange(row.group, maker, context));
+			return row.group === "" || asks.mayChange(row.group, maker, context);
 		},
 		refused: (): Redeemed => REFUSED,
 	};

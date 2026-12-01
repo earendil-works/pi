@@ -1,8 +1,9 @@
 // The tree as the store writes it, inside its transactions (data model F): things and their links, workspaces and their
 // lines (a workspace's own row: its kind, name and maker beside its place, target §8), who is put in where, switches, a
 // removal's first commit (`cut`) and a workspace's clear. What a write changed the caches' feed tells the World (no
-// write says it by hand); a write says what it removed (`Changes.retired`: their `deleted` hooks run after the commit). A thing's link count is kept here, in the commit of every link and
-// unlink (the store is its one writer). None checks a caller: server code.
+// write says it by hand); a write says what it removed (`Changes.retired`: their `deleted` hooks run after the commit).
+// A thing's link count is kept here, in the commit of every link and unlink (the store is its one writer). None checks
+// a caller: server code.
 
 import { and, eq, invalid, query, type TableItem, type Tx } from "@earendil-works/p4/v1";
 import type { Cleanup } from "./cleanup.ts";

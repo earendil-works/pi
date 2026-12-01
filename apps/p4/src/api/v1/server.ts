@@ -66,6 +66,7 @@ export {
 	People,
 	Things,
 } from "../../../plugins/things/contract.server.ts";
+export { AGENTS } from "../../../plugins/things/contract.ts";
 export { serveMarks } from "../../../plugins/things/my-marks.ts";
 export { admitOwner } from "../../../plugins/things/owner-access.ts";
 export { type InterfaceHolder, thingAs } from "../../../plugins/things/thing-as.ts";

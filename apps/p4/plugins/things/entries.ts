@@ -1,10 +1,10 @@
 // What the rules read about one workspace and one person, from the things store's caches (`caches.ts`): a workspace's
 // entries (its line, links, members, switches and tick rows: five keyed reads) and a person's (the owner flag and their
-// groups). A tick row's tick is read at the kind's current version through Chord's `tickMapping(contract,
-// row.version)` (decision 172): a renamed tick under its new name, a split one as each target, a removed one as nothing,
-// a name the row's version never had kept and ignored (decisions 82, 91). A row at a version the kind's history lacks
-// (newer than the code, or before a new base) fails closed (decision 177): a given one counts for nothing, a withheld
-// one withholds every tick of the kind from its party; each such row is reported once.
+// groups). A tick row's tick is read at the kind's current version through Chord's `tickMapping(contract, row.version)`
+// (decision 172): a renamed tick under its new name, a split one as each target, a removed one as nothing, a name the
+// row's version never had kept and ignored (decisions 82, 91). A row at a version the kind's history lacks (newer than
+// the code, or before a new base) fails closed (decision 177): a given one counts for nothing, a withheld one withholds
+// every tick of the kind from its party; each such row is reported once.
 
 import { type Context, reportError, tickMapping } from "@earendil-works/p4/v1";
 import type { Caches, TickLine } from "./caches.ts";

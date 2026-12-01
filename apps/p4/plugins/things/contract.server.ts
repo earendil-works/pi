@@ -38,7 +38,8 @@ import {
 	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { ATTENTION, Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
+import type { Asker } from "./callers.ts";
+import { AGENTS, ATTENTION, Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
@@ -491,13 +492,15 @@ export const Gives = local("things.gives", {
 
 /**
  * What `workspace` gives `caller`, live, for a kind's object whose calls name another thing (Files and Terminals: a
- * machine). The server (trusted code) is no party anywhere: nothing.
+ * machine); or, for `AGENTS`, what the Agents party gets there (every session's agents before any session's own row:
+ * a new session's models and machines, target §11). The server (trusted code) is no party anywhere: nothing.
  */
 export function givesTo(
 	self: Self,
 	workspace: string,
-	caller: Caller,
+	caller: Caller | typeof AGENTS,
 ): Watchable<Readonly<Record<string, Static<typeof Answer>>>> {
+	if (caller === AGENTS) return self.get(Gives, { workspace, caller: AGENTS }).answers;
 	if (caller.kind === "server") return constant({});
 	return self.get(Gives, { workspace, caller: callerKeyOf(caller) }).answers;
 }
@@ -543,7 +546,7 @@ export type AccessHandle = {
 	readonly open: boolean;
 	attach(
 		workspace: string,
-		caller: Caller,
+		asker: Asker,
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<Attachment | undefined>;

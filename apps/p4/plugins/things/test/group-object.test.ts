@@ -291,7 +291,7 @@ describe("a group view", () => {
 });
 
 describe("what a group view costs", () => {
-	it("reads, for a commit at a leaf, in proportion to that change, not to the tree a person in Pi is present in (Opus)", async () => {
+	it("computes, for a commit at a leaf, in proportion to that change, not to the tree a person in Pi is present in (Opus)", async () => {
 		// Pi > Org > 4 teams > 10 projects each. G is put into Org; Pia, put into Pi, is hidden at Org, so she is
 		// counted present nowhere G is: her view looks at Org's 45 workspaces and answers `none`.
 		const org = await plain(pi, "Org");
@@ -329,11 +329,11 @@ describe("what a group view costs", () => {
 		const perCommit = w.count("things.world.computes") - rows;
 		kept.resolve();
 		await holds;
-		// The project read again (its entries), its line and what is below it: none of Org's other 44.
-		assert.ok(perCommit <= 10, `a commit at one project read ${perCommit} rows`);
+		// The project computed again (and what below it is watched): none of Org's other 44.
+		assert.ok(perCommit <= 2, `a commit at one project computed ${perCommit} workspaces`);
 	});
 
-	it("reads, to attach and when its caller joins a group, the lines of the caller and the group, not the tree a person in Pi is present in (cost audit)", async () => {
+	it("computes, to attach and when its caller joins a group, where the caller and the group meet, not the tree a person in Pi is present in (cost audit)", async () => {
 		// Pi > Org > 4 teams > 10 projects each; Pia is put into Pi and is in 4 groups, one put into each team; G,
 		// which she is not in, is put into team 2: they meet at team 2 only, where she sees it.
 		const org = await plain(pi, "Org");
@@ -377,13 +377,12 @@ describe("what a group view costs", () => {
 		const joinRows = w.count("things.world.computes") - joined;
 		kept.resolve();
 		await holds;
-		// Her person and 4 groups, the lines of her 5 parties and G's, and the 3 workspaces from Pi down to team 2:
-		// none of the 45 workspaces below Org whole.
-		assert.ok(attachRows <= 30, `the attach read ${attachRows} rows`);
-		assert.ok(joinRows <= 30, `a group joined read ${joinRows} rows`);
+		// The workspaces from Pi down to team 2, where she and G meet: none of the 45 below Org.
+		assert.ok(attachRows <= 4, `the attach computed ${attachRows} workspaces`);
+		assert.ok(joinRows <= 4, `a group joined computed ${joinRows} workspaces`);
 	});
 
-	it("loads nothing for a group put nowhere its caller is: its presence is looked for only where both may be", async () => {
+	it("computes nothing for a group put nowhere its caller is: its presence is looked for only where both may be", async () => {
 		for (let p = 0; p < 10; p++) await plain(pi, `project ${p}`);
 		const pia = await person("Pia", pi);
 		const g = await store.makeGroup({ name: "G", managedBy: { kind: "people" }, outside: false }, context);
@@ -398,8 +397,8 @@ describe("what a group view costs", () => {
 			{ principal: { kind: "server" } },
 		);
 		assert.equal(answer, "none");
-		// The group's row, Pia's person and groups, her lines and the group's (none): no workspace of Pi's 11 loaded.
-		assert.ok(w.count("things.world.computes") - reads <= 8, `${w.count("things.world.computes") - reads} reads`);
+		// The group's row, Pia's person and groups, her lines and the group's (none): no workspace of Pi's 11 computed.
+		assert.equal(w.count("things.world.computes") - reads, 0);
 	});
 
 	it("follows a group shown or hidden from above at one workspace, looking only there (Opus)", async () => {

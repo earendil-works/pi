@@ -18,7 +18,7 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import { callerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
+import { askerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
 import { AccessHandles, Gives, type ThingRow, ThingsStore } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -124,7 +124,7 @@ export function serveGives(host: FacetHost<P4Principal>): void {
 				// ended.
 				for (;;) {
 					const handle = await until(handles, (found) => found?.open === true, ctx);
-					const attached = await handle!.attach(workspace, callerOfKey(caller), observer, ctx);
+					const attached = await handle!.attach(workspace, askerOfKey(caller), observer, ctx);
 					if (attached !== undefined) return attached;
 				}
 			}) as Watchable<Answers>,

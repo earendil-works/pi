@@ -39,7 +39,7 @@ export const ThingColumns = defineColumns("things.thing-columns", {
  * A row's facts every list may show, filter and sort by (target §14, "Row facts, summaries and marks"), on things and
  * workspaces alike: when it was last active (`touchedAt`, ms; its making at first), what it asks of its viewers
  * (`attention`, one of `ATTENTION`), and its kind's summary (`summary`, `null` for none) with the summary's version it
- * was written at (`summaryVersion`, 0 for none): written by the kind's plugin (`Things.setFacts`).
+ * was written at (`summaryVersion`, 0 for none): published by the kind's plugin after its own commit (`Things.setFacts`).
  */
 const ROW_FACTS = {
 	touchedAt: int(),
@@ -68,7 +68,7 @@ export const Things = defineTable("things.things", {
 	},
 	key: ["thing"],
 	// A plugin's one thing of a kind (`one.ts`), and the cleanup's "made by a source"; a kind's summaries below a
-	// version (their migration, `summaries.ts`).
+	// version (their migration, `row-facts.ts`).
 	indexes: { by_maker: ["madeByKey", "kind"], by_summary: ["kind", "summaryVersion"] },
 	exposes: ThingColumns,
 });
@@ -182,8 +182,9 @@ export const HomeMark = defineTable("things.home", {
 });
 
 /**
- * What a write tells besides the rows it changed (those the caches' feed tells the World): the things it removed (their delete hooks run after the commit), the
- * persons it removed (their sign-ins end after it), and what it retires for its cleanup (`Retiring`).
+ * What a write tells besides the rows it changed (those the caches' feed tells the World): the things it removed (their
+ * delete hooks run after the commit), the persons it removed (their sign-ins end after it), and what it retires for its
+ * cleanup (`Retiring`).
  */
 export type Changes = {
 	readonly retired: Retired[];

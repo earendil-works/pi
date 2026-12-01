@@ -31,7 +31,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
-import { within } from "../../../test/until.ts";
+import { eventually, within } from "../../../test/until.ts";
 import { openCaches } from "../caches.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import { type CleanupSource, type Party, partyKey, type Source, THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
@@ -101,7 +101,14 @@ const sorted = (answers: Readonly<Record<string, unknown>>) =>
 
 /** A caller as `Gives` names it. */
 function callerKey(caller: Caller): string {
-	return caller.kind === "person" ? `person:${caller.person}` : `worker:${caller.session}`;
+	switch (caller.kind) {
+		case "person":
+			return `person:${caller.person}`;
+		case "agent":
+			return `worker:${caller.session}`;
+		case "agents":
+			return "agents";
+	}
 }
 
 /** One watcher: what it holds, what it was told last and how often. */
@@ -158,6 +165,8 @@ class Run {
 		const roll = this.random();
 		if (roll < 0.6) return { kind: "person", person: this.pick(this.persons) };
 		if (roll < 0.65) return { kind: "person", person: "nobody-made-this-person" };
+		// The Agents party: what every session's agents get (`Gives` for the key `agents`).
+		if (roll < 0.72) return { kind: "agents" };
 		return { kind: "agent", session: this.pick(this.workspaces) };
 	}
 
@@ -213,6 +222,52 @@ class Run {
 		const thing = await this.make(Defaults.name, "d0", pi!.workspace, plugin);
 		this.things.push(thing);
 		this.links.push({ workspace: pi!.workspace, thing });
+		await this.vetoCase(pi!.workspace);
+	}
+
+	/** The Agents veto's case, for every seed: where it is, the session whose agent sees it, the board. */
+	veto!: { readonly session: string; readonly board: string };
+
+	/**
+	 * The Agents veto, written for every seed (the random writes seldom line it up): board t0 at Pi gives session S's
+	 * agent Draw by name and the Agents Read; a ✕ Draw on the Agents row in V, S's parent, takes Draw from every agent
+	 * route below it, the named one too. Its source is no source the random writes name: they never undo it.
+	 */
+	async vetoCase(pi: string): Promise<void> {
+		const by: Source = { kind: "thing", thing: "veto-case" };
+		const plugin: Source = { kind: "plugin", plugin: "test" };
+		const v = await this.store.makeWorkspace(
+			{ kind: "things.plain", workspace: pi, name: "V", input: {}, by: plugin },
+			context,
+		);
+		const session = await this.store.makeWorkspace(
+			{ kind: TestLeaf.name, workspace: v, name: "S", input: {}, by: plugin },
+			context,
+		);
+		for (const [id, parent, depth] of [
+			[v, pi, 1],
+			[session, v, 2],
+		] as const) {
+			this.workspaces.push(id);
+			this.parents.set(id, parent);
+			this.depth.set(id, depth);
+		}
+		await this.store.putParty({ workspace: session, party: { kind: "agent", session }, source: plugin }, context);
+		const board = this.things[0]!;
+		await this.store.setTicks(
+			{
+				source: by,
+				ticks: [
+					{ workspace: pi, thing: board, party: { kind: "agent", session }, tick: "draw", gives: true },
+					{ workspace: pi, thing: board, party: { kind: "agents" }, tick: "read", gives: true },
+					{ workspace: v, thing: board, party: { kind: "agents" }, tick: "draw", gives: false },
+				],
+			},
+			context,
+		);
+		this.veto = { session, board };
+		// A nearest-stacking thing no random write names (in no list of the run's): its stacking is compared all along.
+		await this.make(Defaults.name, "d-fixed", v, by);
 	}
 
 	make(kind: string, name: string, workspace: string, by: Source): Promise<string> {
@@ -402,23 +457,34 @@ async function run(t: TestContext, seed: number, writes: number): Promise<void> 
 	t.after(() => w.close(context));
 	const r = new Run(w, seed);
 	await r.setUp();
+	// The veto's case, before any random write: the agent of S gets Read, not Draw, and the reference agrees.
+	const agentOfS: Caller = { kind: "agent", session: r.veto.session };
+	const vetoed = await watch(w, r.veto.session, agentOfS);
+	assert.deepEqual(vetoed.last[r.veto.board]?.ticks, ["read"]);
+	assert.deepEqual(
+		answersFrom(readEverything(w.path), KINDS, MAKE_KINDS, r.veto.session, agentOfS)[r.veto.board]?.ticks,
+		["read"],
+	);
 	for (let i = 0; i < 250; i++) await r.write();
-	const watchers = new Set<Watcher>();
+	// Kept for the whole run: checked after every write as the others are.
+	const watchers = new Set<Watcher>([vetoed]);
 	const startWatcher = async () => watchers.add(await watch(w, r.pick(r.workspaces), r.someCaller()));
 	for (let i = 0; i < 40; i++) await startWatcher();
 	let sampled = 0;
+	let nearest = 0;
 	let withTicks = 0;
 	let withOwn = 0;
 	for (let step = 0; step < writes; step++) {
 		await r.write();
 		await settle();
 		if (r.chance(0.1)) {
-			const stopped = r.pick([...watchers]);
+			const stopped = r.pick([...watchers].filter((watcher) => watcher !== vetoed));
 			stopped.stop();
 			watchers.delete(stopped);
 			await startWatcher();
 		}
 		const all = readEverything(w.path);
+		if (all.links.some((link) => link.of === Defaults.name)) nearest++;
 		for (const watcher of watchers) {
 			assert.deepEqual(
 				sorted(watcher.last),
@@ -459,10 +525,7 @@ async function run(t: TestContext, seed: number, writes: number): Promise<void> 
 	// The world had leaves and things of a `nearest` kind (their stacking) in it, and renames.
 	const leaves = w.rows("workspaces").some((row) => row.kind === TestLeaf.name);
 	assert.ok(leaves, "no leaf was made");
-	assert.ok(
-		all.links.some((link) => link.of === Defaults.name),
-		"no nearest thing was linked",
-	);
+	assert.ok(nearest > 0, "no nearest thing was linked while the watchers were checked");
 	assert.ok(r.renames > 0, "no rename");
 	assert.ok(withOwn / sampled > 0.05, `only ${withOwn} of ${sampled} questions gave a workspace's own ticks`);
 	assert.ok(calls > 30, `watchers were told only ${calls} times`);
@@ -497,7 +560,7 @@ describe("what a change asks", () => {
 		return { store, pi, ada, team, club, plan, log };
 	}
 
-	it("a rename asks only the views at the workspaces where the thing is available, and keeps the others' answers", async (t) => {
+	it("a rename patches only the views where the thing is available, asks none again, and keeps the other answers", async (t) => {
 		const w = await world(context);
 		t.after(() => w.close(context));
 		const { store, pi, ada, team, club, plan, log } = await teamAndClub(w);
@@ -506,11 +569,11 @@ describe("what a change asks", () => {
 			[pi, team, club].map((workspace) => watch(w, workspace, { kind: "person", person: ada })),
 		);
 		const [team0, club0] = [views[1]!.last, views[2]!.last];
-		const asks = w.count("things.world.asks");
+		const [asks, renames] = [w.count("things.world.asks"), w.count("things.world.renames")];
 		await store.rename({ thing: plan, name: "Plan B" }, context);
 		await settle();
-		// Pi's view shows nothing of it (Ada is not present in Pi): not asked.
-		assert.equal(w.count("things.world.asks") - asks, 2);
+		// Two views patched by key, none computed again; Pi's view shows nothing of it (Ada is not present in Pi).
+		assert.deepEqual([w.count("things.world.asks") - asks, w.count("things.world.renames") - renames], [0, 2]);
 		assert.equal(views[1]!.last[plan]?.name, "Plan B");
 		assert.equal(views[2]!.last[plan]?.name, "Plan B");
 		assert.deepEqual(
@@ -817,6 +880,9 @@ describe("the World's own mechanics, on its caches", () => {
 			});
 			order.push("hidden");
 		});
+		// The write asked meanwhile waits behind the check, however many turns pass.
+		for (let turn = 0; turn < 10; turn++) await settle();
+		assert.deepEqual(order, []);
 		go.resolve();
 		await Promise.all([linked, hidden]);
 		assert.deepEqual(order, ["linked", "hidden"]);
@@ -899,7 +965,56 @@ describe("the World's own mechanics, on its caches", () => {
 			held.push(await w.attach(`s${i}`, { kind: "person", person: `p${i}` }, told([]), context));
 		assert.equal(w.held().memos, 257);
 		for (const attached of held) attached?.detach();
-		assert.deepEqual(w.held(), { memos: 1, views: 0 });
+		assert.deepEqual(w.held(), { memos: 1, views: 0, watched: 0 });
+	});
+
+	it("a group put in where its caller is present tells their group view (a new line of the party's)", async (t) => {
+		const { world: w, write, put, tables } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "team", "pi");
+			put.member(tx, "team", { kind: "person", person: "ada" });
+			tx.put(tables.groups, {
+				group: "kids",
+				name: "Kids",
+				managedBy: { kind: "people" },
+				managedByKey: "people",
+				outside: false,
+			});
+		});
+		const heard: string[] = [];
+		const attached = await w.attachGroup(
+			"kids",
+			ADA,
+			{ advance: (call) => void (call.kind === "value" && heard.push(call.value as string)), end() {} },
+			context,
+		);
+		// Kids is put in nowhere: nothing is where Ada and Kids meet.
+		assert.equal(attached?.value, "none");
+		await write((tx) => put.member(tx, "team", { kind: "group", group: "kids" }));
+		assert.deepEqual(heard, ["see"]);
+	});
+
+	it("a group view detached by another's advance in the same flush is not told", async (t) => {
+		const { world: w, write, put, tables } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.member(tx, "pi", { kind: "person", person: "ada" });
+			tx.put(tables.groups, {
+				group: "kids",
+				name: "Kids",
+				managedBy: { kind: "people" },
+				managedByKey: "people",
+				outside: false,
+			});
+		});
+		let detachSecond = () => {};
+		let second = 0;
+		await w.attachGroup("kids", ADA, { advance: () => detachSecond(), end() {} }, context);
+		const attached = await w.attachGroup("kids", ADA, { advance: () => void second++, end() {} }, context);
+		detachSecond = attached!.detach;
+		await write((tx) => put.member(tx, "pi", { kind: "group", group: "kids" }));
+		assert.equal(second, 0);
 	});
 
 	it("once closed it ends its watchers failed and attaches nothing", async (t) => {
@@ -911,5 +1026,289 @@ describe("the World's own mechanics, on its caches", () => {
 		assert.deepEqual(ended, ["failed"]);
 		assert.equal(w.open, false);
 		assert.equal(await w.attach("pi", { kind: "agent", session: "s" }, told([]), context), undefined);
+	});
+});
+
+/** A things host with its World caught at its first flush (counted work reads the World's own indexes). */
+async function counted(t: TestContext) {
+	const flush = t.mock.method(TheWorld.prototype, "flush");
+	const w = await world(context);
+	t.after(() => w.close(context));
+	const store = await w.host.get(ThingsStore, {}, context);
+	const engine = flush.mock.calls[0]!.this as TheWorld;
+	flush.mock.restore();
+	const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	const by: Source = { kind: "plugin", plugin: "test" };
+	const plain = (parent: string, name: string) =>
+		store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by }, context);
+	const board = (workspace: string, name: string) =>
+		store.make({ kind: Board.name, workspace, name, input: {}, by }, context);
+	return { w, store, engine, pi, by, plain, board };
+}
+
+const quiet: FollowObserver<unknown> = { advance() {}, end() {} };
+
+describe("the World's counted work (Astra's round 1)", () => {
+	it("a parent whose last child went, unwatched, forgets its memo", async (t) => {
+		const { w, store, engine, pi, plain } = await counted(t);
+		const owner = (await store.machineOwner({}, context)).person;
+		const parent = await plain(pi, "parent");
+		const child = await plain(parent, "child");
+		await store.answerOf({ workspace: parent, thing: parent, caller: `person:${owner}` }, context);
+		await store.removeWorkspace({ workspace: child }, context);
+		await eventually(
+			async () => engine.c.workspaces.index("children").get(parent).size,
+			(size) => size === 0,
+		);
+		const computes = w.count("things.world.computes");
+		for (let i = 0; i < 3; i++)
+			await store.answerOf({ workspace: parent, thing: parent, caller: `person:${owner}` }, context);
+		assert.equal(w.count("things.world.computes") - computes, 3);
+	});
+
+	it("a write deciding no access reads no workspace a group view looked at", async (t) => {
+		const { store, engine, pi, by, plain, board } = await counted(t);
+		const owner = (await store.machineOwner({}, context)).person;
+		const looked = new Set<string>();
+		const held = [];
+		for (let i = 0; i < 20; i++) {
+			const at = await plain(pi, "group-home");
+			looked.add(at);
+			const group = await store.makeWorkspaceGroup({ workspace: at, name: "group", source: by }, context);
+			held.push(await engine.attachGroup(group, { kind: "person", person: owner }, quiet, context));
+		}
+		const b = await board(pi, "board");
+		const get = t.mock.method(engine.c.workspaces, "get");
+		await store.setView({ thing: b, view: "board.detail" }, context);
+		const reads = get.mock.calls.filter(({ arguments: [key] }) => looked.has(key.workspace)).length;
+		for (const attached of held) attached?.detach();
+		assert.equal(reads, 0);
+	});
+
+	it("a commit of many rows in one workspace drops its memos once and walks no unrelated branch", async (t) => {
+		const { store, engine, pi, by, plain, board } = await counted(t);
+		const a = await plain(pi, "affected");
+		await plain(a, "child");
+		const held = [];
+		const others = new Set<string>();
+		for (let i = 0; i < 16; i++) {
+			const p = await plain(pi, "other");
+			others.add(engine.c.workspaces.get({ workspace: p })!.pathText);
+			held.push(await engine.attach(p, { kind: "server" }, quiet, context));
+		}
+		const targets = [];
+		for (let i = 0; i < 20; i++) targets.push(await board(a, `b${i}`));
+		const startsWith = String.prototype.startsWith;
+		let unrelated = 0;
+		String.prototype.startsWith = function (this: string, prefix: string, position?: number) {
+			if (others.has(this.valueOf())) unrelated++;
+			return startsWith.call(this, prefix, position);
+		};
+		try {
+			await store.setTicks(
+				{
+					source: by,
+					ticks: targets.map((thing) => ({
+						workspace: a,
+						thing,
+						party: { kind: "everyone" },
+						tick: "read",
+						gives: true,
+					})),
+				},
+				context,
+			);
+		} finally {
+			String.prototype.startsWith = startsWith;
+		}
+		for (const attached of held) attached?.detach();
+		assert.equal(unrelated, 0);
+	});
+
+	it("a change at a meeting looks there again without finding where the parties meet anew", async (t) => {
+		const { store, engine, pi, by, plain } = await counted(t);
+		const home = await plain(pi, "home");
+		const leaf = await plain(home, "leaf");
+		const g = await store.makeGroup({ name: "G", outside: false, managedBy: { kind: "people" } }, context);
+		await store.putParty({ workspace: home, party: { kind: "group", group: g }, source: by }, context);
+		const held = [];
+		for (let i = 0; i < 8; i++) {
+			const p = await store.createPerson({ name: `P${i}`, madeBy: by }, context);
+			await store.putParty({ workspace: leaf, party: { kind: "person", person: p }, source: by }, context);
+			held.push(await engine.attachGroup(g, { kind: "person", person: p }, quiet, context));
+		}
+		const meetings = t.mock.method(engine, "meetings");
+		await store.setDefaults({ workspace: leaf, showsPeople: false }, context);
+		for (const attached of held) attached?.detach();
+		assert.equal(meetings.mock.callCount(), 0);
+	});
+
+	it("a rename reads no other thing's row of a held workspace", async (t) => {
+		const { store, engine, pi, board } = await counted(t);
+		const targets = [];
+		for (let i = 0; i < 32; i++) targets.push(await board(pi, `B${i}`));
+		const held = await engine.attach(pi, { kind: "server" }, quiet, context);
+		const get = t.mock.method(engine.c.things, "get");
+		await store.rename({ thing: targets[0]!, name: "updated" }, context);
+		held?.detach();
+		const others = new Set(targets.slice(1));
+		assert.equal(get.mock.calls.filter(({ arguments: [key] }) => others.has(key.thing)).length, 0);
+	});
+
+	it("a write's views are told after its transaction resolved, inside the World's timed flush", async (t) => {
+		const { store, engine, pi, board } = await counted(t);
+		const b = await board(pi, "old");
+		let resolved = false;
+		const told: boolean[] = [];
+		const commit = engine.commit;
+		t.mock.method(engine, "commit", function (this: TheWorld, transaction: () => Promise<unknown>) {
+			return commit.call(this, async () => {
+				const result = await transaction();
+				resolved = true;
+				return result;
+			});
+		});
+		const held = await engine.attach(
+			pi,
+			{ kind: "server" },
+			{ advance: () => void told.push(resolved), end() {} },
+			context,
+		);
+		await store.rename({ thing: b, name: "new" }, context);
+		held?.detach();
+		assert.deepEqual(told, [true]);
+	});
+});
+
+describe("the meaning rules, live (Astra's round 1)", () => {
+	/** Team holding a board, Weekly shop below it; Kim in Team's Guests group (made, not yet put in). */
+	async function guests(t: TestContext) {
+		const w = await world(context);
+		t.after(() => w.close(context));
+		const store = await w.host.get(ThingsStore, {}, context);
+		const by: Source = { kind: "plugin", plugin: "test" };
+		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const plain = (workspace: string, name: string) =>
+			store.makeWorkspace({ kind: "things.plain", workspace, name, input: {}, by }, context);
+		const team = await plain(pi, "Team");
+		const shop = await plain(team, "Weekly shop");
+		const board = await store.make({ kind: Board.name, name: "Sketch", workspace: team, input: {}, by }, context);
+		const row = (party: Party, tick: string, gives?: boolean) =>
+			store.setTicks(
+				{
+					source: by,
+					ticks: [{ workspace: team, thing: board, party, tick, ...(gives === undefined ? {} : { gives }) }],
+				},
+				context,
+			);
+		const kim = await store.createPerson({ name: "Kim", madeBy: by }, context);
+		const group = await store.makeGroup(
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: team }, outside: true },
+			context,
+		);
+		await store.addToGroup({ group, person: kim, source: by }, context);
+		const party: Party = { kind: "group", group };
+		const hold = async (caller: string) => {
+			const gives = await w.host.get(Gives, { workspace: shop, caller }, context);
+			t.after(() => gives.release());
+			const watching = await gives.answers.watch(context);
+			t.after(() => watching.stop());
+			const calls: string[][] = [];
+			watching.start(async (call) => {
+				if (call.kind === "value") calls.push(call.value[board]?.ticks ?? []);
+			});
+			return { calls, read: () => gives.answers.value[board]?.ticks ?? [] };
+		};
+		const reference = (caller: Caller) =>
+			answersFrom(readEverything(w.path), kindTicksOf([Board, WorkspaceContractKind]), [], shop, caller)[board]
+				?.ticks ?? [];
+		return { w, store, team, shop, board, row, kim, party, hold, reference, by };
+	}
+
+	it("a Guests group's ticks follow its placement and Everyone's row, never written per thing", async (t) => {
+		const { w, store, team, board, row, kim, party, hold, reference, by } = await guests(t);
+		const g = await hold(`person:${kim}`);
+		const check = async (expected: string[]) => {
+			await settle();
+			assert.deepEqual(g.read(), expected);
+			assert.deepEqual(reference({ kind: "person", person: kim }), expected);
+		};
+		await store.putParty({ workspace: team, party, source: by }, context);
+		await check(["read"]);
+		await store.removeParty({ workspace: team, party }, context);
+		await check([]);
+		await store.putParty({ workspace: team, party, source: by }, context);
+		await check(["read"]);
+		await row({ kind: "everyone" }, "read", false);
+		await check([]);
+		await row({ kind: "everyone" }, "read");
+		await check(["read"]);
+		assert.equal(w.rows("ticks").filter((r) => r.thing === board && r.partyKey === partyKey(party)).length, 0);
+		assert.deepEqual(g.calls, [["read"], [], ["read"], [], ["read"]]);
+	});
+
+	it("a tick given by name reaches a person present only through the Guests group (tutorial ch. 7's Kim)", async (t) => {
+		const { store, team, row, kim, party, hold, reference, by } = await guests(t);
+		await store.putParty({ workspace: team, party, source: by }, context);
+		const g = await hold(`person:${kim}`);
+		assert.deepEqual(g.read(), ["read"]);
+		await row({ kind: "person", person: kim }, "draw", true);
+		await settle();
+		assert.deepEqual(g.read(), ["draw", "read"]);
+		assert.deepEqual(reference({ kind: "person", person: kim }), ["draw", "read"]);
+	});
+
+	it("the Agents veto takes a named agent's tick, never a person's; cleared, the row counts again", async (t) => {
+		const { store, team, shop, row, hold, reference, by } = await guests(t);
+		const agent: Party = { kind: "agent", session: shop };
+		const person = await store.createPerson({ name: "P", madeBy: by }, context);
+		await store.putParty({ workspace: team, party: agent, source: by }, context);
+		await store.putParty({ workspace: team, party: { kind: "person", person }, source: by }, context);
+		await row(agent, "draw", true);
+		await row({ kind: "person", person }, "draw", true);
+		const a = await hold(`worker:${shop}`);
+		const p = await hold(`person:${person}`);
+		assert.deepEqual(a.read(), ["draw", "read"]);
+		await row({ kind: "agents" }, "draw", false);
+		await settle();
+		assert.deepEqual(a.read(), ["read"]);
+		assert.deepEqual(reference({ kind: "agent", session: shop }), ["read"]);
+		assert.deepEqual(p.read(), ["draw", "read"]);
+		await row({ kind: "agents" }, "draw");
+		await settle();
+		assert.deepEqual(a.read(), ["draw", "read"]);
+		assert.deepEqual(a.calls, [["read"], ["draw", "read"]]);
+		assert.equal(p.calls.length, 0);
+	});
+});
+
+describe("the Agents party (1247 §9)", () => {
+	it("its `Gives` answers what every session's agents get, under the veto; no answer or admission takes its key", async (t) => {
+		const w = await world(context);
+		t.after(() => w.close(context));
+		const store = await w.host.get(ThingsStore, {}, context);
+		const by: Source = { kind: "plugin", plugin: "test" };
+		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const team = await store.makeWorkspace(
+			{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by },
+			context,
+		);
+		const board = await store.make({ kind: Board.name, name: "Sketch", workspace: pi, input: {}, by }, context);
+		const agents = await watch(w, team, { kind: "agents" });
+		// The board's agents default: Read.
+		assert.deepEqual(agents.last[board]?.ticks, ["read"]);
+		await store.setTicks(
+			{
+				source: by,
+				ticks: [{ workspace: team, thing: board, party: { kind: "agents" }, tick: "read", gives: false }],
+			},
+			context,
+		);
+		await settle();
+		assert.equal(agents.last[board], undefined);
+		agents.stop();
+		await assert.rejects(store.answerOf({ workspace: team, thing: board, caller: "agents" }, context), (error) =>
+			isChordError(error, "invalid"),
+		);
 	});
 });

@@ -1,26 +1,31 @@
 // The World: the things store's tables in memory (Chord's cached tables, `caches.ts`) with the rules computed over them
 // and the views that follow them, in the store's object. It replaces the hand-made access index: nothing is loaded or
 // forgotten, nothing is read again after a commit; a write tells nothing by hand, the caches' change feed says which
-// rows changed. This part answers what a workspace gives a caller (`Gives`, every admission's source), what a caller may
-// do with a group (`GroupAccess`), and the checks a write asks in its operation (`Asks`).
+// rows changed. This part answers what a workspace gives a caller (`Gives`, every admission's source), what a caller
+// may do with a group (`GroupAccess`), and the checks a write asks in its operation (`Asks`).
 //
 // What a workspace ends up with (`WorkspaceAccess`, the rules' rules 1 to 3) is computed from its parent's and its own
 // entries (`entries.ts`, five keyed cache reads) and memoized only where it is asked again and again: at a workspace
 // with workspaces below it (whose children ask for it) and at one a view watches. Every other one (a session nobody
 // holds) is computed when asked and not kept, so memory follows the containers and the views, never the leaves. A
-// commit's changed rows drop the memos at and below the workspace they are in (only the rows that decide access: an
-// activity report or a summary drops nothing) and ask the views there again; a renamed thing asks the views that can
-// show it; a person's owner flag or groups ask their views. A view told only a changed answer, as a new object, and an
-// unchanged thing's answer keeps its object (Chord compares by identity first).
+// commit's changed rows drop the memos at and below the workspace they are in, through the memo tree (only the rows
+// that decide access: an activity report or a summary drops nothing), and ask the views at and below it, found by key
+// (each watched workspace is filed under its ancestors); a renamed thing patches its answer in the views where it is
+// available; a person's owner flag or groups ask their views. Nothing walks what a change can't reach. A view told only
+// a changed answer, as a new object, and an unchanged thing's answer keeps its object (Chord compares by identity
+// first).
 //
 // Writes run one at a time (`commit`), each followed by the World before it answers, so a caller's next admission sees
-// it; a checked write (`commitIf`) asks its check in the same turn of that queue. The feed's listeners drop memos at once
-// (inside the commit's publication: a read between the adoption and the flush finds no stale memo); the views are asked
-// once the commit resolved (`flush`).
+// it; a checked write (`commitIf`) asks its check in the same turn of that queue. The feed's listeners drop memos at
+// once (inside the commit's publication: a read between the adoption and the flush finds no stale memo); the views are
+// asked once the write's transaction resolved (`flush`, timed as the World's own work), or, for a commit outside a
+// write, on the next microtask. The Agents party (`AGENTS`) is an asker too: what every session's agents get in a
+// workspace.
 
 import { type CachedChange, ChordError, type Context, type FollowObserver, reportError } from "@earendil-works/p4/v1";
 import type { Caches, WorkspaceLine } from "./caches.ts";
-import { type Caller, type ManagedBy, partyKey } from "./contract.ts";
+import type { Asker } from "./callers.ts";
+import { AGENTS, type Caller, type ManagedBy, partyKey } from "./contract.ts";
 import { entriesOf, personOf } from "./entries.ts";
 import type { Kinds } from "./lookup.ts";
 import {
@@ -28,6 +33,7 @@ import {
 	type MakeRows,
 	type Makes,
 	makesOf,
+	NO_GUESTS,
 	ownerMakesOf,
 	sameCatalog,
 	sameMakeRows,
@@ -66,15 +72,15 @@ export type Answers = Readonly<Record<string, Answer>>;
  * check.
  */
 export type Asks = {
-	answer(workspace: string, thing: string, caller: Caller, context: Context): Promise<Answer | undefined>;
-	available(workspace: string, thing: string, context: Context): Promise<boolean>;
+	answer(workspace: string, thing: string, caller: Caller, context: Context): Answer | undefined;
+	available(workspace: string, thing: string, context: Context): boolean;
 	offered: Offered;
 	/**
 	 * Whether `caller` passes group `group`'s manager check now (target §10; the group view's `change`, not live): the
 	 * server always; Manage people at the managing workspace itself for a workspace-managed group; an owner for one
 	 * `people` manage; nobody here for a share's, a provider's or a plugin's. False for a group that doesn't exist.
 	 */
-	mayChange(group: string, caller: Caller, context: Context): Promise<boolean>;
+	mayChange(group: string, caller: Caller, context: Context): boolean;
 };
 
 /**
@@ -86,7 +92,7 @@ export type Offered = (
 	candidates: Iterable<string>,
 	caller: Caller,
 	context: Context,
-) => Promise<ReadonlySet<string>>;
+) => ReadonlySet<string>;
 
 /**
  * What a caller may do with a group (`Group`'s admission, target §10): change its members (the manager check), see its
@@ -100,10 +106,22 @@ export type GroupAttachment = { readonly value: GroupAccess; detach(): void };
 /** An attached watcher: the answers now, and how to stop. */
 export type Attachment = { readonly value: Answers; detach(): void };
 
-/** A workspace's memo: what it ends up with, and its path text (what a change above it finds it by). */
+/** A workspace's memo: what it ends up with, and its parent (the memos form a tree, closed upwards). */
 type Memo = {
 	readonly access: WorkspaceAccess;
-	readonly pathText: string;
+	readonly parent: string;
+};
+
+/**
+ * Who asks, as the World reads them once per question: the asker, a person's entries (two keyed reads per group, made
+ * once per question), whether they get everything (an owner, the server), and a person's party key (whose withheld
+ * rows take an owner's route too).
+ */
+type Who = {
+	readonly asker: Asker;
+	readonly entries: PersonEntries | undefined;
+	readonly everything: boolean;
+	readonly personKey: string | undefined;
 };
 
 /**
@@ -117,10 +135,10 @@ type MakesBasis = {
 	readonly makes: Makes;
 };
 
-/** One attached watcher of what a workspace gives a caller (a `Gives`): its observer and the answers last told. */
+/** One attached watcher of what a workspace gives an asker (a `Gives`): its observer and the answers last told. */
 type View = {
 	readonly workspace: string;
-	readonly caller: Caller;
+	readonly asker: Asker;
 	readonly observer: FollowObserver<unknown>;
 	last: Answers;
 	makes: MakesBasis | undefined;
@@ -129,7 +147,8 @@ type View = {
 /**
  * One attached group view (`GroupAccess`): what `caller` may do with group `group`; the workspaces whose change can
  * change its answer (where it looked), the keys a commit must touch to change it besides those (the group's party key,
- * the caller's, its person's id and their groups' keys), and what it told last.
+ * the caller's, its person's id and their groups' keys), where the group and the caller meet (kept while neither's
+ * placements change: `meetings`), and what it told last.
  */
 type GroupView = {
 	readonly group: string;
@@ -137,6 +156,7 @@ type GroupView = {
 	readonly observer: FollowObserver<unknown>;
 	looked: ReadonlySet<string>;
 	keys: ReadonlySet<string>;
+	meetings: ReadonlySet<string>;
 	last: GroupAccess;
 };
 
@@ -145,8 +165,7 @@ type Op = Extract<Parameters<FollowObserver<unknown>["advance"]>[0], { readonly 
 
 /** What the commits since the last flush changed that decides access: workspaces, things renamed, persons, parties. */
 type Pending = {
-	/** Changed workspaces by id, with the path text they had or have (their subtrees' views are asked). */
-	readonly workspaces: Map<string, string>;
+	readonly workspaces: Set<string>;
 	readonly renamed: Set<string>;
 	readonly persons: Set<string>;
 	readonly parties: Set<string>;
@@ -155,6 +174,9 @@ type Pending = {
 
 const NO_ANSWERS: Answers = {};
 const NO_STRINGS: ReadonlySet<string> = new Set();
+
+/** The Agents party as the rules count it everywhere (target §11): itself, no named party, under the Agents veto. */
+const THE_AGENTS: Counted = { parties: [AGENTS], named: undefined, guests: false, agent: true };
 
 /** The World of one store object: `attach` for `Gives`, `commit` for the store's writes. */
 export class World {
@@ -168,6 +190,8 @@ export class World {
 	/** The grants a kind cannot read, reported once each for this World's life. */
 	readonly #reported = new Set<string>();
 	readonly #memos = new Map<string, Memo>();
+	/** The memoized workspaces by parent: what a change drops below a workspace, by key. */
+	readonly #memoKids = new Map<string, Set<string>>();
 	/** Each memoized or viewed workspace's own Make rows, kept while they stay equal: what a view's `makes` reuse. */
 	readonly #make = new Map<string, MakeRows>();
 	readonly #views = new Set<View>();
@@ -176,8 +200,16 @@ export class World {
 	readonly #groupViews = new Set<GroupView>();
 	readonly #groupViewsAt = new Map<string, Set<GroupView>>();
 	readonly #groupViewsOf = new Map<string, Set<GroupView>>();
+	/**
+	 * The watched workspaces (a view at them, or a group view looking at them) by each of their ancestors: what a
+	 * change at a workspace reaches below it, by key; and the ancestors each was filed under.
+	 */
+	readonly #watchedBelow = new Map<string, Set<string>>();
+	readonly #ancestorsOf = new Map<string, readonly string[]>();
 	#pending: Pending = emptyPending();
 	#flushing = false;
+	/** While a write's transaction runs: its feed is flushed once the transaction resolved, timed as the flush. */
+	#inCommit = false;
 	#queue: Promise<unknown> = Promise.resolve();
 	#closed = false;
 	readonly #unsubscribe: (() => void)[] = [];
@@ -194,14 +226,16 @@ export class World {
 			}),
 			c.things.subscribe((changes) => {
 				for (const { before, after } of changes) {
-					if (before === undefined || after === undefined || before.name !== after.name) {
-						this.#pending.renamed.add((after ?? before)!.thing);
+					// A thing's name is the one fact an answer carries that no access row does.
+					if (before !== undefined && after !== undefined && before.name !== after.name) {
+						this.#pending.renamed.add(after.thing);
 					}
 				}
 				this.#schedule();
 			}),
 			c.links.subscribe((changes) => this.#rows(changes)),
 			c.members.subscribe((changes) => {
+				// A new line of a party (or one gone): where it may be present changed, which its group views follow.
 				for (const { before, after } of changes) this.#pending.parties.add((after ?? before)!.partyKey);
 				this.#rows(changes);
 			}),
@@ -212,12 +246,9 @@ export class World {
 				this.#schedule();
 			}),
 			c.groups.subscribe((changes) => {
+				// A group made or gone; its members' own rows tell their persons (the groupMembers feed).
 				for (const { before, after } of changes) {
-					const group = (after ?? before)!.group;
-					this.#pending.parties.add(partyKey({ kind: "group", group }));
-					for (const { person } of c.groupMembers.index("byGroup").get(group).values()) {
-						this.#pending.persons.add(person);
-					}
+					this.#pending.parties.add(partyKey({ kind: "group", group: (after ?? before)!.group }));
 				}
 				this.#schedule();
 			}),
@@ -237,20 +268,22 @@ export class World {
 	}
 
 	/**
-	 * Attaches `observer` to what `workspace` gives `caller`: answers the answers now, and tells the observer each
-	 * changed value from then on, until `detach`. `undefined` once it closed.
+	 * Attaches `observer` to what `workspace` gives `asker` (a caller, or the Agents party: what every session's agents
+	 * get there): answers the answers now, and tells the observer each changed value from then on, until `detach`.
+	 * `undefined` once it closed.
 	 */
 	async attach(
 		workspace: string,
-		caller: Caller,
+		asker: Asker,
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<Attachment | undefined> {
 		if (!this.open) return undefined;
-		const view: View = { workspace, caller, observer, last: NO_ANSWERS, makes: undefined };
+		const view: View = { workspace, asker, observer, last: NO_ANSWERS, makes: undefined };
 		this.#views.add(view);
+		if (!this.#watched(workspace)) this.#fileWatched(workspace);
 		addTo(this.#viewsAt, workspace, view);
-		if (caller.kind === "person") addTo(this.#viewsOf, caller.person, view);
+		if (asker.kind === "person") addTo(this.#viewsOf, asker.person, view);
 		view.last = this.#answers(view, context);
 		this.#context.telemetry.metrics?.counter("things.world.attaches").add(1);
 		return { value: view.last, detach: () => this.#detach(view) };
@@ -258,9 +291,9 @@ export class World {
 
 	/**
 	 * Runs `transaction`, one commit of the store, one at a time with every other write, then follows it (the views
-	 * its changed rows concern are asked); answers what the transaction answers once they were told. Its wait in the
-	 * queue, its commit and the World's work are timed apart (`things.store.wait`, `things.store.commit`,
-	 * `things.world.flush`).
+	 * its changed rows concern are asked) once the transaction resolved, before it answers. Its wait in the queue, the
+	 * transaction (its commit and the caches' adoption) and the World's work after it are timed apart
+	 * (`things.store.wait`, `things.store.commit`, `things.world.flush`).
 	 */
 	commit<R>(transaction: () => Promise<R>): Promise<R> {
 		const queued = performance.now();
@@ -274,14 +307,13 @@ export class World {
 	commitIf<R>(allowed: (asks: Asks) => Promise<boolean>, transaction: () => Promise<R>, refused: () => R): Promise<R> {
 		return this.#run(async () => {
 			const asks: Asks = {
-				offered: async (workspace, candidates, caller, context) =>
-					this.offered(workspace, candidates, caller, context),
-				answer: async (workspace, thing, caller, context) => this.answerNow(workspace, thing, caller, context),
-				available: async (workspace, thing, context) => this.#accessOf(workspace, context).things.has(thing),
-				mayChange: async (group, caller, context) => {
+				offered: (workspace, candidates, caller, context) => this.offered(workspace, candidates, caller, context),
+				answer: (workspace, thing, caller, context) => this.answerNow(workspace, thing, caller, context),
+				available: (workspace, thing, context) => this.#accessOf(workspace, context).things.has(thing),
+				mayChange: (group, caller, context) => {
 					if (caller.kind === "server") return true;
 					const managedBy = this.c.groups.get({ group })?.managedBy;
-					return managedBy !== undefined && this.#manages(managedBy, caller, new Set(), context);
+					return managedBy !== undefined && this.#manages(managedBy, this.#who(caller), new Set(), context);
 				},
 			};
 			if (!(await allowed(asks))) return refused();
@@ -294,9 +326,11 @@ export class World {
 		const started = performance.now();
 		const metrics = this.#context.telemetry.metrics;
 		metrics?.histogram("things.store.wait").record(started - queued);
+		this.#inCommit = true;
 		try {
 			return await transaction();
 		} finally {
+			this.#inCommit = false;
 			metrics?.histogram("things.store.commit").record(performance.now() - started);
 			const flushing = performance.now();
 			this.flush();
@@ -334,20 +368,12 @@ export class World {
 	/** The answer `caller` gets for `thing` in `workspace` now (`undefined`: nothing): not live (`Things.answerOf`). */
 	answerNow(workspace: string, thing: string, caller: Caller, context: Context): Answer | undefined {
 		const access = this.#accessOf(workspace, context);
-		const everything = this.#everything(caller);
-		const counted = everything ? NOBODY : this.#counted(access, caller);
-		if (access.own?.id === thing) return this.#ownAnswer(workspace, access, caller, counted, context);
+		const who = this.#who(caller);
+		const counted = who.everything ? NOBODY : this.#counted(access, who);
+		if (access.own?.id === thing) return this.#ownAnswer(workspace, access, who, counted, context);
 		const given = access.things.get(thing);
 		if (given === undefined) return undefined;
-		return this.#thingAnswer(
-			thing,
-			given,
-			this.#depths(workspace),
-			everything,
-			ownerKeyOf(caller),
-			counted,
-			this.#kinds(),
-		);
+		return this.#thingAnswer(thing, given, this.#depths(workspace), who, counted, this.#kinds());
 	}
 
 	/** What the picker offers `caller` (`Offered`), now: not live. */
@@ -357,6 +383,7 @@ export class World {
 		caller: Caller,
 		context: Context,
 	): ReadonlySet<string> {
+		const who = this.#who(caller);
 		const parties = new Set<string>();
 		const add = (access: WorkspaceAccess) => {
 			for (const party of access.present) if (!access.hidden.has(party)) parties.add(party);
@@ -364,7 +391,7 @@ export class World {
 		if (workspace !== undefined) add(this.#accessOf(workspace, context));
 		for (const at of candidates) {
 			const access = this.#accessOf(at, context);
-			if (this.#counted(access, caller) !== NOBODY) add(access);
+			if (this.#counted(access, who) !== NOBODY) add(access);
 		}
 		return parties;
 	}
@@ -380,7 +407,15 @@ export class World {
 		context: Context,
 	): Promise<GroupAttachment | undefined> {
 		if (!this.open) return undefined;
-		const view: GroupView = { group, caller, observer, looked: NO_STRINGS, keys: NO_STRINGS, last: "none" };
+		const view: GroupView = {
+			group,
+			caller,
+			observer,
+			looked: NO_STRINGS,
+			keys: NO_STRINGS,
+			meetings: NO_STRINGS,
+			last: "none",
+		};
 		this.#groupAccess(view, context);
 		this.#groupViews.add(view);
 		this.#indexGroupView(view);
@@ -388,9 +423,13 @@ export class World {
 		return { value: view.last, detach: () => this.#detachGroup(view) };
 	}
 
-	/** What is held: the memoized workspaces, and the views of both kinds attached. */
-	held(): { readonly memos: number; readonly views: number } {
-		return { memos: this.#memos.size, views: this.#views.size + this.#groupViews.size };
+	/** What is held: the memoized workspaces, the views of both kinds attached, the watched workspaces. */
+	held(): { readonly memos: number; readonly views: number; readonly watched: number } {
+		return {
+			memos: this.#memos.size,
+			views: this.#views.size + this.#groupViews.size,
+			watched: this.#ancestorsOf.size,
+		};
 	}
 
 	/**
@@ -408,14 +447,17 @@ export class World {
 		this.#groupViews.clear();
 		this.#groupViewsAt.clear();
 		this.#groupViewsOf.clear();
+		this.#watchedBelow.clear();
+		this.#ancestorsOf.clear();
 		this.#memos.clear();
+		this.#memoKids.clear();
 		for (const observer of observers) observer.end({ kind: "failed", error });
 	}
 
 	/**
 	 * Asks the views the changes since the last flush concern, each told only a changed value; nothing when nothing
-	 * that decides access changed. Called once a commit resolved, and on the next microtask after any feed (a write's
-	 * commit outside `commit`, which none of the store's makes, still reaches its views).
+	 * that decides access changed. Called once a write's transaction resolved, and on the next microtask after a feed
+	 * outside a write (a store transaction of a job's, which still reaches its views).
 	 */
 	flush(): void {
 		const pending = this.#pending;
@@ -423,24 +465,18 @@ export class World {
 		if (this.#closed) return;
 		if (pending.all) {
 			this.#memos.clear();
+			this.#memoKids.clear();
 			for (const view of this.#views) this.#ask(view);
-			for (const view of this.#groupViews) this.#askGroup(view);
+			for (const view of this.#groupViews) this.#askGroup(view, true);
 			return;
 		}
+		const watched = this.#watchedUnder(pending.workspaces);
 		const asked = new Set<View>();
-		if (pending.workspaces.size > 0) for (const view of this.#viewsUnder(pending.workspaces)) asked.add(view);
-		// A renamed thing: the views where it is available, at and below each workspace linking it.
-		const linking = new Map<string, string>();
-		for (const thing of pending.renamed) {
-			for (const { workspace } of this.c.links.index("byThing").get(thing).values()) {
-				const line = this.c.workspaces.get({ workspace });
-				if (line !== undefined) linking.set(workspace, line.pathText);
-			}
-		}
-		if (linking.size > 0) for (const view of this.#viewsUnder(linking)) asked.add(view);
+		for (const at of watched) for (const view of this.#viewsAt.get(at) ?? []) asked.add(view);
 		for (const person of pending.persons) for (const view of this.#viewsOf.get(person) ?? []) asked.add(view);
 		for (const view of asked) this.#ask(view);
-		this.#askGroups(pending);
+		if (pending.renamed.size > 0) this.#renamed(pending.renamed, asked);
+		if (this.#groupViews.size > 0) this.#askGroups(pending, watched);
 	}
 
 	/** Runs `operation` after every one queued before it. */
@@ -453,41 +489,63 @@ export class World {
 		return run;
 	}
 
-	/** A changed workspace line: a change of what decides access drops the memos at and below it (old and new place). */
+	/**
+	 * A changed workspace line: a change of what decides access drops the memos at and below it; a line made or moved
+	 * that is watched is filed under its ancestors again; a parent left without workspaces below it and unwatched
+	 * forgets its memo.
+	 */
 	#line(before: WorkspaceLine | undefined, after: WorkspaceLine | undefined): void {
 		if (before !== undefined && after !== undefined && !decidesAccess(before, after)) return;
-		if (before !== undefined) this.#changedAt(before.workspace, before.pathText);
-		if (after !== undefined) this.#changedAt(after.workspace, after.pathText);
-		else this.#make.delete(before!.workspace);
+		const workspace = (after ?? before)!.workspace;
+		this.#changedAt(workspace);
+		if (after === undefined) this.#make.delete(workspace);
+		const moved = before === undefined || after === undefined || before.pathText !== after.pathText;
+		if (moved && after !== undefined) {
+			if (this.#watched(workspace)) this.#fileWatched(workspace);
+			for (const below of this.#watchedBelow.get(workspace) ?? []) this.#fileWatched(below);
+		}
+		const left = before?.parent;
+		if (left !== undefined && left !== after?.parent && !this.#keeps(left)) this.#forget(left);
 	}
 
 	/** Changed rows of a table filed by workspace: each drops the memos at and below its workspace. */
 	#rows(changes: readonly CachedChange<{ readonly workspace: string }>[]): void {
-		for (const { before, after } of changes) {
-			const workspace = (after ?? before)!.workspace;
-			const line = this.c.workspaces.get({ workspace });
-			this.#changedAt(workspace, line?.pathText ?? this.#memos.get(workspace)?.pathText ?? "");
-		}
+		for (const { before, after } of changes) this.#changedAt((after ?? before)!.workspace);
 	}
 
-	/** Something that decides access changed at `workspace` (path text `pathText`, `""` if it has none). */
-	#changedAt(workspace: string, pathText: string): void {
-		this.#pending.workspaces.set(workspace, pathText);
-		this.#memos.delete(workspace);
-		if (pathText !== "" && this.#hasBelow(workspace)) {
-			for (const [id, memo] of this.#memos) if (memo.pathText.startsWith(pathText)) this.#memos.delete(id);
-		}
+	/**
+	 * Something that decides access changed at `workspace`: its memo and the memos below it dropped (through the memo
+	 * tree, by key), once per workspace a flush (nothing reads a memo between two listeners of one publication).
+	 */
+	#changedAt(workspace: string): void {
+		if (this.#pending.workspaces.has(workspace)) return;
+		this.#pending.workspaces.add(workspace);
+		this.#dropMemo(workspace);
 		this.#schedule();
 	}
 
-	/** Whether workspaces are below `workspace` (a cut top line's lines below keep naming it as their parent). */
-	#hasBelow(workspace: string): boolean {
-		return this.c.workspaces.index("children").get(workspace).size > 0;
+	/** Drops `workspace`'s memo and every memo below it (the memo tree). */
+	#dropMemo(workspace: string): void {
+		const memo = this.#memos.get(workspace);
+		if (memo !== undefined) {
+			this.#memos.delete(workspace);
+			removeFrom(this.#memoKids, memo.parent, workspace);
+		}
+		const kids = this.#memoKids.get(workspace);
+		if (kids === undefined) return;
+		this.#memoKids.delete(workspace);
+		for (const kid of kids) this.#dropMemo(kid);
 	}
 
-	/** A flush on the next microtask, unless one is due. */
+	/** Forgets `workspace`'s memo and Make rows (it no longer meets `#keeps`). */
+	#forget(workspace: string): void {
+		this.#dropMemo(workspace);
+		this.#make.delete(workspace);
+	}
+
+	/** A flush on the next microtask, unless one is due or a write's transaction runs (its own flush follows it). */
 	#schedule(): void {
-		if (this.#flushing) return;
+		if (this.#flushing || this.#inCommit) return;
 		this.#flushing = true;
 		queueMicrotask(() => {
 			this.#flushing = false;
@@ -495,38 +553,79 @@ export class World {
 		});
 	}
 
-	/**
-	 * The views at the workspaces of `changed` and below them: those at one of them by key; those below found by their
-	 * path (one walk of the views' workspaces, only for a changed workspace with workspaces below it).
-	 */
-	*#viewsUnder(changed: ReadonlyMap<string, string>): Generator<View> {
-		let deep = false;
-		for (const [workspace, pathText] of changed) {
-			yield* this.#viewsAt.get(workspace) ?? [];
-			if (pathText !== "" && this.#hasBelow(workspace)) deep = true;
+	/** Whether `workspace` is watched: a view at it, or a group view looking at it. */
+	#watched(workspace: string): boolean {
+		return this.#viewsAt.has(workspace) || this.#groupViewsAt.has(workspace);
+	}
+
+	/** Files watched `workspace` under its ancestors (again: its line made or moved), from its line's path text. */
+	#fileWatched(workspace: string): void {
+		this.#unfileWatched(workspace);
+		const line = this.c.workspaces.get({ workspace });
+		// A path text is the ids from the root down, each with a `/`: itself last, its last part empty.
+		const ancestors = line === undefined ? [] : line.pathText.split("/").slice(0, -2);
+		for (const at of ancestors) addTo(this.#watchedBelow, at, workspace);
+		this.#ancestorsOf.set(workspace, ancestors);
+	}
+
+	/** Takes `workspace` out of its ancestors' files (no longer watched). */
+	#unfileWatched(workspace: string): void {
+		for (const at of this.#ancestorsOf.get(workspace) ?? []) removeFrom(this.#watchedBelow, at, workspace);
+		this.#ancestorsOf.delete(workspace);
+	}
+
+	/** The watched workspaces at and below each of `changed`, by key. */
+	#watchedUnder(changed: ReadonlySet<string>): ReadonlySet<string> {
+		if (changed.size === 0) return NO_STRINGS;
+		const watched = new Set<string>();
+		for (const workspace of changed) {
+			if (this.#watched(workspace)) watched.add(workspace);
+			for (const below of this.#watchedBelow.get(workspace) ?? []) watched.add(below);
 		}
-		if (!deep) return;
-		for (const [workspace, views] of this.#viewsAt) {
-			if (changed.has(workspace)) continue;
-			const line = this.c.workspaces.get({ workspace });
-			if (line === undefined) continue;
-			if (this.#isBelow(line, changed)) yield* views;
+		return watched;
+	}
+
+	/**
+	 * Renamed things (no access changed by it): in each view not asked already where a renamed thing is answered for,
+	 * its answer with the new name, the others kept (the views at and below the workspaces linking it, by key).
+	 */
+	#renamed(things: ReadonlySet<string>, asked: ReadonlySet<View>): void {
+		const linking = new Set<string>();
+		for (const thing of things) {
+			for (const { workspace } of this.c.links.index("byThing").get(thing).values()) linking.add(workspace);
+		}
+		for (const at of this.#watchedUnder(linking)) {
+			for (const view of this.#viewsAt.get(at) ?? []) if (!asked.has(view)) this.#rename(view, things);
 		}
 	}
 
-	/** Whether `line` is below one of the workspaces of `changed` (by its path text). */
-	#isBelow(line: WorkspaceLine, changed: ReadonlyMap<string, string>): boolean {
-		for (const pathText of changed.values()) if (pathText !== "" && line.pathText.startsWith(pathText)) return true;
-		return false;
+	/** `view`'s answers with each of `things` it answers for under its new name; told when one changed. */
+	#rename(view: View, things: ReadonlySet<string>): void {
+		const before = view.last;
+		let after: Record<string, Answer> | undefined;
+		for (const thing of things) {
+			const answer = before[thing];
+			const name = this.c.things.get({ thing })?.name;
+			if (answer === undefined || name === undefined || answer.name === name) continue;
+			after ??= { ...before };
+			after[thing] = { ...answer, name };
+		}
+		if (after === undefined) return;
+		this.#context.telemetry.metrics?.counter("things.world.renames").add(1);
+		this.#tell(view, after);
 	}
 
 	/** Asks `view` again: tells its observer the answers when they changed. */
 	#ask(view: View): void {
 		if (!this.#views.has(view)) return;
 		this.#context.telemetry.metrics?.counter("things.world.asks").add(1);
-		const before = view.last;
 		const after = this.#answers(view, this.#context);
-		if (after === before) return;
+		if (after !== view.last) this.#tell(view, after);
+	}
+
+	/** Tells `view`'s observer its new answers `after`. */
+	#tell(view: View, after: Answers): void {
+		const before = view.last;
 		view.last = after;
 		try {
 			view.observer.advance(
@@ -542,11 +641,9 @@ export class World {
 	#detach(view: View): void {
 		if (!this.#views.delete(view)) return;
 		removeFrom(this.#viewsAt, view.workspace, view);
-		if (view.caller.kind === "person") removeFrom(this.#viewsOf, view.caller.person, view);
-		if (!this.#viewsAt.has(view.workspace) && !this.#keeps(view.workspace)) {
-			this.#memos.delete(view.workspace);
-			this.#make.delete(view.workspace);
-		}
+		if (view.asker.kind === "person") removeFrom(this.#viewsOf, view.asker.person, view);
+		if (!this.#watched(view.workspace)) this.#unfileWatched(view.workspace);
+		if (!this.#keeps(view.workspace)) this.#forget(view.workspace);
 	}
 
 	/** Stops group view `view`. */
@@ -557,44 +654,50 @@ export class World {
 
 	/** Files `view` under the workspaces it looked at and the keys a commit must touch to change it. */
 	#indexGroupView(view: GroupView): void {
-		for (const at of view.looked) addTo(this.#groupViewsAt, at, view);
+		for (const at of view.looked) {
+			if (!this.#watched(at)) this.#fileWatched(at);
+			addTo(this.#groupViewsAt, at, view);
+		}
 		for (const key of view.keys) addTo(this.#groupViewsOf, key, view);
 	}
 
 	/** Takes `view` out of both indexes. */
 	#unindexGroupView(view: GroupView): void {
-		for (const at of view.looked) removeFrom(this.#groupViewsAt, at, view);
+		for (const at of view.looked) {
+			removeFrom(this.#groupViewsAt, at, view);
+			if (!this.#watched(at)) this.#unfileWatched(at);
+		}
 		for (const key of view.keys) removeFrom(this.#groupViewsOf, key, view);
 	}
 
 	/**
 	 * Asks again the group views `pending` can change, found through their indexes: one whose person, party, group or
-	 * one of the person's groups changed, or one that looked at a changed workspace or one below it.
+	 * one of the person's groups changed looks anew (where they meet too); one that looked at a changed workspace
+	 * (`watched`: at and below the changed ones) looks again where they meet.
 	 */
-	#askGroups(pending: Pending): void {
-		if (this.#groupViews.size === 0) return;
-		const asked = new Set<GroupView>();
-		for (const key of [...pending.persons, ...pending.parties]) {
-			for (const view of this.#groupViewsOf.get(key) ?? []) asked.add(view);
+	#askGroups(pending: Pending, watched: ReadonlySet<string>): void {
+		const anew = new Set<GroupView>();
+		for (const key of pending.persons) for (const view of this.#groupViewsOf.get(key) ?? []) anew.add(view);
+		for (const key of pending.parties) for (const view of this.#groupViewsOf.get(key) ?? []) anew.add(view);
+		const again = new Set<GroupView>();
+		for (const at of watched) {
+			for (const view of this.#groupViewsAt.get(at) ?? []) if (!anew.has(view)) again.add(view);
 		}
-		for (const [at, views] of this.#groupViewsAt) {
-			if (pending.workspaces.has(at)) for (const view of views) asked.add(view);
-			else {
-				const line = this.c.workspaces.get({ workspace: at });
-				if (line === undefined || this.#isBelow(line, pending.workspaces))
-					for (const view of views) asked.add(view);
-			}
-		}
-		for (const view of asked) this.#askGroup(view);
+		for (const view of anew) this.#askGroup(view, true);
+		for (const view of again) this.#askGroup(view, false);
 	}
 
-	/** Asks group view `view` again: tells its observer a changed access. */
-	#askGroup(view: GroupView): void {
+	/**
+	 * Asks group view `view` again (`anew`: where the group and its caller meet too, else at the meetings it kept):
+	 * tells its observer a changed access.
+	 */
+	#askGroup(view: GroupView, anew: boolean): void {
 		if (!this.#groupViews.has(view)) return;
 		this.#context.telemetry.metrics?.counter("things.world.group_asks").add(1);
 		const before = view.last;
 		this.#unindexGroupView(view);
-		this.#groupAccess(view, this.#context);
+		if (anew) this.#groupAccess(view, this.#context);
+		else this.#judge(view, this.#context);
 		this.#indexGroupView(view);
 		if (view.last === before) return;
 		try {
@@ -608,46 +711,58 @@ export class World {
 	}
 
 	/**
-	 * What `view`'s caller may do with its group now (target §10): the manager check (an owner for a `people`-managed
-	 * group; Manage people at the managing workspace itself for a workspace-managed one; nobody here for one a share, a
-	 * provider or a plugin manages) gives `change`; a manager, an owner, a member, or a person the group is present for
-	 * may `see`. The group is present for the caller somewhere only if it is where their lines meet (`meetings`).
-	 * Records where it looked and the keys that can change it.
+	 * What `view`'s caller may do with its group now (target §10), where they meet found anew (`meetings`: keyed reads
+	 * of their lines), then judged (`#judge`).
 	 */
 	#groupAccess(view: GroupView, context: Context): void {
-		const { group, caller } = view;
-		const looked = new Set<string>();
-		const target = partyKey({ kind: "group", group });
+		const target = partyKey({ kind: "group", group: view.group });
+		const { caller } = view;
+		const entries = caller.kind === "person" ? personOf(this.c, caller.person) : undefined;
 		const keys = new Set([target]);
-		view.looked = looked;
+		if (caller.kind !== "server") keys.add(partyKey(caller));
+		if (caller.kind === "person") keys.add(caller.person);
+		for (const { party } of entries?.groups ?? []) keys.add(party);
 		view.keys = keys;
+		const parties =
+			caller.kind === "person" ? [partyKey(caller), ...(entries?.groups ?? []).map(({ party }) => party)] : [];
+		view.meetings = parties.length === 0 ? NO_STRINGS : this.meetings(parties, target);
+		this.#judge(view, context);
+	}
+
+	/**
+	 * `view`'s access at its kept meetings: the manager check (an owner for a `people`-managed group; Manage people at
+	 * the managing workspace itself for a workspace-managed one; nobody here for one a share, a provider or a plugin
+	 * manages) gives `change`; a manager, an owner, a member, or a person the group is present for where they meet may
+	 * `see`. Records where it looked.
+	 */
+	#judge(view: GroupView, context: Context): void {
+		const { group, caller } = view;
+		const target = partyKey({ kind: "group", group });
+		const looked = new Set<string>();
+		view.looked = looked;
 		view.last = "none";
 		const managedBy = this.c.groups.get({ group })?.managedBy;
 		if (managedBy === undefined || caller.kind === "server") return;
-		keys.add(partyKey(caller));
-		const entries = caller.kind === "person" ? personOf(this.c, caller.person) : undefined;
-		if (caller.kind === "person") keys.add(caller.person);
-		for (const { party } of entries?.groups ?? []) keys.add(party);
-		if (this.#manages(managedBy, caller, looked, context)) {
+		const who = this.#who(caller);
+		if (this.#manages(managedBy, who, looked, context)) {
 			view.last = "change";
 			return;
 		}
-		if (entries === undefined || caller.kind !== "person") return;
+		const entries = who.entries;
+		if (entries === undefined) return;
 		if (entries.owner || entries.groups.some(({ party }) => party === target)) {
 			view.last = "see";
 			return;
 		}
-		const parties = [partyKey(caller), ...entries.groups.map(({ party }) => party)];
-		const meetings = this.meetings(parties, target);
-		for (const at of meetings) {
+		for (const at of view.meetings) {
 			const access = this.#accessOf(at, context);
-			if (access.present.has(target) && this.#counted(access, caller) !== NOBODY) {
+			if (access.present.has(target) && this.#counted(access, who) !== NOBODY) {
 				looked.add(at);
 				view.last = "see";
 				return;
 			}
 		}
-		for (const at of meetings) looked.add(at);
+		for (const at of view.meetings) looked.add(at);
 	}
 
 	/**
@@ -685,15 +800,20 @@ export class World {
 	 * The manager check (target §10): for a workspace-managed group, Manage people at the managing workspace itself;
 	 * for one `people` manage, an owner; for a share's, a provider's or a plugin's, nobody here. Notes where it looked.
 	 */
-	#manages(managedBy: ManagedBy, caller: Caller, looked: Set<string>, context: Context): boolean {
+	#manages(managedBy: ManagedBy, who: Who, looked: Set<string>, context: Context): boolean {
 		switch (managedBy.kind) {
 			case "workspace": {
 				looked.add(managedBy.workspace);
-				const own = this.answerNow(managedBy.workspace, managedBy.workspace, caller, context);
+				const access = this.#accessOf(managedBy.workspace, context);
+				const counted = who.everything ? NOBODY : this.#counted(access, who);
+				const own =
+					access.own === undefined
+						? undefined
+						: this.#ownAnswer(managedBy.workspace, access, who, counted, context);
 				return own?.ticks.includes("managePeople") === true;
 			}
 			case "people":
-				return caller.kind === "person" && personOf(this.c, caller.person).owner;
+				return who.entries?.owner === true;
 			default:
 				return false;
 		}
@@ -701,15 +821,14 @@ export class World {
 
 	/**
 	 * The answer for `thing`, available as `given` in a workspace whose ancestors are at `depths`: an owner's (and the
-	 * server's) every tick for people (`everything`), less what is withheld from the owner's person (`ownerKey`, none
-	 * for the server), anyone else's what `counted` gives; its name from the cache.
+	 * server's) every tick for people, less what is withheld from the owner's person, anyone else's what `counted`
+	 * gives; its name from the cache.
 	 */
 	#thingAnswer(
 		thing: string,
 		given: ThingHere,
 		depths: ReadonlyMap<string, number>,
-		everything: boolean,
-		ownerKey: string | undefined,
+		who: Who,
 		counted: Counted,
 		kinds: KindsLookup,
 	): Answer | undefined {
@@ -717,14 +836,9 @@ export class World {
 		const row = this.c.things.get({ thing });
 		// A link's thing is there in the same commit (the store writes both); a thing gone is answered for by nobody.
 		if (row === undefined) return undefined;
-		if (!everything) return answerOf(given, counted, kinds, depth, row);
-		return ownerAnswer(
-			given.kind,
-			kinds,
-			depth,
-			row,
-			ownerKey === undefined ? undefined : given.takenFromNamed.get(ownerKey),
-		);
+		if (!who.everything) return answerOf(given, counted, kinds, depth, row);
+		const taken = who.personKey === undefined ? undefined : given.takenFromNamed.get(who.personKey);
+		return ownerAnswer(given.kind, kinds, depth, row, taken);
 	}
 
 	/** How far above `workspace` each of its ancestors is: itself 0, its parent 1, ... */
@@ -747,9 +861,8 @@ export class World {
 	 */
 	#answers(view: View, context: Context): Answers {
 		const access = this.#accessOf(view.workspace, context);
-		const { caller } = view;
-		const owner = this.#everything(caller);
-		const counted = owner ? NOBODY : this.#counted(access, caller);
+		const who = this.#who(view.asker);
+		const counted = who.everything ? NOBODY : this.#counted(access, who);
 		const kinds = this.#kinds();
 		const last = view.last;
 		const answers: Record<string, Answer> = {};
@@ -767,45 +880,48 @@ export class World {
 			size++;
 		};
 		for (const [thing, given] of access.things)
-			put(thing, this.#thingAnswer(thing, given, depths, owner, ownerKeyOf(caller), counted, kinds));
+			put(thing, this.#thingAnswer(thing, given, depths, who, counted, kinds));
 		if (access.own !== undefined)
-			put(access.own.id, this.#ownAnswer(view.workspace, access, caller, counted, context, view));
+			put(access.own.id, this.#ownAnswer(view.workspace, access, who, counted, context, view));
 		return same && size === Object.keys(last).length ? last : answers;
 	}
 
 	/**
-	 * `caller`'s answer on workspace `workspace`'s own thing (its `access`'s), `counted` there: an owner's and the server's every
-	 * workspace tick, anyone else's as their parties give it, present or not let in; with the workspaces above it they
-	 * are present in (item 96), what they may make there (reused from `view`'s last while its basis stands), whether it
-	 * is archived, and the app it inherits.
+	 * The answer `who` gets on workspace `workspace`'s own thing (its `access`'s), `counted` there: an owner's and the
+	 * server's every workspace tick (less the owner's withheld ones but Manage ticks), anyone else's as their parties
+	 * give it, present or not let in; with the workspaces above it they are present in (item 96), what they may make
+	 * there (reused from `view`'s last while its basis stands), whether it is archived, and the app it inherits.
 	 */
 	#ownAnswer(
 		workspace: string,
 		access: WorkspaceAccess,
-		caller: Caller,
+		who: Who,
 		counted: Counted,
 		context: Context,
 		view?: View,
 	): Answer | undefined {
 		const own = access.own!;
 		const kinds = this.#kinds();
-		const everything = this.#everything(caller);
 		const line = this.c.workspaces.get({ workspace })!;
 		const catalog = this.#catalogNow();
-		const ownerKey = ownerKeyOf(caller);
 		const guests = catalog.workspaceKind(line.kind)?.guests ?? NO_GUESTS;
-		const answer = everything
-			? ownerOwnAnswer(own.kind, kinds, line, ownerKey === undefined ? undefined : own.takenFromNamed.get(ownerKey))
+		const taken = who.personKey === undefined ? undefined : own.takenFromNamed.get(who.personKey);
+		const answer = who.everything
+			? ownerOwnAnswer(own.kind, kinds, line, taken)
 			: ownAnswerOf(own, counted, kinds, guests, line);
 		if (answer === undefined) return undefined;
-		const makes = everything
-			? ownerMakesOf(catalog, line.kind, ownerKey === undefined ? undefined : own.make.withheld.get(ownerKey))
-			: this.#makes(own, caller, counted, line.kind, catalog, guests, view);
+		const makes = who.everything
+			? ownerMakesOf(
+					catalog,
+					line.kind,
+					who.personKey === undefined ? undefined : own.make.withheld.get(who.personKey),
+				)
+			: this.#makes(own, who, counted, line.kind, catalog, guests, view);
 		const above: string[] = [];
 		const path: PathStep[] = [{ id: workspace, kind: line.kind, present: true }];
 		for (let at = line.parent; at !== ""; ) {
 			const up = this.c.workspaces.get({ workspace: at })!;
-			const present = everything || this.#counted(this.#accessOf(at, context), caller).parties.length > 0;
+			const present = who.everything || this.#counted(this.#accessOf(at, context), who).parties.length > 0;
 			if (present) above.push(at);
 			path.push({ id: at, kind: up.kind, present });
 			at = up.parent;
@@ -814,13 +930,13 @@ export class World {
 	}
 
 	/**
-	 * What `caller`, counted as `counted` in a workspace of workspace kind `here` with own thing `own`, may make there:
-	 * `view`'s last while its basis (its own Make rows, those parties, that catalog) stands, else computed and kept as the
-	 * view's (a one-shot question computes it).
+	 * What `who`, counted as `counted` in a workspace of workspace kind `here` with own thing `own`, may make there:
+	 * `view`'s last while its basis (its own Make rows, those parties, that catalog) stands, else computed and kept as
+	 * the view's (a one-shot question computes it).
 	 */
 	#makes(
 		own: OwnHere,
-		caller: Caller,
+		who: Who,
 		counted: Counted,
 		here: string,
 		catalog: MakeCatalog,
@@ -836,7 +952,7 @@ export class World {
 		) {
 			return basis.makes;
 		}
-		const maker = caller.kind === "agent" ? "agent" : "person";
+		const maker = who.asker.kind === "agent" || who.asker.kind === "agents" ? "agent" : "person";
 		const makes = makesOf(own.make, counted, maker, here, catalog, guests);
 		if (view !== undefined) view.makes = { make: own.make, counted, catalog, makes };
 		this.#context.telemetry.metrics?.counter("things.world.makes").add(1);
@@ -849,29 +965,28 @@ export class World {
 		return this.#catalog;
 	}
 
-	/** Whether `caller` gets everything available (items 78, 99): an owner, or the server (trusted server code). */
-	#everything(caller: Caller): boolean {
-		return (
-			caller.kind === "server" ||
-			(caller.kind === "person" && this.c.persons.get({ person: caller.person })?.owner === 1)
-		);
+	/** Who `asker` is for one question: a person's entries read once; an owner and the server get everything. */
+	#who(asker: Asker): Who {
+		if (asker.kind !== "person") {
+			return { asker, entries: undefined, everything: asker.kind === "server", personKey: undefined };
+		}
+		const entries = personOf(this.c, asker.person);
+		return { asker, entries, everything: entries.owner, personKey: partyKey(asker) };
 	}
 
-	/** Rule 4: whom `caller` counts as in a workspace with `access`. */
-	#counted(access: WorkspaceAccess, caller: Caller): Counted {
-		switch (caller.kind) {
+	/** Rule 4: whom `who` counts as in a workspace with `access` (the Agents party everywhere: itself). */
+	#counted(access: WorkspaceAccess, who: Who): Counted {
+		const { asker } = who;
+		switch (asker.kind) {
 			case "person":
-				return personCounts(access, partyKey(caller), this.#person(caller.person));
+				return personCounts(access, who.personKey!, who.entries!);
 			case "agent":
-				return agentCounts(access, partyKey(caller));
+				return agentCounts(access, partyKey(asker));
+			case "agents":
+				return THE_AGENTS;
 			case "server":
 				return NOBODY;
 		}
-	}
-
-	/** Person `person`'s entries now (two keyed reads per group). */
-	#person(person: string): PersonEntries {
-		return personOf(this.c, person);
 	}
 
 	/**
@@ -883,7 +998,6 @@ export class World {
 		if (memo !== undefined) return memo.access;
 		const kinds = this.#kinds();
 		const entries = entriesOf(this.c, id, kinds, this.#reported, context);
-		const line = this.c.workspaces.get({ workspace: id });
 		let access: WorkspaceAccess;
 		// A workspace that does not exist, or whose line above is cut (a removal under way), gives nothing.
 		if (entries === undefined) access = GONE;
@@ -892,7 +1006,10 @@ export class World {
 			access = accessHere(above, entries, kinds, this.#ownHere(id, entries, kinds));
 			this.#context.telemetry.metrics?.counter("things.world.computes").add(1);
 		}
-		if (this.#keeps(id)) this.#memos.set(id, { access, pathText: line?.pathText ?? "" });
+		if (entries !== undefined && this.#keeps(id)) {
+			this.#memos.set(id, { access, parent: entries.parent });
+			addTo(this.#memoKids, entries.parent, id);
+		}
 		return access;
 	}
 
@@ -911,14 +1028,6 @@ export class World {
 	}
 }
 
-/** The party key of `caller` when it is a person (whose route an owner's withheld rows take); none for others. */
-function ownerKeyOf(caller: Caller): string | undefined {
-	return caller.kind === "person" ? partyKey(caller) : undefined;
-}
-
-/** A workspace kind's guests defaults when it is unregistered or declares none. */
-const NO_GUESTS: readonly string[] = [];
-
 /** Whether a workspace line's change decides access: anything the rules or an own answer read (not `view`, a maker). */
 function decidesAccess(before: WorkspaceLine, after: WorkspaceLine): boolean {
 	return (
@@ -928,13 +1037,12 @@ function decidesAccess(before: WorkspaceLine, after: WorkspaceLine): boolean {
 		before.pathText !== after.pathText ||
 		before.showsThings !== after.showsThings ||
 		before.showsPeople !== after.showsPeople ||
-		before.archivedAt !== after.archivedAt ||
 		(before.archivedBy === null) !== (after.archivedBy === null)
 	);
 }
 
 function emptyPending(): Pending {
-	return { workspaces: new Map(), renamed: new Set(), persons: new Set(), parties: new Set(), all: false };
+	return { workspaces: new Set(), renamed: new Set(), persons: new Set(), parties: new Set(), all: false };
 }
 
 /** The ops that turn `before` into `after`: a thing's answer set, or deleted. */
@@ -983,7 +1091,11 @@ function appOf(path: readonly PathStep[], catalog: MakeCatalog): AppInfo | null 
 	return null;
 }
 
-/** Whether two countings name the same parties (in order: `#counted` lists them so) and the same named party. */
+/**
+ * Whether two countings name the same parties (in order: `#counted` lists them so) and the same named party. Their
+ * `guests` and `agent` follow from the parties and the asker (a group's Guests flag never changes), so they need no
+ * comparing.
+ */
 function sameCounted(a: Counted, b: Counted): boolean {
 	return (
 		a.named === b.named &&

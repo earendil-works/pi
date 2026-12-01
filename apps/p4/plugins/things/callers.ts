@@ -4,10 +4,24 @@
 // (`sourceOfPrincipal`) and the one its acts are kept as in history (`actorOfPrincipal`).
 
 import { invalid, type P4Principal } from "@earendil-works/p4/v1";
-import { type Caller, type Source, THINGS_PLUGIN } from "./contract.ts";
+import { AGENTS, type Caller, type Source, THINGS_PLUGIN } from "./contract.ts";
 
 /** The server as a caller. */
 export const SERVER: Caller = { kind: "server" };
+
+/**
+ * Who asks what a workspace gives (`Gives`): a caller, or the Agents party (`AGENTS`, its caller key `agents`: what
+ * every session's agents get there, target §11). Only server code names the Agents party; no principal is it.
+ */
+export type Asker = Caller | { readonly kind: "agents" };
+
+/** The Agents party as an asker. */
+const THE_AGENTS: Asker = { kind: "agents" };
+
+/** The asker of a `Gives` caller key: a caller key's caller (`callerOfKey`), or the Agents party for `agents`. */
+export function askerOfKey(key: string): Asker {
+	return key === AGENTS ? THE_AGENTS : callerOfKey(key);
+}
 
 /** The caller of a caller key (`person:<id>`, `worker:<session>`, `server`); `invalid` for any other text. */
 export function callerOfKey(key: string): Caller {

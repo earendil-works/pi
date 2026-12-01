@@ -534,7 +534,8 @@ describe("the rules alone", () => {
 		const bo = { owner: false, groups: [{ party: "group/guests", outside: true, guests: true }] };
 		const withRead = shared([grantOf({})], guestsKinds);
 		const counted = personCounts(withRead, "person/bo", bo);
-		assert.deepEqual(counted.parties, ["group/guests"]);
+		// Never Everyone; their own person counts (a row naming them reaches them), Everyone's rows never do.
+		assert.deepEqual(counted.parties, ["group/guests", "person/bo"]);
 		// Everyone has Read here: the guest gets Read (Draw is a guests default, but Everyone has no Draw).
 		assert.deepEqual(answerOf(withRead.things.get("sketch")!, counted, guestsKinds, 0, SKETCH)?.ticks, ["read"]);
 		// A ✕ on Everyone here takes it from the guests too, with no write of theirs.

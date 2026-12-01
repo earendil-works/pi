@@ -1,11 +1,12 @@
 // The things store (`ThingsStore`): the only writer of the things plugin's tables (data model F: on disk only what
 // people set), their named queries, every write, and the World (`world.ts`): the tables in memory (`caches.ts`) with
-// the rules and views over them, which its object owns and hands admissions through `AccessHandles`. Every write is
-// one transaction, run one at a time, and followed by the World before the write answers, so a caller's next
-// admission sees it; the World and the writes see the kinds as one snapshot, installed in the World's queue. Effects come after the commit: the `deleted` hooks of what it removed (`lifecycle.ts`), the sign-ins of the
-// persons it removed (`sign-outs.ts`), a kind's one thing made again (`one.ts`). Pi and the machine owner's person are
-// made at the first start. The writes themselves are the tree's (`tree.ts`), the tick rows' (`ticks.ts`), the people's
-// (`people.ts`), the cleanup's (`cleanup.ts`) and the make path's (`make.ts`); the tables are `tables.ts`'s.
+// the rules and views over them, which its object owns and hands admissions through `AccessHandles`. Every write is one
+// transaction, run one at a time, and followed by the World before the write answers, so a caller's next admission sees
+// it; the World and the writes see the kinds as one snapshot, installed in the World's queue. Effects come after the
+// commit: the `deleted` hooks of what it removed (`lifecycle.ts`), the sign-ins of the persons it removed
+// (`sign-outs.ts`), a kind's one thing made again (`one.ts`). Pi and the machine owner's person are made at the first
+// start. The writes themselves are the tree's (`tree.ts`), the tick rows' (`ticks.ts`), the people's (`people.ts`), the
+// cleanup's (`cleanup.ts`) and the make path's (`make.ts`); the tables are `tables.ts`'s.
 
 import {
 	and,
@@ -68,6 +69,7 @@ import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { type FactsKind, RowFacts } from "./row-facts.ts";
 import { serveSignOuts } from "./sign-outs.ts";
+import { checkNextSummary, type SummaryDeclaration } from "./summary.ts";
 import {
 	type Changes,
 	HomeMark,
@@ -151,12 +153,30 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const invites = new InviteWrites(t, tree, people);
 		const marksRegistry = self.registry(ThingMarks);
 		const marks = new MarkWrites(t, () => marksRegistry.value);
+		// A workspace kind has no versions: its summary in use, by kind, follows a registration only as a thing kind's
+		// next version may (`checkNextSummary`: a new shape at a higher version); one that doesn't is refused, reported,
+		// and the one before stays in use.
+		const workspaceSummaries = new Map<string, SummaryDeclaration>();
+		const acceptWorkspaceSummaries = (ctx: Context) => {
+			for (const [name, { value }] of workspaceKinds.value) {
+				const before = workspaceSummaries.get(name);
+				const next = value.summary;
+				if (next === undefined || next === before) continue;
+				try {
+					checkNextSummary(name, before, next);
+					workspaceSummaries.set(name, next);
+				} catch (error) {
+					reportError(`things: ${name}'s summary is refused; the one before stays`, error, ctx);
+				}
+			}
+		};
 		// A kind's rows and summary as the facts' writes and the summaries' migration read them, now.
 		const factsKind = (name: string): FactsKind | undefined => {
 			const thing = kindTable().get(name)?.value;
 			if (thing !== undefined) return { of: "thing", summary: thing.summary };
 			const workspace = workspaceKinds.value.get(name)?.value;
-			return workspace === undefined ? undefined : { of: "workspace", summary: workspace.summary };
+			if (workspace === undefined) return undefined;
+			return { of: "workspace", summary: workspaceSummaries.get(name) ?? workspace.summary };
 		};
 		const facts = new RowFacts(t, {
 			kind: factsKind,
@@ -308,13 +328,18 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					await facts.migrate((fn, c) => write(fn, c), ctx);
 				} while (again);
 			})()
-				.catch((error) => reportError("things: the summaries' migration failed", error, ctx))
+				.catch((error) => {
+					// The store attempt ended meanwhile (a reload, a stop): its next attempt migrates what is left.
+					if (ctx.abortSignal?.aborted !== true)
+						reportError("things: the summaries' migration failed", error, ctx);
+				})
 				.finally(() => {
 					migrating = undefined;
 				});
 		};
 		self.onLive(async (ctx) => {
 			live = ctx;
+			acceptWorkspaceSummaries(ctx);
 			migrate();
 			await seeding.all(ctx);
 		});
@@ -346,6 +371,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// A workspace kind registered or gone: the World's catalog follows it.
 		self.on(workspaceKinds, async () => {
 			await world?.catalogChanged();
+			if (live !== undefined) acceptWorkspaceSummaries(live);
 			migrate();
 		});
 		return {
@@ -428,7 +454,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			picker: async ({ workspace, caller, query: text }, ctx) => {
 				const w = world!;
 				const reads = pickerReads(w, q);
-				const keys = await offeredTo(reads, async (...args) => w.offered(...args), { workspace, caller }, ctx);
+				const keys = await offeredTo(reads, (...args) => w.offered(...args), { workspace, caller }, ctx);
 				return namesOf(reads, keys, text);
 			},
 			createInvite: ({ caller, ...args }, ctx) =>
@@ -493,7 +519,7 @@ function hereCheck(
 	ctx: Context,
 ): Checked<null> {
 	return {
-		allowed: (asks) => asks.available(workspace, thing, ctx),
+		allowed: async (asks) => asks.available(workspace, thing, ctx),
 		refused: () => {
 			throw invalid("args", `things: ${thing} is not available in ${workspace}`, {
 				message: messages.message("notHere"),
@@ -517,11 +543,11 @@ function linkCheck(
 	return {
 		allowed: async (asks) => {
 			const line = c.workspaces.get({ workspace });
-			if (line === undefined || !(await asks.available(workspace, thing, ctx))) return false;
+			if (line === undefined || !asks.available(workspace, thing, ctx)) return false;
 			for (let at = line.parent; at !== ""; at = c.workspaces.get({ workspace: at })?.parent ?? "") {
 				if (c.links.get({ workspace: at, thing }) === undefined) continue;
-				const there = await asks.answer(at, at, caller, ctx);
-				if (there?.ticks.includes("link") === true && (await asks.answer(at, thing, caller, ctx)) !== undefined)
+				const there = asks.answer(at, at, caller, ctx);
+				if (there?.ticks.includes("link") === true && asks.answer(at, thing, caller, ctx) !== undefined)
 					return true;
 			}
 			return false;
@@ -547,14 +573,14 @@ function moveCheck(
 ): Checked<null> {
 	return {
 		allowed: async (asks) => {
-			const link = async (at: string) => (await asks.answer(at, at, caller, ctx))?.ticks.includes("link") === true;
+			const link = async (at: string) => asks.answer(at, at, caller, ctx)?.ticks.includes("link") === true;
 			if (!(await link(workspace)) || !(await link(from))) return false;
-			if ((await asks.answer(from, thing, caller, ctx)) === undefined) return false;
+			if (asks.answer(from, thing, caller, ctx) === undefined) return false;
 			const line = c.workspaces.get({ workspace });
 			const above = c.workspaces.get({ workspace: from });
 			if (line === undefined) return false;
 			const below = above !== undefined && line.pathText.startsWith(above.pathText);
-			return !below || (await asks.available(workspace, thing, ctx));
+			return !below || asks.available(workspace, thing, ctx);
 		},
 		refused: () => {
 			throw invalid("args", `things: no Link where ${thing} is and here`, {
@@ -571,7 +597,7 @@ function moveCheck(
  */
 function letIn<R>(workspace: string, thing: string, caller: Caller, ctx: Context): Checked<R> {
 	return {
-		allowed: async (asks) => (await asks.answer(workspace, thing, caller, ctx)) !== undefined,
+		allowed: async (asks) => asks.answer(workspace, thing, caller, ctx) !== undefined,
 		refused: () => {
 			throw forbidden(`things: ${thing} is not given in ${workspace}`, { message: messages.message("notGiven") });
 		},
@@ -581,7 +607,7 @@ function letIn<R>(workspace: string, thing: string, caller: Caller, ctx: Context
 /** Link in `workspace` for `caller`, asked in the write's operation (archiving a workspace right below, target §8). */
 function linkHere<R>(workspace: string, caller: Caller, ctx: Context): Checked<R> {
 	return {
-		allowed: async (asks) => (await asks.answer(workspace, workspace, caller, ctx))?.ticks.includes("link") === true,
+		allowed: async (asks) => asks.answer(workspace, workspace, caller, ctx)?.ticks.includes("link") === true,
 		refused: () => {
 			throw forbidden(`things: no Link in ${workspace}`, { message: messages.message("notGiven") });
 		},
