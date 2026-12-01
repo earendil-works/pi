@@ -54,7 +54,8 @@ should be otherwise idle.
   with one of another version, a server error page. What a person sees when a Pi cannot be reached is ERNDL-1185.
 - The window drags from a point of the top bar only once the page answered that there is no control there (it is
   asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page, and
-  the window does not move.
+  the window does not move. The answer is a frame and its way to the app old: a control the page paints in that time
+  under a resting pointer can lose a press to a drag. While the page is covered, the whole bar drags the window.
 - The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
   the page gets no context menu there.
 

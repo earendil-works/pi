@@ -12,8 +12,8 @@
 // before): a Pi started again may have another port and another sign-in key. The Pi counts as gone only when a load
 // could not reach it (no connection, the connection lost, no answer in time); a load that ended otherwise (the page's
 // own redirect loop, an answer WebKit cannot show) ends that navigation only. The safe areas go to the page, the
-// window's drag and the full-screen bar's forwarder on every change; the pointer in the titlebar area goes from the
-// window's drag to the page, the page's answers about it back to the drag, also to a window that hosts the page anew.
+// full-screen bar's forwarder on every change, and to the window's drag while the page is on screen; the pointer in the
+// titlebar area goes from the window's drag to the page, the page's answers about it back to the drag.
 import AppKit
 import Observation
 import OSLog
@@ -32,8 +32,6 @@ final class PiWindowModel {
 	/// The run whose sign-in is under way, if any: a load failing meanwhile (one a run given up started, say) starts no
 	/// second sign-in in that run; the one under way loads the root.
 	@ObservationIgnored private var signingIn: Int?
-	/// The current document's latest answer about the pointer: the drag of each window that hosts the page gets it.
-	@ObservationIgnored private var answer: PointerAnswer?
 
 	let page: WebPage
 	@ObservationIgnored private let cookies: WKHTTPCookieStore
@@ -90,10 +88,10 @@ final class PiWindowModel {
 		// window until the page is ready.
 		forwarder = FullScreenClickForwarder(window: window)
 		drag = TitlebarDrag(window: window)
-		drag?.answer = answer
 		drag?.onPointer = { [weak self] point in self?.bridge.pointer(point) }
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
+		followArea()
 		closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) {
 			[weak self] _ in MainActor.assumeIsolated { self?.detach() }
 		}
@@ -155,8 +153,8 @@ final class PiWindowModel {
 	}
 
 	private func measured(_ areas: SafeAreas) {
-		drag?.area = areas.titlebarArea
 		forwarder?.area = areas.titlebarArea
+		followArea()
 		bridge.update(areas)
 		apply(.measured)
 	}
@@ -168,10 +166,11 @@ final class PiWindowModel {
 		// whoever develops the app reads (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
 		if next != state { Self.log.info("window: \(next.description, privacy: .public)") }
 		state = next
+		followArea()
 		for effect in effects {
 			switch effect {
 			case .load(let root): _ = page.load(root)
-			case .clearControls: keep(nil)
+			case .clearControls: drag?.answer = nil
 			}
 		}
 	}
@@ -235,18 +234,15 @@ final class PiWindowModel {
 	private func received(_ message: PageMessage) {
 		switch message {
 		case .hello(let version): apply(.hello(version: version))
-		case .ready(let sequence):
-			apply(.ready(sequence: sequence))
-			// The document that said it may not have heard of a pointer resting in the area.
-			drag?.askAgain()
+		case .ready(let sequence): apply(.ready(sequence: sequence))
 		case .pointer(let sequence, let at, let control):
-			if state.takesControls(sequence) { keep(PointerAnswer(at: at, control: control)) }
+			if state.takesControls(sequence) { drag?.answer = PointerAnswer(at: at, control: control) }
 		}
 	}
 
-	/// Keeps `answer` as the current document's about the pointer, and gives it to the window's drag.
-	private func keep(_ answer: PointerAnswer?) {
-		self.answer = answer
-		drag?.answer = answer
+	/// Gives the window's drag the titlebar area while the page is on screen, and none while it is covered: no page
+	/// answers about the pointer then, and the window drags as any (from the page's side, the pointer left the area).
+	private func followArea() {
+		drag?.area = state.isShown ? tracker.current?.titlebarArea ?? .zero : .zero
 	}
 }

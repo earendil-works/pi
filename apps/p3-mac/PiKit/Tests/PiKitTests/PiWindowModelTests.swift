@@ -15,10 +15,10 @@
 // the Pi garbled after its commit does not sign in again; a run given up changes nothing in the next run's window, and
 // a load of its failing while the next run signs in starts no second sign-in; a Pi that went away is asked for again,
 // and the document it showed is trusted no more, also once the app signed in again on the same origin: its `ready` does
-// not show it; a window that hosts the page anew gets the current document's answer about the pointer, and a closed
+// not show it; a window that hosts the page anew counts nothing free until the page answers, and a closed
 // window's measurement loads no root of the next run; a link to another site opens outside, a script going there opens
-// nothing, and the window stays; the pointer goes to the page, the latest once the one before came, and again after a
-// new document's `ready`.
+// nothing, and the window stays; the pointer goes to the page, the latest once the one before came, is taken back while
+// a new document loads covered (the window drags as any then) and goes to it once it is shown.
 import AppKit
 import Foundation
 import SwiftUI
@@ -53,11 +53,11 @@ import WebKit
 		if let failure { throw failure }
 	}
 
-	/// A window for a model, as the app's: titled, its content under the title bar.
+	/// A window for a model, as the app's: titled with its window buttons, its content under the title bar.
 	private func testWindow() -> NSWindow {
 		NSWindow(
-			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
-			backing: .buffered, defer: false)
+			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400),
+			styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
 	}
 
 	/// Removes the data store `id`, waiting while WebKit still holds it ("in use", also "by network process").
@@ -425,7 +425,7 @@ import WebKit
 		}
 	}
 
-	@Test func thePointerGoesToThePageTheLatestOnceTheOneBeforeCameAndAgainAfterANewDocumentsReady() async throws {
+	@Test func thePointerGoesToThePageTheLatestOnceTheOneBeforeCameAndToANewDocumentOnceItIsShown() async throws {
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { model, _ in
@@ -438,20 +438,25 @@ import WebKit
 			let drag = try #require(model.drag)
 			// The pointer is the test's alone: the real one's moves (other windows', other tests') no longer reach it.
 			drag.stop()
+			let resting = CGPoint(x: 300, y: 10)
+			drag.pointerNow = { resting }
 			_ = try await model.page.callJavaScript(record)
 			for x in 500..<550 { drag.give(CGPoint(x: x, y: 16)) }
 			try await untilAsync("the last pointer came") {
 				try await model.page.callJavaScript("return window.pointers.at(-1)?.x === 549 && window.pointers.at(-1).y === 16") as? Bool == true
 			}
 			#expect(try await model.page.callJavaScript("return window.pointers.length") as? Int == 2, "the first, then the latest")
-			// A new document has not heard of the resting pointer: it gets it after its ready.
+			// While a new document loads the page is covered: no titlebar area, the window drags as any, the pointer is
+			// taken back; once it is shown the new document gets the resting pointer.
 			let number = try #require(documentNumber(model))
 			for try await _ in model.page.reload() {}
 			try await until("the reload committed") { documentNumber(model).map { $0 > number } ?? false }
+			#expect(drag.area == .zero)
 			_ = try await model.page.callJavaScript(record)
 			try await ready(model)
-			try await untilAsync("the pointer came again") {
-				try await model.page.callJavaScript("return window.pointers.length === 1 && window.pointers[0].x === 549 && window.pointers[0].y === 16") as? Bool == true
+			#expect(drag.area.height > 0)
+			try await untilAsync("the resting pointer came") {
+				try await model.page.callJavaScript("return window.pointers.at(-1)?.x === 300 && window.pointers.at(-1).y === 10") as? Bool == true
 			}
 			drag.give(nil)
 			try await untilAsync("the pointer left") {
@@ -638,8 +643,8 @@ import WebKit
 		return view.subviews.lazy.compactMap { webView(in: $0) }.first
 	}
 
-	@Test func aWindowThatHostsThePageAnewGetsTheCurrentDocumentsAnswerAboutThePointer() async throws {
-		// The page answers only when its answer changed: the new window cannot wait for one (astra, review round 1).
+	@Test func aWindowThatHostsThePageAnewCountsNothingFreeUntilThePageAnswers() async throws {
+		// An answer from the window before was for its pointer, maybe at another size (opus, review round 4).
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { model, _ in
@@ -647,16 +652,10 @@ import WebKit
 			try await ready(model)
 			let number = try #require(documentNumber(model))
 			try await post(model, "{ kind: 'pointer', version: 1, sequence: \(number), at: { x: 310, y: 20 }, control: null }")
+			#expect(model.drag?.answer == PointerAnswer(at: CGPoint(x: 310, y: 20), control: nil))
 			let replacement = testWindow()
 			model.attach(to: replacement)
 			defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: replacement) }
-			#expect(model.drag?.answer == PointerAnswer(at: CGPoint(x: 310, y: 20), control: nil))
-			// After a commit the next document has none yet, also for a window hosting the page after it.
-			for try await _ in model.page.reload() {}
-			try await until("the reload committed") { documentNumber(model) != number }
-			let another = testWindow()
-			model.attach(to: another)
-			defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: another) }
 			#expect(model.drag?.answer == nil)
 		}
 	}
