@@ -60,7 +60,7 @@ public enum RuntimeCopyError: Error, Equatable {
 	case incompleteManifest(String)
 	/// The copy lacks a file the manifest lists.
 	case missing(String)
-	/// The copy holds a file the manifest lists with another size.
+	/// The copy holds a file the manifest lists with another size, or, checked by hash, other bytes.
 	case differs(String)
 	/// The copy holds a file or a link the manifest does not list.
 	case unlisted(String)
@@ -260,11 +260,15 @@ private func check(_ copy: URL, against entries: [String: ManifestEntry]) throws
 	return executables
 }
 
-/// Checks every file of `entries` in `copy` against its sha256: for a copy made file by file (5 s for p3's payload).
+/// Checks every file of `entries` in `copy` against its sha256: for a copy made file by file (6 s for p3's payload).
+/// Each file is read in pieces of 1 MiB, so the largest (Node, 140 MiB) never sits in memory whole.
 private func checkHashes(_ copy: URL, against entries: [String: ManifestEntry]) throws {
 	for (path, entry) in entries {
-		let data = try Data(contentsOf: copy.appending(path: path), options: .mappedIfSafe)
-		let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+		let file = try FileHandle(forReadingFrom: copy.appending(path: path))
+		defer { try? file.close() }
+		var hasher = SHA256()
+		while let piece = try file.read(upToCount: 1 << 20), !piece.isEmpty { hasher.update(data: piece) }
+		let hash = hasher.finalize().map { String(format: "%02x", $0) }.joined()
 		guard hash == entry.sha256 else { throw RuntimeCopyError.differs(path) }
 	}
 }
@@ -302,20 +306,28 @@ private func removeStaging(in root: URL) {
 
 /// Removes one of the app's staging folders as far as it can: a folder in it without its owner's write bit (`0555`, as
 /// npm can leave one) is made writable again, never a file or a link, whose mode is not the removal's business and may
-/// be another name's (a hard link). What still stays never stops a copy, which stages under a name of its own.
+/// be another name's (a hard link) or another folder's. What still stays never stops a copy, which stages under a name
+/// of its own.
 private func removeStagingFolder(_ folder: URL) {
 	if (try? FileManager.default.removeItem(at: folder)) != nil { return }
-	let path = folder.path(percentEncoded: false)
-	var status = stat()
-	guard lstat(path, &status) == 0, status.st_mode & S_IFMT == S_IFDIR else { return }
-	chmod(path, 0o700)
+	// Without a trailing slash: with one, the path names a link's target, and its mode would be changed.
+	guard makeWritable(folder.standardizedFileURL.path) else { return }
 	// A folder is made writable as the walk reaches it, before the walk reads it.
 	if let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey]) {
 		for case let url as URL in walk where (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
-			chmod(url.path(percentEncoded: false), 0o700)
+			_ = makeWritable(url.standardizedFileURL.path)
 		}
 	}
 	try? FileManager.default.removeItem(at: folder)
+}
+
+/// Gives the folder at `path` the mode `0700`, if it is a folder and not a link (opened so, then changed through its
+/// descriptor: no link put in its place meanwhile is followed); answers whether it did.
+private func makeWritable(_ path: String) -> Bool {
+	let descriptor = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+	guard descriptor >= 0 else { return false }
+	defer { close(descriptor) }
+	return fchmod(descriptor, 0o700) == 0
 }
 
 /// The lock of the copies in a root, across processes (`flock` on `<root>/.lock`), held until released or the

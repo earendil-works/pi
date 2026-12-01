@@ -304,7 +304,9 @@ import Testing
 		// A payload on a volume of its own (a disk image), the copies on the temporary folder's: no clone, a copy file
 		// by file. A file changed after the manifest, at the same size, is found by its hash.
 		let volume = try DiskImage(in: fixture.folder)
-		defer { volume.detach() }
+		defer {
+			do { try volume.detach() } catch { Issue.record(error, "the disk image stays attached") }
+		}
 		let payload = volume.mount.appending(path: "payload", directoryHint: .isDirectory)
 		try FileManager.default.copyItem(at: fixture.payload, to: payload)
 		try Data("b node".utf8).write(to: payload.appending(path: "node/bin/node"))
@@ -384,6 +386,25 @@ import Testing
 		#expect(chmod(outside.path(percentEncoded: false), 0o755) == 0, "for the fixture's removal")
 	}
 
+	@Test func aStagingNameThatIsALinkChangesNoModeOutside() throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		// A staging name that is a link to a read-only folder outside, made immutable so its removal fails and the
+		// cleanup takes its second way.
+		let outside = fixture.folder.appending(path: "outside", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+		#expect(chmod(outside.path(percentEncoded: false), 0o555) == 0)
+		try FileManager.default.createDirectory(at: fixture.root, withIntermediateDirectories: true)
+		let link = fixture.root.appending(path: ".staging-link").path(percentEncoded: false)
+		try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: outside.path(percentEncoded: false))
+		#expect(lchflags(link, UInt32(UF_IMMUTABLE)) == 0)
+		defer { lchflags(link, 0) }
+		_ = try fixture.copy()
+		var status = stat()
+		#expect(stat(outside.path(percentEncoded: false), &status) == 0 && status.st_mode & 0o777 == 0o555)
+		#expect(chmod(outside.path(percentEncoded: false), 0o755) == 0, "for the fixture's removal")
+	}
+
 	@Test func copiesAtOnceMakeOneFolder() throws {
 		// Enough files that the copies overlap: without the lock one removes the other's staging folder, or renames
 		// onto the folder the other just renamed into place.
@@ -446,8 +467,8 @@ import Testing
 			try Self.hdiutil(["attach", "-quiet", "-nobrowse", "-mountpoint", mount.path(percentEncoded: false), image])
 		}
 
-		func detach() {
-			try? Self.hdiutil(["detach", "-quiet", "-force", mount.path(percentEncoded: false)])
+		func detach() throws {
+			try Self.hdiutil(["detach", "-quiet", "-force", mount.path(percentEncoded: false)])
 		}
 
 		private static func hdiutil(_ arguments: [String]) throws {
