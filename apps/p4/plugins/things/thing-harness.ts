@@ -1,34 +1,79 @@
-// A kind's harness part (target §6): `thingHarness` gives a session's agent tools and prompt text for the things of a
-// kind it holds. Every call of a facet's setup goes into the facet's one contribution to `things.harness-parts` (the
-// collector, target §19); the first by plugin name wins a kind, a second is reported. The holding that publishes the
-// held things and the harness that calls the parts are ERNDL-1250's and ERNDL-1265's.
+// A kind's harness part (target §6, §7): `thingHarness(self, Kind, part?)` registers a kind on a session's worker, with
+// its data and version chain, and gives the agent tools and prompt text for the things of the kind it holds (no part:
+// the kind registered only); `thingHarness(self, Interface, part)` gives one part over the held things of every kind
+// implementing the interface, typed by it. Every call of a facet's setup goes into the facet's one contribution per
+// registry (the collector, target §19): `things.harness-parts`, where the first by plugin name wins a kind and a
+// second is reported; `things.interface-harness-parts`, one entry per plugin and interface, all applied (a plugin's
+// second for one interface reported). The holding that publishes the held things and the harness that calls the parts
+// are ERNDL-1250's and ERNDL-1265's.
 
 import { defineRegistry, type FacetSelf, type TableItem } from "@earendil-works/p4/v1";
 import { collect } from "./collect.ts";
-import type { HarnessPart, HarnessSession, HeldThing } from "./contract.worker.ts";
-import type { AnyKind } from "./kind.ts";
+import type { HarnessPart, HarnessSession, HeldThing, InterfaceHeld } from "./contract.worker.ts";
+import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
+import type { AnyKind, KindInfo } from "./kind.ts";
 
-/** A kind's harness part as `things.harness-parts` holds it: the kind's name, and its part over the held things. */
+/**
+ * A kind as `things.harness-parts` holds it: its name, its data with its version chain (what a holder through an
+ * interface selects a binding from), and its part over the held things, if it gives one.
+ */
 export type ThingHarness = {
 	readonly kind: string;
-	readonly part: (things: readonly HeldThing[], session: HarnessSession) => HarnessPart;
+	readonly info: KindInfo;
+	readonly part?: KindPart;
 };
 
-/** The kinds' harness parts, by kind name (the first by plugin name wins a kind; a second is reported). */
+/** A kind's part: what the agent gets from the held things of the kind (the registry keeps it as any kind's). */
+export type KindPart = (things: readonly HeldThing[], session: HarnessSession) => HarnessPart;
+
+/** The kinds on this worker, by kind name (the first by plugin name wins a kind; a second is reported). */
 export const ThingHarnessParts = defineRegistry<readonly ThingHarness[], ReadonlyMap<string, TableItem<ThingHarness>>>(
 	"things.harness-parts",
 	{ version: 1 },
 );
 
+/** An interface-wide part as `things.interface-harness-parts` holds it: the interface version it was built against. */
+export type InterfaceHarness = {
+	readonly interface: InterfaceIdentity;
+	readonly part: (things: readonly InterfaceHeld[], session: HarnessSession) => HarnessPart;
+};
+
+/** The interface-wide parts by interface name: each plugin's, by plugin name, all applied. */
+export const InterfaceHarnessParts = defineRegistry<
+	readonly InterfaceHarness[],
+	ReadonlyMap<string, readonly TableItem<InterfaceHarness>[]>
+>("things.interface-harness-parts", { version: 1 });
+
 /**
- * Gives the agent what the things of `Kind` it holds give: `part` is called with every held thing of the kind, nearest
- * last (by depth, then id), again whenever that list or a grant changes, and also with none.
+ * Registers `Kind` on this worker and, with `part`, gives the agent what the things of the kind it holds give: `part`
+ * is called with every held thing of the kind, nearest last (by depth, then id), again whenever that list or a grant
+ * changes, and also with none.
  */
 export function thingHarness<K extends AnyKind>(
 	self: FacetSelf,
 	Kind: K,
-	part: (things: readonly HeldThing<K>[], session: HarnessSession) => HarnessPart,
+	part?: (things: readonly HeldThing<K>[], session: HarnessSession) => HarnessPart,
+): void;
+/**
+ * Gives the agent what the things implementing `Interface` it holds give, whatever their kind: `part` is called with
+ * each held as `Interface` (its binding selected for this interface version), as a kind's part is.
+ */
+export function thingHarness<I extends ThingInterface>(
+	self: FacetSelf,
+	Interface: I,
+	part: (things: readonly InterfaceHeld<I>[], session: HarnessSession) => HarnessPart,
+): void;
+export function thingHarness(
+	self: FacetSelf,
+	target: AnyKind | ThingInterface,
+	part?: (things: never, session: HarnessSession) => HarnessPart,
 ): void {
-	// The holding gives a kind's part only things of that kind: of its contract.
-	collect(self, ThingHarnessParts, [{ kind: Kind.name, part: part as ThingHarness["part"] }]);
+	if (target.of === "thing") {
+		// The holding gives a kind's part only things of that kind: of its contract.
+		const entry: ThingHarness = { kind: target.name, info: target.info };
+		collect(self, ThingHarnessParts, [part === undefined ? entry : { ...entry, part: part as KindPart }]);
+		return;
+	}
+	// The holding gives an interface's part only things held as that interface: typed by it.
+	collect(self, InterfaceHarnessParts, [{ interface: target.identity, part: part as InterfaceHarness["part"] }]);
 }

@@ -18,6 +18,15 @@ export { type Names, useAgentName, useNames } from "./names.ts";
 export { useGroup, useMe } from "./people-page.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";
 export {
+	headingOf,
+	type InterfaceHeading,
+	InterfaceHeadings,
+	type InterfaceView,
+	type InterfaceViewProps,
+	type InterfaceViewSet,
+	InterfaceViews,
+	interfaceHeading,
+	interfaceViews,
 	type PluginTitle,
 	PluginTitles,
 	pluginTitle,

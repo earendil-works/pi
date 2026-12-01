@@ -4,9 +4,10 @@
 // that adds a promised declaration to the API (a built-in kind re-exported by `/v1`) adds its file here on purpose, as
 // ERNDL-1346 adds interfaces: `defineInterface` in `/v1` (`interface.ts`, a promised declaration, with the declaration
 // policy it shares with kinds, `declaration.ts`), `thingInterface` and the kinds' composed older versions in
-// `/v1/server` (`thing-interface.ts`, `interface-accepts.ts`); the setup-scoped collector (`collect.ts`) is read only by
-// the page's and the workers' helpers that use it: an edit of any of them then answers "restart needed", as every base
-// file's does. What else the bases read (Chord's, Durable's, pi-ai's sources) is outside p4 and not listed.
+// `/v1/server` (`thing-interface.ts`, `interface-accepts.ts`), and holding a thing through an interface, `thingAs`
+// (`thing-as.ts`); the setup-scoped collector (`collect.ts`) is read only by the page's and the workers' helpers that
+// use it: an edit of any of them then answers "restart needed", as every base file's does. What else the bases read
+// (Chord's, Durable's, pi-ai's sources) is outside p4 and not listed.
 
 import assert from "node:assert/strict";
 import { relative } from "node:path";
@@ -116,6 +117,7 @@ describe("the bases", () => {
 				"plugins/things/callers.ts",
 				"plugins/things/contract.server.ts",
 				"plugins/things/interface-accepts.ts",
+				"plugins/things/thing-as.ts",
 				"plugins/things/thing-interface.ts",
 				"plugins/things/thing-server.ts",
 				"plugins/things/things-object.ts",

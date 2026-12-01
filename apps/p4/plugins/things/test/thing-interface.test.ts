@@ -1,15 +1,27 @@
 // An interface's owner (`thing-interface.ts`, target §7): `thingInterface` registers the interface's history (every
 // version's identity) in `ThingInterfaces` by its plugin; a second plugin owning the name fails to load, and so does a
-// plugin serving a kind of an interface's name (one name, one `<name>.kind` object).
+// plugin serving a kind or a workspace kind of an interface's name (one name, one `<name>.kind` object); an owner's
+// domain registry keyed by kind follows each implementing kind's plugin (its resolver goes with an uninstall).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, oneOf } from "@earendil-works/p4/v1";
+import {
+	constant,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	defineRegistry,
+	keyedEntries,
+	obj,
+	oneOf,
+	type TableItem,
+	until,
+} from "@earendil-works/p4/v1";
 import { ThingInterfaces } from "../contract.server.ts";
 import { defineInterface, evolveInterface } from "../interface.ts";
 import { defineThing } from "../kind.ts";
 import { thingInterface } from "../thing-interface.ts";
-import { thingServer } from "../thing-server.ts";
+import { thingServer, workspaceServer } from "../thing-server.ts";
+import { defineWorkspace } from "../workspace.ts";
 import { type World, world } from "./world.ts";
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
@@ -58,5 +70,52 @@ describe("an interface's owner", () => {
 			]),
 			(error: Error) => String(error.cause).includes(`test.device.kind is served twice (plugin "test-machines")`),
 		);
+	});
+
+	it("shares no name with a workspace kind either", async () => {
+		const Same = defineWorkspace("test.device", { leaf: true, makers: "people", input: obj({}) });
+		await assert.rejects(
+			world(context, [
+				{ name: "test-machines", facet: owner },
+				{ name: "test-same", facet: defineFacet((host) => workspaceServer(host, Same, {})) },
+			]),
+			(error: Error) => String(error.cause).includes(`test.device.kind is served twice (plugin "test-machines")`),
+		);
+	});
+});
+
+describe("an owner's domain registry, keyed by kind", () => {
+	/** A domain registry the owner serves: each implementing kind's server facet contributes its resolver. */
+	const Resolvers = defineRegistry<
+		{ readonly kind: string; readonly resolve: (thing: string) => string },
+		ReadonlyMap<string, TableItem<{ readonly kind: string; readonly resolve: (thing: string) => string }>>
+	>("test.device-resolvers", { version: 1 });
+
+	it("follows a kind's plugin: its resolver goes with its uninstall and comes back with it", async () => {
+		const Remote = defineThing("test.remote-device", { implements: DeviceV1, version: 1, ticks: {} });
+		const remote = defineFacet((host, self) => {
+			thingServer(host, Remote, { implement: () => ({ status: constant("ready" as const) }) });
+			self.contribute(Resolvers, { kind: Remote.name, resolve: (thing) => `ssh ${thing}` });
+		});
+		const machines = defineFacet((host) => {
+			thingInterface(host, DeviceV2);
+			host.serve(Resolvers, {
+				compose: (table, { report }) => keyedEntries(table, (entry) => ({ [entry.kind]: entry }), report),
+			});
+		});
+		w = await world(context, [
+			{ name: "test-machines", facet: machines },
+			{ name: "test-remote", facet: remote },
+		]);
+		const resolvers = await w.host.registry(Resolvers, context);
+		assert.equal(resolvers.value.get(Remote.name)?.value.resolve("box"), "ssh box");
+		await w.reload(
+			"test-remote",
+			context,
+			defineFacet(() => {}),
+		);
+		await until(resolvers, (table) => !table.has(Remote.name), context);
+		await w.reload("test-remote", context, remote);
+		await until(resolvers, (table) => table.has(Remote.name), context);
 	});
 });

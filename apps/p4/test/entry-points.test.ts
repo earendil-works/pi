@@ -3,9 +3,10 @@
 // p4's own names listed here exactly. An item that adds a name to an entry point (the things layer's `defineThing`, a
 // built-in plugin's kind) adds it to this list in the same change, so every promise the API makes is a deliberate one.
 // Types leave no trace at run time. The things layer (ERNDL-1244) adds its shared names and kinds, its server objects
-// and helpers, its page hooks and `thingHarness`. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a
-// worker never reaches `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection) pin each
-// base's files.
+// and helpers, its page hooks and `thingHarness`; ERNDL-1346 its interfaces' (`defineInterface`, `thingInterface`,
+// `thingAs`, the interface-wide parts, headings and views). `api.test.ts` pins the module graphs (`/v1` holds no Node
+// module, a worker never reaches `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection)
+// pin each base's files.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -109,6 +110,7 @@ describe("the entry points", () => {
 			"runsAll",
 			"sameStart",
 			"startSetOf",
+			"thingAs",
 			"thingInterface",
 			"thingServer",
 			"uncrossed",
@@ -131,6 +133,7 @@ describe("the entry points", () => {
 			"HarnessPlugins",
 			"HarnessSettings",
 			"HeldThings",
+			"InterfaceHarnessParts",
 			"LiveDoc",
 			"NodeExecutionEnv",
 			"ROOT_CONVERSATION_ID",
@@ -180,6 +183,9 @@ describe("the entry points", () => {
 				"PageRoot",
 				"componentOf",
 				"defineComponent",
+				"headingOf",
+				"interfaceHeading",
+				"interfaceViews",
 				"navigate",
 				"pluginTitle",
 				"redirect",

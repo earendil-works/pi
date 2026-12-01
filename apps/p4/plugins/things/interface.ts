@@ -139,6 +139,8 @@ export type InterfaceStep = {
  * data, and the step from the version before (none for its first version).
  */
 export type ThingInterface<C extends Contract = Contract> = {
+	/** What it is, beside a kind where a helper takes either (`thingHarness`). */
+	readonly of: "interface";
 	readonly name: string;
 	readonly version: number;
 	readonly identity: InterfaceIdentity;
@@ -361,6 +363,7 @@ function interfaceOf<C extends Contract>(
 	checkTicks(what, ticksOf(contract), tickFor);
 	checkDefaults(what, data.defaultTicks, tickFor);
 	return {
+		of: "interface",
 		name: contract.name,
 		version: contract.version,
 		identity: { name: contract.name, version: contract.version, fingerprint: identityFingerprint(contract, data) },
@@ -647,6 +650,15 @@ export function historyOf(face: ThingInterface): readonly ThingInterface[] {
 	const versions: ThingInterface[] = [];
 	for (let at: ThingInterface | undefined = face; at !== undefined; at = at.step?.previous) versions.unshift(at);
 	return versions;
+}
+
+/**
+ * Whether identity `face` (a kind's or a consumer's copy of an interface version) is the one `history` (its owner's,
+ * every version's identity) declares at that version; no history (no owner installed): the copy stands.
+ */
+export function declaredIn(face: InterfaceIdentity, history: readonly InterfaceIdentity[] | undefined): boolean {
+	if (history === undefined) return true;
+	return history.find(({ version }) => version === face.version)?.fingerprint === face.fingerprint;
 }
 
 /** The names `data` declares: its members and its ticks (a kind implementing it reuses none of them). */

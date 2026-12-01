@@ -48,6 +48,7 @@ export {
 } from "../../../plugins/sign-in/contract.server.ts";
 export { callerOf } from "../../../plugins/things/callers.ts";
 export { abortWhenLost, givesTo, OneThing, People, Things } from "../../../plugins/things/contract.server.ts";
+export { type InterfaceHolder, thingAs } from "../../../plugins/things/thing-as.ts";
 export { thingInterface } from "../../../plugins/things/thing-interface.ts";
 export {
 	type ThingAccepts,

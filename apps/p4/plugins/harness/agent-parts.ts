@@ -19,6 +19,7 @@ import {
 	type HarnessSession,
 	type HeldThing,
 	type Holding,
+	type KindPart,
 	type Models,
 	type PromptSection,
 	type Provider,
@@ -40,7 +41,7 @@ export type Own = { readonly before: readonly Extension[]; readonly after: reado
 /** What one kind gives now, and what it was given from (its held things and its part). */
 type Given = {
 	readonly things: readonly HeldThing[];
-	readonly part: ThingHarness["part"];
+	readonly part: KindPart;
 	/** What the part answered; nothing (`{}`) when it or its `again` threw. Set once given. */
 	result: HarnessPart;
 	/** What the kind wants installed; `undefined`: nothing (its part or its `again` threw). */
@@ -58,7 +59,7 @@ type Readiness = { readonly done: Completion; readonly cancel: () => void };
 
 /** One kind's effect, run once per part function: running (its new tasks held back) or ran. */
 type Effect = {
-	readonly part: ThingHarness["part"];
+	readonly part: KindPart;
 	ran: boolean;
 	/** Comes once it ran, failed or ended: what readiness waits for (each waiter detachable). */
 	readonly done: Completion;
@@ -281,7 +282,7 @@ export class AgentParts {
 	 * waits for the part's effect, which starts once the extension is installed. A part or `again` that throws gives
 	 * that kind nothing, reported.
 	 */
-	#give(kind: string, things: readonly HeldThing[], part: ThingHarness["part"], old: Given | undefined): Given {
+	#give(kind: string, things: readonly HeldThing[], part: KindPart, old: Given | undefined): Given {
 		const given: Given = {
 			things,
 			part,
@@ -337,7 +338,7 @@ export class AgentParts {
 	 * effect `#running` holds for its kind acts on its outcome: one ended (its kind gone, its part replaced, the harness
 	 * closed) installs nothing, also when it returns after its abort.
 	 */
-	#run(kind: string, part: ThingHarness["part"], run: NonNullable<HarnessPart["effect"]>): void {
+	#run(kind: string, part: KindPart, run: NonNullable<HarnessPart["effect"]>): void {
 		this.#end(kind);
 		this.#generation++;
 		const { context, cancel } = withCancel(this.#context);

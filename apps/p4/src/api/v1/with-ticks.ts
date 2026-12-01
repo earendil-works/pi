@@ -3,9 +3,12 @@
 // those give), which TypeScript cannot see; `withTicks(ref, "write")` answers the reference typed with every member
 // Write gives (and the ticks it gives give), or `undefined` unless every tick named is granted. Each argument is one
 // tick the call checks: a union-valued one (a tick chosen at runtime) guarantees only what every tick it may be gives.
+// A thing held as an interface (`InterfaceRef`, the things layer's) narrows the same way, by its interface's ticks.
 // Browser-safe: the API module exports it.
 
 import type { Contract, CurrentTicks, Reference, TickName } from "@earendil-works/chord";
+import type { ThingInterface } from "../../../plugins/things/interface.ts";
+import type { InterfaceRef } from "../../../plugins/things/interface-ref.ts";
 
 /** The names ticks `T` of `C` give directly. */
 type GivenBy<C extends Contract, T extends TickName<C>> = T extends keyof CurrentTicks<C>
@@ -71,17 +74,26 @@ type Guaranteed<C extends Contract, Ticks extends readonly TickName<C>[]> = Excl
 >;
 
 /** Reference `R` of contract `C` with the members a check of the ticks `Ticks` guarantees there. */
-export type WithTicks<C extends Contract, Ticks extends readonly TickName<C>[]> = Reference<C> & {
-	readonly [M in Guaranteed<C, Ticks> & keyof Reference<C>]-?: NonNullable<Reference<C>[M]>;
+type Narrowed<R, C extends Contract, Ticks extends readonly TickName<C>[]> = R & {
+	readonly [M in Guaranteed<C, Ticks> & keyof R]-?: NonNullable<R[M]>;
 };
+
+/** A reference of contract `C` with the members a check of the ticks `Ticks` guarantees there. */
+export type WithTicks<C extends Contract, Ticks extends readonly TickName<C>[]> = Narrowed<Reference<C>, C, Ticks>;
 
 /** `ref` typed with the members `ticks` give if its binding is granted every one of them, else `undefined`. */
 export function withTicks<C extends Contract, const Ticks extends readonly [TickName<C>, ...TickName<C>[]]>(
 	ref: Reference<C> | undefined,
 	...ticks: Ticks
-): WithTicks<C, Ticks> | undefined {
-	// Every remote reference has `granted`, which TypeScript can't see of `Reference<C>` for a generic `C`; a granted
-	// tick's members are there (see above).
+): WithTicks<C, Ticks> | undefined;
+/** As above, for a thing held as an interface (`InterfaceRef`): its members those of the interface's contract. */
+export function withTicks<
+	I extends ThingInterface,
+	const Ticks extends readonly [TickName<I["contract"]>, ...TickName<I["contract"]>[]],
+>(ref: InterfaceRef<I> | undefined, ...ticks: Ticks): Narrowed<InterfaceRef<I>, I["contract"], Ticks> | undefined;
+export function withTicks(ref: object | undefined, ...ticks: readonly string[]): object | undefined {
+	// Every reference the overloads take has `granted`, which TypeScript can't see of `Reference<C>` for a generic `C`;
+	// a granted tick's members are there (see above).
 	const granted = (ref as { readonly granted: ReadonlySet<string> } | undefined)?.granted;
-	return granted !== undefined && ticks.every((tick) => granted.has(tick)) ? (ref as WithTicks<C, Ticks>) : undefined;
+	return granted !== undefined && ticks.every((tick) => granted.has(tick)) ? ref : undefined;
 }

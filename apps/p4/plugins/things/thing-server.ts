@@ -21,7 +21,7 @@ import {
 	type Self,
 } from "@earendil-works/p4/v1";
 import { admitThing, type ThingAdmitted } from "./admission.ts";
-import { KindHooks, ThingKinds, WorkspaceKinds } from "./contract.server.ts";
+import { KindHooks, type RegisteredKind, ThingKinds, WorkspaceKinds } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import type { LooseVersion } from "./declaration.ts";
 import type { ServerHooks, WorkspaceMaking } from "./hooks.ts";
@@ -82,8 +82,17 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	// Its older versions with their mappings, checked here: a kind whose mappings don't fit fails to load.
 	// `ThingAccepts` is Chord's `accepts` shape, its interface's members left optional.
 	const served = kindAccepts(Kind.info, accepts as OwnAccepts | undefined);
+	// The versions it binds, for holders through its interface to select from (`thing-as.ts`).
+	const registered: RegisteredKind = {
+		...Kind.info,
+		served: served.bindable.map(({ contract, implements: face }) => ({
+			version: contract.version,
+			fingerprint: contract.fingerprint,
+			implements: face,
+		})),
+	};
 	contribute(host, `${Kind.name}.kind`, (self) => {
-		self.contribute(ThingKinds, Kind.info);
+		self.contribute(ThingKinds, registered);
 		// The store hands `making` an input checked against `Kind.info.input`: the registry's hooks take any.
 		self.contribute(KindHooks, { kind: Kind.name, ...(hooks as ServerHooks<unknown>) });
 	});

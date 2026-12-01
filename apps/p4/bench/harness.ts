@@ -35,7 +35,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { BACKGROUND_CONTEXT as context, type TableItem } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineThing, type TableItem } from "@earendil-works/p4/v1";
 import {
 	createRegistry,
 	defineTool,
@@ -122,7 +122,8 @@ function p4Side(kinds: number): ApplySide {
 		Array.from({ length: kinds }, (_, i): [string, TableItem<ThingHarness>] => {
 			const kind = `bench.k${i}`;
 			const part = (things: readonly HeldThing[]) => ({ tools: toolsOf(kind, things) });
-			return [kind, { value: { kind, part }, plugin: "bench" }];
+			const { info } = defineThing(kind, { version: 1, ticks: {} });
+			return [kind, { value: { kind, info, part }, plugin: "bench" }];
 		}),
 	);
 	const others = new Map(Array.from({ length: kinds }, (_, i) => [`bench.k${i}`, [heldThing(i, 2)]] as const));

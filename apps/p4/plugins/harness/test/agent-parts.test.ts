@@ -9,7 +9,13 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { BACKGROUND_CONTEXT as context, type TableItem, untilAborted, withCancel } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineThing,
+	type TableItem,
+	untilAborted,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import {
 	createModels,
 	createRegistry,
@@ -22,8 +28,8 @@ import {
 	type HarnessSession,
 	type HeldThing,
 	type Holding,
+	type KindPart,
 	type Registry,
-	type ThingHarness,
 } from "@earendil-works/p4/v1/worker";
 import { Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
@@ -65,8 +71,13 @@ const task = (name: string) =>
 const held = (thing: string): HeldThing => ({ thing }) as unknown as HeldThing;
 
 /** The parts table with `parts` by kind name, each from plugin `test`. */
-const partsOf = (parts: Record<string, ThingHarness["part"]>): Parts =>
-	new Map(Object.entries(parts).map(([kind, part]) => [kind, { value: { kind, part }, plugin: "test" }]));
+const partsOf = (parts: Record<string, KindPart>): Parts =>
+	new Map(
+		Object.entries(parts).map(([kind, part]) => [
+			kind,
+			{ value: { kind, info: defineThing(kind, { version: 1, ticks: {} }).info, part }, plugin: "test" },
+		]),
+	);
 
 /** The plugins table with `extensions` by name. */
 const pluginsOf = (...extensions: Extension[]): Plugins =>

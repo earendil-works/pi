@@ -1,20 +1,22 @@
-// The things plugin on the server: the store with its access index (`store.ts`), `Gives` (what every thing's
-// admission derives from), the promised objects (`Things`, `People`, `OneThing`), `Workspace`, `Group` (with
-// `GroupAccess`, what its admission derives from), `Me`, every kind's data for workers and pages (`ThingKindsView`),
-// and the registries kinds and admissions meet in: `ThingKinds` (each kind's data), `WorkspaceKinds` (each workspace
-// kind's), `KindHooks` (their hooks), `ThingInterfaces` (each interface's owner registration), `AccessHandles` (the
-// store's index, decision 84) and `SignOuts` (the sign-in plugin's); and the things plugin's workspace kinds
-// `things.pi` and `things.plain`.
+// The things plugin on the server: the store with its access index (`store.ts`), `Gives` (what every thing's admission
+// derives from), the promised objects (`Things`, `People`, `OneThing`), `Workspace`, `Group` (with `GroupAccess`, what
+// its admission derives from), `Me`, every kind's data for workers and pages (`ThingKindsView`: with the versions each
+// kind binds, and every installed interface's owner and history), and the registries kinds and admissions meet in:
+// `ThingKinds` (each kind's data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks),
+// `ThingInterfaces` (each interface's owner registration), `AccessHandles` (the store's index, decision 84) and
+// `SignOuts` (the sign-in plugin's); and the things plugin's workspace kinds `things.pi` and `things.plain`.
 
 import { defineFacet, keyedEntries } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
 import { AccessHandles, KindHooks, SignOuts, ThingInterfaces, ThingKinds, WorkspaceKinds } from "./contract.server.ts";
 import { THINGS_PLUGIN } from "./contract.ts";
 import { serveGroup } from "./group-object.ts";
+import type { InterfaceIdentity } from "./interface.ts";
 import { kindView, ThingKindsView, workspaceKindView } from "./kinds-view.ts";
 import { serveMe } from "./me-object.ts";
 import { serveOne } from "./one.ts";
 import { serveStore } from "./store.ts";
+import { serveInterfaceReports } from "./thing-interface.ts";
 import { workspaceServer } from "./thing-server.ts";
 import { serveThingsObjects } from "./things-object.ts";
 import { Pi, Plain } from "./workspace.ts";
@@ -38,8 +40,22 @@ export default defineFacet((host) => {
 	host.serve(SignOuts, { compose: ([first]) => first?.value });
 	// Every kind's and workspace kind's data for workers and pages, following the registries.
 	host.serve(ThingKindsView, (_params, _principal, self) => ({
-		kinds: self.derive([self.registry(ThingKinds)], ([table]) =>
-			Object.fromEntries([...table].map(([name, { value, plugin }]) => [name, kindView(value, plugin)])),
+		kinds: self.derive([self.registry(ThingKinds), self.registry(ThingInterfaces)], ([table, owners]) =>
+			Object.fromEntries(
+				[...table].map(([name, { value, plugin }]) => [
+					name,
+					kindView(value, plugin, value.interface && owners.get(value.interface.name)?.value),
+				]),
+			),
+		),
+		interfaces: self.derive([self.registry(ThingInterfaces)], ([owners]) =>
+			Object.fromEntries(
+				// The owner's history handed on, not copied (values handed to Chord never change; see `kindView`).
+				[...owners].map(([name, { value, plugin }]) => [
+					name,
+					{ plugin, versions: value.versions as InterfaceIdentity[] },
+				]),
+			),
 		),
 		workspaceKinds: self.derive([self.registry(WorkspaceKinds)], ([table]) =>
 			Object.fromEntries([...table].map(([name, { value, plugin }]) => [name, workspaceKindView(value, plugin)])),
@@ -49,6 +65,7 @@ export default defineFacet((host) => {
 	workspaceServer(host, Pi, {});
 	workspaceServer(host, Plain, {});
 	serveStore(host);
+	serveInterfaceReports(host);
 	serveGives(host);
 	serveOne(host);
 	serveThingsObjects(host);

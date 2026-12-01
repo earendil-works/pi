@@ -71,6 +71,7 @@ export {
 	type InterfaceIdentity,
 	type ThingInterface,
 } from "../../../plugins/things/interface.ts";
+export type { InterfaceGranted, InterfaceRef } from "../../../plugins/things/interface-ref.ts";
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
 export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things/makes.ts";
 export { defineWorkspace, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";

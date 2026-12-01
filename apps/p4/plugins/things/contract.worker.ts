@@ -18,10 +18,19 @@ import type {
 } from "@earendil-works/p4/v1/worker";
 import type { Harness, Submission, SubmissionId } from "@earendil-works/pi-durable";
 import type { MakeFields } from "./held-make.ts";
+import type { ThingInterface } from "./interface.ts";
+import type { InterfaceRef } from "./interface-ref.ts";
 import type { AnyKind, ThingKind } from "./kind.ts";
 
 export { makeAsAgent } from "./held-make.ts";
-export { type ThingHarness, ThingHarnessParts, thingHarness } from "./thing-harness.ts";
+export {
+	type InterfaceHarness,
+	InterfaceHarnessParts,
+	type KindPart,
+	type ThingHarness,
+	ThingHarnessParts,
+	thingHarness,
+} from "./thing-harness.ts";
 
 /**
  * One thing the agent holds: its id, the workspace it is held in, how far above the session's workspace it is linked
@@ -41,6 +50,14 @@ export type HeldThing<K extends AnyKind = AnyKind> = {
 	 * reference's now); the reference decides at the call, so a tick taken back after the offer refuses it.
 	 */
 	readonly granted: ReadonlySet<string>;
+};
+
+/**
+ * One thing the agent holds as interface `I` (an interface-wide part's, `thingHarness(self, I, part)`): as `HeldThing`,
+ * its reference typed by the interface.
+ */
+export type InterfaceHeld<I extends ThingInterface = ThingInterface> = Omit<HeldThing, "ref"> & {
+	readonly ref: InterfaceRef<I>;
 };
 
 /** What an agent's make answers (`makeAsAgent`, `AgentMake`): the new thing's id and its held thing. */

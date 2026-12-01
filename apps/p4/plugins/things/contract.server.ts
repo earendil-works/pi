@@ -480,11 +480,28 @@ export type AccessHandle = {
 export const AccessHandles = defineRegistry<AccessHandle, AccessHandle | undefined>("things.access", { version: 1 });
 
 /**
+ * A version of a kind the server binds (target §7): its contract's version and fingerprint, and the interface version it
+ * implemented (none for a kind implementing none). A holder through an interface binds one of these (`thing-as.ts`).
+ */
+export type BindingIdentity = {
+	readonly version: number;
+	readonly fingerprint: string;
+	readonly implements: InterfaceIdentity | undefined;
+};
+
+/**
+ * A kind as the server registered it (`thingServer`): its data, and the versions it binds: its current one and each
+ * older one its `accepts` serves with no refusal.
+ */
+export type RegisteredKind = KindInfo & { readonly served: readonly BindingIdentity[] };
+
+/**
  * Every registered kind, by name, each with its plugin (the first by plugin name wins a name; a second is reported).
  */
-export const ThingKinds = defineRegistry<KindInfo, ReadonlyMap<string, TableItem<KindInfo>>>("things.kinds", {
-	version: 1,
-});
+export const ThingKinds = defineRegistry<RegisteredKind, ReadonlyMap<string, TableItem<RegisteredKind>>>(
+	"things.kinds",
+	{ version: 1 },
+);
 
 /** An interface as its owner registered it (`thingInterface`): its name and every version's identity, oldest first. */
 export type InterfaceEntry = { readonly name: string; readonly versions: readonly InterfaceIdentity[] };

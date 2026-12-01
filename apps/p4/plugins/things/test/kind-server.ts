@@ -186,8 +186,8 @@ export async function kindServer<K extends ThingKind>(
 						},
 						location: async () => undefined,
 					};
-					// The registry's part takes any kind's held things; these are its kind's.
-					return fn(entry.part(held as unknown as readonly HeldThing[], harness), ctx, held);
+					// The registry's part takes any kind's held things; these are its kind's (a kind this helper serves has a part).
+					return fn(entry.part!(held as unknown as readonly HeldThing[], harness), ctx, held);
 				},
 				context,
 				{ principal },

@@ -304,6 +304,8 @@ type NotLater = {
  * how to make its next version.
  */
 export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown> = {
+	/** What it is, beside an interface where a helper takes either (`thingHarness`). */
+	readonly of: "thing";
 	readonly name: string;
 	readonly contract: C;
 	readonly info: KindInfo;
@@ -345,7 +347,7 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown> =
  * A kind as the host helpers and the holding take it: its name, contract, data and input's type. Not `ThingKind`
  * itself: its `evolve` is typed by its own contract and interface, which `ThingKind<Contract>` can't stand for.
  */
-export type AnyKind = Pick<ThingKind, "name" | "contract" | "info" | "~input">;
+export type AnyKind = Pick<ThingKind, "of" | "name" | "contract" | "info" | "~input">;
 
 /** The state a kind's contract has: its own, and `name`. */
 type WithName<S extends States> = S & NameState;
@@ -611,6 +613,7 @@ function ownDefaults(merged: DefaultTicks, data: InterfaceData | undefined): Def
 export function kindOf<C extends Contract, I, F = undefined>(contract: C, info: KindInfo): ThingKind<C, I, F> {
 	checkKind(info);
 	return {
+		of: "thing",
 		name: info.name,
 		contract,
 		info,

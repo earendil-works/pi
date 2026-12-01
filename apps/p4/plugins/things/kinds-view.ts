@@ -19,8 +19,10 @@ import {
 	ticksOf,
 	union,
 } from "@earendil-works/p4/v1";
+import type { InterfaceEntry, RegisteredKind } from "./contract.server.ts";
 import { TickFor } from "./contract.ts";
-import { type KindInfo, tickFor } from "./kind.ts";
+import { declaredIn } from "./interface.ts";
+import { tickFor } from "./kind.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
 /** A message as data (Chord's `MessageSchema`, which `/v1` does not export). */
@@ -31,6 +33,12 @@ const DefaultTicksValue = obj({ everyone: opt(arr(str())), agents: opt(arr(str()
 
 /** Who makes things of a kind (see `Makers`). */
 const MakersValue = union([lit("anyone"), lit("people"), lit("plugin")]);
+
+/** An interface version's identity as data (see `InterfaceIdentity`). */
+const IdentityValue = obj({ name: str(), version: num(), fingerprint: str() });
+
+/** A version the server binds as data (see `BindingIdentity`). */
+const BindingValue = obj({ version: num(), fingerprint: str(), implements: opt(IdentityValue) });
 
 /** A kind's data as workers and pages read it: what the Who may table, the add dialog and harness parts need. */
 export const KindView = obj({
@@ -44,8 +52,13 @@ export const KindView = obj({
 	makers: MakersValue,
 	workspaces: union([lit("one"), lit("many")]),
 	stacking: union([lit("all"), lit("nearest")]),
-	/** The interface it implements (`""`: none). */
+	/**
+	 * The interface it implements (`""`: none, and for a kind whose implemented version its installed owner declares
+	 * otherwise: it isn't listed as implementing).
+	 */
 	implements: str(),
+	/** The versions the server binds (its current one, each older one it serves): what holders select from. */
+	served: arr(BindingValue),
 });
 
 /** A kind's data as workers and pages read it (see `KindView`). */
@@ -74,11 +87,19 @@ export const ThingKindsView = remote("things.kinds", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	state: { kinds: map(KindView), workspaceKinds: map(WorkspaceKindView) },
+	state: {
+		kinds: map(KindView),
+		workspaceKinds: map(WorkspaceKindView),
+		/** Each installed interface's owner: its plugin and the identity of every version of its history. */
+		interfaces: map(obj({ plugin: str(), versions: arr(IdentityValue) })),
+	},
 });
 
-/** `info`, registered by `plugin`, as workers and pages read it: plain data, made once per registry change. */
-export function kindView(info: KindInfo, plugin: string): KindView {
+/**
+ * `info`, registered by `plugin`, as workers and pages read it, its interface's owner registration `owner` (none: not
+ * installed): plain data, made once per registry change.
+ */
+export function kindView(info: RegisteredKind, plugin: string, owner: InterfaceEntry | undefined): KindView {
 	const { name, contract, defaultTicks, makers, workspaces, stacking } = info;
 	// The registered kind's own lists (labels' params, gives, default ticks) handed on, not copied: values handed to
 	// Chord are never changed (its rule); the schema's static type is mutable only because its builders write it.
@@ -98,7 +119,11 @@ export function kindView(info: KindInfo, plugin: string): KindView {
 		makers,
 		workspaces,
 		stacking,
-		implements: info.interface?.name ?? "",
+		implements:
+			info.interface !== undefined && declaredIn(info.interface.identity, owner?.versions)
+				? info.interface.name
+				: "",
+		served: info.served,
 	} as KindView;
 }
 

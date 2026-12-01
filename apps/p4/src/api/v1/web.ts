@@ -69,6 +69,11 @@ export type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil
 export type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-durable";
 export {
 	type Action,
+	headingOf,
+	type InterfaceView,
+	type InterfaceViewProps,
+	interfaceHeading,
+	interfaceViews,
 	type MakeProps,
 	type Names,
 	pluginTitle,

@@ -1,9 +1,11 @@
 // A kind's page side (`thing-page.ts`, target §5, §19) on a host with the things plugin's web facet: a facet's several
 // `thingPage` calls go into one contribution to `things.pages` (one entry per kind, its views and Settings holding the
 // thing themselves, its make step kept); a second plugin's page entry for a taken kind is reported and the first by
-// plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own heading, texts and
-// its workspace kinds' page entries (`workspacePage`, `things.workspace-pages`) are there; a kind implementing an
-// interface takes a page entry as any kind, its views getting its merged contract's reference.
+// plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own heading, texts and its
+// workspace kinds' page entries (`workspacePage`, `things.workspace-pages`) are there; a kind implementing an interface
+// takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without its look
+// too; an interface's group heading is its owner's only (`headingOf`), and every plugin's interface-wide views are
+// offered.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -19,6 +21,11 @@ import {
 	translationsFacet,
 } from "@earendil-works/p4/v1";
 import {
+	headingOf,
+	InterfaceHeadings,
+	InterfaceViews,
+	interfaceHeading,
+	interfaceViews,
 	PluginTitles,
 	pluginTitle,
 	ThingPages,
@@ -27,7 +34,7 @@ import {
 	WorkspacePages,
 } from "../thing-page.ts";
 import thingsWeb from "../web.ts";
-import { Remote } from "./devices.ts";
+import { Device, Remote } from "./devices.ts";
 import { Board, Defaults } from "./kinds.ts";
 
 const title = (key: string) => ({ namespace: "test", key, params: [] });
@@ -112,6 +119,14 @@ describe("a kind's page entry", () => {
 		assert.deepEqual(errors, []);
 	});
 
+	it("registers a kind without its look, with its data and version chain", async () => {
+		const facet = defineFacet((_host, self) => thingPage(self, Remote));
+		const entry = (await (await pageHost([{ name: "test-remote", facet }])).registry(ThingPages, context)).value.get(
+			Remote.name,
+		)?.value;
+		assert.deepEqual([entry?.info, entry?.title, entry?.views], [Remote.info, undefined, []]);
+	});
+
 	it("keeps a taken kind's entry of the first plugin by name and reports the second", async () => {
 		const page = (key: string) =>
 			defineFacet((_host, self) => thingPage(self, Board, { title: title(key), Icon: View, views: [] }));
@@ -123,7 +138,7 @@ describe("a kind's page entry", () => {
 				])
 			).registry(ThingPages, context)
 		).value;
-		assert.deepEqual([pages.get(Board.name)?.plugin, pages.get(Board.name)?.value.title.key], ["test-a", "a"]);
+		assert.deepEqual([pages.get(Board.name)?.plugin, pages.get(Board.name)?.value.title?.key], ["test-a", "a"]);
 		assert.ok(JSON.stringify(errors).includes("contributed twice"), JSON.stringify(errors));
 	});
 });
@@ -141,5 +156,39 @@ describe("the things plugin's web facet", () => {
 		assert.deepEqual([...workspaceKinds.keys()].sort(), ["things.pi", "things.plain"]);
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;
 		assert.ok(catalogs.get("things")?.get("en") !== undefined);
+	});
+});
+
+describe("an interface on the page", () => {
+	it("takes its group's heading from its owner only, and offers every plugin's interface-wide views", async () => {
+		const views = (view: string) => [{ view, title: title(view), area: "main" as const, View: () => null }];
+		const page = await pageHost([
+			{
+				name: "test-devices",
+				facet: defineFacet((_host, self) => {
+					interfaceHeading(self, Device, { title: title("devices"), Icon: View });
+					interfaceViews(self, Device, views("test.status"));
+				}),
+			},
+			{
+				name: "test-other",
+				facet: defineFacet((_host, self) => {
+					interfaceHeading(self, Device, { title: title("not-mine"), Icon: View });
+					interfaceViews(self, Device, views("test.terminal"));
+				}),
+			},
+		]);
+		const headings = (await page.registry(InterfaceHeadings, context)).value;
+		// The owner is the plugin the server names for the interface (`ThingKindsView`'s interfaces).
+		assert.equal(headingOf(headings, Device.name, "test-devices")?.title.key, "devices");
+		assert.equal(headingOf(headings, Device.name, undefined), undefined);
+		const offered = (await page.registry(InterfaceViews, context)).value.get(Device.name) ?? [];
+		assert.deepEqual(
+			offered.map(({ plugin, value }) => [plugin, value.views.map(({ view }) => view)]),
+			[
+				["test-devices", ["test.status"]],
+				["test-other", ["test.terminal"]],
+			],
+		);
 	});
 });
