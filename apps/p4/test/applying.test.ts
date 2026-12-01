@@ -114,7 +114,7 @@ describe("the one apply path", () => {
 		assert.deepEqual(first.record.comparison, { kind: "compared" });
 		// The rollout as Chord gave it, beside the record.
 		assert.deepEqual(first.restartNeeded, ["/p4/src/app.ts"]);
-		assert.deepEqual(failures.followed.value, [{ host: "server", failed: [] }]);
+		assert.deepEqual(failures.followed.value, [{ host: { kind: "server" }, failed: [] }]);
 		assert.equal(records.followed.value, first.record);
 		assert.equal((await path.apply(context)).record.seq, 2);
 	});
@@ -129,11 +129,74 @@ describe("the one apply path", () => {
 		assert.deepEqual(
 			failures.followed.value.map(({ host, failed }) => ({ host, plugins: failed.map(({ plugin }) => plugin) })),
 			[
-				{ host: "server", plugins: [] },
-				{ host: "web", plugins: ["c"] },
-				{ host: "s9", plugins: [] },
+				{ host: { kind: "server" }, plugins: [] },
+				{ host: { kind: "web" }, plugins: ["c"] },
+				{ host: { kind: "session", session: "s9" }, plugins: [] },
 			],
 		);
+	});
+
+	it("keeps the failure of a worker that started during the rollout with the shipped bytes and failed them", async () => {
+		const workers = Promise.withResolvers<void>();
+		const chord = chordApply(Promise.resolve(), ["b"]);
+		const applied = applying(chord, workers.promise).apply(context);
+		await eventually(
+			() => chord.ran,
+			(ran) => ran.includes("workers"),
+		);
+		// The workers step has taken its list; a session opened now starts with the new `b`, which throws there.
+		failures.worker("s2", {
+			kind: "ready",
+			report: { failed: [{ plugin: "b", error: new Error("b: setup threw") }] },
+		});
+		workers.resolve();
+		await applied;
+		assert.deepEqual(failures.followed.value, [
+			{ host: { kind: "session", session: "s2" }, failed: [{ plugin: "b", lines: ["b: setup threw"] }] },
+		]);
+	});
+
+	it("takes base reloads from the base steps alone: a worker of a session named server reports to its own entry", async () => {
+		failures.serverStarted({ failed: [{ plugin: "a", error: new Error("a: broken") }] });
+		const path = new Applying(
+			{
+				plugins: chordApply(Promise.resolve(), [], ["a"]),
+				bases: INSTALLED_BASES,
+				steps: () => ({
+					server: step("server", "server", report([])),
+					// The runner's step names its hosts by session id: `server` here is a session.
+					workers: step("workers", "server", report(["a"])),
+					web: step("web", "web", report([])),
+				}),
+				records,
+				failures,
+			},
+			own.context,
+		);
+		await path.apply(context);
+		assert.deepEqual(failures.followed.value, [
+			{ host: { kind: "server" }, failed: [{ plugin: "a", lines: ["a: broken"] }] },
+		]);
+	});
+
+	it("takes the page's step's report into the page's entry", async () => {
+		failures.webStarted([{ plugin: "c", lines: ["c.tsx:1:2: broken"] }]);
+		const path = new Applying(
+			{
+				plugins: chordApply(Promise.resolve()),
+				bases: INSTALLED_BASES,
+				steps: () => ({
+					server: step("server", "server", report([])),
+					workers: step("workers", "s1", report([])),
+					web: step("web", "web", report(["c"])),
+				}),
+				records,
+				failures,
+			},
+			own.context,
+		);
+		await path.apply(context);
+		assert.deepEqual(failures.followed.value, [{ host: { kind: "web" }, failed: [] }]);
 	});
 
 	it("builds and records nothing for a requester gone before the rollout's first step", async () => {

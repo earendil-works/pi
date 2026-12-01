@@ -84,6 +84,7 @@ describe("the entry points", () => {
 			"ProblemRow",
 			"QUERY_MAX",
 			"RootsList",
+			"RunningHost",
 			"SIGN_IN_STORAGE",
 			"Server",
 			"ServerBase",

@@ -84,7 +84,7 @@ describe("the observed plugins component", () => {
 			host,
 			plugins: failed.map(({ plugin }) => plugin),
 		}));
-		assert.deepEqual(shown, [{ host: "web", plugins: ["broken"] }]);
+		assert.deepEqual(shown, [{ host: { kind: "web" }, plugins: ["broken"] }]);
 		assert.match(failures.followed.value[0]?.failed[0]?.lines[0] ?? "", /^broken\.web\.tsx:1:\d+: /);
 		const before = failures.followed.value;
 		await plugins.scripts("web", context);

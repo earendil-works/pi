@@ -226,6 +226,7 @@ export {
 	type PluginState,
 	ProblemRow,
 	pluginState,
+	RunningHost,
 	ServerBase,
 } from "../../../plugins/control/contract.ts";
 // The built-in kinds, last: their contracts call `defineThing` as they load, so the things layer's modules (re-exported

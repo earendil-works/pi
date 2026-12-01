@@ -11,10 +11,10 @@ const failed = (plugin: string) => ({ plugin, lines: [`${plugin}: broken`] });
 
 /** The running hosts: the server (`d` failing), the page (`c`), worker `s1` (`a` and `d`), worker `s2` (none). */
 const RUNNING: HostFailures[] = [
-	{ host: "server", failed: [failed("d")] },
-	{ host: "web", failed: [failed("c")] },
-	{ host: "s1", failed: [failed("a"), failed("d")] },
-	{ host: "s2", failed: [] },
+	{ host: { kind: "server" }, failed: [failed("d")] },
+	{ host: { kind: "web" }, failed: [failed("c")] },
+	{ host: { kind: "session", session: "s1" }, failed: [failed("a"), failed("d")] },
+	{ host: { kind: "session", session: "s2" }, failed: [] },
 ];
 
 /** Marks with `fields` over none. */
@@ -32,7 +32,7 @@ describe("which plugins fail now", () => {
 	});
 
 	it("are none while every running host reports none", () => {
-		assert.deepEqual([...failingPlugins([{ host: "server", failed: [] }])], []);
+		assert.deepEqual([...failingPlugins([{ host: { kind: "server" }, failed: [] }])], []);
 	});
 });
 

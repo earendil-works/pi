@@ -73,11 +73,24 @@ export const ApplyRecord = obj({
 export type ApplyRecord = Static<typeof ApplyRecord>;
 
 /**
- * A host that runs (`server`; `web` once the page's first set is published; each running worker by its session's id),
+ * A host that runs, by a tagged identity: the base's server, its page, or a session's worker (a session may be named
+ * `server`: it is still a session).
+ */
+export const RunningHost = union([
+	obj({ kind: lit("server") }),
+	obj({ kind: lit("web") }),
+	obj({ kind: lit("session"), session: str() }),
+]);
+
+/** A host that runs (see `RunningHost`). */
+export type RunningHost = Static<typeof RunningHost>;
+
+/**
+ * A host that runs (the server; the page once its first set is published; each running worker by its session),
  * with the plugins failing there now (empty when none): what its start reported, less what a reload reloaded since, plus
  * what failed again.
  */
-export const HostFailures = obj({ host: str(), failed: arr(FailedPlugin) });
+export const HostFailures = obj({ host: RunningHost, failed: arr(FailedPlugin) });
 
 /** A host that runs, with its failures (see `HostFailures`). */
 export type HostFailures = Static<typeof HostFailures>;
