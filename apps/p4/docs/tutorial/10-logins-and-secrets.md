@@ -77,7 +77,7 @@ the inbox.*
 its own way and needs its own request code. Yet "the agents may use this login's models" and "Anna may sign in again"
 mean the same for all of them.
 
-**Example.** `providers.login` is a family ([chapter 9](09-families-machines.md)). Its ticks are the agents' **Use**,
+**Example.** `providers.login` is a family ([chapter 9](09-interfaces-machines.md)). Its ticks are the agents' **Use**,
 which gives `authorize` (the request auth of one model request), and people's **Manage** (sign in again). Its default
 grant gives the agents Use and nobody else anything: the maker and the owner get Manage as maker and owner. Each
 provider is a family member: `providers.openai`, `providers.anthropic`, `providers.github-copilot`,

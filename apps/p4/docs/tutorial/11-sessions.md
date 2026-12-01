@@ -177,7 +177,7 @@ rechecked just before the commit. Where the session starts is decided by one tab
 | left out, and the defaults name a usable location with a folder | there |
 | left out, otherwise | a folder of its own on This device, if usable; else on no machine |
 
-"May use" is the machine rule of [chapter 9](09-families-machines.md), checked in the session's parent at the commit.
+"May use" is the machine rule of [chapter 9](09-interfaces-machines.md), checked in the session's parent at the commit.
 
 *Making Deploy fix: `making` resolves the input before the commit; the agent thing comes right after it, as a fixed
 seed.*
@@ -589,7 +589,7 @@ here has it, so the cap allows it). Her Transcript has no composer. Crumbs above
 `session.things(AgentKind)`, calls `moveLocation` for its own conversation; the server checks the agents' Work on This
 device and the folder, and stores it. The card reads "Moved to /home/anna/p3-release", and the next bash runs there. A
 move to build-box is accepted the same way, but bash there waits for the ssh plugin's worker part (the open point of
-[chapter 9](09-families-machines.md)).
+[chapter 9](09-interfaces-machines.md)).
 
 **Anna starts "Rotate keys" privately.** `shared: false`: `making` answers `showsPeople: false`, and A is made without
 Everyone's Read and Send. Leo isn't present in S: it isn't in his rail, not even as a name, and p3's session count he

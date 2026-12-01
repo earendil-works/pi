@@ -92,28 +92,28 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 |---|---|---|
 | schema builders (`obj`, `str`, `int`, `bool`, `arr`, `opt`, `oneOf`, `lit`, `union`, `nul`, `unknown`, `listOf`) | state, method and input types | [1](01-hello-thing.md) |
 | `defineThing(name, { version, state, methods, events, ticks, defaultTicks, makers, workspaces, stacking, input, one })`, `Kind.evolve(editor, data?)` | a kind; its next version | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [8](08-contributions.md), [15](15-under-the-hood.md) |
-| `defineThingFamily(name, { ..., familyMembers: familyMemberParts<...>() })`, `Family.familyMember(name, { version, makers, config, input, migrate? })` | a family and its family members (a member is its name, version and config schema) | [9](09-families-machines.md) |
+| `defineThingFamily(name, { ..., familyMembers: familyMemberParts<...>() })`, `Family.familyMember(name, { version, makers, config, input, migrate? })` | a family and its family members (a member is its name, version and config schema) | [9](09-interfaces-machines.md) |
 | `WorkspaceKind.familyMember(name, { leaf, agent, makers, madeIn, input, resolved, defaultTicks, showsPeople, showsThings, app })` | a workspace family member | [11](11-sessions.md), [12](12-an-app.md) |
 | `defineFacet`, `local`, `queries`, `defineTable`, `method`, `event` | facets, the plugin's store object, tables, members | [1](01-hello-thing.md), [13b](13b-polls.md) (`event`) |
 | `defineMessages`, `Translations` | the plugin's texts, every language | [1](01-hello-thing.md) |
 | `withTicks(ref, ...ticks)`, `ref.granted.has(tick)` | narrow a reference by ticks, typed with the members they give; ask for a tick (`granted` holds the ticks granted and the members they give) | [3](03-read-and-write.md) |
-| `mayMake(makes, Kind, familyMember?)`, `makeTick(Kind, familyMember?)`, `MAKE_ANY` | Make | [4](04-making-things.md), [9](09-families-machines.md) |
+| `mayMake(makes, Kind, familyMember?)`, `makeTick(Kind, familyMember?)`, `MAKE_ANY` | Make | [4](04-making-things.md), [9](09-interfaces-machines.md) |
 | `definePreference(key, { version, schema, default, migrate? })` | a preference | [14](14-approvals-and-more.md) |
 | `invalid("args", text, { message })`, `forbidden(text, { message })` | refusals: text for logs and agents, message for people | [2](02-agents-use-it.md) |
-| `constant`, `PluginError`, `withAbortSignal` | a fixed watchable; a plugin's own error; a Chord context from an abort signal (Chord's, re-exported) | [9](09-families-machines.md), [10](10-logins-and-secrets.md) |
+| `constant`, `PluginError`, `withAbortSignal` | a fixed watchable; a plugin's own error; a Chord context from an abort signal (Chord's, re-exported) | [9](09-interfaces-machines.md), [10](10-logins-and-secrets.md) |
 | `formatTime`, `until`, `partyKey`, `sourceKey`, `MAIN_CONVERSATION`, `conversationKey(id)` | times, waiting for a value, a party's key, a source's key (a member row's React key), the main conversation's key, a conversation's key | [1](01-hello-thing.md), [6](06-people.md), [7](07-who-may.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `SIGN_IN_STORAGE`\*, `LINK_PROTOCOL`\*, `TOKEN_PROTOCOL`\* | where a page keeps its sign-in's token, and the subprotocols its link offers (§10) | [15](15-under-the-hood.md) |
 | types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember` (an event member on a reference: `useEvents`, `on`) | shared data | [1](01-hello-thing.md), [5](05-workspaces.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | promised kinds `WorkspaceKind`, `Workspace`, `SessionWorkspace`, `AgentKind`, `LoginKind`, `MachineKind`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `VaultKind`, `NotesKind` | every built-in kind, promised for other plugins (a later built-in kind joins with its plugin) | [5](05-workspaces.md)–[12](12-an-app.md) |
-| contracts `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf` | pickers and the rail | [9](09-families-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
+| contracts `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf` | pickers and the rail | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
 
 ## Server (`/v1/server`)
 
 | Item | What | Ch. |
 |---|---|---|
 | `thingServer(host, Kind, { implement, making, made, deleted, workspaceGone\*, exported?, imported? })` | a kind's object for one caller, and its hooks | [1](01-hello-thing.md), [4](04-making-things.md), [11](11-sessions.md), [14](14-approvals-and-more.md) |
-| `implement({ thing, workspace, caller, granted, familyMember, config, writeConfig, self })` | state a tick gives as builders; `self.get` only here | [1](01-hello-thing.md), [9](09-families-machines.md) |
-| `thingFamilyMemberServer(host, Member, part)` | a family member's server part: the family's functions with its config first, its hooks (its `making` gets its input typed); one call per member, each its own object (one plugin serves a member name: a second fails to load) | [9](09-families-machines.md), [10](10-logins-and-secrets.md) |
+| `implement({ thing, workspace, caller, granted, familyMember, config, writeConfig, self })` | state a tick gives as builders; `self.get` only here | [1](01-hello-thing.md), [9](09-interfaces-machines.md) |
+| `thingFamilyMemberServer(host, Member, part)` | a family member's server part: the family's functions with its config first, its hooks (its `making` gets its input typed); one call per member, each its own object (one plugin serves a member name: a second fails to load) | [9](09-interfaces-machines.md), [10](10-logins-and-secrets.md) |
 | `makeThing(things, Kind, { familyMember?, workspace, name, input, by, seed?, fixed?, without? }, ctx)` | make as trusted code; seeds, fixed seeds | [11](11-sessions.md), [12](12-an-app.md) |
 | `requestThing(things, Kind, { familyMember?, workspace, why, key, by }, ctx)` | ask people for a thing, no reply | [10](10-logins-and-secrets.md) |
 | `Things` (`make`, `request`, `answerOf`\*, `archivedOf`) | the things layer for server code | [10](10-logins-and-secrets.md), [11](11-sessions.md) |
@@ -121,9 +121,9 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `SignIns`\*, `SignInFlow`\*, `SignInProviders`\* | the sign-in plugin's: sign-ins (`issue`, `revoke`, `urlToken`, ...), what a provider calls once someone proved who they are, the providers' routes under `/_p4/sign-in/<name>/` (§10) | [15](15-under-the-hood.md) |
 | `Secrets` (`put`, `get`, `replace`, `remove`) | the vault, server only | [10](10-logins-and-secrets.md) |
 | `SessionConfig` | the sessions plugin's promise to the harness | [11](11-sessions.md) |
-| `OneThing { kind }` | a kind's `one` thing (this device) | [9](09-families-machines.md) |
+| `OneThing { kind }` | a kind's `one` thing (this device) | [9](09-interfaces-machines.md) |
 | `Preferences` | the preference registry | [14](14-approvals-and-more.md) |
-| `callerOf`, `familyMembersOf`, `nearestOf`\*, `hereOf`\*, `rootsOf`\*, `givesTo`\*, `abortWhenLost`\* | a source's caller; server lists; ticks on a named thing; streams that end with a tick | [4](04-making-things.md), [9](09-families-machines.md) |
+| `callerOf`, `familyMembersOf`, `nearestOf`\*, `hereOf`\*, `rootsOf`\*, `givesTo`\*, `abortWhenLost`\* | a source's caller; server lists; ticks on a named thing; streams that end with a tick | [4](04-making-things.md), [9](09-interfaces-machines.md) |
 | `SessionAgent`\*, `callerKey`\* | the base's contract the route to a session's worker holds (declared by the base, served by the harness plugin), and a principal's key in it | [11](11-sessions.md) |
 
 ## Page (`/v1/web`)
@@ -132,16 +132,16 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 |---|---|---|
 | `thingPage(self, Kind, { title, Icon, views, Settings, Make })`, `ThingViewProps<K>`, `MakeProps<I>` | a kind's look, views, Settings part, make step | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [13b](13b-polls.md) |
 | `pluginTitle(self, { title, Icon })` | the add dialog's heading | [4](04-making-things.md) |
-| `thingFamilyMemberPage(self, Member, { title, Icon, Make?, views? })`, `FamilyMemberViewProps` (`{ workspace, route }`) | family member page parts and views; an app view's `shows` names the app's registry | [9](09-families-machines.md), [12](12-an-app.md) |
+| `thingFamilyMemberPage(self, Member, { title, Icon, Make?, views? })`, `FamilyMemberViewProps` (`{ workspace, route }`) | family member page parts and views; an app view's `shows` names the app's registry | [9](09-interfaces-machines.md), [12](12-an-app.md) |
 | `workspaceView(self, { view, title, View, route?, nests?, area? })`, `homeView(self, { View, route })` | a view on every workspace; the view `/` shows (Super Admin) | [12](12-an-app.md), [13](13-super-admin.md) |
 | `ViewRoute` (`value`, `inner`, `go`, `replace`), `RouteShape` (`parse`, `format`, `opens?`), `OnPiece`, `HostedView { target, view, piece, onPiece }`, `useHostedRoute`, `useViewHost` (`openTarget`), `ViewHostProvider`, `useInheritedApp`\* | a view's piece of the address through its host; hosting a view; asking the host to show another target | [12](12-an-app.md), [13](13-super-admin.md) |
 | `useSheet`, `TopBarSlot`\*, `AppEntry`, `AppRegistry`, `composeAppEntries` | sheets in the history (Back closes them first); a top view's own controls in the top bar; an app's registry of the workspaces it shows, and the compose its app serves it with | [12](12-an-app.md), [13](13-super-admin.md) |
 | `personView`\*, `groupView`\*, `preferenceView` | views of persons, groups; a part in `/me` | [13](13-super-admin.md), [14](14-approvals-and-more.md) |
 | `toolCard(self, tool, { describe, running, failure, summary, hasResult, Result, Detail, CallInput, CallDetail })` | a tool's transcript card; its call carries `session` | [11](11-sessions.md), [13b](13b-polls.md) |
 | `useWatch`, `useAction`, `useMessages`, `useErrorText`\*, `useNames`, `useAgentName`, `useEvents` | reading, calls, texts, authors' names, events | [1](01-hello-thing.md), [13b](13b-polls.md) (`useEvents`) |
-| `useWorkspace`, `useThing` (loading, denied or ready), `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `useWorkspacePeople`, `useLocate`, `useFamilyMembers`, `useNearest`, `useHere`, `useMakeIn` | references and lists | [5](05-workspaces.md), [9](09-families-machines.md), [11](11-sessions.md), [12](12-an-app.md), [13](13-super-admin.md), [13b](13b-polls.md) |
+| `useWorkspace`, `useThing` (loading, denied or ready), `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `useWorkspacePeople`, `useLocate`, `useFamilyMembers`, `useNearest`, `useHere`, `useMakeIn` | references and lists | [5](05-workspaces.md), [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md), [13](13-super-admin.md), [13b](13b-polls.md) |
 | `useWhoMay`, `usePerson`\*, `useGroup`, `useMe`\*, `usePreference` | Who may, people, preferences | [6](06-people.md), [7](07-who-may.md), [14](14-approvals-and-more.md) |
-| `useSessionRows` (with `markRead`), `useSessionRowsOf`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail, an app's pins, pickers | [9](09-families-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
+| `useSessionRows` (with `markRead`), `useSessionRowsOf`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail, an app's pins, pickers | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `useRegistry`, `useOpenWorkspace`, `useScreenId`\* | a registry's value, leave for a workspace's own address (inside an app: `route.go`), the screen's id | [11](11-sessions.md), [12](12-an-app.md) |
 | `Settings`, `ThingPart`, `FamilyMemberMake`\*, `AddThing`, `WhatIsHere`, `WhoIsHere`, `Invite`, `ShareAndTicks`, `ManageDialog` (`"what"`, `"share"`) | built-in parts | [4](04-making-things.md)–[7](07-who-may.md), [13](13-super-admin.md) |
 | `ModelPicker`, `FromLabel`, `SettingsButton`, `Transcript`, `FilesBrowser`\*, `Terminal`\*, `SessionMark`, `markOf`\*, `WorkspaceSwitcher`\*, `AppShell`\* | app building blocks | [5](05-workspaces.md), [11](11-sessions.md), [12](12-an-app.md) |
@@ -154,14 +154,14 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 |---|---|---|
 | `thingHarness(self, Kind, (things, session) => part)` | a kind's harness part | [2](02-agents-use-it.md) |
 | part fields `namespace`, `tools`, `prompt`, `tasks`\*, `effect`\*, `again`; `againWhen(watchables, decides)` | tools, prompt sections, tasks, follow live state | [2](02-agents-use-it.md), [8](08-contributions.md) |
-| part fields `env`, `providers`, `ready` | a machine's environment, a login's providers | [9](09-families-machines.md), [10](10-logins-and-secrets.md) |
+| part fields `env`, `providers`, `ready` | a machine's environment, a login's providers | [9](09-interfaces-machines.md), [10](10-logins-and-secrets.md) |
 | part field `gates` | approval gates | [14](14-approvals-and-more.md) |
-| `HeldThing` (`thing`, `workspace`, `depth`, `familyMember`, `familyMemberPart`, `ref`, `granted`) | one held thing, nearest last; `familyMemberPart` its family member's worker part | [2](02-agents-use-it.md), [9](09-families-machines.md) |
+| `HeldThing` (`thing`, `workspace`, `depth`, `familyMember`, `familyMemberPart`, `ref`, `granted`) | one held thing, nearest last; `familyMemberPart` its family member's worker part | [2](02-agents-use-it.md), [9](09-interfaces-machines.md) |
 | `HarnessSession` (`session`, `workspace`, `makes`, `make`, `hold`, `request`, `things`, `location`; `makes` and `make` with the holding, ERNDL-1250), `makeAsAgent` (`AgentMake`) | the session, built once | [2](02-agents-use-it.md), [4](04-making-things.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `defineTool({ name, description, parameters, structuredOutputSchema, replay, direct?, scope?, execute })` | a tool; kind tools behind code mode | [2](02-agents-use-it.md), [11](11-sessions.md) |
-| `thingFamilyMemberHarness(self, Member, part)`, `HarnessPlugins`\*, `PromptSection`, `HarnessEffects`\*, `defineSignal`\*, `createCodingTools` | family member worker parts, always-on extensions, prompt sections, effects, signals, the coding tools | [8](08-contributions.md), [9](09-families-machines.md), [11](11-sessions.md), [14](14-approvals-and-more.md) |
+| `thingFamilyMemberHarness(self, Member, part)`, `HarnessPlugins`\*, `PromptSection`, `HarnessEffects`\*, `defineSignal`\*, `createCodingTools` | family member worker parts, always-on extensions, prompt sections, effects, signals, the coding tools | [8](08-contributions.md), [9](09-interfaces-machines.md), [11](11-sessions.md), [14](14-approvals-and-more.md) |
 | `chord(fn, context)`\*, `HarnessSettings`\*, `ToolTask`\*, `GenerationTask`\*, `CompactionTask`\* | a tool's Chord calls as the session's worker, references released when `fn` settles (§6); Durable's run settings a plugin gives the session (§19); the built-in tasks' tokens, for an always-installed extension's hooks (§2) | [10](10-logins-and-secrets.md) |
-| `NodeExecutionEnv`, `ExecutionEnv`, `ConversationId`, `lazyStream` | Durable's local execution environment and its type, the conversation id; a stream that starts after an async step (`/v1/worker`) | [9](09-families-machines.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
+| `NodeExecutionEnv`, `ExecutionEnv`, `ConversationId`, `lazyStream` | Durable's local execution environment and its type, the conversation id; a stream that starts after an async step (`/v1/worker`) | [9](09-interfaces-machines.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | an event member's `on(listener, ctx)` | listens to a kind's events on the worker until `ctx` is aborted | [13b](13b-polls.md) |
 
 ## The `Workspace` contract and the agent tools
@@ -340,13 +340,13 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | Chord | the layer under p4 that runs every object, its calls and its live reads, on every host | [3](03-read-and-write.md) |
 | code mode | the model calls kind tools from scripts instead of seeing each in its tool list | [2](02-agents-use-it.md) |
 | contribution | a tick that hands the party something (prompt text, a tool) instead of guarding something | [8](08-contributions.md) |
-| conversation | one agent's thread of messages; a session has a main one and one per subagent | [9](09-families-machines.md), [11](11-sessions.md) |
+| conversation | one agent's thread of messages; a session has a main one and one per subagent | [9](09-interfaces-machines.md), [11](11-sessions.md) |
 | default tick | `everyone` and `agents`: the ticks written for those parties on each new link; `guests`: the ticks a Read share's guest group gets on things of the kind, live | [1](01-hello-thing.md), [6](06-people.md) |
 | Durable | the agent runtime p4's harness is built on: conversations, tool calls, replay after a restart | [8](08-contributions.md) |
 | event | a member that announces what happened to whoever watches; never stored | [13b](13b-polls.md) |
 | Everyone here | the party of every person present in a workspace, guests excluded | [3](03-read-and-write.md) |
 | facet | a plugin's file for one host: `server.ts`, `web.tsx`, `worker.ts` | [1](01-hello-thing.md) |
-| family, family member | a kind with several implementations; each implementation, contributed by a plugin | [9](09-families-machines.md) |
+| family, family member | a kind with several implementations; each implementation, contributed by a plugin | [9](09-interfaces-machines.md) |
 | fixed seed | a seed that stays linked in its workspace only and goes with it (a session's agent thing) | [11](11-sessions.md) |
 | guest | someone invited to see only what a share gives visitors; in the share's guest group, never Everyone here | [6](06-people.md) |
 | harness | the loop on the worker that prompts the model and runs its tools | [2](02-agents-use-it.md) |
@@ -362,9 +362,9 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | let in | holding at least one tick on a thing; without one, the thing doesn't exist for the party | [1](01-hello-thing.md), [3](03-read-and-write.md) |
 | link | a thing put into a workspace; it shows there and below; the last unlink deletes the thing | [5](05-workspaces.md) |
 | live query | a named query followed live: readers update when a commit changes its rows | [1](01-hello-thing.md) |
-| location | where a conversation works: a machine and a folder on it | [9](09-families-machines.md) |
-| machine rule | a person needs Use on a machine, an agent Work, server code always may | [9](09-families-machines.md) |
-| make step | a kind's or family member's form for its make input (`Make`), shown by the add dialog and the inbox | [9](09-families-machines.md) |
+| location | where a conversation works: a machine and a folder on it | [9](09-interfaces-machines.md) |
+| machine rule | a person needs Use on a machine, an agent Work, server code always may | [9](09-interfaces-machines.md) |
+| make step | a kind's or family member's form for its make input (`Make`), shown by the add dialog and the inbox | [9](09-interfaces-machines.md) |
 | maker, `makers` | the party that made a thing (it gets every tick that fits it); the kind's cap on who may make it | [4](04-making-things.md) |
 | Make, `makes` | the workspace tick to make things of a kind there; what a caller may make in a workspace (for an agent, only kinds that give agents a tick) | [4](04-making-things.md) |
 | management listing | the list (`useManagedThings`) that gives Hide, Link and Manage ticks holders bare rows too | [12](12-an-app.md) |

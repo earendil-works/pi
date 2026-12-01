@@ -192,4 +192,4 @@ sequenceDiagram
 | ticks, grants, ✕ | access rights, ACEs, deny ACEs | [3](03-read-and-write.md), [7](07-who-may.md) |
 | session, agent thing | process, process object | [11](11-sessions.md) |
 | held reference | handle | [2](02-agents-use-it.md) |
-| family member | a driver behind one object type | [9](09-families-machines.md) |
+| family member | a driver behind one object type | [9](09-interfaces-machines.md) |

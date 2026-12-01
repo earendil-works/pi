@@ -571,7 +571,7 @@ sandbox opens on first use.
 
 Problem: a session needs "a machine", but machines differ (this device; an SSH host from another plugin), each with its
 own connection code and its own settings, while the harness, Files and the Who may table shouldn't care which. Example:
-the interface `environments.machine` declares `status`, `exec`, Use and Work once; the environments plugin's kind
+the interface `environments.machine` declares `status`, Use and Work once; the environments plugin's kind
 `environments.this-device` and the ssh plugin's kind `ssh.host` each implement it, with their own store, `Settings`
 and Make. A consumer holds a machine through the interface and never names a kind. An interface is a contract many
 kinds implement; each implementing kind is an ordinary kind (section 3), its contract the interface's members merged
@@ -581,11 +581,10 @@ with its own (things-decisions 184).
 // environments/contract.ts: the interface (promised through /v1 for a built-in one, as built-in kinds are)
 export const MachineV1 = defineInterface("environments.machine", {
   version: 1,
-  state:   { status: oneOf("ready", "unavailable") },
-  methods: { exec: method(ExecArgs, ExecResult) },
+  state:   { status: oneOf("ready", "unavailable") },                // plain: everyone let in sees it
   ticks: {
-    use:  { label: messages.message("tickUse"),  for: "people", gives: ["status"] },
-    work: { label: messages.message("tickWork"), for: "agents", gives: ["status", "exec"] },
+    use:  { label: messages.message("tickUse"),  for: "people" },    // may run my sessions and files here
+    work: { label: messages.message("tickWork"), for: "agents" },    // the agents run commands there
   },
   defaultTicks: { everyone: ["use"], agents: ["work"] },
 });
@@ -606,7 +605,7 @@ export const SshHost = defineThing("ssh.host", {
 // a consumer (a factory on the server): names only the interface
 const asMachine = thingAs(self, MachineV1);
 const box = await asMachine({ workspace: "pi", thing: "build-box" }, ctx);   // InterfaceRef<typeof MachineV1>
-await withTicks(box, "work")?.exec({ command: "ls" }, ctx);
+if (box.status.value === "ready" && box.granted.has("work")) { /* the caller's agents may run commands there */ }
 ```
 
 ### An interface and its owner
@@ -670,13 +669,14 @@ checked in the types and again at runtime, in `defineThing` and in every `Kind.e
    implemented interface identity). The candidates are the versions the server binds (`ThingKindsView.kinds[kind].served`:
    the current version and each older one its `accepts` serves), those in this host's chain, and those implementing
    exactly the requested identity; the newest is selected. None: the hold is refused, never cast and never left
-   waiting. The installed owner must declare the requested version the same (`interface_mismatch` otherwise).
+   waiting. The installed owner must not declare the requested version otherwise (that version with another
+   fingerprint: `interface_mismatch`); a version the owner doesn't know yet contradicts nothing.
 5. **The hold:** `ctx.get(version.contract, { workspace, thing })`, the real object, admitted by the kind's own ticks,
    typed as `InterfaceRef<I>`. No facade, no forwarding, no second admission; at the kind's current version the hold is
    shared with direct holders.
 
-- **Server:** `const asMachine = thingAs(self, MachineV1)` in a factory or setup (the kinds' and interfaces'
-  registries are its declared dependencies), `await asMachine({ workspace, thing }, ctx)` per hold, in call scope: it
+- **Server:** `const asMachine = thingAs(self, MachineV1)` in an object factory (the kinds' and interfaces'
+  registries and `Things` are its declared dependencies), `await asMachine({ workspace, thing }, ctx)` per hold, in call scope: it
   selects per call.
 - **Page:** `useThingAs(MachineV1, workspace, thing)` answers `{ kind: "loading" } | { kind: "denied" } | { kind:
   "unavailable"; error: PluginError } | { kind: "ready"; ref }`; it follows the page's kind registry and `ThingKindsView`,
@@ -754,11 +754,15 @@ export const SshHostV2 = SshHost.evolve((e) => e.addState("label", str()), { imp
   the server's and the page's K5 built separately (different fingerprints) bind their shared K4; two copies of one
   wire shape with different audiences don't bind. An old consumer (Machine v1) of a new kind (on v2) binds an older
   served version through `accepts`; a new consumer of an old kind finds no version: `interface_version`.
-- **Reports.** At use: each holder reports a refusal once per registration of the kind. At load, from what the layer
+- **Reports.** At use: each holder reports `interface_version` and `interface_mismatch` once per registration of the
+  kind (a reload of its plugin is told again); `uninstalled` isn't reported (its things show unavailable where they
+  are listed). At load, from what the layer
   has: as the owner or a kind registers, a kind implementing only an older version than the owner's newest ("`ssh.host`
   implements environments.machine v1; v2 consumers can't use it: update the ssh plugin"), and a kind whose implemented
-  version the owner declares otherwise, which is not listed as implementing (`implements: ""` in `ThingKindsView`; its
-  things unavailable through the interface, direct holds unaffected). Each told once per pair of registrations.
+  version the owner declares otherwise (that version with another fingerprint), which is not listed as implementing:
+  `ThingKindsView`, the answers (`implements: ""`) and the interface's Make offers (`@make:<interface>` no longer
+  covers it) say the same, following the owner's registration; its things are unavailable through the interface,
+  direct holds and `@make:<kind>` unaffected. Each told once per pair of registrations.
 
 ### Errors
 
@@ -773,9 +777,10 @@ throw new PluginError("interface_version",
 - `not_on_this_host`: the kind's registration is missing on this host (its plugin's facet for this host not loaded or
   not written); the message names the plugin and the facet. Page and worker only.
 - `uninstalled`: the server's registry lacks the kind.
-- `interface_version`: no served version implements the requested interface version.
-- `interface_mismatch`: one implements that version with another fingerprint, or the installed owner declares it
-  otherwise.
+- `interface_version`: no served version implements the requested interface version (a version the owner doesn't
+  have either is this case too, never a mismatch).
+- `interface_mismatch`: the same version with another identity: a served version implements it with another
+  fingerprint, or the installed owner declares it with another one.
 
 ### An uninstalled kind
 

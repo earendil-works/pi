@@ -81,7 +81,7 @@ needs workspaces that know what they are: a project only inside Coding, with a f
 when it is made; everyone in a project allowed to start sessions without anybody ticking boxes first.
 
 **Example.** The coding plugin contributes two family members to the workspace family `things.workspace` (all
-workspaces are one family, [chapter 9](09-families-machines.md)): `coding.coding` and `coding.project`. Project
+workspaces are one family, [chapter 9](09-interfaces-machines.md)): `coding.coding` and `coding.project`. Project
 declares `madeIn: ["coding.coding"]` (so "New project" appears only in Coding), a make input with the folder, and
 default ticks giving everyone in a project Make for sessions and notebooks. Coding's `made` seeds the shared things;
 a project's `made` seeds its own defaults and rules. Coding declares its app view as data, `app: "coding.app"`, and

@@ -23,7 +23,7 @@ entry point).
 6. [People: guests, groups, and who is here](06-people.md)
 7. [Who may: ticks, cell by cell](07-who-may.md)
 8. [Contributions: instructions and skills](08-contributions.md)
-9. [Families: This device and an SSH host](09-families-machines.md)
+9. [Interfaces: This device and an SSH host](09-interfaces-machines.md)
 10. [Logins and secrets: signing in to OpenAI](10-logins-and-secrets.md)
 11. [Sessions: a workspace with agents in it](11-sessions.md)
 12. [An app: the coding app](12-an-app.md)

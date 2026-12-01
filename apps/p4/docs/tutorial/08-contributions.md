@@ -407,4 +407,4 @@ description for `release`, and `skills_read({ name: "release" })` reads p3's tex
 | `again(refresh)`, `againWhen(watchables, decides)` | follows live state that isn't a grant; `refresh` calls the part again; `againWhen` builds it |
 | `stacking: "all" \| "nearest"` | every thing of the kind applies, nearest last; or only the nearest, whole, one per workspace |
 
-Next: [9 · Families: This device and an SSH host](09-families-machines.md).
+Next: [9 · Interfaces: This device and an SSH host](09-interfaces-machines.md).
