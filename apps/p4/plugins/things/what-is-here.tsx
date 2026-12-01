@@ -94,7 +94,11 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 					</Button>
 				) : null}
 			</div>
-			{action.error === undefined ? null : <p className={styles.error}>{t("failed", action.error)}</p>}
+			{action.error === undefined ? null : (
+				<p className={styles.error} data-things-error="">
+					{t("failed", action.error)}
+				</p>
+			)}
 			<Rows hold={here} empty={t("nothingHere")} marker="here" render={rowOf} />
 			<Rows hold={above} empty={undefined} marker="above" render={rowOf} />
 			{adding ? (

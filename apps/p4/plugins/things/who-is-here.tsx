@@ -121,7 +121,11 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 					</Stack>
 				</div>
 			)}
-			{action.error === undefined ? null : <p className={styles.error}>{t("failed", action.error)}</p>}
+			{action.error === undefined ? null : (
+				<p className={styles.error} data-things-error="">
+					{t("failed", action.error)}
+				</p>
+			)}
 			{people.rows.length === 0 ? <p className={styles.faded}>{t("nobodyHere")}</p> : null}
 			<ul className={styles.rows}>{shown.map(row)}</ul>
 			{hidden.length === 0 ? null : (
@@ -185,7 +189,11 @@ function AddPerson({
 					<Field.Label>{t("search")}</Field.Label>
 					<Input data-things-picker-query="" onValueChange={(value: string) => setQuery(value)} value={query} />
 				</Field.Root>
-				{action.error === undefined ? null : <p className={styles.error}>{t("failed", action.error)}</p>}
+				{action.error === undefined ? null : (
+					<p className={styles.error} data-things-error="">
+						{t("failed", action.error)}
+					</p>
+				)}
 				{picker.kind !== "ready" ? null : (
 					<ul className={styles.rows}>
 						{picker.rows.map((row) => (
@@ -236,7 +244,11 @@ function MakeGroup({
 					<Field.Label>{t("groupName")}</Field.Label>
 					<Input data-things-group-name="" onValueChange={(value: string) => setName(value)} value={name} />
 				</Field.Root>
-				{action.error === undefined ? null : <p className={styles.error}>{t("failed", action.error)}</p>}
+				{action.error === undefined ? null : (
+					<p className={styles.error} data-things-error="">
+						{t("failed", action.error)}
+					</p>
+				)}
 				<Stack direction="row" gap="small">
 					<Button
 						data-things-make-group-save=""

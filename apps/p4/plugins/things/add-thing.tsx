@@ -322,7 +322,11 @@ function MakeStep({
 				<Input data-things-make-name="" onValueChange={(value: string) => setName(value)} value={name} />
 			</Field.Root>
 			<Defaults kind={offer.kind} onChange={setUnticked} title={offer.title} unticked={unticked} />
-			{action.error === undefined ? null : <p className={styles.error}>{t("failed", action.error)}</p>}
+			{action.error === undefined ? null : (
+				<p className={styles.error} data-things-error="">
+					{t("failed", action.error)}
+				</p>
+			)}
 			<Stack direction="row" gap="small">
 				<Button
 					data-things-make-go=""
@@ -377,7 +381,11 @@ function LinkStep({
 		<Stack data-things-link-step={row.thing} gap="medium">
 			<Heading level={4}>{title}</Heading>
 			<Defaults kind={row.kind} onChange={setUnticked} title={title} unticked={unticked} />
-			{action.error === undefined ? null : <p className={styles.error}>{t("failed", action.error)}</p>}
+			{action.error === undefined ? null : (
+				<p className={styles.error} data-things-error="">
+					{t("failed", action.error)}
+				</p>
+			)}
 			<Stack direction="row" gap="small">
 				<Button
 					data-things-link-go=""

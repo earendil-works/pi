@@ -154,7 +154,11 @@ function ThingSettings({
 								{t("shownHere")}
 							</SelectionControlAndLabel>
 						)}
-						{action.error === undefined ? null : <p className={styles.error}>{t("failed", action.error)}</p>}
+						{action.error === undefined ? null : (
+							<p className={styles.error} data-things-error="">
+								{t("failed", action.error)}
+							</p>
+						)}
 					</Stack>
 				)}
 				<ThingPart part="Settings" thing={thing} workspace={workspace} />
@@ -300,7 +304,11 @@ function GeneralView({
 					</Dropdown.Portal>
 				</Dropdown.Root>
 			)}
-			{action.error === undefined ? null : <p className={styles.error}>{t("failed", action.error)}</p>}
+			{action.error === undefined ? null : (
+				<p className={styles.error} data-things-error="">
+					{t("failed", action.error)}
+				</p>
+			)}
 		</Stack>
 	);
 }
@@ -339,7 +347,11 @@ function ArchiveButton({
 			>
 				{archived ? t("restore") : t("archive")}
 			</Button>
-			{action.error === undefined ? null : <p className={styles.error}>{t("failed", action.error)}</p>}
+			{action.error === undefined ? null : (
+				<p className={styles.error} data-things-error="">
+					{t("failed", action.error)}
+				</p>
+			)}
 		</Stack>
 	);
 }
@@ -415,7 +427,11 @@ function Confirm({
 		<SheetFrame onClose={sheet.close} title={expect === "delete" ? t("delete") : t("remove")}>
 			<Stack data-things-confirm={expect} gap="medium">
 				<Text>{expect === "delete" ? t("confirmDelete", name) : t("confirmRemove", name)}</Text>
-				{action.error === undefined ? null : <p className={styles.error}>{t("failed", action.error)}</p>}
+				{action.error === undefined ? null : (
+					<p className={styles.error} data-things-error="">
+						{t("failed", action.error)}
+					</p>
+				)}
 				<Stack direction="row" gap="small">
 					<Button
 						data-things-confirm-yes=""

@@ -5,6 +5,7 @@
 import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
+	type ManagedRow,
 	type Party,
 	type Reference,
 	type Source,
@@ -34,6 +35,12 @@ export type PageWorld = {
 	store<T>(write: (store: Reference<typeof ThingsStore>, ctx: Context) => Promise<T>): Promise<T>;
 	/** Runs `write` with the fixtures. */
 	fixtures<T>(write: (fixtures: Reference<typeof Fixtures>, ctx: Context) => Promise<T>): Promise<T>;
+	/** Admits the page's person to list object `list` with `params` and gives it `rows`. */
+	list(list: string, params: Readonly<Record<string, string | boolean>>, rows: readonly unknown[]): Promise<void>;
+	/** Waits until `selector` matches, then whether `expression` holds is the caller's to check. */
+	shows(selector: string): Promise<void>;
+	/** Whether `selector` matches nothing. */
+	gone(selector: string): Promise<boolean>;
 	/** Opens the components probe with `probe` and its params, on Team unless `w` names another. */
 	probe(probe: string, params?: Readonly<Record<string, string>>): Promise<void>;
 	close(): Promise<void>;
@@ -90,10 +97,38 @@ export async function pageWorld(
 		caller: `person:${page.as.id}`,
 		store: (write) => page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context),
 		fixtures: (write) => page.server.host.root(async (ctx) => write(await ctx.get(Fixtures, {}), ctx), context),
+		list: async (list, params, rows) => {
+			await page.server.host.root(async (ctx) => {
+				const fixtures = await ctx.get(Fixtures, {});
+				await fixtures.rows({ list, params, caller: `person:${page.as.id}`, rows: [...rows] }, ctx);
+				await fixtures.admit({ list, params, caller: `person:${page.as.id}`, admitted: true }, ctx);
+			}, context);
+		},
+		shows: (selector) => page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`),
+		gone: (selector) => page.browser.evaluate(`document.querySelector(${JSON.stringify(selector)}) === null`),
 		probe: (probe, params = {}) =>
 			page.open(
 				`/w/${params.w ?? team}?${new URLSearchParams({ probe, w: params.w ?? team, ...params }).toString()}`,
 			),
 		close: () => page.close(context),
+	};
+}
+
+/** A thing row (a management row) of kind notes named `name`, with `fields` over the defaults. */
+export function thingRow(thing: string, name: string, fields: Partial<ManagedRow> = {}): ManagedRow {
+	return {
+		thing,
+		kind: "notes.notes",
+		implements: "",
+		name,
+		sort: name.toLowerCase(),
+		view: null,
+		from: { kind: "here" },
+		hidden: false,
+		available: true,
+		letIn: true,
+		fixed: false,
+		onlyHere: false,
+		...fields,
 	};
 }

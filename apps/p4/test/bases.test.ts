@@ -81,6 +81,7 @@ describe("the bases", () => {
 				"plugins/things/texts.ts",
 				"plugins/things/thing-page.ts",
 				"plugins/things/thing-part.ts",
+				"plugins/things/who-may-page.ts",
 				"src/api/v1/held.ts",
 				"src/api/v1/index.ts",
 				"src/api/v1/route.ts",

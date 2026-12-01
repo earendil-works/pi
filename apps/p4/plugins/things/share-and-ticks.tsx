@@ -100,7 +100,11 @@ export function ShareAndTicks({
 	const cards = (layout ?? (narrow ? "cards" : "table")) === "cards";
 	return (
 		<div className={styles.part} data-things-who-may={cards ? "cards" : "table"} ref={box}>
-			{action.error === undefined ? null : <p className={styles.error}>{t("failed", action.error)}</p>}
+			{action.error === undefined ? null : (
+				<p className={styles.error} data-things-error="">
+					{t("failed", action.error)}
+				</p>
+			)}
 			{cards ? (
 				<Stack gap="small">
 					{lines.map((line) => (

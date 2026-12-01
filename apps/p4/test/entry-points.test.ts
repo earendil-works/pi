@@ -257,6 +257,7 @@ describe("the entry points", () => {
 				"useThing",
 				"useThings",
 				"useViewHost",
+				"useWhoMay",
 				"useWorkspace",
 				"useWorkspacePeople",
 				"workspacePage",

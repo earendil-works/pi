@@ -77,7 +77,11 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 							</SegmentedControl.Root>
 						</Stack>
 						<GroupField group={group} onGroup={setGroup} workspace={workspace} />
-						{action.error === undefined ? null : <p className={styles.error}>{t("failed", action.error)}</p>}
+						{action.error === undefined ? null : (
+							<p className={styles.error} data-things-error="">
+								{t("failed", action.error)}
+							</p>
+						)}
 						<Button
 							data-things-invite-go=""
 							disabled={manage === undefined || name.trim() === "" || action.pending}
