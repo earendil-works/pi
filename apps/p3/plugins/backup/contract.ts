@@ -28,7 +28,8 @@ import {
 } from "@earendil-works/p3/v1";
 
 /**
- * Where a store's backup stands. This is what a session's row stores.
+ * Where a store's backup stands. A session's row stores it as `store.ts`'s own frozen copy (`StoredState`), so a change
+ * here (a new reason) also needs a new version there; the type check at the store's door says so.
  * - `synced`: everything is uploaded.
  * - `retrying`: the last upload failed; it is retried by itself.
  * - `paused` (`off`): backup is off. The outbox keeps the commits, so turning it on again uploads only those.
@@ -60,7 +61,13 @@ export const BackupStatus = obj({
 /** What an uploader reports. */
 export type BackupStatus = Static<typeof BackupStatus>;
 
-/** How many sessions are in each state. */
+/** The kind of a state a session's row stores: every `BackupState` kind. */
+export const StateKind = oneOf("synced", "retrying", "paused", "stopped");
+
+/** The kind of a state a session's row stores. */
+export type StateKind = Static<typeof StateKind>;
+
+/** How many sessions are in each state. Stored as `store.ts`'s own frozen copy (`StoredCounts`), as `BackupState` is. */
 export const Counts = obj({ synced: num(), retrying: num(), paused: num(), stopped: num() });
 
 /** How many sessions are in each state. */
@@ -104,7 +111,7 @@ export const Backups = remote("backup.backups", {
  */
 export const BackupsList = remote("backup.list", {
 	version: 1,
-	params: { view: str(), state: oneOf("synced", "retrying", "paused", "stopped") },
+	params: { view: str(), state: StateKind },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(SessionBackupRow) },
