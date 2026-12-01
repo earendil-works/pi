@@ -31,7 +31,8 @@ public sealed partial class PiWindow : Window
 	/// <summary>The text scale's source, kept for its change event.</summary>
 	readonly UISettings settings = new();
 	/// <summary>
-	/// The channel to the Pi: the stand-in until p3 runs on Windows (ERNDL-1059), then p3's command channel.
+	/// The channel to the Pi: the stand-in until p3 runs on Windows (ERNDL-1059), then p3's command channel. The only
+	/// place that names it: the web view gets it as a channel and what it prepares.
 	/// </summary>
 	readonly StandInChannel channel = new();
 	readonly TitlebarLayout layout;
@@ -149,7 +150,7 @@ public sealed partial class PiWindow : Window
 	{
 		// Replaced from the dispatcher's next turn, not inside the old web view's own event.
 		var events = new PageEvents(Show, OnControls, gone => DispatcherQueue.TryEnqueue(() => ReplacePage(gone)));
-		var started = new PageHost(Background(), channel, StandInChannel.Serve, events);
+		var started = new PageHost(Background(), channel, channel.Prepare, events);
 		page = started;
 		// After the cover among the root's children, under it by the cover's z-index: UI Automation stops at the web
 		// view's own tree, so an element after it that is shown again is never found (measured: the cover raised again).
@@ -232,9 +233,8 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// The page, shown, is in the tab order again and gets the keyboard back if the cover took it from the page (a page
-	/// shown for the first time is not focused: a focus moved into the web view as it starts takes the person's first
-	/// click, measured).
+	/// The page, shown, is in the tab order again and gets the keyboard back if the cover took it from the page; else
+	/// the focus stays where it is (a page shown for the first time is not focused, as before the cover held keys).
 	/// </summary>
 	void GiveKeyboardToPage()
 	{

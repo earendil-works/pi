@@ -28,7 +28,7 @@ sealed partial class PiApp : IDisposable
 	public static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
 
 	readonly Application app;
-	readonly UIA3Automation automation = new();
+	readonly UIA3Automation automation;
 	/// <summary>
 	/// The WebView2 user data folder of this launch's own, removed with it; none when the test owns it.
 	/// </summary>
@@ -43,22 +43,31 @@ sealed partial class PiApp : IDisposable
 	/// <summary>The window's handle.</summary>
 	public nint Handle { get; }
 
-	PiApp(Application app, string? data, int? devToolsPort)
+	/// <summary>
+	/// The app <paramref name="launch"/> starts or attaches, owned from before it starts: whatever fails on the way to
+	/// its window, the app is ended and <paramref name="data"/> removed (Astra, review rounds 1 and 2).
+	/// </summary>
+	PiApp(Func<Application> launch, string? data, int? devToolsPort)
 	{
-		this.app = app;
 		this.data = data;
 		DevToolsPort = devToolsPort;
+		Application? launched = null;
+		UIA3Automation? looking = null;
 		try
 		{
-			Window = app.GetMainWindow(automation, Patience)
+			looking = new UIA3Automation();
+			launched = launch();
+			Window = launched.GetMainWindow(looking, Patience)
 				?? throw new InvalidOperationException("the app showed no window");
 			Handle = Window.Properties.NativeWindowHandle.Value;
 		}
 		catch
 		{
-			Dispose();
+			End(launched, looking, data);
 			throw;
 		}
+		app = launched;
+		automation = looking;
 	}
 
 	/// <summary>
@@ -67,7 +76,7 @@ sealed partial class PiApp : IDisposable
 	public static PiApp Launch()
 	{
 		var folder = NewDataFolder();
-		return new(Application.Launch(StartInfo(folder)), folder, null);
+		return new(() => Application.Launch(StartInfo(folder)), folder, null);
 	}
 
 	/// <summary>
@@ -80,20 +89,21 @@ sealed partial class PiApp : IDisposable
 		int port = FreePort();
 		var start = StartInfo(folder);
 		start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={port}";
-		return new(Application.Launch(start), folder, port);
+		return new(() => Application.Launch(start), folder, port);
 	}
 
 	/// <summary>
 	/// The app at <c>PI_APP</c>, launched with WebView2's user data in <paramref name="folder"/>, which the test owns;
 	/// its window found.
 	/// </summary>
-	public static PiApp LaunchWithWebViewData(string folder) => new(Application.Launch(StartInfo(folder)), null, null);
+	public static PiApp LaunchWithWebViewData(string folder) =>
+		new(() => Application.Launch(StartInfo(folder)), null, null);
 
 	/// <summary>
 	/// The app running as <paramref name="process"/>, once it has a window; <paramref name="folder"/>, its WebView2 user
 	/// data folder, removed with it.
 	/// </summary>
-	public static PiApp Attach(Process process, string folder) => new(Application.Attach(process), folder, null);
+	public static PiApp Attach(Process process, string folder) => new(() => Application.Attach(process), folder, null);
 
 	/// <summary>How the app at <c>PI_APP</c> starts with WebView2's user data in <paramref name="folder"/>.</summary>
 	public static ProcessStartInfo StartInfo(string folder)
@@ -131,25 +141,28 @@ sealed partial class PiApp : IDisposable
 	public void WaitForPage() => Until(() => "the page shown", () => Shown);
 
 	/// <summary>Waits until the cover is up.</summary>
-	public void WaitForCover() => Until(() => "the cover up", () => Covered);
+	public void WaitForCover() => Until(() => "the cover up", () => CoverUp == true);
 
 	/// <summary>
-	/// Asserts that the cover stays up for <paramref name="seconds"/>, looked at again and again: no moment shown.
+	/// Asserts that the cover stays up for <paramref name="seconds"/>, looked at again and again: no moment shown, and
+	/// at least ten looks that UI Automation answered (a look it gave up on proves nothing; Astra, review round 2).
 	/// </summary>
 	public void AssertCoveredFor(double seconds, string why)
 	{
 		var clock = Stopwatch.StartNew();
-		while (clock.Elapsed < TimeSpan.FromSeconds(seconds))
+		int seen = 0;
+		while (clock.Elapsed < TimeSpan.FromSeconds(seconds) || seen < 10)
 		{
-			Assert.IsTrue(Covered, $"the cover went: {why}");
+			if (clock.Elapsed > Patience) throw new AssertFailedException($"only {seen} looks answered: {why}");
+			var up = CoverUp;
+			Assert.AreNotEqual(false, up, $"the cover went: {why}");
+			if (up == true) seen++;
 			Thread.Sleep(50);
 		}
 	}
 
-	/// <summary>
-	/// Whether the cover is up (a look UI Automation gave up on counts as up: nothing was seen shown).
-	/// </summary>
-	public bool Covered
+	/// <summary>Whether the cover is up; none when UI Automation gave up on the look (a busy app).</summary>
+	public bool? CoverUp
 	{
 		get
 		{
@@ -159,7 +172,7 @@ sealed partial class PiApp : IDisposable
 			}
 			catch (COMException)
 			{
-				return true;
+				return null;
 			}
 		}
 	}
@@ -381,17 +394,26 @@ sealed partial class PiApp : IDisposable
 	}
 
 	/// <summary>Closes the app (killed if it does not close) and removes its own WebView2 user data folder.</summary>
-	public void Dispose()
+	public void Dispose() => End(app, automation, data);
+
+	/// <summary>
+	/// Ends <paramref name="app"/> (closed, else killed), lets go of <paramref name="automation"/> and removes
+	/// <paramref name="data"/>, as far as each is there.
+	/// </summary>
+	static void End(Application? app, UIA3Automation? automation, string? data)
 	{
 		try
 		{
-			app.Close();
-			if (!app.HasExited) app.Kill();
+			if (app is not null && !app.HasExited)
+			{
+				app.Close();
+				if (!app.HasExited) app.Kill();
+			}
 		}
 		finally
 		{
-			app.Dispose();
-			automation.Dispose();
+			app?.Dispose();
+			automation?.Dispose();
 			if (data is not null) RemoveFolder(data);
 		}
 	}

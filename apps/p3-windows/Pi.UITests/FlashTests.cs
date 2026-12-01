@@ -29,7 +29,9 @@ public sealed partial class FlashTests
 		using var before = new ScreenSnapshot();
 		var data = PiApp.NewDataFolder();
 		var process = Process.Start(PiApp.StartInfo(data))!;
-		int id = process.Id;
+		// A handle of the test's own: UI Automation takes the started process over and disposes it.
+		using var owned = Process.GetProcessById(process.Id);
+		_ = owned.SafeHandle;
 		try
 		{
 			// UI Automation takes the process over (and disposes it, and the data folder, with the app).
@@ -38,7 +40,7 @@ public sealed partial class FlashTests
 		finally
 		{
 			// Whatever failed, no app is left for the next test.
-			if (Process.GetProcesses().FirstOrDefault(running => running.Id == id) is { } left) left.Kill();
+			if (!owned.HasExited) owned.Kill();
 			PiApp.RemoveFolder(data);
 		}
 	}
@@ -65,7 +67,15 @@ public sealed partial class FlashTests
 		var watching = Task.Run(() =>
 		{
 			var app = PiApp.Attach(process, data);
-			PiApp.Until(() => "the page shown", () => app.Shown);
+			try
+			{
+				PiApp.Until(() => "the page shown", () => app.Shown);
+			}
+			catch
+			{
+				app.Dispose();
+				throw;
+			}
 			Interlocked.Exchange(ref shownTicks, clock.Elapsed.Ticks);
 			return app;
 		});

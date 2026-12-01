@@ -1,8 +1,8 @@
 // The window's titlebar (TitlebarLayout.cs): what the window measured becomes the page's safe areas in CSS pixels (the
 // width and the bar divided by the text scale, the bar from physical pixels) and the caption in physical pixels; the
-// same measure again, or the same controls again, makes nothing anew and gives nothing on (a cost guard: Astra, review
-// round 1); a new scale with the same areas gives the caption only; a bar without caption buttons (a minimized window)
-// keeps what the page had; in full screen the whole top edge is the page's.
+// same measure again, or the same controls again, makes nothing anew (under a byte a call: a cost guard, Astra, review
+// rounds 1 and 2) and gives nothing on; a new scale with the same areas gives the caption only; a bar without caption
+// buttons (a minimized window) keeps what the page had; in full screen the whole top edge is the page's.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -36,20 +36,28 @@ public sealed class TitlebarLayoutTests
 	[TestMethod]
 	public void TheSameMeasureOrTheSameControlsAgainMakeNothingAnew()
 	{
+		CssRect[] tabs = [new(100, 8, 80, 28)];
 		layout.Measure(Windowed);
-		var first = layout.Areas;
-		layout.Measure(Windowed);
-		Assert.AreSame(first, layout.Areas, "not made again");
+		layout.Controls(tabs);
 		Assert.AreEqual(1, areas.Count);
-		Assert.AreEqual(1, captions.Count);
-		var caption = layout.Caption;
-		layout.Controls([new CssRect(100, 8, 80, 28)]);
-		layout.Controls([new CssRect(100, 8, 80, 28)]);
-		Assert.AreEqual(2, captions.Count, "the controls once");
-		Assert.AreNotSame(caption, layout.Caption);
-		// A width that comes to the same quarter pixels: the same areas, nothing is given on.
+		Assert.AreEqual(2, captions.Count, "the area's caption, then the controls'");
+		// A cost guard: making the safe areas or the caption anew allocates, comparing what they come from does not
+		// (Astra, review rounds 1 and 2).
+		CssRect[] same = [new(100, 8, 80, 28)];
+		long before = GC.GetAllocatedBytesForCurrentThread();
+		for (int i = 0; i < 1000; i++) layout.Measure(Windowed);
+		long measures = GC.GetAllocatedBytesForCurrentThread() - before;
+		before = GC.GetAllocatedBytesForCurrentThread();
+		for (int i = 0; i < 1000; i++) layout.Controls(same);
+		long controls = GC.GetAllocatedBytesForCurrentThread() - before;
+		// Under a byte a call: what the runtime allocates once (a few hundred bytes, measured), never per call (making
+		// the areas anew is hundreds of bytes each time).
+		Assert.IsTrue(measures < 1000 && controls < 1000, $"{measures} and {controls} bytes by 1000 unchanged calls");
+		Assert.AreEqual(1, areas.Count);
+		Assert.AreEqual(2, captions.Count);
+		// A width that comes to the same quarter pixels: made anew, the same areas, nothing given on.
 		layout.Measure(Windowed with { Width = 1100.0001 });
-		Assert.AreEqual(1, areas.Count, "the same areas once quantized");
+		Assert.AreEqual(1, areas.Count);
 		Assert.AreEqual(2, captions.Count);
 	}
 

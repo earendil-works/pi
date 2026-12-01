@@ -4,12 +4,15 @@
 #   measure.ps1 run <exe> <data> <runs>    in the desktop session: a first launch (its time printed apart), then <runs>
 #                                          launches, each its time to the page shown and its settled memory; medians
 #                                          and ranges. Stops at the first launch that goes wrong (exit 1), or when the
-#                                          file <data>.stop appears (exit 130: tools/vm was interrupted)
+#                                          file <data>.stop appears (exit 130: tools/vm was interrupted; tools/vm
+#                                          removes it before it starts a run, never this script)
 #   measure.ps1 stop <exe> <data>          ends the app and waits until it and its WebView2 processes are gone (they end
 #                                          with it; ended after 15 s; fails after 30 s)
 # Time: from the process's start to the app's switch to shown, seen from outside through UI Automation as the macOS
 # app's measurement sees its log line: the window's cover (`loading`, PageCoverView) seen, then gone. No hook in the
-# page. UI Automation is asked every 20 ms, so the time is late by up to that and the call's own time.
+# page. UI Automation is asked every 20 ms from the launch on, so the time is late by up to that and the call's own
+# time. The cover is on screen from XAML's first frame until the page is shown; a launch whose cover UI Automation never
+# saw within 15 s of finding the window stops the measurement as missed, rather than waiting for a cover gone.
 # Memory: private bytes (what the process committed for itself, which no other process shares), summed over the app's
 # process and its WebView2 processes, read once settled: at least 30 s after the page was shown, a browser and a
 # renderer among them, and every process within 0.25 MiB of its sample 4 s before (the Mac's rule, on Windows'
@@ -75,16 +78,31 @@ function WaitShown($process) {
   $ofProcess = New-Object Windows.Automation.PropertyCondition $element::ProcessIdProperty, $process.Id
   $cover = New-Object Windows.Automation.PropertyCondition $element::AutomationIdProperty, 'loading'
   $window = $null
+  $found = $null
   $seen = $false
   $clock = [Diagnostics.Stopwatch]::StartNew()
   while ($clock.Elapsed.TotalSeconds -lt 60) {
     CheckStop
     if ($process.HasExited) { throw 'the app ended before its page was shown' }
     try {
-      if (-not $window) { $window = $element::RootElement.FindFirst('Children', $ofProcess) }
-      if ($window) {
-        if ($window.FindFirst('Descendants', $cover)) { $seen = $true }
-        elseif ($seen) { return Get-Date }
+      if (-not $window) {
+        $window = $element::RootElement.FindFirst('Children', $ofProcess)
+        if ($window) { $found = $clock.Elapsed.TotalSeconds }
+      }
+      if ($window -and -not $seen) {
+        # The cover comes before the web view, so this search stops at it while it is up.
+        $up = $window.FindFirst('Descendants', $cover)
+        if ($up) {
+          $seen = $true
+          # From now on only the cover's parent's children are looked at: a search through the web view's own tree
+          # would turn on the page's accessibility, which costs memory and time (Opus, review round 2).
+          $parent = [Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($up)
+        }
+        elseif ($clock.Elapsed.TotalSeconds - $found -gt 15) {
+          throw 'missed: UI Automation never saw the cover (shown before it could look, or never laid out)'
+        }
+      } elseif ($seen -and -not $parent.FindFirst('Children', $cover)) {
+        return Get-Date
       }
     } catch [Windows.Automation.ElementNotAvailableException], [TimeoutException], [Runtime.InteropServices.COMException] {
       # UI Automation gives up on a busy app (a cold start in a VM without a GPU): ask again.
@@ -100,7 +118,9 @@ function Sample($process) {
   $sample[$process.Id] = [pscustomobject]@{ Kind = 'app'; Bytes = (Get-Process -Id $process.Id).PrivateMemorySize64 }
   foreach ($w in WebView) {
     $p = Get-Process -Id $w.Id -ErrorAction SilentlyContinue
-    if ($p) { $sample[$w.Id] = [pscustomobject]@{ Kind = $w.Kind; Bytes = $p.PrivateMemorySize64 } }
+    # A process that could not be read makes no sample (as the macOS app's: every process read).
+    if (-not $p) { return $null }
+    $sample[$w.Id] = [pscustomobject]@{ Kind = $w.Kind; Bytes = $p.PrivateMemorySize64 }
   }
   $sample
 }
@@ -114,6 +134,10 @@ function Settle($process, $shown) {
     CheckStop
     if ($process.HasExited) { throw 'the app ended while its memory settled' }
     $sample = Sample $process
+    if ($null -eq $sample) {
+      $previous = $null
+      continue
+    }
     $kinds = @($sample.Values | ForEach-Object { $_.Kind })
     if (-not ($kinds -contains 'browser' -and $kinds -contains 'renderer')) {
       $previous = $null
@@ -169,7 +193,6 @@ switch ($Command) {
   }
   'run' {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-    Remove-Item -Force "$Data.stop" -ErrorAction SilentlyContinue
     $os = Get-CimInstance Win32_OperatingSystem
     $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
     'Windows {0} ({1}), {2}, {3:N0} GB; {4} launches after one to warm up' -f $os.Caption, $os.BuildNumber, $cpu,

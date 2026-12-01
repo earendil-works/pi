@@ -5,9 +5,10 @@
 // document of its own (a download), in either order of that end and the commit, and shown on its answer, but an error
 // page or an earlier sign-in's document is not; a document cut off before it said ready signs in once no navigation is
 // under way, in either order of its failure and the end of a navigation away from it; the page's messages are taken
-// from the Pi's origin only; a failed call into the web view is dropped for a closed model or a replaced document,
-// retires the model once when the browser process ended (before or after WebView2 said so), and ends the app
-// otherwise; a failed install loads nothing.
+// from the Pi's origin only; a failed call into the web view is dropped for a closed model or a document a commit or a
+// sign-in replaced, retires the model once when the browser process ended (before or after WebView2 said so), and
+// otherwise signs in again, once until a page is shown (then it ends the app); a failed install loads nothing; a
+// redirect is no new navigation.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -16,7 +17,10 @@ namespace Pi.Core.Tests;
 public sealed class PageModelTests
 {
 	static readonly Uri Pi = new("https://pi-stand-in.example");
-	static readonly Uri Link = new("https://pi-stand-in.example/index.html?sign-in=1");
+	static readonly Uri Link = LinkOf(1);
+
+	/// <summary>The owner link of the <paramref name="signIn"/>-th sign-in.</summary>
+	static Uri LinkOf(int signIn) => new($"https://pi-stand-in.example/index.html?sign-in={signIn}");
 	static readonly CssRect[] Tabs = [new(100, 8, 80, 28)];
 
 	/// <summary>The web view as the model sees it: what it was asked, recorded.</summary>
@@ -56,8 +60,10 @@ public sealed class PageModelTests
 	/// <summary>A channel that answers as <see cref="Answer"/> says, counting the asks.</summary>
 	sealed class Channel : IPiChannel
 	{
-		public Func<CancellationToken, Task<PiConnection>> Answer { get; set; } =
-			_ => Task.FromResult(new PiConnection(Pi, Link));
+		/// <summary>A fresh owner link for each ask, as p3's: the n-th ask's is <see cref="LinkOf"/>(n).</summary>
+		public Func<CancellationToken, Task<PiConnection>> Answer { get; set; }
+
+		public Channel() => Answer = _ => Task.FromResult(new PiConnection(Pi, LinkOf(asked)));
 
 		public int Asked => asked;
 
@@ -107,6 +113,17 @@ public sealed class PageModelTests
 	/// A moment for the work a held answer let go on: the test host may run it later rather than at once.
 	/// </summary>
 	static Task Settled() => Task.Delay(100);
+
+	/// <summary>Waits until <paramref name="done"/> holds: work the model went on with elsewhere did it.</summary>
+	static async Task Eventually(Func<bool> done)
+	{
+		var clock = System.Diagnostics.Stopwatch.StartNew();
+		while (!done())
+		{
+			if (clock.Elapsed > TimeSpan.FromSeconds(10)) Assert.Fail("not within 10 s");
+			await Task.Delay(10);
+		}
+	}
 
 	static WindowState Loading(long? document, bool navigating = false) =>
 		new WindowState.Loading(Pi, document,
@@ -310,44 +327,72 @@ public sealed class PageModelTests
 		model.BrowserExited();
 		view.BrowserExited = true;
 		model.InstallFailed(error);
-		model.ScriptFailed(error, model.Commits);
+		model.ScriptFailed(error, model.Generation);
 		Assert.AreEqual(1, view.Gone);
 		Assert.IsTrue(model.Closed);
 		// The failure first, read from the process (Opus, Astra, review round 1: a timer decided it).
 		var later = new View { BrowserExited = true };
 		model = new PageModel(channel, later, TimeSpan.FromMilliseconds(1));
 		model.Start();
-		model.ScriptFailed(error, model.Commits);
+		model.ScriptFailed(error, model.Generation);
 		model.BrowserExited();
 		model.InstallFailed(error);
 		Assert.AreEqual(1, later.Gone);
 	}
 
 	[TestMethod]
-	public void AFailedScriptForAReplacedDocumentIsDroppedAndAnyOtherFailureEndsTheApp()
+	public async Task AFailedScriptForAnEarlierDocumentIsDroppedAndACurrentFailureIsAskedAgainThenSignsIn()
 	{
 		SignInAndLoad();
 		model.ContentLoading(1, errorPage: false);
-		int sentTo = model.Commits;
+		int sentTo = model.Generation;
 		model.NavigationStarting(2, Link.ToString());
 		model.ContentLoading(2, errorPage: false);
 		model.ScriptFailed(new InvalidOperationException("gone with its document"), sentTo);
+		// A sign-in since (the page's process ended): a script sent before it is the document before's (Astra, review
+		// round 2).
+		sentTo = model.Generation;
+		model.RendererExited();
+		model.ScriptFailed(new InvalidOperationException("gone with its document"), sentTo);
+		await Settled();
+		Assert.AreEqual(2, channel.Asked, "the renderer's sign-in only");
 		Assert.AreEqual(0, view.Gone);
-		var current = new InvalidOperationException("no failure WebView2 documents");
-		Assert.AreSame(
-			current, Assert.Throws<InvalidOperationException>(() => model.ScriptFailed(current, model.Commits)));
+		// A current failure: the document is asked again with a new show (Opus, review round 2); a second one for the
+		// same document signs in again, which loads the page anew (Astra, review round 2).
+		var current = new InvalidOperationException("the current document's");
+		model.NavigationStarting(3, LinkOf(2).ToString());
+		model.ContentLoading(3, errorPage: false);
+		model.NavigationCompleted(3, unreachable: false);
+		long sequence = view.Sequence;
+		model.ScriptFailed(current, model.Generation);
+		Assert.AreEqual(sequence + 1, view.Sequence, "asked again");
+		Assert.AreEqual(2, channel.Asked);
+		var third = channel.Reached(3);
+		model.ScriptFailed(current, model.Generation);
+		await third.Task.WaitAsync(TimeSpan.FromSeconds(10));
+		await Eventually(() => view.Navigated.Contains(LinkOf(3)));
+		// Again before a page was shown: the app ends, no loop of sign-ins.
 		Assert.AreSame(current, Assert.Throws<InvalidOperationException>(() => model.InstallFailed(current)));
+		// Shown since: a failure signs in again.
+		model.NavigationStarting(9, LinkOf(3).ToString());
+		model.ContentLoading(9, errorPage: false);
+		model.NavigationCompleted(9, unreachable: false);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+		var fourth = channel.Reached(4);
+		model.InstallFailed(current);
+		await fourth.Task.WaitAsync(TimeSpan.FromSeconds(10));
 		// A closed model drops everything.
+		await Eventually(() => view.Navigated.Contains(LinkOf(4)));
 		model.Close();
-		model.ScriptFailed(current, model.Commits);
+		model.ScriptFailed(current, model.Generation);
 		model.InstallFailed(current);
 	}
 
 	[TestMethod]
 	public void AFailedInstallLoadsNothing()
 	{
-		view.Installed = Task.FromException(new InvalidOperationException("the browser ended"));
-		view.BrowserExited = true;
+		view.Installed = Task.FromException(new InvalidOperationException("the install failed"));
 		model.Start();
 		model.Measured();
 		CollectionAssert.AreEqual(Array.Empty<Uri>(), view.Navigated);
@@ -365,7 +410,43 @@ public sealed class PageModelTests
 		// The loads go on where the test host runs continuations: maybe later, in the order they waited.
 		await view.Loaded.Task.WaitAsync(TimeSpan.FromSeconds(10));
 		await Settled();
-		CollectionAssert.AreEqual(new[] { Link }, view.Navigated, "the newer sign-in's load only");
+		CollectionAssert.AreEqual(new[] { LinkOf(2) }, view.Navigated, "the newer sign-in's load only");
+	}
+
+	[TestMethod]
+	public void AScriptANavigationAbortedIsTheNextDocumentsBusinessOrAskedAgainWhenNoneCame()
+	{
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		// A change in flight when a navigation starts: WebView2 aborts it (Opus, review round 2).
+		model.NavigationStarting(2, Link.ToString());
+		long sequence = view.Sequence;
+		model.ScriptFailed(new OperationCanceledException("aborted"), model.Generation);
+		Assert.AreEqual(sequence, view.Sequence, "nothing sent while the navigation is under way");
+		// It ends as a download: the document stays, and is asked again.
+		model.NavigationCompleted(2, unreachable: false);
+		Assert.AreEqual(sequence + 1, view.Sequence);
+		Assert.AreEqual(1, channel.Asked, "no sign-in");
+		// One that commits asks its own document; the failure is forgotten.
+		model.NavigationStarting(3, Link.ToString());
+		model.ScriptFailed(new OperationCanceledException("aborted"), model.Generation);
+		model.ContentLoading(3, errorPage: false);
+		sequence = view.Sequence;
+		model.NavigationCompleted(3, unreachable: false);
+		Assert.AreEqual(sequence, view.Sequence);
+	}
+
+	[TestMethod]
+	public void ARedirectIsNoNewNavigation()
+	{
+		// Navigation 1 is replaced by 2, then redirected: WebView2 raises it with 1's id (Astra, review round 2).
+		SignInAndLoad();
+		model.NavigationStarting(2, Link.ToString());
+		Assert.AreEqual(Navigation.Allow, model.Redirecting(LinkOf(5).ToString()));
+		Assert.AreEqual(Navigation.OpenOutside, model.Redirecting("https://elsewhere.example/"));
+		model.ContentLoading(2, errorPage: false);
+		Assert.AreEqual(Loading(view.Sequence), model.State, "2 is still the latest");
 	}
 
 	[TestMethod]

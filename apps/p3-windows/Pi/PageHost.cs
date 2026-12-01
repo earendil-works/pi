@@ -7,7 +7,9 @@
 //
 // Whether the browser process ended is read from the process itself (held by its handle from the web view's start),
 // never guessed from time: WebView2 may fail a call because it ended before it raises `ProcessFailed`, and a browser
-// that ends while the web view starts is never told by `ProcessFailed` at all.
+// that ends while the web view starts is never told by `ProcessFailed` at all; the environment says so too
+// (`BrowserProcessExited`, once all its processes ended), from the start on.
+using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
@@ -37,9 +39,10 @@ sealed class PageHost : IPageView
 	CoreWebView2? core;
 	WebViewBridge? bridge;
 	SafeAreas? areas;
-	/// <summary>The id of WebView2's browser process, once known; its handle while it could be opened.</summary>
-	uint? browserId;
-	Process? browser;
+	/// <summary>WebView2's environment, once started: it says when its browser ended.</summary>
+	CoreWebView2Environment? environment;
+	/// <summary>WebView2's browser process as known last: unknown, held by its handle, or found ended.</summary>
+	BrowserProcess browser = new BrowserProcess.Unknown();
 
 	/// <summary>The web view, in the page's background colour until the page draws.</summary>
 	public WebView2 View { get; }
@@ -60,16 +63,23 @@ sealed class PageHost : IPageView
 		model = new PageModel(channel, this, TimeSpan.FromSeconds(1));
 	}
 
-	/// <summary>Starts the web view in <paramref name="environment"/>, then signs in.</summary>
-	public async Task StartAsync(Task<CoreWebView2Environment> environment)
+	/// <summary>Starts the web view in <paramref name="started"/>, then signs in.</summary>
+	public async Task StartAsync(Task<CoreWebView2Environment> started)
 	{
-		var ready = await environment;
+		var ready = await started;
 		if (model.Closed) return;
-		if (ready.GetProcessInfos().FirstOrDefault(info => info.Kind == CoreWebView2ProcessKind.Browser) is { } info)
-			Hold((uint)info.ProcessId);
+		environment = ready;
+		ready.BrowserProcessExited += OnBrowserProcessExited;
+		// From the environment's start to ProcessFailed subscribed, a browser that ends is caught here, wherever it
+		// ended (Astra, review rounds 1 and 2).
 		try
 		{
+			Hold(ready.GetProcessInfos().FirstOrDefault(info => info.Kind == CoreWebView2ProcessKind.Browser)?.ProcessId);
 			await View.EnsureCoreWebView2Async(ready, PiWebView.ControllerOptions(ready, key));
+			if (model.Closed) return;
+			core = View.CoreWebView2;
+			Hold((int)core.BrowserProcessId);
+			core.ProcessFailed += OnProcessFailed;
 		}
 		catch (Exception) when (model.Closed)
 		{
@@ -78,15 +88,10 @@ sealed class PageHost : IPageView
 		}
 		catch (Exception) when (BrowserExited)
 		{
-			// Its browser ended while it started (Astra, review round 1).
 			model.BrowserExited();
 			return;
 		}
-		if (model.Closed) return;
-		core = View.CoreWebView2;
-		Hold(core.BrowserProcessId);
-		core.ProcessFailed += OnProcessFailed;
-		// One that ended before ProcessFailed was subscribed is never told by it (Astra, review round 1).
+		// One that ended before ProcessFailed was subscribed is never told by it.
 		if (BrowserExited)
 		{
 			model.BrowserExited();
@@ -124,29 +129,49 @@ sealed class PageHost : IPageView
 	public void Close()
 	{
 		model.Close();
+		if (environment is not null) environment.BrowserProcessExited -= OnBrowserProcessExited;
 		View.Close();
-		browser?.Dispose();
+		if (browser is BrowserProcess.Held held) held.Process.Dispose();
 	}
 
-	/// <summary>Holds WebView2's browser process <paramref name="id"/> by its handle, if it still runs.</summary>
-	void Hold(uint id)
+	/// <summary>
+	/// Holds WebView2's browser process <paramref name="id"/> by its handle, if it still runs; none: the environment
+	/// lists no browser, which it does once it ended.
+	/// </summary>
+	void Hold(int? id)
 	{
-		if (browserId == id) return;
-		browser?.Dispose();
-		browserId = id;
+		if (browser is BrowserProcess.Held { Process.Id: var heldId } && heldId == id) return;
+		if (browser is BrowserProcess.Held held) held.Process.Dispose();
+		browser = new BrowserProcess.Ended();
+		if (id is not { } running) return;
 		try
 		{
-			browser = Process.GetProcessById((int)id);
+			var process = Process.GetProcessById(running);
+			// Opened now and kept: its exit is read from this handle, never from an id another process may get later.
+			_ = process.SafeHandle;
+			browser = new BrowserProcess.Held(process);
 		}
-		catch (ArgumentException)
+		catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception)
 		{
 			// It ended already.
-			browser = null;
 		}
 	}
 
 	/// <inheritdoc/>
-	public bool BrowserExited => browserId is not null && (browser is null || browser.HasExited);
+	public bool BrowserExited => browser switch
+	{
+		BrowserProcess.Held held => held.Process.HasExited,
+		BrowserProcess.Ended => true,
+		_ => false,
+	};
+
+	/// <summary>Every process of the environment's browser ended (also at a close: then the model is closed).</summary>
+	void OnBrowserProcessExited(CoreWebView2Environment sender, CoreWebView2BrowserProcessExitedEventArgs args)
+	{
+		if (browser is BrowserProcess.Held held) held.Process.Dispose();
+		browser = new BrowserProcess.Ended();
+		model.BrowserExited();
+	}
 
 	/// <inheritdoc/>
 	public void Show(WindowState state) => events.State(state);
@@ -172,14 +197,14 @@ sealed class PageHost : IPageView
 	/// <summary>Tells the model if the script <paramref name="sent"/> fails, with the document it was sent to.</summary>
 	async void ObserveScript(Task sent)
 	{
-		int commits = model.Commits;
+		int generation = model.Generation;
 		try
 		{
 			await sent;
 		}
 		catch (Exception error)
 		{
-			model.ScriptFailed(error, commits);
+			model.ScriptFailed(error, generation);
 		}
 	}
 
@@ -198,11 +223,13 @@ sealed class PageHost : IPageView
 
 	void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
 	{
-		var decision = model.NavigationStarting(args.NavigationId, args.Uri);
+		var decision = args.IsRedirected
+			? model.Redirecting(args.Uri)
+			: model.NavigationStarting(args.NavigationId, args.Uri);
 		if (decision == Navigation.Allow) return;
 		args.Cancel = true;
-		// Only a person's click opens another app; a page's script does not.
-		if (decision == Navigation.OpenOutside && args.IsUserInitiated) OpenOutside(args.Uri);
+		// Only a person's click opens another app; a page's script or a redirect does not.
+		if (decision == Navigation.OpenOutside && args.IsUserInitiated && !args.IsRedirected) OpenOutside(args.Uri);
 	}
 
 	void OnNewWindowRequested(CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs args)
@@ -231,9 +258,15 @@ sealed class PageHost : IPageView
 		or CoreWebView2WebErrorStatus.Disconnected or CoreWebView2WebErrorStatus.HostNameNotResolved
 		or CoreWebView2WebErrorStatus.ServerUnreachable or CoreWebView2WebErrorStatus.Timeout;
 
-	/// <summary>A message of the top-level document (WebView2 delivers no frame's here).</summary>
-	void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args) =>
-		model.Message(args.Source, args.WebMessageAsJson);
+	/// <summary>
+	/// A message of the top-level document (WebView2 delivers no frame's here), read only when it is from the Pi's
+	/// origin.
+	/// </summary>
+	void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
+	{
+		string source = args.Source;
+		if (model.Admits(source)) model.Message(source, args.WebMessageAsJson);
+	}
 
 	/// <summary>
 	/// The page's process ended: the model signs in again with a fresh owner link. The browser's ended: this view is
@@ -251,4 +284,17 @@ sealed class PageHost : IPageView
 				break;
 		}
 	}
+}
+
+/// <summary>WebView2's browser process as a web view knows it.</summary>
+abstract record BrowserProcess
+{
+	/// <summary>Not known yet.</summary>
+	public sealed record Unknown : BrowserProcess;
+
+	/// <summary>Running when looked up, held by <paramref name="Process"/>'s handle.</summary>
+	public sealed record Held(Process Process) : BrowserProcess;
+
+	/// <summary>Ended (the environment listed none, it could not be opened, or the environment said so).</summary>
+	public sealed record Ended : BrowserProcess;
 }
