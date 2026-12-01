@@ -98,8 +98,8 @@ function WaitShown($process) {
         # The cover comes before the web view, so this search stops at it while it is up.
         $up = $window.FindFirst('Descendants', $cover)
         # From then on only the cover's parent's children are looked at: a search through the web view's own tree
-        # would turn on the page's accessibility, which costs memory and time (Opus, the Polish review). Seen only
-        # with its parent found: a cover gone meanwhile is a look missed (Astra, the Polish re-review).
+        # would turn on the page's accessibility, which costs memory and time. Seen only with its parent found: a
+        # cover gone meanwhile is a look missed.
         $above = if ($up) { [Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($up) } else { $null }
         if ($above) {
           $parent = $above

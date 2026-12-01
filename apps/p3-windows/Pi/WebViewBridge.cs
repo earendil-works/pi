@@ -27,16 +27,15 @@ sealed class WebViewBridge
 
 	/// <summary>
 	/// The bridge into <paramref name="core"/>; <paramref name="script"/> observes each script sent to the document
-	/// there (a change, a <c>show</c>), <paramref name="install"/> each install of the first values.
+	/// there (a change, a <c>show</c>).
 	/// </summary>
-	public WebViewBridge(CoreWebView2 core, Action<Task> script, Action<Task> install)
+	public WebViewBridge(CoreWebView2 core, Action<Task> script)
 	{
 		this.core = core;
 		this.script = script;
 		first = new FirstValuesInstaller(
 			source => core.AddScriptToExecuteOnDocumentCreatedAsync(source).AsTask(),
-			core.RemoveScriptToExecuteOnDocumentCreated,
-			install);
+			core.RemoveScriptToExecuteOnDocumentCreated);
 	}
 
 	/// <summary>
@@ -50,12 +49,11 @@ sealed class WebViewBridge
 	}
 
 	/// <summary>
-	/// Gives <paramref name="next"/> to the page: for documents that load from now on, and as a change now. The same
-	/// values again change nothing.
+	/// Gives <paramref name="next"/> to the page: for documents that load from now on, and as a change now (changed
+	/// values only: TitlebarLayout gives no others).
 	/// </summary>
 	public void Update(SafeAreas next)
 	{
-		if (next.Equals(areas)) return;
 		areas = next;
 		first.Update(next);
 		Send(HostBridge.Change);

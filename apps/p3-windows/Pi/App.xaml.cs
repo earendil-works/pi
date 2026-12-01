@@ -44,7 +44,7 @@ public partial class App : Application
 		}
 		finally
 		{
-			// Also when the log cannot be written (Opus, the Polish re-review).
+			// Also when the log cannot be written.
 			Environment.FailFast($"Pi ended: {error.GetType().FullName} 0x{error.HResult:X8}");
 		}
 	}

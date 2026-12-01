@@ -1,15 +1,15 @@
 // The host bridge's page side, as the stand-in Pi's pages speak it (`index.html`, and the blank page `tools/vm measure`
 // puts in its place: `tools/blank.html`), in a few lines of its own after p3's page (`apps/p3/plugins/host-bridge/
 // bridge.ts`, `page-bridge.ts`). Loaded in the page's head, so whether an app gave the page its bridge is decided as
-// the document starts: the app's message script makes `window.piHost` too, later (Opus, Astra, Fable, review of the
-// second hello). In an app the page says `hello` in the bridge's version once, applies the first values
-// (`window.piHost`, the version first: values in another version are ignored) and every newer message (`pi-host`; one
-// not newer than the values it has changes no values), and reports its controls in the titlebar area with the number of
-// the values applied last when they change. It answers `ready` at its start and to each `show` (the app's ask after a
-// commit, also a late one, whose values it has already), never to a change (`safe-areas`): once its first frame with
-// content is on screen (after its first contentful paint, then one more frame) and the frame with the latest values is
-// (two frames after it applied them, or after a late `show`), its controls sampled then and `ready`, both with the
-// latest number. It checks nothing else of what the app sends: the bridge's reference is p3's page.
+// the document starts: the app's message script makes `window.piHost` too, later. In an app the page says `hello` in
+// the bridge's version once, applies the first values (`window.piHost`, the version first: values in another version
+// are ignored) and every newer message (`pi-host`; one not newer than the values it has changes no values), and reports
+// its controls in the titlebar area with the number of the values applied last when they change. It answers `ready` at
+// its start and to each `show` (the app's ask after a commit, also a late one, whose values it has already), never to a
+// change (`safe-areas`): once its first frame with content is on screen (after its first contentful paint, then one
+// more frame) and the frame with the latest values is (two frames after it applied them, or after a late `show`), its
+// controls sampled then and `ready`, both with the latest number. It checks nothing else of what the app sends: the
+// bridge's reference is p3's page.
 "use strict";
 (() => {
 	/** The bridge's version this page speaks (the bridge's `VERSION`). */

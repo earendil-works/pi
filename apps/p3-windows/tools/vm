@@ -15,7 +15,7 @@
 #   tools/vm ui-test [filter]   build, then the UI tests (Pi.UITests) in the desktop session; they take the screen
 #   tools/vm run                start the app in the desktop session, with WebView2's DevTools on 9222
 #   tools/vm dev                build + run
-#   tools/vm stop               stop the app
+#   tools/vm stop               stop the app (the Debug build)
 #   tools/vm publish [rid]      Release, Native AOT, to C:\dev\p3-windows-publish\<rid> (setup --native-aot)
 #   tools/vm measure [rid] [n]  publish, then size, and on the stand-in's page and on a blank page (tools/blank.html)
 #                               time to the page shown and settled memory of the published app (n launches after a
@@ -250,8 +250,11 @@ foreach (\$f in \$files) {
 	rm -rf "$back"
 }
 
+# The Debug build's Pi only ($EXE): the published app a measure runs, and any other Pi, are left as they are.
 stop() {
-	ps "Get-Process Pi -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 300"
+	ps "$ARCH; \$exe = $EXE
+Get-Process Pi -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq \$exe } | Stop-Process -Force
+Start-Sleep -Milliseconds 300"
 }
 
 DOTNET='C:\Tools\dotnet\dotnet.exe'
@@ -326,7 +329,7 @@ MEASURE_DATA='$env:LOCALAPPDATA\pi-measure\WebView2'
 
 measure() {
 	local rid=${1:-} runs=${2:-5} dir exe page
-	# This measure's own: its stop marker and its scheduled tasks are told by it (Astra, the Polish re-review).
+	# This measure's own: its stop marker and its scheduled tasks are told by it.
 	MEASURE_ID=measure-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')
 	case "$runs" in '' | *[!0-9]*) echo "measure: runs must be a whole number" >&2; exit 2 ;; esac
 	[ "$runs" -ge 1 ] || { echo "measure: at least 1 run after the first launch" >&2; exit 2; }
@@ -344,24 +347,24 @@ measure() {
 try { & '$REMOTE\\tools\\measure.ps1' stop '$exe' \"$MEASURE_DATA\" } finally {
 if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }
 # This measure's scheduled task, left registered when the SSH command that waited for it was cut off: told by the id
-# in its command (encoded in its arguments), never another session's (Opus, Astra, the Polish re-review); one still
+# in its command (encoded in its arguments), never another session's; one still
 # running is given 30 s to see the stop and end first.
 \$ours = { @(Get-ScheduledTask -TaskName 'desktop-run-*' | Where-Object {
 [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String((\$_.Actions[0].Arguments -split ' ')[-1])) -match '$MEASURE_ID' }) }
 \$deadline = (Get-Date).AddSeconds(30)
 while (@(& \$ours | Where-Object State -eq 'Running').Count -gt 0 -and (Get-Date) -lt \$deadline) { Start-Sleep 1 }
 if (@(& \$ours | Where-Object State -eq 'Running').Count -gt 0) {
-# Still running: its marker stays for it to see (Astra, the Polish re-review).
+# Still running: its marker stays for it to see.
 Write-Warning 'measure: its task still runs after 30 s; its stop marker stays, the task stays registered'
 } else {
 & \$ours | Unregister-ScheduledTask -Confirm:\$false
-# Last: no task of this measure is left to start and miss it (Opus, the Polish re-review: the markers piled up).
+# Last: no task of this measure is left to start and miss it (the markers piled up).
 Remove-Item -Force \"$MEASURE_DATA.$MEASURE_ID.stop\" -ErrorAction SilentlyContinue } }"
 	trap 'ps "$cleanup"' EXIT
 	measure_page "$exe" "the stand-in's page" "$runs"
 	ps "Copy-Item -Force '$page' '$page.measured'; Copy-Item -Force '$REMOTE\\tools\\blank.html' '$page'"
 	measure_page "$exe" "a blank page" "$runs"
-	# Put back before the cleanup is disarmed (Astra, the Polish review).
+	# Put back before the cleanup is disarmed.
 	ps "if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }"
 	trap - EXIT
 }
