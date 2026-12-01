@@ -56,8 +56,8 @@ final class PiWindowModel {
 		return URL.homeDirectory.appending(path: ".pi/p3/default", directoryHint: .isDirectory)
 	}
 
-	/// The model of a window showing the Pi in `dataDirectory` (the one the app shows by default); a link to another site
-	/// goes to `open` (the person's browser).
+	/// The model of a window showing the Pi in `dataDirectory` (the one the app shows by default); a link to another
+	/// site goes to `open` (the person's browser).
 	init(dataDirectory: URL = PiWindowModel.dataDirectory, open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }) {
 		// Resolved once, for the channel and the store alike: a link moved meanwhile cannot sign another Pi in here.
 		let directory = piDataDirectory(dataDirectory)
@@ -68,8 +68,8 @@ final class PiWindowModel {
 		bridge = HostBridge(configuration: &configuration)
 		navigation = PageNavigation(open: open)
 		page = WebPage(configuration: configuration, navigationDecider: navigation, dialogPresenter: dialogs)
-		// In every configuration while the app is a developer's (`com.earendil.pi.dev`); the packaged app ties it to its
-		// build configuration (ERNDL-1087).
+		// In every configuration while the app is a developer's (`com.earendil.pi.dev`); the packaged app ties it to
+		// its build configuration (ERNDL-1087).
 		page.isInspectable = true
 		bridge.page = page
 		bridge.onMessage = { [weak self] message in self?.received(message) }
@@ -139,8 +139,8 @@ final class PiWindowModel {
 				apply(.signedIn(root: found.origin, measured: tracker.current != nil))
 				return
 			} catch OwnerSignInError.refused where !refused {
-				// The link was used up before the app redeemed it (someone asked for another): a fresh one after a short
-				// pause. A p3 that refuses again is asked every second, as one that does not answer.
+				// The link was used up before the app redeemed it (someone asked for another): a fresh one after a
+				// short pause. A p3 that refuses again is asked every second, as one that does not answer.
 				refused = true
 				try? await Task.sleep(for: .milliseconds(100))
 			} catch {
@@ -152,7 +152,7 @@ final class PiWindowModel {
 	}
 
 	private func measured(_ areas: SafeAreas) {
-		forwarder?.area = areas.titlebarArea
+		forwarder?.areas = areas
 		followArea()
 		bridge.update(areas)
 		apply(.measured)
@@ -204,10 +204,10 @@ final class PiWindowModel {
 			} catch WebPage.NavigationError.pageClosed {
 				return
 			} catch {
-				// A load the page or the app cancelled (another navigation replaced it if WebKit is still loading), one that
-				// reached the Pi but ended without a document (a redirect loop), or one that failed after its commit: WebPage
-				// throws the URL error itself then (one before the commit is caught above), and the document it cut off may
-				// never say `ready`.
+				// A load the page or the app cancelled (another navigation replaced it if WebKit is still loading), one
+				// that reached the Pi but ended without a document (a redirect loop), or one that failed after its
+				// commit: WebPage throws the URL error itself then (one before the commit is caught above), and the
+				// document it cut off may never say `ready`.
 				guard run == runs else { return }
 				if Self.unreachable(error), case .loading(let loading) = state {
 					cutOff = loading.document
@@ -218,8 +218,8 @@ final class PiWindowModel {
 		}
 	}
 
-	/// Whether a failed load means the Pi is gone: it could not be reached, as the Windows app's `Unreachable` (not a load
-	/// the page or the app cancelled, not a load the Pi answered, a redirect loop included).
+	/// Whether a failed load means the Pi is gone: it could not be reached, as the Windows app's `Unreachable` (not a
+	/// load the page or the app cancelled, not a load the Pi answered, a redirect loop included).
 	private static func unreachable(_ error: any Error) -> Bool {
 		let error = error as NSError
 		return error.domain == NSURLErrorDomain && Self.unreachableCodes.contains(error.code)
@@ -233,6 +233,7 @@ final class PiWindowModel {
 	private func received(_ message: PageMessage) {
 		switch message {
 		case .hello(let version): apply(.hello(version: version))
+		case .bye: apply(.bye)
 		case .ready(let sequence): apply(.ready(sequence: sequence))
 		case .pointer(let sequence, let ask, let control):
 			if state.takesAnswers(sequence) { drag?.take(PointerAnswer(ask: ask, control: control)) }

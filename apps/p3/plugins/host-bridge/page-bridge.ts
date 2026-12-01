@@ -8,8 +8,9 @@
 // the app sends after a commit: once the page's first frame with content is on screen and the frame with the latest
 // values is, with the latest values' number (the app uncovers the page only on a `ready` with a number it sent after
 // the document's commit: no flash). A page that comes back from the back-forward cache needs nothing of its own: the
-// app's `show` asks it. A malformed message from the app is ignored and reported: the page keeps the values it had; one
-// in another version is ignored quietly.
+// app's `show` asks it. A bridge that stops (an apply of the plugin replaced or removed it) says `bye`: the app asks
+// again, so an answer of its about the pointer counts no more. A malformed message from the app is ignored and
+// reported: the page keeps the values it had; one in another version is ignored quietly.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -113,8 +114,9 @@ class PageBridge {
 		});
 	}
 
-	/** Stops following the app and the page. */
+	/** Stops following the app and the page, and tells the app: its answers about the pointer stand no more. */
 	stop(): void {
+		send({ kind: "bye", version: VERSION });
 		removeEventListener(HOST_EVENT, this.#received);
 		this.#started?.controls.stop();
 		this.#cancelFirst();
@@ -151,8 +153,8 @@ class PageBridge {
 	}
 
 	/**
-	 * Answers the app with `ready` and the latest values' number once the page's first frame with content and the latest
-	 * values' frame are on screen.
+	 * Answers the app with `ready` and the latest values' number once the page's first frame with content and the
+	 * latest values' frame are on screen.
 	 */
 	#answer(): void {
 		// Owed: only a wait for owed values settles, and the first frame with content comes before any answer.

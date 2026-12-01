@@ -14,7 +14,8 @@
 //   `safe-areas`; after each commit the app asks the new document for `ready` with `show` (`show()`): the current
 //   values again with a new number, which only that document can answer with. The pointer in the titlebar area goes to
 //   the page as `pointer` (`pointer(_:)`), numbered (`ask`, growing with each, never starting again), the latest one
-//   once the one before was delivered; the page answers with the control under it and the number it answers.
+//   once the one before was delivered; the page answers with the control under it and the number it answers, and
+//   says `bye` when its bridge stops: its answers stand no more.
 // - The page's messages arrive at the handler `piHost`, in the page's world, and are taken only from the main frame on
 //   the Pi's own origin: frames inside the page and other sites get nothing through. Every message, both ways, says the
 //   bridge's version (`version`): the app takes the page's only in its own.
@@ -25,6 +26,8 @@ import WebKit
 enum PageMessage: Equatable {
 	/// The bridge started in this document, in `version`.
 	case hello(version: Int)
+	/// The bridge stopped in this document (an apply of its plugin replaced or removed it): its answers stand no more.
+	case bye
 	/// The values numbered `sequence` are applied and a frame with them is on screen.
 	case ready(sequence: Int)
 	/// At the point of the app's pointer numbered `ask`, the page has the control whose box is `control`, or none; with
@@ -32,8 +35,8 @@ enum PageMessage: Equatable {
 	case pointer(sequence: Int, ask: Int, control: CGRect?)
 
 	/// The message `body` holds, or `nil` for anything else (a trust boundary: whatever the page posted). The version
-	/// is read first: in another one only `hello` is taken, whatever else it holds (its shape is that version's); in the
-	/// app's version objects are closed, as the bridge's are.
+	/// is read first: in another one only `hello` is taken, whatever else it holds (its shape is that version's); in
+	/// the app's version objects are closed, as the bridge's are.
 	init?(body: Any) {
 		guard let message = body as? [String: Any], let kind = message["kind"] as? String,
 			let number = Self.number(message["version"]), let version = Int(exactly: number)
@@ -46,6 +49,8 @@ enum PageMessage: Equatable {
 		switch kind {
 		case "hello" where message.count == 2:
 			self = .hello(version: version)
+		case "bye" where message.count == 2:
+			self = .bye
 		case "ready" where message.count == 3:
 			guard let sequence = Self.sequence(message["sequence"]) else { return nil }
 			self = .ready(sequence: sequence)
@@ -211,8 +216,9 @@ final class HostBridge {
 		"""
 
 	/// What the app runs in the page for a message: `window.piHost` kept current, then the message. Values older than
-	/// the page has do not replace them (each send is a task of its own; one may run late): a bridge started later reads
-	/// `window.piHost`. The message goes out all the same: the page ignores older values but answers a late `show`.
+	/// the page has do not replace them (each send is a task of its own; one may run late): a bridge started later
+	/// reads `window.piHost`. The message goes out all the same: the page ignores older values but answers a late
+	/// `show`.
 	static let message = """
 		const safeAreas = JSON.parse(json);
 		if (!(window.piHost && window.piHost.sequence >= sequence)) window.piHost = { version, sequence, safeAreas };

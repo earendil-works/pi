@@ -1,7 +1,7 @@
 // The host bridge's wire format: what the app that shows the page (the macOS app, the Windows app) gives the page, and
 // what the page tells it. Only what the app skeletons need (ERNDL-1084, ERNDL-1085): the safe areas and the pointer in
-// the titlebar area one way; the page's `hello`, `ready` and the control under the pointer the other. The full bridge
-// is ERNDL-1106; the apps implement these shapes as written here (the macOS app:
+// the titlebar area one way; the page's `hello`, `ready`, the control under the pointer and `bye` the other. The full
+// bridge is ERNDL-1106; the apps implement these shapes as written here (the macOS app:
 // `apps/p3-mac/PiKit/Sources/PiKit/HostBridge.swift`; the Windows app: `apps/p3-windows/Pi.Core/HostBridge.cs`).
 //
 // - The app numbers the values it sends (`sequence`, growing with each, and never starting again for one web view, also
@@ -38,7 +38,10 @@
 //   when the answer changed: whatever changes the page under a resting pointer (a `:hover`, the focus, a stylesheet, an
 //   animation) is answered within a frame. The app takes a point as free only from an answer to the pointer it gave
 //   last, so a click goes to the window's drag only where the page said none, a frame and the answer's way ago at most:
-//   a control painted in that time can lose a press to a drag (`controls.ts`).
+//   a control painted in that time can lose a press to a drag (`controls.ts`). A bridge that stops (an apply of this
+//   plugin replaced or removed it) says `bye`, in its version: the app gives the current pointer again, as to a new
+//   bridge, so the stopped bridge's answers count no more and none comes until another bridge answers (Astra, review
+//   round 6: else the last free answer of a removed bridge stood for good).
 // - Only the Pi's page: the app defines `window.piHost` in top-level documents only (frames inside the page get none)
 //   and keeps the top-level document on the Pi's origin (a link to another site opens outside the app); it takes
 //   messages only from the top-level document on the Pi's origin.
@@ -49,8 +52,8 @@
 // are closed: within a version neither side adds a field; a new message, field or meaning is a new version (`VERSION`).
 // Until p3's first release the format changes in place, at version 1: no app or page of an earlier form is supported.
 // Every message says the version of the bridge it speaks (`version`, in the envelope, not in the values it carries):
-// `window.piHost` and the app's messages, the page's `hello`, `ready` and `pointer`. Each side checks it first: a
-// message in another version is ignored quietly (it is not malformed: the app and p3 are updated apart), only one in
+// `window.piHost` and the app's messages, the page's `hello`, `ready`, `pointer` and `bye`. Each side checks it first:
+// a message in another version is ignored quietly (it is not malformed: the app and p3 are updated apart), only one in
 // its own version that does not fit is reported. The app shows no page whose `ready` says another version, and covers
 // one whose `hello` does. Lengths are CSS pixels of the layout viewport, which is the window's content area (page zoom
 // 1).
@@ -138,12 +141,14 @@ export type HostMessage = Static<typeof HostMessage>;
 /**
  * The page's message to the app: the bridge started in this document, in its version (once, before anything else);
  * `ready`, its answer at its start and to `show`: the values with `sequence` are applied and a frame with them is on
- * screen (the app shows the page from then on); or `pointer`, its answer to the app's pointer numbered `ask`: the
- * control at its point (`control`, a box in the viewport holding the point) or none, with the current values' number
- * `sequence` (the app drags the window only from a point the page answered with none).
+ * screen (the app shows the page from then on); `pointer`, its answer to the app's pointer numbered `ask`: the control
+ * at its point (`control`, a box in the viewport holding the point) or none, with the current values' number `sequence`
+ * (the app drags the window only from a point the page answered with none); or `bye`: the bridge stopped (last), its
+ * answers stand no more.
  */
 export const PageMessage = union([
 	obj({ kind: lit("hello"), version: lit(VERSION) }),
+	obj({ kind: lit("bye"), version: lit(VERSION) }),
 	obj({ kind: lit("ready"), version: lit(VERSION), sequence: Sequence }),
 	obj({
 		kind: lit("pointer"),

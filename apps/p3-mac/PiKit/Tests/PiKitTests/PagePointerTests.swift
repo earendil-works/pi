@@ -1,7 +1,8 @@
 // The pointer as the page hears of it (PagePointer.swift): a point is free only when it is the point given last and
 // the page answered that very pointer, by its number, with no control there; a point not answered yet, a control, and
-// an answer to another pointer (one on its way while the pointer left and came back) are not; a point is given once
-// while it does not change, and again with a new number when asked to, `nil` too.
+// an answer to another pointer (one on its way while the pointer left and came back) are not, and such an answer
+// leaves the current one as it is; a point is given once while it does not change, and again with a new number when
+// asked to, `nil` too.
 import CoreGraphics
 import Testing
 @testable import PiKit
@@ -44,6 +45,18 @@ import Testing
 		#expect(!pointer.isFree(at: point), "the first visit's answer, late")
 		pointer.take(PointerAnswer(ask: 3, control: nil))
 		#expect(pointer.isFree(at: point))
+	}
+
+	@Test func anAnswerToAnotherPointerLeavesTheCurrentAnswerAsItIs() {
+		// Opus and Astra, review round 6.
+		let (pointer, _) = pointer()
+		pointer.give(point)
+		pointer.give(nil)
+		pointer.give(point)
+		pointer.take(PointerAnswer(ask: 3, control: nil))
+		pointer.take(PointerAnswer(ask: 1, control: CGRect(x: 290, y: 4, width: 40, height: 24)))
+		#expect(pointer.isFree(at: point))
+		#expect(pointer.answer == PointerAnswer(ask: 3, control: nil))
 	}
 
 	@Test func aPointIsGivenOnceWhileItStaysAndAgainWithANewNumberWhenAsked() {

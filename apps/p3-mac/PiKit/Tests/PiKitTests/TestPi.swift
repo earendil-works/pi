@@ -162,8 +162,8 @@ final class TestPi: @unchecked Sendable {
 	/// The page's origin.
 	var origin: URL { URL(string: "http://127.0.0.1:\(port)")! }
 
-	/// The owner link's post: reads its body, answers a sign-in cookie for the current token (`cookieName`, the token its
-	/// value), 403 for any other.
+	/// The owner link's post: reads its body, answers a sign-in cookie for the current token (`cookieName`, the token
+	/// its value), 403 for any other.
 	private func signIn(_ head: String, _ client: Int32) -> String {
 		let length = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }
 			.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
@@ -189,7 +189,8 @@ final class TestPi: @unchecked Sendable {
 	/// The pages requested so far, each with the sign-in cookies it came with, by name.
 	var pages: [(path: String, cookies: [String: String])] { lock.withLock { pageRequests } }
 
-	/// Leaves the next request on the command channel unanswered, the connection open: the client waits out its timeout.
+	/// Leaves the next request on the command channel unanswered, the connection open: the client waits out its
+	/// timeout.
 	func silenceNextChannelRequest() {
 		silent.add()
 	}

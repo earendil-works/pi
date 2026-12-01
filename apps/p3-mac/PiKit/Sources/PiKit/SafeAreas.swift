@@ -58,8 +58,8 @@ struct SafeAreas: Equatable, Encodable {
 	static let gap: CGFloat = 8
 
 	/// The safe areas of a viewport of `viewport` whose top bar (`bar`, none while no bar is on screen) holds the
-	/// window buttons (`buttons`, drawn `shown` opaque, from 0 to 1), the page keeping its top bar in the bar's row. The
-	/// titlebar area starts after the buttons as far as they are shown: as macOS fades them in over a full-screen
+	/// window buttons (`buttons`, drawn `shown` opaque, from 0 to 1), the page keeping its top bar in the bar's row.
+	/// The titlebar area starts after the buttons as far as they are shown: as macOS fades them in over a full-screen
 	/// window, the page's top bar makes room for them in step, as a browser's toolbar does.
 	static func measured(viewport: CGSize, bar: CGRect?, buttons: CGRect?, shown: CGFloat) -> SafeAreas {
 		var areas = SafeAreas()

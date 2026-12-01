@@ -8,9 +8,9 @@
 // makes room for them as they fade in and takes it back as they fade out (`SafeAreas.measured`).
 //
 // Timing: a resize (also of the content's layout) and full-screen transitions arrive as notifications, the Debug
-// menu's mode as a defaults change. Nothing announces the menu bar sliding in over a full-screen window, so while in
-// full screen (or on the way) a display link reads the frames on every frame and the page follows the system's own
-// animation. A change is reported once.
+// menu's mode as a defaults change. Nothing announces the menu bar sliding in over a full-screen window, nor the end of
+// a fade, so while in full screen (or on the way), and while the window buttons fade, a display link reads the frames
+// on every frame and the page follows the system's own animation. A change is reported once.
 import AppKit
 import QuartzCore
 
@@ -65,7 +65,7 @@ final class ChromeTracker: NSObject {
 
 	@objc private func tick(_ link: CADisplayLink) { update() }
 
-	/// Runs the display link while `needed` (in full screen or on the way there or back).
+	/// Runs the display link while `needed` (in full screen, on the way there or back, or while the buttons fade).
 	private func followFrames(_ needed: Bool) {
 		if needed, displayLink == nil, let view = window?.contentView {
 			let link = view.displayLink(target: self, selector: #selector(tick))
@@ -82,7 +82,6 @@ final class ChromeTracker: NSObject {
 	func update() {
 		guard let window, let content = window.contentView else { return }
 		let fullScreen = window.styleMask.contains(.fullScreen)
-		followFrames(transitioning || fullScreen)
 		let mode = FullScreenBar.current
 		// In full screen the window buttons live in the bar's own window.
 		if fullScreen, let bar = window.standardWindowButton(.closeButton)?.window, bar !== window {
@@ -93,6 +92,9 @@ final class ChromeTracker: NSObject {
 		// The bar the buttons sit in: their container, the title bar view.
 		let bar = local(buttonViews.first?.superview, in: window, content: content)
 		let shown = buttonViews.first.map(opacity(of:)) ?? 0
+		// A fade under way is followed to its end, also after the last event, which may come mid-fade (opus, review
+		// round 6).
+		followFrames(transitioning || fullScreen || buttonViews.first.map(fading) == true)
 		let measured = SafeAreas.measured(
 			viewport: content.bounds.size, bar: bar, buttons: buttons.isNull ? nil : buttons, shown: shown)
 		let areas = fullScreen && mode == .opaque ? measured.underOpaqueBar(width: content.bounds.width) : measured
@@ -102,9 +104,9 @@ final class ChromeTracker: NSObject {
 	}
 
 	/// `view`'s frame in the content view's top-left coordinates, while it is shown (more than 1% opaque on screen) and
-	/// inside the window. A view of the
-	/// window itself counts also before the window is on screen (attached before it is ordered in, which sends no
-	/// resize); one in the full-screen bar's own window only while that window is (the bar is away otherwise).
+	/// inside the window. A view of the window itself counts also before the window is on screen (attached before it is
+	/// ordered in, which sends no resize); one in the full-screen bar's own window only while that window is (the bar
+	/// is away otherwise).
 	private func local(_ view: NSView?, in window: NSWindow, content: NSView) -> CGRect? {
 		guard let view, let host = view.window, host === window || host.isVisible, !view.isHiddenOrHasHiddenAncestor,
 			opacity(of: view) > 0.01
@@ -128,5 +130,15 @@ final class ChromeTracker: NSObject {
 			node = current.superview
 		}
 		return opacity
+	}
+
+	/// Whether `view` or an ancestor fades now: its layer is drawn at another opacity than the one it ends with.
+	private func fading(_ view: NSView) -> Bool {
+		var node: NSView? = view
+		while let current = node {
+			if let layer = current.layer, let drawn = layer.presentation(), drawn.opacity != layer.opacity { return true }
+			node = current.superview
+		}
+		return false
 	}
 }

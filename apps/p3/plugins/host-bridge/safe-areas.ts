@@ -1,7 +1,8 @@
 // The safe areas applied to the page, the same way for every app: neither WebKit on macOS nor WebView2 on Windows
 // reports any itself (`env(safe-area-inset-*)` stays 0, measured in the spikes of ERNDL-1084 and ERNDL-1085), and no
-// web view implements the Window Controls Overlay for an app's window (WebView2's page has Chromium's own, never visible
-// there), so the page sets them under the standard names (ERNDL-1084, "The page side owns the safe-area logic"):
+// web view implements the Window Controls Overlay for an app's window (WebView2's page has Chromium's own, never
+// visible there), so the page sets them under the standard names (ERNDL-1084, "The page side owns the safe-area
+// logic"):
 //
 // - CSS custom properties on `:root`, named after the environment variables they stand in for:
 //   `--safe-area-inset-{top,right,bottom,left}` and `--titlebar-area-{x,y,width,height}`;

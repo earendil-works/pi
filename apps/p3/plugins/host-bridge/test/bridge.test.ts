@@ -4,9 +4,10 @@
 // missing, an empty region id, too many regions and `null` are refused; so is a message of another kind or version or
 // without one, and a number that is negative, fractional, beyond 2^53 - 1 or missing. Whether a value says this
 // bridge's version, whatever else it holds. The app's pointer: a point or `null` and its number, in the bridge's
-// version, nothing else. The page's messages: `hello` in the bridge's version, `ready` in it with a number, and an
-// answer about the pointer in it with a number, the number of the pointer it answers and a control's box or `null`
-// pass; another version or none, a missing or bad number, a malformed box, a field more, and another kind are refused.
+// version, nothing else. The page's messages: `hello` and `bye` in the bridge's version, `ready` in it with a number,
+// and an answer about the pointer in it with a number, the number of the pointer it answers and a control's box or
+// `null` pass; another version or none, a missing or bad number, a malformed box, a field more, and another kind are
+// refused.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -117,8 +118,9 @@ describe("the app's pointer", () => {
 });
 
 describe("the page's messages", () => {
-	it("pass as hello in the bridge's version, ready in it with a number, and an answer about the pointer with one", () => {
+	it("pass as hello and bye in the bridge's version, ready in it with a number, and an answer about the pointer with one", () => {
 		assert.equal(checkValue(PageMessage, { kind: "hello", version: VERSION }), undefined);
+		assert.equal(checkValue(PageMessage, { kind: "bye", version: VERSION }), undefined);
 		assert.equal(checkValue(PageMessage, { kind: "ready", version: VERSION, sequence: 3 }), undefined);
 		for (const control of [RECT, null]) {
 			assert.equal(
@@ -132,6 +134,8 @@ describe("the page's messages", () => {
 		const answer = { kind: "pointer", version: VERSION, sequence: 1, ask: 7, control: RECT };
 		const refused = [
 			{ kind: "hello", version: VERSION + 1 },
+			{ kind: "bye", version: VERSION + 1 },
+			{ kind: "bye", version: VERSION, sequence: 1 },
 			{ kind: "ready", version: VERSION + 1, sequence: 1 },
 			{ kind: "ready", sequence: 1 },
 			...BAD_NUMBERS.map((sequence) => ({ kind: "ready", version: VERSION, sequence })),

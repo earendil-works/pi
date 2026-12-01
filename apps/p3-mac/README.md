@@ -58,6 +58,9 @@ should be otherwise idle.
   under a resting pointer can lose a press to a drag. While the page is covered, the whole bar drags the window.
 - The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
   the page gets no context menu there.
+- In full screen with the transparent bar, the bar's window lies over the page's top bar: the app passes its presses
+  and scrolls on to the page, but not the pointer's moves, so the page's top bar shows no hover, tooltip or cursor of
+  its own there.
 
 ## How it is built
 
@@ -66,9 +69,9 @@ should be otherwise idle.
   app's own sign-in with the owner link (`OwnerSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`),
   the safe areas and how the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`), the host bridge's
   app side (`HostBridge.swift`; its wire format is `apps/p3/plugins/host-bridge/bridge.ts`), window dragging
-  (`TitlebarDrag.swift`, on `MouseMonitor.swift`), the full-screen bar's two modes and the Debug menu
-  (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`) and dialogs
-  (`PageDialogs.swift`).
+  (`TitlebarDrag.swift`, on `MouseMonitor.swift`; the pointer as the page hears of it in `PagePointer.swift`), the
+  full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
+  (`PageNavigation.swift`) and dialogs (`PageDialogs.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project
@@ -76,5 +79,5 @@ should be otherwise idle.
 - The bundle identifier is `com.earendil.pi.dev`, so it never collides with an installed app (`com.earendil.pi`).
 - **Debug › Full-Screen Bar** switches how the bar with the window buttons behaves over a full-screen window, kept as
   the user default `fullScreenBar`: `transparent` (the default; the page keeps its top bar in the bar's row, the app
-  passes the clicks there on to the page; hiding the bar's background is the one use of a macOS internal, a view's class
-  name) or `opaque` (macOS's own bar, public API only; the page gets its height as its top inset).
+  passes the clicks and scrolls there on to the page; hiding the bar's background is the one use of a macOS internal, a
+  view's class name) or `opaque` (macOS's own bar, public API only; the page gets its height as its top inset).

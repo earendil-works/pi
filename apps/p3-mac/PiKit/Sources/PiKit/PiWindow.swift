@@ -4,8 +4,9 @@
 // fits in it (owner, 2026-11-28). The space lets left clicks through to the page but takes right-clicks across the
 // middle of the bar (measured in the spike). In full screen the bar stays, as a browser's toolbar does (owner,
 // 2026-12-01: as Safari); macOS reveals its window buttons in place while the menu bar shows, and the page's top bar
-// makes room for them in step (ChromeTracker.swift). Until the page is ready, the cover in the page's background colour covers it, saying the
-// window's state. The window drags from what the page leaves empty in the titlebar area (TitlebarDrag.swift).
+// makes room for them in step (ChromeTracker.swift). Until the page is ready, the cover in the page's background colour
+// covers it, saying the window's state. The window drags from what the page leaves empty in the titlebar area
+// (TitlebarDrag.swift).
 import AppKit
 import SwiftUI
 import WebKit

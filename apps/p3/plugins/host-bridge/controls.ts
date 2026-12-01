@@ -1,25 +1,26 @@
 // The page's control under the app's pointer in the titlebar area, for the app to drag the window from the rest of the
 // area: WebKit has no CSS `app-region` and the web view takes the clicks in the top bar, so the page says what is under
 // the pointer (ERNDL-1084, "Window dragging"; owner, 2026-12-01). The Windows app uses the same answers: one mechanism
-// for every app. A control is the element under the point (inside open shadow roots too) that is interactive (a link, a
-// button, a field, an element with a role a person clicks, anything editable) or inside one, in the flat tree (an
-// element slotted into a shadow root's button is inside the button), or the outermost element whose `--app-region`
-// custom property is `no-drag` (the stand-in for CSS `app-region`, which WebKit does not parse; for a clickable element
-// of the page's own that none of these names).
+// for every app. A control is the element under the point (inside open shadow roots too) that is interactive (a link or
+// an image map's area, a button, a field, a `<details>` with the summary the browser draws for it, an element with a
+// role a person clicks among its role's tokens, anything editable) or inside one, in the flat tree (an element slotted
+// into a shadow root's button is inside the button), or the outermost element whose `--app-region` custom property is
+// `no-drag` (the stand-in for CSS `app-region`, which WebKit does not parse; for a clickable element of the page's own
+// that none of these names).
 //
 // The app gives the pointer's point on each move in the area (`pointer`, numbered), and `null` once it left. The page
 // answers at once, and again at each animation frame while the pointer stays, whenever the answer changed, with the
-// number it answers: one hit test a frame (one more for each open shadow root on the way), and none while the pointer
-// is elsewhere. Whatever changes what is under a resting pointer (a `:hover`, the
-// focus, a stylesheet switched on, a transition, an animation, a timer) is answered within a frame, with nothing of the
-// page's own changes followed. Following every change instead (the design before, sampling the whole area on a grid)
-// missed one way after another and cost samples for changes far from the bar. What it cannot answer is a change in the
-// last frame before a press, while its answer is on its way: a control painted then can lose that press to a drag.
+// number it answers: one hit test a frame (one or two more for each open shadow root on the way), and none while the
+// pointer is elsewhere. Whatever changes what is under a resting pointer (a `:hover`, the focus, a stylesheet switched
+// on, a transition, an animation, a timer) is answered within a frame, with nothing of the page's own changes followed.
+// Following every change instead (the design before, sampling the whole area on a grid) missed one way after another
+// and cost samples for changes far from the bar. What it cannot answer is a change in the last frame before a press,
+// while its answer is on its way: a control painted then can lose that press to a drag.
 //
 // The answer is the control's box when it holds the point, else the box of the element hit (a control of no box of its
 // own, `display: contents`, or a part sticking out of its control's box), clipped to the viewport, edges rounded
-// outwards; `null` for no control. An app may take the box's other points as the control's until the next answer
-// (the Windows app's caption regions); it takes a point as free only from an answer for that very point.
+// outwards; `null` for no control. An app may take the box's other points as the control's until the next answer (the
+// Windows app's caption regions); it takes a point as free only from an answer for that very point.
 
 import { type Point, type Rect, sameRect } from "./bridge.ts";
 
@@ -37,8 +38,8 @@ export class TitlebarControls {
 	}
 
 	/**
-	 * The app's pointer numbered `ask` is at `at` in the titlebar area, or left it (`null`): answered at once, then each
-	 * frame.
+	 * The app's pointer numbered `ask` is at `at` in the titlebar area, or left it (`null`): answered at once, then
+	 * each frame.
 	 */
 	pointer(ask: number, at: Point | null): void {
 		cancelAnimationFrame(this.#frame);
@@ -68,9 +69,12 @@ export class TitlebarControls {
 	}
 }
 
-/** What a person clicks: such an element, or anything inside one, is a control. */
+/**
+ * What a person clicks: such an element, or anything inside one, is a control. A role is any of the attribute's tokens
+ * (the first the browser knows counts, which may be any of them).
+ */
 const INTERACTIVE = [
-	"a[href]",
+	":any-link",
 	"button",
 	"input",
 	"textarea",
@@ -78,22 +82,22 @@ const INTERACTIVE = [
 	"summary",
 	"label",
 	// The roles a person clicks, also in a list moved through by keys (`tabindex="-1"` on all but one).
-	'[role="button"]',
-	'[role="link"]',
-	'[role="tab"]',
-	'[role="menuitem"]',
-	'[role="menuitemcheckbox"]',
-	'[role="menuitemradio"]',
-	'[role="option"]',
-	'[role="treeitem"]',
-	'[role="checkbox"]',
-	'[role="radio"]',
-	'[role="switch"]',
-	'[role="slider"]',
-	'[role="combobox"]',
-	'[role="textbox"]',
-	'[role="searchbox"]',
-	'[role="spinbutton"]',
+	'[role~="button"]',
+	'[role~="link"]',
+	'[role~="tab"]',
+	'[role~="menuitem"]',
+	'[role~="menuitemcheckbox"]',
+	'[role~="menuitemradio"]',
+	'[role~="option"]',
+	'[role~="treeitem"]',
+	'[role~="checkbox"]',
+	'[role~="radio"]',
+	'[role~="switch"]',
+	'[role~="slider"]',
+	'[role~="combobox"]',
+	'[role~="textbox"]',
+	'[role~="searchbox"]',
+	'[role~="spinbutton"]',
 	'[tabindex]:not([tabindex="-1"])',
 	"iframe",
 	"video",
@@ -107,7 +111,7 @@ const INTERACTIVE = [
 function controlAt(at: Point): Rect | null {
 	const hit = hitAt(at);
 	if (hit === null) return null;
-	const control = interactive(hit) ?? editableRegion(hit) ?? outermost(hit, noDrag);
+	const control = interactive(hit) ?? implicitSummary(hit) ?? editableRegion(hit) ?? outermost(hit, noDrag);
 	if (control === null) return null;
 	// The layout viewport without its scrollbars: what `elementFromPoint` hits.
 	const root = document.documentElement;
@@ -119,11 +123,20 @@ function controlAt(at: Point): Rect | null {
 	return { x: Math.floor(at.x), y: Math.floor(at.y), width: 1, height: 1 };
 }
 
-/** The element at `at`, looked for inside open shadow roots too (the document's hit is their host). */
+/**
+ * The element at `at`, looked for inside open shadow roots too (the document's hit is their host). Text slotted
+ * straight into a shadow root's element is hit as the host by Chromium's `elementFromPoint`, also the root's: then the
+ * root's topmost element there, when it is the root's own (Astra, review round 6).
+ */
 function hitAt(at: Point): Element | null {
 	let hit = document.elementFromPoint(at.x, at.y);
 	while (hit?.shadowRoot) {
-		const inner = hit.shadowRoot.elementFromPoint(at.x, at.y);
+		const root = hit.shadowRoot;
+		let inner = root.elementFromPoint(at.x, at.y);
+		if (inner === hit) {
+			const top = root.elementsFromPoint(at.x, at.y)[0];
+			if (top?.getRootNode() === root) inner = top;
+		}
 		if (inner === null || inner === hit) break;
 		hit = inner;
 	}
@@ -147,6 +160,14 @@ function interactive(hit: Element): Element | null {
 		if (element.matches(INTERACTIVE)) return element;
 	}
 	return null;
+}
+
+/**
+ * `hit` when it is a `<details>` with no `<summary>` of its own: the point is on the summary the browser draws for it,
+ * whose click opens and closes it, or on its content (a control too: a missed drag at most).
+ */
+function implicitSummary(hit: Element): Element | null {
+	return hit instanceof HTMLDetailsElement && hit.querySelector(":scope > summary") === null ? hit : null;
 }
 
 /**

@@ -19,19 +19,21 @@
 // `hello`, and answers no pointer. An overlay the page does not let be replaced is reported, the rest works.
 //
 // The control under the app's pointer: answered at once with the values' number, nothing before a pointer; a control's
-// box, none over the bar's empty part, also for each of two free points in one task; a link, a role, an editable region
-// (plain text too, an SVG in one), a control inside an open shadow root (and one slotted into it), a row moved through
-// by keys, the outermost `--app-region: no-drag`, not a plain element; for
-// a control of no box of its own or a part outside its control's box, the box of what was hit. Under a resting pointer,
-// within frames and once per change: an element added and removed, a stylesheet switched on and off, the focus, a
-// `:hover`, a transition. One `elementFromPoint` a frame while the pointer is in the area, also after many moves, none before it came (text
+// box, none over the bar's empty part, also for each of two free points in one task; a link (an image map's area too),
+// a role (one of two tokens too), an editable region (plain text too, an SVG in one), a control inside an open shadow
+// root (and one slotted into it, plain text too), a `<details>` with the summary the browser draws, a row moved through
+// by keys, the outermost `--app-region: no-drag`, not a plain element; for a control of no box of its own or a part
+// outside its control's box, the box of what was hit. Under a resting pointer, within frames and once per change: an
+// element added and removed, a stylesheet switched on and off, the focus, a `:hover`, a transition. One
+// `elementFromPoint` a frame while the pointer is in the area, also after many moves, none before it came (text
 // streaming, a resize) or once it left. Answered before the first `ready` once values came. An apply of the plugin
-// takes over the current values, the overlay and its listeners, with this code's methods and one bridge (one answer
-// about the pointer, none from the stopped one), and retires the stopped bridge's waiting answer. Screenshots go to
-// `/tmp/p3-base/shots/` (`P3_SHOTS` names another directory).
+// takes over the current values, the overlay and its listeners, with this code's methods and one bridge (the stopped
+// one says `bye`, the new one `hello`; one answer about the pointer, none from the stopped one), and retires the
+// stopped bridge's waiting answer; one that removes the bridge has it say `bye` after its last answer, and nothing
+// after it. Screenshots go to `/tmp/p3-base/shots/` (`P3_SHOTS` names another directory).
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -385,8 +387,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(change(areas(DESKTOP.width, 60)));
 			const current = areas(DESKTOP.width, 75);
 			await browser.evaluate(change(current));
-			// Other values numbered 2 and 1: the app sent them before the ones the page has (they came late), the second as
-			// a show.
+			// Other values numbered 2 and 1: the app sent them before the ones the page has (they came late), the
+			// second as a show.
 			const stale = { ...areas(DESKTOP.width, 40), titlebarArea: { x: 0, y: 0, width: 300, height: 40 } };
 			const late = (kind: string, sequence: number) =>
 				`dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "${kind}", version: 1, sequence: ${sequence}, safeAreas: ${JSON.stringify(stale)} } }))`;
@@ -397,8 +399,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await ready(2);
 			assert.equal((await readies())[1]!.sequence, 2);
 			assert.deepEqual(await set(), expected(current));
-			// A change, and the show sent before it arriving after it, in one task: the answer waits for the change's frame
-			// (no answer was owed when it came), then says its number.
+			// A change, and the show sent before it arriving after it, in one task: the answer waits for the change's
+			// frame (no answer was owed when it came), then says its number.
 			const next = areas(DESKTOP.width, 70);
 			await browser.evaluate(`window.__changedAt = window.__frames; ${change(next)}; ${late("show", 2)}`);
 			await ready(3);
@@ -606,7 +608,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				`document.createElement("div")`,
 				"left: 600px; top: 0; width: 40px; height: 30px; background: red",
 			);
-			// Astra, review round 4: a plain-text editor, and a button the document's hit test gives as its shadow host.
+			// Astra, review round 4: a plain-text editor, and a button the document's hit test gives as its shadow
+			// host.
 			await place(
 				`(() => { const e = document.createElement("div"); e.setAttribute("contenteditable", "plaintext-only"); e.append(document.createElement("span")); e.firstChild.textContent = "edit"; return e; })()`,
 				"left: 660px; top: 0; width: 60px; height: 30px",
@@ -631,6 +634,22 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				`(() => { const e = document.createElement("div"); e.setAttribute("role", "menuitemcheckbox"); e.tabIndex = -1; return e; })()`,
 				"left: 1000px; top: 0; width: 40px; height: 30px",
 			);
+			// Astra, review round 6: plain text slotted straight into a shadow root's button (Chromium hits the host,
+			// also in the root), a `<details>` with the summary the browser draws, an image map's area, a role of two
+			// tokens.
+			await place(
+				`(() => { const host = document.createElement("div"); host.textContent = "Open"; const b = document.createElement("button"); b.style.cssText = "display: block; width: 30px; height: 30px; padding: 0; border: 0"; b.append(document.createElement("slot")); host.attachShadow({ mode: "open" }).append(b); return host; })()`,
+				"left: 1060px; top: 0; width: 30px; height: 30px",
+			);
+			await place(`document.createElement("details")`, "left: 1105px; top: 0; width: 30px; height: 30px; margin: 0");
+			await place(
+				`(() => { const e = document.createElement("div"); e.innerHTML = '<img usemap="#bar-map" width="30" height="30" style="display: block" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2230%22 height=%2230%22/%3E"><map name="bar-map"><area shape="rect" coords="0,0,30,30" href="#"></map>'; return e; })()`,
+				"left: 1150px; top: 0; width: 30px; height: 30px",
+			);
+			await place(
+				`(() => { const e = document.createElement("div"); e.setAttribute("role", "switch checkbox"); e.tabIndex = -1; return e; })()`,
+				"left: 1195px; top: 0; width: 30px; height: 30px",
+			);
 			const cases = [
 				[410, { x: 400, y: 0, width: 40, height: 30 }],
 				[470, { x: 460, y: 0, width: 40, height: 30 }],
@@ -642,15 +661,22 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				[745, null],
 				// A role whose own shadow root holds what is hit: its control is the host.
 				[830, { x: 820, y: 0, width: 40, height: 30 }],
-				// Astra, review round 5: a label slotted into a shadow root's button; an SVG in an editable region; a row of a
-				// menu moved through by keys.
+				// Astra, review round 5: a label slotted into a shadow root's button; an SVG in an editable region; a
+				// row of a menu moved through by keys.
 				[890, { x: 880, y: 0, width: 40, height: 30 }],
 				[950, { x: 940, y: 0, width: 40, height: 30 }],
 				[1010, { x: 1000, y: 0, width: 40, height: 30 }],
+				[1065, { x: 1060, y: 0, width: 30, height: 30 }],
+				[1110, { x: 1105, y: 0, width: 30, height: 30 }],
+				// An area's box is the browser's to say: a control at least.
+				[1160, "area"],
+				[1200, { x: 1195, y: 0, width: 30, height: 30 }],
 			] as const;
 			for (const [x, box] of cases) {
 				await move({ x, y: 10 });
-				await answered(box === null ? "control === null" : isBox("control", box));
+				await answered(
+					box === null ? "control === null" : box === "area" ? "control !== null" : isBox("control", box),
+				);
 			}
 		});
 
@@ -861,7 +887,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			const at = { x: 600, y: 20 };
 			await move(at);
 			await answered("true");
-			// A change while no code listens (it came during the apply): the app's current value is the next code's start.
+			// A change while no code listens (it came during the apply): the app's current value is the next code's
+			// start.
 			const current: SafeAreas = {
 				...areas(DESKTOP.width, 60),
 				titlebarArea: { x: 90, y: 0, width: 1190, height: 60 },
@@ -880,8 +907,12 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			// The new code answers at its start, with the number of the values it started with.
 			await ready(2);
 			assert.equal((await readies())[1]!.sequence, await browser.evaluate<number>("window.__sequence"));
-			// The new code says hello at its start: the app learns the bridge's version of the code now running.
-			assert.equal((await sent()).filter((m) => m.kind === "hello").length, 2);
+			// The stopped code said bye, the new code hello at its start: the app learns the bridge's version of the
+			// code now running, and asks it about the pointer.
+			assert.deepEqual(
+				(await sent()).filter((m) => m.kind === "hello" || m.kind === "bye").map((m) => m.kind),
+				["hello", "bye", "hello"],
+			);
 			assert.deepEqual(await set(), expected(current));
 			assert.equal(await listeners("pi-host"), before);
 			assert.equal(await browser.evaluate("navigator.windowControlsOverlay === window.__overlay"), true);
@@ -892,7 +923,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				true,
 			);
 			assert.equal(await browser.evaluate("window.__changes"), 1);
-			// The new code's hello: the app gives it the resting pointer again (its own number); one bridge answers it, once.
+			// The new code's hello: the app gives it the resting pointer again (its own number); one bridge answers it,
+			// once.
 			const answersBefore = (await sent()).filter((m) => m.kind === "pointer").length;
 			await place(`document.createElement("button")`, "left: 590px; top: 10px; width: 20px; height: 20px");
 			await move(at);
@@ -909,6 +941,22 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				browser.console.filter((line) => line.includes("uncaught")),
 				[],
 			);
+		});
+
+		it("that removes the bridge says bye after its last answer, and nothing after it", async () => {
+			// Astra, review round 6: else the app keeps a removed bridge's last free answer for good.
+			await open(areas(DESKTOP.width));
+			await ready();
+			await move({ x: 420, y: 16 });
+			await answered("control === null");
+			await rm(join(builtIn, "host-bridge"), { recursive: true });
+			await until(t.plugins, (state) => state.dirty.length > 0, within("the removal seen", context, 10_000));
+			await t.apply(context);
+			await browser.wait(`window.__sent.at(-1)?.kind === "bye"`);
+			assert.equal(await listeners("pi-host"), 0);
+			await place(`document.createElement("button")`, "left: 400px; top: 4px; width: 50px; height: 24px");
+			await frames(5);
+			assert.deepEqual((await sent()).at(-1), { kind: "bye", version: VERSION });
 		});
 	});
 });

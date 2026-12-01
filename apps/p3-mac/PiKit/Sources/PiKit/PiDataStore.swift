@@ -8,9 +8,9 @@
 // underneath", 1: the id in `pi.json`). Until then it is the Pi's data directory, by its real path as p3 knows a Pi
 // (`apps/p3/src/files.ts`), else as given while there is no directory yet; the window's command channel uses the same
 // directory, so the store and the Pi it signs in to never part. A directory moved, or first seen through a link before
-// it existed, gets a new store: the app signs in again by itself, and the Pi's data is untouched, but what the page kept
-// in the browser (its local storage: pane layouts) starts empty, and the old store stays on disk. The same holds once,
-// when the key becomes the Pi's id.
+// it existed, gets a new store: the app signs in again by itself, and the Pi's data is untouched, but what the page
+// kept in the browser (its local storage: pane layouts) starts empty, and the old store stays on disk. The same holds
+// once, when the key becomes the Pi's id.
 import CryptoKit
 import Darwin
 import Foundation

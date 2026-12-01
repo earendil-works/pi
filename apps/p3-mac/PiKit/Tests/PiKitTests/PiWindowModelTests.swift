@@ -18,8 +18,9 @@
 // not show it; a window that hosts the page anew counts nothing free until the page answers, and a closed
 // window's measurement loads no root of the next run; a link to another site opens outside, a script going there opens
 // nothing, and the window stays; the pointer goes to the page, the latest once the one before came, is taken back while
-// a new document loads covered (the window drags as any then), goes to it once it is shown, and again to a new bridge
-// in it.
+// a new document loads covered (the window drags as any then), goes to it once it is shown, and again with a new
+// number, also when away (`nil`), to a document restored from the back-forward cache and to a new bridge in it; a
+// bridge that stops (`bye`) has it given again, its free answer counting no more.
 import AppKit
 import Foundation
 import SwiftUI
@@ -248,8 +249,8 @@ import WebKit
 		defer { pi.close() }
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
-			// The page's script says hello and ready at once, maybe before the app has taken the commit, and answers each
-			// `show` with ready and its number (TestPi's `/early`).
+			// The page's script says hello and ready at once, maybe before the app has taken the commit, and answers
+			// each `show` with ready and its number (TestPi's `/early`).
 			for try await _ in model.page.load(pi.origin.appending(path: "early")) {}
 			try await until("the page is shown") { model.state.isShown }
 			// It started with values numbered 0, which count for no document: its early ready could not show the one
@@ -306,7 +307,8 @@ import WebKit
 			_ = try? await one.value
 			try await until("the second navigation reached the Pi") { pi.pages.contains { $0.path == "/two" } }
 			#expect(!model.state.isShown, "the first navigation was cancelled, but the second is under way")
-			// The second navigation is cancelled too: the document that said ready stays, and is shown (it says it once).
+			// The second navigation is cancelled too: the document that said ready stays, and is shown (it says it
+			// once).
 			model.page.stopLoading()
 			_ = try? await two.value
 			try await until("the document that stayed is shown") { model.state.isShown }
@@ -318,8 +320,8 @@ import WebKit
 		defer { pi.close() }
 		try await running(pi) { model, window in
 			try await loaded(model, pi)
-			// What p3's bridge does in a restored page: ready with the number of the app's current values once they came,
-			// in the `show` the app sends when the restored page commits. The page keeps what it got.
+			// What p3's bridge does in a restored page: ready with the number of the app's current values once they
+			// came, in the `show` the app sends when the restored page commits. The page keeps what it got.
 			_ = try await model.page.callJavaScript("""
 				addEventListener('pageshow', (event) => { window.restored = event.persisted });
 				addEventListener('pi-host', (event) => {
@@ -407,21 +409,24 @@ import WebKit
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
 			try await ready(model)
+			let drag = try #require(model.drag)
+			// The pointer is the test's alone, and away.
+			drag.stop()
+			drag.pointerNow = { nil }
 			let number = try #require(documentNumber(model))
-			let answer = { (sequence: Int, version: Int, ask: Int) in
-				"{ kind: 'pointer', version: \(version), sequence: \(sequence), ask: \(ask), control: { x: 900, y: 10, width: 40, height: 30 } }"
+			let answer = { (sequence: Int, version: Int) in
+				"{ kind: 'pointer', version: \(version), sequence: \(sequence), ask: \(drag.pointer.asked ?? 0), control: { x: 900, y: 10, width: 40, height: 30 } }"
 			}
-			try await post(model, answer(number - 1, 1, 5))
-			#expect(model.drag?.pointer.answer == nil, "the document before's")
-			try await post(model, answer(number, 2, 5))
-			#expect(model.drag?.pointer.answer == nil, "a bridge of another version")
-			try await post(model, answer(number, 1, 5))
-			let taken = PointerAnswer(ask: 5, control: CGRect(x: 900, y: 10, width: 40, height: 30))
-			#expect(model.drag?.pointer.answer == taken)
+			try await post(model, answer(number - 1, 1))
+			#expect(drag.pointer.answer == nil, "the document before's")
+			try await post(model, answer(number, 2))
+			#expect(drag.pointer.answer == nil, "a bridge of another version")
+			try await post(model, answer(number, 1))
+			#expect(drag.pointer.answer?.control == CGRect(x: 900, y: 10, width: 40, height: 30))
 			for try await _ in model.page.reload() {}
 			try await until("the reload committed") { documentNumber(model) != number }
-			try await post(model, answer(number, 1, 6))
-			#expect(model.drag?.pointer.answer == taken, "the reloaded document's number is a later one")
+			try await post(model, answer(number, 1))
+			#expect(drag.pointer.answer == nil, "the reloaded document's number is a later one")
 		}
 	}
 
@@ -458,8 +463,8 @@ import WebKit
 			try await untilAsync("the resting pointer came") {
 				try await model.page.callJavaScript("return window.pointers.at(-1)?.x === 300 && window.pointers.at(-1).y === 10") as? Bool == true
 			}
-			// A new bridge in the document (an apply of the plugin) says hello: it gets the resting pointer again, with a
-			// new number (opus and astra, review round 5).
+			// A new bridge in the document (an apply of the plugin) says hello: it gets the resting pointer again, with
+			// a new number (opus and astra, review round 5).
 			let asks = try #require(try await model.page.callJavaScript("return window.pointers.length") as? Int)
 			try await post(model, "{ kind: 'hello', version: 1 }")
 			try await untilAsync("the pointer came again") {
@@ -469,6 +474,72 @@ import WebKit
 			try await untilAsync("the pointer left") {
 				try await model.page.callJavaScript("return window.pointers.at(-1) === null") as? Bool == true
 			}
+		}
+	}
+
+	@Test func aRestoredDocumentAndANewBridgeGetThePointerAgainNilTooEachWithANewNumber() async throws {
+		// Astra, review round 6: the pointer away, given again as `nil`, numbered on the wire; else a page restored
+		// from the back-forward cache, or a new bridge, keeps the point it had and answers a number that counts.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let drag = try #require(model.drag)
+			drag.stop()
+			var now: CGPoint? = CGPoint(x: 300.5, y: 10.25)
+			drag.pointerNow = { now }
+			_ = try await model.page.callJavaScript("""
+				window.received = [];
+				addEventListener('pi-host', (event) => { if (event.detail.kind === 'pointer') received.push(event.detail) });
+				addEventListener('pageshow', (event) => { window.restored = event.persisted });
+				""")
+			let last = { (what: String) in try await model.page.callJavaScript("return received.at(-1)?.\(what)") }
+			drag.giveAgain()
+			try await untilAsync("the page has the point") { try await last("at?.x") as? Double == 300.5 }
+			let first = try #require(try await last("ask") as? Int)
+			let item = try #require(model.page.backForwardList.currentItem)
+			let number = try #require(documentNumber(model))
+			for try await _ in model.page.load(pi.origin.appending(path: "w/next")) {}
+			try await until("the next document committed") { documentNumber(model).map { $0 > number } ?? false }
+			now = nil
+			try await ready(model)
+			for try await _ in model.page.load(item) {}
+			#expect(try await model.page.callJavaScript("return window.restored") as? Bool == true, "from the cache")
+			try await untilAsync("the restored page got nil") { try await last("at") is NSNull }
+			let restored = try #require(try await last("ask") as? Int)
+			#expect(restored > first)
+			try await ready(model)
+			let count = try #require(try await model.page.callJavaScript("return received.length") as? Int)
+			try await post(model, "{ kind: 'hello', version: 1 }")
+			try await untilAsync("the new bridge got nil, though the pointer did not move") {
+				try await model.page.callJavaScript("return received.length") as? Int == count + 1
+			}
+			#expect(try await last("at") is NSNull)
+			#expect(try #require(try await last("ask") as? Int) > restored)
+		}
+	}
+
+	@Test func aBridgeThatStopsHasThePointerGivenAgainAndItsFreeAnswerCountsNoMore() async throws {
+		// Astra, review round 6: a bridge removed by an apply of its plugin answers no more; its last free answer
+		// stood.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let drag = try #require(model.drag)
+			drag.stop()
+			let resting = CGPoint(x: 300.5, y: 10.25)
+			drag.pointerNow = { resting }
+			drag.giveAgain()
+			let ask = try #require(drag.pointer.asked)
+			let number = try #require(documentNumber(model))
+			try await post(model, "{ kind: 'pointer', version: 1, sequence: \(number), ask: \(ask), control: null }")
+			#expect(drag.pointer.isFree(at: resting))
+			try await post(model, "{ kind: 'bye', version: 1 }")
+			#expect(!drag.pointer.isFree(at: resting))
+			#expect(try #require(drag.pointer.asked) > ask)
 		}
 	}
 
@@ -503,7 +574,8 @@ import WebKit
 			try await until("the stalled document committed") { documentNumber(model).map { $0 > before } ?? false }
 			model.page.stopLoading()
 			_ = try? await load.value
-			// The model takes the stopped load before the next navigation's events: a sign-in would cover the next page.
+			// The model takes the stopped load before the next navigation's events: a sign-in would cover the next
+			// page.
 			_ = model.page.load(pi.origin)
 			try await until("the root loaded") { !model.page.isLoading && model.page.url?.path() == "/" }
 			try await ready(model)
@@ -658,8 +730,9 @@ import WebKit
 			try await loaded(model, pi)
 			try await ready(model)
 			let number = try #require(documentNumber(model))
-			try await post(model, "{ kind: 'pointer', version: 1, sequence: \(number), ask: 5, control: null }")
-			#expect(model.drag?.pointer.answer == PointerAnswer(ask: 5, control: nil))
+			let ask = try #require(model.drag?.pointer.asked)
+			try await post(model, "{ kind: 'pointer', version: 1, sequence: \(number), ask: \(ask), control: null }")
+			#expect(model.drag?.pointer.answer == PointerAnswer(ask: ask, control: nil))
 			let replacement = testWindow()
 			model.attach(to: replacement)
 			defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: replacement) }

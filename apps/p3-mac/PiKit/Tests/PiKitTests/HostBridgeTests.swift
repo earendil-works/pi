@@ -1,10 +1,11 @@
 // The app's side of the host bridge (HostBridge.swift): messages are taken only from the main frame on the Pi's own
 // origin (its default port as WebKit gives it, 0, included); the page's messages are read as the bridge has them,
-// version first: in another version only `hello` is taken, whatever else it holds; in the app's, `ready` and an answer
-// about the pointer (the number of the pointer it answers, a control's box or none) with their values' number, and anything else (an unknown
-// kind, a length or a number that is no number, negative, fractional or unbounded, a Bool, a missing number, version,
-// point or control, a field the bridge does not name) is dropped. Its user script is replaced with each change, in its place among the web view's other user scripts, and
-// left as it is by a `show`.
+// version first: in another version only `hello` is taken, whatever else it holds; in the app's, `hello`, `bye`,
+// `ready` and an answer about the pointer (the number of the pointer it answers, a control's box or none) with their
+// values' number, and anything else (an unknown kind, a length or a number that is no number, negative, fractional or
+// unbounded, a Bool, a missing number, version or control, a field the bridge does not name) is dropped. Its user
+// script is replaced with each change, in its place among the web view's other user scripts, and left as it is by a
+// `show`.
 import Foundation
 import Testing
 import WebKit
@@ -29,6 +30,7 @@ import WebKit
 
 	@Test func readsThePagesMessages() {
 		#expect(PageMessage(body: ["kind": "hello", "version": 1]) == .hello(version: 1))
+		#expect(PageMessage(body: ["kind": "bye", "version": 1]) == .bye)
 		#expect(PageMessage(body: ["kind": "ready", "version": 1, "sequence": 7]) == .ready(sequence: 7))
 		#expect(PageMessage(body: ["kind": "ready", "version": 1, "sequence": (1 << 53) - 1]) == .ready(sequence: (1 << 53) - 1))
 		let answer: [String: Any] = [
@@ -74,8 +76,11 @@ import WebKit
 			["kind": "hello", "version": true],
 			["kind": "hello", "version": "1"],
 			["kind": "hello", "version": 1.5],
+			["kind": "bye"],
+			["kind": "bye", "version": 1, "sequence": 1],
 			// Another version: anything but hello.
 			ready.merging(["version": 2]) { $1 },
+			["kind": "bye", "version": 2],
 			answer.merging(["version": 2]) { $1 },
 			["kind": "navigate", "version": 2],
 			// Closed objects, as the bridge's: no field it does not name.
