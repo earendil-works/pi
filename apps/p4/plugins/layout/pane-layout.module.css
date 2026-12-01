@@ -1,0 +1,10 @@
+/* The pane layout's root: fills its host, its form chosen by its own width (container queries for its parts). */
+.layout {
+	container-type: inline-size;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	min-width: 0;
+	position: relative;
+}

@@ -28,6 +28,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
+import { selectBinding } from "../binding.ts";
 import { type RegisteredKind, type ServedBinding, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { defineInterface, evolveInterface, type ThingInterface } from "../interface.ts";
@@ -35,7 +36,7 @@ import { kindAccepts, servedOf } from "../interface-accepts.ts";
 import type { InterfaceRef } from "../interface-ref.ts";
 import { defineThing, type KindInfo } from "../kind.ts";
 import { ThingKindsView } from "../kinds-view.ts";
-import { type InterfaceHolder, selectBinding, thingAs } from "../thing-as.ts";
+import { type InterfaceHolder, thingAs } from "../thing-as.ts";
 import { thingInterface } from "../thing-interface.ts";
 import { thingServer } from "../thing-server.ts";
 import { Workspace } from "../workspace.ts";

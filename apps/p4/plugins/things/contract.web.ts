@@ -6,16 +6,20 @@
 // dialog, Who may) are ERNDL-1311's, its views' host ERNDL-1254's.
 
 import { BACKGROUND_CONTEXT, type Context, type Contract, type P4Principal } from "@earendil-works/p4/v1";
-import { defineComponent, useHost } from "@earendil-works/p4/v1/web";
+import { defineComponent, type OnPiece, type Target, useHost } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useState } from "react";
 import type { Origin, Party } from "./contract.ts";
 import { type MakeFields, makeThrough } from "./held-make.ts";
 import type { AnyKind, ThingKind } from "./kind.ts";
 import type { ListOf } from "./lists-page.ts";
+import type { PageShown } from "./page-view.ts";
 import { useErrorText } from "./texts.ts";
 import { Workspace } from "./workspace.ts";
 
+export { type AppEntry, type AppRegistry, composeAppEntries } from "./app-entries.ts";
 export type { MakeProps } from "./hooks.ts";
+export { useHostedRoute } from "./hosted-route.ts";
+export { type InheritedAppAnswer, useInheritedApp } from "./inherited-app.ts";
 export {
 	type ListFrom,
 	type ListHold,
@@ -31,8 +35,11 @@ export {
 	useWorkspacePeople,
 } from "./lists-page.ts";
 export { type Names, useAgentName, useNames } from "./names.ts";
+export { useOpenWorkspace } from "./open-workspace.ts";
+export { type PageContent, type PageShown, usePageView } from "./page-view.ts";
 export { useGroup, useMe } from "./people-page.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";
+export { type InterfaceHold, useThingAs } from "./thing-as-page.ts";
 export {
 	headingOf,
 	type InterfaceHeading,
@@ -56,13 +63,43 @@ export {
 	thingPage,
 	useThing,
 	useWorkspace,
+	type WorkspaceKindView,
 	type WorkspacePage,
 	type WorkspacePageParts,
 	WorkspacePages,
 	workspacePage,
 } from "./thing-page.ts";
 export { KindMake, type KindMakeProps, ThingPart, type ThingPartProps } from "./thing-part.ts";
+export { type Shown, useViewChoices, useViewOrder, type ViewChoice, type ViewPick } from "./use-view-order.ts";
+export {
+	type GroupViewProps,
+	groupView,
+	type HomeViewProps,
+	homeView,
+	type PersonViewProps,
+	personView,
+	type WorkspaceView,
+	type WorkspaceViewProps,
+	workspaceView,
+} from "./views.ts";
 export { useWhoMay, type WhoMayHold, type WhoMayParties } from "./who-may-page.ts";
+
+/** What `HostedView` takes: the target, the view (an id its host resolved), its piece, and where its changes go. */
+export type HostedViewProps = {
+	readonly target: Target;
+	readonly view: string;
+	readonly piece: readonly string[];
+	readonly onPiece: OnPiece;
+};
+
+/**
+ * Shows a registered view of `target` as a hosted part (target §18, §21): hands it its piece and receives each change.
+ * An app view runs through the base's app route; a view not offered to this reader shows "Not available".
+ */
+export const HostedView = defineComponent<HostedViewProps>("things.hosted-view");
+
+/** The page host: renders what `usePageView()` decided (the chrome's frame calls the hook once and renders this). */
+export const PageView = defineComponent<{ readonly page: PageShown }>("things.page-view");
 
 /** What a sheet frame shows: its title, its content, and what a dismissal asks of its owner. */
 export type SheetFrameProps = {

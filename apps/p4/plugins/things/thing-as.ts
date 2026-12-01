@@ -10,28 +10,12 @@
 // version implements the requested one), `interface_mismatch` (the same version with another identity). A holder
 // reports `interface_version` and `interface_mismatch` once per registration of the kind; `uninstalled` isn't reported.
 
-import {
-	type Ctx,
-	forbidden,
-	type JsonValue,
-	type P4Principal,
-	PluginError,
-	reportError,
-	type Self,
-	type TableItem,
-} from "@earendil-works/p4/v1";
+import { type Ctx, forbidden, type P4Principal, reportError, type Self } from "@earendil-works/p4/v1";
+import { selectBinding } from "./binding.ts";
 import { callerOfPrincipal, SERVER } from "./callers.ts";
-import {
-	type InterfaceEntry,
-	type RegisteredKind,
-	type ServedBinding,
-	ThingInterfaces,
-	ThingKinds,
-	Things,
-	ThingsStore,
-} from "./contract.server.ts";
+import { type RegisteredKind, ThingInterfaces, ThingKinds, Things, ThingsStore } from "./contract.server.ts";
 import { callerKeyOf } from "./contract.ts";
-import { contradicts, type InterfaceIdentity, type ThingInterface } from "./interface.ts";
+import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
 import { messages } from "./messages.ts";
 
@@ -40,11 +24,6 @@ export type InterfaceHolder<I extends ThingInterface> = (
 	params: { readonly workspace: string; readonly thing: string },
 	ctx: Ctx<P4Principal>,
 ) => Promise<InterfaceRef<I>>;
-
-/** The binding a holder through an interface takes, or why none fits (see `selectBinding`). */
-export type Selection =
-	| { readonly kind: "bound"; readonly binding: ServedBinding }
-	| { readonly kind: "refused"; readonly error: PluginError };
 
 /**
  * Holds things as `Interface` from an object factory's `self` (its registries and `Things` declared dependencies): see
@@ -88,70 +67,4 @@ export function thingAs<I extends ThingInterface>(
 async function storedKind(thing: string, ctx: Ctx<P4Principal>): Promise<string | undefined> {
 	const store = await ctx.get(ThingsStore, {});
 	return (await store.things.one.page({ thing }, 1, ctx)).items[0]?.kind;
-}
-
-/**
- * The binding of kind `kind` (its server registration `item`; none: not installed) for a holder of interface identity
- * `wants`, the interface's owner registration `owner` (none: not installed): the newest version the server binds that
- * implemented exactly `wants`, where the installed owner doesn't declare that version otherwise; else the refusal.
- */
-export function selectBinding(
-	wants: InterfaceIdentity,
-	kind: string,
-	item: TableItem<RegisteredKind> | undefined,
-	owner: TableItem<InterfaceEntry> | undefined,
-): Selection {
-	if (item === undefined) {
-		return refused("uninstalled", `${kind} is not installed on this server: install its plugin`, { kind });
-	}
-	const { value: registered, plugin } = item;
-	if (owner !== undefined && contradicts(wants, owner.value.versions)) {
-		return refused(
-			"interface_mismatch",
-			`${wants.name} v${wants.version} of this code differs from its owner's (${owner.plugin}): ` +
-				"update this code or the owner",
-			{ kind, interface: wants.name, version: wants.version, owner: owner.plugin },
-		);
-	}
-	// Newest first, to the first exact match: a hold of the current version reads one entry.
-	const served = registered.served;
-	for (let at = served.length - 1; at >= 0; at--) {
-		const face = served[at]!.implements;
-		if (face?.name !== wants.name || face.version !== wants.version || face.fingerprint !== wants.fingerprint)
-			continue;
-		return { kind: "bound", binding: served[at]! };
-	}
-	return noBinding(wants, kind, plugin, served);
-}
-
-/** Why no version `served` of `kind` (from `plugin`) fits `wants`: another copy of that version, or no such version. */
-function noBinding(
-	wants: InterfaceIdentity,
-	kind: string,
-	plugin: string,
-	served: readonly ServedBinding[],
-): Selection {
-	const has = [
-		...new Set(served.flatMap(({ implements: face }) => (face?.name === wants.name ? [face.version] : []))),
-	];
-	if (has.includes(wants.version)) {
-		return refused(
-			"interface_mismatch",
-			`${kind} implements another ${wants.name} v${wants.version} than this code: ` +
-				`update the ${plugin} plugin or this code`,
-			{ kind, interface: wants.name, version: wants.version, plugin },
-		);
-	}
-	const newer = has.some((version) => version > wants.version);
-	return refused(
-		"interface_version",
-		`${kind} implements ${wants.name} ${has.length === 0 ? "in no version" : `v${has.join(", v")}`} on this server; ` +
-			`this code needs v${wants.version}: ${newer ? "update this code" : `update the ${plugin} plugin`}`,
-		{ kind, has, wants: wants.version, plugin },
-	);
-}
-
-/** A refusal (see `Selection`). */
-function refused(code: string, message: string, details: { readonly [key: string]: JsonValue }): Selection {
-	return { kind: "refused", error: new PluginError(code, `things: ${message}`, details) };
 }

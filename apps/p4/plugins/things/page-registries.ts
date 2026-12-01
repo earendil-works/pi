@@ -18,6 +18,7 @@ import {
 	WorkspacePages,
 	workspacePage,
 } from "./thing-page.ts";
+import { serveViewRegistries } from "./views.ts";
 import { Pi, Plain } from "./workspace.ts";
 
 /** Serves the page registries on `host` and contributes the things plugin's own entries and texts through `self`. */
@@ -36,8 +37,10 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	host.serve(InterfaceViews, {
 		compose: (table, { report }) => collectedByPlugin(table, (views) => views.interface.name, report),
 	});
+	serveViewRegistries(host);
 	pluginTitle(self, { title: messages.message("workspaces"), Icon: FolderIcon });
-	workspacePage(self, Pi, { title: messages.message("pi"), Icon: FolderIcon });
+	// Pi's own view is Super Admin, an all-workspace view, named by id.
+	workspacePage(self, Pi, { title: messages.message("pi"), Icon: FolderIcon, views: [{ view: "things.admin" }] });
 	workspacePage(self, Plain, { title: messages.message("plainWorkspace"), Icon: FolderIcon });
 	self.contribute(Translations, [...messages.translations, ...page.translations]);
 }

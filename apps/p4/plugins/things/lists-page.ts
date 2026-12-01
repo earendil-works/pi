@@ -148,22 +148,31 @@ export function usePicker(
 /**
  * Where one target sits, by id (`Locate`): `thing`, `person` or `group` (at most one) as seen from `workspace`, or the
  * workspace itself; under `under` when it is given. Loading, or the answer: one `denied` for every case no list would
- * show.
+ * show. No target: nothing held, loading (for a component that locates only some of what it shows).
  */
-export function useLocate(target: {
-	readonly workspace: string;
-	readonly thing?: string;
-	readonly person?: string;
-	readonly group?: string;
-	readonly under?: string;
-}): { readonly kind: "loading" } | LocateAnswer {
-	const { hold } = useThingHold(Locate, {
-		workspace: target.workspace,
-		thing: target.thing ?? "",
-		person: target.person ?? "",
-		group: target.group ?? "",
-		under: target.under ?? "",
-	});
+export function useLocate(
+	target:
+		| {
+				readonly workspace: string;
+				readonly thing?: string;
+				readonly person?: string;
+				readonly group?: string;
+				readonly under?: string;
+		  }
+		| undefined,
+): { readonly kind: "loading" } | LocateAnswer {
+	const { hold } = useThingHold(
+		Locate,
+		target === undefined
+			? undefined
+			: {
+					workspace: target.workspace,
+					thing: target.thing ?? "",
+					person: target.person ?? "",
+					group: target.group ?? "",
+					under: target.under ?? "",
+				},
+	);
 	const located = useWatch(hold.kind === "ready" ? hold.ref.located : undefined);
 	if (hold.kind === "denied") return DENIED;
 	return located ?? LOADING;

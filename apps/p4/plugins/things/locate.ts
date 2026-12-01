@@ -37,3 +37,11 @@ export const Locate = remote("things.locate", {
 	admission: obj({}),
 	state: { located: LocateAnswer },
 });
+
+/** The thing row `answer` locates (`undefined`: denied, or a person, a group or the workspace itself). */
+export function locatedThing(answer: LocateAnswer | { readonly kind: "loading" }): ManagedRow | undefined {
+	if (answer.kind !== "ready") return undefined;
+	return answer.placement === "here" || answer.placement === "above" || answer.placement === "hidden"
+		? answer.row
+		: undefined;
+}

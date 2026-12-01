@@ -12,6 +12,9 @@ import { defineMessages } from "@earendil-works/p4/v1";
 export const messages = defineMessages("things", {
 	en: {
 		notGiven: "You have no access to this here.",
+		// A denied target names nothing: no name, kind or icon of it reaches the page (the hidden-names rule).
+		notAvailable: "Not available",
+		noView: "Nothing here shows this yet.",
 		catchingUp: "This was just updated. Try again in a moment.",
 		tickNotFor: (tick: string, party: string) => `${tick} cannot be given to ${party}.`,
 		// No workspace named: the person may not be present where the thing is linked (decision 96).

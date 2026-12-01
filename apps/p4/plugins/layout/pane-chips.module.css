@@ -1,0 +1,36 @@
+/* The pane layout below 48rem of its width: Elanor's chips in a row that scrolls sideways, the shown pane's header
+   under them, the shown pane filling the rest. Every element of a pane scrolls up and down and zooms, and leaves the
+   sideways swipe to the layout; an element that takes its touches itself sets another touch action. */
+.form {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.chips {
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	display: flex;
+	flex: none;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	overflow-x: auto;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+	scrollbar-width: none;
+}
+
+.header {
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+}
+
+.body {
+	flex: 1 1 auto;
+	min-block-size: 0;
+	overflow: auto;
+}
+
+.body,
+.body * {
+	touch-action: pan-y pinch-zoom;
+}

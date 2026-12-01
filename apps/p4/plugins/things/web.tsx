@@ -1,6 +1,7 @@
 // The things plugin's web facet: its page registries and texts (`page-registries.ts`) and the page's components
-// behind `/v1/web`'s tokens (target §18: Settings, What is here, Who is here, the add dialog, the manage dialog, the
-// from label, the Settings button, Who may, the invite dialog, the sheet frame). The views' host is ERNDL-1254's.
+// behind `/v1/web`'s tokens (target §18, §21: Settings, What is here, Who is here, the add dialog, the manage dialog,
+// the from label, the Settings button, Who may, the invite dialog, the sheet frame, and the views' hosts `PageView` and
+// `HostedView`).
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { Components, componentOf } from "@earendil-works/p4/v1/web";
@@ -8,8 +9,10 @@ import { AddThing as AddThingView } from "./add-thing.tsx";
 import {
 	AddThing,
 	FromLabel,
+	HostedView,
 	Invite,
 	ManageDialog,
+	PageView,
 	Settings,
 	SettingsButton,
 	ShareAndTicks,
@@ -18,9 +21,11 @@ import {
 	WhoIsHere,
 } from "./contract.web.ts";
 import { FromLabel as FromLabelView } from "./from-label.tsx";
+import { HostedViewPart } from "./hosted-view.tsx";
 import { Invite as InviteView } from "./invite-dialog.tsx";
 import { ManageDialog as ManageDialogView } from "./manage-dialog.tsx";
 import { servePageRegistries } from "./page-registries.ts";
+import { PageViewPart } from "./page-view.tsx";
 import { SettingsButton as SettingsButtonView } from "./settings-button.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareAndTicks as ShareAndTicksView } from "./share-and-ticks.tsx";
@@ -41,5 +46,7 @@ export default defineFacet((host, self) => {
 		componentOf(SettingsButton, SettingsButtonView),
 		componentOf(ShareAndTicks, ShareAndTicksView),
 		componentOf(Invite, InviteView),
+		componentOf(HostedView, HostedViewPart),
+		componentOf(PageView, PageViewPart),
 	]);
 });
