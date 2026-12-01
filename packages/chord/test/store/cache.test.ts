@@ -286,7 +286,22 @@ describe("the change feed across caches", () => {
 	});
 });
 
+/**
+ * How long reading 20,000 rows' heap after settled collections may take: under 2 s alone, more than vitest's 5 s
+ * default under the load of a full gates run; a bound against a hang, not a measurement.
+ */
+const SETTLED_HEAP = { timeout: 30_000 };
+
 describe("memory", () => {
+	it("an id held by one row costs its number alone in the interner", SETTLED_HEAP, async () => {
+		// Each thing is held once (by its row's key); the workspace by every row.
+		const rows = Array.from({ length: 20_000 }, (_, at) => link("w", crypto.randomUUID(), "p/"));
+		const world = await cacheWorld(rows, {});
+		// A bound, not a measurement (`test/bench/cache.ts` measures through heavy.sh bench, `benchmarks.md`): the key's
+		// part was 264 B a row with an `Interned` per id, 215 B with the number alone.
+		expect(await heapPerRow(world, { columns: ["workspace", "thing"] })).toBeLessThan(240);
+	});
+
 	it("distinct ids written and deleted return the interned values, entries and heap to their base", async () => {
 		const world = await cacheWorld();
 		const round = async (from: number) => {
