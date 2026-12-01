@@ -131,7 +131,9 @@ final class TitlebarDrag {
 			// A Window menu command by its shortcut (Fill, Center, Move & Resize) opens no menu, and AppKit disables it
 			// on a window that is not movable (Opus, review round 15): movable while the key is dispatched (a drag is
 			// decided at a mouse-down, which no key event holds), the pointer followed again right after.
-			window?.isMovable = true
+			// Only a window that is not movable needs it (Opus, review round 16: else each key made a task).
+			guard let window, !window.isMovable else { return event }
+			window.isMovable = true
 			Task { @MainActor [weak self] in self?.followPointer() }
 			return event
 		}

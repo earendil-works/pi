@@ -15,6 +15,7 @@ import AppKit
 final class FullScreenClickForwarder {
 	private weak var window: NSWindow?
 	private var monitor: MouseMonitor?
+	private lazy var observers = Observers(self)
 	/// The titlebar area, in the page's viewport.
 	var area: CGRect = .zero
 	/// The buttons (their numbers) whose press was passed on: each one's drags and release follow it.
@@ -31,11 +32,15 @@ final class FullScreenClickForwarder {
 			guard let self else { return event }
 			return self.handle(event)
 		}
+		// A press held while the window left full screen: its release went elsewhere, also when no mouse event came
+		// before full screen again (left and entered by keyboard: Astra, review round 16).
+		observers.observe(NSWindow.didExitFullScreenNotification, object: window) { $0.forwarding.removeAll() }
 	}
 
 	/// Stops passing clicks on.
 	func stop() {
 		monitor?.stop()
+		observers.removeAll()
 		forwarding.removeAll()
 	}
 

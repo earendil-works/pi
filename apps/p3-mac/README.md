@@ -73,8 +73,8 @@ should be otherwise idle.
   as drawn in `WindowButtons.swift`), the host bridge's app side (`HostBridge.swift`; its wire format is
   `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on `MouseMonitor.swift`; the pointer
   as the page hears of it in `PagePointer.swift`), the full-screen bar's two modes and the Debug menu
-  (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`) and dialogs
-  (`PageDialogs.swift`).
+  (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`), dialogs
+  (`PageDialogs.swift`) and the keyboard held from a covered page (`PageKeyboard.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project

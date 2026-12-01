@@ -17,7 +17,8 @@ import CoreGraphics
 import Testing
 @testable import PiKit
 
-@Suite @MainActor struct TitlebarDragTests {
+// Serialized: the drags follow every menu's notifications, which one test's posts would give another's waiting drag.
+@Suite(.serialized) @MainActor struct TitlebarDragTests {
 	let point = CGPoint(x: 300.5, y: 10.25)
 	let area = CGRect(x: 80, y: 0, width: 520, height: 32)
 
@@ -427,8 +428,16 @@ import Testing
 		}, now: { now })
 	}
 
-	@Test(arguments: [CGVector(dx: 0, dy: 100), CGVector(dx: 0, dy: 0)])
-	func aResizeOrAMoveEndsTheVisitOfAPointerAtRest(move: CGVector) throws {
+	/// How a window's frame changes under a pointer at rest.
+	enum FrameChange: CaseIterable {
+		/// 100 points up, the same size.
+		case move
+		/// 100 points taller, its bottom-left corner kept.
+		case resize
+	}
+
+	@Test(arguments: FrameChange.allCases)
+	func aResizeOrAMoveEndsTheVisitOfAPointerAtRest(change: FrameChange) throws {
 		// Astra, review rounds 14 and 15: the window 100 points taller with its bottom-left corner kept (no move), or
 		// moved 100 points up (no resize), took the page from under the pointer and back.
 		_ = NSApplication.shared
@@ -448,9 +457,10 @@ import Testing
 		let at = try #require(window.pagePoint(ofScreen: resting))
 		let first = try #require(drag.pointer.asked)
 		let original = window.frame
-		let changed = move == .zero
-			? CGRect(x: original.minX, y: original.minY, width: original.width, height: original.height + 100)
-			: original.offsetBy(dx: move.dx, dy: move.dy)
+		let changed = switch change {
+		case .move: original.offsetBy(dx: 0, dy: 100)
+		case .resize: CGRect(x: original.minX, y: original.minY, width: original.width, height: original.height + 100)
+		}
 		window.setFrame(changed, display: false)
 		#expect(sent == [at, nil], "the bar moved away from the pointer")
 		window.setFrame(original, display: false)
@@ -458,7 +468,6 @@ import Testing
 		drag.take(PointerAnswer(ask: first, control: nil))
 		#expect(!drag.pointer.isFree(at: at), "an answer to the visit before counts not for the return")
 	}
-
 
 	@Test func aKeyMakesTheWindowMovableWhileItIsDispatchedForTheWindowMenusShortcuts() async throws {
 		// Opus, review round 15: Fill, Center and Move & Resize by their shortcuts were disabled while the pointer

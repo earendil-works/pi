@@ -5,7 +5,7 @@
 // while the button is hidden or not drawn; a scroll in the titlebar area reaches the page's window with its deltas,
 // fractions and phases, a press of another button with its button number, its drag (with its movement) and its release
 // after it; each button's release follows its own press, also while another button is pressed; none past the window's
-// full screen; nothing in the opaque mode.
+// full screen, also one left by keyboard; nothing in the opaque mode.
 import AppKit
 import Testing
 @testable import PiKit
@@ -185,6 +185,19 @@ import Testing
 			try send(.leftMouseDragged, at: onPage, to: bar, through: forwarder)
 			#expect(page.received.map(\.type) == [.leftMouseDown])
 			#expect(bar.received.map(\.type) == [.leftMouseUp, .leftMouseDragged])
+		}
+	}
+
+	@Test func aPressHeldWhileTheWindowLeftFullScreenByKeyboardIsFollowedNoMore() throws {
+		// Astra, review round 16: left and entered again with no mouse event in between, its release still went to the
+		// page.
+		try forwarding { page, bar, forwarder in
+			try send(.otherMouseDown, at: onPage, to: bar, through: forwarder, button: 2)
+			NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: page)
+			NotificationCenter.default.post(name: NSWindow.didEnterFullScreenNotification, object: page)
+			try send(.otherMouseUp, at: onPage, to: bar, through: forwarder, button: 2)
+			#expect(page.received.map(\.type) == [.otherMouseDown])
+			#expect(bar.received.map(\.type) == [.otherMouseUp])
 		}
 	}
 

@@ -13,7 +13,8 @@
 // could not reach it (no connection, the connection lost, no answer in time); a load that ended otherwise (the page's
 // own redirect loop, an answer WebKit cannot show) ends that navigation only. The safe areas go to the page, the
 // full-screen bar's forwarder on every change, and to the window's drag while the page is on screen; the pointer in the
-// titlebar area goes from the window's drag to the page, the page's answers about it back to the drag.
+// titlebar area goes from the window's drag to the page, the page's answers about it back to the drag. While the page
+// is covered the web view does not keep the keyboard (PageKeyboard.swift).
 import AppKit
 import Observation
 import OSLog
@@ -42,6 +43,7 @@ final class PiWindowModel {
 	@ObservationIgnored private let tracker = ChromeTracker()
 	@ObservationIgnored private var forwarder: FullScreenClickForwarder?
 	@ObservationIgnored private(set) var drag: TitlebarDrag?
+	@ObservationIgnored private var keyboard: PageKeyboard?
 	@ObservationIgnored private weak var window: NSWindow?
 	@ObservationIgnored private var closing: NSObjectProtocol?
 
@@ -88,9 +90,10 @@ final class PiWindowModel {
 		// window until the page is ready.
 		forwarder = FullScreenClickForwarder(window: window)
 		drag = TitlebarDrag(window: window) { [bridge] point in bridge.pointer(point) }
+		keyboard = PageKeyboard(window: window)
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
-		followArea()
+		followCover()
 		closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) {
 			[weak self] _ in MainActor.assumeIsolated { self?.detach() }
 		}
@@ -99,6 +102,7 @@ final class PiWindowModel {
 	private func detach() {
 		forwarder?.stop()
 		drag?.stop()
+		keyboard?.stop()
 		tracker.detach()
 		if let closing { NotificationCenter.default.removeObserver(closing) }
 		closing = nil
@@ -153,7 +157,7 @@ final class PiWindowModel {
 
 	private func measured(_ areas: SafeAreas) {
 		forwarder?.area = areas.titlebarArea
-		followArea()
+		followCover()
 		bridge.update(areas)
 		apply(.measured)
 	}
@@ -165,7 +169,7 @@ final class PiWindowModel {
 		// whoever develops the app reads (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
 		if next != state { Self.log.info("window: \(next.description, privacy: .public)") }
 		state = next
-		followArea()
+		followCover()
 		for effect in effects {
 			switch effect {
 			case .load(let root): _ = page.load(root)
@@ -240,9 +244,11 @@ final class PiWindowModel {
 		}
 	}
 
-	/// Gives the window's drag the titlebar area while the page is on screen, and none while it is covered: no page
-	/// answers about the pointer then, and the window drags as any (from the page's side, the pointer left the area).
-	private func followArea() {
+	/// Follows whether the page is on screen: the window's drag gets the titlebar area while it is, and none while it
+	/// is covered (no page answers about the pointer then, and the window drags as any: from the page's side, the
+	/// pointer left the area); the keyboard is held from a covered page.
+	private func followCover() {
 		drag?.area = state.isShown ? tracker.current?.titlebarArea ?? .zero : .zero
+		keyboard?.follow(shown: state.isShown)
 	}
 }
