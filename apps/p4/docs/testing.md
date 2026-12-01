@@ -246,7 +246,7 @@ it("follows the grants live, on the same hold: Write withheld leaves a reader, r
 | a setting | state plus a method behind a tick (target §3: no settings): its default, the method reaching every holder, a value outside the schema refused, gone with the thing | `plugins/notes/test/server.test.ts:418-478` |
 | making a thing | `n.thingIn` makes one through the things store as server code; a kind with an `input` tests it through the make path (`making` gets it, an input outside the schema is refused) | `plugins/notes/test/server.test.ts:83-99` |
 | reload (8.6) | plugin tier: `n.reload()` while held, pages and holds kept. End to end: `kindE2E`'s `reload`, both holders rebind, nothing reported | `plugins/notes/test/server.test.ts:379-397`; `plugins/notes/test/e2e.test.ts:31-71` |
-| counted work | `n.count("chord.query.runs")` per common action, the number pinned: a shared live query runs once however many hold it, a list once per holder, nothing for what did not change; a change rebuilds only what it changed (every other row keeps its object) | `plugins/notes/test/server.test.ts:480-510`, `:289-306`; the page's rows: `plugins/notes/test/notes-view.test.ts` |
+| counted work | `n.count("chord.query.runs")` per common action, the number pinned: a shared live query runs once however many hold it, a list once per holder, nothing for what did not change; a change rebuilds only what it changed (every other row keeps its object) | `plugins/notes/test/server.test.ts:480-510`, `:289-306`; the page's rows: `plugins/notes/test/notes-view.test.ts` (the props `memo` compares, and in a browser each row's renders, counted by the test's copy of the plugin) |
 | GC (8.7) | every hold released: `assert.ok(await collected([ref]))`; a shared read is released with its last holder | `plugins/notes/test/server.test.ts:512-522` |
 | the store alone | order, uniqueness, bounds, what a clock gone back does (a mocked clock, never a sleep) | `plugins/notes/test/store.test.ts:18-57` |
 | a migration (decision 125) | a store the old version wrote is opened by the new one: every old row reads as the new shape | `apps/p3/plugins/canvas/test/store.test.ts:135-205` |
@@ -314,8 +314,16 @@ try {
   of its own for the owner, a member and a guest, at `PHONE` and `DESKTOP`, light and dark, each case ending with a
   screenshot and no error on the page or the server; `recordFrames()` and `holds()` count the holds the page sends (its
   link frames), for a test of what a view holds.
+- **A page hook's world:** `hooksWorld()` (`plugins/things/test/hooks-world.ts`) opens a page on the hooks probe
+  (`test/plugins/hooks-probe/`: a kind with a state, a method and an event, and one hook per `?probe=`) with the
+  things fixtures; it records the page's link frames as bytes (`holds()`, `releases()`, `released(id)`), holds back
+  every frame from the first one naming a text until the test lets them go (`gate`, `gated`, `release`), so a hold
+  stays loading for exactly as long as the case needs, and drops the page's links as a revoke would (`dropLinks`), so a
+  reference loads again after it was live.
 - **Every case** looks at the phone's viewport (`PHONE`, 390x844, touch emulated) and the desktop's (`DESKTOP`,
-  1280x900), light and dark. Wait for what the page shows (`wait`), never sleep; before a screenshot of a dialog or a
+  1280x900), light and dark. The exception is a test of a hook's logic, which draws nothing of its own (the things
+  layer's page hooks: `useThing`, `useNames`, `useAgentName`, `useAction`, the texts, `useEvents`): it runs at
+  `DESKTOP`, light, once; what the hook's answer is drawn with is tested at every look by its component's tests. Wait for what the page shows (`wait`), never sleep; before a screenshot of a dialog or a
   popup, `settled` waits until its animations ended and checks it is on top. The last case asserts that the server
   reported nothing (`server.errors`) and the page logged no error (`browser.errors`).
 - **Nothing hangs:** a `wait` gives up after 20 s (its failure names the expression, the page's console and a
