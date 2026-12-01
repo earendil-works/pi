@@ -59,6 +59,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/top-bar-slot.test.ts`],
 	},
 	{
+		rule: "a person who isn't an owner never holds control.plugins",
+		file: `${C}/plugins-chip.tsx`,
+		find: "useHeld(ControlPlugins, owner ? {} : undefined)",
+		replace: "useHeld(ControlPlugins, me === undefined ? undefined : {})",
+		tests: [`${C}/test/plugins-chip.test.ts`],
+	},
+	{
 		rule: "a sign-out the server refuses rejects, the page signed in",
 		file: "src/api/v1/sign-out.ts",
 		find: "if (!response.ok && response.status !== 401) throw",
