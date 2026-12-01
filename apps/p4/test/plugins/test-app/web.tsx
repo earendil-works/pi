@@ -24,6 +24,7 @@ import {
 	parsePaneTree,
 	personView,
 	type RouteShape,
+	startPaneDrag,
 	useHostedRoute,
 	usePageView,
 	useRegistry,
@@ -313,10 +314,22 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 			>
 				open
 			</button>
+			<button
+				data-drag-source=""
+				type="button"
+				onPointerDown={(event) => {
+					const key = (event.currentTarget.previousElementSibling?.previousElementSibling as HTMLInputElement)
+						.value;
+					startPaneDrag({ kind: "target", key }, key, event);
+				}}
+			>
+				drag
+			</button>
 			<PaneLayout
 				panes={panes}
 				tree={grid.tree}
 				onChange={(tree) => setGrid({ ...grid, tree })}
+				onExternalDrop={(_at, drop) => route.go({ workspace: drop.key, view: "test-app.items" }, [])}
 				focused={focusedKey}
 				onFocus={(key) => {
 					const tab = grid.tabs[key];

@@ -18,27 +18,35 @@ export type DropTarget =
 /** What a drag shows while it moves: its title, beside the pointer. */
 export type Ghost = { readonly title: string; readonly x: number; readonly y: number };
 
-/** A layout's side of outside drags: its preview of one passing over it, and its drop (none: it takes none). */
-export type DropZone = {
-	readonly preview: (target: DropTarget | undefined, ghost: Ghost | undefined) => void;
-	readonly external: ((at: PaneDropAt, drop: PaneDrop) => void) | undefined;
+/**
+ * The events an outside drag sends a layout's root (the layout's code and the dragging code may be two copies of this
+ * module, the page base's and the layout plugin's, so they meet in the DOM, never in a module's state): its preview
+ * as it passes over (`PREVIEW`, `undefined` when it leaves), and its drop (`DROP`). A root takes outside drops while it
+ * carries `ACCEPTS`.
+ */
+export const PREVIEW = "p4:pane-preview";
+
+/** See `PREVIEW`. */
+export const DROP = "p4:pane-drop";
+
+/** See `PREVIEW`. */
+export const ACCEPTS = "data-pane-drops";
+
+/** What `PREVIEW` carries: the drag over the layout, or `passing: undefined` when it left. */
+export type Preview = {
+	readonly passing: { readonly target: DropTarget | undefined; readonly ghost: Ghost } | undefined;
 };
 
-/** Each mounted layout's zone, by its root element. */
-const zones = new WeakMap<Element, DropZone>();
-
-/** Registers `root`'s drop zone while the layout is mounted; answers its removal. */
-export function registerZone(root: Element, zone: DropZone): () => void {
-	zones.set(root, zone);
-	return () => zones.delete(root);
-}
+/** What `DROP` carries. */
+export type Dropped = { readonly at: PaneDropAt; readonly drop: PaneDrop };
 
 /** How close to a body's edge (a share of its size) a drop splits there. */
 const EDGE = 0.25;
 
 /**
  * Where (`x`, `y`) falls: the innermost layout's root under it, and the place on one of that layout's own groups (none
- * where the point is on the layout but no group of its own, as over a nested layout's).
+ * where the point is on the layout but no group of its own, as over a nested layout's): where a layout's own tab may
+ * drop.
  */
 export function dropAt(
 	x: number,
@@ -48,20 +56,48 @@ export function dropAt(
 	const root = element?.closest("[data-pane-layout]");
 	if (element === null || element === undefined || root === null || root === undefined) return undefined;
 	const group = element.closest<HTMLElement>("[data-pane-group]");
-	const id = group?.dataset.paneGroup;
-	if (group === null || id === undefined || group.closest("[data-pane-layout]") !== root)
-		return { root, target: undefined };
+	return { root, target: group?.closest("[data-pane-layout]") === root ? targetOn(group, element, x, y) : undefined };
+}
+
+/**
+ * Where (`x`, `y`) falls for a drag from outside any layout: the innermost layout under it that takes outside drops
+ * (`accepts`), and the place on the group of that layout the point is in, a nested layout inside it counting as that
+ * group's body.
+ */
+function outsideDropAt(
+	x: number,
+	y: number,
+): { readonly root: Element; readonly target: DropTarget | undefined } | undefined {
+	const element = document.elementFromPoint(x, y);
+	for (
+		let root = element?.closest("[data-pane-layout]");
+		root !== null && root !== undefined;
+		root = root.parentElement?.closest("[data-pane-layout]")
+	) {
+		if (!root.hasAttribute(ACCEPTS)) continue;
+		let group = element!.closest<HTMLElement>("[data-pane-group]");
+		while (group !== null && group.closest("[data-pane-layout]") !== root)
+			group = group.parentElement?.closest<HTMLElement>("[data-pane-group]") ?? null;
+		return { root, target: group === null ? undefined : targetOn(group, element!, x, y) };
+	}
+	return undefined;
+}
+
+/** The place (`x`, `y`) names on `group`: its own tab bar at an index, else its own body's edge or middle. */
+function targetOn(group: HTMLElement, element: Element, x: number, y: number): DropTarget | undefined {
+	const id = group.dataset.paneGroup;
+	if (id === undefined) return undefined;
 	const bar = element.closest("[data-pane-tabs]");
-	if (bar !== null) {
+	if (bar !== null && bar.closest("[data-pane-group]") === group) {
 		const tabs = [...bar.querySelectorAll("[data-pane-tab]")];
 		const index = tabs.findIndex((tab) => {
 			const box = tab.getBoundingClientRect();
 			return x < box.left + box.width / 2;
 		});
-		return { root, target: { kind: "tabs", group: id, index: index === -1 ? tabs.length : index } };
+		return { kind: "tabs", group: id, index: index === -1 ? tabs.length : index };
 	}
-	const body = group.querySelector("[data-pane-body]")?.getBoundingClientRect();
-	if (body === undefined) return { root, target: undefined };
+	const body = group.querySelector(":scope > [data-pane-body]")?.getBoundingClientRect();
+	if (body === undefined) return undefined;
 	const across = (x - body.left) / body.width;
 	const down = (y - body.top) / body.height;
 	const edges: readonly (readonly [PaneEdge, number])[] = [
@@ -71,7 +107,7 @@ export function dropAt(
 		["bottom", 1 - down],
 	];
 	const [edge, distance] = [...edges].sort((a, b) => a[1] - b[1])[0]!;
-	return { root, target: { kind: "body", group: id, edge: distance < EDGE ? edge : "center" } };
+	return { kind: "body", group: id, edge: distance < EDGE ? edge : "center" };
 }
 
 /** How far (px) a pointer moves before it drags. */
@@ -126,29 +162,30 @@ export function startPaneDrag(
 	title: string,
 	event: { readonly pointerId: number; readonly clientX: number; readonly clientY: number },
 ): void {
-	let shown: DropZone | undefined;
-	const show = (zone: DropZone | undefined, target: DropTarget | undefined, ghost: Ghost | undefined) => {
-		if (shown !== undefined && shown !== zone) shown.preview(undefined, undefined);
-		shown = zone;
-		zone?.preview(target, ghost);
-	};
-	const accepting = (x: number, y: number) => {
-		const hit = dropAt(x, y);
-		const zone = hit === undefined ? undefined : zones.get(hit.root);
-		return zone?.external === undefined ? undefined : { zone, target: hit?.target };
+	let shown: Element | undefined;
+	const show = (root: Element | undefined, passing: Preview["passing"]) => {
+		if (shown !== undefined && shown !== root) {
+			shown.dispatchEvent(new CustomEvent<Preview>(PREVIEW, { detail: { passing: undefined } }));
+		}
+		shown = root;
+		root?.dispatchEvent(new CustomEvent<Preview>(PREVIEW, { detail: { passing } }));
 	};
 	followDrag(
 		event,
 		(x, y) => {
-			const over = accepting(x, y);
-			show(over?.zone, over?.target, over === undefined ? undefined : { title, x, y });
+			const over = outsideDropAt(x, y);
+			show(over?.root, over === undefined ? undefined : { target: over.target, ghost: { title, x, y } });
 		},
 		(at) => {
-			const over = at === undefined ? undefined : accepting(at.x, at.y);
-			show(undefined, undefined, undefined);
+			const over = at === undefined ? undefined : outsideDropAt(at.x, at.y);
+			show(undefined, undefined);
 			const target = over?.target;
 			if (over === undefined || target === undefined) return;
-			over.zone.external?.({ group: target.group, edge: target.kind === "tabs" ? "center" : target.edge }, drop);
+			const dropped: Dropped = {
+				at: { group: target.group, edge: target.kind === "tabs" ? "center" : target.edge },
+				drop,
+			};
+			over.root.dispatchEvent(new CustomEvent<Dropped>(DROP, { detail: dropped }));
 		},
 	);
 }

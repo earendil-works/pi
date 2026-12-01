@@ -12,7 +12,17 @@ import { useMessages } from "@earendil-works/p4/v1/web";
 import { Fragment, type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import type { Pane, PaneLayoutProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { type DropTarget, dropAt, followDrag, type Ghost, registerZone } from "./pane-drag.ts";
+import {
+	ACCEPTS,
+	DROP,
+	type Dropped,
+	type DropTarget,
+	dropAt,
+	followDrag,
+	type Ghost,
+	PREVIEW,
+	type Preview,
+} from "./pane-drag.ts";
 import styles from "./pane-splits.module.css";
 import { TabBar } from "./tab-bar.tsx";
 import {
@@ -52,10 +62,22 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 	useEffect(() => {
 		const element = root.current;
 		if (element === null) return;
-		return registerZone(element, {
-			preview: (target, ghost) => setOutside({ target, ghost }),
-			external: accepts ? (at, payload) => latest.current.onExternalDrop?.(at, payload) : undefined,
-		});
+		const preview = (event: Event) => {
+			// Only `startPaneDrag` sends this event, with its detail.
+			setOutside((event as CustomEvent<Preview>).detail.passing ?? NONE);
+		};
+		const dropped = (event: Event) => {
+			const { at, drop } = (event as CustomEvent<Dropped>).detail;
+			latest.current.onExternalDrop?.(at, drop);
+		};
+		element.toggleAttribute(ACCEPTS, accepts);
+		element.addEventListener(PREVIEW, preview);
+		element.addEventListener(DROP, dropped);
+		return () => {
+			element.removeAttribute(ACCEPTS);
+			element.removeEventListener(PREVIEW, preview);
+			element.removeEventListener(DROP, dropped);
+		};
 	}, [root, accepts]);
 	const panes = new Map(props.panes.map((pane) => [pane.id, pane]));
 	const startDrag = (pane: string, event: ReactPointerEvent) => {
