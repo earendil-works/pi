@@ -1,4 +1,5 @@
 import { createServer, type Server } from "node:http";
+import { createConnection } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startOAuthCallbackServer, waitForCallbackOrManualInput } from "../src/auth/oauth/callback-server.ts";
 import type { AuthPrompt, ProviderAuthInteraction } from "../src/auth/types.ts";
@@ -168,6 +169,69 @@ describe.sequential("OAuth callback server", () => {
 		} finally {
 			blocker.close();
 		}
+	});
+
+	// #12724
+	it("closes spare preconnected sockets on close() so a retry on the same port is not hijacked", async () => {
+		const first = await start<string>({ state: "state-1" });
+		const port = Number(new URL(first.redirectUri).port);
+
+		// Simulate a browser preconnect socket that has not sent a request yet.
+		const spare = createConnection({ host: "127.0.0.1", port });
+		await new Promise<void>((resolve, reject) => {
+			spare.once("connect", resolve);
+			spare.once("error", reject);
+		});
+
+		try {
+			const closed = new Promise<boolean>((resolve) => {
+				const timer = setTimeout(() => resolve(false), 500);
+				spare.once("close", () => {
+					clearTimeout(timer);
+					resolve(true);
+				});
+			});
+
+			first.close();
+			expect(await closed).toBe(true);
+
+			const second = await start<string>({ port, state: "state-2" });
+			const response = await page(
+				await nativeFetch(callbackUrl(second.redirectUri, { code: "retry-code", state: "state-2" })),
+			);
+			expect(response.status).toBe(200);
+			await expect(second.wait()).resolves.toBe("completed:retry-code");
+		} finally {
+			spare.destroy();
+		}
+	});
+
+	// #12724
+	it("flushes the HTML page with Connection: close when close() runs immediately after wait() settles", async () => {
+		const successServer = await start<string>();
+		const successWait = successServer.wait().finally(() => successServer.close());
+		const successResponse = await nativeFetch(
+			callbackUrl(successServer.redirectUri, { code: "flushed", state: "expected-state" }),
+		);
+		expect(successResponse.status).toBe(200);
+		expect(successResponse.headers.get("connection")?.toLowerCase()).toBe("close");
+		expect(await successResponse.text()).toContain("Signed in to Example.");
+		await expect(successWait).resolves.toBe("completed:flushed");
+
+		const errorServer = await start<string>();
+		const errorWait = errorServer.wait().finally(() => errorServer.close());
+		errorWait.catch(() => undefined);
+		const errorResponse = await nativeFetch(
+			callbackUrl(errorServer.redirectUri, {
+				error: "access_denied",
+				error_description: "Denied",
+				state: "expected-state",
+			}),
+		);
+		expect(errorResponse.status).toBe(400);
+		expect(errorResponse.headers.get("connection")?.toLowerCase()).toBe("close");
+		expect(await errorResponse.text()).toContain("Denied");
+		await expect(errorWait).rejects.toThrow("Example authorization failed: Denied");
 	});
 });
 

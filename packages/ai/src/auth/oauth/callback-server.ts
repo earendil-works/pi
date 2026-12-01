@@ -42,9 +42,24 @@ export interface OAuthCallbackServer<T> {
 	close(): void;
 }
 
-function sendPage(response: ServerResponse, status: number, html: string): void {
-	response.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-	response.end(html);
+function sendPage(response: ServerResponse, status: number, html: string, onFinished?: () => void): void {
+	response.writeHead(status, {
+		"content-type": "text/html; charset=utf-8",
+		"cache-control": "no-store",
+		connection: "close",
+	});
+	if (!onFinished) {
+		response.end(html);
+		return;
+	}
+	let called = false;
+	const done = () => {
+		if (called) return;
+		called = true;
+		onFinished();
+	};
+	response.once("close", done);
+	response.end(html, done);
 }
 
 export async function startOAuthCallbackServer<T>(
@@ -93,8 +108,9 @@ export async function startOAuthCallbackServer<T>(
 			const error = url.searchParams.get("error");
 			if (error) {
 				const description = url.searchParams.get("error_description") ?? error;
-				sendPage(response, 400, oauthErrorHtml(`${providerName} authorization failed.`, description));
-				finish({ error: new Error(`${providerName} authorization failed: ${description}`) });
+				sendPage(response, 400, oauthErrorHtml(`${providerName} authorization failed.`, description), () =>
+					finish({ error: new Error(`${providerName} authorization failed: ${description}`) }),
+				);
 				return;
 			}
 			const code = url.searchParams.get("code");
@@ -105,12 +121,17 @@ export async function startOAuthCallbackServer<T>(
 			claimed = true;
 			try {
 				const value = await options.complete(code);
-				sendPage(response, 200, oauthSuccessHtml(`Signed in to ${providerName}. You may now close this page.`));
-				finish({ value });
+				sendPage(
+					response,
+					200,
+					oauthSuccessHtml(`Signed in to ${providerName}. You may now close this page.`),
+					() => finish({ value }),
+				);
 			} catch (error) {
 				const failure = error instanceof Error ? error : new Error(String(error));
-				sendPage(response, 502, oauthErrorHtml(`${providerName} sign-in failed.`, failure.message));
-				finish({ error: failure });
+				sendPage(response, 502, oauthErrorHtml(`${providerName} sign-in failed.`, failure.message), () =>
+					finish({ error: failure }),
+				);
 			}
 		})();
 	});
@@ -125,6 +146,7 @@ export async function startOAuthCallbackServer<T>(
 	const address = server.address();
 	if (!address || typeof address === "string") {
 		server.close();
+		server.closeAllConnections();
 		throw new Error("OAuth callback server did not bind to TCP");
 	}
 
@@ -143,6 +165,10 @@ export async function startOAuthCallbackServer<T>(
 		close: () => {
 			finish({ error: new Error("OAuth callback server closed") });
 			server.close();
+			// close() only stops accepting new connections. Browsers open spare connections ahead of
+			// time, and one that has not sent a request yet stays attached to this server and can
+			// intercept a later login on the same port with "State mismatch.".
+			server.closeAllConnections();
 		},
 	};
 }
