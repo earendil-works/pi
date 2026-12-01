@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 185, newest
+The decisions behind the target API (`target-api.md`), items 1 to 186, newest
 last, with who decided and why. Later items win over earlier ones; `target-api.md` states the result and wins where an
 old item differs. Items marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he
 overturns them. References to review notes and scratch files of the time are kept as names only; those files are not in
@@ -1342,3 +1342,22 @@ problem and recommendation.
      (`KindHooks`, `things.kind-hooks`); otherwise they are separate. Rejected: a workspace row in `things.things` with
      a variant field, either in `kind` (bending it) or beside it (a second axis); `Workspace` as an interface with a
      contract per workspace kind (every holder would resolve a kind first).
+
+186. DECIDED (main session, 2026-12-01; plan of the presence, people and tick rules item, Mario's 147, 163 and 182
+     applied): **one cell is its manual row; invites and the Guests group.**
+     - **A cell write sets the manual source's row only** (`Workspace.setTick`): the cell's rows of other sources (the
+       maker's, a kind's defaults, a share's later) stay and count as routes, so a ✕ beside a maker's ✓ withholds and
+       clearing it gives again. Who clicked is not stored (`manual`, item 182); no cleanup takes the row back.
+       Rejected: a write replacing every source's rows of the cell (main's; its "none" erased a kind's default for good).
+     - **The store refuses, in the write:** a management tick given to the Agents row (withholding it there stays: a
+       veto); an owner's Manage ticks withheld; any row naming a workspace's Guests group; a workspace-managed group
+       put in or named by a row outside its subtree (162).
+     - **Guests are a workspace's own Guests group** (an outside group the workspace manages, made at its first guest),
+       its ticks each kind's `guests` ticks capped per tick by Everyone here, never rows of its own; shares and their
+       levels (98, 100, 103) come later with their own item.
+     - **An invite redeems first, then signs in:** the redemption makes the new person and puts them in in one commit
+       (checked again: the maker's Manage people, the group's manager, expiry), then the sign-in plugin's `invite`
+       provider issues the sign-in, then the link is spent; a one-use link stays marked with its new person until then,
+       so a failed sign-in spends nothing. Rejected: making the person through the sign-in flow first (a redemption
+       refused afterwards left a person in no workspace). A person's or an agent's invite writes by hand (182); an
+       automated source's writes are its own, taken back by its cleanup with the links it made.

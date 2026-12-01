@@ -188,8 +188,8 @@ Every form that gives or withholds ticks stands on the same three layers. Use th
 
 1. **Data and write.** `WhoMay { workspace, thing }` is live, one line per party with its label and cells, filtered by
    the people rules of chapter 6. `Workspace.setTick({ thing, party, tick, value })` writes one local cell (this
-   workspace, party, tick); `value` is `"none" | "given" | "withheld"`. Other sources' rows (the maker's, the kind's
-   defaults) stay. `thing` may be the workspace itself: its own ticks (Make, Link, Hide, ...) are set the same way. A
+   workspace, party, tick): its manual row, an act by hand (who clicked isn't stored, and no cleanup takes it back);
+   `value` is `"none" | "given" | "withheld"`. Other sources' rows (the maker's, the kind's defaults) stay, as routes. `thing` may be the workspace itself: its own ticks (Make, Link, Hide, ...) are set the same way. A
    row for a party not shown yet is added by setting a tick for it.
 2. **Headless.** `useWhoMay(workspace, thing, { ticks?, parties? })` answers `{ kind: "loading" }`,
    `{ kind: "denied" }` or `{ kind: "ready", ticks, lines, set, toggle }`. A line is `{ party, label, cells }`; a cell
