@@ -143,7 +143,10 @@ function settingsFace(target: Target, piece: readonly string[], pick: ReturnType
 			return WAIT;
 		case "denied":
 			return shown({ kind: "denied", target });
-		default:
+		// The reader may see the target, whatever view the order would pick: its Settings face.
+		case "settings":
+		case "none":
+		case "view":
 			return shown({
 				kind: "target",
 				target,

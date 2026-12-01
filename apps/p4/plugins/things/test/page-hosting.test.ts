@@ -122,7 +122,8 @@ WebSocket.prototype.send = function (data) {
 });
 
 describe("a target denied to the reader", { skip: BROWSER_SKIP }, () => {
-	it("is denied in its Settings face as in its view: both deep links show Not available (Astra)", async () => {
+	// Astra's round-1 probe.
+	it("is denied in its Settings face as in its view: both deep links show Not available", async () => {
 		await paging("kim", async (page, { secret }) => {
 			for (const path of [`/w/${secret}`, `/w/${secret}/settings`]) {
 				await page.open(path);

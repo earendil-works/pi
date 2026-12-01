@@ -125,7 +125,8 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("a drag and the history", { skip: BROWSER_SKIP }, () => {
-	it("dragging the focused tab or another one to a group's edge adds no entry and keeps the focus (Astra)", async () => {
+	// Astra's round-1 probe.
+	it("dragging the focused tab or another one to a group's edge adds no entry and keeps the focus", async () => {
 		await paging("anna", async (page, { C }) => {
 			for (const pane of ["p1", "p2"]) {
 				const path = `/w/${C}/p1?view=test-app.items`;

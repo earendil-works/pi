@@ -475,7 +475,8 @@ describe("the page's binding (pure)", () => {
 });
 
 describe("the page's reports of a refusal", () => {
-	it("tells one naming a party to update once per registration and interface, kept no longer than the registration (Opus)", async (t) => {
+	// Opus's round-1 nit: a GC test per cache.
+	it("tells one naming a party to update once per registration and interface, kept no longer than the registration", async (t) => {
 		const reported = t.mock.method(console, "error", () => {});
 		const behind = new PluginError("interface_version", "things: behind", {});
 		let page: ThingPage | undefined = { kind: "test.box", info: BoxV2.info, views: [] };
