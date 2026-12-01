@@ -4,11 +4,21 @@
 // (`useAgentName`, where an agent wrote it). A row renders again only when its note or the writer changes: the server
 // keeps an unchanged note's object, so a note added renders one row.
 
+import { Button, Form, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
-import { type ThingViewProps, useAction, useAgentName, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import {
+	DeleteIcon,
+	EditIcon,
+	type ThingViewProps,
+	useAction,
+	useAgentName,
+	useMessages,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
 import { memo, useMemo, useState } from "react";
 import type { Author, Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import styles from "./notes.module.css";
 
 /** The notebook: its notes for a reader, an add box for a writer, both for a caller with Read and Write. */
 export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
@@ -27,27 +37,36 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 	);
 	const onRemove = useMemo(() => write && ((id: string) => run((ctx) => write.remove({ id }, ctx))), [write, run]);
 	return (
-		<section>
+		<section className={styles.part}>
 			{write && <AddNote onAdd={(text) => action.run((ctx) => write.add({ text }, ctx))} />}
 			{read === undefined ? (
-				<p>{t("writeOnly")}</p>
+				<Text className={styles.faded}>{t("writeOnly")}</Text>
 			) : list === undefined ? (
-				<p>{t("loading")}</p>
+				<Text className={styles.faded}>{t("loading")}</Text>
 			) : list.rows.length === 0 ? (
-				<p>{t("empty")}</p>
+				<Text className={styles.faded}>{t("empty")}</Text>
 			) : (
-				<ul>
+				<ul className={styles.rows}>
 					{list.rows.map((note) => (
 						<NoteRow key={note.id} note={note} onEdit={onEdit} onRemove={onRemove} />
 					))}
 				</ul>
 			)}
 			{read && list?.moreAfter && (
-				<button type="button" onClick={() => action.run((ctx) => read.more(ctx))}>
+				<Button
+					className={styles.more}
+					density="compact"
+					hierarchy="tertiary"
+					onClick={() => action.run((ctx) => read.more(ctx))}
+				>
 					{t("more")}
-				</button>
+				</Button>
 			)}
-			{action.error && <p role="alert">{action.error}</p>}
+			{action.error && (
+				<Text className={styles.error} role="alert">
+					{action.error}
+				</Text>
+			)}
 		</section>
 	);
 }
@@ -66,36 +85,52 @@ const NoteRow = memo(function NoteRow({
 	const { t } = useMessages(messages);
 	if (editing !== undefined && onEdit !== undefined) {
 		return (
-			<li>
-				<textarea value={editing} onChange={(event) => setEditing(event.target.value)} />
-				<button
-					type="button"
+			<li className={`${styles.row} ${styles.editing}`}>
+				<TextArea aria-label={t("edit")} onValueChange={(value: string) => setEditing(value)} value={editing} />
+				<Button
+					density="compact"
 					onClick={() => {
 						onEdit(note.id, editing);
 						setEditing(undefined);
 					}}
 				>
 					{t("save")}
-				</button>
-				<button type="button" onClick={() => setEditing(undefined)}>
+				</Button>
+				<Button density="compact" hierarchy="tertiary" onClick={() => setEditing(undefined)}>
 					{t("cancel")}
-				</button>
+				</Button>
 			</li>
 		);
 	}
 	return (
-		<li>
-			<p>{note.text}</p>
-			<Written author={note.author} at={note.at} />
-			{onEdit && (
-				<button type="button" onClick={() => setEditing(note.text)}>
-					{t("edit")}
-				</button>
-			)}
-			{onRemove && (
-				<button type="button" onClick={() => onRemove(note.id)}>
-					{t("remove")}
-				</button>
+		<li className={styles.row}>
+			<div className={styles.body}>
+				<Text className={styles.text}>{note.text}</Text>
+				<Written author={note.author} at={note.at} />
+			</div>
+			{onEdit === undefined && onRemove === undefined ? null : (
+				<div className={styles.controls}>
+					{onEdit && (
+						<IconButton
+							aria-label={t("edit")}
+							density="default"
+							hierarchy="tertiary"
+							onClick={() => setEditing(note.text)}
+						>
+							<EditIcon />
+						</IconButton>
+					)}
+					{onRemove && (
+						<IconButton
+							aria-label={t("remove")}
+							density="default"
+							hierarchy="tertiary"
+							onClick={() => onRemove(note.id)}
+						>
+							<DeleteIcon />
+						</IconButton>
+					)}
+				</div>
 			)}
 		</li>
 	);
@@ -105,30 +140,40 @@ const NoteRow = memo(function NoteRow({
 function Written({ author, at }: { readonly author: Author; readonly at: number }) {
 	const { t } = useMessages(messages);
 	if (author.kind === "agent") return <AgentWritten session={author.session} at={at} />;
-	return <small>{t("written", author.kind === "person" ? author.name : t("byPi"), at)}</small>;
+	return (
+		<span className={styles.written}>{t("written", author.kind === "person" ? author.name : t("byPi"), at)}</span>
+	);
 }
 
 /** A note an agent wrote: its session's name for a reader present in that session, else "an agent". */
 function AgentWritten({ session, at }: { readonly session: string; readonly at: number }) {
 	const { t } = useMessages(messages);
-	return <small>{t("written", useAgentName(session), at)}</small>;
+	return <span className={styles.written}>{t("written", useAgentName(session), at)}</span>;
 }
 
-/** The box a writer adds a note with. */
+/** The box a writer adds a note with: Add stays off while it holds only blanks. */
 function AddNote({ onAdd }: { readonly onAdd: (text: string) => void }) {
 	const [text, setText] = useState("");
 	const { t } = useMessages(messages);
+	const blank = text.trim() === "";
 	return (
-		<form
-			onSubmit={(event) => {
-				event.preventDefault();
-				if (text.trim() === "") return;
+		<Form
+			className={styles.add}
+			onFormSubmit={() => {
+				if (blank) return;
 				onAdd(text);
 				setText("");
 			}}
 		>
-			<textarea value={text} placeholder={t("newNote")} onChange={(event) => setText(event.target.value)} />
-			<button type="submit">{t("add")}</button>
-		</form>
+			<TextArea
+				aria-label={t("newNote")}
+				onValueChange={(value: string) => setText(value)}
+				placeholder={t("newNote")}
+				value={text}
+			/>
+			<Button disabled={blank} type="submit">
+				{t("add")}
+			</Button>
+		</Form>
 	);
 }
