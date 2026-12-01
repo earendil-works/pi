@@ -30,10 +30,9 @@ export function useOwnerPlugins(): Reference<typeof ControlPlugins> | undefined 
 export function usePluginsChip(): ChipState {
 	const plugins = useOwnerPlugins();
 	const marks = useWatch(plugins?.marks);
-	const failedAtStart = useWatch(plugins?.failedAtStart);
-	const lastApply = useWatch(plugins?.lastApply);
-	if (marks === undefined || failedAtStart === undefined || lastApply === undefined) return { kind: "none" };
-	return chipState(marks, { failedAtStart, lastApply });
+	const failures = useWatch(plugins?.failures);
+	if (marks === undefined || failures === undefined) return { kind: "none" };
+	return chipState(marks, failures);
 }
 
 /** The chip, for a state that shows one: its icon and words, on a phone its icon alone (the words its name). */
