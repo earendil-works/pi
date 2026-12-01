@@ -4,11 +4,12 @@
 
 ### Breaking Changes
 
-- Renamed OpenRouter's chat-completions image API from `openrouter-images` to `openrouter-chat-images`
+- Renamed OpenRouter's chat-completions image API from `openrouter-images` to `openrouter-chat-images`; `openrouter-images` now refers to OpenRouter's `POST <baseUrl>/images` endpoint
 
 ### Added
 
 - Added `sessionId` to `ClassifierOptions` and `ImagesOptions`, forwarded by `pi-decision` and `pi-image`
+- Added the `openrouter-images` API (`POST <baseUrl>/images`) for OpenRouter image models that are not served on `/chat/completions`, and updated the OpenRouter catalog source to select between `openrouter-images` and `openrouter-chat-images` from each model's `endpoints`
 
 ### Changed
 

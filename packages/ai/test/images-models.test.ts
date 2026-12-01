@@ -393,11 +393,15 @@ describe("Models with image models", () => {
 		expect(images.length).toBeGreaterThan(0);
 		expect(provider.getModels().every((model) => isModelType(model, "chat"))).toBe(true);
 		expect(provider.getAllModels?.().some((model) => isModelType(model, "image"))).toBe(true);
-		expect(images.every((m) => m.type === "image" && m.api === "openrouter-chat-images")).toBe(true);
+		expect(
+			images.every(
+				(m) => m.type === "image" && (m.api === "openrouter-chat-images" || m.api === "openrouter-images"),
+			),
+		).toBe(true);
 		expect(
 			models
 				.getModelsOfType("image")
-				.filter((m) => m.api === "openrouter-chat-images")
+				.filter((m) => m.api === "openrouter-chat-images" || m.api === "openrouter-images")
 				.every((m) => m.provider === "openrouter"),
 		).toBe(true);
 
