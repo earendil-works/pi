@@ -3,8 +3,8 @@
 // sign-in cookie for the current token, named per Pi as p3's `p3-<id>`, a 403 for any other) and answers every other
 // request with an empty document, as a p3 whose page has not rendered yet would look to the app (`/early`: one whose
 // script says `ready` at once and to each `show`; `/cut`: the start of one, then the connection reset; `/stall`: the
-// start of one, never the rest), recording the sign-in cookies it came with, its own and any other Pi's. Its answers
-// can be held back (`hold`) to keep a navigation provisional.
+// start of one, never the rest; `/redirect-loop`: a redirect to itself), recording the sign-in cookies it came with,
+// its own and any other Pi's. Its answers can be held back (`hold`) to keep a navigation provisional.
 import Darwin
 import Foundation
 @testable import PiKit
@@ -100,8 +100,12 @@ final class TestPi: @unchecked Sendable {
 				start(client, reset: path == "/cut")
 				return
 			}
-			let body = path == "/early" ? Self.early : "<!doctype html><title>Pi</title><div id=root></div>"
-			response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+			if path == "/redirect-loop" {
+				response = "HTTP/1.1 302 Found\r\nLocation: /redirect-loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+			} else {
+				let body = path == "/early" ? Self.early : "<!doctype html><title>Pi</title><div id=root></div>"
+				response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+			}
 		}
 		_ = Array(response.utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
 	}

@@ -8,9 +8,12 @@
 // version with the number of the values the app sent it after its commit, or a later one (the values with it are on
 // screen); until then, and again for each new document (a reload, a page restored from the back-forward cache), the
 // window shows the cover in the page's background colour, so nothing flashes. When the page's process ends or the Pi
-// goes away it signs in again: a Pi started again may have another port and another sign-in key. The safe areas go to
-// the page, the window's drag and the full-screen bar's forwarder on every change; the page's controls go to the
-// window's drag.
+// goes away it signs in again, once at a time (a sign-in under way loads the root, which ends the document shown
+// before): a Pi started again may have another port and another sign-in key. The Pi counts as gone only when a load
+// could not reach it (no connection, the connection lost, no answer in time); a load that ended otherwise (the page's
+// own redirect loop, an answer WebKit cannot show) ends that navigation only. The safe areas go to the page, the
+// window's drag and the full-screen bar's forwarder on every change; the current document's controls go to the window's
+// drag, also to a window that hosts the page anew.
 import AppKit
 import Observation
 import OSLog
@@ -26,12 +29,17 @@ final class PiWindowModel {
 	@ObservationIgnored private var runs = 0
 	/// The document whose load failed after its commit, if any (`WindowState.lostThePi`).
 	@ObservationIgnored private var cutOff: Int?
+	/// The run whose sign-in is under way, if any: a load failing meanwhile (one a run given up started, say) starts no
+	/// second sign-in in that run; the one under way loads the root.
+	@ObservationIgnored private var signingIn: Int?
+	/// The current document's controls in the titlebar area: the drag of each window that hosts the page gets them.
+	@ObservationIgnored private var controls: [CGRect] = []
 
 	let page: WebPage
 	@ObservationIgnored private let cookies: WKHTTPCookieStore
 	@ObservationIgnored private let channel: CommandChannel
 	@ObservationIgnored private let bridge: HostBridge
-	@ObservationIgnored private let navigation = PageNavigation()
+	@ObservationIgnored private let navigation: PageNavigation
 	@ObservationIgnored private let dialogs = PageDialogs()
 	@ObservationIgnored private let tracker = ChromeTracker()
 	@ObservationIgnored private var forwarder: FullScreenClickForwarder?
@@ -50,8 +58,9 @@ final class PiWindowModel {
 		return URL.homeDirectory.appending(path: ".pi/p3/default", directoryHint: .isDirectory)
 	}
 
-	/// The model of a window showing the Pi in `dataDirectory` (the one the app shows by default).
-	init(dataDirectory: URL = PiWindowModel.dataDirectory) {
+	/// The model of a window showing the Pi in `dataDirectory` (the one the app shows by default); a link to another site
+	/// goes to `open` (the person's browser).
+	init(dataDirectory: URL = PiWindowModel.dataDirectory, open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }) {
 		// Resolved once, for the channel and the store alike: a link moved meanwhile cannot sign another Pi in here.
 		let directory = piDataDirectory(dataDirectory)
 		channel = CommandChannel(dataDirectory: directory)
@@ -59,7 +68,10 @@ final class PiWindowModel {
 		configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: piDataStoreID(for: directory))
 		cookies = configuration.websiteDataStore.httpCookieStore
 		bridge = HostBridge(configuration: &configuration)
+		navigation = PageNavigation(open: open)
 		page = WebPage(configuration: configuration, navigationDecider: navigation, dialogPresenter: dialogs)
+		// In every configuration while the app is a developer's (`com.earendil.pi.dev`); the packaged app ties it to its
+		// build configuration (ERNDL-1087).
 		page.isInspectable = true
 		bridge.page = page
 		bridge.onMessage = { [weak self] message in self?.received(message) }
@@ -78,6 +90,7 @@ final class PiWindowModel {
 		// window until the page is ready.
 		forwarder = FullScreenClickForwarder(window: window)
 		drag = TitlebarDrag(window: window)
+		drag?.controls = controls
 		tracker.attach(window)
 		// The tracker reports changes only; a window of the same size as the one before is none.
 		drag?.area = tracker.current?.titlebarArea ?? .zero
@@ -108,9 +121,12 @@ final class PiWindowModel {
 	}
 
 	/// Asks the command channel until a Pi answers and the web view is signed in with its owner link, then loads the
-	/// Pi's root once the safe areas are measured. The document shown until then is trusted no more.
+	/// Pi's root once the safe areas are measured. The document shown until then is trusted no more. Nothing while this
+	/// run signs in already.
 	private func signIn(_ run: Int) async {
-		guard run == runs else { return }
+		guard run == runs, signingIn != run else { return }
+		signingIn = run
+		defer { if signingIn == run { signingIn = nil } }
 		apply(.signInStarted)
 		cutOff = nil
 		bridge.origin = nil
@@ -156,7 +172,7 @@ final class PiWindowModel {
 		for effect in effects {
 			switch effect {
 			case .load(let root): _ = page.load(root)
-			case .clearControls: drag?.controls = []
+			case .clearControls: keep(controls: [])
 			}
 		}
 	}
@@ -191,9 +207,10 @@ final class PiWindowModel {
 			} catch WebPage.NavigationError.pageClosed {
 				return
 			} catch {
-				// A load the page or the app cancelled (another navigation replaced it if WebKit is still loading), or one
-				// that failed after its commit: WebPage throws the URL error itself then (one before the commit is caught
-				// above), and the document it cut off may never say `ready`.
+				// A load the page or the app cancelled (another navigation replaced it if WebKit is still loading), one that
+				// reached the Pi but ended without a document (a redirect loop), or one that failed after its commit: WebPage
+				// throws the URL error itself then (one before the commit is caught above), and the document it cut off may
+				// never say `ready`.
 				guard run == runs else { return }
 				if Self.unreachable(error), case .loading(let loading) = state {
 					cutOff = loading.document
@@ -204,17 +221,29 @@ final class PiWindowModel {
 		}
 	}
 
-	/// Whether a failed load means the Pi is gone (not a load the page or the app cancelled).
+	/// Whether a failed load means the Pi is gone: it could not be reached, as the Windows app's `Unreachable` (not a load
+	/// the page or the app cancelled, not a load the Pi answered, a redirect loop included).
 	private static func unreachable(_ error: any Error) -> Bool {
 		let error = error as NSError
-		return error.domain == NSURLErrorDomain && error.code != NSURLErrorCancelled
+		return error.domain == NSURLErrorDomain && Self.unreachableCodes.contains(error.code)
 	}
+
+	private static let unreachableCodes: Set<Int> = [
+		NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost, NSURLErrorNotConnectedToInternet,
+		NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed, NSURLErrorTimedOut,
+	]
 
 	private func received(_ message: PageMessage) {
 		switch message {
 		case .hello(let version): apply(.hello(version: version))
 		case .ready(let sequence): apply(.ready(sequence: sequence))
-		case .controls(let sequence, let rects): if state.takesControls(sequence) { drag?.controls = rects }
+		case .controls(let sequence, let rects): if state.takesControls(sequence) { keep(controls: rects) }
 		}
+	}
+
+	/// Keeps `rects` as the current document's controls and gives them to the window's drag.
+	private func keep(controls rects: [CGRect]) {
+		controls = rects
+		drag?.controls = rects
 	}
 }

@@ -4,8 +4,9 @@
 // one before used up), takes the owner link's post with a sign-in cookie for the current token only (403 otherwise),
 // and serves, to a request with that cookie, a blank page whose script speaks the host bridge's page side: `hello` in
 // version 1, then `ready` at its start and for each `show`, with the number of the values applied last, once the first
-// contentful paint was reported and the frame with those values is on screen
-// (`apps/p3/plugins/host-bridge/page-bridge.ts`). The data directory must not exist yet. Runs until stopped.
+// contentful paint was reported and the frame with those values is on screen: a copy of the rule of
+// `apps/p3/plugins/host-bridge/page-bridge.ts`, to keep in step with it. The data directory must not exist yet. Runs
+// until stopped.
 //
 //   node stand-in-pi.mjs <new data directory>
 import { randomUUID } from "node:crypto";
@@ -37,14 +38,28 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <body style="margin:0;background:#f8f8f8"><div id="root"><p style="font:13px -apple-system;padding:60px 20px">Blank page.</p></div>
 <script>
 const send = (message) => window.webkit?.messageHandlers?.piHost?.postMessage(message);
-// The bridge's rule: ready at the start and for each show, with the number of the values applied last, once the first
-// frame with content and the frame with those values are on screen (painted, and the next one begun).
+// The bridge's rule, a copy of page-bridge.ts's (keep it in step): ready at the start and for each show, with the
+// number of the values applied last, once the first frame with content and the frame with those values are on screen.
+// afterFrames is page-bridge.ts's: a frame begun, then a task after it (after that frame's paint), count times.
 let sequence = window.piHost?.sequence ?? 0;
 let owed = true;
 let shown = false;
 let settled = false;
-let frame = 0;
-let timer;
+let cancelSettle = () => {};
+const afterFrames = (count, done) => {
+	let frame = 0;
+	let timer;
+	const step = (left) => {
+		frame = requestAnimationFrame(() => {
+			timer = setTimeout(() => (left > 1 ? step(left - 1) : done()), 0);
+		});
+	};
+	step(count);
+	return () => {
+		cancelAnimationFrame(frame);
+		clearTimeout(timer);
+	};
+};
 const answer = () => {
 	if (!shown || !settled) return;
 	owed = false;
@@ -52,15 +67,10 @@ const answer = () => {
 };
 const settle = () => {
 	settled = false;
-	cancelAnimationFrame(frame);
-	clearTimeout(timer);
-	frame = requestAnimationFrame(() => {
-		frame = requestAnimationFrame(() => {
-			timer = setTimeout(() => {
-				settled = true;
-				answer();
-			}, 0);
-		});
+	cancelSettle();
+	cancelSettle = afterFrames(2, () => {
+		settled = true;
+		answer();
 	});
 };
 send({ kind: "hello", version: 1 });
@@ -74,12 +84,10 @@ addEventListener("pi-host", (event) => {
 new PerformanceObserver((list, observer) => {
 	if (list.getEntriesByName("first-contentful-paint").length === 0) return;
 	observer.disconnect();
-	requestAnimationFrame(() =>
-		setTimeout(() => {
-			shown = true;
-			answer();
-		}, 0),
-	);
+	afterFrames(1, () => {
+		shown = true;
+		answer();
+	});
 }).observe({ type: "paint", buffered: true });
 </script></body></html>`;
 

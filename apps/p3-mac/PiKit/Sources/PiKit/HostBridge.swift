@@ -7,7 +7,8 @@
 //   0, safeAreas }`, a user script at document start: WebKit runs it as it creates the document, before the app learns
 //   of the commit and sends anything to it). It is replaced with every change, so a page loaded or reloaded later
 //   starts with the current values, numbered 0: the next document gets it too, maybe before the app took its commit, so
-//   its number must not count for the document before.
+//   its number must not count for the document before. It runs in every top-level document, whatever its origin: the
+//   window keeps to the Pi's pages (PageNavigation.swift).
 // - A message sets `window.piHost` in the page (when newer than the values there) and dispatches `pi-host` with it:
 //   page code that starts later (after an apply of the bridge plugin) reads the current values. A change is
 //   `safe-areas`; after each commit the app asks the new document for `ready` with `show` (`show()`): the current
@@ -106,6 +107,8 @@ final class HostBridge {
 	private var current: String?
 	/// The number of the values sent last: it grows with each, never starting again.
 	private var sequence = 0
+	/// The user script with the current values, once there are any.
+	private var script: WKUserScript?
 
 	/// The bridge on `configuration`'s content controller, before its page exists.
 	init(configuration: inout WebPage.Configuration) {
@@ -139,10 +142,15 @@ final class HostBridge {
 	private func send(_ kind: String) -> Int? {
 		guard let current else { return nil }
 		sequence += 1
+		// WebKit removes user scripts only all at once: any other goes back in.
+		let others = controller.userScripts.filter { $0 !== script }
 		controller.removeAllUserScripts()
-		controller.addUserScript(WKUserScript(
+		others.forEach(controller.addUserScript)
+		let script = WKUserScript(
 			source: "window.piHost = { version: \(Self.version), sequence: 0, safeAreas: \(current) };",
-			injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+			injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
+		controller.addUserScript(script)
+		self.script = script
 		if let page {
 			let arguments: [String: Any] = ["kind": kind, "version": Self.version, "json": current, "sequence": sequence]
 			Task {

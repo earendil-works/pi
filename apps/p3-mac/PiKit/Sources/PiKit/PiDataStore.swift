@@ -25,9 +25,11 @@ func piDataDirectory(_ dataDirectory: URL) -> URL {
 	return URL(filePath: real.map { String(cString: $0) } ?? path, directoryHint: .isDirectory)
 }
 
-/// The identifier of the data store of the Pi in `dataDirectory`: the same for the same directory, in every run.
-func piDataStoreID(for dataDirectory: URL) -> UUID {
-	var key = piDataDirectory(dataDirectory).path(percentEncoded: false)
+/// The identifier of the data store of the Pi in `directory`, as `piDataDirectory` gives it (resolved once, by the
+/// caller, for the store and the command channel alike): the same for the same directory, in every run.
+func piDataStoreID(for directory: URL) -> UUID {
+	// The path of a directory's URL ends with a slash; the key is the path without it.
+	var key = directory.path(percentEncoded: false)
 	if key.count > 1, key.hasSuffix("/") { key.removeLast() }
 	let digest = Array(SHA256.hash(data: Data("p3:\(key)".utf8)))
 	return UUID(uuid: (

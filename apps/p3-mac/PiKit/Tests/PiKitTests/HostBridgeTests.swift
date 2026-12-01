@@ -3,9 +3,10 @@
 // version first: in another version only `hello` is taken, whatever else it holds; in the app's, `ready` and controls
 // with their values' number, and anything else (an unknown kind, a length or a number that is no number, negative,
 // fractional or unbounded, a Bool, a missing number or version, too many controls, a field the bridge does not name) is
-// dropped.
+// dropped. Its user script is replaced with each change, the web view's other user scripts kept.
 import Foundation
 import Testing
+import WebKit
 @testable import PiKit
 
 @Suite struct HostBridgeTests {
@@ -79,5 +80,22 @@ import Testing
 			controls.merging(["controls": [rect.merging(["z": 1]) { $1 }]]) { $1 },
 		]
 		for body in dropped { #expect(PageMessage(body: body) == nil, "\(body)") }
+	}
+
+	@Test @MainActor func replacesItsUserScriptAndKeepsTheOthers() {
+		// Opus, review round 1.
+		var configuration = WebPage.Configuration()
+		let other = WKUserScript(source: "window.other = true;", injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+		configuration.userContentController.addUserScript(other)
+		let bridge = HostBridge(configuration: &configuration)
+		var areas = SafeAreas()
+		bridge.update(areas)
+		areas.insets.top = 32
+		bridge.update(areas)
+		let scripts = configuration.userContentController.userScripts
+		#expect(scripts.count == 2)
+		#expect(scripts.contains { $0 === other })
+		// The latest values' (JSONEncoder orders the keys differently each time).
+		#expect(scripts.filter { $0.source.hasPrefix("window.piHost = ") }.map { $0.source.contains(#""top":32"#) } == [true])
 	}
 }

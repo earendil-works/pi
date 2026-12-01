@@ -17,7 +17,7 @@ import AppKit
 final class TitlebarDrag {
 	private weak var window: NSWindow?
 	private var monitor: MouseMonitor?
-	private var observers: [NSObjectProtocol] = []
+	private lazy var observers = Observers(self)
 	/// The titlebar area, in the page's viewport.
 	var area: CGRect = .zero {
 		didSet { followPointer() }
@@ -35,13 +35,13 @@ final class TitlebarDrag {
 			guard let self else { return event }
 			return self.handle(event)
 		}
-		observe(NSWindow.didBecomeKeyNotification, object: window) { $0.followPointer() }
-		observe(NSWindow.didResignKeyNotification, object: window) { $0.followPointer() }
-		observe(NSMenu.didBeginTrackingNotification, object: nil) { drag in
+		observers.observe(NSWindow.didBecomeKeyNotification, object: window) { $0.followPointer() }
+		observers.observe(NSWindow.didResignKeyNotification, object: window) { $0.followPointer() }
+		observers.observe(NSMenu.didBeginTrackingNotification, object: nil) { drag in
 			drag.menus += 1
 			drag.followPointer()
 		}
-		observe(NSMenu.didEndTrackingNotification, object: nil) { drag in
+		observers.observe(NSMenu.didEndTrackingNotification, object: nil) { drag in
 			drag.menus = max(0, drag.menus - 1)
 			drag.followPointer()
 		}
@@ -50,17 +50,10 @@ final class TitlebarDrag {
 	/// Menus tracking now: while one does, a Window menu command may move the window.
 	private var menus = 0
 
-	private func observe(_ name: Notification.Name, object: AnyObject?, _ action: @escaping @MainActor (TitlebarDrag) -> Void) {
-		observers.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
-			MainActor.assumeIsolated { if let self { action(self) } }
-		})
-	}
-
 	/// Stops dragging the window.
 	func stop() {
 		monitor?.stop()
-		observers.forEach(NotificationCenter.default.removeObserver)
-		observers = []
+		observers.removeAll()
 		window?.isMovable = true
 	}
 

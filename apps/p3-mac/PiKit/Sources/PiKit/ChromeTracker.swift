@@ -16,7 +16,7 @@ import QuartzCore
 @MainActor
 final class ChromeTracker: NSObject {
 	private weak var window: NSWindow?
-	private var observers: [NSObjectProtocol] = []
+	private lazy var observers = Observers(self)
 	private var layoutObservation: NSKeyValueObservation?
 	private var displayLink: CADisplayLink?
 	private var transitioning = false
@@ -30,15 +30,15 @@ final class ChromeTracker: NSObject {
 	/// Follows `window` until `detach`.
 	func attach(_ window: NSWindow) {
 		self.window = window
-		observe(NSWindow.didResizeNotification, object: window) { $0.update() }
+		observers.observe(NSWindow.didResizeNotification, object: window) { $0.update() }
 		for name in [NSWindow.willEnterFullScreenNotification, NSWindow.willExitFullScreenNotification] {
-			observe(name, object: window) { $0.transition(started: true) }
+			observers.observe(name, object: window) { $0.transition(started: true) }
 		}
 		for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
-			observe(name, object: window) { $0.transition(started: false) }
+			observers.observe(name, object: window) { $0.transition(started: false) }
 		}
 		// The Debug menu's full-screen bar.
-		observe(UserDefaults.didChangeNotification, object: nil) { $0.update() }
+		observers.observe(UserDefaults.didChangeNotification, object: nil) { $0.update() }
 		// The title bar's height changes without a resize (a toolbar added, full screen).
 		layoutObservation = window.observe(\.contentLayoutRect) { [weak self] _, _ in
 			MainActor.assumeIsolated { self?.update() }
@@ -46,18 +46,13 @@ final class ChromeTracker: NSObject {
 		update()
 	}
 
-	/// Stops following: the window closed.
+	/// Stops following: the window closed. A full-screen transition it was in is its own: the next window starts with
+	/// none.
 	func detach() {
-		observers.forEach(NotificationCenter.default.removeObserver)
-		observers = []
+		observers.removeAll()
 		layoutObservation = nil
+		transitioning = false
 		followFrames(false)
-	}
-
-	private func observe(_ name: Notification.Name, object: AnyObject?, _ action: @escaping @MainActor (ChromeTracker) -> Void) {
-		observers.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
-			MainActor.assumeIsolated { if let self { action(self) } }
-		})
 	}
 
 	private func transition(started: Bool) {

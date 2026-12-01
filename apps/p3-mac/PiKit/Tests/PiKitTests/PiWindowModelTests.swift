@@ -10,24 +10,32 @@
 // document; the window takes only the current document's controls, in its version; a `hello` in another version covers
 // a shown page; a document that is being navigated away from cannot show itself, but is shown once that navigation is
 // cancelled if it said `ready` meanwhile, not while another navigation replaced it, and once that one ends without a
-// commit too; a document cut off mid-load signs in again; a run given up changes nothing in the next run's window; a Pi
-// that went away is asked for again, and the document it showed is trusted no more, also once the app signed in again
-// on the same origin: its `ready` does not show it.
+// commit too; a document cut off mid-load signs in again, and so does a page whose process ended; a load the Pi
+// answered but that ended without a document (a redirect loop) ends only that navigation; a run given up changes
+// nothing in the next run's window, and a load of its failing while the next run signs in starts no second sign-in; a
+// Pi that went away is asked for again, and the document it showed is trusted no more, also once the app signed in
+// again on the same origin: its `ready` does not show it; a window that hosts the page anew gets the current document's
+// controls; a link to another site opens outside, and the window stays.
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 import WebKit
 @testable import PiKit
 
 @Suite(.serialized) @MainActor struct PiWindowModelTests {
 	/// A model showing `pi` in a window of its own (`body` gets both), running until `body` returns; then the Pi's data
-	/// store, persistent and made for this test (each TestPi has a new directory), is removed.
-	private func running(_ pi: TestPi, _ body: (PiWindowModel, NSWindow) async throws -> Void) async throws {
+	/// store, persistent and made for this test (each TestPi has a new directory), is removed. Links to other sites go
+	/// to `open`; none is expected by default.
+	private func running(
+		_ pi: TestPi, open: @escaping @MainActor (URL) -> Void = { Issue.record("opened \($0)") },
+		_ body: (PiWindowModel, NSWindow) async throws -> Void
+	) async throws {
 		_ = NSApplication.shared
 		var failure: (any Error)?
 		// The model, its run and its window end with this block: nothing holds the page and its store after it.
 		do {
-			let model = PiWindowModel(dataDirectory: pi.dataDirectory)
+			let model = PiWindowModel(dataDirectory: pi.dataDirectory, open: open)
 			let window = testWindow()
 			model.attach(to: window)
 			let task = Task { await model.run() }
@@ -36,7 +44,7 @@ import WebKit
 			await task.value
 			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
 		}
-		let id = piDataStoreID(for: pi.dataDirectory)
+		let id = piDataStoreID(for: piDataDirectory(pi.dataDirectory))
 		#expect(await WKWebsiteDataStore.allDataStoreIdentifiers.contains(id), "the model used the Pi's own persistent store")
 		try await removeStore(id)
 		if let failure { throw failure }
@@ -73,7 +81,7 @@ import WebKit
 		var failure: (any Error)?
 		do {
 			pi.silenceNextChannelRequest()
-			let model = PiWindowModel(dataDirectory: pi.dataDirectory)
+			let model = PiWindowModel(dataDirectory: pi.dataDirectory, open: { Issue.record("opened \($0)") })
 			if let window { model.attach(to: window) }
 			let first = Task { await model.run() }
 			try await until("the first run asked") { pi.channel.requests.count == 1 }
@@ -85,7 +93,7 @@ import WebKit
 			await first.value
 			if let window { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window) }
 		}
-		try await removeStore(piDataStoreID(for: pi.dataDirectory))
+		try await removeStore(piDataStoreID(for: piDataDirectory(pi.dataDirectory)))
 		if let failure { throw failure }
 	}
 
@@ -497,6 +505,136 @@ import WebKit
 			try await until("the root's load stopped") { !model.page.isLoading }
 			try await pageReady(model)
 			#expect(!model.state.isShown, "the document before the new sign-in is trusted no more")
+		}
+	}
+
+	@Test func aLoadOfARunGivenUpFailingWhileTheNextRunSignsInStartsNoSecondSignIn() async throws {
+		// A second sign-in in one run would load the root again over the page the first showed (astra, review round 1).
+		let pi = try TestPi()
+		defer { pi.close() }
+		_ = NSApplication.shared
+		do {
+			let model = PiWindowModel(dataDirectory: pi.dataDirectory, open: { Issue.record("opened \($0)") })
+			let window = testWindow()
+			model.attach(to: window)
+			defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window) }
+			let first = Task { await model.run() }
+			try await loaded(model, pi)
+			try await ready(model)
+			// The first run starts a load the Pi holds, which times out once the next run asks for the Pi.
+			pi.hold(true)
+			var timedOut = URLRequest(url: pi.origin.appending(path: "slow"))
+			timedOut.timeoutInterval = 1
+			let load = Task { for try await _ in model.page.load(timedOut) {} }
+			try await until("the load reached the Pi") { pi.pages.contains { $0.path == "/slow" } }
+			first.cancel()
+			await first.value
+			pi.silenceNextChannelRequest()
+			let second = Task { await model.run() }
+			try await until("the next run asked for the Pi, unanswered") { pi.channel.isWaitedOn }
+			_ = try? await load.value
+			pi.hold(false)
+			try await until("the next run loaded the root") { pi.pages.filter { $0.path == "/" }.count == 2 }
+			try await loaded(model, pi)
+			try await ready(model)
+			#expect(model.state.isShown)
+			#expect(!pi.channel.isWaitedOn, "no other sign-in of this run still asks for the Pi")
+			#expect(pi.redeemed.count == 2, "one sign-in per run")
+			second.cancel()
+			await second.value
+		}
+		try await removeStore(piDataStoreID(for: piDataDirectory(pi.dataDirectory)))
+	}
+
+	@Test func aLoadThePiAnsweredThatEndedWithoutADocumentEndsOnlyThatNavigation() async throws {
+		// A redirect loop on one route: the Pi answered every hop (astra, review round 1).
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			do {
+				for try await _ in model.page.load(pi.origin.appending(path: "redirect-loop")) {}
+				Issue.record("the loop loaded")
+			} catch WebPage.NavigationError.failedProvisionalNavigation(let cause) {
+				#expect((cause as NSError).code == NSURLErrorHTTPTooManyRedirects)
+			}
+			try await until("the navigation ended") {
+				guard case .shown(let shown) = model.state else { return true }
+				return !shown.navigating
+			}
+			#expect(model.state.isShown, "the page the Pi still shows")
+			#expect(pi.redeemed.count == 1, "no new sign-in")
+		}
+	}
+
+	@Test func theEndOfThePagesProcessSignsInAgainAndTheRootIsShown() async throws {
+		// Ends this web view's content process only (astra, review round 1).
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, window in
+			let view = NSHostingView(rootView: WebView(model.page))
+			window.contentView = view
+			defer { window.contentView = nil }
+			try await loaded(model, pi)
+			try await ready(model)
+			let web = try #require(webView(in: view))
+			// WebKit's own key for the process (no public API names it): this test's process only, no other web view's.
+			let process = try #require(web.value(forKey: "_webProcessIdentifier") as? pid_t)
+			try #require(process > 1 && kill(process, SIGKILL) == 0)
+			try await until("signed in again, the root asked for") {
+				pi.redeemed.count == 2 && pi.pages.filter { $0.path == "/" }.count == 2
+			}
+			try await loaded(model, pi)
+			try await ready(model)
+			#expect(model.state.isShown)
+		}
+	}
+
+	/// The web view inside `view`, if any.
+	private func webView(in view: NSView) -> WKWebView? {
+		if let web = view as? WKWebView { return web }
+		return view.subviews.lazy.compactMap { webView(in: $0) }.first
+	}
+
+	@Test func aWindowThatHostsThePageAnewGetsTheCurrentDocumentsControls() async throws {
+		// The page sends a list only when it changed: the new window cannot wait for one (astra, review round 1).
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let number = try #require(documentNumber(model))
+			try await post(model, "{ kind: 'controls', version: 1, sequence: \(number), controls: [{ x: 300, y: 10, width: 40, height: 30 }] }")
+			let replacement = testWindow()
+			model.attach(to: replacement)
+			defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: replacement) }
+			#expect(model.drag?.controls == [CGRect(x: 300, y: 10, width: 40, height: 30)])
+			// After a commit the next document has none yet, also for a window hosting the page after it.
+			for try await _ in model.page.reload() {}
+			try await until("the reload committed") { documentNumber(model) != number }
+			let another = testWindow()
+			model.attach(to: another)
+			defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: another) }
+			#expect(model.drag?.controls == [])
+		}
+	}
+
+	@Test func aLinkToAnotherSiteOpensOutsideAndTheWindowStays() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		let other = try TestPi()
+		defer { other.close() }
+		var opened: [URL] = []
+		try await running(pi, open: { opened.append($0) }) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			_ = try await model.page.callJavaScript("location.href = '\(other.origin.absoluteString)/w/x'")
+			try await until("the link opened outside") { !opened.isEmpty }
+			#expect(opened.map(\.absoluteString) == ["\(other.origin.absoluteString)/w/x"])
+			#expect(other.pages.isEmpty, "the other site got no request")
+			#expect(model.state == .shown(.init(document: try #require(documentNumber(model)))), "the window stays")
+			#expect(model.page.url?.port == pi.port)
 		}
 	}
 }
