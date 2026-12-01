@@ -34,7 +34,11 @@ type FactOver<R> = {
 		readonly [name: string]: ByEq<readonly Field<R>[]> | ByPrefix<TextField<R>, readonly Field<R>[]>;
 	};
 	readonly ordered?: {
-		readonly [name: string]: { readonly by: ByEq<readonly Field<R>[]>; readonly order: readonly Field<R>[] };
+		readonly [name: string]: {
+			readonly by: ByEq<readonly Field<R>[]>;
+			readonly order: readonly Field<R>[];
+			readonly direction?: "asc" | "desc";
+		};
 	};
 };
 

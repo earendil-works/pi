@@ -116,6 +116,16 @@ describe("in contracts", () => {
 		void (() => cachedFacts({ links: { row: LinkRow, key: ["thing"], indexes: { x: byPrefix("sort") } } }));
 	});
 
+	it("types an ordered index's direction, as the runtime takes it", () => {
+		const facts = cachedFacts({
+			links: { ...links, ordered: { newest: { by: byEq("workspace"), order: ["sort"], direction: "desc" } } },
+		});
+		expect(facts.data.get("links")!.ordered.get("newest")).toMatchObject({ direction: "desc" });
+		const up = { by: byEq("workspace"), order: ["sort"], direction: "up" } as const;
+		// @ts-expect-error a direction is "asc" or "desc"
+		void (() => cachedFacts({ links: { ...links, ordered: { up } } }));
+	});
+
 	it("is refused in a remote contract's state and events", () => {
 		const declare = (state: object, events: object) => () =>
 			remote("app.r", { version: 1, params: {}, hostAddress: () => Server(), state, events } as never);
