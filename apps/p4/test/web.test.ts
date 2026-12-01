@@ -1,10 +1,10 @@
 // `/v1/web`'s components as tokens (`src/api/v1/web.ts`), in a browser on the base probe (`test/plugins/base-probe/`):
 // a token renders as written, `<Placed label="placed" />`, the implementation a plugin contributed for it; a token no
-// plugin implements renders nothing. `useEvents` (Chord's, through `/v1/web`) on a thing's reference, on the hooks probe
-// (`plugins/things/test/hooks-world.ts`): the latest listener is called for each event while mounted, a new listener
-// per render subscribes nothing again, an event re-renders nothing, unmounting stops it; an `undefined` member (Hear
-// not given) does nothing, and the events come once the tick is given, live. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// plugin implements renders nothing. `useEvents` (Chord's, through `/v1/web`) on a thing's reference, on the hooks
+// probe (`plugins/things/test/hooks-world.ts`): the latest listener is called for each event while mounted, a new
+// listener per render subscribes nothing again, an event re-renders nothing, unmounting stops it; an `undefined` member
+// (Hear not given) does nothing, and the events come once the tick is given, live. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

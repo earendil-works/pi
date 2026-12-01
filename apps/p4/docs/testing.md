@@ -172,7 +172,8 @@ and restarts nothing. Never edit the checkout's own base files in a test.
    (`--rule=<rule>` for only the named ones), as `plugins/things/test/mutations.ts` and
    `plugins/harness/test/mutations.ts` do. A test must fail at the rule's own assertion, not elsewhere (a page that
    never loads fails every case): a mutation's `fails` names what its check must print (the assertion's message, or
-   the expression a wait gave up on), and a check failing without it counts as not caught (`ELSEWHERE`). Chord is
+   the expression a wait gave up on), and a check failing without it counts as not caught (`ELSEWHERE`); a `fails` text
+   the passing check prints already (a test's title) is refused before any mutant runs. Chord is
    linked into the copy, not copied: a rule of a Chord hook `/v1/web` re-exports is undone by shadowing the re-export
    with a broken hook, which an explicit export does.
 10. **Serial and loaded:** the suite passes with `--test-concurrency=1` and with four `npm test` at once.

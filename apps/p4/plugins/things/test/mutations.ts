@@ -71,7 +71,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: 'return createElement("p", { role: "status" }, errorText(held.error));',
 		replace: 'return createElement("p", { role: "status" });',
 		tests: [HOOKS.page],
-		fails: "the denial's message",
+		fails: "denied: notGiven's text drawn",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a kind's view gets the live reference when ready",

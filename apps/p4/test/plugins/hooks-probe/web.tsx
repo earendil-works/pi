@@ -1,11 +1,12 @@
 // The hooks probe's page (the things layer's page hooks' browser tests): the bell's page entry (`thingPage`, one view)
 // and the page's one slot showing one hook, chosen by the address's `?probe=`: `view` (thing `t` in `w` through
-// `ThingPart` with `part=`: its kind's registered view as its holder draws it, the kind from `Locate`), `thing` (`useThing` of the bell `t` in `w`), `workspace`
-// (`useWorkspace(w)`), `names` (`useNames`), `agent` (`n` components naming session `s` with `useAgentName`, and with
-// `watch` that session's `useWorkspace` beside them), `action` (`useAction` on the bell), `texts` (`useMessageText`
-// and `useErrorText`) and `events` (`useEvents` on the bell's `rang`: a listener that can re-render and unmount, and a
-// control that stays). With `lazy` the hook mounts only on a click (`[data-mount]`), so a test can hold back the page's
-// link frames first. What a test counts is kept in `globalThis.hooksProbe`. Test code: plain elements.
+// `ThingPart` with `part=`: its kind's registered view as its holder draws it, the kind from `Locate`), `thing`
+// (`useThing` of the bell `t` in `w`), `workspace` (`useWorkspace(w)`), `names` (`useNames`), `agent` (`n` components
+// naming session `s` with `useAgentName`, and with `watch` that session's `useWorkspace` beside them), `action`
+// (`useAction` on the bell), `texts` (`useMessageText` and `useErrorText`) and `events` (`useEvents` on the bell's
+// `rang`: a listener that can re-render and unmount, and a control that stays). With `lazy` the hook mounts only on a
+// click (`[data-mount]`), so a test can hold back the page's link frames first. What a test counts is kept in
+// `globalThis.hooksProbe`. Test code: plain elements.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -184,7 +185,7 @@ function NamesProbe() {
 	return <p data-names={JSON.stringify(shown)} />;
 }
 
-/** `count` components naming session `session`, one fewer or none on a click; with `watch` its `useWorkspace` beside. */
+/** `count` components naming session `session`, one fewer on a click; with `watch` its `useWorkspace` beside them. */
 function AgentProbe({
 	session,
 	count,

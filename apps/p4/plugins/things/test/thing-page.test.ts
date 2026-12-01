@@ -360,7 +360,7 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 		assert.equal(
 			await w.page.browser.text(`[data-host] p[role="status"]`),
 			thingsMessages("notGiven"),
-			"the denial's message",
+			"denied: notGiven's text drawn",
 		);
 		assert.equal(await w.gone("[data-bell]"), true);
 	});

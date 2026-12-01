@@ -1,12 +1,12 @@
-// The page hooks' browser tests' world (`thing-page.test.ts`, `names.test.ts`, `texts.test.ts`,
-// `contract.web.test.ts`, `test/web.test.ts`, the notes rows in `plugins/notes/test/notes-view.test.ts`): a test server
-// with the hooks probe (`test/plugins/hooks-probe/`) and the things fixtures (`Locate` for `ThingPart`), the chrome left
-// out; a workspace Team right below Pi with the page's person, Anna, put in, and Secret beside it, which she is not in.
-// It records every frame the page's links send, from the first document on, with `page-world.ts`'s recorder, whose gate
-// holds back the frames from the first one naming a text until the test lets them go (`gate`, `release`): a hold so
-// held stays loading on the page for as long as the test needs, with no timing of its own. With `scheduleLongTimers`
-// the page's long timers (10 s and more: a lingering reference's release) wait for the test to fire them. The hooks are
-// logic, so the world runs at one look (DESKTOP, light) unless a case names another (testing.md, "Every case").
+// The page hooks' browser tests' world (`thing-page.test.ts`, `names.test.ts`, `texts.test.ts`, `contract.web.test.ts`,
+// `test/web.test.ts`, the notes rows in `plugins/notes/test/notes-view.test.ts`): a test server with the hooks probe
+// (`test/plugins/hooks-probe/`) and the things fixtures (`Locate` for `ThingPart`), the chrome left out; a workspace
+// Team right below Pi with the page's person, Anna, put in, and Secret beside it, which she is not in. It records every
+// frame the page's links send, from the first document on, with `page-world.ts`'s recorder, whose gate holds back the
+// frames from the first one naming a text until the test lets them go (`gate`, `release`): a hold so held stays loading
+// on the page for as long as the test needs, with no timing of its own. With `scheduleLongTimers` the page's long
+// timers (10 s and more: a lingering reference's release) wait for the test to fire them. The hooks are logic, so the
+// world runs at one look (DESKTOP, light) unless a case names another (testing.md, "Every case").
 
 import assert from "node:assert/strict";
 import {
@@ -38,7 +38,7 @@ import {
 /** Who writes the world's rows. */
 export const BY: Source = { kind: "plugin", plugin: "test" };
 
-/** One of the page's long timers as the test's scheduler keeps it: its delay, and whether it is armed, cleared or fired. */
+/** One of the page's long timers as the test's scheduler keeps it: its delay, and whether armed, cleared or fired. */
 export type LongTimer = { readonly id: number; readonly ms: number; readonly state: "armed" | "cleared" | "fired" };
 
 /** A hooks test's world. */
@@ -55,7 +55,7 @@ export type HooksWorld = {
 	bell(options?: { readonly workspace?: string; readonly ticks?: readonly string[] }): Promise<string>;
 	/** Gives (or with `gives` false withholds) Anna tick `tick` on `thing` in Team. */
 	tick(thing: string, tick: string, gives?: boolean): Promise<void>;
-	/** Sets what `Locate` answers Anna for `thing` in `workspace`: a let-in row of kind `kind` (the bell by default). */
+	/** What `Locate` answers Anna for `thing` in `workspace`: a let-in row of kind `kind` (by default the bell). */
 	locate(workspace: string, thing: string, kind?: string): Promise<void>;
 	/** Opens the probe `probe` with its params. */
 	probe(probe: string, params?: Readonly<Record<string, string>>): Promise<void>;
@@ -116,7 +116,7 @@ export function takeMessageReports(w: HooksWorld, count: number): void {
 	for (const line of logged) assert.match(line, /^chord page: Object \{ kind: messages, report: Object \}$/);
 }
 
-/** A world whose page is signed in as Anna, with the plugins `plugins` and the built-ins `leaveOut` left out besides. */
+/** A world whose page is signed in as Anna, with the plugins `plugins` and the built-ins `leaveOut` left out too. */
 export async function hooksWorld(
 	options: {
 		readonly plugins?: readonly string[];

@@ -276,8 +276,8 @@ const RELEASE = 2;
 const CALL = 3;
 
 /**
- * One frame read: a release's and a call's id; a hold's id, then its contract's name and its params as JSON, read off the frame's
- * text (the params end at the codec's `0x06` separator).
+ * One frame read: a release's and a call's id; a hold's id, then its contract's name and its params as JSON, read off
+ * the frame's text (the params end at the codec's `0x06` separator).
  */
 function frameOf(bytes: Uint8Array): SentFrame {
 	const kind = (bytes[0] ?? 0) & KIND_BITS;

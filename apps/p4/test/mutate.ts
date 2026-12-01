@@ -6,7 +6,7 @@
 // its own, so several such runs go side by side. A mutation naming what its check must print (`fails`) is caught only
 // when the check fails there. It prints one line per mutation (`caught`, `SURVIVED`, or `ELSEWHERE` for a check that
 // failed without printing it, where it was applied) and exits non-zero if any was not caught (2 when a check fails
-// unmutated).
+// unmutated, or when a mutation's `fails` text is in its check's passing output).
 
 import { spawn } from "node:child_process";
 import { cp, readFile, writeFile } from "node:fs/promises";
@@ -113,16 +113,24 @@ function reason(output: string): string {
  * fails on the unmutated copy (then no mutant can be judged: a broken copy would count every one of them caught).
  */
 async function survivors(app: string, mutations: readonly Mutation[]): Promise<number | undefined> {
+	const checkOf = (mutation: Mutation) => `${mutation.types ? "types" : "tests"} ${mutation.tests.join(" ")}`;
 	const checks = new Map<string, Mutation>();
-	for (const mutation of mutations)
-		checks.set(`${mutation.types ? "types" : "tests"} ${mutation.tests.join(" ")}`, mutation);
+	for (const mutation of mutations) checks.set(checkOf(mutation), mutation);
+	const passing = new Map<string, string>();
 	for (const [name, mutation] of checks) {
 		const baseline = await check(app, mutation);
 		if (!baseline.passed) {
 			console.log(`BASELINE FAILS (${name}): no mutant can be judged\n${baseline.output}`);
 			return undefined;
 		}
+		passing.set(name, baseline.output);
 	}
+	// A `fails` text the passing check prints already (a test's title, say) would count any failure as caught.
+	const vacuous = mutations.filter(
+		(mutation) => mutation.fails !== undefined && passing.get(checkOf(mutation))!.includes(mutation.fails),
+	);
+	for (const mutation of vacuous) console.log(`BROKEN MUTATION ${mutation.rule}: its fails text passes unmutated`);
+	if (vacuous.length > 0) return undefined;
 	console.log(`baseline: ${checks.size} checks pass on the unmutated copy`);
 	let survivors = 0;
 	for (const mutation of mutations) {
