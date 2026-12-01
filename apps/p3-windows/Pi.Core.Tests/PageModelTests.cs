@@ -33,7 +33,8 @@ public sealed class PageModelTests
 		public Uri? Trusted { get; private set; }
 		public long Sequence { get; private set; }
 		public int Gone { get; private set; }
-		public Task Installed { get; set; } = Task.CompletedTask;
+		/// <summary>What the install gives each wait for it, the first wait first.</summary>
+		public Queue<Task> Installed { get; } = [];
 
 		public void Show(WindowState state) => Shown.Add(state);
 
@@ -43,7 +44,7 @@ public sealed class PageModelTests
 
 		public long? AskForReady() => Trusted is null ? null : ++Sequence;
 
-		public Task InstalledAsync() => Installed;
+		public Task InstalledAsync() => Installed.TryDequeue(out var next) ? next : Task.CompletedTask;
 
 		/// <summary>Done at the first load.</summary>
 		public TaskCompletionSource Loaded { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -369,8 +370,8 @@ public sealed class PageModelTests
 		Assert.AreEqual(2, channel.Asked);
 		var third = channel.Reached(3);
 		model.ScriptFailed(current, model.Generation);
-		// More failures before the recovery's sign-in started are its cause's: no end, no second sign-in (Opus, review
-		// round 3).
+		// More failures before the recovery's sign-in started are its cause's: no end, no second sign-in (Opus, the
+		// Polish re-review).
 		model.ScriptFailed(current, model.Generation);
 		model.InstallFailed(current, model.SignIns);
 		await third.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -395,21 +396,24 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void AFailedInstallLoadsNothing()
+	public async Task AFailedInstallLoadsNothingAndTheWindowSignsInAgain()
 	{
-		view.Installed = Task.FromException(new InvalidOperationException("the install failed"));
+		// It fails for the first wait only.
+		view.Installed.Enqueue(Task.FromException(new InvalidOperationException("the install failed")));
 		model.Start();
 		model.Measured();
 		CollectionAssert.AreEqual(Array.Empty<Uri>(), view.Navigated);
+		// The sign-in again installs anew (here it succeeds; failing again before a page was shown would end the app).
+		await Eventually(() => view.Navigated.Contains(LinkOf(2)));
 	}
 
 	[TestMethod]
 	public async Task AnInstallFinishingAfterANewerSignInLoadsNoOlderLink()
 	{
 		var installed = new TaskCompletionSource();
-		view.Installed = installed.Task;
+		view.Installed.Enqueue(installed.Task);
 		SignInAndLoad();
-		// The page's process ended under the install: a newer sign-in waits for the same install.
+		// The page's process ended under the install: the newer sign-in loads at once, the older one's wait ends later.
 		model.RendererExited();
 		installed.SetResult();
 		// The loads go on where the test host runs continuations: maybe later, in the order they waited.
@@ -465,13 +469,39 @@ public sealed class PageModelTests
 		model.ContentLoading(1, errorPage: false);
 		// An install that cannot finish until a document loads (Astra, the Polish re-review: the window resized while
 		// the page's process was gone).
-		view.Installed = new TaskCompletionSource().Task;
+		view.Installed.Enqueue(new TaskCompletionSource().Task);
 		int before = model.SignIns;
 		model.RendererExited();
 		CollectionAssert.AreEqual(new[] { LinkOf(1), LinkOf(2) }, view.Navigated);
 		// An install of the sign-in before failing now is that sign-in's: dropped.
 		model.InstallFailed(new InvalidOperationException("the earlier sign-in's"), before);
 		Assert.AreEqual(2, channel.Asked);
+	}
+
+	[TestMethod]
+	public void AfterThePagesProcessEndedAnotherPiGetsANewWebView()
+	{
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false);
+		// The Pi started again on another port: no script in place serves it (Opus, the Polish re-review).
+		channel.Answer = _ => Task.FromResult(
+			new PiConnection(new Uri("https://pi-stand-in.example:8443"), new Uri("https://pi-stand-in.example:8443/")));
+		model.RendererExited();
+		Assert.AreEqual(1, view.Gone);
+		CollectionAssert.AreEqual(new[] { LinkOf(1) }, view.Navigated);
+	}
+
+	[TestMethod]
+	public async Task AFailedInstallTheLoadWaitedForSignsInAgain()
+	{
+		// Decided by the load itself, whichever sign-in the view tags the install's run with (Opus, the Polish
+		// re-review: a run of the sign-in before was dropped and the load waited for good).
+		var installed = new TaskCompletionSource();
+		view.Installed.Enqueue(installed.Task);
+		model.Start();
+		model.Measured();
+		installed.SetException(new InvalidOperationException("the run failed"));
+		await Eventually(() => view.Navigated.Contains(LinkOf(2)));
 	}
 
 	[TestMethod]

@@ -76,10 +76,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	/// <summary>How many sign-ins started: a load of an earlier one's owner link is dropped.</summary>
 	int signIns;
 	/// <summary>
-	/// Whether the page's process ended and no document committed since: WebView2 then adds no document-created script
-	/// until a document loads (measured), so the owner link's load must not wait for one.
+	/// The origin trusted when the page's process ended, while no document committed since: WebView2 then adds no
+	/// document-created script until a document loads (measured), so the owner link's load must not wait for one.
 	/// </summary>
-	bool rendererGone;
+	Uri? rendererGoneAt;
 
 	/// <summary>What the window shows: changed only through <see cref="Handle"/>.</summary>
 	public WindowState State { get; private set; } = new WindowState.SigningIn();
@@ -148,7 +148,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	{
 		if (Closed) return;
 		Generation++;
-		rendererGone = false;
+		rendererGoneAt = null;
 		navigations.Committed(id, errorPage);
 		// The number is the show's, sent on every commit. The window takes it as the number the document's messages must
 		// reach only for a document of the latest navigation that is no error page (WebView2's never says ready).
@@ -222,7 +222,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	public void RendererExited()
 	{
 		if (Closed) return;
-		rendererGone = true;
+		rendererGoneAt = State.TrustedOrigin;
 		SignIn();
 	}
 
@@ -413,17 +413,29 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	async Task LoadAsync(Uri link)
 	{
 		int signIn = signIns;
-		// After the page's process ended an install would wait for the load that waits for it: the commit's show gives
-		// the document the current values, under the cover (Astra, the Polish re-review).
-		if (!rendererGone)
+		// After the page's process ended an install would wait for the load that waits for it (Astra, the Polish
+		// re-review). For the same Pi the script in place serves: the document starts in the app with `window.piHost`
+		// (numbered 0), and the commit's show gives it the current values, under the cover. For another, no script
+		// would: a new web view starts clean (Opus, the Polish re-review).
+		if (rendererGoneAt is { } before)
+		{
+			if (before != State.TrustedOrigin)
+			{
+				Retire();
+				return;
+			}
+		}
+		else
 		{
 			try
 			{
 				await view.InstalledAsync();
 			}
-			catch (Exception)
+			catch (Exception error)
 			{
-				// The view reported it to InstallFailed, which decided by state (Opus, Astra, review round 1).
+				// The view reported it to InstallFailed too, which drops an earlier sign-in's run; this load waited for it
+				// (Opus, the Polish re-review). A recovery pending takes a second report.
+				if (!Closed && signIn == signIns) Failed(error);
 				return;
 			}
 		}

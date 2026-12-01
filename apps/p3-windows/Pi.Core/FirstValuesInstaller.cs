@@ -3,8 +3,8 @@
 // origin, and puts the latest values in place each round, skipping values a later change replaced meanwhile (Astra,
 // review round 1: every change chained an install). While signed out (signing in again) the script in place stays: it
 // gives values only to the origin trusted before, and after the page's process ended WebView2 adds no script until a
-// document loads, while the owner link's load waits for the script (measured: the window never showed the page again
-// when the sign-in removed it). A sign-in to another origin replaces it.
+// document loads, so the owner link of the same Pi loads with the script in place (PageModel.LoadAsync; measured: the
+// window never showed the page again when the sign-in removed it). A sign-in to another origin replaces it.
 namespace Pi.Core;
 
 /// <summary>The first values' document-created script in one web view.</summary>

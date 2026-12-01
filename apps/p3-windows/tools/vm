@@ -347,7 +347,9 @@ if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }
 # in its command (encoded in its arguments), never another session's (Opus, Astra, the Polish re-review).
 Get-ScheduledTask -TaskName 'desktop-run-*' | Where-Object { \$_.State -ne 'Running' -and
 [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String((\$_.Actions[0].Arguments -split ' ')[-1])) -match '$MEASURE_ID' } |
-Unregister-ScheduledTask -Confirm:\$false }"
+Unregister-ScheduledTask -Confirm:\$false
+# Last: no task of this measure is left to start and miss it (Opus, the Polish re-review: the markers piled up).
+Remove-Item -Force \"$MEASURE_DATA.$MEASURE_ID.stop\" -ErrorAction SilentlyContinue }"
 	trap 'ps "$cleanup"' EXIT
 	measure_page "$exe" "the stand-in's page" "$runs"
 	ps "Copy-Item -Force '$page' '$page.measured'; Copy-Item -Force '$REMOTE\\tools\\blank.html' '$page'"
