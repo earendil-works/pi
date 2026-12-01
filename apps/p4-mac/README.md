@@ -68,6 +68,27 @@ removes its two Pis and their data stores in the app's WebKit data; a failed one
 where. Interrupted (Ctrl-C), it quits the instance it launched, also one being launched, and puts the window's saved
 frames back; `scripts/test-measure-interrupts.sh` checks that without the screen (the package's tests run it).
 
+## Package
+
+```sh
+scripts/package-app.sh    # build/Pi.app as it ships: Release, Node and p3 inside, signed ad hoc, smoke-tested
+scripts/dmg.sh build/Pi.app
+```
+
+The app carries its own Node and this commit's p3 (ERNDL-1375) in `Contents/Resources/runtime/`:
+- `scripts/payload.sh` builds the payload: Node v26.13.1, the official build checked against its pinned sha256, and
+  `npm run release:p3:local`'s isolated install, built by that Node.
+- `scripts/sign-app.sh <app> [identity]` signs every Mach-O file of the payload (Node with `node.entitlements`), writes
+  the payload's `MANIFEST` (each file's sha256 and size) and signs the app. `-`, the default, signs ad hoc; a Developer
+  ID adds the hardened runtime.
+- `scripts/smoke-app.sh` checks the signatures, copies the payload as the app does, starts that p3 in a bare
+  environment, and runs p3's release test against it with that Node.
+
+The Pi never runs from the bundle: `copyRuntime` (`Runtime.swift`) clones the payload into a folder named by its
+manifest's sha256 and checks it there. The payload needs Rust for this Mac's pi-env daemon, as p3's tests do. CI ships
+every system's daemons through `PI_ENV_DAEMONS`. A Debug build carries no payload and shows the checkout's p3, as
+before.
+
 ## Known limits
 
 - The cover stays until the page says `ready` to the latest `hello` the app sent it (ERNDL-1474, the host bridge's
@@ -105,8 +126,8 @@ frames back; `scripts/test-measure-interrupts.sh` checks that without the screen
   `apps/p4/plugins/host-bridge/test/fixture/`; origins compared as a browser serializes them in `Origin.swift`), window
   dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer as the page hears of it in `PagePointer.swift`),
   the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
-  (`PageNavigation.swift`), dialogs (`PageDialogs.swift`) and the keyboard held from a covered page
-  (`PageKeyboard.swift`).
+  (`PageNavigation.swift`), dialogs (`PageDialogs.swift`), the keyboard held from a covered page (`PageKeyboard.swift`)
+  and the copy of the payload the Pi runs from (`Runtime.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project
