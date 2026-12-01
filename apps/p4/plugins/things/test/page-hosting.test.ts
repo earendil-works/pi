@@ -3,7 +3,8 @@
 // while it is addressed replaces the address live (a member gets the app's start, a guest present only in the opened
 // workspace its own address, also from a cold link; a revoke denies); `HostedView` in the tabs host shows "Not
 // available", naming nothing, for a target not let in, a view that never nests and a view not registered; closing a
-// tab replaces the history entry; on a phone a chip switch pushes and a swipe acts on the innermost grid only; sheets
+// tab replaces the history entry; a target denied to the reader is denied in its Settings face as in its view (both
+// deep links); on a phone a chip switch pushes and a swipe acts on the innermost grid only; sheets
 // through the page host (nested Back, a pick finishing them, a reload and Forward never reopening one); person, group
 // and thing targets render from `Locate`'s row (the things fixtures), a revoke turning them "Not available" live, a
 // bare row giving a Manage ticks holder its Settings face and others nothing. Skipped without `P4_BROWSER_TESTS=1` and
@@ -23,6 +24,11 @@ const NOT_AVAILABLE = `document.querySelector("[data-things-not-available]") !==
 /** Waits until `selector` matches. */
 function shows(page: OpenedPage, selector: string): Promise<void> {
 	return page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`);
+}
+
+/** Waits until the page host decided the target is denied and shows "Not available". */
+async function denied(page: OpenedPage): Promise<void> {
+	await shows(page, `[data-frame="denied"] [data-things-not-available]`);
 }
 
 /** Runs `edit` on the server's user root, then applies it once the watcher marked it. */
@@ -111,6 +117,17 @@ WebSocket.prototype.send = function (data) {
 				context,
 			);
 			await page.browser.wait(NOT_AVAILABLE);
+		});
+	});
+});
+
+describe("a target denied to the reader", { skip: BROWSER_SKIP }, () => {
+	it("is denied in its Settings face as in its view: both deep links show Not available (Astra)", async () => {
+		await paging("kim", async (page, { secret }) => {
+			for (const path of [`/w/${secret}`, `/w/${secret}/settings`]) {
+				await page.open(path);
+				await denied(page);
+			}
 		});
 	});
 });
@@ -319,6 +336,9 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 				await locate(page, A, { thing: "t1" }, { kind: "ready", placement: "here", path: [], row: row(false) });
 				await page.open(`/w/${A}/t/t1`);
 				await page.browser.wait(NOT_AVAILABLE);
+				// The bare row's Settings face as a deep link: denied alike (Astra).
+				await page.open(`/w/${A}/t/t1/settings`);
+				await denied(page);
 				await page.server.host.root(async (ctx) => {
 					const party = { kind: "person", person: "anna" } as const;
 					const tick = { workspace: A, thing: A, party, tick: "manageTicks", gives: true };
@@ -326,6 +346,7 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 				}, context);
 				await page.open(`/w/${A}/t/t1`);
 				await at(page, `/w/${A}/t/t1/settings`);
+				await shows(page, `[data-frame="target"]`);
 			},
 			{ fixtures: true },
 		);

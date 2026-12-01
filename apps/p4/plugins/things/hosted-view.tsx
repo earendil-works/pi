@@ -58,7 +58,7 @@ export function HostedViewPart({ target, view, piece, onPiece }: HostedViewProps
 }
 
 /** What shows when no view of the asked id is offered: nothing while loading, else the neutral states. */
-function Picked({ pick }: { readonly pick: "loading" | "denied" | "settings" | "none" | "view" }) {
+function Picked({ pick }: { readonly pick: "loading" | "denied" | "settings" | "none" }) {
 	if (pick === "loading") return null;
 	return pick === "none" ? <NoView /> : <NotAvailable />;
 }

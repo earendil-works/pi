@@ -42,7 +42,11 @@ export type PageShown =
 	| {
 			readonly kind: "target";
 			readonly target: Target;
-			readonly face: { readonly kind: "view"; readonly view: string } | { readonly kind: "settings" };
+			/** Its view, its Settings face, or none (no view of it is offered to this reader). */
+			readonly face:
+				| { readonly kind: "view"; readonly view: string }
+				| { readonly kind: "settings" }
+				| { readonly kind: "none" };
 			/** The View menu's and the breadcrumb's workspace or thing: the top view's `opens`, else `target`. */
 			readonly owner: Target;
 			readonly area: "main" | "page";
@@ -70,11 +74,14 @@ export function usePageView(): PageShown {
 		isApp ? { kind: "page", workspace: target.workspace } : undefined,
 		piece,
 	);
-	// Until the workspace kinds' pages are known, whether `asked` is an app view isn't: nothing is held meanwhile (a
-	// guest of an app's opened workspace never holds the app's workspace).
+	// The Settings face is gated on the order's facts as a view is (a target denied to this reader is denied in either
+	// face). Until the workspace kinds' pages are known, whether `asked` is an app view isn't: nothing is held meanwhile
+	// (a guest of an app's opened workspace never holds the app's workspace).
 	const ordered =
-		route.kind === "target" && route.face.kind === "view" && pages !== undefined && !isApp ? target : undefined;
-	const pick = useViewOrder(ordered ?? settingsOrdered(route), { where: "page", asked });
+		route.kind === "target" && (route.face.kind === "settings" || (pages !== undefined && !isApp))
+			? target
+			: undefined;
+	const pick = useViewOrder(ordered, { where: "page", asked });
 	const decided = decide(route, pages === undefined, isApp, app.reading, app.entry, pick);
 	const to = decided.kind === "replace" ? decided.path : undefined;
 	useEffect(() => {
@@ -86,12 +93,6 @@ export function usePageView(): PageShown {
 }
 
 const UNKNOWN = { kind: "unknown" } as const;
-
-/** A person's or group's Settings face is no face of theirs: the order decides their view. */
-function settingsOrdered(route: Route): Target | undefined {
-	if (route.kind !== "target" || route.face.kind !== "settings") return undefined;
-	return route.target.kind === "person" || route.target.kind === "group" ? route.target : undefined;
-}
 
 /** What the page decided: show it, replace the address, or wait. */
 type Decided =
@@ -111,16 +112,9 @@ function decide(
 	if (route.kind === "me" || route.kind === "unknown") return { kind: "shown", shown: route };
 	if (route.kind === "home") return WAIT;
 	const { target, face, piece } = route;
+	// A person's or group's Settings face is no face of theirs: the order decides their view.
 	if (face.kind === "settings" && (target.kind === "workspace" || target.kind === "thing")) {
-		if (piece.length > 0) return { kind: "replace", path: targetPath(target, SETTINGS) };
-		return shown({
-			kind: "target",
-			target,
-			face: SETTINGS,
-			owner: target,
-			area: "main",
-			content: { of: "settings" },
-		});
+		return settingsFace(target, piece, pick);
 	}
 	if (pagesLoading) return WAIT;
 	if (isApp) return fromApp(target, face, reading, entry);
@@ -131,9 +125,34 @@ const WAIT = { kind: "wait" } as const;
 
 const SETTINGS = { kind: "settings" } as const;
 
+const NO_FACE = { kind: "none" } as const;
+
 /** A shown page. */
 function shown(page: PageShown): Decided {
 	return { kind: "shown", shown: page };
+}
+
+/**
+ * The Settings face of `target` (its `/settings` address, any piece after it replaced away), shown where the order lets
+ * this reader see the target at all: denied where it denies (a bare row's face only for a Manage ticks holder).
+ */
+function settingsFace(target: Target, piece: readonly string[], pick: ReturnType<typeof useViewOrder>): Decided {
+	if (piece.length > 0) return { kind: "replace", path: targetPath(target, SETTINGS) };
+	switch (pick.kind) {
+		case "loading":
+			return WAIT;
+		case "denied":
+			return shown({ kind: "denied", target });
+		default:
+			return shown({
+				kind: "target",
+				target,
+				face: SETTINGS,
+				owner: target,
+				area: "main",
+				content: { of: "settings" },
+			});
+	}
 }
 
 /** The page of an app view's address (`target` a workspace, `face` the app view). */
@@ -184,7 +203,7 @@ function fromPick(
 			return shown({
 				kind: "target",
 				target,
-				face: { kind: "view", view: "" },
+				face: NO_FACE,
 				owner: target,
 				area: "main",
 				content: { of: "none" },
