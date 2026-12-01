@@ -6,6 +6,7 @@
 import { ProjectSwitcher } from "@earendil-works/elanor-react";
 import { homePath, navigate, targetPath, useAction, useMessages, useRoots } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
+import styles from "./workspace-switcher.module.css";
 
 /**
  * The screen the switcher's list belongs to: the page, not a history entry (`useScreenId`'s default), so the frame's
@@ -20,7 +21,9 @@ export function WorkspaceSwitcherPart({ current }: { readonly current: string })
 	const action = useAction();
 	return (
 		<ProjectSwitcher.Root>
-			<ProjectSwitcher.Trigger data-switcher="">{current}</ProjectSwitcher.Trigger>
+			<ProjectSwitcher.Trigger className={styles.trigger} data-switcher="">
+				<span className={styles.label}>{current}</span>
+			</ProjectSwitcher.Trigger>
 			<ProjectSwitcher.Portal>
 				<ProjectSwitcher.Positioner align="start" sideOffset={4}>
 					<ProjectSwitcher.Popup data-switcher-popup="">

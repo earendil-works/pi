@@ -25,11 +25,17 @@ export function PhoneBar(
 	const place = (crumbs === undefined ? undefined : ownerName(crumbs)) ?? t("home");
 	return (
 		<>
-			<Layout.Header data-top-bar="phone" render={<TopNavigation.Root />}>
+			<Layout.Header data-top-bar="phone" render={<TopNavigation.Root className={styles.bar} />}>
 				<TopNavigation.Identity className={styles.identity}>
 					<span className={styles.wordmark}>{t("wordmark")}</span>
-					<Button data-place="" density="compact" hierarchy="tertiary" onClick={() => sheet.open("places")}>
-						{place}
+					<Button
+						className={styles.place}
+						data-place=""
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => sheet.open("places")}
+					>
+						<span className={styles.placeLabel}>{place}</span>
 					</Button>
 				</TopNavigation.Identity>
 				<TopNavigation.Actions className={styles.actions}>

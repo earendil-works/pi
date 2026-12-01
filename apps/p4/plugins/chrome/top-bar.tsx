@@ -25,7 +25,7 @@ export type BarProps = {
 export function TopBar({ crumbs, menu, chip }: BarProps) {
 	const { t } = useMessages(messages);
 	return (
-		<Layout.Header data-top-bar="desktop" render={<TopNavigation.Root />}>
+		<Layout.Header data-top-bar="desktop" render={<TopNavigation.Root className={styles.bar} />}>
 			<TopNavigation.Identity className={styles.identity}>
 				<span className={styles.wordmark}>{t("wordmark")}</span>
 				<WorkspaceSwitcher current={crumbs?.path[0]?.name ?? t("home")} />

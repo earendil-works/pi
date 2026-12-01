@@ -1,8 +1,14 @@
-/* The top bars (top-bar.tsx, phone-bar.tsx): Elanor's top navigation laid out in one row, the left part shrinking
- * first; the wordmark in Elanor's app heading type. Elanor's tokens only. */
+/* The top bars (top-bar.tsx, phone-bar.tsx): Elanor's top navigation laid out in one row (never wrapped), the left
+ * part shrinking first; the wordmark in Elanor's app heading type; the phone's place button truncating its name with
+ * an ellipsis within the bar (its text stays whole, its accessible name). Elanor's tokens only. */
+
+.bar {
+	flex-wrap: nowrap;
+}
 
 .identity {
 	display: flex;
+	flex-wrap: nowrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
@@ -18,4 +24,15 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	flex: none;
+}
+
+.place {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.placeLabel {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
