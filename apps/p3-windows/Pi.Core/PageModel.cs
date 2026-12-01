@@ -74,11 +74,11 @@ public interface IPageView
 }
 
 /// <summary>
-/// What a script was sent to: the document there then (<paramref name="Generation"/>) and how many navigations had
-/// started (<paramref name="Navigations"/>), so its failure tells a document replaced since from a navigation that
-/// aborted it.
+/// What a script was sent to: the document there then (<paramref name="Generation"/>), how many navigations had started
+/// (<paramref name="Navigations"/>) and whether one was under way (<paramref name="Navigating"/>), so its failure tells
+/// a document replaced since from a navigation that may have aborted it.
 /// </summary>
-public readonly record struct ScriptSent(int Generation, int Navigations);
+public readonly record struct ScriptSent(int Generation, int Navigations, bool Navigating);
 
 /// <summary>Why a web view is done.</summary>
 public enum WebViewEnd
@@ -134,7 +134,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	int navigationsStarted;
 
 	/// <summary>What a script sent now was sent to (PageHost hands it back with the script's failure).</summary>
-	public ScriptSent Sending => new(generation, navigationsStarted);
+	public ScriptSent Sending => new(generation, navigationsStarted, Navigating);
+
+	/// <summary>Whether a navigation away from the document there is under way.</summary>
+	bool Navigating =>
+		State is WindowState.Loading { Navigation: NavigationState.UnderWay } or WindowState.Shown { Navigating: true };
 
 	/// <summary>
 	/// The sign-ins started when a failure asked the window to sign in again, until that recovery ran: as long as no
@@ -295,16 +299,16 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		}
 		// The document it was for went away meanwhile.
 		if (sent.Generation != generation) return;
-		// WebView2 aborts a script when a navigation starts: the commit that comes asks its own document; a navigation
-		// that ends without one leaves this document, which is asked again then, or now if it ended before the failure
-		// came. Either way a fresh show, which spends nothing: the navigation aborted the script, nothing failed.
-		if (State is WindowState.Loading { Navigation: NavigationState.UnderWay }
-			or WindowState.Shown { Navigating: true })
+		// WebView2 aborts a script when a navigation starts or while one is under way: the commit that comes asks its own
+		// document; a navigation that ends without one leaves this document, which is asked again then, or now if it
+		// ended before the failure came (one under way when the script was sent, or started since). Either way a fresh
+		// show, which spends nothing: a navigation may have aborted the script, nothing else failed.
+		if (Navigating)
 		{
 			missed = generation;
 			return;
 		}
-		if (sent.Navigations != navigationsStarted)
+		if (sent.Navigating || sent.Navigations != navigationsStarted)
 		{
 			view.AskForReady();
 			return;

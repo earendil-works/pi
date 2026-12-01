@@ -499,31 +499,38 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void ADocumentTwoDownloadsLeftIsAskedAgainEachTimeAndOnlyItsOwnFailuresSignIn() => TestThread.Run(thread =>
-	{
-		// Astra, review round 2: the second aborted script spent the document's retry and reloaded a healthy page.
-		// The abort's failure comes before the download's end, or after it (Astra, the fixes' review).
-		SignInAndShow();
-		foreach (ulong download in new ulong[] { 2, 3, 4, 5 })
+	public void ADocumentDownloadsLeftIsAskedAgainForFreeInEveryOrderAndOnlyItsOwnFailuresSignIn() =>
+		TestThread.Run(thread =>
 		{
-			bool failureFirst = download % 2 == 0;
-			var sent = model.Sending;
-			model.NavigationStarting(download, Link.ToString(), ByPage);
-			long sequence = view.Sequence;
-			if (failureFirst) model.ScriptFailed(new OperationCanceledException("aborted"), sent);
-			model.NavigationCompleted(download, unreachable: false);
-			if (!failureFirst) model.ScriptFailed(new OperationCanceledException("aborted"), sent);
-			Assert.AreEqual(sequence + 1, view.Sequence, $"a fresh show after download {download}");
-			model.Message(Pi.ToString(), Ready(view.Sequence));
-			Assert.IsInstanceOfType<WindowState.Shown>(model.State);
-		}
-		thread.Drain();
-		Assert.AreEqual(1, channel.Asked, "no sign-in");
-		// That show failing is the document's own failure: asked again once, then a sign-in.
-		FailTwice(new InvalidOperationException("the show failed"));
-		thread.Drain();
-		Assert.AreEqual(2, channel.Asked);
-	});
+			// Astra, review round 2: the second aborted script spent the document's retry and reloaded a healthy page.
+			// The script is sent before the download starts or while it is under way, and its failure comes before the
+			// download's end or after it (Astra, the fixes' reviews); each case twice.
+			SignInAndShow();
+			ulong download = 1;
+			foreach (bool sentDuring in new[] { false, true, false, true })
+			{
+				foreach (bool failureFirst in new[] { true, false })
+				{
+					download++;
+					var before = model.Sending;
+					model.NavigationStarting(download, Link.ToString(), ByPage);
+					var sent = sentDuring ? model.Sending : before;
+					long sequence = view.Sequence;
+					if (failureFirst) model.ScriptFailed(new OperationCanceledException("aborted"), sent);
+					model.NavigationCompleted(download, unreachable: false);
+					if (!failureFirst) model.ScriptFailed(new OperationCanceledException("aborted"), sent);
+					Assert.AreEqual(sequence + 1, view.Sequence, $"a fresh show after download {download}");
+					model.Message(Pi.ToString(), Ready(view.Sequence));
+					Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+				}
+			}
+			thread.Drain();
+			Assert.AreEqual(1, channel.Asked, "no sign-in");
+			// That show failing is the document's own failure: asked again once, then a sign-in.
+			FailTwice(new InvalidOperationException("the show failed"));
+			thread.Drain();
+			Assert.AreEqual(2, channel.Asked);
+		});
 
 	[TestMethod]
 	public void ASignInThatStartedWhileARecoveryWaitedIsTheRecovery() => TestThread.Run(thread =>
