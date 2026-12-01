@@ -90,11 +90,17 @@ Radius still titles both with p3, their names from before the move to p4.
 - [Pi Roam: concepts and open UI questions](https://radius.earendil.com/artifact/01m8e6x0gjexgbxtbdn1reree6), Max:
   the product's concepts and the UI questions still open.
 - [Message component spec](https://radius.earendil.com/artifact/01m8eyjht2e1d8anth59tfaf6c), Max: design spec for
-  message bubbles (first draft).
+  message bubbles (revised after feedback, ready for implementation).
 - [ImageGrid component spec](https://radius.earendil.com/artifact/01m8eyjrjre2fv43hv68emv65z), Max: design spec for
-  the image grid in messages (first draft).
+  the image grid in messages (revised after feedback, ready for implementation).
 - [ImageViewer component spec](https://radius.earendil.com/artifact/01m8eyjz1teahsx76b5v2ag5qb), Max: design spec
-  for the image viewer (first draft).
+  for the image viewer (revised after feedback, ready for implementation).
+- [Chip: component spec](https://radius.earendil.com/artifact/01m8965m20evav64f0kaxyznek), Max: design spec for
+  chips, including the context menu (right click or long press) that adds a chip to the composer.
+- [Answer component spec](https://radius.earendil.com/artifact/01m8ppc9jteg6s6m0mr56e3f0k), Max: design spec for
+  the agent's answer and its notes between steps, with the copy/reply row (first version).
+- [Math component spec](https://radius.earendil.com/artifact/01m8ppcgtmeqbrh76kkw9jr6y6), Max: design spec for
+  TeX formulas, inline and on their own line, drawn by KaTeX (first version).
 - [Super Admin, views and the pane grid](https://radius.earendil.com/artifact/01m8mankstfk3txxsta8x0175c): the UX
   target for Super Admin, views, routes and the pane grid (interactive sketches, desktop and phone); the issues are the
   reference: [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane
