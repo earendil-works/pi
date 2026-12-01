@@ -650,10 +650,9 @@ export const SshHostV2 = SshHost.evolve((e) => e, { implements: MachineV2 });
 - **Choose an interface's ticks carefully before publishing:** renaming or splitting an interface tick in a later
   version means every kind tick that includes it should be updated by its author (or callers use the new tick name
   with `withTicks`).
-- **A step's replacement reads only members later steps keep unchanged:** a removed method's replacement (`call(args,
-  ctx, current)`) is written against its step's version, but it gets the object's current members. When a later step
-  changes a member an earlier replacement reads, that later step's mapping supplies what the old replacement needs (or
-  the kinds do, in their `accepts`); nothing maps `current` down for it.
+- **A shared replacement reads only members later versions keep unchanged:** a step's replacement of a removed method
+  (`call(args, ctx, current)`) is written against its step's version, but it gets the object's current members, and
+  nothing maps them down for it. So for as long as it is served, later versions keep every member it reads as it was.
 
 ## Recap
 

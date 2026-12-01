@@ -11,6 +11,7 @@
 // registry.
 
 import { type Context, memberNames } from "@earendil-works/p4/v1";
+import type { ServedBinding } from "./contract.server.ts";
 import {
 	historyOf,
 	type InterfaceData,
@@ -75,6 +76,16 @@ export function kindAccepts(info: KindInfo, own: OwnAccepts = {}): KindAccepts {
 		current,
 	];
 	return { accepts, bindable };
+}
+
+/** The versions `bindable` (`kindAccepts`') as the server registers them for holders to select from: each its handle. */
+export function servedOf(bindable: readonly KindVersion[]): readonly ServedBinding[] {
+	return bindable.map(({ contract, implements: face }) => ({
+		version: contract.version,
+		fingerprint: contract.fingerprint,
+		implements: face,
+		contract,
+	}));
 }
 
 /**

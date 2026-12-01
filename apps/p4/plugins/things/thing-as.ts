@@ -11,7 +11,6 @@
 // reports `interface_version` and `interface_mismatch` once per registration of the kind; `uninstalled` isn't reported.
 
 import {
-	type Contract,
 	type Ctx,
 	forbidden,
 	type JsonValue,
@@ -44,7 +43,7 @@ export type InterfaceHolder<I extends ThingInterface> = (
 
 /** The binding a holder through an interface takes, or why none fits (see `selectBinding`). */
 export type Selection =
-	| { readonly kind: "bound"; readonly binding: ServedBinding; readonly contract: Contract }
+	| { readonly kind: "bound"; readonly binding: ServedBinding }
 	| { readonly kind: "refused"; readonly error: PluginError };
 
 /**
@@ -81,7 +80,7 @@ export function thingAs<I extends ThingInterface>(
 		}
 		// The selected version's contract is any kind's (`Contract`), whose params TypeScript can't see: every kind's are
 		// `{ workspace, thing }`. The reference is typed by the interface (its members are the kind's too).
-		return (await ctx.get(chosen.contract, { workspace, thing } as never)) as unknown as InterfaceRef<I>;
+		return (await ctx.get(chosen.binding.contract, { workspace, thing } as never)) as unknown as InterfaceRef<I>;
 	};
 }
 
@@ -120,7 +119,7 @@ export function selectBinding(
 		const face = served[at]!.implements;
 		if (face?.name !== wants.name || face.version !== wants.version || face.fingerprint !== wants.fingerprint)
 			continue;
-		return { kind: "bound", binding: served[at]!, contract: served[at]!.contract };
+		return { kind: "bound", binding: served[at]! };
 	}
 	return noBinding(wants, kind, plugin, served);
 }

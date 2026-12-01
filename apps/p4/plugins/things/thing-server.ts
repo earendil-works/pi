@@ -26,7 +26,7 @@ import type { Caller } from "./contract.ts";
 import type { LooseVersion } from "./declaration.ts";
 import type { ServerHooks, WorkspaceMaking } from "./hooks.ts";
 import type { ThingInterface } from "./interface.ts";
-import { kindAccepts, type OwnAccepts } from "./interface-accepts.ts";
+import { kindAccepts, type OwnAccepts, servedOf } from "./interface-accepts.ts";
 import type { ThingKind } from "./kind.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
@@ -85,12 +85,7 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	// The versions it binds, for holders through its interface to select from (`thing-as.ts`).
 	const registered: RegisteredKind = {
 		...Kind.info,
-		served: served.bindable.map(({ contract, implements: face }) => ({
-			version: contract.version,
-			fingerprint: contract.fingerprint,
-			implements: face,
-			contract,
-		})),
+		served: servedOf(served.bindable),
 	};
 	contribute(host, `${Kind.name}.kind`, (self) => {
 		self.contribute(ThingKinds, registered);

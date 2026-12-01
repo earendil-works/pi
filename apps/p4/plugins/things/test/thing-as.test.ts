@@ -31,7 +31,7 @@ import { eventually } from "../../../test/until.ts";
 import { type RegisteredKind, type ServedBinding, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { defineInterface, evolveInterface, type ThingInterface } from "../interface.ts";
-import { kindAccepts } from "../interface-accepts.ts";
+import { kindAccepts, servedOf } from "../interface-accepts.ts";
 import type { InterfaceRef } from "../interface-ref.ts";
 import { defineThing, type KindInfo } from "../kind.ts";
 import { ThingKindsView } from "../kinds-view.ts";
@@ -318,27 +318,21 @@ describe("selection by identities (pure)", () => {
 		plugin: "test-box",
 		value: { ...BoxV2.info, served },
 	});
-	/** What `thingServer` registers as served for `info`: each bindable version's identity with its handle. */
-	const servedOf = (info: KindInfo): RegisteredKind["served"] =>
-		kindAccepts(info).bindable.map(({ contract, implements: face }) => ({
-			version: contract.version,
-			fingerprint: contract.fingerprint,
-			implements: face,
-			contract,
-		}));
-	const [v1, v2] = servedOf(BoxV2.info) as [ServedBinding, ServedBinding];
+	/** What `thingServer` registers as served for `info` (its mapping, `servedOf`). */
+	const served = (info: KindInfo) => servedOf(kindAccepts(info).bindable);
+	const [v1, v2] = served(BoxV2.info) as [ServedBinding, ServedBinding];
 
 	it("takes the newest served version implementing exactly the requested identity", () => {
 		const both = selectBinding(Probe1.identity, "test.box", item([v1, v2]), undefined);
 		assert.deepEqual(both.kind === "bound" ? both.binding : both, v1);
 		const now = selectBinding(Probe2.identity, "test.box", item([v1, v2]), undefined);
-		assert.equal(now.kind === "bound" ? now.contract : undefined, BoxV2.contract);
+		assert.equal(now.kind === "bound" ? now.binding.contract : undefined, BoxV2.contract);
 		// Of two served versions implementing it (a kind-only step after the interface's), the newer.
 		const BoxV3 = BoxV2.evolve((e) => e.addState("label", str()));
-		const v3 = servedOf(BoxV3.info)[2]!;
+		const v3 = served(BoxV3.info)[2]!;
 		const three = { plugin: "test-box", value: { ...BoxV3.info, served: [v1, v2, v3] } };
 		const newest = selectBinding(Probe2.identity, "test.box", three, undefined);
-		assert.equal(newest.kind === "bound" ? newest.contract : undefined, BoxV3.contract);
+		assert.equal(newest.kind === "bound" ? newest.binding.contract : undefined, BoxV3.contract);
 	});
 
 	it("binds a kind whose history starts above version 1 by its handle, its kind-only step too (Opus, Astra)", () => {
@@ -347,10 +341,10 @@ describe("selection by identities (pure)", () => {
 			const chosen = selectBinding(
 				Probe1.identity,
 				Kind.name,
-				{ plugin: "p", value: { ...Kind.info, served: servedOf(Kind.info) } },
+				{ plugin: "p", value: { ...Kind.info, served: served(Kind.info) } },
 				undefined,
 			);
-			assert.equal(chosen.kind === "bound" ? chosen.contract : undefined, Kind.contract);
+			assert.equal(chosen.kind === "bound" ? chosen.binding.contract : undefined, Kind.contract);
 		}
 	});
 

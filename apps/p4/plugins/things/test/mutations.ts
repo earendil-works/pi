@@ -1563,8 +1563,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s4: a kind's served versions are its bindable ones (a refused version isn't)",
 		file: `${T}/thing-server.ts`,
-		find: "served: served.bindable.map(({ contract, implements: face }) => ({",
-		replace: "served: Kind.info.versions.map(({ contract, implements: face }) => ({",
+		find: "served: servedOf(served.bindable),",
+		replace: "served: servedOf(Kind.info.versions),",
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	{
@@ -1655,9 +1655,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s5: a holder binds the served version by its own handle, not by its number",
 		file: `${T}/thing-as.ts`,
-		find: 'return { kind: "bound", binding: served[at]!, contract: served[at]!.contract };',
+		find: 'return { kind: "bound", binding: served[at]! };',
 		replace:
-			'return { kind: "bound", binding: served[at]!, contract: registered.versions[served[at]!.version - 1]!.contract };',
+			'return { kind: "bound", binding: { ...served[at]!, contract: registered.versions[served[at]!.version - 1]!.contract } };',
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 ];
