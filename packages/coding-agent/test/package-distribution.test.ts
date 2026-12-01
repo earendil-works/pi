@@ -8,6 +8,8 @@ interface CodingAgentPackageJson {
 		".": { import: string; types: string };
 		"./rpc-entry": { import: string };
 	};
+	dependencies: Record<string, string>;
+	devDependencies: Record<string, string>;
 }
 
 const packageJson = JSON.parse(
@@ -20,5 +22,12 @@ describe("package distribution entrypoints", () => {
 		expect(packageJson.main).toBe("./dist/index.js");
 		expect(packageJson.exports["."].import).toBe("./dist/index.js");
 		expect(packageJson.exports["./rpc-entry"].import).toBe("./dist/bundle/rpc-entry.js");
+	});
+
+	// leo-labs-ai/pi-mono#693: a runtime dependency also listed under devDependencies can be
+	// locked as dev-only, so `npm ci --omit=dev` drops it from production installs.
+	test("declares runtime dependencies only as production dependencies", () => {
+		const duplicated = Object.keys(packageJson.dependencies).filter((name) => name in packageJson.devDependencies);
+		expect(duplicated).toEqual([]);
 	});
 });
