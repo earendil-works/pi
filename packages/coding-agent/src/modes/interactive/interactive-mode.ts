@@ -1354,6 +1354,11 @@ export class InteractiveMode {
 
 		this.showRuntimeDiagnostics(startupDiagnostics ?? []);
 
+		const keybindingsError = this.keybindings.getLoadError();
+		if (keybindingsError) {
+			this.showWarning(keybindingsError);
+		}
+
 		if (migratedProviders && migratedProviders.length > 0) {
 			this.showWarning(`Migrated credentials to auth.json: ${migratedProviders.join(", ")}`);
 		}
@@ -6820,6 +6825,10 @@ export class InteractiveMode {
 			const modelsJsonError = this.session.modelRuntime.getError();
 			if (modelsJsonError) {
 				this.showWarning(`models.json error: ${modelsJsonError}`);
+			}
+			const keybindingsError = this.keybindings.getLoadError();
+			if (keybindingsError) {
+				this.showWarning(keybindingsError);
 			}
 			this.showStatus(
 				savedImplicitProjectTrust
