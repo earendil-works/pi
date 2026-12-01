@@ -7,8 +7,11 @@
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { READ_BACK_KEYS } from "../../src/store/cache.ts";
 import { add, concat, eq, gt, lt, prefix, replacePrefix } from "../../src/store/expression.ts";
-import { metered, rejection } from "../support.ts";
+import type { TableChanges } from "../../src/store/table-changes.ts";
+import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
+import { compileCountingStore, metered, rejection } from "../support.ts";
 import {
 	cacheWorld,
 	commit,
@@ -329,9 +332,38 @@ describe("cost", () => {
 			{ write: (tx) => tx.updateWhere((row: LinkRefs) => eq(row.workspace, "w1"), { sort: 3 }) },
 			counting,
 		);
-		// The selection, the update, two read-backs, the metadata.
-		expect(counts()["chord.store.statements"]).toBe(3 + 5);
+		// The selection, the update, one read-back of both keys, the metadata.
+		expect(counts()["chord.store.statements"]).toBe(3 + 4);
 		expect(counts()["chord.cache.read_back"]).toBe(3);
+	});
+
+	it("reads changed keys back READ_BACK_KEYS a statement: 300 keys in three", async () => {
+		const rows = Array.from({ length: 300 }, (_, at) => link("w1", `t${at}`, "pi/a/", at));
+		const world = await cacheWorld(rows);
+		const { context: counting, counts } = await metered();
+		const shift = (sort: number) => (tx: TableChanges) =>
+			tx.updateWhere((row: LinkRefs) => eq(row.workspace, "w1"), { sort });
+		await commit(world, { write: shift(0) }, counting);
+		// The selection, the update, ceil(300 / 128) = 3 read-backs, the metadata.
+		expect(counts()["chord.store.statements"]).toBe(1 + 1 + Math.ceil(300 / READ_BACK_KEYS) + 1);
+		expect(counts()["chord.cache.read_back"]).toBe(300);
+		await expectExact(world);
+	});
+
+	it.skipIf(!COUNTS_COMPILES)("prepares the read-back once, for full and short batches alike", async () => {
+		const rows = Array.from({ length: 300 }, (_, at) => link("w1", `t${at}`, "pi/a/", at));
+		const { store, compiles } = await compileCountingStore();
+		const world = await cacheWorld(rows, SPEC, store);
+		const shift = (sort: number) => (tx: TableChanges) =>
+			tx.updateWhere((row: LinkRefs) => eq(row.workspace, "w1"), { sort });
+		const touch = (sort: number) => (tx: TableChanges) => tx.update({ workspace: "w1", thing: "t1" }, { sort });
+		await commit(world, { write: shift(0) });
+		await commit(world, { write: touch(5) });
+		const compiled = compiles();
+		await commit(world, { write: shift(1) });
+		await commit(world, { write: touch(6) });
+		// Two full batches and a short one, then a single key's point lookup: each statement prepared once.
+		expect(compiles()).toBe(compiled);
 	});
 });
 

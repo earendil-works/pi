@@ -139,6 +139,19 @@ export class TableSql {
 		return `SELECT ${columns.map(quote).join(", ")} FROM ${quote(this.table)} WHERE ${this.#byKey}`;
 	}
 
+	/**
+	 * `SELECT` of `columns` of the rows of `count` keys, their values bound in key order one key after another: `"k" IN
+	 * (?, …)` for a key of one column, `("a", "b") IN (VALUES (?, ?), …)` for one of several (point lookups by the
+	 * primary key).
+	 */
+	getManyColumns(columns: readonly string[], key: readonly string[], count: number): string {
+		const tuple = key.length === 1 ? "?" : `(${key.map(() => "?").join(", ")})`;
+		const keys = key.length === 1 ? quote(key[0]!) : `(${key.map(quote).join(", ")})`;
+		const values = Array.from({ length: count }, () => tuple).join(", ");
+		const list = key.length === 1 ? `(${values})` : `(VALUES ${values})`;
+		return `SELECT ${columns.map(quote).join(", ")} FROM ${quote(this.table)} WHERE ${keys} IN ${list}`;
+	}
+
 	/** `UPDATE` of one row by key; `versions` gives each `json(...)` column's version to stamp. */
 	update(set: SetNode, key: readonly SqliteValue[], versions: ReadonlyMap<string, number>): Statement {
 		const params: SqliteValue[] = [];

@@ -9,7 +9,8 @@ import type { Context } from "../context/index.ts";
 import { NO_ITEMS } from "../lists.ts";
 import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
 import { chordMetrics } from "../telemetry.ts";
-import type { CacheChange, TableCache } from "./cache.ts";
+import { type CacheChange, READ_BACK_KEYS, type TableCache } from "./cache.ts";
+import type { Overlay } from "./cache-overlay.ts";
 import type { WhereNode } from "./expression.ts";
 import { quote, whereSql } from "./sql.ts";
 import type { StagedWrite, Step } from "./step.ts";
@@ -139,11 +140,11 @@ export class CacheRefresh {
 }
 
 /**
- * The changes of `keys` (stored values by identity) to `cache`: each key's final row read back by key in the step's
- * transaction (an absent row a deletion; a mapped cache's record of it), its row before taken from the group's overlay
- * or the adopted rows; a row equal in every cached column (a record in every field) is no change. Each change is
- * recorded in the group's overlay and appended to `changes` as it is made (its row after interned), so a failure
- * midway leaves what it took to be released. Counts the rows read back.
+ * The changes of `keys` (stored values by identity) to `cache`: each key's final row read back in the step's
+ * transaction, `READ_BACK_KEYS` keys a statement (an absent row a deletion; a mapped cache's record of it), its row
+ * before taken from the group's overlay or the adopted rows; a row equal in every cached column (a record in every
+ * field) is no change. Each change is recorded in the group's overlay and appended to `changes` as it is made (its
+ * row after interned), so a failure midway leaves what it took to be released. Counts the rows read back.
  */
 async function readBack(
 	cache: TableCache,
@@ -152,11 +153,47 @@ async function readBack(
 	changes: CacheChange[],
 	context: Context,
 ): Promise<void> {
-	const { filings } = cache;
 	const group = cache.overlayAt(step.executor);
-	for (const params of keys.values()) {
-		const stored = await step.get<{ readonly [column: string]: SqliteValue }>(cache.readBack, ...params);
-		const known = cache.keyOfParams(params);
+	const batch: [id: string, params: readonly SqliteValue[]][] = [];
+	for (const entry of keys) {
+		batch.push(entry);
+		if (batch.length < READ_BACK_KEYS) continue;
+		await readBatch(cache, batch, group, step, changes, context);
+		batch.length = 0;
+	}
+	if (batch.length > 0) await readBatch(cache, batch, group, step, changes, context);
+	chordMetrics(context.telemetry.metrics).counter("chord.cache.read_back").add(keys.size);
+}
+
+/**
+ * The changes of one `batch` of keys (by identity, at most `READ_BACK_KEYS`), read by one statement: a short batch
+ * repeats its last key, so every batch binds `READ_BACK_KEYS` keys and the statement is prepared once; a batch of one
+ * key (a keyed write's) is its point lookup. `group` is the overlay of the group's earlier steps.
+ */
+async function readBatch(
+	cache: TableCache,
+	batch: readonly (readonly [id: string, params: readonly SqliteValue[]])[],
+	group: Overlay | undefined,
+	step: Step,
+	changes: CacheChange[],
+	context: Context,
+): Promise<void> {
+	const found = new Map<string, { readonly [column: string]: SqliteValue }>();
+	if (batch.length === 1) {
+		const [id, key] = batch[0]!;
+		const row = await step.get<{ readonly [column: string]: SqliteValue }>(cache.readBack.one, ...key);
+		if (row !== undefined) found.set(id, row);
+	} else {
+		const params: SqliteValue[] = [];
+		for (let at = 0; at < READ_BACK_KEYS; at++) params.push(...batch[Math.min(at, batch.length - 1)]![1]);
+		const rows = await step.all<{ readonly [column: string]: SqliteValue }>(cache.readBack.many, ...params);
+		// A key's identity is its values' JSON in key order (`EncodedKey.id`), as the changed keys hold it.
+		for (const row of rows) found.set(JSON.stringify(cache.key.map((column) => row[column]!)), row);
+	}
+	const { filings } = cache;
+	for (const [id, key] of batch) {
+		const stored = found.get(id);
+		const known = cache.keyOfParams(key);
 		const pending = known === undefined ? undefined : group?.row(known);
 		const before = pending !== undefined ? pending.row : known === undefined ? undefined : cache.adopted(known);
 		const after = stored === undefined ? undefined : cache.recordOf(stored, context);
@@ -166,5 +203,4 @@ async function readBack(
 		changes.push(change);
 		cache.overlayFor(step.executor).record(change, filings);
 	}
-	chordMetrics(context.telemetry.metrics).counter("chord.cache.read_back").add(keys.size);
 }
