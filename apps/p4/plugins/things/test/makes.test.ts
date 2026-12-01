@@ -9,7 +9,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { oneOf, type TableItem } from "@earendil-works/p4/v1";
-import { THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
 import { defineInterface } from "../interface.ts";
 import { defineThing, type KindInfo } from "../kind.ts";
 import {
@@ -24,7 +23,7 @@ import {
 	sameCatalog,
 	sameMakes,
 } from "../makes.ts";
-import { Pi, Plain, WorkspaceContractKind, type WorkspaceKindInfo } from "../workspace.ts";
+import { Pi, Plain, type WorkspaceKindInfo } from "../workspace.ts";
 import { Board, Login, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
@@ -47,7 +46,6 @@ const KINDS = new Map<string, TableItem<KindInfo>>([
 	[Tools.name, item(Tools.info)],
 	[Device.name, item(Device.info)],
 	[Ssh.name, item(Ssh.info)],
-	[WORKSPACE_KIND, item(WorkspaceContractKind.info, THINGS_PLUGIN)],
 ]);
 
 /** The registered workspace kinds: Pi, plain, the leaf, the session, and `test.area` only when asked. */

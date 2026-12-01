@@ -279,7 +279,13 @@ describe("one registration from the input check to the hook and the commit (Astr
 			await at.reload(
 				plugin,
 				context,
-				defineFacet((host) => workspaceServer(host, New, { making: async ({ input }) => void (observed = input) })),
+				defineFacet((host) =>
+					workspaceServer(host, New, {
+						making: async ({ input }) => {
+							observed = input;
+						},
+					}),
+				),
 			);
 			await until(hooks, (table) => table.get(Old.name)?.value.making !== undefined, context);
 		} finally {

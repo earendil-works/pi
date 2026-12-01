@@ -77,7 +77,7 @@ import {
 } from "./tables.ts";
 import { type MakeTarget, TickWrites } from "./ticks.ts";
 import { TreeWrites } from "./tree.ts";
-import type { WorkspaceKindInfo } from "./workspace.ts";
+import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 
 /** A write checked first, in the same operation of the index: whether it may run, and what it answers if not. */
 export type Checked<R> = { allowed(asks: Asks): Promise<boolean>; refused(): R };
@@ -111,12 +111,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			installed ??= kinds.value;
 			return installed;
 		};
+		// The index reads a workspace's own tick rows as the `Workspace` contract's: its entry beside the kinds.
 		const kindsNow = () => {
-			lookup ??= lookupOf(kindTable());
+			lookup ??= lookupOf(new Map([...kindTable(), [WORKSPACE_KIND, WORKSPACE_ITEM]]));
 			return lookup;
 		};
 		const kindOf = (kind: string): TableItem<KindInfo> => {
-			const item = kindTable().get(kind);
+			const item = kind === WORKSPACE_KIND ? WORKSPACE_ITEM : kindTable().get(kind);
 			if (item === undefined) throw invalid("args", `things: no kind ${kind}`);
 			return item;
 		};
@@ -531,7 +532,7 @@ const WAIT: DeleteOf = { kind: "wait" };
 /**
  * Whom Make tick `@make:<name>` names (a thing kind, a workspace kind, or an interface: one name space), as the tick
  * writes check it: a kind's `makers`, or an interface (every kind of it, each capped by its own); `undefined` for a name
- * nobody registers now (the `Workspace` contract's own entry is no kind anyone makes).
+ * nobody registers now.
  */
 function makeTargetOf(
 	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
@@ -539,7 +540,7 @@ function makeTargetOf(
 	interfaces: ReadonlyMap<string, unknown>,
 	name: string,
 ): MakeTarget | undefined {
-	const kind = name === WORKSPACE_KIND ? undefined : (kinds.get(name)?.value ?? workspaceKinds.get(name)?.value);
+	const kind = kinds.get(name)?.value ?? workspaceKinds.get(name)?.value;
 	if (kind !== undefined) return { kind: "makers", makers: kind.makers };
 	// An interface its owner registers, or one a registered kind implements (its owner not installed: a tick write, rare).
 	const implemented = interfaces.has(name) || [...kinds.values()].some(({ value }) => value.interface?.name === name);

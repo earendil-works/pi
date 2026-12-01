@@ -25,12 +25,13 @@ import {
 	Server,
 	type Static,
 	str,
+	type TableItem,
 	type TickName,
 	ticksOf,
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
-import { Origin, Party, Source, WORKSPACE_KIND } from "./contract.ts";
+import { Origin, Party, Source, THINGS_PLUGIN, WORKSPACE_KIND } from "./contract.ts";
 import { checkDefaults, checkName } from "./declaration.ts";
 import { type KindInfo, kindOf, type Makers } from "./kind.ts";
 import { isMakeTick, Makes, type MakeTick } from "./makes.ts";
@@ -321,8 +322,14 @@ const WORKSPACE_INFO: KindInfo = {
 	versions: [{ contract: Workspace, implements: undefined, changes: new Set() }],
 };
 
-/** The `Workspace` contract as a kind (see `WORKSPACE_INFO`), registered by the things plugin. */
+/** The `Workspace` contract as a kind (see `WORKSPACE_INFO`), checked as a kind's declaration is. */
 export const WorkspaceContractKind = kindOf<typeof Workspace, Record<never, never>>(Workspace, WORKSPACE_INFO);
+
+/**
+ * The `Workspace` contract's entry where the access index and the tick writes look kinds up (`store.ts`): beside the
+ * registered kinds, never in `ThingKinds` (a workspace is no thing; nobody makes one of it), the things plugin's.
+ */
+export const WORKSPACE_ITEM: TableItem<KindInfo> = { value: WorkspaceContractKind.info, plugin: THINGS_PLUGIN };
 
 /** Pi, the root (target §8): made by the things store at its first start, never made otherwise. */
 export const Pi = defineWorkspace("things.pi", {

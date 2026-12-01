@@ -28,7 +28,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
 import type { KindHook } from "./contract.server.ts";
-import { type Caller, type Source, WORKSPACE_KIND } from "./contract.ts";
+import type { Caller, Source } from "./contract.ts";
 import type { Making, WorkspaceMakingAnswer } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
 import { type Makes, mayMake } from "./makes.ts";
@@ -223,12 +223,12 @@ async function committed(tree: TreeWrites, tx: Tx, changes: Changes, made: Made,
 }
 
 /**
- * The kind `request` asks for, of its sort: a thing kind as `ThingKinds` has it (the `Workspace` contract's own entry is
- * no kind anyone makes), a workspace kind as `WorkspaceKinds` has it; `invalid` for one no plugin registers.
+ * The kind `request` asks for, of its sort: a thing kind as `ThingKinds` has it, a workspace kind as `WorkspaceKinds`
+ * has it; `invalid` for one no plugin registers.
  */
 function targetOf(store: MakeStore, request: MakeRequest): MakeTarget {
 	if (request.of === "thing") {
-		const registered = request.kind === WORKSPACE_KIND ? undefined : store.kinds().get(request.kind);
+		const registered = store.kinds().get(request.kind);
 		if (registered === undefined) throw invalid("args", `things: no kind ${request.kind}`);
 		return { of: "thing", info: registered.value, input: registered.value.input, plugin: registered.plugin };
 	}

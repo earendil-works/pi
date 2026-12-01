@@ -11,7 +11,6 @@
 // from it and the caller's rows, never stored.
 
 import { arr, type Static, str, type TableItem } from "@earendil-works/p4/v1";
-import { WORKSPACE_KIND } from "./contract.ts";
 import type { KindInfo, Makers } from "./kind.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
@@ -89,8 +88,7 @@ export type MakeCatalog = {
 };
 
 /**
- * The catalog of `kinds` (the registered thing kinds; the `Workspace` contract's own entry is no kind anyone makes) and
- * `workspaceKinds` (the registered workspace kinds).
+ * The catalog of `kinds` (the registered thing kinds) and `workspaceKinds` (the registered workspace kinds).
  */
 export function catalogOf(
 	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
@@ -99,7 +97,6 @@ export function catalogOf(
 	const listed: CatalogKind[] = [];
 	const byWorkspaceKind = new Map<string, CatalogWorkspaceKind>();
 	for (const [name, { value }] of kinds) {
-		if (name === WORKSPACE_KIND) continue;
 		const agents = Object.values(value.for).some((of) => of !== "people");
 		const face = value.interface;
 		const interfaceTick = face === undefined ? undefined : makeTick(face);

@@ -3,10 +3,10 @@
 // `GroupAccess`, what its admission derives from), `Me`, every kind's data for workers and pages (`ThingKindsView`),
 // and the registries kinds and admissions meet in: `ThingKinds` (each kind's data), `WorkspaceKinds` (each workspace
 // kind's), `KindHooks` (their hooks), `ThingInterfaces` (each interface's owner registration), `AccessHandles` (the
-// store's index, decision 84) and `SignOuts` (the sign-in plugin's). The `Workspace` contract is registered here as a
-// kind (what its own tick rows are read as), with the things plugin's workspace kinds `things.pi` and `things.plain`.
+// store's index, decision 84) and `SignOuts` (the sign-in plugin's); and the things plugin's workspace kinds
+// `things.pi` and `things.plain`.
 
-import { contribute, defineFacet, keyedEntries } from "@earendil-works/p4/v1";
+import { defineFacet, keyedEntries } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
 import { AccessHandles, KindHooks, SignOuts, ThingInterfaces, ThingKinds, WorkspaceKinds } from "./contract.server.ts";
 import { THINGS_PLUGIN } from "./contract.ts";
@@ -17,7 +17,7 @@ import { serveOne } from "./one.ts";
 import { serveStore } from "./store.ts";
 import { workspaceServer } from "./thing-server.ts";
 import { serveThingsObjects } from "./things-object.ts";
-import { Pi, Plain, WorkspaceContractKind } from "./workspace.ts";
+import { Pi, Plain } from "./workspace.ts";
 import { serveWorkspace } from "./workspace-object.ts";
 
 export default defineFacet((host) => {
@@ -45,9 +45,6 @@ export default defineFacet((host) => {
 			Object.fromEntries([...table].map(([name, { value, plugin }]) => [name, workspaceKindView(value, plugin)])),
 		),
 	}));
-	contribute(host, `${WorkspaceContractKind.name}.kind`, (kind) =>
-		kind.contribute(ThingKinds, WorkspaceContractKind.info),
-	);
 	// The things plugin's own workspace kinds.
 	workspaceServer(host, Pi, {});
 	workspaceServer(host, Plain, {});
