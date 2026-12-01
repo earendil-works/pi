@@ -57,8 +57,27 @@ public interface IPageView
 	/// <summary>Loads <paramref name="link"/> in the web view.</summary>
 	void Navigate(Uri link);
 
-	/// <summary>This web view is gone (its browser process ended): the window makes another.</summary>
-	void Gone();
+	/// <summary>
+	/// Whether the first values' script in place gives values to documents on <paramref name="origin"/> (with values
+	/// maybe older than the current ones).
+	/// </summary>
+	bool ScriptServes(Uri origin);
+
+	/// <summary>This web view is done, for <paramref name="reason"/>: the window makes another.</summary>
+	void Gone(WebViewEnd reason);
+}
+
+/// <summary>Why a web view is done.</summary>
+public enum WebViewEnd
+{
+	/// <summary>WebView2's browser process ended.</summary>
+	BrowserEnded,
+
+	/// <summary>
+	/// The page's process ended and the Pi signed in again on an origin no script in place serves: a new web view starts
+	/// clean.
+	/// </summary>
+	NewPi,
 }
 
 /// <summary>The window's model of the page in one web view.</summary>
@@ -76,10 +95,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	/// <summary>How many sign-ins started: a load of an earlier one's owner link is dropped.</summary>
 	int signIns;
 	/// <summary>
-	/// The origin trusted when the page's process ended, while no document committed since: WebView2 then adds no
-	/// document-created script until a document loads (measured), so the owner link's load must not wait for one.
+	/// Whether the page's process ended and no document committed since: WebView2 then adds no document-created script
+	/// until a document loads (measured), so the owner link's load must not wait for one.
 	/// </summary>
-	Uri? rendererGoneAt;
+	bool rendererGone;
 
 	/// <summary>What the window shows: changed only through <see cref="Handle"/>.</summary>
 	public WindowState State { get; private set; } = new WindowState.SigningIn();
@@ -148,7 +167,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	{
 		if (Closed) return;
 		Generation++;
-		rendererGoneAt = null;
+		rendererGone = false;
 		navigations.Committed(id, errorPage);
 		// The number is the show's, sent on every commit. The window takes it as the number the document's messages must
 		// reach only for a document of the latest navigation that is no error page (WebView2's never says ready).
@@ -222,12 +241,12 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	public void RendererExited()
 	{
 		if (Closed) return;
-		rendererGoneAt = State.TrustedOrigin;
+		rendererGone = true;
 		SignIn();
 	}
 
 	/// <summary>WebView2's browser process ended: this model is retired and the window makes a new web view.</summary>
-	public void BrowserExited() => Retire();
+	public void BrowserExited() => Retire(WebViewEnd.BrowserEnded);
 
 	/// <summary>
 	/// A script sent in <paramref name="generation"/> (<see cref="Generation"/> then) failed with
@@ -238,7 +257,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 		if (Closed) return;
 		if (view.BrowserExited)
 		{
-			Retire();
+			Retire(WebViewEnd.BrowserEnded);
 			return;
 		}
 		// The document it was for went away meanwhile.
@@ -293,7 +312,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	{
 		if (view.BrowserExited)
 		{
-			Retire();
+			Retire(WebViewEnd.BrowserEnded);
 			return;
 		}
 		if (recoveryFrom is { } from)
@@ -321,13 +340,14 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	public void Close() => closed.Cancel();
 
 	/// <summary>
-	/// Retired at once, so the work it still has under way ends quietly; the window replaces the web view.
+	/// Retired at once for <paramref name="reason"/>, so the work it still has under way ends quietly; the window
+	/// replaces the web view.
 	/// </summary>
-	void Retire()
+	void Retire(WebViewEnd reason)
 	{
 		if (Closed) return;
 		closed.Cancel();
-		view.Gone();
+		view.Gone(reason);
 	}
 
 	/// <summary>
@@ -417,14 +437,15 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	{
 		int signIn = signIns;
 		// After the page's process ended an install would wait for the load that waits for it (Astra, the Polish
-		// re-review). For the same Pi the script in place serves: the document starts in the app with `window.piHost`
-		// (numbered 0), and the commit's show gives it the current values, under the cover. For another, no script
-		// would: a new web view starts clean (Opus, the Polish re-review).
-		if (rendererGoneAt is { } before)
+		// re-review). If the script in place serves the Pi, the document starts in the app with `window.piHost`
+		// (numbered 0, maybe older values) and the commit's show gives it the current ones, under the cover; if not (a
+		// Pi on another origin), a new web view starts clean. Decided by the script in place, whatever was trusted when
+		// the process ended (Opus, the Polish re-review: signed out then, the load waited for good).
+		if (rendererGone)
 		{
-			if (before != State.TrustedOrigin)
+			if (State.TrustedOrigin is not { } origin || !view.ScriptServes(origin))
 			{
-				Retire();
+				Retire(WebViewEnd.NewPi);
 				return;
 			}
 		}

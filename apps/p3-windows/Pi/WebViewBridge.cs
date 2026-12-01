@@ -68,6 +68,9 @@ sealed class WebViewBridge
 	/// </summary>
 	public long? Show() => Send(HostBridge.Show);
 
+	/// <summary>Whether the first values' script in place serves documents on <paramref name="trusted"/>.</summary>
+	public bool ScriptServes(Uri trusted) => first.Serves(trusted);
+
 	/// <summary>Done once the first values' script gives the current values to the trusted origin.</summary>
 	public Task InstalledAsync() => first.InstalledAsync();
 

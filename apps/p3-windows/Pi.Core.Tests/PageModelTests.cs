@@ -27,6 +27,14 @@ public sealed class PageModelTests
 	sealed class View : IPageView
 	{
 		public bool BrowserExited { get; set; }
+
+		/// <summary>
+		/// The origin the first values' script in place serves; the Pi's, unless a test says otherwise.
+		/// </summary>
+		public Uri? Served { get; set; } = Pi;
+
+		/// <summary>Why the web view was done, each time.</summary>
+		public List<WebViewEnd> Ends { get; } = [];
 		public List<WindowState> Shown { get; } = [];
 		public List<IReadOnlyList<CssRect>> Controls { get; } = [];
 		public List<Uri> Navigated { get; } = [];
@@ -55,7 +63,13 @@ public sealed class PageModelTests
 			Loaded.TrySetResult();
 		}
 
-		void IPageView.Gone() => Gone++;
+		public bool ScriptServes(Uri origin) => Served == origin;
+
+		void IPageView.Gone(WebViewEnd reason)
+		{
+			Gone++;
+			Ends.Add(reason);
+		}
 	}
 
 	/// <summary>A channel that answers as <see cref="Answer"/> says, counting the asks.</summary>
@@ -487,8 +501,24 @@ public sealed class PageModelTests
 		channel.Answer = _ => Task.FromResult(
 			new PiConnection(new Uri("https://pi-stand-in.example:8443"), new Uri("https://pi-stand-in.example:8443/")));
 		model.RendererExited();
-		Assert.AreEqual(1, view.Gone);
+		CollectionAssert.AreEqual(new[] { WebViewEnd.NewPi }, view.Ends);
 		CollectionAssert.AreEqual(new[] { LinkOf(1) }, view.Navigated);
+	}
+
+	[TestMethod]
+	public async Task APageProcessThatEndedWhileSignedOutIsDecidedByTheScriptInPlace()
+	{
+		// Waiting for a Pi when the page's process ended, then a resize (Opus, the Polish re-review: the load waited for
+		// an install WebView2 held).
+		var answer = new TaskCompletionSource<PiConnection>();
+		channel.Answer = _ => answer.Task;
+		model.Start();
+		model.Measured();
+		model.RendererExited();
+		view.Installed.Enqueue(new TaskCompletionSource().Task);
+		answer.SetResult(new PiConnection(Pi, LinkOf(1)));
+		await Eventually(() => view.Navigated.Contains(LinkOf(1)));
+		Assert.AreEqual(0, view.Gone);
 	}
 
 	[TestMethod]

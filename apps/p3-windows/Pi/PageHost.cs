@@ -24,8 +24,11 @@ namespace Pi;
 /// <param name="Controls">
 /// The page's controls in the titlebar area (none while the current document reported none).
 /// </param>
-/// <param name="Gone">WebView2's browser process ended: this web view is closed and shows nothing more.</param>
-sealed record PageEvents(Action<WindowState> State, Action<IReadOnlyList<CssRect>> Controls, Action<PageHost> Gone);
+/// <param name="Gone">
+/// This web view is done (its browser ended, or a new Pi needs a new one): it is closed and shows nothing more.
+/// </param>
+sealed record PageEvents(
+	Action<WindowState> State, Action<IReadOnlyList<CssRect>> Controls, Action<PageHost, WebViewEnd> Gone);
 
 /// <summary>One web view showing the Pi's page.</summary>
 sealed class PageHost : IPageView
@@ -229,7 +232,10 @@ sealed class PageHost : IPageView
 	public void Navigate(Uri link) => core!.Navigate(link.ToString());
 
 	/// <inheritdoc/>
-	public void Gone() => events.Gone(this);
+	public bool ScriptServes(Uri origin) => bridge!.ScriptServes(origin);
+
+	/// <inheritdoc/>
+	public void Gone(WebViewEnd reason) => events.Gone(this, reason);
 
 	/// <summary>Tells the model if the script <paramref name="sent"/> fails, with the document it was sent to.</summary>
 	async void ObserveScript(Task sent)

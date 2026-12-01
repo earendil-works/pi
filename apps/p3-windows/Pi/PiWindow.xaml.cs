@@ -151,7 +151,8 @@ public sealed partial class PiWindow : Window
 	async Task StartPageAsync()
 	{
 		// Replaced from the dispatcher's next turn, not inside the old web view's own event.
-		var events = new PageEvents(Show, OnControls, gone => DispatcherQueue.TryEnqueue(() => ReplacePage(gone)));
+		var events = new PageEvents(
+			Show, OnControls, (gone, reason) => DispatcherQueue.TryEnqueue(() => ReplacePage(gone, reason)));
 		var started = new PageHost(Background(), channel, channel.Prepare, events);
 		page = started;
 		// After the cover among the root's children, under it by the cover's z-index: UI Automation stops at the web
@@ -164,19 +165,23 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// The browser process of <paramref name="gone"/> ended: a new environment, a new web view, signed in again. One
-	/// that ends again before a page was shown since ends the app (`Run`): no endless loop of web views (Opus, the
-	/// Polish re-review).
+	/// <paramref name="gone"/> is done for <paramref name="reason"/>: a new web view, signed in again; after its browser
+	/// ended, in a new environment. A browser that ends again before a page was shown since ends the app (`Run`): no
+	/// endless loop of web views (Opus, the Polish re-review). A new Pi's web view counts for nothing: it starts with a
+	/// renderer, so it needs no other.
 	/// </summary>
-	void ReplacePage(PageHost gone)
+	void ReplacePage(PageHost gone, WebViewEnd reason)
 	{
 		if (closed || page != gone) return;
-		if (replaced) throw new InvalidOperationException("WebView2's browser ended again before a page was shown");
-		replaced = true;
+		if (reason == WebViewEnd.BrowserEnded)
+		{
+			if (replaced) throw new InvalidOperationException("WebView2's browser ended again before a page was shown");
+			replaced = true;
+			environment = CreateEnvironment();
+		}
 		gone.Close();
 		Root.Children.Remove(gone.View);
 		OnControls([]);
-		environment = CreateEnvironment();
 		Run.Unawaited(StartPageAsync());
 	}
 

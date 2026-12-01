@@ -52,6 +52,9 @@ public sealed class FirstValuesInstaller(Func<string, Task<string>> add, Action<
 		return installing.IsCompleted && UpToDate && replaced.Count == 0 ? Task.CompletedTask : installing;
 	}
 
+	/// <summary>Whether the script in place gives values to documents on <paramref name="trusted"/>.</summary>
+	public bool Serves(Uri trusted) => installed?.Origin == trusted;
+
 	bool UpToDate => installed is { } now && now.Areas.Equals(areas) && now.Origin == origin;
 
 	/// <summary>Starts the installer unless it runs, or nothing is to be installed.</summary>
