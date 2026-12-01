@@ -194,7 +194,8 @@ public sealed partial class PiWindow : Window
 		finally
 		{
 			gone.Close();
-			Root.Children.Remove(gone.View);
+			// A window closed meanwhile is torn down already (Opus, the Polish re-review).
+			if (!closed) Root.Children.Remove(gone.View);
 		}
 	}
 

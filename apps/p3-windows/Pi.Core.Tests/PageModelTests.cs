@@ -572,6 +572,21 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
+	public void ThePagesProcessEndingAgainBeforeAPageWasShownEndsTheApp()
+	{
+		SignInAndLoad();
+		model.RendererExited();
+		// A page shown since: the next end signs in again.
+		model.NavigationStarting(5, LinkOf(2).ToString());
+		model.ContentLoading(5, errorPage: false);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		model.RendererExited();
+		Assert.AreEqual(3, channel.Asked);
+		// Again with none shown: no loop of sign-ins (Opus, the Polish re-review).
+		Assert.Throws<InvalidOperationException>(model.RendererExited);
+	}
+
+	[TestMethod]
 	public void ARedirectIsNoNewNavigation()
 	{
 		// Navigation 1 is replaced by 2, then redirected: WebView2 raises it with 1's id (Astra, the Polish review).

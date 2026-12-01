@@ -100,6 +100,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	/// </summary>
 	bool rendererGone;
 
+	/// <summary>Whether the page's process ended and no page came on screen since.</summary>
+	bool rendererEndedUnshown;
+
 	/// <summary>What the window shows: changed only through <see cref="Handle"/>.</summary>
 	public WindowState State { get; private set; } = new WindowState.SigningIn();
 
@@ -248,6 +251,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 	public void RendererExited()
 	{
 		if (Closed) return;
+		// Again before a page came on screen since: no loop of sign-ins, each spending an owner link (Opus, the Polish
+		// re-review); the app ends (`Run`).
+		if (rendererEndedUnshown)
+			throw new InvalidOperationException("the page's process ended again before it was shown");
+		rendererEndedUnshown = true;
 		rendererGone = true;
 		SignIn();
 	}
@@ -367,7 +375,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, TimeSpan askAg
 		State = next;
 		// The retry budget is back only when a page comes on screen: an event that leaves a page shown is no new page
 		// (Astra, the Polish re-review), and a recovery pending still runs.
-		if (newlyShown) retriedFrom = null;
+		if (newlyShown)
+		{
+			retriedFrom = null;
+			rendererEndedUnshown = false;
+		}
 		if (State is WindowState.Shown)
 		{
 			navigations.DocumentShown();
