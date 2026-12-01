@@ -5,7 +5,7 @@
 // registered or gone, an Opens with changed, a revoke, or an app's registry changing re-decides at once. Hooks only:
 // the base bundle carries this file through `/v1/web`.
 
-import type { MessageData } from "@earendil-works/p4/v1";
+import { type MessageData, withTicks } from "@earendil-works/p4/v1";
 import { type Target, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import { useInheritedAppEntry } from "./inherited-app.ts";
 import { useLocate } from "./lists-page.ts";
@@ -72,6 +72,8 @@ export function useViewOrder(
 		case "loading":
 		case "denied":
 			return facts;
+		case "bare":
+			return facts.manages ? SETTINGS : DENIED;
 		case "workspace": {
 			const ordered = orderWorkspace(facts.facts, options.where);
 			return ordered.kind === "view"
@@ -96,7 +98,8 @@ export function useViewOrder(
 /**
  * The View menu of `target` in `where`: the views it offers, each once (a workspace: the all-workspace views, its
  * kind's own, the inherited app where its app shows it; a thing: its kind's, its interface's; a person or group:
- * theirs), then Settings for a workspace or a thing; `undefined` while loading or denied.
+ * theirs), then Settings for a workspace or a thing (a bare row's only choice, for a Manage ticks holder); `undefined`
+ * while loading or denied.
  */
 export function useViewChoices(target: Target | undefined, where: Where): readonly ViewChoice[] | undefined {
 	const facts = useFacts(target, undefined);
@@ -104,6 +107,8 @@ export function useViewChoices(target: Target | undefined, where: Where): readon
 		case "loading":
 		case "denied":
 			return undefined;
+		case "bare":
+			return facts.manages ? [SETTINGS] : undefined;
 		case "workspace": {
 			const offered = workspaceChoices(facts.facts, where);
 			return offered === undefined ? undefined : [...offered.map(({ entry }) => choice(entry)), SETTINGS];
@@ -120,6 +125,8 @@ export function useViewChoices(target: Target | undefined, where: Where): readon
 type Facts =
 	| { readonly kind: "loading" }
 	| { readonly kind: "denied" }
+	/** A thing's bare row (not let in): its Settings face (Who may only) for a Manage ticks holder there, else denied. */
+	| { readonly kind: "bare"; readonly manages: boolean }
 	| { readonly kind: "workspace"; readonly facts: WorkspaceFacts }
 	| { readonly kind: "thing"; readonly facts: ThingFacts }
 	| {
@@ -142,11 +149,13 @@ const SETTINGS = { kind: "settings" } as const;
  * change between renders), each holding only what this target needs.
  */
 function useFacts(target: Target | undefined, asked: string | undefined): Facts {
-	const workspace = target?.kind === "workspace" ? target.workspace : undefined;
-	const { hold } = useThingHold(Workspace, workspace === undefined ? undefined : { workspace });
-	const info = useWatch(hold.kind === "ready" ? hold.ref.info : undefined);
-	const app = useInheritedAppEntry(workspace);
 	const located = useLocate(target === undefined || target.kind === "workspace" ? undefined : locateArgs(target));
+	const bare = target?.kind === "thing" && locatedThing(located)?.letIn === false;
+	// A workspace target's own workspace; a bare row's, whose Manage ticks decide its Settings face.
+	const workspace = target?.kind === "workspace" || bare ? target.workspace : undefined;
+	const { hold } = useThingHold(Workspace, workspace === undefined ? undefined : { workspace });
+	const info = useWatch(hold.kind === "ready" && target?.kind === "workspace" ? hold.ref.info : undefined);
+	const app = useInheritedAppEntry(target?.kind === "workspace" ? target.workspace : undefined);
 	const workspacePages = useRegistry(WorkspacePages);
 	const wide = useRegistry(WorkspaceViews);
 	const thingPages = useRegistry(ThingPages);
@@ -167,7 +176,11 @@ function useFacts(target: Target | undefined, asked: string | undefined): Facts 
 		case "thing": {
 			if (located.kind !== "ready") return located;
 			const row = locatedThing(located);
-			if (row === undefined || !row.letIn) return DENIED;
+			if (row === undefined) return DENIED;
+			if (!row.letIn) {
+				if (hold.kind === "loading") return LOADING;
+				return { kind: "bare", manages: hold.kind === "ready" && withTicks(hold.ref, "manageTicks") !== undefined };
+			}
 			if (thingPages === undefined || shared === undefined) return LOADING;
 			const own = thingPages.get(row.kind)?.value.views ?? [];
 			const sets = row.implements === "" ? [] : (shared.get(row.implements) ?? []);

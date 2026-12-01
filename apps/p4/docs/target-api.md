@@ -2343,7 +2343,9 @@ level, first match wins:
   the old code, so a reloading workspace kind keeps its last good view).
 
 - **A thing** opens, on the page and in a tab: the asked view, its Opens with, its kind's first view, the first view of
-  the interface its kind implements (`interfaceViews`), Settings. **A person or a group:** the asked view, else the
+  the interface its kind implements (`interfaceViews`), Settings. A bare row (the thing not let in) opens only its
+  Settings face, Who may alone, and only for a Manage ticks holder in the workspace; for anyone else it is "Not
+  available". **A person or a group:** the asked view, else the
   first view registered for persons or groups (`personView`, `groupView`); they have no Settings face.
 - **Inside a Super Admin tab** (the only host that resolves by the order): the remembered choice (with preferences),
   Opens with, its own view, Settings. The inherited app is offered in the tab's View menu. A choice in a tab's View

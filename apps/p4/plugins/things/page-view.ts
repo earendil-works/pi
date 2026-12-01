@@ -70,7 +70,10 @@ export function usePageView(): PageShown {
 		isApp ? { kind: "page", workspace: target.workspace } : undefined,
 		piece,
 	);
-	const ordered = route.kind === "target" && route.face.kind === "view" && !isApp ? target : undefined;
+	// Until the workspace kinds' pages are known, whether `asked` is an app view isn't: nothing is held meanwhile (a
+	// guest of an app's opened workspace never holds the app's workspace).
+	const ordered =
+		route.kind === "target" && route.face.kind === "view" && pages !== undefined && !isApp ? target : undefined;
 	const pick = useViewOrder(ordered ?? settingsOrdered(route), { where: "page", asked });
 	const decided = decide(route, pages === undefined, isApp, app.reading, app.entry, pick);
 	const to = decided.kind === "replace" ? decided.path : undefined;

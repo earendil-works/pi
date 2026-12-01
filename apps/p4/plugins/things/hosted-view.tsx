@@ -27,7 +27,8 @@ export function HostedViewPart({ target, view, piece, onPiece }: HostedViewProps
 		isApp ? { kind: "tab", target: target.workspace } : undefined,
 		piece,
 	);
-	const asked = useViewOrder(isApp ? undefined : target, { where: "tab", asked: view });
+	// Nothing is held until the workspace kinds' pages tell whether `view` is an app view.
+	const asked = useViewOrder(isApp || pages === undefined ? undefined : target, { where: "tab", asked: view });
 	const own = useViewOrder(app.reading.kind === "own" ? target : undefined, { where: "tab" });
 	const correction = app.reading.kind === "piece" ? app.reading.piece : undefined;
 	useEffect(() => {
