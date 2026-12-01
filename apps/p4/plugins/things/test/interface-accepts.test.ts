@@ -1,0 +1,275 @@
+// The older versions a kind serves (`interface-accepts.ts`, target §7): for a kind implementing an interface, each
+// older version's interface members map through the interface's own mappings composed from the current interface
+// version down to the one that version implemented (state and results down, arguments up, events down, a step's own
+// replacement `call` wrapped in the mappings below it), its own members through its own `accepts`, across kind-only
+// versions too; the kind supplies exactly the rest (a removed method only kinds serve, a member removed and added again
+// since), refused at load naming the member when it overrides what the interface maps or leaves a gap; a version is
+// served without the kind's mappings only when nothing is left for it; a version with a refusal (the kind's own or the
+// interface's) is served to nobody, so it is not bindable; and a consumer of an older version holds the kind through
+// Chord and reads and calls through the composed mappings.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	constant,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	int,
+	method,
+	obj,
+	oneOf,
+	type Reference,
+	str,
+} from "@earendil-works/p4/v1";
+import { ThingsStore } from "../contract.server.ts";
+import type { Source } from "../contract.ts";
+import { defineInterface, evolveInterface } from "../interface.ts";
+import { kindAccepts } from "../interface-accepts.ts";
+import { defineThing } from "../kind.ts";
+import { type ThingAccepts, thingServer } from "../thing-server.ts";
+import { type World, world } from "./world.ts";
+
+const label = (key: string) => ({ namespace: "test", key, params: [] });
+const BY: Source = { kind: "plugin", plugin: "test" };
+
+const Args1 = obj({ command: str() });
+const Args2 = obj({ command: str(), folder: str() });
+const Args3 = obj({ command: str(), folder: str(), env: str() });
+const Result1 = obj({ output: str() });
+const Result2 = obj({ output: str(), code: int() });
+
+/** Version 1: a status, a note, `exec`, `reset`, and an event. */
+const V1 = defineInterface("test.device", {
+	version: 1,
+	state: { status: oneOf("ready", "unavailable"), note: str() },
+	methods: { exec: method(Args1, Result1), reset: method() },
+	events: { ping: obj({ at: int() }) },
+	ticks: { use: { label: label("use"), for: "people" } },
+});
+
+/** Version 2: the status an object, `exec` takes a folder and answers a code, `note` and `reset` removed. */
+const V2 = evolveInterface(
+	V1,
+	(e) =>
+		e
+			.state("status", obj({ kind: oneOf("ready", "unavailable") }))
+			.method("exec", Args2, Result2)
+			.removeState("note")
+			.removeMethod("reset"),
+	{
+		state: {
+			status: (now: { kind: "ready" | "unavailable" }) => now.kind,
+			note: (state: { status?: { kind: string } }) => `was ${state.status?.kind ?? "?"}`,
+		},
+		methods: {
+			exec: {
+				args: (old: { command: string }) => ({ ...old, folder: "/" }),
+				result: (now: { output: string; code: number }) => ({ output: `${now.output} (${now.code})` }),
+			},
+		},
+	},
+);
+
+/** Version 3: `exec` takes an environment, `note` comes back as a number, the event's value changes. */
+const V3 = evolveInterface(
+	V2,
+	(e) =>
+		e
+			.args("exec", Args3)
+			.addState("note", int())
+			.event("ping", obj({ at: int(), by: str() })),
+	{
+		methods: { exec: { args: (old: { command: string; folder: string }) => ({ ...old, env: "dev" }) } },
+		events: { ping: (now: { at: number; by: string }) => ({ at: now.at }) },
+	},
+);
+
+/** A kind at interface v1: its own address. */
+const BoxV1 = defineThing("test.box", {
+	implements: V1,
+	version: 1,
+	state: { address: str() },
+	ticks: {},
+});
+/** Kind-only: a label. */
+const BoxV2 = BoxV1.evolve((e) => e.addState("label", str()));
+/** The interface's next version. */
+const BoxV3 = BoxV2.evolve((e) => e, { implements: V2 });
+/** Kind-only: the address an object; then the interface's third version. */
+const BoxV4 = BoxV3.evolve((e) => e.state("address", obj({ host: str() })));
+const BoxV5 = BoxV4.evolve((e) => e, { implements: V3 });
+
+/** The address mapping of every version before 4. */
+const address = (now: { host: string }) => now.host;
+
+describe("a kind's older versions (interface members composed)", () => {
+	it("maps each interface member down the interface's steps, its own members through its own mappings", () => {
+		const { accepts } = kindAccepts(BoxV5.info, {
+			1: { state: { address, note: () => "kept" }, methods: { reset: "refuse" } },
+			2: { state: { address, note: () => "kept" }, methods: { reset: "refuse" } },
+			3: { state: { address } },
+			4: {},
+		});
+		assert.deepEqual(Object.keys(accepts), ["1", "2", "3", "4"]);
+		const v1 = accepts[1]!;
+		const status = v1.state!.status as (now: { kind: string }) => string;
+		assert.equal(status({ kind: "ready" }), "ready");
+		const exec = v1.methods!.exec as { args: (old: unknown) => unknown; result: (now: unknown) => unknown };
+		// Arguments up both steps; the result down the one step that changed it.
+		assert.deepEqual(exec.args({ command: "ls" }), { command: "ls", folder: "/", env: "dev" });
+		assert.deepEqual(exec.result({ output: "x", code: 0 }), { output: "x (0)" });
+		const ping = v1.events!.ping as (now: unknown) => unknown;
+		assert.deepEqual(ping({ at: 1, by: "a" }), { at: 1 });
+		// The kind's own, merged in.
+		assert.equal(v1.state!.address, address);
+		// Version 3 implements v2: only v3's step composes; `note` was added again since v2 removed it: nothing to map.
+		const v3 = accepts[3]!;
+		assert.deepEqual(Object.keys(v3.state!).sort(), ["address"]);
+		const exec3 = v3.methods!.exec as { args: (old: unknown) => unknown; result?: unknown };
+		assert.deepEqual(exec3.args({ command: "ls", folder: "/x" }), { command: "ls", folder: "/x", env: "dev" });
+		assert.equal(exec3.result, undefined);
+	});
+
+	it("leaves to the kind what the steps can't compose, and refuses an override or a gap naming the member", () => {
+		// `note` was removed by v2 and added again by v3; `reset` was removed without a mapping: only the kind maps them.
+		assert.throws(
+			() => kindAccepts(BoxV5.info, { 1: { state: { address }, methods: { reset: "refuse" } } }),
+			/test.box accepts\[1\].state.note: missing mapping \(its interface leaves it to each kind\)/,
+		);
+		assert.throws(
+			() =>
+				kindAccepts(BoxV5.info, {
+					1: { state: { address, note: () => "", status: () => "ready" }, methods: { reset: "refuse" } },
+				}),
+			/test.box accepts\[1\].state.status: its interface maps it; the kind maps only the rest/,
+		);
+		assert.throws(() => kindAccepts(BoxV5.info, { 9: {} }), /test.box accepts\[9\]: not an older version/);
+	});
+
+	it("serves a version without the kind's mappings only when nothing is left for it", () => {
+		// Versions 1 to 3 need the address (kind-only) and versions 1 and 2 `note` and `reset`: none served.
+		assert.deepEqual(Object.keys(kindAccepts(BoxV5.info).accepts), ["4"]);
+		const v4 = kindAccepts(BoxV5.info).accepts[4]!;
+		assert.deepEqual(Object.keys(v4.methods!), ["exec"]);
+	});
+
+	it("serves a removed method by the kind's own replacement, never as a value mapping", async () => {
+		const call = async () => null;
+		const { accepts } = kindAccepts(BoxV3.info, {
+			1: { state: {}, methods: { reset: { call } } },
+			2: { methods: { reset: { call } } },
+		});
+		assert.deepEqual(accepts[1]!.methods!.reset, { call });
+		// The kind-only label (added at 2): nothing to map for version 1.
+		assert.deepEqual(Object.keys(accepts), ["1", "2"]);
+	});
+
+	it("wraps an interface step's own replacement in the mappings below it", async () => {
+		const W2 = evolveInterface(V1, (e) => e.args("exec", Args2), {
+			methods: { exec: { args: (old: { command: string }) => ({ ...old, folder: "/" }) } },
+		});
+		const W3 = evolveInterface(W2, (e) => e.removeMethod("exec"), {
+			methods: {
+				exec: {
+					call: async (args: { command: string; folder: string }) => ({
+						output: `${args.command} in ${args.folder}`,
+					}),
+				},
+			},
+		});
+		const Kind = defineThing("test.k", { implements: V1, version: 1, ticks: {} }).evolve((e) => e, {
+			implements: W3,
+		});
+		const exec = kindAccepts(Kind.info).accepts[1]!.methods!.exec as {
+			call: (args: unknown, ctx: unknown) => Promise<unknown>;
+		};
+		assert.deepEqual(await exec.call({ command: "ls" }, context), { output: "ls in /" });
+	});
+
+	it("serves a version with a refusal to nobody: it is not bindable, whether the kind's own or the interface's", () => {
+		const served = kindAccepts(BoxV3.info, {
+			1: { methods: { reset: "refuse" } },
+			2: { methods: { reset: { call: async () => null } } },
+		});
+		assert.deepEqual(
+			served.bindable.map(({ contract }) => contract.version),
+			[2, 3],
+		);
+		const Refused = evolveInterface(V1, (e) => e.removeState("note"), { state: { note: "refuse" } });
+		const Kind = defineThing("test.k", { implements: V1, version: 1, ticks: {} }).evolve((e) => e, {
+			implements: Refused,
+		});
+		assert.deepEqual(
+			kindAccepts(Kind.info).bindable.map(({ contract }) => contract.version),
+			[2],
+		);
+	});
+
+	it("serves a kind implementing none with its own mappings as given", () => {
+		const Plain = defineThing("test.plain", { version: 1, state: { title: str() }, ticks: {} });
+		const Next = Plain.evolve((e) => e.state("title", int()));
+		const title = (now: number) => String(now);
+		assert.deepEqual(kindAccepts(Next.info, { 1: { state: { title } } }).accepts, { 1: { state: { title } } });
+		assert.deepEqual(kindAccepts(Next.info).accepts, {});
+	});
+});
+
+/** The kind at its fifth version, served: its members as plain constants, `exec` answering what it got. */
+const boxFacet = defineFacet((host) =>
+	thingServer(host, BoxV5, {
+		implement: ({ self }) => ({
+			ping: self.events<{ at: number; by: string }>(),
+			status: constant({ kind: "ready" as const }),
+			note: constant(3),
+			address: constant({ host: "box" }),
+			label: constant("L"),
+			exec: async (args) => ({ output: `${args.command} ${args.folder} ${args.env}`, code: 0 }),
+		}),
+		accepts: {
+			1: { state: { address, note: () => "kept" }, methods: { reset: "refuse" } },
+			2: { state: { address, note: () => "kept" }, methods: { reset: { call: async () => null } } },
+			3: { state: { address } },
+		},
+	}),
+);
+
+let w: World;
+let store: Reference<typeof ThingsStore>;
+let pi: string;
+
+beforeEach(async () => {
+	w = await world(context, [{ name: "test-box", facet: boxFacet }]);
+	store = await w.host.get(ThingsStore, {}, context);
+	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+});
+
+afterEach(() => w.close(context));
+
+describe("an older consumer of a kind implementing an interface", () => {
+	it("holds the kind at its version and reads and calls through the composed mappings", async () => {
+		const thing = await store.make({ kind: BoxV5.name, name: "b", workspace: pi, input: {}, by: BY }, context);
+		await w.host.root(async (ctx) => {
+			// A consumer built against version 2 (interface v1, a kind-only label).
+			const old = await ctx.get(BoxV2.contract, { workspace: pi, thing });
+			assert.equal(old.status.value, "ready");
+			assert.equal(old.address.value, "box");
+			assert.equal(old.note.value, "kept");
+			assert.deepEqual(await old.exec({ command: "ls" }, ctx), { output: "ls / dev (0)" });
+			assert.equal(await old.reset(ctx), null);
+		}, context);
+	});
+});
+
+describe("a kind's own mappings in the types", () => {
+	it("requires its own members changed since, and leaves its interface's optional", () => {
+		const typed = (): ThingAccepts<typeof BoxV5.contract, NonNullable<(typeof BoxV5)["~interface"]>>[] => [
+			// Version 3 needs only its own address: the interface's `exec` comes composed.
+			{ 3: { state: { address } } },
+			// @ts-expect-error version 3 without its own address
+			{ 3: { state: {} } },
+			// @ts-expect-error a mapping of the wrong shape
+			{ 3: { state: { address: (now: number) => now } } },
+		];
+		void typed;
+	});
+});

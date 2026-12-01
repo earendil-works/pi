@@ -280,9 +280,11 @@ describe("a kind implementing an interface", () => {
 		assert.deepEqual(Box.info.for, { use: "people", work: "agents", edit: "people" });
 		assert.deepEqual(Box.info.defaultTicks, { everyone: ["use", "edit"], agents: ["work"] });
 		assert.equal(Box.info.interface, DeviceV1);
-		assert.deepEqual(Box.info.versions, [{ contract: Box.contract, implements: DeviceV1.identity }]);
+		assert.deepEqual(Box.info.versions, [
+			{ contract: Box.contract, implements: DeviceV1.identity, changes: new Set() },
+		]);
 		// A kind that implements none has a chain of its own contracts too.
-		assert.deepEqual(Board.info.versions, [{ contract: Board.contract, implements: undefined }]);
+		assert.deepEqual(Board.info.versions, [{ contract: Board.contract, implements: undefined, changes: new Set() }]);
 	});
 
 	it("reuses no inherited name, in the types and at declaration", () => {
@@ -410,6 +412,12 @@ describe("a kind implementing an interface, its next version (`Kind.evolve`)", (
 		);
 		assert.equal(next.info.versions[0]?.contract, Box.contract);
 		assert.deepEqual(tickMapping(next.contract, 1)?.get("work"), ["run"]);
+		// What the version changed: the interface step's and its own edits'.
+		assert.deepEqual([...(next.info.versions[1]?.changes ?? [])].sort(), [
+			"info:state",
+			"label:state",
+			"status:state",
+		]);
 		// Its own edit is typed against the contract after the step: `info` and `run` are there.
 		const typed = () =>
 			Box.evolve((e) => e.changeTick("edit", { gives: ["address", "use", "run"] }), { implements: DeviceV2 });

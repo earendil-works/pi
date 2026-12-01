@@ -7,6 +7,7 @@
 // §7, `family-config.ts`).
 
 import {
+	type AcceptsTable,
 	type Contract,
 	type Ctx,
 	constant,
@@ -33,6 +34,8 @@ import {
 } from "./family.ts";
 import { bind, type ConfigData, type ConfigOf, readConfig, storeHandle } from "./family-config.ts";
 import type { ServerHooks } from "./hooks.ts";
+import type { ThingInterface } from "./interface.ts";
+import { kindAccepts, type OwnAccepts } from "./interface-accepts.ts";
 import type { ThingKind } from "./kind.ts";
 
 /**
@@ -66,22 +69,63 @@ export type ThingImplementArgs<C extends Contract, S = never> = {
 };
 
 /**
- * A kind's server side: its object's members for one thing and caller (`name` is the things layer's), and its hooks.
+ * A kind's server side: its object's members for one thing and caller (`name` is the things layer's), its hooks, and
+ * its own mappings for its older versions (of a kind implementing interface `F`: only what its interface leaves).
  */
-export type ThingImplementation<C extends Contract, I, S = never> = ServerHooks<I> & {
+export type ThingImplementation<C extends Contract, I, S = never, F = undefined> = ServerHooks<I> & {
 	/** The members of one thing for one caller; members a tick gives as builders, run only for a granted caller. */
 	readonly implement: (args: ThingImplementArgs<C, S>) => Omit<Implementation<C, Ctx<P4Principal>>, "name">;
+	/**
+	 * The older versions it still serves, with the mappings Chord requires of each (target §7): its own members changed
+	 * since; for a kind implementing an interface, also what the interface's mappings leave to each kind (a removed
+	 * method's replacement, a member removed and added again since). The interface's members are optional in the types:
+	 * the load refuses a mapping the interface already gives and a gap it leaves, naming the member.
+	 */
+	readonly accepts?: ThingAccepts<C, F>;
+};
+
+/** A kind's own `accepts` (see `ThingImplementation`): Chord's of its contract, its interface's members optional. */
+export type ThingAccepts<C extends Contract, F> = [F] extends [undefined]
+	? AcceptsTable<C>
+	: { readonly [V in keyof AcceptsTable<C>]?: LooseVersion<NonNullable<AcceptsTable<C>[V]>, HistoryNames<F>> };
+
+/** The member names of interface `F` over its whole history. */
+type HistoryNames<F> = F extends ThingInterface<infer IC>
+	? NonNullable<IC["~shape"]>["history"][number] extends { readonly members: infer M }
+		? M extends { readonly state: infer S; readonly methods: infer Me; readonly events: infer E }
+			? keyof S | keyof Me | keyof E
+			: never
+		: never
+	: never;
+
+/** A version's mappings `M` with the members `N` optional, a section required only for another member's mapping. */
+type LooseVersion<M, N> = {
+	readonly [K in keyof M as RequiredBeside<M[K], N> extends true ? K : never]-?: Loose<NonNullable<M[K]>, N>;
+} & { readonly [K in keyof M as RequiredBeside<M[K], N> extends true ? never : K]?: Loose<NonNullable<M[K]>, N> };
+
+/** Whether section `S` requires a mapping of a member outside `N`. */
+type RequiredBeside<S, N> = [Exclude<RequiredKeys<NonNullable<S>>, N>] extends [never] ? false : true;
+
+/** The required keys of `T`. */
+type RequiredKeys<T> = { [K in keyof T]-?: Record<never, never> extends Pick<T, K> ? never : K }[keyof T];
+
+/** `T` with the keys `N` optional. */
+type Loose<T, N> = { readonly [K in keyof T as K extends N ? never : K]: T[K] } & {
+	readonly [K in keyof T as K extends N ? K : never]?: T[K];
 };
 
 /** What a family's members supply on the server (its `"~parts"`), so `implement`'s `familyMember` is typed. */
 type ServerParts<S> = { readonly "~parts"?: { readonly server: S } };
 
 /** Serves kind `Kind` on `host`: registers its data and hooks, and serves its object with the one admission. */
-export function thingServer<C extends Contract, I, S = never>(
+export function thingServer<C extends Contract, I, S = never, F = undefined>(
 	host: FacetHost<P4Principal>,
-	Kind: ThingKind<C, I> & ServerParts<S>,
-	{ implement, ...hooks }: ThingImplementation<C, I, S>,
+	Kind: ThingKind<C, I, F> & ServerParts<S>,
+	{ implement, accepts, ...hooks }: ThingImplementation<C, I, S, F>,
 ): void {
+	// Its older versions with their mappings, checked here: a kind whose mappings don't fit fails to load.
+	// `ThingAccepts` is Chord's `accepts` shape, its interface's members left optional.
+	const served = kindAccepts(Kind.info, accepts as OwnAccepts | undefined);
 	contribute(host, `${Kind.name}.kind`, (self) => {
 		self.contribute(ThingKinds, Kind.info);
 		// The store hands `making` an input checked against `Kind.info.input`: the registry's hooks take any.
@@ -97,7 +141,7 @@ export function thingServer<C extends Contract, I, S = never>(
 			{ granted, caller, name }: Granted<C, ThingAdmitted>,
 			self: Self<P4Principal>,
 		) => ({ ...implement({ ...baseOf(params, granted, caller, self), ...ONE_MEMBER }), name: constant(name) });
-		serve(Kind.contract, factory, { admit: admitThing(Kind.contract) });
+		serve(Kind.contract, factory, { admit: admitThing(Kind.contract), accepts: served.accepts });
 		return;
 	}
 	const family = Kind.name;
@@ -113,7 +157,7 @@ export function thingServer<C extends Contract, I, S = never>(
 			name: constant(name),
 		};
 	};
-	serve(Kind.contract, factory, { admit: admitFamilyThing(Kind.contract) });
+	serve(Kind.contract, factory, { admit: admitFamilyThing(Kind.contract), accepts: served.accepts });
 }
 
 /** A kind's object's params (`THING_PARAMS`). */

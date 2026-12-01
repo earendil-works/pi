@@ -53,7 +53,9 @@ export {
 	type FamilyMembers,
 	familyMembersOf,
 } from "../../../plugins/things/family-members.ts";
+export { thingInterface } from "../../../plugins/things/thing-interface.ts";
 export {
+	type ThingAccepts,
 	type ThingImplementArgs,
 	type ThingImplementation,
 	thingFamilyMemberServer,

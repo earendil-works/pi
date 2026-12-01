@@ -66,6 +66,12 @@ export {
 export { Caller, Origin, Party, partyKey, Source, sourceKey } from "../../../plugins/things/contract.ts";
 export { defineThingFamily, familyMemberParts } from "../../../plugins/things/family.ts";
 export { Group } from "../../../plugins/things/group.ts";
+export {
+	defineInterface,
+	evolveInterface,
+	type InterfaceIdentity,
+	type ThingInterface,
+} from "../../../plugins/things/interface.ts";
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
 export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things/makes.ts";
 export { Workspace, WorkspaceKind } from "../../../plugins/things/workspace.ts";

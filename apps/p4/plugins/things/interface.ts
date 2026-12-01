@@ -434,7 +434,7 @@ function applyMembers(
 }
 
 /** What `ops` changed, as Chord records it: `<member>:state`, `:args`, `:result`, `:event` (an addition too). */
-function changesOf(ops: readonly EditOp[]): StepChanges {
+export function changesOf(ops: readonly EditOp[]): StepChanges {
 	const changes = new Set<string>();
 	for (const [edit, args] of ops) {
 		const member = args[0] as string;

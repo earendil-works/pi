@@ -29,6 +29,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { checkName, checkTicks, THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
 import {
+	changesOf,
 	checkDefaults,
 	type EditOp,
 	forwarding,
@@ -37,6 +38,7 @@ import {
 	interfaceNames,
 	plainMembers,
 	replay,
+	type StepChanges,
 	type ThingInterface,
 } from "./interface.ts";
 
@@ -109,8 +111,15 @@ export type KindInfo = {
 	readonly versions: readonly KindVersion[];
 };
 
-/** One version of a kind: its contract handle, and the interface version it implemented. */
-export type KindVersion = { readonly contract: Contract; readonly implements: InterfaceIdentity | undefined };
+/**
+ * One version of a kind: its contract handle, the interface version it implemented, and what it changed from the
+ * version before (Chord's changes, `<member>:<side>`, its interface step's and its own edits'; none for its first).
+ */
+export type KindVersion = {
+	readonly contract: Contract;
+	readonly implements: InterfaceIdentity | undefined;
+	readonly changes: StepChanges;
+};
 
 /**
  * The things layer's data a kind's next version may change (`Kind.evolve`'s `data`): `for` and the default ticks
@@ -257,7 +266,7 @@ type ChangesAfter<H, V, Seen extends boolean = false> = H extends readonly [infe
 	: never;
 
 /** The changes interface contract `IC` made since interface `F`'s version: what a kind's implements step changes. */
-type StepChanges<F, IC extends Contract> = ChangesAfter<NonNullable<IC["~shape"]>["history"], VersionOf<F>>;
+type InterfaceChanges<F, IC extends Contract> = ChangesAfter<NonNullable<IC["~shape"]>["history"], VersionOf<F>>;
 
 /** The edits of a kind (contract `C`, interface `F`) stepping to interface contract `IC`: what its own edit starts from. */
 type StepEdits<C extends Contract, F, IC extends Contract> = {
@@ -268,7 +277,7 @@ type StepEdits<C extends Contract, F, IC extends Contract> = {
 			NonNullable<MembersOf<IC>["events"]>;
 	};
 	readonly "~ticks": Omit<CurrentTicks<C>, keyof Inherited<F>["ticks"]> & CurrentTicks<IC>;
-	readonly "~changes": StepChanges<F, IC>;
+	readonly "~changes": InterfaceChanges<F, IC>;
 };
 
 /** Edits `E` with the interface step's changes `X` too: the version's changes as Chord records them. */
@@ -335,7 +344,11 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = undefined>
 			editor: EditorOf<Next<C, StepEdits<C, F, IC>>>,
 		) => E & KeepsName<C, E> & KeepsInterface<ThingInterface<IC>, E>,
 		data: KindData<TickName<Next<C, E>>, In> & { readonly implements: ThingInterface<IC> & LaterOf<F, IC> },
-	): ThingKind<Next<C, WithChanges<E, StepChanges<F, IC>>>, [In] extends [never] ? I : Static<In>, ThingInterface<IC>>;
+	): ThingKind<
+		Next<C, WithChanges<E, InterfaceChanges<F, IC>>>,
+		[In] extends [never] ? I : Static<In>,
+		ThingInterface<IC>
+	>;
 };
 
 /**
@@ -532,9 +545,15 @@ export function declareKind<
 		one: declaration.one,
 		family,
 		interface: face,
-		versions: [{ contract, implements: face?.identity }],
+		versions: [{ contract, implements: face?.identity, changes: NO_CHANGES }],
 	});
 }
+
+/** A first version's changes: none. */
+const NO_CHANGES: StepChanges = new Set();
+
+/** No names: what a kind that implements no interface inherits. */
+const NO_NAMES: ReadonlySet<string> = new Set();
 
 /**
  * The merge rules a kind implementing an interface of `data` keeps (beyond what the types say, for JavaScript callers
@@ -643,16 +662,24 @@ function nextVersion(
 	const from = info.interface;
 	const steps = target === undefined ? [] : stepsTo(info, target);
 	const face = target ?? from;
-	const next =
-		face === undefined
-			? evolve(contract, edit as never)
-			: evolve(contract, (editor: object) => {
-					for (const ops of steps) replay(editor, ops);
-					const guarded = guard(editor, info.name, face.data);
-					if (edit(guarded) !== guarded)
-						throw new Error(`${info.name}: evolve must return the editor it was given`);
-					return editor as never;
-				});
+	// Every edit of the version, recorded: what it changed decides the mappings an older version needs.
+	const ops: EditOp[] = steps.flat();
+	const next = evolve(contract, (editor: object) => {
+		replay(editor, ops);
+		const inherited = face === undefined ? NO_NAMES : interfaceNames(face.data);
+		const forwarded = forwarding(editor, (edit, args) => {
+			const named = args[0] as string;
+			// A kind's own edits never touch its interface's part: only its implements step (replayed above) does.
+			if (inherited.has(named)) {
+				throw new Error(
+					`${info.name}: "${named}" is its interface's: only an implements step changes it (${edit})`,
+				);
+			}
+			ops.push([edit, args]);
+		});
+		if (edit(forwarded) !== forwarded) throw new Error(`${info.name}: evolve must return the editor it was given`);
+		return editor as never;
+	});
 	// The final contract keeps `name` where it had it; a retype is the types' to refuse (`KeepsName`), a tick giving it
 	// `checkKind`'s, a method or event of its name Chord's ("already declared").
 	if (memberNames(contract).state.includes("name") && !memberNames(next).state.includes("name")) {
@@ -681,7 +708,7 @@ function nextVersion(
 			}),
 			defaultTicks: mergedDefaults(face?.data, rest.defaultTicks ?? own),
 			interface: face,
-			versions: [...info.versions, { contract: next, implements: face?.identity }],
+			versions: [...info.versions, { contract: next, implements: face?.identity, changes: changesOf(ops) }],
 		},
 	];
 }
@@ -723,21 +750,6 @@ function stepsTo(info: KindInfo, target: ThingInterface): readonly (readonly Edi
 		}
 	}
 	return steps;
-}
-
-/**
- * Chord's `editor` of a kind's contract with every edit naming a member or tick of its interface (of `data`) refused:
- * a kind's own edits never touch its interface's part (only its `implements` step does). Returns itself, as Chord's
- * editor does.
- */
-function guard(editor: object, kind: string, data: InterfaceData): object {
-	const inherited = interfaceNames(data);
-	return forwarding(editor, (edit, args) => {
-		const named = args[0] as string;
-		if (inherited.has(named)) {
-			throw new Error(`${kind}: "${named}" is its interface's: only an implements step changes it (${edit})`);
-		}
-	});
 }
 
 /**

@@ -3,7 +3,8 @@
 // (`Things`: making and answers for server code of any plugin; `People`: persons' names, a facade over the store,
 // ERNDL-1290; `OneThing`: a kind's one thing), `Gives` (what a workspace gives one caller, what every thing's admission
 // derives from), the registry the store hands its access index to admissions through (`AccessHandles`, decision 84; a
-// family's things' config too, target §7), the kinds' data and hooks (`ThingKinds`, `ThingHooks`), the sign-ins of
+// family's things' config too, target §7), the kinds' data and hooks (`ThingKinds`, `ThingHooks`), the interfaces'
+// owner registrations (`ThingInterfaces`), the sign-ins of
 // removed persons (`SignOuts`), and for kinds whose calls or streams name another thing what a workspace gives a caller
 // (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
 
@@ -39,6 +40,7 @@ import type { Attachment, GroupAttachment } from "./access.ts";
 import { Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
 import type { Declared } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
+import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
 import { Makes } from "./makes.ts";
 import { AppInfo, Without } from "./workspace.ts";
@@ -529,6 +531,18 @@ export const AccessHandles = defineRegistry<AccessHandle, AccessHandle | undefin
 export const ThingKinds = defineRegistry<KindInfo, ReadonlyMap<string, TableItem<KindInfo>>>("things.kinds", {
 	version: 1,
 });
+
+/** An interface as its owner registered it (`thingInterface`): its name and every version's identity, oldest first. */
+export type InterfaceEntry = { readonly name: string; readonly versions: readonly InterfaceIdentity[] };
+
+/**
+ * Every interface's owner registration, by name, with its plugin (one plugin owns a name: its object `<name>.kind` is
+ * served once).
+ */
+export const ThingInterfaces = defineRegistry<InterfaceEntry, ReadonlyMap<string, TableItem<InterfaceEntry>>>(
+	"things.interfaces",
+	{ version: 1 },
+);
 
 /** A kind's hooks on the server, by its name (`thingServer`'s). */
 export type ThingHook = ServerHooks<unknown> & { readonly kind: string };

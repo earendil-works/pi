@@ -284,7 +284,7 @@ const WORKSPACE_INFO: KindInfo = {
 	one: undefined,
 	family: "many",
 	interface: undefined,
-	versions: [{ contract: Workspace, implements: undefined }],
+	versions: [{ contract: Workspace, implements: undefined, changes: new Set() }],
 };
 
 /** The workspace family, `things.workspace`: its contract is `Workspace`. */
