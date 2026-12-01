@@ -51,7 +51,7 @@ import WebKit
 		}
 		let id = piDataStoreID(for: piDataDirectory(pi.dataDirectory))
 		#expect(await WKWebsiteDataStore.allDataStoreIdentifiers.contains(id), "the model used the Pi's own persistent store")
-		try await removeStore(id)
+		try await pi.removeStore()
 		if let failure { throw failure }
 	}
 
@@ -60,18 +60,6 @@ import WebKit
 		NSWindow(
 			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400),
 			styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-	}
-
-	/// Removes the data store `id`, waiting while WebKit still holds it ("in use", also "by network process").
-	private func removeStore(_ id: UUID) async throws {
-		let deadline = ContinuousClock.now + .seconds(5)
-		while true {
-			do {
-				return try await WKWebsiteDataStore.remove(forIdentifier: id)
-			} catch let error as NSError where error.domain == "WKWebSiteDataStore" && error.code == 1 && ContinuousClock.now < deadline {
-				try await Task.sleep(for: .milliseconds(50))
-			}
-		}
 	}
 
 	/**
@@ -98,7 +86,7 @@ import WebKit
 			await first.value
 			if let window { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window) }
 		}
-		try await removeStore(piDataStoreID(for: piDataDirectory(pi.dataDirectory)))
+		try await pi.removeStore()
 		if let failure { throw failure }
 	}
 
@@ -674,7 +662,7 @@ import WebKit
 			second.cancel()
 			await second.value
 		}
-		try await removeStore(piDataStoreID(for: piDataDirectory(pi.dataDirectory)))
+		try await pi.removeStore()
 	}
 
 	@Test func aLoadThePiAnsweredThatEndedWithoutADocumentEndsOnlyThatNavigation() async throws {
@@ -818,6 +806,6 @@ import WebKit
 			await next.value
 			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: replacement)
 		}
-		try await removeStore(piDataStoreID(for: piDataDirectory(pi.dataDirectory)))
+		try await pi.removeStore()
 	}
 }

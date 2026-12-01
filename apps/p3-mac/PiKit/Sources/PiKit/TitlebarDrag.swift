@@ -5,7 +5,7 @@
 // view, but drags the window itself when the pointer moves, wherever it started, the page's controls included (measured
 // on macOS 27.2). A view over the page cannot change that: AppKit hands the row's mouse-downs to the web view without
 // asking the views above it (measured: an AppKit view there never got a hit test), and a SwiftUI drag gesture never
-// gets the click. So the window's mouse events are looked at first (MouseMonitor).
+// gets the click. So the window's mouse events are looked at first (EventMonitor).
 //
 // Which point is free is the page's to say (owner, 2026-12-01; PagePointer.swift): the pointer's point in the area goes
 // to the page as it moves over the window, key or not (owner, 2026-12-01, review round 7: else a press with a slight
@@ -30,7 +30,7 @@ import AppKit
 @MainActor
 final class TitlebarDrag {
 	private weak var window: NSWindow?
-	private var monitor: MouseMonitor?
+	private var monitor: EventMonitor?
 	private lazy var observers = Observers(self)
 	/// The pointer's moves over the window also while it is not key, and its exits (one through the top edge onto the
 	/// desktop has no move of the window after it).
@@ -70,7 +70,7 @@ final class TitlebarDrag {
 			return window.pagePoint(ofScreen: NSEvent.mouseLocation)
 		}
 		window.acceptsMouseMovedEvents = true
-		monitor = MouseMonitor(Self.events) { [weak self] event in
+		monitor = EventMonitor(Self.events) { [weak self] event in
 			guard let self else { return event }
 			return self.handle(event)
 		}

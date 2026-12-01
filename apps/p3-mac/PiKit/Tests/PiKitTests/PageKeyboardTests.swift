@@ -1,7 +1,9 @@
-// The keyboard while the page is covered (PageKeyboard.swift): as the cover comes up the web view gives the keyboard to
-// the window; a key while covered takes it from the web view again (Tab moved it there) before it is dispatched; shown
-// again, the web view gets it back only if the cover took it. And in the real window: a key typed while the page is
-// covered never reaches it, the keys before and after do.
+// The keyboard while the page is covered (PageKeyboard.swift): as the cover comes up it takes the keyboard from the web
+// view, and takes its keys with no beep; the web view becoming the first responder again while covered (the page
+// focusing a field) gives it back to the cover; shown again, the web view gets it back only if the cover took it and
+// still holds it (focus moved elsewhere meanwhile stays there). And in the real window, through the app's dispatch: no
+// key down, modifier or key release made while the page is covered reaches it, also after it focused a field; the keys
+// before and after do.
 import AppKit
 import Foundation
 import SwiftUI
@@ -10,64 +12,89 @@ import WebKit
 @testable import PiKit
 
 @Suite(.serialized) @MainActor struct PageKeyboardTests {
-	/// A window holding a web view, and the keyboard held from it while covered.
-	private func keyboard(_ body: (PageKeyboard, NSWindow, WKWebView) throws -> Void) rethrows {
+	/// A window that counts the keys no responder took (each one a beep).
+	private final class CountingWindow: NSWindow {
+		var unanswered = 0
+		override func noResponder(for eventSelector: Selector) {
+			unanswered += 1
+			super.noResponder(for: eventSelector)
+		}
+	}
+
+	/// A window holding a web view and a button, and the keyboard held from the page while covered.
+	private func keyboard(_ body: (PageKeyboard, CountingWindow, WKWebView, NSButton) throws -> Void) rethrows {
 		_ = NSApplication.shared
-		let window = NSWindow(
+		let window = CountingWindow(
 			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
-		let page = WKWebView(frame: window.contentView?.bounds ?? .zero)
+		let page = WKWebView(frame: CGRect(x: 0, y: 40, width: 600, height: 360))
+		let button = NSButton(frame: CGRect(x: 0, y: 0, width: 80, height: 30))
 		window.contentView?.addSubview(page)
+		window.contentView?.addSubview(button)
 		let keyboard = PageKeyboard(window: window)
 		defer { keyboard.stop() }
 		keyboard.follow(shown: true)
-		try body(keyboard, window, page)
+		try body(keyboard, window, page, button)
 	}
 
-	@Test func theCoverTakesTheKeyboardFromThePageAndGivesItBackOnceShown() throws {
-		// Astra, review round 16: a covered page kept the keyboard.
-		try keyboard { keyboard, window, page in
+	/// Whether `window`'s keyboard is in `page`.
+	private func inPage(_ window: NSWindow, _ page: WKWebView) -> Bool {
+		guard let responder = window.firstResponder as? NSView else { return false }
+		return responder === page || responder.isDescendant(of: page)
+	}
+
+	@Test func theCoverTakesTheKeyboardAndItsKeysSilentlyAndGivesItBackOnceShown() throws {
+		// Astra, review rounds 16 and 17: a covered page kept the keyboard, or got it back; Opus, review round 17: with
+		// no responder each key beeped.
+		try keyboard { keyboard, window, page, _ in
 			window.makeFirstResponder(page)
 			keyboard.follow(shown: false)
-			#expect(window.firstResponder === window)
-			// Tab moved the keyboard back to the page while covered: the next key takes it away first.
-			window.makeFirstResponder(page)
-			let key = try #require(NSEvent.keyEvent(
+			#expect(!inPage(window, page))
+			#expect(window.firstResponder !== window, "a responder of the cover's has it")
+			window.sendEvent(try #require(NSEvent.keyEvent(
 				with: .keyDown, location: .zero, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
-				context: nil, characters: "b", charactersIgnoringModifiers: "b", isARepeat: false, keyCode: 11))
-			#expect(keyboard.handle(key) != nil)
-			#expect(window.firstResponder === window)
+				context: nil, characters: "b", charactersIgnoringModifiers: "b", isARepeat: false, keyCode: 11)))
+			#expect(window.unanswered == 0, "no beep")
+			// The page focuses a field while covered.
+			window.makeFirstResponder(page)
+			#expect(!inPage(window, page))
 			keyboard.follow(shown: true)
-			#expect(window.firstResponder === page)
+			#expect(inPage(window, page))
 		}
 	}
 
 	@Test func aPageTheCoverDidNotTakeTheKeyboardFromDoesNotGetIt() {
-		keyboard { keyboard, window, page in
+		keyboard { keyboard, window, page, _ in
 			keyboard.follow(shown: false)
 			keyboard.follow(shown: true)
-			#expect(window.firstResponder !== page, "a page shown for the first time is not focused")
+			#expect(!inPage(window, page), "a page shown for the first time is not focused")
 		}
 	}
 
-	@Test func aKeyTypedWhileThePageIsCoveredNeverReachesIt() async throws {
-		// Astra, review round 16, in the real window: the page had recorded `abc`.
+	@Test func focusMovedElsewhereWhileCoveredStaysThereOnceShown() throws {
+		// Astra, review round 17: showing the page took the keyboard back from a native control.
+		try keyboard { keyboard, window, page, button in
+			window.makeFirstResponder(page)
+			keyboard.follow(shown: false)
+			try #require(window.makeFirstResponder(button))
+			keyboard.follow(shown: true)
+			#expect(window.firstResponder === button)
+		}
+	}
+
+	@Test func nothingTypedWhileThePageIsCoveredReachesIt() async throws {
+		// Astra, review rounds 16 and 17, in the real window: the page had recorded `abc`, and, focusing a field while
+		// covered, a modifier and a key's release too.
 		_ = NSApplication.shared
 		let pi = try TestPi()
 		defer { pi.close() }
-		let id = piDataStoreID(for: piDataDirectory(pi.dataDirectory))
-		try await typeAcrossTheCover(pi)
-		// WebKit releases a page's store asynchronously.
-		try await until("the test's store removed") {
-			do {
-				try await WKWebsiteDataStore.remove(forIdentifier: id)
-				return true
-			} catch let error as NSError where error.domain == "WKWebSiteDataStore" && error.code == 1 {
-				return false
-			}
-		}
+		var failure: (any Error)?
+		do { try await typeAcrossTheCover(pi) } catch { failure = error }
+		try await pi.removeStore()
+		if let failure { throw failure }
 	}
 
-	/// Types `a`, `b` while the page is covered (a `hello` in another version), and `c`, in a `PiWindow` showing `pi`.
+	/// Types `a`; covers the page (a `hello` in another version), which focuses a field again, and presses and releases
+	/// Shift and releases `a`; shows it again and types `c`: in a `PiWindow` showing `pi`, through the app's dispatch.
 	private func typeAcrossTheCover(_ pi: TestPi) async throws {
 		let defaults = UserDefaults.standard
 		let previous = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -85,9 +112,9 @@ import WebKit
 			window.contentView = nil
 			window.close()
 		}
-		func type(_ key: String, code: UInt16) throws {
-			window.sendEvent(try #require(NSEvent.keyEvent(
-				with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+		func type(_ key: String, code: UInt16, kind: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = []) throws {
+			NSApp.sendEvent(try #require(NSEvent.keyEvent(
+				with: kind, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
 				windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
 				isARepeat: false, keyCode: code)))
 		}
@@ -101,12 +128,14 @@ import WebKit
 			return (try? await page.evaluateJavaScript(script) as? Bool) == true
 		}
 		let page = try #require(host.pageView)
+		window.makeKey()
 		let ready = "window.webkit.messageHandlers.piHost.postMessage({ kind: 'ready', version: 1, sequence: window.piHost.sequence }); true;"
 		_ = try await page.evaluateJavaScript("""
 			document.body.innerHTML = '<input id="field">';
 			document.getElementById('field').focus();
 			window.typed = '';
 			document.addEventListener('keydown', (event) => { window.typed += event.key; });
+			document.addEventListener('keyup', (event) => { window.typed += '[' + event.key + ']'; });
 			\(ready)
 			""")
 		try await until("the page shown") { pageHit() }
@@ -115,7 +144,10 @@ import WebKit
 		try await until("a typed") { try await page.evaluateJavaScript("window.typed === 'a'") as? Bool == true }
 		_ = try await page.evaluateJavaScript("window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 2 }); true;")
 		try await until("the page covered") { !pageHit() }
-		try type("b", code: 11)
+		_ = try await page.evaluateJavaScript("field.blur(); field.focus(); true;")
+		try type("", code: 56, kind: .flagsChanged, flags: [.shift])
+		try type("", code: 56, kind: .flagsChanged)
+		try type("a", code: 0, kind: .keyUp)
 		_ = try await page.evaluateJavaScript(
 			"window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 1 });" + ready)
 		try await until("the page shown again") { pageHit() }

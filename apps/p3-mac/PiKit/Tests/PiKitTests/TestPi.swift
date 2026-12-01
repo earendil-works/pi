@@ -8,6 +8,7 @@
 // (`hold`) to keep a navigation provisional.
 import Darwin
 import Foundation
+import WebKit
 @testable import PiKit
 
 final class TestPi: @unchecked Sendable {
@@ -216,6 +217,21 @@ final class TestPi: @unchecked Sendable {
 	func close() {
 		stop()
 		channel.close()
+	}
+
+	/// Removes the app's persistent data store for this Pi, waiting while WebKit still holds it ("in use", also "by
+	/// network process": it releases a page's store asynchronously).
+	@MainActor
+	func removeStore() async throws {
+		let id = piDataStoreID(for: piDataDirectory(dataDirectory))
+		let deadline = ContinuousClock.now + .seconds(5)
+		while true {
+			do {
+				return try await WKWebsiteDataStore.remove(forIdentifier: id)
+			} catch let error as NSError where error.domain == "WKWebSiteDataStore" && error.code == 1 && ContinuousClock.now < deadline {
+				try await Task.sleep(for: .milliseconds(50))
+			}
+		}
 	}
 }
 

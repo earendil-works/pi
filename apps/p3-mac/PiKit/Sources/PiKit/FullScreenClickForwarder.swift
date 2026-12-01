@@ -1,6 +1,6 @@
 // Clicks and scrolls on the page's part of the full-screen bar's row, passed on to the page in the transparent mode
 // (FullScreenBar.swift), with public API only. While the bar is on screen, its window takes every mouse event in its
-// row; the app looks at its mouse events first (MouseMonitor): a press of any button or a scroll for the bar's window
+// row; the app looks at its mouse events first (EventMonitor): a press of any button or a scroll for the bar's window
 // (the window holding our window buttons while in full screen, found without its class name) at a point of the titlebar
 // area is made again for the page's window at the same screen point and sent there instead, its button and movement or
 // its scroll's deltas and phases kept. Each button's drags and release follow its own press, while another button may
@@ -14,7 +14,7 @@ import AppKit
 @MainActor
 final class FullScreenClickForwarder {
 	private weak var window: NSWindow?
-	private var monitor: MouseMonitor?
+	private var monitor: EventMonitor?
 	private lazy var observers = Observers(self)
 	/// The titlebar area, in the page's viewport.
 	var area: CGRect = .zero
@@ -28,7 +28,7 @@ final class FullScreenClickForwarder {
 			.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged,
 			.otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel,
 		]
-		monitor = MouseMonitor(types) { [weak self] event in
+		monitor = EventMonitor(types) { [weak self] event in
 			guard let self else { return event }
 			return self.handle(event)
 		}

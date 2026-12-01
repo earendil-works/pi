@@ -482,7 +482,11 @@ import Testing
 			return sent
 		}
 		defer { drag.stop() }
-		drag.pointerNow = { [point] in point }
+		var reads = 0
+		drag.pointerNow = { [point] in
+			reads += 1
+			return point
+		}
 		drag.topmost = { [window] _ in window.windowNumber }
 		drag.area = area
 		drag.take(PointerAnswer(ask: sent, control: CGRect(x: 290, y: 4, width: 40, height: 24)))
@@ -496,5 +500,12 @@ import Testing
 		await Task.yield()
 		#expect(!window.isMovable, "the control again, right after")
 		#expect(TitlebarDrag.events.contains(.keyDown))
+		// A key on a window movable already costs nothing (Opus, review round 16; Astra, review round 17).
+		drag.take(PointerAnswer(ask: sent, control: nil))
+		try #require(window.isMovable)
+		reads = 0
+		#expect(drag.handle(key) != nil)
+		await Task.yield()
+		#expect(reads == 0)
 	}
 }

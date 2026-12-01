@@ -71,7 +71,7 @@ should be otherwise idle.
   app's own sign-in with the owner link (`OwnerSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`),
   the safe areas and how the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`; the window buttons
   as drawn in `WindowButtons.swift`), the host bridge's app side (`HostBridge.swift`; its wire format is
-  `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on `MouseMonitor.swift`; the pointer
+  `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer
   as the page hears of it in `PagePointer.swift`), the full-screen bar's two modes and the Debug menu
   (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`), dialogs
   (`PageDialogs.swift`) and the keyboard held from a covered page (`PageKeyboard.swift`).

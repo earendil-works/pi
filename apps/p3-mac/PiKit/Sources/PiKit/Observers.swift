@@ -1,5 +1,6 @@
-// The notifications a part of the window follows (ChromeTracker.swift, TitlebarDrag.swift): each is taken on the main
-// thread and given to its owner while the owner lives, and all are removed together.
+// The notifications a part of the window follows (ChromeTracker.swift, TitlebarDrag.swift,
+// FullScreenClickForwarder.swift): each is taken on the main thread and given to its owner while the owner lives, and
+// all are removed together.
 import Foundation
 
 @MainActor
