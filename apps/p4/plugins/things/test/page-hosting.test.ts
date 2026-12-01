@@ -1,14 +1,14 @@
-// Hosting on the page, in a browser, on the test app (`test/plugins/test-app/`, `test-app-page.ts`): a guest of an
-// app's child never holds the app's workspace (no frame the page sends names it); an app's registry entry going away
-// while it is addressed replaces the address live (a member gets the app's start, a guest present only in the opened
-// workspace its own address, also from a cold link; a revoke denies); `HostedView` in the tabs host shows "Not
-// available", naming nothing, for a target not let in, a view that never nests and a view not registered; closing a
-// tab replaces the history entry; a target denied to the reader is denied in its Settings face as in its view (both
-// deep links); on a phone a chip switch pushes and a swipe acts on the innermost grid only; sheets
-// through the page host (nested Back, a pick finishing them, a reload and Forward never reopening one); person, group
-// and thing targets render from `Locate`'s row (the things fixtures), a revoke turning them "Not available" live, a
-// bare row giving a Manage ticks holder its Settings face and others nothing. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// Hosting on the page, in a browser, on the test app (`test/plugins/test-app/`, `test-app-page.ts`): an all-workspace
+// view is offered on a workspace of a kind installed later (applied while the server runs, no look on the page); a
+// guest of an app's child never holds the app's workspace (no frame the page sends names it); an app's registry entry
+// going away while it is addressed replaces the address live (a member gets the app's start, a guest present only in
+// the opened workspace its own address, also from a cold link; a revoke denies); `HostedView` in the tabs host shows
+// "Not available", naming nothing, for a target not let in, a view that never nests and a view not registered; closing
+// a tab replaces the history entry; a target denied to the reader is denied in its Settings face as in its view (both
+// deep links); on a phone a chip switch pushes and a swipe acts on the innermost grid only; sheets through the page
+// host (nested Back, a pick finishing them, a reload and Forward never reopening one); person, group and thing targets
+// render from `Locate`'s row (the things fixtures), a revoke turning them "Not available" live, a bare row giving a
+// Manage ticks holder its Settings face and others nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
@@ -46,6 +46,33 @@ export default defineFacet((_host, self) => {
 	self.contribute(Workspaces, [{ kind: "test-app.other", Pane: () => null }]);
 });
 `;
+
+/** A user plugin installing a workspace kind no view names, its server facet only (no look on the page). */
+const LATER_KIND = `import { defineFacet, defineWorkspace, obj } from "@earendil-works/p4/v1";
+import { workspaceServer } from "@earendil-works/p4/v1/server";
+const Later = defineWorkspace("later.kind", { leaf: false, makers: "people", input: obj({}) });
+export default defineFacet((host) => {
+	workspaceServer(host, Later, {});
+});
+`;
+
+describe("all-workspace views", { skip: BROWSER_SKIP }, () => {
+	it("are offered on a workspace of a kind installed later, whose look isn't on the page", async () => {
+		await paging("anna", async (page, { A }) => {
+			await applied(page, () => writeFile(join(page.server.userRoot, "later.server.ts"), LATER_KIND));
+			const later = await page.server.host.root(
+				async (ctx) =>
+					(await ctx.get(ThingsStore, {})).makeWorkspace(
+						{ kind: "later.kind", workspace: A, name: "Later", input: {}, by: BY },
+						ctx,
+					),
+				context,
+			);
+			await page.open(`/w/${later}?view=test-app.wide`);
+			await shows(page, `[data-frame="target"] [data-wide="${later}"]`);
+		});
+	});
+});
 
 describe("an app's opened workspace", { skip: BROWSER_SKIP }, () => {
 	it("a guest of the child never holds the app's workspace: no frame the page sends names it", async () => {
