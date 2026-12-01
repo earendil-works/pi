@@ -189,15 +189,20 @@ host.serve(Store, (_params, self) => {
 - **Nothing to report.** Write as always; the commit step reads every changed row back and the cache adopts it after
   `COMMIT`, a bulk `updateWhere` or `deleteWhere` included. An `update` of uncached columns costs the cache nothing.
 - **Indexes are declarations** over the row's own cached columns: `byEq(...columns, { where? })`, `byPrefix(column, {
-  where? })` (paths: a row under every `/`-ending prefix, its own included), ordered `{ by: byEq(...), order }`. No
-  functions, no other table's columns. Each needs a table index it mirrors (Chord refuses one without; ordered: the
-  `by` columns, then the order).
+  eq?, where? })` (paths: a row under every `/`-ending prefix, its own included; with `eq`, within equal values of
+  those columns, read `get(prefix, ...values)`), ordered `{ by: byEq(...), order }`. No functions, no other table's
+  columns. Each needs a table index it mirrors (Chord refuses one without; a prefix within `eq`: the `eq` columns, then
+  the prefix column; ordered: the `by` columns, then the order).
 - **`ordered(...).rows(...)` is live:** read it now; it changes at the next commit.
 - **A permission and its write as one decision:** `tx.check((read) => …)` runs in the commit step before the writes,
-  over the caches as the commit finds them; throw to refuse (the object stays live). Inside a check read through `read`
-  (`read(cache)`, `read(ref.facts)`); a cache read directly shows only what is adopted.
-- **Other plugins read your caches** through a `cached(cachedFacts({ links: LinkRow }))` member: they get a read
-  handle that only a step check's `read` reads (and the queries served from memory, when they land).
+  over the caches as the commit finds them; throw to refuse (the object stays live). A check is synchronous: it may
+  not return a promise. Inside a check read through `read` (`read(cache)`, `read(ref.facts)`); a cache read directly
+  shows only what is adopted.
+- **Other plugins read your caches** through a `cached(...)` member that declares what they may read: `cachedFacts({
+  links: { row: LinkRow, key: ["workspace", "thing"], indexes: { here: byEq("workspace") } } })`. Your cache must have
+  that key and those indexes, of the same forms (it may have more of its own); renaming one is a new contract. Holders
+  get a read handle with no reads of its own, typed by the declaration: a step check's `read` reads it (and the queries
+  served from memory, when they land).
 
 ## Who may do what: admission
 

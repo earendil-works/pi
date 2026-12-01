@@ -4735,8 +4735,30 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **`cached` members** carry the caches to other plugins on the host: a read handle resolved at each read through the
   reference's binding, readable only through a check's `read` (and, next, the queries served from memory), so nobody
   builds an untracked dependency on another plugin's facts; no facade re-exposes one.
-- **Memory:** text values of the key and indexes are interned with counts, and keys of several columns are texts of
-  short numbers (the prototype: 866 to 200 bytes per tick row from interning, 332 to 262 from short keys); numbers only
-  grow, so a key of a released value never names another row. `host(...)` columns are not cached (an address object
-  per row); a `json(...)` column only when listed. The activation loads 1,000 rows per statement inside one turn of the
-  commit queue (bounded transient memory, every row read); a restart's successor loads afresh.
+- **Memory:** text values of the key and indexes are interned with counts, one interner per owner (an attempt's
+  caches share it: the things layer's tables hold the same workspace, thing and party ids, and a pool per table cost
+  about 85 bytes per id per extra table), and keys of several columns are texts of short numbers (the prototype: 866
+  to 200 bytes per tick row from interning, 332 to 262 from short keys); numbers only grow, so a key of a released value
+  never names another row. Order columns are not interned (they form no key). `host(...)` columns are not cached (an
+  address object per row); a `json(...)` column only when listed. The activation loads 1,000 rows per statement inside
+  one turn of the commit queue (bounded transient memory, every row read), each ordered entry sorted once at the end
+  (key order is not the entries' order: filing one by one shifted n(n-1)/2 slots), and registers only if its attempt
+  is still live; a restart's successor loads afresh.
+- **A prefix within equality** (`byPrefix(column, { eq })`): the access model's members by path and party (who is put
+  in where under a workspace) need a prefix range within one party; one `byEq` per party, or a `where` per party, would
+  be a declaration per value. Read as the prefix then the `eq` values, mirrored by a table index on the `eq` columns
+  then the prefix column.
+- **No move when nothing an index reads changed:** an adoption replaces a row in place when its entries and its place in
+  an ordered entry are unchanged, and shifts only the slots between its places when it moves within an ordered entry.
+  Refiling every change moved about 2n slots per ordered index for an edit of a column no index reads.
+- **The facts declare the forms:** `cachedFacts({ name: { row, key, indexes?, ordered? } })`, with the owner's own
+  forms. Rows only left another plugin's reads of the owner's indexes untyped and unchecked, and an owner renaming an
+  index changed no fingerprint (its readers failed at the read instead of waiting `contract_mismatch`). The member check
+  compares the key and each declared form by name; the owner may keep more indexes of its own.
+- **A read handle has no reads of its own:** a holder's `ref.facts.links` is resolved only by a step check's `read`
+  (and the queries served from memory); a read API that throws outside them would be one more thing to refuse. Its
+  types expose nothing; from untyped code a call is a `TypeError`.
+- **Checks are synchronous:** a check runs inside the commit step; a promise returned would read after the step. Its
+  callback's return type admits no promise, and a promise from untyped code refuses the commit `invalid/args`.
+- **The feed after every cache adopted:** a commit changing two cached tables adopts both, then tells both, inside its
+  batch: a subscriber reading the other table sees the commit whole.
