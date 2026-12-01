@@ -6,6 +6,7 @@ import {
 	and,
 	bool,
 	type Ctx,
+	checkValue,
 	defineState,
 	defineTable,
 	eq,
@@ -14,6 +15,7 @@ import {
 	host as hostColumn,
 	int,
 	invalid,
+	type JsonValue,
 	json,
 	lit,
 	local,
@@ -32,14 +34,16 @@ import {
 	type Static,
 	str,
 	union,
+	unknown,
 } from "@earendil-works/p3/v1";
 import { SessionsStore } from "@earendil-works/p3/v1/server";
-import { type BackupState, BackupStatus, Counts, SessionBackupRow, StateKind } from "./contract.ts";
+import { type BackupState, BackupStatus, Counts, SessionBackupRow, StateKind, TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { BackupTargets, type BackupTargetType } from "./targets.ts";
 
 /**
- * The backup's store, once per server: whether sessions are backed up by default, each session's own choice, and each
- * session's backup state.
+ * The backup's store, once per server: whether sessions are backed up by default, where backups go, each session's own
+ * choice, and each session's backup state.
  */
 export const BackupStore = local("backup.store", {
 	version: 1,
@@ -48,6 +52,10 @@ export const BackupStore = local("backup.store", {
 		defaultEnabled: bool(),
 		/** Sets whether sessions without a choice of their own are backed up. */
 		setDefault: method(bool()),
+		/** Where backups go; `null` until the owner chose. */
+		target: union([TargetChoice, nul()]),
+		/** Sets where backups go (checked and opened once, refused with why), or `null` for nowhere. */
+		setTarget: method(union([TargetChoice, nul()])),
 		/** Each session's own choice: on, off, or `null` to follow the default. A session without a row follows it. */
 		choices: queries(obj({ enabled: union([bool(), nul()]) }), {
 			/** Session `session`'s own choice, if it has one. */
@@ -78,6 +86,20 @@ const Settings = defineState("backup.settings", {
 	// One small value that rarely changes: a checkpoint each time keeps it a single row.
 	checkpointWhen: () => true,
 });
+
+/**
+ * Where backups go, version 1: one row (`id` is `pi`) once the owner chose, none before. A kind's name and its settings,
+ * opaque here (each kind checks its own with its schema when set), so a new kind of target needs no migration. A table,
+ * not a document: settings are any JSON value, and a document's schema cannot say so.
+ */
+const Targets = defineTable("backup.target", {
+	version: 1,
+	columns: { id: str(), type: str(), settings: json(unknown(), { version: 1 }) },
+	key: ["id"],
+});
+
+/** The key of the one row of `Targets`. */
+const PI = { id: "pi" };
 
 /**
  * Version 1 (596540d43): each session's own choice, one row per session that has one: `on` or `off`. Kept as it was
@@ -192,6 +214,14 @@ const StateCounts = defineState("backup.counts", {
 export function serveStore(host: FacetHost<P3Principal>): void {
 	host.serve(BackupStore, (_params, self) => {
 		const settings = self.state(Settings);
+		const targetRows = self.table(Targets);
+		// Its one row, live: run again only by a commit that writes it (`setTarget`), never by a report.
+		const targetRow = self.query(
+			targetRows,
+			query(Targets).where((c) => eq(c.id, PI.id)),
+			1,
+		);
+		const targets = self.registry(BackupTargets);
 		const rows = self.table(Sessions);
 		const counts = self.state(StateCounts);
 		const sessions = self.get(SessionsStore, {});
@@ -200,6 +230,20 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 			setDefault: async (on, ctx) => {
 				await settings.change((draft) => {
 					draft.defaultEnabled = on;
+				}, ctx);
+				return null;
+			},
+			target: self.derive([targetRow], ([rows]) => {
+				const row = rows[0];
+				// A json column holds JSON.
+				return row === undefined ? null : { type: row.type, settings: row.settings as JsonValue };
+			}),
+			setTarget: async (choice, ctx) => {
+				if (choice !== null) await checkTarget(targets.value.get(choice.type)?.value, choice, ctx);
+				await self.tx(async (tx) => {
+					if (choice === null) tx.delete(targetRows, PI);
+					else tx.put(targetRows, { ...PI, ...choice });
+					return null;
 				}, ctx);
 				return null;
 			},
@@ -278,6 +322,33 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 			},
 		};
 	});
+}
+
+/**
+ * Refuses `choice` unless its kind (`type`, `undefined` when none of that name is installed) takes its settings and
+ * opens with them now; the target opened is closed again.
+ */
+async function checkTarget(
+	type: BackupTargetType | undefined,
+	choice: TargetChoice,
+	ctx: Ctx<P3Principal>,
+): Promise<void> {
+	if (type === undefined) {
+		throw invalid("args", `backup: no target type ${choice.type}`, {
+			message: messages.message("noTargetType", choice.type),
+		});
+	}
+	const wrong = checkValue(type.settings, choice.settings);
+	if (wrong !== undefined) {
+		throw invalid("args", `backup: settings of ${choice.type}: ${wrong}`, {
+			message: messages.message("badTargetSettings", wrong),
+		});
+	}
+	const opened = await type.open(choice.settings, ctx);
+	if (opened.kind !== "open") {
+		throw invalid("args", `backup: target ${choice.type} did not open (${opened.kind})`, { message: opened.message });
+	}
+	await opened.target.close(ctx);
 }
 
 /** Refuses session `session` when the sessions plugin has none of that id. */
