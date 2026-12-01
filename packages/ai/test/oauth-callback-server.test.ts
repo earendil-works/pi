@@ -207,16 +207,35 @@ describe.sequential("OAuth callback server", () => {
 	});
 
 	// #12724
-	it("flushes the HTML page with Connection: close when close() runs immediately after wait() settles", async () => {
+	it("flushes the HTML page with Connection: close while still closing spare sockets when close() runs right after wait()", async () => {
 		const successServer = await start<string>();
-		const successWait = successServer.wait().finally(() => successServer.close());
-		const successResponse = await nativeFetch(
-			callbackUrl(successServer.redirectUri, { code: "flushed", state: "expected-state" }),
-		);
-		expect(successResponse.status).toBe(200);
-		expect(successResponse.headers.get("connection")?.toLowerCase()).toBe("close");
-		expect(await successResponse.text()).toContain("Signed in to Example.");
-		await expect(successWait).resolves.toBe("completed:flushed");
+		const port = Number(new URL(successServer.redirectUri).port);
+		const spare = createConnection({ host: "127.0.0.1", port });
+		await new Promise<void>((resolve, reject) => {
+			spare.once("connect", resolve);
+			spare.once("error", reject);
+		});
+		const spareClosed = new Promise<boolean>((resolve) => {
+			const timer = setTimeout(() => resolve(false), 500);
+			spare.once("close", () => {
+				clearTimeout(timer);
+				resolve(true);
+			});
+		});
+
+		try {
+			const successWait = successServer.wait().finally(() => successServer.close());
+			const successResponse = await nativeFetch(
+				callbackUrl(successServer.redirectUri, { code: "flushed", state: "expected-state" }),
+			);
+			expect(successResponse.status).toBe(200);
+			expect(successResponse.headers.get("connection")?.toLowerCase()).toBe("close");
+			expect(await successResponse.text()).toContain("Signed in to Example.");
+			await expect(successWait).resolves.toBe("completed:flushed");
+			expect(await spareClosed).toBe(true);
+		} finally {
+			spare.destroy();
+		}
 
 		const errorServer = await start<string>();
 		const errorWait = errorServer.wait().finally(() => errorServer.close());
@@ -232,6 +251,48 @@ describe.sequential("OAuth callback server", () => {
 		expect(errorResponse.headers.get("connection")?.toLowerCase()).toBe("close");
 		expect(await errorResponse.text()).toContain("Denied");
 		await expect(errorWait).rejects.toThrow("Example authorization failed: Denied");
+	});
+
+	// #12724
+	it("resolves wait() immediately even if the browser closes the tab while complete() is running", async () => {
+		let finishComplete: ((value: string) => void) | undefined;
+		const server = await start<string>({
+			complete: () =>
+				new Promise<string>((resolve) => {
+					finishComplete = resolve;
+				}),
+		});
+		const url = new URL(callbackUrl(server.redirectUri, { code: "closed-tab", state: "expected-state" }));
+		const client = createConnection({ host: "127.0.0.1", port: Number(url.port) });
+		await new Promise<void>((resolve, reject) => {
+			client.once("connect", resolve);
+			client.once("error", reject);
+		});
+
+		try {
+			client.write(`GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: 127.0.0.1:${url.port}\r\n\r\n`);
+			await vi.waitFor(() => expect(finishComplete).toBeDefined());
+
+			// Browser tab closes before token exchange finishes.
+			const clientClosed = new Promise<void>((resolve) => client.once("close", resolve));
+			client.destroy();
+			await clientClosed;
+			await new Promise((resolve) => setTimeout(resolve, 20));
+
+			finishComplete?.("completed:closed-tab");
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const result = await Promise.race([
+				server.wait(),
+				new Promise<string>((_, reject) => {
+					timer = setTimeout(() => reject(new Error("wait() hung after tab closed")), 500);
+				}),
+			]).finally(() => {
+				if (timer) clearTimeout(timer);
+			});
+			expect(result).toBe("completed:closed-tab");
+		} finally {
+			client.destroy();
+		}
 	});
 });
 

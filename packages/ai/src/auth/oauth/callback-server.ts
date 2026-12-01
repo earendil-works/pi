@@ -6,6 +6,7 @@
  */
 
 import { createServer, type ServerResponse } from "node:http";
+import type { Socket } from "node:net";
 import { oauthErrorHtml, oauthSuccessHtml } from "../../utils/oauth-page.ts";
 import type { ProviderAuthInteraction } from "../types.ts";
 
@@ -42,24 +43,14 @@ export interface OAuthCallbackServer<T> {
 	close(): void;
 }
 
-function sendPage(response: ServerResponse, status: number, html: string, onFinished?: () => void): void {
+function sendPage(response: ServerResponse, status: number, html: string): void {
+	if (response.destroyed || response.closed) return;
 	response.writeHead(status, {
 		"content-type": "text/html; charset=utf-8",
 		"cache-control": "no-store",
 		connection: "close",
 	});
-	if (!onFinished) {
-		response.end(html);
-		return;
-	}
-	let called = false;
-	const done = () => {
-		if (called) return;
-		called = true;
-		onFinished();
-	};
-	response.once("close", done);
-	response.end(html, done);
+	response.end(html);
 }
 
 export async function startOAuthCallbackServer<T>(
@@ -79,6 +70,8 @@ export async function startOAuthCallbackServer<T>(
 
 	let claimed = false;
 	let settled = false;
+	let activeResponse: ServerResponse | undefined;
+	const sockets = new Set<Socket>();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const onAbort = () => finish({ error: new Error("Login cancelled") });
 	const finish = (result: { value: T | undefined } | { error: Error }): void => {
@@ -108,9 +101,9 @@ export async function startOAuthCallbackServer<T>(
 			const error = url.searchParams.get("error");
 			if (error) {
 				const description = url.searchParams.get("error_description") ?? error;
-				sendPage(response, 400, oauthErrorHtml(`${providerName} authorization failed.`, description), () =>
-					finish({ error: new Error(`${providerName} authorization failed: ${description}`) }),
-				);
+				activeResponse = response;
+				sendPage(response, 400, oauthErrorHtml(`${providerName} authorization failed.`, description));
+				finish({ error: new Error(`${providerName} authorization failed: ${description}`) });
 				return;
 			}
 			const code = url.searchParams.get("code");
@@ -121,19 +114,20 @@ export async function startOAuthCallbackServer<T>(
 			claimed = true;
 			try {
 				const value = await options.complete(code);
-				sendPage(
-					response,
-					200,
-					oauthSuccessHtml(`Signed in to ${providerName}. You may now close this page.`),
-					() => finish({ value }),
-				);
+				activeResponse = response;
+				sendPage(response, 200, oauthSuccessHtml(`Signed in to ${providerName}. You may now close this page.`));
+				finish({ value });
 			} catch (error) {
 				const failure = error instanceof Error ? error : new Error(String(error));
-				sendPage(response, 502, oauthErrorHtml(`${providerName} sign-in failed.`, failure.message), () =>
-					finish({ error: failure }),
-				);
+				activeResponse = response;
+				sendPage(response, 502, oauthErrorHtml(`${providerName} sign-in failed.`, failure.message));
+				finish({ error: failure });
 			}
 		})();
+	});
+	server.on("connection", (socket) => {
+		sockets.add(socket);
+		socket.once("close", () => sockets.delete(socket));
 	});
 
 	await new Promise<void>((resolve, reject) => {
@@ -167,8 +161,21 @@ export async function startOAuthCallbackServer<T>(
 			server.close();
 			// close() only stops accepting new connections. Browsers open spare connections ahead of
 			// time, and one that has not sent a request yet stays attached to this server and can
-			// intercept a later login on the same port with "State mismatch.".
-			server.closeAllConnections();
+			// intercept a later login on the same port with "State mismatch.". Destroy every other
+			// socket immediately; an actively flushing callback response already sent `connection: close`
+			// and will close once flushed.
+			const activeSocket =
+				activeResponse && !activeResponse.writableFinished && !activeResponse.destroyed && !activeResponse.closed
+					? activeResponse.socket
+					: null;
+			if (!activeSocket || activeSocket.destroyed) {
+				server.closeAllConnections();
+				return;
+			}
+			for (const socket of sockets) {
+				if (socket !== activeSocket) socket.destroy();
+			}
+			activeSocket.unref();
 		},
 	};
 }
