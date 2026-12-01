@@ -25,7 +25,7 @@ import {
 import type { KindInfo, KindVersion } from "./kind.ts";
 
 /** A kind's own mappings for its older versions, by version: Chord's `accepts` shape (state, methods, events). */
-export type OwnAccepts = { readonly [version: number]: StepMappings };
+export type OwnAccepts = { readonly [version: number]: StepMappings | undefined };
 
 /** A version's mappings as Chord takes them (`accepts[version]`). */
 type VersionMappings = {

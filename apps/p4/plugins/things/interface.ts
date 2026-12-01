@@ -11,6 +11,7 @@
 // compared by it, never by `===`. Data only: contract files import it, on every host.
 
 import {
+	type Context,
 	type Contract,
 	evolve,
 	type Followed,
@@ -23,14 +24,31 @@ import {
 	remote,
 	type Schema,
 	Server,
-	type StringSchema,
+	type Static,
 	str,
 	type TickInfo,
 	type TickName,
 	tickMapping,
 	ticksOf,
 } from "@earendil-works/p4/v1";
-import { checkName, checkTicks, covers, THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
+import { THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
+import {
+	type ChordTicks,
+	checkDefaults,
+	checkName,
+	checkTicks,
+	chordTicks,
+	type EditorOf,
+	type Edits,
+	type Events,
+	type GivenBy,
+	type KeepsNameState,
+	type Methods,
+	type NameState,
+	type Next,
+	type States,
+	type VersionOfContract,
+} from "./declaration.ts";
 import type { DefaultTicks } from "./kind.ts";
 
 /** An interface's identity: its name, version and fingerprint (its contract's with whom each tick is for). */
@@ -79,6 +97,9 @@ const EDITS = [
 
 /** The name of an edit an interface step may make (see `EDITS`). */
 export type EditName = (typeof EDITS)[number];
+
+/** The edits that would change `name` (a method or event of its name Chord refuses: "already declared"). */
+const NAME_EDITS: ReadonlySet<EditName> = new Set(["state", "addState", "removeState"]);
 
 /** A down-mapping of a changed method: arguments old to current, results current to old (Chord's `accepts` shape). */
 export type MethodMapping =
@@ -129,16 +150,6 @@ export type InterfaceTickDeclaration = {
 	readonly for?: TickFor;
 	readonly gives?: readonly string[];
 };
-
-/** State members: schemas, `listOf`/`whileFollowed` ones followed only while watched. */
-type States = { readonly [member: string]: Schema | Followed };
-type Methods = { readonly [member: string]: Method };
-type Events = { readonly [member: string]: Schema };
-/** Chord's tick declarations, without the things layer's `for`. */
-type ChordTicks = { readonly [tick: string]: { readonly label?: MessageData; readonly gives?: readonly string[] } };
-
-/** Every reference's `name`, which an interface's contract has as a kind's has. */
-type NameState = { readonly name: StringSchema };
 
 /** The contract `defineInterface` declares: the things layer's params, admission and `name`, never served. */
 export type InterfaceContract<
@@ -206,12 +217,8 @@ export function defineInterface<
 		state: { ...declaration.state, name: str() } as InterfaceInput<N, V, S & NameState, M, E, T>["state"],
 		methods: declaration.methods,
 		events: declaration.events,
-		ticks: Object.fromEntries(
-			Object.entries(ticks).map(([tick, { label, gives }]) => [
-				tick,
-				gives === undefined ? { label } : { label, gives },
-			]),
-		) as NonNullable<InterfaceInput<N, V, S & NameState, M, E, T>["ticks"]>,
+		// The declared ticks without `for`, as `remote` checked them in the declaration's type.
+		ticks: chordTicks(ticks) as NonNullable<InterfaceInput<N, V, S & NameState, M, E, T>["ticks"]>,
 	});
 	const forOf = Object.fromEntries(Object.entries(ticks).map(([tick, { for: of }]) => [tick, of ?? "all"]));
 	const data: InterfaceData = {
@@ -230,14 +237,99 @@ export type InterfaceStepData<T extends string = string> = {
 	readonly defaultTicks?: DefaultTicks<T>;
 };
 
-/** What Chord's `evolve` edits return, its constraint. */
-type Edits = ReturnType<Parameters<typeof evolve>[1]>;
+/**
+ * The mappings of interface contract `C`'s next version with edits `E`, keyed by `C`'s version (the one before), typed
+ * by both versions' members (`TypedStep`). Which members need one is the declaration's check (`checkStepMappings`, as
+ * Chord's `checkAccepts` at a provider's load): every member is optional here, a removed method's replacement too.
+ */
+export type StepMappingsOf<C extends Contract, E extends Edits> = {
+	readonly [K in VersionOfContract<C> & PropertyKey]?: TypedStep<
+		MembersOf<C>,
+		NonNullable<E["~members"]>,
+		GivenBy<NonNullable<E["~ticks"]>>
+	>;
+};
 
-/** The editor Chord's `evolve` hands an edit of contract `C`. */
-type EditorOf<C extends Contract> = Parameters<Parameters<typeof evolve<C, Edits>>[1]>[0];
+/** A version's members as the step types read them (Chord's members shape). */
+type StepMembers = {
+	readonly state: { readonly [member: string]: unknown };
+	readonly methods: { readonly [member: string]: Method };
+	readonly events?: { readonly [member: string]: unknown };
+};
 
-/** The contract of `C`'s next version with edits `E`. */
-type Next<C extends Contract, E extends Edits> = ReturnType<typeof evolve<C, E>>;
+/** A member's value type: its schema's (a followed member's rows are no step's to map). */
+type ValueOf<S> = S extends Schema ? Static<S> : unknown;
+
+/**
+ * A step's mappings from members `P` (the version before) to `N` (the next, whose ticks give `G`): a kept state member
+ * current to old, a removed one from the state a caller of `N` is granted (`name` and the plain members always there,
+ * the given ones as granted) or refused; a kept method's arguments old to current and result current to old, or its
+ * replacement, or refused; a removed method's replacement or refused; a kept event's value current to old, or refused.
+ */
+type TypedStep<P extends StepMembers, N extends StepMembers, G> = {
+	readonly state?: {
+		readonly [M in Exclude<keyof P["state"], "name">]?: M extends keyof N["state"]
+			? (current: ValueOf<N["state"][M]>) => ValueOf<P["state"][M]>
+			: ((state: GrantedState<N["state"], G>) => ValueOf<P["state"][M]>) | "refuse";
+	};
+	readonly methods?: {
+		readonly [M in keyof P["methods"]]?:
+			| (M extends keyof N["methods"]
+					? {
+							readonly args?: (old: Static<P["methods"][M]["args"]>) => Static<N["methods"][M]["args"]>;
+							readonly result?: (
+								current: Static<N["methods"][M]["result"]>,
+							) => Static<P["methods"][M]["result"]>;
+							readonly call?: never;
+						}
+					: never)
+			| Replacement<P["methods"][M]>
+			| "refuse";
+	};
+	readonly events?: {
+		readonly [M in keyof NonNullable<P["events"]> & keyof NonNullable<N["events"]>]?:
+			| ((current: ValueOf<NonNullable<N["events"]>[M]>) => ValueOf<NonNullable<P["events"]>[M]>)
+			| "refuse";
+	};
+};
+
+/** A method's replacement serving an older caller: its arguments and result as that version had them. */
+type Replacement<Old extends Method> = {
+	readonly call: (args: Static<Old["args"]>, context: Context) => Promise<Static<Old["result"]>>;
+};
+
+/** The state a caller of members `S` (ticks giving `G`) is granted: given members optional, `name` and the rest there. */
+type GrantedState<S, G> = { readonly [M in keyof S as M extends G ? never : M]: ValueOf<S[M]> } & {
+	readonly [M in keyof S as M extends G ? M : never]?: ValueOf<S[M]>;
+};
+
+/**
+ * What mappings `M` that don't fit `S` (an interface step's, `StepMappingsOf`) make the step's edit lack: a value of
+ * another type, or a version, section or member `S` doesn't have.
+ */
+type MappingsFit<M, S> = M extends S
+	? [ExtraKeys<M, S>] extends [never]
+		? unknown
+		: MappingsRefused<S>
+	: MappingsRefused<S>;
+
+/** What a misfit of mappings lacks (see `MappingsFit`): the mappings the step takes. */
+type MappingsRefused<S> = { readonly "~mappings": S };
+
+/** The versions, sections and members of mappings `M` that `S` doesn't have. */
+type ExtraKeys<M, S> = {
+	// A version key written as a number names the version's text key.
+	[V in keyof M]: `${V & (string | number)}` extends infer K extends keyof S
+		? {
+				[Sec in keyof M[V]]: Sec extends keyof NonNullable<S[K]>
+					? Exclude<keyof M[V][Sec], keyof NonNullable<NonNullable<S[K]>[Sec]>>
+					: Sec;
+			}[keyof M[V]]
+		: V;
+}[keyof M];
+
+/** The members of contract `C`'s current version. */
+type MembersOf<C extends Contract> = NonNullable<EditorOf<C>["~members"]>;
 
 /**
  * Interface `previous`'s next version: Chord's member and tick edits `edit` on its contract (recorded, so a kind moving
@@ -246,15 +338,25 @@ type Next<C extends Contract, E extends Edits> = ReturnType<typeof evolve<C, E>>
  * older versions compose through each step's), and `data`: `for` of new or renamed ticks (a renamed or split tick
  * keeps its own when left out), the default ticks (the previous ones carried).
  */
-export function evolveInterface<C extends Contract, E extends Edits>(
+export function evolveInterface<C extends Contract, E extends Edits, const M extends object = Record<never, never>>(
 	previous: ThingInterface<C>,
-	edit: (editor: EditorOf<C>) => E,
-	mappings: { readonly [version: number]: StepMappings } = {},
+	// The mappings `M` are inferred as written and checked here, once `E` is inferred from the edit: a parameter typed
+	// by `E` would fix it before the edit's result is known.
+	edit: (editor: EditorOf<C>) => E & KeepsNameState<E> & MappingsFit<M, StepMappingsOf<C, E>>,
+	mappings: M = {} as M,
 	data: InterfaceStepData<TickName<Next<C, E>>> = {},
 ): ThingInterface<Next<C, E>> {
 	const ops: EditOp[] = [];
 	const contract = evolve<C, E>(previous.contract, (editor) => {
-		const recorder = forwarding(editor, (edit, args) => ops.push([edit, args]));
+		const recorder = forwarding(editor, (edit, args) => {
+			// `name` is the things layer's on every reference (a string, served from the admission): no step edits it.
+			if (args[0] === "name" && NAME_EDITS.has(edit)) {
+				throw new Error(
+					`${previous.name} v${previous.version + 1}: "name" is on every reference: no edit changes it`,
+				);
+			}
+			ops.push([edit, args]);
+		});
 		// Chord's own rule for an edit: it returns the editor it was given (here the recorder), so nothing is lost.
 		if (edit(recorder as EditorOf<C>) !== recorder) {
 			throw new Error(
@@ -266,11 +368,12 @@ export function evolveInterface<C extends Contract, E extends Edits>(
 	const members = applyMembers(previous.data, ops);
 	const changes = changesOf(ops);
 	const what = `${previous.name} v${contract.version}`;
-	// Declaration policy: JavaScript callers reach it (the types take any version key).
+	// Declaration policy JavaScript callers reach (the types take only the version before).
 	for (const key of Object.keys(mappings)) {
 		if (key !== String(previous.version)) throw new Error(`${what} mappings[${key}]: maps only the version before`);
 	}
-	const step = mappings[previous.version] ?? {};
+	// The typed table read as data: its one key is the previous version (checked above), its shape checked below.
+	const step = (mappings as { readonly [version: number]: StepMappings })[previous.version] ?? {};
 	checkStepMappings(previous, members, changes, step, what);
 	const images = tickMapping(contract, previous.version);
 	const forOf: Record<string, TickFor> = {};
@@ -308,27 +411,6 @@ function interfaceOf<C extends Contract>(
 		previous,
 		step,
 	};
-}
-
-/** Refuses a default tick that is no tick for its party (`everyone`, `guests`: people; `agents`: agents). */
-export function checkDefaults(
-	what: string,
-	defaultTicks: DefaultTicks,
-	tickFor: (tick: string) => TickFor | undefined,
-): void {
-	const audiences = [
-		["everyone", defaultTicks.everyone, "people"],
-		["agents", defaultTicks.agents, "agents"],
-		["guests", defaultTicks.guests, "people"],
-	] as const;
-	for (const [party, named, audience] of audiences) {
-		for (const tick of named ?? []) {
-			const of = tickFor(tick);
-			if (of === undefined || !covers(of, audience)) {
-				throw new Error(`${what}.defaultTicks.${party}: "${tick}" is no tick for ${party}`);
-			}
-		}
-	}
 }
 
 /**

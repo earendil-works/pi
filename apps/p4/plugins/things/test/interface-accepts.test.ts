@@ -404,4 +404,19 @@ describe("a kind's own mappings in the types", () => {
 		];
 		void typed;
 	});
+
+	it("takes the kind's own mapping alone where the interface serves a removed method itself (Astra)", () => {
+		const Base = defineInterface("test.reader", {
+			version: 1,
+			methods: { close: method() },
+			ticks: { read: { label: label("read") } },
+		});
+		const Closed = evolveInterface(Base, (e) => e.removeMethod("close"), {
+			1: { methods: { close: { call: async () => null } } },
+		});
+		const Sized = defineThing("test.sized", { implements: Base, version: 1, state: { size: str() }, ticks: {} });
+		const Next = Sized.evolve((e) => e.state("size", int()), { implements: Closed });
+		const own: ThingAccepts<typeof Next.contract, typeof Closed> = { 1: { state: { size: String } } };
+		assert.deepEqual(Object.keys(kindAccepts(Next.info, own).accepts[1]!.methods!), ["close"]);
+	});
 });

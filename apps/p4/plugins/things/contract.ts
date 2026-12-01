@@ -8,7 +8,7 @@
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
 // authors import only `/v1`; the things plugin's own tests import `/v1` first (testing.md).
 
-import { lit, obj, oneOf, type Static, str, type TickInfo, union } from "@earendil-works/p4/v1";
+import { lit, obj, oneOf, type Static, str, union } from "@earendil-works/p4/v1";
 
 /** The workspace family's kind: every workspace's own thing is of it. */
 export const WORKSPACE_KIND = "things.workspace";
@@ -16,49 +16,11 @@ export const WORKSPACE_KIND = "things.workspace";
 /** The prefix of the things layer's reserved names: a kind's or tick's own name never holds it. */
 export const RESERVED = "@";
 
-/** Refuses a name with a `/` (Make ticks read `@make:<kind>`) or the reserved `@`. */
-export function checkName(name: string, what: string): void {
-	if (name.includes("/") || name.includes(RESERVED)) throw new Error(`${what} "${name}" may hold no "/" or "@"`);
-}
-
 /** Whom a tick can be given: the agents (the agents party, one session's agents), people, or both. */
 export const TickFor = oneOf("agents", "people", "all");
 
 /** Whom a tick can be given (see `TickFor`). */
 export type TickFor = Static<typeof TickFor>;
-
-/** Whether a tick for `given` may be given by (or to) one for `by`: `all` covers both audiences. */
-export function covers(given: TickFor, by: TickFor | "people" | "agents"): boolean {
-	return given === "all" || given === by;
-}
-
-/**
- * The declaration policy of ticks Chord can't know (target §3), for a kind's and an interface's alike (`what` names
- * it): every tick has a label and a name without `/` or `@`, none gives `name` (on every reference), and a tick gives
- * only ticks whose `for` (`forOf`: `undefined` for a member) covers its own: a people tick no agents-only tick, an
- * `all` tick only `all` ones.
- */
-export function checkTicks(
-	what: string,
-	ticks: readonly TickInfo[],
-	forOf: (tick: string) => TickFor | undefined,
-): void {
-	for (const { name, label, gives } of ticks) {
-		checkName(name, `${what}: a tick's name`);
-		if (label === undefined) throw new Error(`${what}.ticks.${name}: a tick needs a label`);
-		if (gives.includes("name"))
-			throw new Error(`${what}.ticks.${name}: "name" is on every reference, no tick gives it`);
-		// Each declared tick has its `for`.
-		const own = forOf(name)!;
-		for (const given of gives) {
-			const of = forOf(given);
-			// A member given, not a tick: no audience of its own.
-			if (of !== undefined && !covers(of, own)) {
-				throw new Error(`${what}.ticks.${name}: gives "${given}", which is not for ${own}`);
-			}
-		}
-	}
-}
 
 /** The things plugin's package name: the source of what it writes itself (Pi, the owner's person). */
 export const THINGS_PLUGIN = "@earendil-works/p4-things";

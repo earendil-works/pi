@@ -16,8 +16,6 @@ import {
 	type Contract,
 	type CurrentTicks,
 	evolve,
-	type Followed,
-	type Implementation,
 	type MessageData,
 	type Method,
 	memberNames,
@@ -32,10 +30,26 @@ import {
 	tickMapping,
 	ticksOf,
 } from "@earendil-works/p4/v1";
-import { checkName, checkTicks, THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
+import { THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
+import {
+	type ChordTicks,
+	checkDefaults,
+	checkName,
+	checkTicks,
+	chordTicks,
+	type EditorOf,
+	type Edits,
+	type Events,
+	type GivenBy,
+	type KeepsName,
+	type Methods,
+	type NameState,
+	type Next,
+	type States,
+	type VersionOfContract,
+} from "./declaration.ts";
 import {
 	changesOf,
-	checkDefaults,
 	type EditOp,
 	forwarding,
 	historyOf,
@@ -133,38 +147,6 @@ export type KindData<T extends string = string, I extends Schema = Schema> = {
 	readonly one?: OneThingDeclaration;
 };
 
-/** What Chord's `evolve` edits return, its constraint (`Edited` is Chord's own, unexported). */
-export type Edits = ReturnType<Parameters<typeof evolve>[1]>;
-
-/** The editor Chord's `evolve` hands an edit of contract `C`. */
-export type EditorOf<C extends Contract> = Parameters<Parameters<typeof evolve<C, Edits>>[1]>[0];
-
-/** The contract `Kind.evolve` makes of contract `C` with edits `E`. */
-export type Next<C extends Contract, E extends Edits> = ReturnType<typeof evolve<C, E>>;
-
-/**
- * What edits `E` of contract `C` must keep: where `C` has the `name` every reference has (a `defineThing` kind's),
- * it stays a string state member no tick gives and no method or event shadows; an edit that breaks it
- * makes this a property the edit's result lacks, so the call is refused in the types. A contract without (`Workspace`,
- * whose name is its `info`'s) keeps no such member.
- */
-export type KeepsName<C extends Contract, E extends Edits> = "name" extends keyof Implementation<C>
-	? NonNullable<E["~members"]> extends { readonly state: { readonly name: StringSchema } }
-		? "name" extends
-				| GivenBy<NonNullable<E["~ticks"]>>
-				| keyof NonNullable<E["~members"]>["methods"]
-				| keyof NonNullable<NonNullable<E["~members"]>["events"]>
-			? NameRefused
-			: unknown
-		: NameRefused
-	: unknown;
-
-/** The names the ticks `T` give. */
-type GivenBy<T> = { [K in keyof T]: T[K] extends { readonly gives: readonly (infer G)[] } ? G : never }[keyof T];
-
-/** What an edit of `name` lacks (see `KeepsName`). */
-type NameRefused = { readonly "~name": "`name` is on every reference: no edit removes, changes or gives it" };
-
 /** The members of contract `C`'s current version. */
 type MembersOf<C extends Contract> = NonNullable<EditorOf<C>["~members"]>;
 
@@ -243,14 +225,6 @@ type KeepsInterface<F, E extends Edits> = [F] extends [undefined]
 type InterfaceRefused = {
 	readonly "~interface": "a kind's own edits never touch its interface's part: its implements step changes it";
 };
-
-/** The last step of contract `C`'s history. */
-type LastStep<C extends Contract> = NonNullable<C["~shape"]>["history"] extends readonly [...unknown[], infer L]
-	? L
-	: never;
-
-/** The current version of contract `C`, as Chord's history writes it (a text). */
-type VersionOfContract<C extends Contract> = LastStep<C> extends { readonly version: infer V } ? V : never;
 
 /** The version of interface `F`'s contract (see `VersionOfContract`). */
 type VersionOf<F> = F extends ThingInterface<infer IC> ? VersionOfContract<IC> : never;
@@ -353,19 +327,6 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = undefined>
  * itself: its `evolve` is typed by its own contract and interface, which `ThingKind<Contract>` can't stand for.
  */
 export type AnyKind = Pick<ThingKind, "name" | "contract" | "info" | "~input">;
-
-/** State members: schemas, `listOf`/`whileFollowed` ones followed only while watched (ERNDL-1242). */
-export type States = { readonly [member: string]: Schema | Followed };
-/** Event members: the schemas of their values. */
-export type Events = { readonly [member: string]: Schema };
-export type Methods = { readonly [member: string]: Method };
-/** Chord's tick declarations, without the things layer's `for`. */
-export type ChordTicks = {
-	readonly [tick: string]: { readonly label?: MessageData; readonly gives?: readonly string[] };
-};
-
-/** Every reference's `name`: a string state member no tick gives, served from the admission's answer. */
-type NameState = { readonly name: StringSchema };
 
 /** The state a kind's contract has: its own, and `name`. */
 type WithName<S extends States> = S & NameState;
@@ -770,16 +731,6 @@ function forOf(
 	known: { readonly [tick: string]: TickFor | undefined },
 ): Readonly<Record<string, TickFor>> {
 	return Object.fromEntries(Object.entries(ticks).map(([tick, { for: of }]) => [tick, of ?? known[tick] ?? "all"]));
-}
-
-/** `ticks` as Chord's declaration takes them: each tick's label and gives. */
-function chordTicks(ticks: Readonly<Record<string, TickDeclaration>>): ChordTicks {
-	return Object.fromEntries(
-		Object.entries(ticks).map(([tick, { label, gives }]) => [
-			tick,
-			gives === undefined ? { label } : { label, gives },
-		]),
-	);
 }
 
 /**

@@ -30,8 +30,8 @@ import {
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
-import { checkName, Origin, Party, Source, WORKSPACE_KIND } from "./contract.ts";
-import { checkDefaults } from "./interface.ts";
+import { Origin, Party, Source, WORKSPACE_KIND } from "./contract.ts";
+import { checkDefaults, checkName } from "./declaration.ts";
 import { type KindInfo, kindOf, type Makers } from "./kind.ts";
 import { isMakeTick, Makes, type MakeTick } from "./makes.ts";
 import { messages } from "./messages.ts";

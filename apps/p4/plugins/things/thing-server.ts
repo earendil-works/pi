@@ -23,6 +23,7 @@ import {
 import { admitThing, type ThingAdmitted } from "./admission.ts";
 import { KindHooks, ThingKinds, WorkspaceKinds } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
+import type { LooseVersion } from "./declaration.ts";
 import type { ServerHooks, WorkspaceMaking } from "./hooks.ts";
 import type { ThingInterface } from "./interface.ts";
 import { kindAccepts, type OwnAccepts } from "./interface-accepts.ts";
@@ -60,30 +61,17 @@ export type ThingAccepts<C extends Contract, F> = [F] extends [undefined]
 	? AcceptsTable<C>
 	: { readonly [V in keyof AcceptsTable<C>]?: LooseVersion<NonNullable<AcceptsTable<C>[V]>, HistoryNames<F>> };
 
-/** The member names of interface `F` over its whole history. */
+/** The member names of interface `F` over its whole history (each version's, removed ones too). */
 type HistoryNames<F> = F extends ThingInterface<infer IC>
-	? NonNullable<IC["~shape"]>["history"][number] extends { readonly members: infer M }
-		? M extends { readonly state: infer S; readonly methods: infer Me; readonly events: infer E }
-			? keyof S | keyof Me | keyof E
-			: never
-		: never
+	? NamesOf<NonNullable<IC["~shape"]>["history"][number]>
 	: never;
 
-/** A version's mappings `M` with the members `N` optional, a section required only for another member's mapping. */
-type LooseVersion<M, N> = {
-	readonly [K in keyof M as RequiredBeside<M[K], N> extends true ? K : never]-?: Loose<NonNullable<M[K]>, N>;
-} & { readonly [K in keyof M as RequiredBeside<M[K], N> extends true ? never : K]?: Loose<NonNullable<M[K]>, N> };
-
-/** Whether section `S` requires a mapping of a member outside `N`. */
-type RequiredBeside<S, N> = [Exclude<RequiredKeys<NonNullable<S>>, N>] extends [never] ? false : true;
-
-/** The required keys of `T`. */
-type RequiredKeys<T> = { [K in keyof T]-?: Record<never, never> extends Pick<T, K> ? never : K }[keyof T];
-
-/** `T` with the keys `N` optional. */
-type Loose<T, N> = { readonly [K in keyof T as K extends N ? never : K]: T[K] } & {
-	readonly [K in keyof T as K extends N ? K : never]?: T[K];
-};
+/** The member names of history step `H` (distributed over a union of steps: every step's names). */
+type NamesOf<H> = H extends {
+	readonly members: { readonly state: infer S; readonly methods: infer Me; readonly events?: infer E };
+}
+	? keyof S | keyof Me | keyof NonNullable<E>
+	: never;
 
 /** Serves kind `Kind` on `host`: registers its data and hooks, and serves its object with the one admission. */
 export function thingServer<C extends Contract, I, F = undefined>(

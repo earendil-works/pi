@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	int,
 	keyed,
 	memberNames,
 	method,
@@ -213,7 +214,8 @@ describe("an interface's next version (`evolveInterface`)", () => {
 		);
 		assert.throws(() => step((e) => e, { cows: {} }), /cows: unknown section/);
 		assert.throws(
-			// The types take any version key; the step maps only the version before.
+			// The step maps only the version before: refused in the types, and at declaration for JavaScript callers.
+			// @ts-expect-error a mapping keyed by another version
 			() => evolveInterface(DeviceV1, (e) => e.addState("info", str()), { 7: {} }),
 			/test.device v2 mappings\[7\]: maps only the version before/,
 		);
@@ -228,9 +230,37 @@ describe("an interface's next version (`evolveInterface`)", () => {
 		assert.equal(refused.step?.mappings.methods?.exec, "refuse");
 	});
 
+	it("types a step's mappings by both versions' members: the value types and the members of the version before", () => {
+		const Aged = defineInterface("test.aged", { version: 1, state: { age: int() }, ticks: {} });
+		const right = evolveInterface(Aged, (e) => e.state("age", str()), { 1: { state: { age: Number } } });
+		assert.equal(right.version, 2);
+		const wrong = () =>
+			// @ts-expect-error the old value is a number, not an array of booleans
+			evolveInterface(Aged, (e) => e.state("age", str()), { 1: { state: { age: (now: boolean) => [now] } } });
+		const nonsense = () =>
+			// @ts-expect-error a member the version before doesn't have
+			evolveInterface(Aged, (e) => e.state("age", str()), { 1: { state: { age: Number, nonsense: () => 1 } } });
+		void [wrong, nonsense];
+	});
+
+	it("keeps `name` the things layer's: no step edits it, in the types and at declaration (Astra)", () => {
+		const Aged = defineInterface("test.aged", { version: 1, state: { age: int() }, ticks: {} });
+		assert.throws(
+			// @ts-expect-error retyping `name`
+			() => evolveInterface(Aged, (e) => e.state("name", int())),
+			/test.aged v2: "name" is on every reference: no edit changes it/,
+		);
+		assert.throws(
+			// @ts-expect-error removing `name`
+			() => evolveInterface(Aged, (e) => e.removeState("name")),
+			/"name" is on every reference/,
+		);
+	});
+
 	it("refuses an edit that does not return the editor it was given", () => {
 		assert.throws(
-			// The types take any edits' result; Chord's rule holds at runtime.
+			// Chord's rule, at runtime too.
+			// @ts-expect-error an edit's result that is not the editor
 			() => evolveInterface(DeviceV1, () => ({})),
 			/must return the editor it was given/,
 		);
