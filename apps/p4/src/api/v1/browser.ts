@@ -240,11 +240,15 @@ export class Browser {
 		return this.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? ""`);
 	}
 
-	/** Clicks the first element `selector` matches at its centre, as a mouse would, once it is visible and on top. */
+	/**
+	 * Clicks the first element `selector` matches at its centre, as a mouse would, once it is visible and on top (scrolled
+	 * into view first, as a person would scroll to it).
+	 */
 	async click(selector: string): Promise<void> {
 		const at = JSON.stringify(selector);
 		await this.wait(
 			`(() => { const e = document.querySelector(${at}); if (e === null || e.disabled) return false;` +
+				' e.scrollIntoView({ block: "nearest", inline: "nearest" });' +
 				" const r = e.getBoundingClientRect(); if (r.width === 0 || r.height === 0) return false;" +
 				" const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);" +
 				" return hit !== null && (e === hit || e.contains(hit)); })()",

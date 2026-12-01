@@ -14,6 +14,19 @@ import { useErrorText } from "./texts.ts";
 import { Workspace } from "./workspace.ts";
 
 export type { MakeProps } from "./hooks.ts";
+export {
+	type ListFrom,
+	type ListHold,
+	type ListOf,
+	useChildren,
+	useLinkable,
+	useLocate,
+	useManagedThings,
+	usePicker,
+	useRoots,
+	useThings,
+	useWorkspacePeople,
+} from "./lists-page.ts";
 export { type Names, useAgentName, useNames } from "./names.ts";
 export { useGroup, useMe } from "./people-page.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";

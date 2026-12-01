@@ -295,6 +295,13 @@ try {
   origin, and sizes the page; `open(path)` loads one of the server's paths; `close` ends the browser and then the
   server. A test of a component renders it from a test plugin whose `PageRoot` shows what the address names (the
   chrome isn't needed).
+- **Lists in a page test:** until the things layer's World serves the lists ([ERNDL-1379 p4: the World: the things
+  layer's in-memory world serving every list](https://linear.app/earendil/issue/ERNDL-1379)), the test plugin
+  `test/plugins/things-fixtures/` serves every list object of `/v1` (`ThingsList`, ..., `PickerList`), `Locate` and
+  `WhoMay` from what a test writes through its `Fixtures` object (`server.host.root`), per list, params (`view` left
+  out) and caller (`callerKey`): `admit` (denied while unset), `rows` (sorted in the list's declared order, a change
+  spliced live), `locate`, `ticks`. The list hooks' own test, `plugins/things/test/lists-page.test.ts`, shows the
+  pattern.
 - **Every case** looks at the phone's viewport (`PHONE`, 390x844, touch emulated) and the desktop's (`DESKTOP`,
   1280x900), light and dark. Wait for what the page shows (`wait`), never sleep; before a screenshot of a dialog or a
   popup, `settled` waits until its animations ended and checks it is on top. The last case asserts that the server

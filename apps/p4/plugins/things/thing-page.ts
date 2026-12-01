@@ -148,7 +148,7 @@ const LOADING = { hold: { kind: "loading" }, error: undefined } as const;
 const DENIED = { kind: "denied" } as const;
 
 /** `Type` with `params` held (the page's one reference), and where it stands; `error`: why it is denied. */
-function useThingHold<C extends Contract>(
+export function useThingHold<C extends Contract>(
 	Type: C,
 	params: ParamsOf<C>,
 ): { readonly hold: ThingHold<C>; readonly error: unknown } {

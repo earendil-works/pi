@@ -26,7 +26,7 @@ import { tickFor } from "./kind.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
 /** A message as data (Chord's `MessageSchema`, which `/v1` does not export). */
-const MessageValue = obj({ namespace: str(), key: str(), params: arr(union([str(), num(), bool(), nul()])) });
+export const MessageValue = obj({ namespace: str(), key: str(), params: arr(union([str(), num(), bool(), nul()])) });
 
 /** Default ticks as data: per party, the tick names (see `DefaultTicks`). */
 const DefaultTicksValue = obj({ everyone: opt(arr(str())), agents: opt(arr(str())), guests: opt(arr(str())) });

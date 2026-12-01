@@ -82,6 +82,9 @@ export {
 	type InterfaceViewProps,
 	interfaceHeading,
 	interfaceViews,
+	type ListFrom,
+	type ListHold,
+	type ListOf,
 	type MakeProps,
 	type Names,
 	pluginTitle,
@@ -92,14 +95,22 @@ export {
 	thingPage,
 	useAction,
 	useAgentName,
+	useChildren,
 	useErrorText,
 	useGroup,
+	useLinkable,
+	useLocate,
 	useMakeIn,
+	useManagedThings,
 	useMe,
 	useMessageText,
 	useNames,
+	usePicker,
+	useRoots,
 	useThing,
+	useThings,
 	useWorkspace,
+	useWorkspacePeople,
 	type WorkspacePageParts,
 	workspacePage,
 } from "../../../plugins/things/contract.web.ts";
@@ -226,9 +237,9 @@ export function targetPath(
 	return options.view === undefined ? path : `${path}?view=${encodeURIComponent(options.view)}`;
 }
 
-/** Goes to `path` without reloading the page. */
+/** Goes to `path` without reloading the page: a new history entry, with a key of its own (`useScreenId`). */
 export function navigate(path: string): void {
-	history.pushState(null, "", path);
+	history.pushState(newEntry(), "", path);
 	dispatchEvent(new Event(NAVIGATED));
 }
 
@@ -238,8 +249,41 @@ export function navigate(path: string): void {
  * `/`, which goes forward again, and the person could never go back past it.
  */
 export function redirect(path: string): void {
-	history.replaceState(null, "", path);
+	history.replaceState(newEntry(), "", path);
 	dispatchEvent(new Event(NAVIGATED));
+}
+
+/**
+ * The id of the screen a component is on, for a list's `view` (target §14: each screen keeps its own list ends): the
+ * history entry's key. Back to an entry gives its lists the id they had there, so `useHeld` holds them again within
+ * its linger with no fetch, and two entries of one address are two screens with their own ends. Components of one
+ * screen asking for the same list with the same filters share it (one object, one window: a page more shows in both).
+ * A sheet's entry keeps its screen's key (`useSheet`), so a sheet opening changes no list. Every entry `navigate` and
+ * `redirect` make has a key; the one the document loaded on has none (`""`), the only such entry.
+ */
+export function useScreenId(): string {
+	return useSyncExternalStore(subscribe, currentEntry);
+}
+
+/** The field of `history.state` holding the entry's key. */
+const ENTRY = "p4entry";
+
+/** The current entry's key, `""` when it has none (the entry the document loaded on). */
+function currentEntry(): string {
+	// The history's state is any page code's: a trust boundary.
+	const state: unknown = history.state;
+	const key = typeof state === "object" && state !== null ? (state as Record<string, unknown>)[ENTRY] : undefined;
+	return typeof key === "string" ? key : "";
+}
+
+/** A new entry's state: its key. */
+function newEntry(): Record<string, string> {
+	return { [ENTRY]: newKey() };
+}
+
+/** A new entry key: unique for the page's history (it survives reloads). */
+function newKey(): string {
+	return crypto.randomUUID();
 }
 
 /** The segments after `/w/<workspace>` that name `target` inside its workspace. */

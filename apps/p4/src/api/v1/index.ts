@@ -73,7 +73,29 @@ export {
 } from "../../../plugins/things/interface.ts";
 export type { InterfaceGranted, InterfaceRef } from "../../../plugins/things/interface-ref.ts";
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
+export {
+	ArchivedMark,
+	ChildRow,
+	ChildRowOrder,
+	ChildrenList,
+	LinkableList,
+	ManagedRow,
+	ManagedRowOrder,
+	ManagedThingsList,
+	PartyRow,
+	PartyRowOrder,
+	PeopleList,
+	PickerList,
+	PickerRow,
+	PickerRowOrder,
+	RootsList,
+	ThingListRow,
+	ThingRowOrder,
+	ThingsList,
+} from "../../../plugins/things/lists.ts";
+export { Locate, LocateAnswer } from "../../../plugins/things/locate.ts";
 export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things/makes.ts";
+export { Cell, CellValue, Column, Line, LineOrder, WhoMay } from "../../../plugins/things/who-may.ts";
 export { defineWorkspace, Pi, Plain, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
 export { LINK_PROTOCOL, P4Principal, SIGN_IN_STORAGE, TOKEN_PROTOCOL } from "../../app.ts";
 export { type WithTicks, withTicks } from "./with-ticks.ts";
