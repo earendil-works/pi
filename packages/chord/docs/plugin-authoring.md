@@ -179,7 +179,8 @@ host.serve(Store, (_params, self) => {
 		indexes: { here: byEq("workspace"), byThing: byEq("thing"), under: byPrefix("path") },
 		ordered: { inOrder: { by: byEq("workspace"), order: ["sort"] } },
 	});
-	// cache.index("here").get("family"): every link in Family, synchronous, complete, anywhere on the host
+	// cache.index("here").get("family"): every link in Family, synchronous, complete, anywhere on the host (live: read
+	// it now, call `get` again later)
 	return { facts: { links: cache }, link: async (row, ctx) => self.tx(async (tx) => tx.put(links, row), ctx) };
 });
 ```
@@ -194,7 +195,9 @@ host.serve(Store, (_params, self) => {
   those columns, read `get(prefix, ...values)`), ordered `{ by: byEq(...), order }`. No functions, no other table's
   columns. Each needs a table index it mirrors (Chord refuses one without; a prefix within `eq`: the `eq` columns, then
   the prefix column; ordered: the `by` columns, then the order).
-- **`ordered(...).rows(...)` is live:** read it now; it changes at the next commit.
+- **Entry reads are live:** `index(...).get(...)` gives the entry's own map and `ordered(...).rows(...)` its own
+  array, changed in place at each commit (an emptied entry is dropped, a later one is new; no entry gives a shared empty
+  one). Read them now and don't keep them across turns: call `get` or `rows` again.
 - **A permission and its write as one decision:** `tx.check((read) => …)` runs in the commit step before the writes,
   over the caches as the commit finds them; throw to refuse (the object stays live). A check is synchronous: it may
   not return a promise. Inside a check read through `read` (`read(cache)`, `read(ref.facts)`); a cache read directly

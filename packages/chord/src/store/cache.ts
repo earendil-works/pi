@@ -99,7 +99,11 @@ export interface CachedTable<R, K, I extends ValuesByName = ValuesByName, O exte
 
 /** An index as reads take it. */
 export interface CachedIndex<R, V extends readonly unknown[]> {
-	/** Every row of the entry of `values`, by row key: complete, never a part. */
+	/**
+	 * Every row of the entry of `values`, by row key: complete, never a part. The entry's live map, changed in place at
+	 * each commit's adoption (never within a synchronous read); an emptied entry is dropped and a later one is a new
+	 * map, and no entry gives the shared empty map. Read it now, don't keep it across turns: call `get` again.
+	 */
 	get(...values: V): ReadonlyMap<RowKey, R>;
 }
 

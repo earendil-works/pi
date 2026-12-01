@@ -1900,8 +1900,11 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   entry to one row). Chord's plan tests check `EXPLAIN` uses the mirrored index with no temporary B-tree; the
   exactness tests use these reads as the oracle; residency loads through them.
 - **Reads** are synchronous, anywhere on the host, as of the last adopted commit: `get(key)`, `index(name).get(...
-  values)` (a `ReadonlyMap` by row key: every row of the entry, never a part), `ordered(name).rows(...values)` (the live
-  array, changed at adoption: valid until the next one), `size`. A cache never shows half a commit; a refused or
+  values)` (a `ReadonlyMap` by row key: every row of the entry, never a part), `ordered(name).rows(...values)` (in the
+  order), `size`. Both entry reads give the live structure, not a copy: the entry's map or array, changed in place at
+  each commit's adoption (never within a synchronous read); an emptied entry is dropped and a later one is a new map
+  or array, and no entry gives the shared empty one. So read it now and don't keep it across turns: call `get` or
+  `rows` again. A cache never shows half a commit; a refused or
   rolled-back step changes nothing. Its attempt's end takes it out of the store's caches and its reads throw the
   object's error.
 - **Activation:** after the tables are prepared, inside the host data gate, before the object goes live, the cache
