@@ -3,7 +3,8 @@
 // `error`, the next call clears it. The hook runs in a one-component stand-in for React's `useState` and `useCallback`
 // (Node has no DOM to mount it in). In a browser, on the hooks probe (`hooks-world.ts`): `pending` while a call runs,
 // nothing failed after one that succeeded; a refused call's `error` is the refusal's message as the person reads it,
-// and the next call clears it. Those cases are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// and the next call clears it; with Refuse and Ring both out, Refuse's end leaves it pending until Ring's. Those cases
+// are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -12,6 +13,7 @@ import vm from "node:vm";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import type { Action } from "@earendil-works/p4/v1/web";
 import { transform } from "esbuild";
+import { eventually } from "../../../test/until.ts";
 import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 
 /** A call held open until the test settles it. */
@@ -135,5 +137,27 @@ describe("useAction, in a browser", { skip: BROWSER_SKIP }, () => {
 		await w.release();
 		await w.shows(`[data-action][data-pending="false"][data-error=""]`);
 		assert.equal(await w.gone(`[data-thing]`), true);
+	});
+
+	it("stays pending while any call runs: Refuse ended, Ring still out", async () => {
+		const bell = await w.bell({ ticks: ["pull"] });
+		await w.probe("action", { w: w.team, t: bell });
+		await w.shows(`[data-action][data-pending="false"]`);
+		await w.gate("");
+		await w.page.browser.click("[data-refuse]");
+		await w.page.browser.click("[data-ring]");
+		const calls = async () => (await w.held()).flatMap((frame, at) => (frame.kind === "call" ? [at] : []));
+		await eventually(calls, (at) => at.length === 2);
+		// Up to Refuse's call (and what came before it) goes; Ring's call and everything after it stay held.
+		const [, ring] = await calls();
+		await w.release(ring);
+		await w.shows(`[data-action][data-error="Too loud to ring"]`);
+		assert.equal(
+			await w.value(`document.querySelector("[data-action]").dataset.pending`),
+			"true",
+			"Ring is still out",
+		);
+		await w.release();
+		await w.shows(`[data-action][data-pending="false"]`);
 	});
 });

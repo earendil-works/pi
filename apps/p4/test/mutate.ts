@@ -3,8 +3,10 @@
 // runs the test files that pin it (type-checks them for a rule of the types), and must make one of them fail; the copy
 // is restored before the next. A runner is run by hand (through `heavy.sh test`), not by `npm test`; with
 // `--rule=<rule>` (repeatable) only the named mutations run (a round's added or changed rules), each run in a copy of
-// its own, so several such runs go side by side. It prints one line per mutation (`caught` or `SURVIVED`, where it was
-// applied) and exits non-zero if any survived (2 when a check fails unmutated).
+// its own, so several such runs go side by side. A mutation naming what its check must print (`fails`) is caught only
+// when the check fails there. It prints one line per mutation (`caught`, `SURVIVED`, or `ELSEWHERE` for a check that
+// failed without printing it, where it was applied) and exits non-zero if any was not caught (2 when a check fails
+// unmutated).
 
 import { spawn } from "node:child_process";
 import { cp, readFile, writeFile } from "node:fs/promises";
@@ -21,6 +23,11 @@ export type Mutation = {
 	readonly tests: readonly string[];
 	/** A rule of the types: the type check of `tests` must catch it (a `@ts-expect-error` left unused, an error). */
 	readonly types?: true;
+	/**
+	 * What the failing check must print, the rule's own assertion (its message, or the expression a wait gave up on):
+	 * a check that fails elsewhere (the page never loading, an earlier case) catches nothing.
+	 */
+	readonly fails?: string;
 };
 
 /**
@@ -133,10 +140,10 @@ async function survivors(app: string, mutations: readonly Mutation[]): Promise<n
 		const line = source.slice(0, at).split("\n").length;
 		try {
 			const outcome = await check(app, mutation);
-			if (outcome.passed) survivors++;
-			console.log(
-				`${outcome.passed ? "SURVIVED" : "caught  "} ${mutation.rule} (${mutation.file}:${line}, applied)`,
-			);
+			const caught = !outcome.passed && (mutation.fails === undefined || outcome.output.includes(mutation.fails));
+			if (!caught) survivors++;
+			const verdict = caught ? "caught  " : outcome.passed ? "SURVIVED" : "ELSEWHERE";
+			console.log(`${verdict} ${mutation.rule} (${mutation.file}:${line}, applied)`);
 			if (!outcome.passed) console.log(reason(outcome.output));
 		} finally {
 			await writeFile(path, source);

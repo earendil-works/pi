@@ -52,29 +52,27 @@ describe("useEvents on a thing's reference", { skip: BROWSER_SKIP }, () => {
 		await w.probe("events", { w: w.team, t: bell });
 		await w.shows(`[data-listener="a"][data-member="true"]`);
 		await w.shows(`[data-listener="control"][data-member="true"]`);
-		const renders = await w.value<number>("hooksProbe.renders.a");
+		const before = await w.value<{ a: number; control: number }>("({ ...hooksProbe.renders })");
 		await w.page.browser.click("[data-ring]");
 		await w.page.browser.wait("hooksProbe.heard.length === 2");
-		assert.deepEqual((await heard()).sort(), [
-			`a:${renders}:1`,
-			`control:${await w.value("hooksProbe.renders.control")}:1`,
-		]);
+		assert.deepEqual((await heard()).sort(), [`a:${before.a}:1`, `control:${before.control}:1`]);
 		// One render more, its own: the event rendered nothing; the new listener subscribed nothing again.
 		await w.page.browser.click(`[data-rerender="a"]`);
 		await w.shows(`[data-listener="a"][data-renders="1"]`);
-		assert.equal(await w.value("hooksProbe.renders.a"), renders + 1);
-		assert.deepEqual(await w.value("hooksProbe.ons"), { a: 1, control: 1 });
+		assert.equal(await w.value("hooksProbe.renders.a"), before.a + 1, "the event rendered nothing");
+		assert.deepEqual(await w.value("hooksProbe.ons"), { a: 1, control: 1 }, "one subscription each, across renders");
 		await w.page.browser.click("[data-ring]");
 		await w.page.browser.wait("hooksProbe.heard.length === 4");
-		assert.ok((await heard()).includes(`a:${renders + 1}:2`), "the latest listener heard it");
+		assert.ok((await heard()).includes(`a:${before.a + 1}:2`), "the latest listener heard it");
 		await w.page.browser.click("[data-unmount-a]");
 		await w.page.browser.wait(`document.querySelector('[data-listener="a"]') === null`);
 		await w.page.browser.click("[data-ring]");
 		// The control heard the third ring; the unmounted listener did not.
 		await w.page.browser.wait(`hooksProbe.heard.some((e) => e.who === "control" && e.n === 3)`);
 		assert.deepEqual(
-			(await heard()).filter((e) => e.endsWith(":3")),
-			[`control:${await w.value("hooksProbe.renders.control")}:3`],
+			(await heard()).filter((e) => e.endsWith(":3")).map((e) => e.split(":")[0]),
+			["control"],
+			"the unmounted listener heard nothing",
 		);
 	});
 

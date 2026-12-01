@@ -3,14 +3,15 @@
 // name, else by its kind's title; `useAgentName` names a session's agent by the session's name for a reader present
 // there (followed live), "an agent" while it first loads, where the reader is not present, once presence is taken away
 // (live) and once the session ended; it keeps the name while the session loads again after it was live (the link
-// dropped); every component naming one session shares one wire hold, released with the last after the page's linger.
-// The hidden-names rule itself is `Workspace`'s admission (`workspace-object.test.ts`); here it is seen through the
-// page's own holds. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// dropped); every component naming one session shares one wire hold, and only the last one leaving arms its release,
+// 30 s later (the page's long timers held by the test's scheduler, then fired: the release goes out on the wire). The
+// hidden-names rule itself is `Workspace`'s admission (`workspace-object.test.ts`); here it is seen through the page's
+// own holds. A plain workspace below Pi stands in for the session: p4 has no sessions kind yet, and the rule is
+// `Workspace`'s, whatever the workspace's kind. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { HELD_LINGER_MS } from "@earendil-works/p4/v1/web";
 import { BY, closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 
 let w: HooksWorld;
@@ -90,30 +91,42 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.dropLinks();
 		// The page lost its link and linked again.
 		await w.page.browser.wait(`hooksProbe.connections.length >= 3 && hooksProbe.connections.at(-1) === "connected"`);
-		assert.equal(await w.value("window.unnamed"), false);
+		assert.equal(await w.value("window.unnamed"), false, "the name stayed while the session loaded again");
 		// Live again: a rename shows.
 		await w.store((st, ctx) => st.rename({ thing: s, name: "Deploy hotfix" }, ctx));
 		await named("Deploy hotfix");
 	});
 
-	it("useAgentName: components naming one session share one wire hold, released with the last after the linger", async () => {
+	it("useAgentName: components naming one session share one wire hold, released 30 s after the last leaves", async () => {
+		await w.scheduleLongTimers();
 		const s = await session("Deploy fix", true);
 		await w.probe("agent", { s, n: "3" });
 		await w.page.browser.wait(`document.querySelectorAll("[data-agent]").length === 3`);
 		await named("Deploy fix");
 		const holds = (await w.holds()).filter((hold) => hold.contract === "things.workspace" && hold.params.includes(s));
-		assert.equal(holds.length, 1);
+		assert.equal(holds.length, 1, "one wire hold for the three");
 		const id = holds[0]!.id;
+		const before = (await w.longTimers()).length;
 		await w.page.browser.click("[data-fewer]");
 		await w.page.browser.click("[data-fewer]");
 		await w.shows(`[data-agents="1"]`);
-		// The last one still follows the session (a rename shows), and the hold was not released.
+		// The last one still follows the session (a rename shows): nothing armed to release it, nothing released.
 		await w.store((st, ctx) => st.rename({ thing: s, name: "Deploy hotfix" }, ctx));
 		await named("Deploy hotfix");
+		assert.deepEqual((await w.longTimers()).slice(before), [], "a partial unmount arms no release");
 		assert.equal((await w.releases()).includes(id), false);
 		await w.page.browser.click("[data-fewer]");
 		await w.shows(`[data-agents="0"]`);
-		await w.released(id, HELD_LINGER_MS + 15_000);
-		assert.equal((await w.holds()).filter((hold) => hold.params.includes(s)).length, 1);
+		await w.page.browser.wait(`window.longTimers.length > ${before}`);
+		const armed = (await w.longTimers()).slice(before);
+		// The page's linger, as the design states it (target §18): 30 s, armed when the last user left.
+		assert.deepEqual(
+			armed.map(({ ms, state }) => ({ ms, state })),
+			[{ ms: 30_000, state: "armed" }],
+			"the last unmount arms one 30 s release",
+		);
+		assert.equal((await w.releases()).includes(id), false, "kept until the linger ends");
+		await w.fire(armed[0]!.id);
+		await w.released(id);
 	});
 });

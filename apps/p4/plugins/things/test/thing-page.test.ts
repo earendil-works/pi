@@ -340,7 +340,11 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 		await w.page.browser.click("[data-mount]");
 		// The holder asked for the thing (its hold is held back): it is mounted, and draws nothing.
 		await w.gated();
-		assert.equal(await w.value(`document.querySelector("[data-host]").innerHTML`), "");
+		assert.equal(
+			await w.value(`document.querySelector("[data-host]").innerHTML`),
+			"",
+			"nothing drawn while the thing loads",
+		);
 		await w.release();
 		await w.shows(`[data-bell][data-rings="0"]`);
 		await w.page.browser.click("[data-ring]");
@@ -353,7 +357,11 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 		await view(w.secret, bell);
 		await w.page.browser.click("[data-mount]");
 		await w.shows(`[data-host] p[role="status"]`);
-		assert.equal(await w.page.browser.text(`[data-host] p[role="status"]`), thingsMessages("notGiven"));
+		assert.equal(
+			await w.page.browser.text(`[data-host] p[role="status"]`),
+			thingsMessages("notGiven"),
+			"the denial's message",
+		);
 		assert.equal(await w.gone("[data-bell]"), true);
 	});
 
@@ -367,11 +375,16 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 			if (document.querySelector("[data-bell]") === null) window.lost = true;
 		}).observe(document.querySelector("[data-host]"), { childList: true, subtree: true }))`);
 		await w.dropLinks();
+		// The page lost its link and linked again, and the view shows.
+		await w.page.browser.wait(
+			`hooksProbe.connections.length >= 3 && hooksProbe.connections.at(-1) === "connected" && document.querySelector("[data-bell]") !== null`,
+		);
+		assert.equal(await w.value("window.lost"), false, "the view stayed up while it loaded again");
 		// The reference was live, loaded again (states are kept as they change) and is live again.
 		await w.page.browser.wait(
 			`hooksProbe.states[0] === "live" && hooksProbe.states.length >= 3 && hooksProbe.states.at(-1) === "live"`,
 		);
-		assert.equal(await w.value("window.lost"), false);
+		assert.equal(await w.value("window.lost"), false, "the view stayed up while it loaded again");
 		assert.equal(await w.value("hooksProbe.mounts"), 1);
 		await w.page.browser.click("[data-ring]");
 		await w.shows(`[data-bell][data-rings]:not([data-rings="0"])`);

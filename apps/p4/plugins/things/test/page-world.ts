@@ -28,7 +28,7 @@ const PLUGINS = ["test/plugins/things-fixtures", "test/plugins/things-probe"];
 export type Role = "owner" | "member" | "guest";
 
 /** One hold the page sent: its contract and its params (as the frame carries them). */
-export type SentHold = { readonly contract: string; readonly params: string };
+export type SentHold = { readonly id: number; readonly contract: string; readonly params: string };
 
 /** A component test's world. */
 export type PageWorld = {
@@ -185,44 +185,133 @@ async function personAs(
 }
 
 /**
- * Records every frame `page`'s links send from its next document on (`sentHolds` reads them): call before the probe.
+ * Records every frame `page`'s links send from its next document on (`sentFrames`, `sentHolds` read them), and
+ * installs the gate (`gateFrames`): call before the probe.
  */
 export async function recordFrames(page: OpenedPage): Promise<void> {
 	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_FRAMES });
 }
 
-/** The holds `page` sent since `recordFrames`, in order. */
-export async function sentHolds(page: OpenedPage): Promise<readonly SentHold[]> {
-	return holdsOf(await page.browser.evaluate<string[]>("window.sentFrames ?? []"));
+/**
+ * One frame the page's links sent: a hold (its id, contract and params), a release (its hold's id), a call (its id), or
+ * another kind.
+ */
+export type SentFrame =
+	| { readonly kind: "hold"; readonly id: number; readonly contract: string; readonly params: string }
+	| { readonly kind: "release"; readonly id: number }
+	| { readonly kind: "call"; readonly id: number }
+	| { readonly kind: "other" };
+
+/** The frames `page` sent since `recordFrames` (those the gate let go), in order. */
+export async function sentFrames(page: OpenedPage): Promise<readonly SentFrame[]> {
+	const frames = await page.browser.evaluate<number[][]>("window.sentFrames ?? []");
+	return frames.map((frame) => frameOf(new Uint8Array(frame)));
 }
 
-/** What the page runs before its own scripts: every frame its links send, kept in `window.sentFrames`. */
-const RECORD_FRAMES = `window.sentFrames = []; const send = WebSocket.prototype.send;
+/** The holds `page` sent since `recordFrames`, in order. */
+export async function sentHolds(page: OpenedPage): Promise<readonly SentHold[]> {
+	return (await sentFrames(page)).flatMap((frame) => (frame.kind === "hold" ? [frame] : []));
+}
+
+/** Holds back every frame `page` sends from the first one naming `text` on, until `releaseFrames` (`""`: every one). */
+export async function gateFrames(page: OpenedPage, text: string): Promise<void> {
+	await page.browser.evaluate(`void (window.gate.match = ${JSON.stringify(text)})`);
+}
+
+/** The frames the gate holds back now, in order. */
+export async function heldFrames(page: OpenedPage): Promise<readonly SentFrame[]> {
+	const frames = await page.browser.evaluate<number[][]>("window.gate.held.map(([, , bytes]) => bytes)");
+	return frames.map((frame) => frameOf(new Uint8Array(frame)));
+}
+
+/** Waits until the gate holds a frame back. */
+export function gatedFrames(page: OpenedPage): Promise<void> {
+	return page.browser.wait("window.gate.held.length > 0");
+}
+
+/**
+ * Sends the frames the gate held back, in order, and holds back no more; with `count`, only the first `count` of them,
+ * the rest (and every frame after them) still held.
+ */
+export async function releaseFrames(page: OpenedPage, count?: number): Promise<void> {
+	await page.browser.evaluate(`window.releaseGate(${count ?? ""})`);
+}
+
+/**
+ * What the page runs before its own scripts: every frame its links send, kept as bytes in `window.sentFrames`; and the
+ * gate: from the first frame naming `window.gate.match` on, frames are held back in order until `releaseGate(count?)`.
+ */
+const RECORD_FRAMES = `window.sentFrames = []; window.gate = { match: undefined, held: [] };
+const send = WebSocket.prototype.send;
+const bytesOf = (data) => typeof data === "string" ? new TextEncoder().encode(data)
+	: ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
 WebSocket.prototype.send = function (data) {
-	window.sentFrames.push(typeof data === "string" ? data : new TextDecoder().decode(data));
+	const bytes = bytesOf(data);
+	const gate = window.gate;
+	if (gate.held.length > 0 || (gate.match !== undefined && new TextDecoder().decode(bytes).includes(gate.match))) {
+		gate.held.push([this, data, Array.from(bytes)]);
+		return;
+	}
+	window.sentFrames.push(Array.from(bytes));
 	return send.call(this, data);
+};
+window.releaseGate = (count) => {
+	const held = window.gate.held.splice(0, count ?? window.gate.held.length);
+	if (window.gate.held.length === 0) window.gate.match = undefined;
+	for (const [socket, data, bytes] of held) {
+		window.sentFrames.push(bytes);
+		send.call(socket, data);
+	}
 };`;
 
 /**
- * The holds among `frames`: a hold frame starts with its opcode (1), then the hold's id, its contract's name and its
- * params as JSON (Chord's link frames; read here only for counting).
+ * Chord's binary link codec (`packages/chord/src/link/binary.ts`), as far as counting needs it: a frame's first byte
+ * is its kind (its index in `KINDS`: hold 1, release 2, call 3) with flags in its three high bits (an origin, a trace,
+ * old work), and the next field of a hold, a release and a call is an id (the hold's; the call's), an unsigned LEB128
+ * varint.
  */
-export function holdsOf(frames: readonly string[]): readonly SentHold[] {
-	return frames.flatMap((frame) => {
-		if (frame.charCodeAt(0) !== 1) return [];
-		const contract = /[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+/.exec(frame)?.[0];
-		const start = frame.indexOf("{");
-		const end = frame.indexOf("}\u0006");
-		if (contract === undefined || start === -1 || end === -1) return [];
-		return [{ contract, params: frame.slice(start, end + 1) }];
-	});
+const KIND_BITS = 0x1f;
+const HOLD = 1;
+const RELEASE = 2;
+const CALL = 3;
+
+/**
+ * One frame read: a release's and a call's id; a hold's id, then its contract's name and its params as JSON, read off the frame's
+ * text (the params end at the codec's `0x06` separator).
+ */
+function frameOf(bytes: Uint8Array): SentFrame {
+	const kind = (bytes[0] ?? 0) & KIND_BITS;
+	if (kind === RELEASE) return { kind: "release", id: varint(bytes) };
+	if (kind === CALL) return { kind: "call", id: varint(bytes) };
+	if (kind !== HOLD) return { kind: "other" };
+	const text = new TextDecoder().decode(bytes);
+	const contract = /[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+/.exec(text)?.[0];
+	const start = text.indexOf("{");
+	const end = text.indexOf("}\u0006");
+	if (contract === undefined || start === -1 || end === -1) return { kind: "other" };
+	return { kind: "hold", id: varint(bytes), contract, params: text.slice(start, end + 1) };
+}
+
+/** The varint right after a frame's kind byte. */
+function varint(bytes: Uint8Array): number {
+	let value = 0;
+	let scale = 1;
+	for (const byte of bytes.subarray(1)) {
+		value += (byte & 0x7f) * scale;
+		if (byte < 0x80) break;
+		scale *= 0x80;
+	}
+	return value;
 }
 
 /** The roles every component case runs as. */
 const ROLES: readonly Role[] = ["owner", "member", "guest"];
 
+/** How a page is drawn: its viewport and the system's colour scheme. */
+export type Look = { readonly viewport: Viewport; readonly colorScheme: "light" | "dark" };
+
 /** The pages every component case is drawn on: the desktop's and the phone's widths, each light and dark. */
-const LOOKS: readonly { readonly viewport: Viewport; readonly colorScheme: "light" | "dark" }[] = [
+export const LOOKS: readonly Look[] = [
 	{ viewport: DESKTOP, colorScheme: "light" },
 	{ viewport: DESKTOP, colorScheme: "dark" },
 	{ viewport: PHONE, colorScheme: "light" },

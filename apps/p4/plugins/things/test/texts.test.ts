@@ -153,7 +153,11 @@ Object.defineProperty(Navigator.prototype, "languages", { get: () => window.lang
 		await languages(["de-AT"]);
 		await w.probe("texts");
 		await w.shows(`[data-texts][data-locale="de-AT"]`);
-		assert.deepEqual(await texts(), ["oans", "zwei", "three", "Too loud to ring", "plain failure", "a string"]);
+		assert.deepEqual(
+			await texts(),
+			["oans", "zwei", "three", "Too loud to ring", "plain failure", "a string"],
+			"the texts in de-AT",
+		);
 		// Found further down the chain: `chain2` in `de`, `chain3` and `tooLoud` in the first catalog.
 		takeMessageReports(w, 3);
 	});
@@ -166,7 +170,11 @@ Object.defineProperty(Navigator.prototype, "languages", { get: () => window.lang
 		const before = await w.value<[number, number]>("[hooksProbe.textFunctions, hooksProbe.errorFunctions]");
 		await w.page.browser.click("[data-rerender]");
 		await w.shows(`[data-texts][data-renders="1"]`);
-		assert.deepEqual(await w.value("[hooksProbe.textFunctions, hooksProbe.errorFunctions]"), before);
+		assert.deepEqual(
+			await w.value("[hooksProbe.textFunctions, hooksProbe.errorFunctions]"),
+			before,
+			"a render keeps both functions",
+		);
 		await w.value(`void (window.languages = ["de"], dispatchEvent(new Event("languagechange")))`);
 		await w.shows(`[data-texts][data-locale="de"]`);
 		assert.deepEqual((await texts()).slice(0, 3), ["eins", "zwei", "three"]);

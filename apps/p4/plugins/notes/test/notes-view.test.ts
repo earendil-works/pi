@@ -13,12 +13,13 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { BACKGROUND_CONTEXT as context, NotesKind } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, SHOTS } from "@earendil-works/p4/v1/testing";
 import { transform } from "esbuild";
 import * as React from "react";
 import * as jsx from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BY, closeChecked, type HooksWorld, hooksWorld } from "../../things/test/hooks-world.ts";
+import { LOOKS, type Look } from "../../things/test/page-world.ts";
 import { NotesStore } from "../store.ts";
 
 /** A module of this repository compiled to CommonJS and run with `modules` as what it imports (by specifier). */
@@ -101,14 +102,6 @@ async function countedCopy(): Promise<{ readonly dir: string; remove(): Promise<
 	return { dir, remove: () => rm(root, { recursive: true, force: true }) };
 }
 
-/** The looks the rows are drawn at: the desktop's and the phone's widths, each light and dark. */
-const LOOKS: readonly { readonly viewport: Viewport; readonly colorScheme: "light" | "dark" }[] = [
-	{ viewport: DESKTOP, colorScheme: "light" },
-	{ viewport: DESKTOP, colorScheme: "dark" },
-	{ viewport: PHONE, colorScheme: "light" },
-	{ viewport: PHONE, colorScheme: "dark" },
-];
-
 /** How many notes the notebook has loaded (its first page holds 50). */
 const NOTES = 40;
 
@@ -132,7 +125,7 @@ describe("the notes page's rows, in a browser", { skip: BROWSER_SKIP }, () => {
 });
 
 /** The case, on world `w`. */
-async function rows(w: HooksWorld, look: (typeof LOOKS)[number]): Promise<void> {
+async function rows(w: HooksWorld, look: Look): Promise<void> {
 	const notebook = await w.store((s, ctx) =>
 		s.make({ kind: NotesKind.name, name: "Plans", workspace: w.team, input: {}, by: BY }, ctx),
 	);
@@ -164,7 +157,7 @@ async function rows(w: HooksWorld, look: (typeof LOOKS)[number]): Promise<void> 
 	await count(NOTES + 1);
 	await first("a new note");
 	const added = await rendered();
-	assert.equal(added.length, 1);
+	assert.equal(added.length, 1, "only the new row renders");
 	assert.equal(ids.includes(added[0]!), false, "the new note's row");
 	// An edit of "note 10": only its row renders (while edited and once saved), and it moves to the top.
 	await w.page.browser.click(`${await row("note 10")} button`);

@@ -17,19 +17,39 @@ const HOOKS = {
 	rows: "plugins/notes/test/notes-view.test.ts",
 };
 
+/** The parts of `brokenUseEvents`' hook: as Chord's `useEvents` has them, unless a mutant changes one. */
+const USE_EVENTS = {
+	/** What a delivered event does: calls the listener of the latest render. */
+	deliver: "latest.current(event);",
+	/** What the subscription depends on: the member alone. */
+	deps: "member",
+	/** Nothing to subscribe without a member. */
+	guard: "if (member === undefined) return;",
+	/** Unmounting (or a new member) ends the subscription. */
+	cleanup: "return () => abort.abort();",
+};
+
 /**
- * `useEvents` as `/v1/web` would answer it were Chord's hook broken as `effect` says (an effect over `deps` of the
- * member, the listener and a state setter `rendered`): Chord's own source is linked into the copy, not copied, so the
- * mutant is the base's re-export shadowed by an explicit export, which wins over `export *`.
+ * `useEvents` as `/v1/web` would answer it were Chord's hook broken in one part (`broken`; the others as Chord's):
+ * Chord's own source is linked into the copy, not copied, so the mutant is the base's re-export shadowed by an explicit
+ * export, which wins over `export *`.
  */
-function brokenUseEvents(effect: string, deps: string): string {
+function brokenUseEvents(broken: Partial<typeof USE_EVENTS>): string {
+	const { deliver, deps, guard, cleanup } = { ...USE_EVENTS, ...broken };
 	return `export * from "@earendil-works/chord/react";
-import { useState as useMutantState } from "react";
-import { withAbortSignal as mutantSignal } from "@earendil-works/chord";
+import { useLayoutEffect as useMutantLayoutEffect, useRef as useMutantRef, useState as useMutantState } from "react";
+import { withAbortSignal as mutantSignal } from "@earendil-works/chord/context";
 export function useEvents(member: any, listener: any): void {
+	const latest = useMutantRef(listener);
+	useMutantLayoutEffect(() => {
+		latest.current = listener;
+	});
 	const [, rendered] = useMutantState(0);
 	useEffect(() => {
-		${effect}
+		${guard}
+		const abort = new AbortController();
+		member.on((event: unknown) => { ${deliver} }, mutantSignal(abort.signal, BACKGROUND_CONTEXT)).catch(() => {});
+		${cleanup}
 	}, [${deps}]);
 }`;
 }
@@ -43,6 +63,7 @@ const MOVED_IN: readonly Mutation[] = [
 		replace:
 			'case "loading":\n\t\t\t\treturn createElement("p", { role: "status" });\n\t\t\tcase "denied":\n\t\t\tcase "refused":',
 		tests: [HOOKS.page],
+		fails: "nothing drawn while the thing loads",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a kind's view says the denial's message when denied",
@@ -50,6 +71,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: 'return createElement("p", { role: "status" }, errorText(held.error));',
 		replace: 'return createElement("p", { role: "status" });',
 		tests: [HOOKS.page],
+		fails: "the denial's message",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a kind's view gets the live reference when ready",
@@ -58,6 +80,7 @@ const MOVED_IN: readonly Mutation[] = [
 		replace:
 			"return createElement(View, { workspace, thing, ref: undefined as never, route });\n\t\t}\n\t};\n}\n\n/** A kind's Settings part",
 		tests: [HOOKS.page],
+		fails: '[data-bell][data-rings=\\"0\\"]',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a hold stays ready while it loads again after it was live",
@@ -65,6 +88,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: 'if (live !== undefined) return { kind: "ready", ref };',
 		replace: "",
 		tests: [HOOKS.page],
+		fails: "the view stayed up while it loaded again",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useThing and useWorkspace answer a denial as denied",
@@ -72,6 +96,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: 'return { kind: "denied", error: state.cause.error };',
 		replace: "return LOADING;",
 		tests: [HOOKS.page],
+		fails: '=\\"denied\\"]',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useNames names a kind by its page entry's title",
@@ -79,6 +104,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: 'return title === undefined ? t("aThing") : text(title);',
 		replace: 'return t("aThing");',
 		tests: [HOOKS.names],
+		fails: "dataset.names ===",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useNames names a thing without a name by its kind",
@@ -86,6 +112,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: 'name === undefined || name === "" ? kind(of) : name',
 		replace: "name === undefined ? kind(of) : name",
 		tests: [HOOKS.names],
+		fails: "dataset.names ===",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAgentName says an agent while loading, denied or ended",
@@ -93,6 +120,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: 'return useWatch(live?.info)?.name ?? t("anAgent");',
 		replace: "return useWatch(live?.info)?.name ?? session;",
 		tests: [HOOKS.names],
+		fails: 'textContent === "an agent"',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAgentName keeps the name while the session loads again",
@@ -101,6 +129,7 @@ const MOVED_IN: readonly Mutation[] = [
 		replace:
 			'const held = useHeld(Workspace, { workspace: session });\n\tconst live = useWatch(held?.state)?.kind === "live" ? held : undefined;',
 		tests: [HOOKS.names],
+		fails: "the name stayed while the session loaded again",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: the session's hold is released with the last component naming it",
@@ -108,6 +137,23 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "entry.users -= 1;",
 		replace: "entry.users -= 0;",
 		tests: [HOOKS.names],
+		fails: "window.longTimers.length >",
+	},
+	{
+		rule: "ERNDL-1271 moved-in: the page's linger is 30 s",
+		file: "src/api/v1/held.ts",
+		find: "export const HELD_LINGER_MS = 30_000;",
+		replace: "export const HELD_LINGER_MS = 29_000;",
+		tests: [HOOKS.names],
+		fails: "the last unmount arms one 30 s release",
+	},
+	{
+		rule: "ERNDL-1271 moved-in: the linger starts when the last user leaves",
+		file: "src/api/v1/held.ts",
+		find: "if (entry.users > 0) return;",
+		replace: "if (entry.timer !== undefined) return;",
+		tests: [HOOKS.names],
+		fails: "a partial unmount arms no release",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction is pending while its call runs",
@@ -115,6 +161,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "setPending(true);",
 		replace: "",
 		tests: [HOOKS.action],
+		fails: 'data-pending=\\"true\\"',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction's error is the refusal's message as text",
@@ -122,6 +169,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: ".catch((failure: unknown) => setError(errorText(failure)))",
 		replace: '.catch(() => setError("failed"))',
 		tests: [HOOKS.action],
+		fails: 'data-error=\\"Too loud to ring\\"',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction's next call clears the last error",
@@ -129,6 +177,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "setError(undefined);",
 		replace: "",
 		tests: [HOOKS.action],
+		fails: 'data-pending=\\"true\\"][data-error=\\"\\"]',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction answers one run per language (a row's callbacks stay)",
@@ -136,6 +185,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "\t\t[errorText],",
 		replace: "\t\t[errorText, pending],",
 		tests: [HOOKS.rows],
+		fails: "only the new row renders",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useErrorText says the message a failure carries",
@@ -143,6 +193,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "if (message !== undefined) return text(message);",
 		replace: "",
 		tests: [HOOKS.texts],
+		fails: "the texts in de-AT",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useMessageText renders in the page's language",
@@ -150,6 +201,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "language === undefined ? message.key : renderMessage(message, language)",
 		replace: "language === undefined ? message.key : renderMessage(message, { ...language, chain: [] })",
 		tests: [HOOKS.texts],
+		fails: "the texts in de-AT",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useMessageText answers one function per language (in a browser)",
@@ -157,56 +209,47 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "return useCallback((message: MessageData) => messageText(message, language), [language]);",
 		replace: "return (message: MessageData) => messageText(message, language);",
 		tests: [HOOKS.texts, HOOKS.rows],
+		fails: "a render keeps both functions",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useEvents calls the latest listener",
 		file: "src/api/v1/web.ts",
 		find: 'export * from "@earendil-works/chord/react";',
-		replace: brokenUseEvents(
-			"if (member === undefined) return;\n\t\tconst abort = new AbortController();\n\t\tmember.on(listener, mutantSignal(abort.signal, BACKGROUND_CONTEXT)).catch(() => {});\n\t\treturn () => abort.abort();",
-			"member",
-		),
+		replace: brokenUseEvents({ deliver: "listener(event);" }),
 		tests: [HOOKS.events],
+		fails: "the latest listener heard it",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useEvents subscribes once per member, not per listener",
 		file: "src/api/v1/web.ts",
 		find: 'export * from "@earendil-works/chord/react";',
-		replace: brokenUseEvents(
-			"if (member === undefined) return;\n\t\tconst abort = new AbortController();\n\t\tmember.on(listener, mutantSignal(abort.signal, BACKGROUND_CONTEXT)).catch(() => {});\n\t\treturn () => abort.abort();",
-			"member, listener",
-		),
+		replace: brokenUseEvents({ deps: "member, listener" }),
 		tests: [HOOKS.events],
+		fails: "one subscription each, across renders",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: an event re-renders nothing by itself",
 		file: "src/api/v1/web.ts",
 		find: 'export * from "@earendil-works/chord/react";',
-		replace: brokenUseEvents(
-			"if (member === undefined) return;\n\t\tconst abort = new AbortController();\n\t\tmember.on((event: unknown) => { listener(event); rendered((n) => n + 1); }, mutantSignal(abort.signal, BACKGROUND_CONTEXT)).catch(() => {});\n\t\treturn () => abort.abort();",
-			"member",
-		),
+		replace: brokenUseEvents({ deliver: "latest.current(event); rendered((n: number) => n + 1);" }),
 		tests: [HOOKS.events],
+		fails: "the event rendered nothing",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useEvents does nothing for an undefined member",
 		file: "src/api/v1/web.ts",
 		find: 'export * from "@earendil-works/chord/react";',
-		replace: brokenUseEvents(
-			"const abort = new AbortController();\n\t\tmember.on(listener, mutantSignal(abort.signal, BACKGROUND_CONTEXT)).catch(() => {});\n\t\treturn () => abort.abort();",
-			"member",
-		),
+		replace: brokenUseEvents({ guard: "" }),
 		tests: [HOOKS.events],
+		fails: "reading 'on'",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: unmounting stops useEvents",
 		file: "src/api/v1/web.ts",
 		find: 'export * from "@earendil-works/chord/react";',
-		replace: brokenUseEvents(
-			"if (member === undefined) return;\n\t\tmember.on((event: unknown) => latest.current(event), BACKGROUND_CONTEXT).catch(() => {});",
-			"member",
-		).replace("const [, rendered]", "const latest = { current: listener };\n\tconst [, rendered]"),
+		replace: brokenUseEvents({ cleanup: "" }),
 		tests: [HOOKS.events],
+		fails: "the unmounted listener heard nothing",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: the page and its scripts load signed out",
@@ -214,6 +257,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "// Page code and plugin names are no secret; every piece of data flows over the authenticated link only.\n\t\t\t\tpublic: true,",
 		replace: "public: false,",
 		tests: [HOOKS.signedOut],
+		fails: '.p4-signed-out") !== null',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a page without a token deletes nothing from storage",
@@ -221,6 +265,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "\tsessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);\n\tsignOut();",
 		replace: "\tsessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);\n\tlocalStorage.clear();\n\tsignOut();",
 		tests: [HOOKS.signedOut],
+		fails: "storage left as it was",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a refused token signs the page out",
@@ -228,6 +273,23 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "if (response?.status !== 401) return true;",
 		replace: "return true;",
 		tests: [HOOKS.signedOut],
+		fails: "no reconnect once refused",
+	},
+	{
+		rule: "ERNDL-1271 moved-in: a page refused stops reconnecting",
+		file: "src/web/page.tsx",
+		find: "signOut(token);\n\treturn false;",
+		replace: "signOut(token);\n\treturn true;",
+		tests: [HOOKS.signedOut],
+		fails: "no reconnect once refused",
+	},
+	{
+		rule: "ERNDL-1271 moved-in: the page draws in its one React root",
+		file: "src/web/page.tsx",
+		find: "\troot.render(<SignedOut />);",
+		replace: '\tcreateRoot(document.getElementById("root")!).render(<SignedOut />);',
+		tests: [HOOKS.signedOut],
+		fails: "one root: the page, then its signed-out view",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a refused token still kept is forgotten (in a browser)",
@@ -235,6 +297,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "\t\tlocalStorage.removeItem(SIGN_IN_STORAGE);",
 		replace: "",
 		tests: [HOOKS.signedOut],
+		fails: "the refused token forgotten",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a refused token is forgotten only while it is still the one kept (in a browser)",
@@ -242,6 +305,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "if (refused !== undefined && localStorage.getItem(SIGN_IN_STORAGE) === refused) {",
 		replace: "if (refused !== undefined) {",
 		tests: [HOOKS.signedOut],
+		fails: "the other tab's token stays",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a note's row renders only when its note or the writer changes (memo)",
@@ -249,6 +313,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "const NoteRow = memo(function NoteRow({",
 		replace: "const NoteRow = (function NoteRow({",
 		tests: [HOOKS.rows],
+		fails: "only the new row renders",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a row's edit callback stays while the writer and run stay",
@@ -256,6 +321,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "\t\t[write, run],\n\t);",
 		replace: "\t\t[write, run, list],\n\t);",
 		tests: [HOOKS.rows],
+		fails: "only the new row renders",
 	},
 ];
 

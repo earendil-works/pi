@@ -2,10 +2,11 @@
 // `contract.web.test.ts`, `test/web.test.ts`, the notes rows in `plugins/notes/test/notes-view.test.ts`): a test server
 // with the hooks probe (`test/plugins/hooks-probe/`) and the things fixtures (`Locate` for `ThingPart`), the chrome left
 // out; a workspace Team right below Pi with the page's person, Anna, put in, and Secret beside it, which she is not in.
-// It records every frame the page's links send (as bytes, from the first document on) and can hold back the frames
-// from the first one naming a text until the test lets them go (`gate`, `release`): a hold so held stays loading on the
-// page for as long as the test needs, with no timing of its own. The hooks are logic, so the world runs at one look
-// (DESKTOP, light) unless a case names another (testing.md, "Every case").
+// It records every frame the page's links send, from the first document on, with `page-world.ts`'s recorder, whose gate
+// holds back the frames from the first one naming a text until the test lets them go (`gate`, `release`): a hold so
+// held stays loading on the page for as long as the test needs, with no timing of its own. With `scheduleLongTimers`
+// the page's long timers (10 s and more: a lingering reference's release) wait for the test to fire them. The hooks are
+// logic, so the world runs at one look (DESKTOP, light) unless a case names another (testing.md, "Every case").
 
 import assert from "node:assert/strict";
 import {
@@ -19,14 +20,26 @@ import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
 import { DESKTOP, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
 import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
+import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
-import { holdsOf, type SentHold, thingRow } from "./page-world.ts";
+import {
+	gatedFrames,
+	gateFrames,
+	heldFrames,
+	recordFrames,
+	releaseFrames,
+	type SentFrame,
+	type SentHold,
+	sentFrames,
+	sentHolds,
+	thingRow,
+} from "./page-world.ts";
 
 /** Who writes the world's rows. */
 export const BY: Source = { kind: "plugin", plugin: "test" };
 
-/** A hold the page sent, with its id on the link. */
-export type SentHoldWithId = SentHold & { readonly id: number };
+/** One of the page's long timers as the test's scheduler keeps it: its delay, and whether it is armed, cleared or fired. */
+export type LongTimer = { readonly id: number; readonly ms: number; readonly state: "armed" | "cleared" | "fired" };
 
 /** A hooks test's world. */
 export type HooksWorld = {
@@ -56,14 +69,25 @@ export type HooksWorld = {
 	gate(text: string): Promise<void>;
 	/** Waits until a frame is held back. */
 	gated(): Promise<void>;
-	/** Sends the frames held back, in order, and holds back no more. */
-	release(): Promise<void>;
+	/** The frames held back now, in order. */
+	held(): Promise<readonly SentFrame[]>;
+	/** Sends the frames held back, in order, and holds back no more; with `count`, only the first `count` of them. */
+	release(count?: number): Promise<void>;
 	/** The holds the page sent (the ones let go), in order. */
-	holds(): Promise<readonly SentHoldWithId[]>;
+	holds(): Promise<readonly SentHold[]>;
 	/** The ids of the holds the page released, in order. */
 	releases(): Promise<readonly number[]>;
-	/** Waits (up to `timeoutMs`) until the page released hold `id`. */
-	released(id: number, timeoutMs: number): Promise<void>;
+	/** Waits until the page released hold `id`. */
+	released(id: number): Promise<void>;
+	/**
+	 * From the next document on, the page's timers of 10 s and more are the test's: armed, never run until `fire`;
+	 * shorter ones run as ever.
+	 */
+	scheduleLongTimers(): Promise<void>;
+	/** The page's long timers so far, in the order armed. */
+	longTimers(): Promise<readonly LongTimer[]>;
+	/** Runs the armed long timer `id` now. */
+	fire(id: number): Promise<void>;
 	/** Closes the page's links as a revoke would (`ServerRuntime.closeLinks` of its sign-in): the page reconnects. */
 	dropLinks(): Promise<void>;
 	close(): Promise<void>;
@@ -125,7 +149,7 @@ export async function hooksWorld(
 		},
 		context,
 	);
-	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: FRAMES });
+	await recordFrames(page);
 	const anna = page.as.id;
 	const store: HooksWorld["store"] = (write) =>
 		page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context);
@@ -141,7 +165,6 @@ export async function hooksWorld(
 		);
 	};
 	const value = <T>(expression: string) => page.browser.evaluate<T>(expression);
-	const frames = async () => (await value<number[][]>("window.sentFrames")).map((frame) => new Uint8Array(frame));
 	return {
 		page,
 		pi,
@@ -176,20 +199,26 @@ export async function hooksWorld(
 		shows: (selector) => page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`),
 		gone: (selector) => value(`document.querySelector(${JSON.stringify(selector)}) === null`),
 		value,
-		gate: (text) => value(`void (window.gate.match = ${JSON.stringify(text)})`),
-		gated: () => page.browser.wait("window.gate.held.length > 0"),
-		release: () => value("window.releaseGate()"),
-		holds: async () => {
-			const sent = await frames();
-			return sent.flatMap((bytes) => {
-				if (bytes[0] !== HOLD) return [];
-				const [hold] = holdsOf([DECODER.decode(bytes)]);
-				return hold === undefined ? [] : [{ ...hold, id: varint(bytes) }];
+		gate: (text) => gateFrames(page, text),
+		gated: () => gatedFrames(page),
+		held: () => heldFrames(page),
+		release: (count) => releaseFrames(page, count),
+		holds: () => sentHolds(page),
+		releases: async () => (await sentFrames(page)).flatMap((frame) => (frame.kind === "release" ? [frame.id] : [])),
+		released: async (id) => {
+			// The page's own frames: no watchable on the server shows what a client released.
+			await eventually(
+				() => sentFrames(page),
+				(frames) => frames.some((frame) => frame.kind === "release" && frame.id === id),
+			).catch(() => {
+				throw new Error(`the page never released hold ${id}`);
 			});
 		},
-		releases: async () => (await frames()).filter((bytes) => bytes[0] === RELEASE).map(varint),
-		released: (id, timeoutMs) =>
-			page.browser.wait(`window.sentFrames.some((f) => f[0] === ${RELEASE} && (${VARINT})(f) === ${id})`, timeoutMs),
+		scheduleLongTimers: async () => {
+			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: LONG_TIMERS });
+		},
+		longTimers: () => value<LongTimer[]>("window.longTimers.map(({ id, ms, state }) => ({ id, ms, state }))"),
+		fire: (id) => value(`window.fireLongTimer(${id})`),
 		dropLinks: async () => {
 			const signIn = await page.server.host.root(
 				async (ctx) =>
@@ -202,50 +231,28 @@ export async function hooksWorld(
 	};
 }
 
-const DECODER = new TextDecoder();
-
-/** Chord's binary link frames: a hold's kind byte and a release's (their hold's id a varint right after). */
-const HOLD = 1;
-const RELEASE = 2;
-
-/** The varint after a frame's kind byte (unsigned LEB128): its hold's id; as page code too (`VARINT`). */
-const VARINT = `(bytes) => {
-	let value = 0;
-	let scale = 1;
-	for (const byte of bytes.slice(1)) {
-		value += (byte & 0x7f) * scale;
-		if (byte < 0x80) break;
-		scale *= 0x80;
-	}
-	return value;
-}`;
-
-/** `VARINT` here. */
-const varint = new Function(`return ${VARINT}`)() as (bytes: Uint8Array) => number;
-
 /**
- * What the page runs before its own scripts: every frame its links send, kept as bytes in `window.sentFrames`; and
- * the gate: from the first frame naming `window.gate.match` on, frames are held back in order until `releaseGate()`.
+ * What the page runs before its own scripts with `scheduleLongTimers`: `setTimeout` of 10 s and more keeps the timer in
+ * `window.longTimers` (cleared by `clearTimeout`, run by `fireLongTimer(id)`), shorter ones run as ever.
  */
-const FRAMES = `window.sentFrames = []; window.gate = { match: undefined, held: [] };
-const send = WebSocket.prototype.send;
-const bytesOf = (data) => typeof data === "string" ? new TextEncoder().encode(data)
-	: ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
-WebSocket.prototype.send = function (data) {
-	const bytes = bytesOf(data);
-	const gate = window.gate;
-	if (gate.held.length > 0 || (gate.match !== undefined && new TextDecoder().decode(bytes).includes(gate.match))) {
-		gate.held.push([this, data, Array.from(bytes)]);
-		return;
-	}
-	window.sentFrames.push(Array.from(bytes));
-	return send.call(this, data);
+const LONG_TIMERS = `window.longTimers = [];
+const realSet = window.setTimeout.bind(window);
+const realClear = window.clearTimeout.bind(window);
+let nextTimer = 1e9;
+window.setTimeout = (fn, ms = 0, ...args) => {
+	if (ms < 10000) return realSet(fn, ms, ...args);
+	const timer = { id: nextTimer++, ms, fn, args, state: "armed" };
+	window.longTimers.push(timer);
+	return timer.id;
 };
-window.releaseGate = () => {
-	const held = window.gate.held.splice(0);
-	window.gate.match = undefined;
-	for (const [socket, data, bytes] of held) {
-		window.sentFrames.push(bytes);
-		send.call(socket, data);
-	}
+window.clearTimeout = (id) => {
+	const timer = window.longTimers.find((t) => t.id === id);
+	if (timer === undefined) return realClear(id);
+	if (timer.state === "armed") timer.state = "cleared";
+};
+window.fireLongTimer = (id) => {
+	const timer = window.longTimers.find((t) => t.id === id && t.state === "armed");
+	if (timer === undefined) throw new Error("no armed long timer " + id);
+	timer.state = "fired";
+	timer.fn(...timer.args);
 };`;
