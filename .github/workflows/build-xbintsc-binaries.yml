@@ -1,0 +1,355 @@
+name: Build xbintsc Binaries
+
+# xbintsc is not a cross-compiler: each artifact is built on the runner of the
+# platform it targets. The matrix therefore covers four separate GitHub-hosted
+# runners (Windows x64/arm64, macOS x64/arm64).
+on:
+  push:
+    tags:
+      - 'pi-xbintsc-v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build every platform but skip the GitHub release'
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: build-xbintsc-binaries-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Resolve the version once so every build job and the release agree on tag and
+  # asset names. A tag push must carry a version that matches package.json; the
+  # smoke test in the build job enforces the same invariant from the binary.
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#pi-xbintsc-v}"
+            if [[ "${version}" == "${GITHUB_REF_NAME}" ]]; then
+              echo "::error::Tag ${GITHUB_REF_NAME} is not pi-xbintsc-v<version>."
+              exit 1
+            fi
+          else
+            version="$(node -p "require('./packages/coding-agent/package.json').version")"
+          fi
+
+          if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version '${version}'."
+            exit 1
+          fi
+
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "tag=pi-xbintsc-v${version}" >> "${GITHUB_OUTPUT}"
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            platform: windows-x64
+            archive: zip
+            binary: cli.exe
+            executable: pi.exe
+          - runner: windows-11-arm
+            platform: windows-arm64
+            archive: zip
+            binary: cli.exe
+            executable: pi.exe
+          - runner: macos-15-intel
+            platform: darwin-x64
+            archive: tar.gz
+            binary: cli
+            executable: pi
+          - runner: macos-15
+            platform: darwin-arm64
+            archive: tar.gz
+            binary: cli
+            executable: pi
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # Picks the Visual Studio LLVM + MSVC toolchain for the runner's
+      # architecture and exports it through GITHUB_ENV/GITHUB_PATH.
+      - name: Setup Windows toolchain
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: pwsh -NoProfile -File node_modules/xbintsc/scripts/setup-vs-toolchain.ps1
+
+      - name: Check xbintsc toolchain
+        shell: bash
+        working-directory: packages/coding-agent
+        run: npx --no-install xbintsc doctor
+
+      # The workspace packages are imported by @earendil-works/* and resolve
+      # through their dist/ exports, so they must be built before xbintsc
+      # bundles the coding-agent source. build:offline needs the generated
+      # model data, which is gitignored and hydrated here.
+      - name: Hydrate model data
+        run: npm run hydrate:model-data
+
+      - name: Build workspace packages
+        run: npm run build:offline
+
+      - name: Compile pi with xbintsc
+        working-directory: packages/coding-agent
+        run: npm run build:xbintsc
+
+      - name: Verify compiled binary
+        shell: bash
+        working-directory: packages/coding-agent
+        run: |
+          set -euo pipefail
+          test -f "build/${{ matrix.binary }}"
+          "build/${{ matrix.binary }}" --version
+          "build/${{ matrix.binary }}" --help > /dev/null
+
+      - name: Stage release payload
+        shell: bash
+        working-directory: packages/coding-agent
+        env:
+          BINARY: ${{ matrix.binary }}
+          EXECUTABLE: ${{ matrix.executable }}
+        run: |
+          set -euo pipefail
+
+          # RUNNER_TEMP is a native path (D:\a\_temp on Windows); normalize it
+          # so the same bash code works in Git Bash and on macOS.
+          runner_temp="${RUNNER_TEMP//\\//}"
+          stage="${runner_temp}/stage/pi"
+          rm -rf "${runner_temp}/stage"
+          mkdir -p \
+            "${stage}/dist/modes/interactive/theme" \
+            "${stage}/dist/modes/interactive/assets" \
+            "${stage}/dist/core/export-html/vendor"
+
+          cp "build/${BINARY}" "${stage}/${EXECUTABLE}"
+          chmod +x "${stage}/${EXECUTABLE}"
+          cp package.json README.md CHANGELOG.md "${stage}/"
+
+          # photon-node loads this file relative to its own module path; the
+          # binary falls back to the executable directory when that fails.
+          photon_wasm="../../node_modules/@silvia-odwyer/photon-node/photon_rs_bg.wasm"
+          if [[ ! -f "${photon_wasm}" ]]; then
+            photon_wasm="node_modules/@silvia-odwyer/photon-node/photon_rs_bg.wasm"
+          fi
+          cp "${photon_wasm}" "${stage}/"
+          cp src/modes/interactive/theme/*.json "${stage}/dist/modes/interactive/theme/"
+          cp src/modes/interactive/assets/* "${stage}/dist/modes/interactive/assets/"
+          cp src/core/export-html/template.html src/core/export-html/template.css src/core/export-html/template.js \
+            "${stage}/dist/core/export-html/"
+          cp src/core/export-html/vendor/*.js "${stage}/dist/core/export-html/vendor/"
+          cp -R docs examples "${stage}/"
+
+          # The TUI looks for its native platform helper next to the executable.
+          # It is optional (clipboard/modifier keys), so ship it when this host
+          # has a prebuild.
+          native_platform="${PLATFORM/windows-/win32-}"
+          native_os="${native_platform%-*}"
+          native_source="../tui/native/${native_os}/prebuilds/${native_platform}"
+          if [[ -d "${native_source}" ]]; then
+            mkdir -p "${stage}/native/${native_os}/prebuilds"
+            cp -R "${native_source}" "${stage}/native/${native_os}/prebuilds/"
+          fi
+
+      - name: Smoke-test staged payload
+        shell: bash
+        env:
+          EXECUTABLE: ${{ matrix.executable }}
+        run: |
+          set -euo pipefail
+
+          runner_temp="${RUNNER_TEMP//\\//}"
+          stage="${runner_temp}/stage/pi"
+          # Running from the staged directory exercises the package.json and
+          # asset lookup the standalone binary performs at startup.
+          ( cd "${stage}" && "./${EXECUTABLE}" --version | tr -d '\r' ) | grep -qx "${VERSION}"
+          ( cd "${stage}" && "./${EXECUTABLE}" --help > /dev/null )
+
+      - name: Create zip archive
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'stage\pi'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'release'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $archive = Join-Path $out "pi-xbintsc-${env:VERSION}-${env:PLATFORM}.zip"
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $archive -CompressionLevel Optimal
+
+      - name: Create tarball
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          runner_temp="${RUNNER_TEMP//\\//}"
+          tar -czf "release/pi-xbintsc-${VERSION}-${PLATFORM}.tar.gz" -C "${runner_temp}/stage" pi
+
+      - name: Upload release asset
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pi-xbintsc-${{ matrix.platform }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs:
+      - prepare
+      - build
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      REF_TYPE: ${{ github.ref_type }}
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: pi-xbintsc-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Validate release payload
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          expected_assets=(
+            "pi-xbintsc-${VERSION}-windows-x64.zip"
+            "pi-xbintsc-${VERSION}-windows-arm64.zip"
+            "pi-xbintsc-${VERSION}-darwin-x64.tar.gz"
+            "pi-xbintsc-${VERSION}-darwin-arm64.tar.gz"
+          )
+
+          for asset in "${expected_assets[@]}"; do
+            test -f "release-assets/${asset}"
+          done
+
+          cd release-assets
+          sha256sum pi-xbintsc-* > SHA256SUMS
+
+      - name: Create draft release
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          existing_release="$(gh release view "${TAG}" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          if [[ "${existing_release}" == "false" ]]; then
+            echo "::error::GitHub Release ${TAG} is already published. Refusing to mutate a public release."
+            exit 1
+          fi
+          if [[ "${existing_release}" == "true" ]]; then
+            # A previous run left a draft. Drop it so the retry starts clean; on
+            # dispatch the tag was created by that run, so remove it as well.
+            if [[ "${REF_TYPE}" == "tag" ]]; then
+              gh release delete "${TAG}" --yes
+            else
+              gh release delete "${TAG}" --yes --cleanup-tag
+            fi
+          fi
+
+          cat > "${RUNNER_TEMP}/release-notes.md" <<EOF
+          xbintsc-compiled pi binaries for Windows and macOS.
+
+          | System | Architecture | Asset |
+          | --- | --- | --- |
+          | Windows | x64 (Intel/AMD) | pi-xbintsc-${VERSION}-windows-x64.zip |
+          | Windows | arm64 | pi-xbintsc-${VERSION}-windows-arm64.zip |
+          | macOS | x64 (Intel) | pi-xbintsc-${VERSION}-darwin-x64.tar.gz |
+          | macOS | arm64 (Apple Silicon) | pi-xbintsc-${VERSION}-darwin-arm64.tar.gz |
+
+          These are static binaries: Node.js is not required. Extensions are disabled because an xbintsc-compiled binary cannot load TypeScript at run time.
+
+          Windows archives contain pi.exe at the archive root; macOS archives contain a pi/ directory. Verify downloads with SHA256SUMS.
+          EOF
+
+          release_args=(
+            --draft
+            # This is a separate xbintsc build series; keep the main v* release
+            # as the repository's "latest" release.
+            --latest=false
+            --title "pi xbintsc ${VERSION}"
+            --notes-file "${RUNNER_TEMP}/release-notes.md"
+          )
+          if [[ "${REF_TYPE}" == "tag" ]]; then
+            release_args+=(--verify-tag)
+          else
+            release_args+=(--target "${GITHUB_SHA}")
+          fi
+
+          gh release create "${TAG}" "${release_args[@]}" release-assets/pi-xbintsc-* release-assets/SHA256SUMS
+
+      - name: Verify draft assets and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          expected_assets="$(
+            printf '%s\n' \
+              "pi-xbintsc-${VERSION}-windows-x64.zip" \
+              "pi-xbintsc-${VERSION}-windows-arm64.zip" \
+              "pi-xbintsc-${VERSION}-darwin-x64.tar.gz" \
+              "pi-xbintsc-${VERSION}-darwin-arm64.tar.gz" \
+              "SHA256SUMS" |
+              sort
+          )"
+          actual_assets="$(gh release view "${TAG}" --json assets --jq '.assets[].name' | sort)"
+
+          if [[ "${actual_assets}" != "${expected_assets}" ]]; then
+            echo "::error::Draft release asset set does not match the expected files."
+            diff -u <(printf '%s\n' "${expected_assets}") <(printf '%s\n' "${actual_assets}") || true
+            exit 1
+          fi
+
+          gh release edit "${TAG}" --draft=false --latest=false
