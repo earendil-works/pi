@@ -278,6 +278,7 @@ describe("CombinedAutocompleteProvider", () => {
 		// #12719
 		test("matches leading-hyphen queries literally without treating them as fd flags", async () => {
 			setupFolder(baseDir, {
+				dirs: [".git"],
 				files: {
 					".gitignore": "ignored-u.txt\nignored--no-ignore.txt\n",
 					"ignored-u.txt": "ignored",
