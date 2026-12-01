@@ -281,8 +281,10 @@ export type ProcessTree =
  * leave, and `kill()` terminates the job by name. Without a usable helper, the taskkill path remains. A missing
  * command also takes it, so it fails with Node's spawn error (ENOENT) instead of an exit code.
  *
- * Processes started by a Store (MSIX) app, such as the Store's pwsh, leave every job: Windows starts them outside the
- * app's package environment. While their parent runs, `taskkill /T` still finds them through it.
+ * Processes started by a Store (MSIX) app leave every job: Windows starts them outside the app's package environment.
+ * pi-job keeps them in it, and so in the job, when the shell itself is a Store app (the Store's pwsh). A Store app the
+ * command starts (for example Store Python) still loses its children; while it runs, `taskkill /T` finds them through
+ * it.
  */
 export function spawnProcessTree(command: string, args: string[], options: SpawnOptions): ProcessTree {
 	const helper = process.platform === "win32" ? getUsableWindowsJobHelper() : undefined;
