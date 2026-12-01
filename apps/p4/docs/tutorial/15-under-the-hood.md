@@ -95,7 +95,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 | `things.ticks` | one tick, on one thing, for one party, written in one workspace, by one source, given or withheld, at the kind's version (its contract's) |
 | `things.persons`, `groups`, `group-members`, `group-managers`, `invites` | people (the owner flag on a person), groups and who manages them, invite links (hashed) |
 | `sign-in.sign-ins`, `sign-in.identities` | the sign-in plugin's: a sign-in (its secret's hash, provider and subject, label, kind, the person, when made and last used), and an identity a provider proved, mapped to its person |
-| the things store's jobs (Chord's run records) | what is due after a commit, each started in the commit that makes it due: a removed thing's delete hooks (`things.retire`), a workspace's removal (`things.remove`), the telling of a cleared workspace's kinds (`things.gone`), a removed person's sign-outs (`things.sign-out`) |
+| the things store's jobs (Chord's run records) | what is due after a commit, each started in the commit that makes it due: a removed thing's delete hooks (`things.retire`), a workspace's removal (`things.remove`), the telling of a cleared workspace's kinds (`things.gone`), a removed person's sign-outs (`things.sign-out`); a make's `made` (`things.made`), and a make under way before its commit (`things.making`) |
 
 **Cells are rows.** A cell of the Who may table (chapter 7) is the rows of one party and tick there, from every source:
 Groceries in Family has Write for Everyone here (source: the kind's defaults of chapter 1), Read for Everyone here and
@@ -109,14 +109,16 @@ or none.
 | Table (target) | One row is |
 |---|---|
 | `things.things` (new columns) | a thing's `familyMember`, `version`, `config` and `linkCount` (how many workspaces link it, kept in the commit that links or unlinks it) |
-| `things.pending-makes` | a make from `making` until its `made` has run: new id, parent, kind, family member and version, resolved input, source, phase (`making`, then `committed`), retry state; a restart finds a committed make whose `made` didn't finish and runs `made` again |
 | `things.seeds` | a seed key per workspace and kind, and its thing, or `removed` once people removed it, so a retried `made` doesn't bring it back |
 | `things.requests` | a request, its derived reply address and its `RequestOutcome` (chapter 10) |
 | `things.approvals` | an approval record (chapter 14) |
 | `things.secrets` | which secrets a vault holds; a make in progress reserves one with `reserved: true` |
 | `things.preferences` | one value per person and key |
 
-Deletion runs as the `things.retire` job (below).
+Deletion runs as the `things.retire` job (below). A make is two jobs, each only when a part has the hook:
+`things.making` from its first write until it commits (cut off by a crash, its finish clears what `making` may have
+prepared, unless the thing committed) and `things.made`, started in the commit with the resolved input, run again after
+a restart until `made` succeeded.
 
 ## One commit per write
 
