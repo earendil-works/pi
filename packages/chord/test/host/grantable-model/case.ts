@@ -203,9 +203,9 @@ export function grantedSetOf(spec: Case, version: number, names: readonly string
 }
 
 /**
- * What a binding of version `version` has of `granted`, its provider at `provider` (D153 Q1, ERNDL-1358): a tick of its
- * version when every tick it became is granted (none when removed) and every member it gives there is granted, or
- * removed since (then granted through it); its grantable members by name.
+ * What a binding of version `version` has of `granted`, its provider at `provider` (design §7, "Ticks across versions";
+ * ERNDL-1358): a tick of its version when every tick it became is granted (none when removed) and every member it gives
+ * there is granted, or removed since (then granted through it); its grantable members by name.
  */
 export function grantedAtOf(
 	spec: Case,
