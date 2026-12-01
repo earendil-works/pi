@@ -2210,7 +2210,7 @@ arguments: 200,000 links rows, batches of 1,000, every section). Times are media
 commit's changed keys read back by one statement per table, bound as one JSON array; F4: a change's key computed
 once). One run each, slayer, Node 24.4.1, source layout, `heavy.sh bench` (CPUs 0-7, peak 1-minute load 3.6 and 13.8),
 200,000 links rows, batches of 1,000, every section; each log's first line names its commit: C = main `abd4511f4`
-(`/tmp/rework/1382/bench/final/main-abd4511f4.log`), D = rw-1382 `8dae136d8`
+(`/tmp/rework/1382/bench/final/main-abd4511f4.log`), D = rw-1382 `8dae136d8`, landed as `fd40ff42c`
 (`/tmp/rework/1382/bench/final/rw-1382-8dae136d8.log`). Times are medians (min-max).
 
 | measure | C (main) | D (ERNDL-1382) |
@@ -2245,7 +2245,7 @@ once). One run each, slayer, Node 24.4.1, source layout, `heavy.sh bench` (CPUs 
   and 26.7% of 7.98 µs without its ordered index, in V8's sampling profiles of main `e01162746`
   (`/tmp/rework/1382/bench/D-profile-base-e01162746-spec6.log` and `-spec7.log`, with their `.stages.txt`; a stage's
   share times its run's median, derived).
-- **The load of 2,000,000 rows** (rw-1382 `e1c762262`; a load reads every row, 1,000 a statement, and no read-back, so
-  D's read-back leaves it as it was; `heavy.sh bench`, peak 1-minute load 10.6; `node --max-old-space-size=8192 …
-  test/bench/cache.ts 2000000 1000 load`, the first three sections only; log
+- **The load of 2,000,000 rows** (rw-1382 `e1c762262`, landed as `a4789d02d`; a load reads every row, 1,000 a
+  statement, and no read-back, so D's read-back leaves it as it was; `heavy.sh bench`, peak 1-minute load 10.6;
+  `node --max-old-space-size=8192 … test/bench/cache.ts 2000000 1000 load`, the first three sections only; log
   `/tmp/rework/1382/bench/final/rw-1382-e1c762262-2M.log`): 6,884 ms, 487 B a row (about 974 MB held).
