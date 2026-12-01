@@ -1,51 +1,53 @@
 // The corner button (decision 64): a view that takes the whole page (`area: "page"`) keeps one button no view can
-// hide, with the breadcrumb's way up, the View menu's choices and the account's entries: a menu on a wide viewport, the
-// places sheet on a phone. A failed Sign out shows beside the button (the menu closed on the click).
+// hide, with the breadcrumb's way up, the View menu's choices and the account's entries: a menu on a wide viewport
+// (`DesktopCorner`), the places sheet on a phone (`PhoneCorner`). The frame mounts one of the two by the viewport, so
+// the sheet's history entry goes with the phone's button when the viewport widens (no sheet stays open unseen). A
+// failed Sign out shows beside the desktop button (the menu closed on the click), in the sheet on a phone.
 
 import { IconButton, Menu } from "@earendil-works/elanor-react";
-import { CheckIcon, MenuIcon, navigate, targetPath, useAction, useMessages, useSheet } from "@earendil-works/p4/v1/web";
+import { MenuIcon, navigate, targetPath, useAction, useMessages, useSheet } from "@earendil-works/p4/v1/web";
 import { AccountItems } from "./account-menu.tsx";
 import { type Crumbs, ownerName } from "./breadcrumb.tsx";
 import styles from "./corner-button.module.css";
 import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import { PlacesSheet } from "./page-sheets.tsx";
-import { choiceKey, choose, useChoiceTitle, type ViewMenuChoices } from "./view-menu.tsx";
+import { ChoiceItems, type ViewMenuChoices } from "./view-menu.tsx";
 
-/** The corner button over a whole-page view. */
-export function CornerButton(props: {
+/** What the corner button offers: the way up (none while unknown) and the View menu (none with fewer than two). */
+export type CornerProps = {
 	readonly crumbs: Crumbs | undefined;
 	readonly menu: ViewMenuChoices | undefined;
-	readonly narrow: boolean;
-}) {
+};
+
+/** The corner button on a phone: it opens the places sheet with the View menu's choices and the account's entries. */
+export function PhoneCorner({ crumbs, menu }: CornerProps) {
 	const { t } = useMessages(messages);
-	const title = useChoiceTitle();
 	const sheet = useSheet();
-	const action = useAction();
-	const { crumbs, menu } = props;
-	if (props.narrow) {
-		return (
-			<>
-				<IconButton
-					aria-label={t("menu")}
-					className={styles.corner}
-					data-corner-button=""
-					onClick={() => sheet.open("places")}
-				>
+	return (
+		<>
+			<div className={styles.corner}>
+				<IconButton aria-label={t("menu")} data-corner-button="" onClick={() => sheet.open("places")}>
 					<MenuIcon />
 				</IconButton>
-				{sheet.isOpen("places") ? (
-					<PlacesSheet
-						account
-						crumbs={crumbs}
-						menu={menu}
-						sheet={sheet}
-						title={(crumbs === undefined ? undefined : ownerName(crumbs)) ?? t("menu")}
-					/>
-				) : null}
-			</>
-		);
-	}
+			</div>
+			{sheet.isOpen("places") ? (
+				<PlacesSheet
+					account
+					crumbs={crumbs}
+					menu={menu}
+					sheet={sheet}
+					title={(crumbs === undefined ? undefined : ownerName(crumbs)) ?? t("menu")}
+				/>
+			) : null}
+		</>
+	);
+}
+
+/** The corner button on a wide viewport: a menu of the crumbs, the View menu's choices and the account's entries. */
+export function DesktopCorner({ crumbs, menu }: CornerProps) {
+	const { t } = useMessages(messages);
+	const action = useAction();
 	return (
 		<div className={styles.corner}>
 			<ErrorLine text={action.error} />
@@ -75,16 +77,7 @@ export function CornerButton(props: {
 									<Menu.Separator />
 									<Menu.Group>
 										<Menu.GroupLabel>{t("view")}</Menu.GroupLabel>
-										{menu.choices.map((choice) => (
-											<Menu.Item
-												data-view-choice={choiceKey(choice)}
-												icon={choice === menu.shown ? <CheckIcon /> : undefined}
-												key={choiceKey(choice)}
-												onClick={() => choose(menu.owner, choice)}
-											>
-												{title(choice)}
-											</Menu.Item>
-										))}
+										<ChoiceItems menu={menu} />
 									</Menu.Group>
 								</>
 							)}

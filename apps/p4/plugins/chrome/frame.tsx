@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { useCrumbs } from "./breadcrumb.tsx";
-import { CornerButton } from "./corner-button.tsx";
+import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
 import styles from "./frame.module.css";
 import { HoldBoundary } from "./hold-boundary.tsx";
 import { MePage } from "./me-page.tsx";
@@ -70,7 +70,13 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 					<Shown page={page} />
 				</ViewBoundary>
 			</Layout.Main>
-			{whole ? <CornerButton crumbs={crumbs} menu={menu} narrow={narrow} /> : null}
+			{whole ? (
+				narrow ? (
+					<PhoneCorner crumbs={crumbs} menu={menu} />
+				) : (
+					<DesktopCorner crumbs={crumbs} menu={menu} />
+				)
+			) : null}
 		</Layout.Root>
 	);
 }

@@ -77,19 +77,25 @@ export function ViewMenu({ menu }: { readonly menu: ViewMenuChoices }) {
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={4}>
 					<Menu.Popup data-view-popup="">
-						{menu.choices.map((choice) => (
-							<Menu.Item
-								data-view-choice={choiceKey(choice)}
-								icon={choice === menu.shown ? <CheckIcon /> : undefined}
-								key={choiceKey(choice)}
-								onClick={() => choose(menu.owner, choice)}
-							>
-								{title(choice)}
-							</Menu.Item>
-						))}
+						<ChoiceItems menu={menu} />
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>
 		</Menu.Root>
 	);
+}
+
+/** The View menu's choices as a menu's items, the shown one checked; a pick navigates (the View menu, the corner's). */
+export function ChoiceItems({ menu }: { readonly menu: ViewMenuChoices }) {
+	const title = useChoiceTitle();
+	return menu.choices.map((choice) => (
+		<Menu.Item
+			data-view-choice={choiceKey(choice)}
+			icon={choice === menu.shown ? <CheckIcon /> : undefined}
+			key={choiceKey(choice)}
+			onClick={() => choose(menu.owner, choice)}
+		>
+			{title(choice)}
+		</Menu.Item>
+	));
 }
