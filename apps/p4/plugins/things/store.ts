@@ -41,6 +41,7 @@ import {
 	WorkspaceKinds,
 } from "./contract.server.ts";
 import { type Caller, type Party, partyKey, WORKSPACE_KIND } from "./contract.ts";
+import type { OwnerHistories } from "./interface.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
 import type { KindInfo } from "./kind.ts";
 import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
@@ -106,14 +107,20 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// The kinds as the store's index and writes see them: one snapshot, installed inside the index's queue when the
 		// registry changes (`kindsChanged`), so an operation never mixes two generations of a kind.
 		let installed: ReadonlyMap<string, TableItem<KindInfo>> | undefined;
+		// The interfaces' owners installed with them: what a kind is listed as implementing follows its owner.
+		let installedOwners: OwnerHistories | undefined;
 		let lookup: Kinds | undefined;
 		const kindTable = () => {
 			installed ??= kinds.value;
 			return installed;
 		};
+		const ownerTable = () => {
+			installedOwners ??= interfaces.value;
+			return installedOwners;
+		};
 		// The index reads a workspace's own tick rows as the `Workspace` contract's: its entry beside the kinds.
 		const kindsNow = () => {
-			lookup ??= lookupOf(new Map([...kindTable(), [WORKSPACE_KIND, WORKSPACE_ITEM]]));
+			lookup ??= lookupOf(new Map([...kindTable(), [WORKSPACE_KIND, WORKSPACE_ITEM]]), ownerTable());
 			return lookup;
 		};
 		const kindOf = (kind: string): TableItem<KindInfo> => {
@@ -142,7 +149,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					await people.ensureOwner(tx, runtime.value.machine.user);
 					return tree.ensurePi(tx);
 				}, ctx);
-				const catalog = () => catalogOf(kindTable(), workspaceKinds.value);
+				const catalog = () => catalogOf(kindTable(), workspaceKinds.value, ownerTable());
 				index = new AccessIndex(readerOf(q, kindsNow, reported), kindsNow, catalog, ctx);
 				return index;
 			},
@@ -261,19 +268,28 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			live = ctx;
 			await seeding.all(ctx);
 		});
-		// A plugin loaded, reloaded or removed: the new kinds are installed in the index's queue, ticks read anew,
-		// every loaded workspace read again; a kind's one thing made (a delete waiting for the kind wakes on the registries
-		// itself, in its job).
-		self.on(kinds, async () => {
+		// The kinds and the interfaces' owners now, installed in the index's queue (one generation per operation).
+		const installKinds = async () => {
 			const snapshot = kinds.value;
+			const owners = interfaces.value;
 			const install = () => {
 				installed = snapshot;
+				installedOwners = owners;
 				lookup = undefined;
 			};
 			if (index === undefined) install();
 			else await index.kindsChanged(install);
+		};
+		// A plugin loaded, reloaded or removed: the new kinds are installed in the index's queue, ticks read anew, every
+		// loaded workspace read again; a kind's one thing made (a delete waiting for the kind wakes on the registries
+		// itself, in its job).
+		self.on(kinds, async () => {
+			await installKinds();
 			if (live !== undefined) await seeding.all(live);
 		});
+		// An interface's owner registered, gone or replaced: what each kind is listed as implementing (answers, the
+		// interfaces' Make offers) follows it, installed as the kinds are.
+		self.on(interfaces, () => installKinds());
 		// A workspace kind registered or gone: the index's catalog follows it.
 		self.on(workspaceKinds, async () => {
 			await index?.catalogChanged();
@@ -531,8 +547,8 @@ const WAIT: DeleteOf = { kind: "wait" };
 
 /**
  * Whom Make tick `@make:<name>` names (a thing kind, a workspace kind, or an interface: one name space), as the tick
- * writes check it: a kind's `makers`, or an interface (every kind of it, each capped by its own); `undefined` for a name
- * nobody registers now.
+ * writes check it: a kind's `makers`, or an interface (every kind of it, each capped by its own); `undefined` for a
+ * name nobody registers now.
  */
 function makeTargetOf(
 	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
@@ -542,7 +558,8 @@ function makeTargetOf(
 ): MakeTarget | undefined {
 	const kind = kinds.get(name)?.value ?? workspaceKinds.get(name)?.value;
 	if (kind !== undefined) return { kind: "makers", makers: kind.makers };
-	// An interface its owner registers, or one a registered kind implements (its owner not installed: a tick write, rare).
+	// An interface its owner registers, or one a registered kind implements (its owner not installed: a tick write,
+	// rare).
 	const implemented = interfaces.has(name) || [...kinds.values()].some(({ value }) => value.interface?.name === name);
 	return implemented ? INTERFACE_TARGET : undefined;
 }

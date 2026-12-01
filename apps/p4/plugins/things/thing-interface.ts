@@ -4,7 +4,7 @@
 // the interface's history (each version's identity: name, version, fingerprint) to `ThingInterfaces`. Kinds bundle
 // their own copies of an interface; the owner's history is what they are compared with: as the owner or a kind
 // registers, a kind whose implemented version the owner declares otherwise is reported (and isn't listed as
-// implementing, `declaredIn`), and so is one implementing only an older version than the owner's newest
+// implementing, `implementedName`), and so is one implementing only an older version than the owner's newest
 // (`serveInterfaceReports`, the things plugin's).
 
 import {
@@ -16,7 +16,7 @@ import {
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import { type InterfaceEntry, type RegisteredKind, ThingInterfaces, ThingKinds } from "./contract.server.ts";
-import { declaredIn, historyOf, type ThingInterface } from "./interface.ts";
+import { contradicts, historyOf, type ThingInterface } from "./interface.ts";
 
 /** Registers `face`'s owner on `host`: its history in `ThingInterfaces`, from an object of its own (`<name>.kind`). */
 export function thingInterface(host: FacetHost<P4Principal>, face: ThingInterface): void {
@@ -52,8 +52,10 @@ export function interfaceReports(
 		const owner = face === undefined ? undefined : owners.get(face.name);
 		if (face === undefined || owner === undefined) continue;
 		const newest = owner.value.versions.at(-1)!;
-		if (!declaredIn(face.identity, owner.value.versions)) {
-			const message = `things: ${name} (${plugin}) implements a ${face.name} v${face.version} its owner (${owner.plugin}) declares otherwise: not listed as implementing it`;
+		if (contradicts(face.identity, owner.value.versions)) {
+			const message =
+				`things: ${name} (${plugin}) implements a ${face.name} v${face.version} its owner (${owner.plugin}) ` +
+				"declares otherwise: not listed as implementing it";
 			reports.push({
 				kind,
 				owner: owner.value,
@@ -61,7 +63,9 @@ export function interfaceReports(
 				details: { code: "interface_mismatch", kind: name, version: face.version },
 			});
 		} else if (face.version < newest.version) {
-			const message = `things: ${name} (${plugin}) implements ${face.name} v${face.version}; v${newest.version} consumers can't use it: update the ${plugin} plugin`;
+			const message =
+				`things: ${name} (${plugin}) implements ${face.name} v${face.version}; ` +
+				`v${newest.version} consumers can't use it: update the ${plugin} plugin`;
 			reports.push({
 				kind,
 				owner: owner.value,
@@ -73,7 +77,9 @@ export function interfaceReports(
 	return reports;
 }
 
-/** Tells, from a host-lifetime object of the things plugin, each of `interfaceReports` once per pair of registrations. */
+/**
+ * Tells, from a host-lifetime object of the things plugin, each of `interfaceReports` once per pair of registrations.
+ */
 export function serveInterfaceReports(host: FacetHost<P4Principal>): void {
 	contribute(host, "things.interface-reports", (self) => {
 		const kinds = self.registry(ThingKinds);

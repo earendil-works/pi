@@ -1,14 +1,14 @@
 // Interfaces (target §7): what several kinds share, declared once as data. `defineInterface` declares an interface's
 // state, methods, events and ticks (each with its label and whom it is for) and the default ticks of its ticks; a kind
-// implements exactly one (`defineThing({ implements })`, `kind.ts`), merged into its own contract, and is held as itself
-// (`thingAs`), admitted by its own ticks. An interface is no served object: its Chord contract (`Interface.contract`) is
-// declared to version and fingerprint its members and ticks, never served. Its next version is `evolveInterface(prev,
-// edit, mappings, data?)`: Chord's own edits on the contract, recorded (`InterfaceStep.ops`) so a kind moving to that
-// version replays them onto its own contract (`Kind.evolve(edit, { implements })`), applied to the declaration data a kind
-// born on that version merges, with the step's down-mappings in the shape of Chord's `accepts` (checked here; composed
-// per kind version by `interface-accepts.ts`). An interface's identity is its name, version and fingerprint: Chord's
-// fingerprint of its contract with whom each tick is for (`InterfaceIdentity`); copies bundled by several importers are
-// compared by it, never by `===`. Data only: contract files import it, on every host.
+// implements exactly one (`defineThing({ implements })`, `kind.ts`), merged into its own contract, and is held as
+// itself (`thingAs`), admitted by its own ticks. An interface is no served object: its Chord contract
+// (`Interface.contract`) is declared to version and fingerprint its members and ticks, never served. Its next version
+// is `evolveInterface(prev, edit, mappings, data?)`: Chord's own edits on the contract, recorded (`InterfaceStep.ops`)
+// so a kind moving to that version replays them onto its own contract (`Kind.evolve(edit, { implements })`), applied to
+// the declaration data a kind born on that version merges, with the step's down-mappings in the shape of Chord's
+// `accepts` (checked here; composed per kind version by `interface-accepts.ts`). An interface's identity is its name,
+// version and fingerprint: Chord's fingerprint of its contract with whom each tick is for (`InterfaceIdentity`); copies
+// bundled by several importers are compared by it, never by `===`. Data only: contract files import it, on every host.
 
 import {
 	type AcceptsTable,
@@ -653,12 +653,29 @@ export function historyOf(face: ThingInterface): readonly ThingInterface[] {
 }
 
 /**
- * Whether identity `face` (a kind's or a consumer's copy of an interface version) is the one `history` (its owner's,
- * every version's identity) declares at that version; no history (no owner installed): the copy stands.
+ * Whether `history` (an interface owner's, every version's identity; `undefined`: no owner installed) declares the
+ * version of identity `face` (a kind's or a consumer's copy) otherwise: that version with another fingerprint. A
+ * version the history lacks contradicts nothing (an owner older than the copy).
  */
-export function declaredIn(face: InterfaceIdentity, history: readonly InterfaceIdentity[] | undefined): boolean {
-	if (history === undefined) return true;
-	return history.find(({ version }) => version === face.version)?.fingerprint === face.fingerprint;
+export function contradicts(face: InterfaceIdentity, history: readonly InterfaceIdentity[] | undefined): boolean {
+	const declared = history?.find(({ version }) => version === face.version);
+	return declared !== undefined && declared.fingerprint !== face.fingerprint;
+}
+
+/** The interfaces' owners as registered, by name, each with its history (the `ThingInterfaces` registry's value). */
+export type OwnerHistories = ReadonlyMap<
+	string,
+	{ readonly value: { readonly versions: readonly InterfaceIdentity[] } }
+>;
+
+/**
+ * The interface a kind implementing `face` (`undefined`: none) is listed as implementing, with `owners` installed: its
+ * name, or `""` for none and for a copy its installed owner declares otherwise. The one answer the kinds' view, the
+ * answers and the interface's Make offers give.
+ */
+export function implementedName(face: ThingInterface | undefined, owners: OwnerHistories): string {
+	if (face === undefined) return "";
+	return contradicts(face.identity, owners.get(face.name)?.value.versions) ? "" : face.name;
 }
 
 /** The names `data` declares: its members and its ticks (a kind implementing it reuses none of them). */

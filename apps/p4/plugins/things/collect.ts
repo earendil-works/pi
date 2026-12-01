@@ -57,8 +57,8 @@ export function collectedByKey<T>(
 
 /**
  * A collected registry's value where each plugin keeps its own entry per key: every contribution's entries by key
- * (`keyOf`), one per plugin, in plugin order. A plugin's second entry of a key, from the same setup, is reported and its
- * first kept.
+ * (`keyOf`), one per plugin, in plugin order. A plugin's second entry of a key, from the same setup, is reported and
+ * its first kept.
  */
 export function collectedByPlugin<T>(
 	table: RegistryTable<readonly T[]>,
@@ -66,11 +66,12 @@ export function collectedByPlugin<T>(
 	report: ComposeContext["report"],
 ): ReadonlyMap<string, readonly TableItem<T>[]> {
 	const byKey = new Map<string, TableItem<T>[]>();
+	// Chord's table is in plugin order, so a key's entries are too, and only its last can be this plugin's.
 	for (const { value, plugin, type } of table) {
 		for (const entry of value) {
 			const key = keyOf(entry);
 			const entries = byKey.get(key) ?? [];
-			if (entries.some((item) => item.plugin === plugin)) {
+			if (entries.at(-1)?.plugin === plugin) {
 				report({ message: `"${key}" is contributed twice`, plugins: [plugin, plugin] });
 				continue;
 			}
@@ -78,7 +79,5 @@ export function collectedByPlugin<T>(
 			byKey.set(key, entries);
 		}
 	}
-	for (const entries of byKey.values())
-		entries.sort((a, b) => (a.plugin < b.plugin ? -1 : a.plugin > b.plugin ? 1 : 0));
 	return byKey;
 }

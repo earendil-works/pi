@@ -53,7 +53,7 @@ function workspaceKinds(...more: { readonly name: string; readonly info: Workspa
 	return new Map([Pi, Plain, TestLeaf, TestSession, ...more].map((kind) => [kind.name, item(kind.info)] as const));
 }
 
-const CATALOG = catalogOf(KINDS, workspaceKinds());
+const CATALOG = catalogOf(KINDS, workspaceKinds(), new Map());
 
 /** Rows of Make ticks: `given` and `withheld` by party. */
 function rows(given: Record<string, string[]>, withheld: Record<string, string[]> = {}): MakeRows {
@@ -124,7 +124,7 @@ describe("what a caller may make", () => {
 			makers: "anyone",
 			ticks: { read: { label: label("read"), for: "people" } },
 		});
-		const catalog = catalogOf(new Map([...KINDS, [Notebook.name, item(Notebook.info)]]), workspaceKinds());
+		const catalog = catalogOf(new Map([...KINDS, [Notebook.name, item(Notebook.info)]]), workspaceKinds(), new Map());
 		const r = rows({ agents: [makeTick(Notebook)], everyone: [makeTick(Notebook)] });
 		assert.deepEqual(makesOf(r, ["agent/s", "agents"], "agent/s", "agent", Plain.name, catalog), []);
 		assert.deepEqual(makesOf(r, ["everyone"], undefined, "person", Plain.name, catalog), [Notebook.name]);
@@ -136,7 +136,7 @@ describe("what a caller may make", () => {
 		const all = rows({ everyone: [MAKE_ANY] });
 		assert.ok(!mayMake(asPerson(all, TestLeaf.name), Plain));
 		assert.ok(mayMake(asPerson(all, TestLeaf.name), Board));
-		const withArea = catalogOf(KINDS, workspaceKinds(TestArea));
+		const withArea = catalogOf(KINDS, workspaceKinds(TestArea), new Map());
 		const inPlain = makesOf(all, ["everyone"], undefined, "person", Plain.name, withArea);
 		const inPi = makesOf(all, ["everyone"], undefined, "person", Pi.name, withArea);
 		assert.ok(mayMake(inPlain, TestArea) && !mayMake(inPi, TestArea));
@@ -160,8 +160,8 @@ describe("what a caller may make", () => {
 
 describe("comparing", () => {
 	it("catalogs and offers field by field", () => {
-		assert.ok(sameCatalog(CATALOG, catalogOf(KINDS, workspaceKinds())));
-		assert.ok(!sameCatalog(CATALOG, catalogOf(KINDS, workspaceKinds(TestArea))));
+		assert.ok(sameCatalog(CATALOG, catalogOf(KINDS, workspaceKinds(), new Map())));
+		assert.ok(!sameCatalog(CATALOG, catalogOf(KINDS, workspaceKinds(TestArea), new Map())));
 		const one = asPerson(rows({ everyone: [makeTick(Ssh)] }));
 		assert.ok(sameMakes(one, asPerson(rows({ everyone: [makeTick(Ssh)] }))));
 		assert.ok(!sameMakes(one, asPerson(rows({ everyone: [makeTick(Machine)] }))));

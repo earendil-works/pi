@@ -1,13 +1,14 @@
-// A thing held through an interface on the server (target §7): `thingAs(self, I)` in a factory (the kinds' and the
-// interfaces' registries its declared dependencies) answers a holder; `await asI({ workspace, thing }, ctx)` holds the
-// thing as `I` in call scope, a consumer naming only the interface. Each call: the kind from an authority, never the
-// caller (the caller's answer for the thing; for the server, which sees every thing, the store's row when no plugin
-// registers its kind, so that absence is told), its registration on the server, and the binding selected by identities:
-// the newest version the server binds whose implemented interface identity is the requested one (name, version,
-// fingerprint), its owner agreeing; then the real object at that version (`ctx.get` of its contract), admitted by the
-// kind's own ticks, typed as the interface. No facade, no second admission. A refusal is a `PluginError` naming the
-// party to update (`uninstalled`, `interface_version`, `interface_mismatch`); each holder reports one once per
-// registration of the kind.
+// A thing held through an interface on the server (target §7): `thingAs(self, I)` in an object factory (the kinds' and
+// the interfaces' registries and `Things` its declared dependencies) answers a holder; `await asI({ workspace, thing },
+// ctx)` holds the thing as `I` in call scope, a consumer naming only the interface. Each call: the kind from an
+// authority, never the caller (the caller's answer for the thing; for the server, which sees every thing, the store's
+// row when no plugin registers its kind, so that absence is told), its registration on the server, and the binding
+// selected by identities: the newest version the server binds whose implemented interface identity is the requested one
+// (name, version, fingerprint), the installed owner not declaring that version otherwise; then the real object at that
+// version (`ctx.get` of its contract), admitted by the kind's own ticks, typed as the interface. No facade, no second
+// admission. A refusal is a `PluginError` naming the party to update: `uninstalled`, `interface_version` (no served
+// version implements the requested one), `interface_mismatch` (the same version with another identity). A holder
+// reports `interface_version` and `interface_mismatch` once per registration of the kind; `uninstalled` isn't reported.
 
 import {
 	type Contract,
@@ -31,7 +32,7 @@ import {
 	ThingsStore,
 } from "./contract.server.ts";
 import { callerKeyOf } from "./contract.ts";
-import { declaredIn, type InterfaceIdentity, type ThingInterface } from "./interface.ts";
+import { contradicts, type InterfaceIdentity, type ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
 import { messages } from "./messages.ts";
 
@@ -47,20 +48,21 @@ export type Selection =
 	| { readonly kind: "refused"; readonly error: PluginError };
 
 /**
- * Holds things as `Interface` from the factory of `self` (an object's: its registries declared dependencies): see the
- * file's head.
+ * Holds things as `Interface` from an object factory's `self` (its registries and `Things` declared dependencies): see
+ * the file's head.
  */
 export function thingAs<I extends ThingInterface>(
-	self: Pick<Self<P4Principal>, "registry">,
+	self: Pick<Self<P4Principal>, "registry" | "get">,
 	Interface: I,
 ): InterfaceHolder<I> {
 	const kinds = self.registry(ThingKinds);
 	const owners = self.registry(ThingInterfaces);
-	// The registrations this holder reported a refusal for: a kind's next registration is told again.
+	const things = self.get(Things, {});
+	// The registrations this holder reported a refusal for: each refusal is told once per holder and registration of
+	// the kind (a kind's next registration, a reload of its plugin, is told again); `self` names no plugin to key on.
 	const reported = new WeakSet<RegisteredKind>();
 	return async ({ workspace, thing }, ctx) => {
 		const caller = ctx.principal === undefined ? SERVER : callerOfPrincipal(ctx.principal);
-		const things = await ctx.get(Things, {});
 		const answer = await things.answerOf({ workspace, thing, caller: callerKeyOf(caller) }, ctx);
 		// No answer: the same denial as the kind's own admission (an unseen thing and an absent one alike), but for the
 		// server, which sees every thing: a thing whose kind no plugin registers now is its kind's absence to tell.
@@ -69,14 +71,16 @@ export function thingAs<I extends ThingInterface>(
 		const item = kinds.value.get(kind);
 		const chosen = selectBinding(Interface.identity, kind, item, owners.value.get(Interface.name));
 		if (chosen.kind === "refused") {
-			// A kind not installed has no registration to report once for; its things show unavailable where listed.
+			// A kind not installed has no registration to key "once" on: `uninstalled` isn't reported (its things show
+			// unavailable where they are listed).
 			if (item !== undefined && !reported.has(item.value)) {
 				reported.add(item.value);
 				reportError(`things: holding a thing as ${Interface.name} v${Interface.version}`, chosen.error, ctx);
 			}
 			throw chosen.error;
 		}
-		// The real object at the selected version, typed by the interface (its members are the kind's too).
+		// The selected version's contract is any kind's (`Contract`), whose params TypeScript can't see: every kind's are
+		// `{ workspace, thing }`. The reference is typed by the interface (its members are the kind's too).
 		return (await ctx.get(chosen.contract, { workspace, thing } as never)) as unknown as InterfaceRef<I>;
 	};
 }
@@ -90,7 +94,7 @@ async function storedKind(thing: string, ctx: Ctx<P4Principal>): Promise<string 
 /**
  * The binding of kind `kind` (its server registration `item`; none: not installed) for a holder of interface identity
  * `wants`, the interface's owner registration `owner` (none: not installed): the newest version the server binds that
- * implemented exactly `wants`, where the owner, if installed, declares that version the same; else the refusal.
+ * implemented exactly `wants`, where the installed owner doesn't declare that version otherwise; else the refusal.
  */
 export function selectBinding(
 	wants: InterfaceIdentity,
@@ -101,33 +105,46 @@ export function selectBinding(
 	if (item === undefined) {
 		return refused("uninstalled", `${kind} is not installed on this server: install its plugin`, { kind });
 	}
-	const registered = item.value;
-	const plugin = item.plugin;
-	if (owner !== undefined && !declaredIn(wants, owner.value.versions)) {
+	const { value: registered, plugin } = item;
+	if (owner !== undefined && contradicts(wants, owner.value.versions)) {
 		return refused(
 			"interface_mismatch",
-			`${wants.name} v${wants.version} of this code differs from its owner's (${owner.plugin}): update this code or the owner`,
+			`${wants.name} v${wants.version} of this code differs from its owner's (${owner.plugin}): ` +
+				"update this code or the owner",
 			{ kind, interface: wants.name, version: wants.version, owner: owner.plugin },
 		);
 	}
-	const implementing = registered.served.filter(({ implements: face }) => face?.name === wants.name);
-	const fitting = implementing.filter(({ implements: face }) => face!.version === wants.version);
-	const exact = fitting.filter(({ implements: face }) => face!.fingerprint === wants.fingerprint);
-	const binding = exact.at(-1);
-	if (binding !== undefined) {
-		// Every served version is one of the kind's versions on this host: its contract handle.
-		const version = registered.versions.find(({ contract }) => contract.version === binding.version)!;
-		return { kind: "bound", binding, contract: version.contract };
+	// Newest first, to the first exact match: a hold of the current version reads one entry.
+	const served = registered.served;
+	for (let at = served.length - 1; at >= 0; at--) {
+		const face = served[at]!.implements;
+		if (face?.name !== wants.name || face.version !== wants.version || face.fingerprint !== wants.fingerprint)
+			continue;
+		// A kind's versions are 1, 2, ... in its chain's order (`Kind.evolve`): version v's handle is at v - 1.
+		return { kind: "bound", binding: served[at]!, contract: registered.versions[served[at]!.version - 1]!.contract };
 	}
-	if (fitting.length > 0) {
+	return noBinding(wants, kind, plugin, served);
+}
+
+/** Why no version `served` of `kind` (from `plugin`) fits `wants`: another copy of that version, or no such version. */
+function noBinding(
+	wants: InterfaceIdentity,
+	kind: string,
+	plugin: string,
+	served: readonly BindingIdentity[],
+): Selection {
+	const has = [
+		...new Set(served.flatMap(({ implements: face }) => (face?.name === wants.name ? [face.version] : []))),
+	];
+	if (has.includes(wants.version)) {
 		return refused(
 			"interface_mismatch",
-			`${kind} implements another ${wants.name} v${wants.version} than this code: update the ${plugin} plugin or this code`,
+			`${kind} implements another ${wants.name} v${wants.version} than this code: ` +
+				`update the ${plugin} plugin or this code`,
 			{ kind, interface: wants.name, version: wants.version, plugin },
 		);
 	}
-	const has = [...new Set(implementing.map(({ implements: face }) => face!.version))];
-	const newer = has.length > 0 && Math.max(...has) > wants.version;
+	const newer = has.some((version) => version > wants.version);
 	return refused(
 		"interface_version",
 		`${kind} implements ${wants.name} ${has.length === 0 ? "in no version" : `v${has.join(", v")}`} on this server; ` +

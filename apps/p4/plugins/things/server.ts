@@ -41,12 +41,7 @@ export default defineFacet((host) => {
 	// Every kind's and workspace kind's data for workers and pages, following the registries.
 	host.serve(ThingKindsView, (_params, _principal, self) => ({
 		kinds: self.derive([self.registry(ThingKinds), self.registry(ThingInterfaces)], ([table, owners]) =>
-			Object.fromEntries(
-				[...table].map(([name, { value, plugin }]) => [
-					name,
-					kindView(value, plugin, value.interface && owners.get(value.interface.name)?.value),
-				]),
-			),
+			Object.fromEntries([...table].map(([name, { value, plugin }]) => [name, kindView(value, plugin, owners)])),
 		),
 		interfaces: self.derive([self.registry(ThingInterfaces)], ([owners]) =>
 			Object.fromEntries(

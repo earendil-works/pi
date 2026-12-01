@@ -5,12 +5,13 @@
 // or later. A party's rows offer the kinds one of its given ticks covers and none of its withheld ticks covers (an
 // exact kind withheld wins over its interface given); the caller's offer is the union over the parties they count as,
 // less what a tick withheld from their named party covers (by every route, item 106), capped by the ceiling: the kind's
-// `makers` admit the caller (an agent only kinds that give agents a tick, decision 168), and a workspace kind only where
-// this workspace holds workspaces and its `madeIn` names this workspace's kind. The make catalog (the registered thing
-// kinds and workspace kinds as these rules read them) is built once per registries' generation; `makes` is computed
-// from it and the caller's rows, never stored.
+// `makers` admit the caller (an agent only kinds that give agents a tick, decision 168), and a workspace kind only
+// where this workspace holds workspaces and its `madeIn` names this workspace's kind. The make catalog (the registered
+// thing kinds and workspace kinds as these rules read them) is built once per registries' generation; `makes` is
+// computed from it and the caller's rows, never stored.
 
 import { arr, type Static, str, type TableItem } from "@earendil-works/p4/v1";
+import { implementedName, type OwnerHistories } from "./interface.ts";
 import type { KindInfo, Makers } from "./kind.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
@@ -29,8 +30,8 @@ export const Makes = arr(str());
 export type Makes = Static<typeof Makes>;
 
 /**
- * The Make tick of `of`: a thing kind, a workspace kind, or an interface (every kind implementing it, each capped by its
- * own `makers`).
+ * The Make tick of `of`: a thing kind, a workspace kind, or an interface (every kind implementing it, each capped by
+ * its own `makers`).
  */
 export function makeTick(of: { readonly name: string }): MakeTick {
 	return `${PREFIX}${of.name}`;
@@ -89,18 +90,21 @@ export type MakeCatalog = {
 };
 
 /**
- * The catalog of `kinds` (the registered thing kinds) and `workspaceKinds` (the registered workspace kinds).
+ * The catalog of `kinds` (the registered thing kinds) and `workspaceKinds` (the registered workspace kinds), with the
+ * interfaces' owners `owners` installed: a kind's interface Make tick only where it is listed as implementing it
+ * (`implementedName`).
  */
 export function catalogOf(
 	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
 	workspaceKinds: ReadonlyMap<string, TableItem<WorkspaceKindInfo>>,
+	owners: OwnerHistories,
 ): MakeCatalog {
 	const listed: CatalogKind[] = [];
 	const byWorkspaceKind = new Map<string, CatalogWorkspaceKind>();
 	for (const [name, { value }] of kinds) {
 		const agents = Object.values(value.for).some((of) => of !== "people");
-		const face = value.interface;
-		const interfaceTick = face === undefined ? undefined : makeTick(face);
+		const face = implementedName(value.interface, owners);
+		const interfaceTick = face === "" ? undefined : makeTick({ name: face });
 		listed.push({ of: "thing", name, makers: value.makers, agents, tick: makeTick(value), interfaceTick });
 	}
 	for (const [name, { value }] of workspaceKinds) {
@@ -110,15 +114,15 @@ export function catalogOf(
 		listed.push({ of: "workspace", name, makers: value.makers, agents: true, tick: makeTick(value), workspace });
 	}
 	listed.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-	const owners = new Map<string, Makes>();
+	const ownersMakes = new Map<string, Makes>();
 	const catalog: MakeCatalog = {
 		kinds: listed,
 		workspaceKind: (kind) => byWorkspaceKind.get(kind),
 		ownerMakes: (here) => {
-			let makes = owners.get(here);
+			let makes = ownersMakes.get(here);
 			if (makes === undefined) {
 				makes = offerOf(catalog, here, "person", () => true);
-				owners.set(here, makes);
+				ownersMakes.set(here, makes);
 			}
 			return makes;
 		},

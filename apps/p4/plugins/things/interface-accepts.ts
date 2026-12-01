@@ -107,7 +107,8 @@ function versionTable(
 			throw new Error(`${path}.${section}.${name}: missing mapping (its interface leaves it to each kind)`);
 		}
 	}
-	// Every section the kind wrote kept as written (an unknown one reaches Chord's check at the load, as a plain kind's).
+	// Every section the kind wrote kept as written (an unknown one reaches Chord's check at the load, as a plain
+	// kind's).
 	return {
 		...mine,
 		state: { ...composed.table.state, ...mine.state },
@@ -238,10 +239,10 @@ class Chain {
 
 	/**
 	 * Removed state member `member`'s value at `from`, from the whole current state (as a caller is granted it, taken as
-	 * the interface's: its members and `name`): the state mapped down step by step, each step once (a member at both versions through its step's mapping where the
-	 * step changed it, one the step removed through its removal's mapping of that version's state, `name` carried); a
-	 * current member the caller isn't granted stays absent. `"refuse"` where a step on the way refuses; `undefined` where
-	 * one leaves it to each kind (a removal without a mapping).
+	 * the interface's: its members and `name`): the state mapped down step by step, each step once (a member at both
+	 * versions through its step's mapping where the step changed it, one the step removed through its removal's mapping
+	 * of that version's state, `name` carried); a current member the caller isn't granted stays absent. `"refuse"` where
+	 * a step on the way refuses; `undefined` where one leaves it to each kind (a removal without a mapping).
 	 */
 	removedState(member: string): WholeState | "refuse" | undefined {
 		// What each version's state must hold for the value at `from`: the member there; above a step that removed one

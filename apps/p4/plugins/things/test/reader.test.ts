@@ -185,7 +185,7 @@ describe("the kinds as the rules read them (`lookupOf`, Astra's should)", () => 
 				bash: { label: label("bash"), for: "agents" },
 			},
 		});
-		const kinds = lookupOf(new Map([[Wide.name, { plugin: "test", value: Wide.info }]]));
+		const kinds = lookupOf(new Map([[Wide.name, { plugin: "test", value: Wide.info }]]), new Map());
 		// Listed once: the same list every time, the agents' tick not in it.
 		assert.equal(kinds.peopleTicksOf(Wide.name), kinds.peopleTicksOf(Wide.name));
 		assert.deepEqual(kinds.peopleTicksOf(Wide.name), names);

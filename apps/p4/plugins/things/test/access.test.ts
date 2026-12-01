@@ -489,7 +489,7 @@ const KIND_TABLE = new Map([
 	[Seeded.name, { plugin: SPACES_PLUGIN, value: Seeded.info }],
 ]);
 
-const LOOKUP = lookupOf(KIND_TABLE);
+const LOOKUP = lookupOf(KIND_TABLE, new Map());
 
 /** The world's registered workspace kinds, as the second index's make catalog reads them. */
 const CATALOG = catalogOf(
@@ -500,6 +500,7 @@ const CATALOG = catalogOf(
 			{ plugin: SPACES_PLUGIN, value: kind.info },
 		]),
 	),
+	new Map(),
 );
 
 /**

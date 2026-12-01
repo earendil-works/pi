@@ -596,8 +596,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a73: a kind's one thing is made once its kind registers",
 		file: `${T}/store.ts`,
-		find: "\t\t\telse await index.kindsChanged(install);\n\t\t\tif (live !== undefined) await seeding.all(live);",
-		replace: "\t\t\telse await index.kindsChanged(install);",
+		find: "\t\t\tawait installKinds();\n\t\t\tif (live !== undefined) await seeding.all(live);",
+		replace: "\t\t\tawait installKinds();",
 		tests: [`${T}/test/store.test.ts`],
 	},
 	{
@@ -1365,7 +1365,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346: an answer names its kind's interface as registered now",
 		file: `${T}/reader.ts`,
-		find: 'interfaceOf: (kind) => table.get(kind)?.value.interface?.name ?? "",',
+		find: "interfaceOf: (kind) => implementedName(table.get(kind)?.value.interface, owners),",
 		replace: 'interfaceOf: () => "",',
 		tests: [`${T}/test/thing-server.test.ts`],
 	},
@@ -1521,29 +1521,29 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s4: a holder binds only a version implementing exactly its identity (fingerprint too)",
 		file: `${T}/thing-as.ts`,
-		find: "const exact = fitting.filter(({ implements: face }) => face!.fingerprint === wants.fingerprint);",
-		replace: "const exact = fitting;",
+		find: " || face.fingerprint !== wants.fingerprint)",
+		replace: ")",
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	{
 		rule: "ERNDL-1346 s4: a holder binds the newest fitting served version",
 		file: `${T}/thing-as.ts`,
-		find: "const binding = exact.at(-1);",
-		replace: "const binding = exact[0];",
+		find: "for (let at = served.length - 1; at >= 0; at--) {",
+		replace: "for (let at = 0; at < served.length; at++) {",
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	{
 		rule: "ERNDL-1346 s4: a holder's copy its installed owner declares otherwise is refused",
 		file: `${T}/thing-as.ts`,
-		find: "if (owner !== undefined && !declaredIn(wants, owner.value.versions)) {",
+		find: "if (owner !== undefined && contradicts(wants, owner.value.versions)) {",
 		replace: "if (false) {",
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	{
 		rule: "ERNDL-1346 s4: the same interface version with another fingerprint is interface_mismatch, not interface_version",
 		file: `${T}/thing-as.ts`,
-		find: "\tif (fitting.length > 0) {",
-		replace: "\tif (false) {",
+		find: "if (has.includes(wants.version)) {",
+		replace: "if (false) {",
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	{
@@ -1568,17 +1568,17 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	{
-		rule: "ERNDL-1346 s4: a copy is the owner's only where the owner's history declares that version the same",
+		rule: "ERNDL-1346 s4: a copy is contradicted where its owner's history has that version with another fingerprint",
 		file: `${T}/interface.ts`,
-		find: "return history.find(({ version }) => version === face.version)?.fingerprint === face.fingerprint;",
-		replace: "return true;",
+		find: "return declared !== undefined && declared.fingerprint !== face.fingerprint;",
+		replace: "return false;",
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	{
 		rule: "ERNDL-1346 s4: a kind its owner contradicts isn't listed as implementing",
 		file: `${T}/kinds-view.ts`,
-		find: "info.interface !== undefined && declaredIn(info.interface.identity, owner?.versions)",
-		replace: "info.interface !== undefined",
+		find: "implements: implementedName(info.interface, owners),",
+		replace: 'implements: info.interface?.name ?? "",',
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	{
@@ -1591,7 +1591,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s4: an interface-wide entry is one per plugin, a second reported",
 		file: `${T}/collect.ts`,
-		find: "if (entries.some((item) => item.plugin === plugin)) {",
+		find: "if (entries.at(-1)?.plugin === plugin) {",
 		replace: "if (false) {",
 		tests: [`${T}/test/thing-harness.test.ts`],
 	},
@@ -1623,6 +1623,34 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: ">(ref: InterfaceRef<I> | undefined, ...ticks: Ticks): InterfaceRef<I> | undefined;",
 		tests: [`${T}/test/thing-as.test.ts`],
 		types: true,
+	},
+	{
+		rule: "ERNDL-1346 s4: a version the installed owner lacks contradicts nothing (interface_version, not interface_mismatch)",
+		file: `${T}/interface.ts`,
+		find: "return declared !== undefined && declared.fingerprint !== face.fingerprint;",
+		replace: "return declared?.fingerprint !== face.fingerprint;",
+		tests: [`${T}/test/thing-as.test.ts`],
+	},
+	{
+		rule: "ERNDL-1346 s4: answers say a kind implements an interface only as its installed owner agrees",
+		file: `${T}/reader.ts`,
+		find: "interfaceOf: (kind) => implementedName(table.get(kind)?.value.interface, owners),",
+		replace: 'interfaceOf: (kind) => table.get(kind)?.value.interface?.name ?? "",',
+		tests: [`${T}/test/thing-as.test.ts`],
+	},
+	{
+		rule: "ERNDL-1346 s4: an interface's Make offers a kind only as its installed owner agrees",
+		file: `${T}/makes.ts`,
+		find: "const face = implementedName(value.interface, owners);",
+		replace: 'const face = value.interface?.name ?? "";',
+		tests: [`${T}/test/thing-as.test.ts`],
+	},
+	{
+		rule: "ERNDL-1346 s4: the store installs the owners anew when an owner registers, goes or changes",
+		file: `${T}/store.ts`,
+		find: "self.on(interfaces, () => installKinds());",
+		replace: "",
+		tests: [`${T}/test/thing-as.test.ts`],
 	},
 ];
 

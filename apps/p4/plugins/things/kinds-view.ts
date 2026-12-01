@@ -19,9 +19,9 @@ import {
 	ticksOf,
 	union,
 } from "@earendil-works/p4/v1";
-import type { InterfaceEntry, RegisteredKind } from "./contract.server.ts";
+import type { RegisteredKind } from "./contract.server.ts";
 import { TickFor } from "./contract.ts";
-import { declaredIn } from "./interface.ts";
+import { implementedName, type OwnerHistories } from "./interface.ts";
 import { tickFor } from "./kind.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
@@ -82,7 +82,9 @@ export const WorkspaceKindView = obj({
 /** A workspace kind's data as workers and pages read it (see `WorkspaceKindView`). */
 export type WorkspaceKindView = Static<typeof WorkspaceKindView>;
 
-/** Every registered kind's and workspace kind's data, by name, for workers and pages: plain data, for anyone connected. */
+/**
+ * Every registered kind's and workspace kind's data, by name, for workers and pages: plain data, for anyone connected.
+ */
 export const ThingKindsView = remote("things.kinds", {
 	version: 1,
 	params: {},
@@ -96,10 +98,10 @@ export const ThingKindsView = remote("things.kinds", {
 });
 
 /**
- * `info`, registered by `plugin`, as workers and pages read it, its interface's owner registration `owner` (none: not
- * installed): plain data, made once per registry change.
+ * `info`, registered by `plugin`, as workers and pages read it, with the interfaces' owners `owners` installed now:
+ * plain data, made once per registry change.
  */
-export function kindView(info: RegisteredKind, plugin: string, owner: InterfaceEntry | undefined): KindView {
+export function kindView(info: RegisteredKind, plugin: string, owners: OwnerHistories): KindView {
 	const { name, contract, defaultTicks, makers, workspaces, stacking } = info;
 	// The registered kind's own lists (labels' params, gives, default ticks) handed on, not copied: values handed to
 	// Chord are never changed (its rule); the schema's static type is mutable only because its builders write it.
@@ -119,10 +121,7 @@ export function kindView(info: RegisteredKind, plugin: string, owner: InterfaceE
 		makers,
 		workspaces,
 		stacking,
-		implements:
-			info.interface !== undefined && declaredIn(info.interface.identity, owner?.versions)
-				? info.interface.name
-				: "",
+		implements: implementedName(info.interface, owners),
 		served: info.served,
 	} as KindView;
 }

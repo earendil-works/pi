@@ -231,7 +231,9 @@ export function workspacePage<W extends WorkspaceKind>(self: FacetSelf, Kind: W,
 	collect(self, WorkspacePages, [entry]);
 }
 
-/** An interface group's heading in the add dialog: its title and icon (the owner's alone counts, `interfaceHeading`). */
+/**
+ * An interface group's heading in the add dialog: its title and icon (the owner's alone counts, `interfaceHeading`).
+ */
 export type InterfaceHeading = {
 	readonly interface: InterfaceIdentity;
 	readonly title: MessageData;
@@ -283,7 +285,9 @@ export type InterfaceView<I extends ThingInterface = ThingInterface> = {
 	readonly View: ComponentType<InterfaceViewProps<I>>;
 };
 
-/** A plugin's interface-wide views as `things.interface-views` holds them: the interface version they were built for. */
+/**
+ * A plugin's interface-wide views as `things.interface-views` holds them: the interface version they were built for.
+ */
 export type InterfaceViewSet = {
 	readonly interface: InterfaceIdentity;
 	readonly views: readonly InterfaceView[];
