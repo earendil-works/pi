@@ -1,7 +1,8 @@
 # Memory and performance
 
-p4 runs dozens to hundreds of session workers on one machine, a phone among the targets. Every package measures what
-it touches and reports the numbers in its Linear issue; a number that gets worse says why.
+p4 runs dozens to hundreds of session workers on one machine, a phone among the targets. Every package ships benches
+for what it touches; the daily run on main measures them ("How to measure"), their numbers go into the package's
+Linear issue, and a number that gets worse is chased from there.
 
 ## The budget: 55 MiB per session worker
 
@@ -24,7 +25,8 @@ Where it stands, measured on p3's old base (slayer, Node 26.11.1, the release, U
 | --- | --- | --- | --- | --- |
 | 17.9 | 28.6 | 41.4 | 33.8 | 46.7 (worst worker 47.9) |
 
-The margin is about 7 MiB. **A package that adds to the worker shows the memory test before and after.** Known
+The margin is about 7 MiB. **A package that adds to the worker says so in its plan, and the memory test's rows of the
+daily run show what it added once it lands.** Known
 costs to plan for: code mode inline adds about 10 MiB after its first script and peaks near the budget; an SSH
 environment adds under 1 MiB in the worker plus 1.6 MiB for its `ssh` process; a provider's first request loads its
 SDK and Node's HTTP client.
@@ -256,8 +258,8 @@ the harness, the coding tools and a subagent tool: never compare the two.
 
 ## A kind's numbers
 
-What a kind measures and reports in its issue, as a table `| | target | measured |`. A number not measured says "not
-measured" and why; one above its target says so in bold.
+What a kind's benches measure, read from the daily run once the kind lands and reported in its issue, as a table
+`| | target | measured |`. A number not measured says "not measured" and why; one above its target says so in bold.
 
 | Number | Target | How | Example |
 | --- | --- | --- | --- |
@@ -273,8 +275,18 @@ measured" and why; one above its target says so in bold.
 Every package that could regress performance (a hot path, memory per holder, session or worker, startup, builds,
 bytes on the wire, anything that grows with data or people) ships benches for what it adds: throughput, latency
 (medians, the cold first run apart), memory (settled USS of server and worker, the heap after N operations), bytes on
-the wire, and a cost guard test for counted work (`testing.md`). Before review it runs `bench:compare` against
-origin/main and puts its output in its report; a regression or an undecided row needs a why.
+the wire, and a cost guard test for counted work (`testing.md`). The benches are not run while the package is built,
+reviewed or gated: they only have to type-check (`cd apps/p4 && npm run check` covers `bench/**`), and a change that
+breaks one fixes it to compile.
+
+### The daily run
+
+Once a day the build machine runs every `bench/*.ts` on origin/main, one after another through `heavy.sh bench`, and
+the benches' tests (`npm run test:bench`), and keeps the results per day with the commit they measured (on slayer:
+`/home/badlogic/rework-notes/bench-daily/<date>/`, `summary.txt` and one log per bench). A number that got worse is
+chased from there: the commits since the last good day, `bench:compare` between them (below), and a fix in an item of
+its own where one is needed. It also installs a release and runs its benches (`npm run release:p4:local -- --bench`),
+so the 55 MiB worker budget is checked every day.
 
 ### Readings
 
@@ -354,6 +366,9 @@ await results.write();
 - A bench with a p3 side takes `--app p3` (`support/p3-side.ts`) and records the same names.
 
 ### Comparing: `bench:compare`
+
+The A/B of a base ref against a checkout, for chasing a regression the daily run shows. It is not a step of building,
+a review round or the gates.
 
 ```sh
 cd apps/p4 && git fetch origin
@@ -443,12 +458,14 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
 - Caches are `WeakMap`s keyed by their owner, with a GC test. No module-level strong caches: after a reload they keep
   the old code alive.
 - Plugins load whole at start (no `import()`). Keep worker facets small; put rarely used heavy code on the server, not
-  in every worker. A heavy library in a worker facet: measure its cost per idle worker and bring it to Mario first.
+  in every worker. A heavy library in a worker facet: state its expected cost per idle worker in the plan and bring it
+  to Mario first.
 - Two plugins inlining the same library load it twice per process: share it through a contract or a registry.
 - Open natives (sandboxes, connections) on first use and reuse one per worker; a process or thread per task is
   expensive.
 - Hot values (streaming text, progress) never go into a table a list reads.
-- No new dependency, flag or process without a measurement before and after.
+- No new dependency, flag or process without its expected cost stated in the plan; the daily run's rows show it once
+  it lands, and a regression gets a fix item.
 - No `--enable-source-maps` in workers: Node parses the whole map at the first stack trace (tens of MiB).
 
 ## Traps seen so far

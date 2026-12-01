@@ -442,8 +442,8 @@ issue.
   reload, GC, counted work, messages, the part through `giving`, the view in a browser.
 - [ ] Every file starts with what it is for; every export has a doc comment; nothing is copied from another plugin
   that could be shared (section 2; `chord-practices.md`, "Mistakes we made").
-- [ ] The numbers of `performance.md`, "A kind's numbers", in the issue; where the kind could regress performance,
-  its benches and `bench:compare` against origin/main (`performance.md`, "How to measure"), its table in the report.
+- [ ] Where the kind could regress performance, its benches for `performance.md`'s "A kind's numbers" ("How to
+  measure"), type-checked, not run; their numbers from the daily run on main go into the issue once it lands.
 
 ## Decided (where the plugins once disagreed)
 

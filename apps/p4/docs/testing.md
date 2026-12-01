@@ -21,9 +21,10 @@ repository, and slayer's `/tmp` has a `.git`: `TMPDIR=$(mktemp -d /var/tmp/x-XXX
 | Command (in `apps/p4`) | What |
 | --- | --- |
 | `npm run check` | Biome and TypeScript over p4 (the root check skips `apps/`); clean before every report |
-| `npm test` | every `test/*.test.ts`, `plugins/*/test/*.test.ts` and `bench/test/*.test.ts` (the compare's and each bench's, run quick), from source (with the terminals item, it builds the daemon first: `npm run build:daemon` in `apps/p3` today) |
+| `npm test` | every `test/*.test.ts` and `plugins/*/test/*.test.ts`, from source (with the terminals item, it builds the daemon first: `npm run build:daemon` in `apps/p3` today) |
+| `npm run test:bench` | every `bench/test/*.test.ts` (the compare's and each bench's, run quick): the daily run on main runs it, never an item's rounds or gates (rule 12) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test <file>` | one test file |
-| `npm run bench:compare -- [--quick] [bench ...]` | the benches A/B against origin/main (`performance.md`, "Comparing"); on slayer `--prepare` under `heavy.sh test`, then the compare under `heavy.sh bench` |
+| `npm run bench:compare -- [--quick] [bench ...]` | the benches A/B against origin/main (`performance.md`, "Comparing"), for chasing a regression of the daily run, never while building, reviewing or gating; on slayer `--prepare` under `heavy.sh test`, then the compare under `heavy.sh bench` |
 | `npm run release:p4:local -- --out /tmp/p4-release --force` (from the repository root) | builds and installs the release outside the repository and runs `test/release/*.test.ts` against it; `--bench` runs `bench/skeleton.ts` and `bench/harness.ts` against it: the latter's worker part is the memory test (p3's old base's, ported), and it fails when a worker passed the 55 MiB budget, which only a release run checks (`performance.md`) |
 
 Run the release command when your package changes what the release ships (its files, its dependencies) or what a
@@ -173,9 +174,11 @@ and restarts nothing. Never edit the checkout's own base files in a test.
 11. **No leaks:** a failed case closes its sockets and processes (`t.after`, `finally`); one leak hangs the runner.
 12. **Benches with every feature** that could regress performance (`performance.md`, "How to measure"): its
     benches in the result format, each with a test in `bench/test/` that runs it quick and pins the metrics it
-    declares (`bench/test/skeleton.test.ts`, `bench/test/things.test.ts`); `bench:compare` against origin/main before
-    review, its output in the report. A bench with a p3 side records the same names there (`--app p3`), so one run
-    compares the two.
+    declares (`bench/test/skeleton.test.ts`, `bench/test/things.test.ts`). While the item is built, reviewed and gated
+    they only type-check (`npm run check` covers `bench/**`; a change that breaks a bench fixes it to compile): no
+    bench, bench test (`npm run test:bench`) or `bench:compare` runs then. Every bench and bench test runs once a day on
+    main (`performance.md`, "The daily run"), and a regression is chased from there. A bench with a p3 side records the
+    same names there (`--app p3`), so one run compares the two.
 
 ## A kind's tests
 
