@@ -9,13 +9,16 @@ import { chipState } from "../chip-state.ts";
 const MARKS: PluginMarks = { dirty: [], install: [], set: false, base: [] };
 
 const CLEAN: readonly HostFailures[] = [
-	{ host: "server", failed: [] },
-	{ host: "web", failed: [] },
+	{ host: { kind: "server" }, failed: [] },
+	{ host: { kind: "web" }, failed: [] },
 ];
 
 const FAILING: readonly HostFailures[] = [
-	{ host: "server", failed: [] },
-	{ host: "web", failed: [{ plugin: "coding", lines: ['plugin "coding": its web facet failed to build:'] }] },
+	{ host: { kind: "server" }, failed: [] },
+	{
+		host: { kind: "web" },
+		failed: [{ plugin: "coding", lines: ['plugin "coding": its web facet failed to build:'] }],
+	},
 ];
 
 describe("the Plugins chip's state", () => {
