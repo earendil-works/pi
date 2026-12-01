@@ -821,6 +821,8 @@ describe("TreeSelectorComponent", () => {
 			selector.handleInput("\x1b[101u"); // Kitty CSI-u e -> e
 			selector.handleInput("\x1b[27;2;58~"); // modifyOtherKeys : -> :
 			selector.handleInput("\x1b[99:67;2u"); // Kitty CSI-u Shift+C -> C
+			selector.handleInput("\x1b[27;2;127~"); // modifyOtherKeys Shift+Backspace (must not insert \x7f)
+			selector.handleInput("\x1b[127;2u"); // Kitty CSI-u Shift+Backspace (must not insert \x7f)
 
 			expect(list.getSelectedNode()?.entry.id).toBe("u2");
 			const rendered = selector

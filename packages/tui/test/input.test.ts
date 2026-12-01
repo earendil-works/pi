@@ -727,7 +727,7 @@ describe("Input component", () => {
 	});
 
 	// #12727
-	it("accepts shifted xterm modifyOtherKeys and Kitty CSI-u printable input", () => {
+	it("accepts shifted xterm modifyOtherKeys and Kitty CSI-u printable input without inserting DEL", () => {
 		const input = new Input();
 
 		input.handleInput("\x1b[27;2;69~"); // modifyOtherKeys Shift+E
@@ -736,6 +736,8 @@ describe("Input component", () => {
 		input.handleInput("\x1b[97:65;2u"); // Kitty CSI-u Shift+A
 		input.handleInput("\x1b[98u"); // Kitty CSI-u b
 		input.handleInput("\x1b[27;5;69~"); // Ctrl+E (cursorLineEnd, must not insert)
+		input.handleInput("\x1b[27;2;127~"); // modifyOtherKeys Shift+Backspace (must not insert \x7f)
+		input.handleInput("\x1b[127;2u"); // Kitty CSI-u Shift+Backspace (must not insert \x7f)
 
 		assert.strictEqual(input.getValue(), 'E":Ab');
 	});
