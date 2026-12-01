@@ -159,7 +159,7 @@ export const SessionsStore = local("sessions.store", { version: 2, params: {}, m
 ```ts
 const RowsV1 = defineTable("sessions.sessions", { version: 1, columns: { id: …, environment: str(), … }, key: ["id"],
 	indexes: { working: ["state", "archivedAt"] } });                     // one index per query's order
-// A changed definition is a new version: stored rows migrate (p3-base's data survives updates), never edited in place.
+// A changed definition is a new version: stored rows migrate (a lasting deploy's data survives updates), never edited.
 const Rows = evolveTable(RowsV1, (t) => t.rename("environment", "machine"));
 
 host.serve(SessionsStore, (_params, self) => {
@@ -235,16 +235,16 @@ contract's names) is not in p4's API: `thingServer` replaces that pattern; never
   `commitIf` goes when the things layer adopts it).
 - A table's definition (columns, key, indexes) is part of its version: changing it means a new version and a migration.
   Chord refuses to open a version recorded with another definition ("a history edited in place"). Until p4's first
-  deploy (p3-base switching from p3 to p4, once p4 can sign in and show its chrome) p4's tables and contracts change in
-  place at version 1 and stored data may be wiped (decision 144). From that deploy stored data survives updates
-  (decision 125): no data directory is deleted for a new build, and nothing is changed in place, however small the
-  change and however short the old shape was on main. Every changed stored definition then comes with its migration and
-  a test of it: `evolveTable` to a new version for a table (p3's `apps/p3/plugins/sessions/store.ts`, `RowsV2`),
-  `migrate(old, from)` for a `json` column (`apps/p3/plugins/sessions/defaults.ts`) and for a document
-  (`packages/chord/src/documents/README.md`). A contract whose members change bumps its `version`: that is the wire's
-  version, nothing stored migrates with it. The migrations are collapsed once before the first release ([ERNDL-1192 A
-  clean first release: collapse migrations and reset stored versions to
-  1](https://linear.app/earendil/issue/ERNDL-1192)).
+  lasting deploy (the team's own p4; p4.mariozechner.at, where every landing deploys, is an ephemeral test instance
+  whose data is wiped whenever that is simpler) p4's tables and contracts change in place at version 1 and stored data
+  may be wiped (decision 144). From that deploy stored data survives updates (decision 125): no data directory is
+  deleted for a new build, and nothing is changed in place, however small the change and however short the old shape was
+  on main. Every changed stored definition then comes with its migration and a test of it: `evolveTable` to a new
+  version for a table (p3's `apps/p3/plugins/sessions/store.ts`, `RowsV2`), `migrate(old, from)` for a `json` column
+  (`apps/p3/plugins/sessions/defaults.ts`) and for a document (`packages/chord/src/documents/README.md`). A contract
+  whose members change bumps its `version`: that is the wire's version, nothing stored migrates with it. The migrations
+  are collapsed once before the first release ([ERNDL-1192 A clean first release: collapse migrations and reset stored
+  versions to 1](https://linear.app/earendil/issue/ERNDL-1192)).
 
 **Lists**
 - A list member is `listOf(Row)` (`{ rows, moreAfter }`), and a `self.list` value backs only such a member (Chord
@@ -398,4 +398,4 @@ are target-api §2 to §6, the kind in `contract.ts`, `thingServer`, `thingHarne
 | Tests named after review rounds ("round 3", "Astra's repro") | name the case after the rule it pins; the reviewer and round go in a comment beside it |
 | A helper copied into the next plugin instead of shared (`useAction` and `failureText` word for word in two views; `person`, `holding`, `refused` in each kind's tests) | move it where both can import it in the change that needs the second copy: `apps/p3/plugins/things/test/kind-server.ts` for tests, `useErrorText` of `apps/p3/plugins/things/contract.web.tsx` for a failure's text (p3's) |
 | A plugin's or a kind's name written out as a string where it is compared (`by.plugin === "@earendil-works/p3-prompt"`, `"sessions.session"` written out in two other plugins beside its owner's `SESSION_KIND`) | import the owner's contract constant (`MACHINE_KIND`), or pass the data instead of asking who called (a `create.input`, a registry entry's `plugin`) |
-| A table's definition changed in place (a column added to a version that was already on main): Chord refused to open the stores written by the build before, and a running Pi's update broke | never in place once a Pi runs on it (for p4: from its first deploy, p3-base switching to p4; before it a version-1 table changes in place): `evolveTable` to a new version with a migration and its test, in the same commit; a contract whose members change bumps its `version` (decision 125) |
+| A table's definition changed in place (a column added to a version that was already on main): Chord refused to open the stores written by the build before, and a running Pi's update broke | never in place once a Pi runs on it (for p4: from its first lasting deploy, the team's own, not the ephemeral p4.mariozechner.at; before it a version-1 table changes in place): `evolveTable` to a new version with a migration and its test, in the same commit; a contract whose members change bumps its `version` (decision 125) |

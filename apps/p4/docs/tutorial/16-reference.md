@@ -314,8 +314,8 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 
 Between steps: before step 5 the View menu writes only `?view=` (it remembers nothing), Start in waits, the rail uses
 fixed defaults, logins keep their credentials in the providers store and `/me` keeps `MeSections`. Until p4's first
-deploy (p3-base switching from p3 to p4) any step may change tables and contracts in place at version 1; from then every
-change bumps its version.
+lasting deploy (the team's own p4, not the ephemeral test instance p4.mariozechner.at) any step may change tables and
+contracts in place at version 1; from then every change bumps its version.
 
 ## Recap
 

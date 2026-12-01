@@ -2759,12 +2759,13 @@ per delete. The kinds' own gone tables (notes, checklist, canvas) go.
 
 ## 23. Data
 
-- **Until p4's first deploy, p4's contracts and tables change in place at version 1** (decision 144): stored data may
-  be wiped, nobody writes migrations. p4's first deploy is p3-base switching from p3 to p4, once p4 can sign in and
-  show its chrome; until then p3-base runs p3, and p4's data starts fresh at the switch.
-- **From p4's first deploy** (decision 125): every change bumps its version: a table's with `evolveTable`; a kind's
-  change, of its members or its ticks, is its next version (below); a contract's change, its `evolve`. The decisions
-  that set a date for this (Monday 2026-11-30) keep their text as records of their time.
+- **Until p4's first lasting deploy, p4's contracts and tables change in place at version 1** (decision 144): stored
+  data may be wiped, nobody writes migrations. p4.mariozechner.at, where every landing deploys p4, is an ephemeral test
+  instance: its data is wiped whenever that is simpler, so it is no lasting deploy. The first lasting deploy is the
+  team's own p4, whose data must survive updates; it starts the migrations.
+- **From p4's first lasting deploy** (decision 125): every change bumps its version: a table's with `evolveTable`; a
+  kind's change, of its members or its ticks, is its next version (below); a contract's change, its `evolve`. The
+  decisions that set a date for this (Monday 2026-11-30) keep their text as records of their time.
 - **A thing's data lives as long as its thing:** `deleted` clears it, and runs again after calls still running at the
   delete have ended (section 22).
 
