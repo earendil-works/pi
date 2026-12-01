@@ -127,7 +127,7 @@ export type ServerRuntime = {
 	readonly plugins: PluginsView;
 	/**
 	 * A runner's report of session `session`'s worker: its `ready` report and each reload's, and its exit, in that
-	 * order (what `control.plugins`' `failedAtStart` shows of each running worker). A wrap that runs workers elsewhere
+	 * order (what `control.plugins`' `failures` shows of each running worker). A wrap that runs workers elsewhere
 	 * reports its own the same way.
 	 */
 	workerReported(session: string, report: WorkerPluginsReport): void;
@@ -149,8 +149,8 @@ export type PluginsView = {
 	readonly marks: FollowAttach<PluginMarks>;
 	/** The last discovery's plugins and problems, as rows: a new value only when a row changed. */
 	readonly discovery: FollowAttach<DiscoveryRows>;
-	/** Each host that runs, with its plugins failing there now outside the last apply. */
-	readonly failedAtStart: FollowAttach<HostFailures[]>;
+	/** Each host that runs, with its plugins failing there now. */
+	readonly failures: FollowAttach<HostFailures[]>;
 	/** The last settled apply (`null` until the first), the record `apply` answers. */
 	readonly lastApply: FollowAttach<ApplyRecord | null>;
 	/**

@@ -21,7 +21,7 @@ describe("an idle plugins view", () => {
 		assert.deepEqual((await view.discovery(recording(), context))?.value, { plugins: [], problems: [] });
 		assert.equal((await view.lastApply(recording(), context))?.value, null);
 		const observer = recording();
-		await view.failedAtStart(observer, context);
+		await view.failures(observer, context);
 		failures.worker("s1", { kind: "ready", report: { failed: [] } });
 		assert.deepEqual(observer.values, [[{ host: "s1", failed: [] }]]);
 	});

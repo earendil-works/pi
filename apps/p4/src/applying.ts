@@ -26,7 +26,7 @@ import { type PluginFailures, SERVER_HOST, WEB_HOST } from "./plugin-failures.ts
 
 /** What the apply path works with. */
 export type ApplyingOptions = {
-	readonly plugins: Pick<Plugins, "apply">;
+	readonly plugins: Pick<Plugins, "apply" | "state">;
 	readonly bases: Bases;
 	/**
 	 * The rollout's steps, in order: the server's, the runner's (the running workers), the page's publish; made for each
@@ -57,17 +57,20 @@ export class Applying {
 		const comparison = await bases.compared(requester);
 		const steps = this.#options.steps();
 		const run = rolloutContext(requester, this.#own);
+		// The plugins the rollout ships, as its first step gets them (every step gets the same build).
+		let shipped: ReadonlySet<string> = new Set();
 		const server: RolloutStep = {
 			...steps.server,
 			reload: (built, context) => {
 				run.started();
+				shipped = new Set([...built.facets.map(({ plugin }) => plugin), ...built.removed]);
 				return steps.server.reload(built, context);
 			},
 		};
 		const recorded = (async () => {
 			try {
 				const applied = await plugins.apply([server, steps.workers, steps.web], run.context);
-				return { ...applied, comparison, record: this.#record(applied, comparison) };
+				return { ...applied, comparison, record: this.#record(applied, comparison, shipped) };
 			} finally {
 				run.release();
 			}
@@ -77,9 +80,12 @@ export class Applying {
 		return awaitWithContext(recorded, requester);
 	}
 
-	/** Records `applied` with `comparison` as the next apply: its number, the failures it cleared, and the file. */
-	#record(applied: AppliedChanges, comparison: BaseComparison): ApplyRecord {
-		const { records, failures } = this.#options;
+	/**
+	 * Records `applied` (which shipped `shipped`) with `comparison` as the next apply: its number, the hosts' current
+	 * failures, and the file.
+	 */
+	#record(applied: AppliedChanges, comparison: BaseComparison, shipped: ReadonlySet<string>): ApplyRecord {
+		const { plugins, records, failures } = this.#options;
 		const record: ApplyRecord = {
 			seq: records.next(),
 			at: Date.now(),
@@ -99,6 +105,10 @@ export class Applying {
 				}
 			}
 		}
+		// A shipped plugin Chord no longer marks dirty set up on every host of every step: no host fails it now, also
+		// one whose step had nothing to reload (code back to the bytes it runs: the page's publish, a worker's skip).
+		const dirty = new Set(plugins.state.value.dirty);
+		failures.cleared([...shipped].filter((plugin) => !dirty.has(plugin)));
 		records.record(record);
 		return record;
 	}

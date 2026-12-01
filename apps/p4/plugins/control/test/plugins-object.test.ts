@@ -45,7 +45,7 @@ function base() {
 			plugins: [{ plugin: "a", root: "/r", facets: ["web"] }],
 			problems: [],
 		}),
-		failedAtStart: new FollowedValue<HostFailures[]>([{ host: "server", failed: [] }]),
+		failures: new FollowedValue<HostFailures[]>([{ host: "server", failed: [] }]),
 		lastApply: new FollowedValue<ApplyRecord | null>(null),
 	};
 	const asked = { recordBases: 0, applies: 0 };
@@ -54,7 +54,7 @@ function base() {
 		plugins: {
 			marks: values.marks.attach,
 			discovery: values.discovery.attach,
-			failedAtStart: values.failedAtStart.attach,
+			failures: values.failures.attach,
 			lastApply: values.lastApply.attach,
 			recordBases: () => void asked.recordBases++,
 		},
@@ -110,7 +110,7 @@ describe("control.plugins", () => {
 		await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(ControlPlugins, {});
-				assert.deepEqual(ref.failedAtStart.value, [{ host: "server", failed: [] }]);
+				assert.deepEqual(ref.failures.value, [{ host: "server", failed: [] }]);
 			},
 			context,
 			{ principal: owner },
@@ -121,15 +121,15 @@ describe("control.plugins", () => {
 		await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(ControlPlugins, {});
-				assert.deepEqual(observers(), { marks: 1, discovery: 1, failedAtStart: 1, lastApply: 1 });
+				assert.deepEqual(observers(), { marks: 1, discovery: 1, failures: 1, lastApply: 1 });
 				assert.equal(b.asked.recordBases, 1);
 				(await ref.plugins.watch(ctx)).start(async () => {});
 				assert.deepEqual(ref.plugins.value, [{ plugin: "a", root: "/r", facets: ["web"] }]);
 				b.values.marks.set({ dirty: ["a"], install: [], set: false, base: ["/p4/src/app.ts"] });
 				await until(ref.marks, (marks) => marks.dirty.includes("a"), within("the marks", ctx));
 				assert.deepEqual(ref.marks.value.base, ["/p4/src/app.ts"]);
-				b.values.failedAtStart.set([{ host: "server", failed: [{ plugin: "a", lines: ["a: broken"] }] }]);
-				await until(ref.failedAtStart, (hosts) => hosts[0]?.failed.length === 1, within("the failures", ctx));
+				b.values.failures.set([{ host: "server", failed: [{ plugin: "a", lines: ["a: broken"] }] }]);
+				await until(ref.failures, (hosts) => hosts[0]?.failed.length === 1, within("the failures", ctx));
 				ref.release();
 			},
 			context,

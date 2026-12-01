@@ -211,7 +211,6 @@ export {
 	BaseComparison,
 	ControlPlugins,
 	FailedPlugin,
-	type FailureView,
 	failingPlugins,
 	HostFailures,
 	PluginMarks,

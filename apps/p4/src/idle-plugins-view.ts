@@ -12,7 +12,7 @@ export function idlePluginsView(failures: PluginFailures): PluginsView {
 	return {
 		marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], set: false, base: [] }).attach,
 		discovery: new FollowedValue<DiscoveryRows>({ plugins: [], problems: [] }).attach,
-		failedAtStart: failures.followed.attach,
+		failures: failures.followed.attach,
 		lastApply: new FollowedValue<ApplyRecord | null>(null).attach,
 		recordBases: () => {},
 	};

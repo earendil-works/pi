@@ -1,7 +1,8 @@
-// The owner's live view of plugins and Apply (`control.plugins`, target §21): what every plugin is, what is changed or
-// failing, the last apply as the base recorded it, and `apply()`. Data only, promised through `/v1`: the chrome's
-// Plugins chip and Super Admin's Plugins tab hold it, and read a plugin's state with `pluginState` and
-// `failingPlugins`, so the one rule (failed wins over changed; a failure counts only on a host that runs) is written once.
+// The owner's live view of plugins and Apply (`control.plugins`, target §21): what every plugin is, what is changed,
+// what fails now on each host that runs, the last apply as the base recorded it (history), and `apply()`. Data only,
+// promised through `/v1`: the chrome's Plugins chip and Super Admin's Plugins tab hold it, and read a plugin's state
+// with `failingPlugins` and `pluginState`, so the one rule (failed wins over changed; a failure counts only while it is
+// a running host's current one) is written once.
 
 import {
 	arr,
@@ -73,7 +74,8 @@ export type ApplyRecord = Static<typeof ApplyRecord>;
 
 /**
  * A host that runs (`server`; `web` once the page's first set is published; each running worker by its session's id),
- * with the plugins failing there now that the last apply does not show (empty when none).
+ * with the plugins failing there now (empty when none): what its start reported, less what a reload reloaded since, plus
+ * what failed again.
  */
 export const HostFailures = obj({ host: str(), failed: arr(FailedPlugin) });
 
@@ -100,8 +102,9 @@ export type PluginMarks = Static<typeof PluginMarks>;
 
 /**
  * The owner's live view of plugins, for the owner only (the things plugin's `admitOwner`): `plugins` and `problems`
- * are followed only while watched (a holder showing only a status never gets them); `apply()` runs the base's one apply
- * path and answers its record's number, the record itself arriving as `lastApply`.
+ * are followed only while watched (a holder showing only a status never gets them); `failures` is each running host's
+ * current failures, `lastApply` the last apply as recorded (history: a host it names may have restarted since);
+ * `apply()` runs the base's one apply path and answers its record's number, the record itself arriving as `lastApply`.
  */
 export const ControlPlugins = remote("control.plugins", {
 	version: 1,
@@ -113,7 +116,7 @@ export const ControlPlugins = remote("control.plugins", {
 		plugins: whileFollowed(arr(PluginRow)),
 		problems: whileFollowed(arr(ProblemRow)),
 		marks: PluginMarks,
-		failedAtStart: arr(HostFailures),
+		failures: arr(HostFailures),
 		lastApply: union([nul(), ApplyRecord]),
 	},
 	methods: {
@@ -122,30 +125,10 @@ export const ControlPlugins = remote("control.plugins", {
 	},
 });
 
-/** What `failingPlugins` reads of `control.plugins`. */
-export type FailureView = {
-	readonly failedAtStart: readonly HostFailures[];
-	readonly lastApply: ApplyRecord | null;
-};
-
-/**
- * The plugins failing now: in a host's `failedAtStart` entry, or failed in the last apply on a host that runs (one with
- * an entry); an exited worker's outcome in the last apply is history.
- */
-export function failingPlugins(view: FailureView): ReadonlySet<string> {
+/** The plugins failing now on some host that runs (`control.plugins`' `failures`); the last apply is not read. */
+export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<string> {
 	const failing = new Set<string>();
-	const running = new Set<string>();
-	for (const { host, failed } of view.failedAtStart) {
-		running.add(host);
-		for (const { plugin } of failed) failing.add(plugin);
-	}
-	for (const { hosts } of view.lastApply?.steps ?? []) {
-		for (const applied of hosts) {
-			if (applied.kind === "reloaded" && running.has(applied.host)) {
-				for (const { plugin } of applied.failed) failing.add(plugin);
-			}
-		}
-	}
+	for (const { failed } of failures) for (const { plugin } of failed) failing.add(plugin);
 	return failing;
 }
 

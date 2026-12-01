@@ -157,8 +157,9 @@ tree the path to open, without paging through any list.
 `control.plugins`: every plugin with its root and state, Apply, the last apply's outcome per host (the server, each
 worker, the page build) with each failure as Chord reports it (`file:line:column: text`), and "Restart needed" with the
 files when base code changed (chapter 15). The chip and the tab read a plugin's state with one rule from the control
-plugin's contract: `failingPlugins(view)` and `pluginState(plugin, marks, failing)` (failed wins over changed). A plugin
-whose new code fails keeps its old code, so every tab keeps its last good view; the owner sees the error above it. A good apply of the coding plugin re-renders Coding's tab in place.
+plugin's contract: `failingPlugins(failures)` (every running host's current failures) and `pluginState(plugin, marks,
+failing)` (failed wins over changed). A plugin whose new code fails keeps its old code, so every tab keeps its last good
+view; the owner sees the error above it. A good apply of the coding plugin re-renders Coding's tab in place.
 
 ### Setup agents and the Send footgun
 

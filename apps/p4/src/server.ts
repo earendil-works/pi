@@ -332,7 +332,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			plugins: {
 				marks: plugins.marks,
 				discovery: plugins.discoveryRows.attach,
-				failedAtStart: failures.followed.attach,
+				failures: failures.followed.attach,
 				lastApply: records.followed.attach,
 				recordBases: () => bases.record(),
 			},

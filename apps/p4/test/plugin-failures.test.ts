@@ -1,7 +1,7 @@
-// Each running host's current failures (`src/plugin-failures.ts`, `control.plugins`' `failedAtStart`): a start sets
-// a host's entry (the server's load, the page's first web set, a worker's `ready`), a reload's report takes out what it
-// reloaded, a worker's exit removes its entry; a running host without failures has an empty entry; an unchanged
-// entry's object stays the same.
+// Each running host's current failures (`src/plugin-failures.ts`, `control.plugins`' `failures`): a start sets a
+// host's entry (the server's load, the page's first web set, a worker's `ready`), a reload's report takes out what
+// it reloaded and puts in what failed again, a plugin an apply set up everywhere leaves every entry, a worker's exit
+// removes its entry; a running host without failures has an empty entry; an unchanged entry's object stays the same.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -26,14 +26,19 @@ function shown(failures: PluginFailures): Record<string, string[]> {
 }
 
 describe("each running host's failures", () => {
-	it("are the server's start's, until a reload of the server reloads them: a plugin repaired by an apply shows none", () => {
+	it("are the server's start's, less what a reload repaired, plus what failed again in it (also an unrelated apply's)", () => {
 		const failures = new PluginFailures();
 		failures.serverStarted(failing("a", "b"));
 		assert.deepEqual(shown(failures), { server: ["a", "b"] });
 		failures.reloaded("server", reload(["a"]));
 		assert.deepEqual(shown(failures), { server: ["b"] });
-		// Failing again: the apply's record has it now.
-		failures.reloaded("server", reload([], ["b"]));
+		// Failing again, rebuilt by an apply of another plugin: still failing, now with its new lines.
+		failures.reloaded("server", reload(["other"], ["b"]));
+		assert.deepEqual(shown(failures), { server: ["b"] });
+		// A plugin whose new code fails in an apply, though it set up at the start, fails now.
+		failures.reloaded("server", reload([], ["b", "c"]));
+		assert.deepEqual(shown(failures), { server: ["b", "c"] });
+		failures.reloaded("server", reload(["b", "c"]));
 		assert.deepEqual(shown(failures), { server: [] });
 	});
 
@@ -46,7 +51,7 @@ describe("each running host's failures", () => {
 		assert.deepEqual(shown(failures), { web: [] });
 	});
 
-	it("are a worker's latest start's, less what its reloads reloaded, and gone with it", () => {
+	it("are a worker's latest start's, less what its reloads reloaded, plus what failed in them, and gone with it", () => {
 		const failures = new PluginFailures();
 		failures.worker("s1", { kind: "ready", report: failing("a", "b") });
 		failures.worker("s2", { kind: "ready", report: failing() });
@@ -54,14 +59,28 @@ describe("each running host's failures", () => {
 		// A reload lists only what it reloaded: `b`, not reloaded, still fails there.
 		failures.worker("s1", { kind: "reloaded", report: reload(["a"]) });
 		assert.deepEqual(shown(failures), { s1: ["b"], s2: [] });
+		failures.worker("s2", { kind: "reloaded", report: reload([], ["e"]) });
+		assert.deepEqual(shown(failures), { s1: ["b"], s2: ["e"] });
 		failures.worker("s1", { kind: "exited" });
-		assert.deepEqual(shown(failures), { s2: [] });
-		// The session's next worker: its own entry.
+		assert.deepEqual(shown(failures), { s2: ["e"] });
+		// The session's next worker: its own entry, nothing of the worker before it.
 		failures.worker("s1", { kind: "ready", report: failing("c") });
-		assert.deepEqual(shown(failures), { s2: [], s1: ["c"] });
+		assert.deepEqual(shown(failures), { s2: ["e"], s1: ["c"] });
 	});
 
-	it("publish nothing for a reload that took nothing out or an exit of a host with no entry", () => {
+	it("leave out a plugin an apply set up everywhere, on every host; publish nothing when no entry had it", () => {
+		const failures = new PluginFailures();
+		failures.serverStarted(failing("a", "b"));
+		failures.worker("s1", { kind: "ready", report: failing("a") });
+		failures.cleared(["a"]);
+		assert.deepEqual(shown(failures), { server: ["b"], s1: [] });
+		const before = failures.followed.value;
+		failures.cleared(["z"]);
+		failures.cleared([]);
+		assert.equal(failures.followed.value, before);
+	});
+
+	it("publish nothing for a reload that took nothing out and failed nothing, or an exit of a host with no entry", () => {
 		const failures = new PluginFailures();
 		failures.serverStarted(failing("a"));
 		const before = failures.followed.value;

@@ -20,7 +20,7 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 				plugins: self.derive([discovery], ([rows]) => rows.plugins),
 				problems: self.derive([discovery], ([rows]) => rows.problems),
 				marks: self.follow((observer, ctx) => view().marks(observer, ctx)),
-				failedAtStart: self.follow((observer, ctx) => view().failedAtStart(observer, ctx)),
+				failures: self.follow((observer, ctx) => view().failures(observer, ctx)),
 				lastApply: self.follow((observer, ctx) => view().lastApply(observer, ctx)),
 				apply: async (_args, ctx) => ({ seq: (await runtime.value.apply(ctx)).record.seq }),
 			};

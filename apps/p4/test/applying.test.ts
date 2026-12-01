@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
-import type { AppliedChanges, Built, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
+import type { AppliedChanges, Built, Plugins, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
 import { ApplyRecords } from "../src/apply-records.ts";
 import { Applying } from "../src/applying.ts";
 import { INSTALLED_BASES } from "../src/base-code.ts";
@@ -36,18 +36,24 @@ function step(name: string, host: string, reloaded: ReturnType<typeof report>, g
 	};
 }
 
-/** Chord's apply as far as the path relies on it: its turn, then each step in order, stopping at an aborted context. */
-function chordApply(turn: Promise<void>) {
+/**
+ * Chord's apply as far as the path relies on it: its turn, then each step in order with a build of `shipped`, stopping
+ * at an aborted context; the marks after it name `dirty` (what failed somewhere stays dirty).
+ */
+function chordApply(turn: Promise<void>, shipped: readonly string[] = [], dirty: readonly string[] = []) {
 	const ran: string[] = [];
+	const built = { facets: shipped.map((plugin) => ({ plugin })), plugins: {}, removed: [] } as unknown as Built;
 	return {
 		ran,
+		// The marks the path reads once the apply settled.
+		state: { value: { dirty, install: [], set: false, base: [] } } as unknown as Plugins["state"],
 		apply: async (steps: readonly RolloutStep[], ctx: Context): Promise<AppliedChanges> => {
 			await turn;
 			const done: AppliedChanges["steps"][number][] = [];
 			for (const each of steps) {
 				ctx.abortSignal?.throwIfAborted();
 				ran.push(each.name);
-				done.push({ name: each.name, hosts: (await each.reload({} as Built, ctx)).hosts });
+				done.push({ name: each.name, hosts: (await each.reload(built, ctx)).hosts });
 			}
 			return { steps: done, stopped: undefined, restartNeeded: ["/p4/src/app.ts"] };
 		},
@@ -111,6 +117,23 @@ describe("the one apply path", () => {
 		assert.deepEqual(failures.followed.value, [{ host: "server", failed: [] }]);
 		assert.equal(records.followed.value, first.record);
 		assert.equal((await path.apply(context)).record.seq, 2);
+	});
+
+	it("takes a shipped plugin Chord marks clean out of every host, also one whose step reloaded nothing; a dirty one stays", async () => {
+		failures.serverStarted({ failed: [{ plugin: "b", error: new Error("b: broken") }] });
+		failures.webStarted([{ plugin: "c", lines: ["c.tsx:1:2: broken"] }]);
+		failures.worker("s9", { kind: "ready", report: { failed: [{ plugin: "b", error: new Error("b: broken") }] } });
+		// `b` and `c` shipped; `c` fails again on the page (so Chord keeps it dirty), `b` set up everywhere, the
+		// worker running it already (nothing shipped there).
+		await applying(chordApply(Promise.resolve(), ["b", "c"], ["c"])).apply(context);
+		assert.deepEqual(
+			failures.followed.value.map(({ host, failed }) => ({ host, plugins: failed.map(({ plugin }) => plugin) })),
+			[
+				{ host: "server", plugins: [] },
+				{ host: "web", plugins: ["c"] },
+				{ host: "s9", plugins: [] },
+			],
+		);
 	});
 
 	it("builds and records nothing for a requester gone before the rollout's first step", async () => {
