@@ -43,7 +43,8 @@ command, the release, the bases, an apply after a base edit).
 
 **1. Plugin** (milliseconds): one facet built as production builds it, on an in-memory host with its kind's
 principal, address and API modules, beside the base's facet as the real host has it: on the server `ServerRuntime`
-(a server that does not listen, starts no session worker and applies nothing) and the base's registries
+(a server that does not listen, starts no session worker and applies nothing; its `plugins` view shows nothing but
+the failures a runner reports through `workerReported`) and the base's registries
 (`WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `ServerCommands`, composed as the server composes them), on a worker `WorkerRuntime`
 and `WorkerBusy`. Each test gets a temporary directory of its own (the runtime's `dataDir` or `dir`), removed at its
 close. Chord's HTTP component is not there: its registries (`Http`, `Authenticators`) are collected for the test
@@ -86,7 +87,7 @@ user root (`userRoot`), where a test writes plugins of its own and applies them.
 base records the link as it records a page's), `token(principal)` (a bearer token for an HTTP route's request; the
 test sign-ins end when the server stops), `host` (the server's host: `root`, the base's registries),
 `plugins` (the watcher's marks), `workers(ctx)` (the state of the runner the base uses, its wraps included),
-`apply(ctx)` (with its `restartNeeded` and `comparison`), `restart(ctx)`, `stop(ctx)` (the data directory kept) and
+`apply(ctx)` (through the base's one apply path: with its `restartNeeded`, `comparison` and `record`), `restart(ctx)`, `stop(ctx)` (the data directory kept) and
 `close(ctx)`; workers idle 300 ms by default (`idleMs`). The test sign-ins sit beside the built-in sign-in plugin,
 whose link check judges a link by the token it carries and leaves a test token (another shape) alone. The tests' own `test/support.ts` adds the probe (`PROBE`:
 a plugin under test that drives a session's worker, serves the route's `SessionAgent` as a test sets it with `letIn` and

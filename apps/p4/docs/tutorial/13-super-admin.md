@@ -156,8 +156,9 @@ tree the path to open, without paging through any list.
 **Plugins** node and tab, and the top bar a chip ("1 plugin changed"), all over the owner's remote object
 `control.plugins`: every plugin with its root and state, Apply, the last apply's outcome per host (the server, each
 worker, the page build) with each failure as Chord reports it (`file:line:column: text`), and "Restart needed" with the
-files when base code changed (chapter 15). A plugin whose new code fails keeps its old code, so every tab keeps its
-last good view; the owner sees the error above it. A good apply of the coding plugin re-renders Coding's tab in place.
+files when base code changed (chapter 15). The chip and the tab read a plugin's state with one rule from the control
+plugin's contract: `failingPlugins(view)` and `pluginState(plugin, marks, failing)` (failed wins over changed). A plugin
+whose new code fails keeps its old code, so every tab keeps its last good view; the owner sees the error above it. A good apply of the coding plugin re-renders Coding's tab in place.
 
 ### Setup agents and the Send footgun
 
@@ -714,7 +715,7 @@ gone straight through to `ticks_set`, and the warning in the Who may table would
 | `PaneLayout`, `HostedView`, `ViewHostProvider` | the pane grid; a tab hosting its view with its piece; a view host's `openTarget` |
 | `RouteShape { parse, format }` | a view's piece of the address (Super Admin's: the focused tab's key and view) |
 | `moveThing`, `unlinkThing({ thing, expect })`, `archiveThing` | Move to, Delete or Remove from here, Archive and Restore |
-| `control.plugins` | the owner's Plugins tab and chip |
+| `control.plugins`, `failingPlugins`, `pluginState` | the owner's Plugins tab and chip, and the one rule of a plugin's state |
 | `Settings`, `ShareAndTicks` | a target's Settings face, a thing's Who may table |
 | `people_manage`, `ticks_set` | the things layer's agent tools for an agent holding Manage people or Manage ticks |
 | Start in, `views` | preferences that shape navigation: where a page load at `/` goes, which view a workspace opens in |
