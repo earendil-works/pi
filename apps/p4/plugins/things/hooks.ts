@@ -36,7 +36,7 @@ export type WorkspaceMakingAnswer<R> =
 	| { readonly input?: R; readonly showsThings?: boolean; readonly view?: string }
 	| undefined;
 
-/** What `making` of a part getting `M` may answer: a workspace member's `WorkspaceMakingAnswer`, else `MakingAnswer`. */
+/** What `making` of a part getting `M` answers: a workspace member's `WorkspaceMakingAnswer`, else `MakingAnswer`. */
 export type AnswerOf<M> = M extends { readonly parent: string; readonly "~resolved"?: infer R }
 	? WorkspaceMakingAnswer<R>
 	: MakingAnswer;

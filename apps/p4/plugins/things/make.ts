@@ -263,8 +263,8 @@ function mayNotMake(request: MakeRequest, member: Member): Error {
 }
 
 /**
- * The commit's check for a caller over the wire (target §8): `makes` offers them the pair in the workspace now, asked in
- * the same operation as the write; refused with `mayNotMake`.
+ * The commit's check for a caller over the wire (target §8): `makes` offers them the pair in the workspace now, asked
+ * in the same operation as the write; refused with `mayNotMake`.
  */
 function offered(request: MakeRequest, caller: Caller, member: Member, ctx: Ctx<P4Principal>): Checked<string> {
 	return {

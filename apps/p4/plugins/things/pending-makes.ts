@@ -1,5 +1,5 @@
-// Pending makes (target §4, §8): a make is two persisted jobs of the things store (Chord's jobs, design §15), so a crash
-// at any point is cleaned up or finished by Chord's own resume.
+// Pending makes (target §4, §8): a make is two persisted jobs of the things store (Chord's jobs, design §15), so a
+// crash at any point is cleaned up or finished by Chord's own resume.
 // - `things.making`, started in a commit of its own before the first `making` runs, settles when the make commits or
 //   is undone. Cut off by a crash or a stop of the store (a reload of the things plugin past its drain) it is abandoned
 //   (`resume: "abandon"`), and its `finish` cleans up a make that did not commit: in its own transaction it starts the
@@ -8,10 +8,10 @@
 // - `things.made`, started in the make's commit, runs the thing's `made` hooks (the family's, then the family member's)
 //   and is rerun after a crash (`resume: "rerun"`: the hooks are safe to repeat). It waits until hooks that read the
 //   thing's declaration are registered (target §7: as a delete waits); before each part it reads the thing and the
-//   hooks again (the thing gone: it is over, so no hook starts after the thing's `deleted`); a hook that throws is tried
-//   again with backoff, its attempts and last error in the run's state (what `info.seeds` reads); a removal of the
-//   thing aborts its run. A run cut off by five crashes in a row starts again carrying the incarnation it crashed in,
-//   and in that incarnation first waits for new code (`jobs.ts`).
+//   hooks again (the thing gone: it is over, so no hook starts after the thing's `deleted`); a hook that throws is
+//   tried again with backoff, its attempts and last error in the run's state (what `info.seeds` reads); a removal of
+//   the thing aborts its run. A run cut off by five crashes in a row starts again carrying the incarnation it crashed
+//   in, and in that incarnation first waits for new code (`jobs.ts`).
 
 import {
 	arr,
@@ -208,7 +208,7 @@ export class PendingMakesRun {
 		});
 		this.#made = self.job(MadeJob, {
 			run: async (args, ctx) => {
-				// Started again after a crash loop in this incarnation: only new code may try again (D413).
+				// Started again after a crash loop in this incarnation: only new code may try again (decision 181).
 				await passCrashGate(
 					args.crashedIn,
 					(gate) => this.#waiting(() => this.#store.changed(args, gate), gate),
@@ -300,8 +300,8 @@ export class PendingMakesRun {
 	}
 
 	/**
-	 * A `made` waiting for a registration (its hooks, or new code after a crash loop): counted when the wait starts, what a
-	 * test (and an operator) can see of a run that waits.
+	 * A `made` waiting for a registration (its hooks, or new code after a crash loop): counted when the wait starts, what
+	 * a test (and an operator) can see of a run that waits.
 	 */
 	#waiting<T>(wait: () => Promise<T>, ctx: Ctx<P4Principal>): Promise<T> {
 		ctx.telemetry.metrics?.counter("things.made.waits").add(1);

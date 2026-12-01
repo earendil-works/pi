@@ -49,7 +49,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 			const parentArgs = self.derive([line], ([{ rows }]) => ({ workspace: rows[0]?.parent ?? "" }));
 			const parent = self.liveQuery(store.workspaces.one, parentArgs, { first: 1 });
 			const caller = callerOfPrincipal(principal);
-			const by = sourceOfPrincipal(principal);
+			const source = sourceOfPrincipal(principal);
 			const actor = actorOfPrincipal(principal);
 			return {
 				info: self.derive([line, parent, own], ([lines, parents, answer]) =>
@@ -106,12 +106,12 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					await mustBeHere(store, workspace, thing, ctx);
 					return store.setView({ thing, view }, ctx);
 				},
-				putIn: ({ party }, ctx) => store.putParty({ workspace, party, source: by, caller }, ctx),
+				putIn: ({ party }, ctx) => store.putParty({ workspace, party, source, caller }, ctx),
 				takeOut: ({ party }, ctx) => store.removeParty({ workspace, party }, ctx),
 				hideParty: ({ party, shown }, ctx) =>
 					store.setSwitch({ workspace, item: { kind: "party", party }, shown }, ctx),
 				setShowsPeople: ({ shown }, ctx) => store.setDefaults({ workspace, showsPeople: shown }, ctx),
-				makeGroup: ({ name }, ctx) => store.makeWorkspaceGroup({ workspace, name, source: by }, ctx),
+				makeGroup: ({ name }, ctx) => store.makeWorkspaceGroup({ workspace, name, source }, ctx),
 				picker: ({ query }, ctx) => store.picker({ workspace, caller, query }, ctx),
 				// Given by Manage ticks: `setTick` comes with ERNDL-1247.
 			};

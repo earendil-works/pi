@@ -3,8 +3,8 @@
 // `makeTick` and `MAKE_ANY`. A tick covers pairs (kind, family member): `*` every pair, `<kind>` every member of the
 // kind, `<kind>/<member>` that one. A party's rows offer the pairs one of its given ticks covers and none of its
 // withheld ticks covers; the caller's offer is the union over the parties they count as, less what a tick withheld from
-// their named party covers (by every route, item 106), capped by the ceiling: the kind's and the member's `makers` admit
-// the caller (an agent only kinds that give agents a tick, decision 168), the member is installed (the server's
+// their named party covers (by every route, item 106), capped by the ceiling: the kind's and the member's `makers`
+// admit the caller (an agent only kinds that give agents a tick, decision 168), the member is installed (the server's
 // registry), and a workspace family member only where this workspace holds workspaces and its `madeIn` names this
 // workspace's member. The make catalog (the registered kinds and installed members as these rules read them) is built
 // once per kinds and family-members generation; `makes` is computed from it and the caller's rows, never stored.

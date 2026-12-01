@@ -1,8 +1,8 @@
 // `makes` (`makes.ts`, target §8; decisions 114, 168, 170), the rule alone over hand-made rows and a catalog of the
-// test kinds: the Make ticks' names and what each covers (`@make:*` every pair, `@make:<kind>` every member of the kind,
-// `@make:<kind>/<member>` that one); a party's withheld ticks take what they cover from it (a withheld member under a
-// wildcard drops only it), a tick withheld from the named party by every route; the ceiling (the kind's and member's
-// `makers`, an agent only kinds that give agents a tick, a leaf holds no workspaces, `madeIn`, only installed
+// test kinds: the Make ticks' names and what each covers (`@make:*` every pair, `@make:<kind>` every member of the
+// kind, `@make:<kind>/<member>` that one); a party's withheld ticks take what they cover from it (a withheld member
+// under a wildcard drops only it), a tick withheld from the named party by every route; the ceiling (the kind's and
+// member's `makers`, an agent only kinds that give agents a tick, a leaf holds no workspaces, `madeIn`, only installed
 // members); `familyMembers` `"all"` or the list; `mayMake`; the owner's offer kept per catalog; catalogs and offers
 // compared field by field.
 

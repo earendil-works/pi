@@ -77,7 +77,7 @@ const WORKSPACE_TICKS = [
 const TICKS = ["read", "write", "draw", "moderate", "read", "write", "draw", "moderate", "bash", "look"];
 const KINDS: KindTicks = kindTicksOf([Board, WorkspaceKind, Defaults, Login]);
 
-/** The kinds as `makes` reads them, written out (the reference uses no code of the plugin): the world's registered ones. */
+/** The kinds as `makes` reads them, written out (no code of the plugin): the world's registered ones. */
 const MAKE_KINDS: MakeKinds = [
 	{ name: Board.name, makers: "anyone", agents: true, members: [{ name: Board.name, makers: "anyone" }] },
 	{ name: Defaults.name, makers: "anyone", agents: true, members: [{ name: Defaults.name, makers: "anyone" }] },

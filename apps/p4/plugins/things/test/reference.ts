@@ -42,9 +42,9 @@ export type Answer =
 type Makers = "anyone" | "people" | "plugin";
 
 /**
- * The kinds as `makes` reads them, written out by the test (no code of the plugin): each kind's makers, whether it gives
- * agents a tick, and its installed family members (a `defineThing` kind's one, named as the kind) with their makers and,
- * for workspace members, `madeIn`, `leaf` and `app`.
+ * The kinds as `makes` reads them, written out by the test (no code of the plugin): each kind's makers, whether it
+ * gives agents a tick, and its installed family members (a `defineThing` kind's one, named as the kind) with their
+ * makers and, for workspace members, `madeIn`, `leaf` and `app`.
  */
 export type MakeKinds = readonly {
 	readonly name: string;

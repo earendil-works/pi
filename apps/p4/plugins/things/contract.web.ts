@@ -62,10 +62,10 @@ export function useAction(): Action {
 }
 
 /**
- * Makes a thing of `Kind` in `workspace` as the signed-in person, through `Workspace.makeThing` (target §8): only a pair
- * their `makes` there offers at the make's commit, the input checked on the server. The input is typed by the kind (a
- * family's: by the family member named, as `makeThing` on the server). Answers its id; refused for an ordinary reason
- * (no Make there, the input refused) with the refusal.
+ * Makes a thing of `Kind` in `workspace` as the signed-in person, through `Workspace.makeThing` (target §8): only a
+ * pair their `makes` there offers at the make's commit, the input checked on the server. The input is typed by the kind
+ * (a family's: by the family member named, as `makeThing` on the server). Answers its id; refused for an ordinary
+ * reason (no Make there, the input refused) with the refusal.
  */
 export type MakeIn = {
 	<C extends Contract, I>(

@@ -227,8 +227,8 @@ export type WorkspaceParts = FamilyParts & {
 };
 
 /**
- * What a workspace family member declares (target §8): input `I`, its resolved input `R` (what `made` gets); its default
- * ticks name ticks `T` (the family version's) and Make ticks.
+ * What a workspace family member declares (target §8): input `I`, its resolved input `R` (what `made` gets); its
+ * default ticks name ticks `T` (the family version's) and Make ticks.
  */
 export type WorkspaceMemberData<I extends Schema = Schema, R extends Schema = I, T extends string = WorkspaceTick> = {
 	readonly version: number;

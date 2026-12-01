@@ -8,8 +8,8 @@
 //   derive over one shared local per thing, granted Read as every p4 holder of the seed is (each side asserts every
 //   hold's grant): Chord's own cost of an admitted hold with the same granted members, no access model; what "over
 //   Chord's own" is measured against;
-// - `p3` (`--app p3`, recording the same names where it has the measure): main's things plugin (`support/things-p3-side.ts`),
-//   driven, not edited.
+// - `p3` (`--app p3`, recording the same names where it has the measure): main's things plugin
+//   (`support/things-p3-side.ts`), driven, not edited.
 // Heap and times run with no-op telemetry (the in-memory recorder keeps a record per add, a false leak); counted
 // work (reads, the write's wait, commit and adopt) runs once more per side with the recorder, apart. After the seed the
 // things plugin is reloaded, so the holds start cold. Measured: the heap per held thing; the holds' start and the
