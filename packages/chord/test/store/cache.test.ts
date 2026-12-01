@@ -4,9 +4,10 @@
 // that does not keep the key's, an index's or an intern field's value, interns the listed columns and holds less than
 // the row; the change feed tells each adopted commit once, inside its publication, with its rows before and after; and
 // distinct ids written and deleted leave no interned value, entry or heap behind.
+
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { str } from "../../src/contracts/index.ts";
+import { byEq, opt, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { type CachedRowOf, TableCache } from "../../src/store/cache.ts";
 import type { CachedRow } from "../../src/store/cache-index.ts";
@@ -156,6 +157,40 @@ describe("map", () => {
 			'map\'s record does not let its field "workspace" be written',
 		);
 		expect(cache.interned).toBe(0);
+	});
+
+	it("an absent opt column named like an Object.prototype member is absent: nothing interned, nothing filed", async () => {
+		const Vehicles = defineTable("vehicles", {
+			version: 1,
+			columns: { id: str(), constructor: opt(str()) },
+			key: ["id"],
+		});
+		const world = await cacheWorld();
+		const handle = await tableIn(world.store, Vehicles);
+		const { sql } = handle;
+		// Written by SQL: a `put` of a row without its `constructor` reads the inherited one too (the store's own case).
+		const rows = `(id, "constructor", "$v") VALUES ('a', NULL, 1), ('b', 'Ford', 1)`;
+		const insert = `INSERT OR REPLACE INTO "${sql.table}" ${rows}`;
+		await world.store.read((executor) => executor.run(insert), context);
+		const spec = { intern: ["constructor"], indexes: { byMaker: byEq("id", { where: { constructor: "Ford" } }) } };
+		for (const each of [spec, { ...spec, map: (row: CachedRow) => ({ ...row }) }]) {
+			const cache = new TableCache(Vehicles, sql.table, each, new Interner(), "app.store");
+			await cache.load(world.store, unreported, context);
+			// a, b and Ford: no inherited function interned for a's absent value, and a filed nowhere.
+			expect(cache.interned).toBe(3);
+			expect(Object.hasOwn(cache.get({ id: "a" })!, "constructor")).toBe(false);
+			expect([cache.index("byMaker").get("a").size, cache.index("byMaker").get("b").size]).toEqual([0, 1]);
+			// Its deletion lets go of what it holds: its id, and nothing for its absent value.
+			const staged: StagedWrite[] = [];
+			const changes = new TableChanges(handle, staged);
+			changes.delete({ id: "a" });
+			const refresh = new CacheRefresh([changes], context);
+			staged.push(refresh.write);
+			await world.store.commit(staged, { admit: () => true, adopt: () => refresh.adopt() }, context);
+			expect([cache.size, cache.interned]).toEqual([1, 2]);
+			await world.store.read((executor) => executor.run(insert), context);
+			cache.end(world.store, new ChordError({ code: "released", reason: "ended", message: "measured" }));
+		}
 	});
 
 	it("interns the listed text columns: one string per distinct value, however many rows hold it", async () => {

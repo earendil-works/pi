@@ -236,7 +236,11 @@ describe("group commit", () => {
 			const spec = {
 				...SPEC,
 				map: ({ workspace, thing, path, sort, shown, note }: { readonly [column: string]: unknown }) => ({
-					...{ workspace, thing, path, sort, shown },
+					workspace,
+					thing,
+					path,
+					sort,
+					shown,
 					...(note === undefined ? {} : extra),
 				}),
 			};

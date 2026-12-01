@@ -192,8 +192,62 @@ export type ValuesOf<R, S> = S extends { readonly [name: string]: unknown }
 	? { readonly [N in keyof S & string]: IndexValues<R, S[N] extends { readonly by: infer B } ? B : S[N]> }
 	: ValuesByName;
 
-/** The fields of record `M` beyond schema `S`'s: none may be (a record and its schema hold the same fields). */
-export type NoFieldsBeyond<M, S> = { readonly [F in Exclude<keyof M, keyof Static<S>>]: never };
+/**
+ * Whether every value of type `M` is one of type `T` with no field `T` does not declare, at any depth: each member of
+ * a union `M` fits some member of `T`, an array's elements fit, an object holds no key `T`'s object lacks and every key
+ * `T`'s object requires, each field fitting. `true` or `false`.
+ */
+export type FitsExactly<M, T> = [M extends unknown ? (FitsSome<M, T> extends true ? never : M) : never] extends [never]
+	? true
+	: false;
+
+/** Whether `M` (one member) fits some member of `T`. */
+type FitsSome<M, T> = [T extends unknown ? (Fits<M, T> extends true ? T : never) : never] extends [never]
+	? false
+	: true;
+
+/** Whether `M` (one member) fits `T` (one member). */
+type Fits<M, T> = M extends readonly (infer E)[]
+	? T extends readonly (infer F)[]
+		? FitsExactly<E, F>
+		: false
+	: M extends object
+		? T extends object
+			? FitsObject<M, T>
+			: false
+		: [M] extends [T]
+			? true
+			: false;
+
+/**
+ * Whether object `M` holds no key `T` lacks, every key `T` requires (not optional in `M`), each field fitting. A key
+ * of `M` that only ever holds `undefined` holds nothing (TypeScript adds one, `draft?: undefined`, to each member of a
+ * union of object literals that lacks it).
+ */
+type FitsObject<M, T> = [Exclude<HeldKeys<M>, keyof T>] extends [never]
+	? [Exclude<RequiredKeys<T>, RequiredKeys<M>>] extends [never]
+		? [{ [K in HeldKeys<M>]-?: FitsExactly<M[K], T[K & keyof T]> }[HeldKeys<M>]] extends [true]
+			? true
+			: false
+		: false
+	: false;
+
+/** The keys of `M` that can hold a value (not only `undefined`). */
+type HeldKeys<M> = { [K in keyof M]-?: [Exclude<M[K], undefined>] extends [never] ? never : K }[keyof M];
+
+/** The keys `T` requires (not optional). */
+type RequiredKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? never : K }[keyof T];
+
+/**
+ * A mapped cache's record `M` checked against its schema `S` (`undefined`: none given): nothing when `M` fits `S`
+ * exactly (`FitsExactly`), else a required field naming the mismatch (a record may hold nothing the schema's readers
+ * are not told of).
+ */
+export type ExactlyTheSchema<M, S> = [S] extends [undefined]
+	? unknown
+	: FitsExactly<M, Static<S>> extends true
+		? unknown
+		: { readonly "~schema": "map's record does not hold exactly the schema's fields, of its types" };
 
 /** What `self.cache(table, spec)` with `map` returns: records `M`, indexes `I` and ordered indexes `O`. */
 export type MappedTableOf<C extends Columns, K extends readonly string[], M, I, O> = CachedTable<
@@ -263,9 +317,9 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	readonly #keyColumns: readonly Column[];
 	/**
 	 * The text fields whose values are interned: the key's, the equality and prefix columns of its indexes, and the
-	 * spec's `intern`.
+	 * spec's `intern`; an `opt(...)` one read by own presence.
 	 */
-	readonly #interned: readonly string[];
+	readonly #interned: readonly { readonly name: string; readonly optional: boolean }[];
 	/** The owner's record of a row (`map`, checked) and the records' schema; none: rows as read. */
 	readonly #map: Mapping | undefined;
 	readonly #interner: Interner;
@@ -320,7 +374,10 @@ export class TableCache implements CachedTable<CachedRow, object> {
 		}
 		for (const { by } of Object.values(spec.ordered ?? {})) for (const column of by.columns) interned.add(column);
 		for (const column of this.#internedColumns(spec)) interned.add(column);
-		this.#interned = [...interned].filter((name) => definition.byName.get(name)!.type === "str");
+		this.#interned = [...interned]
+			.map((name) => definition.byName.get(name)!)
+			.filter(({ type }) => type === "str")
+			.map(({ name, optional }) => ({ name, optional }));
 		this.#map = spec.map === undefined ? undefined : this.#mapping(spec.map, spec);
 	}
 
@@ -442,9 +499,9 @@ export class TableCache implements CachedTable<CachedRow, object> {
 		const fields = row as { [column: string]: unknown };
 		const interned = this.#interned;
 		for (let at = 0; at < interned.length; at++) {
-			const field = interned[at]!;
+			const { name: field, optional } = interned[at]!;
 			// An `opt(...)` column's absent value holds no text.
-			const value = fields[field] as string | undefined;
+			const value = valueIn(row, field, optional) as string | undefined;
 			if (value === undefined) continue;
 			const shared = this.#interner.acquire(value);
 			try {
@@ -468,7 +525,8 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	/** Lets go of the interned values of `row`'s first `count` interned fields. */
 	#releaseFirst(row: CachedRow, count: number): void {
 		for (let at = 0; at < count; at++) {
-			const value = row[this.#interned[at]!] as string | undefined;
+			const { name, optional } = this.#interned[at]!;
+			const value = valueIn(row, name, optional) as string | undefined;
 			if (value !== undefined) this.#interner.release(value);
 		}
 	}
@@ -662,9 +720,10 @@ export class TableCache implements CachedTable<CachedRow, object> {
 			for (const column of columns) {
 				const value = stored[column.name]!;
 				const held = value === null ? undefined : decodeScalar(column, value);
-				if (mapped[column.name] !== held) {
+				const kept = valueIn(mapped, column.name, column.optional);
+				if (kept !== held) {
 					throw new Error(
-						`${this.label}: map's record holds ${JSON.stringify(mapped[column.name])} in "${column.name}", ` +
+						`${this.label}: map's record holds ${JSON.stringify(kept)} in "${column.name}", ` +
 							`the row ${JSON.stringify(held)}: a key, index or intern field keeps the row's value under its name`,
 					);
 				}
@@ -815,4 +874,12 @@ function cachedColumns(definition: TableDefinition, spec: DeclaredSpec, label: s
 /** Whether `column` is a `host(...)` column. */
 function isHost(column: Column): boolean {
 	return column.type === "str" && column.host !== undefined;
+}
+
+/**
+ * `row`'s value in `column`: an `opt(...)` column's only as `row`'s own property, absent when `NULL` (never a member
+ * `row` inherits, as `constructor`).
+ */
+function valueIn(row: CachedRow, column: string, optional: boolean): unknown {
+	return optional && !Object.hasOwn(row, column) ? undefined : row[column];
 }

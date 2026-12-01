@@ -11,8 +11,8 @@
 // - `whole` and `records` (ERNDL-1380): a workspaces table of the World's shape (`rows / 4` rows: 50 people's homes, 10
 //   projects each, the rest sessions under them; UUID ids, paths of ids, millisecond timestamps, a JSON summary)
 //   cached whole with the World's four indexes (`whole`), and as the owner's records through `map` (`records`: the
-//   sidebar's fields, seconds, interned enums and people): the heap per row of each. `records` needs `map`: a run on
-//   code without it leaves it out.
+//   sidebar's fields, seconds, interned enums and people): the heap per row of each. `records` needs `map`: on code
+//   without it, pass `entries,whole` (there `map` is no key of a spec, and the section would cache whole rows).
 // Medians (min and max) of 50 rounds after 5 warm ones; six GCs 20 ms apart before each heap reading. Run through
 // heavy.sh bench (the daily run on main), by hand from packages/chord:
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/cache.ts [rows] [batch] [extra]
@@ -36,6 +36,7 @@ import {
 const rowCount = Number(process.argv[2] ?? 200_000);
 const batchSize = Number(process.argv[3] ?? 1000);
 const extra = new Set((process.argv[4] ?? "entries,whole,records").split(","));
+console.log(`node ${process.version}; rows ${rowCount}, batch ${batchSize}, extra ${[...extra].join(",")}`);
 const ROUNDS = 50;
 const WARM = 5;
 

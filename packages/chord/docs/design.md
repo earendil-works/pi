@@ -1927,8 +1927,12 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   the commit path); an id, interned, costs the same pointer and a keyed `get` follows it. It may share immutable
   constants (one empty summary for all). A change its record leaves equal as JSON (`sameJson`: its own fields, a field
   holding `undefined` other than a missing one) is no change. A `schema` beside `map` is what a `cached` member's facts
-  are checked against; the types hold the record to exactly the schema's fields, of its types (the record is inferred
-  from `map`, and a field either has that the other lacks is refused), and Chord does not check each record against it.
+  are checked against; the types hold the record to exactly the schema's fields, of its types, at every depth
+  (`FitsExactly`: the record is inferred from `map`; each member of a union record fits some member of the schema,
+  nested objects and array elements likewise; a field the record may hold that the schema lacks is refused, and so is
+  a field the schema requires that the record may lack; an optional schema field the record never holds is fine, and
+  a field the record only ever holds as `undefined` holds nothing), and Chord does not check each record against it.
+  An `opt(...)` column's value is read by own presence (an absent `constructor` is no inherited member).
 - **Each index mirrors a table index** (`mirroredIndex`, refused without one): the primary key or a declared index
   whose leading columns are the `byEq` columns (any order), or a `byPrefix`'s `eq` columns (any order) and then its
   column; for an ordered index, the `by` columns, then the order and the key in sequence. Each index has its SQL read
@@ -1983,8 +1987,9 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   3. **The read-back**, staged after the commit's writes (`CacheRefresh`): each changed key's final row by key, one
      prepared statement per table. The database evaluates every expression (`concat`, `replacePrefix`, `add`): there is
      no second evaluator. An absent row is a deletion; a row equal in every cached column to its row before (a
-     record: equal as JSON) is no change. Its text values are interned at once; each change is registered with the refresh as it is made, so a
-     read-back failing midway (a cell the code cannot read) releases what it took when the step does not stand.
+     record: equal as JSON) is no change. Its text values are interned at once; each change is registered with the
+     refresh as it is made, so a read-back failing midway (a cell the code cannot read) releases what it took when the
+     step does not stand.
   4. **The overlay** (`store/cache-overlay.ts`): the change `{ key, before, after }`, before taken from the group's
      earlier steps or the adopted rows, recorded per row key and per index entry under the group's backend
      transaction. A later step of the group and a step check read through it (an index entry as the adopted one with the

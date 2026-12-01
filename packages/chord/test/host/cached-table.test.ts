@@ -7,7 +7,7 @@
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { byEq, int, local, method, obj, opt, str } from "../../src/contracts/index.ts";
+import { arr, byEq, int, lit, local, method, obj, opt, str, union } from "../../src/contracts/index.ts";
 import type { ChordError } from "../../src/data/index.ts";
 import { AttemptCaches } from "../../src/host/cached-table.ts";
 import { createHost, defineFacet, type FacetHost, type Host, type StoreSelf } from "../../src/host/index.ts";
@@ -496,6 +496,20 @@ describe("the change feed", () => {
 });
 
 describe("map", () => {
+	/** Schemas a record must hold exactly (type tests). */
+	const bare = obj({ id: str() });
+	const labelled = obj({ id: str(), label: opt(str()) });
+	const required = obj({ id: str(), label: str() });
+	const summarised = obj({ id: str(), summary: obj({ label: str() }) });
+	const listed = obj({ id: str(), labels: arr(obj({ label: str() })) });
+	const briefOrFullSchema = union([
+		obj({ id: str(), kind: lit("brief") }),
+		obj({ id: str(), kind: lit("full"), draft: str() }),
+	]);
+	/** A record of a union: a brief one, or a full one with its draft. */
+	const briefOrFull = ({ id, label }: { readonly id: string; readonly label: string }) =>
+		label === "" ? { id, kind: "brief" as const } : { id, kind: "full" as const, draft: label };
+
 	/** Serves `NoteStore` with a cache of the owner's records of notes: each note's label, rank and body's length. */
 	function serveRecords(h: FacetHost, seen: { cache?: unknown; told: unknown[] }): void {
 		h.serve(NoteStore, (_, self: StoreSelf) => {
@@ -552,6 +566,32 @@ describe("map", () => {
 			() => self.cache(notes, { map: ({ id }) => ({ id }), schema: obj({ id: str(), label: str() }) });
 			// @ts-expect-error a field of another type
 			() => self.cache(notes, { map: ({ id, rank }) => ({ id, rank }), schema: obj({ id: str(), rank: str() }) });
+			// An optional field, present on some records: fits; one the record never holds: fits too.
+			() =>
+				self.cache(notes, {
+					map: ({ id, label }) => ({ id, ...(label === "" ? {} : { label }) }),
+					schema: labelled,
+				});
+			() => self.cache(notes, { map: ({ id }) => ({ id }), schema: labelled });
+			() =>
+				// @ts-expect-error a field on some records that the schema lacks
+				self.cache(notes, { map: ({ id, label }) => ({ id, ...(label === "" ? {} : { label }) }), schema: bare });
+			// @ts-expect-error one member of a union holding a field the schema lacks
+			() => self.cache(notes, { map: briefOrFull, schema: obj({ id: str(), kind: str() }) });
+			// The union fits a schema that is a union of its members.
+			() => self.cache(notes, { map: briefOrFull, schema: briefOrFullSchema });
+			// @ts-expect-error a nested object holding a field the schema lacks
+			() => self.cache(notes, { map: ({ id, label }) => ({ id, summary: { label, rank: 1 } }), schema: summarised });
+			() => self.cache(notes, { map: ({ id, label }) => ({ id, summary: { label } }), schema: summarised });
+			// @ts-expect-error an array's elements holding a field the schema lacks
+			() => self.cache(notes, { map: ({ id, label }) => ({ id, labels: [{ label, rank: 1 }] }), schema: listed });
+			() => self.cache(notes, { map: ({ id, label }) => ({ id, labels: [{ label }] }), schema: listed });
+			() =>
+				self.cache(notes, {
+					// @ts-expect-error a field the schema requires that the record holds only sometimes
+					map: ({ id, label }) => ({ id, ...(label === "" ? {} : { label }) }),
+					schema: required,
+				});
 			seen.cache = records;
 			return {
 				put: async ({ id, label, rank }, ctx) => {

@@ -18,7 +18,6 @@ import type {
 	OrderedRows,
 	ParamsOf,
 	Schema,
-	Static,
 } from "../contracts/index.ts";
 import { contractData, currentVersion, grantedAt, NO_GRANTS, type ShapeOf, versionAt } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
@@ -43,10 +42,10 @@ import type {
 	CachedTableOf,
 	CacheSpec,
 	DeclaredSpec,
+	ExactlyTheSchema,
 	IndexFormOf,
 	MappedSpec,
 	MappedTableOf,
-	NoFieldsBeyond,
 	ScalarNames,
 } from "../store/cache.ts";
 import type { OrderedFormOf } from "../store/cache-ordered.ts";
@@ -339,30 +338,19 @@ export interface StoreSelf<P extends Principal = Principal> extends Self<P> {
 	 * result; with `schema` beside it too (to implement a `cached` member), the record holds exactly the schema's fields,
 	 * of its types.
 	 */
-	cache<
-		C extends Columns,
-		K extends readonly string[],
-		const Sc extends Schema,
-		const N extends keyof C & string = ScalarNames<C> & string,
-		M extends KeyOf<C, K> & Static<Sc> & NoFieldsBeyond<M, Sc> = never,
-		const I extends { readonly [name: string]: IndexFormOf<C, keyof M & string> } = Record<never, never>,
-		const O extends { readonly [name: string]: OrderedFormOf<C, keyof M & string> } = Record<never, never>,
-	>(table: Table<C, K>, spec: MappedSpec<C, N, M, I, O> & { readonly schema: Sc }): MappedTableOf<C, K, M, I, O>;
-	cache<
-		C extends Columns,
-		K extends readonly string[],
-		const N extends keyof C & string = ScalarNames<C> & string,
-		M extends KeyOf<C, K> = never,
-		const I extends { readonly [name: string]: IndexFormOf<C, keyof M & string> } = Record<never, never>,
-		const O extends { readonly [name: string]: OrderedFormOf<C, keyof M & string> } = Record<never, never>,
-	>(
-		table: Table<C, K>,
-		spec: MappedSpec<C, N, M, I, O> & { readonly schema?: undefined },
-	): MappedTableOf<C, K, M, I, O>;
 	cache<C extends Columns, K extends readonly string[], const S extends CacheSpec<C>>(
 		table: Table<C, K>,
 		spec: S,
 	): CachedTableOf<C, K, S>;
+	cache<
+		C extends Columns,
+		K extends readonly string[],
+		const N extends keyof C & string = ScalarNames<C> & string,
+		M extends KeyOf<C, K> & ExactlyTheSchema<M, Sc> = never,
+		const I extends { readonly [name: string]: IndexFormOf<C, keyof M & string> } = Record<never, never>,
+		const O extends { readonly [name: string]: OrderedFormOf<C, keyof M & string> } = Record<never, never>,
+		const Sc extends Schema | undefined = undefined,
+	>(table: Table<C, K>, spec: MappedSpec<C, N, M, I, O> & { readonly schema?: Sc }): MappedTableOf<C, K, M, I, O>;
 	/**
 	 * Contributes `value` to registry `R` from the moment this object is live until it ends, fails or restarts (R21: a
 	 * host-lifetime object): a plain value, or a Chord watchable of one (followed: its change recomposes). At most one

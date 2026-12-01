@@ -206,8 +206,8 @@ host.serve(Store, (_params, self) => {
   one that doesn't, naming the field); everything else is yours to convert or leave out. Leave the row `map` gets as
   it is, and return a fresh plain object with writable fields (not frozen: Chord interns them in place); reference
   other records by their ids, never by object (a record is replaced at every change of its row). To expose a mapped
-  cache through a `cached(...)` member, give `map` a `schema` of exactly the record's fields. `intern` works without
-  `map` too, for `str()` columns.
+  cache through a `cached(...)` member, give `map` a `schema` of exactly the record's fields, at every depth (each
+  member of a union, nested objects, array elements). `intern` works without `map` too, for `str()` columns.
 - **Nothing to report.** Write as always; the commit step reads every changed row back and the cache adopts it after
   `COMMIT`, a bulk `updateWhere` or `deleteWhere` included. An `update` of uncached columns costs the cache nothing.
 - **Indexes are declarations** over the row's own cached columns: `byEq(...columns, { where? })`, `byPrefix(column, {

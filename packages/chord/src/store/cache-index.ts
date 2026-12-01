@@ -52,6 +52,7 @@ export class EqKey {
 
 	/** Whether `row` is in the index at all: its own columns match `where`. */
 	admits(row: CachedRow): boolean {
+		// An absent `opt(...)` column's inherited member (`constructor`) is no scalar: it never equals `value` either.
 		for (const [column, value] of this.where) if (row[column] !== value) return false;
 		return true;
 	}
