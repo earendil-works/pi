@@ -1,8 +1,10 @@
 // `thingServer` (target §4): a kind's whole server side in one call. The kind's data goes to `ThingKinds` and its
 // hooks to `ThingHooks`, from one host-lifetime contributor object per kind (a facet may serve several kinds: each is
 // its own contributor), and its object, one per thing and caller, is served with the one admission (`admitThing`; a
-// family's `admitFamilyThing`). The kind writes only `implement` and its hooks: no admission, no table of who may.
-// `name` is on every reference, served from the admission's value. A family's `implement` also gets the thing's family
+// family's `admitFamilyThing`) and the older versions it serves (`accepts`: its own mappings, and for a kind
+// implementing an interface the interface's composed in, `interface-accepts.ts`, checked at the load). The kind writes
+// only `implement`, its hooks and its own mappings: no admission, no table of who may. `name` is on every reference,
+// served from the admission's value. A family's `implement` also gets the thing's family
 // member (its server part bound to the thing, `undefined` while not installed), its config and `writeConfig` (target
 // §7, `family-config.ts`).
 

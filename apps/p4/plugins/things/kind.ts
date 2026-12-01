@@ -2,10 +2,15 @@
 // contract (`Kind.contract`, decision 172), made here with the things layer's params `{ workspace, thing }`, its host
 // address and its admission, plus the `name` every reference has; the things layer keeps its own data beside it
 // (`info`: whom each tick is for, the default ticks, who makes things of the kind, where they may be linked, how
-// several combine, the make input, the plugin's one thing). A kind's next version is `Kind.evolve(editor, data?)`:
-// Chord's `evolve` on the contract, the things data carried and overridden. Declaration policy Chord can't know
-// (audience over the closure, default ticks against `for`, labels required, reserved names) is checked here, in the
-// types and at declaration. Data only: kinds' contract files import it, on every host.
+// several combine, the make input, the plugin's one thing, the interface it implements and its chain of versions). A
+// kind implementing an interface (target §7) has the interface's members and ticks merged into its declaration before
+// its contract is made, under two tick rules (a plain interface member stays plain; a kind adds nothing to an
+// interface tick) and with every inherited name reserved. A kind's next version is `Kind.evolve(editor, data?)`:
+// Chord's `evolve` on the contract (its edits recorded, a kind's own refused where they touch its interface's part),
+// with `data.implements` its interface's later steps replayed first, the things data carried and overridden.
+// Declaration policy Chord can't know (audience over the closure, default ticks against `for`, labels required,
+// reserved names) is checked here, in the types and at declaration. Data only: kinds' contract files import it, on
+// every host.
 
 import {
 	type Contract,
