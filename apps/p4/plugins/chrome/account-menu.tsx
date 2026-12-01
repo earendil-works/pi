@@ -1,19 +1,22 @@
 // The account menu (target §21 "The chrome"): who is signed in, their own page (`/me`) and Sign out. Signing out ends
-// the page's sign-in on the server and loads the page signed out (`signOut`, `/v1/web`); a failure (the server down
-// or refusing) shows beside the menu and the page stays signed in. On a phone its trigger is an icon.
+// the page's sign-in on the server and loads the page signed out (`signingOut`); a failure (the server down or
+// refusing) shows beside the menu, the page stays signed in and Sign out stays offered. On a phone its trigger is an
+// icon. `AccountItems` are its entries, which the corner button's menu shows too.
 
-import { Button, Chip, IconButton, Menu } from "@earendil-works/elanor-react";
+import { Button, IconButton, Menu } from "@earendil-works/elanor-react";
 import {
+	type Action,
 	KeyboardArrowDownIcon,
 	LogoutIcon,
 	navigate,
 	PersonIcon,
-	signOut,
 	useAction,
 	useMe,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
+import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
+import { signingOut } from "./sign-out.ts";
 
 /** The account menu: a name on a wide viewport, an icon on a phone. */
 export function AccountMenu({ narrow }: { readonly narrow: boolean }) {
@@ -23,11 +26,7 @@ export function AccountMenu({ narrow }: { readonly narrow: boolean }) {
 	if (me?.kind !== "person") return null;
 	return (
 		<>
-			{action.error === undefined ? null : (
-				<Chip.Root data-sign-out-error="" density="compact" role="alert" semantic="negative" variant="soft">
-					<Chip.Label>{action.error}</Chip.Label>
-				</Chip.Root>
-			)}
+			<ErrorLine text={action.error} />
 			<Menu.Root>
 				<Menu.Trigger
 					data-account-menu=""
@@ -47,21 +46,34 @@ export function AccountMenu({ narrow }: { readonly narrow: boolean }) {
 							<Menu.Group>
 								<Menu.GroupLabel>{t("signedInAs", me.name)}</Menu.GroupLabel>
 							</Menu.Group>
-							<Menu.Item data-account-me="" icon={<PersonIcon />} onClick={() => navigate("/me")}>
-								{t("me")}
-							</Menu.Item>
-							<Menu.Item
-								data-account-sign-out=""
-								disabled={action.pending}
-								icon={<LogoutIcon />}
-								onClick={() => action.run((ctx) => signOut(ctx))}
-							>
-								{t("signOut")}
-							</Menu.Item>
+							<AccountItems action={action} />
 						</Menu.Popup>
 					</Menu.Positioner>
 				</Menu.Portal>
 			</Menu.Root>
+		</>
+	);
+}
+
+/**
+ * The account's entries in a menu: the person's own page, and Sign out through `action` (the menu's owner shows its
+ * failure outside the menu, which closes on the click).
+ */
+export function AccountItems({ action }: { readonly action: Action }) {
+	const { t } = useMessages(messages);
+	return (
+		<>
+			<Menu.Item data-account-me="" icon={<PersonIcon />} onClick={() => navigate("/me")}>
+				{t("me")}
+			</Menu.Item>
+			<Menu.Item
+				data-account-sign-out=""
+				disabled={action.pending}
+				icon={<LogoutIcon />}
+				onClick={() => action.run(signingOut)}
+			>
+				{t("signOut")}
+			</Menu.Item>
 		</>
 	);
 }

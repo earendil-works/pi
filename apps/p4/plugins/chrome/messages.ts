@@ -30,6 +30,8 @@ export const messages = defineMessages("chrome", {
 		signedInAs: (name: string) => `Signed in as ${name}`,
 		me: "Your page",
 		signOut: "Sign out",
+		signOutFailed: "Signing out didn't work. Check the connection and try again.",
+		signOutRefused: "This sign-in can't be ended here: another sign-in provider made it.",
 		menu: "Menu",
 		nothingToShow: "Nothing to show here yet.",
 		notFound: "There is nothing at this address.",

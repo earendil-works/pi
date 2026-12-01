@@ -5,18 +5,11 @@
 
 import { Button, PageHeader, Table } from "@earendil-works/elanor-react";
 import { MySignIns, type Reference } from "@earendil-works/p4/v1";
-import {
-	type LiveRef,
-	signOut,
-	useAction,
-	useHeld,
-	useLive,
-	useMe,
-	useMessages,
-	useWatch,
-} from "@earendil-works/p4/v1/web";
+import { type LiveRef, useAction, useHeld, useLive, useMe, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { ErrorLine } from "./error-line.tsx";
 import styles from "./me-page.module.css";
 import { messages } from "./messages.ts";
+import { signingOut } from "./sign-out.ts";
 
 /** `/me`: the person's name and their sign-ins. */
 export function MePage() {
@@ -37,11 +30,7 @@ export function MePage() {
 					<PageHeader.Title level={2}>{t("signIns")}</PageHeader.Title>
 					<PageHeader.Description>{t("signInsHint")}</PageHeader.Description>
 				</PageHeader.Root>
-				{action.error === undefined ? null : (
-					<p className={styles.error} data-sign-ins-error="" role="alert">
-						{action.error}
-					</p>
-				)}
+				<ErrorLine text={action.error} />
 				{list === undefined || mine === undefined ? null : (
 					<Table.Container>
 						<Table.Root>
@@ -73,7 +62,7 @@ export function MePage() {
 													density="compact"
 													disabled={action.pending}
 													hierarchy="secondary"
-													onClick={() => action.run((ctx) => signOut(ctx))}
+													onClick={() => action.run(signingOut)}
 												>
 													{t("signOut")}
 												</Button>

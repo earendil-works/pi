@@ -26,6 +26,34 @@ export function chromePage(
 	);
 }
 
+/** What the chrome says when signing out failed, and when the server refused to end the sign-in. */
+export const SIGN_OUT_FAILED = "Signing out didn't work. Check the connection and try again.";
+export const SIGN_OUT_REFUSED = "This sign-in can't be ended here: another sign-in provider made it.";
+
+/** The chrome's failure line's text, `null` while there is none. */
+export const ERROR_TEXT = `(document.querySelector("[data-chrome-error]")?.textContent ?? null)`;
+
+/**
+ * Stands in for the page's sign-out request (its own `fetch` for that one path): the server answering `status`, or
+ * the request failing on its way (`"network"`); `sent` counts the requests, `restoreSignOut` sends them again.
+ */
+export function failSignOut(page: OpenedPage, how: number | "network"): Promise<void> {
+	return page.browser.evaluate(`(() => {
+		window.realFetch ??= window.fetch;
+		window.sent = 0;
+		window.fetch = (input, init) => {
+			if (!String(input).endsWith("/_p4/sign-out")) return window.realFetch(input, init);
+			window.sent += 1;
+			return ${how === "network" ? `Promise.reject(new TypeError("network lost"))` : `Promise.resolve(new Response(null, { status: ${how} }))`};
+		};
+	})()`);
+}
+
+/** The page's own `fetch` again, after `failSignOut`. */
+export function restoreSignOut(page: OpenedPage): Promise<void> {
+	return page.browser.evaluate(`window.fetch = window.realFetch`);
+}
+
 /** A child row of `workspace` named `name` of kind `kind`. */
 export function child(workspace: string, name: string, kind = "things.plain"): ChildRow {
 	return { workspace, kind, name, sort: name.toLowerCase(), archived: { kind: "no" } };

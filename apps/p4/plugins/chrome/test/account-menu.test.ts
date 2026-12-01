@@ -1,16 +1,25 @@
 // The account menu (`account-menu.tsx`) in a browser: who is signed in, their own page, and Sign out, which ends the
-// page's sign-in and shows the page signed out, no error shown on the way; a sign-out the server can't take shows its
-// error beside the menu and the page stays signed in. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// page's sign-in and shows the page signed out, no error shown on the way; a sign-out that fails (the server erring or
+// gone) or that the server refuses (another provider's sign-in) shows the chrome's words beside the menu, the page stays
+// signed in, and a second click signs out. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { at, chromePage } from "./chrome-page.ts";
+import {
+	at,
+	chromePage,
+	ERROR_TEXT,
+	failSignOut,
+	restoreSignOut,
+	SIGN_OUT_FAILED,
+	SIGN_OUT_REFUSED,
+} from "./chrome-page.ts";
 
 /** Records in the session's storage whether an error appeared on the page, across the reload a sign-out makes. */
 const WATCH_ERRORS = `new MutationObserver(() => {
-	if (document.querySelector("[data-sign-out-error], [data-view-error]") !== null) sessionStorage.setItem("flashed", "1");
+	if (document.querySelector("[data-chrome-error], [data-view-error]") !== null) sessionStorage.setItem("flashed", "1");
 }).observe(document.body, { childList: true, subtree: true })`;
 
 /** The page's token, `null` once forgotten. */
@@ -42,28 +51,45 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("shows a refused or unreachable sign-out beside the menu and stays signed in", async () => {
+	// Opus and Astra, ERNDL-1271 round 1 (S1, must 2): the failure was the base's English text.
+	it("shows a failed sign-out in the chrome's words beside the menu, stays signed in, and signs out on a second click", async () => {
 		await chromePage("anna", async (page) => {
 			await page.open("/");
 			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
-			// The server answers 500 to the sign-out (the page's own fetch, stood in for that one path).
-			await page.browser.evaluate(`(() => {
-				const real = window.fetch;
-				window.fetch = (input, init) =>
-					String(input).endsWith("/_p4/sign-out") ? Promise.resolve(new Response(null, { status: 500 })) : real(input, init);
-			})()`);
+			await failSignOut(page, 500);
 			await page.browser.click("[data-account-menu]");
 			await page.browser.click("[data-account-popup] [data-account-sign-out]");
-			await page.browser.wait(`document.querySelector("[data-sign-out-error]") !== null`);
+			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_FAILED)}`);
 			assert.notEqual(await page.browser.evaluate(TOKEN), null);
 			assert.equal(await page.browser.evaluate(`document.querySelector(".p4-signed-out") === null`), true);
-			// The server gone: the sign-out can't reach it.
-			await page.browser.evaluate(`window.location.reload()`);
+			await restoreSignOut(page);
+			await page.browser.click("[data-account-menu]");
+			await page.browser.click("[data-account-popup] [data-account-sign-out]");
+			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
+			assert.equal(await page.browser.evaluate(TOKEN), null);
+		});
+	});
+
+	it("says a sign-in the server won't end can't be ended here, and stays signed in", async () => {
+		await chromePage("anna", async (page) => {
+			await page.open("/");
+			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+			await failSignOut(page, 403);
+			await page.browser.click("[data-account-menu]");
+			await page.browser.click("[data-account-popup] [data-account-sign-out]");
+			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_REFUSED)}`);
+			assert.notEqual(await page.browser.evaluate(TOKEN), null);
+		});
+	});
+
+	it("says signing out failed while the server is gone", async () => {
+		await chromePage("anna", async (page) => {
+			await page.open("/");
 			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
 			await page.server.stop(context);
 			await page.browser.click("[data-account-menu]");
 			await page.browser.click("[data-account-popup] [data-account-sign-out]");
-			await page.browser.wait(`document.querySelector("[data-sign-out-error]") !== null`);
+			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_FAILED)}`);
 			assert.notEqual(await page.browser.evaluate(TOKEN), null);
 			// The page logs its link's failures while the server is gone.
 			page.browser.errors.splice(0);

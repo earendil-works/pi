@@ -1,5 +1,5 @@
-/* The person's own page (me-page.tsx): its header and the sign-ins section stacked within Elanor's content width;
- * an error line in the negative text colour. Elanor's tokens only. */
+/* The person's own page (me-page.tsx): its header and the sign-ins section stacked within Elanor's content width.
+ * Elanor's tokens only. */
 
 .me {
 	display: flex;
@@ -15,10 +15,4 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-flow-small);
-}
-
-.error {
-	margin: 0;
-	font: var(--semantic-typography-ui-secondary);
-	color: var(--semantic-color-text-negative);
 }

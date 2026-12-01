@@ -9,7 +9,6 @@ import {
 	navigate,
 	type Sheet,
 	SheetFrame,
-	signOut,
 	targetPath,
 	useAction,
 	useMessages,
@@ -17,8 +16,10 @@ import {
 } from "@earendil-works/p4/v1/web";
 import type { MouseEvent, ReactNode } from "react";
 import type { Crumbs } from "./breadcrumb.tsx";
+import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import styles from "./page-sheets.module.css";
+import { signingOut } from "./sign-out.ts";
 import { choiceKey, choicePath, choose, useChoiceTitle, type ViewMenuChoices } from "./view-menu.tsx";
 import { PAGE_SCREEN } from "./workspace-switcher.tsx";
 
@@ -102,17 +103,13 @@ export function PlacesSheet(props: {
 							density="compact"
 							disabled={action.pending}
 							hierarchy="tertiary"
-							onClick={() => action.run((ctx) => signOut(ctx))}
+							onClick={() => action.run(signingOut)}
 						>
 							{t("signOut")}
 						</Button>
 					</SideNavigation.Group>
 				) : null}
-				{action.error === undefined ? null : (
-					<p className={styles.error} data-sheet-error="" role="alert">
-						{action.error}
-					</p>
-				)}
+				<ErrorLine text={action.error} />
 			</SideNavigation.Root>
 		</SheetFrame>
 	);
