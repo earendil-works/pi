@@ -432,7 +432,7 @@ clears "Milk". No call from before the restart can still be running.
 | the access index | answers computed top down, kept per workspace, re-read only where a commit touched |
 | `admitThing`, `Gives`, seals | a reference loses members the moment a tick goes; running calls are rejected |
 | option R (a delete job, counted calls, rerun) | a late write is removed; a kind writes only a repeatable `deleted` |
-| `evolveTable`, a kind's `version` with `Kind.evolve` and `tickMapping` | stored data and grants survive changes from p4's first deploy on |
+| `evolveTable`, a kind's `version` with `Kind.evolve` and `tickMapping` | stored data and grants survive changes from p4's first lasting deploy on (the team's own; p4.mariozechner.at is an ephemeral test instance) |
 | the links by sign-in | a revoke closes exactly that sign-in's open links, never another device's |
 | live reload, restart needed | a plugin change restarts nothing; a base change is named by the apply and applied by a restart, after which pages reload and Durable resumes the workers |
 
