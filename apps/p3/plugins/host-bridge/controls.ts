@@ -1,41 +1,65 @@
-// The page's controls in the titlebar area, for the app to drag the window from the rest of it: WebKit has no CSS
-// `app-region` and the web view takes the clicks in the top bar, so the page says where its controls are (ERNDL-1084,
-// "Window dragging"). The Windows app uses the same report, though WebView2 can honour CSS `app-region`: one mechanism
-// for every app. A control is an element under a point of the area that is interactive (a link, a button, a field, an
-// element with a role a person clicks) or inside one, or the outermost element whose `--app-region` custom property is
+// The page's control under the app's pointer in the titlebar area, for the app to drag the window from the rest of the
+// area: WebKit has no CSS `app-region` and the web view takes the clicks in the top bar, so the page says what is under
+// the pointer (ERNDL-1084, "Window dragging"; owner, 2026-12-01). The Windows app uses the same answers: one mechanism
+// for every app. A control is the element under the point that is interactive (a link, a button, a field, an element
+// with a role a person clicks) or inside one, or the outermost element whose `--app-region` custom property is
 // `no-drag` (the stand-in for CSS `app-region`, which WebKit does not parse).
 //
-// The area, as far as it is in the viewport, is sampled with `elementFromPoint` on a grid that includes both its edges:
-// it needs nothing of the page's markup and finds what is on top. Each control is reported as its box clipped to the
-// area, edges rounded outwards; one of no box of its own (`display: contents`) as the boxes of what the grid hit in it.
-// A sample reads hundreds of points (a few ms), so it runs `SETTLE_MS` after the first of a burst of changes that can
-// change what is under the area, and once a moving area came to rest:
-// - a resize, a font loaded, a scroll of the page;
-// - a change of an element found under the area last time, or of one holding such an element: a mutation, a scroll,
-//   the end of a transition or an animation, the pointer coming or going (a `:hover` that shows a button; a click
-//   needs the pointer there first, so this covers a button shown by the focus too); one that removed it;
-// - any other such change of an element whose box meets the area: the element changed (or the one whose text or
-//   children changed), an element added, and the controls inside an element added or whose attributes changed (a
-//   wrapper shown, whatever its own box). Those boxes are read in the next animation frame, whose layout pays for
-//   them: a change never forces a layout of its own. Past `MAX_PENDING` elements waiting for that frame (frames held
-//   back: a hidden window) the area is sampled instead, so the page keeps none of them, removed meanwhile, alive.
-// A transcript streaming below the bar is none of these, also inside a layout found under the area's empty part. With
-// no titlebar area (full screen, the bar away) no change is looked at: nothing can be under it. Moves the page makes
-// without a mutation or a CSS transition or animation (`element.animate()`) are not followed. The page's root and body
-// are left out of what was found: they hold everything, and would make every change of the page one. Only a changed
-// list is reported, and the list at each of the page's answers to the app (`report`). More than the app takes is
-// reported as the whole area.
+// The app gives the pointer's point on each move in the area (`pointer`), and `null` once it left. The page answers at
+// once, and again at each animation frame while the pointer stays, whenever the answer changed: one `elementFromPoint`
+// a frame, and none while the pointer is elsewhere. Whatever changes what is under a resting pointer (a `:hover`, the
+// focus, a stylesheet switched on, a transition, an animation, a timer) is answered within a frame, with nothing of the
+// page's own changes followed. Following every change instead (the design before, sampling the whole area on a grid)
+// missed one way after another and cost samples for changes far from the bar.
+//
+// The answer is the control's box when it holds the point, else the box of the element hit (a control of no box of its
+// own, `display: contents`, or a part sticking out of its control's box), clipped to the viewport, edges rounded
+// outwards; `null` for no control. An app may take the box's other points as the control's until the next answer
+// (the Windows app's caption regions); it takes a point as free only from an answer for that very point.
 
-import { MAX_CONTROLS, type Rect, sameRect } from "./bridge.ts";
+import type { Point, Rect } from "./bridge.ts";
 
-/** How long a sample waits after the first change that asked for it: changes in a burst share one sample. */
-const SETTLE_MS = 100;
+/** Answers the app's pointer in the titlebar area with the control under it, to `report`; `stop` ends it. */
+export class TitlebarControls {
+	readonly #report: (at: Point, control: Rect | null) => void;
+	/** Where the app's pointer is, while it is in the titlebar area. */
+	#at: Point | undefined;
+	/** The answer for `#at` given last; `undefined` before the first for it. */
+	#last: Rect | null | undefined;
+	#frame = 0;
 
-/** The events that tell an element may look different now, followed as the class says. */
-const STATE_EVENTS = ["transitionend", "animationend", "mouseover", "mouseout"] as const;
+	constructor(report: (at: Point, control: Rect | null) => void) {
+		this.#report = report;
+	}
 
-/** Most elements kept for the next frame to read their boxes: past it the area is sampled instead. */
-const MAX_PENDING = 256;
+	/** The app's pointer is at `at` in the titlebar area, or left it (`null`): answered at once, then each frame. */
+	pointer(at: Point | null): void {
+		cancelAnimationFrame(this.#frame);
+		this.#frame = 0;
+		this.#at = at ?? undefined;
+		this.#last = undefined;
+		this.#answer();
+	}
+
+	/** Stops answering. */
+	stop(): void {
+		cancelAnimationFrame(this.#frame);
+		this.#frame = 0;
+	}
+
+	/** Answers the app when the control under its pointer changed, and looks again next frame. */
+	#answer(): void {
+		const at = this.#at;
+		if (at === undefined) return;
+		const control = controlAt(at);
+		const last = this.#last;
+		if (last === undefined || (last === null ? control !== null : control === null || !sameBox(last, control))) {
+			this.#last = control;
+			this.#report(at, control);
+		}
+		this.#frame = requestAnimationFrame(() => this.#answer());
+	}
+}
 
 /** What a person clicks: such an element, or anything inside one, is a control. */
 const INTERACTIVE = [
@@ -60,210 +84,28 @@ const INTERACTIVE = [
 	"audio",
 ].join(", ");
 
-/** Follows the controls under the titlebar area and reports each changed list to `report`; `stop` ends it. */
-export class TitlebarControls {
-	readonly #report: (controls: Rect[]) => void;
-	readonly #mutations: MutationObserver;
-	readonly #schedule = (): void => {
-		this.#timer ??= setTimeout(() => this.#sample(), SETTLE_MS);
-	};
-	readonly #nearby = (event: Event): void => {
-		if (event.target === document || (event.target instanceof Node && this.#touches(event.target))) this.#schedule();
-	};
-	/** A transition's or an animation's end, the pointer coming or going: the element may look different. */
-	readonly #changedState = (event: Event): void => {
-		if (!(event.target instanceof Element) || this.#noArea()) return;
-		if (this.#touches(event.target)) {
-			this.#schedule();
-			return;
-		}
-		this.#changed.add(event.target);
-		this.#awaitFrame();
-	};
-	#area: Rect | undefined;
-	/** The elements found under the area by the last sample, the root and the body left out. */
-	#found: readonly Element[] = [];
-	/** The list reported last; none before the first. */
-	#last: readonly Rect[] | undefined;
-	#timer: ReturnType<typeof setTimeout> | undefined;
-	/** Elements added, changed or come to rest since the last frame, whose boxes the next frame reads. */
-	readonly #changed = new Set<Element>();
-	#frame = 0;
-
-	constructor(report: (controls: Rect[]) => void) {
-		this.#report = report;
-		this.#mutations = new MutationObserver((records) => this.#mutated(records));
-		this.#mutations.observe(document.documentElement, {
-			subtree: true,
-			childList: true,
-			characterData: true,
-			attributes: true,
-		});
-		addEventListener("resize", this.#schedule);
-		addEventListener("scroll", this.#nearby, { capture: true, passive: true });
-		for (const type of STATE_EVENTS) addEventListener(type, this.#changedState, true);
-		document.fonts.addEventListener("loadingdone", this.#schedule);
+/**
+ * The box of the control at `at`, or `null`: the control's box when it holds the point, else the box of the element
+ * hit there; a 1 px box at the point when neither holds it (a transformed element).
+ */
+function controlAt(at: Point): Rect | null {
+	const hit = document.elementFromPoint(at.x, at.y);
+	if (hit === null) return null;
+	const control = hit.closest(INTERACTIVE) ?? outermostNoDrag(hit);
+	if (control === null) return null;
+	// The layout viewport without its scrollbars: what `elementFromPoint` hits.
+	const root = document.documentElement;
+	const viewport = { x: 0, y: 0, width: root.clientWidth, height: root.clientHeight };
+	for (const element of [control, hit]) {
+		const box = clipped(element.getBoundingClientRect(), viewport);
+		if (box !== undefined && holds(box, at)) return box;
 	}
-
-	/** The titlebar area is `area` now: sampled once it stopped moving (a window resized: once, after the last frame). */
-	setArea(area: Rect): void {
-		if (this.#area !== undefined && sameRect(this.#area, area)) return;
-		this.#area = area;
-		clearTimeout(this.#timer);
-		this.#timer = undefined;
-		this.#schedule();
-	}
-
-	/**
-	 * Samples now and reports the list, changed or not (a sample waiting runs now): the page answers the app, which must
-	 * have the controls first, with this answer's number.
-	 */
-	report(): void {
-		clearTimeout(this.#timer);
-		this.#last = undefined;
-		this.#sample();
-	}
-
-	/** Stops following. */
-	stop(): void {
-		this.#mutations.disconnect();
-		removeEventListener("resize", this.#schedule);
-		removeEventListener("scroll", this.#nearby, { capture: true });
-		for (const type of STATE_EVENTS) removeEventListener(type, this.#changedState, true);
-		document.fonts.removeEventListener("loadingdone", this.#schedule);
-		clearTimeout(this.#timer);
-		this.#timer = undefined;
-		cancelAnimationFrame(this.#frame);
-		this.#frame = 0;
-	}
-
-	/**
-	 * Whether `target` is an element found under the area or holds one: a change there changes what is under the area.
-	 * A change deeper inside one (a transcript inside a layout found under the area's empty part) is checked by its box.
-	 */
-	#touches(target: Node): boolean {
-		return this.#found.some((element) => target.contains(element));
-	}
-
-	/** Whether there is no titlebar area: nothing is under it (read from the values, no layout). */
-	#noArea(): boolean {
-		return this.#area === undefined || this.#area.width <= 0 || this.#area.height <= 0;
-	}
-
-	/** Schedules a sample for `records` that can change the controls; elements they bring are checked next frame. */
-	#mutated(records: readonly MutationRecord[]): void {
-		// A sample asked for already sees them all.
-		if (this.#timer !== undefined || this.#noArea()) return;
-		if (this.#found.some((element) => !element.isConnected) || records.some((r) => this.#touches(r.target))) {
-			this.#schedule();
-			return;
-		}
-		for (const record of records) {
-			// The element changed, or the one whose text or children did.
-			const target = record.target instanceof Element ? record.target : record.target.parentElement;
-			if (target !== null) this.#changed.add(target);
-			// Attributes can show the controls inside, wherever its own box is.
-			if (record.type === "attributes" && target !== null) this.#addControls(target);
-			for (const node of record.addedNodes) {
-				if (!(node instanceof Element)) continue;
-				this.#changed.add(node);
-				this.#addControls(node);
-			}
-		}
-		this.#awaitFrame();
-	}
-
-	/** Has the next frame read the boxes of the controls inside `element` too. */
-	#addControls(element: Element): void {
-		for (const control of element.querySelectorAll(INTERACTIVE)) this.#changed.add(control);
-	}
-
-	/**
-	 * Has the next frame read the boxes of the elements waiting (added, changed or come to rest); past `MAX_PENDING` of
-	 * them, the area is sampled instead.
-	 */
-	#awaitFrame(): void {
-		if (this.#changed.size > MAX_PENDING) {
-			this.#changed.clear();
-			this.#schedule();
-		} else if (this.#changed.size > 0 && this.#frame === 0) {
-			this.#frame = requestAnimationFrame(() => this.#checkChanged());
-		}
-	}
-
-	/** Schedules a sample if an element added, changed or come to rest since the last frame meets the area. */
-	#checkChanged(): void {
-		this.#frame = 0;
-		const area = this.#visibleArea();
-		const changed = [...this.#changed];
-		this.#changed.clear();
-		if (
-			area !== undefined &&
-			changed.some((element) => clipped(element.getBoundingClientRect(), area) !== undefined)
-		) {
-			this.#schedule();
-		}
-	}
-
-	/** Samples the area and reports its controls when they changed. */
-	#sample(): void {
-		this.#timer = undefined;
-		const area = this.#visibleArea();
-		const hits = new Set<Element>();
-		const controls = new Set<Element>();
-		if (area !== undefined) {
-			for (const y of steps(area.y, area.height)) {
-				for (const x of steps(area.x, area.width)) {
-					const hit = document.elementFromPoint(x, y);
-					if (hit === null || hits.has(hit)) continue;
-					hits.add(hit);
-					const control = hit.closest(INTERACTIVE) ?? outermostNoDrag(hit);
-					// A control of no box of its own is reported by what the grid hit in it, its gaps left free.
-					if (control !== null) controls.add(control.getClientRects().length > 0 ? control : hit);
-				}
-			}
-		}
-		hits.delete(document.documentElement);
-		hits.delete(document.body);
-		this.#found = [...hits];
-		const rects: Rect[] = [];
-		if (area !== undefined && controls.size > MAX_CONTROLS) rects.push(area);
-		else if (area !== undefined) {
-			for (const control of controls) {
-				const rect = clipped(control.getBoundingClientRect(), area);
-				if (rect !== undefined) rects.push(rect);
-			}
-		}
-		const last = this.#last;
-		if (last !== undefined && last.length === rects.length && last.every((r, i) => sameRect(r, rects[i]!))) return;
-		this.#last = rects;
-		this.#report(rects);
-	}
-
-	/** The area as far as it is in the viewport, or `undefined` when none of it is: a sample never leaves the page. */
-	#visibleArea(): Rect | undefined {
-		// The layout viewport without its scrollbars: what `elementFromPoint` can hit.
-		const root = document.documentElement;
-		const viewport = { x: 0, y: 0, width: root.clientWidth, height: root.clientHeight };
-		return this.#area === undefined ? undefined : clipped(this.#area, viewport);
-	}
-}
-
-/** The grid's step: no control a person clicks is smaller. */
-const STEP = 8;
-
-/** Points from `start` across `length`, `STEP` apart, the first on the near edge and the last on the far one. */
-function steps(start: number, length: number): number[] {
-	const points: number[] = [];
-	const end = start + length - 1;
-	for (let at = start; at < end; at += STEP) points.push(at);
-	points.push(end);
-	return points;
+	return { x: Math.floor(at.x), y: Math.floor(at.y), width: 1, height: 1 };
 }
 
 /**
  * The outermost element marked `--app-region: no-drag` that holds `hit`, or `null`: the custom property inherits, so
- * a marked container is one control, not one per child the grid hits.
+ * a marked container is one control, not one per child.
  */
 function outermostNoDrag(hit: Element): Element | null {
 	const marked = (element: Element) => getComputedStyle(element).getPropertyValue("--app-region").trim() === "no-drag";
@@ -273,9 +115,19 @@ function outermostNoDrag(hit: Element): Element | null {
 	return outer;
 }
 
+/** Whether `box` holds `at`. */
+function holds(box: Rect, at: Point): boolean {
+	return at.x >= box.x && at.x < box.x + box.width && at.y >= box.y && at.y < box.y + box.height;
+}
+
+/** Whether `a` and `b` are the same box. */
+function sameBox(a: Rect, b: Rect): boolean {
+	return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
 /**
  * `box` clipped to `area`, or `undefined` when they do not meet; its edges rounded outwards to whole pixels (the app
- * compares the lists exactly, and a hole a fraction too large only gives the page a click).
+ * compares answers exactly, and a box a fraction too large only gives the page a click).
  */
 function clipped(box: Rect, area: Rect): Rect | undefined {
 	const left = Math.max(box.x, area.x);

@@ -2,14 +2,14 @@
 // `window.piHost`) it does nothing and the page stays as it is. In an app it says `hello` at once and listens to the
 // app. Once values in its version came (the first ones, before the page's first render: it starts with the page's
 // host-lifetime objects, which the page renders after), it emulates the browser's overlay, applies those values and
-// every change the app sends, and tells the app where its controls are in the titlebar area; until then (an app of
-// another version, malformed first values) the page keeps its own layout and overlay and is told nothing. It answers
-// `ready` once at its start and to each `show` the app sends after a commit: once the page's first frame with content
-// is on screen and the frame with the latest values is, it samples its controls, sends them and `ready`, both with the
-// latest values' number (the app uncovers the page only on a `ready` with a number it sent after the document's commit:
-// no flash). A page that comes back from the back-forward cache needs nothing of its own: the app's `show` asks it.
-// Its controls carry the number of the values they were sampled with. A malformed value from the app is ignored and
-// reported: the page keeps the values it had; one in another version is ignored quietly.
+// every change the app sends, and answers the app's pointer in the titlebar area with the control under it
+// (`controls.ts`), with the latest values' number; until then (an app of another version, malformed first values) the
+// page keeps its own layout and overlay and answers nothing. It answers `ready` once at its start and to each `show`
+// the app sends after a commit: once the page's first frame with content is on screen and the frame with the latest
+// values is, with the latest values' number (the app uncovers the page only on a `ready` with a number it sent after
+// the document's commit: no flash). A page that comes back from the back-forward cache needs nothing of its own: the
+// app's `show` asks it. A malformed message from the app is ignored and reported: the page keeps the values it had; one
+// in another version is ignored quietly.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -51,14 +51,14 @@ function pageBridge(): PageBridge | undefined {
 }
 
 /**
- * What the page follows once values in its version came: the emulated overlay (none when the page's could not be
- * replaced) and its controls.
+ * What the page keeps once values in its version came: the emulated overlay (none when the page's could not be
+ * replaced) and its answers about the app's pointer.
  */
 type Started = { readonly overlay: Overlay | undefined; readonly controls: TitlebarControls };
 
 /** The page's bridge to its app, given the app's first values (`window.piHost`, whatever it holds). */
 class PageBridge {
-	/** The overlay and the controls, once values in this version came. */
+	/** The overlay and the answers about the pointer, once values in this version came. */
 	#started: Started | undefined;
 	readonly #cancelFirst: () => void;
 	/** Whether the page's first frame with content is on screen. */
@@ -80,7 +80,12 @@ class PageBridge {
 			return;
 		}
 		// Checked against `HostMessage` just now.
-		const { kind, safeAreas, sequence } = message as HostMessage;
+		const checked = message as HostMessage;
+		if (checked.kind === "pointer") {
+			this.#started?.controls.pointer(checked.at);
+			return;
+		}
+		const { kind, safeAreas, sequence } = checked;
 		if (kind === "show") this.#owed = true;
 		// Values the app sent before the ones applied (the first values read at the start can be newer than a message
 		// still on its way): the page keeps the newer ones, and answers a late `show` with them.
@@ -124,11 +129,10 @@ class PageBridge {
 		this.#sequence = sequence;
 		this.#started ??= {
 			overlay: emulateOverlay(),
-			controls: new TitlebarControls((controls) =>
-				send({ kind: "controls", version: VERSION, sequence: this.#sequence, controls }),
+			controls: new TitlebarControls((at, control) =>
+				send({ kind: "pointer", version: VERSION, sequence: this.#sequence, at, control }),
 			),
 		};
-		this.#started.controls.setArea(areas.titlebarArea);
 		applySafeAreas(areas, this.#started.overlay);
 		if (this.#owed) this.#settle();
 	}
@@ -147,15 +151,13 @@ class PageBridge {
 	}
 
 	/**
-	 * Answers the app once the page's first frame with content and the latest values' frame are on screen: its controls,
-	 * sampled now, then `ready`, both with those values' number (the answer follows its state: the app has the controls
-	 * of the page it uncovers).
+	 * Answers the app with `ready` and the latest values' number once the page's first frame with content and the latest
+	 * values' frame are on screen.
 	 */
 	#answer(): void {
 		// Owed: only a wait for owed values settles, and the first frame with content comes before any answer.
 		if (!this.#shown || !this.#settled) return;
 		this.#owed = false;
-		this.#started?.controls.report();
 		send({ kind: "ready", version: VERSION, sequence: this.#sequence });
 	}
 }
