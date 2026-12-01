@@ -2,7 +2,9 @@
 // the unbroken chain of workspaces the reader is present in, so it never names one they aren't (the hidden-names
 // rule) and a guest of one session sees only that session. A thing, person or group owner ends it with its own name
 // (none for a denied one). Each workspace crumb navigates to that workspace's own address, which the page host
-// resolves to its view in place. Elanor has no breadcrumb: tertiary buttons with a chevron between them.
+// resolves to its view in place. Elanor has no breadcrumb: tertiary buttons with a chevron between them. Each crumb
+// truncates its own name with an ellipsis when the row is short of room (its text whole, its accessible name), so
+// every crumb stays visible and clickable.
 
 import { Button } from "@earendil-works/elanor-react";
 import type { ChildRow } from "@earendil-works/p4/v1";
@@ -64,12 +66,13 @@ export function Breadcrumb({ crumbs }: { readonly crumbs: Crumbs }) {
 					{index > 0 ? <ChevronRightIcon aria-hidden="true" className={styles.chevron} /> : null}
 					<Button
 						aria-current={index === last ? "page" : undefined}
+						className={styles.crumb}
 						data-crumb={row.workspace}
 						density="compact"
 						hierarchy="tertiary"
 						onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.workspace }))}
 					>
-						{row.name}
+						<span className={styles.label}>{row.name}</span>
 					</Button>
 				</Fragment>
 			))}

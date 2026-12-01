@@ -1,5 +1,6 @@
-/* The breadcrumb (breadcrumb.tsx): Elanor's tertiary buttons in a row with a chevron between them; the end crumb in
- * the text's secondary colour. Elanor's tokens only. */
+/* The breadcrumb (breadcrumb.tsx): Elanor's tertiary buttons in a row with a chevron between them; each crumb and the
+ * end crumb shrink on their own, their names truncating with an ellipsis; the end crumb in the text's secondary
+ * colour. Elanor's tokens only. */
 
 .crumbs {
 	display: flex;
@@ -17,9 +18,22 @@
 }
 
 .end {
+	flex: 0 1 auto;
+	min-inline-size: 0;
 	overflow: hidden;
 	font: var(--semantic-typography-ui-secondary);
 	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.crumb {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+}
+
+.label {
+	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
