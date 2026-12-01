@@ -4713,6 +4713,8 @@ Everything else from earlier lists is decided (see the entries above and `packag
   and it cannot be loaded from disk by one index read (the residency item loads every index by its SQL read). Chord
   refuses a function, a column the cache does not hold, and a form no table index mirrors. Membership across tables is
   the queries served from memory's (`within`), not an index's.
+- **Named "indexes"** (Mario): the plan's "drawers" are in-memory copies of a table's declared SQL indexes, so they
+  are a cache's `indexes` and read with `index(name)`.
 - **Named `byEq` and `byPrefix`,** not `eq` and `prefix`: those are the query condition builders; one function with
   two jobs, told apart by its argument's type, was refused. `byPrefix` files at `/`, fixed: paths end their parts with
   it; the separator is no option until a case needs another.
