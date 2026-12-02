@@ -29,7 +29,11 @@ let app = URL(filePath: arguments[1])
 let pages = [("blank page", arguments[2]), ("p3's page", arguments[3])]
 let binary = app.appending(path: "Contents/MacOS/Pi").resolvingSymlinksInPath().path(percentEncoded: false)
 let mib = 1024.0 * 1024.0
-let savedFrame = SavedFrame()
+// Nothing changed in the app's preferences until its frames are read (Astra, review round 25).
+guard let savedFrame = SavedFrame() else {
+	FileHandle.standardError.write(Data("measurement stopped: the app's saved window frames could not be read\n".utf8))
+	exit(1)
+}
 let launched = Launched()
 
 // Ctrl-C or a kill quits the app it launched and puts the saved frame back.
@@ -81,7 +85,7 @@ do {
 	FileHandle.standardError.write(Data("measurement stopped: \(error)\n".utf8))
 	exit(1)
 }
-savedFrame.restore()
+guard savedFrame.restore() else { exit(1) }
 report(results)
 
 /// Launches the app on the Pi in `directory`, waits for the page on screen, then (when `settle`) for settled memory;
@@ -90,7 +94,7 @@ func launchAndMeasure(_ directory: String, settle: Bool) throws -> Run {
 	let log = try LogLines()
 	defer { log.stop() }
 	let before = Set(pids().filter { path(of: $0) == binary })
-	savedFrame.remove()
+	try savedFrame.remove()
 	run("/usr/bin/open", ["-n", app.path(percentEncoded: false), "--args", "-PiDataDirectory", directory, "-ApplePersistenceIgnoreState", "YES"])
 	let pid = try waitFor("the app's process", seconds: 20) { pids().first { path(of: $0) == binary && !before.contains($0) } }
 	launched.pid = pid
@@ -201,36 +205,54 @@ final class Launched: @unchecked Sendable {
 /// The window frames the developer's app saved, taken away for each launch (the default size) and put back once:
 /// every window's of the app's window group (`NSWindow Frame pi-AppWindow-<n>`) and the single window's of before
 /// (`NSWindow Frame pi`; Opus and Astra, review round 24: only that one was, and the first window opened at its saved
-/// size).
+/// size). None when they cannot be read: then nothing is taken away (Astra, review round 25: a failed read counted as
+/// none saved, and the frames were taken away for good).
 final class SavedFrame: @unchecked Sendable {
 	private static let domain = "com.earendil.pi.dev"
 	private let lock = NSLock()
 	private let saved: [String: String]
 	private var restored = false
 
-	init() {
-		saved = Self.frames()
+	init?() {
+		guard let saved = Self.frames() else { return nil }
+		self.saved = saved
 	}
 
-	/// The saved frames now, by key.
-	private static func frames() -> [String: String] {
+	/// The saved frames now, by key (none saved: empty); `nil` when the preferences cannot be read.
+	private static func frames() -> [String: String]? {
 		let export = run("/usr/bin/defaults", ["export", domain, "-"])
 		guard export.status == 0,
 			let all = try? PropertyListSerialization.propertyList(from: Data(export.output.utf8), format: nil) as? [String: Any]
-		else { return [:] }
+		else { return nil }
 		return all.compactMapValues { $0 as? String }.filter { $0.key.hasPrefix("NSWindow Frame pi") }
 	}
 
-	func remove() {
-		for key in Self.frames().keys { run("/usr/bin/defaults", ["delete", Self.domain, key]) }
+	/// Takes the saved frames away.
+	func remove() throws {
+		guard let frames = Self.frames() else { throw Failure(description: "the app's saved window frames could not be read") }
+		for key in frames.keys where run("/usr/bin/defaults", ["delete", Self.domain, key]).status != 0 {
+			throw Failure(description: "the saved window frame \(key) could not be taken away")
+		}
 	}
 
-	func restore() {
+	/// Puts the frames saved at the start back, once; whether it could (else it says which it could not).
+	@discardableResult func restore() -> Bool {
 		lock.withLock {
-			guard !restored else { return }
+			guard !restored else { return true }
 			restored = true
-			remove()
-			for (key, frame) in saved { run("/usr/bin/defaults", ["write", Self.domain, key, frame]) }
+			var failed: [String] = []
+			for key in Self.frames()?.keys.sorted() ?? [] where saved[key] == nil {
+				if run("/usr/bin/defaults", ["delete", Self.domain, key]).status != 0 { failed.append(key) }
+			}
+			for (key, frame) in saved where run("/usr/bin/defaults", ["write", Self.domain, key, frame]).status != 0 {
+				failed.append(key)
+			}
+			guard failed.isEmpty else {
+				let keys = failed.joined(separator: ", ")
+				FileHandle.standardError.write(Data("the saved window frames could not be put back: \(keys)\n".utf8))
+				return false
+			}
+			return true
 		}
 	}
 }

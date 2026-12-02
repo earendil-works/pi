@@ -71,8 +71,8 @@ final class TitlebarDrag {
 			return window.pagePoint(ofScreen: NSEvent.mouseLocation)
 		}
 		window.acceptsMouseMovedEvents = true
-		// A sheet already on the window posted its begin before (Astra, review round 24); a queued one has not begun.
-		sheets = window.attachedSheet == nil ? 0 : 1
+		// A sheet already on the window posted its begin before (Astra, review round 24).
+		hasSheet = window.attachedSheet != nil
 		monitor = EventMonitor(Self.events) { [weak self] event in
 			guard let self else { return event }
 			return self.handle(event)
@@ -97,12 +97,14 @@ final class TitlebarDrag {
 			drag.menus = max(0, drag.menus - 1)
 			drag.followPointer()
 		}
+		// The sheet is not attached yet as it begins (measured); as one ends, the one left under it is (Astra, review
+		// round 25: a count missed one already there under a critical one).
 		observers.observe(NSWindow.willBeginSheetNotification, object: window) { drag in
-			drag.sheets += 1
+			drag.hasSheet = true
 			drag.followPointer()
 		}
 		observers.observe(NSWindow.didEndSheetNotification, object: window) { drag in
-			drag.sheets = max(0, drag.sheets - 1)
+			drag.hasSheet = drag.window?.attachedSheet != nil
 			drag.followPointer()
 		}
 	}
@@ -110,9 +112,9 @@ final class TitlebarDrag {
 	/// Menus tracking now: while one does, no point is the page's (the menu takes the pointer's moves), and the window
 	/// is movable (a Window menu command may move it).
 	private var menus = 0
-	/// Sheets on the window now: while one is, no point is the page's and the window is movable, as under a browser's
-	/// dialog (a page dialog's sheet holds the page's script, which answers nothing until it ends).
-	private var sheets = 0
+	/// Whether a sheet is on the window: while one is, no point is the page's and the window is movable, as under a
+	/// browser's dialog (a page dialog's sheet holds the page's script, which answers nothing until it ends).
+	private var hasSheet = false
 
 	/// Stops dragging the window.
 	func stop() {
@@ -151,7 +153,7 @@ final class TitlebarDrag {
 			Task { @MainActor [weak self] in self?.followPointer() }
 			return event
 		}
-		guard let window, menus == 0, sheets == 0, event.window === window, !window.styleMask.contains(.fullScreen)
+		guard let window, menus == 0, !hasSheet, event.window === window, !window.styleMask.contains(.fullScreen)
 		else {
 			followElsewhere(event)
 			return event
@@ -219,7 +221,7 @@ final class TitlebarDrag {
 	/// Astra, review round 11) or a sheet is on the window, without reading it (Astra, review round 13); else read
 	/// once, decided by the area first, the window server asked only for a point in it (Astra, review round 10).
 	private func pointerOnPage() -> CGPoint? {
-		guard menus == 0, sheets == 0, let window, let now = pointerNow(), isPage(now),
+		guard menus == 0, !hasSheet, let window, let now = pointerNow(), isPage(now),
 			let screen = window.screenPoint(ofPage: now), topmost(screen) == window.windowNumber
 		else { return nil }
 		return now

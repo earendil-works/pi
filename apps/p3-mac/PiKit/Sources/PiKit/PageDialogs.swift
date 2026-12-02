@@ -1,6 +1,7 @@
 // The page's dialogs (alert, confirm, prompt, the file picker) as the app's own sheets on the page's window, where a
 // browser would draw its own. The page's script waits for the answer: a dialog still open when the page leaves its
-// window (the window closed) is answered with cancel (Astra, review round 23: else the page waited for good).
+// window (the window closed) is answered with cancel (Astra, review round 23: else the page waited for good), and so is
+// one whose document another replaced or whose process ended (Astra, review round 25: it stayed over the new page).
 import AppKit
 import WebKit
 
@@ -71,8 +72,9 @@ final class PageDialogs: WebPage.DialogPresenting {
 		return await begin()
 	}
 
-	/// Answers the dialogs open now with cancel, the one on top first.
-	private func cancelOpen() {
+	/// Answers the dialogs open now with cancel, the one on top first: their document is gone (another one replaced
+	/// it, its process ended) or left the window.
+	func cancelOpen() {
 		let dialogs = open
 		open = []
 		for dialog in dialogs.reversed() { dialog.parent.endSheet(dialog.sheet, returnCode: .cancel) }

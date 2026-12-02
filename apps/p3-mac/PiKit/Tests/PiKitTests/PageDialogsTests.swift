@@ -1,7 +1,8 @@
 // The page's dialogs as sheets (PageDialogs.swift): every dialog open on the page's window is answered with cancel once
 // the page leaves it, also two at once (a file chooser does not hold the page's script, which may show a dialog
-// meanwhile: Astra, review round 24). The file chooser itself is not here: ending an open panel's sheet ends the test
-// process (measured, review round 24); its path is the same.
+// meanwhile: Astra, review round 24). The file chooser itself is not here: ending an open panel's sheet ends the `swift
+// test` process (measured, review round 24); in an app's process it answers cancel and the app goes on (Opus, review
+// round 25), the path its sheet takes here too.
 import AppKit
 import Testing
 @testable import PiKit

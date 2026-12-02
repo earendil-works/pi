@@ -18,12 +18,13 @@
 // document it showed is trusted no more, also once the app signed in again on the same origin: its `ready` does not
 // show it; a window that hosts the page anew counts nothing free until the page answers, and a closed window's
 // measurement loads no root of the next run, and its drag, forwarder and keyboard are gone with it, a page dialog open
-// on it is answered with cancel and none comes to it any more; two windows on one Pi are both shown, each signed in on
-// its own; a link to another site opens outside, a script going there opens nothing, and the window stays; the pointer
-// goes to the page, the latest once the one before came, is taken back while a new document loads covered (the window
-// drags as any then), goes to it once it is shown, and again with a new number, also when away (`nil`), to a document
-// restored from the back-forward cache and to a new bridge in it; a bridge that stops (`bye`) has it given again, its
-// free answer counting no more.
+// on it is answered with cancel and none comes to it any more, as is one whose document another replaced or whose
+// process ended; a window has no tabs; two windows on one Pi are both shown, each signed in on its own; a link to
+// another site opens outside, a script going there opens nothing, and the window stays; the pointer goes to the page,
+// the latest once the one before came, is taken back while a new document loads covered (the window drags as any then),
+// goes to it once it is shown, and again with a new number, also when away (`nil`), to a document restored from the
+// back-forward cache and to a new bridge in it; a bridge that stops (`bye`) has it given again, its free answer
+// counting no more.
 import AppKit
 import Foundation
 import SwiftUI
@@ -323,6 +324,16 @@ import WebKit
 		if left { try await pi.removeStore() }
 	}
 
+	@Test func aWindowHasNoTabs() async throws {
+		// Opus, review round 25: the window group allowed the system's tabs, whose bar grew the titlebar area.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { _, window in
+			#expect(window.tabbingMode == .disallowed)
+			#expect(!NSWindow.allowsAutomaticWindowTabbing)
+		}
+	}
+
 	@Test func aClosedWindowsHelpersAreGoneWithIt() async throws {
 		// Opus, review rounds 21 and 22: a stopped drag still took the page's answers until the run ended.
 		let pi = try TestPi()
@@ -377,6 +388,60 @@ import WebKit
 			try await until("the page went on past its dialog") { !model.state.isShown }
 			#expect(window.attachedSheet == nil)
 			#expect(try await script.value == true)
+		}
+	}
+
+	@Test func aNewDocumentInTheWindowEndsTheOldOnesDialog() async throws {
+		// Astra, review round 25: the old document's file chooser stayed over the new one. A file chooser leaves the
+		// page's script running (its next navigation commits), but ending its sheet ends the test process: a dialog
+		// that holds no script stands in for it.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, window in
+			window.isReleasedWhenClosed = false
+			window.orderBack(nil)
+			defer {
+				for left in window.sheets { window.endSheet(left, returnCode: .abort) }
+				window.orderOut(nil)
+			}
+			try await loaded(model, pi)
+			try await ready(model)
+			var answer: NSApplication.ModalResponse?
+			Task { answer = await model.dialogs.sheet(NSAlert()) }
+			try await until("the dialog open") { window.attachedSheet != nil }
+			let before = try #require(documentNumber(model))
+			_ = model.page.load(pi.origin.appending(path: "next"))
+			try await until("the next document committed") { documentNumber(model).map { $0 > before } ?? false }
+			try await until("the old document's dialog answered") { answer != nil }
+			#expect(answer == .cancel)
+			#expect(window.sheets.isEmpty)
+		}
+	}
+
+	@Test func aPageWhoseProcessEndedLeavesNoDialog() async throws {
+		// Astra, review round 25: the dead page's dialog stayed over the page signed in to again.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, window in
+			window.isReleasedWhenClosed = false
+			let host = NSHostingView(rootView: WebView(model.page))
+			window.contentView = host
+			window.orderBack(nil)
+			defer {
+				for left in window.sheets { window.endSheet(left, returnCode: .abort) }
+				window.contentView = nil
+				window.orderOut(nil)
+			}
+			try await loaded(model, pi)
+			try await ready(model)
+			let script = Task { _ = try? await model.page.callJavaScript("return confirm('the old page')") }
+			defer { script.cancel() }
+			try await until("the dialog open") { window.attachedSheet != nil }
+			let web = try #require(host.anyWebView)
+			let process = try #require(web.value(forKey: "_webProcessIdentifier") as? pid_t)
+			try #require(process > 1 && kill(process, SIGKILL) == 0)
+			try await until("signing in again") { pi.redeemed.count == 2 }
+			#expect(window.sheets.isEmpty)
 		}
 	}
 

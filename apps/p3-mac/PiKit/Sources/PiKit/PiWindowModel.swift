@@ -43,7 +43,7 @@ final class PiWindowModel {
 	@ObservationIgnored private let channel: CommandChannel
 	@ObservationIgnored private let bridge: HostBridge
 	@ObservationIgnored private let navigation: PageNavigation
-	@ObservationIgnored private let dialogs = PageDialogs()
+	@ObservationIgnored let dialogs = PageDialogs()
 	@ObservationIgnored private let tracker = ChromeTracker()
 	@ObservationIgnored private(set) var forwarder: FullScreenClickForwarder?
 	@ObservationIgnored private(set) var drag: TitlebarDrag?
@@ -90,6 +90,10 @@ final class PiWindowModel {
 		if self.window != nil { detach() }
 		self.window = window
 		dialogs.window = window
+		// No window tabs until the app draws its own (ERNDL-1207): a tab bar grows the bar the titlebar area is measured
+		// from, and its tabs would be the page's to answer for (Opus, review round 25). For every window of the app.
+		NSWindow.allowsAutomaticWindowTabbing = false
+		window.tabbingMode = .disallowed
 		// The window keeps the system's background: one of its own (the page's colour) makes AppKit paint the bar's row
 		// opaque over a full-screen window, also in the transparent mode (measured, 2026-11-28). The cover hides the
 		// window until the page is ready.
@@ -141,6 +145,8 @@ final class PiWindowModel {
 		signingIn = run
 		defer { if signingIn == run { signingIn = nil } }
 		apply(.signInStarted)
+		// The document shown is trusted no more (its process ended, or its Pi went away): nor are its dialogs.
+		dialogs.cancelOpen()
 		cutOff = nil
 		bridge.origin = nil
 		navigation.origin = nil
@@ -212,6 +218,8 @@ final class PiWindowModel {
 					case .startedProvisionalNavigation:
 						apply(.navigationStarted)
 					case .committed:
+						// The document before is gone, with its dialogs.
+						dialogs.cancelOpen()
 						// Asks the document for `ready`, with a new number only it can answer with, which the state
 						// waits for. None before the window was measured, and no document commits before that.
 						guard let document = bridge.show() else { break }
