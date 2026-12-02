@@ -261,6 +261,12 @@ export function partyRows(r: ListReads, workspace: string, asker: Asker): PartyR
 	for (const key of here.access.present) add(key);
 	// Those present above and not here (hidden here) come only to a Manage people holder: the rest are added already.
 	for (const key of people.above?.present ?? []) if (!here.access.present.has(key)) add(key);
+	// A guest counts here through their Guests group, never by a member row of their own: their own row still shows.
+	const own = here.who.personKey;
+	if (!people.sees && own !== undefined && !here.access.present.has(own)) {
+		const row = partyRow(r, here, own, false);
+		if (row !== undefined) rows.push(row);
+	}
 	return rows;
 }
 
@@ -271,12 +277,17 @@ export function partyRows(r: ListReads, workspace: string, asker: Asker): PartyR
 function peopleOf(
 	r: ListReads,
 	here: Here,
-): { readonly above: WorkspaceAccess | undefined; rowOf(key: string): PartyRow | undefined } {
+): {
+	readonly sees: boolean;
+	readonly above: WorkspaceAccess | undefined;
+	rowOf(key: string): PartyRow | undefined;
+} {
 	const sees = here.who.everything || seesPeople(here.counted);
 	const line = r.c.workspaces.get({ workspace: here.workspace })!;
 	const above =
 		sees && here.own.ticks.includes("managePeople") && line.parent !== "" ? r.rules.accessOf(line.parent) : undefined;
 	return {
+		sees,
 		above,
 		rowOf: (key) => {
 			if (!isNamedParty(key) || (!sees && key !== here.who.personKey)) return undefined;

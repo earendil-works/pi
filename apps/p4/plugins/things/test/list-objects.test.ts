@@ -237,7 +237,7 @@ describe("a workspace's people", () => {
 			return seen.map(({ label, hidden }) => `${label}${hidden ? " (hidden)" : ""}`);
 		};
 		assert.deepEqual(await people(ann.principal), ["Ann", "Guests", "Bob (hidden)"]);
-		assert.deepEqual(await people(kim.principal), []);
+		assert.deepEqual(await people(kim.principal), ["Kim"], "a guest: their own row, no one else's");
 	});
 
 	it("names a session's agent only for a caller present in that session", async () => {

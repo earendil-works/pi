@@ -59,7 +59,7 @@ import {
 	workspaceView,
 } from "../views.ts";
 import { Device, Remote } from "./devices.ts";
-import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
+import { BY, closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 import { Board, Defaults } from "./kinds.ts";
 
 const title = (key: string) => ({ namespace: "test", key, params: [] });
@@ -381,7 +381,6 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 
 	/** Opens the bell's view of `bell` seen from `workspace` through `ThingPart`, mounted on a click. */
 	async function view(workspace: string, bell: string): Promise<void> {
-		await w.locate(workspace, bell);
 		await w.probe("view", { w: workspace, t: bell, part: BellKind.name, lazy: "1" });
 		await w.shows("[data-mount]");
 	}
@@ -406,8 +405,24 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 	});
 
 	it("says the denial's message when the thing is denied, and draws no view", async () => {
-		const bell = await w.bell({ workspace: w.secret });
-		await view(w.secret, bell);
+		// A bell of Pi hidden in Team, for Anna holding Hide there: located (`hidden`, let in as if it were shown), but
+		// not available in Team, so its hold there is denied.
+		const bell = await w.bell({ workspace: w.pi });
+		await w.store(async (store, ctx) => {
+			const anna = { kind: "person", person: w.anna } as const;
+			await store.setTicks(
+				{
+					source: BY,
+					ticks: [
+						{ workspace: w.pi, thing: bell, party: anna, tick: "hear", gives: true },
+						{ workspace: w.team, thing: w.team, party: anna, tick: "hide", gives: true },
+					],
+				},
+				ctx,
+			);
+			await store.setSwitch({ workspace: w.team, item: { kind: "thing", thing: bell }, shown: false }, ctx);
+		});
+		await view(w.team, bell);
 		await w.page.browser.click("[data-mount]");
 		await w.shows(`[data-host] p[role="status"]`);
 		assert.equal(

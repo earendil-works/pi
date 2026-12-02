@@ -136,7 +136,6 @@ async function rows(w: HooksWorld, look: Look): Promise<void> {
 		for (let i = 0; i < NOTES; i++) made.push(await store.add({ notebook, text: `note ${i}`, author }, ctx));
 		return made;
 	}, context);
-	await w.locate(w.team, notebook, NotesKind.name);
 	await w.probe("view", { w: w.team, t: notebook, part: NotesKind.name });
 	const count = (n: number) => w.page.browser.wait(`document.querySelectorAll("[data-host] li").length === ${n}`);
 	const first = (text: string) =>

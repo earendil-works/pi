@@ -1,7 +1,8 @@
-// The components' page tests' world: a test server with the things fixtures and the components probe, a workspace
-// Team right below Pi, the page's person (the owner, a member put into Team, or a guest of Team) with the workspace
-// ticks a case names, the holds the page sends (counted from its link frames), and the writes a case
-// makes through the things store (as server code) and through the fixtures (the lists, `Locate`, `WhoMay`).
+// The components' page tests' world: a test server with the components probe, a workspace Team right below Pi, the
+// page's person (the owner, a member put into Team, or a guest of Team) with the workspace ticks a case names, the
+// holds the page sends (counted from its link frames), and the data a case writes through the real things store as
+// server code (things, people, groups, switches, ticks), which the things layer's World serves to the page's lists,
+// `Locate` and `WhoMay` as it serves them in a Pi.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -9,20 +10,21 @@ import { it } from "node:test";
 import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
-	type ManagedRow,
+	NotesKind,
 	type Party,
 	type Reference,
 	type Source,
 } from "@earendil-works/p4/v1";
 import { DESKTOP, type OpenedPage, openPage, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
-import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
 import { ThingsStore } from "../contract.server.ts";
+import type { Item } from "../contract.ts";
+import type { Without } from "../workspace.ts";
 
 /** Who writes the world's rows. */
 const BY: Source = { kind: "plugin", plugin: "test" };
 
 /** The plugins every component test loads. */
-const PLUGINS = ["test/plugins/things-fixtures", "test/plugins/things-probe"];
+const PLUGINS = ["test/plugins/things-probe"];
 
 /** Who a component test's page is signed in as: the owner, a member put into Team, or a guest of Team (by an invite). */
 export type Role = "owner" | "member" | "guest";
@@ -43,10 +45,31 @@ export type PageWorld = {
 	readonly caller: string;
 	/** Runs `write` with the things store, as the server. */
 	store<T>(write: (store: Reference<typeof ThingsStore>, ctx: Context) => Promise<T>): Promise<T>;
-	/** Runs `write` with the fixtures. */
-	fixtures<T>(write: (fixtures: Reference<typeof Fixtures>, ctx: Context) => Promise<T>): Promise<T>;
-	/** Admits the page's person to list object `list` with `params` and gives it `rows`. */
-	list(list: string, params: Readonly<Record<string, string | boolean>>, rows: readonly unknown[]): Promise<void>;
+	/**
+	 * Makes a thing named `name` of `kind` (notes by default) in `workspace` (Team by default), with its kind's default
+	 * ticks but those `without` names (`{ everyone: "all" }`: only the owner let in); answers its id.
+	 */
+	thing(
+		name: string,
+		options?: { readonly kind?: string; readonly workspace?: string; readonly without?: Without },
+	): Promise<string>;
+	/** Makes a person named `name`, put into `workspace` (Team by default); answers their id. */
+	person(name: string, workspace?: string): Promise<string>;
+	/** Makes a group named `name` that owners manage, put into `workspace` (Team by default); answers its id. */
+	group(name: string, workspace?: string): Promise<string>;
+	/** Puts `party` into `workspace`. */
+	putIn(party: Party, workspace: string): Promise<void>;
+	/** Hides `item` in `workspace` (Team by default): its switch there turned off. */
+	hide(item: Item, workspace?: string): Promise<void>;
+	/**
+	 * Gives `party` (the page's person by default) tick `tick` on `thing` in `workspace` (Team by default), or withholds
+	 * it with `gives` false.
+	 */
+	tick(
+		thing: string,
+		tick: string,
+		options?: { readonly party?: Party; readonly workspace?: string; readonly gives?: boolean },
+	): Promise<void>;
 	/** Waits until `selector` matches, then whether `expression` holds is the caller's to check. */
 	shows(selector: string): Promise<void>;
 	/** Whether `selector` matches nothing. */
@@ -109,20 +132,39 @@ export async function pageWorld(
 		},
 		context,
 	);
+	const store: PageWorld["store"] = (write) =>
+		page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context);
 	return {
 		page,
 		team,
 		pi,
 		party,
 		caller: `person:${page.as.id}`,
-		store: (write) => page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context),
-		fixtures: (write) => page.server.host.root(async (ctx) => write(await ctx.get(Fixtures, {}), ctx), context),
-		list: async (list, params, rows) => {
-			await page.server.host.root(async (ctx) => {
-				const fixtures = await ctx.get(Fixtures, {});
-				await fixtures.rows({ list, params, caller: `person:${page.as.id}`, rows: [...rows] }, ctx);
-				await fixtures.admit({ list, params, caller: `person:${page.as.id}`, admitted: true }, ctx);
-			}, context);
+		store,
+		thing: (name, { kind = NotesKind.name, workspace = team, without } = {}) =>
+			store((s, ctx) => s.make({ kind, name, workspace, input: {}, by: BY, without }, ctx)),
+		person: (name, workspace = team) =>
+			store(async (s, ctx) => {
+				const person = await s.createPerson({ name, madeBy: BY }, ctx);
+				await s.putParty({ workspace, party: { kind: "person", person }, source: BY }, ctx);
+				return person;
+			}),
+		group: (name, workspace = team) =>
+			store(async (s, ctx) => {
+				const group = await s.makeGroup({ name, managedBy: { kind: "people" }, outside: false }, ctx);
+				await s.putParty({ workspace, party: { kind: "group", group }, source: BY }, ctx);
+				return group;
+			}),
+		putIn: async (who, workspace) => {
+			await store((s, ctx) => s.putParty({ workspace, party: who, source: BY }, ctx));
+		},
+		hide: async (item, workspace = team) => {
+			await store((s, ctx) => s.setSwitch({ workspace, item, shown: false }, ctx));
+		},
+		tick: async (thing, tick, { party: to = party, workspace = team, gives = true } = {}) => {
+			await store((s, ctx) =>
+				s.setTicks({ source: BY, ticks: [{ workspace, thing, party: to, tick, gives }] }, ctx),
+			);
 		},
 		recordFrames: () => recordFrames(page),
 		holds: () => sentHolds(page),
@@ -133,25 +175,6 @@ export async function pageWorld(
 				`/w/${params.w ?? team}?${new URLSearchParams({ probe, w: params.w ?? team, ...params }).toString()}`,
 			),
 		close: () => page.close(context),
-	};
-}
-
-/** A thing row (a management row) of kind notes named `name`, with `fields` over the defaults. */
-export function thingRow(thing: string, name: string, fields: Partial<ManagedRow> = {}): ManagedRow {
-	return {
-		thing,
-		kind: "notes.notes",
-		implements: "",
-		name,
-		sort: name.toLowerCase(),
-		view: null,
-		from: { kind: "here" },
-		hidden: false,
-		available: true,
-		letIn: true,
-		fixed: false,
-		onlyHere: false,
-		...fields,
 	};
 }
 
