@@ -42,9 +42,23 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: STORE,
 	},
 	{
+		rule: "the current worker's report at or below the last seq is behind, answered with that seq",
+		file: `${S}/store.ts`,
+		find: 'return { kind: "behind" as const, seq: row.seq };',
+		replace: "return STALE;",
+		tests: STORE,
+	},
+	{
+		rule: "a reporter answered behind goes on after the server's seq",
+		file: `${S}/reporter.ts`,
+		find: "this.#seq = answer.seq;",
+		replace: "",
+		tests: [`${S}/test/worker.test.ts`],
+	},
+	{
 		rule: "removing A removes the worker's data through the runner the route uses",
 		file: `${S}/store.ts`,
-		find: "await (await runtime.value.runner(ctx))?.remove(row.session);",
+		find: "await (await runtime.value.runner(ctx))?.remove(row.session, ctx);",
 		replace: "",
 		tests: STORE,
 	},
@@ -78,7 +92,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: FACTS,
 	},
 	{
-		rule: "a change of the runner cancels the pass under way, its starts included",
+		rule: "a change of the runner abandons the pass under way: a replaced runner's call holds up nothing",
 		file: `${S}/start-pass.ts`,
 		find: 'cancelPass?.(new Error("sessions: the runner changed"));',
 		replace: "",

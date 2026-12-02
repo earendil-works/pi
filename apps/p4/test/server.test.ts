@@ -235,8 +235,8 @@ function passing(inner: WorkerRunner, seen: string[]): WorkerRunner {
 		},
 		stop: (id) => inner.stop(id),
 		retry: (id) => inner.retry(id),
-		remove: (id) => inner.remove(id),
-		stored: () => inner.stored(),
+		remove: (id, context) => inner.remove(id, context),
+		stored: (context) => inner.stored(context),
 		state: () => inner.state(),
 		pids: () => inner.pids(),
 		reload: (ctx) => {

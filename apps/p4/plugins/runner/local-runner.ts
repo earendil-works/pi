@@ -93,14 +93,16 @@ export class LocalRunner implements WorkerRunner {
 		this.#runtime().sessions.retry(Session({ id }));
 	}
 
-	async remove(id: string): Promise<void> {
+	async remove(id: string, context: Context): Promise<void> {
 		// A trust boundary: the id comes from a plugin's server code, and the directory made of it is deleted. Checked
 		// before anything stops or touches the file system: one directory below `workers/`, never `workers/` itself.
 		const dir = this.#dirOf(id);
 		if (!SESSION_ID.test(id) || dirname(resolve(dir)) !== resolve(this.#workers())) {
 			throw invalid("args", `runner: ${JSON.stringify(id)} is no session id`);
 		}
+		context.abortSignal?.throwIfAborted();
 		await this.stop(id);
+		context.abortSignal?.throwIfAborted();
 		// In the session's turn, after the stop: whatever a start queued meanwhile forked has stopped too.
 		const queue = this.#queueOf(id);
 		await this.#enqueue(queue, async () => {
@@ -109,9 +111,12 @@ export class LocalRunner implements WorkerRunner {
 		});
 	}
 
-	async stored(): Promise<readonly string[]> {
+	async stored(context: Context): Promise<readonly string[]> {
+		context.abortSignal?.throwIfAborted();
 		try {
+			// One local directory read: answered at once, so the abort is checked around it only.
 			const entries = await readdir(this.#workers(), { withFileTypes: true });
+			context.abortSignal?.throwIfAborted();
 			// Only what a session's workers made: a name no session has is nobody's to delete.
 			return entries
 				.filter((entry) => entry.isDirectory() && SESSION_ID.test(entry.name))

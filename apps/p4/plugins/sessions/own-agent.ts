@@ -39,7 +39,7 @@ export function serveOwnAgent(host: FacetHost<P4Principal>): void {
 				}),
 				report: async (report, ctx) => {
 					const answer = await store.report({ session, incarnation: ctx.incarnation, report }, ctx);
-					if (answer !== "applied") return answer;
+					if (answer.kind !== "applied") return answer;
 					await facts.publish({ session }, ctx);
 					return answer;
 				},

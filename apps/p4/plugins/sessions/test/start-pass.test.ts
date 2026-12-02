@@ -1,9 +1,10 @@
 // The start pass (target §9, "Keeping a session's work going"; ERNDL-1250 tests 13 and 14): whenever the runner the
 // route uses changes (a runner appears, a wrap over it changes) it sweeps first (through that runner, wraps included),
 // then starts every session at work or with a wake set, each once, skipping archived ones, at most four at once; a
-// change of the runner cancels the pass under way, so a start the old runner refuses is not retried on the new one
-// before its sweep; a pass that fails runs again; a report starts nothing; while no runner is contributed nothing
-// starts.
+// start the route retries on a new runner during that runner's sweep keeps its session's data (no order is needed:
+// the sweep deletes only sessions with no agent thing's row); a change of the runner abandons the pass under way, so a
+// replaced runner's listing that never answers holds up nothing; a pass that fails runs again; a report starts
+// nothing; while no runner is contributed nothing starts.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -11,19 +12,22 @@ import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	contribute,
+	createHost,
 	defineFacet,
 	type P4Principal,
 	type PluginFacet,
+	Server,
 	Session,
 } from "@earendil-works/p4/v1";
 import {
+	callerKey,
 	ServerRuntime,
 	type WorkerRunner,
 	WorkerRunners,
 	type WorkerRunnerWrap,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
-import { startWorker, usedRunner } from "../../../src/server.ts";
+import { admitRoute, startWorker, usedRunner } from "../../../src/server.ts";
 import { eventually } from "../../../test/until.ts";
 import { OwnAgent, type Report } from "../contract.ts";
 import { asWorker, type SessionsServer, sessionsServer, testRunner } from "./sessions.ts";
@@ -55,7 +59,7 @@ async function reported(session: string, busy: number, wakeAt: number | null): P
 		session,
 		async (ctx) => {
 			const own = await ctx.get(OwnAgent, { session });
-			assert.equal(await own.report(whole(++seq, busy, wakeAt), ctx), "applied");
+			assert.deepEqual(await own.report(whole(++seq, busy, wakeAt), ctx), { kind: "applied" });
 		},
 		context,
 	);
@@ -214,9 +218,9 @@ describe("the runner the route uses", () => {
 		const elsewhere = new Set(["elsewhere-orphan"]);
 		const wrap: WorkerRunnerWrap = (inner) => ({
 			...inner,
-			stored: async () => [...(await inner.stored()), ...elsewhere],
-			remove: async (id) => {
-				if (!elsewhere.delete(id)) await inner.remove(id);
+			stored: async (ctx) => [...(await inner.stored(ctx)), ...elsewhere],
+			remove: async (id, ctx) => {
+				if (!elsewhere.delete(id)) await inner.remove(id, ctx);
 			},
 		});
 		s = await sessionsServer(context, [{ name: "test.wrap", facet: wrapsPlugin(wrap) }]);
@@ -255,12 +259,12 @@ describe("the runner the route uses", () => {
 			context,
 			wrapsPlugin((inner) => ({
 				...inner,
-				stored: async () => {
+				stored: async (ctx) => {
 					events.push("sweep");
-					return [...(await inner.stored()), ...kept];
+					return [...(await inner.stored(ctx)), ...kept];
 				},
-				remove: async (id) => {
-					if (!kept.delete(id)) await inner.remove(id);
+				remove: async (id, ctx) => {
+					if (!kept.delete(id)) await inner.remove(id, ctx);
 				},
 			})),
 		);
@@ -271,50 +275,111 @@ describe("the runner the route uses", () => {
 		assert.deepEqual([events, [...kept]], [["sweep"], []]);
 	});
 
-	it("a start its old runner refuses is not retried on the new runner before that runner's sweep", async () => {
+	it("a start the route retries on the new runner during its sweep keeps its session's data", async () => {
 		s = await sessionsServer(context);
 		const session = await s.session("Working");
 		await reported(session, 1, null);
-		const entered = Promise.withResolvers<void>();
-		const release = Promise.withResolvers<void>();
-		const events: string[] = [];
 		const used = usedRunner(s.n.host, context);
-		// As the route does: the base's start, retried on the next runner when the old one refuses it.
-		const root = async (
-			fn: (root: { get(type: unknown, params: { session: string }): Promise<unknown> }) => Promise<void>,
-			ctx: Context,
-		) => fn({ get: (_type, { session: id }) => startWorker(used, Session({ id }), ctx) });
+		// The real route: it resolves under its own context and retries on the next runner when the old one refuses.
+		const routes = createHost<P4Principal>({
+			address: Server(),
+			principal: { kind: "server" },
+			principalKey: callerKey,
+			onError: () => {},
+		});
+		routes.route(
+			Session,
+			{
+				authorize: () => true,
+				admit: admitRoute,
+				resolve: async (address, ctx) => {
+					const started = await startWorker(used, address, ctx);
+					return {
+						link: started.link,
+						principal: { kind: "worker", session: address.params.id },
+						trusted: true,
+						refused: () => started.refused(),
+					};
+				},
+			},
+			context,
+		);
+		await routes.load([], context);
+		const oldStarted = Promise.withResolvers<void>();
+		const refuse = Promise.withResolvers<void>();
+		const sweeping = Promise.withResolvers<void>();
+		const swept = Promise.withResolvers<void>();
+		const startedOnNext = Promise.withResolvers<void>();
 		const old: WorkerRunner = {
 			...testRunner(),
 			start: async () => {
-				entered.resolve();
-				await release.promise;
+				oldStarted.resolve();
+				await refuse.promise;
 				throw new Error("test: a withdrawn runner refuses the start");
 			},
 		};
-		const next: WorkerRunner = {
-			...testRunner(),
-			stored: async () => {
-				events.push("sweep");
-				return [];
-			},
-			start: async () => {
-				events.push("start");
-				throw new Error("test: recorded");
-			},
+		// The new runner keeps the session's data: its sweep lists it while the retried start reaches it.
+		const next = testRunner([session]);
+		const listing = next.stored;
+		next.stored = async (ctx) => {
+			sweeping.resolve();
+			await swept.promise;
+			return listing(ctx);
 		};
+		next.start = async () => {
+			startedOnNext.resolve();
+			throw new Error("test: recorded");
+		};
+		const root = routes.root.bind(routes) as unknown as Parameters<typeof baseWith>[1];
 		try {
 			await s.n.world.reload("p4.server", context, await baseWith(old, root, used.now));
-			await entered.promise;
+			await oldStarted.promise;
 			await s.n.world.reload("p4.server", context, await baseWith(next, root, used.now));
-			release.resolve();
-			await eventually(
-				() => events,
-				(seen) => seen.includes("start"),
-			);
-			assert.deepEqual(events.slice(0, 2), ["sweep", "start"]);
+			await sweeping.promise;
+			refuse.resolve();
+			await startedOnNext.promise;
+			swept.resolve();
+			await eventually(() => next.attempts.length === 0 && next.kept.has(session), Boolean);
+			await settled();
+			assert.deepEqual([next.attempts, [...next.kept]], [[], [session]]);
 		} finally {
-			release.resolve();
+			refuse.resolve();
+			swept.resolve();
+			await routes.close(context);
+		}
+	});
+
+	it("a pass never waits on a replaced runner's listing: the new runner sweeps and starts before it answers", async () => {
+		s = await sessionsServer(context);
+		const session = await s.session("Working");
+		await reported(session, 1, null);
+		const started: string[] = [];
+		const root = async (
+			fn: (root: { get(type: unknown, params: { session: string }): Promise<unknown> }) => Promise<void>,
+		) => fn({ get: async (_type, { session: id }) => void started.push(id) });
+		const listing = Promise.withResolvers<void>();
+		const answer = Promise.withResolvers<void>();
+		const old: WorkerRunner = {
+			...testRunner(),
+			// A remote listing that doesn't answer, until its caller's context aborts.
+			stored: (ctx) =>
+				new Promise((resolve, reject) => {
+					listing.resolve();
+					void answer.promise.then(() => resolve([]));
+					ctx.abortSignal?.addEventListener("abort", () => reject(ctx.abortSignal?.reason), { once: true });
+				}),
+		};
+		const next = testRunner();
+		try {
+			await s.n.world.reload("p4.server", context, await baseWith(old, root));
+			await listing.promise;
+			await s.n.world.reload("p4.server", context, await baseWith(next, root));
+			await eventually(
+				() => started,
+				(ids) => ids.includes(session),
+			);
+		} finally {
+			answer.resolve();
 		}
 	});
 });

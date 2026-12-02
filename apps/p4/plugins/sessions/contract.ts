@@ -300,10 +300,18 @@ export const Report = union([WholeReport, ChangesReport]);
 export type Report = Static<typeof Report>;
 
 /**
- * What a report did: applied; `sendWhole` (a new worker's first report, or a gap in `seq`: send a whole one); `stale`
- * (an older worker's, or a `seq` already applied: nothing written); `gone` (the session's agent thing went).
+ * What a report did: applied; `sendWhole` (a new worker's first report, or a gap in `seq`: send a whole one); `behind`
+ * (the current worker's report at or below the `seq` applied last, which it carries: its reporter restarted, a facet
+ * reload, or lost the answer to a report the server applied; nothing written: go on after `seq` with a whole one);
+ * `stale` (an older worker's: nothing written, stop); `gone` (the session's agent thing went).
  */
-export const ReportAnswer = oneOf("applied", "sendWhole", "stale", "gone");
+export const ReportAnswer = union([
+	obj({ kind: lit("applied") }),
+	obj({ kind: lit("sendWhole") }),
+	obj({ kind: lit("behind"), seq: int({ min: 0 }) }),
+	obj({ kind: lit("stale") }),
+	obj({ kind: lit("gone") }),
+]);
 
 /** What a report did (see `ReportAnswer`). */
 export type ReportAnswer = Static<typeof ReportAnswer>;

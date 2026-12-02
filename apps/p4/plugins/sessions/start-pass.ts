@@ -8,10 +8,17 @@
 // that commit, without the wake). Starting is holding the worker's `SessionStart` until it answers, at most four at
 // once: a Pi with many sessions to start does not fork them all in one moment.
 //
-// One pass at a time, for the runner the route uses now: a change of the runner or of the wraps cancels the pass under
-// way (its starts included: one its old runner refuses is not retried on the new runner before that runner's sweep)
-// and runs the next. A pass that fails is run again after a backoff (its routine's), or at once when the runner
-// changes.
+// No order between starts and sweeps is kept across passes, and none is needed: the sweep deletes what a runner keeps
+// only for a session with no agent thing's row, and every start (this pass's, or the route's for a caller) is of a
+// session with one, whose row its `making` wrote before the commit that made the session. So a start the route
+// retries on a new runner before that runner's sweep loses nothing; it costs at most one extra hold of a session
+// already pending. A removal under way (the worker's data deleted, then the rows) may meet a start of a page read
+// before it: that start leaves data with no row, which the next sweep deletes.
+//
+// One pass at a time, for the runner the route uses now (the passes are the routine's calls, so a pass that fails is
+// run again after its backoff, or at once when the runner changes). A change of the runner or of the wraps abandons
+// the pass under way: its context aborts, and every runner call takes it (`stored`, `remove`), so a pass never waits
+// on an old runner's call before the next one runs.
 
 import {
 	type Context,
@@ -21,7 +28,14 @@ import {
 	reportError,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, Things, WorkerRunners, WorkerRunnerWraps } from "@earendil-works/p4/v1/server";
+import {
+	ServerRuntime,
+	Things,
+	type WorkerRunner,
+	WorkerRunners,
+	type WorkerRunnerWrap,
+	WorkerRunnerWraps,
+} from "@earendil-works/p4/v1/server";
 import { SessionStart } from "./contract.ts";
 import { pages } from "./pages.ts";
 import { AgentStore } from "./store.ts";
@@ -41,8 +55,8 @@ export function serveStartPass(host: FacetHost<P4Principal>): void {
 		/** Counts the changes of the runner or the wraps the route composes them with: each one a pass. */
 		const changes = self.writable(0);
 		/** The runner and the wraps of the last change counted. */
-		let seen: { readonly runner: unknown; readonly wraps: unknown } | undefined;
-		/** Cancels the pass under way. */
+		let seen: { readonly runner: WorkerRunner | undefined; readonly wraps: readonly WorkerRunnerWrap[] } | undefined;
+		/** Abandons the pass under way. */
 		let cancelPass: ((reason: Error) => void) | undefined;
 		const changed = (): void => {
 			if (seen !== undefined && seen.runner === runners.value && seen.wraps === wraps.value) return;
@@ -55,15 +69,15 @@ export function serveStartPass(host: FacetHost<P4Principal>): void {
 			runtime.value.host
 				.root(async (root) => void (await root.get(SessionStart, { session })), context)
 				.catch((error: unknown) => {
-					// A pass cancelled (the runner changed, the server's close) is no failure.
+					// A pass abandoned (the runner changed, the server's close) is no failure.
 					if (context.abortSignal?.aborted !== true) {
 						reportError(`sessions: ${session}: could not start its worker`, error, context);
 					}
 				});
-		/** Starts those of `sessions` not archived (nor gone), at most `AT_ONCE` at a time, until the pass is cancelled. */
-		const wake = async (sessions: readonly string[], context: Context) => {
+		/** Starts those of `sessions` not archived (nor gone), `AT_ONCE` at a time at most, until the pass ends. */
+		const startLive = async (sessions: string[], context: Context) => {
 			if (sessions.length === 0) return;
-			const live = (await things.archivedOf({ workspaces: [...sessions] }, context))
+			const live = (await things.archivedOf({ workspaces: sessions }, context))
 				.filter(({ archived }) => !archived)
 				.map(({ workspace }) => workspace);
 			let at = 0;
@@ -84,13 +98,13 @@ export function serveStartPass(host: FacetHost<P4Principal>): void {
 				if (runner === undefined) return;
 				await sweepGone(runner, store, context);
 				for await (const rows of pages(store.agents.pending, {}, context)) {
-					await wake(
+					await startLive(
 						rows.map(({ session }) => session),
 						context,
 					);
 				}
 			} catch (error) {
-				// Cancelled by a change of the runner: the next pass runs for the new one.
+				// Abandoned at a change of the runner: the next pass runs for the new one.
 				if (context.abortSignal?.aborted === true && ctx.abortSignal?.aborted !== true) return;
 				throw error;
 			} finally {

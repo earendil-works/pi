@@ -114,9 +114,9 @@ describe("reports", () => {
 			session,
 			async (ctx) => {
 				const own = await ctx.get(OwnAgent, { session });
-				assert.equal(await own.report(whole(1), ctx), "stale");
+				assert.deepEqual(await own.report(whole(1), ctx), { kind: "stale" });
 				s.current.set(session, s.n.host.incarnation);
-				assert.equal(await own.report(whole(1), ctx), "applied");
+				assert.deepEqual(await own.report(whole(1), ctx), { kind: "applied" });
 			},
 			context,
 		);
@@ -181,7 +181,7 @@ async function reports(session: string, values: readonly Report[]): Promise<void
 		session,
 		async (ctx) => {
 			const own = await ctx.get(OwnAgent, { session });
-			for (const value of values) assert.equal(await own.report(value, ctx), "applied");
+			for (const value of values) assert.deepEqual(await own.report(value, ctx), { kind: "applied" });
 		},
 		context,
 	);

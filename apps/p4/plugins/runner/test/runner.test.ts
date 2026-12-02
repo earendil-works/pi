@@ -24,7 +24,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Context, BACKGROUND_CONTEXT as context, type Link, Session } from "@earendil-works/p4/v1";
+import { type Context, BACKGROUND_CONTEXT as context, type Link, Session, withCancel } from "@earendil-works/p4/v1";
 import type { PluginScript, WorkerIncarnation } from "@earendil-works/p4/v1/server";
 import { workerScripts } from "@earendil-works/p4/v1/testing";
 import { WORKER } from "../../../src/install.ts";
@@ -545,13 +545,24 @@ describe("the local runner's stops and exits", () => {
 		await mkdir(join(workers, "gone"), { recursive: true });
 		await mkdir(join(workers, "not a session"), { recursive: true });
 		for (const id of ["", ".", "..", "a/b", "../kept", "kept/.."]) {
-			await assert.rejects(t.runner.remove(id), /is no session id/, JSON.stringify(id));
+			await assert.rejects(t.runner.remove(id, context), /is no session id/, JSON.stringify(id));
 		}
 		assert.deepEqual(t.route, [], "nothing was stopped (the route never suspended)");
-		assert.deepEqual((await t.runner.stored()).toSorted(), ["gone", "kept"], "only session ids are listed");
-		await t.runner.remove("gone");
+		assert.deepEqual((await t.runner.stored(context)).toSorted(), ["gone", "kept"], "only session ids are listed");
+		await t.runner.remove("gone", context);
 		assert.deepEqual((await readdir(workers)).toSorted(), ["kept", "not a session"]);
 		assert.deepEqual(t.route, ["suspend gone: none"]);
+	});
+
+	it("refuses a listing and a removal whose context aborted, before it stops or deletes anything", async () => {
+		const workers = join(t.runtime.dataDir, "workers");
+		await mkdir(join(workers, "kept"), { recursive: true });
+		const { context: aborted, cancel } = withCancel(context);
+		cancel(new Error("test: the caller left"));
+		await assert.rejects(t.runner.stored(aborted), /the caller left/);
+		await assert.rejects(t.runner.remove("kept", aborted), /the caller left/);
+		assert.deepEqual(t.route, [], "nothing was stopped");
+		assert.deepEqual(await readdir(workers), ["kept"]);
 	});
 
 	it("an exit counts once the server's store settled, its link closed first; the next start forks only then (Sol S2, S6)", async () => {

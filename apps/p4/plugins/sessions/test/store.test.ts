@@ -59,9 +59,9 @@ const changes = (seq: number, more: Partial<Extract<Report, { kind: "changes" }>
 	...more,
 });
 
-/** Session `session`'s worker `incarnation` reports `report`; what the store answered. */
-function report(session: string, incarnation: string, value: Report) {
-	return s.store.report({ session, incarnation, report: value }, context);
+/** Session `session`'s worker `incarnation` reports `report`; the kind of what the store answered. */
+async function report(session: string, incarnation: string, value: Report) {
+	return (await s.store.report({ session, incarnation, report: value }, context)).kind;
 }
 
 /** Agent thing `agent`'s row now. */
@@ -168,14 +168,14 @@ describe("the fence", () => {
 		assert.equal(fence(stored, "w1", { kind: "changes", seq: 6 }, false), "stale");
 		assert.equal(fence(stored, "w2", { kind: "changes", seq: 1 }, true), "sendWhole");
 		assert.equal(fence(stored, "w2", { kind: "whole", seq: 1 }, true), "apply");
-		assert.equal(fence(stored, "w1", { kind: "changes", seq: 5 }, true), "stale");
-		assert.equal(fence(stored, "w1", { kind: "whole", seq: 4 }, true), "stale");
+		assert.equal(fence(stored, "w1", { kind: "changes", seq: 5 }, true), "behind");
+		assert.equal(fence(stored, "w1", { kind: "whole", seq: 4 }, true), "behind");
 		assert.equal(fence(stored, "w1", { kind: "changes", seq: 7 }, true), "sendWhole");
 		assert.equal(fence(stored, "w1", { kind: "changes", seq: 6 }, true), "apply");
 		assert.equal(fence(stored, "w1", { kind: "whole", seq: 9 }, true), "apply");
 	});
 
-	it("applies a new worker's whole report, then its changes in seq order; stale and gaps change nothing", async () => {
+	it("applies a new worker's whole report, then its changes in seq order; behind and gaps change nothing", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		s.current.set(session, "w1");
@@ -183,7 +183,7 @@ describe("the fence", () => {
 		assert.equal((await row(agent))?.seq, 0);
 		assert.equal(await report(session, "w1", whole(1)), "applied");
 		assert.equal(await report(session, "w1", changes(2, { busy: 1, run: BUSY })), "applied");
-		assert.equal(await report(session, "w1", changes(2, { busy: 0 })), "stale");
+		assert.equal(await report(session, "w1", changes(2, { busy: 0 })), "behind");
 		assert.equal(await report(session, "w1", changes(4, { busy: 0 })), "sendWhole");
 		assert.deepEqual([(await row(agent))?.busy, (await row(agent))?.seq], [1, 2]);
 		assert.equal(await report(session, "w1", changes(3, { busy: 0, run: IDLE })), "applied");
@@ -220,8 +220,26 @@ describe("the fence", () => {
 		s.current.set(session, "w1");
 		assert.equal(await report(session, "w1", whole(1)), "applied");
 		await s.n.world.reload("@earendil-works/p4-sessions", context);
-		assert.equal(await report(session, "w1", changes(1)), "stale");
+		assert.equal(await report(session, "w1", changes(1)), "behind");
 		assert.equal(await report(session, "w1", changes(2)), "applied");
+	});
+
+	it("answers the current worker's report at or below the last seq behind, with that seq: a whole one after it applies", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		s.current.set(session, "w1");
+		for (let seq = 1; seq <= 5; seq++) assert.equal(await report(session, "w1", whole(seq, { busy: 1 })), "applied");
+		// The same worker's reporter started again (its facet reloaded): it counts from 1.
+		const restarted = whole(1, { busy: 0, wakeAt: 900 });
+		assert.deepEqual(await s.store.report({ session, incarnation: "w1", report: restarted }, context), {
+			kind: "behind",
+			seq: 5,
+		});
+		assert.deepEqual([(await row(agent))?.busy, (await row(agent))?.wakeAt], [1, 0]);
+		assert.equal(await report(session, "w1", { ...restarted, seq: 6 }), "applied");
+		// The old reporter's report still under way arrives last: behind, the restarted one's stands.
+		assert.equal(await report(session, "w1", changes(6, { busy: 3 })), "behind");
+		assert.deepEqual([(await row(agent))?.busy, (await row(agent))?.wakeAt, (await row(agent))?.seq], [0, 900, 6]);
 	});
 });
 

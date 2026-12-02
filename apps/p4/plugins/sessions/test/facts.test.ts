@@ -73,7 +73,7 @@ describe("the start pass", () => {
 			answeredAt: 0,
 			wakeAt: null,
 		};
-		assert.equal(await s.store.report({ session, incarnation: "w1", report }, context), "applied");
+		assert.deepEqual(await s.store.report({ session, incarnation: "w1", report }, context), { kind: "applied" });
 	}
 
 	/** Publishes as the facts object does (one at a time per session, the row read at its turn). */
@@ -143,7 +143,9 @@ describe("the start pass", () => {
 					answeredAt: 0,
 					wakeAt: null,
 				};
-				assert.equal(await (await ctx.get(OwnAgent, { session: robot })).report(report, ctx), "applied");
+				assert.deepEqual(await (await ctx.get(OwnAgent, { session: robot })).report(report, ctx), {
+					kind: "applied",
+				});
 			},
 			context,
 		);

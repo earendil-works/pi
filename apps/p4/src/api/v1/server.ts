@@ -276,14 +276,16 @@ export type WorkerRunner = {
 	/**
 	 * Stops session `id`'s worker, if one runs, and deletes what its workers keep here (their directory): the session
 	 * is gone. Resolves once it is deleted; a failure rejects, and the caller tries again. An id that names no session
-	 * (empty, a path) is refused (`invalid`) before anything stops or is deleted.
+	 * (empty, a path) is refused (`invalid`) before anything stops or is deleted. `context`'s abort rejects and starts
+	 * nothing more; a deletion already begun completes (deleting again is harmless).
 	 */
-	remove(id: string): Promise<void>;
+	remove(id: string, context: Context): Promise<void>;
 	/**
 	 * The ids of the sessions whose workers keep something here (a directory each, named by a session id): what a sweep
-	 * of sessions gone reads.
+	 * of sessions gone reads. `context`'s abort rejects (a runner whose storage is remote never keeps its caller
+	 * waiting past it).
 	 */
-	stored(): Promise<readonly string[]>;
+	stored(context: Context): Promise<readonly string[]>;
 	/** What runs: each session's worker by id, `running` or `failed` with the reason. */
 	state(): Readonly<Record<string, WorkerState>>;
 	/**

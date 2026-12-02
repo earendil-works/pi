@@ -6,9 +6,11 @@
 // always reported, and each subagent the subagents plugin names (`SessionAgents`); one that leaves is reported ended
 // and its observers detached. It sends on a change of what a report carries (field by field: streamed partials and tool
 // output change none of it), one report at a time, the changes since the last applied one folded into the next; a
-// worker's first report and the next after `sendWhole` are whole. The next wake is reported for the server's start pass
-// (a worker stays up while a sleep is armed: the harness counts it busy); `stale` can't come from the worker the base
-// records and is reported; `gone` (the agent thing went) ends it.
+// worker's first report and the next after `sendWhole` are whole. The fence's `seq` is the server's: a reporter that
+// starts again on the same worker (a reload of this facet) counts from 1, is answered `behind` with the row's `seq`,
+// and goes on after it with a whole report (the rule at `fence`, `store.ts`). The next wake is reported for the
+// server's start pass (a worker stays up while a sleep is armed: the harness counts it busy); `stale` can't come from
+// the worker the base records and is reported; `gone` (the agent thing went) ends it.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -290,12 +292,18 @@ class Reporter {
 					this.#seq--;
 					return;
 				}
-				switch (answer) {
+				switch (answer.kind) {
 					case "applied":
 						this.#applied = located;
 						this.#whole = false;
 						break;
 					case "sendWhole":
+						this.#whole = true;
+						this.#dirty = true;
+						break;
+					case "behind":
+						// The server's `seq`: this reporter restarted (or lost an answer) and goes on after it, whole.
+						this.#seq = answer.seq;
 						this.#whole = true;
 						this.#dirty = true;
 						break;

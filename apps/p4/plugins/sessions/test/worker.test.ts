@@ -7,6 +7,7 @@
 // `SessionStart` (the server only).
 
 import assert from "node:assert/strict";
+import { StatementSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -34,7 +35,7 @@ import {
 import { eventually, within } from "../../../test/until.ts";
 import { type HarnessWorld, harnessWorld } from "../../harness/test/world.ts";
 import { DEVICES, Device, Local } from "../../things/test/devices.ts";
-import { SessionStart } from "../contract.ts";
+import { type Report, SessionStart } from "../contract.ts";
 import { SessionAgents, type SessionAgentsMap } from "../contract.worker.ts";
 import sessionsWorker from "../worker.ts";
 import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
@@ -236,6 +237,46 @@ describe("reloads while in use", () => {
 			async () => (await things.factsOf({ rows: [session] }, context))[0],
 			(facts) => facts?.attention === "failed",
 		);
+	});
+
+	it("the sessions plugin on the worker: its reporter goes on after the server's seq, so a sleep armed then is recorded", async (t) => {
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const harness = await worker.harness(context);
+		const row = async () => (await s.store.agents.ofSession.page({ session }, 1, context)).items[0]!;
+		await eventually(row, (now) => now.incarnation === worker.host.incarnation);
+		// A long-lived worker's seq, far past what a restarted reporter counts from.
+		const far = 100_000;
+		const report: Report = {
+			kind: "whole",
+			seq: far,
+			run: { kind: "idle" },
+			busy: 0,
+			agents: [],
+			lastMessage: 0,
+			answeredAt: 0,
+			wakeAt: null,
+		};
+		await s.store.report({ session, incarnation: worker.host.incarnation, report }, context);
+		// The reads of A's rows from here: each report reads A's row once.
+		let reads = 0;
+		const all = StatementSync.prototype.all;
+		t.mock.method(StatementSync.prototype, "all", function (this: StatementSync, ...args: Parameters<typeof all>) {
+			if (this.sourceSQL.includes("sessions.agents")) reads++;
+			return all.apply(this, args);
+		});
+		await worker.reload(SESSIONS, context);
+		const task = await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		const { at } = await until(harness.deadline, (value) => value.at !== undefined, within("the deadline", context));
+		const after = await eventually(row, (now) => now.wakeAt === at);
+		// Answered behind once, then a whole report right after the server's seq: a few reads, never one per seq.
+		assert.ok(after.seq > far, `${after.seq}`);
+		assert.ok(reads < 50, `${reads} reads of A's rows`);
+		await harness.durable.abortTask(task, context);
 	});
 
 	it("the sessions plugin on the server: the worker's settings and reports go on", async () => {

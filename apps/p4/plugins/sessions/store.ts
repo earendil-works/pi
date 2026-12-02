@@ -219,7 +219,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				// The worker stopped and its data deleted before the rows go: a failure keeps them, so a retry knows the
 				// session. The runner the route uses (its wraps: one running the worker elsewhere removes its own); none now
 				// (its plugin reloading): the sweep at the next runner finds the data.
-				await (await runtime.value.runner(ctx))?.remove(row.session);
+				await (await runtime.value.runner(ctx))?.remove(row.session, ctx);
 				return self.tx(async (tx) => {
 					tx.delete(agents, { agent });
 					// The keys' prefix: one statement each.
@@ -266,19 +266,27 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 								1,
 							)
 						).items;
-						if (row === undefined) return "gone";
+						if (row === undefined) return GONE;
 						const current = () => runtime.value.currentWorker(session) === incarnation;
-						const decided = fence(row, incarnation, report, current());
-						if (decided !== "apply") return decided;
+						switch (fence(row, incarnation, report, current())) {
+							case "sendWhole":
+								return SEND_WHOLE;
+							case "behind":
+								return { kind: "behind" as const, seq: row.seq };
+							case "stale":
+								return STALE;
+							case "apply":
+								break;
+						}
 						// Decided again in the commit's step: the base's record of the session's worker may change in between.
 						tx.check(() => {
 							if (!current()) throw new StaleReport();
 						});
 						await apply(tx, row, incarnation, report);
-						return "applied";
+						return APPLIED;
 					}, ctx)
 					.catch((error: unknown) => {
-						if (error instanceof StaleReport) return "stale" as const;
+						if (error instanceof StaleReport) return STALE;
 						throw error;
 					}),
 		};
@@ -365,6 +373,12 @@ type StoredChoices = {
 	readonly compaction: Choice<Static<typeof CompactionOrNull>>;
 };
 
+/** The answers that carry nothing but their kind. */
+const APPLIED = { kind: "applied" } as const;
+const SEND_WHOLE = { kind: "sendWhole" } as const;
+const STALE = { kind: "stale" } as const;
+const GONE = { kind: "gone" } as const;
+
 /** A report the commit's step found from a worker that is no longer the session's current one. */
 class StaleReport extends Error {}
 
@@ -372,18 +386,25 @@ class StaleReport extends Error {}
  * What the fence decides for `report` from the worker of incarnation `incarnation` over A's row `row`, `current`
  * whether that worker is the one the base records as the session's now: an older worker's is `stale` (Chord's
  * incarnation is an identity: it can't order two workers, so only the base's record tells); a new incarnation's first
- * report must be whole (`sendWhole` otherwise); the same one's applies only a `seq` above the last (at or below:
- * `stale`), a change only right after it (a gap: `sendWhole`).
+ * report must be whole (`sendWhole` otherwise); the same one's applies only a `seq` above the last, a change only right
+ * after it (a gap: `sendWhole`).
+ *
+ * The `seq` is the server's, kept in A's row; a worker's reporter doesn't keep it across its own restart. One at or
+ * below the last from the current worker is `behind`: that worker's reporter restarted (a reload of the sessions
+ * facet on the same worker: same incarnation, `seq` from 1 again) or lost the answer to a report the server applied,
+ * and it goes on after the row's `seq` with a whole report (it can't know what was applied). A report the old reporter
+ * still had under way carries a `seq` at or below the one it got last, so whichever of the two arrives second is
+ * behind, and the restarted reporter's whole report is the last applied.
  */
 export function fence(
 	row: { readonly incarnation: string; readonly seq: number },
 	incarnation: string,
 	report: { readonly kind: "whole" | "changes"; readonly seq: number },
 	current: boolean,
-): "apply" | "sendWhole" | "stale" {
+): "apply" | "sendWhole" | "behind" | "stale" {
 	if (!current) return "stale";
 	if (row.incarnation !== incarnation) return report.kind === "whole" ? "apply" : "sendWhole";
-	if (report.seq <= row.seq) return "stale";
+	if (report.seq <= row.seq) return "behind";
 	return report.kind === "whole" || report.seq === row.seq + 1 ? "apply" : "sendWhole";
 }
 
