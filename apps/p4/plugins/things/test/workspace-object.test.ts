@@ -1,18 +1,18 @@
 // The `Workspace` object (`workspace-object.ts`, target §8, §14): everyone present is let in with zero workspace ticks
 // and sees `info` (its name and workspace kind, its parent named only where they are present, decision 96), nobody
 // else; each workspace tick gives its methods (Link: `linkThing`/`unlinkThing`; Hide: `hideThing`/`setShowsThings`;
-// Rename: `renameThing`/`setView`), live; `linkThing` checks both ends (Link here, and Link where the thing comes from
-// above with the caller let in on it there) and refuses a thing hidden between; `unlinkThing` takes a link (its last
-// deletes the thing), `removeWorkspace` a workspace right below; `hideThing` hides only what comes
-// from above; `renameThing` and `setView` only what is linked here or a workspace right below, and a rename reaches the
-// holder's `info`. Workspace and Make ticks never come down. `moveThing` is one commit checked at both ends (Link, let
-// in at `from`, not hidden on the way down, not linked here, one nearest-stacking thing), its defaults
-// but `without`, atomic; `unlinkThing`'s `expect` is compared in the commit; `archiveWorkspace` (the parent's Link)
-// archives a workspace right below or restores one through the nearest live workspace above, races and repeats
-// included, waits for a make's `made`, and makes it and what is below unreadable until restored (holders denied, let in
-// again); `Things.archivedOf` by key; `info` shows the switches and the inherited app (following its member); `makes`
-// is computed again only when its rows, the caller's parties or the catalog changed, and a member's registration asks
-// the views only when it changes what they read.
+// Rename: `renameThing`/`setView`, `renameWorkspace`/`setWorkspaceView`), live; `linkThing` checks both ends (Link
+// here, and Link where the thing comes from above with the caller let in on it there) and refuses a thing hidden
+// between; `unlinkThing` takes a link (its last deletes the thing), `removeWorkspace` a workspace right below;
+// `hideThing` hides only what comes from above; `renameThing` and `setView` only what is linked here, `renameWorkspace`
+// and `setWorkspaceView` a live workspace right below, and a rename reaches the holder's `info`. Workspace and Make
+// ticks never come down. `moveThing` is one commit checked at both ends (Link, let in at `from`, not hidden on the way
+// down, not linked here, one nearest-stacking thing), its defaults but `without`, atomic; `unlinkThing`'s `expect` is
+// compared in the commit; `archiveWorkspace` (the parent's Link) archives a workspace right below or restores one
+// through the nearest live workspace above, races and repeats included, waits for a make's `made`, and makes it and
+// what is below unreadable until restored (holders denied, let in again); `Things.archivedOf` by key; `info` shows the
+// switches and the inherited app (following its member); `makes` is computed again only when its rows, the caller's
+// parties or the catalog changed, and a member's registration asks the views only when it changes what they read.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -337,7 +337,7 @@ describe("unlinking, hiding, renaming", () => {
 		);
 	});
 
-	it("hides only what comes from above; renames and sets the view only of what is here or right below", async () => {
+	it("hides only what comes from above; renames and sets the view of a thing linked here, and of a live workspace right below by its own methods", async () => {
 		const team = await plain(pi, "Team");
 		const inner = await plain(team, "Inner");
 		const ada = await person("Ada", pi);
@@ -349,9 +349,14 @@ describe("unlinking, hiding, renaming", () => {
 			await refused(ref.hideThing!({ thing: own, shown: false }, ctx), "invalid", "fromAboveOnly");
 			await ref.setShowsThings!({ shown: false }, ctx);
 			await ref.renameThing!({ thing: own, name: "Mine" }, ctx);
-			await ref.renameThing!({ thing: inner, name: "Inside" }, ctx);
+			await ref.renameWorkspace!({ workspace: inner, name: "Inside" }, ctx);
 			await ref.setView!({ thing: own, view: "test.board.full" }, ctx);
 			await refused(ref.renameThing!({ thing: plan, name: "x" }, ctx), "invalid", "notLinkedHere");
+			await refused(ref.setView!({ thing: plan, view: "" }, ctx), "invalid", "notLinkedHere");
+			// A workspace's own methods take a live workspace right below only: not a thing, not one deeper.
+			await refused(ref.renameWorkspace!({ workspace: own, name: "x" }, ctx), "invalid", "notWorkspaceBelow");
+			await refused(ref.renameWorkspace!({ workspace: team, name: "x" }, ctx), "invalid", "notWorkspaceBelow");
+			await refused(ref.setWorkspaceView!({ workspace: own, view: "" }, ctx), "invalid", "notWorkspaceBelow");
 		});
 		const names = Object.fromEntries(w.rows("things").map((row) => [String(row.thing), [row.name, row.view]]));
 		// A workspace's name is its line's (a workspace is no thing).
@@ -369,14 +374,33 @@ describe("unlinking, hiding, renaming", () => {
 		await holding(ada.principal, inner, async (held, ctx) => {
 			assert.equal(held.info.value.view, null, "none at first");
 			await holding(ada.principal, team, async (parent, inside) => {
-				await parent.setView!({ thing: inner, view: "test.area.full" }, inside);
+				await parent.setWorkspaceView!({ workspace: inner, view: "test.area.full" }, inside);
 			});
 			await until(held.info, (info) => info.view === "test.area.full", within("the view", ctx));
 			await holding(ada.principal, team, async (parent, inside) => {
-				await parent.setView!({ thing: inner, view: "" }, inside);
+				await parent.setWorkspaceView!({ workspace: inner, view: "" }, inside);
 			});
 			await until(held.info, (info) => info.view === null, within("cleared", ctx));
 		});
+	});
+
+	it("refuses renaming or setting the view of an archived workspace right below, as for none (archived is unreadable)", async () => {
+		const team = await plain(pi, "Team");
+		const kids = await plain(team, "Kids");
+		const ada = await person("Ada", pi);
+		await give(team, ada.party, ["rename", "link"]);
+		await store.setArchived({ parent: team, thing: kids, archived: true }, context);
+		await holding(ada.principal, team, async (ref, ctx) => {
+			await refused(ref.renameWorkspace!({ workspace: kids, name: "x" }, ctx), "invalid", "notWorkspaceBelow");
+			await refused(ref.setWorkspaceView!({ workspace: kids, view: "" }, ctx), "invalid", "notWorkspaceBelow");
+		});
+		assert.deepEqual(
+			w
+				.rows("workspaces")
+				.filter((row) => row.workspace === kids)
+				.map((row) => row.name),
+			["Kids"],
+		);
 	});
 
 	it("a rename of the workspace reaches its holders' `info`", async () => {

@@ -104,7 +104,7 @@ import {
 	Workspaces,
 } from "./tables.ts";
 import { type MakeTarget, TickWrites } from "./ticks.ts";
-import { linkRefusal, moveRefusal, putPartyRefusal, type TreeKinds, TreeWrites } from "./tree.ts";
+import { linkRefusal, liveBelowRefusal, moveRefusal, putPartyRefusal, type TreeKinds, TreeWrites } from "./tree.ts";
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 import { World } from "./world.ts";
 
@@ -458,6 +458,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			madePending: pendingRun.madePending(self),
 			rename: ({ thing, name }, ctx) => write((tx) => tree.rename(tx, thing, name), ctx),
 			setView: ({ thing, view }, ctx) => write((tx) => tree.setView(tx, thing, view), ctx),
+			renameWorkspace: ({ parent, workspace, name }, ctx) =>
+				write((tx) => tree.rename(tx, workspace, name), ctx, {
+					structure: (asks) => liveBelowRefusal(asks.reads, parent, workspace),
+				}),
+			setWorkspaceView: ({ parent, workspace, view }, ctx) =>
+				write((tx) => tree.setView(tx, workspace, view), ctx, {
+					structure: (asks) => liveBelowRefusal(asks.reads, parent, workspace),
+				}),
 			removeWorkspace: async ({ workspace }, ctx) => {
 				await write((tx, changes) => tree.cut(tx, changes, workspace), ctx);
 				return null;

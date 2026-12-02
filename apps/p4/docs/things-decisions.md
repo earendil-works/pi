@@ -1282,26 +1282,28 @@ problem and recommendation.
        `resolved` accepting what pending makes stored. A member that declares `resolved` and gets no input from `making`
        is refused unless the input fits it.
      - **Archived is a workspace property** (amending 152's tick list: the agent thing's Archive tick goes), set by
-       `archiveWorkspace` on the parent behind Link (a workspace's own methods: `removeWorkspace`, `archiveWorkspace`;
-       `linkThing`, `unlinkThing` and `moveThing` take things only, and moving a workspace is still open, 79 and
-       [ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343)). Amended with ERNDL-1379
-       (Mario, 2026-12-02: "unreadable until restored sounds fine"): **archived means unreadable until restored.**
-       Archiving is one commit that sets one value, unique per archive, on every live row of the subtree (lines, links,
-       members, switches, ticks, the rows naming its sessions' agents elsewhere, the things no live link keeps, the
-       marks on all of these); the World's caches keep only live rows, so the archive takes them out of memory and every
-       holder at or below is denied, a new hold refused as for no workspace. Restore, through the nearest live workspace
-       above, brings back exactly what that archive took, and each archived workspace between with what is at it (not
-       their other children); one commit each, no job and no half state. The archived children and roots lists read the
-       store: a source of the visible archived children, recomputed by three statements and judged by the same access
-       rules, while the fold is open, read again only after an archive, a restore or the removal of an archived
-       workspace that changes it (the only writes of archived rows a caller makes, so the caches never need to tell one)
-       and when who is present above it changes. A row's stamp is the archive that holds it out: a row about a session's
-       agent sits in a workspace too, and restoring one of the two while the other stays archived gives it the other's
-       value. Marks follow their row, also a thing's archived with its last live links. `Things.archivedOf` answers a
-       boolean by two keyed reads and has no bound of its own (server code only; a wire caller is bounded at its own
-       method). Rejected: archived readable as before through a second access path over archived rows (a second
-       residency, ERNDL-1355's, rejected before); the earlier mark that decided no access (it kept every archived row in
-       memory for good); a tick on the workspace itself; a per-row mark from the session family member.
+       `archiveWorkspace` on the parent behind Link (a workspace's own methods: `removeWorkspace`, `archiveWorkspace`,
+       `renameWorkspace`, `setWorkspaceView`, the last two for a live workspace only; `linkThing`, `unlinkThing`,
+       `moveThing`, `renameThing` and `setView` take things only: a workspace is no thing, and moving a workspace is
+       still open, 79 and [ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343)). Amended
+       with ERNDL-1379 (Mario, 2026-12-02: "unreadable until restored sounds fine"): **archived means unreadable until
+       restored.** Archiving is one commit that sets one value, unique per archive, on every live row of the subtree
+       (lines, links, members, switches, ticks, the rows naming its sessions' agents elsewhere, the things no live link
+       keeps, the marks on all of these); the World's caches keep only live rows, so the archive takes them out of
+       memory and every holder at or below is denied, a new hold refused as for no workspace. Restore, through the
+       nearest live workspace above, brings back exactly what that archive took, and each archived workspace between
+       with what is at it (not their other children); one commit each, no job and no half state. The archived children
+       and roots lists read the store: a source of the visible archived children, recomputed by three statements and
+       judged by the same access rules, while the fold is open, read again only after an archive, a restore or the
+       removal of an archived workspace that changes it (the only writes of archived rows a caller makes, so the caches
+       never need to tell one) and when who is present above it changes. A row's stamp is the archive that holds it out:
+       a row about a session's agent sits in a workspace too, and restoring one of the two while the other stays
+       archived gives it the other's value. Marks follow their row, also a thing's archived with its last live links.
+       `Things.archivedOf` answers a boolean by two keyed reads and has no bound of its own (server code only; a wire
+       caller is bounded at its own method). Rejected: archived readable as before through a second access path over
+       archived rows (a second residency, ERNDL-1355's, rejected before); the earlier mark that decided no access (it
+       kept every archived row in memory for good); a tick on the workspace itself; a per-row mark from the session
+       family member.
      - **`moveThing`** is one commit on the destination's `Workspace`: Link at both ends, the caller let in on the thing
        at `from`, the thing not hidden on the way when `from` is above (a sideways move has no way down to hide it on),
        not linked here already, the nearest-stacking rule; a workspace is never moved (79). Rejected: refusing sideways

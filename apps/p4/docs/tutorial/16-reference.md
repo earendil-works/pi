@@ -178,7 +178,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `makeThing({ kind, name, input, without? })`, `makeWorkspace({ kind, name, input, without? })` | Make (the internal tick `make`, granted while `makes` is not empty) | [4](04-making-things.md) |
 | `linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })` (answers `removed` or `deleted`), `moveThing({ thing, from, without? })`, `removeWorkspace({ workspace })`, `archiveWorkspace({ workspace, archived })` | Link | [5](05-workspaces.md), [13](13-super-admin.md) |
 | `hideThing({ thing, shown })`, `setShowsThings` | Hide | [5](05-workspaces.md) |
-| `renameThing({ thing, name })`, `setView({ thing, view })` (for a workspace right below `renameWorkspace({ workspace, name })` and `setWorkspaceView({ workspace, view })`: ERNDL-1379, planned) | Rename | [5](05-workspaces.md), [13](13-super-admin.md) |
+| `renameThing({ thing, name })`, `setView({ thing, view })`; `renameWorkspace({ workspace, name })`, `setWorkspaceView({ workspace, view })` (a live workspace right below) | Rename | [5](05-workspaces.md), [13](13-super-admin.md) |
 | `picker`\*, `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup` | Manage people | [6](06-people.md) |
 | `setTick({ thing, party, tick, value })` | Manage ticks | [7](07-who-may.md) |
 | `completeRequest({ request, kind, name, input })`, `declineRequest({ request, why? })` | Make for the stored kind | [10](10-logins-and-secrets.md) |

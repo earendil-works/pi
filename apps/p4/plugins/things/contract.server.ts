@@ -334,10 +334,17 @@ export const ThingsStore = local("things.store", {
 		 * the last error (what `info.seeds` shows as failed).
 		 */
 		madePending: arr(MadePending),
-		/** Renames a thing (a workspace too). */
+		/** Renames a thing (server code: a workspace too). */
 		rename: method(obj({ thing: str(), name: str({ min: 1, max: 200 }) })),
-		/** Sets the view a thing (a workspace too) opens with (`""`: its kind's first). */
+		/** Sets the view a thing (server code: a workspace too) opens with (`""`: its kind's first). */
 		setView: method(obj({ thing: str(), view: str({ max: 200 }) })),
+		/**
+		 * Renames `workspace`, a live workspace right below `parent` (`Workspace.renameWorkspace`), checked at the write's
+		 * turn over the live lines: an archived one is refused as for none (archived is unreadable until restored).
+		 */
+		renameWorkspace: method(obj({ parent: str(), workspace: str(), name: str({ min: 1, max: 200 }) })),
+		/** Sets the view `workspace`, a live workspace right below `parent`, opens with (`Workspace.setWorkspaceView`). */
+		setWorkspaceView: method(obj({ parent: str(), workspace: str(), view: str({ max: 200 }) })),
 		/**
 		 * Removes workspace `workspace` and everything below it: its line goes in one commit (the subtree gives nothing
 		 * from then on), the rest in background commits, one workspace each; each workspace's kinds are told

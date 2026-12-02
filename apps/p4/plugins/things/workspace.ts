@@ -104,9 +104,11 @@ const MakeArgs = obj({
 /**
  * A workspace, held by anyone present there (target §8): its info and what the caller may make here, and every change
  * one of its ticks gives. Method names differ from tick names (decision 173): Link gives `linkThing`, `unlinkThing`,
- * `moveThing` (things only), `archiveWorkspace` and `removeWorkspace` (a workspace right below); Hide `hideThing`/`setShowsThings`; Rename `renameThing`/`setView`; Manage people the
- * people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`; whom to put in is
- * `PickerList`'s); Manage ticks `setTick`; the internal tick `make` gives `makeThing` and `makeWorkspace`.
+ * `moveThing` (things only), `archiveWorkspace` and `removeWorkspace` (a workspace right below); Hide
+ * `hideThing`/`setShowsThings`; Rename `renameThing`/`setView` (things) and `renameWorkspace`/`setWorkspaceView` (a
+ * live workspace right below); Manage people the people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`,
+ * `makeGroup`, `invite`; whom to put in is `PickerList`'s); Manage ticks `setTick`; the internal tick `make` gives
+ * `makeThing` and `makeWorkspace`.
  */
 export const Workspace = remote("things.workspace", {
 	version: 1,
@@ -159,10 +161,14 @@ export const Workspace = remote("things.workspace", {
 		hideThing: method(obj({ thing: str(), shown: bool() })),
 		/** The default for things from above here: shown or hidden until switched. */
 		setShowsThings: method(obj({ shown: bool() })),
-		/** Renames `thing`, linked here or a workspace right below. */
+		/** Renames `thing`, linked here. */
 		renameThing: method(obj({ thing: str(), name: str({ min: 1, max: 200 }) })),
-		/** Sets the view `thing` (linked here or a workspace right below) opens with ("Opens with"); `""` clears it. */
+		/** Sets the view `thing`, linked here, opens with ("Opens with"); `""` clears it. */
 		setView: method(obj({ thing: str(), view: str({ max: 200 }) })),
+		/** Renames `workspace`, a live workspace right below. */
+		renameWorkspace: method(obj({ workspace: str(), name: str({ min: 1, max: 200 }) })),
+		/** Sets the view `workspace`, a live workspace right below, opens with ("Opens with"); `""` clears it. */
+		setWorkspaceView: method(obj({ workspace: str(), view: str({ max: 200 }) })),
 		/** Puts a person, a group or one session's agent in here: one the picker offers the caller. */
 		putIn: method(obj({ party: Party })),
 		/** Takes a party put in here out. */
@@ -204,7 +210,10 @@ export const Workspace = remote("things.workspace", {
 			gives: ["linkThing", "unlinkThing", "moveThing", "archiveWorkspace", "removeWorkspace"],
 		},
 		hide: { label: messages.message("tickHide"), gives: ["hideThing", "setShowsThings"] },
-		rename: { label: messages.message("tickRename"), gives: ["renameThing", "setView"] },
+		rename: {
+			label: messages.message("tickRename"),
+			gives: ["renameThing", "setView", "renameWorkspace", "setWorkspaceView"],
+		},
 		managePeople: {
 			label: messages.message("tickManagePeople"),
 			gives: ["putIn", "takeOut", "hideParty", "setShowsPeople", "makeGroup", "invite"],

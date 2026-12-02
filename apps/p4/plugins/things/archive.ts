@@ -19,7 +19,7 @@
 
 import { and, eq, gt, inArray, invalid, prefix, query, type Tx } from "@earendil-works/p4/v1";
 import type { Caches, Reads } from "./caches.ts";
-import type { CheckIn, Permission } from "./checks.ts";
+import { type CheckIn, notWorkspaceBelow, type Permission } from "./checks.ts";
 import { partyKey } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
@@ -323,7 +323,7 @@ export function archiveRefusal(c: Reads, { parent, thing }: ArchiveArgs, found: 
 	if (found.kind === "archived" && found.parent === parent) return;
 	const line = c.workspaces.get({ workspace: thing });
 	if (found.kind !== "archive" || line === undefined || line.parent !== parent || parent === "") {
-		throw notBelow(thing, parent);
+		throw notWorkspaceBelow(thing, parent);
 	}
 	if (found.making) {
 		throw invalid("args", `things: ${thing} is still being made`, { message: messages.message("stillMaking") });
@@ -337,8 +337,9 @@ export function archiveRefusal(c: Reads, { parent, thing }: ArchiveArgs, found: 
  */
 export function restoreRefusal(c: Reads, { parent, thing }: ArchiveArgs, found: Restoring): void {
 	if (found.kind === "live" && found.path.slice(0, -1).includes(parent)) return;
-	if (found.kind === "live") throw notBelow(thing, parent);
-	if (found.kind === "none" || c.workspaces.get({ workspace: parent }) === undefined) throw notBelow(thing, parent);
+	if (found.kind === "live") throw notWorkspaceBelow(thing, parent);
+	if (found.kind === "none" || c.workspaces.get({ workspace: parent }) === undefined)
+		throw notWorkspaceBelow(thing, parent);
 	if (found.between.some(({ value }) => value === 0)) {
 		throw invalid("args", `things: ${thing} is restored through the nearest live workspace above it`, {
 			message: messages.message("restoreFromNearest"),
@@ -355,11 +356,4 @@ function agentsOf(workspaces: readonly string[]): string[] {
 function linkedOutside(c: Caches, thing: string, inside: ReadonlySet<string>): boolean {
 	for (const { workspace } of c.links.index("byThing").get(thing).values()) if (!inside.has(workspace)) return true;
 	return false;
-}
-
-/** `thing` is no workspace (live to archive, archived to restore) below `parent`. */
-function notBelow(thing: string, parent: string) {
-	return invalid("args", `things: ${thing} is not a workspace below ${parent}`, {
-		message: messages.message("notWorkspaceBelow"),
-	});
 }

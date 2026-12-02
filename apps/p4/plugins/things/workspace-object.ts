@@ -2,13 +2,14 @@
 // admitted by the caller's answer on the workspace's own thing (item 88: its own grants, written at itself, count there
 // only): anyone present is let in with zero workspace ticks and sees its info and what they may make there; each
 // workspace tick they hold grants its members (Link: `linkThing`, `unlinkThing`, `moveThing`, `archiveWorkspace`,
-// `removeWorkspace`; Hide: `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`; Manage people: `putIn`,
-// `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`; Manage ticks: `setTick`, one cell's manual row), and
-// the internal tick `make` (`makeThing`) is granted while `makes` offers anything (decision 173). Every change is one
-// write of the things store; a person's or an agent's is by hand (source `manual`, no one's to take back), the server's
-// the things plugin's; a make keeps who did it (the person, the agent or the plugin) as history. What the design checks
-// at the commit (a make's pair, a move's two ends, an archive's Link) is checked in the write's own operation. An
-// archived workspace is held by nobody: its line is no workspace of the World's until restored (target §8).
+// `removeWorkspace`; Hide: `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`, `renameWorkspace`,
+// `setWorkspaceView`; Manage people: `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`; Manage
+// ticks: `setTick`, one cell's manual row), and the internal tick `make` (`makeThing`) is granted while `makes` offers
+// anything (decision 173). Every change is one write of the things store; a person's or an agent's is by hand (source
+// `manual`, no one's to take back), the server's the things plugin's; a make keeps who did it (the person, the agent or
+// the plugin) as history. What the design checks at the commit (a make's pair, a move's two ends, an archive's Link) is
+// checked in the write's own operation. An archived workspace is held by nobody: its line is no workspace of the
+// World's until restored (target §8).
 
 import {
 	type Admission,
@@ -25,6 +26,7 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import { actorOfPrincipal, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
+import { notWorkspaceBelow } from "./checks.ts";
 import { Gives, INVITE_PATH, ThingsStore, type WorkspaceRow } from "./contract.server.ts";
 import type { Origin } from "./contract.ts";
 import type { Makes } from "./makes.ts";
@@ -94,13 +96,17 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				},
 				setShowsThings: ({ shown }, ctx) => store.setDefaults({ workspace, showsThings: shown }, ctx),
 				renameThing: async ({ thing, name }, ctx) => {
-					await mustBeHere(store, workspace, thing, ctx);
+					if (!(await isLinked(store, workspace, thing, ctx))) throw notLinkedHere(thing, workspace);
 					return store.rename({ thing, name }, ctx);
 				},
 				setView: async ({ thing, view }, ctx) => {
-					await mustBeHere(store, workspace, thing, ctx);
+					if (!(await isLinked(store, workspace, thing, ctx))) throw notLinkedHere(thing, workspace);
 					return store.setView({ thing, view }, ctx);
 				},
+				renameWorkspace: ({ workspace: below, name }, ctx) =>
+					store.renameWorkspace({ parent: workspace, workspace: below, name }, ctx),
+				setWorkspaceView: ({ workspace: below, view }, ctx) =>
+					store.setWorkspaceView({ parent: workspace, workspace: below, view }, ctx),
 				putIn: ({ party }, ctx) => store.putParty({ workspace, party, source, caller }, ctx),
 				takeOut: ({ party }, ctx) => store.removeParty({ workspace, party }, ctx),
 				hideParty: ({ party, shown }, ctx) =>
@@ -211,25 +217,6 @@ async function isChild(
 	ctx: Ctx<P4Principal>,
 ): Promise<boolean> {
 	return (await store.workspaces.one.page({ workspace: thing }, 1, ctx)).items[0]?.parent === workspace;
-}
-
-/** Throws unless `thing` is linked in `workspace`, or a workspace right below it. */
-async function mustBeHere(
-	store: Reference<typeof ThingsStore>,
-	workspace: string,
-	thing: string,
-	ctx: Ctx<P4Principal>,
-): Promise<void> {
-	if (await isLinked(store, workspace, thing, ctx)) return;
-	if (await isChild(store, workspace, thing, ctx)) return;
-	throw notLinkedHere(thing, workspace);
-}
-
-/** The refusal of `below`, no workspace right below `workspace`. */
-function notWorkspaceBelow(below: string, workspace: string) {
-	return invalid("args", `things: ${below} is not a workspace below ${workspace}`, {
-		message: messages.message("notWorkspaceBelow"),
-	});
 }
 
 /** The refusal of a thing that is not linked in `workspace`. */

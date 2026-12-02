@@ -908,7 +908,7 @@ views, the workspaces below they are present in, and the things there they are l
 | **Make** (`@make:<kind>` for a thing kind or a workspace kind, `@make:<interface>`, `@make:*`) | entries in `makes`, and `makeThing` and `makeWorkspace` (through the contract's internal tick `make`, granted while `makes` is not empty; it is not stored and not shown in Who may, whose Make column stands for the `@make:` rows) |
 | **Link** (`link`) | `linkThing`, `unlinkThing` (the last link deletes the thing), `moveThing` (below), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree) and `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below) |
 | **Hide** (`hide`) | `hideThing({ thing, shown })` for things from above, `setShowsThings` (the default for things from above: What is here's "show things from above" switch); hidden rows in lists |
-| **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` (a thing's "Opens with" in its Settings view) for things linked here and workspaces right below |
+| **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` (a thing's "Opens with" in its Settings view) for things linked here, and for a live workspace right below `renameWorkspace({ workspace, name })` and `setWorkspaceView({ workspace, view })` (an archived one is refused as for none) |
 | **Manage people** (`managePeople`) | `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`; the picker (`usePicker`, section 14), which Manage ticks opens too |
 | **Manage ticks** (`manageTicks`) | `setTick` on the workspace and every thing here (on things from above: withhold only; the workspace's own ticks never come from above); the Who may table of things here it isn't let in on (section 14) |
 
@@ -922,8 +922,8 @@ workspaces](https://linear.app/earendil/issue/ERNDL-1343)), so there is no `move
   contract's internal tick `request`; a guest's reference lacks it, so a page checks `withTicks(ws, "request")`). `info`
   is `{ workspace, name, kind, parent: Origin | null, seeds, app, view, showsThings, showsPeople }` (`kind`: its
   workspace kind): `seeds` below ("Seed things"); `app` is the app
-  view it inherits ("The inherited app", below); `view` the view it opens with (its "Opens with", Rename's `setView`
-  on the parent; `null`: none); `showsThings` and `showsPeople` whether things and people from above
+  view it inherits ("The inherited app", below); `view` the view it opens with (its "Opens with", Rename's
+  `setWorkspaceView` on the parent; `null`: none); `showsThings` and `showsPeople` whether things and people from above
   show here by default (Hide's `setShowsThings`, Manage people's `setShowsPeople`).
 - **Unlinking says what the person confirmed:** `unlinkThing({ thing, expect? })` answers
   `{ kind: "removed" | "deleted" }` to every caller. `expect` (`"remove"` or `"delete"`) is what a person was asked to
@@ -941,8 +941,9 @@ workspaces](https://linear.app/earendil/issue/ERNDL-1343)), so there is no `move
 - **Moving a workspace** is not offered: still open, things-decisions 79 and [ERNDL-1343 p4: moving
   workspaces](https://linear.app/earendil/issue/ERNDL-1343).
 - **Method names differ from tick names** (section 3, "Names are unique"): the Link, Hide and Rename ticks are `link`,
-  `hide`, `rename`; the methods they give are `linkThing`, `unlinkThing`, `hideThing`, `renameThing`; the internal ticks
-  `make` and `request` give `makeThing` and `requestThing`.
+  `hide`, `rename`; the methods they give are `linkThing`, `unlinkThing`, `hideThing`, `renameThing` for things and a
+  workspace's own (`removeWorkspace`, `archiveWorkspace`, `renameWorkspace`, `setWorkspaceView`) for a workspace right
+  below, which is no thing; the internal ticks `make` and `request` give `makeThing` and `requestThing`.
 - **Workspace ticks don't come down:** Manage people in Family gives nothing below it.
 - **Management ticks go to named parties only:** Manage people and Manage ticks go to a person, a group or one named
   session's agent, never the Agents row, which would hand them to every session below, including those anyone with
@@ -2717,7 +2718,7 @@ level, first match wins:
 - **the address's view:** a valid `?view=`;
 - **the remembered choice:** the person's `views` preference for this workspace (with preferences, step 5; an id that
   no longer exists is ignored);
-- **Opens with:** the workspace's own `setView`;
+- **Opens with:** the workspace's own, set by `setWorkspaceView` on its parent;
 - **the inherited app:** `info.app` (section 8), only if the app's registry (`shows`) lists this workspace kind and
   every one in `info.app.between`;
 - **its own view:** its workspace kind's first view;
@@ -3081,7 +3082,7 @@ Super Admin's actions:
 | Go to | anything let in | let in | its own address, full page, keeping an open tab's hosted piece; Back returns |
 | New | a workspace | Make (`makes` not empty) | `AddThing`: workspace kinds first, then kinds |
 | Add existing | a workspace | Link here | `AddThing`'s link side, `linkThing({ thing, without? })` |
-| Rename | a thing linked here; a workspace right below | Rename (a workspace: in its parent) | `renameThing`; for a workspace `renameWorkspace` on the parent (ERNDL-1379, planned) |
+| Rename | a thing linked here; a live workspace right below | Rename (a workspace: in its parent) | `renameThing`; a workspace's `renameWorkspace` |
 | Move to | a thing linked here, not fixed, not a bare row | let in on it; Link here and at the destination | `moveThing` on the destination; Move here or Link here for a `workspaces: "many"` kind; also by drag and drop |
 | Hide here / Show | a thing, person or group from above | Hide; Manage people | `hideThing`; `hideParty` |
 | Delete, or Remove from here | a thing linked here, not fixed | Link here | Delete when `onlyHere`, else Remove; `unlinkThing({ thing, expect })` |
@@ -3434,7 +3435,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `ThingParts`, `Views`, `PluginTitles`, `MeSections` contributions | `thingPage`, `workspacePage`, `interfaceHeading`, `interfaceViews`, `pluginTitle`, `personView`, `groupView`, `preferenceView` |
 | `thingHarnessPart` + `ThingHarnessParts` | `thingHarness`, with `namespace`, `gates` |
 | no code mode in main's harness | code mode installed (`models: false`); kind tools deferred, `structuredOutputSchema` |
-| `settings`, `configure` hook, `settingsOf`, `ThingSettingValues`, `Workspace.configure` | gone: state, methods and ticks; `Workspace.renameThing`, `setView` (for a workspace `renameWorkspace`, `setWorkspaceView`: [ERNDL-1379](https://linear.app/earendil/issue/ERNDL-1379), planned) |
+| `settings`, `configure` hook, `settingsOf`, `ThingSettingValues`, `Workspace.configure` | gone: state, methods and ticks; `Workspace.renameThing`, `setView` (a workspace's `renameWorkspace`, `setWorkspaceView`) |
 | `@open`, the Access column, `noAccessForAll` | gone: at least one tick lets in; workspaces let in by presence; each kind gives people the tick that means something (machines Use, logins Manage) |
 | Configure, Manage access | Rename, Manage ticks (`setTick`); the owner's Manage ticks can't be withheld; agents holding Manage people or Manage ticks use them directly |
 | cell click: given/withheld → reset | the cycle none → given → withheld, offered transitions only; `toggle` for switches |
@@ -3464,7 +3465,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
 | `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`, tick rows read through `tickMapping` |
 | `create.input`, the hook `create`, `ThingParts`' `Create` | make naming: `input` (and `resolved`), the hooks `making` (before the commit) and `made`, `makeThing`, the page part `Make` (`MakeProps`) |
-| `Workspace.link`, `unlink`, `hide`, `rename`, `make` | `linkThing`, `unlinkThing` (with an optional `expect`, answering `removed` or `deleted`), `hideThing`, `renameThing`, `makeThing`, and the new `requestThing` and `moveThing` (method names differ from tick names), for things; a workspace right below is removed by `removeWorkspace({ workspace })` and archived by `archiveWorkspace({ workspace, archived })` (a workspace is no thing) |
+| `Workspace.link`, `unlink`, `hide`, `rename`, `make` | `linkThing`, `unlinkThing` (with an optional `expect`, answering `removed` or `deleted`), `hideThing`, `renameThing`, `makeThing`, and the new `requestThing` and `moveThing` (method names differ from tick names), for things; a workspace right below is removed by `removeWorkspace({ workspace })`, archived by `archiveWorkspace({ workspace, archived })`, renamed by `renameWorkspace({ workspace, name })` and given its Opens with by `setWorkspaceView({ workspace, view })` (a workspace is no thing) |
 | the agent thing's Archive tick, `setArchived`, the sessions store's `archivedAt` | archived is a workspace's: `archiveWorkspace({ workspace, archived })` on the parent's `Workspace` behind Link, unreadable until restored, `Things.archivedOf` (section 8) |
 | the things store's `pending` table and its runners | persisted jobs of the things store: `things.retire`, `things.remove`, `things.gone`, `things.sign-out`, and a make's `things.making` and `things.made` (sections 4, 23) |
 | no requests, approvals, vault, preferences | sections 12, 13, 15, 16 |

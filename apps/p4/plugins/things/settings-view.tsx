@@ -257,8 +257,16 @@ function GeneralView({
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	// What Rename and Opens with name on the parent: the workspace itself, or the thing.
-	const thing = target.kind === "workspace" ? target.workspace : target.thing;
+	// Rename and Opens with on the parent: a workspace's own methods for the workspace, a thing's for the thing.
+	type Renamer = NonNullable<typeof rename>;
+	const renamed = (by: Renamer, next: string, ctx: Context) =>
+		target.kind === "workspace"
+			? by.renameWorkspace({ workspace: target.workspace, name: next }, ctx)
+			: by.renameThing({ thing: target.thing, name: next }, ctx);
+	const opensWith = (by: Renamer, next: string, ctx: Context) =>
+		target.kind === "workspace"
+			? by.setWorkspaceView({ workspace: target.workspace, view: next }, ctx)
+			: by.setView({ thing: target.thing, view: next }, ctx);
 	const choices = (useViewChoices(target, "page") ?? []).flatMap((choice) => (choice.kind === "view" ? [choice] : []));
 	const text = useMessageText();
 	const action = useAction();
@@ -286,7 +294,7 @@ function GeneralView({
 						hierarchy="secondary"
 						onClick={() =>
 							action.run(async (ctx) => {
-								await rename.renameThing({ thing, name: (draft ?? name).trim() }, ctx);
+								await renamed(rename, (draft ?? name).trim(), ctx);
 								setDraft(undefined);
 							})
 						}
@@ -301,9 +309,7 @@ function GeneralView({
 						{ value: "", label: t("opensWithDefault") },
 						...choices.map((choice) => ({ value: choice.view, label: text(choice.title) })),
 					]}
-					onValueChange={(value: string | null) =>
-						action.run((ctx) => rename.setView({ thing, view: value ?? "" }, ctx))
-					}
+					onValueChange={(value: string | null) => action.run((ctx) => opensWith(rename, value ?? "", ctx))}
 					value={view ?? ""}
 				>
 					<Dropdown.Label>{t("opensWith")}</Dropdown.Label>

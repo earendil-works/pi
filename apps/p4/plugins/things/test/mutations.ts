@@ -2070,6 +2070,27 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
+		rule: "`renameWorkspace` and `setWorkspaceView` take a live workspace right below only (D720)",
+		file: `${T}/tree.ts`,
+		find: "\tif (c.workspaces.get({ workspace })?.parent !== parent) throw notWorkspaceBelow(workspace, parent);\n",
+		replace: "",
+		tests: [`${T}/test/workspace-object.test.ts`],
+	},
+	{
+		rule: "`renameThing` takes a thing linked here only (D720)",
+		file: `${T}/workspace-object.ts`,
+		find: "\t\t\t\trenameThing: async ({ thing, name }, ctx) => {\n\t\t\t\t\tif (!(await isLinked(store, workspace, thing, ctx))) throw notLinkedHere(thing, workspace);\n",
+		replace: "\t\t\t\trenameThing: async ({ thing, name }, ctx) => {\n",
+		tests: [`${T}/test/workspace-object.test.ts`],
+	},
+	{
+		rule: "`setView` takes a thing linked here only (D720)",
+		file: `${T}/workspace-object.ts`,
+		find: "\t\t\t\tsetView: async ({ thing, view }, ctx) => {\n\t\t\t\t\tif (!(await isLinked(store, workspace, thing, ctx))) throw notLinkedHere(thing, workspace);\n",
+		replace: "\t\t\t\tsetView: async ({ thing, view }, ctx) => {\n",
+		tests: [`${T}/test/workspace-object.test.ts`],
+	},
+	{
 		rule: "a restore asks its parent's archived folds after its commit (round 8)",
 		file: `${T}/archive.ts`,
 		find: "\t\t// below them is open.\n\t\tchanges.archivedUnder.add(args.parent);\n",

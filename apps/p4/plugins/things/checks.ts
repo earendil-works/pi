@@ -226,3 +226,10 @@ export function linkHereCheck(workspace: string, caller: Caller): Permission {
 		refusal: () => forbidden(`things: no Link in ${workspace}`, { message: messages.message("notGiven") }),
 	};
 }
+
+/** The refusal of `below`, no (live, to rename or archive; archived, to restore) workspace right below `workspace`. */
+export function notWorkspaceBelow(below: string, workspace: string) {
+	return invalid("args", `things: ${below} is not a workspace below ${workspace}`, {
+		message: messages.message("notWorkspaceBelow"),
+	});
+}

@@ -519,7 +519,7 @@ flowchart TB
     direction TB
     Q["the address's view<br/><small>?view=</small>"]
     PREF["the remembered choice<br/><small>Anna's views preference</small>"]
-    SET["Opens with<br/><small>setView, Rename's</small>"]
+    SET["Opens with<br/><small>setWorkspaceView, Rename's</small>"]
     APP["the inherited app<br/><small>info.app, if the app shows the path</small>"]
     FIRST["its own view<br/><small>its workspace kind's first</small>"]
     GEN["Settings<br/><small>the generic view</small>"]
@@ -541,7 +541,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 
 - **the address's view:** a valid `?view=`;
 - **the remembered choice:** the person's own for this workspace (a preference, with chapter 14's preferences);
-- **Opens with:** the workspace's own `setView`, under Rename;
+- **Opens with:** the workspace's own, set by `setWorkspaceView` on its parent, under Rename;
 - **the inherited app:** the app named by `info.app`, but only if the app's registry shows this workspace kind and the
   workspace kind of every workspace between (a session inside a plain workspace inside Coding isn't the coding app's);
 - **its own view:** its workspace kind's first view;

@@ -7,6 +7,7 @@
 
 import { and, eq, gt, invalid, query, type TableItem, type Tx } from "@earendil-works/p4/v1";
 import type { Reads } from "./caches.ts";
+import { notWorkspaceBelow } from "./checks.ts";
 import type { Cleanup } from "./cleanup.ts";
 import {
 	type Item,
@@ -638,6 +639,14 @@ export function makeWorkspaceRefusal(
 			message: messages.message("notMadeHere"),
 		});
 	}
+}
+
+/**
+ * Throws unless `workspace` is a live workspace right below `parent`, over the live lines at the write's turn (a
+ * workspace's rename and Opens with): an archived one is refused as for none.
+ */
+export function liveBelowRefusal(c: Reads, parent: string, workspace: string): void {
+	if (c.workspaces.get({ workspace })?.parent !== parent) throw notWorkspaceBelow(workspace, parent);
 }
 
 /**
