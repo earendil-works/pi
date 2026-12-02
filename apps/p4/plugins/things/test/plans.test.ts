@@ -156,7 +156,10 @@ describe("the plans of the things store's queries", () => {
 				},
 			]) {
 				for (const plan of await plansOf(write)) {
-					for (const step of plan.filter((each) => !/^(LIST SUBQUERY|SCAN json_each)/.test(each))) {
+					// A cache's read-back binds its keys as one JSON array (`json_each`, aliased `j`): a scan of that array only.
+					for (const step of plan.filter(
+						(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE)/.test(each),
+					)) {
 						assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
 					}
 				}
