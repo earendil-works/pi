@@ -1,6 +1,7 @@
 // The frame (`frame.tsx`) in a browser: the page host asked once, the bar around the main area, the view keeping its
 // place, inset as the bar is (a whole-page view to the window's edges), at both widths; `/me` and an unknown path the
-// chrome's own; home without a home view says there is nothing yet. (The page's
+// chrome's own; home without a home view says there is nothing yet, its address as it is; the things plugin's page
+// hold of the install's default home view is held from the page's start, whatever the address. (The page's
 // holds across navigations: `workspace-switcher.test.ts`, `hold-boundary.test.ts`.) Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -8,6 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, openPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 import { at, chromePage } from "./chrome-page.ts";
 
 describe("the frame", { skip: BROWSER_SKIP }, () => {
@@ -30,6 +32,16 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
+	it("holds the install's default home view from the page's start, whatever the address", async () => {
+		await chromePage("anna", async (page, { A }) => {
+			await recordFrames(page);
+			await page.open(`/w/${A}?view=test-app.wide`);
+			await page.browser.wait(`document.querySelector("[data-wide]") !== null`);
+			const holds = (await sentHolds(page)).filter(({ contract }) => contract === "things.home-default");
+			assert.equal(holds.length, 1);
+		});
+	});
+
 	it("says there is nothing yet at home when no home view is registered", async () => {
 		const page = await openPage(
 			{
@@ -43,6 +55,8 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 			await page.open("/");
 			await page.browser.wait(`document.querySelector("[data-note='nothingToShow']") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-frame]").dataset.frame`), "home");
+			// No home view to pin: the address stays as it is.
+			assert.equal(await page.browser.evaluate("location.pathname + location.search"), "/");
 			assert.deepEqual(page.browser.errors, []);
 		} finally {
 			await page.close(context);

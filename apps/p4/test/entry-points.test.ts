@@ -54,6 +54,7 @@ describe("the entry points", () => {
 			"ConversationKey",
 			"FailedPlugin",
 			"Group",
+			"HomeDefault",
 			"HostFailures",
 			"LINK_PROTOCOL",
 			"Line",

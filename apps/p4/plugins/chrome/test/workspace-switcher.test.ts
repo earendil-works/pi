@@ -20,7 +20,7 @@ describe("the workspace switcher", { skip: BROWSER_SKIP }, () => {
 			await at(page, `/w/${A}?view=test-app.app`);
 			await page.browser.click("[data-switcher]");
 			await page.browser.click("[data-switcher-home]");
-			await at(page, "/");
+			await at(page, "/?view=test-app.home");
 			await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === "Home"`);
 			const made = await page.server.host.root(
 				async (ctx) =>

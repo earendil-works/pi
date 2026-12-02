@@ -54,6 +54,84 @@ export function useEvents(member: any, listener: any): void {
 }`;
 }
 
+/** Home's several views (ERNDL-1254's polish): the order, the pinned address, `HomeDefault`, the registry. */
+const HOME_VIEWS: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1254 home: the address's view wins over the install's default",
+		file: `${T}/view-order.ts`,
+		find: "const asked = pick(facts.asked);",
+		replace: "const asked = pick(facts.installDefault ?? facts.asked);",
+		tests: [`${T}/test/view-order.test.ts`],
+	},
+	{
+		rule: "ERNDL-1254 home: an install's default no home view has is skipped",
+		file: `${T}/view-order.ts`,
+		find: "const entry = pick(facts.installDefault) ?? facts.views[0];",
+		replace: "const entry = facts.installDefault === null ? facts.views[0] : pick(facts.installDefault);",
+		tests: [`${T}/test/view-order.test.ts`],
+	},
+	{
+		rule: "ERNDL-1254 home: a valid asked view decides while the install's default loads",
+		file: `${T}/view-order.ts`,
+		find: 'if (asked !== undefined) return { kind: "view", entry: asked, app: false };\n\tif (facts.installDefault === undefined) return LOADING;',
+		replace:
+			'if (facts.installDefault === undefined) return LOADING;\n\tif (asked !== undefined) return { kind: "view", entry: asked, app: false };',
+		tests: [`${T}/test/view-order.test.ts`],
+	},
+	{
+		rule: "ERNDL-1254 home: the resolved home view is written into the address",
+		file: `${T}/page-view.ts`,
+		find: 'if (route.view !== entry.view) return { kind: "replace", path: homePath(route.piece, entry.view) };',
+		replace: "",
+		tests: [`${T}/test/page-view.test.ts`],
+		fails: "/?view=test-app.home",
+	},
+	{
+		rule: "ERNDL-1254 home: the piece is kept when the home view is written in",
+		file: `${T}/page-view.ts`,
+		find: "path: homePath(route.piece, entry.view)",
+		replace: "path: homePath([], entry.view)",
+		tests: [`${T}/test/page-view.test.ts`],
+		fails: "/w.x?view=test-app.home",
+	},
+	{
+		rule: "ERNDL-1254 home: the install's default is held for the page's life",
+		file: `${T}/web.tsx`,
+		find: "pageHold(self, HomeDefaultHold);",
+		replace: "void HomeDefaultHold;",
+		tests: ["plugins/chrome/test/frame.test.ts"],
+	},
+	{
+		rule: "ERNDL-1254 HomeDefault: only an owner is granted set",
+		file: `${T}/home-default-object.ts`,
+		find: "(owner ? OWNER : PERSON)",
+		replace: "(owner ? OWNER : OWNER)",
+		tests: [`${T}/test/home-default-object.test.ts`],
+	},
+	{
+		rule: "ERNDL-1254 HomeDefault: a session's agent and the server are refused",
+		file: `${T}/home-default-object.ts`,
+		find: 'if (principal.kind !== "person") return constant(NOT_A_PERSON);',
+		replace: "",
+		tests: [`${T}/test/home-default-object.test.ts`],
+	},
+	{
+		rule: "ERNDL-1254 HomeDefault: setView takes a view id's characters only",
+		file: `${T}/home-default.ts`,
+		find: "str({ pattern: VIEW_ID_PATTERN })",
+		replace: "str()",
+		tests: [`${T}/test/home-default-object.test.ts`],
+	},
+	{
+		rule: "ERNDL-1254 homeView: home views are kept by id, a second of one id reported",
+		file: `${T}/views.ts`,
+		find: "host.serve(HomeViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.view, report) });",
+		replace:
+			"host.serve(HomeViews, { compose: (table) => new Map(table.flatMap(({ value, plugin }) => value.map((entry) => [entry.view, { value: entry, plugin }] as const))) });",
+		tests: [`${T}/test/thing-page.test.ts`],
+	},
+];
+
 /** The moved-in page hooks' rules, each undone (ERNDL-1271). */
 const MOVED_IN: readonly Mutation[] = [
 	{
@@ -2064,6 +2142,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	...MOVED_IN,
 	...BY_VIEWPORT,
+	...HOME_VIEWS,
 ];
 
 await mutate(MUTATIONS);

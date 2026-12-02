@@ -4,13 +4,17 @@
 // the child alike, the guest's app view at the child; the guest is denied the app's start; one address carries three
 // levels (the app's open, the child pane's tab, the items' focused pane) and Back steps through them; an opened id the
 // app no longer shows gives the guest the child's own view and a member the start; the Settings face and its stray
-// piece; the home view; Pi opens no view of its own here (Super Admin's isn't installed: Settings); the tabs host keeps
+// piece; home: `/` pinned in place to the first home view by plugin name, the install's default over it and the
+// address's view over that, a stale `?view=` replaced and the piece kept, at the phone's and the desktop's width, light
+// and dark; Pi opens no view of its own here (Super Admin's isn't installed: Settings); the tabs host keeps
 // the focused tab's piece in the address and the others' in storage, a reload restoring them. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../contract.server.ts";
 import { at, paging } from "./test-app-page.ts";
 
 describe("the page host", { skip: BROWSER_SKIP }, () => {
@@ -76,14 +80,69 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("replaces a Settings face's stray piece, and shows home at /", async () => {
+	it("replaces a Settings face's stray piece", async () => {
 		await paging("anna", async (page, { A }) => {
 			await page.open(`/w/${A}/settings/x`);
 			await at(page, `/w/${A}/settings`);
-			await page.open("/w.x");
-			await page.browser.wait(`document.querySelector("[data-home]")?.dataset.home === "w.x"`);
 		});
 	});
+});
+
+describe("home", { skip: BROWSER_SKIP }, () => {
+	for (const [width, viewport] of [
+		["phone", PHONE],
+		["desktop", DESKTOP],
+	] as const) {
+		for (const colorScheme of ["light", "dark"] as const) {
+			const look = `${width}, ${colorScheme}`;
+
+			it(`pins the first home view by plugin name in place, a stale one replaced and the piece kept (${look})`, async () => {
+				await paging(
+					"anna",
+					async (page) => {
+						await page.open("/");
+						await at(page, "/?view=test-app.home");
+						await page.browser.wait(`document.querySelector("[data-home]")?.dataset.home === ""`);
+						assert.equal((await page.browser.history()).urls.filter((url) => url.endsWith("/")).length, 0);
+						await page.open("/w.x");
+						await at(page, "/w.x?view=test-app.home");
+						await page.browser.wait(`document.querySelector("[data-home]")?.dataset.home === "w.x"`);
+						await page.open("/w.x?view=gone");
+						await at(page, "/w.x?view=test-app.home");
+						await page.browser.screenshot(`${SHOTS}/home-first-${width}-${colorScheme}.png`);
+					},
+					{ viewport, colorScheme, plugins: ["test/plugins/test-home"] },
+				);
+			});
+
+			it(`takes the install's default over the first, and the address's view over the default (${look})`, async () => {
+				await paging(
+					"anna",
+					async (page) => {
+						await page.server.host.root(
+							async (ctx) => (await ctx.get(ThingsStore, {})).setHomeView({ view: "test-home.launcher" }, ctx),
+							context,
+						);
+						await page.open("/");
+						await at(page, "/?view=test-home.launcher");
+						await page.browser.wait(`document.querySelector("[data-launcher]") !== null`);
+						await page.open("/w.x?view=test-app.home");
+						await page.browser.wait(`document.querySelector("[data-home]")?.dataset.home === "w.x"`);
+						assert.equal(await page.browser.evaluate("location.search"), "?view=test-app.home");
+						// A default no home view has is skipped: the first by plugin name opens.
+						await page.server.host.root(
+							async (ctx) => (await ctx.get(ThingsStore, {})).setHomeView({ view: "gone.view" }, ctx),
+							context,
+						);
+						await page.open("/");
+						await at(page, "/?view=test-app.home");
+						await page.browser.screenshot(`${SHOTS}/home-default-${width}-${colorScheme}.png`);
+					},
+					{ viewport, colorScheme, plugins: ["test/plugins/test-home"] },
+				);
+			});
+		}
+	}
 });
 
 describe("the tabs host", { skip: BROWSER_SKIP }, () => {

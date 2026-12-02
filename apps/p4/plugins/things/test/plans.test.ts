@@ -84,6 +84,7 @@ describe("the plans of the things store's queries", () => {
 			await notes.add({ notebook, text: "b", author: { kind: "server" } }, context);
 			await notes.setOrder({ notebook, order: "oldest" }, context);
 			const people = await host.get(People, {}, context);
+			await things.setHomeView({ view: "test.home" }, context);
 			const T = "things.store:things";
 			const cases: readonly (readonly [string, readonly Read[], string | undefined])[] = [
 				["things.one", first(things.things.one, { thing: ids[0]! }), undefined],
@@ -119,6 +120,7 @@ describe("the plans of the things store's queries", () => {
 					`${T}.group-members:by_person`,
 				],
 				["groupMembers.of", first(things.groupMembers.of, { group, person: ann }), undefined],
+				["home.one", first(things.home.one, {}), undefined],
 				["notes.of newest", pages(notes.notes.of, { notebook, order: "newest" }), "notes.store:notes.rows:by_time"],
 				["notes.of oldest", pages(notes.notes.of, { notebook, order: "oldest" }), "notes.store:notes.rows:by_time"],
 				["orders.of", first(notes.orders.of, { notebook }), undefined],

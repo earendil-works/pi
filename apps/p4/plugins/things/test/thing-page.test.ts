@@ -6,8 +6,8 @@
 // takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without its look
 // too; a kind's and a workspace kind's page register exactly the views it declares; an interface's group heading is its
 // owner's only (`headingOf`), and every plugin's interface-wide views are offered. The view registries (`views.ts`):
-// a second home view is reported and the first by plugin name wins; so is a second all-workspace, person or group
-// view of one id. In a browser, on the hooks probe
+// home views are kept by id in plugin order, and a second home, all-workspace, person or group view of one id is
+// reported, the first by plugin name keeping it. In a browser, on the hooks probe
 // (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, the denial's message
 // when it is denied, the view with the live reference when ready, and stays up (never remounted) while the thing loads
 // again after it was live; `useThing` and `useWorkspace` answer loading, then ready with the reference (its ticks and
@@ -181,21 +181,33 @@ describe("a kind's page entry", () => {
 });
 
 describe("the view registries", () => {
-	it("keep the first home view by plugin name and report a second; the same for a second view of one id", async () => {
+	it("keep every view by id in plugin order, the first by plugin name for an id and a second of it reported", async () => {
 		const Home = () => null;
 		const Other = () => null;
 		const views = (View: () => null) =>
 			defineFacet((_host, self) => {
-				homeView(self, { View });
+				homeView(self, { view: "test.home", title: title("home"), View });
 				workspaceView(self, { view: "test.wide", title: title("wide"), View });
 				personView(self, { view: "test.person", title: title("person"), View });
 				groupView(self, { view: "test.group", title: title("group"), View });
 			});
+		const launcher = defineFacet((_host, self) => {
+			homeView(self, { view: "test.launcher", title: title("launcher"), View: Other });
+		});
 		const page = await pageHost([
+			{ name: "test-c", facet: launcher },
 			{ name: "test-b", facet: views(Other) },
 			{ name: "test-a", facet: views(Home) },
 		]);
-		assert.equal((await page.registry(HomeViews, context)).value?.View, Home);
+		const homes = (await page.registry(HomeViews, context)).value;
+		assert.deepEqual(
+			[...homes].map(([id, { plugin }]) => [id, plugin]),
+			[
+				["test.home", "test-a"],
+				["test.launcher", "test-c"],
+			],
+		);
+		assert.equal(homes.get("test.home")?.value.View, Home);
 		const firsts = [
 			(await page.registry(WorkspaceViews, context)).value,
 			(await page.registry(PersonViews, context)).value,
@@ -203,8 +215,7 @@ describe("the view registries", () => {
 		].map((byId) => [...byId.values()].map(({ plugin }) => plugin));
 		assert.deepEqual(firsts, [["test-a"], ["test-a"], ["test-a"]]);
 		const reported = errors.map((error) => JSON.stringify(error));
-		assert.equal(reported.filter((each) => each.includes("a second home view is registered")).length, 1);
-		for (const id of ["test.wide", "test.person", "test.group"]) {
+		for (const id of ["test.home", "test.wide", "test.person", "test.group"]) {
 			assert.equal(reported.filter((each) => each.includes(`\\"${id}\\" is contributed twice`)).length, 1, id);
 		}
 	});

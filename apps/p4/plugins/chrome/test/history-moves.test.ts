@@ -52,7 +52,7 @@ describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 			seen = await noneWithPopup(page, seen, "the switcher's root");
 			await page.browser.click("[data-switcher]");
 			await page.browser.click("[data-switcher-home]");
-			await at(page, "/");
+			await at(page, "/?view=test-app.home");
 			seen = await noneWithPopup(page, seen, "the switcher's Home");
 			await page.open(`/w/${A}?view=test-app.whole`);
 			await page.browser.wait(`document.querySelector("[data-corner-button]") !== null`);
@@ -147,7 +147,7 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 	it("a menu's navigation waits for a painted frame without the menu", async () => {
 		await chromePage("anna", async (page) => {
 			const { browser } = page;
-			await page.open("/");
+			await page.open("/?view=test-app.home");
 			await browser.click("[data-account-menu]");
 			await browser.settled(":is([data-account-popup], [data-account-sheet])");
 			await holdFrames(browser, `!document.querySelector(":is([data-account-popup], [data-account-sheet])")`);
@@ -163,7 +163,7 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 		await chromePage("anna", async (page) => {
 			const { browser } = page;
 			await recordHistory(page);
-			await page.open("/");
+			await page.open("/?view=test-app.home");
 			await browser.click("[data-account-menu]");
 			await browser.settled(":is([data-account-popup], [data-account-sheet])");
 			await holdFrames(browser, `!document.querySelector(":is([data-account-popup], [data-account-sheet])")`);
@@ -185,7 +185,7 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 	it("Back in that wait drops the navigation: the page stays where Back took it, Forward kept", async () => {
 		await chromePage("anna", async (page, { A }) => {
 			const { browser } = page;
-			await page.open("/");
+			await page.open("/?view=test-app.home");
 			await browser.click("[data-switcher]");
 			await browser.click(`[data-switcher-root="${A}"]`);
 			await at(page, `/w/${A}?view=test-app.app`);
@@ -195,7 +195,7 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 			await browser.click("[data-account-me]");
 			await browser.wait(`${NO_POPUP} && window.framesWaiting.length > 0`);
 			await browser.back();
-			await at(page, "/");
+			await at(page, "/?view=test-app.home");
 			await browser.evaluate("window.resumeFrames()");
 			await browser.evaluate(AFTER_FRAMES);
 			assert.equal(await browser.evaluate("location.pathname"), "/");
@@ -209,7 +209,7 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 			"anna",
 			async (page) => {
 				const { browser } = page;
-				await page.open("/");
+				await page.open("/?view=test-app.home");
 				await browser.click("[data-account-menu]");
 				await browser.settled(":is([data-account-popup], [data-account-sheet])");
 				await holdFrames(browser, `!document.querySelector(":is([data-account-popup], [data-account-sheet])")`);
@@ -230,7 +230,7 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 			"anna",
 			async (page) => {
 				const { browser } = page;
-				await page.open("/");
+				await page.open("/?view=test-app.home");
 				await browser.wait(`document.querySelector("[data-place]") !== null`);
 				const start = (await browser.history()).index;
 				await holdFrames(browser);
@@ -254,7 +254,7 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 			"anna",
 			async (page) => {
 				const { browser } = page;
-				await page.open("/");
+				await page.open("/?view=test-app.home");
 				await browser.wait(`document.querySelector("[data-place]") !== null`);
 				const start = (await browser.history()).index;
 				await holdFrames(browser);
@@ -307,7 +307,7 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 	it("reopening the menu during its closing animation drops the pick", async () => {
 		await chromePage("anna", async (page) => {
 			const { browser } = page;
-			await page.open("/");
+			await page.open("/?view=test-app.home");
 			await browser.click("[data-account-menu]");
 			await browser.settled(":is([data-account-popup], [data-account-sheet])");
 			// The closing animation held, then finished as usual.
@@ -332,14 +332,14 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 	it("an open menu closes when the person goes Back", async () => {
 		await chromePage("anna", async (page, { A }) => {
 			const { browser } = page;
-			await page.open("/");
+			await page.open("/?view=test-app.home");
 			await browser.click("[data-switcher]");
 			await browser.click(`[data-switcher-root="${A}"]`);
 			await at(page, `/w/${A}?view=test-app.app`);
 			await browser.click("[data-account-menu]");
 			await browser.settled(":is([data-account-popup], [data-account-sheet])");
 			await browser.back();
-			await at(page, "/");
+			await at(page, "/?view=test-app.home");
 			await browser.wait(`document.querySelector(":is([data-account-popup], [data-account-sheet])") === null`);
 		});
 	});
@@ -355,12 +355,12 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 				window.passFrames = () => { window.requestAnimationFrame = native; };
 				window.resumeFrames = () => { window.requestAnimationFrame = native; for (const frame of held.splice(0)) native(frame); };
 			})()`;
-			await page.open("/");
+			await page.open("/?view=test-app.home");
 			await browser.click("[data-switcher]");
 			await browser.click(`[data-switcher-root="${A}"]`);
 			await at(page, `/w/${A}?view=test-app.app`);
 			await browser.back();
-			await at(page, "/");
+			await at(page, "/?view=test-app.home");
 			await browser.click("[data-account-menu]");
 			await browser.settled(":is([data-account-popup], [data-account-sheet])");
 			await browser.evaluate(hold);
@@ -374,7 +374,7 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 			await browser.evaluate(AFTER_FRAMES);
 			await at(page, `/w/${A}?view=test-app.app`);
 			await browser.back();
-			await at(page, "/");
+			await at(page, "/?view=test-app.home");
 			const start = (await browser.history()).index;
 			await browser.click("[data-account-menu]");
 			await browser.settled(":is([data-account-popup], [data-account-sheet])");

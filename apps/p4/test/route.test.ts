@@ -1,4 +1,4 @@
-// The page's address (`src/api/v1/route.ts`): `routeOf` reads home with its piece, `/me`, a target in a face with the
+// The page's address (`src/api/v1/route.ts`): `routeOf` reads home with its view and piece, `/me`, a target in a face with the
 // view's piece, and nothing else; `targetPath` and `homePath` write them back, so every address round-trips; a
 // malformed escape is no address; the reserved first segments are the base's.
 
@@ -10,7 +10,7 @@ import { homePath, RESERVED_SEGMENTS, type Route, routeOf, targetPath, VIEW_ID }
 function pathOf(route: Route): string {
 	switch (route.kind) {
 		case "home":
-			return homePath(route.piece);
+			return homePath(route.piece, route.view);
 		case "me":
 			return "/me";
 		case "target":
@@ -21,10 +21,12 @@ function pathOf(route: Route): string {
 }
 
 describe("routeOf", () => {
-	it("reads home with the home view's piece", () => {
-		assert.deepEqual(routeOf("/"), { kind: "home", piece: [] });
-		assert.deepEqual(routeOf("/w.coding~v.coding.app/deploy-fix/checklist"), {
+	it("reads home with the home view `?view=` names and its piece", () => {
+		assert.deepEqual(routeOf("/"), { kind: "home", view: undefined, piece: [] });
+		assert.deepEqual(routeOf("/?view=things.admin"), { kind: "home", view: "things.admin", piece: [] });
+		assert.deepEqual(routeOf("/w.coding~v.coding.app/deploy-fix/checklist?view=things.admin"), {
 			kind: "home",
+			view: "things.admin",
 			piece: ["w.coding~v.coding.app", "deploy-fix", "checklist"],
 		});
 	});
@@ -69,9 +71,10 @@ describe("routeOf", () => {
 	it("round-trips every address the formatters write, ids with any characters", () => {
 		for (const path of [
 			"/",
+			"/?view=things.admin",
 			"/me",
-			"/w.coding~v.coding.app/deploy-fix",
-			"/t.pi.openai~settings",
+			"/w.coding~v.coding.app/deploy-fix?view=things.admin",
+			"/t.pi.openai~settings?view=things.admin",
 			"/w/coding/w.p3~settings?view=things.admin",
 			"/w/coding/deploy-fix/checklist?view=coding.app",
 			"/w/f/settings",
