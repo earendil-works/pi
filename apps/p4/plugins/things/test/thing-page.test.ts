@@ -1,34 +1,74 @@
 // A kind's page side (`thing-page.ts`, target §5, §19) on a host with the things plugin's web facet: a facet's several
 // `thingPage` calls go into one contribution to `things.pages` (one entry per kind, its views and Settings holding the
 // thing themselves, its make step kept); a second plugin's page entry for a taken kind is reported and the first by
-// plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own heading, texts and
-// workspace family members' page parts are there; a family's kind takes a page entry too, its views getting the family's
-// reference and its make step the family's input.
+// plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own heading, texts and its
+// workspace kinds' page entries (`workspacePage`, `things.workspace-pages`) are there; a kind implementing an interface
+// takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without its look
+// too; a kind's and a workspace kind's page register exactly the views it declares; an interface's group heading is its
+// owner's only (`headingOf`), and every plugin's interface-wide views are offered. The view registries (`views.ts`):
+// home views are kept by id in plugin order, and a second home, all-workspace, person or group view of one id is
+// reported, the first by plugin name keeping it. In a browser, on the hooks probe
+// (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, the denial's message
+// when it is denied, the view with the live reference when ready, and stays up (never remounted) while the thing loads
+// again after it was live; `useThing` and `useWorkspace` answer loading, then ready with the reference (its ticks and
+// info followed live), denied where the person is not, and denied live once taken out. Those cases are skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	defineWorkspace,
+	type FacetSelf,
 	type Host,
 	type HostError,
+	obj,
 	type P4Principal,
 	type PluginFacet,
 	Translations,
 	translationsFacet,
 } from "@earendil-works/p4/v1";
-import { FamilyMemberRegistries } from "../family.ts";
-import { PluginTitles, pluginTitle, ThingPages, type ThingViewProps, thingPage } from "../thing-page.ts";
-import thingsWeb from "../web.ts";
-import { WorkspaceKind } from "../workspace.ts";
-import { Device } from "./devices.ts";
+import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
+import { messages as thingsMessages } from "../messages.ts";
+import { servePageRegistries } from "../page-registries.ts";
+import {
+	headingOf,
+	InterfaceHeadings,
+	InterfaceViews,
+	interfaceHeading,
+	interfaceViews,
+	PluginTitles,
+	pluginTitle,
+	ThingPages,
+	type ThingViewProps,
+	thingPage,
+	WorkspacePages,
+	workspacePage,
+} from "../thing-page.ts";
+import {
+	GroupViews,
+	groupView,
+	HomeViews,
+	homeView,
+	PersonViews,
+	personView,
+	WorkspaceViews,
+	workspaceView,
+} from "../views.ts";
+import { Device, Remote } from "./devices.ts";
+import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 import { Board, Defaults } from "./kinds.ts";
 
 const title = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A component standing in for a view (never rendered here). */
 const View = () => null;
+
+/** The things plugin's web facet without its components (`web.tsx` imports them; Node loads no `.tsx`). */
+const thingsWeb = defineFacet((served, self) => servePageRegistries(served, self));
 
 let host: Host<P4Principal> | undefined;
 let errors: HostError[] = [];
@@ -84,31 +124,49 @@ describe("a kind's page entry", () => {
 		assert.deepEqual(errors, []);
 	});
 
-	it("takes a family's kind: its views get the family's reference, typed", async () => {
-		const DeviceView = ({ ref }: ThingViewProps<typeof Device>) => {
-			// The family's contract: its status member is typed.
+	it("takes a kind implementing an interface: its views get its merged contract's reference, typed", async () => {
+		const RemoteView = ({ ref }: ThingViewProps<typeof Remote>) => {
+			// The interface's status and the kind's own address: both typed.
 			const status: "ready" | "unavailable" | undefined = ref.status?.value;
-			void status;
+			const address: string | undefined = ref.address?.value;
+			void [status, address];
 			return null;
 		};
 		const facet = defineFacet((_host, self) =>
-			thingPage(self, Device, {
+			thingPage(self, Remote, {
 				title: title("devices"),
 				Icon: View,
-				views: [{ view: "test.device", title: title("device"), area: "main", View: DeviceView }],
+				views: [{ view: "test.remote", title: title("device"), area: "main", View: RemoteView }],
 			}),
 		);
-		const pages = (await (await pageHost([{ name: "test-devices", facet }])).registry(ThingPages, context)).value;
+		const pages = (await (await pageHost([{ name: "test-remote", facet }])).registry(ThingPages, context)).value;
 		assert.deepEqual(
-			pages.get(Device.name)?.value.views.map(({ view }) => view),
-			["test.device"],
+			pages.get(Remote.name)?.value.views.map(({ view }) => view),
+			["test.remote"],
 		);
 		assert.deepEqual(errors, []);
 	});
 
+	it("registers a kind without its look, with its data and version chain", async () => {
+		const facet = defineFacet((_host, self) => thingPage(self, Remote));
+		const entry = (await (await pageHost([{ name: "test-remote", facet }])).registry(ThingPages, context)).value.get(
+			Remote.name,
+		)?.value;
+		assert.deepEqual([entry?.info, entry?.title, entry?.views], [Remote.info, undefined, []]);
+	});
+
 	it("keeps a taken kind's entry of the first plugin by name and reports the second", async () => {
 		const page = (key: string) =>
-			defineFacet((_host, self) => thingPage(self, Board, { title: title(key), Icon: View, views: [] }));
+			defineFacet((_host, self) =>
+				thingPage(self, Board, {
+					title: title(key),
+					Icon: View,
+					views: [
+						{ view: "test.board", title: title("view"), area: "main", View },
+						{ view: "test.board.full", title: title("full"), area: "page", View },
+					],
+				}),
+			);
 		const pages = (
 			await (
 				await pageHost([
@@ -117,13 +175,155 @@ describe("a kind's page entry", () => {
 				])
 			).registry(ThingPages, context)
 		).value;
-		assert.deepEqual([pages.get(Board.name)?.plugin, pages.get(Board.name)?.value.title.key], ["test-a", "a"]);
+		assert.deepEqual([pages.get(Board.name)?.plugin, pages.get(Board.name)?.value.title?.key], ["test-a", "a"]);
 		assert.ok(JSON.stringify(errors).includes("contributed twice"), JSON.stringify(errors));
 	});
 });
 
+describe("the view registries", () => {
+	it("keep every view by id in plugin order, the first by plugin name for an id and a second of it reported", async () => {
+		const Home = () => null;
+		const Other = () => null;
+		const views = (View: () => null) =>
+			defineFacet((_host, self) => {
+				homeView(self, { view: "test.home", title: title("home"), View });
+				workspaceView(self, { view: "test.wide", title: title("wide"), View });
+				personView(self, { view: "test.person", title: title("person"), View });
+				groupView(self, { view: "test.group", title: title("group"), View });
+			});
+		const launcher = defineFacet((_host, self) => {
+			homeView(self, { view: "test.launcher", title: title("launcher"), View: Other });
+		});
+		const page = await pageHost([
+			{ name: "test-c", facet: launcher },
+			{ name: "test-b", facet: views(Other) },
+			{ name: "test-a", facet: views(Home) },
+		]);
+		const homes = (await page.registry(HomeViews, context)).value;
+		assert.deepEqual(
+			[...homes].map(([id, { plugin }]) => [id, plugin]),
+			[
+				["test.home", "test-a"],
+				["test.launcher", "test-c"],
+			],
+		);
+		assert.equal(homes.get("test.home")?.value.View, Home);
+		const firsts = [
+			(await page.registry(WorkspaceViews, context)).value,
+			(await page.registry(PersonViews, context)).value,
+			(await page.registry(GroupViews, context)).value,
+		].map((byId) => [...byId.values()].map(({ plugin }) => plugin));
+		assert.deepEqual(firsts, [["test-a"], ["test-a"], ["test-a"]]);
+		const reported = errors.map((error) => JSON.stringify(error));
+		for (const id of ["test.home", "test.wide", "test.person", "test.group"]) {
+			assert.equal(reported.filter((each) => each.includes(`\\"${id}\\" is contributed twice`)).length, 1, id);
+		}
+	});
+});
+
+describe("a kind's declared views (typed parts)", () => {
+	it("thingPage registers exactly the declared ids in their order: the types refuse others, and so does the load", async () => {
+		const view = <const Id extends string>(id: Id) => ({ view: id, title: title(id), area: "main" as const, View });
+		const parts = (views: readonly { readonly view: string }[]) => ({ title: title("board"), Icon: View, views });
+		for (const views of [
+			[view("test.board")],
+			[view("test.board.full"), view("test.board")],
+			[view("test.board"), view("test.other")],
+		]) {
+			// The types refuse each of these too (below); a JavaScript caller or a cast reaches the load's check.
+			const facet = defineFacet((_host, self) => {
+				thingPage(self, Board, parts(views) as never);
+			});
+			const tried = createHost<P4Principal>({ readyTimeout: 2000, onError: () => {} });
+			try {
+				const loaded = await tried.load([{ name: "test-views", facet }], context);
+				assert.match(
+					String(loaded.failed[0]?.error),
+					/test\.board: thingPage's views \[.*\] are not the kind's declared views \[test\.board, test\.board\.full\]/,
+				);
+			} finally {
+				await tried.close(context);
+			}
+		}
+		// Type tests: never run, only checked.
+		const _typed = (self: FacetSelf) => {
+			const board = view("test.board");
+			const full = view("test.board.full");
+			const other = view("test.defaults");
+			// @ts-expect-error a missing view
+			thingPage(self, Board, { ...parts([board]), views: [board] });
+			// @ts-expect-error another order
+			thingPage(self, Board, { ...parts([]), views: [full, board] });
+			// @ts-expect-error a view the kind doesn't declare
+			thingPage(self, Defaults, { ...parts([]), views: [other] });
+			thingPage(self, Board, { ...parts([]), views: [board, full] });
+		};
+	});
+});
+
+describe("a workspace kind's declared views", () => {
+	const Declaring = defineWorkspace("test.declaring", {
+		leaf: false,
+		makers: "people",
+		input: obj({}),
+		views: ["test.own", "things.admin"],
+	});
+	const Plain = defineWorkspace("test.plain", { leaf: false, makers: "people", input: obj({}) });
+	const own = { view: "test.own", title: title("own"), View } as const;
+	const admin = { view: "things.admin" } as const;
+
+	it("workspacePage registers exactly the declared ids in their order, a named view counting: the load refuses others", async () => {
+		for (const [Kind, views] of [
+			[Declaring, undefined],
+			[Declaring, [own]],
+			[Declaring, [admin, own]],
+			[Plain, [own]],
+		] as const) {
+			// The types refuse each of these too (below); a JavaScript caller or a cast reaches the load's check.
+			const facet = defineFacet((_host, self) => {
+				workspacePage(self, Kind, { title: title("kind"), Icon: View, views } as never);
+			});
+			const tried = createHost<P4Principal>({ readyTimeout: 2000, onError: () => {} });
+			try {
+				const loaded = await tried.load([{ name: "test-views", facet }], context);
+				const declared = Kind === Declaring ? "test\\.own, things\\.admin" : "";
+				assert.match(
+					String(loaded.failed[0]?.error),
+					new RegExp(
+						`${Kind.name.replace(".", "\\.")}: workspacePage's views \\[.*\\] are not the kind's declared views \\[${declared}\\]`,
+					),
+				);
+			} finally {
+				await tried.close(context);
+			}
+		}
+		const facet = defineFacet((_host, self) => {
+			workspacePage(self, Declaring, { title: title("kind"), Icon: View, views: [own, admin] });
+			workspacePage(self, Plain, { title: title("plain"), Icon: View });
+		});
+		const page = await pageHost([{ name: "test-views", facet }]);
+		const entry = (await page.registry(WorkspacePages, context)).value.get(Declaring.name)?.value;
+		assert.deepEqual(
+			entry?.views.map((view) => (view.kind === "own" ? view.entry.view : `named ${view.view}`)),
+			["test.own", "named things.admin"],
+		);
+		// Type tests: never run, only checked.
+		const _typed = (self: FacetSelf) => {
+			// @ts-expect-error the declared views left out
+			workspacePage(self, Declaring, { title: title("kind"), Icon: View });
+			// @ts-expect-error a missing view
+			workspacePage(self, Declaring, { title: title("kind"), Icon: View, views: [own] });
+			// @ts-expect-error another order
+			workspacePage(self, Declaring, { title: title("kind"), Icon: View, views: [admin, own] });
+			// @ts-expect-error a view the kind doesn't declare
+			workspacePage(self, Plain, { title: title("plain"), Icon: View, views: [own] });
+			workspacePage(self, Plain, { title: title("plain"), Icon: View, views: [] });
+		};
+	});
+});
+
 describe("the things plugin's web facet", () => {
-	it("gives each plugin its heading, its own texts, and its workspace family members' look", async () => {
+	it("gives each plugin its heading, its own texts, and its workspace kinds' page entries", async () => {
 		const facet = defineFacet((_host, self) => pluginTitle(self, { title: title("plugin"), Icon: View }));
 		const page = await pageHost([{ name: "test-board", facet }]);
 		const titles = (await page.registry(PluginTitles, context)).value;
@@ -131,9 +331,171 @@ describe("the things plugin's web facet", () => {
 			["@earendil-works/p4-things", "workspaces"],
 			["test-board", "plugin"],
 		]);
-		const members = (await page.registry(FamilyMemberRegistries.page, context)).value.get(WorkspaceKind.name);
-		assert.deepEqual([...(members?.keys() ?? [])].sort(), ["things.pi", "things.plain"]);
+		const workspaceKinds = (await page.registry(WorkspacePages, context)).value;
+		assert.deepEqual([...workspaceKinds.keys()].sort(), ["things.pi", "things.plain"]);
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;
 		assert.ok(catalogs.get("things")?.get("en") !== undefined);
+	});
+});
+
+describe("an interface on the page", () => {
+	it("takes its group's heading from its owner only, and offers every plugin's interface-wide views", async () => {
+		const views = (view: string) => [{ view, title: title(view), area: "main" as const, View: () => null }];
+		const page = await pageHost([
+			{
+				name: "test-devices",
+				facet: defineFacet((_host, self) => {
+					interfaceHeading(self, Device, { title: title("devices"), Icon: View });
+					interfaceViews(self, Device, views("test.status"));
+				}),
+			},
+			{
+				name: "test-other",
+				facet: defineFacet((_host, self) => {
+					interfaceHeading(self, Device, { title: title("not-mine"), Icon: View });
+					interfaceViews(self, Device, views("test.terminal"));
+				}),
+			},
+		]);
+		const headings = (await page.registry(InterfaceHeadings, context)).value;
+		// The owner is the plugin the server names for the interface (`ThingKindsView`'s interfaces).
+		assert.equal(headingOf(headings, Device.name, "test-devices")?.title.key, "devices");
+		assert.equal(headingOf(headings, Device.name, undefined), undefined);
+		const offered = (await page.registry(InterfaceViews, context)).value.get(Device.name) ?? [];
+		assert.deepEqual(
+			offered.map(({ plugin, value }) => [plugin, value.views.map(({ view }) => view)]),
+			[
+				["test-devices", ["test.status"]],
+				["test-other", ["test.terminal"]],
+			],
+		);
+	});
+});
+
+describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SKIP }, () => {
+	let w: HooksWorld;
+	beforeEach(async () => {
+		w = await hooksWorld();
+	});
+	afterEach(() => closeChecked(w));
+
+	/** Opens the bell's view of `bell` seen from `workspace` through `ThingPart`, mounted on a click. */
+	async function view(workspace: string, bell: string): Promise<void> {
+		await w.locate(workspace, bell);
+		await w.probe("view", { w: workspace, t: bell, part: BellKind.name, lazy: "1" });
+		await w.shows("[data-mount]");
+	}
+
+	it("draws nothing while the thing loads, then the kind's view with the live reference", async () => {
+		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		await view(w.team, bell);
+		await w.gate(BellKind.name);
+		await w.page.browser.click("[data-mount]");
+		// The holder asked for the thing (its hold is held back): it is mounted, and draws nothing.
+		await w.gated();
+		assert.equal(
+			await w.value(`document.querySelector("[data-host]").innerHTML`),
+			"",
+			"nothing drawn while the thing loads",
+		);
+		await w.release();
+		await w.shows(`[data-bell][data-rings="0"]`);
+		await w.page.browser.click("[data-ring]");
+		await w.shows(`[data-bell][data-rings="1"]`);
+		assert.equal(await w.value("hooksProbe.mounts"), 1);
+	});
+
+	it("says the denial's message when the thing is denied, and draws no view", async () => {
+		const bell = await w.bell({ workspace: w.secret });
+		await view(w.secret, bell);
+		await w.page.browser.click("[data-mount]");
+		await w.shows(`[data-host] p[role="status"]`);
+		assert.equal(
+			await w.page.browser.text(`[data-host] p[role="status"]`),
+			thingsMessages("notGiven"),
+			"denied: notGiven's text drawn",
+		);
+		assert.equal(await w.gone("[data-bell]"), true);
+	});
+
+	it("keeps the view up while the thing loads again after it was live (the link dropped)", async () => {
+		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		await view(w.team, bell);
+		await w.page.browser.click("[data-mount]");
+		await w.shows(`[data-bell][data-rings="0"]`);
+		// Every change of the host's content: had the view gone, even for one render, `lost` says so.
+		await w.value(`void (window.lost = false, new MutationObserver(() => {
+			if (document.querySelector("[data-bell]") === null) window.lost = true;
+		}).observe(document.querySelector("[data-host]"), { childList: true, subtree: true }))`);
+		await w.dropLinks();
+		// The page lost its link and linked again, and the view shows.
+		await w.page.browser.wait(
+			`hooksProbe.connections.length >= 3 && hooksProbe.connections.at(-1) === "connected" && document.querySelector("[data-bell]") !== null`,
+		);
+		assert.equal(await w.value("window.lost"), false, "the view stayed up while it loaded again");
+		// The reference was live, loaded again (states are kept as they change) and is live again.
+		await w.page.browser.wait(
+			`hooksProbe.states[0] === "live" && hooksProbe.states.length >= 3 && hooksProbe.states.at(-1) === "live"`,
+		);
+		assert.equal(await w.value("window.lost"), false, "the view stayed up while it loaded again");
+		assert.equal(await w.value("hooksProbe.mounts"), 1);
+		await w.page.browser.click("[data-ring]");
+		await w.shows(`[data-bell][data-rings]:not([data-rings="0"])`);
+	});
+});
+
+describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () => {
+	let w: HooksWorld;
+	beforeEach(async () => {
+		w = await hooksWorld();
+	});
+	afterEach(() => closeChecked(w));
+
+	/** Takes Anna out of Team. */
+	const takeOut = () =>
+		w.store((s, ctx) => s.removeParty({ workspace: w.team, party: { kind: "person", person: w.anna } }, ctx));
+
+	it("useThing: loading, then ready with its reference, its ticks followed live, denied once taken out", async () => {
+		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		await w.probe("thing", { w: w.team, t: bell, lazy: "1" });
+		await w.shows("[data-mount]");
+		await w.gate(BellKind.name);
+		await w.page.browser.click("[data-mount]");
+		await w.gated();
+		await w.shows(`[data-thing="loading"]`);
+		await w.release();
+		await w.shows(`[data-thing="ready"][data-hear="true"][data-pull="true"][data-rings="0"]`);
+		await w.tick(bell, "hear", false);
+		await w.shows(`[data-thing="ready"][data-hear="false"][data-pull="true"]`);
+		await w.tick(bell, "hear");
+		await w.shows(`[data-thing="ready"][data-hear="true"][data-rings="0"]`);
+		await takeOut();
+		await w.shows(`[data-thing="denied"]`);
+	});
+
+	it("useThing: denied for a thing where the person is not", async () => {
+		const bell = await w.bell({ workspace: w.secret });
+		await w.probe("thing", { w: w.secret, t: bell });
+		await w.shows(`[data-thing="denied"]`);
+	});
+
+	it("useWorkspace: loading, then ready with its info followed live, denied once taken out", async () => {
+		await w.probe("workspace", { w: w.team, lazy: "1" });
+		await w.shows("[data-mount]");
+		await w.gate(w.team);
+		await w.page.browser.click("[data-mount]");
+		await w.gated();
+		await w.shows(`[data-workspace="loading"]`);
+		await w.release();
+		await w.shows(`[data-workspace="ready"][data-name="Team"]`);
+		await w.store((s, ctx) => s.rename({ thing: w.team, name: "Crew" }, ctx));
+		await w.shows(`[data-workspace="ready"][data-name="Crew"]`);
+		await takeOut();
+		await w.shows(`[data-workspace="denied"]`);
+	});
+
+	it("useWorkspace: denied for a workspace the person is not in", async () => {
+		await w.probe("workspace", { w: w.secret });
+		await w.shows(`[data-workspace="denied"]`);
 	});
 });

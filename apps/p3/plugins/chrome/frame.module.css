@@ -38,6 +38,8 @@
 	padding-left: max(var(--masthead-padding), var(--titlebar-area-x, 0px));
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-canvas);
+	/* An app's window drags from the bar's empty parts: the host bridge's stand-in for CSS `app-region` (ERNDL-1084). */
+	--app-region: drag;
 }
 
 .identity {

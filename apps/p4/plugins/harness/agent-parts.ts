@@ -4,9 +4,10 @@
 // (`HarnessPlugins`). At open the harness's own extensions and the always-installed ones are installed (code mode, the
 // `HarnessPlugins` ones, image fitting); each kind's part is called with every held thing of its kind (also none) and
 // its extension is installed under the kind's name (`installs.ts`: one owner per name, departures before arrivals,
-// never reordered). A part is another plugin's code: every call into it is guarded per kind. An effect runs once per
-// kind and part function, after the extension that holds the part's new tasks back is installed; once it ran, those
-// tasks are installed. Providers of the installed kinds compose into a new `Models` when they change.
+// never reordered), its tools behind code mode unless direct (`installed-tool.ts`). A part is another plugin's code:
+// every call into it is guarded per kind. An effect runs once per kind and part function, after the extension that
+// holds the part's new tasks back is installed; once it ran, those tasks are installed. Providers of the installed
+// kinds compose into a new `Models` when they change.
 
 import { BACKGROUND_CONTEXT, type Context, reportError, type TableItem, withCancel } from "@earendil-works/p4/v1";
 import {
@@ -19,12 +20,14 @@ import {
 	type HarnessSession,
 	type HeldThing,
 	type Holding,
+	type KindPart,
 	type Models,
 	type PromptSection,
 	type Provider,
 	type Registry,
 	type ThingHarness,
 } from "@earendil-works/p4/v1/worker";
+import { installedTool } from "./installed-tool.ts";
 import { Installs } from "./installs.ts";
 import { Completion } from "./waits.ts";
 
@@ -40,7 +43,7 @@ export type Own = { readonly before: readonly Extension[]; readonly after: reado
 /** What one kind gives now, and what it was given from (its held things and its part). */
 type Given = {
 	readonly things: readonly HeldThing[];
-	readonly part: ThingHarness["part"];
+	readonly part: KindPart;
 	/** What the part answered; nothing (`{}`) when it or its `again` threw. Set once given. */
 	result: HarnessPart;
 	/** What the kind wants installed; `undefined`: nothing (its part or its `again` threw). */
@@ -58,7 +61,7 @@ type Readiness = { readonly done: Completion; readonly cancel: () => void };
 
 /** One kind's effect, run once per part function: running (its new tasks held back) or ran. */
 type Effect = {
-	readonly part: ThingHarness["part"];
+	readonly part: KindPart;
 	ran: boolean;
 	/** Comes once it ran, failed or ended: what readiness waits for (each waiter detachable). */
 	readonly done: Completion;
@@ -89,6 +92,11 @@ export class AgentParts {
 	#given: ReadonlyMap<string, Given> = new Map();
 	/** The names of the `HarnessPlugins` extensions given last. */
 	#plugins: Plugins = new Map();
+	/**
+	 * Each contributed `HarnessPlugins` extension as installed (its tools through `installedTool`), by the contributed
+	 * object: an unchanged contribution keeps its installed object, which `Installs` compares by identity.
+	 */
+	readonly #installedPlugins = new WeakMap<Extension, Extension>();
 	/** What the parts are to be given (`undefined`: no holding), and what they were given last. */
 	#inputs: Inputs | undefined;
 	#applied: Inputs | undefined;
@@ -176,10 +184,21 @@ export class AgentParts {
 	plugins(plugins: Plugins): void {
 		const changes = new Map<string, Extension | undefined>();
 		for (const name of this.#plugins.keys()) if (!plugins.has(name)) changes.set(name, undefined);
-		for (const [name, { value }] of plugins) changes.set(name, value);
+		for (const [name, { value }] of plugins) changes.set(name, this.#installedPlugin(value));
 		this.#plugins = plugins;
 		this.#installs.change("plugin", changes);
 		this.#installed();
+	}
+
+	/** `extension` as the harness installs it: its tools as a part's (`installedTool`), one object per contribution. */
+	#installedPlugin(extension: Extension): Extension {
+		let installed = this.#installedPlugins.get(extension);
+		if (installed === undefined) {
+			installed =
+				extension.tools === undefined ? extension : { ...extension, tools: extension.tools.map(installedTool) };
+			this.#installedPlugins.set(extension, installed);
+		}
+		return installed;
 	}
 
 	/**
@@ -281,7 +300,7 @@ export class AgentParts {
 	 * waits for the part's effect, which starts once the extension is installed. A part or `again` that throws gives
 	 * that kind nothing, reported.
 	 */
-	#give(kind: string, things: readonly HeldThing[], part: ThingHarness["part"], old: Given | undefined): Given {
+	#give(kind: string, things: readonly HeldThing[], part: KindPart, old: Given | undefined): Given {
 		const given: Given = {
 			things,
 			part,
@@ -337,7 +356,7 @@ export class AgentParts {
 	 * effect `#running` holds for its kind acts on its outcome: one ended (its kind gone, its part replaced, the harness
 	 * closed) installs nothing, also when it returns after its abort.
 	 */
-	#run(kind: string, part: ThingHarness["part"], run: NonNullable<HarnessPart["effect"]>): void {
+	#run(kind: string, part: KindPart, run: NonNullable<HarnessPart["effect"]>): void {
 		this.#end(kind);
 		this.#generation++;
 		const { context, cancel } = withCancel(this.#context);
@@ -453,13 +472,16 @@ export class AgentParts {
 	}
 }
 
-/** `kind`'s extension from its part's `result`, with `tasks`: named after the kind, also when it gives nothing. */
-function extensionOf(kind: string, result: HarnessPart, tasks: HarnessPart["tasks"]): Extension {
+/**
+ * `kind`'s extension from its part's `result`, with `tasks`: named after the kind, also when it gives nothing; its
+ * tools as the harness installs them (`installedTool`: behind code mode unless `direct`).
+ */
+export function extensionOf(kind: string, result: HarnessPart, tasks: HarnessPart["tasks"]): Extension {
 	const sections = sectionsOf(result.prompt);
 	return {
 		name: kind,
 		...(result.namespace === undefined ? {} : { namespace: result.namespace }),
-		...(result.tools === undefined ? {} : { tools: result.tools }),
+		...(result.tools === undefined ? {} : { tools: result.tools.map(installedTool) }),
 		...(sections === undefined ? {} : { sections }),
 		...(tasks === undefined ? {} : { tasks }),
 	};

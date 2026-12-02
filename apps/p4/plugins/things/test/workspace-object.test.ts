@@ -1,5 +1,5 @@
 // The `Workspace` object (`workspace-object.ts`, target §8, §14): everyone present is let in with zero workspace ticks
-// and sees `info` (its name and family member, its parent named only where they are present, decision 96), nobody else;
+// and sees `info` (its name and workspace kind, its parent named only where they are present, decision 96), nobody else;
 // each workspace tick gives its methods (Link: `linkThing`/`unlinkThing`; Hide: `hideThing`/`setShowsThings`; Rename:
 // `renameThing`/`setView`), live; `linkThing` checks both ends (Link here, and Link where the thing comes from above
 // with the caller let in on it there) and refuses a thing hidden between; `unlinkThing` takes a link (its last deletes
@@ -26,14 +26,14 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { collected, eventually, within } from "../../../test/until.ts";
-import { Gives, Things, ThingsStore } from "../contract.server.ts";
+import { Gives, KindHooks, Things, ThingsStore } from "../contract.server.ts";
 import { type Party, partyKey, type Source } from "../contract.ts";
-import { FamilyMemberRegistries } from "../family.ts";
-import { makeTick, mayMake } from "../makes.ts";
-import { thingFamilyMemberServer } from "../thing-server.ts";
+import { defineThing } from "../kind.ts";
+import { MAKE_ANY, makeTick, mayMake } from "../makes.ts";
+import { thingServer, workspaceServer } from "../thing-server.ts";
 import { TickWrites } from "../ticks.ts";
 import { TreeWrites } from "../tree.ts";
-import { Workspace, WorkspaceKind } from "../workspace.ts";
+import { defineWorkspace, Workspace } from "../workspace.ts";
 import { refused } from "./kind-server.ts";
 import {
 	Board,
@@ -65,12 +65,11 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-/** A workspace family member a plugin of its own installs: nothing else (no kind). */
-const Extra = WorkspaceKind.familyMember("test.extra", { version: 1, leaf: false, makers: "anyone", input: obj({}) });
+/** A workspace kind a plugin of its own registers: nothing else (no thing kind). */
+const Extra = defineWorkspace("test.extra", { leaf: false, makers: "anyone", input: obj({}) });
 
-/** A workspace family member with an app view, installed by `Extra`'s plugin too. */
-const ExtraApp = WorkspaceKind.familyMember("test.extra-app", {
-	version: 1,
+/** A workspace kind with an app view, registered by `Extra`'s plugin too. */
+const ExtraApp = defineWorkspace("test.extra-app", {
 	leaf: false,
 	makers: "anyone",
 	input: obj({}),
@@ -87,16 +86,13 @@ const EXTRA_PLUGIN = "p4-test-extra";
 const extraFacetOf = (installed: boolean, withMade = false) =>
 	defineFacet((host) => {
 		if (!installed) return;
-		thingFamilyMemberServer(host, Extra, withMade ? { made: async () => {} } : {});
-		thingFamilyMemberServer(host, ExtraApp, {});
+		workspaceServer(host, Extra, withMade ? { made: async () => {} } : {});
+		workspaceServer(host, ExtraApp, {});
 	});
 
 /** A plain workspace under `parent`. */
 const plain = (parent: string, name: string) =>
-	store.make(
-		{ kind: "things.workspace", familyMember: "things.plain", workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into `workspace`; their principal and party. */
 async function person(name: string, workspace: string): Promise<{ principal: P4Principal; party: Party }> {
@@ -135,10 +131,11 @@ describe("who is let in", () => {
 			assert.deepEqual(ref.info.value, {
 				workspace: team,
 				name: "Team",
-				familyMember: "things.plain",
+				kind: "things.plain",
 				parent: { kind: "aboveUnnamed" },
 				archived: { kind: "no" },
 				app: null,
+				view: null,
 				showsThings: true,
 				showsPeople: true,
 			});
@@ -191,6 +188,36 @@ describe("who is let in", () => {
 			assert.deepEqual(ref.makes.value, []);
 			assert.ok(ref.makeThing === undefined && ref.linkThing === undefined);
 		});
+	});
+});
+
+describe("a workspace's own answer", () => {
+	it("counts only the rows written on the workspace itself, never a thing's linked there (one read brings both)", async () => {
+		// A kind with a tick named as a workspace tick: its rows on a thing in Team are the thing's, not Team's.
+		const Renamer = defineThing("test.renamer", {
+			version: 1,
+			makers: "anyone",
+			ticks: { rename: { label: { namespace: "test", key: "rename", params: [] } } },
+		});
+		await w.close(context);
+		w = await world(context, [
+			{ name: "test-renamer", facet: defineFacet((host) => thingServer(host, Renamer, { implement: () => ({}) })) },
+		]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const team = await plain(pi, "Team");
+		const ada = await person("Ada", team);
+		const caller = `person:${ada.party.kind === "person" ? ada.party.person : ""}`;
+		const own = async () => (await store.answerOf({ workspace: team, thing: team, caller }, context))!.ticks;
+		const before = await own();
+		const named = await store.make({ kind: Renamer.name, name: "n", workspace: team, input: {}, by: BY }, context);
+		await store.setTicks(
+			{ source: BY, ticks: [{ workspace: team, thing: named, party: ada.party, tick: "rename", gives: true }] },
+			context,
+		);
+		assert.deepEqual((await store.answerOf({ workspace: team, thing: named, caller }, context))?.ticks, ["rename"]);
+		assert.deepEqual(await own(), before);
+		assert.ok(!before.includes("rename"));
 	});
 });
 
@@ -312,9 +339,29 @@ describe("unlinking, hiding, renaming", () => {
 			await refused(ref.renameThing!({ thing: plan, name: "x" }, ctx), "invalid", "notLinkedHere");
 		});
 		const names = Object.fromEntries(w.rows("things").map((row) => [String(row.thing), [row.name, row.view]]));
-		assert.deepEqual([names[own], names[inner]?.[0]], [["Mine", "test.board.full"], "Inside"]);
+		// A workspace's name is its line's (a workspace is no thing).
+		const lines = Object.fromEntries(w.rows("workspaces").map((row) => [String(row.workspace), row.name]));
+		assert.deepEqual([names[own], lines[inner]], [["Mine", "test.board.full"], "Inside"]);
 		const [line] = (await store.workspaces.one.page({ workspace: team }, 1, context)).items;
 		assert.equal(line?.showsThings, false);
+	});
+
+	it("Opens with: a workspace's view, set on its parent, reaches its holders' `info.view`; `\"\"` clears it to null", async () => {
+		const team = await plain(pi, "Team");
+		const inner = await plain(team, "Inner");
+		const ada = await person("Ada", team);
+		await give(team, ada.party, ["rename"]);
+		await holding(ada.principal, inner, async (held, ctx) => {
+			assert.equal(held.info.value.view, null, "none at first");
+			await holding(ada.principal, team, async (parent, inside) => {
+				await parent.setView!({ thing: inner, view: "test.area.full" }, inside);
+			});
+			await until(held.info, (info) => info.view === "test.area.full", within("the view", ctx));
+			await holding(ada.principal, team, async (parent, inside) => {
+				await parent.setView!({ thing: inner, view: "" }, inside);
+			});
+			await until(held.info, (info) => info.view === null, within("cleared", ctx));
+		});
 	});
 
 	it("a rename of the workspace reaches its holders' `info`", async () => {
@@ -400,6 +447,75 @@ describe("the people calls (Manage people)", () => {
 		});
 		const [line] = (await store.workspaces.one.page({ workspace: family }, 1, context)).items;
 		assert.equal(line?.showsPeople, false);
+	});
+});
+
+describe("setting a cell (`setTick`, Manage ticks)", () => {
+	it("is given by Manage ticks only, and writes the cell's manual row on a thing here, from above or the workspace", async () => {
+		const family = await plain(pi, "Family");
+		const shop = await plain(family, "Weekly shop");
+		const anna = await person("Anna", family);
+		const leo = await person("Leo", family);
+		const groceries = await store.make(
+			{ kind: Board.name, name: "Groceries", workspace: family, input: {}, by: BY },
+			context,
+		);
+		await holding(anna.principal, family, async (ref) => {
+			assert.equal(ref.setTick, undefined, "no Manage ticks: no setTick");
+		});
+		await give(family, anna.party, ["manageTicks"]);
+		await give(shop, anna.party, ["manageTicks"]);
+		await holding(anna.principal, family, async (ref, ctx) => {
+			await until(ref.state, () => ref.setTick !== undefined, within("Manage ticks", ctx));
+			await ref.setTick!({ thing: groceries, party: leo.party, tick: "draw", value: "withheld" }, ctx);
+			await ref.setTick!({ thing: family, party: leo.party, tick: "link", value: "given" }, ctx);
+		});
+		await holding(anna.principal, shop, async (ref, ctx) => {
+			await until(ref.state, () => ref.setTick !== undefined, within("Manage ticks below", ctx));
+			await assert.rejects(
+				ref.setTick!({ thing: groceries, party: leo.party, tick: "draw", value: "given" }, ctx),
+				/not linked in/,
+				"below the link only withholding",
+			);
+			await ref.setTick!({ thing: groceries, party: { kind: "agents" }, tick: "draw", value: "withheld" }, ctx);
+		});
+		const manual = w.rows("ticks").filter((row) => row.sourceKey === "manual");
+		assert.deepEqual(
+			manual.map((row) => `${row.workspace === family ? "family" : "shop"}:${row.tick}:${row.gives}`).sort(),
+			["family:draw:0", "family:link:1", "shop:draw:0"],
+		);
+		await holding(anna.principal, family, async (ref, ctx) => {
+			await until(ref.state, () => ref.setTick !== undefined, within("Manage ticks", ctx));
+			await ref.setTick!({ thing: groceries, party: leo.party, tick: "draw", value: "none" }, ctx);
+		});
+		assert.equal(w.rows("ticks").filter((row) => row.sourceKey === "manual").length, 2);
+	});
+
+	it("refuses a thing that is not here (hidden here, or linked elsewhere only), checked in the write's operation", async () => {
+		const family = await plain(pi, "Family");
+		const shop = await plain(family, "Weekly shop");
+		const club = await plain(pi, "Club");
+		const anna = await person("Anna", shop);
+		const groceries = await store.make(
+			{ kind: Board.name, name: "Groceries", workspace: family, input: {}, by: BY },
+			context,
+		);
+		const elsewhere = await store.make(
+			{ kind: Board.name, name: "Club board", workspace: club, input: {}, by: BY },
+			context,
+		);
+		await store.setSwitch({ workspace: shop, item: { kind: "thing", thing: groceries }, shown: false }, context);
+		await give(shop, anna.party, ["manageTicks"]);
+		await holding(anna.principal, shop, async (ref, ctx) => {
+			await until(ref.state, () => ref.setTick !== undefined, within("Manage ticks", ctx));
+			for (const thing of [groceries, elsewhere]) {
+				await assert.rejects(
+					ref.setTick!({ thing, party: anna.party, tick: "draw", value: "withheld" }, ctx),
+					/not available in/,
+				);
+			}
+		});
+		assert.equal(w.rows("ticks").filter((row) => row.sourceKey === "manual").length, 0);
 	});
 });
 
@@ -767,8 +883,8 @@ describe("`info`'s defaults and app", () => {
 	it("shows whether things and people from above show here, live as they are set", async () => {
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", team);
-		const session = await store.make(
-			{ kind: "things.workspace", familyMember: TestSession.name, name: "S", workspace: team, input: {}, by: BY },
+		const session = await store.makeWorkspace(
+			{ kind: TestSession.name, name: "S", workspace: team, input: {}, by: BY },
 			context,
 		);
 		await holding(ada.principal, team, async (ref, ctx) => {
@@ -776,32 +892,25 @@ describe("`info`'s defaults and app", () => {
 			await store.setDefaults({ workspace: team, showsThings: false, showsPeople: false }, context);
 			await until(ref.info, (info) => !info.showsThings && !info.showsPeople, within("the defaults", ctx));
 		});
-		// A member's `making` (here the session's) sets where things from above start.
+		// A workspace kind's `making` (here the session's) sets where things from above start.
 		await store.putParty({ workspace: session, party: ada.party, source: BY }, context);
 		await holding(ada.principal, session, async (ref) => assert.equal(ref.info.value.showsThings, false));
 	});
 
-	it("names the nearest app at or above, the highest workspace the caller is present in below it, the members between", async () => {
+	it("names the nearest app at or above, the highest workspace the caller is present in below it, the kinds between", async () => {
 		const team = await plain(pi, "Team");
-		const app = await store.make(
-			{ kind: "things.workspace", familyMember: TestArea.name, name: "App", workspace: team, input: {}, by: BY },
+		const app = await store.makeWorkspace(
+			{ kind: TestArea.name, name: "App", workspace: team, input: {}, by: BY },
 			context,
 		);
 		const middle = await plain(app, "Middle");
-		const nested = await store.make(
-			{
-				kind: "things.workspace",
-				familyMember: TestArea.name,
-				name: "Nested",
-				workspace: middle,
-				input: {},
-				by: BY,
-			},
+		const nested = await store.makeWorkspace(
+			{ kind: TestArea.name, name: "Nested", workspace: middle, input: {}, by: BY },
 			context,
 		);
 		const below = await plain(nested, "Below");
-		const leaf = await store.make(
-			{ kind: "things.workspace", familyMember: TestLeaf.name, name: "Leaf", workspace: middle, input: {}, by: BY },
+		const leaf = await store.makeWorkspace(
+			{ kind: TestLeaf.name, name: "Leaf", workspace: middle, input: {}, by: BY },
 			context,
 		);
 		const owner = { kind: "person", id: (await store.machineOwner({}, context)).person, name: "Ann" } as const;
@@ -810,7 +919,7 @@ describe("`info`'s defaults and app", () => {
 		const between = await person("Ben", middle);
 		const info = (principal: P4Principal, workspace: string) =>
 			holding(principal, workspace, async (ref) => ref.info.value.app);
-		const atApp = { view: "test.app", familyMember: TestArea.name, workspace: app };
+		const atApp = { view: "test.app", kind: TestArea.name, workspace: app };
 		assert.equal(await info(owner, team), null);
 		assert.deepEqual(await info(owner, app), { ...atApp, highest: app, between: [] });
 		assert.deepEqual(await info(owner, leaf), { ...atApp, highest: app, between: ["things.plain"] });
@@ -822,19 +931,19 @@ describe("`info`'s defaults and app", () => {
 		// An app nested inside stops the outer one for itself and below.
 		assert.deepEqual(await info(owner, below), {
 			view: "test.app",
-			familyMember: TestArea.name,
+			kind: TestArea.name,
 			workspace: nested,
 			highest: nested,
 			between: [],
 		});
 	});
-	it("`info.app` follows the app's family member going and coming back", async () => {
+	it("`info.app` follows the app's workspace kind going and coming back", async () => {
 		await w.close(context);
 		w = await world(context, [{ name: EXTRA_PLUGIN, facet: extraFacetOf(true) }]);
 		store = await w.host.get(ThingsStore, {}, context);
 		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
-		const app = await store.make(
-			{ kind: WorkspaceKind.name, familyMember: ExtraApp.name, name: "App", workspace: pi, input: {}, by: BY },
+		const app = await store.makeWorkspace(
+			{ kind: ExtraApp.name, name: "App", workspace: pi, input: {}, by: BY },
 			context,
 		);
 		const inner = await plain(app, "Inner");
@@ -842,7 +951,7 @@ describe("`info`'s defaults and app", () => {
 		await holding(ada.principal, inner, async (ref, ctx) => {
 			const named = {
 				view: "test.extra-view",
-				familyMember: ExtraApp.name,
+				kind: ExtraApp.name,
 				workspace: app,
 				highest: inner,
 				between: [],
@@ -883,41 +992,41 @@ describe("`makes` in the index", () => {
 		});
 	});
 
-	it("follows a family member installed and removed, asking the views once each way", async () => {
+	it("follows a workspace kind registered and removed, asking the views once each way", async () => {
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", team);
-		await give(team, ada.party, [makeTick(WorkspaceKind)]);
+		await give(team, ada.party, [MAKE_ANY]);
 		await holding(ada.principal, team, async (ref, ctx) => {
-			await until(ref.makes, (makes) => mayMake(makes, WorkspaceKind, TestSession), within("the session", ctx));
+			await until(ref.makes, (makes) => mayMake(makes, TestSession), within("the session", ctx));
 			await w.reload(SPACES_PLUGIN, context, spacesFacetOf({ session: false }));
-			await until(ref.makes, (makes) => !mayMake(makes, WorkspaceKind, TestSession), within("removed", ctx));
+			await until(ref.makes, (makes) => !mayMake(makes, TestSession), within("removed", ctx));
 			await w.reload(SPACES_PLUGIN, context, spacesFacet);
-			await until(ref.makes, (makes) => mayMake(makes, WorkspaceKind, TestSession), within("back", ctx));
+			await until(ref.makes, (makes) => mayMake(makes, TestSession), within("back", ctx));
 		});
 	});
 
-	it("asks the views once when a member's registration changes what they read, never when it changes nothing", async () => {
+	it("asks the views once when a workspace kind's registration changes what they read, never when it changes nothing", async () => {
 		await w.close(context);
 		w = await world(context, [{ name: EXTRA_PLUGIN, facet: extraFacetOf(true) }]);
 		store = await w.host.get(ThingsStore, {}, context);
 		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", team);
-		await give(team, ada.party, [makeTick(WorkspaceKind)]);
+		await give(team, ada.party, [MAKE_ANY]);
 		await holding(ada.principal, team, async (ref, ctx) => {
-			await until(ref.makes, (makes) => mayMake(makes, WorkspaceKind, Extra), within("Extra", ctx));
+			await until(ref.makes, (makes) => mayMake(makes, Extra), within("Extra", ctx));
 			const asked = w.count("things.access.asked");
 			// Reloaded with a new registration of `Extra` (a hook added), then removed: the reload's catalog says the same
 			// (no view asked), the removal's not.
-			const members = await w.host.registry(FamilyMemberRegistries.server, context);
-			const before = members.value.get(WorkspaceKind.name)?.get(Extra.name)?.value;
+			const hooks = await w.host.registry(KindHooks, context);
+			const before = hooks.value.get(Extra.name)?.value;
 			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(true, true));
-			await until(members, (now) => now.get(WorkspaceKind.name)?.get(Extra.name)?.value !== before, context);
+			await until(hooks, (now) => now.get(Extra.name)?.value !== before, context);
 			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(false));
-			await until(ref.makes, (makes) => !mayMake(makes, WorkspaceKind, Extra), within("removed", ctx));
+			await until(ref.makes, (makes) => !mayMake(makes, Extra), within("removed", ctx));
 			const once = w.count("things.access.asked") - asked;
 			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(true));
-			await until(ref.makes, (makes) => mayMake(makes, WorkspaceKind, Extra), within("back", ctx));
+			await until(ref.makes, (makes) => mayMake(makes, Extra), within("back", ctx));
 			assert.ok(once > 0);
 			assert.equal(w.count("things.access.asked") - asked, 2 * once);
 		});

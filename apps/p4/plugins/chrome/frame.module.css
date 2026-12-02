@@ -1,0 +1,29 @@
+/* The page's frame (frame.tsx): Elanor's layout filling the viewport, the main area taking the rest below the bar;
+ * the bar sticks at the top over the canvas. The main area is a stacking context of its own: whatever a view layers
+ * (a fixed toolbar, any z-index) stays inside it, under the bar and the corner button, which come around it. Under
+ * the bar the main area is inset as the bar is (its inline padding) and from it (block padding); a whole-page view
+ * draws to the window's edges. Elanor's tokens only. */
+
+.frame {
+	min-block-size: 100dvh;
+}
+
+.frame > header {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	padding-inline: var(--semantic-dimension-space-padding-x-large);
+	background: var(--semantic-color-background-canvas);
+}
+
+.main {
+	isolation: isolate;
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.frame[data-area="main"] > .main {
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+	padding-inline: var(--semantic-dimension-space-padding-x-large);
+}

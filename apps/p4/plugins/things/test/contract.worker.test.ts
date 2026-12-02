@@ -1,0 +1,97 @@
+// The things layer's worker contract (`contract.worker.ts`, target §6), its types: `defineTool` takes `direct` and
+// `scope` and infers `args` from `parameters`; a tool behind code mode (not `direct`) must declare
+// `structuredOutputSchema`, a direct one need not; neither takes `deferred` or `callers`; a part's tools are checked
+// the same way. The cases are type checks
+// (`npm run check` fails when one breaks); each also runs, so a renamed export fails here too.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { obj, str } from "@earendil-works/p4/v1";
+import { defineTool, type HarnessPart } from "../contract.worker.ts";
+
+/** A tool's answer for the cases. */
+const answer = async (text: string) => ({ output: [{ type: "text" as const, text }], structuredOutput: text });
+
+describe("defineTool", () => {
+	it("takes `direct` and `scope`, and types `args` from `parameters`", () => {
+		const tool = defineTool({
+			name: "notes_read",
+			description: "Reads.",
+			parameters: obj({ notebook: str() }),
+			structuredOutputSchema: str(),
+			scope: "main",
+			execute: async ({ notebook }) => answer(notebook),
+		});
+		const direct = defineTool({
+			name: "bash",
+			description: "Runs.",
+			parameters: obj({ command: str() }),
+			direct: true,
+			execute: async ({ command }) => answer(command),
+		});
+		defineTool({
+			name: "notes_list",
+			description: "Lists.",
+			parameters: obj({ notebook: str() }),
+			structuredOutputSchema: str(),
+			// @ts-expect-error `args` is typed by `parameters`: there is no `page`.
+			execute: async ({ page }) => answer(page),
+		});
+		defineTool({
+			name: "notes_list",
+			description: "Lists.",
+			parameters: obj({}),
+			structuredOutputSchema: str(),
+			// @ts-expect-error `scope` is "main" or absent.
+			scope: "subagents",
+			execute: async () => answer(""),
+		});
+		assert.deepEqual([tool.scope, direct.direct], ["main", true]);
+	});
+
+	it("refuses a tool behind code mode without `structuredOutputSchema`, and lets a direct one leave it out", () => {
+		// @ts-expect-error behind code mode, a tool declares what scripts get back.
+		defineTool({ name: "notes_list", description: "Lists.", parameters: obj({}), execute: async () => answer("") });
+		const direct = defineTool({
+			name: "read",
+			description: "Reads a file.",
+			parameters: obj({}),
+			direct: true,
+			execute: async () => ({ output: [] }),
+		});
+		assert.equal(direct.structuredOutputSchema, undefined);
+	});
+
+	it("takes neither `deferred` nor `callers`: `direct` decides them", () => {
+		defineTool({
+			name: "read",
+			description: "Reads.",
+			parameters: obj({}),
+			direct: true,
+			// Opus S2, review round 1: a direct tool for scripts only was offered to no one.
+			// @ts-expect-error the harness gives `callers`.
+			callers: ["tools"],
+			execute: async () => ({ output: [] }),
+		});
+		defineTool({
+			name: "notes_list",
+			description: "Lists.",
+			parameters: obj({}),
+			structuredOutputSchema: str(),
+			// @ts-expect-error the harness gives `deferred`.
+			deferred: true,
+			execute: async () => answer(""),
+		});
+	});
+
+	it("checks a part's tools the same way", () => {
+		const part: HarnessPart = {
+			tools: [
+				// @ts-expect-error a part's tool behind code mode declares what scripts get back.
+				{ name: "notes_list", description: "Lists.", parameters: obj({}), execute: async () => answer("") },
+				{ name: "read", description: "Reads.", parameters: obj({}), direct: true, execute: async () => answer("") },
+			],
+		};
+		assert.equal(part.tools?.length, 2);
+	});
+});

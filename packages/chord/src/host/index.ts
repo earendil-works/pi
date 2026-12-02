@@ -7,6 +7,7 @@ export type {
 	BuiltQuery,
 	Factory,
 	ListHandle,
+	OrderedSourceOptions,
 	QueryBuilder,
 	QueryBuilders,
 	Self,
@@ -36,6 +37,12 @@ export {
 export type { ListOptions } from "./list-lifecycle.ts";
 export type { PartnerRow, QueriesOptions } from "./named-query.ts";
 export type { Native, NativeCloseReason, NativeOptions } from "./native.ts";
+export type {
+	OrderedValueAttach,
+	OrderedValueCall,
+	OrderedValueObserver,
+	OrderedValueOp,
+} from "./ordered-source.ts";
 export type { Presence } from "./presence.ts";
 export type { RefState } from "./ref-state.ts";
 export type { Reference } from "./reference.ts";

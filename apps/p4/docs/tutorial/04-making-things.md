@@ -103,7 +103,7 @@ flowchart TB
     C["notes_create<br/><small>offered if mayMake(session.makes)</small>"]:::plugin
   end
   subgraph SERVER["Server"]
-    M["makes<br/><small>kind, familyMembers</small>"]:::focus
+    M["makes<br/><small>thing and workspace kinds</small>"]:::focus
     T["things store<br/><small>Make ticks per workspace</small>"]:::things
     K["NotesKind<br/><small>makers: anyone</small>"]:::focus
   end
@@ -183,6 +183,7 @@ Add `makers` and `input` to `NotesKind`; everything else stays as in chapter 3:
 // excerpt: notes/contract.ts
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
+  views: ["notes.notes"],
   makers: "anyone",                                   // new: people and agents, where Make offers it
   state: { order: NotesOrder, list: listOf(Note) },
   methods: {

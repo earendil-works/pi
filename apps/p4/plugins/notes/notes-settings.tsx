@@ -1,11 +1,15 @@
 // The notes kind's Settings part (target §24): the notebook's order, shown to a reader, changed by a writer. Nothing
 // without Read.
 
+import { Dropdown, KeyValue, Stack, Text } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
 import { type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
-import { useId } from "react";
 import type { NotesKind, NotesOrder } from "./contract.ts";
 import { messages } from "./messages.ts";
+import styles from "./notes.module.css";
+
+/** The orders, in the order the Settings part offers them. */
+const ORDERS: readonly NotesOrder[] = ["newest", "oldest"];
 
 /** The Settings part: the order, which a caller with Write changes. */
 export function NotesSettings({ ref }: ThingViewProps<typeof NotesKind>) {
@@ -14,31 +18,47 @@ export function NotesSettings({ ref }: ThingViewProps<typeof NotesKind>) {
 	const set = withTicks(ref, "write");
 	const action = useAction();
 	const { t } = useMessages(messages);
-	const id = useId();
 	if (order === undefined) return null;
 	return (
-		<div>
+		<Stack align="start" gap="xSmall">
 			{set === undefined ? (
-				<span>
-					{t("order")} {t(order)}
-				</span>
+				<KeyValue.Inline>
+					<KeyValue.Key>{t("order")}</KeyValue.Key>
+					<KeyValue.Value>{t(order)}</KeyValue.Value>
+				</KeyValue.Inline>
 			) : (
-				<>
-					<label htmlFor={id}>{t("order")}</label>{" "}
-					<select
-						id={id}
-						value={order}
-						onChange={(event) => {
-							const next: NotesOrder = event.target.value === "oldest" ? "oldest" : "newest";
-							action.run((ctx) => set.setOrder({ order: next }, ctx));
-						}}
-					>
-						<option value="newest">{t("newest")}</option>
-						<option value="oldest">{t("oldest")}</option>
-					</select>
-				</>
+				<Dropdown.Root
+					items={ORDERS.map((value) => ({ value, label: t(value) }))}
+					onValueChange={(next: NotesOrder | null) => {
+						if (next !== null) action.run((ctx) => set.setOrder({ order: next }, ctx));
+					}}
+					value={order}
+				>
+					<Dropdown.Label>{t("order")}</Dropdown.Label>
+					<Dropdown.Trigger>
+						<Dropdown.Value />
+						<Dropdown.Icon />
+					</Dropdown.Trigger>
+					<Dropdown.Portal>
+						<Dropdown.Positioner>
+							<Dropdown.Popup>
+								<Dropdown.List>
+									{ORDERS.map((value) => (
+										<Dropdown.Item key={value} value={value}>
+											<Dropdown.ItemText>{t(value)}</Dropdown.ItemText>
+										</Dropdown.Item>
+									))}
+								</Dropdown.List>
+							</Dropdown.Popup>
+						</Dropdown.Positioner>
+					</Dropdown.Portal>
+				</Dropdown.Root>
 			)}
-			{action.error && <span role="alert">{action.error}</span>}
-		</div>
+			{action.error && (
+				<Text className={styles.error} role="alert">
+					{action.error}
+				</Text>
+			)}
+		</Stack>
 	);
 }

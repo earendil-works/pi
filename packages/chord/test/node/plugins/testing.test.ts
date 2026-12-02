@@ -48,7 +48,7 @@ const notesStub = defineFacet((host) => host.serve(Notes, () => ({ words: chord.
 
 /** A count kept in the host's store, and what bumps it. */
 const Counter = local("acme.counter", { version: 1, params: {}, members: { bump: chord.method() } });
-const Count = chord.defineState("acme.count", {
+const Count = chord.defineDocument("acme.count", {
 	schema: chord.obj({ n: int() }),
 	version: 1,
 	initial: () => ({ n: 0 }),
@@ -59,7 +59,7 @@ const Count = chord.defineState("acme.count", {
 /** A stub serving `Counter`: each bump commits to the host's store. */
 const counterStub = defineFacet((host) =>
 	host.serve(Counter, (_params, self) => {
-		const count = self.state(Count);
+		const count = self.document(Count);
 		return {
 			bump: async (ctx: Context) => {
 				await count.change((draft) => void draft.n++, ctx);

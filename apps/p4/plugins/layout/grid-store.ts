@@ -1,0 +1,169 @@
+// Each pane grid's arrangement, per person, device and host (target §21, "The pane grid"): one browser-storage record
+// per grid, `p4.grid.<person>.<key>` = `{ lastUse, grid }` (`grid`: the host's JSON, read back through the host's own
+// `parse`, a trust boundary), with no shared index, so two browser tabs writing different grids never clobber each
+// other (on one grid the last write wins). Bounded without a cap: on a quota failure this person's records are evicted
+// least recently used first, one at a time, the write retried; if it never fits, the evicted ones are written back and
+// this grid stays in page state for the page's life, as it does when storage is refused. Records are scanned only on a
+// quota failure. The store lives as long as the layout plugin's page facet (`GridStores`, no module state);
+// `useStoredGrid` is a host's hold on one record.
+
+import { defineRegistry, type JsonValue } from "@earendil-works/p4/v1";
+import { useMe, useRegistry } from "@earendil-works/p4/v1/web";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+/** A grid's arrangement as a host keeps it: its value, its change, and its record's drop (its target is denied). */
+export type StoredGrid<G> = readonly [grid: G, set: (grid: G) => void, drop: () => void];
+
+/** The part of the browser's `Storage` the store uses (a test hands it a fake). */
+export type GridStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
+
+/** One record as stored. */
+type GridRecord = { readonly lastUse: number; readonly grid: JsonValue };
+
+/** The grids of one page: written through to storage where it takes them, else kept here for the page's life. */
+export class GridStore {
+	readonly #storage: GridStorage | undefined;
+	readonly #now: () => number;
+	/** The records storage didn't take (full, or refused): the page's own. */
+	readonly #pageOnly = new Map<string, GridRecord>();
+
+	constructor(storage: GridStorage | undefined, now: () => number) {
+		this.#storage = storage;
+		this.#now = now;
+	}
+
+	/** `person`'s grid `key`, its use recorded; `undefined` when none is stored. */
+	read(person: string, key: string): JsonValue | undefined {
+		const name = recordName(person, key);
+		const record = this.#pageOnly.get(name) ?? this.#stored(name);
+		if (record === undefined) return undefined;
+		this.write(person, key, record.grid);
+		return record.grid;
+	}
+
+	/** Writes `person`'s grid `key`, now its latest use (see the file's head for a full storage). */
+	write(person: string, key: string, grid: JsonValue): void {
+		const name = recordName(person, key);
+		const text = JSON.stringify({ lastUse: this.#now(), grid } satisfies GridRecord);
+		if (this.#storage !== undefined && this.#fits(person, name, text)) this.#pageOnly.delete(name);
+		else this.#pageOnly.set(name, { lastUse: this.#now(), grid });
+	}
+
+	/** Drops `person`'s grid `key` (its target was denied when met: gone, no longer the person's). */
+	drop(person: string, key: string): void {
+		const name = recordName(person, key);
+		this.#pageOnly.delete(name);
+		try {
+			this.#storage?.removeItem(name);
+		} catch {
+			// Storage refused: the record was page state only.
+		}
+	}
+
+	/**
+	 * Writes `text` as `name`; on a quota failure evicts `person`'s other records least recently used first, one at a
+	 * time, retrying, and writes the evicted back when it never fits. Whether storage took it.
+	 */
+	#fits(person: string, name: string, text: string): boolean {
+		const storage = this.#storage!;
+		const first = tryWrite(storage, name, text);
+		if (first !== "full") return first === "written";
+		const evicted: (readonly [string, string])[] = [];
+		for (const victim of this.#leastRecent(person, name)) {
+			const old = storage.getItem(victim);
+			if (old === null) continue;
+			storage.removeItem(victim);
+			evicted.push([victim, old]);
+			if (tryWrite(storage, name, text) === "written") return true;
+		}
+		for (const [victim, old] of evicted) tryWrite(storage, victim, old);
+		return false;
+	}
+
+	/** `person`'s stored records but `except`, least recently used first (a scan: only on a quota failure). */
+	#leastRecent(person: string, except: string): readonly string[] {
+		const storage = this.#storage!;
+		const prefix = `${PREFIX}${person}.`;
+		const found: { readonly name: string; readonly lastUse: number }[] = [];
+		for (let index = 0; index < storage.length; index++) {
+			const name = storage.key(index);
+			if (name === null || name === except || !name.startsWith(prefix)) continue;
+			found.push({ name, lastUse: this.#stored(name)?.lastUse ?? 0 });
+		}
+		return found.sort((a, b) => a.lastUse - b.lastUse).map(({ name }) => name);
+	}
+
+	/** Record `name` as stored (`undefined`: none, unreadable, or storage refused). */
+	#stored(name: string): GridRecord | undefined {
+		try {
+			const text = this.#storage?.getItem(name);
+			// Storage holds whatever any page code wrote: a trust boundary.
+			const record: unknown = text === null || text === undefined ? undefined : JSON.parse(text);
+			if (typeof record !== "object" || record === null) return undefined;
+			const { lastUse, grid } = record as Record<string, unknown>;
+			return typeof lastUse === "number" && grid !== undefined ? { lastUse, grid: grid as JsonValue } : undefined;
+		} catch {
+			return undefined;
+		}
+	}
+}
+
+/** The prefix of every grid record's name. */
+const PREFIX = "p4.grid.";
+
+/** The storage name of `person`'s grid `key`. */
+function recordName(person: string, key: string): string {
+	return `${PREFIX}${person}.${key}`;
+}
+
+/** Writes `text` as `name`: written, full (a quota failure), or refused (storage unavailable). */
+function tryWrite(storage: GridStorage, name: string, text: string): "written" | "full" | "refused" {
+	try {
+		storage.setItem(name, text);
+		return "written";
+	} catch (error) {
+		// The browser's DOMException for a full storage (its name, as every engine sets it).
+		return error instanceof DOMException && error.name === "QuotaExceededError" ? "full" : "refused";
+	}
+}
+
+/** The page's grid store: the layout plugin's web facet makes one for the page's life. */
+export const GridStores = defineRegistry<GridStore, GridStore | undefined>("layout.grids", { version: 1 });
+
+/**
+ * A host's grid `key` for the signed-in person on this device: its stored value read back through `parse` (a trust
+ * boundary: storage holds whatever any version of the host wrote), `initial` until one is read or when none is, its
+ * change written through, and its drop.
+ */
+export function useStoredGrid<G>(
+	key: string,
+	options: { readonly parse: (value: unknown) => G | undefined; readonly initial: G },
+): StoredGrid<G> {
+	const store = useRegistry(GridStores);
+	const me = useMe();
+	const person = me?.kind === "person" ? me.id : undefined;
+	const [read, setRead] = useState<{ readonly at: string; readonly grid: G } | undefined>(undefined);
+	const at = person === undefined ? undefined : `${person}.${key}`;
+	// The record is read once per store, person and key: a host's inline `parse` and `initial` don't read it again.
+	const latest = useRef(options);
+	latest.current = options;
+	useEffect(() => {
+		if (store === undefined || person === undefined || at === undefined) return;
+		const stored = store.read(person, key);
+		const { parse, initial } = latest.current;
+		setRead({ at, grid: (stored === undefined ? undefined : parse(stored)) ?? initial });
+	}, [store, person, key, at]);
+	const set = useCallback(
+		(grid: G) => {
+			if (at === undefined) return;
+			setRead({ at, grid });
+			// A host's grid is plain data, which its `parse` reads back from storage.
+			if (store !== undefined && person !== undefined) store.write(person, key, grid as JsonValue);
+		},
+		[store, person, key, at],
+	);
+	const drop = useCallback(() => {
+		if (store !== undefined && person !== undefined) store.drop(person, key);
+	}, [store, person, key]);
+	return [read !== undefined && read.at === at ? read.grid : options.initial, set, drop];
+}

@@ -1,13 +1,14 @@
 // The things plugin's contract for worker facets (target §6): what a session's agent gets from the things it holds. A
 // kind's harness part (`thingHarness`, `thing-harness.ts`) is called with every held thing of its kind (`HeldThing`)
 // and the session (`HarnessSession`), and answers what it gives the agent (`HarnessPart`): its code-mode namespace,
-// tools, prompt sections, tasks, a one-time effect, how it follows live state, an execution environment, model
-// providers, and when it is complete. Types only beside the re-exports: the holding (ERNDL-1250) publishes the held
-// things to the harness, which builds the session and calls the parts (ERNDL-1265); the session's `makes` and `make`
-// (`AgentMake` over `makeAsAgent`, `held-make.ts`) come with the holding; approval gates come with ERNDL-1281,
-// `request` with step 5. `/v1/worker` re-exports it.
+// tools (`HarnessTool`, made with `defineTool`), prompt sections, tasks, a one-time effect, how it follows live state, an
+// execution environment, model providers, and when it is complete. Types and `defineTool` only beside the re-exports:
+// the holding (ERNDL-1250) publishes the held things to the harness, which builds the session and calls the parts
+// (ERNDL-1265) and installs their tools (code mode: ERNDL-1252); the session's `makes` and `make` (`AgentMake` over
+// `makeAsAgent`, `held-make.ts`) come with the holding; approval gates come with ERNDL-1281, `request` with step 5.
+// `/v1/worker` re-exports it.
 
-import type { Context, Contract, ParamsOf, Reference } from "@earendil-works/p4/v1";
+import type { Context, Contract, JsonValue, ParamsOf, Reference } from "@earendil-works/p4/v1";
 import type {
 	Agent,
 	ConversationId,
@@ -16,35 +17,34 @@ import type {
 	PromptSection,
 	Provider,
 } from "@earendil-works/p4/v1/worker";
-import type { Harness, Submission, SubmissionId } from "@earendil-works/pi-durable";
-import type { MakeFields, MemberOf } from "./held-make.ts";
+import type { Harness, Submission, SubmissionId, ToolRegistration } from "@earendil-works/pi-durable";
+import type { MakeFields } from "./held-make.ts";
+import type { ThingInterface } from "./interface.ts";
+import type { InterfaceRef } from "./interface-ref.ts";
 import type { AnyKind, ThingKind } from "./kind.ts";
-import type { FamilyWorkerPart } from "./thing-harness.ts";
 
-export { memberPartOf } from "./family-parts.ts";
 export { makeAsAgent } from "./held-make.ts";
 export {
-	type FamilyWorkerPart,
+	type InterfaceHarness,
+	InterfaceHarnessParts,
+	type KindPart,
 	type ThingHarness,
 	ThingHarnessParts,
-	thingFamilyMemberHarness,
 	thingHarness,
 } from "./thing-harness.ts";
 
 /**
  * One thing the agent holds: its id, the workspace it is held in, how far above the session's workspace it is linked
- * (0 in it), its family member and that member's worker part (`undefined` for a kind declared with `defineThing`, and
- * while the server lacks the member, counts the thing as not installed (its config written under a declaration the
- * installed one can't read) or its plugin brings no worker part: the holding resolves it with `memberPartOf` from the
- * thing's answer, following the server, target §7), the agent's reference to it (a reference has no params,
- * so a part names a thing to its tools by `thing`), and the ticks it had granted when the list was published.
+ * (0 in it), its kind and the interface it implements (`""`: none; from the thing's answer, target §7), the agent's
+ * reference to it (a reference has no params, so a part names a thing to its tools by `thing`), and the ticks it had
+ * granted when the list was published.
  */
 export type HeldThing<K extends AnyKind = AnyKind> = {
 	readonly thing: string;
 	readonly workspace: string;
 	readonly depth: number;
-	readonly familyMember: string;
-	readonly familyMemberPart: FamilyWorkerPart<K> | undefined;
+	readonly kind: string;
+	readonly implements: string;
 	readonly ref: Reference<K["contract"]>;
 	/**
 	 * The grant as the published list has it: what decides which tools to offer reads this, never `ref.granted` (the
@@ -53,27 +53,26 @@ export type HeldThing<K extends AnyKind = AnyKind> = {
 	readonly granted: ReadonlySet<string>;
 };
 
+/**
+ * One thing the agent holds as interface `I` (an interface-wide part's, `thingHarness(self, I, part)`): as `HeldThing`,
+ * its reference typed by the interface.
+ */
+export type InterfaceHeld<I extends ThingInterface = ThingInterface> = Omit<HeldThing, "ref"> & {
+	readonly ref: InterfaceRef<I>;
+};
+
 /** What an agent's make answers (`makeAsAgent`, `AgentMake`): the new thing's id and its held thing. */
-export type AgentMade<K extends ThingKind> = { readonly thing: string; readonly held: HeldThing<K> };
+export type AgentMade<K extends AnyKind> = { readonly thing: string; readonly held: HeldThing<K> };
 
 /**
- * An agent's make, its input typed by the kind (a family's: by the family member named, as `makeThing`): the type of
- * `HarnessSession.make`, which the holding (ERNDL-1250) adds over `makeAsAgent`.
+ * An agent's make, its input typed by the kind: the type of `HarnessSession.make`, which the holding (ERNDL-1250) adds
+ * over `makeAsAgent`.
  */
-export type AgentMake = {
-	<C extends Contract, I>(
-		Kind: ThingKind<C, I> & { readonly familyMember?: undefined },
-		args: MakeFields<NoInfer<I>> & { readonly familyMember?: undefined },
-		context: Context,
-	): Promise<AgentMade<ThingKind<C, I>>>;
-	// `F` is the family's own type (its parts' types ride on it): the new held thing is typed as `session.things` types
-	// the family's held things.
-	<C extends Contract, M, F extends { readonly familyMember: unknown }>(
-		Kind: ThingKind<C> & F,
-		args: MakeFields<NoInfer<M>> & { readonly familyMember: MemberOf<C, M> },
-		context: Context,
-	): Promise<AgentMade<ThingKind<C> & F>>;
-};
+export type AgentMake = <C extends Contract, I, F>(
+	Kind: ThingKind<C, I, F>,
+	args: MakeFields<NoInfer<I>>,
+	context: Context,
+) => Promise<AgentMade<ThingKind<C, I, F>>>;
 
 /** Where a conversation works: a machine (its thing's id) and a folder on it. */
 export type HarnessLocation = { readonly machine: string; readonly folder: string };
@@ -96,13 +95,27 @@ export type HarnessSession = {
 };
 
 /**
- * A tool as a part gives it: Durable's, behind code mode by default; `direct: true` also offers it to the model,
- * `scope: "main"` keeps it to the session's top-level conversations (also for nested calls).
+ * A tool as a part or an always-installed extension gives it: Durable's, behind code mode by default; `direct: true`
+ * also offers it to the model, `scope: "main"` keeps it to the session's top-level conversations (also for nested
+ * calls). The harness owns Durable's `deferred` and `callers` (`direct` decides them), so a tool gives neither. A tool
+ * behind code mode declares what scripts get back (`structuredOutputSchema`; `str()` for a tool whose answer is text,
+ * returned as `structuredOutput` on success only: an error result leaves it out, so the script's call rejects with the
+ * result's text), so a script always gets a value, never JSON text to parse; a direct tool may leave it out.
  */
-export type HarnessTool = NonNullable<Extension["tools"]>[number] & {
-	readonly direct?: true;
+export type HarnessTool<
+	P extends object = object,
+	D extends JsonValue = JsonValue,
+	C extends JsonValue = JsonValue,
+> = Omit<ToolRegistration<P, D, C>, "deferred" | "callers"> & {
 	readonly scope?: "main";
-};
+} & ({ readonly direct: true } | { readonly direct?: undefined; readonly structuredOutputSchema: object });
+
+/** A tool a part gives (Durable's `defineTool`, typed with `direct?` and `scope?`): it infers `args` from `parameters`. */
+export function defineTool<P extends object, D extends JsonValue = JsonValue, C extends JsonValue = JsonValue>(
+	tool: HarnessTool<P, D, C>,
+): HarnessTool<P, D, C> {
+	return tool;
+}
 
 /**
  * What a part's one-time `effect` may do: commit and read the session's store, find a submission (its status, and

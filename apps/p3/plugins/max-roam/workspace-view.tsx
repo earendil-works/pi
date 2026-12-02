@@ -11,6 +11,7 @@
 
 import {
 	BACKGROUND_CONTEXT,
+	type Context,
 	SessionObject,
 	Workspace,
 	WorkspaceChildren,
@@ -31,8 +32,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChatView } from "./chat/chat-view.tsx";
 import { RoamComposer } from "./composer.tsx";
-import roamStyles from "./roam.module.css";
-import { RoamSessionView } from "./session-view.tsx";
+import { type FirstMessage, RoamSessionView } from "./session-view.tsx";
 import { NewSessionPane, Shell, type SidebarSession } from "./shell/index.ts";
 
 const SESSION_KIND = "sessions.session";
@@ -106,35 +106,27 @@ export function RoamWorkspaceView(props: ThingViewProps) {
 	const title = sessions?.find((session) => session.id === open)?.title;
 	// The new-session screen's folder, and the first message a just-made session sends once its transcript admits it.
 	const [folder, setFolder] = useState("");
-	const [first, setFirst] = useState<{ session: string; text: string }>();
-	const [createError, setCreateError] = useState<string>();
+	const [first, setFirst] = useState<{ readonly session: string } & FirstMessage>();
 	const [archiving, setArchiving] = useState<readonly string[]>([]);
-	const mayMake = maker !== undefined && (makes ?? []).includes(SESSION_KIND);
-	const create = useCallback(
-		(text: string) => {
-			if (maker === undefined) return;
-			// A folder names where the session works; `Location.folder` is required, so without one (or without a
-			// machine to pin it to) the kind's own default applies (a folder of the session's own).
-			const named = folder.trim();
-			const location = named !== "" && machine !== undefined ? { machine, folder: named } : undefined;
-			setCreateError(undefined);
-			void maker
-				.make(
-					// The kind's create input is an object, required even when empty.
-					{ kind: SESSION_KIND, input: location === undefined ? {} : { location } },
-					BACKGROUND_CONTEXT,
-				)
-				.then((session) => {
-					setFirst({ session, text });
-					setFolder("");
-					setSelected(session);
-				})
-				.catch((failure: unknown) => {
-					setCreateError(failure instanceof Error ? failure.message : "The session could not be made.");
-				});
-		},
-		[maker, machine, folder, setSelected],
-	);
+	// Rejects when the make is refused: the composer then puts the message back and shows why.
+	const create = async (by: NonNullable<typeof maker>, text: string, ctx: Context) => {
+		// A folder names where the session works; `Location.folder` is required, so without one (or without a machine to
+		// pin it to) the kind's own default applies (a folder of the session's own).
+		const named = folder.trim();
+		const location = named !== "" && machine !== undefined ? { machine, folder: named } : undefined;
+		// The kind's create input is an object, required even when empty.
+		const session = await by.make({ kind: SESSION_KIND, input: location === undefined ? {} : { location } }, ctx);
+		setFirst({ session, text, requestId: crypto.randomUUID() });
+		setFolder("");
+		setSelected(session);
+	};
+	// Keeps the first message's send with it, so a remounted session view reuses it instead of sending again. Once
+	// settled either way, the first message is dropped (the composer shows a refusal).
+	const firstSent = useCallback((session: string, sent: Promise<unknown>) => {
+		setFirst((now) => (now?.session === session ? { ...now, sent } : now));
+		const done = () => setFirst((now) => (now?.session === session ? undefined : now));
+		void sent.then(done, done);
+	}, []);
 	// Nothing while the workspace is unknown or the redirect above is on its way.
 	if (!shell) return null;
 	return (
@@ -166,24 +158,20 @@ export function RoamWorkspaceView(props: ThingViewProps) {
 						key={open}
 						session={open}
 						title={title}
-						firstMessage={first?.session === open ? first.text : undefined}
-						onFirstMessageSent={() => setFirst(undefined)}
+						firstMessage={first?.session === open ? first : undefined}
+						onFirstMessageSent={firstSent}
 					/>
 				) : (
 					<NewSessionPane folder={folder} onFolderChange={setFolder}>
 						<ChatView>
-							{createError === undefined ? null : (
-								<p className={roamStyles.createError} role="alert">
-									{createError}
-								</p>
-							)}
-							<RoamComposer
-								busy={false}
-								readOnly={!mayMake}
-								placeholder={mayMake ? "Message Pi…" : "You cannot start a session here"}
-								onSend={create}
-								onStop={undefined}
-							/>
+							{/* Who may not make a session here gets no composer (Max's Composer spec). */}
+							{maker !== undefined && (makes ?? []).includes(SESSION_KIND) ? (
+								<RoamComposer
+									draft={`${workspace}.new-session`}
+									send={(text, ctx) => create(maker, text, ctx)}
+									workspace={workspace}
+								/>
+							) : null}
 						</ChatView>
 					</NewSessionPane>
 				)}

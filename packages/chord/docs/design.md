@@ -62,6 +62,9 @@ versions and adapters · 28 building: slices · 29 telemetry · 30 cost model ·
 | live query | rows kept current by commits: the owner's own window (`self.query`), or a named query read by any object on the store's host (`self.liveQuery`) (section 11) |
 | list | a named query or an ordered member a screen loads more of: its rows from the start of the order through one end (`self.list`, section 11; slice 14, ERNDL-1317) |
 | ordered member | rows a provider keeps in memory in a declared, total order, which lists read (`ordered(Row, { key, order })`, `self.ordered`, section 5, 11; ERNDL-1317) |
+| cached table | a table's rows kept in memory by the commit step, filed in declared indexes (`byEq`, `byPrefix`) and ordered indexes, read synchronously (`self.cache`, section 10; ERNDL-1354) |
+| `cached` member | a record of an owner's caches (rows, key, the indexes readers may read) other objects on the host read inside step checks (`cached(cachedFacts(...))`, sections 5, 6; ERNDL-1354) |
+| step check | a function a transaction declares, run in its commit step over the caches; a throw refuses the commit (section 6; ERNDL-1354) |
 | column set | the columns of a table its contract declares for other plugins' conditions and joins (`defineColumns`, section 10; slice 14) |
 | probe | one keyed statement by which a commit asks whether a written row can be in a read, before running the read again (section 10; slice 14) |
 | admission | a remote type's, or a route's, decision before anything is built or started: a typed value for the factory, or a denial (sections 3, 6; slice 14) |
@@ -283,7 +286,7 @@ background, as a tagged `HostError`: `listener_error` (a watch listener threw), 
 threw), `activation_failed { object, failure }`, `close_failed { object, native, error }`, `close_timeout { object,
 native }`, `drain_timeout { object }`, `protocol_error { error }`, `link_closed { reason: "heartbeat", role }` (slice 15
 §4), `resolve_failed { address, error }`; later routine
-errors (slice 5), `derive_failed { object, member?, error }` (a derive's compute threw, once per failure episode, slice 6a), the registries' `registry_conflict { registry, message, plugins }`, `registry_failed { registry, error }`, `contribution_failed { registry, plugin, type?, error }` and `contribution_refused { registry, plugin, type?, version }` (each once per episode, slice 8), `object_failed { object, failure }` (a live object failing, slice 6a, `broken`; `transient` when a `self.follow` source failed, slice 6b R4; `failure` where the value is a `FailureCause`, `error` otherwise, 2026-10-27), `follow_failed { object, error }` (a `self.follow(over, attach)` source failed while live: the member is failed, the object live; once per failure episode, ERNDL-1191; also an ordered source's failure, once per episode for the source while its lists fail quietly, ERNDL-1317), `query_failed { object, query, error }` (a live read's run failed after its object went live, once per episode; for a list over an ordered member only a failure of its path, `query` the member's label), `job_interrupted { object, job, id, restarts }` (a persisted run ended at the restart limit, slice 6b D6), `parked_long { object, waitingFor, state, since }` (an attempt parked longer than its `readyTimeout`, whatever its blocker, once per parking episode: a diagnostic of a ring across hosts started at the same moment or a long wait, slice 7a, audit A11, §6), the reports of mistakes that would otherwise look like slowness (decision "Mistakes that wait are reported at once", 2026-11-03): `registry_undeclared { registry, plugins }` (at a publication, or when a host-lifetime object's contributions enter, a registry with contributions and no provider here, naming its contributing plugins; again only once they change), `unbound_long { waitingFor, error, since }` (a request waiting unbound after the publication, below) and `transaction_cancelled { object, error }` (§8), and `storage_failed { error }`
+errors (slice 5), `derive_failed { object, member?, error }` (a derive's compute threw, once per failure episode, slice 6a), the registries' `registry_conflict { registry, message, plugins }`, `registry_failed { registry, error }`, `contribution_failed { registry, plugin, type?, error }` and `contribution_refused { registry, plugin, type?, version }` (each once per episode, slice 8), `object_failed { object, failure }` (a live object failing, slice 6a, `broken`; `transient` when a `self.follow` source failed, slice 6b R4; `failure` where the value is a `FailureCause`, `error` otherwise, 2026-10-27), `follow_failed { object, error }` (a `self.follow(over, attach)` source failed while live: the member is failed, the object live; once per failure episode, ERNDL-1191; also an ordered source's failure, once per episode for the source while its lists fail quietly, ERNDL-1317, reported on a microtask once the failing call is applied, ERNDL-1381), `query_failed { object, query, error }` (a live read's run failed after its object went live, once per episode; for a list over an ordered member a failure of its path or a `project` that threw, `query` the member's label, reported on a microtask once the failing call is applied), `job_interrupted { object, job, id, restarts }` (a persisted run ended at the restart limit, slice 6b D6), `parked_long { object, waitingFor, state, since }` (an attempt parked longer than its `readyTimeout`, whatever its blocker, once per parking episode: a diagnostic of a ring across hosts started at the same moment or a long wait, slice 7a, audit A11, §6), the reports of mistakes that would otherwise look like slowness (decision "Mistakes that wait are reported at once", 2026-11-03): `registry_undeclared { registry, plugins }` (at a publication, or when a host-lifetime object's contributions enter, a registry with contributions and no provider here, naming its contributing plugins; again only once they change), `unbound_long { waitingFor, error, since }` (a request waiting unbound after the publication, below) and `transaction_cancelled { object, error }` (§8), and `storage_failed { error }`
 (slice 6a), which every app must handle: Chord never ends the process,
 the app exits with its own code for its supervisor or reopens.
 
@@ -703,7 +706,7 @@ export const NoteStore = local("notes.store", { version, params, members });
 | factory | `(params, principal, self)` returning every member; `(params, principal, admitted, self)` for a type with an admission (declared `admission` or ticks) | `(params, self)` returning the members |
 | arguments | validated once at the provider for every caller (compiled closed schema, R7, Q12); unknown fields rejected; passed by reference on the same host | validated the same way (Q15), never copied |
 | results | not validated; passed by reference on the same host | not validated, not copied |
-| members | state (JSON), methods (JSON plus bytes) and events (JSON) | plain-data state, methods and events (`event(schema)`), keyed, `queries` and ordered members; no `opaque`, no callbacks |
+| members | state (JSON), methods (JSON plus bytes) and events (JSON) | plain-data state, methods and events (`event(schema)`), keyed, `queries`, ordered and `cached` members; no `opaque`, no callbacks |
 | `ctx.principal` in methods | the caller | the host's principal (none on a client); references a local object makes act as the host |
 
 ```ts
@@ -770,7 +773,7 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   a declared schema is an object without a field `granted`. It is not part of the fingerprint and is never validated
   at runtime (its own fingerprint, with the contract's ticks and what they give, is what a reload's staging compares).
   `evolve`'s `admission(schema)` replaces it (the last edit of a version). `local` types have none. Section 6.
-- **Names** (owner, 2026-10-27): object type names, host kind names, document (`defineState`) and job (`defineJob`)
+- **Names** (owner, 2026-10-27): object type names, host kind names, document (`defineDocument`) and job (`defineJob`)
   names use `[a-z0-9@/._~-]`, lowercase, checked at declaration (they become SQL table names in the store, joined with `:`).
 - **Keyed state members** (owner, 2026-10-26; `local` contracts only): `members: { notes: keyed(NoteSchema) }`; the
   provider returns a keyed document handle; a consumer on the same host takes `ref.notes.at(key)` in its factory (a
@@ -794,13 +797,32 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   ref.rows, { first })`: the reference's member is a handle, no watchable. **Limits** (D232 6a, 6c): an ordered member
   is what the factory's own `self.ordered` returned, so a facade re-exposing a reference's ordered member is refused at
   the member check; and a list reads an ordered member through a reference, so `self.list` over the object's own
-  `self.ordered` source is refused (both also in a reload's staging). **Host-keyed members** (decision "Documents and
-  table rows can belong to a host", 2026-11-09; spec `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member
-  by addresses of a host kind; its implementation is a handle of a definition keyed by that kind (`keyed: Session`;
-  another key kind fails the activation), the reference's member takes addresses (`ref.meta.at(Session({ id }))`,
-  checked and encoded to the canonical key), and the kind's name joins the member's normal form (`{ keyed, key }`;
-  string-keyed members keep their fingerprints). A changed key kind is a change `accepts` can only refuse (a value
-  mapping cannot map keys).
+  `self.ordered` source is refused (both also in a reload's staging). **`cached` members** (ERNDL-1354; `local`
+  contracts only, refused in a remote one's state and events): `AccessFacts = cachedFacts({ lines: { row: LineRow, key:
+  ["workspace"], indexes: { under: byPrefix("pathText") }, ordered: { … } }, members: { … } })` declares a record of
+  named caches: each cache's row schema (a snapshot), its key, the rows it keeps (`where?`, ERNDL-1390: names and scalar
+  values, not checked against the row's fields, as the condition is on the table's columns) and the index forms and
+  ordered indexes readers may read (the owner's own forms, checked against the row's fields); `members: { facts:
+  cached(AccessFacts) }` the member. Its node in the normal form is `{ cached: { <name>: { row, key, where?, indexes,
+  ordered } } }` (`where` only when declared), so an index renamed or changed, or a `where` added, is another contract
+  (contracts without one keep their fingerprints); `evolve` carries it over unchanged. The owner
+  returns `{ lines, members }`: its own `self.cache` handles by name; the member check refuses a missing or extra name,
+  anything but this attempt's own cache (a reference's read handle re-exposed included: no facade), and a cache whose
+  rows (its cached columns by type, without defaults; a mapped cache's records by the `schema` its `map` came with, and
+  one without a schema is refused, the error saying so), key, `where` (exactly the facts', none for none), or any
+  declared index or ordered index (by name, its form: kind, columns, `eq`, `where`, order, direction) are not the
+  facts'; the cache may have more indexes of its own. Also in a reload's staging. A holder's reference has a read handle
+  per name (`ref.facts.lines`), typed by the declaration; it holds no cache and has no reads of its own (a call is a
+  `TypeError`, a property it lacks): a step check's `read` (section 6) is its only reader, its reads typed (`get(key)`
+  by the key, `index(name).get(...)` by the declared forms, `rows()` by the row). Each read resolves through the
+  reference's binding to the caches of the instance the object serves now, so the owner's restart moves every reader
+  to its successor's caches. **Host-keyed members** (decision "Documents and table
+  rows can belong to a host", 2026-11-09; spec `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member by
+  addresses of a host kind; its implementation is a handle of a definition keyed by that kind (`keyed: Session`; another
+  key kind fails the activation), the reference's member takes addresses (`ref.meta.at(Session({ id }))`, checked and
+  encoded to the canonical key), and the kind's name joins the member's normal form (`{ keyed, key }`; string-keyed
+  members keep their fingerprints). A changed key kind is a change `accepts` can only refuse (a value mapping cannot
+  map keys).
 - **Methods:** `method()` (no arguments, no result), `method(args)`, `method(args, result)`, `method(undefined,
   result)`. A method without arguments omits them in the API (`ref.bump(ctx)`, implemented as `bump: async (ctx) =>
   …`); `null` is their internal and wire form (owner, 2026-10-22).
@@ -808,7 +830,8 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   a derive, a reference member, `constant(...)`), never a getter; a method is a function `(args, ctx)` or `(ctx)`; an
   event member is an `EventSource<T>` of the attempt's own (`self.events<T>()`) or a reference's `EventMember<T>`
   (re-exposed); a `queries` member is what `self.queries` returned or a reference's `queries` member (re-exposed: a
-  facade, section 11); an ordered member is what the attempt's own `self.ordered` returned. Activation checks what the
+  facade, section 11); an ordered member is what the attempt's own `self.ordered` returned; a `cached` member an object
+  of the attempt's own `self.cache` handles by its facts' names. Activation checks what the
   factory returned (plugin code): exactly the members it exposes for what was granted (the plain ones and the granted
   ones; a given state or event member is a builder `() => …` called right after the factory, with declarations open,
   only if granted; slice 15 §1.3), methods as functions, state members as JSON watchables (a `NativeWatchable` or
@@ -1092,12 +1115,45 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({ title,
   lives in a `local` store, carries the person in its arguments, and asks the person's access again on every run.
 - **Linger:** a lingering object without holders whose decision changes ends. Presence: §19. Staging: §21.
 
+### Step checks (ERNDL-1354)
+
+Problem: a permission and the write it permits must be one decision. Checked before the transaction, a revocation can
+land between the check and the write; so plugins kept a queue of their own around every such write (p4's `commitIf`).
+A transaction declares the check instead, and Chord runs it in the commit step:
+
+```ts
+self.tx(async (tx) => {
+  tx.check((read) => mayLink(read(access.facts), caller, workspace, thing) || refuse(messages.mayNotLink));
+  tx.put(t.links, { workspace, thing, of: kind });
+}, ctx);
+```
+
+- **Where it runs:** in the commit's first phase (`"check"`, before its retirements, creations and writes), against the
+  caches as adopted plus the overlay of its group's earlier steps (section 10, "Cached tables"); so a revocation
+  committed before the check's step is seen, also one in the same group. A check is a synchronous pure function of what
+  it reads: a group that rolls back runs it again when its commits run alone.
+- **What it reads:** only through `read`: `read(cache)` for one of the object's own caches, `read(ref.facts)` or
+  `read(ref.facts.links)` for another owner's (a `cached` member, section 5, typed by its facts), each a view through
+  the step. `read` and
+  its views are valid only while the check runs (`invalid/args` after). An own cache read directly shows the adopted
+  state, without the group's earlier steps: inside a check, read through `read`. A `cached` member whose owner has no
+  live instance refuses the commit `unavailable`.
+- **Synchronous:** the check runs to its end in the step. A function returning a promise is a type error (`tx.check`'s
+  callback returns `CheckResult`, which no promise is), and from untyped code its promise refuses the commit
+  `invalid/args` (its own outcome ignored, no unhandled rejection).
+- **A refusal** is any throw: the commit rejects with that error unchanged, nothing of it is written or adopted, and
+  the object stays live (no `broken`, unlike a step the store refused). Chord has no `refuse` helper: the plugin throws
+  its own error (p4's carries a message as data).
+- **A check without writes** still commits (a seq, the metadata, an outbox commit with no writes), as any commit with a
+  staged write: Chord has no read-only commit step, and a plain read outside a transaction answers what such a check
+  would without a decision to make one with.
+
 ### The factory principle
 
 ```ts
 host.serve(NoteStore, ({ session }, self) => {
-  const notes = self.state(NoteDoc);                                    // section 9
-  const index = self.state(Index);
+  const notes = self.document(NoteDoc);                                    // section 9
+  const index = self.document(Index);
   const count = self.derive([index], ([i]) => i.ids.length);           // section 12
   const watcher = self.open(async (context) => watch(dir, { signal: context.abortSignal }), (w) => w.close());   // section 13
   self.onLive(async (ctx) => { for (;;) { await sleep(HOUR, ctx); await cleanup(ctx); } });   // section 14
@@ -1382,14 +1438,14 @@ list: async ({ path }, ctx) => {
 ### Definition and handles
 
 ```ts
-const Settings = defineState("settings", {
+const Settings = defineDocument("settings", {
   schema: SettingsSchema,
   version: 1,
   initial: () => ({ theme: "dark" }),
   persist: true,                                   // default: in memory
   checkpointWhen: () => true,                      // required for persisted documents; small: a base per write
 });
-const Draft = defineState("draft", {
+const Draft = defineDocument("draft", {
   schema: DraftSchema,
   version: 2,
   migrate: (old, from) => ({ body: old.text }),    // pure
@@ -1400,8 +1456,8 @@ const Draft = defineState("draft", {
 });
 
 host.serve(DraftStore, (_, self) => {               // local, empty params: may persist (P3)
-  const settings = self.state(Settings);          // THE settings document
-  const drafts = self.state(Draft);               // all Draft documents of this object
+  const settings = self.document(Settings);          // THE settings document
+  const drafts = self.document(Draft);               // all Draft documents of this object
   return {
     settings,                                      // a singleton handle is an exposable Watchable
     get: ({ conversation }, ctx) => drafts.get(conversation, ctx),
@@ -1510,7 +1566,7 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
 
 - A shape or meaning change raises `version` with a pure `migrate(old, from)`. A document migrates on access by the
   new definition (in memory too); the migrated base is persisted with the next commit.
-- **Schema fingerprints instead of value validation:** `defineState` computes the fingerprint of its structural schema
+- **Schema fingerprints instead of value validation:** `defineDocument` computes the fingerprint of its structural schema
   once (descriptions and titles ignored) and keeps it on the token; every document record stores the fingerprint it was
   written with (at creation, and with the new base after a `migrate`). On access Chord compares the token's fingerprint
   with the record's: the same version with a different fingerprint fails the object `broken` ("schema changed without
@@ -1552,7 +1608,7 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
   Why not elsewhere: a `remote` object's identity contains the principal key (provenance, grant revision), so its
   persisted documents would scatter across access paths and be orphaned after a reconnect; a shared storage key
   (`storeKey`) would put two objects with two lines on one document, so it does not exist; params would orphan data
-  on a params change. Enforced at the type level (`self.state(…, persist)` and `self.table` only in factories of
+  on a params change. Enforced at the type level (`self.document(…, persist)` and `self.table` only in factories of
   `local` types with empty params) and as a declaration error at runtime ("persist needs a stable identity: put the
   documents into a local shared store").
 - **Durable plugin state:** whatever must survive a host teardown (crash, restart, a DO eviction) is a persisted
@@ -1796,13 +1852,296 @@ Spec `host-keyed/spec.md` §2 to §5.
   is admitted only while the caller's context is live; an object that cannot read an imported
   document fails alone.
 
+### Cached tables (ERNDL-1354, ERNDL-1380, ERNDL-1389, ERNDL-1390, ERNDL-1395)
+
+Problem: a rule over several small tables (who sees what: workspaces, links, members, ticks) must answer live, for
+every screen and admission, from memory. Hand-building that cache means a loader with its own queue, a re-read of a
+workspace after every commit from sets of touched keys every write fills by hand, and an eviction policy; one write
+that forgets its touched set reaches nobody. So Chord keeps a table's rows in memory, current after every commit, and
+nobody reports what a write changed.
+
+```ts
+const links = self.cache(t.links, {                        // in the table owner's factory
+  indexes: {
+    here: byEq("workspace"),                                // the links in one workspace
+    byThing: byEq("thing"),                                 // where one thing is linked
+    under: byPrefix("path"),                                // every link under a path, its own included
+  },
+  ordered: { inOrder: { by: byEq("workspace"), order: ["sort"] } },
+});
+links.get({ workspace: "family", thing: "groceries" });     // the row, or undefined; synchronous
+links.index("here").get("family");                          // every link in Family: a ReadonlyMap by row key, complete
+links.ordered("inOrder").rows("family");                    // in the order (the live array: read it now)
+for (const link of links.rows()) count(link);               // every link, each once, in no stated order
+self.tx(async (tx) => tx.put(t.links, { workspace: "shop", thing: "groceries", path: "pi/shop/", sort: 1 }), ctx);
+// after the commit: links.index("here").get("shop") holds the new row; nothing else was told by hand
+
+// members by path and party: a prefix within equal values of `eq` (table index `under_for: ["partyKey", "pathText"]`)
+const members = self.cache(t.members, { indexes: { underFor: byPrefix("pathText", { eq: ["partyKey"] }) } });
+members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under Family: a prefix, then the eq values
+```
+
+- **The spec** (`store/cache.ts`, checked once in the factory, and by a reload's staging): `columns` lists the cached
+  columns (default: every scalar column; a `json(...)` column only when listed: a cache holds metadata, not content; a
+  `host(...)` column never: its rows would hold an address object each; the key always). An index is a declaration over
+  the row's own cached columns, never a function (the forms: `contracts/cache-forms.ts`): `byEq(...columns, { where?
+  })` (rows sharing these values) or `byPrefix(column, { eq?, where? })` (a row under every prefix of a `str` column
+  that ends at `/`, its own value included: `pi/a/s/` is in `pi/`, `pi/a/` and `pi/a/s/`; with `eq`, within equal
+  values of those columns, read as the prefix then their values); `where` keeps only rows whose own columns hold the
+  given values (in their stored form: text as SQLite keeps it). Index columns are non-`opt` `str`, `int` or `bool` ones.
+  So an index never depends on another table, and it can be read from disk by one SQL index read. An ordered index is `{
+  by: byEq(...), order: [...columns], direction? }`: per `byEq` entry its rows as one flat array in the order, then the
+  key (total), one direction. There is no ordered `byPrefix`: SQLite cannot serve a prefix range in another column's
+  order (its plan sorts in a temporary B-tree); a walk under a prefix is a merge of ordered `byEq` entries. `intern`
+  lists more cached `str` columns whose values are interned (below, "Memory"): small enums and people's ids that
+  thousands of rows repeat.
+- **Rows kept (`where`, ERNDL-1390):** a table that flags rows instead of moving them (an archive's `archivedAt`, 0
+  while live) would keep every flagged row in memory for good. `where` keeps only the rows whose stored values hold the
+  given values:
+  ```ts
+  const Links = defineTable("links", {
+    version: 1,
+    columns: { workspace: str(), thing: str(), path: str(), archivedAt: int() },
+    key: ["workspace", "thing"],
+    indexes: { live: ["archivedAt"] },                          // what the load reads by: the where's columns, the key
+  });
+  const links = self.cache(self.table(Links), {
+    where: { archivedAt: 0 },                                   // only live rows; the flag itself is not cached
+    columns: ["workspace", "thing", "path"],
+    indexes: { here: byEq("workspace") },
+  });
+  tx.updateWhere(table, (l) => eq(l.workspace, "family"), { archivedAt: now });   // Family's links leave the cache
+  ```
+  Its columns are non-`opt` `str`, `int` or `bool` columns of the table (never a `host(...)` one: an address), cached
+  or not: an uncached one is selected in the load and the read-back for the check only, never decoded or held; a
+  cached `str` one is interned (one string for every row; a record shares it only where its own field keeps that
+  value). Its values are taken in their stored form (text as SQLite keeps it), and it is checked on the stored row,
+  before decode and before `map`, so `map` never sees a row outside it. Every index and ordered index files only the
+  rows it keeps (their own `where` narrows further). The load reads the kept rows in key order through the table index
+  whose leading columns are the `where`'s (any order) followed by the key's other columns (a key column the `where`
+  fixes orders nothing), as an ordered index's rule (plan-tested: a search, no temporary B-tree; each page seeks past
+  the last by those columns); **the owner declares that index** (`live: ["archivedAt"]`: every index ends with the
+  key; a `where` on a leading part of the key loads by the primary key), and a `where` without one is refused, naming
+  the columns it needs. In the commit step a row the read-back finds outside the condition is absent for the cache: one
+  held before leaves it as a deletion (`{ before: row, after: undefined }`, its interned values released), one
+  entering it is an insert, one outside both times is no change; the change feeds and `subscribeCommit` say so, and a
+  step check's `read` finds a row an earlier step of the group took out absent. A write assigning only a `where`
+  column is a cached table's write (its keys are read back). A bulk write that assigns no `where` column (a
+  `deleteWhere`, an `updateWhere` of other columns, a host data delete) selects only the rows the cache keeps: a row
+  outside it stays outside, and deleting one changes no cache; the condition is added as `+"c" = ?`, so the selection
+  searches by the write's own condition, never by the `where`'s index. One assigning a `where` column selects every row
+  its condition matches (rows enter). A `cached` member's facts declare the `where` (below). Memory: nothing is kept
+  for a row outside it.
+- **Records (`map`, ERNDL-1380):** a table row is shaped for SQL (a long path per row, millisecond timestamps past the
+  small-integer range, a JSON summary of which the owner reads one field). With `map`, the cache holds the owner's
+  compact record of each row instead:
+  ```ts
+  const ws = self.cache(t.workspaces, {
+    columns: ["workspace", "parent", "pathText", "kind", "attention", "touchedAt", "summary"], // read back, typed
+    map: (row) => ({
+      workspace: row.workspace, parent: row.parent, pathText: row.pathText, kind: row.kind, attention: row.attention,
+      touched: Math.floor(row.touchedAt / 1000),   // seconds: a small integer, held in the slot
+      turns: row.summary.turns,                     // the one field of the summary the owner reads
+    }),
+    intern: ["kind", "attention"],
+    indexes: { children: byEq("parent"), underOf: byPrefix("pathText", { eq: ["kind"] }) },
+  });
+  ws.get({ workspace: id });                        // the record, typed by map's result; the feed carries records
+  ```
+  `map` gets each row read back (`columns`, every scalar column by default, typed and read-only: `columns` and `map` are
+  separate type parameters, so the row's type comes from the listed columns) and returns a fresh plain object whose
+  top-level fields are writable; it is pure and synchronous, called once per loaded and read-back row; the record is the
+  cache's value (immutable by convention once held: the cache first swaps its interned fields' strings for the owner's
+  shared ones, in place). A record keeps the key, every column an index or ordered index reads (its columns, prefix,
+  `eq`, `where`, order) and every `intern` column under the column's name with the row's value: the indexes mirror table
+  indexes and their SQL reads are the oracle, so they must file what SQL finds; and an `intern` column renamed or
+  converted would leave its value unshared with nothing said. The types say which fields an index may name (a table
+  index column the record has); the values are checked per record against the values SQLite returned (decoded for the
+  comparison, never the row `map` was handed: a mapper that changed its argument is caught too), a few comparisons, and
+  a record that breaks the rule throws naming the field (at the load the activation fails `broken`, in a read-back the
+  commit is refused, as for a cell the code cannot read). So does a record whose fields cannot be written (a frozen
+  one), the interning it began undone. Every other field is the owner's to rename, convert or drop. A record holds plain
+  data: no other record (a record is a new object at every change of its row, so a reference would go stale, and keeping
+  it current would rerun the owner's code for its dependents in the commit path); an id, interned, costs the same
+  pointer and a keyed `get` follows it. It may share immutable constants (one empty summary for all). A change its
+  record leaves equal as JSON (`sameJson`: its own fields, a field holding `undefined` other than a missing one) is no
+  change. A `schema` beside `map` is what a `cached` member's facts are checked against; the types hold the record to
+  exactly the schema's fields, of its types, at every depth (`FitsExactly`: the record is inferred from `map`; each
+  member of a union record fits some member of the schema, nested objects and array elements likewise; a field the
+  record may hold that the schema lacks is refused, and so is a field the schema requires that the record may lack; an
+  optional schema field the record never holds is fine, and a field the record only ever holds as `undefined` holds
+  nothing), and Chord does not check each record against it. It is a static check of `map`'s inferred type: a mapper
+  typed `any`, or a value changed through a mutable alias of a narrower type, is outside it, and there is no runtime
+  validation.
+- **Each index mirrors a table index** (`mirroredIndex`, refused without one): the primary key or a declared index whose
+  leading columns are the `byEq` columns (any order), or a `byPrefix`'s `eq` columns (any order) and then its column;
+  for an ordered index, the `by` columns, then the order and the key in sequence. Each index has its SQL read
+  (`statement(values)`): `WHERE a = ? AND b = ?` and the `where` terms, its own and the cache's, each written `+"c" = ?`
+  (a `where` column never leads a mirror, and a table index of one, as the cache's `where` loads by, would otherwise win
+  the planner over the mirrored index); a `/`-ending prefix as `>= p AND < next(p)` (`next` increments the last code
+  point: `str` is code-point order, never `'\uffff'`), any other prefix by equality (no row has it as a `/`-ending
+  prefix); an ordered one with `ORDER BY` its order (none when the `by` columns fix the entry to one row). Chord's plan
+  tests check `EXPLAIN` uses the mirrored index with no temporary B-tree; the exactness tests use these reads as the
+  oracle.
+- **Reads** are synchronous, anywhere on the host, as of the last adopted commit: `get(key)`, `index(name).get(...
+  values)` (a `ReadonlyMap` by row key: every row of the entry, never a part), `ordered(name).rows(...values)` (in the
+  order), `size`, and `rows()` (below). The two entry reads (`index(name).get`, `ordered(name).rows`) give the live
+  structure, not a copy: the entry's map or array, changed in place at each commit's adoption (never within a
+  synchronous read); an entry of one row is a small one-row map, one that grows to two rows or shrinks to one is a new
+  map, an emptied entry is dropped and a later one is a new map or array, and no entry gives the shared empty one. So
+  read it now and don't keep it across turns: call `index(...).get`, `ordered(...).rows` or `rows()` again. A cache
+  never shows half a commit; a refused or rolled-back step changes nothing. Its attempt's end takes it out of the
+  store's caches and its reads throw the object's error. A step check reads a cache through `read` (`CachedRead`: the
+  reads, no feed).
+- **Every row: `rows()`** (ERNDL-1395): every row a cache holds, each once, in no stated order, an `IterableIterator`
+  of the rows themselves (no copy, and no index kept for it: a directory of every person needs no index over a column
+  of few values). It is live as the entry reads are: an iterator kept past a commit's adoption walks the rows map as it
+  changes. On the owner's handle it is the rows map's own iterator, O(rows), allocating per row only what a `Map`'s
+  `values()` does (counted against one); a step check's view without its group's overlay gives the same. Through the
+  overlay (it exists only while an earlier step of the check's group changed this very cache) it is a generator over
+  every adopted key and every key the overlay holds, a key it deleted included: it yields the adopted rows the overlay
+  did not change, then the overlay's present rows (a row an earlier step deleted or took out of the `where` skipped,
+  one it put or updated given once, as after). That walk is O(adopted keys + overlay keys), not O(rows yielded), and
+  allocates one iterator result per key walked and per row yielded (counted: about two per adopted row when the group
+  changed a few rows, three when it updated every row, two when it deleted every row, as after a bulk archive step,
+  yielding none).
+- **The change feed:** `subscribe(listener)` on the owner's handle calls `listener(changes)` once per adopted commit
+  that changed the cache, `changes` being that commit's `{ key, before, after }` per row (rows typed as the cache's,
+  `undefined`: absent; an array the listener may keep), and returns its removal. It is called inside the commit's
+  publication (its batch), after every cache the commit changed adopted it, before the commit's watch frames go out:
+  a listener reads any cache and finds the whole commit. It may not change anything there: a `self.tx` inside it
+  rejects `invalid/reentrant` (the batch refuses reentry), so a listener that must write does it after the batch
+  (`queueMicrotask`). A listener that throws is removed and reported to the host's `onError` (`listener_error`), as a
+  watch listener; the commit stands. The load tells nothing (it is no commit): a listener subscribed in the factory
+  hears from the first commit after the load. The feed ends with the attempt: its listeners are dropped, and
+  `subscribe` on an ended cache throws the object's error; a restart's successor subscribes its own in its factory.
+  ```ts
+  const links = self.cache(t.links, { indexes: { here: byEq("workspace") } });
+  links.subscribe((changes) => {                            // once per commit that changed a link
+    for (const { before, after } of changes) moved(before?.workspace, after?.workspace);
+  });
+  ```
+- **The commit feed** (`store/cache-commit.ts`, ERNDL-1389): an owner whose memos read several of its tables must
+  update them once per commit, after all of that commit's tables: a per-table listener runs while a later table of the
+  same commit is still to be told, and buffering its calls until a microtask relies on the tables being told in one
+  synchronous loop, a timing, not a boundary. So `self.subscribeCommit(listener)`, declared in the factory, calls
+  `listener(commit)` once per adopted commit that changed any of the object's caches (a change its record leaves equal
+  is no change), with `commit.changes(cache)` for each: that commit's changes to one of the object's caches, typed by
+  the cache, an array the listener may keep (the shared empty one for a cache the commit left unchanged; a cache of
+  another object is refused, `invalid/args`, naming it: the types cannot tell one attempt's cache from another's).
+  It is called after every cache of the commit adopted it and their per-table listeners ran, inside the commit's
+  publication (its batch: frames it causes go out with the commit), before the transaction resolves; one call per
+  commit of a group, in queue order; a host data operation that changes several objects' caches calls each object's
+  listeners once. A refused or rolled-back step calls nothing. As for the per-table feed, a `self.tx` inside it
+  rejects `invalid/reentrant`, and one that throws is removed and reported (`listener_error`), the commit standing.
+  Several listeners are told in declaration order, before or after the caches they read are declared; owners in the
+  order of their first changed cache. They end with the attempt, also in a factory that declared no cache (a successor
+  declares its own), and a reload's staging, which loads no cache, declares them inert. A commit no listening owner
+  hears allocates nothing for the feed (the dispatch walks its changed caches once, and makes its owners' buckets only
+  on meeting one that listens).
+  ```ts
+  const members = self.cache(t.members, {});
+  const ticks = self.cache(t.ticks, { indexes: { of: byEq("workspace", "person") } });
+  self.subscribeCommit((commit) => {                        // once per commit, after both caches adopted it
+    world.apply(commit.changes(members), commit.changes(ticks));
+  });
+  ```
+- **Activation:** after the tables are prepared, inside the host data gate, before the object goes live, the cache
+  loads every row in key order, a page of 1,000 rows per statement (a bound on the load's transient memory: every row is
+  read), all in one turn of the commit queue (`ChordStore.inLine`), so no commit lands between a read and its adoption.
+  Ordered entries are built in bulk: rows appended unsorted, each entry sorted once at the end (key order is not the
+  entries' order: splicing each in would shift O(n²) slots). Then it takes its place in `store.caches`
+  (`store/caches.ts`), in the same synchronous section as its last check of its attempt's end: an attempt that ended
+  before the turn reads nothing, one that ended during a page's read files nothing more, and neither is registered.
+  A load that fails (a row the code cannot read) fails the activation `broken`, as a live query's first run does. A
+  restart's successor loads its own afresh.
+- **The commit step** (`store/cache-step.ts`), for each table a commit writes that a cache keeps current; a
+  transaction stages the read-back only when a cache keeps one of its written tables current (a table's cache is its
+  owner's, loaded before the owner went live: it exists when the owner writes). The bulk key selection decides at the
+  step:
+  1. **The changed keys.** A keyed write names its key (an `update` that assigns no cached or `where` column names
+     none). A bulk write (`updateWhere` assigning a cached or `where` column, `deleteWhere`) is preceded by `SELECT key
+     FROM t WHERE <its condition>` in the step's transaction, at its search's cost, the same condition the write then
+     uses, with the cache's `where` added (`+"c" = ?`) unless it assigns a `where` column; a host data delete selects
+     the kept keys holding the address, an import names the keys it puts.
+  2. **The writes** run as before.
+  3. **The read-back**, staged after the commit's writes (`CacheRefresh`): every changed key's final row (whatever the
+     cache's `where`) by one statement per table, the keys bound as one JSON array (`json_each(?)` joined on the key's
+     columns, as `inArray` binds its values; SQLite searches the primary key once per key): one text whatever the count,
+     so it is prepared once per table, and one bound value, so no adapter's limit on bound variables applies (a Durable
+     Object's SQLite refused the 128 to 256 bound variables of an earlier form, 128 keys a statement). One statement and
+     one await per key cost about 2 µs a row (ERNDL-1382's profile, `benchmarks.md`). The database evaluates every
+     expression (`concat`, `replacePrefix`, `add`): there is no second evaluator. An absent row, or one the `where`
+     leaves out, is a deletion; a row equal in every cached column to its row before (a record: equal as JSON) is no
+     change. Its text values are interned at once; each change is registered with the refresh as it is made, so a
+     read-back failing midway (a cell the code cannot read) releases what it took when the step does not stand.
+  4. **The overlay** (`store/cache-overlay.ts`): the change `{ key, before, after }`, before taken from the group's
+     earlier steps or the adopted rows, recorded per row key and per index entry under the group's backend
+     transaction. A later step of the group and a step check read through it (an index entry as the adopted one with the
+     group's rows laid over it, no copy; an ordered entry copied, the changed rows placed by binary search); a step of
+     another transaction finds it stale (the group rolled back) and drops it.
+  5. **Adoption**, after `COMMIT`, commit by commit in queue order, inside the commit's batch. Per change and index: a
+     row whose routing is unchanged (`where`, the equality and prefix columns; for an ordered index also its place in
+     the order) takes its old row's place, nothing moved; one that moves within its ordered entry shifts only the slots
+     between its old and new places; any other is unfiled from the entries of before and filed in those of after.
+     Before's interned values are released; the overlay goes with the first adoption (every step of the group ran, and
+     each change carries its rows). Once every cache of the commit adopted, the change feed tells each cache's
+     listeners (`subscribe`, above: the commit's changes to that cache, in the commit's publication; a listener reading
+     another cache finds it adopted too), then each owner's commit listeners once (`subscribeCommit`, above). A
+     refused step, alone or replayed alone after its group rolled back, adopts nothing and tells nobody.
+  **Cost:** the changed rows, a bulk write's key search, one read-back statement per cached table it changed; a commit
+  writing no cached table stages no cache refresh (`chord.cache.read_back` counts the keys read back; a bulk write still
+  stages its key selection, which on an uncached table selects nothing).
+- **Memory:** the key's, every index's equality and prefix text values, `intern`'s columns and a cached `str` column of
+  the `where` are interned per owner (`store/interner.ts`, one for the caches of an attempt: an id held by rows of
+  several of its tables is one string), counted, released with its last holder; a `byPrefix` entry holds its prefix
+  while it exists; order columns are not interned unless listed (they form no key, so a shared string would save only
+  their duplicated text); an `opt(...)` column is read by its row's own property (an absent `constructor` is no
+  inherited member). An index entry of one row (most entries of an index by thing, by party or by row) is a `OneRow`,
+  its key and row, a read-only map of that row (two fields where a `Map` holds a hash table; measured, 77 B a row with
+  its slot in the index against 261 B as a `Map` each, `benchmarks.md` "Cached tables"); a `Map` only from the second
+  row. It needs no allocation per read: the rules read entries on hot paths, and steady young-generation garbage costs
+  pauses. An entry that keeps changing between one row and two makes a new map each time, a `Map` of two rows at most. A
+  key of several columns, and an entry key of several columns, is a short text of the values' numbers (base 36, integers
+  as digits, booleans `t` or `f`, joined by `.`), never the values joined; numbers only grow, so a key of a released
+  value names no row again. An emptied entry and an emptied ordered array are released. A splice of an ordered array
+  moves O(n) slots, by a plain loop (`copyWithin` runs on V8's generic path, slot by slot: the ordered index's share of
+  the bench's reordering update fell from 9.2 to 2.1 µs a row with the loop, ERNDL-1382): each adoption counts the
+  splices that happened and the bytes they moved (`chord.cache.splices`, `chord.cache.bytes_moved`, 8 per slot; a row
+  `where` leaves out is no splice). An interned value is one `Interned` (its string, number and holder count) whoever
+  holds it; keeping a value held once as its number alone was measured and not taken: it saves 48 B for such a value but
+  makes a shared one two strings (a map gives no key back), and the values a cache interns are mostly shared (a
+  workspace's id is its row's key and its children's parent).
+- **What a cached row and an update cost, part by part** (`test/bench/cache.ts`'s `parts` and `costs`, measured on a
+  links row of two key columns, three more columns and four indexes; `benchmarks.md`, "Cached tables", ERNDL-1382).
+  The targets are these parts, each with what it holds; one target per row (300 B) or per update row (5 µs) said
+  nothing about a row whose shape and indexes vary:
+  - the key of two columns, one an id held by that row only: 264 B a row (the row object, the id's text, the key's
+    short text and its slot in the rows map, the id's `Interned`);
+  - each further column: its slot and its value (a text column's own string unless interned);
+  - an index entry shared by many rows: 29 B a row (a slot in the entry's `Map`); a one-row entry: 77 B (a `OneRow`:
+    no allocation per read); an ordered index: 11 B a row (an array slot);
+  - a prefix index: per prefix the row is under, a slot in a shared entry (29 B), or a one-row entry (77 B) where the
+    prefix is the row's alone; interning its column saves the row's own copy only where rows share the value (the
+    bench's paths, shared by 1,000 rows: +10 B a row net);
+  - keeping the cache current in an update: 5.9 µs a row with three indexes (derived: the key selection, the
+    read-back, decoding, interning, recording the group's overlay, filing; the whole uncached commit, 1.45 µs a row,
+    outside it). The overlay is recorded even when no later step of the group reads it; recording it only for one was
+    considered and not taken (up to about 0.7 µs a row, an estimate), since it changes when the overlay is built;
+  - the ordered index's share of an update: about 2.1 µs a row, 8.4 ns a slot moved, amortized over the bench's moves
+    (the slots between a row's old and new places, and the index's routing and search for them).
+  A change that raises a part is a regression the bench names. The load of 2 M rows: 6.9 s, 487 B a row (about 974
+  MB), `benchmarks.md`.
+- **Step checks** (section 6) read caches through the overlay; **`cached` members** (section 5) let other objects on
+  the host read an owner's caches inside them.
+
 ---
 
 ## 11. Kinds of state
 
 | Kind | For | API |
 | --- | --- | --- |
-| document | data the object owns | `self.state`, `self.tx` |
+| document | data the object owns | `self.document`, `self.tx` |
 | derive | computed values | `self.derive(sources, fn)` |
 | Durable's views | the conversation view, task graph and Durable documents | `self.follow(attach)` over Durable's observers, `self.follow(over, attach)` over each runtime a registry gives (§24); feed derives and state members |
 | paged method | large or queryable collections | a method returning pages (chat history) |
@@ -1814,6 +2153,8 @@ Spec `host-keyed/spec.md` §2 to §5.
 | list | a named query a screen loads more of; backs a `listOf` member, runs only while followed | `self.list(name, [[namedQuery, args]], { first })` |
 | ordered member | rows another runtime keeps in memory in a declared order (an access index), attached while a list reads them | `ordered(Row, { key, order })`, `self.ordered(attach)` |
 | list over an ordered member | the member's rows a screen loads more of, no store read | `self.list(name, ref.rows, { first })` |
+| cached table | a table's rows in memory, current after every adopted commit, in declared indexes, read synchronously (metadata, not content; section 10) | `self.cache(table, { columns?, indexes, ordered })` |
+| `cached` member | an owner's caches, read by other objects on the host inside step checks (sections 5, 6) | `cached(cachedFacts({ ... }))`; `tx.check((read) => read(ref.facts))` |
 | plugin database | derived data only: full-text search, caches (rebuilt, never synced) | a native opened by its owner |
 
 App state lives in Chord documents; only transcript-bound data (entries, documents that fork and rewind with a
@@ -2074,27 +2415,43 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
 
 - **The source** (`self.ordered(attach)`): `attach` has `self.follow`'s shape, a `FollowAttach` resolving with the
   attachment `{ value, detach }` (`undefined`: absent), its value every row in the member's order (immutable by
-  convention), each change a `WatchCall` whose ops are Chord ops on that array (its `retired` flag is ignored: an
-  ordered member is no document). **Demand** (as ERNDL-1242's readers): it attaches on the microtask after the first
-  list's window opened (a list reads only while followed; outside the window's batch, since the runtime may call Chord),
-  when a window still reads it then (a window opened and closed in one turn attaches nothing, and the source is idle
-  again: a window opening later attaches it), and detaches a microtask after the last window closed, if none opened
-  meanwhile; detached it keeps no rows. Every list over the member of one provider object (screens with equal params)
-  shares one attachment; each list has its own window. A call inside a running batch (a provider adopting in the store's
-  commit step) is applied there, a call outside one in one batch on the next microtask (as `self.follow`'s); applying it
-  tells every window inside that batch's adopt phase, so each list's frame is in the commit. Calls of an attachment let
-  go of count nothing; of the calls before the attachment resolved only the last counts, and is let go of once the
-  attachment resolved, failed or was let go of. **Failures:** a `failed` call fails the source (the windows' lists fail
-  with their last rows, the waiting `more` calls reject), reported `follow_failed { object, error }` once per failure
-  episode; its next value heals it, taken whole; a `failed` call made before the attachment resolved is the same failure
-  of an attachment that stays (its next value heals it). An attach that throws, rejects or answers `undefined`, and a
-  runtime ending the observer `failed`, fail it the same way and attach again after follow-over's backoff (1 s doubling
-  to 60 s, `nextDelay`) while a window is open; the object stays live (D232 4). `end({ kind: "ended" })` is final for
-  that attachment: its rows stay while lists read them, and once none does the source lets them go, and the next window
-  attaches again. The attempt's end detaches it and retires its windows. An attachment's observer and its pending
-  settlement reach the source only through the attachment's token, which the source cuts when it lets the attachment go:
-  a runtime keeping an old observer, or an attach still pending, keeps no source (a superseded provider's source is
-  collected while its attach pends), and a late attachment is detached once, its errors reported.
+  convention, or spliced in place: below), each change a `WatchCall` whose ops are Chord ops on that array (its
+  `retired` flag is ignored: an ordered member is no document). **Demand** (as ERNDL-1242's readers): it attaches on the
+  microtask after the first list's window opened (a list reads only while followed; outside the window's batch, since
+  the runtime may call Chord), when a window still reads it then (a window opened and closed in one turn attaches
+  nothing, and the source is idle again: a window opening later attaches it), and detaches a microtask after the last
+  window closed, if none opened meanwhile; detached it keeps no rows. Every list over the member of one provider object
+  (screens with equal params) shares one attachment; each list has its own window. A call inside a running batch (a
+  provider adopting in the store's commit step) is applied there, a call outside one in one batch on the next microtask
+  (as `self.follow`'s); applying it tells every window inside that batch's adopt phase, so each list's frame is in the
+  commit. **One rule per source, decided at its declaration:** a plain source (`self.ordered(attach)`) is as above:
+  immutable arrays, the calls made outside a batch applied together on the next microtask, no splicing in place. A
+  source over the owner's values (`self.ordered(attach, { project })`, below) applies **every** call at once: inside the
+  running batch, or outside one in a commit of its own (`batch.within`), never queued. So each call is read against the
+  array and the projections as they are at that call: its owner may splice its array in place, hand a new one (a
+  rebuild, whole, off the commit path) and splice that one in place right after, and a mark told in a later batch is
+  never read into an earlier call. Telling from the cache feed, inside the commit's batch, its frames are that commit's;
+  a call outside one is a frame of its own. Either way the owner never changes an array it passed as an op's values
+  (windows keep them as given). Calls of an attachment let go of count nothing; of the calls before the attachment
+  resolved only the last counts, and is let go of once the attachment resolved, failed or was let go of. **Failures:** a
+  `failed` call fails the source (the windows' lists fail with their last rows, the waiting `more` calls reject),
+  reported `follow_failed { object, error }` once per failure episode; its next value heals it, taken whole. **Reported
+  once the failing call is applied:** an ordered source's `follow_failed`, and a list's `query_failed` over an ordered
+  member, reach `onError` on a microtask, after the call that failed was applied to every window. A report's handler may
+  correct the runtime at once (drop the record a projection could not read, supply a fallback value, fail it again): its
+  calls are then ordinary calls, each applied in its own right against the array and the projections as its call finds
+  them, never in the middle of the failing one, which would overwrite them; every failure episode among them is
+  reported. The cost is one microtask per report, none per value. A `failed` call made before the attachment resolved is
+  the same failure of an attachment that stays (its next value heals it). An attach that throws, rejects or answers
+  `undefined`, and a runtime ending the observer `failed`, fail it the same way and attach again after follow-over's
+  backoff (1 s doubling to 60 s, `nextDelay`) while a window is open; the member fails, the object stays live. `end({
+  kind: "ended" })` is final for that attachment: its rows stay while lists read them, and once none does the source
+  lets them go, and the next window attaches again. The attempt's end detaches it and retires its windows. An
+  attachment's observer and its pending settlement reach the source only through the attachment's token, which the
+  source cuts when it lets the attachment go: a runtime keeping an old observer, or an attach still pending, keeps no
+  source (a superseded provider's source is collected while its attach pends), and a late attachment is detached once,
+  its errors reported. A `detach` that throws is reported (`follow_failed`) on a microtask too, so after the failure
+  that ended its attachment.
 - **The ops the windows follow:** top-level splices `["p", [], at, removed, rows]` in ascending order (each at or after
   the rows the one before put in) are the cheap path, read once by the source as splices of the rows before
   (`ascendingSplices`: one pass over the ops, whatever the number of windows): splices that touch (one starting where
@@ -2110,6 +2467,31 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   `before`'s object (`after` is the caller's new array, handed over), so it sends nothing; a changed one is a splice of
   one row out and one in. A provider that knows what changed (the index's incremental sources) writes the splices
   itself.
+- **Over the owner's values** (ERNDL-1381): `self.ordered(attach, { project })`. The array holds any values (the owner's
+  cached records, a view's references to them), and `project(value)` makes the member's row of one (its declared schema:
+  order fields and key). Readers see the member as ever (`self.list`, `more`, kept ends, `moreAfter`). The ops splice
+  values; the windows project. The owner's rule: the array is in the order of its values' current projections (the
+  member's declared order), and whatever changes a value's projection (a mark, a field) is told as a splice of that
+  value (out, and back in at its place) in the same batch: Chord never projects again a value it was not told of. A move
+  is told as ascending splices: a value moving up goes in at its new place first, then out behind it (`["p", [], to, 0,
+  [value]]`, `["p", [], from + 1, 1, []]`), one moving down out first, then in; "out, then in" for a move up is no
+  ascending splices, and every window reads the array whole (example 92: 8 projections for a move that costs 1). The
+  observer's calls are typed by the values (`OrderedValueCall<V>`: splices and whole replacements of `V`s; JSON only
+  after projection), checked: `V` comes from the attachment's declared type, and an attachment written inline annotates
+  its return type or `project`'s parameter (the observer's `V` is not inferred from its use). There is no `compare` of
+  two values: a window compares a value with its end, a position of the member's order fields (kept across restarts as
+  data, with no value behind it), and a value-to-value comparison could not serve a kept end and would compare an old
+  record with the marks as they are now. So a window projects a value when it enters the window (its first value, a
+  change, a `more`), and besides only to compare one with its end: the first value past it, for a splice reaching past
+  its last row, and the probes of a binary search through a kept end (a whole value: a first value, a value after a
+  failure, a restart, ops that are no splices), O(log n). Counted as each is made (one that throws too):
+  `chord.ordered.projected`. Nothing is cached per value: a window holds the projections of its own rows, each list its
+  own (two screens of one view project its first rows twice); a projection made to compare goes once compared. A
+  `project` that is no function, or throws, is the list's own row-making code failing, as a SQL list's mapping that
+  throws on a loaded row: nothing of the window changes, its list fails with its last rows and reports it
+  (`query_failed`, once per failure episode, on a microtask: above), a `more` whose page it fills rejects (its request
+  kept), and the next value heals it, taken whole. A source's own failure stays the source's: reported once as
+  `follow_failed`, its lists quiet.
 - **The window** (one per list, `ordered-window.ts`): the source's rows from the start of the order through the end, a
   position (the end row's values of the effective order, `OrderedEnd`), or all rows while it has none. The first value
   is a first page (`first` rows, the end at the last of them when more rows follow) or, opening through a kept end, the
@@ -2144,21 +2526,23 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   successor's; a pause ends the gap (its `more` answers `null`). **Requests** (`ListRequests`, its `ReadKey` an
   `OrderedRead`: provider, member, effective order): a `more` asked while no window can read it (the window's source
   attaching, a provider restart's gap) is the next window's of the same read, a page per request when it has rows.
-  **Failure:** the list fails with its last rows; a `more` on it with an end rejects with the failure and its page is
-  read at the value that heals it, one without an end (or without a window: its path failed) rejects at once and asks
-  nothing, as the SQL list's; a paused list's `more` answers `null` (D3). **The kept end:** `ChordObject.listMemory`
-  keeps `{ read, end }` by the list's name (a tagged `KeptEnd`); the list's object's successor, and the list reading a
-  provider's successor, open through it exactly; another provider, member or order opens a first page; a paused list
-  drops it (D96 Q6). A provider's successor attaches when the lists move to it, once it is live (no object-level
-  pre-attach, D232 5): the lists show their rows meanwhile and switch in one frame.
+  **Failure** (its source's, or a `project` that threw for one of its rows): the list fails with its last rows; a `more`
+  on it with an end rejects with the failure and its page is read at the value that heals it, one without an end (or
+  without a window: its path failed) rejects at once and asks nothing, as the SQL list's; a paused list's `more` answers
+  `null` (D3). **The kept end:** `ChordObject.listMemory` keeps `{ read, end }` by the list's name (a tagged `KeptEnd`);
+  the list's object's successor, and the list reading a provider's successor, open through it exactly; another provider,
+  member or order opens a first page; a paused list drops it (D96 Q6). A provider's successor attaches when the lists
+  move to it, once it is live (no object-level pre-attach): the lists show their rows meanwhile and switch in one frame.
 - **Cost:** per change one pass over its ops at the source, and one slice of the new rows per run several ops brought
   (made once the change read as splices: a change that falls back to whole rows copies none; shared by every window);
   per list, the splices that reach its window and at most two more, one at its length and the first past it (a
   comparison per row put in, to the end, and one for the first row past it), and one flat copy of its rows when one did;
   for a change outside it, at most two splice visits and at most one row comparison: none for a no-op, one for a single
   run or a change wholly behind the window; per `more` one copy of the window's rows and a slice of the source's; per
-  open list its window's rows (references to the source's rows, shared with the provider) and its end. No store, no SQL,
-  no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
+  open list its window's rows (references to the source's rows, shared with the provider; over the owner's values, the
+  projections of its rows, its own) and its end. With `project`, a projection per value entering a window, per
+  comparison with an end (the first past it at a splice reaching past the window's last row) and per probe of a search
+  through a kept end. No store, no SQL, no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
 
 ### Followed members and demand (ERNDL-1242; decisions 138, 141; ERNDL-1180's option C)
 
@@ -2498,7 +2882,7 @@ Decided with the owner on 2026-10-24 (decision log "Routines and jobs open point
 handling"; C3 settled this way); slice 5 builds jobs in memory, slice 6 persistence, slice 7 their reload rules.
 
 ```ts
-const ShellState = defineState("chat.shell.state", {
+const ShellState = defineDocument("chat.shell.state", {
   schema: obj({ output: str() }), version: 1, initial: () => ({ output: "" }),
 });
 const ShellJob = defineJob("chat.shell", {
@@ -2510,7 +2894,7 @@ const ShellJob = defineJob("chat.shell", {
 });
 
 host.serve(ChatStore, ({ conversation }, self) => {          // local: no principals; views filter (below)
-  const entries = self.state(ChatEntries);
+  const entries = self.document(ChatEntries);
   const shell = self.job(ShellJob, {
     run: async ({ command }, ctx) => {
       const out = new OutputBuffer({ maxLines: 2000, retain: "tail" });
@@ -3858,7 +4242,9 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   choice), the system preference chooses between them; a page writes the active theme as CSS variables on `:root`
   (`--<role>`, its `web` extras), a terminal looks a role up (`terminalColor`: true colour or the nearest of 256).
   Plugins scope their CSS with CSS modules.
-- `chord/react`: `HostProvider`, `useHold`, `useWatch`, `useRegistry`, `useRefState`, `useEvents(member, listener)`
+- `chord/react`: `HostProvider`, `useHold`, `useWatch`, `useRegistry(R)` (`R` may be `undefined`: no value; a value
+  read for another registry or host is never shown after `R` or the host changes), `useRefState`,
+  `useEvents(member, listener)`
   (an event member subscribed while mounted, below "Channels"), and `usePageState(key, initial)`:
   `useState`'s pair kept by the page's host under a key, so a component remounted by a plugin reload (a new function)
   keeps it (§21, "UI on client hosts"). `useLive(ref)` (slice 15 §1.5): the reference while it is live, and
@@ -4135,6 +4521,7 @@ Apps (p3), from the functionality map, decided per domain when p3 is designed:
 | column set (slice 14) | none | checked by column name and type when a read opens, and again when its binding changes |
 | named query (slice 14) | its contract's (the argument schemas are in the fingerprint) | as any member; edits and `accepts` for named queries are carry-over |
 | ordered member (ERNDL-1317) | its contract's (row schema, key, effective order and direction in the fingerprint) | as any member; edits and `accepts` deferred with the named queries' ([ERNDL-1318 Chord: evolve and accepts edits for ordered and queries members](https://linear.app/earendil/issue/ERNDL-1318)) |
+| `cached` member (ERNDL-1354) | its contract's (each cache's row schema, key and declared forms in the fingerprint) | as any member; `evolve` carries it over unchanged |
 | admission (slice 14) | none on the wire | `evolve`'s `admission(schema)`; a reload's staging compares its fingerprint |
 | Durable tasks and documents | `version` | Durable's `migrate` |
 | link protocol | protocol version | refused; hosts update together |
@@ -4329,7 +4716,9 @@ Chord reports traces, events and metrics through `@earendil-works/pi-telemetry`;
 - **The schema:** `CHORD_TELEMETRY_SCHEMA` (root export, `defineTelemetrySchema`) declares every span, event and metric
   Chord records with its attributes; the cost counters (`chord.data.*`, `chord.link.*`, `chord.store.*`,
   `chord.query.runs`, `chord.query.probes`, `chord.query.skips`, `chord.query.rows` (rows returned to Chord: output,
-  not what the backend scanned), `chord.cycle.visits`, `chord.follow.attaches`, `chord.derive.*`, `chord.registry.*`, `chord.contract.adapts`) are recorded
+  not what the backend scanned), `chord.cache.loaded`, `chord.cache.read_back`, `chord.cache.splices`,
+  `chord.cache.bytes_moved` (cached tables, ERNDL-1354), `chord.cycle.visits`, `chord.follow.attaches`,
+  `chord.derive.*`, `chord.registry.*`, `chord.contract.adapts`) are recorded
   through it (`chordMetrics(metrics)`: typed instruments made once per adapter's metrics object and name, a `WeakMap`;
   the NOOP metrics share one set). Ids (object labels, run ids, address keys) are span attributes only.
 - **Spans:** `chord.call` (a consumer's call of a remote member, until its reply), `chord.method` (a provider running a
@@ -4466,6 +4855,7 @@ before/after per hop: `apps/p2/docs/p3-reviews/v2-cost-model.md`.
 | a commit writing a table with reads (slice 14) | per read the skip test: a set lookup, then at most one keyed probe (about 4 µs through Chord, `benchmarks.md`); one run per read not skipped. Linear in the reads the assigned columns cannot rule out |
 | a commit a list's window follows (D61, D70) | per written row one keyed statement (`ReadPlan.paired`); per changed row a binary search for its place, a map update, a decode (rows put in) and one op; per list one flat copy of its row array and of its value's rows (the one O(n) term, the value being a JSON array readers keep: 3 to 4.5 µs per 1,000 loaded rows); no whole-value diff |
 | a change of an ordered source (ERNDL-1317) | one pass over its ops at the source and one slice of the new rows per run several ops brought (none when the change falls back to whole rows); per list over it, the splices that reach its window and at most two more, one at its length and the first past it (a comparison per row put in, to its end, and one for the first past it) and one flat copy of its rows when one did; for a change outside its window, at most two splice visits and at most one row comparison: none for a no-op, one for a single run or a change wholly behind the window; any other ops: a binary search and one slice of the new rows, then a diff of the window |
+| a commit writing a cached table (ERNDL-1354) | per bulk write one key selection by its own condition; per changed key one keyed read-back; per changed row and index: its entries replaced in place when its routing is unchanged (an ordered index: a binary search, its slot written), the slots between its places shifted when it moves within an ordered entry, else unfiled and filed (a splice out and in, O(entry) slots); counted; nothing for an `update` of no cached column; a commit writing no cached table stages no cache refresh (one map lookup per written table; a bulk write's key selection, staged, selects nothing on an uncached table) |
 | `exists` | one index probe per row tested |
 | a join | the own rows the own condition admits, one key lookup each, a sort when the order uses a partner column (a team page of 300: 0.3 ms a run) |
 | a count | every row matching its condition, on each run |

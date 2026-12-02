@@ -17,6 +17,8 @@ import type { JobDefinition } from "../jobs/index.ts";
 import { NO_ITEMS } from "../lists.ts";
 import type { Registry, RegistryProvider } from "../registries/index.ts";
 import { checkProvider, type RegistryValueSource } from "../registries/internal.ts";
+import type { DeclaredSpec } from "../store/cache.ts";
+import { CommitFeed } from "../store/cache-commit.ts";
 import { checkExposedOnce } from "../store/column-set.ts";
 import { checkLiveQuery } from "../store/live-query.ts";
 import type { Query } from "../store/query.ts";
@@ -26,6 +28,8 @@ import type { TableDefinition } from "../store/table.ts";
 import type { Watchable } from "../watch.ts";
 import { type AdmitSelf, type AdmittedValue, refuseAdmittedJob } from "./admission.ts";
 import type { StoreSelf } from "./attempt.ts";
+import { checkCached } from "./cached-member.ts";
+import { AttemptCaches } from "./cached-table.ts";
 import { type Facet, type FacetContribution, type ServedEntry, setUp } from "./facet.ts";
 import { followedOver } from "./follow-over.ts";
 import { checkListRule, followedMemberNode, listNode, type ReadNode } from "./member-reads.ts";
@@ -295,9 +299,6 @@ function inert(inside: (handle: never) => never = (handle) => handle, named?: Re
 /** Any handle whose kind staging does not follow: a reference and everything reached through one, a derive. */
 const INERT = inert();
 
-/** A declared table's handle: what `self.query` and `self.queries` take, and no reader does. */
-const INERT_TABLE = inert(() => INERT);
-
 /** What `self.queries` returns and each named query of it: what readers take, and `self.query` does not. */
 const INERT_NAMED = inert();
 
@@ -315,6 +316,13 @@ class RecordingSelf {
 	readonly #context: Context;
 	readonly #documents = new Map<string, AnyDefinition>();
 	readonly #tables = new Map<string, TableDefinition>();
+	/**
+	 * Its declared tables' handles, each its own (what `self.query`, `self.queries` and `self.cache` take, and no reader
+	 * does), with the definition it stands for.
+	 */
+	readonly #tableHandles = new Map<unknown, TableDefinition>();
+	/** Its caches (`self.cache`), their specs checked as an attempt checks them; never loaded. Made by the first. */
+	#caches: AttemptCaches | undefined;
 	readonly #jobs = new Map<string, JobDefinition<unknown, unknown, unknown>>();
 	readonly #contributions = new Map<string, Registry<unknown, unknown>>();
 	readonly #requests: Request[] = [];
@@ -362,6 +370,7 @@ class RecordingSelf {
 			if (value === INERT_ORDERED) throw reexposedOrdered(member);
 			if (this.#ownOrdered === undefined || value !== this.#ownOrdered) throw notOwnOrdered(member);
 		}
+		if (members.cached.size > 0) checkCached(members.cached, (member) => fields?.[member], this.#caches);
 	}
 
 	get recorded(): Recorded {
@@ -374,9 +383,9 @@ class RecordingSelf {
 		};
 	}
 
-	state(definition: AnyDefinition): never {
-		this.#assertDeclaring("state");
-		const what = `state "${definition.name}"`;
+	document(definition: AnyDefinition): never {
+		this.#assertDeclaring("document");
+		const what = `document "${definition.name}"`;
 		if (this.#documents.has(definition.name)) throw new Error(`${this.#object.label}: ${what} is declared twice`);
 		if (definition.persist) this.#assertClaimable(what, ["chord"]);
 		this.#object.documents.check(definition);
@@ -394,7 +403,9 @@ class RecordingSelf {
 		store.claims.assertTable(tableSqlName(object.served.contract.name, definition.name), object);
 		checkExposedOnce(definition, this.#tables.values(), object.label);
 		this.#tables.set(definition.name, definition);
-		return INERT_TABLE;
+		const handle = inert(() => INERT);
+		this.#tableHandles.set(handle, definition);
+		return handle;
 	}
 
 	/** A live query over a table this factory declared (the query names which), limited. */
@@ -402,8 +413,8 @@ class RecordingSelf {
 		this.#assertDeclaring("query");
 		const label = this.#object.label;
 		if (table === INERT_NAMED) throw tableExpected(label);
-		const declared = this.#tables.get(q.table.name);
-		if (table !== INERT_TABLE || declared !== q.table) throw undeclaredTable(label, "query");
+		const declared = this.#tableHandles.get(table);
+		if (declared === undefined || declared !== q.table) throw undeclaredTable(label, "query");
 		checkLiveQuery(declared, q, limit, label);
 		return INERT;
 	}
@@ -419,9 +430,28 @@ class RecordingSelf {
 	queries(table: unknown, _options: unknown, builders: unknown): never {
 		this.#assertDeclaring("queries");
 		const { label } = this.#object;
-		if (table !== INERT_TABLE) throw undeclaredTable(label, "queries");
+		if (!this.#tableHandles.has(table)) throw undeclaredTable(label, "queries");
 		namedBuilders(label, builders);
 		return INERT_NAMED;
+	}
+
+	/** A cache of a table this factory declared: its spec checked against the table as an attempt checks it. */
+	cache(table: unknown, spec: unknown): never {
+		this.#assertDeclaring("cache");
+		const { label, served } = this.#object;
+		const definition = this.#tableHandles.get(table);
+		if (definition === undefined) throw undeclaredTable(label, "cache");
+		const store = this.#assertPersistable(`cache of "${definition.name}"`);
+		// Never loaded: its caches adopt no commit, so their commit feed tells nothing.
+		this.#caches ??= new AttemptCaches(store, new CommitFeed());
+		const sqlName = tableSqlName(served.contract.name, definition.name);
+		// Plugin code: the spec is checked as declaration input.
+		return this.#caches.declare(definition, sqlName, spec as DeclaredSpec, label) as never;
+	}
+
+	/** A commit listener: inert, as the staging's caches are (nothing it stages adopts a commit). */
+	subscribeCommit(_listener: unknown): void {
+		this.#assertDeclaring("subscribeCommit");
 	}
 
 	liveQuery(query: unknown, args: unknown, range: unknown): never {

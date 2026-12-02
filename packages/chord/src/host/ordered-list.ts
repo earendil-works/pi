@@ -11,7 +11,7 @@ import { type ListKeeping, ListLifecycle, type ListValue } from "./list-lifecycl
 import type { OrderedRead } from "./list-requests.ts";
 import type { ReferenceOrdered } from "./ordered-member.ts";
 import type { OrderedSource } from "./ordered-source.ts";
-import { type OrderedChange, OrderedWindow, type OrderedWindowOwner } from "./ordered-window.ts";
+import { type OrderedChange, OrderedWindow, type OrderedWindowOwner, type WindowFailure } from "./ordered-window.ts";
 import type { Reading } from "./query-reader.ts";
 
 /**
@@ -125,16 +125,19 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 	}
 
 	/**
-	 * A window's source failed inside a batch: the list fails with its last rows (its source reported the failure once,
-	 * not each list), the waiting calls reject and their requests stay. A pending window's failure fails the list too:
-	 * the previous target's window closes, it may not heal it.
+	 * A window failed inside a batch: the list fails with its last rows, the waiting calls reject and their requests
+	 * stay. Its source's failure the source reported once, not each list; a row of its own that could not be made (a
+	 * `project` that threw) the list reports, once per failure episode, as a SQL list's mapping that throws (on a
+	 * microtask, once the failing call is applied: `OrderedListOwner`). A pending
+	 * window's failure fails the list too: the previous target's window closes, it may not heal it.
 	 */
-	failed(window: OrderedWindow, error: unknown): void {
+	failed(window: OrderedWindow, failure: WindowFailure): void {
 		if (this.detached) return;
 		if (window === this.#next) this.#takeNext(window);
 		else if (window !== this.#current) return;
+		const { error } = failure;
 		if (this.#next === undefined) this.requests.failed(error);
-		this.quiet();
+		if (failure.kind === "source") this.quiet();
 		this.failWith(error);
 	}
 

@@ -110,10 +110,11 @@ the owner then sets `Implementation`.
 Label `Implementation`. The stage ends with the push to main; whoever pushed then sets `Review`.
 
 4. **Build** it as plugins in `apps/p4/plugins/<name>/`, in a git worktree of your own (Git, below), following
-   `chord-practices.md` and `kind-pattern.md`. **Stored data:** until p4's first deploy (p3-base switching from p3 to
-   p4) p4's tables, documents and contracts change in place at version 1; from that deploy stored data survives updates,
-   and a change of a table's or a document's shape is a new version with a migration, tested, a contract's a new
-   version; the migrations are collapsed once before the first release ([ERNDL-1192 A clean first release: collapse
+   `chord-practices.md` and `kind-pattern.md`. **Stored data:** until p4's first lasting deploy (the team's own p4;
+   p4.mariozechner.at, where every landing deploys, is an ephemeral test instance whose data is wiped whenever that is
+   simpler) p4's tables, documents and contracts change in place at version 1; from that deploy stored data survives
+   updates, and a change of a table's or a document's shape is a new version with a migration, tested, a contract's a
+   new version; the migrations are collapsed once before the first release ([ERNDL-1192 A clean first release: collapse
    migrations and reset stored versions to 1](https://linear.app/earendil/issue/ERNDL-1192)). **Base files:** a change
    your package makes in `apps/p4/src/` or the test harness is listed for Mario, each with its problem, example and
    smallest change, in your report and on the issue; a change it needs in Chord or Durable becomes an issue for Mario

@@ -3,7 +3,8 @@
 // provider in memory. Rows arriving in front and between join, behind the end they do not; `more` reads the source's
 // rows at its call; `moreAfter` is exact; a paused list lets its source go; the list's object and the provider restart
 // through the kept end; a failure keeps the last rows and the next value heals; screens of one provider share one
-// source; a list over the object's own source and a re-exposed ordered member are refused.
+// source; a list over the object's own source and a re-exposed ordered member are refused. Over a source of the owner's
+// values (ERNDL-1381), a `project` that throws fails the lists it was making rows for, as a list's mapping.
 
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -22,7 +23,17 @@ import { OrderedList } from "../../src/host/ordered-list.ts";
 import type { ReferenceOrdered } from "../../src/host/ordered-member.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import { Batch } from "../../src/state/internal.ts";
-import { delivered, expectCollected, fakeTimers, flushed, following, metered, transported } from "../support.ts";
+import {
+	valuesOf as callValues,
+	changesOf,
+	delivered,
+	expectCollected,
+	fakeTimers,
+	flushed,
+	following,
+	metered,
+	transported,
+} from "../support.ts";
 import {
 	idsOf,
 	orderedWorld,
@@ -37,6 +48,7 @@ import {
 	slicesOf,
 	sourcePlugin,
 } from "./fixtures/ordered.ts";
+import { projectedWorld } from "./fixtures/records.ts";
 
 /** A world of one group "g" over `rows`, pages of `first`. */
 async function world(rows: string, first: number) {
@@ -1053,5 +1065,84 @@ describe("memory", () => {
 		expect(first.deref()).not.toBe(made.at(-1)!.deref());
 		await expectCollected(first, rows);
 		await host.close(context);
+	});
+});
+
+describe("a project that throws (ERNDL-1381)", () => {
+	/** The messages of the host errors of `kind`. */
+	const reports = (errors: readonly HostError[], kind: string) =>
+		errors.filter((error) => error.kind === kind).map((error) => (error as { error: Error }).error.message);
+
+	it("fails the list whose window it fills, keeping its last rows, reported once per episode; the next value heals it", async () => {
+		const w = await projectedWorld(2);
+		for (const id of "bdf") w.records.put({ id, name: id });
+		const narrow = await following(await w.host.get(Screen, { view: "narrow", group: "records" }, context), "list");
+		const wide = await w.host.get(Screen, { view: "wide", group: "records" }, context);
+		const calls = changesOf(await wide.list.watch(context));
+		await wide.more(context);
+		await flushed();
+		expect([idsOf(narrow.list.value), idsOf(wide.list.value)]).toEqual(["bd", "bdf"]);
+		// "e", named to sort behind "f", enters only the wide window (the narrow one's splices stop before it): its
+		// projection throws there, twice: one failure episode, one report.
+		w.records.refused.add("e");
+		w.records.put({ id: "e", name: "g" });
+		w.records.put({ id: "e", name: "h" });
+		await flushed();
+		const told = callValues(calls);
+		expect(told.at(-1)).toEqual({ failed: "no row for e" });
+		expect(told.at(-2)).toMatchObject({ rows: [{ id: "b" }, { id: "d" }, { id: "f" }] });
+		expect(idsOf(narrow.list.value)).toBe("bd");
+		expect(reports(w.errors, "query_failed")).toEqual(["no row for e"]);
+		// Fixed, the next value heals it, taken whole.
+		w.records.refused.delete("e");
+		w.records.put({ id: "a", name: "a" });
+		await flushed();
+		expect([idsOf(wide.list.value), idsOf(narrow.list.value)]).toEqual(["abdfe", "abd"]);
+		// Throwing again is a new episode: reported again.
+		w.records.refused.add("c");
+		w.records.put({ id: "c", name: "i" });
+		await flushed();
+		expect(reports(w.errors, "query_failed")).toEqual(["no row for e", "no row for c"]);
+		expect(reports(w.errors, "follow_failed")).toEqual([]);
+		await w.host.close(context);
+	});
+
+	it("rejects a more whose page it fills and leaves the window as it was; the healed value reads its page", async () => {
+		const w = await projectedWorld(2);
+		for (const id of "bdfh") w.records.put({ id, name: id });
+		const screen = await w.host.get(Screen, { view: "v", group: "records" }, context);
+		const calls = changesOf(await screen.list.watch(context));
+		await flushed();
+		expect(idsOf(screen.list.value)).toBe("bd");
+		w.records.refused.add("f");
+		await expect(screen.more(context)).rejects.toThrow(/no row for f/);
+		await flushed();
+		// Its one call: the failure (no rows changed before it).
+		expect(callValues(calls)).toEqual([{ failed: "no row for f" }]);
+		w.records.refused.delete("f");
+		w.records.put({ id: "a", name: "a" });
+		await flushed();
+		// The page asked while it failed is read by the value that heals it.
+		expect(idsOf(screen.list.value)).toBe("abdfh");
+		expect(reports(w.errors, "query_failed")).toEqual(["no row for f"]);
+		await w.host.close(context);
+	});
+
+	it("leaves a source's failure to the source: reported once as its own, its lists quiet", async () => {
+		const w = await projectedWorld(2);
+		for (const id of "bdf") w.records.put({ id, name: id });
+		const one = await following(await w.host.get(Screen, { view: "one", group: "records" }, context), "list");
+		const two = await w.host.get(Screen, { view: "two", group: "records" }, context);
+		const calls = changesOf(await two.list.watch(context));
+		await flushed();
+		w.records.fail(new Error("the view is down"));
+		await flushed();
+		expect(callValues(calls).at(-1)).toEqual({ failed: "the view is down" });
+		expect(() => one.list.value).toThrow(/the view is down/);
+		expect([reports(w.errors, "follow_failed"), reports(w.errors, "query_failed")]).toEqual([
+			["the view is down"],
+			[],
+		]);
+		await w.host.close(context);
 	});
 });

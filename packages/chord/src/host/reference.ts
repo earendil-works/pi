@@ -38,6 +38,7 @@ import { type Batch, Constant, type DeriveSource, openWhenValued, Source, valuel
 import { storedText } from "../store/text.ts";
 import type { NativeWatchable, Watch, Watchable } from "../watch.ts";
 import type { PinnedKey } from "./attempt.ts";
+import { ReferenceCached, type ResolvedCached } from "./cached-member.ts";
 import { type Caller, withLinkedAbortSignal } from "./ctx.ts";
 import { type EventListener, type EventNode, type HostEvents, subscribe } from "./events.ts";
 import type { KeyedBinding } from "./members.ts";
@@ -160,6 +161,11 @@ export interface Target {
 	 * object's source, or why there is none, by state.
 	 */
 	resolveOrdered(member: string, contract: Contract): ResolvedOrdered;
+	/**
+	 * Where `cached` member `member` stands for a consumer of `contract` (ERNDL-1354; local objects only): the live
+	 * object's caches, or why there are none, by state.
+	 */
+	resolveCached(member: string, contract: Contract): ResolvedCached;
 	/**
 	 * How a consumer of `version` reads keyed member `member`'s documents: mapped back to its version when older
 	 * (slice 7b §7), `undefined` when as they are; `contract_mismatch` when the provider refuses it.
@@ -397,6 +403,7 @@ export class Binding implements Holder, UnboundRequest {
 		for (const [member, { key }] of members.keyed) reference[member] = new ReferenceKeyed(this, member, key);
 		for (const [member, queries] of members.queries) reference[member] = referenceQueries(this, member, queries);
 		for (const [member, data] of members.ordered) reference[member] = new ReferenceOrdered(this, member, data);
+		for (const [member, facts] of members.cached) reference[member] = new ReferenceCached(this, member, facts.keys());
 		for (const [member, method] of members.methods) {
 			// A method without arguments omits them; `null` is their internal and wire form.
 			expose(
@@ -875,6 +882,12 @@ export class Binding implements Holder, UnboundRequest {
 	resolveOrdered(member: string): ResolvedOrdered {
 		const bound = this.#bound();
 		return bound.kind === "bound" ? bound.target.resolveOrdered(member, this.contract) : bound;
+	}
+
+	/** Where `cached` member `member` stands (`ResolvedCached`), as `resolveQuery` resolves a named query. */
+	resolveCached(member: string): ResolvedCached {
+		const bound = this.#bound();
+		return bound.kind === "bound" ? bound.target.resolveCached(member, this.contract) : bound;
 	}
 
 	/** How this reference reads keyed member `member`'s documents (`Target.keyedMapping`), as `keyedSlot` resolves. */

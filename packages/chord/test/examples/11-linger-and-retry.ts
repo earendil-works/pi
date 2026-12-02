@@ -5,7 +5,7 @@
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { int, local, method, obj, str } from "../../src/contracts/index.ts";
 import { broken } from "../../src/data/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type RefState } from "../../src/host/index.ts";
 import { constant } from "../../src/state/index.ts";
 
@@ -19,7 +19,7 @@ const Draft = local("example.draft", {
 
 const Mirror = local("example.mirror", { version: 1, params: { id: int() }, members: { status: str() } });
 
-const DraftDoc = defineState("draft", { schema: obj({ text: str() }), version: 1, initial: () => ({ text: "" }) });
+const DraftDoc = defineDocument("draft", { schema: obj({ text: str() }), version: 1, initial: () => ({ text: "" }) });
 
 // What the mirror's open finds: nothing configured, then a server that is down, then one that answers.
 const remote = { configured: false, up: false };
@@ -30,7 +30,7 @@ const facet = defineFacet((host) => {
 		Draft,
 		({ conversation }, self) => {
 			console.log(`  (draft ${conversation} activated)`);
-			const doc = self.state(DraftDoc);
+			const doc = self.document(DraftDoc);
 			return {
 				text: self.derive([doc], ([d]) => d.text),
 				type: async ({ text }, ctx) => {

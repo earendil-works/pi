@@ -2,8 +2,7 @@
 // rasterization scale, the caption bar in physical pixels or none in full screen) come the page's safe areas
 // (SafeAreas.cs), and from those and the page's controls the window's caption in physical pixels (CaptionRegions.cs).
 // Each is made again only when what it is made from changed, and given on only when it came out different: a resize
-// that changes nothing (Windows reports one for every move of a maximized window's frame, say) costs one comparison
-// (Astra, review round 1).
+// that changes nothing (Windows reports one for every move of a maximized window's frame, say) costs one comparison.
 //
 // Lengths: the page's CSS pixels are DIPs divided by the text scale (Settings, Accessibility, Text size: WebView2 in
 // WinUI zooms the page by it, measured), and Windows takes the caption in physical pixels, CSS pixels times the

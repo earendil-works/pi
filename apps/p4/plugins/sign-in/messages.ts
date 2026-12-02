@@ -6,6 +6,7 @@ import { defineMessages } from "@earendil-works/p4/v1";
 export const messages = defineMessages("sign-in", {
 	en: {
 		owner: "Owner link",
+		invite: "Invite link",
 		signingIn: "Signing in…",
 		linkUsed: "This link is used up or expired.",
 	},

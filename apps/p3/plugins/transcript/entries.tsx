@@ -1,10 +1,12 @@
 // A transcript's entries as people read them: their messages, the agent's answers with their tool calls (each with
 // its output: the result once there, the running output from `pi.live` while it runs), markers where the context
-// was summarized or started over, and the answer being streamed (`pi.live`'s partial message).
+// was summarized or started over, the answer being streamed (`pi.live`'s partial message), and the messages queued
+// for the run (`pi.inbox`), marked queued.
 
 import type {
 	AssistantMessage,
 	EntryRecord,
+	InboxItem,
 	LiveState,
 	ToolCall,
 	ToolResultMessage,
@@ -14,8 +16,13 @@ import { useMessages } from "@earendil-works/p3/v1/web";
 import styles from "./entries.module.css";
 import { messages } from "./messages.ts";
 
-/** The entries, oldest first, then what `live` shows of the running run. */
-export function Entries(props: { readonly entries: readonly EntryRecord[]; readonly live: LiveState }) {
+/** The entries, oldest first, then what `live` shows of the running run, then the `queued` inputs in their order. */
+export function Entries(props: {
+	readonly entries: readonly EntryRecord[];
+	readonly live: LiveState;
+	readonly queued: readonly Extract<InboxItem, { mode: "steer" | "followUp" }>[];
+}) {
+	const { t } = useMessages(messages);
 	const results = resultsOf(props.entries);
 	const calls = new Set(props.entries.flatMap((entry) => callsOf(entry).map((call) => call.id)));
 	const running = new Map((props.live.tools ?? []).map((slot) => [slot.callId, slot.output ?? ""] as const));
@@ -37,6 +44,12 @@ export function Entries(props: { readonly entries: readonly EntryRecord[]; reado
 					{props.live.runFailure.detail === undefined ? "" : `: ${props.live.runFailure.detail}`}).
 				</li>
 			)}
+			{props.queued.map((item) => (
+				<li className={styles.user} data-entry="queued" key={item.id}>
+					<p className={styles.text}>{inputText(item.content)}</p>
+					<span className={styles.queued}>{t("queued")}</span>
+				</li>
+			))}
 		</ol>
 	);
 }
@@ -54,7 +67,7 @@ function EntryItem(props: {
 		case "pi.user":
 			return message?.role === "user" ? (
 				<li className={styles.user} data-entry="user">
-					<p className={styles.text}>{userText(message)}</p>
+					<p className={styles.text}>{inputText(message.content)}</p>
 				</li>
 			) : null;
 		case "pi.assistant":
@@ -181,10 +194,10 @@ function callsOf(entry: EntryRecord): readonly ToolCall[] {
 	return message.content.filter((part): part is ToolCall => part.type === "toolCall");
 }
 
-/** A user message's text (its images aside). */
-function userText(message: UserMessage): string {
-	if (typeof message.content === "string") return message.content;
-	return message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+/** A person's message's text, sent or queued (its images aside). */
+function inputText(content: UserMessage["content"]): string {
+	if (typeof content === "string") return content;
+	return content.map((part) => (part.type === "text" ? part.text : "")).join("");
 }
 
 /** A tool result's text (its images aside). */

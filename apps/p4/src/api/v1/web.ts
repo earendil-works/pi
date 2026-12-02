@@ -1,14 +1,15 @@
 // p4's API v1 for web facets (`@earendil-works/p4/v1/web`): Chord's React bindings, the page's one slot (`PageRoot`,
 // the chrome plugin's), the connection state, the components plugins offer each other as typed tokens
-// (`defineComponent`, `Components`, `useComponent`), the page's route (`Target`, `Route`, `useRoute`, `targetPath`,
-// `navigate`, `redirect`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md §2, §18): the
-// things layer's (`thingPage`, `pluginTitle`, its hooks and props); later items add theirs. Browser only.
+// (`defineComponent`, `Components`, `useComponent`), the page's address (`route.ts`: `Target`, `Route`, `useRoute`,
+// `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), and the icons p4 offers.
+// The built-in plugins' web contracts (target-api.md §2, §18): the things layer's (`thingPage`, `pluginTitle`, its
+// hooks and props); later items add theirs. Browser only.
 
 /// <reference path="./css.d.ts" />
 
 import { type ConnectionState, defineRegistry, type TableItem } from "@earendil-works/chord";
 import { useRegistry } from "@earendil-works/chord/react";
-import { type ComponentType, useEffect, useMemo, useSyncExternalStore } from "react";
+import { type ComponentType, createElement, type FunctionComponent, type ReactNode, useEffect } from "react";
 import { BACKGROUND_CONTEXT, reportError } from "./index.ts";
 
 export * from "@earendil-works/chord/react";
@@ -19,24 +20,35 @@ export {
 	AppsIcon,
 	ArchiveIcon,
 	ArrowBackIcon,
+	ArrowDownwardIcon,
+	ArrowUpwardIcon,
+	AutoAwesomeIcon,
+	AutorenewIcon,
 	BuildIcon,
 	CancelIcon,
+	ChatBubbleIcon,
 	CheckIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	CloseIcon,
+	CloseSmallIcon,
 	CloudIcon,
 	CodeIcon,
+	CompressIcon,
 	ComputerIcon,
 	ContentCopyIcon,
 	DarkModeIcon,
 	DeleteIcon,
 	DescriptionIcon,
+	DockToRightIcon,
+	DraftIcon,
 	EditIcon,
+	EditSquareIcon,
 	ErrorIcon,
 	ExpandLessIcon,
 	ExpandMoreIcon,
 	FolderIcon,
+	ForumIcon,
 	GroupIcon,
 	HistoryIcon,
 	HowToVoteIcon,
@@ -44,51 +56,184 @@ export {
 	KeyboardArrowDownIcon,
 	KeyboardArrowUpIcon,
 	KeyIcon,
+	LanIcon,
 	LightModeIcon,
 	LinkIcon,
+	LockIcon,
 	LogoutIcon,
 	MenuIcon,
 	MoreHorizIcon,
 	MoreVertIcon,
+	MoveUpIcon,
 	PersonAddIcon,
 	PersonIcon,
 	PersonRemoveIcon,
 	RefreshIcon,
+	ReplyIcon,
+	RestartAltIcon,
 	SearchIcon,
 	SendIcon,
 	SettingsIcon,
+	ShapesIcon,
 	SmartToyIcon,
+	StepsIcon,
+	StopCircleIcon,
 	StopIcon,
 	TerminalIcon,
 	UnarchiveIcon,
+	UploadFileIcon,
 	WarningIcon,
 } from "@earendil-works/elanor-icons-react";
 // The shapes of a conversation as Durable and pi-ai give them, for views of a transcript (types only: nothing loads).
 // pi-ai's `ToolCall` is left out: target-api.md §18 gives that name to a tool card's call.
 export type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 export type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-durable";
+// React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): the
+// page's one React DOM, which a web facet also imports as the host package `react-dom`.
+export { createPortal } from "react-dom";
+export { TopBarSlot, WorkspaceSwitcher } from "../../../plugins/chrome/contract.web.ts";
+export {
+	activatePane,
+	closePanes,
+	groupOf,
+	groupsOf,
+	keepPanes,
+	openPane,
+	type Pane,
+	type PaneDrop,
+	type PaneDropAt,
+	type PaneEdge,
+	type PaneGroup,
+	PaneLayout,
+	type PaneLayoutProps,
+	type PaneNode,
+	type PaneSplit,
+	panesOf,
+	paneTree,
+	parsePaneTree,
+	type StoredGrid,
+	sameTree,
+	startPaneDrag,
+	useStoredGrid,
+} from "../../../plugins/layout/contract.web.ts";
 export {
 	type Action,
-	type FamilyMemberListing,
+	AddThing,
+	type AppEntry,
+	type AppRegistry,
+	type AppShows,
+	composeAppEntries,
+	FromLabel,
+	type GroupViewProps,
+	groupView,
+	type HomeOwner,
+	type HomeShowing,
+	type HomeView,
+	type HomeViewProps,
+	HostedView,
+	type HostedViewProps,
+	headingOf,
+	homeView,
+	InHostedView,
+	type InheritedAppAnswer,
+	type InterfaceHold,
+	type InterfaceView,
+	type InterfaceViewProps,
+	Invite,
+	interfaceHeading,
+	interfaceViews,
+	KindMake,
+	type KindMakeProps,
+	type ListFrom,
+	type ListHold,
+	type ListOf,
+	type ListScreen,
 	type MakeProps,
+	ManageDialog,
 	type Names,
+	type PageContent,
+	type PageHoldEntry,
+	PageHolds,
+	type PageShown,
+	PageView,
+	type PartyKind,
+	type PersonViewProps,
+	pageHold,
+	personView,
 	pluginTitle,
+	Settings,
+	SettingsButton,
+	type SettingsTarget,
+	ShareAndTicks,
+	SheetFrame,
+	type SheetFrameProps,
+	type Shown,
 	type ThingHold,
+	ThingPart,
+	type ThingPartProps,
 	type ThingViewProps,
-	thingFamilyMemberPage,
 	thingPage,
 	useAction,
 	useAgentName,
+	useChildren,
 	useErrorText,
-	useFamilyMembers,
 	useGroup,
+	useHostedRoute,
+	useHostedView,
+	useInheritedApp,
+	useLinkable,
+	useLocate,
 	useMakeIn,
+	useManagedThings,
 	useMe,
 	useMessageText,
 	useNames,
+	useOpenWorkspace,
+	usePageView,
+	usePicker,
+	useRoots,
 	useThing,
+	useThingAs,
+	useThings,
+	useViewChoices,
+	useViewOrder,
+	useWhoMay,
 	useWorkspace,
+	useWorkspacePeople,
+	type ViewChoice,
+	type ViewOwner,
+	type ViewPick,
+	WhatIsHere,
+	WhoIsHere,
+	type WhoMayHold,
+	type WhoMayParties,
+	type WorkspaceKindView,
+	type WorkspacePageParts,
+	type WorkspaceView,
+	type WorkspaceViewProps,
+	workspacePage,
+	workspaceView,
 } from "../../../plugins/things/contract.web.ts";
+export { HELD_LINGER_CAP, HELD_LINGER_MS, type HeldOutcome, useHeld, useHeldOutcome } from "./held.ts";
+export { type Popup, usePopup } from "./page-history.ts";
+export {
+	type Face,
+	homePath,
+	navigate,
+	type OnPiece,
+	type Route,
+	type RouteShape,
+	redirect,
+	type Target,
+	targetPath,
+	useRoute,
+	useScreenId,
+	type ViewRoute,
+} from "./route.ts";
+export { type Sheet, useSheet } from "./sheet.ts";
+export { pageSignIn, signOut } from "./sign-out.ts";
+export { useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
+export { useNarrowViewport } from "./viewport.ts";
 
 /**
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the
@@ -102,9 +247,21 @@ export const PageConnection = defineRegistry<ConnectionState, ConnectionState>("
 /** A component a plugin offers others to place, named once, with the props it takes (`defineComponent`). */
 export type ComponentToken<Props> = { readonly name: string; readonly "~props"?: (props: Props) => Props };
 
-/** Defines a component (in its plugin's `contract.web.ts`): its name and, by type, its props. */
-export function defineComponent<Props>(name: string): ComponentToken<Props> {
-	return { name };
+/**
+ * Defines a component (in its plugin's `contract.web.ts`): its name and, by type, its props. The token is a component
+ * too: `<Settings target={target} />` renders the implementation `Components` has for it, nothing while none does;
+ * `useComponent(Settings)` gives that implementation itself.
+ */
+export function defineComponent<Props extends object>(name: string): ComponentToken<Props> & FunctionComponent<Props> {
+	const Placed = (props: Props): ReactNode => {
+		const Component = useComponent(token);
+		return Component === undefined ? null : createElement(Component, props);
+	};
+	// A function's own `name` is the component's; the token's is the registry's key.
+	Object.defineProperty(Placed, "name", { value: name });
+	Placed.displayName = name;
+	const token: ComponentToken<Props> & FunctionComponent<Props> = Placed;
+	return token;
 }
 
 /** One component and its implementation, as `Components` takes it (`componentOf` makes one with the types checked). */
@@ -145,131 +302,4 @@ export function useComponent<Props>(token: ComponentToken<Props>): ComponentType
 	if (missing) return undefined;
 	// The entry was registered for this token's name with its props (`componentOf`).
 	return components?.get(token.name)?.value.component as ComponentType<Props> | undefined;
-}
-
-/**
- * What is displayed (decision 70): a workspace, or a thing, a person or a group as seen from a workspace (a thing's
- * ticks are per place, so a thing is always named with one). The chrome's view draws it (ERNDL-1271).
- */
-export type Target =
-	| { readonly kind: "workspace"; readonly workspace: string }
-	| { readonly kind: "thing"; readonly workspace: string; readonly thing: string }
-	| { readonly kind: "person"; readonly workspace: string; readonly person: string }
-	| { readonly kind: "group"; readonly workspace: string; readonly group: string };
-
-/**
- * Where the page is (decision 74): the landing (`/`), the person's own page (`/me`), a target (`/w/<workspace>`, with
- * `/t/<thing>`, `/p/<person>` or `/g/<group>`) in a view (`?view=`) or its Settings view (`/settings` right after
- * it), with the rest of the path after the target, the view's own (which pane is focused); or a path that is none of
- * these.
- */
-export type Route =
-	| { readonly kind: "landing" }
-	| { readonly kind: "me" }
-	| {
-			readonly kind: "target";
-			readonly target: Target;
-			readonly view: string | undefined;
-			readonly settings: boolean;
-			readonly rest: readonly string[];
-	  }
-	| { readonly kind: "unknown" };
-
-/** The page's route, following the browser's history. */
-export function useRoute(): Route {
-	const at = useSyncExternalStore(subscribe, () => location.pathname + location.search);
-	return useMemo(() => routeOf(at), [at]);
-}
-
-/** The link of `target`: in `view` (`?view=`), as its Settings view, or with the view's own `rest` after it. */
-export function targetPath(
-	target: Target,
-	options: {
-		readonly view?: string | undefined;
-		readonly settings?: boolean;
-		readonly rest?: readonly string[];
-	} = {},
-): string {
-	const segments = ["w", target.workspace, ...targetSegments(target)];
-	if (options.settings === true) segments.push("settings");
-	segments.push(...(options.rest ?? []));
-	const path = `/${segments.map(encodeURIComponent).join("/")}`;
-	return options.view === undefined ? path : `${path}?view=${encodeURIComponent(options.view)}`;
-}
-
-/** Goes to `path` without reloading the page. */
-export function navigate(path: string): void {
-	history.pushState(null, "", path);
-	dispatchEvent(new Event(NAVIGATED));
-}
-
-/**
- * Goes to `path` in place of where the page is (a redirect: going back skips the path it left). For a path the page
- * leaves at once, such as `/` going to the person's first workspace: with `navigate` there, going back would land on
- * `/`, which goes forward again, and the person could never go back past it.
- */
-export function redirect(path: string): void {
-	history.replaceState(null, "", path);
-	dispatchEvent(new Event(NAVIGATED));
-}
-
-/** The segments after `/w/<workspace>` that name `target` inside its workspace. */
-function targetSegments(target: Target): string[] {
-	switch (target.kind) {
-		case "workspace":
-			return [];
-		case "thing":
-			return ["t", target.thing];
-		case "person":
-			return ["p", target.person];
-		case "group":
-			return ["g", target.group];
-	}
-}
-
-/** The event `navigate` dispatches; `popstate` covers back and forward. */
-const NAVIGATED = "p4:navigate";
-
-/** Subscribes `changed` to the route's changes. */
-function subscribe(changed: () => void): () => void {
-	addEventListener("popstate", changed);
-	addEventListener(NAVIGATED, changed);
-	return () => {
-		removeEventListener("popstate", changed);
-		removeEventListener(NAVIGATED, changed);
-	};
-}
-
-/** `at` (a path and its query) as a route. */
-function routeOf(at: string): Route {
-	const url = new URL(at, "http://page");
-	const segments = url.pathname
-		.split("/")
-		.filter((segment) => segment !== "")
-		.map(decodeURIComponent);
-	if (segments.length === 0) return { kind: "landing" };
-	if (segments.length === 1 && segments[0] === "me") return { kind: "me" };
-	const [w, workspace, ...after] = segments;
-	if (w !== "w" || workspace === undefined) return { kind: "unknown" };
-	const [inner, id, ...rest] = after;
-	const target = innerTarget(workspace, inner, id);
-	const tail = target.kind === "workspace" ? after : rest;
-	const settings = tail[0] === "settings";
-	const view = url.searchParams.get("view") ?? undefined;
-	return { kind: "target", target, view, settings, rest: settings ? tail.slice(1) : tail };
-}
-
-/** The target `/w/<workspace>/<inner>/<id>` names: a thing, a person or a group in it, else the workspace itself. */
-function innerTarget(workspace: string, inner: string | undefined, id: string | undefined): Target {
-	if (id === undefined) return { kind: "workspace", workspace };
-	switch (inner) {
-		case "t":
-			return { kind: "thing", workspace, thing: id };
-		case "p":
-			return { kind: "person", workspace, person: id };
-		case "g":
-			return { kind: "group", workspace, group: id };
-		default:
-			return { kind: "workspace", workspace };
-	}
 }

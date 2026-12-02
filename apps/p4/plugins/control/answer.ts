@@ -1,29 +1,21 @@
-// The control plugin's answer to `apply` (`ApplyAnswer`, `/v1/server`): each step's hosts for programs, which step
-// stopped the apply, the base files that need a restart and whether every base was compared, and the lines `p4 apply`
-// prints as they are (`restart needed: <files> (p4 restart applies it)`, `base not compared: <base>: <why>`).
+// The control plugin's answer to `apply` (`ApplyAnswer`, `/v1/server`): the apply's record as the base keeps it (the
+// record `control.plugins` shows as `lastApply`), and the lines `p4 apply` prints from it: one per host
+// (`<step>  <host>  <outcome>`) with each failure's lines indented below it, the step that stopped the apply, the base
+// files that need a restart (`restart needed: <files> (p4 restart applies it)`) and each base not compared
+// (`base not compared: <base>: <why>`).
 
-import type { AppliedHost, ApplyAnswer, ApplyResult, RolloutHost } from "@earendil-works/p4/v1/server";
+import type { AppliedHost, ApplyRecord } from "@earendil-works/p4/v1";
+import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 
-/**
- * `result` as the command `apply` answers it: plain JSON, so its arrays are new ones (a command answers Chord's
- * `JsonValue`, whose arrays are mutable; the result's are readonly).
- */
-export function applyAnswer(result: ApplyResult): ApplyAnswer {
-	const { comparison } = result;
+/** `record` with the lines `p4 apply` prints. */
+export function applyAnswer(record: ApplyRecord): ApplyAnswer {
+	const { comparison, restartNeeded, stopped } = record;
 	return {
-		steps: result.steps.map(({ name, hosts }) => ({ name, hosts: hosts.map(applied) })),
-		stopped: result.stopped?.step ?? null,
-		restartNeeded: [...result.restartNeeded],
-		comparison:
-			comparison.kind === "compared"
-				? { kind: "compared" }
-				: { kind: "not_compared", failed: comparison.failed.map(({ base, error }) => ({ base, error })) },
+		...record,
 		lines: [
-			// One line per host, `<step>  <host>  <outcome>`.
-			...result.steps.flatMap(({ name, hosts }) => hosts.map((host) => `${name}  ${lineOf(applied(host))}`)),
-			...(result.restartNeeded.length === 0
-				? []
-				: [`restart needed: ${result.restartNeeded.join(", ")} (p4 restart applies it)`]),
+			...record.steps.flatMap(({ name, hosts }) => hosts.flatMap((host) => linesOf(name, host))),
+			...(stopped === null ? [] : [`stopped at its ${stopped.step} step`, ...indented(stopped.lines)]),
+			...(restartNeeded.length === 0 ? [] : [`restart needed: ${restartNeeded.join(", ")} (p4 restart applies it)`]),
 			...(comparison.kind === "compared"
 				? []
 				: comparison.failed.map(({ base, error }) => `base not compared: ${base}: ${error}`)),
@@ -31,26 +23,24 @@ export function applyAnswer(result: ApplyResult): ApplyAnswer {
 	};
 }
 
-/** What the answer says of one host. */
-function applied(host: RolloutHost): AppliedHost {
+/** One host's lines: `<step>  <host>  <outcome>`, then what failed there, indented. */
+function linesOf(step: string, host: AppliedHost): string[] {
+	const first = `${step}  ${host.host}`;
 	switch (host.kind) {
 		case "reloaded":
-			return { kind: "reloaded", host: host.host, failed: host.report.failed.map(({ plugin }) => plugin) };
+			if (host.failed.length === 0) return [`${first}  reloaded`];
+			return [
+				`${first}  failed: ${host.failed.map(({ plugin }) => plugin).join(", ")}`,
+				...host.failed.flatMap(({ lines }) => indented(lines)),
+			];
 		case "stopped":
-			return { kind: "stopped", host: host.host };
+			return [`${first}  stopped`];
 		case "failed":
-			return { kind: "failed", host: host.host, error: String(host.error) };
+			return [`${first}  failed`, ...indented(host.lines)];
 	}
 }
 
-/** One host's outcome as `p4 apply` prints it: `<host>  reloaded`, `failed: <plugins>`, `stopped` or the error. */
-function lineOf(host: AppliedHost): string {
-	switch (host.kind) {
-		case "reloaded":
-			return `${host.host}  ${host.failed.length === 0 ? "reloaded" : `failed: ${host.failed.join(", ")}`}`;
-		case "stopped":
-			return `${host.host}  stopped`;
-		case "failed":
-			return `${host.host}  ${host.error}`;
-	}
+/** `lines`, each indented under the line it belongs to. */
+function indented(lines: readonly string[]): string[] {
+	return lines.map((line) => `    ${line}`);
 }

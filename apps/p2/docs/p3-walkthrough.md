@@ -97,8 +97,8 @@ Section 17 lists conflicts between the documents found while writing this.
 
 ## 7. Documents and transactions [D]
 
-- `defineState(name, { schema, version, initial, migrate?, keyed?, persist?, checkpointWhen? })`.
-- `self.state(Def)` → one handle. Singleton: loaded at activation, `handle.value` sync, exposable readable. Keyed:
+- `defineDocument(name, { schema, version, initial, migrate?, keyed?, persist?, checkpointWhen? })`.
+- `self.document(Def)` → one handle. Singleton: loaded at activation, `handle.value` sync, exposable readable. Keyed:
   `await handle.get(key)`, `for await (key of handle.keys())` (paged from storage). No live key list; live collections
   are singleton docs; large ones are paged methods.
 - Writes only via `await tx.draft(handle, key?, { tags? })` in `self.tx(ctx, async tx => …)`; `tx.retire`.

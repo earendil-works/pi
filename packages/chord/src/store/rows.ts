@@ -97,7 +97,8 @@ export class RowCodec {
 		const stored: { [column: string]: Scalar | JsonValue } = {};
 		const versions: { [column: string]: number } = {};
 		for (const column of this.#columns) {
-			let value = fields[column.name];
+			// The row's own field only: an absent column named like an `Object.prototype` member (`constructor`) is absent.
+			let value = Object.hasOwn(fields, column.name) ? fields[column.name] : undefined;
 			if (value === undefined && column.type !== "json") value = column.default;
 			if (value === undefined) {
 				if (!column.optional) throw invalid("args", `${what}: column "${column.name}" is missing`);

@@ -26,10 +26,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: string, name: string) =>
-	store.make(
-		{ kind: "things.workspace", familyMember: "things.plain", workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
 
 async function person(name: string, ...workspaces: string[]): Promise<string> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);

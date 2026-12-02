@@ -14,6 +14,7 @@ import { chordMetrics } from "../telemetry.ts";
 import { IdAllocator } from "./allocator.ts";
 import type { ArchivePart } from "./archive.ts";
 import type { Backend } from "./backend.ts";
+import { Caches } from "./caches.ts";
 import { readCatalog, type TableRecord, writeCatalog } from "./catalog.ts";
 import { Claims } from "./claims.ts";
 import { StoreExport } from "./export.ts";
@@ -192,7 +193,7 @@ type StoreState =
 	| { readonly kind: "failed"; readonly error: unknown }
 	| { readonly kind: "closed" };
 
-const ORDER: readonly WriteOrder[] = ["retire", "create", "write"];
+const ORDER: readonly WriteOrder[] = ["check", "retire", "create", "write"];
 
 const NOTHING = (): void => {};
 
@@ -210,6 +211,8 @@ export class ChordStore implements Store {
 	readonly claims = new Claims();
 	/** Its reads by table and its column-set bindings (slice 14). */
 	readonly reads = new Reads();
+	/** The caches its commit steps keep current, by table (ERNDL-1354). */
+	readonly caches = new Caches();
 	#outbox: Outbox | undefined;
 	#state: StoreState = { kind: "open" };
 	/**
@@ -423,8 +426,8 @@ export class ChordStore implements Store {
 
 	/**
 	 * Commits `writes` as one seq when the commit queue reaches it: `fence.admit()` at the entry of its step (its
-	 * group's), the writes in their order (retirements, creations, the rest), the outbox commit, `lastSeq` and the
-	 * allocator's value, `COMMIT`, then `fence.adopt` before the next step starts. Resolves with the seq. A refused
+	 * group's), the writes in their order (step checks, retirements, creations, the rest), the outbox commit, `lastSeq`
+	 * and the allocator's value, `COMMIT`, then `fence.adopt` before the next step starts. Resolves with the seq. A refused
 	 * admission rejects `released`. A step the backend rolled back after the step's own code threw (a refusal, D4)
 	 * rejects with that error unchanged and the store goes on; any other failure (`BEGIN`, `COMMIT`, `ROLLBACK`, a
 	 * throwing `adopt` or metrics adapter) is an unknown outcome that stops the store (`storage_failed`). `context`
@@ -565,8 +568,9 @@ export class ChordStore implements Store {
 	}
 
 	/**
-	 * Runs `write` on the backend outside the commit queue (the outbox's `trim`), in a backend transaction, guarded as
-	 * a read without a context: any error stops the store.
+	 * Runs `write` on the backend outside the commit queue (the outbox's `trim`, an owner's rewrite of its own rows'
+	 * layout), in a backend transaction, guarded as a read without a context: any error stops the store. It takes no seq
+	 * and writes no outbox commit.
 	 */
 	async maintain(write: (executor: SqliteExecutor) => Promise<void>): Promise<void> {
 		this.assertUsable();
@@ -755,7 +759,7 @@ export class ChordStore implements Store {
 		try {
 			done = await this.#db.transaction(async (executor) => {
 				try {
-					const step = new Step(executor, seq, this.#ids, this.#catalog);
+					const step = new Step(executor, seq, this.#ids, this.#catalog, this.caches);
 					const nextId = await this.#write(step, writes);
 					await writeMeta(step, nextId);
 					return { step, nextId };
@@ -885,7 +889,13 @@ export class ChordStore implements Store {
 		calls: { failed: boolean },
 		progress: Progress,
 	): Promise<{ readonly error: unknown } | undefined> {
-		const step = new Step(watched, this.#nextSeq(progress), this.#ids, progress.changed ?? this.#catalog);
+		const step = new Step(
+			watched,
+			this.#nextSeq(progress),
+			this.#ids,
+			progress.changed ?? this.#catalog,
+			this.caches,
+		);
 		calls.failed = false;
 		try {
 			await commit.check(step);
@@ -913,7 +923,7 @@ export class ChordStore implements Store {
 			progress.stored.push({ seq: seq - 1, created: [] });
 			return undefined;
 		}
-		const step = new Step(executor, seq, this.#ids, progress.changed ?? this.#catalog);
+		const step = new Step(executor, seq, this.#ids, progress.changed ?? this.#catalog, this.caches);
 		progress.nextId = await this.#write(step, writes);
 		progress.statements += step.statements;
 		if (step.tables.size > 0) {

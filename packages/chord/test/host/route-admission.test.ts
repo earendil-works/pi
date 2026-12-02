@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
 import { local, map, method, obj, str } from "../../src/contracts/index.ts";
 import type { ChordError } from "../../src/data/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { Decision } from "../../src/host/admission.ts";
 import {
 	type Admission,
@@ -48,7 +48,7 @@ import {
 /** Every decision declared while this file runs, weakly. */
 const decisions = instancesOf(Decision, "declare");
 
-const Modes = defineState("gate.modes", {
+const Modes = defineDocument("gate.modes", {
 	schema: obj({ modes: map(str()) }),
 	version: 1,
 	initial: () => ({ modes: {} as Record<string, string> }),
@@ -64,7 +64,7 @@ const Gate = local("test.gate", {
 /** Serves `Gate` on the server. */
 function serveGate(facet: FacetHost<TestPrincipal>): void {
 	facet.serve(Gate, (_, self) => {
-		const state = self.state(Modes);
+		const state = self.document(Modes);
 		return {
 			modes: self.derive([state], ([s]) => s.modes),
 			set: async ({ who, mode }, ctx) => {

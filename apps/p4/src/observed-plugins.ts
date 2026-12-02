@@ -1,0 +1,193 @@
+// The one plugins component every caller in the base uses (the server's load and apply, the runtime's worker scripts,
+// Chord's web surface): Chord's `Plugins`, called through, and seen after each call. Chord replaces its `discovery` with
+// a new object at every discovery (every build discovers again, a first use builds); after each call returns, a new
+// one is turned into `control.plugins`' rows, published only when a row changed, so an apply that found the same
+// plugins publishes nothing. No polling: a discovery happens only inside a call, and every call passes here. The
+// page's first set of web scripts tells its failed builds (`PluginFailures.webStarted`). The marks are followed
+// through a watch of Chord's `state`, which reads nothing.
+
+import type { Context } from "@earendil-works/chord/context";
+import type {
+	AppliedChanges,
+	BaseInputs,
+	Built,
+	Discovery,
+	HostPackages,
+	PluginScript,
+	PluginSource,
+	Plugins,
+	PluginsState,
+	RolloutResult,
+	RolloutStep,
+} from "@earendil-works/chord/plugins";
+import {
+	BACKGROUND_CONTEXT,
+	type FollowAttach,
+	type Host,
+	type LoadReport,
+	type PluginFacet,
+	type PluginMarks,
+	type PluginRow,
+	type Principal,
+	type ProblemRow,
+	type ReloadReport,
+	type Watchable,
+} from "@earendil-works/p4/v1";
+import type { DiscoveryRows } from "@earendil-works/p4/v1/server";
+import { FollowedValue } from "./followed-value.ts";
+import type { PluginFailures } from "./plugin-failures.ts";
+
+/** Chord's plugins component, seen after each call: its discovery as rows, and the page's first web scripts. */
+export class ObservedPlugins implements Plugins {
+	readonly #inner: Plugins;
+	readonly #failures: PluginFailures;
+	/** The discovery the rows were last made from. */
+	#seen: Discovery;
+	/** What `control.plugins` follows of the last discovery. */
+	readonly discoveryRows: FollowedValue<DiscoveryRows>;
+
+	constructor(inner: Plugins, failures: PluginFailures) {
+		this.#inner = inner;
+		this.#failures = failures;
+		this.#seen = inner.discovery;
+		this.discoveryRows = new FollowedValue(rowsOf(inner.discovery));
+	}
+
+	get state(): Watchable<PluginsState> {
+		return this.#inner.state;
+	}
+
+	get discovery(): Discovery {
+		return this.#inner.discovery;
+	}
+
+	/** The marks as `control.plugins` follows them: Chord's `state` through a watch, each call as it comes. */
+	readonly marks: FollowAttach<PluginMarks> = async (observer, context) => {
+		// Chord's marks are `PluginMarks`' JSON: its readonly arrays are values never changed once given.
+		const watch = await (this.#inner.state as Watchable<PluginMarks>).watch(context);
+		watch.start(async (call) => observer.advance(call, BACKGROUND_CONTEXT));
+		return { value: watch.value, detach: () => void watch.stop() };
+	};
+
+	build(names: readonly string[], context: Context): Promise<Built> {
+		return this.#seenAfter(this.#inner.build(names, context));
+	}
+
+	async scripts(kind: string, context: Context): Promise<readonly PluginScript[]> {
+		const scripts = await this.#seenAfter(this.#inner.scripts(kind, context));
+		// The page's first set: later web sets are a rollout's web step, whose report the apply's record has.
+		if (kind === WEB_KIND) this.#failures.webStarted(failedBuilds(scripts));
+		return scripts;
+	}
+
+	current(kind: string): readonly PluginScript[] | undefined {
+		return this.#inner.current(kind);
+	}
+
+	load<P extends Principal>(
+		host: Host<P>,
+		options: { readonly kind: string; readonly core: readonly PluginFacet<P>[]; readonly modules: HostPackages },
+		context: Context,
+	): Promise<LoadReport> {
+		return this.#seenAfter(this.#inner.load(host, options, context));
+	}
+
+	reload<P extends Principal>(host: Host<P>, built: Built, context: Context): Promise<ReloadReport> {
+		return this.#seenAfter(this.#inner.reload(host, built, context));
+	}
+
+	step<P extends Principal>(name: string, host: Host<P>): RolloutStep {
+		return this.#inner.step(name, host);
+	}
+
+	rollout(steps: readonly RolloutStep[], built: Built, context: Context): Promise<RolloutResult> {
+		return this.#seenAfter(this.#inner.rollout(steps, built, context));
+	}
+
+	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges> {
+		return this.#seenAfter(this.#inner.apply(steps, context));
+	}
+
+	installDependencies(name: string, context: Context): Promise<void> {
+		return this.#seenAfter(this.#inner.installDependencies(name, context));
+	}
+
+	watchBase(inputs: BaseInputs): Promise<void> {
+		return this.#inner.watchBase(inputs);
+	}
+
+	changedBase(context: Context): Promise<readonly string[]> {
+		return this.#inner.changedBase(context);
+	}
+
+	installPlugin(source: PluginSource, root: string, context: Context): Promise<readonly string[]> {
+		return this.#seenAfter(this.#inner.installPlugin(source, root, context));
+	}
+
+	close(): void {
+		this.#inner.close();
+	}
+
+	/** `call`'s outcome, once the discovery it may have made is seen (also when it rejected: a discovery may stand). */
+	async #seenAfter<T>(call: Promise<T>): Promise<T> {
+		try {
+			return await call;
+		} finally {
+			this.#see();
+		}
+	}
+
+	/** Publishes the last discovery's rows when Chord made a new discovery whose rows differ from the last ones. */
+	#see(): void {
+		const discovery = this.#inner.discovery;
+		if (discovery === this.#seen) return;
+		this.#seen = discovery;
+		const rows = rowsOf(discovery);
+		const last = this.discoveryRows.value;
+		if (sameRows(rows.plugins, last.plugins, samePlugin) && sameRows(rows.problems, last.problems, sameProblem))
+			return;
+		this.discoveryRows.set(rows);
+	}
+}
+
+/** The facet kind the page's scripts are. */
+const WEB_KIND = "web";
+
+/** `discovery` as rows: each plugin (its root and facet kinds, sorted) and each problem. */
+function rowsOf(discovery: Discovery): DiscoveryRows {
+	return {
+		plugins: discovery.plugins.map(({ name, root, facets }) => ({
+			plugin: name,
+			root,
+			facets: Object.keys(facets).sort(),
+		})),
+		problems: discovery.problems.map(({ path, root, error }) => ({ path, root, error })),
+	};
+}
+
+/** Whether `a` and `b` hold the same rows in the same order, compared by `same`. */
+function sameRows<R>(a: readonly R[], b: readonly R[], same: (x: R, y: R) => boolean): boolean {
+	return a.length === b.length && a.every((row, i) => same(row, b[i]!));
+}
+
+/** Whether two plugin rows are the same, field by field. */
+function samePlugin(a: PluginRow, b: PluginRow): boolean {
+	return (
+		a.plugin === b.plugin &&
+		a.root === b.root &&
+		a.facets.length === b.facets.length &&
+		a.facets.every((facet, i) => facet === b.facets[i])
+	);
+}
+
+/** Whether two problem rows are the same, field by field. */
+function sameProblem(a: ProblemRow, b: ProblemRow): boolean {
+	return a.path === b.path && a.root === b.root && a.error === b.error;
+}
+
+/** The plugins of `scripts` whose build failed, with its errors as the web step reports them. */
+function failedBuilds(scripts: readonly PluginScript[]) {
+	return scripts.flatMap(({ plugin, built }) =>
+		built.kind === "failed" ? [{ plugin: plugin.name, lines: [...built.errors] }] : [],
+	);
+}

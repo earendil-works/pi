@@ -50,6 +50,22 @@ describe("put rows", () => {
 		expect(() => T.rows.put({ id: "a", x: 1, b: false, meta: { a: 1n } }, 3)).toThrow(args);
 	});
 
+	it("reads a row's own fields only: an absent column named like an Object.prototype member is absent", () => {
+		const Vehicles = defineTable("vehicles", {
+			version: 1,
+			columns: { id: str(), constructor: opt(str()), toString: str({ default: "plain" }) },
+			key: ["id"],
+		});
+		const encoded = Vehicles.rows.put({ id: "a" }, 1);
+		expect(encoded.params).toEqual(["a", null, "plain", 1]);
+		expect(encoded.row).toEqual({ id: "a", toString: "plain" });
+		expect(Vehicles.rows.put({ id: "b", constructor: "Ford" }, 1).row).toEqual({
+			id: "b",
+			constructor: "Ford",
+			toString: "plain",
+		});
+	});
+
 	it("replaces lone surrogates in text", () => {
 		expect(T.rows.put({ id: "a\uD800", x: 1, b: false, meta: {} }, 3).row.id).toBe("a\uFFFD");
 	});

@@ -7,6 +7,8 @@ import { asChordError } from "../data/internal.ts";
 import { type Change, type Draft, type Prepared, type Tracker, track } from "../delta/index.ts";
 import type { JobHandle, Outcome, Run, StartOptions } from "../jobs/index.ts";
 import type { Job } from "../jobs/internal.ts";
+import { type CheckRead, type CheckResult, stageCheck } from "../store/cache-check.ts";
+import { CacheRefresh } from "../store/cache-step.ts";
 import type { Columns, PutRowOf, RowOf } from "../store/columns.ts";
 import type { Condition, SetOf } from "../store/expression.ts";
 import type { ColumnRefs, Query } from "../store/query.ts";
@@ -74,6 +76,13 @@ export interface Tx {
 		table: Table<C, K>,
 		where: (row: ColumnRefs<C>) => Condition,
 	): void;
+	/**
+	 * Runs `check` in the commit step, before this transaction's writes (ERNDL-1354): it reads caches through `read`
+	 * (an own cache, a `cached` member's), as adopted plus its commit group's earlier steps. Any throw refuses the
+	 * commit with that error; the object stays live. Run again if its group rolls back: a pure function of what it reads.
+	 * Synchronous: a function returning a promise is a type error (and refused `invalid/args` from untyped code).
+	 */
+	check(check: (read: CheckRead) => CheckResult): void;
 }
 
 /**
@@ -148,6 +157,8 @@ export class Transaction implements Tx {
 	#adoptions: readonly Adoption[] = [];
 	/** The table rows its commit's step changed, once it committed through the store. */
 	#rows = 0;
+	/** The error a step check refused its commit with last: the commit rejects with it unchanged. */
+	#refusal: unknown;
 
 	constructor(
 		documents: Documents,
@@ -328,6 +339,17 @@ export class Transaction implements Tx {
 		this.#changes(table).deleteWhere(where);
 	}
 
+	check(check: (read: CheckRead) => CheckResult): void {
+		this.#assertOpen();
+		const store = this.#documents.store;
+		if (store === undefined) throw new Error(`${this.#documents.label}: tx.check needs the host's store`);
+		this.stageStore(store).push(
+			stageCheck(check, (error) => {
+				this.#refusal = error;
+			}),
+		);
+	}
+
 	/** The changes `owner` staged in this transaction, made by `make` on its first use. */
 	stage<S extends Staged>(owner: object, make: () => S): S {
 		this.#assertOpen();
@@ -356,7 +378,10 @@ export class Transaction implements Tx {
 		this.#assertOpen();
 		if (this.#pending > 0)
 			throw new Error(`${this.#documents.label}: the callback settled before its pending tx operations`);
-		if (this.#tables !== undefined) this.#refreshQueries(this.#tables);
+		if (this.#tables !== undefined) {
+			this.#refreshCaches(this.#tables);
+			this.#refreshQueries(this.#tables);
+		}
 		this.#state = "committing";
 		this.#context.abortSignal?.throwIfAborted();
 		const adoptions: Adoption[] = [];
@@ -413,6 +438,8 @@ export class Transaction implements Tx {
 			await Promise.race([store.commit(staged, fence, withoutAbortSignal(this.#context)), this.#queued.promise]);
 		} catch (error) {
 			if (this.#state === "cut") throw this.#cutError();
+			// A step check's refusal is the plugin's own decision: the commit rejects with it, the object stays live.
+			if (error === this.#refusal) throw error;
 			throw this.#refused(error);
 		} finally {
 			this.#queued = undefined;
@@ -485,7 +512,7 @@ export class Transaction implements Tx {
 
 	/** The slot behind a handle of this object, after the handle's version fence (R15). */
 	#slotOf(handle: SingletonHandle<JsonObject> | KeyedHandle<JsonObject, unknown>): SingletonSlot | KeyedSlot {
-		// Handles are Chord's own: `self.state` made them.
+		// Handles are Chord's own: `self.document` made them.
 		const { slot, version } = handle as Singleton | Keyed;
 		slot.definition.assertVersion(version);
 		return slot;
@@ -566,6 +593,25 @@ export class Transaction implements Tx {
 		const refresh = new ReadRefresh(this.#writes!.store.reads, written, changes, this.#context);
 		this.#writes!.staged.push(refresh.write);
 		this.stage(refresh, () => refresh);
+	}
+
+	/**
+	 * Stages the caches' part of this commit (ERNDL-1354) when a cache keeps a written table current: in the step, after
+	 * the table writes staged so far, the keys they changed are read back; adopted with the commit's batch. A table's
+	 * cache is its owner's, loaded before the owner went live, so it exists already when the owner writes.
+	 */
+	#refreshCaches(tables: ReadonlyMap<TableHandle, TableChanges>): void {
+		if (!this.#writesCached(tables.keys())) return;
+		const refresh = new CacheRefresh([...tables.values()], this.#context);
+		this.#writes!.staged.push(refresh.write);
+		this.stage(refresh, () => refresh);
+	}
+
+	/** Whether a cache keeps one of the tables of `handles` current. */
+	#writesCached(handles: Iterable<TableHandle>): boolean {
+		const { caches } = this.#writes!.store;
+		for (const handle of handles) if (caches.get(handle.sql.table) !== undefined) return true;
+		return false;
 	}
 
 	/** Counts `read` as pending until the operation's promise settles (rule 3). */

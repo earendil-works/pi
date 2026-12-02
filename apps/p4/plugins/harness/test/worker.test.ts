@@ -30,7 +30,8 @@ describe("the harness core", () => {
 	it("names no kind and imports no other plugin", async () => {
 		const kinds = new Set<string>();
 		for (const { text } of await sources(PLUGINS)) {
-			for (const [, name] of text.matchAll(/defineThing(?:Family)?(?:<[^>]*>)?\(\s*"([^"]+)"/g)) kinds.add(name!);
+			for (const [, name] of text.matchAll(/define(?:Thing|Interface|Workspace)(?:<[^>]*>)?\(\s*"([^"]+)"/g))
+				kinds.add(name!);
 		}
 		assert.ok(kinds.has("notes.notes"), "the scan finds the plugins' kinds");
 		for (const { path, text } of await sources(HARNESS)) {

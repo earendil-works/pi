@@ -447,7 +447,7 @@ p2 runs on Chord v2 (`packages/chord`, `docs/design.md` there); the port's notes
   is there only while its binding granted it, else `undefined` (also while it loads again or failed: the last
   binding's grant holds). So test `granted`, never the member's presence: `liveWith`/`keptWith` do (they return
   `undefined` before the first binding); a worker that knows its grant uses `expectGranted`.
-- **Objects and state:** factories declare state with `defineState` (`defineTypedState` where pi-schema's optional
+- **Objects and state:** factories declare state with `defineDocument` (`defineTypedDocument` where pi-schema's optional
   fields are not JSON to TypeScript) and change it with `change(fn, ctx)`; derived members are `self.derive`; a
   `self.writable` is exposed through a derive. Natives (a Durable Harness, a database, a socket) are `self.open`
   values; another object reaches one through a single-native registry (`serveNative`, `nativeOf`): `WorkerProcess`

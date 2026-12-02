@@ -9,7 +9,7 @@
 //   node --conditions=source --experimental-strip-types test/examples/30-host-root.ts
 import { BACKGROUND_CONTEXT, withCancel } from "../../src/context/index.ts";
 import { arr, local, method, obj, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { type Ctx, createHost, defineFacet, sleep } from "../../src/host/index.ts";
 
 const context = BACKGROUND_CONTEXT;
@@ -22,7 +22,7 @@ const Notes = local("example.notes", {
 	members: { list: arr(str()), add: method(obj({ text: str() })) },
 });
 
-const List = defineState("example.list", {
+const List = defineDocument("example.list", {
 	schema: obj({ list: arr(str()) }),
 	version: 1,
 	initial: () => ({ list: [] }),
@@ -30,7 +30,7 @@ const List = defineState("example.list", {
 
 const facet = defineFacet<Principal>((host) => {
 	host.serve(Notes, (_, self) => {
-		const notes = self.state(List);
+		const notes = self.document(List);
 		return {
 			list: self.derive([notes], ([n]) => n.list),
 			add: async ({ text }, ctx) => {

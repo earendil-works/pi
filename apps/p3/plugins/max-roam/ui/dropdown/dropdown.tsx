@@ -1,15 +1,14 @@
-import { Dropdown, ScrollArea } from "@earendil-works/elanor-react";
-import type { ComponentProps } from "react";
-
-// elanor-react 0.1.1 does not export the Dropdown `*Props` types; each part's props, from the part.
-type DropdownItemProps = ComponentProps<typeof Dropdown.Item>;
-type DropdownListProps = ComponentProps<typeof Dropdown.List>;
-type DropdownPopupProps = ComponentProps<typeof Dropdown.Popup>;
-type DropdownPositionerProps = ComponentProps<typeof Dropdown.Positioner>;
-type ElanorDropdownTriggerProps = ComponentProps<typeof Dropdown.Trigger>;
-
+import {
+	Dropdown,
+	type DropdownItemProps,
+	type DropdownListProps,
+	type DropdownPopupProps,
+	type DropdownPositionerProps,
+	type DropdownTriggerProps as ElanorDropdownTriggerProps,
+	ScrollArea,
+} from "@earendil-works/elanor-react";
 import { CheckIcon } from "@earendil-works/p3/v1/web";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { classes, mergeClassName } from "../utils/class-names.ts";
 import styles from "./dropdown.module.css";
 
@@ -25,20 +24,15 @@ export interface DropdownTriggerProps extends Omit<ElanorDropdownTriggerProps, "
 }
 
 /** Elanor's variant for one of p2 Elanor's: Elanor's own trigger (`default`) is p2 Elanor's `field`. */
-// Elanor 0.1.1's trigger has no `variant` prop: the wrapper renders `data-variant` itself and the module CSS
-// carries the ghost styling (p2 Elanor's own, below), so nothing is passed to Elanor.
 export const elanorVariant = (variant: DropdownTriggerVariant): "default" | "ghost" =>
 	variant === "ghost" ? "ghost" : "default";
 
-/** Elanor's `Dropdown.Trigger`, its variant named as p2 Elanor names it (`field`, `ghost`). Renders `data-variant`. */
-export function Trigger({ variant = "field", className, ...props }: DropdownTriggerProps) {
-	return (
-		<Dropdown.Trigger
-			{...props}
-			data-variant={elanorVariant(variant)}
-			className={mergeClassName(styles.trigger, className)}
-		/>
-	);
+/**
+ * Elanor's `Dropdown.Trigger` with p2 Elanor's variant names (`field`, `ghost`). Elanor sets `data-variant` from
+ * `variant`, overwriting one passed in.
+ */
+export function Trigger({ variant = "field", ...props }: DropdownTriggerProps) {
+	return <Dropdown.Trigger {...props} variant={elanorVariant(variant)} />;
 }
 
 /** The space between a trigger and its popup, in pixels: `semantic.dimension.space.gap.x-small`. */

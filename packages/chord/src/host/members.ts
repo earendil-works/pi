@@ -33,6 +33,7 @@ import {
 	type RegistryRecord,
 } from "../registries/internal.ts";
 import { type Derive, type DeriveInput, type DeriveSource, NativeSource } from "../state/internal.ts";
+import { type CachedCaches, checkCached, type OwnCaches } from "./cached-member.ts";
 import { type EventNode, OwnEventSource, type SourceOwner } from "./events.ts";
 import { type OwnQuery, type QueriesImplementation, resolveQueries } from "./named-query.ts";
 import { ReferenceOrdered } from "./ordered-member.ts";
@@ -57,6 +58,8 @@ export type Members = {
 	readonly queries: ReadonlyMap<string, QueriesImplementation>;
 	/** The ordered members (ERNDL-1317): the attempt's own sources (`self.ordered`). */
 	readonly ordered: ReadonlyMap<string, OrderedSource>;
+	/** The `cached` members (ERNDL-1354): the attempt's own caches (`self.cache`), by their facts' names. */
+	readonly cached: ReadonlyMap<string, CachedCaches>;
 };
 
 /**
@@ -118,19 +121,20 @@ export function grantedImplementation(
 /**
  * Checks what a factory returned (plugin code; a remote one's as `grantedImplementation` exposed it): exactly the
  * contract's members, a remote one's plain members and the granted ones. `sources` owns the attempt's own event
- * sources (none declared: `undefined`), `ordered` lists its own ordered sources. Errors name the member (the failure
- * cause adds the object).
+ * sources (none declared: `undefined`), `ordered` lists its own ordered sources, `caches` tells its own caches (none
+ * declared: `undefined`). Errors name the member (the failure cause adds the object).
  */
 export function checkImplementation(
 	contract: Contract,
 	implementation: unknown,
 	sources: SourceOwner | undefined,
 	ordered: readonly OrderedSource[],
+	caches: OwnCaches | undefined,
 	granted: ReadonlySet<string>,
 ): Members {
 	// The member check establishes the shape.
 	const members = grantedMembers(currentVersion(contract), granted);
-	return checkMembers(members, implementation as Implementation, sources, ordered);
+	return checkMembers(members, implementation as Implementation, sources, ordered, caches);
 }
 
 type Implementation = { readonly [member: string]: unknown };
@@ -156,6 +160,9 @@ const NO_QUERIES: ReadonlyMap<string, QueriesImplementation> = new Map();
 
 /** No ordered members: shared, never written. */
 const NO_ORDERED: ReadonlyMap<string, OrderedSource> = new Map();
+
+/** No `cached` members: shared, never written. */
+const NO_CACHED: ReadonlyMap<string, CachedCaches> = new Map();
 
 /** The refusal of an ordered member implemented by a reference's ordered member (a facade, D232 6a). */
 export function reexposedOrdered(member: string): Error {
@@ -259,10 +266,11 @@ const NO_KEYED = new Map<string, KeyedBinding>();
  * method without arguments is called with the context alone.
  */
 function checkMembers(
-	{ state, methods, keyed, events, queries, ordered }: MembersData,
+	{ state, methods, keyed, events, queries, ordered, cached }: MembersData,
 	implementation: Implementation,
 	sources: SourceOwner | undefined,
 	orderedSources: readonly OrderedSource[],
+	caches: OwnCaches | undefined,
 ): Members {
 	// for-in over its own keys: `Object.keys` made a list per attempt.
 	for (const member in implementation) {
@@ -273,7 +281,8 @@ function checkMembers(
 			!keyed.has(member) &&
 			!events.has(member) &&
 			!queries.has(member) &&
-			!ordered.has(member)
+			!ordered.has(member) &&
+			!cached.has(member)
 		) {
 			throw new Error(`${member}: not a member`);
 		}
@@ -310,6 +319,7 @@ function checkMembers(
 		events: NO_EVENTS,
 		queries: NO_QUERIES,
 		ordered: NO_ORDERED,
+		cached: NO_CACHED,
 	};
 	for (const [member, { key }] of keyed) {
 		const resolved = resolveKeyed(own(member));
@@ -325,6 +335,7 @@ function checkMembers(
 	if (events.size > 0) checked.events = checkEvents(events, own, sources);
 	if (queries.size > 0) checked.queries = checkQueries(queries, own);
 	if (ordered.size > 0) checked.ordered = checkOrdered(ordered, own, orderedSources);
+	if (cached.size > 0) checked.cached = checkCached(cached, own, caches);
 	return checked;
 }
 

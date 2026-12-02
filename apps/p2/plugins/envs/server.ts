@@ -3,8 +3,8 @@ import { nul, num, obj, str, union } from "@earendil-works/pi-schema";
 import {
 	type AcceptsTable,
 	contribute,
+	defineDocument,
 	defineFacet,
-	defineState,
 	deriveTyped,
 	followNative,
 	forbidden,
@@ -53,14 +53,14 @@ const ENVS_ACCEPTS: AcceptsTable<typeof Envs> = {
 };
 
 /** The configurations' revisions last seen (null before the first), and the workers to stop once idle. */
-const Restarts = defineState("p2.env-restarts", {
+const Restarts = defineDocument("p2.env-restarts", {
 	schema: obj({ revisions: union([record(str()), nul()]), pending: record(num()) }),
 	version: 1,
 	initial: () => ({ revisions: null, pending: {} }),
 });
 
 /** The latest test of each environment, with the revision of the configuration it tested. */
-const Tests = defineState("p2.env-tests", {
+const Tests = defineDocument("p2.env-tests", {
 	schema: obj({ tests: record(obj({ revision: str(), test: EnvTestSchema })) }),
 	version: 1,
 	initial: () => ({ tests: {} }),
@@ -74,7 +74,7 @@ export default defineFacet((host) => {
 		const status = self.get(StatusStore, {});
 		const hosts = self.get(Hosts, {});
 		const store = self.get(ChildStore, {});
-		const restarts = self.state(Restarts);
+		const restarts = self.document(Restarts);
 		const changes = deriveTyped(
 			self,
 			[service.configs, catalog.sessions, status.statuses, hosts.workers, store.children],
@@ -114,7 +114,7 @@ export default defineFacet((host) => {
 		const server = self.get(Server, {});
 		const catalog = self.get(Catalog, {});
 		const children = self.get(ChildStore, {});
-		const tested = self.state(Tests);
+		const tested = self.document(Tests);
 		const store = self.open(
 			async () => {
 				const opened = new EnvStore(server.info.value.dataDir);

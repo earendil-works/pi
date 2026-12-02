@@ -3,16 +3,17 @@
 // app. Once values in its version came (the first ones, before the page's first render: it starts with the page's
 // host-lifetime objects, which the page renders after), it emulates the browser's overlay, applies those values and
 // every change the app sends, and answers the app's pointer in the titlebar area with the control under it
-// (`controls.ts`), with the latest values' number; until then (an app of another version, malformed first values) the
-// page keeps its own layout and overlay and answers nothing. It answers `ready` once at its start and to each `show`
-// the app sends after a commit: once the page's first frame with content is on screen and the frame with the latest
-// values is, with the latest values' number (the app uncovers the page only on a `ready` with a number it sent after
-// the document's commit: no flash). A page that comes back from the back-forward cache needs nothing of its own: the
-// app's `show` asks it. A bridge that stops (an apply of the plugin replaced or removed it) says `bye`: the app asks
-// again, so an answer of its about the pointer counts no more. Removed for good, it also takes the safe areas off the
-// page, which is laid out as in a browser again (Astra, review round 7: else a removed bridge's last values stayed). A
-// malformed message from the app is ignored and reported: the page keeps the values it had; one in another version is
-// ignored quietly.
+// (`controls.ts`), with the latest values' number (a pointer given before, once they came); until then (an app of
+// another version, malformed first values) the page keeps its own layout and overlay, taking an earlier code's off (one
+// it cannot take over: also when the app's global is gone), and answers nothing. It answers `ready` once at its start
+// and to each `show` the app sends after a commit: once the page's first frame with content is on screen and the frame
+// with the latest values is, with the latest values' number (the app uncovers the page only on a `ready` with a number
+// it sent after the document's commit: no flash). A page that comes back from the back-forward cache needs nothing of
+// its own: the app's `show` asks it. A bridge that stops (an apply of the plugin replaced or removed it) says `bye`:
+// the app asks again, so an answer of its about the pointer counts no more. Removed for good, it also takes the safe
+// areas off the page, which is laid out as in a browser again (Astra, review round 7: else a removed bridge's last
+// values stayed). A malformed message from the app is ignored and reported: the page keeps the values it had; one in
+// another version is ignored quietly.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -29,11 +30,12 @@ import {
 	HostValues,
 	inThisVersion,
 	type PageMessage,
+	type Point,
 	type SafeAreas,
 	VERSION,
 } from "./bridge.ts";
 import { TitlebarControls } from "./controls.ts";
-import { applySafeAreas, emulateOverlay, type Overlay, withdrawSafeAreas } from "./safe-areas.ts";
+import { applySafeAreas, emulateOverlay, type Overlay, withdrawLayout } from "./safe-areas.ts";
 
 /** Serves the page's side of the host bridge on `host` (Chord's: this page's). */
 export function servePageBridge(host: FacetHost<P3Principal>): void {
@@ -43,7 +45,7 @@ export function servePageBridge(host: FacetHost<P3Principal>): void {
 			(bridge, reason) => {
 				bridge?.stop();
 				// The plugin removed (`end`); replaced (`reload`), the next code takes the layout over as it is.
-				if (reason.kind === "end") bridge?.withdraw();
+				if (reason.kind === "end") withdrawLayout();
 			},
 		);
 	});
@@ -53,7 +55,12 @@ export function servePageBridge(host: FacetHost<P3Principal>): void {
 function pageBridge(): PageBridge | undefined {
 	// A trust boundary: the app's global, or whatever else the page put there.
 	const global = (globalThis as { readonly piHost?: unknown }).piHost;
-	if (typeof global !== "object" || global === null) return undefined;
+	if (typeof global !== "object" || global === null) {
+		// An earlier code's layout, with the app's global gone since (Astra, review round 9); a browser's page has
+		// none.
+		withdrawLayout();
+		return undefined;
+	}
 	return new PageBridge(global);
 }
 
@@ -67,6 +74,8 @@ type Started = { readonly overlay: Overlay | undefined; readonly controls: Title
 class PageBridge {
 	/** The overlay and the answers about the pointer, once values in this version came. */
 	#started: Started | undefined;
+	/** The app's latest pointer while no values in this version came: the answers start with it. */
+	#pointer: { readonly ask: number; readonly at: Point | null } | undefined;
 	readonly #cancelFirst: () => void;
 	/** Whether the page's first frame with content is on screen. */
 	#shown = false;
@@ -89,7 +98,8 @@ class PageBridge {
 		// Checked against `HostMessage` just now.
 		const checked = message as HostMessage;
 		if (checked.kind === "pointer") {
-			this.#started?.controls.pointer(checked.ask, checked.at);
+			if (this.#started === undefined) this.#pointer = { ask: checked.ask, at: checked.at };
+			else this.#started.controls.pointer(checked.ask, checked.at);
 			return;
 		}
 		const { kind, safeAreas, sequence } = checked;
@@ -103,16 +113,13 @@ class PageBridge {
 	constructor(first: unknown) {
 		send({ kind: "hello", version: VERSION });
 		addEventListener(HOST_EVENT, this.#received);
-		// An app of another version: the page keeps its own layout and overlay and says `hello`, which tells the app.
-		if (inThisVersion(first)) {
-			const why = checkValue(HostValues, first);
-			if (why === undefined) {
-				// Checked against `HostValues` just now.
-				const { safeAreas, sequence } = first as HostValues;
-				this.#apply(safeAreas, sequence);
-			} else {
-				reportError("host-bridge: malformed first values from the app", why, BACKGROUND_CONTEXT);
-			}
+		const values = firstValues(first);
+		if (values === undefined) {
+			// The page keeps its own layout and overlay, not an earlier code's of this plugin, which it cannot take
+			// over (Astra, review round 8: a bridge of another version kept the one before's for good).
+			withdrawLayout();
+		} else {
+			this.#apply(values.safeAreas, values.sequence);
 		}
 		this.#cancelFirst = whenShown(() => {
 			this.#shown = true;
@@ -129,11 +136,6 @@ class PageBridge {
 		this.#cancelSettle();
 	}
 
-	/** Takes the safe areas off the page, once stopped for good: the page is laid out as in a browser again. */
-	withdraw(): void {
-		if (this.#started !== undefined) withdrawSafeAreas(this.#started.overlay);
-	}
-
 	/**
 	 * Applies values numbered `sequence` (the first ones start the overlay and the controls); an answer owed waits for
 	 * their frame.
@@ -147,6 +149,9 @@ class PageBridge {
 			),
 		};
 		applySafeAreas(areas, this.#started.overlay);
+		// A pointer the app gave before (Astra, review round 9: malformed first values, valid ones later).
+		if (this.#pointer !== undefined) this.#started.controls.pointer(this.#pointer.ask, this.#pointer.at);
+		this.#pointer = undefined;
 		if (this.#owed) this.#settle();
 	}
 
@@ -173,6 +178,21 @@ class PageBridge {
 		this.#owed = false;
 		send({ kind: "ready", version: VERSION, sequence: this.#sequence });
 	}
+}
+
+/**
+ * The app's first values, or `undefined`: an app of another version (the page says `hello`, which tells the app), or
+ * malformed values (reported).
+ */
+function firstValues(first: unknown): HostValues | undefined {
+	if (!inThisVersion(first)) return undefined;
+	const why = checkValue(HostValues, first);
+	if (why === undefined) {
+		// Checked against `HostValues` just now.
+		return first as HostValues;
+	}
+	reportError("host-bridge: malformed first values from the app", why, BACKGROUND_CONTEXT);
+	return undefined;
 }
 
 /**

@@ -40,6 +40,8 @@ sealed class PageHost : IPageView
 	readonly Action<CoreWebView2> prepare;
 	/// <summary>The Pi's profile key (PiProfile), from its channel.</summary>
 	readonly string key;
+	// Set in SetUp, before the model starts: the model calls into the view only once started (`IPageView`'s calls below
+	// use them unchecked).
 	CoreWebView2? core;
 	WebViewBridge? bridge;
 	SafeAreas? areas;
@@ -56,22 +58,18 @@ sealed class PageHost : IPageView
 
 	/// <summary>
 	/// A web view not started yet (<see cref="StartAsync"/>), painted <paramref name="background"/>, for the Pi at the
-	/// other end of <paramref name="channel"/>, which <paramref name="prepare"/> makes ready in the web view;
-	/// <paramref name="pageProcessEndedUnshown"/> carries the web view's it replaces (PageModel).
+	/// other end of <paramref name="channel"/>, which <paramref name="prepare"/> makes ready in the web view, recovering
+	/// within the window's <paramref name="budget"/> (PageModel).
 	/// </summary>
 	public PageHost(
-		Color background, IPiChannel channel, Action<CoreWebView2> prepare, PageEvents events,
-		bool pageProcessEndedUnshown)
+		Color background, IPiChannel channel, Action<CoreWebView2> prepare, PageEvents events, RecoveryBudget budget)
 	{
 		View = new WebView2 { DefaultBackgroundColor = background };
 		this.events = events;
 		this.prepare = prepare;
 		key = channel.Key;
-		model = new PageModel(channel, this, TimeSpan.FromSeconds(1), pageProcessEndedUnshown);
+		model = new PageModel(channel, this, budget, TimeSpan.FromSeconds(1));
 	}
-
-	/// <summary>Whether the page's process ended and no page came on screen since (PageModel).</summary>
-	public bool PageProcessEndedUnshown => model.PageProcessEndedUnshown;
 
 	/// <summary>Starts the web view in <paramref name="started"/>, then signs in.</summary>
 	public async Task StartAsync(Task<CoreWebView2Environment> started)
@@ -80,8 +78,7 @@ sealed class PageHost : IPageView
 		if (model.Closed) return;
 		environment = ready;
 		ready.BrowserProcessExited += OnBrowserProcessExited;
-		// From the environment's start to the web view set up, a browser that ends is caught here, wherever it ended
-		// (Astra, review round 1 and the Polish review; Opus, the Polish re-review).
+		// From the environment's start to the web view set up, a browser that ends is caught here, wherever it ended.
 		try
 		{
 			HoldBrowser(ready);
@@ -113,7 +110,9 @@ sealed class PageHost : IPageView
 
 	/// <summary>
 	/// Sets <paramref name="started"/> up: page zoom 1 (the safe areas are the page's CSS pixels), no browser chrome,
-	/// the bridge, the channel's preparation and the events.
+	/// the bridge, the channel's preparation and the events. DevTools and the browser's own keys (reload, find, print)
+	/// stay as WebView2 has them in every build while the app is a developer's; the packaged app decides them
+	/// (ERNDL-1087).
 	/// </summary>
 	void SetUp(CoreWebView2 started)
 	{
@@ -121,13 +120,13 @@ sealed class PageHost : IPageView
 		started.Settings.IsPinchZoomEnabled = false;
 		started.Settings.IsSwipeNavigationEnabled = false;
 		started.Settings.IsStatusBarEnabled = false;
-		bridge = new WebViewBridge(started, ObserveScript, ObserveInstall);
+		bridge = new WebViewBridge(started, ObserveScript);
 		if (areas is not null) bridge.Update(areas);
 		prepare(started);
 		started.NavigationStarting += OnNavigationStarting;
 		started.NewWindowRequested += OnNewWindowRequested;
-		// A link in a frame, a redirect or a script's navigation to another app's scheme never reaches NavigationStarting
-		// as one this window decides: WebView2 asks here, and the app opens no other app but on a person's click.
+		// A frame's link to another app's scheme never reaches NavigationStarting: WebView2 asks here, and the window
+		// opens another app only from its own decisions (PageNavigation).
 		started.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
 		started.ContentLoading += OnContentLoading;
 		started.NavigationCompleted += OnNavigationCompleted;
@@ -136,8 +135,8 @@ sealed class PageHost : IPageView
 
 	/// <summary>
 	/// Holds the browser process <paramref name="environment"/> lists; an environment that lists none has lost it. One
-	/// that cannot say leaves it unknown (Astra, the Polish re-review: taken for ended, it hid the start's own error);
-	/// the environment's own event still says when it ends.
+	/// that cannot say leaves it unknown (taken for ended, it hid the start's own error); the environment's own event
+	/// still says when it ends.
 	/// </summary>
 	void HoldBrowser(CoreWebView2Environment environment)
 	{
@@ -197,8 +196,7 @@ sealed class PageHost : IPageView
 		}
 		catch (Win32Exception)
 		{
-			// It runs but cannot be opened: unknown, never taken for ended (Astra, the Polish re-review); the
-			// environment still says when it ends.
+			// It runs but cannot be opened: unknown, never taken for ended; the environment still says when it ends.
 			process?.Dispose();
 			browser = new BrowserProcess.Unknown();
 		}
@@ -250,53 +248,40 @@ sealed class PageHost : IPageView
 	/// <summary>Tells the model if the script <paramref name="sent"/> fails, with the document it was sent to.</summary>
 	async void ObserveScript(Task sent)
 	{
-		int generation = model.Generation;
+		var to = model.Sending;
 		try
 		{
 			await sent;
 		}
 		catch (Exception error)
 		{
-			model.ScriptFailed(error, generation);
-		}
-	}
-
-	/// <summary>Tells the model if the install <paramref name="installing"/> fails.</summary>
-	async void ObserveInstall(Task installing)
-	{
-		int signIn = model.SignIns;
-		try
-		{
-			await installing;
-		}
-		catch (Exception error)
-		{
-			model.InstallFailed(error, signIn);
+			model.ScriptFailed(error, to);
 		}
 	}
 
 	void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
 	{
-		var decision = args.IsRedirected
-			? model.Redirecting(args.Uri)
-			: model.NavigationStarting(args.NavigationId, args.Uri);
-		if (decision == Navigation.Allow) return;
-		args.Cancel = true;
-		// Only a person's click opens another app; a page's script or a redirect does not.
-		if (decision == Navigation.OpenOutside && args.IsUserInitiated && !args.IsRedirected) OpenOutside(args.Uri);
+		var cause = new NavigationCause(args.IsUserInitiated, args.IsRedirected);
+		var decision = model.NavigationStarting(args.NavigationId, args.Uri, cause);
+		args.Cancel = decision is not Navigation.Allow;
+		OpenOutside(decision);
 	}
 
 	void OnNewWindowRequested(CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs args)
 	{
+		// Never a window of WebView2's own.
 		args.Handled = true;
-		if (model.Closed || !args.IsUserInitiated) return;
-		if (PageNavigation.DecideNewWindow(args.Uri) == Navigation.OpenOutside) OpenOutside(args.Uri);
+		OpenOutside(model.NewWindow(args.Uri, args.IsUserInitiated));
 	}
 
 	/// <summary>
-	/// Opens <paramref name="uri"/> in the person's default app for it; one that fails to open changes nothing here.
+	/// Opens the address <paramref name="decision"/> gives the person's default app, if it does; one that fails to open
+	/// changes nothing here.
 	/// </summary>
-	static void OpenOutside(string uri) => _ = Launcher.LaunchUriAsync(new Uri(uri));
+	static void OpenOutside(Navigation decision)
+	{
+		if (decision is Navigation.OpenOutside open) _ = Launcher.LaunchUriAsync(open.Address);
+	}
 
 	void OnContentLoading(CoreWebView2 sender, CoreWebView2ContentLoadingEventArgs args) =>
 		model.ContentLoading(args.NavigationId, args.IsErrorPage);
@@ -313,14 +298,11 @@ sealed class PageHost : IPageView
 		or CoreWebView2WebErrorStatus.ServerUnreachable or CoreWebView2WebErrorStatus.Timeout;
 
 	/// <summary>
-	/// A message of the top-level document (WebView2 delivers no frame's here), read only when it is from the Pi's
-	/// origin.
+	/// A message of the top-level document (WebView2 delivers no frame's here), taken by the model from the Pi's origin
+	/// only.
 	/// </summary>
-	void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
-	{
-		string source = args.Source;
-		if (model.Admits(source)) model.Message(source, args.WebMessageAsJson);
-	}
+	void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args) =>
+		model.Message(args.Source, args.WebMessageAsJson);
 
 	/// <summary>
 	/// The page's process ended: the model signs in again with a fresh owner link. The browser's ended: this view is
@@ -349,6 +331,6 @@ abstract record BrowserProcess
 	/// <summary>Running when looked up, held by <paramref name="Process"/>'s handle.</summary>
 	public sealed record Held(Process Process) : BrowserProcess;
 
-	/// <summary>Ended (the environment listed none, it could not be opened, or the environment said so).</summary>
+	/// <summary>Ended (the environment listed none, it was gone when looked up, or the environment said so).</summary>
 	public sealed record Ended : BrowserProcess;
 }

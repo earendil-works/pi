@@ -11,7 +11,7 @@ coding app's list of sessions) lists Deploy fix but not Rotate keys, and reading
 
 ## What you'll learn
 
-- **The session workspace and its agent thing:** the family member `sessions.session` (leaf, `agent: true`), the agent
+- **The session workspace and its agent thing:** the workspace kind `sessions.session` (leaf, `agent: true`), the agent
   thing `harness.agent` (`AgentKind`) made as a **fixed seed** (`makeThing(..., { fixed, seed })`), served on the
   server.
 - **The agent thing's ticks:** Read, Send, Stop, Model & location (`setModel`, `moveLocation`), Archive; private
@@ -85,7 +85,7 @@ leaves alone aren't sent, so the server fills them from the same defaults.*
 the model. But agents are a party, not a thing ([chapter 7](07-who-may.md)), and a workspace's own ticks only manage the
 workspace (Make, Link, Manage people, ...). Where would "Kim may watch but not type" go?
 
-**Example.** A session S is a workspace of the family member `sessions.session`: a **leaf** (it holds things and
+**Example.** A session S is a workspace of the workspace kind `sessions.session`: a **leaf** (it holds things and
 people, never workspaces) with `agent: true` (the things layer puts the party "this session's agent" into it when it is
 made). Right after S's commit, the sessions plugin makes S's **agent thing** A, of the kind `harness.agent`. A holds
 the main agent and its subagents, each with its own conversation, model and location. Kim's "watch, don't type" is
@@ -177,7 +177,7 @@ rechecked just before the commit. Where the session starts is decided by one tab
 | left out, and the defaults name a usable location with a folder | there |
 | left out, otherwise | a folder of its own on This device, if usable; else on no machine |
 
-"May use" is the machine rule of [chapter 9](09-families-machines.md), checked in the session's parent at the commit.
+"May use" is the machine rule of [chapter 9](09-interfaces-machines.md), checked in the session's parent at the commit.
 
 *Making Deploy fix: `making` resolves the input before the commit; the agent thing comes right after it, as a fixed
 seed.*
@@ -188,14 +188,14 @@ sequenceDiagram
   participant W as Server: Workspace (p3)
   participant X as Server: sessions plugin
   participant S as Server: things store
-  P->>W: make(WorkspaceKind, { familyMember: SessionWorkspace, input: { model } })
+  P->>W: makeWorkspace({ kind: "sessions.session", input: { model } })
   W->>X: making: nearest defaults fill location, shared
   X-->>W: { input: resolved, requires: [Use on This device, model offered] }
   W->>W: recheck requires
   rect rgb(255,244,229)
   W->>S: commit: S, Anna and S's agent party put in, Anna's ticks
   end
-  S-->>P: { thing: Deploy fix }
+  S-->>P: { workspace: Deploy fix }
   S->>X: made(...)
   X->>S: makeThing(AgentKind, { fixed: true, seed: "agent" })
 ```
@@ -209,7 +209,7 @@ The sessions and harness plugins are built in; their declarations show what a se
 
 ```ts
 // excerpt: sessions/contract.ts
-// the session family member
+// the session workspace kind
 /** Where a new session starts: a checked location, a folder of its own on this device's machine, or nowhere. */
 export const StartLocation = union([
   obj({ kind: lit("at"), location: Location }),
@@ -217,8 +217,7 @@ export const StartLocation = union([
   obj({ kind: lit("nowhere") }),
 ]);
 
-export const SessionWorkspace = WorkspaceKind.familyMember("sessions.session", {
-  version: 1,
+export const SessionWorkspace = defineWorkspace("sessions.session", {
   leaf: true,
   agent: true,                                       // its own agent is present in it
   makers: "anyone",                                  // people, and agents with the Make tick
@@ -227,6 +226,7 @@ export const SessionWorkspace = WorkspaceKind.familyMember("sessions.session", {
   // What `making` resolves; the pending make stores it and `made` gets it.
   resolved: obj({ shared: bool(), model: ModelChoiceOrNull, location: StartLocation, opensWith: ViewOrNull }),
   defaultTicks: { agents: [MAKE_ANY] },             // capped by each kind's makers: the content kinds
+  views: ["transcript.session"],                     // its own view: the transcript plugin's workspacePage registers it
 });
 ```
 
@@ -281,8 +281,8 @@ The sessions plugin's server part, in shape (the resolving follows the tables ab
 
 ```ts
 // excerpt: sessions/server.ts
-// the session family member's server part, in shape
-thingFamilyMemberServer(host, SessionWorkspace, {
+// the session workspace kind's hooks, in shape
+workspaceServer(host, SessionWorkspace, {
   making: async ({ workspace, parent, input, by }, ctx) => {
     const resolved = await resolveStart(parent, input, by, ctx);          // nearest defaults as the server, start table
     await (await ctx.get(SessionsStore, {})).insert({ session: workspace, ...resolved }, ctx);   // S's row and folder
@@ -321,9 +321,9 @@ explains reading the nearest thing of a kind). The location picker is chapter 9'
 // input, so the server fills them from the nearest session defaults.
 
 import { type ReactNode, useState } from "react";
-import { type Location, type ModelChoice, SessionDefaultsKind, SessionWorkspace, WorkspaceKind, withTicks } from "@earendil-works/p4/v1";
+import { type Location, mayMake, type ModelChoice, SessionDefaultsKind, SessionWorkspace, withTicks } from "@earendil-works/p4/v1";
 import {
-  ModelPicker, useAction, useMakeIn, useMessages, useNearest, useNewSessionModels, useWatch,
+  ModelPicker, useAction, useMessages, useNearest, useNewSessionModels, useWatch, useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
@@ -338,13 +338,17 @@ export function NewSessionForm({ project, onMade }: { project: string; onMade: (
   const nearest = useNearest(SessionDefaultsKind, project);
   // The defaults the server will use, when the person may read them; undefined while loading or unreadable.
   const defaults = useWatch(nearest.kind === "found" ? withTicks(nearest.ref, "read")?.defaults : undefined);
-  const makeIn = useMakeIn();
+  const projectWs = useWorkspace(project);
+  // Make gives `makeWorkspace`; `makes` says whether a session may be made here (the server checks again on submit).
+  const make = projectWs.kind === "ready" ? withTicks(projectWs.ref, "make") : undefined;
+  const makes = useWatch(projectWs.kind === "ready" ? projectWs.ref.makes : undefined);
   const action = useAction();
   const [draft, setDraft] = useState<Draft>({});
   const start = () =>
     action.run(async (ctx) => {
-      const { thing } = await makeIn(project, WorkspaceKind, { familyMember: SessionWorkspace, name: t("newSession"), input: draft }, ctx);
-      onMade(thing);
+      if (make === undefined) return;
+      const { workspace } = await make.makeWorkspace({ kind: SessionWorkspace.name, name: t("newSession"), input: draft }, ctx);
+      onMade(workspace);
     });
   // What each field shows: the person's choice, else the readable default; undefined: "Use workspace default".
   const model = draft.model !== undefined ? draft.model : defaults?.model;
@@ -365,7 +369,7 @@ export function NewSessionForm({ project, onMade }: { project: string; onMade: (
         <option value="shared">{t("shared")}</option>
         <option value="private">{t("private")}</option>
       </select>
-      <button type="submit">{t("start")}</button>
+      <button type="submit" disabled={make === undefined || makes === undefined || !mayMake(makes, SessionWorkspace)}>{t("start")}</button>
       {action.error && <p role="alert">{action.error}</p>}
     </form>
   );
@@ -380,12 +384,13 @@ function Field({ known, children }: { known: boolean; children: ReactNode }) {
 }
 ```
 
-- **`makeIn(project, WorkspaceKind, { familyMember: SessionWorkspace, name, input }, ctx)`** is the page's make; the
-  server checks that `makes` offers the session family member in p3, then runs `making`.
+- **`Workspace.makeWorkspace({ kind, name, input }, ctx)`** on the project's reference is the page's make of a
+  workspace (`makeIn` makes things); the server checks that `makes` offers the session workspace kind in p3, then runs
+  `making`.
 - **The form opens nothing itself:** it hands the new session to `onMade`. The coding app shows the form as a sheet
   (`useSheet`, inside its `SheetFrame`: a modal on desktop, a full-screen sheet on a phone; Back, Escape, the backdrop
   and the close button call `sheet.close()`) and ends it with
-  `sheet.finish(() => route.go(session))` (chapter 12): the sheet's history entry goes first, then the session opens
+  `route.go(session)` (chapter 12): a navigation leaves the sheet's history entry first, then the session opens
   inside the app, so Back from it returns to where Anna was. `useOpenWorkspace` would leave the app for the session's
   own address.
 - **Shown is not sent.** Each field shows the nearest defaults Anna may read, live; a field she leaves alone stays out
@@ -589,7 +594,7 @@ here has it, so the cap allows it). Her Transcript has no composer. Crumbs above
 `session.things(AgentKind)`, calls `moveLocation` for its own conversation; the server checks the agents' Work on This
 device and the folder, and stores it. The card reads "Moved to /home/anna/p3-release", and the next bash runs there. A
 move to build-box is accepted the same way, but bash there waits for the ssh plugin's worker part (the open point of
-[chapter 9](09-families-machines.md)).
+[chapter 9](09-interfaces-machines.md)).
 
 **Anna starts "Rotate keys" privately.** `shared: false`: `making` answers `showsPeople: false`, and A is made without
 Everyone's Read and Send. Leo isn't present in S: it isn't in his rail, not even as a name, and p3's session count he
@@ -599,11 +604,11 @@ sees doesn't change.
 
 | API | What it does |
 |---|---|
-| `sessions.session` (`SessionWorkspace`) | the session family member: a leaf with `agent: true`; its make input and `resolved` ([reference](16-reference.md)) |
+| `sessions.session` (`SessionWorkspace`) | the session workspace kind: a leaf with `agent: true`; its make input and `resolved` ([reference](16-reference.md)) |
 | `harness.agent` (`AgentKind`) | the agent thing: Read, Send, Stop, Model & location (`setModel`, `moveLocation`), Archive (`setArchived`) |
 | `makeThing(things, Kind, { ..., seed, fixed, without }, ctx)` | the server's make; `seed` makes it retry-safe, `fixed` ties it to its workspace |
 | `resolved`, `requires`, `showsPeople` in `making`'s answer | what `made` gets; checks redone before the commit; a private session |
-| `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()` | the page's make in any workspace |
+| `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()`; `Workspace.makeWorkspace({ kind, name, input })` | the page's make of a thing in any workspace; of a workspace right below one |
 | `useNewSessionModels(workspace)`, `useSessionModels(session)` | the models a new session would get, the models a session's agents get |
 | `useNearest(SessionDefaultsKind, workspace)` | the nearest session defaults, to show what an untouched field becomes (chapter 12) |
 | `ModelPicker { models, value, onChange? }` | picks a `ModelChoice`; read-only without `onChange` |

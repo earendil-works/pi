@@ -1,39 +1,48 @@
 // Clicks and scrolls on the page's part of the full-screen bar's row, passed on to the page in the transparent mode
 // (FullScreenBar.swift), with public API only. While the bar is on screen, its window takes every mouse event in its
-// row; the app looks at its mouse events first (MouseMonitor): a press of any button or a scroll for the bar's window
+// row; the app looks at its mouse events first (EventMonitor): a press of any button or a scroll for the bar's window
 // (the window holding our window buttons while in full screen, found without its class name) at a point of the titlebar
 // area is made again for the page's window at the same screen point and sent there instead, its button and movement or
 // its scroll's deltas and phases kept. Each button's drags and release follow its own press, while another button may
 // be pressed too; none is followed past the window's full screen. A press on a window button is AppKit's, also while
-// the page's titlebar area reaches under the buttons as they fade (`NSWindow.windowButton(at:)`). The pointer's moves
-// are not passed on: the page shows no hover, tooltip or cursor of its own in the bar's row (README, "Known limits").
+// the page's titlebar area reaches under the buttons as they fade (`NSWindow.windowButton(at:)`). Neither the pointer's
+// moves nor gestures are passed on: WebKit drops a move made for its window while another window is under the pointer
+// (Opus, review round 9: measured), and AppKit makes gestures for no window of the app's choosing; the page shows no
+// hover, tooltip or cursor of its own in the bar's row (README, "Known limits").
 import AppKit
 
 @MainActor
 final class FullScreenClickForwarder {
 	private weak var window: NSWindow?
-	private var monitor: MouseMonitor?
+	private var monitor: EventMonitor?
+	private lazy var observers = Observers(self)
 	/// The titlebar area, in the page's viewport.
 	var area: CGRect = .zero
 	/// The buttons (their numbers) whose press was passed on: each one's drags and release follow it.
 	private var forwarding: Set<Int> = []
 
+	/// What the monitor looks at: every button's presses, drags and releases, and the scrolls.
+	static let events: NSEvent.EventTypeMask = [
+		.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged,
+		.otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel,
+	]
+
 	/// Passes `window`'s full-screen bar's clicks and scrolls on to the page.
 	init(window: NSWindow) {
 		self.window = window
-		let types: NSEvent.EventTypeMask = [
-			.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged,
-			.otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel,
-		]
-		monitor = MouseMonitor(types) { [weak self] event in
+		monitor = EventMonitor(Self.events) { [weak self] event in
 			guard let self else { return event }
 			return self.handle(event)
 		}
+		// A press held while the window left full screen: its release went elsewhere, also when no mouse event came
+		// before full screen again (left and entered by keyboard: Astra, review round 16).
+		observers.observe(NSWindow.didExitFullScreenNotification, object: window) { $0.forwarding.removeAll() }
 	}
 
 	/// Stops passing clicks on.
 	func stop() {
 		monitor?.stop()
+		observers.removeAll()
 		forwarding.removeAll()
 	}
 

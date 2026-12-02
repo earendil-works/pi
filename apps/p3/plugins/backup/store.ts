@@ -2,11 +2,12 @@
 // default, each session's own choice, and each session's backup state with how many sessions are in each state. The
 // plugin's remotes (`server.ts`) are doors to it.
 
+import { randomUUID } from "node:crypto";
 import {
 	and,
 	bool,
 	type Ctx,
-	defineState,
+	defineDocument,
 	defineTable,
 	eq,
 	evolveTable,
@@ -37,7 +38,15 @@ import {
 	unknown,
 } from "@earendil-works/p3/v1";
 import { SessionsStore } from "@earendil-works/p3/v1/server";
-import { type BackupState, BackupStatus, Counts, SessionBackupRow, StateKind, TargetChoice } from "./contract.ts";
+import {
+	type BackupState,
+	BackupStatus,
+	ChosenTarget,
+	Counts,
+	SessionBackupRow,
+	StateKind,
+	TargetChoice,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
 
@@ -46,15 +55,15 @@ import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
  * choice, and each session's backup state.
  */
 export const BackupStore = local("backup.store", {
-	// Version 2: where backups go (`target`, `setTarget`).
-	version: 2,
+	// Version 2: where backups go (`target`, `setTarget`). Version 3: `target` carries its id.
+	version: 3,
 	params: {},
 	members: {
 		defaultEnabled: bool(),
 		/** Sets whether sessions without a choice of their own are backed up. */
 		setDefault: method(bool()),
-		/** Where backups go; `null` until the owner chose. */
-		target: union([TargetChoice, nul()]),
+		/** Where backups go, with its id; `null` until the owner chose. */
+		target: union([ChosenTarget, nul()]),
 		/** Sets where backups go (checked and opened once, refused with why), or `null` for nowhere. */
 		setTarget: method(union([TargetChoice, nul()])),
 		/** Each session's own choice: on, off, or `null` to follow the default. A session without a row follows it. */
@@ -79,7 +88,7 @@ export const BackupStore = local("backup.store", {
 });
 
 /** Whether sessions are backed up by default. Off until the owner turns it on. */
-const Settings = defineState("backup.settings", {
+const Settings = defineDocument("backup.settings", {
 	schema: obj({ defaultEnabled: bool() }),
 	version: 1,
 	initial: () => ({ defaultEnabled: false }),
@@ -93,11 +102,18 @@ const Settings = defineState("backup.settings", {
  * settings, opaque here (each target type checks its own with its schema), so a new target type needs no migration. A
  * table, not a document: settings are any JSON value, and a document's schema cannot say so.
  */
-const Targets = defineTable("backup.target", {
+const TargetsV1 = defineTable("backup.target", {
 	version: 1,
 	columns: { id: str(), type: str(), settings: json(unknown(), { version: 1 }) },
 	key: ["id"],
 });
+
+/**
+ * Version 2: the target's own id (`target`; the key `id` stays the one row's `pi`), made when the owner chooses a target
+ * of another type, kept while they edit its settings: sessions keep their upload bookmark per target id. The row of
+ * version 1 gets the id `first`: no session uploaded before this version, so no bookmark names another.
+ */
+const Targets = evolveTable(TargetsV1, (t) => t.add("target", opt(str())).rows(() => ({ target: "first" })));
 
 /** The key of the one row of `Targets`. */
 const PI = { id: "pi" };
@@ -127,17 +143,28 @@ const SessionsV2 = evolveTable(SessionsV1, (t) =>
 );
 
 /**
- * A session's backup state as `backup.sessions` stores it, version 1: `BackupState` as it was when version 3 of the
- * table was made, frozen here. The contract's `BackupState` may change (a new reason); this may not, as Chord records
- * its fingerprint with the table: a change is a new version, `json(StoredStateV2, { version: 2, migrate })` in a new
- * table version, with its test (decision 125). The two are the same shape today, so a state passes from one to the
- * other as it is, and a contract edit fails the type check here.
+ * A session's backup state as version 3 of `backup.sessions` stored it (its cells' version 1): `BackupState` as it was
+ * then, frozen. Kept as it was deployed (decision 125).
  */
-const StoredState = union([
+const StoredStateV1 = union([
 	obj({ kind: lit("synced") }),
 	obj({ kind: lit("retrying"), error: str() }),
 	obj({ kind: lit("paused"), reason: oneOf("off") }),
 	obj({ kind: lit("stopped"), reason: oneOf("diverged", "behind", "refused"), error: str() }),
+]);
+
+/**
+ * A session's backup state as `backup.sessions` stores it, version 2: `BackupState` frozen here, with `paused`'s
+ * `no_target` and `stopped`'s `invalid_target`. The contract's `BackupState` may change (a new reason); this may not,
+ * as Chord records its fingerprint with the table: a change is a new version in a new table version, with its test
+ * (decision 125). The two are the same shape today, so a state passes from one to the other as it is, and a contract
+ * edit fails the type check here.
+ */
+const StoredState = union([
+	obj({ kind: lit("synced") }),
+	obj({ kind: lit("retrying"), error: str() }),
+	obj({ kind: lit("paused"), reason: oneOf("off", "no_target") }),
+	obj({ kind: lit("stopped"), reason: oneOf("diverged", "behind", "refused", "invalid_target"), error: str() }),
 ]);
 
 /** A session's backup state as `backup.sessions` stores it. */
@@ -156,15 +183,23 @@ type StoredState = Static<typeof StoredState>;
  * `add` needs for rows already there, and both are missing for a reason: `enabled` for a session that follows the
  * default, `state` for one that never reported (`kind` is then `none`).
  */
-const Sessions = evolveTable(SessionsV2, (t) =>
+const SessionsV3 = evolveTable(SessionsV2, (t) =>
 	t
 		.rename("state", "kind")
 		.add("enabled", opt(bool()))
-		.add("state", opt(json(StoredState, { version: 1 })))
+		.add("state", opt(json(StoredStateV1, { version: 1 })))
 		.rows((row) => ({ enabled: enabledOfText(row.choice), state: stateOfText(row.kind, row.reason, row.error) }))
 		.drop("choice")
 		.drop("reason")
 		.drop("error"),
+);
+
+/**
+ * Version 4: the state's cells at version 2 (`StoredState`: `no_target`, `invalid_target`). A cell of version 1 reads
+ * as it is: every state version 1 can hold, version 2 holds too.
+ */
+const Sessions = evolveTable(SessionsV3, (t) =>
+	t.json("state", json(StoredState, { version: 2, migrate: (old) => old as StoredState })),
 );
 
 /** Version 2's choice text as `enabled`: `on` and `off`; `default` follows the default (missing). */
@@ -173,10 +208,10 @@ function enabledOfText(text: string): boolean | undefined {
 }
 
 /**
- * Version 2's state columns as a `StoredState`, none for `none`. Only this plugin wrote them, always one of the
+ * Version 2's state columns as a `StoredStateV1`, none for `none`. Only this plugin wrote them, always one of the
  * kinds with its own reasons; a reason it never wrote reads as the first of its kind.
  */
-function stateOfText(kind: string, reason: string, error: string): StoredState | undefined {
+function stateOfText(kind: string, reason: string, error: string): Static<typeof StoredStateV1> | undefined {
 	switch (kind) {
 		case "synced":
 			return { kind: "synced" };
@@ -202,7 +237,7 @@ const StoredCounts = obj({ synced: num(), retrying: num(), paused: num(), stoppe
  * Why not count the rows: a count reads every row in the state each time a row changes state, so an outage that turns
  * every session to `retrying` and back would read the whole table once per session.
  */
-const StateCounts = defineState("backup.counts", {
+const StateCounts = defineDocument("backup.counts", {
 	schema: StoredCounts,
 	version: 1,
 	initial: () => ({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
@@ -214,7 +249,7 @@ const StateCounts = defineState("backup.counts", {
 /** Serves `BackupStore` on `host`. */
 export function serveStore(host: FacetHost<P3Principal>): void {
 	host.serve(BackupStore, (_params, self) => {
-		const settings = self.state(Settings);
+		const settings = self.document(Settings);
 		const targetRows = self.table(Targets);
 		// The key. Its one row, live: run again only by a commit that writes it (`setTarget`), never by a report.
 		const targetRow = self.query(
@@ -224,7 +259,7 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 		);
 		const targets = self.registry(BackupTargets);
 		const rows = self.table(Sessions);
-		const counts = self.state(StateCounts);
+		const counts = self.document(StateCounts);
 		const sessions = self.get(SessionsStore, {});
 		return {
 			defaultEnabled: self.derive([settings], ([value]) => value.defaultEnabled),
@@ -236,14 +271,22 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 			},
 			target: self.derive([targetRow], ([rows]) => {
 				const row = rows[0];
-				// A json column holds JSON.
-				return row === undefined ? null : { type: row.type, settings: row.settings as JsonValue };
+				if (row === undefined) return null;
+				// Every row has its id: version 2's data step gave the old one its id, and every write sets it. A json
+				// column holds JSON.
+				return { id: row.target!, type: row.type, settings: row.settings as JsonValue };
 			}),
 			setTarget: async (choice, ctx) => {
 				if (choice !== null) await checkTarget(targets.value, choice, ctx);
 				await self.tx(async (tx) => {
-					if (choice === null) tx.delete(targetRows, PI);
-					else tx.put(targetRows, { ...PI, ...choice });
+					if (choice === null) {
+						tx.delete(targetRows, PI);
+						return null;
+					}
+					// The same target type is the same target edited: its sessions resume where they were.
+					const row = await tx.get(targetRows, PI);
+					const target = row?.type === choice.type && row.target !== undefined ? row.target : randomUUID();
+					tx.put(targetRows, { ...PI, ...choice, target });
 					return null;
 				}, ctx);
 				return null;

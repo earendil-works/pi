@@ -338,7 +338,7 @@ async function apply(path: string): Promise<void> {
 	// The control plugin's answer (`ApplyAnswer`), from the server of this install on the owner's own socket.
 	const applied = reply.answer.value as ApplyAnswer;
 	for (const line of applied.lines) console.log(line);
-	if (applied.stopped !== null) throw new Error(`p4: the apply stopped at its ${applied.stopped} step`);
+	if (applied.stopped !== null) throw new Error(`p4: the apply stopped at its ${applied.stopped.step} step`);
 	console.log("applied");
 }
 

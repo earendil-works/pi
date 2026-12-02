@@ -802,5 +802,36 @@ describe("TreeSelectorComponent", () => {
 			selector.handleInput(DOWN); // user-3a → asst-3a (not user-3b)
 			expect(list.getSelectedNode()?.entry.id).toBe("asst-3a");
 		});
+
+		// #12727
+		test("search accepts Kitty CSI-u and xterm modifyOtherKeys printable keys", () => {
+			const tree = buildTree([userMessage("u1", null, "alpha"), userMessage("u2", "u1", "Edge:Case")]);
+			const selector = new TreeSelectorComponent(
+				tree,
+				"u2",
+				24,
+				() => {},
+				() => {},
+			);
+			const list = selector.getTreeList();
+
+			selector.handleInput("\x1b[27;2;69~"); // modifyOtherKeys Shift+E -> E
+			selector.handleInput("\x1b[100u"); // Kitty CSI-u d -> d
+			selector.handleInput("\x1b[103u"); // Kitty CSI-u g -> g
+			selector.handleInput("\x1b[101u"); // Kitty CSI-u e -> e
+			selector.handleInput("\x1b[27;2;58~"); // modifyOtherKeys : -> :
+			selector.handleInput("\x1b[99:67;2u"); // Kitty CSI-u Shift+C -> C
+			selector.handleInput("\x1b[27;2;127~"); // modifyOtherKeys Shift+Backspace deletes C
+			selector.handleInput("\x1b[127;2u"); // Kitty CSI-u Shift+Backspace deletes :
+
+			expect(list.getSelectedNode()?.entry.id).toBe("u2");
+			const rendered = selector
+				.render(80)
+				.map((line) => stripVTControlCharacters(line))
+				.join("\n");
+			expect(rendered).toMatch(/Type to search: Edge(?!:)/);
+			expect(rendered).toContain("Edge:Case");
+			expect(rendered).not.toContain("alpha");
+		});
 	});
 });

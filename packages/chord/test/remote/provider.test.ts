@@ -14,7 +14,7 @@ import {
 } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { PendingOps } from "../../src/delta/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { allow, type Ctx, createHost, defineFacet, type FacetHost, type Self } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { type Compression, memoryLinkPair, type PartLimits } from "../../src/link/index.ts";
@@ -529,13 +529,13 @@ forEachCodec(() => {
 				state: { n: int(), seen: int() },
 				methods: { bump: method() },
 			});
-			const N = defineState("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+			const N = defineDocument("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 			// Called inside the batch, from a derive the hold follows.
 			let during: () => void = () => {};
 			const ends: string[] = [];
 			const { server, errors } = await rawLinked((h) =>
 				h.serve(Counter, ({ id }, _principal, self) => {
-					const n = self.state(N);
+					const n = self.document(N);
 					self.open(
 						async () => null,
 						() => void ends.push(`counter ${id} ended`),
@@ -588,11 +588,15 @@ const Grid = remote("app.grid", {
 	methods: { fill: method(obj({ n: int(), value: int() })) },
 });
 
-const GridDoc = defineState("grid", { schema: obj({ cells: map(int()) }), version: 1, initial: () => ({ cells: {} }) });
+const GridDoc = defineDocument("grid", {
+	schema: obj({ cells: map(int()) }),
+	version: 1,
+	initial: () => ({ cells: {} }),
+});
 
 function serveGrid(h: FacetHost<TestPrincipal>): void {
 	h.serve(Grid, (_, _principal, self) => {
-		const grid = self.state(GridDoc);
+		const grid = self.document(GridDoc);
 		return {
 			grid,
 			one: constant(1),
@@ -890,11 +894,11 @@ forEachCodec(() => {
 				params: {},
 				hostAddress: () => Server(),
 			});
-			const N = defineState("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+			const N = defineDocument("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 			const { peer } = await rawLinked((h) => {
 				h.serve(Empty, () => ({}));
 				h.serve(Halves, (_, _principal, self) => {
-					const n = self.state(N);
+					const n = self.document(N);
 					return {
 						one: constant(1),
 						half: self.derive([n], ([{ n }]) => {

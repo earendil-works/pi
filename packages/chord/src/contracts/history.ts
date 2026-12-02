@@ -1,5 +1,6 @@
 // The type-level history of a contract: every version's members and the changes that produced it.
 
+import type { CachedMember } from "./cached.ts";
 import type { OrderedMember } from "./ordered.ts";
 import type { Followed, Method, QueriesMember, Schema } from "./schema.ts";
 
@@ -18,6 +19,8 @@ export type MembersShape = {
 	readonly queries?: { readonly [member: string]: QueriesMember };
 	/** A local contract's ordered members (ERNDL-1317). */
 	readonly ordered?: { readonly [member: string]: OrderedMember };
+	/** A local contract's `cached` members (ERNDL-1354). */
+	readonly cached?: { readonly [member: string]: CachedMember };
 };
 
 /** A state member's declaration: a schema, possibly followed. */

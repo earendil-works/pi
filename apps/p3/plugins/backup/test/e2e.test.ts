@@ -1,16 +1,32 @@
 // The backup plugin end to end, on p3's real server: the default and where backups go are stored, so they survive a
-// restart and a reload of the plugin while the owner holds `Backups`; after the reload a folder target still opens.
+// restart and a reload of the plugin while the owner holds `Backups`; after the reload a folder target still opens. A
+// session's worker (a process) backs it up: a person's message reaches the chosen folder through the server, the
+// owner's list shows the session synced, and a restore from the folder holds what the session committed.
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, ThisDevice, until } from "@earendil-works/p3/v1";
+import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
+import { FileSyncStateStore, pullSession } from "@earendil-works/chord/sync";
+import {
+	BACKGROUND_CONTEXT as context,
+	sqliteBackend,
+	ThisDevice,
+	Transcript,
+	until,
+	withGranted,
+} from "@earendil-works/p3/v1";
+import { FileSystemSyncRemote, NodeExecutionEnv } from "@earendil-works/p3/v1/server";
 import { testServer } from "@earendil-works/p3/v1/testing";
-import { within } from "../../../test/until.ts";
-import { Backups } from "../contract.ts";
+import { newSession, scriptFaux } from "../../../test/support.ts";
+import { eventually, within } from "../../../test/until.ts";
+import { Backups, BackupsList } from "../contract.ts";
+
+/** The tests' faux login, a plugin under test of a root of its own. */
+const FAUX = fileURLToPath(new URL("../../../test/plugins/faux-login/", import.meta.url));
 
 describe("the default", () => {
 	it("is kept across a restart", async () => {
@@ -22,9 +38,12 @@ describe("the default", () => {
 			await (await backups()).setDefault(true, context);
 			const target = await folderTarget(t, join(dir, "backups"));
 			await (await backups()).setTarget(target, context);
+			const chosen = (await backups()).target.value;
 			t = await first.restart(context);
 			assert.equal((await backups()).defaultEnabled.value, true);
-			assert.deepEqual((await backups()).target.value, target);
+			// The target and its id: sessions keep their upload bookmarks by it.
+			assert.deepEqual((await backups()).target.value, chosen);
+			assert.deepEqual(chosen, { id: chosen?.id, ...target });
 		} finally {
 			await t.close(context);
 			await rm(dir, { recursive: true, force: true });
@@ -42,18 +61,78 @@ describe("the default", () => {
 			await backups.setDefault(true, context);
 			const target = await folderTarget(t, join(dir, "backups"));
 			await backups.setTarget(target, context);
+			const chosen = backups.target.value;
 			const file = join(builtIn, "backup", "server.ts");
 			await writeFile(file, `${await readFile(file, "utf8")}\n// edited\n`);
 			await until(t.plugins, (marks) => marks.dirty.length > 0, within("the watcher's marks", context, 10_000));
 			await t.apply(context);
 			await until(backups.state, (state) => state.kind === "live", within("Backups live again", context));
 			assert.equal(backups.defaultEnabled.value, true);
-			assert.deepEqual(backups.target.value, target);
+			assert.deepEqual(backups.target.value, chosen);
 			// It still works after the reload: the folder target type is there again.
 			await backups.setDefault(false, context);
 			assert.equal(backups.defaultEnabled.value, false);
 			await backups.setTarget(target, context);
 			assert.deepEqual(t.errors, []);
+		} finally {
+			await t.close(context);
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("a session's backup", () => {
+	it("reaches the folder once a person sends a message; the owner sees it synced; a restore holds it", async () => {
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "p3-backup-session-")));
+		const t = await testServer({ plugins: [FAUX] }, context);
+		try {
+			const client = await t.client(context);
+			const backups = await client.get(Backups, {}, context);
+			const target = join(dir, "target");
+			await backups.setTarget(await folderTarget(t, target), context);
+			await backups.setDefault(true, context);
+			const session = await newSession(client, "backed up", context);
+			await scriptFaux(t.host, session, [{ when: "hello", reply: [{ kind: "text", text: "hi" }] }], context);
+			await client.root(async (ctx) => {
+				const transcript = withGranted(await ctx.get(Transcript, { session }), "send")!;
+				await transcript.send({ text: "hello", requestId: "hello" }, ctx);
+			}, context);
+			// The whole path, not its speed: urgency is pinned in the worker's test (a server starting under load is slow).
+			const slots = await eventually(
+				() => readdir(join(target, session, "slots")).catch(() => []),
+				(names) => names.length > 0,
+				30_000,
+			);
+			assert.ok(slots.length > 0);
+			const synced = await eventually(
+				() =>
+					client.root(async (ctx) => {
+						const list = await ctx.get(BackupsList, { view: "e2e", state: "synced" });
+						return (await list.list.watch(ctx)).value.rows.map((row) => row.session);
+					}, context),
+				(sessions) => sessions.includes(session),
+				30_000,
+			);
+			assert.ok(synced.includes(session));
+			// A restore from the folder: the session's history as the folder holds it, into an empty store.
+			const files = new NodeExecutionEnv({ cwd: dir });
+			const head = JSON.parse(await readFile(join(target, session, "head.json"), "utf8")).head;
+			const restored = await pullSession({
+				sessionId: session,
+				store: new FileSystemSyncRemote(files, target),
+				local: {
+					kind: "empty",
+					backend: sqliteBackend(await openNodeSqliteDatabase(join(dir, "restored.sqlite"))),
+				},
+				state: new FileSyncStateStore(files, join(dir, "restore-state")),
+				context,
+			});
+			try {
+				assert.ok(head > 0);
+				assert.equal(restored.store.lastSeq, head);
+			} finally {
+				await restored.store.close(context);
+			}
 		} finally {
 			await t.close(context);
 			await rm(dir, { recursive: true, force: true });

@@ -32,9 +32,9 @@ export class Cleanup {
 
 	/**
 	 * The cleanup when an automated source goes (one policy, one commit): (1) what `source` wrote (grants, group
-	 * members, workspace members); (2) the groups it manages, with all that names them, whoever wrote it; (3) the
-	 * persons it made of whom nothing is left, decided at the write's end (`settle`: their sign-ins end after the
-	 * commit). A person's or an agent's acts by hand are `manual`, no source's: the types keep them out of reach.
+	 * members, workspace members, invite links); (2) the groups it manages, with all that names them, whoever wrote it;
+	 * (3) the persons it made of whom nothing is left, decided at the write's end (`settle`: their sign-ins end after
+	 * the commit). A person's or an agent's acts by hand are `manual`, no source's: the types keep them out of reach.
 	 */
 	async deleteEverythingFrom(tx: Tx, touched: Changes, source: CleanupSource): Promise<null> {
 		const t = this.#t;
@@ -49,6 +49,8 @@ export class Cleanup {
 			touched.workspaces,
 			"workspace",
 		);
+		// The invite links it made (index `by_maker`).
+		tx.deleteWhere(t.invites, (r) => eq(r.byKey, key));
 		await this.#removeManaged(tx, touched, key);
 		touched.retiring.sources.add(key);
 		return null;
@@ -96,7 +98,7 @@ export class Cleanup {
 		for (const group of managed) await this.removeGroup(tx, touched, group);
 	}
 
-	/** Removes `group`: its members, every workspace entry and grant naming it, its row. */
+	/** Removes `group`: its members, every workspace entry, grant and invite link naming it, its row. */
 	async removeGroup(tx: Tx, touched: Changes, group: string): Promise<null> {
 		const t = this.#t;
 		touched.retiring.groups.add(group);
@@ -104,6 +106,8 @@ export class Cleanup {
 		touched.parties.add(partyKey({ kind: "group", group }));
 		await deleteTold(tx, t.groupMembers, GroupMembers, (r) => eq(r.group, group), touched.persons, "person");
 		await this.#unname(tx, touched, partyKey({ kind: "group", group }));
+		// The invite links that would join it (index `by_group`): a link never quietly loses its group.
+		tx.deleteWhere(t.invites, (r) => eq(r.group, group));
 		tx.delete(t.groups, { group });
 		return null;
 	}
@@ -166,8 +170,8 @@ export class Cleanup {
 
 	/**
 	 * Drops `persons`' rows and what still names them (rows they wrote about themselves: a maker's own put-in and
-	 * ticks, their own memberships), one delete per table; their sign-ins end after the commit (`touched.signedOut`:
-	 * the job starts with it). What they made stays (`madeBy` as history).
+	 * ticks, their own memberships; the invite links they made), one delete per table; their sign-ins end after the
+	 * commit (`touched.signedOut`: the job starts with it). What they made stays (`madeBy` as history).
 	 */
 	async #forget(tx: Tx, touched: Changes, persons: readonly string[]): Promise<void> {
 		const t = this.#t;
@@ -187,6 +191,9 @@ export class Cleanup {
 		tx.deleteWhere(t.workspaceMembers, (r) => inArray(r.partyKey, parties));
 		tx.deleteWhere(t.ticks, (r) => inArray(r.partyKey, parties));
 		tx.deleteWhere(t.switches, (r) => inArray(r.itemKey, parties));
+		// The invite links they made (index `by_maker`); whom they brought in stays.
+		const makers = persons.map((person) => sourceKey({ kind: "person", person }));
+		tx.deleteWhere(t.invites, (r) => inArray(r.byKey, makers));
 		for (const person of persons) {
 			tx.delete(t.persons, { person });
 			touched.persons.add(person);

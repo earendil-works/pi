@@ -58,6 +58,8 @@ export type NotesPage = Static<typeof NotesPage>;
 export const NotesKind = defineThing("notes.notes", {
 	version: 1,
 	makers: "anyone",
+	// Its one view (`web.tsx` registers exactly these: target §5).
+	views: ["notes.notes"],
 	state: {
 		/** The notebook's order: its stored one, `newest` while none was set; live for every reader, watched or not. */
 		order: NotesOrder,

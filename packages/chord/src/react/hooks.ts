@@ -93,16 +93,26 @@ export function useEvents<T>(
 	}, [member]);
 }
 
-/** Registry `R`'s composed value on the component's host, re-rendering on change; `undefined` until it is usable. */
-export function useRegistry<C, V>(R: Registry<C, V>): V | undefined {
+/**
+ * Registry `R`'s composed value on the component's host, re-rendering on change; `undefined` until it is usable, and
+ * with no registry to read (`R` undefined). A value read for another registry or host is never this one's: a component
+ * whose `R` changes sees `undefined` until the new one's value is usable, never the old one's.
+ */
+export function useRegistry<C, V>(R: Registry<C, V> | undefined): V | undefined {
 	const host = useHost();
-	const [value, setValue] = useState<NativeWatchable<V> | undefined>(undefined);
+	const [read, setRead] = useState<
+		{ readonly host: Host; readonly R: Registry<C, V>; readonly value: NativeWatchable<V> } | undefined
+	>(undefined);
 	useEffect(() => {
+		if (R === undefined) return;
 		const abort = new AbortController();
-		host.registry(R, withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(setValue, () => {});
+		host.registry(R, withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(
+			(value) => setRead({ host, R, value }),
+			() => {},
+		);
 		return () => abort.abort();
 	}, [host, R]);
-	return useWatch(value);
+	return useWatch(read !== undefined && read.R === R && read.host === host ? read.value : undefined);
 }
 
 /** The state of `ref` (loading, live, failed, ended), re-rendering on change; `undefined` without a reference. */

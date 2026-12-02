@@ -14,6 +14,7 @@ import {
 } from "react";
 import { tokenNumber, tokenTime } from "../ui/index.ts";
 import { CATCHING_UP, CaughtUpAt } from "./activity.tsx";
+import "./reveal.css";
 
 /**
  * The reveal's timing, from Elanor's tokens (read once: they do not change with the reader's preferences): the pace
@@ -32,7 +33,7 @@ function reveal(): { pace: number; catchUp: number; fade: number } {
 }
 /** The pace changes gently: it goes this much of the way to where it should be each ms. */
 const EASE = 1 / 150;
-/** A letter fades in in this many steps (`::highlight(reveal-<step>)`). */
+/** A letter fades in in this many steps, one `::highlight(reveal-<step>)` rule each in reveal.css: change both. */
 const STEPS = 6;
 
 /**
@@ -117,17 +118,6 @@ function paint(): void {
 		if (ranges.length) CSS.highlights.set(`reveal-${step}`, new Highlight(...ranges));
 		else CSS.highlights.delete(`reveal-${step}`);
 	}
-}
-
-// The steps' colours: the text's own (`--reveal-color`, the primary text's by default), more transparent the newer.
-if (highlights && typeof document !== "undefined") {
-	const style = document.createElement("style");
-	style.textContent = Array.from(
-		{ length: STEPS },
-		(_, step) =>
-			`::highlight(reveal-${step}) { color: color-mix(in srgb, var(--reveal-color, var(--semantic-color-text-primary)) ${Math.round(((step + 0.5) / STEPS) * 100)}%, transparent); }`,
-	).join("\n");
-	document.head.append(style);
 }
 
 /**

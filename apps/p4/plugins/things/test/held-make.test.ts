@@ -12,7 +12,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
 	type NativeWatchable,
-	obj,
 	type P4Principal,
 	type Reference,
 	until,
@@ -21,10 +20,10 @@ import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import type { AgentMake, HeldThing } from "../contract.worker.ts";
-import { defineThingFamily, familyMemberParts } from "../family.ts";
 import { makeAsAgent, makeThrough } from "../held-make.ts";
 import { makeTick } from "../makes.ts";
-import { Workspace, WorkspaceKind } from "../workspace.ts";
+import { Workspace } from "../workspace.ts";
+import { Remote } from "./devices.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -38,10 +37,7 @@ beforeEach(async () => {
 	w = await world(context);
 	store = await w.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
-	team = await store.make(
-		{ kind: WorkspaceKind.name, familyMember: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
-		context,
-	);
+	team = await store.makeWorkspace({ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY }, context);
 });
 
 afterEach(() => w.close(context));
@@ -113,23 +109,18 @@ describe("a make through a held `Workspace`", () => {
 		});
 	});
 
-	it("types the new held thing of a family as `session.things` types it (type tests)", () => {
-		const Machine = defineThingFamily("test.shell-machine", {
-			version: 1,
-			ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
-			familyMembers: familyMemberParts<{ server: object; worker: { shell: string }; page: object }>(),
-		});
-		const Here = Machine.familyMember("test.shell-here", {
-			version: 1,
-			makers: "anyone",
-			config: obj({}),
-			input: obj({}),
-		});
-		const shellOf = async (make: AgentMake): Promise<string | undefined> => {
-			const { held } = await make(Machine, { familyMember: Here, name: "Here", input: {} }, context);
-			return held.familyMemberPart?.shell;
+	it("types the new held thing of an implementing kind by its merged contract (type tests)", () => {
+		const addressOf = async (make: AgentMake): Promise<unknown> => {
+			const { held } = await make(Remote, { name: "Box", input: { address: { host: "box" } } }, context);
+			// The interface's member and the kind's own, both on the held reference's type.
+			const use: ((context: Context) => Promise<string>) | undefined = held.ref.doUse;
+			// @ts-expect-error a member neither the interface nor the kind declares
+			void held.ref.shell;
+			return [use, held.ref.address, held.implements];
 		};
-		assert.equal(typeof shellOf, "function");
+		// @ts-expect-error: the input is typed by the kind
+		const wrong = (make: AgentMake) => make(Remote, { name: "Box", input: { host: "box" } }, context);
+		assert.deepEqual([typeof addressOf, typeof wrong], ["function", "function"]);
 	});
 });
 

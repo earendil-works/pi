@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context, withAbortSignal } from "../../src/context/index.ts";
 import { evolve, int, keyed, local, method, obj, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
-import { defineState, type KeyedHandle } from "../../src/documents/index.ts";
+import { defineDocument, type KeyedHandle } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Self } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { constant } from "../../src/state/index.ts";
@@ -27,8 +27,8 @@ const attempted = instancesOf(ChordObject, "attempt");
 
 type N = { n: number };
 const Schema = obj({ n: int() });
-const Notes = defineState("notes", { schema: Schema, version: 1, initial: () => ({ n: 0 }), keyed: true });
-const Own = defineState("own", { schema: Schema, version: 1, initial: () => ({ n: 0 }) });
+const Notes = defineDocument("notes", { schema: Schema, version: 1, initial: () => ({ n: 0 }), keyed: true });
+const Own = defineDocument("own", { schema: Schema, version: 1, initial: () => ({ n: 0 }) });
 const Provider = local("app.provider", { version: 1, params: { id: str() }, members: { notes: keyed(Schema) } });
 const Exposer = local("app.exposer", { version: 1, params: {}, members: { notes: keyed(Schema) } });
 /** A viewer with params: it ends with its last reference (an object with empty params lives as long as its host). */
@@ -40,13 +40,13 @@ async function served(which: () => string) {
 	const exposers: Self[] = [];
 	const { host } = await loaded((h) => {
 		h.serve(Provider, ({ id }, self) => {
-			const notes = self.state(Notes);
+			const notes = self.document(Notes);
 			providers[id] = notes;
 			return { notes };
 		});
 		h.serve(Exposer, (_, self) => {
 			exposers.push(self);
-			self.state(Own);
+			self.document(Own);
 			return { notes: self.get(Provider, { id: which() }).notes };
 		});
 		h.serve(Viewer, (_, self) => {
@@ -124,7 +124,7 @@ describe("re-binding when a new attempt goes live", () => {
 	});
 
 	it("loads a cold persisted key of the new member once the new instance is live (the last value meanwhile)", async () => {
-		const Stored = defineState("notes", {
+		const Stored = defineDocument("notes", {
 			schema: Schema,
 			version: 1,
 			initial: () => ({ n: 0 }),
@@ -137,7 +137,7 @@ describe("re-binding when a new attempt goes live", () => {
 		let memos: KeyedHandle<N> | undefined;
 		const serveDurable = (h: Parameters<Parameters<typeof loaded>[0]>[0]) =>
 			h.serve(Durable, (_, self) => {
-				memos = self.state(Stored);
+				memos = self.document(Stored);
 				return { notes: memos };
 			});
 		const seed = await loaded(serveDurable, { store });
@@ -155,11 +155,11 @@ describe("re-binding when a new attempt goes live", () => {
 		const exposers: Self[] = [];
 		const { host } = await loaded(
 			(h) => {
-				h.serve(Provider, (_, self) => ({ notes: self.state(Notes) }));
+				h.serve(Provider, (_, self) => ({ notes: self.document(Notes) }));
 				serveDurable(h);
 				h.serve(Exposer, (_, self) => {
 					exposers.push(self);
-					self.state(Own);
+					self.document(Own);
 					return { notes: ++runs === 1 ? self.get(Provider, { id: "a" }).notes : self.get(Durable, {}).notes };
 				});
 				h.serve(Viewer, (_, self) => {
@@ -184,7 +184,7 @@ describe("re-binding when a new attempt goes live", () => {
 /** A provider with a persisted keyed state (empty params: a stable identity), whose keys a new host loads cold. */
 const ColdProvider = local("app.cold-provider", { version: 1, params: {}, members: { notes: keyed(Schema) } });
 /** A persisted keyed state whose keys a new host loads from the store. */
-const Stored = defineState("notes", {
+const Stored = defineDocument("notes", {
 	schema: Schema,
 	version: 1,
 	initial: () => ({ n: 0 }),
@@ -209,7 +209,7 @@ async function cold(which: () => string) {
 	const seed = await loaded(
 		(h) =>
 			h.serve(ColdProvider, (_, self) => {
-				seeded = self.state(Stored);
+				seeded = self.document(Stored);
 				return { notes: seeded };
 			}),
 		{
@@ -231,16 +231,16 @@ async function cold(which: () => string) {
 	const { host, errors } = await loaded(
 		(h) => {
 			h.serve(ColdProvider, (_, self) => {
-				providers.a = self.state(Stored);
+				providers.a = self.document(Stored);
 				return { notes: providers.a };
 			});
 			h.serve(Provider, ({ id }, self) => {
-				providers[id] = self.state(Notes);
+				providers[id] = self.document(Notes);
 				return { notes: providers[id] };
 			});
 			h.serve(Exposer, (_, self) => {
 				exposers.push(self);
-				self.state(Own);
+				self.document(Own);
 				const notes = which() === "a" ? self.get(ColdProvider, {}).notes : self.get(Provider, { id: "b" }).notes;
 				return { notes };
 			});
@@ -362,7 +362,7 @@ describe("a keyed watch whose object closes while it is set up", () => {
 			let notes: KeyedHandle<N> | undefined;
 			const { host } = await loaded((h) =>
 				h.serve(Exposer, (_, self) => {
-					notes = self.state(Notes);
+					notes = self.document(Notes);
 					return { notes };
 				}),
 			);
@@ -394,13 +394,13 @@ describe("chains and releases", () => {
 		const providers: Record<string, KeyedHandle<N>> = {};
 		const { host } = await loaded((h) => {
 			h.serve(Provider, ({ id }, self) => {
-				const notes = self.state(Notes);
+				const notes = self.document(Notes);
 				providers[id] = notes;
 				return { notes };
 			});
 			h.serve(Exposer, (_, self) => {
 				middles.push(self);
-				self.state(Own);
+				self.document(Own);
 				return { notes: self.get(Provider, { id: which }).notes };
 			});
 			h.serve(Outer, (_, self) => ({ notes: self.get(Exposer, {}).notes }));
@@ -464,7 +464,7 @@ describe("chains and releases", () => {
 
 describe("a key whose first pin still loads at startup (scenario 20, Astra)", () => {
 	it("keeps the first pass pending during an otherwise-ready dependency's delayed keyed pin", async () => {
-		const Data = defineState("app.pin-data", {
+		const Data = defineDocument("app.pin-data", {
 			schema: Schema,
 			version: 1,
 			keyed: true,
@@ -492,7 +492,7 @@ describe("a key whose first pin still loads at startup (scenario 20, Astra)", ()
 					{
 						name: "@test/pin",
 						facet: defineFacet((h) => {
-							h.serve(Store, (_, self) => ({ notes: self.state(Data) }));
+							h.serve(Store, (_, self) => ({ notes: self.document(Data) }));
 							h.serve(Reader, (_, self) => ({ value: self.get(Store, {}).notes.at("k") }));
 						}),
 					},
@@ -516,7 +516,7 @@ describe("a key whose first pin still loads at startup (scenario 20, Astra)", ()
 
 describe("a released key leaves its document (final review)", () => {
 	it("collects a reference whose key watch stopped while another reference pins the same key (Astra)", async () => {
-		const Rows = defineState("rows", {
+		const Rows = defineDocument("rows", {
 			version: 1,
 			schema: obj({ n: int() }),
 			initial: () => ({ n: 1 }),
@@ -529,7 +529,7 @@ describe("a released key leaves its document (final review)", () => {
 		});
 		const facet = defineFacet((h) =>
 			h.serve(Type, (_, self) => {
-				const rows = self.state(Rows);
+				const rows = self.document(Rows);
 				const set = async (ctx: Context) => {
 					await rows.change(
 						"a",
@@ -573,7 +573,7 @@ describe("keys across a restart and a failed re-pin (Astra's coverage note)", ()
 		defineFacet((h) =>
 			h.serve(Keys, (_, self) => {
 				self.open(open, () => {});
-				const notes = self.state(Stored);
+				const notes = self.document(Stored);
 				handles.push(notes);
 				return { notes };
 			}),
@@ -634,19 +634,19 @@ describe("keys across a restart and a failed re-pin (Astra's coverage note)", ()
 		let b: KeyedHandle<N> | undefined;
 		const providers = defineFacet((h) => {
 			h.serve(Keys, (_, self) => {
-				const notes = self.state(Stored);
+				const notes = self.document(Stored);
 				handles.push(notes);
 				return { notes };
 			});
 			h.serve(Provider, (_, self) => {
-				b = self.state(Notes);
+				b = self.document(Notes);
 				return { notes: b };
 			});
 		});
 		const exposing = (which: "keys" | "b") =>
 			defineFacet((h) =>
 				h.serve(Exposer, (_, self) => {
-					self.state(Own);
+					self.document(Own);
 					const notes = which === "keys" ? self.get(Keys, {}).notes : self.get(Provider, { id: "b" }).notes;
 					return { notes };
 				}),
@@ -713,7 +713,7 @@ describe("a version refused while its object lives (review round 3, Astra 2)", (
 		});
 		const V2 = evolve(V1, (e) => e.removeState("title"));
 		const rows = (self: Self) => {
-			const docs = self.state(Notes);
+			const docs = self.document(Notes);
 			const set = async (n: number, ctx: Context) => {
 				await docs.change(
 					"a",

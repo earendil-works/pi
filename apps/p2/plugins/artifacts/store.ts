@@ -9,7 +9,7 @@ import {
 	type Context,
 	columnInt,
 	columnStr,
-	defineState,
+	defineDocument,
 	defineTable,
 	hostColumn,
 	type JsonValue,
@@ -46,7 +46,7 @@ export const StatesSchema = obj({ states: map(unsafe<JsonValue>(unknown())) });
 export type StatesDoc = { states: Record<string, JsonValue> };
 
 /** Each session's artifacts (persisted: they show while the session's worker is stopped). */
-export const ArtifactsState = defineState("p2.artifacts", {
+export const ArtifactsState = defineDocument("p2.artifacts", {
 	schema: ArtifactsSchema,
 	version: 1,
 	initial: (): ArtifactsDoc => ({ artifacts: {} }),
@@ -56,7 +56,7 @@ export const ArtifactsState = defineState("p2.artifacts", {
 });
 
 /** Each session's html pages' states (a state replaces the whole value: a delta is as large as a base). */
-export const StatesState = defineState("p2.artifact-states", {
+export const StatesState = defineDocument("p2.artifact-states", {
 	schema: StatesSchema,
 	version: 1,
 	initial: (): StatesDoc => ({ states: {} }),

@@ -954,7 +954,7 @@ describe("upload cost", () => {
 		return reads;
 	}
 
-	it("reads a small batch once and encodes each commit at most twice, also over several pages", async () => {
+	it("reads a small batch once and encodes each commit once, also over several pages", async () => {
 		// Reviewers (Opus, Fable, 2026-11-27): each commit was stringified up to five times and the outbox read twice.
 		const small = device("laptop", await remote());
 		await small.commit(seedBatches().slice(0, 5));
@@ -969,12 +969,28 @@ describe("upload cost", () => {
 		const stringify = vi.spyOn(JSON, "stringify");
 		try {
 			await many.upload();
-			// Each commit encoded once per read of its page (twice: the range, then the body), plus the slot and head
-			// files and the fingerprint's line.
-			expect(stringify.mock.calls.length).toBeLessThanOrEqual(2 * commits + 10);
+			// Each commit encoded once (the range's read is the body's), plus the slot and head files and the
+			// fingerprint's line. Reading the range again for the body held each batch twice (apps/p3/bench/backup.ts).
+			expect(stringify.mock.calls.length).toBeLessThanOrEqual(commits + 10);
 		} finally {
 			stringify.mockRestore();
 		}
+	});
+
+	it("reads at most ten large commits before it knows their size", async () => {
+		// A first read of 100 commits of 256 KiB held about 200 MiB for a moment (apps/p3/bench/backup.ts).
+		const big = device("laptop", await remote());
+		await big.commit(Array.from({ length: 40 }, (_, n) => [{ id: `big${n}`, n, pad: "x".repeat(256 * 1024) }]));
+		const store = await big.store();
+		const outbox = store.outbox!;
+		const read = outbox.read.bind(outbox);
+		const limits: number[] = [];
+		outbox.read = (after, limit, ctx) => {
+			limits.push(limit);
+			return read(after, limit, ctx);
+		};
+		expect(await big.upload()).toEqual({ type: "uploaded", head: store.lastSeq });
+		expect(Math.max(...limits)).toBeLessThanOrEqual(10);
 	});
 });
 

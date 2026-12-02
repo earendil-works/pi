@@ -107,3 +107,10 @@
 	color: var(--semantic-color-text-negative);
 	font: var(--semantic-typography-ui-secondary);
 }
+
+/* A queued message looks like a sent one; only this label marks it. */
+.queued {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}

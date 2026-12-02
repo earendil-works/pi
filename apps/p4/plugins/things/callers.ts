@@ -41,8 +41,16 @@ export function sourceOfPrincipal(principal: P4Principal): Source {
 	return principal.kind === "server" ? THINGS : MANUAL;
 }
 
-/** The source of an act by hand (see `sourceOfPrincipal`). */
-const MANUAL: Source = { kind: "manual" };
+/** The source of an act by hand (see `sourceOfPrincipal`): who did it is not recorded, and no cleanup takes it back. */
+export const MANUAL: Source = { kind: "manual" };
+
+/**
+ * Whose act something done in `by`'s name is, as a row's source: a person's or an agent's is by hand (`MANUAL`), as
+ * `sourceOfPrincipal` says of a principal; an automated source's (a thing, a provider, a plugin) its own.
+ */
+export function actsAs(by: Source): Source {
+	return by.kind === "person" || by.kind === "agent" ? MANUAL : by;
+}
 
 /**
  * Who acts as `principal`, kept as history (a thing's `madeBy`, a workspace's `archivedBy`): a person, a session's

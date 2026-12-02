@@ -17,7 +17,7 @@ import { SqliteStorage } from "../../../durable/src/storage/sqlite/storage.ts";
 import { commitWrites } from "../../../durable/src/testing/commit-writes.ts";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, local, method, obj, str } from "../../src/contracts/index.ts";
-import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { sqliteBackend } from "../../src/store/backend.ts";
@@ -200,9 +200,9 @@ async function durableEntries() {
 /** The heap after GC, in KiB. */
 const NoteSchema = obj({ title: str(), body: str(), n: int() });
 
-const InMemoryNote = defineState("bench.note", { schema: NoteSchema, version: 1, initial: () => ({ ...VALUE }) });
+const InMemoryNote = defineDocument("bench.note", { schema: NoteSchema, version: 1, initial: () => ({ ...VALUE }) });
 
-const PersistedNote = defineState("bench.note", {
+const PersistedNote = defineDocument("bench.note", {
 	schema: NoteSchema,
 	version: 1,
 	initial: () => ({ ...VALUE }),
@@ -227,7 +227,7 @@ function chordTransactions(options: {
 		const host = createHost({ store, onError: () => {} });
 		const facet = defineFacet((h) =>
 			h.serve(Counter, (_, self) => {
-				note = self.state(options.persist ? PersistedNote : InMemoryNote);
+				note = self.document(options.persist ? PersistedNote : InMemoryNote);
 				return { touch: async () => null };
 			}),
 		);

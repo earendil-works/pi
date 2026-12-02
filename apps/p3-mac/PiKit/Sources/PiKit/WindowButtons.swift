@@ -12,19 +12,24 @@ extension NSWindow {
 	}
 
 	/// Whether a press at `point` of the page (the content view's, from its top-left corner) goes to one of the
-	/// window's buttons: one shown, drawn at all, in a window on screen (or this one), whose frame holds the point.
+	/// window's buttons: one shown, drawn at all, in a window on screen (or this one), that AppKit's hit test finds
+	/// there.
 	func windowButton(at point: CGPoint) -> Bool {
 		guard let screen = screenPoint(ofPage: point) else { return false }
 		return windowButtons.contains { button in
-			guard let host = button.window, host === self || host.isVisible, !button.isHiddenOrHasHiddenAncestor,
-				button.drawnOpacity > 0
-			else { return false }
-			return host.convertToScreen(button.convert(button.bounds, to: nil)).contains(screen)
+			guard let host = button.window, host === self || host.isVisible, let container = button.superview else {
+				return false
+			}
+			// AppKit's own hit test, its edges as AppKit has them (Astra, review round 9), before the opacity: on each
+			// move the drag asks, for each button (Opus, review round 8). A hidden button, or one in a hidden
+			// container, is hit nowhere.
+			let inContainer = container.convert(host.convertPoint(fromScreen: screen), from: nil)
+			return button.hitTest(inContainer) != nil && button.drawnOpacity > 0
 		}
 	}
 
 	/// `point` of the page on the screen.
-	private func screenPoint(ofPage point: CGPoint) -> CGPoint? {
+	func screenPoint(ofPage point: CGPoint) -> CGPoint? {
 		guard let content = contentView else { return nil }
 		let local = content.isFlipped ? point : CGPoint(x: point.x, y: content.bounds.height - point.y)
 		return convertPoint(toScreen: content.convert(local, to: nil))

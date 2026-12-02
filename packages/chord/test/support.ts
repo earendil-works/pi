@@ -38,7 +38,7 @@ import {
 import { ChordError, isChordError, type MessageData, PluginError, type Principal } from "../src/data/index.ts";
 import { PROTOCOL_VERSION } from "../src/data/internal.ts";
 import type { Op } from "../src/delta/index.ts";
-import { defineState } from "../src/documents/index.ts";
+import { defineDocument } from "../src/documents/index.ts";
 import type { Attempt } from "../src/host/attempt.ts";
 import {
 	allow,
@@ -735,7 +735,7 @@ export const PlacedNotes = remote("app.placed-notes", {
 	...NOTES_MEMBERS,
 });
 
-const NotesDoc = defineState("notes", {
+const NotesDoc = defineDocument("notes", {
 	schema: obj({ list: arr(obj({ text: str() })) }),
 	version: 1,
 	initial: () => ({ list: [] }),
@@ -762,7 +762,7 @@ export function serveNotes(
 ): NotesProbe {
 	const probe: NotesProbe = { waits: [], factories: [] };
 	host.serve(NoteStore, (_, self) => {
-		const doc = self.state(NotesDoc);
+		const doc = self.document(NotesDoc);
 		return {
 			list: self.derive([doc], ([d]) => d.list),
 			add: async ({ text }, ctx) => {
@@ -857,7 +857,7 @@ export function serveMatch(h: FacetHost<TestPrincipal>, probe: MatchProbe): void
 }
 
 /** Event tickers on one host (decision "Events: fire-and-forget members"). */
-const TickerCounter = defineState("ticker-counter", {
+const TickerCounter = defineDocument("ticker-counter", {
 	schema: obj({ n: int() }),
 	version: 1,
 	initial: () => ({ n: 0 }),
@@ -896,7 +896,7 @@ export type TickerProbe = {
 export function serveTickers(h: FacetHost, probe: TickerProbe): void {
 	h.serve(Ticker, (_, self) => {
 		const ticks = self.events<Sample>();
-		const counter = self.state(TickerCounter);
+		const counter = self.document(TickerCounter);
 		probe.sources.push(ticks);
 		probe.selves.push(self);
 		return {

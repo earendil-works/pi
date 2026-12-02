@@ -4,7 +4,7 @@
 // admission, so an agent is named through a hold of the session's `Workspace`: Chord shares one wire hold per session
 // among every component holding it, keeps the last values while it loads again, and shows a denial as its state.
 
-import { useHold, useLive, useMessages, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
+import { useHeld, useLive, useMessages, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { useMessageText } from "./texts.ts";
 import { ThingPages } from "./thing-page.ts";
@@ -36,6 +36,6 @@ export function useNames(): Names {
  */
 export function useAgentName(session: string): string {
 	const { t } = useMessages(messages);
-	const live = useLive(useHold(Workspace, { workspace: session }));
+	const live = useLive(useHeld(Workspace, { workspace: session }));
 	return useWatch(live?.info)?.name ?? t("anAgent");
 }

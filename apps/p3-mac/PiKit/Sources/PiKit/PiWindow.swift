@@ -5,8 +5,8 @@
 // middle of the bar (measured in the spike). In full screen the bar stays, as a browser's toolbar does (owner,
 // 2026-12-01: as Safari); macOS reveals its window buttons in place while the menu bar shows, and the page's top bar
 // makes room for them in step (ChromeTracker.swift). Until the page is ready, the cover in the page's background colour
-// covers it, saying the window's state. The window drags from what the page leaves empty in the titlebar area
-// (TitlebarDrag.swift).
+// covers it, saying the window's state; the page is out of the accessibility tree then, and out of the keyboard
+// (PageKeyboard.swift). The window drags from what the page leaves empty in the titlebar area (TitlebarDrag.swift).
 import AppKit
 import SwiftUI
 import WebKit
@@ -24,6 +24,8 @@ public struct PiWindow: View {
 				WebView(model.page)
 					.webViewBackForwardNavigationGestures(.disabled)
 					.webViewMagnificationGestures(.disabled)
+					// A covered page is no accessibility target either (Astra, review round 19).
+					.accessibilityHidden(!model.state.isShown)
 					.background(WindowAccessor(model: model))
 			}
 			let state = model?.state ?? .signingIn

@@ -18,7 +18,11 @@ import type { ConversationKey, Location, ModelChoice } from "./contract.ts";
 
 /**
  * Extensions installed in every conversation of the session, before work resumes: one contribution per facet, an array.
- * By extension name; the first by plugin name wins a name, a second is reported.
+ * By extension name; the first by plugin name wins a name, a second is reported. Their tools are installed as a part's
+ * are: behind code mode unless `direct`, `scope: "main"` kept to top-level conversations, `deferred` and `callers` the
+ * harness's. The array takes Durable's `Extension`, so a pre-built or Durable-made extension needs no type argument:
+ * a tool made without `defineTool` is outside its type check, and one behind code mode without an output schema
+ * resolves in a script as its text (Durable's rule for any schema-less tool).
  */
 export const HarnessPlugins = defineRegistry<readonly Extension[], ReadonlyMap<string, TableItem<Extension>>>(
 	"harness.plugins",

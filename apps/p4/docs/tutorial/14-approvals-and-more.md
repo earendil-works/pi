@@ -310,7 +310,7 @@ export const Theme = definePreference("chrome.theme", {
 | language | chrome | the language messages show in |
 | Start in | chrome | where a page load at `/` goes instead of home; inside the page `/` stays home; one the person is no longer present in is ignored |
 | `coding.sidebar` | coding | the rail's arrangement: section order, collapsed groups, time windows, and its pins (`pinned`); fixed defaults until step 5 |
-| `views` | things | per workspace, the view the person chose in the View menu (chapter 13) |
+| `views` | things | per workspace, the view the person chose in the View menu, and at home the home view (chapter 13) |
 
 ### What happens when Leo picks dark
 
@@ -338,7 +338,7 @@ imported(thing: string, input: ArchiveIn, fromVersion: number, ctx: Ctx): Promis
 - **References to other things** go through `out.ref(thing)` and `input.ref(ref)`: one in the same archive resolves to
   its new id; one that isn't is dropped and shown.
 - **Still to decide:** who may export and import (an export policy, Make at the destination), what a workspace export
-  holds, the manifest (family and family member versions), staging so a failed import leaves nothing visible, the
+  holds, the manifest (kind versions), staging so a failed import leaves nothing visible, the
   endpoints. Until then, write neither hook.
 
 ## Recap

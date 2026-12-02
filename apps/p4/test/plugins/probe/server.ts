@@ -3,7 +3,8 @@
 // who a request signed in as (401 for nobody: the route is not public); and commands over the data directory's socket
 // for a launched `p4 server`, which no test can sign in to: `probe.start` starts the worker of a new session (held by
 // the server until it closes) and answers its session and pid, `probe.image` has the last started worker fit an image
-// (`Probe.collectsAfterImage`), `probe.commit` commits one row.
+// (`Probe.collectsAfterImage`), `probe.script` has it run a code-mode script (`Probe.script`), `probe.commit` commits
+// one row.
 
 import {
 	and,
@@ -93,6 +94,13 @@ export default defineFacet((host) => {
 			name: "probe.image",
 			// The last started worker fits an image and says whether it collected after it (`Probe.collectsAfterImage`).
 			run: (ctx) => held.at(-1)!.collectsAfterImage({}, ctx),
+		});
+	});
+	contribute(host, "probe.script", (self) => {
+		self.contribute(ServerCommands, {
+			name: "probe.script",
+			// The last started worker runs a code-mode script (`Probe.script`).
+			run: (ctx) => held.at(-1)!.script({ code: "return [1, 2, 3].map((n) => n * 2).join(',');" }, ctx),
 		});
 	});
 	contribute(host, "probe.commit", (self) => {

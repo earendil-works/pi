@@ -110,13 +110,23 @@ final class PiUITests: XCTestCase {
 		// The middle of the top bar's row: no control of the page there.
 		let start = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: before.width * 0.55, dy: 16))
 		start.click(forDuration: 0.3, thenDragTo: start.withOffset(move))
+		// The window may still be on its way when the drag returns (Astra, review round 15: read at 82 and 104 of 120
+		// points under load, the recordings showing it arrive): its frame once it is there and still (Opus, review
+		// round 16).
+		var moving = CGRect.null
+		wait(until: "the window moved by the drag and still") { [window] in
+			let now = window.frame
+			defer { moving = now }
+			return abs(now.minX - before.minX - move.dx) <= 3 && abs(now.minY - before.minY - move.dy) <= 3 && now == moving
+		}
 		let after = window.frame
-		XCTAssertEqual(after.minX - before.minX, move.dx, accuracy: 3)
-		XCTAssertEqual(after.minY - before.minY, move.dy, accuracy: 3)
 		XCTAssertEqual(after.size, before.size)
-		// A drag that starts on the page's control in the row is the page's: the window stays.
+		// A drag that starts on the page's control in the row is the page's: the window stays, also a second after (a
+		// drag of the window may still be on its way when the drag returns: Opus, review round 16).
 		let onMenu = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: menu.frame.midX - after.minX, dy: menu.frame.minY - after.minY + 4))
 		onMenu.click(forDuration: 0.3, thenDragTo: onMenu.withOffset(CGVector(dx: -60, dy: 30)))
+		let watched = Date.now.addingTimeInterval(1)
+		wait(until: "the window moved, or a second passed") { [window] in window.frame != after || Date.now > watched }
 		XCTAssertEqual(window.frame, after)
 		app.typeKey(.escape, modifierFlags: [])
 	}

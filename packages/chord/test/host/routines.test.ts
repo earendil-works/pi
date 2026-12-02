@@ -7,7 +7,7 @@ import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context, withTelemetry } from "../../src/context/index.ts";
 import { int, local, method, obj, remote } from "../../src/contracts/index.ts";
 import type { Op } from "../../src/delta/index.ts";
-import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import {
 	type Ctx,
 	createHost,
@@ -47,7 +47,7 @@ import {
 type WatchValueCall<T> = Extract<WatchCall<T>, { kind: "value" }>;
 type NativeWatchValueCall<T> = Extract<NativeWatchCall<T>, { kind: "value" }>;
 
-const Doc = defineState("doc", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Doc = defineDocument("doc", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 /** A host-lifetime object with a counter document and `bump`; its factory declares routines with `routines`. */
 const Store = local("app.store", { version: 1, params: {}, members: { n: int(), bump: method() } });
@@ -63,7 +63,7 @@ async function store(
 	const loadedHost = await loaded(
 		(h) =>
 			h.serve(Store, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				declare(doc, self);
 				return { n: self.derive([doc], ([d]) => d.n), bump: async (ctx) => bump(doc, ctx) };
 			}),
@@ -254,7 +254,7 @@ describe("on", () => {
 			const calls: [unknown, number][] = [];
 			const { host, errors } = await loaded((h) =>
 				h.serve(Item, (_, self) => {
-					const doc = self.state(Doc);
+					const doc = self.document(Doc);
 					self.on(doc, async ({ value }) => {
 						calls.push([value, Date.now()]);
 						// The retry at 1 s changes the source, then throws too.
@@ -372,7 +372,7 @@ describe("on", () => {
 		it("clears its retry timer when its object ends during the backoff", async () => {
 			const { host } = await loaded((h) =>
 				h.serve(Item, (_, self) => {
-					const doc = self.state(Doc);
+					const doc = self.document(Doc);
 					self.on(doc, async () => {
 						throw new Error("always");
 					});
@@ -574,11 +574,11 @@ describe("on", () => {
 		const calls: unknown[] = [];
 		const { host, errors } = await loaded((h) => {
 			h.serve(Other, (_, self) => {
-				otherDoc = self.state(Doc);
+				otherDoc = self.document(Doc);
 				return { n: self.derive([otherDoc], ([d]) => d.n) };
 			});
 			h.serve(Item, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				// Another object's document: it ends with that object.
 				self.on(otherDoc!, async ({ value }) => void calls.push(value));
 				return { n: self.derive([doc], ([d]) => d.n), bump: async (ctx) => bump(doc, ctx) };
@@ -660,7 +660,7 @@ describe("on", () => {
 		const calls: unknown[] = [];
 		const { host, errors } = await loaded((h) => {
 			h.serve(Failing, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				return {
 					t: self.derive([doc], ([d]) => {
 						if (d.n === 1) throw new Error("t threw");
@@ -697,12 +697,12 @@ describe("on", () => {
 		let bumper: (() => Promise<null>) | undefined;
 		const { host } = await loaded((h) => {
 			h.serve(Store, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				bumper = () => bump(doc, context);
 				return { n: self.derive([doc], ([d]) => d.n), bump: async (ctx) => bump(doc, ctx) };
 			});
 			h.serve(Item, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				const store = self.get(Store, {});
 				self.on(store.n, async ({ value, ops }) => void calls.push([value, ops]));
 				return { n: self.derive([doc], ([d]) => d.n), bump: async (ctx) => bump(doc, ctx) };
@@ -799,7 +799,7 @@ describe("on", () => {
 		const server = createHost<TestPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 		const serve = defineFacet<TestPrincipal>((h) =>
 			h.serve(Halves, (_, _principal, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				return {
 					half: self.derive([doc], ([{ n }]) => {
 						if (n === 2) throw new Error("half threw");
@@ -881,7 +881,7 @@ describe("on", () => {
 		const { source, watches } = writable(0);
 		const { host, errors } = await loaded((h) =>
 			h.serve(Item, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				self.on(source, async (_change, ctx) => {
 					await untilAborted(ctx);
 					throw new Error("stopping");
@@ -934,7 +934,7 @@ describe("onLive", () => {
 		let calls = 0;
 		const { host, errors } = await loaded((h) =>
 			h.serve(Item, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				self.onLive(async (ctx) => {
 					calls++;
 					await sleep(1_000_000, ctx);
@@ -955,7 +955,7 @@ describe("routines and the end", () => {
 		const order: string[] = [];
 		const { host } = await loaded((h) =>
 			h.serve(Item, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				self.on(doc, async ({ value }) => void order.push(`on ${value.n}`));
 				self.onLive(async () => void order.push("onLive"));
 				return {
@@ -982,7 +982,7 @@ describe("routines and the end", () => {
 		let held: { release(): void } | undefined;
 		const { host, errors } = await loaded((h) =>
 			h.serve(Item, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				self.on(doc, async () => void calls.push("on"));
 				self.onLive(async () => {
 					calls.push("onLive #1");
@@ -1003,7 +1003,7 @@ describe("routines and the end", () => {
 		let held: { release(): void } | undefined;
 		const { host } = await loaded((h) =>
 			h.serve(Item, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				self.open(
 					async () => null,
 					() => void events.push("native closed"),
@@ -1035,7 +1035,7 @@ describe("routines and the end", () => {
 		const calls: unknown[] = [];
 		const { host } = await loaded((h) =>
 			h.serve(Item, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				self.on(doc, async ({ value }) => {
 					calls.push(value);
 					await gate.promise;
@@ -1056,9 +1056,9 @@ describe("routines and the end", () => {
 	it("release their calls' ctx.get references when each call settles", async () => {
 		const Other = local("app.other", { version: 1, params: { id: int() }, members: { n: int() } });
 		const { host } = await loaded((h) => {
-			h.serve(Other, (_, self) => ({ n: self.derive([self.state(Doc)], ([d]) => d.n) }));
+			h.serve(Other, (_, self) => ({ n: self.derive([self.document(Doc)], ([d]) => d.n) }));
 			h.serve(Store, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				self.onLive(async (ctx) => {
 					await ctx.get(Other, { id: 1 });
 				});
@@ -1111,7 +1111,7 @@ describe("routines and the end", () => {
 		const { host, errors } = await loaded(
 			(h) => {
 				h.serve(Store, (_, self) => {
-					const doc = self.state(Doc);
+					const doc = self.document(Doc);
 					self.onLive(async (ctx) => {
 						await new Promise((resolve) => ctx.abortSignal?.addEventListener("abort", resolve));
 						await new Promise((resolve) => setTimeout(resolve, 10));
@@ -1137,7 +1137,7 @@ describe("routines and the end", () => {
 		let refs: WeakRef<object>[] = [];
 		const { host } = await loaded((h) =>
 			h.serve(Item, (_, self) => {
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				self.on(source, async (_change, ctx) => void refs.push(new WeakRef(ctx)));
 				self.on(doc, async (_change, ctx) => void refs.push(new WeakRef(ctx)));
 				return { n: self.derive([doc], ([d]) => d.n), bump: async (ctx) => bump(doc, ctx) };

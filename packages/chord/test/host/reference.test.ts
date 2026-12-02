@@ -21,7 +21,7 @@ import {
 	whileFollowed,
 } from "../../src/contracts/index.ts";
 import { broken, type ChordError } from "../../src/data/index.ts";
-import { defineState, type KeyedHandle } from "../../src/documents/index.ts";
+import { defineDocument, type KeyedHandle } from "../../src/documents/index.ts";
 import {
 	allow,
 	createHost,
@@ -74,13 +74,13 @@ import { Store as FollowedStore, followedWorld, serveFollowed } from "./fixtures
 const remoteObjects = instancesOf(RemoteObject, "hold");
 const chordObjects = instancesOf(ChordObject, "attempt");
 
-const Doc = defineState("doc", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Doc = defineDocument("doc", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 const Counter = local("app.counter", { version: 1, params: {}, members: { doc: obj({ n: int() }), bump: method() } });
 const Viewer = local("app.viewer", { version: 1, params: { id: int() }, members: { n: int() } });
 
 /** A counter: one document, exposed, and a method that increments it. */
 function serveCounter(self: Self) {
-	const doc = self.state(Doc);
+	const doc = self.document(Doc);
 	return {
 		doc,
 		bump: async (ctx: typeof context) => {
@@ -478,7 +478,7 @@ describe("remote reference types (slice 15 §1.4)", () => {
 
 describe("keyed state members (slice 6a §12)", () => {
 	const NoteSchema = obj({ title: str() });
-	const Memo = defineState("memo", {
+	const Memo = defineDocument("memo", {
 		schema: NoteSchema,
 		version: 1,
 		initial: () => ({ title: "" }),
@@ -504,7 +504,7 @@ describe("keyed state members (slice 6a §12)", () => {
 		const refs: object[] = [];
 		const { host, errors } = await loaded((h) => {
 			h.serve(NoteStore, (_, self) => {
-				memos = self.state(Memo);
+				memos = self.document(Memo);
 				return {
 					notes: memos,
 					write: async ({ id, title }, ctx) => {
@@ -635,7 +635,7 @@ describe("keyed state members (slice 6a §12)", () => {
 		return loaded(
 			(h) => {
 				h.serve(NoteStore, (_, self) => {
-					const memos = self.state(definition);
+					const memos = self.document(definition);
 					return {
 						notes: memos,
 						write: async ({ id, title }, ctx) => {
@@ -659,7 +659,7 @@ describe("keyed state members (slice 6a §12)", () => {
 
 	/** A persisted keyed `memo` at `version`, whose `migrate` (from older versions) throws. */
 	function persistedMemo(version: number) {
-		return defineState("memo", {
+		return defineDocument("memo", {
 			schema: NoteSchema,
 			version,
 			initial: () => ({ title: "" }),

@@ -100,10 +100,7 @@ async function ticks(workspace: string, thing: string, caller: string): Promise<
 
 /** A plain workspace `name` under `parent`. */
 const space = (name: string, parent: string) =>
-	store.make(
-		{ kind: "things.workspace", familyMember: "things.plain", workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
 
 /** Makes a board `name` in `workspace`, by a plugin (no maker's grant), its default ticks replaced by `ticks`. */
 async function board(workspace: string, name: string, ticksOf: { everyone: string[]; agents: string[] }) {
@@ -375,16 +372,14 @@ describe("a tick's audience", () => {
 	});
 });
 
-/** The sketch's answered facts (its name, family member and version). */
-const SKETCH = { name: "Sketch", familyMember: "k", memberVersion: 1, memberFingerprint: "f" };
+/** The sketch's answered facts (its name). */
+const SKETCH = { name: "Sketch" };
 
 describe("the rules alone", () => {
 	/** A workspace's entries: nothing, then `own`. */
 	const entries = (own: Partial<WorkspaceEntries>): WorkspaceEntries => ({
 		id: "w",
-		familyMember: "things.plain",
-		memberVersion: 1,
-		memberFingerprint: "f",
+		kind: "things.plain",
 		archived: undefined,
 		name: "w",
 		ownTicks: [],
@@ -403,6 +398,7 @@ describe("the rules alone", () => {
 		peopleTicksOf: () => names.filter((tick) => tickFor("board", tick) !== "agents").sort(),
 		versionOf: () => 1,
 		stackingOf: () => "all",
+		interfaceOf: () => "",
 	});
 	const lookup = kindsOf(() => "all", ["draw", "read"]);
 	const grantOf = (own: Partial<TickEntry>): TickEntry => ({
@@ -440,9 +436,7 @@ describe("the rules alone", () => {
 			ticks: ["read"],
 			depth: 1,
 			name: "Sketch",
-			familyMember: "k",
-			memberVersion: 1,
-			memberFingerprint: "f",
+			implements: "",
 		});
 	});
 

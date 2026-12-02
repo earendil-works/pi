@@ -10,8 +10,9 @@
 
 import type { Static } from "@earendil-works/p4/v1";
 import type { Answer as AnswerSchema, Archived } from "./contract.server.ts";
+import type { TickFor } from "./contract.ts";
 import { type Party, type Source, WORKSPACE_KIND } from "./contract.ts";
-import type { Stacking, TickFor } from "./kind.ts";
+import type { Stacking } from "./kind.ts";
 import { isMakeTick, type MakeRows, sameMakes } from "./makes.ts";
 import type { AppInfo } from "./workspace.ts";
 
@@ -47,13 +48,9 @@ export type TickEntry = {
 export type WorkspaceEntries = {
 	/** Its id: the id of its own thing, whose grants are written here (item 88). */
 	readonly id: string;
-	/**
-	 * Its own thing's family member (of `things.workspace`), and that member's declaration its thing was written under.
-	 */
-	readonly familyMember: string;
-	readonly memberVersion: number;
-	readonly memberFingerprint: string;
-	/** Its own thing's name. */
+	/** Its workspace kind (its line's). */
+	readonly kind: string;
+	/** Its name (its line's). */
 	readonly name: string;
 	/** The workspace above (`""`: none, the root). */
 	readonly parent: string;
@@ -116,6 +113,8 @@ export type KindsLookup = {
 	versionOf(kind: string): number;
 	/** How several things of the kind reaching one workspace combine (`all` for a kind no plugin registers). */
 	stackingOf(kind: string): Stacking;
+	/** The interface it implements as registered now (`""`: none, or a kind no plugin registers; target §7). */
+	interfaceOf(kind: string): string;
 };
 
 /** A person's entries: the owner flag, and their groups (party key, outside). */
@@ -393,21 +392,15 @@ export function answerOf(
 	return answer(given.kind, kinds, [...union].sort(), depth, facts);
 }
 
-/**
- * What an answer says of a thing beyond its ticks: its name (every reference's), its family member and the member's
- * declaration its config was written under (version and fingerprint: a family's admission reads them, target §7).
- */
-export type Answered = {
-	readonly name: string;
-	readonly familyMember: string;
-	readonly memberVersion: number;
-	readonly memberFingerprint: string;
-};
+/** What an answer says of a thing beyond its ticks and its kind's data: its name (every reference's). */
+export type Answered = { readonly name: string };
 
-/** The answer of `ticks` on a thing of `kind`, `depth` above, with `facts`' answered fields (its facts carry more). */
+/**
+ * The answer of `ticks` on a thing of `kind`, `depth` above, with `facts`' answered fields (its facts carry more) and
+ * its kind's interface as registered now (target §7).
+ */
 function answer(kind: string, kinds: KindsLookup, ticks: string[], depth: number, facts: Answered): Answer {
-	const { name, familyMember, memberVersion, memberFingerprint } = facts;
-	return { kind, version: kinds.versionOf(kind), ticks, depth, name, familyMember, memberVersion, memberFingerprint };
+	return { kind, version: kinds.versionOf(kind), ticks, depth, name: facts.name, implements: kinds.interfaceOf(kind) };
 }
 
 /**
@@ -451,8 +444,7 @@ export function sameAnswer(a: Answer | undefined, b: Answer | undefined): boolea
 	if (a === b) return true;
 	if (a === undefined || b === undefined || a.kind !== b.kind || a.version !== b.version) return false;
 	if (a.depth !== b.depth || a.name !== b.name) return false;
-	if (a.familyMember !== b.familyMember || a.memberVersion !== b.memberVersion) return false;
-	if (a.memberFingerprint !== b.memberFingerprint) return false;
+	if (a.implements !== b.implements) return false;
 	if (a.archived !== b.archived || !sameApp(a.app, b.app)) return false;
 	if (a.makes !== b.makes && (a.makes === undefined || b.makes === undefined || !sameMakes(a.makes, b.makes))) {
 		return false;
@@ -464,7 +456,7 @@ export function sameAnswer(a: Answer | undefined, b: Answer | undefined): boolea
 function sameApp(a: AppInfo | null | undefined, b: AppInfo | null | undefined): boolean {
 	if (a === b) return true;
 	if (a === undefined || b === undefined || a === null || b === null) return false;
-	if (a.view !== b.view || a.familyMember !== b.familyMember || a.workspace !== b.workspace) return false;
+	if (a.view !== b.view || a.kind !== b.kind || a.workspace !== b.workspace) return false;
 	return a.highest === b.highest && sameNames(a.between, b.between);
 }
 

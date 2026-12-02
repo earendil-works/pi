@@ -1,0 +1,29 @@
+/* The sheet frame's two forms (sheet-frame.tsx): a modal from 48rem of the viewport, a full-screen drawer below. */
+
+.modal {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: min(40rem, 100%);
+	max-block-size: 85dvh;
+}
+
+.drawer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	block-size: 100dvh;
+	border: none;
+	border-radius: 0;
+}
+
+/* The content, scrolling; it reaches into the frame's padding by Elanor's medium padding (and pads itself back), so a
+ * list's highlight may extend there while its text lines up with the title. */
+.body {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-medium));
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+}

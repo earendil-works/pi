@@ -4,7 +4,10 @@
 // `ascendingSplices`); the window walks them only as far as the new sorted rows can still reach it, clips each to
 // itself (rows taken out before its length, rows put in at or before its end), a row of a key taken out and put back
 // becomes its own diff, and its rows are one flat copy (D70); a change that is no splices takes the rows through the
-// end from the new value. `more` reads the source's current rows at the call: no load, no queue.
+// end from the new value. `more` reads the source's current rows at the call: no load, no queue. Over a source of the
+// owner's values (`project`, ERNDL-1381) the window's rows are the projections of the values it shows: a value is
+// projected when it enters the window (a first value, a change, a `more`), and besides only to compare it with the end
+// (the first value past the end of a splice at the window's last row, the probes of a search through a kept end).
 
 import type { Context } from "../context/index.ts";
 import {
@@ -22,7 +25,7 @@ import { spliced } from "../store/window-rows.ts";
 import { chordMetrics } from "../telemetry.ts";
 import { type SpliceKeys, spliceOps } from "./list-ops.ts";
 import type { OrderedRead } from "./list-requests.ts";
-import type { OrderedRowsValue, OrderedSource, RowsListener, SourceSplice } from "./ordered-source.ts";
+import type { OrderedRowsValue, OrderedSource, Projection, RowsListener, SourceSplice } from "./ordered-source.ts";
 
 /** Where a window opens: a first page, or through an end its list kept (`undefined`: it showed every row). */
 export type OrderedFrom = { readonly kind: "first" } | { readonly kind: "end"; readonly end: OrderedEnd | undefined };
@@ -33,10 +36,18 @@ export type OrderedFrom = { readonly kind: "first" } | { readonly kind: "end"; r
  */
 export type OrderedChange = { readonly kind: "whole" } | { readonly kind: "ops"; readonly ops: Op[] };
 
+/**
+ * Why a window has no current rows: its source failed (the source reports it, once), or a row of its own could not be
+ * made (a `project` that threw: its list reports it, as a SQL list's mapping that throws).
+ */
+export type WindowFailure =
+	| { readonly kind: "source"; readonly error: unknown }
+	| { readonly kind: "row"; readonly error: unknown };
+
 /** Who a window tells: its list. */
 export interface OrderedWindowOwner {
 	shown(window: OrderedWindow, change: OrderedChange): void;
-	failed(window: OrderedWindow, error: unknown): void;
+	failed(window: OrderedWindow, failure: WindowFailure): void;
 	retired(window: OrderedWindow): void;
 }
 
@@ -60,6 +71,8 @@ export class OrderedWindow implements RowsListener {
 	/** The member's order and key. */
 	readonly #data: OrderedData;
 	readonly #keys: RowKeys;
+	/** How its source's values become its rows (`undefined`: they are its rows). */
+	readonly #project: Projection | undefined;
 	/** Whether it opens on a first page (no kept end); taken once it has rows. */
 	#firstPage: boolean;
 	/** Its rows: the source's from its start through its end; `undefined` before its first value. */
@@ -93,6 +106,7 @@ export class OrderedWindow implements RowsListener {
 		this.#owner = owner;
 		this.#data = read.order;
 		this.#keys = new RowKeys(read.order);
+		this.#project = source.project;
 		this.context = context;
 	}
 
@@ -161,27 +175,48 @@ export class OrderedWindow implements RowsListener {
 			this.#asked++;
 			return;
 		}
-		const ops = this.#extend();
+		let ops: Op[];
+		try {
+			ops = this.#extend();
+		} catch (error) {
+			if (!(error instanceof Unprojected)) throw error;
+			// Its rows unchanged; it fails as below, the request kept for the value that heals it (a failed list's `more`).
+			this.#asked++;
+			this.#rowFailed(error);
+			return;
+		}
 		this.#took++;
 		if (ops.length > 0) this.#owner.shown(this, { kind: "ops", ops });
 	}
 
 	sourceChanged(rows: OrderedRowsValue, splices: readonly SourceSplice[] | undefined): void {
 		const before = this.#rows;
-		const ops =
-			splices === undefined || before === undefined || this.#failed ? undefined : this.#follow(rows, splices);
-		this.#failed = false;
-		if (ops === undefined) {
-			this.#whole(rows);
-			this.#owner.shown(this, { kind: "whole" });
-		} else if (ops.length > 0) {
-			this.#owner.shown(this, { kind: "ops", ops });
+		let ops: Op[] | undefined;
+		try {
+			ops = splices === undefined || before === undefined || this.#failed ? undefined : this.#follow(rows, splices);
+			if (ops === undefined) this.#whole(rows);
+		} catch (error) {
+			if (!(error instanceof Unprojected)) throw error;
+			// A `project` threw (the owner's code, as a SQL list's mapping that throws on a loaded row): nothing of the
+			// window changed; its list fails with its last rows (and reports it once per failure episode), and the next
+			// value heals it, taken whole.
+			this.#rowFailed(error);
+			return;
 		}
+		this.#failed = false;
+		if (ops === undefined) this.#owner.shown(this, { kind: "whole" });
+		else if (ops.length > 0) this.#owner.shown(this, { kind: "ops", ops });
 	}
 
 	sourceFailed(error: unknown): void {
 		this.#failed = true;
-		this.#owner.failed(this, error);
+		this.#owner.failed(this, { kind: "source", error });
+	}
+
+	/** A `project` threw (`Unprojected`): it fails as for its source, its own failure (the next value heals it). */
+	#rowFailed(thrown: Unprojected): void {
+		this.#failed = true;
+		this.#owner.failed(this, { kind: "row", error: thrown.error });
 	}
 
 	sourceRetired(): void {
@@ -200,7 +235,6 @@ export class OrderedWindow implements RowsListener {
 		// follows; a kept end with no page asked stays.
 		let moves: boolean;
 		if (this.#firstPage) {
-			this.#firstPage = false;
 			count = Math.min(this.#first * (1 + asked), rows.length);
 			moves = true;
 		} else {
@@ -208,10 +242,13 @@ export class OrderedWindow implements RowsListener {
 			moves = asked > 0 && this.#end !== undefined;
 			if (moves) count = Math.min(count + asked * this.#first, rows.length);
 		}
-		if (moves) this.#end = count < rows.length ? endOf(this.#data, fields(rows[count - 1])) : undefined;
+		// Projected before anything changes: a `project` that throws leaves the window as it was.
+		const shown = this.#rowsOf(rows, 0, count);
+		this.#firstPage = false;
+		if (moves) this.#end = count < rows.length ? endOf(this.#data, fields(shown[count - 1])) : undefined;
 		this.#took += asked;
 		this.#asked = 0;
-		this.#set(rows.slice(0, count), rows.length);
+		this.#set(shown, rows.length);
 	}
 
 	/**
@@ -238,7 +275,8 @@ export class OrderedWindow implements RowsListener {
 	 * in at its length: every row between went out). The new rows are sorted, so the walk stops at the first row past
 	 * the end that stays: an unchanged row behind the window's rows and every splice taken out before it, or a row put
 	 * in past the end once no splice can take a window row out any more. Each splice reaching it costs a comparison per
-	 * row it puts in, and one for the first past the end. Correct for any splices in ascending order; bounded by the
+	 * row it puts in, and one for the first past the end (each projected first, over a source of the owner's values).
+	 * Correct for any splices in ascending order; bounded by the
 	 * splices that reach it and at most two more (one at its length, the first past it) because the source reads
 	 * touching splices as one (`ascendingSplices`): an unchanged row stands between two splices, so the walk stops at
 	 * the first behind the window's rows.
@@ -256,17 +294,42 @@ export class OrderedWindow implements RowsListener {
 			if (at > reach || (past && at >= length)) break;
 			reach = Math.max(reach, at + removed);
 			const taken = Math.max(Math.min(at + removed, length) - at, 0);
-			let put: number = past ? 0 : inserted.length;
-			if (!past && end !== undefined) {
-				put = 0;
-				while (put < inserted.length && compareToEnd(this.#data, fields(inserted[put]), end) <= 0) put++;
-				past = put < inserted.length;
+			let rowsIn: readonly JsonValue[];
+			if (past) rowsIn = NO_ROWS;
+			else if (end === undefined) rowsIn = this.#rowsIn(inserted);
+			else {
+				const fit = this.#fitting(inserted, end);
+				rowsIn = fit.rows;
+				past = fit.past;
 			}
-			if (taken === 0 && put === 0) continue;
-			const rowsIn = put === inserted.length ? inserted : inserted.slice(0, put);
+			if (taken === 0 && rowsIn.length === 0) continue;
 			reached.push({ at: Math.min(at, length), removed: { length: taken }, inserted: rowsIn, before });
 		}
 		return reached;
+	}
+
+	/**
+	 * The rows of `values` (sorted) at or before `end`, and whether one is past it: the values themselves (no copy when
+	 * all are in: ops take them as given), or their projections, the first past the end projected to compare it.
+	 */
+	#fitting(
+		values: readonly unknown[],
+		end: OrderedEnd,
+	): { readonly rows: readonly JsonValue[]; readonly past: boolean } {
+		const project = this.#project;
+		if (project === undefined) {
+			const rows = asRows(values);
+			let put = 0;
+			while (put < rows.length && compareToEnd(this.#data, fields(rows[put]), end) <= 0) put++;
+			return { rows: put === rows.length ? rows : rows.slice(0, put), past: put < rows.length };
+		}
+		const rows: JsonValue[] = [];
+		for (const value of values) {
+			const row = this.#projected(project, value);
+			if (compareToEnd(this.#data, fields(row), end) > 0) return { rows, past: true };
+			rows.push(row);
+		}
+		return { rows, past: false };
 	}
 
 	/** Applies `reached` to the window's rows (one flat copy) and appends their ops to `ops`. */
@@ -292,9 +355,10 @@ export class OrderedWindow implements RowsListener {
 		const before = this.#rows!;
 		if (this.#end === undefined) return [];
 		const count = Math.min(before.length + this.#first, rows.length);
-		this.#end = count < rows.length ? endOf(this.#data, fields(rows[count - 1])) : undefined;
+		const behind = this.#rowsOf(rows, before.length, count);
+		// With rows behind the new end, `first` rows came: the last of them is the end.
+		this.#end = count < rows.length ? endOf(this.#data, fields(behind[behind.length - 1])) : undefined;
 		if (count === before.length) return [];
-		const behind = rows.slice(before.length, count);
 		const ops: Op[] = [["p", ["rows"], before.length, 0, behind]];
 		this.#set(before.concat(behind), rows.length);
 		// It had rows behind it: now it may have none.
@@ -315,13 +379,66 @@ export class OrderedWindow implements RowsListener {
 		if (end === undefined) return rows.length;
 		let low = 0;
 		let high = rows.length;
+		const project = this.#project;
 		while (low < high) {
 			const middle = (low + high) >>> 1;
-			if (compareToEnd(this.#data, fields(rows[middle]), end) <= 0) low = middle + 1;
+			const row = project === undefined ? asRows(rows)[middle] : this.#projected(project, rows[middle]);
+			if (compareToEnd(this.#data, fields(row), end) <= 0) low = middle + 1;
 			else high = middle;
 		}
 		return low;
 	}
+
+	/** The rows of the source's values `from` to `to`: a slice of them, or (`project`) their projections. */
+	#rowsOf(values: readonly unknown[], from: number, to: number): JsonValue[] {
+		const project = this.#project;
+		if (project === undefined) return asRows(values).slice(from, to);
+		const projected = chordMetrics(this.context.telemetry.metrics).counter("chord.ordered.projected");
+		const rows = new Array<JsonValue>(to - from);
+		for (let at = from; at < to; at++) {
+			// Counted as it is made: one that throws counts, as the ones before it.
+			projected.add(1);
+			rows[at - from] = projectedBy(project, values[at]);
+		}
+		return rows;
+	}
+
+	/** The rows of the values a splice puts in: as given (no copy: ops take them as given), or their projections. */
+	#rowsIn(values: readonly unknown[]): readonly JsonValue[] {
+		return this.#project === undefined ? asRows(values) : this.#rowsOf(values, 0, values.length);
+	}
+
+	/** `value` projected to its row (counted: `chord.ordered.projected`). */
+	#projected(project: Projection, value: unknown): JsonValue {
+		chordMetrics(this.context.telemetry.metrics).counter("chord.ordered.projected").add(1);
+		return projectedBy(project, value);
+	}
+}
+
+/** What a `project` threw, carried out of the window's work (told apart from Chord's own throws), never further. */
+class Unprojected {
+	readonly error: unknown;
+
+	constructor(error: unknown) {
+		this.error = error;
+	}
+}
+
+/** `value`'s row by `project` (the owner's code): what it throws comes out as `Unprojected`. */
+function projectedBy(project: Projection, value: unknown): JsonValue {
+	try {
+		return project(value);
+	} catch (error) {
+		throw new Unprojected(error);
+	}
+}
+
+/** No rows: what a splice past the end puts in. */
+const NO_ROWS: readonly JsonValue[] = [];
+
+/** A plain source's values: the member's rows themselves (only a source over the owner's values projects them). */
+function asRows(values: readonly unknown[]): readonly JsonValue[] {
+	return values as readonly JsonValue[];
 }
 
 /** A row of an ordered member as its order reads it: an object (the member's row is an `obj(...)`, its fields checked). */

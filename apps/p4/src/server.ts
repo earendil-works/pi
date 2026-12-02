@@ -48,12 +48,11 @@ import {
 import { createPlugins, type PluginsError, type PluginsState, type RolloutStep } from "@earendil-works/chord/plugins";
 import { type PageAssets, pageScripts, WEB_PREFIX, webSurface } from "@earendil-works/chord/surfaces";
 import * as v1 from "@earendil-works/p4/v1";
-import { reportError, Server, Session, until } from "@earendil-works/p4/v1";
+import { reportError, Server, type ServerBase, Session, until } from "@earendil-works/p4/v1";
 import * as v1server from "@earendil-works/p4/v1/server";
 import {
 	LinkOpened,
 	type LinkOpenedHook,
-	type ServerBase,
 	ServerCommands,
 	ServerRuntime,
 	SessionAgent,
@@ -64,11 +63,15 @@ import {
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
 import { API, callerKey, KINDS, type P4Principal, SERVER, SIGNED_IN_PATH, workerPrincipal } from "./app.ts";
+import { ApplyRecords } from "./apply-records.ts";
+import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { openDataDir, openPrivateStore, privateDirectory } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
 import { SignInLinks } from "./links.ts";
 import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
+import { ObservedPlugins } from "./observed-plugins.ts";
+import { PluginFailures } from "./plugin-failures.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 
 /** What the server's start takes. */
@@ -78,7 +81,7 @@ export type ServerOptions = {
 	readonly workRoot?: string;
 	/**
 	 * The plugin roots: p4's built-in one first (`required`: a plugin of it failing fails the start; `installed` in a
-	 * release: listed once, never watched, D210).
+	 * release: listed once, never watched: the app says which roots are installed, Chord infers nothing).
 	 */
 	readonly roots: readonly { readonly path: string; readonly required: boolean; readonly installed?: true }[];
 	/**
@@ -115,7 +118,9 @@ export type ServerError =
 	/** A plugin of a root that is not required failed at the start (its build, evaluation or setup): left out. */
 	| { readonly kind: "plugin_failed"; readonly error: PluginFailure }
 	/** A base did not build (the page's) or scan (the server's, the workers'): not compared until it does. */
-	| { readonly kind: "base"; readonly base: ServerBase; readonly error: unknown };
+	| { readonly kind: "base"; readonly base: ServerBase; readonly error: unknown }
+	/** The last apply's record could not be read at the start (taken as none) or written after an apply. */
+	| { readonly kind: "apply_record"; readonly error: unknown };
 
 /** A running server. */
 export type RunningServer = {
@@ -212,16 +217,24 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		);
 		// Closed before the host: it drains the requests the host's close would seal.
 		closers.push((ctx) => http.close(ctx));
-		const plugins = createPlugins(
-			{
-				roots: options.roots,
-				api: API,
-				kinds: KINDS,
-				// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
-				publicPath: `${WEB_PREFIX}assets/`,
-				onError: (error) => options.onError({ kind: "plugins", error }),
-			},
-			context,
+		// Each running host's current failures, and the last apply's record (read now: the next one's number follows it).
+		const failures = new PluginFailures();
+		const records = await ApplyRecords.open(dataDir, (error) => options.onError({ kind: "apply_record", error }));
+		closers.push(() => records.written());
+		// Every call into the plugins component goes through this one, so `control.plugins` sees every discovery.
+		const plugins = new ObservedPlugins(
+			createPlugins(
+				{
+					roots: options.roots,
+					api: API,
+					kinds: KINDS,
+					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
+					publicPath: `${WEB_PREFIX}assets/`,
+					onError: (error) => options.onError({ kind: "plugins", error }),
+				},
+				context,
+			),
+			failures,
 		);
 		closers.push(() => plugins.close());
 		// The server's own work after the start (the page's build, the bases' scans): it ends at the close.
@@ -263,7 +276,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				// Admission decides; a worker never reaches another session's worker.
 				authorize: () => true,
 				admit: admitRoute,
-				// Through the recovery: a restart the runner asks waits for the start the route resolves (D196, D198, D219).
+				// Through the recovery: a restart the runner asks waits for the start the route resolves, and runs once that
+				// start settled (its link greeted, or its start failed, was refused or closed first), against that start only.
 				// The route must await `recovery.resolve`'s own promise: no `async` wrapper here, or the recovery's
 				// reaction to it would run before the route's.
 				resolve: (address, routing) =>
@@ -291,6 +305,18 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				return runner === undefined ? { hosts: [] } : runner.reload(stepContext);
 			},
 		};
+		// The bases recorded first (the answer covers every base file saved before the call), then one
+		// build and rollout at a time (Chord's `Plugins.apply`): the server, the workers, then the page.
+		const applying = new Applying(
+			{
+				plugins,
+				bases,
+				steps: () => ({ server: plugins.step("server", host), workers, web: web.step("web") }),
+				records,
+				failures,
+			},
+			own.context,
+		);
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
 			dataDir,
@@ -303,13 +329,15 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			workerIdleMs: options.workerIdleMs ?? IDLE_MS,
 			workerScripts: async (ctx) => plugins.current("worker") ?? (await plugins.scripts("worker", ctx)),
 			listening: () => listening,
-			// The bases recorded first (D136 amendment: the answer covers every base file saved before the call), then one
-			// build and rollout at a time (Chord's `Plugins.apply`): the server, the workers, then the page.
-			apply: async (ctx) => {
-				const comparison = await bases.compared(ctx);
-				const applied = await plugins.apply([plugins.step("server", host), workers, web.step("web")], ctx);
-				return { ...applied, comparison };
+			apply: (ctx) => applying.apply(ctx),
+			plugins: {
+				marks: plugins.marks,
+				discovery: plugins.discoveryRows.attach,
+				failures: failures.followed.attach,
+				lastApply: records.followed.attach,
+				recordBases: () => bases.record(),
 			},
+			workerReported: (session, report) => failures.worker(session, report),
 			stop: () => options.onStop({ kind: "stopped" }),
 			closeLinks: (signIn) => signInLinks.close(signIn),
 		};
@@ -319,13 +347,14 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			// Every page holds the caller's language choice (`LocaleChoice`) on the server: Chord's `startPage` follows it
 			// for the page's language. Without this facet each page load leaves a hold nobody serves (`unbound_long`).
 			{ name: "chord.locale.choice", facet: localeChoiceFacet<P4Principal>() },
-			{ name: "p4.page", facet: pageFacet(await elanorAssets()) },
+			{ name: "p4.page", facet: pageFacet(await pageAssets()) },
 			{ name: "p4.server", facet: serverCoreFacet(runtime) },
 			{ name: "p4.signed-in", facet: SIGNED_IN },
 			...(options.facets ?? []),
 		];
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
+		failures.serverStarted(loaded);
 		linkOpened = await host.registry(LinkOpened, context);
 		// Its registries read now: a status while the host closes (which refuses reads) still names the workers.
 		await used.now(context);
@@ -592,7 +621,7 @@ export function admitRoute(principal: P4Principal, address: Address<typeof Sessi
 }
 
 /**
- * The page: Elanor's fonts and the brand's tokens as stable files (`elanorAssets`), then the surface's bootstrap,
+ * The page: its fonts and the brand's tokens as stable files (`pageAssets`), then the surface's bootstrap,
  * stylesheets and scripts, and the root the page's entry renders into.
  */
 function pageHtml(nonce: string, assets: PageAssets): string {
@@ -603,7 +632,7 @@ function pageHtml(nonce: string, assets: PageAssets): string {
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
 		"<title>Pi</title>",
-		...ELANOR_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
+		...PAGE_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
 		pageScripts(assets, nonce),
 		"</head>",
 		'<body><div id="root"></div></body>',
@@ -611,10 +640,15 @@ function pageHtml(nonce: string, assets: PageAssets): string {
 	].join("\n");
 }
 
-/** The stylesheets every page of p4 links before its own: Elanor's fonts and the `pi` brand's tokens. */
-export const ELANOR_STYLESHEETS = ["/fonts/elanor/mallos-serif.css", "/fonts/elanor/commit-mono.css", "/tokens.css"];
+/** The stylesheets every page of p4 links before its own: the fonts (Elanor's, Inter) and the `pi` brand's tokens. */
+export const PAGE_STYLESHEETS = [
+	"/fonts/elanor/mallos-serif.css",
+	"/fonts/elanor/commit-mono.css",
+	"/fonts/inter/index.css",
+	"/tokens.css",
+];
 
-/** The content types of Elanor's files the server serves. */
+/** The content types of the page's files the server serves. */
 const MIME_TYPES: Readonly<Record<string, string>> = {
 	".css": "text/css; charset=utf-8",
 	".otf": "font/otf",
@@ -623,29 +657,36 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Elanor's fonts at `/fonts/elanor/` (their stylesheets, files and licenses, unchanged, so their relative URLs hold)
- * and the `pi` brand's tokens at `/tokens.css`, read from the installed packages once at the start: stable
- * URLs every page links, the owner link's too, public (fonts and colors are no secret).
+ * The page's fonts and tokens, read from the installed packages once at the start: Elanor's fonts at `/fonts/elanor/`
+ * (their stylesheets, files and licenses), Inter at `/fonts/inter/` (Fontsource's stylesheet of its variable weights,
+ * upright, every subset by `unicode-range` so a page loads only those its text uses, the files it names, its license),
+ * each unchanged so their relative URLs hold, and the `pi` brand's tokens at `/tokens.css`: stable URLs every page
+ * links, the owner link's too, public (fonts and colors are no secret).
  */
-export async function elanorAssets(): Promise<ReadonlyMap<string, { readonly mime: string; readonly bytes: Buffer }>> {
+export async function pageAssets(): Promise<ReadonlyMap<string, { readonly mime: string; readonly bytes: Buffer }>> {
 	const require = createRequire(import.meta.url);
-	const fontRoot = dirname(require.resolve("@earendil-works/elanor-fonts/mallos-serif.css"));
+	const assets = new Map<string, { readonly mime: string; readonly bytes: Buffer }>();
+	const serve = async (path: string, file: string, mime = MIME_TYPES[extname(file)] ?? "application/octet-stream") =>
+		assets.set(path, { mime, bytes: await readFile(file) });
+	const elanor = dirname(require.resolve("@earendil-works/elanor-fonts/mallos-serif.css"));
 	const files = ["mallos-serif.css", "commit-mono.css"];
 	for (const directory of ["files", "licenses"]) {
-		for (const file of await readdir(join(fontRoot, directory))) files.push(`${directory}/${file}`);
+		for (const file of await readdir(join(elanor, directory))) files.push(`${directory}/${file}`);
 	}
-	const assets = new Map<string, { readonly mime: string; readonly bytes: Buffer }>();
-	for (const file of files) {
-		const mime = MIME_TYPES[extname(file)] ?? "application/octet-stream";
-		assets.set(`/fonts/elanor/${file}`, { mime, bytes: await readFile(join(fontRoot, file)) });
+	for (const file of files) await serve(`/fonts/elanor/${file}`, join(elanor, file));
+	const inter = dirname(require.resolve("@fontsource-variable/inter/package.json"));
+	const sheet = await readFile(join(inter, "index.css"), "utf8");
+	await serve("/fonts/inter/index.css", join(inter, "index.css"));
+	for (const [, file] of sheet.matchAll(/url\(\.\/(files\/[^)]+\.woff2)\)/g)) {
+		await serve(`/fonts/inter/${file}`, join(inter, file!));
 	}
-	const tokens = await readFile(require.resolve("@earendil-works/design-tokens/pi.css"));
-	assets.set("/tokens.css", { mime: MIME_TYPES[".css"]!, bytes: tokens });
+	await serve("/fonts/inter/LICENSE", join(inter, "LICENSE"), MIME_TYPES[".txt"]);
+	await serve("/tokens.css", require.resolve("@earendil-works/design-tokens/pi.css"), MIME_TYPES[".css"]);
 	return assets;
 }
 
-/** The base's page facet: Elanor's files (`elanorAssets`) as public routes. */
-function pageFacet(assets: Awaited<ReturnType<typeof elanorAssets>>): Facet<P4Principal> {
+/** The base's page facet: the page's fonts and tokens (`pageAssets`) as public routes. */
+function pageFacet(assets: Awaited<ReturnType<typeof pageAssets>>): Facet<P4Principal> {
 	return defineFacet<P4Principal>((_host, self) => self.contribute(Http, { routes: assetRoutes(assets) }));
 }
 

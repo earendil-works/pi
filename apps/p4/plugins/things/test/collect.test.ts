@@ -1,45 +1,58 @@
 // The facet's setup-scoped collector (`collect.ts`, target §19): several helper calls in one setup make one
-// contribution per registry, every call's entries in it, and several families' members go into the one shared registry;
-// the collector keeps nothing of a setup once its host is gone (testing.md rule 7: its cache is a `WeakMap` by setup);
-// the registries compose the arrays by key, a key taken twice reported (by another plugin or the same setup) and the
-// first kept.
+// contribution per registry, every call's entries in it; the collector keeps nothing of a setup once its host is gone
+// (testing.md rule 7: its cache is a `WeakMap` by setup); the registries compose the arrays by key, a key taken twice
+// reported (by another plugin or the same setup) and the first kept; a workspace kind is served once.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, type FacetSelf, obj } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	createHost,
+	defineFacet,
+	type FacetSelf,
+	obj,
+	type P4Principal,
+} from "@earendil-works/p4/v1";
 import { collected } from "../../../test/until.ts";
 import { collectedByKey } from "../collect.ts";
-import { FamilyMemberRegistries } from "../family.ts";
-import { thingFamilyMemberServer } from "../thing-server.ts";
-import { WorkspaceKind } from "../workspace.ts";
+import { ThingHarnessParts, thingHarness } from "../thing-harness.ts";
+import { workspaceServer } from "../thing-server.ts";
+import thingsWorker from "../worker.ts";
+import { defineWorkspace } from "../workspace.ts";
+import { Board, Defaults } from "./kinds.ts";
 import { world } from "./world.ts";
 
-const Project = WorkspaceKind.familyMember("test.project", {
-	version: 1,
-	leaf: false,
-	makers: "people",
-	input: obj({}),
-});
-const Desk = WorkspaceKind.familyMember("test.desk", { version: 1, leaf: false, makers: "people", input: obj({}) });
+const Project = defineWorkspace("test.project", { leaf: false, makers: "people", input: obj({}) });
 
 describe("the collector", () => {
 	it("makes one contribution of every call's entries, and keeps nothing of a setup once its host closed", async () => {
 		let setup: WeakRef<FacetSelf> | undefined;
-		const facet = defineFacet((host, self) => {
+		const facet = defineFacet((_host, self) => {
 			setup = new WeakRef(self);
-			// Two calls in one setup: one contribution to the shared registry, both entries in it.
-			thingFamilyMemberServer(host, Project, {});
-			thingFamilyMemberServer(host, Desk, {});
+			// Two calls in one setup: one contribution to the registry, both entries in it.
+			thingHarness(self, Board, () => ({}));
+			thingHarness(self, Defaults, () => ({}));
 		});
-		const w = await world(context, [{ name: "test-members", facet }]);
+		const host = createHost<P4Principal>({
+			readyTimeout: 2000,
+			onError: (error) => assert.fail(JSON.stringify(error)),
+		});
 		try {
-			const members = (await w.host.registry(FamilyMemberRegistries.server, context)).value.get(WorkspaceKind.name);
+			const loaded = await host.load(
+				[
+					{ name: "@earendil-works/p4-things", facet: thingsWorker },
+					{ name: "test-parts", facet },
+				],
+				context,
+			);
+			assert.deepEqual(loaded.failed, []);
+			const parts = (await host.registry(ThingHarnessParts, context)).value;
 			assert.deepEqual(
-				[members?.get(Project.name)?.plugin, members?.get(Desk.name)?.plugin],
-				["test-members", "test-members"],
+				[parts.get(Board.name)?.plugin, parts.get(Defaults.name)?.plugin],
+				["test-parts", "test-parts"],
 			);
 		} finally {
-			await w.close(context);
+			await host.close(context);
 		}
 		assert.ok(setup !== undefined && (await collected([setup])));
 	});
@@ -83,13 +96,13 @@ describe("the collector", () => {
 		]);
 	});
 
-	it("refuses one setup's second server part of a member at load: a member is served once", async () => {
+	it("refuses one setup's second server part of a workspace kind at load: a kind is served once", async () => {
 		const facet = defineFacet((host) => {
-			thingFamilyMemberServer(host, Project, {});
-			thingFamilyMemberServer(host, Project, {});
+			workspaceServer(host, Project, {});
+			workspaceServer(host, Project, {});
 		});
 		await assert.rejects(world(context, [{ name: "test-twice", facet }]), (error: Error) =>
-			String(error.cause).includes(`${WorkspaceKind.name}.${Project.name}.member`),
+			String(error.cause).includes(`${Project.name}.kind`),
 		);
 	});
 });

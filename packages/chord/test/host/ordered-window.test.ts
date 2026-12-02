@@ -2,25 +2,35 @@
 // the source's rows from the start through one end. Top-level splices in ascending order are clipped to the window and
 // a row of a key put back sends its own diff; any other op takes the rows through the end whole; a change outside the
 // window copies nothing and sends nothing; `more` reads the source's current rows; `moreAfter` is exact. The window
-// is driven here by a stub source; the list over a real one: `ordered-list.test.ts`.
+// is driven here by a stub source; the list over a real one: `ordered-list.test.ts`. Over a source of the owner's
+// values (ERNDL-1381) it projects only the values it shows, the first past its end and a search's probes, each counted
+// as it is made, and keeps no other projection.
 
 import { describe, expect, it } from "vitest";
+import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { endOf } from "../../src/contracts/internal.ts";
 import { applyImmutable, type Op } from "../../src/delta/index.ts";
-import { sortedSplices } from "../../src/host/index.ts";
+import { type FollowAttach, sortedSplices } from "../../src/host/index.ts";
 import {
 	ascendingSplices,
 	OrderedSource,
 	type OrderedStart,
+	type Projection,
 	type RowsListener,
 	type SourceSplice,
 } from "../../src/host/ordered-source.ts";
-import { type OrderedChange, type OrderedFrom, OrderedWindow } from "../../src/host/ordered-window.ts";
+import {
+	type OrderedChange,
+	type OrderedFrom,
+	OrderedWindow,
+	type WindowFailure,
+} from "../../src/host/ordered-window.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
-import { flushed, metered } from "../support.ts";
-import { idsOf, type Row, Rows, Runtime, row, rowsOf, sorted } from "./fixtures/ordered.ts";
+import { expectCollected, flushed, following, metered } from "../support.ts";
+import { idsOf, type Row, Rows, Runtime, row, rowsOf, Screen, sorted } from "./fixtures/ordered.ts";
+import { projectedWorld, Records } from "./fixtures/records.ts";
 
 /** A stub source: rows given by the test, a start it answers. */
 class StubSource {
@@ -82,7 +92,7 @@ async function windowOn(source: StubSource, first: number, from: OrderedFrom = {
 				if (change.kind === "ops") expect(applyImmutable(value as unknown as JsonValue, change.ops)).toEqual(next);
 				value = next;
 			},
-			failed: (_window, error) => void failures.push(error),
+			failed: (_window, { error }) => void failures.push(error),
 			retired: () => void retired++,
 		},
 		context,
@@ -579,3 +589,135 @@ function splitForms(ops: readonly Op[], random: () => number): Op[] {
 	}
 	return split;
 }
+
+describe("projections of a source over the owner's values (ERNDL-1381)", () => {
+	it("are made only for the records a window shows, the first past its end and a search's probes", async () => {
+		const w = await projectedWorld(3);
+		const ids = Array.from({ length: 1000 }, (_, at) => `r${String(at).padStart(4, "0")}`);
+		for (const id of ids) w.records.put({ id, name: id });
+		const screen = await following(await w.host.get(Screen, { view: "v", group: "records" }, context), "list");
+		const { list } = screen;
+		await flushed();
+		// The first page: three records.
+		expect([idsOf(list.value), w.projected()]).toEqual(["r0000r0001r0002", 3]);
+		// A change behind the window projects nothing; one inside it projects the record put in.
+		w.records.put({ id: "r0500", name: "r0500x" });
+		await flushed();
+		expect(w.projected()).toBe(3);
+		w.records.put({ id: "r0001", name: "r0001x" });
+		await flushed();
+		expect([idsOf(list.value), w.projected()]).toEqual(["r0000r0001r0002", 4]);
+		// A record put in right behind the window's last row: compared with the end, one projection, not shown.
+		w.records.put({ id: "r0002a", name: "r0002a" });
+		await flushed();
+		expect([idsOf(list.value), w.projected()]).toEqual(["r0000r0001r0002", 5]);
+		// A more: the next three.
+		await screen.more(context);
+		expect([list.value.rows.length, w.projected()]).toEqual([6, 8]);
+		// The screens' restart opens through the kept end: its rows, and the probes of one binary search.
+		const before = w.projected();
+		await w.restartScreens();
+		await flushed();
+		const probes = w.projected() - before - 6;
+		expect(probes).toBeGreaterThan(0);
+		expect(probes).toBeLessThanOrEqual(Math.ceil(Math.log2(ids.length + 2)));
+		expect(w.errors).toEqual([]);
+		await w.host.close(context);
+	});
+
+	it("are one for a record moving up into the window, told as ascending splices, and none for one moving out", async () => {
+		const w = await projectedWorld(3);
+		const ids = Array.from({ length: 1000 }, (_, at) => `r${String(at).padStart(4, "0")}`);
+		for (const id of ids) w.records.put({ id, name: id });
+		const { list } = await following(await w.host.get(Screen, { view: "v", group: "records" }, context), "list");
+		await flushed();
+		const before = w.projected();
+		// r0500 renamed to sort second: in at 1 first, then out at 501 behind the window; it joins before the kept end.
+		w.records.put({ id: "r0500", name: "r0000a" });
+		await flushed();
+		expect([idsOf(list.value), w.projected() - before]).toEqual(["r0000r0500r0001r0002", 1]);
+		// r0500 renamed to sort last: out of the window, in behind it; nothing projected.
+		w.records.put({ id: "r0500", name: "r9999" });
+		await flushed();
+		expect([idsOf(list.value), w.projected() - before]).toEqual(["r0000r0001r0002", 1]);
+		await w.host.close(context);
+	});
+
+	it("are the window's rows and a search's probes when a move up is told out first: no ascending splices", async () => {
+		const w = await projectedWorld(3);
+		const ids = Array.from({ length: 1000 }, (_, at) => `r${String(at).padStart(4, "0")}`);
+		for (const id of ids) w.records.put({ id, name: id });
+		const { list } = await following(await w.host.get(Screen, { view: "v", group: "records" }, context), "list");
+		await flushed();
+		const before = w.projected();
+		w.records.outFirst = true;
+		w.records.put({ id: "r0500", name: "r0000a" });
+		await flushed();
+		const projected = w.projected() - before;
+		expect(idsOf(list.value)).toBe("r0000r0500r0001r0002");
+		// The rows through its kept end, read whole: its four rows and the probes of one binary search.
+		expect(projected).toBeGreaterThan(4);
+		expect(projected).toBeLessThanOrEqual(4 + Math.ceil(Math.log2(ids.length + 2)));
+		await w.host.close(context);
+	});
+
+	it("are held only for the rows windows show: the source keeps none, and what a comparison made goes", async () => {
+		const w = await projectedWorld(3);
+		const ids = Array.from({ length: 200 }, (_, at) => `r${String(at).padStart(4, "0")}`);
+		for (const id of ids) w.records.put({ id, name: id });
+		const { list } = await following(await w.host.get(Screen, { view: "v", group: "records" }, context), "list");
+		await flushed();
+		w.records.recording = true;
+		// A comparison with the end (a record put in right behind the window), and a restart's search through it.
+		w.records.put({ id: "r0002a", name: "r0002a" });
+		await flushed();
+		await w.restartScreens();
+		await flushed();
+		w.records.recording = false;
+		const shown = new Set(list.value.rows.map(({ id }) => id));
+		const unshown = w.records.made.filter(({ id }) => !shown.has(id)).map(({ row }) => row);
+		expect(unshown.length).toBeGreaterThan(0);
+		await expectCollected(...unshown);
+		await w.host.close(context);
+	});
+
+	it("count each projection as it is made: a page that fails on its second row counts both", async () => {
+		const w = await projectedWorld(3);
+		for (const id of "abcdefg") w.records.put({ id, name: id });
+		const screen = await following(await w.host.get(Screen, { view: "v", group: "records" }, context), "list");
+		await flushed();
+		const made = { before: w.records.calls, counted: w.projected() };
+		w.records.refused.add("e");
+		await expect(screen.more(context)).rejects.toThrow(/no row for e/);
+		expect([w.records.calls - made.before, w.projected() - made.counted]).toEqual([2, 2]);
+		await w.host.close(context);
+	});
+
+	it("shows a first page once it heals when its first page's projection threw", async () => {
+		const records = new Records();
+		for (const id of "bdfh") records.put({ id, name: id });
+		records.refused.add("d");
+		const batch = new Batch(() => {}, undefined);
+		const owner = { label: "app.source", context, metrics: chordMetrics(undefined), report: () => {}, batch };
+		const source = new OrderedSource(records.attach as FollowAttach<unknown[]>, owner, records.project as Projection);
+		const read = { kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data } as const;
+		const failures: string[] = [];
+		const failed = (_window: OrderedWindow, { error }: WindowFailure) => void failures.push((error as Error).message);
+		const window = new OrderedWindow(
+			source,
+			read,
+			2,
+			{ kind: "first" },
+			0,
+			{ shown() {}, failed, retired() {} },
+			context,
+		);
+		batch.within(() => window.open(), context);
+		await flushed();
+		expect([failures, window.rows]).toEqual([["no row for d"], undefined]);
+		records.refused.delete("d");
+		records.put({ id: "a", name: "a" });
+		expect([idsOf({ rows: window.rows as Row[] }), window.moreAfter]).toEqual(["ab", true]);
+		source.detach();
+	});
+});

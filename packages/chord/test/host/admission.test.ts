@@ -36,7 +36,7 @@ import {
 } from "../../src/contracts/index.ts";
 import { currentVersion, type VersionData } from "../../src/contracts/internal.ts";
 import { broken, ChordError, type MessageData } from "../../src/data/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { type Allowed, Decision } from "../../src/host/admission.ts";
 import { Attempt } from "../../src/host/attempt.ts";
 import { ChordHost } from "../../src/host/host.ts";
@@ -96,7 +96,7 @@ ChordObject.prototype.attempt = function (this: ChordObject) {
 	return attempt.call(this);
 };
 
-const Modes = defineState("modes", {
+const Modes = defineDocument("modes", {
 	schema: obj({ modes: map(str()) }),
 	version: 1,
 	initial: () => ({ modes: {} as Record<string, string> }),
@@ -154,7 +154,7 @@ const DocGives = evolve(Doc, (e) =>
 /** A consumer of a document on the same host: a derive over its text. */
 const Panel = local("test.panel", { version: 1, params: { id: str() }, members: { shout: str() } });
 
-const Text = defineState("text", { schema: obj({ text: str() }), version: 1, initial: () => ({ text: "t" }) });
+const Text = defineDocument("text", { schema: obj({ text: str() }), version: 1, initial: () => ({ text: "t" }) });
 
 const Work = defineJob("test.work", { version: 1, args: obj({}), result: int() });
 
@@ -190,7 +190,7 @@ function accessFacet(code: AccessCode = {}, contract: typeof Access | typeof Acc
 				self: Self<TestPrincipal> & { state: (definition: typeof Modes) => ReturnType<typeof stateOf> },
 			) => {
 				code.selves?.push(self);
-				const state = self.state(Modes);
+				const state = self.document(Modes);
 				if (code.opened !== undefined || code.broken !== undefined) {
 					self.open(
 						async () => {
@@ -217,7 +217,7 @@ function accessFacet(code: AccessCode = {}, contract: typeof Access | typeof Acc
 	});
 }
 
-/** The type of `self.state(Modes)`, for the untyped serve above. */
+/** The type of `self.document(Modes)`, for the untyped serve above. */
 declare function stateOf(): {
 	change(fn: (draft: { modes: Record<string, string> }) => void, ctx: unknown): Promise<void>;
 };
@@ -276,7 +276,7 @@ function docFacet(
 			) => {
 				code.built.push(`${id}:${admitted.mode}`);
 				code.declare?.(self, admitted.mode);
-				const text = self.state(Text);
+				const text = self.document(Text);
 				if (code.opened !== undefined) {
 					self.open(
 						async () => {
@@ -491,7 +491,11 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		methods: { add: method(str(), str()) },
 		ticks: { adder: { gives: ["add"] }, export: { label: tickLabel("export") } },
 	});
-	const Picks = defineState("picks", { schema: obj({ pick: str() }), version: 1, initial: () => ({ pick: "first" }) });
+	const Picks = defineDocument("picks", {
+		schema: obj({ pick: str() }),
+		version: 1,
+		initial: () => ({ pick: "first" }),
+	});
 	const Pick = local("eq.pick", { version: 1, params: {}, members: { pick: str(), set: method(str()) } });
 	const message = { namespace: "docs", key: "noShare", params: [1, "a"] };
 	/** Each read makes its decision afresh: equal ones are other objects. */
@@ -517,7 +521,7 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		});
 		const facet = defineFacet<TestPrincipal>((host) => {
 			host.serve(Pick, (_, self) => {
-				const state = self.state(Picks);
+				const state = self.document(Picks);
 				return {
 					pick: self.derive([state], ([s]) => s.pick),
 					set: async (pick, ctx) => {

@@ -44,7 +44,8 @@ budget) and on p3's page from this checkout, as ERNDL-1084 decided ("How it is m
 and the WebKit processes it started, once settled; the page processes' memory by category; and the time from the
 process's start to the window's log line "window: shown". Each page's first launch is printed apart and counts for no
 median: the blank page's is a cold start when the run follows a restart (p3's page comes after it, warm). The Mac
-should be otherwise idle.
+should be otherwise idle. A run that succeeded removes its two Pis and their data stores in the app's WebKit data; a
+failed one keeps them for their logs and says where.
 
 ## Known limits
 
@@ -52,15 +53,17 @@ should be otherwise idle.
   its commit (or a later one), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator
   on the way to the page), so the window shows no page when that never comes: a p3 without the host bridge plugin or
   with one of another version, a server error page. What a person sees when a Pi cannot be reached is ERNDL-1185.
-- The window drags from a point of the top bar only once the page answered that there is no control there (it is
-  asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page, and
-  the window does not move. The answer is a frame and its way to the app old: a control the page paints in that time
+- The window drags only from the parts of the top bar the page marks for dragging (`--app-region: drag`, as CSS
+  `app-region` in Chromium; p3's top bar marks its own) and only once the page answered that there is no control there
+  (it is asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page,
+  and the window does not move. The answer is a frame and its way to the app old: a control the page paints in that time
   under a resting pointer can lose a press to a drag. While the page is covered, the whole bar drags the window.
 - The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
   the page gets no context menu there.
 - In full screen with the transparent bar, the bar's window lies over the page's top bar: the app passes its presses
-  and scrolls on to the page, but not the pointer's moves, so the page's top bar shows no hover, tooltip or cursor of
-  its own there.
+  and scrolls on to the page, but neither the pointer's moves (WebKit drops a move made for its window while another
+  window is under the pointer), so the page's top bar shows no hover, tooltip or cursor of its own there, nor gestures
+  (a pinch, a rotation, a swipe), which AppKit makes for no window of the app's choosing.
 
 ## How it is built
 
@@ -69,10 +72,10 @@ should be otherwise idle.
   app's own sign-in with the owner link (`OwnerSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`),
   the safe areas and how the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`; the window buttons
   as drawn in `WindowButtons.swift`), the host bridge's app side (`HostBridge.swift`; its wire format is
-  `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on `MouseMonitor.swift`; the pointer
+  `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer
   as the page hears of it in `PagePointer.swift`), the full-screen bar's two modes and the Debug menu
-  (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`) and dialogs
-  (`PageDialogs.swift`).
+  (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`), dialogs
+  (`PageDialogs.swift`) and the keyboard held from a covered page (`PageKeyboard.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project

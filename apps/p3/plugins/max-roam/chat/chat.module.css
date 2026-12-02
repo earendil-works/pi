@@ -60,23 +60,22 @@
 	);
 
 	/*
-	 * Where a wheel's icon starts, from the edge of the transcript's text: under the composer's first icon (the
-	 * plus), so the icons of the page stand in one line. The composer's text, and with it the transcript's, starts at
-	 * the plus's drawing, a fifth of the icon in from each side (the text indent in
-	 * src/ui/composer/composer.module.css): the icon's edge is that far out.
+	 * Where a wheel's icon starts, from the edge of the transcript's text: a fifth of the icon out, so the icon's
+	 * drawing (a fifth of the icon in from each side) starts where the text does.
 	 */
 	--chat-icon-start: calc(-0.2 * var(--semantic-dimension-size-icon));
 
 	/*
-	 * How far the composer's frame hangs out of the column at its sides in a wide window (its text lines up with the
-	 * transcript's; `align="text"` in composer.tsx): the field's padding and the text's indent (the button's padding
-	 * and a fifth of the icon), as src/ui/composer/composer.module.css has it. The conversation's other surfaces
-	 * (bubbles, a wheel's fill) hang out as far, so their edges are the frame's. On a phone the frame hangs out only a
-	 * hair (below).
+	 * How far the composer's frame hangs out of the column at its sides in a wide view, so its text lines up with the
+	 * transcript's (the dock asks the composer for that below). It repeats Elanor's `--composer-text-inset`, which is
+	 * set on the composer's panel and so not readable here: the field's padding, a medium control's room around its
+	 * icon and a fifth of the icon. The conversation's other surfaces (bubbles, a wheel's fill) hang out as far, so
+	 * their edges are the frame's. On a phone the frame hangs out only a hair (below).
 	 */
 	--chat-hang: calc(
 		var(--semantic-dimension-space-padding-small) +
-		var(--semantic-dimension-space-padding-small) +
+		(var(--semantic-dimension-size-medium) - var(--semantic-dimension-size-icon)) /
+		2 +
 		0.2 *
 		var(--semantic-dimension-size-icon)
 	);
@@ -92,9 +91,6 @@
 	flex-direction: column;
 	min-inline-size: 0;
 	min-block-size: 0;
-	/* The composer's row below the field turns narrow by this view's width (its container queries), at the same
-	   40rem as `data-narrow` (media.ts). */
-	container-type: inline-size;
 }
 
 /*
@@ -441,6 +437,12 @@
 	padding-block-end: var(--semantic-dimension-space-padding-x-large);
 }
 
+/* In a wide view the composer's field hangs into the dock's padding (`--chat-hang`), its text in line with the
+   transcript's (the transcript plugin's contract); a narrow view keeps it inside. */
+.chat:not([data-narrow]) .dock {
+	--transcript-composer-hang: 1;
+}
+
 /*
  * The pickers below the composer are as wide as their value, with no cap of their own (owner: no width token fits a
  * cap, and none is needed): the figures stand at the row's far end, so a long name pushes nothing out. Where the row
@@ -487,18 +489,62 @@
 }
 
 /*
- * The figures (context, cache, cost), each a ghost control: pressed, it opens more about itself (figures.tsx). Laid
- * out by their texts, as the row's other controls (composer.module.css, `.actions`): no padding at their sides, their
- * fill reaching `--figure-reach` past their text on `::before`. Their texts stand twice that apart, so two fills never
- * meet; on a phone, where they stand closer, the reach is half.
+ * The figures (context, cache, cost) at the end of the composer's footer, unwrapped, as in Elanor's composer example:
+ * tertiary text, tabular figures so they hold still as they change, inset by a small control's padding so they end
+ * where the footer's controls end their text. Each is a ghost control: pressed, it opens more about itself
+ * (figures.tsx), its fill reaching `--figure-reach` past its text on `::before`. Their texts stand twice that apart,
+ * so two fills never meet; on a phone, where they stand closer, the reach is half.
  */
 .figures {
 	--figure-reach: var(--semantic-dimension-space-control-padding-inline-small);
 
+	display: flex;
 	flex: none;
 	flex-wrap: nowrap;
+	align-items: baseline;
 	gap: calc(2 * var(--figure-reach));
-	margin-inline: auto 0;
+	margin-inline: auto var(--semantic-dimension-space-control-padding-inline-small);
+	overflow: visible;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+/* The context's meter inline, as in Elanor's composer example: its value on the figures' baseline, its short, thin
+   track centred on the line. */
+.meter {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-control-gap-large);
+}
+
+.meterTrack {
+	flex: none;
+	align-self: center;
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-xxx-small);
+}
+
+/* The indicator is a span here (actions.tsx): as a block it takes the track's height and its set width. */
+.meterIndicator {
+	display: block;
+}
+
+/* The value uses the figures' font, not the meter's. */
+.meterValue {
+	font: inherit;
+}
+
+/* A neutral meter takes the primary border's colour, as the figures beside it (Elanor's is a chart's fill); warning
+   and negative keep Elanor's colours, forced colours the system's. */
+@media not (forced-colors: active) {
+	.meter[data-semantic="neutral"] .meterIndicator {
+		background: var(--semantic-color-border-primary);
+	}
+}
+
+.chat[data-narrow] .meterTrack {
+	inline-size: var(--semantic-dimension-size-medium);
 }
 
 .figure {
@@ -693,7 +739,7 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	block-size: var(--semantic-dimension-size-large);
-	/* Its icon stands under the composer's first icon. */
+	/* Its icon's drawing starts where the text does (`--chat-icon-start`). */
 	margin-inline-start: var(--chat-icon-start);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
@@ -706,8 +752,8 @@
 /*
  * Under the pointer the line shows that it can be turned: a ghost control's fill behind it, and a finished run's
  * words in full colour. The fill is out of the flow, so nothing moves; it is a control's height, and reaches as
- * far past the icon as the composer's frame reaches past its first icon (the field's padding and the button's), and
- * as far past the line's end as that frame reaches past the text: in a wide window its edges are the frame's.
+ * far past the icon as the composer's frame reaches past its text (the field's padding and the text's indent), and
+ * as far past the line's end: in a wide view its edges are the frame's.
  */
 .activity {
 	--chat-wheel-fill: calc(
@@ -900,8 +946,8 @@
 	--chat-padding: var(--semantic-dimension-space-padding-large);
 	/* The composer's frame stands a hair outside the transcript's text (below): the surfaces' edges too. */
 	--chat-hang: var(--semantic-dimension-space-padding-xx-small);
-	/* The composer's frame is at the transcript's edge here and its first icon inside it: the wheels start at
-	   the transcript's edge, with its text. */
+	/* The composer's frame is at the transcript's edge here: the wheels start at the transcript's edge, with its
+	   text. */
 	--chat-icon-start: 0px;
 }
 
@@ -927,19 +973,22 @@
  * While writing on a phone, its keyboard is up and space is short: the field stands on the keyboard, and what is
  * below it (the pickers, the figures, the room for the screen's corners) is out of the way until the writing is done.
  * - In a browser it goes as the field takes the focus (the browser says nothing of the keyboard before it is up).
- * - In the iOS app, which says when the keyboard comes and how (`data-keyboard-app`, src/web/keyboard.ts), it goes
- *   under the keyboard instead: the dock reaches that far past the screen's end (`--dock-under`, measured by the
- *   dock), less a little room above the keyboard, so the field goes up with the keyboard as one. While the keyboard
- *   moves, the dock and the transcript's content are moved by transforms alone, in the keyboard's time and on its
- *   curve, from the page laid out without the keyboard (`data-keyboard-moving`); the page is laid out for it once it
- *   is up. The way: the keyboard's height, and the room above it, less what goes under it.
+ * - In p2's iOS app, which says when the keyboard comes and how (`data-keyboard-app`, p2's src/web/keyboard.ts; p3
+ *   sets it nowhere yet), it goes under the keyboard instead: the dock reaches that far past the screen's end
+ *   (`--dock-under`, measured by the dock), less a little room above the keyboard, so the field goes up with the
+ *   keyboard as one. While the keyboard moves, the dock and the transcript's content are moved by transforms alone,
+ *   in the keyboard's time and on its curve, from the page laid out without the keyboard (`data-keyboard-moving`);
+ *   the page is laid out for it once it is up. The way: the keyboard's height, and the room above it, less what goes
+ *   under it.
  */
 @media (max-width: 40rem) and (pointer: coarse) {
-	:root:not([data-keyboard-app]) .dock:has([contenteditable]:focus) {
+	:root:not([data-keyboard-app]) .dock:has([contenteditable]:not([contenteditable="false"]):focus) {
 		padding-block-end: var(--semantic-dimension-space-padding-small);
 	}
 
-	:root:not([data-keyboard-app]) .dock:has([contenteditable]:focus) .actions {
+	:root:not([data-keyboard-app])
+		.dock:has([contenteditable]:not([contenteditable="false"]):focus)
+		[data-composer-footer] {
 		display: none;
 	}
 

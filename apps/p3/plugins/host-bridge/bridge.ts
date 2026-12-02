@@ -26,10 +26,11 @@
 //   `window.piHost` (a `show` sent before the bridge listened is answered so), and each `show`, the latest only, also
 //   one whose values it has already; never a change. Each answer waits until the page's first frame with content and
 //   the frame with the latest values are on screen (`page-bridge.ts`, ERNDL-1202).
-// - The pointer (owner, 2026-12-01): the app drags the window from the titlebar area where the page has no control, so
-//   it needs to know, at a mouse-down there, whether the point under the pointer is one. It tells the page where the
-//   pointer is in the area as it moves there (`pointer`, the point as the app has it, not rounded; at most one a frame,
-//   the latest, is enough; `null` once it left the area or is over the window's own controls; `window.piHost`
+// - The pointer (owner, 2026-12-01): the app drags the window from the titlebar area only where the page marked it for
+//   dragging and has no control (`controls.ts`; owner, review round 8: the page marks, as with CSS `app-region`), so it
+//   needs to know, at a mouse-down there, whether the point under the pointer is such a point. It tells the page where
+//   the pointer is in the area as it moves there (`pointer`, the point as the app has it, not rounded; at most one a
+//   frame, the latest, is enough; `null` once it left the area or is over the window's own controls; `window.piHost`
 //   untouched), each with a number of its own (`ask`, growing with each pointer it gives, `null` too, never starting
 //   again for a web view). It gives the current pointer again, `null` included, to each new document and each new
 //   bridge in one (a `hello` in its version: an apply of this plugin), which start with none. The page answers, once

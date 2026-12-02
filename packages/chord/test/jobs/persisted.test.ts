@@ -12,7 +12,7 @@ import { BACKGROUND_CONTEXT as context, withCancel, withTelemetry } from "../../
 import { arr, int, local, num, obj, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { MAX_PENDING_OPS } from "../../src/delta/pending.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { RETENTION_MS, Residency } from "../../src/documents/residency.ts";
 import { createHost, defineFacet, type HostError, type StoreSelf } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
@@ -31,7 +31,7 @@ import { delivered, expectCollected, failLive, instancesOf } from "../support.ts
 
 const attempted = instancesOf(ChordObject, "attempt");
 
-const Progress = defineState("import.progress", {
+const Progress = defineDocument("import.progress", {
 	schema: obj({ done: int() }),
 	version: 1,
 	initial: () => ({ done: 0 }),
@@ -363,7 +363,7 @@ describe("versions with incompatible state (review regression)", () => {
 		const run = await jobs.imports.start({ path: "a" }, context);
 		await delivered();
 		await jobs.crash();
-		const changed = defineState("import.progress", {
+		const changed = defineDocument("import.progress", {
 			schema: obj({ done: str() }),
 			version: 2,
 			initial: () => ({ done: "new" }),
@@ -683,7 +683,7 @@ describe("loading (review regressions)", () => {
 		const open = await storeFile();
 		const hang = (): Promise<never> => new Promise(() => {});
 		const failing = { fail: true };
-		const ProgressV2 = defineState("import.progress", {
+		const ProgressV2 = defineDocument("import.progress", {
 			schema: obj({ done: int() }),
 			version: 2,
 			migrate: (old) => {
@@ -970,7 +970,7 @@ describe("deferred state (D8)", () => {
 	it("an overflow of held ops stores the next change as a base", async () => {
 		const open = await storeFile();
 		const store = await open();
-		const Items = defineState("import.progress", {
+		const Items = defineDocument("import.progress", {
 			schema: obj({ done: int(), items: arr(int()) }),
 			version: 1,
 			initial: () => ({ done: 0, items: new Array<number>(MAX_PENDING_OPS + 2).fill(0) }),

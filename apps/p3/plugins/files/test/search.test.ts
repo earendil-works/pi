@@ -4,7 +4,7 @@
 // of a big folder costs one listing and one read per entry shown (the time it takes: bench/files-page.ts).
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -74,7 +74,8 @@ describe("Files' search", () => {
 	) => Promise<{ hits: { path: string; kind: string }[]; truncated: boolean }>;
 
 	before(async () => {
-		root = await mkdtemp(join(tmpdir(), "p3-files-search-"));
+		// A real path, as the search answers paths (on macOS the temporary folder is behind a link).
+		root = await realpath(await mkdtemp(join(tmpdir(), "p3-files-search-")));
 		hiddenFolder = join(root, "private");
 		const stubs = [
 			{ name: "@earendil-works/p3-a-hiding-machine", facet: hiding },

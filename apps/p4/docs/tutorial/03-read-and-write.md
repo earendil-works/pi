@@ -252,6 +252,7 @@ export type NotesPage = Static<typeof NotesPage>;
 /** A notebook: Read sees its notes and order, Write adds, edits and removes notes and sets the order. */
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
+  views: ["notes.notes"],
   state: {
     order: NotesOrder,
     list: listOf(Note),
@@ -273,12 +274,12 @@ export const NotesKind = defineThing("notes.notes", {
 ```
 
 - **Every member is under a tick now.** Nothing is left open to "everyone let in" by accident.
-- **`version` stays 1** although the contract changed: until p4's first deploy (p3-base switching from p3 to p4)
-  stored data may be wiped and contracts change in place at version 1. From then on this change could not be a next
-  version: `list`, `more` and `page` were members no
-  tick gave and are now given by Read, and whether a tick gives a member is fixed over a contract's history. It would
-  start a new history, and the tick rows written before it would count for nothing (chapter 15). So decide what each
-  tick gives in version 1.
+- **`version` stays 1** although the contract changed: until p4's first lasting deploy (the team's own p4; the test
+  instance p4.mariozechner.at is wiped whenever that is simpler) stored data may be wiped and contracts change in place
+  at version 1. From then on this change could not be a next version: `list`, `more` and `page` were members no tick
+  gave and are now given by Read, and whether a tick gives a member is fixed over a contract's history. It would start a
+  new history, and the tick rows written before it would count for nothing (chapter 15). So decide what each tick gives
+  in version 1.
 - **`NotesPage` names its order,** because a page is a position in one order (the cursor below).
 - **New notebooks start with both ticks** for everyone and the agents. Groceries, linked since chapter 1, keeps its
   rows: Write for Everyone here and the agents. Read is a new tick, so nobody holds it there yet (next section).

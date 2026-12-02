@@ -1,10 +1,11 @@
 // The full-screen bar's clicks and scrolls passed on to the page (FullScreenClickForwarder.swift), in the transparent
 // mode, with windows that stand in for full screen (AppKit puts the window buttons in a window of their own there) and
 // events as the app's monitor sees them, no real pointer: a press or a scroll on a window button stays the button's
-// while it fades, at any opacity above none, also where the page's titlebar area reaches under it; a scroll in the
-// titlebar area reaches the page's window with its deltas, fractions and phases, a press of another button with its
-// button number, its drag (with its movement) and its release after it; each button's release follows its own press,
-// also while another button is pressed; none past the window's full screen.
+// while it fades, at any opacity above none, also where the page's titlebar area reaches under it, and is the page's
+// while the button is hidden or not drawn; a scroll in the titlebar area reaches the page's window with its deltas,
+// fractions and phases, a press of another button with its button number, its drag (with its movement) and its release
+// after it; each button's release follows its own press, also while another button is pressed; none past the window's
+// full screen, also one left by keyboard; nothing in the opaque mode.
 import AppKit
 import Testing
 @testable import PiKit
@@ -77,6 +78,8 @@ import Testing
 		_ type: NSEvent.EventType, at point: CGPoint, to window: NSWindow, through forwarder: FullScreenClickForwarder,
 		button: Int64 = 0, delta: CGVector = .zero
 	) throws {
+		// The monitor's own events: the tests give them to `handle` (Astra, review round 19).
+		try #require(FullScreenClickForwarder.events.contains(NSEvent.EventTypeMask(type: type)))
 		let made = try #require(NSEvent.mouseEvent(
 			with: type, location: local(point), modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
 			context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
@@ -88,8 +91,9 @@ import Testing
 	}
 
 	/// A trackpad's scroll at `point` of the page's viewport in `window`, as the forwarder's monitor sees it: shift
-	/// held, 7 points down and 1.25 lines across, in its momentum.
+	/// held, 7 points down and 1.25 lines across, changing, in its momentum.
 	private func scroll(at point: CGPoint, to window: NSWindow, through forwarder: FullScreenClickForwarder) throws {
+		try #require(FullScreenClickForwarder.events.contains(.scrollWheel))
 		let base = try #require(NSEvent.mouseEvent(
 			with: .mouseMoved, location: local(point), modifierFlags: [.shift], timestamp: 1, windowNumber: window.windowNumber,
 			context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
@@ -98,6 +102,7 @@ import Testing
 		scroll.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
 		scroll.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: -7)
 		scroll.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: 1.25)
+		scroll.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(CGScrollPhase.changed.rawValue))
 		scroll.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(CGMomentumScrollPhase.continuous.rawValue))
 		forwarder.handle(try #require(NSEvent(cgEvent: scroll))).map(window.sendEvent)
 	}
@@ -134,6 +139,7 @@ import Testing
 			#expect(scrolled.scrollingDeltaY == -7)
 			#expect(scrolled.cgEvent?.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2) == 1.25)
 			#expect(scrolled.hasPreciseScrollingDeltas)
+			#expect(scrolled.phase == .changed)
 			#expect(scrolled.momentumPhase == .changed)
 			#expect(scrolled.modifierFlags.contains(.shift))
 			#expect(got.dropFirst().allSatisfy { $0.buttonNumber == 2 })
@@ -153,9 +159,13 @@ import Testing
 			#expect(bar.received.map(\.buttonNumber) == [3, 3, 3])
 			try send(.leftMouseDown, at: onPage, to: bar, through: forwarder)
 			try send(.rightMouseDown, at: onPage, to: bar, through: forwarder, button: 1)
+			// Astra, review round 20: the right button's drag was not pinned.
+			try send(.rightMouseDragged, at: onPage, to: bar, through: forwarder, button: 1)
 			try send(.rightMouseUp, at: onPage, to: bar, through: forwarder, button: 1)
 			try send(.leftMouseUp, at: onPage, to: bar, through: forwarder)
-			#expect(page.received.dropFirst(2).map(\.type) == [.leftMouseDown, .rightMouseDown, .rightMouseUp, .leftMouseUp])
+			#expect(page.received.dropFirst(2).map(\.type) == [
+				.leftMouseDown, .rightMouseDown, .rightMouseDragged, .rightMouseUp, .leftMouseUp,
+			])
 		}
 	}
 
@@ -182,6 +192,67 @@ import Testing
 			try send(.leftMouseDragged, at: onPage, to: bar, through: forwarder)
 			#expect(page.received.map(\.type) == [.leftMouseDown])
 			#expect(bar.received.map(\.type) == [.leftMouseUp, .leftMouseDragged])
+		}
+	}
+
+	@Test func aPressHeldWhileTheWindowLeftFullScreenByKeyboardIsFollowedNoMore() throws {
+		// Astra, review round 16: left and entered again with no mouse event in between, its release still went to the
+		// page.
+		try forwarding { page, bar, forwarder in
+			try send(.otherMouseDown, at: onPage, to: bar, through: forwarder, button: 2)
+			NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: page)
+			NotificationCenter.default.post(name: NSWindow.didEnterFullScreenNotification, object: page)
+			try send(.otherMouseUp, at: onPage, to: bar, through: forwarder, button: 2)
+			#expect(page.received.map(\.type) == [.otherMouseDown])
+			#expect(bar.received.map(\.type) == [.otherMouseUp])
+		}
+	}
+
+	@Test func aWindowButtonsPointIsThePagesWhileTheButtonIsHiddenOrNotDrawn() throws {
+		// Astra, review round 8: AppKit gives such a button no press.
+		try forwarding { page, bar, forwarder in
+			let button = try #require(page.barButton)
+			button.alphaValue = 0
+			try send(.leftMouseDown, at: onButton, to: bar, through: forwarder)
+			try send(.leftMouseUp, at: onButton, to: bar, through: forwarder)
+			button.alphaValue = 1
+			button.isHidden = true
+			try scroll(at: onButton, to: bar, through: forwarder)
+			#expect(bar.received.isEmpty)
+			#expect(page.received.map(\.type) == [.leftMouseDown, .leftMouseUp, .scrollWheel])
+		}
+	}
+
+	@Test func inTheOpaqueModeEveryPressStaysTheBars() throws {
+		// Astra, review round 9: the mode's guard was not pinned.
+		try forwarding { page, bar, forwarder in
+			let defaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+			UserDefaults.standard.setVolatileDomain(
+				defaults.merging([FullScreenBar.key: FullScreenBar.opaque.rawValue]) { $1 }, forName: UserDefaults.argumentDomain)
+			defer { UserDefaults.standard.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain) }
+			try send(.leftMouseDown, at: onPage, to: bar, through: forwarder)
+			try send(.leftMouseUp, at: onPage, to: bar, through: forwarder)
+			try scroll(at: onPage, to: bar, through: forwarder)
+			#expect(page.received.isEmpty)
+			#expect(bar.received.map(\.type) == [.leftMouseDown, .leftMouseUp, .scrollWheel])
+		}
+	}
+
+	@Test func aPressAtTheButtonsEdgeGoesWhereAppKitsHitTestSends() throws {
+		// Astra, review round 9: the button's frame held points AppKit gives the bar, and the other way round.
+		try forwarding { page, bar, forwarder in
+			let button = try #require(page.barButton)
+			let container = try #require(button.superview)
+			for y in [button.bounds.minY, button.bounds.maxY] {
+				let edge = CGPoint(x: button.bounds.midX, y: y)
+				let point = try #require(page.pagePoint(button.convert(edge, to: nil)))
+				let hit = container.hitTest(button.convert(edge, to: container.superview))
+				let onButton = hit === button || hit?.isDescendant(of: button) == true
+				let before = page.received.count
+				try send(.leftMouseDown, at: point, to: bar, through: forwarder)
+				try send(.leftMouseUp, at: point, to: bar, through: forwarder)
+				#expect((page.received.count > before) == !onButton, "\(point)")
+			}
 		}
 	}
 }

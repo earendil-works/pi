@@ -166,6 +166,153 @@ await store.sessions.visible.page(args, 100, ctx, { after })    // not live: for
 - **A source of access fails closed.** A read that decides what someone may see throws when it has `more` rows
   than it read.
 
+## Rows kept in memory: ordered members
+
+When another runtime keeps the rows of a list in memory, in order (an access index, a view of cached records), it
+offers them as an ordered member: `rows: ordered(Row, { key: ["id"], order: ["hidden", "name"] })` in a `local`
+contract, implemented by `self.ordered(attach)`, and screens list it with `self.list("rows", ref.rows, { first })`.
+
+```ts
+rows: self.ordered(async (observer) => {
+	view.observers.add(observer);
+	return { value: view.records, detach: () => view.observers.delete(observer) };
+}, { project: (record: Session) => ({ id: record.id, name: record.name, hidden: marks.hidden(record.id) }) }),
+
+// after a commit, inside its batch: splice the array in place, then tell it
+view.records.splice(at, 1);
+observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []]], retired: false }, ctx);
+```
+
+- **Hold your own values, project at the window.** With `{ project }` the array holds anything (your cached records,
+  a class with methods) and `project` makes the member's row of one; Chord calls it only for the values a window
+  shows, the first past a window's end, and the probes of a search through a kept end (`chord.ordered.projected`).
+  Without it, the array holds the rows themselves.
+- **Typed by your values.** The observer's calls carry them (`OrderedValueCall<V>`), checked: type the attachment
+  (`OrderedValueAttach<Session>`), or, written inline, annotate its return type or `project`'s parameter, as above.
+- **Keep the order of the projections.** The array is in the member's order of its values' rows as they project now.
+  Whatever changes a value's row (a mark, a field) you tell as a splice of that value, out and back in at its place, in
+  the same batch: Chord never projects a value again on its own.
+- **Tell a move as ascending splices.** A value whose row moves up goes in at its new place first, then out behind
+  it: `["p", [], to, 0, [value]]`, then `["p", [], from + 1, 1, []]`; one moving down goes out first, then in.
+  "Out, then in" for a move up is not ascending, and every window reads the array whole again: in example 92, 8
+  projections for a move that costs 1.
+- **Every call is applied at once.** With `{ project }`, Chord applies each call as you make it (inside the batch
+  running, else in a commit of its own), never later: splice your array in place, or hand a new one (a rebuild, as
+  `["r", values]`) and splice that one in place right after, at any time. Tell each change from the cache feed inside
+  the commit's batch to make it part of that commit's frames; never change an array you passed as an op's values.
+  Ops are top-level splices `["p", [], at, removed, values]` in ascending order, or `["r", values]`. A plain
+  `self.ordered(attach)` stays as it was: a new immutable array each time, calls made outside a batch applied together
+  on the next microtask, and `sortedSplices(before, after, Rows)` makes its ops for rows recomputed whole.
+- **Failures.** A `project` that throws fails the lists it was making rows for (`query_failed`, their last rows kept)
+  until the next value; a failed call or a failed end of your runtime fails the source (`follow_failed`). Both reach
+  `onError` a microtask later, once the failing call is applied: a handler that corrects your runtime there (drops the
+  record it could not read, supplies a fallback) makes ordinary calls, each applied in its own right.
+
+## Tables in memory: cached tables
+
+Start with SQL: a live query or a named query answers a condition on one table. When a rule over rows of several
+small tables decides what someone sees (access, a tree, presence), and it must answer synchronously for every screen
+and admission, cache those tables:
+
+```ts
+host.serve(Store, (_params, self) => {
+	const links = self.table(Links); // indexes: { by_thing: ["thing"], by_path: ["path"], by_sort: ["workspace", "sort"] }
+	const cache = self.cache(links, {
+		indexes: { here: byEq("workspace"), byThing: byEq("thing"), under: byPrefix("path") },
+		ordered: { inOrder: { by: byEq("workspace"), order: ["sort"] } },
+	});
+	// cache.index("here").get("family"): every link in Family, synchronous, complete, anywhere on the host (live: read
+	// it now, call `get` again later)
+	return { facts: { links: cache }, link: async (row, ctx) => self.tx(async (tx) => tx.put(links, row), ctx) };
+});
+```
+
+- **Metadata only.** A cache holds every row of its table in memory: a links row of two key columns, three more and
+  four indexes measures 518 B, each part's cost listed in `benchmarks.md`, "Cached tables" (about 29 B a row per
+  shared index entry, 77 B per one-row entry).
+  Content (texts, JSON) stays on disk: a `json(...)` column is cached only when listed, a `host(...)` column never.
+- **Keep only what you read: `map`.** The cache can hold your own compact record of each row instead of the row:
+  ```ts
+  const sessions = self.cache(t.sessions, {
+  	columns: ["id", "parent", "pathText", "kind", "attention", "touchedAt", "summary"], // what map gets, typed
+  	map: (row) => ({
+  		id: row.id, parent: row.parent, pathText: row.pathText, kind: row.kind, attention: row.attention,
+  		touched: Math.floor(row.touchedAt / 1000), // seconds: a small integer
+  		turns: row.summary.turns, // the one field of the summary you show
+  	}),
+  	intern: ["kind", "attention"], // one shared string per value, however many rows repeat it
+  	indexes: { children: byEq("parent"), underOf: byPrefix("pathText", { eq: ["kind"] }) },
+  });
+  ```
+  Reads, index entries and the change feed give your records, typed by `map`. Keep the key, every column an index
+  reads and every `intern` column under the column's name with the row's value (Chord checks each record and refuses
+  one that doesn't, naming the field); everything else is yours to convert or leave out. Leave the row `map` gets as
+  it is, and return a fresh plain object with writable fields (not frozen: Chord interns them in place); reference
+  other records by their ids, never by object (a record is replaced at every change of its row). To expose a mapped
+  cache through a `cached(...)` member, give `map` a `schema` of exactly the record's fields, at every depth (each
+  member of a union, nested objects, array elements). `intern` works without `map` too, for `str()` columns.
+- **Keep only the live rows: `where`.** A table that flags rows (archived, 0 while live) need not keep the flagged ones
+  in memory. Declare the table index the load reads by, the `where`'s columns (the key follows in every index):
+  ```ts
+  const Links = defineTable("links", {
+  	version: 1,
+  	columns: { workspace: str(), thing: str(), path: str(), archivedAt: int() },
+  	key: ["workspace", "thing"],
+  	indexes: { live: ["archivedAt"] }, // the load's index: without it the cache is refused
+  });
+  const links = self.cache(self.table(Links), {
+  	where: { archivedAt: 0 }, // only live rows
+  	columns: ["workspace", "thing", "path"], // the flag need not be cached
+  	indexes: { here: byEq("workspace") },
+  });
+  ```
+  A write that sets the flag (one bulk `updateWhere` for a whole project) takes its rows out: the feeds see each as a
+  deletion, its memory goes; setting it back brings them in as inserts. Other bulk writes read back only the kept
+  rows, so the archive costs them nothing. `map` never sees a row outside the `where`. A `cached(...)` member's facts
+  declare the same `where`. A `where` on a leading part of the key needs no index of its own: the primary key serves.
+- **Nothing to report.** Write as always; the commit step reads every changed row back and the cache adopts it after
+  `COMMIT`, a bulk `updateWhere` or `deleteWhere` included. An `update` of columns the cache neither caches nor names
+  in its `where` costs it nothing.
+- **Indexes are declarations** over the row's own cached columns: `byEq(...columns, { where? })`, `byPrefix(column, {
+  eq?, where? })` (paths: a row under every `/`-ending prefix, its own included; with `eq`, within equal values of
+  those columns, read `get(prefix, ...values)`), ordered `{ by: byEq(...), order }`. No functions, no other table's
+  columns. Each needs a table index it mirrors (Chord refuses one without; a prefix within `eq`: the `eq` columns, then
+  the prefix column; ordered: the `by` columns, then the order).
+- **Entry reads are live:** `index(...).get(...)` gives the entry's own map and `ordered(...).rows(...)` its own
+  array, changed in place at each commit (an entry growing from one row to two, or back, is a new map; an emptied entry
+  is dropped, a later one is new; no entry gives a shared empty one). Read them now and don't keep them across turns:
+  call `index(...).get` or `ordered(...).rows` again.
+- **Every row: `rows()`.** `cache.rows()` iterates every row the cache holds, each once, in no stated order, with no
+  copy: a directory of every person needs no index kept only to walk it (`for (const person of persons.rows())`). It
+  is live like the entry reads: iterate it now. Inside a step check, `read(cache).rows()` includes the group's earlier
+  steps, but it walks every row inside the commit step, which holds the store's commit queue (and, when an earlier step
+  changed this cache, every key it changed too, allocating per key): in a check, read by `get` and indexes where they
+  answer, and keep `rows()` for the owner's own reads.
+- **Follow your cache's commits** with `cache.subscribe((changes) => …)`: once per commit that changed it, with each
+  row's `{ key, before, after }` typed as the cache's rows (`undefined`: absent), after every cache of the commit
+  adopted it (read any of them: they show the whole commit); it returns the removal. It runs inside the commit's
+  publication: read caches there, but don't write: a `self.tx` inside it rejects `invalid/reentrant`. A listener that
+  throws is removed and reported (`listener_error`). It ends with the attempt: a restart's factory subscribes again.
+- **Follow a whole commit** with `self.subscribeCommit((commit) => …)` in the factory when your memos read several of
+  your caches: once per commit that changed any of them, after all of them adopted it and their per-table listeners
+  ran, with `commit.changes(cache)` for each of your caches (empty when the commit left it unchanged). Update a memo
+  there, not in a per-table listener, which runs while a later table of the same commit is still to be told. Declare it
+  before or after the caches. The same rules hold: read, don't write; a throw removes it; it ends with the attempt.
+  ```ts
+  const members = self.cache(t.members, {});
+  const ticks = self.cache(t.ticks, { indexes: { of: byEq("workspace", "person") } });
+  self.subscribeCommit((commit) => world.apply(commit.changes(members), commit.changes(ticks)));
+  ```
+- **A permission and its write as one decision:** `tx.check((read) => …)` runs in the commit step before the writes,
+  over the caches as the commit finds them; throw to refuse (the object stays live). A check is synchronous: it may
+  not return a promise. Inside a check read through `read` (`read(cache)`, `read(ref.facts)`); a cache read directly
+  shows only what is adopted.
+- **Other plugins read your caches** through a `cached(...)` member that declares what they may read: `cachedFacts({
+  links: { row: LinkRow, key: ["workspace", "thing"], indexes: { here: byEq("workspace") } } })`. Your cache must have
+  that key and those indexes, of the same forms (it may have more of its own); renaming one is a new contract. Holders
+  get a read handle with no reads of its own, typed by the declaration: only a step check's `read` reads it (`get`, the
+  declared indexes, `rows()`).
+
 ## Who may do what: admission
 
 A factory is synchronous: it cannot read rows about its caller before it builds the caller's object. A remote type

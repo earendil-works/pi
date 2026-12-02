@@ -47,8 +47,8 @@ public sealed partial class PiWindow : Window
 	bool closed;
 	/// <summary>Whether the cover holds the keyboard it took from the page.</summary>
 	bool keyboardHeld;
-	/// <summary>Whether a web view was replaced, for each reason, and no page was shown since.</summary>
-	readonly HashSet<WebViewEnd> replaced = [];
+	/// <summary>The recoveries the window's web views made since a page was last on screen.</summary>
+	readonly RecoveryBudget budget = new();
 
 	/// <summary>A window, centred on its screen, that starts showing the Pi once it is laid out.</summary>
 	public PiWindow()
@@ -81,11 +81,11 @@ public sealed partial class PiWindow : Window
 	/// <summary>Laid out: the window follows its XAML root and starts showing the Pi, once.</summary>
 	void OnLoaded(object sender, RoutedEventArgs args)
 	{
-		// An element is loaded again when it is put back into the tree: attached once (Astra, review round 1).
+		// An element is loaded again when it is put back into the tree: attached once.
 		Root.Loaded -= OnLoaded;
 		root = Root.XamlRoot;
 		root.Changed += OnRootChanged;
-		Run.Unawaited(StartPageAsync(false));
+		Run.Unawaited(StartPageAsync());
 	}
 
 	void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Measure();
@@ -148,15 +148,15 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// Puts a new web view under the cover and starts it, with the page process's budget as the one it replaces left it
-	/// (<paramref name="pageProcessEndedUnshown"/>); one that is done makes the next.
+	/// Puts a new web view under the cover and starts it, with the recoveries the ones before it made (RecoveryBudget);
+	/// one that is done makes the next.
 	/// </summary>
-	async Task StartPageAsync(bool pageProcessEndedUnshown)
+	async Task StartPageAsync()
 	{
 		// Replaced from the dispatcher's next turn, not inside the old web view's own event.
 		var events = new PageEvents(
 			Show, OnControls, (gone, reason) => DispatcherQueue.TryEnqueue(() => ReplacePage(gone, reason)));
-		var started = new PageHost(Background(), channel, channel.Prepare, events, pageProcessEndedUnshown);
+		var started = new PageHost(Background(), channel, channel.Prepare, events, budget);
 		page = started;
 		// After the cover among the root's children, under it by the cover's z-index: UI Automation stops at the web
 		// view's own tree, so an element after it that is shown again is never found (measured: the cover raised again).
@@ -169,18 +169,12 @@ public sealed partial class PiWindow : Window
 
 	/// <summary>
 	/// <paramref name="gone"/> is done for <paramref name="reason"/>: a new web view, signed in again; after its browser
-	/// ended, in a new environment. A web view done again for the same reason before a page was shown since ends the app
-	/// (`App.End`): no endless loop of web views (Opus, the Polish re-reviews). The reasons count apart: a web view
-	/// replaced for want of a script after a browser ended is no browser ending again.
+	/// ended, in a new environment. A web view done again for the same reason before a page was shown since ended the
+	/// app instead (PageModel, RecoveryBudget).
 	/// </summary>
 	void ReplacePage(PageHost gone, WebViewEnd reason)
 	{
 		if (closed || page != gone) return;
-		if (!replaced.Add(reason))
-		{
-			App.End(new AppEndException($"a web view was done again for {reason} before a page was shown"));
-			return;
-		}
 		if (reason == WebViewEnd.BrowserEnded) environment = CreateEnvironment();
 		OnControls([]);
 		Run.Unawaited(ReplaceAsync(gone));
@@ -188,20 +182,19 @@ public sealed partial class PiWindow : Window
 
 	/// <summary>
 	/// Starts the next web view, then closes <paramref name="gone"/>: in the same environment, closing its last web view
-	/// first would end the browser under the new one, which would take that for its own browser ending (Astra, the
-	/// Polish re-review). <paramref name="gone"/>'s model is closed already: it changes nothing meanwhile. The next
-	/// takes on its page process's budget.
+	/// first would end the browser under the new one, which would take that for its own browser ending.
+	/// <paramref name="gone"/>'s model is closed already: it changes nothing meanwhile.
 	/// </summary>
 	async Task ReplaceAsync(PageHost gone)
 	{
 		try
 		{
-			await StartPageAsync(gone.PageProcessEndedUnshown);
+			await StartPageAsync();
 		}
 		finally
 		{
 			gone.Close();
-			// A window closed meanwhile is torn down already (Opus, the Polish re-review).
+			// A window closed meanwhile is torn down already.
 			if (!closed) Root.Children.Remove(gone.View);
 		}
 	}
@@ -241,11 +234,7 @@ public sealed partial class PiWindow : Window
 	void Show(WindowState state)
 	{
 		bool shown = state is WindowState.Shown;
-		if (shown)
-		{
-			replaced.Clear();
-			GiveKeyboardToPage();
-		}
+		if (shown) GiveKeyboardToPage();
 		Cover.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
 		if (!shown) HoldKeyboard();
 		// A ring that is not active draws nothing, also while the page is shown.
@@ -257,8 +246,7 @@ public sealed partial class PiWindow : Window
 
 	/// <summary>
 	/// The cover, up, takes the keyboard from the web view and the web view leaves the tab order: a key pressed on a
-	/// covered page (a button it focused before, a hello in another version covered it) does nothing (Astra, review
-	/// round 1).
+	/// covered page (a button it focused before, a hello in another version covered it) does nothing.
 	/// </summary>
 	void HoldKeyboard()
 	{

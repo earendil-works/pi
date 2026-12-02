@@ -188,13 +188,16 @@ Every form that gives or withholds ticks stands on the same three layers. Use th
 
 1. **Data and write.** `WhoMay { workspace, thing }` is live, one line per party with its label and cells, filtered by
    the people rules of chapter 6. `Workspace.setTick({ thing, party, tick, value })` writes one local cell (this
-   workspace, party, tick); `value` is `"none" | "given" | "withheld"`. Other sources' rows (the maker's, the kind's
-   defaults) stay. `thing` may be the workspace itself: its own ticks (Make, Link, Hide, ...) are set the same way. A
-   row for a party not shown yet is added by setting a tick for it.
+   workspace, party, tick): its manual row, an act by hand (who clicked isn't stored, and no cleanup takes it back);
+   `value` is `"none" | "given" | "withheld"`. Other sources' rows (the maker's, the kind's defaults) stay, as routes.
+   `thing` may be the workspace itself: its own ticks (Make, Link, Hide, ...) are set the same way. A row for a party
+   not shown yet is added by setting a tick for it.
 2. **Headless.** `useWhoMay(workspace, thing, { ticks?, parties? })` answers `{ kind: "loading" }`,
-   `{ kind: "denied" }` or `{ kind: "ready", ticks, lines, set, toggle }`. A line is `{ party, label, cells }`; a cell
-   is `{ local, effective, look, next, canTurn: { on, off }, reason? }`:
-   - `local` is the cell's own value, `effective` whether the party has the tick after every route;
+   `{ kind: "denied" }` or `{ kind: "ready", ticks, lines, moreAfter, more, set, toggle }`. A line is
+   `{ party, key, rank, label, sort, cells }` (Everyone here and Agents first, then by label; `cells` by column name);
+   a cell is `{ local, effective, others, look, next, canTurn: { on, off }, reason? }`:
+   - `local` is the cell's own value, `effective` whether the party has the tick after every route, `others` whether
+     another route gives it;
    - `look` is `"given" | "withheld" | "inherited" | "empty" | "locked"` (✓, ✕, greyed ✓, empty, an owner's Manage
      ticks);
    - `next` lists the values a click may write, in the cycle's order; `reason` says why a change isn't offered.
@@ -202,7 +205,8 @@ Every form that gives or withholds ticks stands on the same three layers. Use th
      local cell so that `effective` becomes `on`: off withholds when another route gives the tick, else clears; on
      gives, or clears a local ✕ when another route gives it. It is what a switch wants.
 3. **Component.** `<ShareAndTicks workspace thing layout? ticks? parties? />` draws the Who may table (`layout`:
-   `"table"`, `"cards"` or `"compact"`); the Share modal is that table in a modal or a phone sheet.
+   `"table"` or `"cards"`, by the viewport when left out: cards on a phone); the Share modal is that table in a modal or
+   a phone sheet.
 
 *The three layers: the component and any custom form share the hook; the hook reads `WhoMay` and writes through
 `setTick`.*
@@ -284,7 +288,7 @@ export function SendSwitches({ session, agent }: { session: string; agent: strin
     <fieldset>
       <legend>{t("whoMaySend")}</legend>
       {form.lines.map((line) => {
-        const cell = line.cells.get("send")!;                     // the form asked for exactly this tick
+        const cell = line.cells.send!;                            // the form asked for exactly this tick
         return (
           <label key={partyKey(line.party)} title={cell.reason}>
             <input type="checkbox" checked={cell.effective}

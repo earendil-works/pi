@@ -1,0 +1,126 @@
+// The packages probe (`test/host-packages.test.ts`, `test/check-value.test.ts`): a web facet with no packages of its
+// own that imports every host package the page shares beside React and Elanor (React DOM, Marked, the eight Base UI
+// parts) and the icons `/v1/web` offers for Max roam, and renders each; it builds only while each is a host package and
+// loads only while the page hands each out. What one shared instance makes possible is shown on the page: React DOM's
+// `createPortal` is `/v1/web`'s, Base UI's collapsible parts are Elanor's (its trigger and panel open inside Elanor's
+// root), and `checkValue` of `/v1` answers on the page. Test code: plain elements where Elanor's would add nothing.
+
+import { Accordion } from "@base-ui/react/accordion";
+import { Button } from "@base-ui/react/button";
+import { Collapsible } from "@base-ui/react/collapsible";
+import { ContextMenu } from "@base-ui/react/context-menu";
+import { mergeProps } from "@base-ui/react/merge-props";
+import { Popover } from "@base-ui/react/popover";
+import { Tooltip } from "@base-ui/react/tooltip";
+import { useRender } from "@base-ui/react/use-render";
+import { Collapsible as ElanorCollapsible } from "@earendil-works/elanor-react";
+import { checkValue, defineFacet, int, obj } from "@earendil-works/p4/v1";
+import {
+	ArrowDownwardIcon,
+	ArrowUpwardIcon,
+	AutoAwesomeIcon,
+	AutorenewIcon,
+	ChatBubbleIcon,
+	CloseSmallIcon,
+	CompressIcon,
+	DockToRightIcon,
+	DraftIcon,
+	EditSquareIcon,
+	ForumIcon,
+	LanIcon,
+	MoveUpIcon,
+	PageRoot,
+	ReplyIcon,
+	RestartAltIcon,
+	ShapesIcon,
+	StepsIcon,
+	StopCircleIcon,
+	UploadFileIcon,
+	createPortal as webPortal,
+} from "@earendil-works/p4/v1/web";
+import { lexer } from "marked";
+import type { ReactElement } from "react";
+import { createPortal } from "react-dom";
+
+export default defineFacet((_host, self) => {
+	self.contribute(PageRoot, PackagesProbe);
+});
+
+/** The icons `/v1/web` added for Max roam's port, by name. */
+const ICONS = {
+	ArrowDownwardIcon,
+	ArrowUpwardIcon,
+	AutoAwesomeIcon,
+	AutorenewIcon,
+	ChatBubbleIcon,
+	CloseSmallIcon,
+	CompressIcon,
+	DockToRightIcon,
+	DraftIcon,
+	EditSquareIcon,
+	ForumIcon,
+	LanIcon,
+	MoveUpIcon,
+	ReplyIcon,
+	RestartAltIcon,
+	ShapesIcon,
+	StepsIcon,
+	StopCircleIcon,
+	UploadFileIcon,
+};
+
+/** What `checkValue` checks on the page. */
+const Count = obj({ n: int() });
+
+/** Every shared package rendered, each under its `data-*` mark. */
+function PackagesProbe() {
+	return (
+		<main data-packages-probe>
+			<p data-react-dom={String(createPortal === webPortal)} />
+			<p data-marked={lexer("# Title")[0]?.type} />
+			<p data-shared-collapsible={String(Collapsible.Root === ElanorCollapsible.Root)} />
+			<ElanorCollapsible.Root>
+				<Collapsible.Trigger data-collapsible-trigger>more</Collapsible.Trigger>
+				<Collapsible.Panel data-collapsible-panel>inside</Collapsible.Panel>
+			</ElanorCollapsible.Root>
+			<Accordion.Root>
+				<Accordion.Item value="one">
+					<Accordion.Header>
+						<Accordion.Trigger data-accordion-trigger>one</Accordion.Trigger>
+					</Accordion.Header>
+					<Accordion.Panel data-accordion-panel>first</Accordion.Panel>
+				</Accordion.Item>
+			</Accordion.Root>
+			<Button data-button>press</Button>
+			<Popover.Root>
+				<Popover.Trigger data-popover-trigger>pop</Popover.Trigger>
+				<Popover.Portal>
+					<Popover.Positioner>
+						<Popover.Popup data-popover-popup>popped</Popover.Popup>
+					</Popover.Positioner>
+				</Popover.Portal>
+			</Popover.Root>
+			<Tooltip.Provider>
+				<Tooltip.Root>
+					<Tooltip.Trigger data-tooltip-trigger>tip</Tooltip.Trigger>
+				</Tooltip.Root>
+			</Tooltip.Provider>
+			<ContextMenu.Root>
+				<ContextMenu.Trigger data-context-menu-trigger>menu</ContextMenu.Trigger>
+			</ContextMenu.Root>
+			<Rendered render={<em />} />
+			<div data-icons>
+				{Object.entries(ICONS).map(([name, Icon]) => (
+					<Icon key={name} data-icon={name} />
+				))}
+			</div>
+			<p data-check-good={String(checkValue(Count, { n: 1 }) === undefined)} />
+			<p data-check-bad={checkValue(Count, { n: "one" }) ?? ""} />
+		</main>
+	);
+}
+
+/** An element through Base UI's `useRender`, its props merged with `mergeProps`. */
+function Rendered({ render }: { readonly render: ReactElement }) {
+	return useRender({ render, props: mergeProps({ "data-rendered": "a" }, { title: "merged" }) });
+}

@@ -1,4 +1,4 @@
-// A person's message's quotes, read from its text (chips.ts writes each as a Markdown blockquote of its own
+// A person's message's quotes, read from its text (a quote is written as a Markdown blockquote of its own
 // paragraph), and quoted Markdown as the plain text a reference shows (quotes.tsx).
 
 /** A message's text in its parts, in order: its own words (Markdown), and what it quotes (Markdown, without `>`). */

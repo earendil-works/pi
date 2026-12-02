@@ -7,7 +7,9 @@
 // itself), recording the sign-in cookies it came with, its own and any other Pi's. Its answers can be held back
 // (`hold`) to keep a navigation provisional.
 import Darwin
+import AppKit
 import Foundation
+import WebKit
 @testable import PiKit
 
 final class TestPi: @unchecked Sendable {
@@ -217,6 +219,22 @@ final class TestPi: @unchecked Sendable {
 		stop()
 		channel.close()
 	}
+
+	/// Removes the app's persistent data store for this Pi, waiting while WebKit still holds it ("in use", also "by
+	/// network process": it releases a page's store asynchronously), up to 10 s (5 s ran out under load, with the
+	/// checks running beside the tests, round 20).
+	@MainActor
+	func removeStore() async throws {
+		let id = piDataStoreID(for: piDataDirectory(dataDirectory))
+		let deadline = ContinuousClock.now + .seconds(10)
+		while true {
+			do {
+				return try await WKWebsiteDataStore.remove(forIdentifier: id)
+			} catch let error as NSError where error.domain == "WKWebSiteDataStore" && error.code == 1 && ContinuousClock.now < deadline {
+				try await Task.sleep(for: .milliseconds(50))
+			}
+		}
+	}
 }
 
 /// The owner links a TestPi hands out, as p3 does: each one asked for makes the one before used up; a token is redeemed
@@ -292,5 +310,12 @@ private final class Countdown: @unchecked Sendable {
 			left -= 1
 			return true
 		}
+	}
+}
+
+extension NSView {
+	/// The first web view in this view, if any.
+	var anyWebView: WKWebView? {
+		webView { _ in true }
 	}
 }

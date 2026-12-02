@@ -1,24 +1,35 @@
 // p4's API v1 for server facets (`@earendil-works/p4/v1/server`): Chord's HTTP surface, the registries the base
 // serves, what a runner needs (the worker's control messages, Chord's process locks), the contract the route to session
-// workers holds (`SessionAgent`), the token helpers sign-ins use, and `checkValue` for a plugin's own trust boundary.
+// workers holds (`SessionAgent`), the token helpers sign-ins use, and `/v1`'s `checkValue` again (a plugin's own trust
+// boundary).
 // The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `Things`, `People`,
-// `OneThing`, `makeThing`, `callerOf`, `givesTo`, `abortWhenLost`); later items add theirs.
+// `OneThing`, `makeThing`, `callerOf`, `givesTo`, `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`);
+// later items add theirs.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
 	type Address,
 	type ChordStore,
 	defineRegistry,
+	type FollowAttach,
 	type Host,
 	type Link,
+	type LoadReport,
+	type ReloadReport,
 	type RouteHandle,
-	type Schema,
 } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import type { HttpRequest, ListenAddress } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { PluginScript, RolloutHost, RolloutResult } from "@earendil-works/chord/plugins";
-import { compile, type JsonSchema, type Validator } from "@earendil-works/pi-schema";
+import type {
+	ApplyRecord,
+	BaseComparison,
+	HostFailures,
+	PluginMarks,
+	PluginRow,
+	ProblemRow,
+} from "../../../plugins/control/contract.ts";
 import type { P4Principal } from "../../app.ts";
 import type { Session } from "./index.ts";
 
@@ -47,20 +58,28 @@ export {
 	SignIns,
 } from "../../../plugins/sign-in/contract.server.ts";
 export { callerOf } from "../../../plugins/things/callers.ts";
-export { abortWhenLost, givesTo, OneThing, People, Things } from "../../../plugins/things/contract.server.ts";
 export {
-	type FamilyMemberRow,
-	type FamilyMembers,
-	familyMembersOf,
-} from "../../../plugins/things/family-members.ts";
+	abortWhenLost,
+	givesTo,
+	OneThing,
+	OwnerAccess,
+	People,
+	Things,
+} from "../../../plugins/things/contract.server.ts";
+export { admitOwner } from "../../../plugins/things/owner-access.ts";
+export { type InterfaceHolder, thingAs } from "../../../plugins/things/thing-as.ts";
+export { thingInterface } from "../../../plugins/things/thing-interface.ts";
 export {
+	type ThingAccepts,
 	type ThingImplementArgs,
 	type ThingImplementation,
-	thingFamilyMemberServer,
 	thingServer,
+	workspaceServer,
 } from "../../../plugins/things/thing-server.ts";
-export { makeThing } from "../../../plugins/things/things-object.ts";
+export { makeThing, makeWorkspace } from "../../../plugins/things/things-object.ts";
 export { callerKey } from "../../app.ts";
+// `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.
+export { checkValue } from "./check-value.ts";
 export * from "./control.ts";
 export { SessionAgent } from "./session-agent.ts";
 
@@ -96,13 +115,24 @@ export type ServerRuntime = {
 	/** Where the server listens, once it does. */
 	listening(): ListenAddress | undefined;
 	/**
-	 * Builds the changed plugins and rolls them out: the server, the running workers (the runner's step), then the page;
-	 * answers the base files changed since the start (`restartNeeded`: nothing restarts, `p4 restart` applies them) and
-	 * whether every base was compared. It first waits for the bases' records, which a checkout's first apply starts (a
-	 * release records none), bounded by `context` and the server's close. Applies run one at a time: a call waits for
-	 * the previous one; one whose context aborts while it waits stops waiting and builds nothing.
+	 * The base's one apply path (the control plugin's `apply` command and `control.plugins`' `apply()`): builds the
+	 * changed plugins and rolls them out (the server, the running workers through the runner's step, then the page),
+	 * records the outcome and answers both (`ApplyResult`: Chord's rollout, the base files changed since the start,
+	 * `restartNeeded`, which `p4 restart` applies, whether every base was compared, and the record). It first waits for
+	 * the bases' records (a release records none), bounded by `context` and the server's close. Applies run one at a
+	 * time: a call waits for the previous one; one whose context aborts before its rollout's first step builds or rolls
+	 * out nothing, and one aborted later stops waiting while its rollout runs to its end and is recorded.
 	 */
 	apply(context: Context): Promise<ApplyResult>;
+	/** The base's live view of plugins, for the control plugin's `control.plugins` (target §21). */
+	readonly plugins: PluginsView;
+	/**
+	 * A runner's report of session `session`'s worker: its `ready` report, each reload's or skip's, and its exit, in
+	 * that order for each worker (what `control.plugins`' `failures` shows of each running worker). Reports of two
+	 * workers of one session may arrive in any order: the worker numbers (`WorkerIncarnation`) tell the current one. A
+	 * wrap that runs workers elsewhere reports its own the same way.
+	 */
+	workerReported(session: string, report: WorkerPluginsReport): void;
 	/** Stops the server, as `SIGTERM` does (the control plugin's command `stop`). */
 	stop(): void;
 	/**
@@ -112,28 +142,62 @@ export type ServerRuntime = {
 	closeLinks(signIn: string): void;
 };
 
-/** p4's bases: the page's base bundle, the server's own code, the session workers' base. */
-export type ServerBase = "web" | "server" | "worker";
-
 /**
- * Whether an apply compared every base: one whose scan failed is not compared (its edits go unseen until a scan
- * succeeds: the next apply tries again), named with why.
+ * The base's live view of plugins: each value as the `self.follow` source of a member of `control.plugins` (the base
+ * keeps it and gives each observer every new one), and the start of the bases' recording.
  */
-export type BaseComparison =
-	| { readonly kind: "compared" }
-	| {
-			readonly kind: "not_compared";
-			readonly failed: readonly { readonly base: ServerBase; readonly error: string }[];
-	  };
+export type PluginsView = {
+	/** The plugins' marks (Chord's `Plugins.state`), followed through a watch: following them reads nothing. */
+	readonly marks: FollowAttach<PluginMarks>;
+	/** The last discovery's plugins and problems, as rows: a new value only when a row changed. */
+	readonly discovery: FollowAttach<DiscoveryRows>;
+	/** Each host that runs, with its plugins failing there now. */
+	readonly failures: FollowAttach<HostFailures[]>;
+	/** The last settled apply (`null` until the first), the record `apply` answers. */
+	readonly lastApply: FollowAttach<ApplyRecord | null>;
+	/**
+	 * Starts recording the bases now, if nothing started it (no wait): the marks' `base` names a base edit from then on,
+	 * before any apply; a release records nothing.
+	 */
+	recordBases(): void;
+};
 
 /**
- * An apply's result: the rollout, the base files changed since the start (`restartNeeded`, sorted: the page's,
- * the workers' and the server's base; a restart applies them) and whether every base was compared.
+ * An apply's result: the rollout as Chord gave it (each host's report, the errors), the base files changed since the
+ * start (`restartNeeded`, sorted: the page's, the workers' and the server's base; a restart applies them), whether
+ * every base was compared, and the apply's record (`control.plugins`' `lastApply`, what `p4 apply` prints).
  */
 export type ApplyResult = RolloutResult & {
 	readonly restartNeeded: readonly string[];
 	readonly comparison: BaseComparison;
+	readonly record: ApplyRecord;
 };
+
+/** The last discovery as `control.plugins` shows it: each plugin and each problem, as rows. */
+export type DiscoveryRows = { plugins: PluginRow[]; problems: ProblemRow[] };
+
+/**
+ * One worker of a session, as its runner reports it: the server process's monotonic clock (`performance.now()`) when
+ * the runner started it, taken on the server (a wrap that runs workers elsewhere takes it in its own `start`, which runs
+ * on the server). A session runs one worker at a time, so the numbers of one session's workers rise strictly with each
+ * start, across runners and wraps. The base keeps beside each running worker's entry the highest number it saw: a report
+ * of a lower one (a late report of a worker that crashed or was replaced, its `ready` included) is dropped, and the exit
+ * of the current number removes the entry and the number with it. A dead worker's late `ready` arriving after its
+ * successor also exited is shown again, but only until its own `exited`, which follows it (one worker's reports keep
+ * their order) and removes it: nothing stays behind.
+ */
+export type WorkerIncarnation = number;
+
+/**
+ * What a runner reports of one session's worker, each report naming the number of the worker that made it:
+ * its start's report (`ready`), each reload's report, a skip of a reload because it already runs the set (`runs`:
+ * nothing fails there), or its exit. Every report but the exit is the worker's complete list of failing plugins.
+ */
+export type WorkerPluginsReport =
+	| { readonly kind: "ready"; readonly incarnation: WorkerIncarnation; readonly report: LoadReport }
+	| { readonly kind: "reloaded"; readonly incarnation: WorkerIncarnation; readonly report: ReloadReport }
+	| { readonly kind: "runs"; readonly incarnation: WorkerIncarnation }
+	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
 export const ServerRuntime = defineRegistry<never, ServerRuntime>("p4.server-runtime", { version: 1 });
@@ -209,8 +273,10 @@ export const WorkerRunners = defineRegistry<WorkerRunner, WorkerRunner | undefin
  * one), the runner the base uses instead. The base composes it again only when the runner or a wrap changes (a reload
  * of the runner plugin, an apply): what a wrap keeps (the workers it runs elsewhere) lives in its contributing object,
  * not in the runner it returns. A wrap that runs some sessions elsewhere answers `pids()` for its own workers plus
- * `inner.pids()`, and `state()` for both. A wrap that adapts the link its inner runner's start gives keeps that start's
- * `refused`, called on the inner `StartedWorker` (`refused: () => started.refused()`).
+ * `inner.pids()`, and `state()` for both, and reports its own workers' plugins through `ServerRuntime.workerReported` as
+ * the runner does, each worker numbered in its `start` (`WorkerIncarnation`). A wrap that adapts the link its inner
+ * runner's start gives keeps that start's `refused`, called on the inner `StartedWorker`
+ * (`refused: () => started.refused()`).
  */
 export type WorkerRunnerWrap = (inner: WorkerRunner) => WorkerRunner;
 
@@ -247,26 +313,10 @@ export const ServerCommands = defineRegistry<ServerCommand, ReadonlyMap<string, 
 });
 
 /**
- * What one host of an apply did, as the control plugin's `apply` answers it: reloaded (with the plugins that failed
- * there), stopped during the apply, or failed with its error. JSON as it crosses the data directory's socket.
+ * The control plugin's answer to the command `apply`: the apply's record and the lines `p4 apply` prints as they are.
+ * JSON as it crosses the data directory's socket.
  */
-export type AppliedHost =
-	| { kind: "reloaded"; host: string; failed: string[] }
-	| { kind: "stopped"; host: string }
-	| { kind: "failed"; host: string; error: string };
-
-/**
- * The control plugin's answer to the command `apply`: each step's hosts, the step that stopped the apply (`null` when
- * none did), the base files that need a restart, whether every base was compared, and the lines `p4 apply` prints as
- * they are.
- */
-export type ApplyAnswer = {
-	steps: { name: string; hosts: AppliedHost[] }[];
-	stopped: string | null;
-	restartNeeded: string[];
-	comparison: { kind: "compared" } | { kind: "not_compared"; failed: { base: ServerBase; error: string }[] };
-	lines: string[];
-};
+export type ApplyAnswer = ApplyRecord & { lines: string[] };
 
 /** A fresh random token of `bytes` bytes, base64url. */
 export function newToken(bytes = 32): string {
@@ -284,24 +334,3 @@ export function matchesHash(token: string, hash: string): boolean {
 	const kept = Buffer.from(hash, "hex");
 	return given.length === kept.length && timingSafeEqual(given, kept);
 }
-
-/**
- * Why `value` does not have `schema`'s shape (its first error, with the JSON Pointer path), or `undefined` when it
- * does: for a trust boundary of a plugin's own (a make's input checked against a kind's schema). The schema's
- * validator is compiled at its first check and kept while the schema lives.
- */
-export function checkValue(schema: Schema, value: unknown): string | undefined {
-	let validator = validators.get(schema);
-	if (validator === undefined) {
-		// A Chord schema is a JSON Schema.
-		validator = compile(schema as JsonSchema);
-		validators.set(schema, validator);
-	}
-	if (validator.check(value)) return undefined;
-	// A value that failed the check has at least one error.
-	const error = validator.errors(value)[0]!;
-	return `${error.path || "/"}: ${error.message}`;
-}
-
-/** The compiled validators of the schemas checked so far, by schema. */
-const validators = new WeakMap<Schema, Validator>();
