@@ -29,7 +29,7 @@ describe("the answer", () => {
 			while (Date.now() < until) {}
 			expect(await scanning).toMatchObject({ kind: "scanned" });
 		}
-	}, 60_000);
+	});
 
 	it("carries esbuild's failure as data", async () => {
 		const file = await entry("export const broken = ;\n");
@@ -48,7 +48,7 @@ describe.skipIf(process.platform !== "linux")("a child without an answer", () =>
 		for (const pid of baseChildren()) process.kill(pid, "SIGKILL");
 		await expect(scanning).rejects.toThrow(/ended without an answer/);
 		held.close();
-	}, 20_000);
+	});
 });
 
 /** The base children of this process (Linux: their `/proc` entries). */
@@ -97,6 +97,5 @@ describe("the context", () => {
 			await vi.waitFor(() => expect(readerHolds(join(dir, "held.mjs"))).toBe(false), { timeout: 5_000 });
 			held.close();
 		},
-		20_000,
 	);
 });

@@ -130,7 +130,7 @@ describe("candidates", () => {
 		// Its update: the read holds the key, nobody else is asked.
 		const update = (changes: TableChanges) => changes.update({ session: "s0", id: 1 }, { text: "hello" });
 		expect(await costOf(entries, batch, meter, update)).toEqual({ runs: 1, probes: 0, skips: 0, statements: 3 });
-	}, 60_000);
+	});
 
 	it("a bucket on a column outside the key reads the written row back once per key, in the step", async () => {
 		store = await memoryStore();
@@ -515,7 +515,7 @@ describe("the differential check", () => {
 			const counts = meter.counts();
 			expect(counts["chord.query.skips"]).toBeGreaterThan(100);
 			expect(counts["chord.query.runs"]).toBeGreaterThan(100);
-		}, 60_000);
+		});
 	}
 
 	it("fails for an index that leaves out its bucket lookups (the mutation check)", async () => {
@@ -549,7 +549,7 @@ describe("the differential check", () => {
 		} finally {
 			vi.restoreAllMocks();
 		}
-	}, 60_000);
+	});
 });
 
 describe("composite keys, compared by the base's identity (hot-path review)", () => {

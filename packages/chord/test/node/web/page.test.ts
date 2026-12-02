@@ -21,7 +21,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 
 	beforeAll(async () => {
 		browser = await Browser.start();
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -66,7 +66,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("applies the user's theme pick made before the page starts at once", async () => {
 		// Plugins compose by name: without a pick, the first dark theme is a-notes' `test`.
@@ -91,7 +91,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("writes no theme on :root with themes: false, so the app's own variables stand", async () => {
 		const { app } = await webApp(await versionedEntry("1", undefined, "{ themes: false }"), await freePort(), {
@@ -107,7 +107,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("reloads when the server comes back with another base bundle", async () => {
 		const port = await freePort();
@@ -127,7 +127,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 		} finally {
 			await second.app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("records a click as the root of one trace through the server into the worker, stored by the server", async () => {
 		const telemetry = await createSqliteTelemetry(await openNodeSqliteDatabase(join(await tempDir(), "t.sqlite")));
@@ -170,5 +170,5 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 			await app.close(context);
 			await telemetry.close();
 		}
-	}, 120_000);
+	});
 });

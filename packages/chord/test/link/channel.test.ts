@@ -15,6 +15,7 @@ import { createHost, type Host, type HostError, type Reference } from "../../src
 import { type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { binaryCodec, Channel, type Message, textCodec } from "../../src/link/internal.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
+import { pendingWait } from "../pending.ts";
 import {
 	bindNext,
 	expectCollected,
@@ -578,7 +579,7 @@ describe("a stall of the server (slice 15 §4)", () => {
 		} finally {
 			await world.close();
 		}
-	}, 40_000);
+	});
 
 	it("shorter than `close` − `ping`: no link closes, every holder gets the change", async () => {
 		// A link may have been quiet for up to `ping` before the stall began: only a stall shorter than `close − ping`
@@ -596,13 +597,15 @@ describe("a stall of the server (slice 15 §4)", () => {
 		} finally {
 			await world.close();
 		}
-	}, 40_000);
+	});
 });
 
-/** Resolves once `done` holds, polling; throws after 15 s (a full parallel run is slow to fork). */
+/** Resolves once `done` holds, polling; no deadline of its own (the case's timeout, naming this wait). */
 async function until(done: () => boolean): Promise<void> {
-	for (const end = Date.now() + 15_000; !done(); ) {
-		if (Date.now() > end) throw new Error("timed out");
-		await new Promise((resolve) => setTimeout(resolve, 10));
+	const ended = pendingWait("until");
+	try {
+		while (!done()) await new Promise((resolve) => setTimeout(resolve, 10));
+	} finally {
+		ended();
 	}
 }

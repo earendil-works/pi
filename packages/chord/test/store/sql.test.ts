@@ -220,7 +220,7 @@ describe("the read of many keys", () => {
 
 	// workerd's Durable Object SQLite, the supported adapter that bounds a statement's variables (ERNDL-1382: a read of
 	// two keys padded to 128 failed there); about a second alone to start workerd.
-	it("is the same on a Durable Object's SQLite in workerd", { timeout: 60_000 }, async () => {
+	it("is the same on a Durable Object's SQLite in workerd", async () => {
 		const script = `export class Db {
 			constructor(ctx) { this.sql = ctx.storage.sql; }
 			async fetch(request) {

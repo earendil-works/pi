@@ -86,7 +86,7 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 			launched.kill();
 			await app.close(context);
 		}
-	}, 60_000);
+	});
 
 	it("holds the sandbox's frames while its prompt is open, and refuses a second request meanwhile (Fable H1, Opus M1)", async () => {
 		const { app, port } = await tuiApp();
@@ -111,7 +111,7 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 			launched.kill();
 			await app.close(context);
 		}
-	}, 60_000);
+	});
 
 	it("draws its prompt in its own colours and ignores keys typed before it appeared (Opus E4)", async () => {
 		const { app, port } = await tuiApp();
@@ -135,7 +135,7 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 			launched.kill();
 			await app.close(context);
 		}
-	}, 60_000);
+	});
 
 	it("survives what the sandbox sends to break it, and gives the terminal back when the sandbox dies (Opus E3)", async () => {
 		const { app, port } = await tuiApp();
@@ -157,7 +157,7 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 			launched.kill();
 			await app.close(context);
 		}
-	}, 60_000);
+	});
 
 	it("answers eight requests at once, refuses more, and ignores SIGUSR1 (Opus E10, E8; ERNDL-1319)", async () => {
 		const { app, port } = await tuiApp();
@@ -196,7 +196,7 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 			await proxy.close();
 			await app.close(context);
 		}
-	}, 60_000);
+	});
 
 	it("ends on Ctrl-C while its prompt is open, whatever the sandbox asks (Opus E11)", async () => {
 		const { app, port } = await tuiApp();
@@ -212,7 +212,7 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 			launched.kill();
 			await app.close(context);
 		}
-	}, 60_000);
+	});
 
 	it("ends on three Ctrl-C within a second, though the sandbox ignores them (Opus R2)", async () => {
 		const { app, port } = await tuiApp();
@@ -242,7 +242,7 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 			launched.kill();
 			await app.close(context);
 		}
-	}, 60_000);
+	});
 
 	it("pairs with the server: the code shown, approved by the owner, then the client runs", async () => {
 		const { app, port } = await tuiApp();
@@ -268,5 +268,5 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 			launched.kill();
 			await app.close(context);
 		}
-	}, 60_000);
+	});
 });

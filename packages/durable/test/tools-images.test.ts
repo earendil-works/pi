@@ -231,7 +231,7 @@ describe.each(PROCESSORS)("read of images, with the $name image processor", ({ c
 		expect(shrunk!.data.length).toBeLessThanOrEqual(tight.maxBytes);
 		expect(shrunk!.resized?.from).toEqual({ width: 2000, height: 2000 });
 		expect(shrunk!.resized!.to.width).toBeLessThan(2000);
-	}, 60_000);
+	});
 
 	it("keeps at least one pixel on each side of an extreme aspect ratio", async () => {
 		const result = await images.prepare(encode(6000, 2, "png"), "image/png", DEFAULT_IMAGE_LIMITS);
@@ -459,7 +459,7 @@ describe.each(PROCESSORS)("the $name Node entry", ({ create }) => {
 		// pi-images takes under 0.2 s for it, Photon about a second: the thread's gap is a fraction of either.
 		expect(inline).toBeGreaterThan(100);
 		expect(threaded).toBeLessThan(inline / 2);
-	}, 60_000);
+	});
 
 	it("keeps the caller's bytes whatever holds them: a Buffer, a pooled Buffer, a Uint8Array", async () => {
 		const png = encode(8, 6, "png");
@@ -484,7 +484,7 @@ describe.each(PROCESSORS)("the $name Node entry", ({ create }) => {
 		const inline = await (await create({ worker: false })).prepare(png, "image/png", DEFAULT_IMAGE_LIMITS);
 		expect(threaded).toEqual(inline);
 		expect(png).toEqual(copy);
-	}, 60_000);
+	});
 
 	it("prepares concurrent images, and starts a new worker after the idle one exited", async () => {
 		const images = await create({ idleMs: 10 });

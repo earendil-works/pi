@@ -120,7 +120,6 @@ describe("a rollout step during the first build", () => {
 				await close();
 			}
 		},
-		30_000,
 	);
 });
 
@@ -155,7 +154,6 @@ describe("rollouts during the first build", () => {
 				await close();
 			}
 		},
-		30_000,
 	);
 });
 
@@ -192,6 +190,5 @@ describe("the close", () => {
 			held.close();
 			expect((await built).kind).toBe("failed");
 		},
-		30_000,
 	);
 });

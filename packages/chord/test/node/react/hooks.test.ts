@@ -43,7 +43,7 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 
 	beforeAll(async () => {
 		browser = await Browser.start();
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -83,7 +83,7 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("keeps page state across a remount by a new function, a new key starting fresh", async () => {
 		const { app } = await webApp(await versionedEntry("1"), await freePort());
@@ -108,7 +108,7 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("re-renders messages in a language chosen live, keeping half-typed inputs", async () => {
 		const { app } = await webApp(await versionedEntry("1"), await freePort());
@@ -132,7 +132,7 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("calls the latest listener of useEvents, follows its member and stops at unmount", async () => {
 		const { app } = await webApp(await versionedEntry("1"), await freePort());
@@ -162,7 +162,7 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("reads a reference while it is live, following a change of its grant while mounted (useLive)", async () => {
 		const { app } = await webApp(await versionedEntry("1"), await freePort(), { plugins: { desk: DESK_PLUGIN } });
@@ -189,5 +189,5 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 });

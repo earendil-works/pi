@@ -120,7 +120,6 @@ describe("the scan's child", () => {
 			await vi.waitFor(() => expect(readerHolds(join(dir, "held.ts"))).toBe(false), { timeout: 5_000 });
 			held.close();
 		},
-		20_000,
 	);
 });
 

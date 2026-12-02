@@ -636,7 +636,7 @@ describe("base code compared with what the running bases read (p3 step 0a)", () 
 		await writeFile(join(base, "sub", "inner.ts"), "inner");
 		await baseIs(watcher, []);
 		watcher.close();
-	}, 30_000);
+	});
 
 	it("follows an ancestor of a recorded file moved away and its subtree made again: edit, revert", async () => {
 		const { watcher } = await based({});
@@ -658,7 +658,7 @@ describe("base code compared with what the running bases read (p3 step 0a)", () 
 		await writeFile(file, "v1");
 		await baseIs(watcher, []);
 		watcher.close();
-	}, 30_000);
+	});
 
 	it("renews the watch of an ancestor removed and made again while the recorded directory is missing", async () => {
 		const { watcher } = await based({});
@@ -675,7 +675,7 @@ describe("base code compared with what the running bases read (p3 step 0a)", () 
 		await writeFile(file, "edited");
 		await baseIs(watcher, [file]);
 		watcher.close();
-	}, 30_000);
+	});
 
 	it.skipIf(process.platform !== "linux")(
 		"reads one path in order: a second comparison waits for the first, held at its open, and decides",
@@ -701,7 +701,6 @@ describe("base code compared with what the running bases read (p3 step 0a)", () 
 			await baseIs(watcher, []);
 			watcher.close();
 		},
-		30_000,
 	);
 
 	it.skipIf(process.platform !== "linux")(
@@ -729,7 +728,6 @@ describe("base code compared with what the running bases read (p3 step 0a)", () 
 			await baseIs(watcher, []);
 			watcher.close();
 		},
-		30_000,
 	);
 
 	it("keeps a file two bases read with different bytes marked whatever it holds", async () => {
@@ -804,7 +802,6 @@ describe('base changes named for a restart (decision "A base change answers rest
 			expect(await waiting).toEqual([file]);
 			watcher.close();
 		},
-		20_000,
 	);
 
 	it("ends a wait for a comparison under way at the close, answering what it knows (Astra, round 2, must 3)", async () => {
@@ -840,7 +837,6 @@ describe('base changes named for a restart (decision "A base change answers rest
 			expect(selfHolds(file)).toBe(false);
 			watcher.close();
 		},
-		20_000,
 	);
 
 	it("names a source file new in a base directory, also once a later base's record names it (Astra 7, round 1)", async () => {
@@ -2059,7 +2055,6 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 			expect([[513], [1, 513]]).toContainEqual(sizes);
 			expect(unread.every(([, code]: [number, string]) => code === "EMFILE")).toBe(true);
 		},
-		60_000,
 	);
 });
 

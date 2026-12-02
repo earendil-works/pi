@@ -245,7 +245,7 @@ forEachCodec(() => {
 			}
 			// A scan per member made it 10 times as much per member (18.6 against 1.9 µs).
 			expect(costs[1]! / costs[0]!).toBeLessThan(3.25);
-		}, 60_000);
+		});
 	});
 
 	describe("granted sets", () => {

@@ -22,7 +22,7 @@ describe.skipIf(CHROMIUM === undefined)("a change of base code", () => {
 	beforeAll(async () => {
 		browser = await Browser.start();
 		page = new ReloadPage(browser);
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -70,7 +70,7 @@ describe.skipIf(CHROMIUM === undefined)("a change of base code", () => {
 			await first.app.close(context);
 			await second?.app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("names a change of the web entry as base code (`plugins.state.base`); an apply names it, restart needed", async () => {
 		const entry = await versionedMain("1");
@@ -86,5 +86,5 @@ describe.skipIf(CHROMIUM === undefined)("a change of base code", () => {
 		} finally {
 			await app.app.close(context);
 		}
-	}, 60_000);
+	});
 });

@@ -26,7 +26,7 @@ describe.skipIf(CHROMIUM === undefined)("a reload restarting an object with nati
 	beforeAll(async () => {
 		browser = await Browser.start();
 		page = new ReloadPage(browser);
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -92,7 +92,7 @@ describe.skipIf(CHROMIUM === undefined)("a reload restarting an object with nati
 				await hand.open("running");
 				await app.app.close(context);
 			}
-		}, 120_000);
+		});
 	});
 
 	it.each<Placement>(["worker", "server"])(
@@ -123,6 +123,5 @@ describe.skipIf(CHROMIUM === undefined)("a reload restarting an object with nati
 				await app.app.close(context);
 			}
 		},
-		120_000,
 	);
 });

@@ -791,7 +791,7 @@ describe("the order of a read", () => {
 		// Measured: 191 B per version on the base, 115,379 B with the index made at the first allow (116,690 B here),
 		// under 1.5 KB now.
 		expect(each).toBeLessThan(8 * 1024);
-	}, 60_000);
+	});
 
 	// Found by the review of the pass (first reviewer, 2026-11-26): a reused scratch list kept the size of the widest
 	// value a decision ever read (2,735 B per decision); a decision keeps only what its last read needs.
@@ -814,7 +814,7 @@ describe("the order of a read", () => {
 		expect(reads[400]!(small).value).toMatchObject({ n: 1 });
 		// Measured: under 1 B on the base, 2,735 B with the scratch list, under 3 B now.
 		expect(each).toBeLessThan(512);
-	}, 60_000);
+	});
 
 	it("equal reads stay one verdict and changes rebuild, from 30 to 33 names", () => {
 		for (const n of [30, 31, 32, 33]) {
@@ -2602,7 +2602,7 @@ describe("what a decision keeps (hold memory)", () => {
 		}
 		// With the saturated hash a lookup among 4,096 compared thousands of sets.
 		expect(derefs[1]).toBe(derefs[0]);
-	}, 60_000);
+	});
 
 	it("an admitted object held over a link, its admission reading one reference: under 14 KiB at both ends", async () => {
 		const { server, client } = await linked(things, { child: { kind: "owner" } });
@@ -2623,7 +2623,7 @@ describe("what a decision keeps (hold memory)", () => {
 		for (const reference of [...warm, ...held]) reference.release();
 		await client.close(context);
 		await server.close(context);
-	}, 60_000);
+	});
 });
 
 describe("a decision over a followed member (ERNDL-1242)", () => {

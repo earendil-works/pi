@@ -3566,5 +3566,5 @@ describe("what an object keeps (hold memory)", () => {
 		expect(each).toBeLessThan(4.5 * 1024);
 		for (const reference of [...warm, ...held]) reference.release();
 		await host.close(context);
-	}, 30_000);
+	});
 });
