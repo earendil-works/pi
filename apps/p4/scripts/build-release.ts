@@ -41,7 +41,9 @@ export type Built = {
 /** Builds p4's `dist` into `dist` (emptied first): `apps/p4/dist` unless a test names another. */
 export async function buildRelease(dist: string = join(P4, "dist")): Promise<Built> {
 	const manifest = JSON.parse(await readFile(join(P4, "package.json"), "utf8")) as Manifest;
-	checkVersions(manifest, await workspaceVersions(Object.keys(manifest.dependencies)));
+	const workspaces = await workspacePackages(Object.keys(manifest.dependencies));
+	checkVersions(manifest, Object.fromEntries(workspaces.map(({ name, version }) => [name, version])));
+	checkSharedPins(manifest, workspaces);
 	await rm(dist, { recursive: true, force: true });
 	await mkdir(dist, { recursive: true });
 	const options = bundleOptions(dist);
@@ -212,14 +214,34 @@ export async function workspacePackage(name: string): Promise<WorkspacePackage |
 	};
 }
 
-/** The versions of those of `names` that are workspace packages. */
-async function workspaceVersions(names: readonly string[]): Promise<Record<string, string>> {
-	const versions: Record<string, string> = {};
+/** Those of `names` that are workspace packages. */
+async function workspacePackages(names: readonly string[]): Promise<WorkspacePackage[]> {
+	const found: WorkspacePackage[] = [];
 	for (const name of names) {
-		const found = await workspacePackage(name);
-		if (found !== undefined) versions[name] = found.version;
+		const workspace = await workspacePackage(name);
+		if (workspace !== undefined) found.push(workspace);
 	}
-	return versions;
+	return found;
+}
+
+/**
+ * Fails unless every dependency that p4 and one of its workspace packages (`workspaces`) both name is pinned alike: the
+ * bundle inlines the code the workspace's copy resolves, and an install resolves p4's own (quickjs-wasi: its JS is
+ * bundled through pi-codemode, its wasm read from p4's installed dependency at the first script, so the two must be
+ * one version).
+ */
+export function checkSharedPins(
+	manifest: Manifest,
+	workspaces: readonly Pick<WorkspacePackage, "name" | "dependencies">[],
+): void {
+	for (const { name, dependencies } of workspaces) {
+		for (const [dependency, pinned] of Object.entries(dependencies)) {
+			const own = manifest.dependencies[dependency];
+			if (own !== undefined && own !== pinned) {
+				throw new Error(`build-release: ${dependency} is pinned to ${own}, ${name} depends on ${pinned}`);
+			}
+		}
+	}
 }
 
 /** Fails when the bundle left an import to `node_modules` that is not allowed: it would be missing in an install. */

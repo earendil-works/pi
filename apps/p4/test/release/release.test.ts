@@ -2,7 +2,8 @@
 // `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
 // It checks what the package holds, the command, a session's worker forked from the release's own bundle (fitting an
 // image with the installed pi-images and collecting after it, and running a code-mode script in a thread of the
-// shipped `codemode-worker.js` on the installed quickjs-wasi), the page's base bundle built in the install by an apply
+// shipped `codemode-worker.js` on the installed quickjs-wasi; both also under a nested install, where npm hoists nothing),
+// the page's base bundle built in the install by an apply
 // (a launched server has no sign-in to fetch the page with) that compares no base (a shipped file broken after the
 // start is not scanned, D210), and a third-party plugin written against nothing but the installed API: type-checked,
 // its own tests run on the installed `/v1/testing` (the plugin tier, and end to end: the installed server with its
@@ -106,6 +107,42 @@ describe("the installed release", () => {
 			});
 			// A code-mode script in a thread of the shipped `codemode-worker.js` (bundled, pi-codemode's own default would
 			// start the session worker's bundle), its VM on the installed quickjs-wasi's wasm, found from the bundle.
+			const script = await askServer(dataDir, { kind: "command", name: "probe.script" }, 60_000);
+			assert.deepEqual(script, { kind: "answered", answer: { kind: "answer", value: { ok: true, text: "2,4,6" } } });
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// Astra, ERNDL-1252 review round 1: npm hoisted quickjs-wasi, and pi-images since ERNDL-1340; a nested install left
+	// the bundle's wasm unresolved.
+	it("fits an image and runs a script under a nested install too: each wasm is p4's own dependency", async () => {
+		const nested = join(root, "nested");
+		await mkdir(nested);
+		await cp(join(P4_RELEASE, "package.json"), join(nested, "package.json"));
+		const flags = ["--install-strategy=nested", "--omit=dev", "--prefer-offline", "--no-audit", "--no-fund"];
+		await run("npm", ["install", ...flags], { cwd: nested, timeout: 300_000 });
+		// Nothing hoisted: p4's own copies are the ones the bundle can resolve.
+		const modules = join(nested, "node_modules");
+		assert.deepEqual(
+			(await readdir(modules)).filter((name) => !name.startsWith(".")),
+			["@earendil-works"],
+		);
+		const installed = join(modules, "@earendil-works", "p4");
+		assert.ok((await readdir(join(installed, "node_modules"))).includes("quickjs-wasi"));
+		assert.ok((await readdir(join(installed, "node_modules", "@earendil-works"))).includes("pi-images"));
+		const dataDir = join(root, "nested-data");
+		await mkdir(dataDir, { mode: 0o700 });
+		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+		const server = await launch([join(installed, "dist", "p4.js")], dataDir);
+		try {
+			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
+			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
+			const image = await askServer(dataDir, { kind: "command", name: "probe.image" }, 60_000);
+			assert.deepEqual(image, {
+				kind: "answered",
+				answer: { kind: "answer", value: { width: 1, height: 1, collected: true } },
+			});
 			const script = await askServer(dataDir, { kind: "command", name: "probe.script" }, 60_000);
 			assert.deepEqual(script, { kind: "answered", answer: { kind: "answer", value: { ok: true, text: "2,4,6" } } });
 		} finally {
