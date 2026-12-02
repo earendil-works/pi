@@ -126,17 +126,23 @@ in `envs.json` names the server:
 `shellPath` and `shellEnv` apply as for SSH environments; `loginShell` is kept from an SSH environment made permanent
 (below) and has no effect: the agent starts programs with its user's login environment anyway.
 
-- **Getting one.** Envs sheet → **Your machines** lists the owner's machines at Radius (`GET /v1/pi/servers?kind=env`
-  with this p2's owner credential); **Use** saves one as an environment under a name the owner picks (default: the
-  machine's name; a name in use is refused, never replaced). **Add machine** mints an enrollment code (`POST /v1/pi/servers/enrollments`, single use, one hour)
-  and shows the commands that download pi-env and install the agent with it (`curl … | sh` and PowerShell); the
-  machine is listed once its agent connected.
+- **Every machine is an environment.** The server lists the owner's machines at Radius (`GET /v1/pi/servers?kind=env`
+  with this p2's owner credential) when it starts, every five minutes, when the Envs sheet opens and every ten seconds
+  while it shows an enrollment code (`Envs.refreshMachines`), and makes envs.json follow (`syncMachineEnvs`): a listed
+  machine without an entry gets one, named after its Radius name (lowercased, `-2`, `-3`, ... when the name is taken);
+  the entry of a machine Radius no longer lists goes, unless a session (archived too) or a subagent works there, and
+  then stays with "Removed from Radius" on its row. There is no separate list of machines and no step to use one. The
+  name is kept when the machine is renamed at Radius: sessions refer to it. A failed listing changes nothing; signed
+  out, nothing is listed. **Add machine through Radius** mints an enrollment code (`POST /v1/pi/servers/enrollments`,
+  single use, one hour) and shows the commands that download pi-env and install the agent with it (`curl … | sh` and
+  PowerShell); the machine shows up as an environment once its agent connected.
 - **From an SSH environment.** A tested SSH environment offers **Install permanently through Radius**: p2 mints a
   code, deploys pi-env's daemon over SSH as for any connection and runs `<daemon> install --gateway <g> --name <env>
   --code-stdin` with the code on stdin (never on a command line), which copies the binary to `~/.pi/env/bin`, enrolls
   and installs the user service (systemd user unit, LaunchAgent, scheduled task or Termux:Boot). The sheet shows the
   installer's notes. When the agent runs as a service that outlives a logout, the owner may switch at once: the entry
-  becomes `{ "type": "radius", "server": … }` under the same name, keeping its shell settings. Without a service, or
+  becomes `{ "type": "radius", "server": … }` under the same name, keeping its shell settings, and replaces the entry
+  the listing may have made for the machine meanwhile (refused while sessions work in that one). Without a service, or
   on systemd without lingering, the switch is offered once Radius lists the machine online (**Check connection**).
   An agent already enrolled there as one of the owner's machines (an earlier install) gets a re-enroll code bound to
   it (`POST /v1/pi/servers/enrollments {server_id}`) and keeps its ID: installing twice never makes a second machine.
@@ -154,8 +160,11 @@ in `envs.json` names the server:
   archiving the session removes them from every Radius machine, after the archive (an offline machine is tried again
   at the next archive or server start; the failure is reported to the host's error path). The owner adding a port in
   the Ports sheet follows the tool's rule: one forward per port. They keep working while p2 is down.
-- **Removing.** Deleting the environment leaves the agent running and enrolled; removing the machine at Radius
-  (the shell's Machines view) revokes it.
+- **Removing.** **Remove machine** on its screen removes it at Radius (`DELETE /v1/pi/servers/{organization}/{server}`:
+  Radius revokes its credentials and disconnects the agent) and then its entry, so no listing brings it back; a
+  machine Radius no longer has counts as removed. Signed out, only the entry goes. Removing it in Radius's shell
+  (Machines) removes the entry with the next listing. The agent's service stays installed on the machine until
+  `pi-env uninstall` there.
 
 ## Data and execution
 

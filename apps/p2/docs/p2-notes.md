@@ -599,12 +599,14 @@ through the same client channel the TUI launcher uses: `radiusClientChannel` in 
 never written: Radius does not rotate refresh tokens, and the brain saves its own). The brain, the TUI launcher and the
 owner access share one refresh implementation (`radiusCredentials`). The channel's first message is the head `{ type: "pi-env", token }`;
 then it carries pi-env's byte stream (`Connection`'s `transport` option in packages/env). The agent, not this server,
-answers it, so the brain plays no part: it works with `P2_RADIUS=0`. The Envs sheet lists the owner's machines and
-mints enrollment codes through Radius's API with the same credential (`plugins/envs/radius-machines.ts`). `Envs` v5
-adds `machines`, `enroll` and `install` (the agent installed over an SSH environment, re-enrolling one installed
-before; its `notes`, `service` and `linger` decide when the sheet offers the switch) and `save`'s `create` ("Use"
-never replaces an environment); pages built with v4 still bind, see no Radius machines, and may not save over or delete
-one (their calls carry `withoutRadius`).
+answers it, so the brain plays no part: it works with `P2_RADIUS=0`. Every machine of the owner at Radius is an
+environment: the server lists them with the same credential (`plugins/envs/radius-machines.ts`; at start, every five
+minutes and on `refreshMachines`) and keeps envs.json's Radius entries equal to the listing (`syncMachineEnvs` in
+`config.ts`; an entry sessions use outlives its machine's removal). Deleting one removes the machine at Radius first.
+`Envs` v5 adds the `machines` state (the last listing), `refreshMachines`, `enroll` and `install` (the agent installed
+over an SSH environment, re-enrolling one installed before; its `notes`, `service` and `linger` decide when the sheet
+offers the switch); pages built with v4 still bind, see no Radius machines, and may not save over or delete one (their
+calls carry `withoutRadius`).
 
 ### TUI through Radius
 

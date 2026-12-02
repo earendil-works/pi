@@ -59,6 +59,9 @@ const Restarts = defineDocument("p2.env-restarts", {
 	initial: () => ({ revisions: null, pending: {} }),
 });
 
+/** How often the server lists the owner's machines at Radius. */
+const MACHINE_LISTING_MS = 5 * 60_000;
+
 /** The latest test of each environment, with the revision of the configuration it tested. */
 const Tests = defineDocument("p2.env-tests", {
 	schema: obj({ tests: record(obj({ revision: str(), test: EnvTestSchema })) }),
@@ -137,6 +140,18 @@ export default defineFacet((host) => {
 				return manager.value;
 			},
 		});
+		// The owner's machines at Radius: listed now and every few minutes, so one enrolled elsewhere (or removed there)
+		// shows as an environment without anyone opening the Envs sheet.
+		self.open(
+			async () => {
+				const list = () => void manager.value.refreshMachines();
+				list();
+				const timer = setInterval(list, MACHINE_LISTING_MS);
+				timer.unref();
+				return timer;
+			},
+			(timer) => clearInterval(timer),
+		);
 		// envs.json as the store last read it validly, and why the last read failed: `reload` resolves after the store
 		// told this source.
 		const snapshot = followNative(
@@ -144,8 +159,14 @@ export default defineFacet((host) => {
 			(changed) => store.value.subscribe(changed),
 			() => store.value.snapshot,
 		);
+		const machines = followNative(
+			self,
+			(changed) => manager.value.subscribeMachines(changed),
+			() => manager.value.machines,
+		);
 		return {
 			configs: deriveTyped(self, [snapshot], ([value]) => value.configs),
+			machines,
 			tests: self.derive([tested], ([value]) => value.tests),
 			failure: self.derive([snapshot], ([value]) => value.error),
 			test: async ({ name }, ctx) => {
@@ -197,16 +218,14 @@ export default defineFacet((host) => {
 			return {
 				envs,
 				failure: service.failure,
+				machines: service.machines,
 				list: () => manager().manager.list(),
 				warm: async () => {
 					await manager().manager.warm();
 					return null;
 				},
-				save: async ({ name, config, create, withoutRadius }, ctx) => {
-					await manager().manager.save(name, config, {
-						create: create === true,
-						withoutRadius: withoutRadius === true,
-					});
+				save: async ({ name, config, withoutRadius }, ctx) => {
+					await manager().manager.save(name, config, { withoutRadius: withoutRadius === true });
 					await service.reload(ctx);
 					return null;
 				},
@@ -243,7 +262,12 @@ export default defineFacet((host) => {
 				sandboxStart: ({ name }) => manager().manager.sandboxStart(name),
 				sandboxStop: ({ name }) => manager().manager.sandboxStop(name),
 				sandboxResetDisk: ({ name }) => manager().manager.sandboxResetDisk(name),
-				machines: () => manager().manager.machines(),
+				refreshMachines: async (_args, ctx) => {
+					const listing = await manager().manager.refreshMachines();
+					// envs.json may have changed: the answer comes once the list shows it.
+					await service.reload(ctx);
+					return listing;
+				},
 				enroll: ({ name }) => manager().manager.enroll(name),
 				install: ({ name }) => manager().manager.install(name),
 			};

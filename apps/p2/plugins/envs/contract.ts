@@ -75,6 +75,28 @@ export const EnvSummarySchema = obj({
 export type EnvSummary = Static<typeof EnvSummarySchema>;
 export { type DirectoryListing, DirectoryListingSchema } from "@p2/app/v1";
 
+/** One of the owner's machines at Radius (a server of kind `env`, running `pi-env agent`), as Radius lists it. */
+export const RadiusMachineSchema = obj({
+	server: str(),
+	name: opt(str()),
+	status: union([literal("online"), literal("offline"), literal("unknown")]),
+	lastSeenAt: str(),
+});
+export type RadiusMachine = Static<typeof RadiusMachineSchema>;
+
+/**
+ * The owner's machines at Radius as the server last listed them, every one an environment (envs.json type `radius`):
+ * `reading` before the first listing, `signedOut` while this p2 is not signed in to Radius, `failed` with why the last
+ * listing failed.
+ */
+export const MachineListingSchema = union([
+	obj({ kind: literal("reading") }),
+	obj({ kind: literal("signedOut") }),
+	obj({ kind: literal("listed"), machines: arr(RadiusMachineSchema) }),
+	obj({ kind: literal("failed"), error: str() }),
+]);
+export type MachineListing = Static<typeof MachineListingSchema>;
+
 /** Server-only independently observed configuration. No key material is in state. The SSH manager is `EnvManagers`. */
 export const EnvService = local("p2.env-service", {
 	version: 2,
@@ -85,6 +107,8 @@ export const EnvService = local("p2.env-service", {
 		test: method(obj({ name: str() }), EnvTestSchema),
 		failure: union([str(), nul()]),
 		reload: method(),
+		/** The owner's machines at Radius, listed when the server starts, every few minutes and on `refreshMachines`. */
+		machines: MachineListingSchema,
 	},
 });
 /**
@@ -144,15 +168,6 @@ const EnvsV4 = remote("p2.envs", {
 	},
 });
 
-/** One of the owner's machines at Radius (a server of kind `env`, running `pi-env agent`), as Radius lists it. */
-export const RadiusMachineSchema = obj({
-	server: str(),
-	name: opt(str()),
-	status: union([literal("online"), literal("offline"), literal("unknown")]),
-	lastSeenAt: str(),
-});
-export type RadiusMachine = Static<typeof RadiusMachineSchema>;
-
 /** A one-time code that enrolls a machine with Radius (an hour), and the commands that install `pi-env agent` with it. */
 export const EnrollmentSchema = obj({
 	code: str(),
@@ -190,19 +205,20 @@ export function installedReady(installed: Installed, machines: readonly RadiusMa
  * they move to another location (never on this device instead). 3: a sandbox's `diskGb`, and `sandboxResetDisk`: stops
  * the VM and removes its disk, so the next start begins from the guest image again. 4: a new base (grantable members
  * replaced variants; older versions are refused, their pages reload). 5: machines running `pi-env agent` through
- * Radius (`type: "radius"`): `machines` lists the owner's machines at Radius, `enroll` mints a code with the commands
- * that install the agent, `install` installs it as a service on an SSH environment (the owner then saves the
- * environment as a Radius machine); `save` with `create` refuses a name in use. The provider still serves 4 (its
- * `accepts`), without Radius machines: its saves and deletes carry `withoutRadius`, refused for a Radius machine it
- * cannot see.
+ * Radius (`type: "radius"`): every machine of the owner at Radius is an environment, kept in envs.json by the server
+ * (`machines`: the last listing; `refreshMachines` lists again now); `delete` of one removes it at Radius too; `enroll`
+ * mints a code with the commands that install the agent, `install` installs it as a service on an SSH environment (the
+ * owner then saves the environment as that machine). The provider still serves 4 (its `accepts`), without Radius
+ * machines: its saves and deletes carry `withoutRadius`, refused for a Radius machine it cannot see.
  */
 export const Envs = evolve(EnvsV4, (e) =>
 	e
 		.state("envs", arr(EnvSummarySchema))
 		.result("list", arr(EnvSummarySchema))
-		.args("save", obj({ name: str(), config: EnvConfigSchema, create: opt(bool()), withoutRadius: opt(bool()) }))
+		.addState("machines", MachineListingSchema)
+		.args("save", obj({ name: str(), config: EnvConfigSchema, withoutRadius: opt(bool()) }))
 		.args("delete", obj({ name: str(), force: opt(bool()), withoutRadius: opt(bool()) }))
-		.addMethod("machines", obj({}), arr(RadiusMachineSchema))
+		.addMethod("refreshMachines", obj({}), MachineListingSchema)
 		.addMethod("enroll", obj({ name: opt(str({ maxLength: 64 })) }), EnrollmentSchema)
 		.addMethod("install", Name, InstalledSchema),
 );

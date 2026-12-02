@@ -66,6 +66,24 @@ export type SandboxMount = Static<typeof SandboxMountSchema>;
 export type EnvConfig = Static<typeof EnvConfigSchema>;
 export type EnvsConfig = Record<string, EnvConfig>;
 
+/**
+ * The environment name of a machine Radius names `name`: lowercase letters, digits, - and _ (at most 32), with `-2`,
+ * `-3`, ... when `taken` holds it already.
+ */
+export function machineEnvName(name: string | undefined, taken: (name: string) => boolean): string {
+	const slug = (name ?? "")
+		.toLowerCase()
+		.replace(/[^a-z0-9_-]+/g, "-")
+		.replace(/^[-_]+/, "")
+		.slice(0, 32)
+		.replace(/[-_]+$/, "");
+	const base = ENV_NAME.test(slug) ? slug : "machine";
+	let candidate = base;
+	for (let suffix = 2; taken(candidate); suffix++)
+		candidate = `${base.slice(0, 31 - String(suffix).length)}-${suffix}`;
+	return candidate;
+}
+
 /** Whether `name` is a sandbox, decided by its configuration's type (never its name). */
 export function isSandbox(envs: EnvsConfig, name: string): boolean {
 	return Object.hasOwn(envs, name) && envs[name]?.type === "gondolin";

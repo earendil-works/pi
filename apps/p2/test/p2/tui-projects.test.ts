@@ -135,6 +135,7 @@ function stubs(macGate: Promise<void>, down: Set<string>) {
 					["mac", "gpu"].map((name) => ({ name, config: { type: "ssh", host: `${name}.example` }, sessions: 0 })),
 				),
 				failure: self.state(null),
+				machines: self.state({ kind: "signedOut" }),
 				warm: () => {},
 				listDirectory: async ({ env, path }: { env?: string; path: string }) => {
 					record("list", `${env ?? ""}:${path}`);

@@ -23,7 +23,7 @@ import {
 } from "@earendil-works/pi-env";
 import { compile } from "@earendil-works/pi-schema";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
-import { type OwnerRadius, ownerRadiusAccess, remotePaths, value } from "@p2/app/v1/node";
+import { type OwnerRadius, ownerRadiusAccess, readRadiusConfig, remotePaths, value } from "@p2/app/v1/node";
 import {
 	ENV_NAME,
 	type EnvConfig,
@@ -31,9 +31,11 @@ import {
 	envRevision,
 	type GondolinEnvConfig,
 	loadEnvs,
+	machineEntries,
 	type RadiusEnvConfig,
 	type SshEnvConfig,
 	saveEnv,
+	syncMachineEnvs,
 } from "./config.ts";
 import { connectionRevision } from "./connection-revision.ts";
 import type {
@@ -42,11 +44,11 @@ import type {
 	EnvSummary,
 	EnvTest,
 	Installed,
-	RadiusMachine,
+	MachineListing,
 	SandboxStatus,
 	SandboxSupport,
 } from "./contract.ts";
-import { enrollMachine, INSTALL_TIMEOUT_MS, installAgent, listMachines } from "./radius-machines.ts";
+import { enrollMachine, INSTALL_TIMEOUT_MS, installAgent, listMachines, removeMachine } from "./radius-machines.ts";
 import { envConnection, type RemoteSession, remoteSession, sandboxHost, sshOptions } from "./remote-env.ts";
 import { launcherCommand, sandboxArgument, sandboxKey, sandboxRevision } from "./sandbox-host.ts";
 import { LauncherCheckSchema, LauncherStatusSchema } from "./sandbox-schema.ts";
@@ -85,6 +87,11 @@ export class EnvManager {
 	private readonly agentWork = new Map<string, Promise<void>>();
 	/** SSH environments `install` is running on: one install at a time each. */
 	private readonly installing = new Set<string>();
+	/** The owner's machines at Radius as last listed (`refreshMachines`), and who hears of each new listing. */
+	private listing: MachineListing = { kind: "reading" };
+	private readonly listeners = new Set<(listing: MachineListing) => void>();
+	/** The listing in flight: a refresh asked for meanwhile shares it. */
+	private refreshing: Promise<MachineListing> | undefined;
 
 	/** `session` replaces SSH for tests: the environment that browses an env's directories. */
 	constructor(
@@ -138,19 +145,23 @@ export class EnvManager {
 
 	/**
 	 * Other changes of a sandbox apply when its VM restarts; moving it to another host stops the VM on the old one first
-	 * (nothing could reach it afterwards), refusing the change when that fails. `create` refuses a name in use;
+	 * (nothing could reach it afterwards), refusing the change when that fails. A Radius machine saved under `name` (an
+	 * SSH environment switched to its agent) replaces the machine's other entry, unless sessions use that one.
 	 * `withoutRadius` (pages that cannot see Radius machines) refuses to replace one.
 	 */
-	async save(
-		name: string,
-		config: EnvConfig,
-		options: { create?: boolean; withoutRadius?: boolean } = {},
-	): Promise<void> {
+	async save(name: string, config: EnvConfig, options: { withoutRadius?: boolean } = {}): Promise<void> {
 		const configs = await loadEnvs(this.directory);
 		const previous = Object.hasOwn(configs, name) ? configs[name] : undefined;
-		if (previous && options.create) throw new Error(`An environment named "${name}" exists; choose another name`);
 		if (previous?.type === "radius" && options.withoutRadius)
 			throw new Error(`"${name}" is a Radius machine; reload this page to change it`);
+		if (config.type === "radius")
+			for (const other of machineEntries(configs, config.server)) {
+				const uses = other === name ? 0 : await this.uses(other);
+				if (uses > 0)
+					throw new Error(
+						`This machine is environment "${other}" already, used by ${uses} session${uses === 1 ? "" : "s"}`,
+					);
+			}
 		if (previous?.type === "gondolin" && (config.type !== "gondolin" || config.host !== previous.host))
 			await this.sandboxStop(name).catch((error: unknown) => {
 				throw new Error(
@@ -164,20 +175,30 @@ export class EnvManager {
 	/**
 	 * Refused while any session, archived or not, references the env, unless `force`: sessions never fall back to local
 	 * tools, so theirs refuse to run until they move. A sandbox's VM is stopped and its run directory removed first
-	 * (nothing could stop it once its configuration is gone); deleting is refused when that fails.
+	 * (nothing could stop it once its configuration is gone); deleting is refused when that fails. A Radius machine is
+	 * removed at Radius first (its credentials revoked, its agent disconnected): otherwise the next listing would add it
+	 * again.
 	 */
 	async delete(name: string, force = false, withoutRadius = false): Promise<void> {
-		if (withoutRadius && (await loadEnvs(this.directory))[name]?.type === "radius")
+		const configs = await loadEnvs(this.directory);
+		const config = Object.hasOwn(configs, name) ? configs[name] : undefined;
+		if (withoutRadius && config?.type === "radius")
 			throw new Error(`"${name}" is a Radius machine; reload this page to delete it`);
 		const uses = await this.uses(name);
 		if (uses > 0 && !force) throw new Error(`${uses} session${uses === 1 ? "" : "s"} still use "${name}"`);
-		const configs = await loadEnvs(this.directory);
-		if (Object.hasOwn(configs, name) && configs[name]?.type === "gondolin")
+		if (config?.type === "gondolin")
 			await this.sandboxCommand(name, "forget").catch((error: unknown) => {
 				throw new Error(`Could not stop sandbox ${name}'s VM, so it was not deleted: ${errorMessage(error)}`);
 			});
+		// Signed out, nothing can reach the machine nor list it: its entry goes, and a sign-in lists it again.
+		if (config?.type === "radius" && (await readRadiusConfig(this.directory)) !== undefined) {
+			// A listing from before the removal would add the machine again.
+			await this.refreshing;
+			await removeMachine(this.radius, config.server);
+		}
 		await saveEnv(this.directory, name, undefined);
 		this.release(name);
+		if (config?.type === "radius") await this.refreshMachines();
 		await deleteSecret(this.directory, name);
 		// A key p2 generated or stored for this env goes with it.
 		const key = this.keyPath(name);
@@ -329,9 +350,50 @@ export class EnvManager {
 		}
 	}
 
-	/** The owner's machines at Radius. */
-	machines(): Promise<RadiusMachine[]> {
-		return listMachines(this.radius);
+	/** The owner's machines at Radius as last listed. */
+	get machines(): MachineListing {
+		return this.listing;
+	}
+
+	/** `listener` hears of every new listing from now on; the result stops it. */
+	subscribeMachines(listener: (listing: MachineListing) => void): () => void {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+
+	/**
+	 * Lists the owner's machines at Radius now and makes envs.json follow (`syncMachineEnvs`): a new machine becomes an
+	 * environment, a removed one's goes unless sessions use it. A failed listing changes nothing and is the listing's
+	 * state, as is not being signed in.
+	 */
+	refreshMachines(): Promise<MachineListing> {
+		this.refreshing ??= this.readMachines().finally(() => {
+			this.refreshing = undefined;
+		});
+		return this.refreshing;
+	}
+
+	private async readMachines(): Promise<MachineListing> {
+		let listing: MachineListing;
+		try {
+			if ((await readRadiusConfig(this.directory)) === undefined) listing = { kind: "signedOut" };
+			else {
+				const machines = await listMachines(this.radius);
+				const configs = await loadEnvs(this.directory);
+				const inUse = new Set<string>();
+				for (const [name, config] of Object.entries(configs))
+					if (config.type === "radius" && (await this.uses(name)) > 0) inUse.add(name);
+				await syncMachineEnvs(this.directory, machines, inUse);
+				listing = { kind: "listed", machines };
+			}
+		} catch (error) {
+			listing = { kind: "failed", error: errorMessage(error) };
+		}
+		// Every few minutes the same listing: open pages hear of a change only.
+		if (sameListing(listing, this.listing)) return this.listing;
+		this.listing = listing;
+		for (const listener of this.listeners) listener(listing);
+		return listing;
 	}
 
 	/** A new enrollment code and the commands that install `pi-env agent` with it, for a machine named `name`. */
@@ -634,6 +696,25 @@ export class EnvManager {
 	close(): void {
 		for (const name of [...this.browsers.keys()]) this.release(name);
 	}
+}
+
+/** Whether two listings of the owner's machines say the same. */
+function sameListing(a: MachineListing, b: MachineListing): boolean {
+	if (a.kind === "failed" && b.kind === "failed") return a.error === b.error;
+	if (a.kind !== "listed" || b.kind !== "listed") return a.kind === b.kind;
+	return (
+		a.machines.length === b.machines.length &&
+		a.machines.every((machine, index) => {
+			const other = b.machines[index];
+			return (
+				other !== undefined &&
+				machine.server === other.server &&
+				machine.name === other.name &&
+				machine.status === other.status &&
+				machine.lastSeenAt === other.lastSeenAt
+			);
+		})
+	);
 }
 
 /** Whether the host can run sandboxes, from the launcher's `check`; a failed check is a "none" with its error. */

@@ -194,7 +194,7 @@ describe("sheet parity", { skip: !browserTests }, () => {
 		});
 		await openSettings("Environments");
 		await wait(`document.querySelector('[role=dialog] [aria-label=Environments] .empty-note')`);
-		await click("Add environment");
+		await click("Add SSH environment");
 		await wait(`document.querySelector('.env-form')`);
 		await wait(
 			`[...document.querySelector('[role=dialog]').getAnimations()].every(animation=>animation.playState==='finished')`,

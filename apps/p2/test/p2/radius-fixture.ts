@@ -104,6 +104,11 @@ export async function fakeRadius(options: { channels?: boolean; rejectChannels?:
 	const enrollments: Array<{ name?: string; server_id?: string }> = [];
 	/** Machines the owner removed: clients of them get 404 `server_not_found`, as from Radius. */
 	const removedMachines = new Set<string>();
+	const removeMachine = (serverId: string) => {
+		removedMachines.add(serverId);
+		machines.get(serverId)?.socket?.close(1008);
+		machines.delete(serverId);
+	};
 	const redeemed = new Set<string>();
 	/** The refresh token of every refresh grant, in order. */
 	const refreshes: string[] = [];
@@ -215,6 +220,15 @@ export async function fakeRadius(options: { channels?: boolean; rejectChannels?:
 				response.writeHead(204);
 				response.end();
 			});
+			return;
+		}
+		// The owner removes one of their machines, as the shell's Remove does.
+		const removal = /^\/v1\/pi\/servers\/([^/]+)\/([^/]+)$/.exec(request.url ?? "");
+		if (removal && request.method === "DELETE") {
+			const known = removal[1] === OWNER.organization_id && machines.has(removal[2] ?? "");
+			if (known) removeMachine(removal[2] ?? "");
+			response.writeHead(known ? 204 : 404);
+			response.end();
 			return;
 		}
 		if (request.url === "/v1/pi/servers?kind=env" && request.method === "GET") {
@@ -424,11 +438,7 @@ export async function fakeRadius(options: { channels?: boolean; rejectChannels?:
 			return token;
 		},
 		/** Removes a machine, as the owner's Remove does: its host socket closes and clients of it get 404. */
-		removeMachine: (serverId: string) => {
-			removedMachines.add(serverId);
-			machines.get(serverId)?.socket?.close(1008);
-			machines.delete(serverId);
-		},
+		removeMachine,
 		/** The machine's host socket, once it connected. */
 		machine: machineSocket,
 		/** Every enrollment code minted, with the name hint (and machine) it was asked for. */

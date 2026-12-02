@@ -433,6 +433,7 @@ function ownerStubs(calls: Calls) {
 					},
 				]),
 				failure: self.state(null),
+				machines: self.state({ kind: "signedOut" }),
 				test: ({ name }: { name: string }) => {
 					record("test", name);
 					return {

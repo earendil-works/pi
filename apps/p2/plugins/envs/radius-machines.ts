@@ -1,5 +1,5 @@
-// The owner's machines at Radius (servers of kind `env`, each running `pi-env agent`): listing them, minting an
-// enrollment code with the commands that install the agent, and installing it on an SSH environment with such a code.
+// The owner's machines at Radius (servers of kind `env`, each running `pi-env agent`): listing and removing them, minting
+// an enrollment code with the commands that install the agent, and installing it on an SSH environment with such a code.
 
 import { arr, bool, compile, nul, obj, opt, str, union } from "@earendil-works/pi-schema";
 import { literal } from "@p2/app/v1";
@@ -15,6 +15,7 @@ const ListSchema = compile(
 						serverId: str(),
 						kind: str(),
 						name: opt(str()),
+						organization: obj({ id: str() }, { open: true }),
 						status: union([literal("online"), literal("offline"), literal("unknown")]),
 						lastSeenAt: str(),
 					},
@@ -48,17 +49,33 @@ const InstallAnswer = compile(
 
 /** The owner's machines (`GET /v1/pi/servers?kind=env`), as Radius lists them. */
 export async function listMachines(access: () => Promise<OwnerRadius>): Promise<RadiusMachine[]> {
+	return (await listOwnMachines(access)).map((server) => ({
+		server: server.serverId,
+		...(server.name === undefined ? {} : { name: server.name }),
+		status: server.status,
+		lastSeenAt: server.lastSeenAt,
+	}));
+}
+
+/**
+ * Removes machine `server` at Radius (`DELETE /v1/pi/servers/{organization}/{server}`): Radius revokes its credentials
+ * and disconnects its agent. A machine Radius no longer lists counts as removed.
+ */
+export async function removeMachine(access: () => Promise<OwnerRadius>, server: string): Promise<void> {
+	const machine = (await listOwnMachines(access)).find((listed) => listed.serverId === server);
+	if (machine === undefined) return;
+	const path = `/v1/pi/servers/${encodeURIComponent(machine.organization.id)}/${encodeURIComponent(server)}`;
+	const response = await radiusFetch(access, "DELETE", path);
+	if (!response.ok && response.status !== 404)
+		throw new Error(`Radius refused (${response.status}: ${(await response.text()).slice(0, 200)})`);
+}
+
+/** The owner's machines as Radius's API lists them (`kind: "env"` only). */
+async function listOwnMachines(access: () => Promise<OwnerRadius>) {
 	const answer = await radiusApi(access, "GET", "/v1/pi/servers?kind=env");
 	// Radius's answer is wire input.
 	if (!ListSchema.check(answer)) throw new Error("Radius listed the machines unexpectedly");
-	return answer.servers
-		.filter((server) => server.kind === "env")
-		.map((server) => ({
-			server: server.serverId,
-			...(server.name === undefined ? {} : { name: server.name }),
-			status: server.status,
-			lastSeenAt: server.lastSeenAt,
-		}));
+	return answer.servers.filter((server) => server.kind === "env");
 }
 
 /**
@@ -153,15 +170,27 @@ function lastJson<T>(output: string, schema: { check(value: unknown): value is T
 	return value;
 }
 
-/** One request to Radius's API as the owner; a refusal rejects with Radius's status and message. */
+/** One request to Radius's API as the owner, answered with JSON; a refusal rejects with Radius's status and message. */
 async function radiusApi(
 	access: () => Promise<OwnerRadius>,
 	method: "GET" | "POST",
 	path: string,
 	body?: object,
 ): Promise<unknown> {
+	const response = await radiusFetch(access, method, path, body);
+	if (!response.ok) throw new Error(`Radius refused (${response.status}: ${(await response.text()).slice(0, 200)})`);
+	return response.json();
+}
+
+/** One request to Radius's API as the owner, with its response as it came. */
+async function radiusFetch(
+	access: () => Promise<OwnerRadius>,
+	method: "GET" | "POST" | "DELETE",
+	path: string,
+	body?: object,
+): Promise<Response> {
 	const { gateway, token } = await access();
-	const response = await fetch(new URL(path, gateway), {
+	return fetch(new URL(path, gateway), {
 		method,
 		headers: {
 			authorization: `Bearer ${token}`,
@@ -171,6 +200,4 @@ async function radiusApi(
 		...(body === undefined ? {} : { body: JSON.stringify(body) }),
 		signal: AbortSignal.timeout(30_000),
 	});
-	if (!response.ok) throw new Error(`Radius refused (${response.status}: ${(await response.text()).slice(0, 200)})`);
-	return response.json();
 }

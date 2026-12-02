@@ -1,6 +1,6 @@
 // Machines running `pi-env agent`, reached through Radius (envs.json type `radius`): configuration, the client channel
 // to the machine with the fake relay (radius-fixture.ts) and a stand-in machine serving a real `pi-env serve`
-// (radius-machine.ts), the Envs sheet's machines and enrollment, sessions whose tools, workspace, terminal and MCP
+// (radius-machine.ts), the owner's machines listed as environments, enrollment and removal, sessions whose tools, workspace, terminal and MCP
 // servers run there, and the ports tool keeping forwards on the machine.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -18,7 +18,7 @@ import type { ConversationView } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT, type Ref } from "@p2/app/v1";
 import { WebSocket } from "ws";
 import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
-import { envRevision, parseEnvs, validateEnv } from "../../plugins/envs/config.ts";
+import { envRevision, machineEnvName, parseEnvs, validateEnv } from "../../plugins/envs/config.ts";
 import { connectionRevision } from "../../plugins/envs/connection-revision.ts";
 import { Envs } from "../../plugins/envs/contract.ts";
 import { radiusEnvConnection } from "../../plugins/envs/radius-env.ts";
@@ -70,6 +70,74 @@ test("a Radius machine's configuration: its server ID, shell settings, revisions
 	session.connection.close();
 });
 
+test("a machine's environment name: Radius's name as an environment name, unique", () => {
+	const none = () => false;
+	assert.equal(machineEnvName("Mario's Laptop", none), "mario-s-laptop");
+	assert.equal(machineEnvName(undefined, none), "machine");
+	assert.equal(machineEnvName("---", none), "machine");
+	const taken = new Set(["desk", "desk-2", "a".repeat(32)]);
+	assert.equal(
+		machineEnvName("Desk", (name) => taken.has(name)),
+		"desk-3",
+	);
+	assert.equal(
+		machineEnvName("a".repeat(40), (name) => taken.has(name)),
+		`${"a".repeat(30)}-2`,
+	);
+});
+
+test("every machine of the owner at Radius is an environment: listed, removed there, removed here", async (t) => {
+	process.env.P2_RADIUS = "0";
+	t.after(() => delete process.env.P2_RADIUS);
+	const radius = await fakeRadius({ channels: true });
+	t.after(() => radius.close());
+	const fixture = await startFixture();
+	t.after(() => fixture.close());
+	const envs = await holdWith(fixture.browser(), Envs, {});
+	await writeRadiusConfig(fixture.dataDir, {
+		gateway: radius.gateway,
+		serverId: randomUUID(),
+		credential: { type: "oauth", access: "fixture-token", refresh: "unused", expires: Date.now() + 3_600_000 },
+	});
+	const [laptop, desk, old, gpu] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+	radius.addMachine(laptop, "Mario's Laptop");
+	radius.addMachine(desk, "desk");
+	radius.addMachine(old, "desk");
+	await envs.save({ name: "desk", config: { type: "ssh", host: "desk.example" } }, BACKGROUND_CONTEXT);
+	const listing = await envs.refreshMachines({}, BACKGROUND_CONTEXT);
+	assert.equal(listing.kind === "listed" && listing.machines.length, 3);
+	// Named after Radius's names; a name in use gets a suffix.
+	assert.deepEqual(await names(envs), [
+		["desk-2", desk],
+		["desk-3", old],
+		["mario-s-laptop", laptop],
+	]);
+	// Removed at Radius (the shell's Remove): its environment goes with the next listing.
+	radius.removeMachine(old);
+	await envs.refreshMachines({}, BACKGROUND_CONTEXT);
+	assert.deepEqual(await names(envs), [
+		["desk-2", desk],
+		["mario-s-laptop", laptop],
+	]);
+	// Removed here: removed at Radius too, so no listing brings it back.
+	await envs.delete({ name: "desk-2" }, BACKGROUND_CONTEXT);
+	assert.deepEqual(await names(envs), [["mario-s-laptop", laptop]]);
+	const after = await envs.refreshMachines({}, BACKGROUND_CONTEXT);
+	assert.deepEqual(after.kind === "listed" && after.machines.map((machine) => machine.server), [laptop]);
+	// A machine Radius no longer has is removed here all the same.
+	radius.removeMachine(laptop);
+	await envs.delete({ name: "mario-s-laptop" }, BACKGROUND_CONTEXT);
+	assert.deepEqual(await names(envs), []);
+	// An SSH environment switched to its machine's agent is that machine's only environment.
+	radius.addMachine(gpu, "gpu");
+	await envs.save({ name: "gpu", config: { type: "ssh", host: "gpu.example" } }, BACKGROUND_CONTEXT);
+	await envs.refreshMachines({}, BACKGROUND_CONTEXT);
+	assert.deepEqual(await names(envs), [["gpu-2", gpu]]);
+	await envs.save({ name: "gpu", config: { type: "radius", server: gpu } }, BACKGROUND_CONTEXT);
+	assert.deepEqual(await names(envs), [["gpu", gpu]]);
+	assert.equal((await envs.list(BACKGROUND_CONTEXT)).find((env) => env.name === "desk")?.config.type, "ssh");
+});
+
 /** A machine for `onMachine`: up and connected to the relay as server `server`. */
 type Machine = {
 	readonly server: string;
@@ -87,14 +155,18 @@ test(
 	async (t) => {
 		await onMachine(t, async (radius, envs) => {
 			const token = radius.addMachine(SERVER, "Laptop");
-			assert.deepEqual(await envs.machines({}, BACKGROUND_CONTEXT), [
-				{ server: SERVER, name: "Laptop", status: "offline", lastSeenAt: new Date(0).toISOString() },
-			]);
+			assert.deepEqual(await envs.refreshMachines({}, BACKGROUND_CONTEXT), {
+				kind: "listed",
+				machines: [{ server: SERVER, name: "Laptop", status: "offline", lastSeenAt: new Date(0).toISOString() }],
+			});
 			const enrollment = await envs.enroll({ name: "laptop" }, BACKGROUND_CONTEXT);
 			assert.equal(enrollment.code, "CODE-1");
 			assert.match(enrollment.install.sh, /--code CODE-1$/);
 			assert.deepEqual(radius.enrollments, [{ name: "laptop" }]);
+			// Listed, the machine is an environment named after it; saved under another name, it is that one only.
+			assert.deepEqual(await names(envs), [["laptop", SERVER]]);
 			await envs.save({ name: "hand", config: { type: "radius", server: SERVER } }, BACKGROUND_CONTEXT);
+			assert.deepEqual(await names(envs), [["hand", SERVER]]);
 			const offline = await envs.test({ name: "hand" }, BACKGROUND_CONTEXT);
 			assert(!offline.ok);
 			assert.match(offline.error, /Machine "hand" is not connected to Radius/);
@@ -167,15 +239,14 @@ test(
 				await stopped;
 			});
 			await radius.machine(answer.server_id);
+			const listing = await envs.refreshMachines({}, BACKGROUND_CONTEXT);
+			assert(listing.kind === "listed");
 			assert.deepEqual(
-				(await envs.machines({}, BACKGROUND_CONTEXT)).map((machine) => [
-					machine.server,
-					machine.name,
-					machine.status,
-				]),
+				listing.machines.map((machine) => [machine.server, machine.name, machine.status]),
 				[[answer.server_id, "hand", "online"]],
 			);
-			await envs.save({ name: "hand", config: { type: "radius", server: answer.server_id } }, BACKGROUND_CONTEXT);
+			// The enrolled machine is environment "hand" without anyone saving it.
+			assert.deepEqual(await names(envs), [["hand", answer.server_id]]);
 			return { server: answer.server_id, proxies: true, close: () => child.kill() };
 		});
 	},
@@ -201,7 +272,7 @@ async function onMachine(
 	const owner = fixture.browser();
 	const envs = await holdWith(owner, Envs, {});
 	// Not signed in to Radius: no machines.
-	await assert.rejects(envs.machines({}, BACKGROUND_CONTEXT), /not signed in to Radius/);
+	assert.deepEqual(await envs.refreshMachines({}, BACKGROUND_CONTEXT), { kind: "signedOut" });
 	await writeRadiusConfig(fixture.dataDir, {
 		gateway: radius.gateway,
 		serverId: p2,
@@ -209,11 +280,9 @@ async function onMachine(
 	});
 	const machine = await start(radius, envs);
 	t.after(() => machine.close());
-	// "Use" never replaces an environment of the same name.
-	await assert.rejects(
-		envs.save({ name: "hand", config: { type: "radius", server: machine.server }, create: true }, BACKGROUND_CONTEXT),
-		/An environment named "hand" exists/,
-	);
+	// Listing again never adds the machine a second time.
+	await envs.refreshMachines({}, BACKGROUND_CONTEXT);
+	assert.deepEqual(await names(envs), [["hand", machine.server]]);
 	// What the machine's agent keeps, read over a connection of p2's own.
 	const direct = radiusEnvConnection(fixture.dataDir, "hand", { type: "radius", server: machine.server });
 	t.after(() => direct.close());
@@ -385,9 +454,18 @@ async function onMachine(
 	const offline = await envs.test({ name: "hand" }, BACKGROUND_CONTEXT);
 	assert(!offline.ok);
 	assert.match(offline.error, /Machine "hand" is not connected to Radius/);
-	// Removed at Radius: p2 says so.
+	// Removed at Radius: p2 says so, and keeps the environment while a session (archived too) works there.
 	radius.removeMachine(machine.server);
 	const removed = await envs.test({ name: "hand" }, BACKGROUND_CONTEXT);
 	assert(!removed.ok);
 	assert.match(removed.error, /Machine "hand" was removed from Radius \(404/);
+	assert.deepEqual(await envs.refreshMachines({}, BACKGROUND_CONTEXT), { kind: "listed", machines: [] });
+	assert.deepEqual(await names(envs), [["hand", machine.server]]);
+}
+
+/** The Radius machines among the environments: each name with its server. */
+async function names(envs: Ref<typeof Envs>): Promise<[string, string][]> {
+	return (await envs.list(BACKGROUND_CONTEXT)).flatMap((env) =>
+		env.config.type === "radius" ? [[env.name, env.config.server] as [string, string]] : [],
+	);
 }

@@ -115,6 +115,7 @@ async function mcpHost(
 					failure: constant(null),
 					test: UNUSED,
 					reload: UNUSED,
+					machines: constant({ kind: "signedOut" }),
 				},
 			],
 			[
