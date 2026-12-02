@@ -23,6 +23,7 @@ import {
 	type Facet,
 	type Host,
 	type HostError,
+	memoryLinkPair,
 	obj,
 	openStore,
 	type P4Principal,
@@ -107,6 +108,10 @@ export type WorldOptions = {
 	readonly at?: string;
 	/** The worker's idle time (`WorkerRuntime.idleMs`, the runner's), 5 minutes by default. */
 	readonly idleMs?: number;
+	/** The session the worker is for (`SESSION` by default). */
+	readonly sessionId?: string;
+	/** A server host the worker links to, as its parent (the server's objects are reached over the link). */
+	readonly server?: Host<P4Principal>;
 };
 
 /** A holding of `things` by kind in workspace `w1`. */
@@ -116,7 +121,7 @@ export const holdingOf = (things: Record<string, readonly HeldThing[]>): Holding
 });
 
 /** Settings choosing `CHOICE` for new top-level conversations, working nowhere. */
-export const SETTINGS: SessionSettings = { model: CHOICE, location: null, conversations: new Map() };
+export const SETTINGS: SessionSettings = { ended: false, model: CHOICE, location: null, conversations: new Map() };
 
 /** Starts the harness on test worker `s1` with the fixture. */
 export async function harnessWorld(context: Context, options: WorldOptions = {}): Promise<HarnessWorld> {
@@ -124,16 +129,17 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 	const path = options.at ?? join(dir, "store.sqlite");
 	const store: ChordStore = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 	const errors: HostError[] = [];
+	const id = options.sessionId ?? SESSION;
 	const host = createHost<P4Principal>({
-		address: Session({ id: SESSION }),
-		principal: { kind: "worker", session: SESSION },
+		address: Session({ id }),
+		principal: { kind: "worker", session: id },
 		store,
 		readyTimeout: 5000,
 		onError: (error) => errors.push(error),
 	});
 	let closes = 0;
 	const runtime: WorkerRuntime = {
-		session: SESSION,
+		session: id,
 		host,
 		store,
 		dir,
@@ -175,6 +181,12 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		stopped ??= host.close(ctx).then(() => store.close(ctx));
 		return stopped;
 	};
+	if (options.server !== undefined) {
+		// As the route links a started worker: the server accepts it as the session's worker, trusted both ways.
+		const [up, down] = memoryLinkPair();
+		host.connect(up, { principal: { kind: "server" }, trusted: true }, context);
+		options.server.accept(down, { principal: { kind: "worker", session: id }, trusted: true }, context);
+	}
 	const loaded = await host.load(facets, context);
 	if (loaded.failed.length > 0) {
 		await stop(context);

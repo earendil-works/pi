@@ -62,6 +62,7 @@ describe("testModelProvider", () => {
 						model: { provider: thing, model: "faux-1", thinking: "off" },
 						location: null,
 						conversations: new Map(),
+						ended: false,
 					}),
 					() => ({ kind: FauxModelProvider.name, load: async () => scripted() }),
 				);

@@ -1,0 +1,472 @@
+// The reporter on a session's worker (target §9, "A is served on the server"; Durable §5.6, §8.2, §9.1, §9.3): what
+// the session's agents do, from Durable's committed state, sent to the server as `OwnAgent.report`. It follows, with
+// synchronous observers that only record (`advance`), each reported conversation's `pi.live` (its run) and its
+// conversation view (its newest entry: the conversation's last activity, a top-level conversation's newest message and
+// answer, and the model its agent uses), and the open harness's deadline publications. The main conversation is always
+// reported, and each subagent the subagents plugin names (`SessionAgents`); one that leaves is reported ended and its
+// observers detached. It sends on a change of what a report carries (field by field: streamed partials and tool output
+// change none of it), one report at a time, the changes since the last applied one folded into the next; a worker's
+// first report and the next after `sendWhole` are whole. An applied report acknowledges the deadline publication it
+// carried to the harness it read it from (the idle rule's other half: the worker may stop once the server has its next
+// wake); `stale` can't come from the worker the base records and is reported; `gone` (the agent thing went) ends it.
+
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	type ConversationKey,
+	contribute,
+	conversationId,
+	type FacetHost,
+	MAIN_CONVERSATION,
+	type ModelChoice,
+	type P4Principal,
+	type Reference,
+	type RegistryValue,
+	reportError,
+	untilAborted,
+} from "@earendil-works/p4/v1";
+import {
+	type ConversationView,
+	type Deadline,
+	LiveDoc,
+	type LiveState,
+	type OpenHarness,
+	SessionHarness,
+	WorkerRuntime,
+} from "@earendil-works/p4/v1/worker";
+import { type AgentInfo, type ModelChoiceOrNull, OwnAgent, type Report, type RunState } from "./contract.ts";
+import { SessionAgents, type SessionAgentsMap } from "./contract.worker.ts";
+
+/** Serves the reporter on `host`. */
+export function serveReporter(host: FacetHost<P4Principal>): void {
+	contribute(host, "sessions.reporter", (self) => {
+		const runtime = self.registry(WorkerRuntime);
+		const harnesses = self.registry(SessionHarness);
+		const agents = self.registry(SessionAgents);
+		const own = self.get(OwnAgent, { session: runtime.value.session });
+		self.onLive(async (ctx) => {
+			const reporter = new Reporter(own, agents, ctx);
+			const opened = await harnesses.watch(ctx);
+			const named = await agents.watch(ctx);
+			const admitted = await own.state.watch(ctx);
+			try {
+				opened.start(async () => reporter.attach(harnesses.value));
+				named.start(async () => reporter.sync());
+				// Admitted again (a restore, a reconnect): what waited is sent.
+				admitted.start(async (call) => {
+					if (call.kind === "value" && call.value.kind === "live") reporter.changed();
+				});
+				reporter.attach(harnesses.value);
+				await untilAborted(ctx);
+			} finally {
+				reporter.close();
+				await Promise.all([opened.stop(), named.stop(), admitted.stop()]);
+			}
+		});
+	});
+}
+
+/** What the reporter saw of one conversation. */
+type Seen = {
+	readonly key: ConversationKey;
+	name: string;
+	/** No owner: a top-level conversation, whose newest message and answer are the session's. */
+	topLevel: boolean;
+	model: ModelChoiceOrNull;
+	run: RunState;
+	/** When its current run was first seen busy (0: not busy). */
+	since: number;
+	/** Its newest entry's time (0: none with a time yet). */
+	lastActivity: number;
+	/** Its newest answer's time (`pi.assistant`). */
+	answeredAt: number;
+};
+
+/** One followed conversation: what was seen, and how to stop following it. */
+type Followed = { readonly seen: Seen; readonly detach: () => void };
+
+/** What the server last applied (the comparison base of a changes report). */
+type Applied = {
+	readonly run: RunState;
+	readonly busy: number;
+	readonly waiting: number;
+	readonly agents: ReadonlyMap<ConversationKey, AgentInfo>;
+	readonly lastMessage: number;
+	readonly answeredAt: number;
+	readonly deadline: Deadline;
+};
+
+/** What a report carries now, with the deadline publication and the harness it was read from. */
+type Now = Applied & { readonly harness: OpenHarness };
+
+/** The reporter of one worker (see the file's head). */
+class Reporter {
+	readonly #own: Reference<typeof OwnAgent>;
+	readonly #agents: RegistryValue<SessionAgentsMap>;
+	readonly #context: Context;
+	#harness: OpenHarness | undefined;
+	#stopDeadline: (() => void) | undefined;
+	readonly #followed = new Map<ConversationKey, Followed>();
+	#applied: Applied | undefined;
+	#seq = 0;
+	#whole = true;
+	#sending = false;
+	#dirty = false;
+	#gone = false;
+
+	constructor(own: Reference<typeof OwnAgent>, agents: RegistryValue<SessionAgentsMap>, context: Context) {
+		this.#own = own;
+		this.#agents = agents;
+		this.#context = context;
+	}
+
+	/** Follows the open harness `harness` (a reload's new one: everything again; none: nothing). */
+	attach(harness: OpenHarness | undefined): void {
+		if (harness === this.#harness) return;
+		this.#detachAll();
+		this.#harness = harness;
+		if (harness === undefined) return;
+		// The deadline's every publication is reported, and acknowledged by the harness that published it.
+		void harness.deadline.watch(this.#context).then(
+			(watch) => {
+				if (this.#harness !== harness) return void watch.stop();
+				this.#stopDeadline = () => void watch.stop();
+				watch.start(async () => this.changed());
+			},
+			(error: unknown) => this.#failed("the deadline", error),
+		);
+		this.sync();
+	}
+
+	/** Follows the main conversation and every subagent named now; stops following the others (ended). */
+	sync(): void {
+		const harness = this.#harness;
+		if (harness === undefined) return;
+		const named = this.#agents.value;
+		for (const [key, followed] of this.#followed) {
+			if (key !== MAIN_CONVERSATION && !named.has(key)) {
+				followed.detach();
+				this.#followed.delete(key);
+			}
+		}
+		this.#follow(harness, MAIN_CONVERSATION, "main");
+		for (const [key, { name }] of named) {
+			const followed = this.#followed.get(key);
+			if (followed === undefined) this.#follow(harness, key, name);
+			else followed.seen.name = name;
+		}
+		this.changed();
+	}
+
+	/** Something a report carries may have changed: a report is sent once the one in flight answered. */
+	changed(): void {
+		this.#dirty = true;
+		if (!this.#sending) void this.#send();
+	}
+
+	/** Stops following everything (the worker's object ends). */
+	close(): void {
+		this.#detachAll();
+		this.#gone = true;
+	}
+
+	/** Starts following conversation `key` of `harness` (named `name`), recording into its `Seen`. */
+	#follow(harness: OpenHarness, key: ConversationKey, name: string): void {
+		if (this.#followed.has(key)) return;
+		const seen: Seen = {
+			key,
+			name,
+			topLevel: key === MAIN_CONVERSATION,
+			model: null,
+			run: { kind: "idle" },
+			since: 0,
+			lastActivity: 0,
+			answeredAt: 0,
+		};
+		const detachers: (() => void)[] = [];
+		let detached = false;
+		const detach = () => {
+			detached = true;
+			for (const each of detachers.splice(0)) each();
+		};
+		this.#followed.set(key, { seen, detach });
+		const id = conversationId(key);
+		const live = (state: Readonly<LiveState>) => {
+			seen.run = runOf(state, seen);
+			this.changed();
+		};
+		const view = (value: ConversationView) => {
+			seen.topLevel = value.conversation.owner === undefined;
+			seen.model = modelOf(value);
+			for (const entry of value.entries) {
+				const at = timeOf(entry.model);
+				if (at === undefined) continue;
+				seen.lastActivity = Math.max(seen.lastActivity, at);
+				if (entry.kind === "pi.assistant") seen.answeredAt = Math.max(seen.answeredAt, at);
+			}
+			this.changed();
+		};
+		// Each observer only records (Durable §9.1); the report is sent outside the commit.
+		const observe = async () => {
+			const liveDoc = await harness.durable.observeDoc(
+				LiveDoc,
+				id,
+				{ advance: (call) => call.kind === "value" && live(call.value), end: () => {} },
+				this.#context,
+			);
+			if (liveDoc !== undefined) {
+				detachers.push(liveDoc.detach);
+				live(liveDoc.value);
+			}
+			const watched = await harness.durable.observeConversation(
+				id,
+				{ advance: (call) => call.kind === "value" && view(call.value), end: () => {} },
+				this.#context,
+				// The newest entry is all it reads: a window of one, two before the splice.
+				{ min: 1, max: 2 },
+			);
+			detachers.push(watched.detach);
+			view(watched.value);
+			// Detached while attaching: let go of what the attachments gave.
+			if (detached) detach();
+		};
+		observe().catch((error: unknown) => this.#failed(`conversation ${key}`, error));
+	}
+
+	/** Detaches every conversation's observers and the deadline's watch. */
+	#detachAll(): void {
+		for (const { detach } of this.#followed.values()) detach();
+		this.#followed.clear();
+		this.#stopDeadline?.();
+		this.#stopDeadline = undefined;
+	}
+
+	/** What a report carries now (`undefined`: no harness open). */
+	#now(): Now | undefined {
+		const harness = this.#harness;
+		if (harness === undefined) return undefined;
+		const agents = new Map<ConversationKey, AgentInfo>();
+		let busy = 0;
+		let waiting = 0;
+		let lastMessage = 0;
+		let answeredAt = 0;
+		for (const { seen } of this.#followed.values()) {
+			if (seen.run.kind === "busy") busy++;
+			if (seen.run.kind === "waiting") waiting++;
+			if (seen.topLevel) {
+				lastMessage = Math.max(lastMessage, seen.lastActivity);
+				answeredAt = Math.max(answeredAt, seen.answeredAt);
+			}
+			agents.set(seen.key, {
+				conversation: seen.key,
+				name: seen.name,
+				model: seen.model,
+				location: null,
+				run: seen.run,
+				lastActivity: seen.lastActivity,
+			});
+		}
+		const run = this.#followed.get(MAIN_CONVERSATION)?.seen.run ?? IDLE;
+		return { harness, run, busy, waiting, agents, lastMessage, answeredAt, deadline: harness.deadline.value };
+	}
+
+	/** Sends reports while something changed, one at a time (see the file's head). */
+	async #send(): Promise<void> {
+		this.#sending = true;
+		try {
+			while (this.#dirty && !this.#gone) {
+				this.#dirty = false;
+				const now = this.#now();
+				if (now === undefined) return;
+				const located = await this.#located(now);
+				const report = this.#reportOf(located);
+				if (report === undefined) continue;
+				let answer: Awaited<ReturnType<Reference<typeof OwnAgent>["report"]>>;
+				try {
+					answer = await this.#own.report(report, this.#context);
+				} catch (error) {
+					// Not admitted now (the session's work ended, a reconnect): sent again once admitted.
+					if (this.#context.abortSignal?.aborted !== true && this.#own.state.value.kind === "live") {
+						this.#failed("a report", error);
+					}
+					this.#seq--;
+					return;
+				}
+				switch (answer) {
+					case "applied":
+						this.#applied = located;
+						this.#whole = false;
+						located.harness.acknowledged(located.deadline);
+						break;
+					case "sendWhole":
+						this.#whole = true;
+						this.#dirty = true;
+						break;
+					case "stale":
+						reportError("sessions: a report of the current worker was refused as stale", report, this.#context);
+						return;
+					case "gone":
+						this.close();
+						return;
+				}
+			}
+		} finally {
+			this.#sending = false;
+		}
+	}
+
+	/** `now` with each conversation's location (where it works now, the harness's resolution). */
+	async #located(now: Now): Promise<Now> {
+		const agents = new Map<ConversationKey, AgentInfo>();
+		for (const [key, info] of now.agents) {
+			const location = (await now.harness.location(key, this.#context)) ?? null;
+			const before = this.#applied?.agents.get(key);
+			// An unchanged location keeps the object the last applied report had: compared by its fields.
+			const same =
+				before?.location !== null &&
+				location !== null &&
+				before?.location?.machine === location.machine &&
+				before.location.folder === location.folder;
+			agents.set(key, { ...info, location: same ? before!.location : location });
+		}
+		return { ...now, agents };
+	}
+
+	/** The report of `now` (whole, or what changed since the last applied); `undefined`: nothing to send. */
+	#reportOf(now: Now): Report | undefined {
+		const applied = this.#applied;
+		if (this.#whole || applied === undefined) {
+			return {
+				kind: "whole",
+				seq: ++this.#seq,
+				run: now.run,
+				busy: now.busy,
+				waiting: now.waiting,
+				agents: [...now.agents.values()],
+				lastMessage: now.lastMessage,
+				answeredAt: now.answeredAt,
+				wakeAt: now.deadline.at ?? null,
+			};
+		}
+		const changed = [...now.agents.values()].filter(
+			(info) => !sameAgent(applied.agents.get(info.conversation), info),
+		);
+		const ended = [...applied.agents.keys()].filter((key) => !now.agents.has(key));
+		const report = {
+			kind: "changes" as const,
+			...(sameRun(applied.run, now.run) ? {} : { run: now.run }),
+			...(applied.busy === now.busy ? {} : { busy: now.busy }),
+			...(applied.waiting === now.waiting ? {} : { waiting: now.waiting }),
+			...(changed.length === 0 ? {} : { agents: changed }),
+			...(ended.length === 0 ? {} : { ended }),
+			...(applied.lastMessage === now.lastMessage ? {} : { lastMessage: now.lastMessage }),
+			...(applied.answeredAt === now.answeredAt ? {} : { answeredAt: now.answeredAt }),
+			// Every publication is reported (acknowledging it keeps the idle rule), also one with an equal time.
+			...(applied.deadline === now.deadline ? {} : { wakeAt: now.deadline.at ?? null }),
+		};
+		if (Object.keys(report).length === 1) return undefined;
+		return { ...report, seq: ++this.#seq };
+	}
+
+	/** Reports `error` of `what`, unless the reporter ends (its reload, the worker's close). */
+	#failed(what: string, error: unknown): void {
+		if (this.#context.abortSignal?.aborted !== true) {
+			reportError(`sessions: the reporter could not follow ${what}`, error, BACKGROUND_CONTEXT);
+		}
+	}
+}
+
+/** An idle run. */
+const IDLE: RunState = { kind: "idle" };
+
+/**
+ * A conversation's run from its `pi.live` (spec §8.2): busy while a run is set (its tool rounds, and its step: a
+ * blocking compaction, tools running, a generation, or other work), else its newest run's failure (an abort: stopped),
+ * else idle. `seen.since` is kept while the run lasts.
+ */
+function runOf(state: Readonly<LiveState>, seen: Seen): RunState {
+	if (state.run !== undefined) {
+		if (seen.since === 0) seen.since = Date.now();
+		const running = state.tools?.filter(({ status }) => status === "running").map(({ name }) => name) ?? [];
+		const step =
+			state.compactions?.some(({ blocking }) => blocking) === true
+				? ({ kind: "compacting" } as const)
+				: running.length > 0
+					? ({ kind: "tools", names: running } as const)
+					: state.generation !== undefined
+						? ({ kind: "thinking" } as const)
+						: ({ kind: "working" } as const);
+		return { kind: "busy", work: { since: seen.since, rounds: state.run.turns, step } };
+	}
+	seen.since = 0;
+	const failure = state.runFailure;
+	if (failure === undefined) return IDLE;
+	if (failure.reason === "aborted") return { kind: "stopped", reason: failure.reason };
+	return failure.detail === undefined
+		? { kind: "failed", reason: failure.reason }
+		: { kind: "failed", reason: failure.reason, detail: failure.detail };
+}
+
+/** The model a conversation's agent uses (`pi.agent`): `null` while it has none. */
+function modelOf(view: ConversationView): ModelChoiceOrNull {
+	const agent = view.docs["pi.agent"] as
+		| { readonly model?: { readonly provider: string; readonly modelId: string }; readonly thinkingLevel?: string }
+		| undefined;
+	if (agent?.model === undefined) return null;
+	// The levels Durable stores are pi-ai's, `ThinkingLevel`'s names; none stored: off.
+	const thinking = (agent.thinkingLevel ?? "off") as ModelChoice["thinking"];
+	return { provider: agent.model.provider, model: agent.model.modelId, thinking };
+}
+
+/** An entry's time: the newest of its model messages' timestamps (`undefined`: none has one). */
+function timeOf(messages: readonly { readonly timestamp?: number }[] | undefined): number | undefined {
+	let at: number | undefined;
+	for (const message of messages ?? []) {
+		if (message.timestamp !== undefined) at = Math.max(at ?? 0, message.timestamp);
+	}
+	return at;
+}
+
+/** Whether two runs are the same, field by field. */
+function sameRun(a: RunState, b: RunState): boolean {
+	switch (a.kind) {
+		case "busy": {
+			if (b.kind !== "busy") return false;
+			const [x, y] = [a.work, b.work];
+			if (x === undefined || y === undefined) return x === y;
+			if (x.since !== y.since || x.rounds !== y.rounds || x.step.kind !== y.step.kind) return false;
+			return x.step.kind !== "tools" || y.step.kind !== "tools" || sameNames(x.step.names, y.step.names);
+		}
+		case "waiting":
+			return b.kind === "waiting";
+		case "failed":
+			return b.kind === "failed" && a.reason === b.reason && a.detail === b.detail;
+		case "stopped":
+			return b.kind === "stopped" && a.reason === b.reason;
+		case "idle":
+			return b.kind === "idle";
+	}
+}
+
+/** Whether two name lists are the same, in order. */
+function sameNames(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((name, i) => name === b[i]);
+}
+
+/** Whether `before` (the last applied) and `now` are the same agent, field by field. */
+function sameAgent(before: AgentInfo | undefined, now: AgentInfo): boolean {
+	if (before === undefined) return false;
+	return (
+		before.name === now.name &&
+		before.lastActivity === now.lastActivity &&
+		before.location === now.location &&
+		sameModel(before.model, now.model) &&
+		sameRun(before.run, now.run)
+	);
+}
+
+/** Whether two model choices are the same, field by field. */
+function sameModel(a: ModelChoiceOrNull, b: ModelChoiceOrNull): boolean {
+	if (a === null || b === null) return a === b;
+	return a.provider === b.provider && a.model === b.model && a.thinking === b.thinking;
+}

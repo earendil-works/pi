@@ -29,6 +29,7 @@ import {
 	type HeldThing,
 	type Holding,
 	type InterfaceHarness,
+	interfaceSlot,
 	type KindPart,
 	type Registry,
 } from "@earendil-works/p4/v1/worker";
@@ -1103,21 +1104,25 @@ describe("interface-wide parts", () => {
 			]),
 		);
 
-	it("gives each plugin's part every held thing implementing its interface, of every kind, the farthest first", () => {
+	it("gives each plugin's part the things the holding lists at its slot, not a kind's list", () => {
 		const parts = agentParts();
 		const seen: string[][] = [];
 		const watching = (things: readonly HeldThing[]) => {
 			seen.push(things.map(({ thing }) => thing));
 			return { namespace: { name: "models", description: "Models." } };
 		};
+		const slot = interfaceSlot("test.provider", "test-models");
 		parts.apply(
 			holdingOf({
-				"test.anthropic": [
+				// The kinds' lists (their own parts' things) and the slot's: the things implementing the interface, of
+				// every kind, at the binding the holding selected for this part, nearest last.
+				"test.anthropic": [implementing("b", "test.anthropic", "test.provider", 1)],
+				"test.box": [implementing("x", "test.box", "test.machine")],
+				[slot]: [
+					implementing("a", "test.openai", "test.provider", 1),
 					implementing("b", "test.anthropic", "test.provider", 1),
 					implementing("c", "test.anthropic", "test.provider"),
 				],
-				"test.openai": [implementing("a", "test.openai", "test.provider", 1)],
-				"test.box": [implementing("x", "test.box", "test.machine")],
 			}),
 			new Map(),
 			interfacesOf({ "test.provider": { "test-models": watching } }),
@@ -1138,7 +1143,7 @@ describe("interface-wide parts", () => {
 		assert.deepEqual(names(), ["test.provider@one", "test.provider@two"]);
 	});
 
-	it("calls the part again only when its things change, not when another kind's do", () => {
+	it("calls the part again only when its slot's list changes, not when a kind's does", () => {
 		const parts = agentParts();
 		let calls = 0;
 		const table = interfacesOf({
@@ -1149,18 +1154,14 @@ describe("interface-wide parts", () => {
 				},
 			},
 		});
-		const anthropic = [implementing("a", "test.anthropic", "test.provider")];
-		parts.apply(holdingOf({ "test.anthropic": anthropic }), new Map(), table);
-		parts.apply(
-			holdingOf({ "test.anthropic": anthropic, "test.box": [implementing("x", "test.box", "")] }),
-			new Map(),
-			table,
-		);
-		// A new array of the same things gives nothing again.
-		parts.apply(holdingOf({ "test.anthropic": [...anthropic] }), new Map(), table);
+		const slot = interfaceSlot("test.provider", "p");
+		// The holding keeps a slot's array while its things stay the same.
+		const listed = [implementing("a", "test.anthropic", "test.provider")];
+		parts.apply(holdingOf({ [slot]: listed }), new Map(), table);
+		parts.apply(holdingOf({ [slot]: listed, "test.box": [implementing("x", "test.box", "")] }), new Map(), table);
 		assert.equal(calls, 1);
 		parts.apply(
-			holdingOf({ "test.anthropic": [...anthropic, implementing("b", "test.anthropic", "test.provider")] }),
+			holdingOf({ [slot]: [...listed, implementing("b", "test.anthropic", "test.provider")] }),
 			new Map(),
 			table,
 		);

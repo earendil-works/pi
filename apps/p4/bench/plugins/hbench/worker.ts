@@ -133,6 +133,7 @@ export default defineFacet((host, facet) => {
 			]),
 		});
 		self.contribute(SessionSettings, {
+			ended: false,
 			model: { provider: PROVIDER, model: model.id, thinking: "off" },
 			location: null,
 			conversations: new Map(),

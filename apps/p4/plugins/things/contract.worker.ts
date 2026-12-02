@@ -27,6 +27,7 @@ export { makeAsAgent } from "./held-make.ts";
 export {
 	type InterfaceHarness,
 	InterfaceHarnessParts,
+	interfaceSlot,
 	type KindPart,
 	type ThingHarness,
 	ThingHarnessParts,

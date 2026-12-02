@@ -93,6 +93,7 @@ const choosing = (provider: string, model: string): SessionSettings => ({
 	model: { provider, model, thinking: "off" },
 	location: null,
 	conversations: new Map(),
+	ended: false,
 });
 
 /** Request code that answers "hi" and records what each request got: its model's provider and its API key. */
@@ -331,7 +332,12 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 			Type.name === SessionModels.name ? { providers, complete, definition } : { models: offered },
 	} as unknown as HarnessSession;
 	const inUse = new ModelsInUse(
-		() => ({ model: { provider: "P", model: "m", thinking: "off" }, location: null, conversations: new Map() }),
+		() => ({
+			model: { provider: "P", model: "m", thinking: "off" },
+			location: null,
+			conversations: new Map(),
+			ended: false,
+		}),
 		() => undefined,
 	);
 	const effect = withCancel(context);

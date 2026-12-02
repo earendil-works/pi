@@ -1,0 +1,229 @@
+// The sessions plugin on a session's worker (target §9; ERNDL-1250 tests 15, 16, 17), the worker a host linked to the
+// sessions server as the route links one: the settings the harness follows (`SessionSettings`, from `OwnAgent`: live,
+// `ended` once the session is archived, followed again once restored), the reporter (its first report whole and
+// fenced by the worker's own incarnation; a run's failure reported and published; a deadline publication reported,
+// stored as the next wake and acknowledged, so the worker may stop), what the agent holds (`HeldThings`: a kind's part
+// and an interface-wide part called with the things the session's agent is given, by their slots; a thing taken away
+// leaves at once), and `SessionStart` (the server only).
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	contribute,
+	conversationKey,
+	defineFacet,
+	MAIN_CONVERSATION,
+	type P4Principal,
+	type RefState,
+	until,
+	type Writable,
+} from "@earendil-works/p4/v1";
+import { Things } from "@earendil-works/p4/v1/server";
+import {
+	defineExtension,
+	defineTask,
+	HarnessPlugins,
+	HeldThings,
+	interfaceSlot,
+	ROOT_CONVERSATION_ID,
+	SessionSettings,
+	thingHarness,
+	WorkerBusy,
+} from "@earendil-works/p4/v1/worker";
+import { eventually, within } from "../../../test/until.ts";
+import { type HarnessWorld, harnessWorld } from "../../harness/test/world.ts";
+import { DEVICES, Device, Local } from "../../things/test/devices.ts";
+import { SessionStart } from "../contract.ts";
+import { SessionAgents, type SessionAgentsMap } from "../contract.worker.ts";
+import sessionsWorker from "../worker.ts";
+import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
+
+let s: SessionsServer;
+let w: HarnessWorld | undefined;
+
+beforeEach(async () => {
+	s = await sessionsServer(context, [DEVICES]);
+});
+
+afterEach(async () => {
+	await w?.close(context);
+	w = undefined;
+	await s.close();
+});
+
+/** What the interface-wide part was last called with, by thing. */
+const called = { devices: [] as string[] };
+
+/** The subagents the test names in `SessionAgents`. */
+let named: Writable<SessionAgentsMap> | undefined;
+
+/** A sleep an hour ahead (stored work with a deadline). */
+const Sleeper = defineTask<null, { phase: "sleep" } | { phase: "end" }, null>({
+	name: "test.sleeper",
+	version: 1,
+	initial: () => ({ phase: "sleep" }),
+	phases: {
+		sleep: (_task, runtime, ctx) => runtime.sleepUntil(runtime.now() + 3_600_000, { phase: "end" }, ctx),
+		end: (_task, runtime, ctx) =>
+			runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), ctx),
+	},
+	abort: (_task, runtime, ctx) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
+});
+
+/** The test's worker facet: the device kind registered, a part over the interface, the sleeper. */
+const parts = defineFacet((_host, self) => {
+	thingHarness(self, Local);
+	thingHarness(self, Device, (things) => {
+		called.devices = things.map(({ thing }) => thing);
+		return {};
+	});
+	self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper] })]);
+	contribute(_host, "test.subagents", (object) => {
+		named = object.writable<SessionAgentsMap>(new Map());
+		object.contribute(SessionAgents, named);
+	});
+});
+
+/** Session `session`'s worker, linked to the sessions server, as the current worker the base records. */
+async function workerOf(session: string): Promise<HarnessWorld> {
+	w = await harnessWorld(context, {
+		session: false,
+		sessionId: session,
+		server: s.n.host,
+		facets: [
+			{ name: SESSIONS, facet: sessionsWorker },
+			{ name: "test.parts", facet: parts },
+		],
+	});
+	s.current.set(session, w.host.incarnation);
+	return w;
+}
+
+describe("the settings", () => {
+	it("follow the agent thing live, end when the session is archived, and follow again once restored", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const worker = await workerOf(session);
+		const settings = await worker.host.registry(SessionSettings, context);
+		const first = await until(settings, (value) => value !== undefined, within("the settings", context));
+		assert.deepEqual([first?.ended, first?.model], [false, null]);
+		const model = { provider: "p1", model: "m1", thinking: "low" } as const;
+		await s.store.setModel({ agent, model }, context);
+		await until(settings, (value) => value?.model?.model === "m1", within("the model", context));
+		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+		const ended = await until(settings, (value) => value?.ended === true, within("the end", context));
+		assert.equal(ended?.model?.model, "m1", "the choices last followed are kept");
+		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+		await until(settings, (value) => value?.ended === false, within("the restore", context));
+	});
+});
+
+describe("the reporter", () => {
+	it("sends a whole first report fenced by the worker's incarnation, then a run's failure, published", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const worker = await workerOf(session);
+		await eventually(
+			async () => (await s.store.agents.one.page({ agent }, 1, context)).items[0],
+			(row) => row?.incarnation === worker.host.incarnation && row.seq >= 1,
+		);
+		// No model chosen: the run ends `no_model`, a failure the reporter maps and the World shows.
+		const harness = await worker.harness(context);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r1" }, context);
+		await (await harness.durable.submission(id, context))!.wait(context);
+		const things = await s.n.host.get(Things, {}, context);
+		await eventually(
+			async () => (await things.factsOf({ rows: [session] }, context))[0],
+			(facts) => facts?.attention === "failed",
+		);
+		const conversations = (await s.store.conversations.of.page({ agent }, 10, context)).items;
+		assert.deepEqual(
+			conversations.map(({ conversation, run }) => [conversation, run.kind]),
+			[[MAIN_CONVERSATION, "failed"]],
+		);
+	});
+
+	it("reports each deadline publication, stored as the next wake, and acknowledges it so the worker may stop", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const worker = await workerOf(session);
+		const harness = await worker.harness(context);
+		const busy = await worker.host.registry(WorkerBusy, context);
+		await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		const { at } = await until(harness.deadline, (value) => value.at !== undefined, within("the deadline", context));
+		await eventually(
+			async () => (await s.store.agents.one.page({ agent }, 1, context)).items[0]?.wakeAt,
+			(wakeAt) => wakeAt === at,
+		);
+		await eventually(
+			() => busy.value,
+			(value) => value === 0,
+		);
+	});
+});
+
+describe("the reporter's conversations", () => {
+	it("reports a subagent the subagents plugin names, and its end once it leaves the map", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const worker = await workerOf(session);
+		const harness = await worker.harness(context);
+		const child = await harness.durable.commit(async (tx) => {
+			const taskId = await tx.createTask(Sleeper, null, {
+				ownership: { kind: "conversation" },
+				conversationId: ROOT_CONVERSATION_ID,
+			});
+			return (await tx.createConversation({ ownership: { kind: "task", taskId } })).id;
+		}, context);
+		const key = conversationKey(child);
+		const keys = async () =>
+			(await s.store.conversations.of.page({ agent }, 10, context)).items.map(({ conversation }) => conversation);
+		named!.set(new Map([[key, { name: "helper" }]]));
+		await eventually(keys, (found) => found.includes(key) && found.includes(MAIN_CONVERSATION));
+		named!.set(new Map());
+		await eventually(keys, (found) => !found.includes(key));
+	});
+});
+
+describe("the holding", () => {
+	it("calls the parts with what the agent is given: an interface-wide part at its slot", async () => {
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const held = await worker.host.registry(HeldThings, context);
+		const slot = interfaceSlot(Device.name, "test.parts");
+		const holding = await until(
+			held,
+			(value) => (value?.things.get(slot)?.length ?? 0) > 0,
+			within("the holding", context),
+		);
+		const [device] = holding!.things.get(slot)!;
+		assert.deepEqual([device?.kind, device?.implements, device?.depth], [Local.name, Device.name, 1]);
+		await eventually(
+			() => called.devices,
+			(things) => things.includes(device!.thing),
+		);
+		// Work withheld from the session's agent: the device leaves at once.
+		await s.n.tick(s.n.pi, device!.thing, { kind: "agent", session }, "work", false);
+		await until(held, (value) => value?.things.get(slot) === undefined, within("the withholding", context));
+	});
+});
+
+describe("SessionStart", () => {
+	it("is held by the server only", async () => {
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const state = (principal: P4Principal) =>
+			worker.host.root(
+				async (ctx) => (await ctx.get(SessionStart, { session }, { readyTimeout: 500 })).state.value,
+				context,
+				{ principal },
+			);
+		assert.equal(((await state({ kind: "server" })) as RefState).kind, "live");
+		await assert.rejects(state({ kind: "person", id: "p1", name: "Ann" }));
+	});
+});

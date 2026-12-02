@@ -58,6 +58,7 @@ const choosing = (provider: string, model: string): SessionSettings => ({
 	model: { provider, model, thinking: "off" },
 	location: null,
 	conversations: new Map(),
+	ended: false,
 });
 
 /** Submits `text` to the main conversation and waits for it to settle: its status. */

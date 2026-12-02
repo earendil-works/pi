@@ -13,7 +13,9 @@ import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
+	defineInterface,
 	defineThing,
+	isChordError,
 	local,
 	obj,
 	type Reference,
@@ -41,8 +43,10 @@ import {
 	HarnessPlugins,
 	type HarnessSession,
 	HarnessSettings,
+	type HeldThing,
 	HeldThings,
 	hook,
+	interfaceSlot,
 	type OpenHarness,
 	ROOT_CONVERSATION_ID,
 	type RunSettings,
@@ -475,6 +479,94 @@ describe("busy", () => {
 		await settledFor(20);
 		assert.equal(busy.value, 0, "an older reply regressed the current acknowledgement");
 		await harness.durable.abortTask(early, context);
+	});
+});
+
+/** A direct tool that waits until its call is aborted: a run under way. */
+const holdOn = defineTool({
+	name: "hold_on",
+	direct: true,
+	description: "Waits.",
+	parameters: obj({}),
+	execute: async (_args, _api, ctx) => {
+		await untilAborted(ctx);
+		return { output: [{ type: "text", text: "done" }] };
+	},
+});
+
+describe("interface-wide parts", () => {
+	it("are called with the things the holding lists at their slot, installed under it, called again with none once the holding drops them", async () => {
+		const Gadget = defineInterface("test.gadget", { version: 1, ticks: {} });
+		const seen: (readonly string[])[] = [];
+		const gadgets = defineFacet((_host, self) =>
+			thingHarness(self, Gadget, (things) => {
+				seen.push(things.map(({ thing }) => thing));
+				return { namespace: { name: "gadgets", description: "Gadgets." } };
+			}),
+		);
+		const slot = interfaceSlot(Gadget.name, "test.gadgets");
+		const gadget = { thing: "g1" } as unknown as HeldThing;
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [slot]: [gadget] }),
+			settings: SETTINGS,
+			facets: [{ name: "test.gadgets", facet: gadgets }],
+		});
+		const harness = await world.harness(context);
+		await eventually(
+			async () => (await extensions(harness)).map(({ name }) => name),
+			(names) => names.includes(slot),
+		);
+		assert.deepEqual(seen.at(-1), ["g1"]);
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+		await eventually(
+			() => seen.at(-1),
+			(things) => things?.length === 0,
+		);
+	});
+});
+
+describe("the session's work ended", () => {
+	it("aborts a run under way, refuses sends, keeps the worker up for nothing; restored, it takes sends again", async () => {
+		const plugin = defineFacet((_host, self) =>
+			self.contribute(HarnessPlugins, [defineExtension({ name: "test.waits", tools: [holdOn], tasks: [Sleeper] })]),
+		);
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+			facets: [{ name: "test.plugin", facet: plugin }],
+		});
+		const harness = await world.harness(context);
+		const busy = await world.host.registry(WorkerBusy, context);
+		FAUX.setResponses([fauxAssistantMessage([fauxToolCall("hold_on", {})], { stopReason: "toolUse" })]);
+		const running = await harness.submit(undefined, { text: "go", requestId: "r-run" }, context);
+		// Stored work the session won't resume: a sleep with a deadline.
+		await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		await eventually(
+			() => busy.value,
+			(value) => value === 1,
+		);
+		world.settle({ ...SETTINGS, ended: true });
+		const settled = await (await harness.durable.submission(running, context))!.wait(context);
+		assert.deepEqual(
+			[settled.status, settled.status === "unanswered" ? settled.reason : undefined],
+			["unanswered", "aborted"],
+		);
+		await eventually(
+			() => busy.value,
+			(value) => value === 0,
+		);
+		await assert.rejects(
+			harness.submit(undefined, { text: "again", requestId: "r-again" }, context),
+			(error) => isChordError(error, "forbidden") && /work ended/.test(error.message),
+		);
+		world.settle(SETTINGS);
+		FAUX.setResponses([fauxAssistantMessage("back")]);
+		const back = await harness.submit(undefined, { text: "back", requestId: "r-back" }, context);
+		assert.equal((await (await harness.durable.submission(back, context))!.wait(context)).status, "done");
 	});
 });
 

@@ -115,6 +115,7 @@ export {
 	type InterfaceHarness,
 	InterfaceHarnessParts,
 	type InterfaceHeld,
+	interfaceSlot,
 	type KindPart,
 	makeAsAgent,
 	type ThingHarness,

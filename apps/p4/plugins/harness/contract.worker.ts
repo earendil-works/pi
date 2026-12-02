@@ -65,9 +65,12 @@ export const HeldThings = defineRegistry<Holding | undefined, Holding | undefine
  * none of its own, a fork or subagent keeping the one it inherited); `location: null`: it works nowhere; `archived`:
  * an archived subagent, which the subagents plugin stops; the harness ignores it. A conversation with its own entry
  * follows it: change its model or compaction through the row, as the harness overwrites a change made in Durable
- * directly when it walks the entry next. An unchanged entry keeps its objects.
+ * directly when it walks the entry next. An unchanged entry keeps its objects. `ended`: the session's work ended (it
+ * was archived or removed: the server no longer lets its worker in), so the harness aborts its top-level conversations,
+ * refuses sends, resumes nothing and keeps the worker up for nothing, until it is restored.
  */
 export type SessionSettings = {
+	readonly ended: boolean;
 	readonly model: ModelChoice | null;
 	readonly location: Location | null;
 	readonly conversations: ReadonlyMap<
@@ -110,6 +113,8 @@ export type OpenHarness = {
 	 * keeps the worker busy until that one is acknowledged, so an idle stop never strands a sleep.
 	 */
 	acknowledged(deadline: Deadline): void;
+	/** Where conversation `conversation` works now: its own location, else its owner's, else the session's. */
+	location(conversation: ConversationKey, context: Context): Promise<Location | undefined>;
 	/**
 	 * The one way to start work: waits until what the agent holds is applied, its parts are ready and their effects ran
 	 * (each at most the harness's ready bound), then submits `text` to `conversation` (the main one when `undefined`).
