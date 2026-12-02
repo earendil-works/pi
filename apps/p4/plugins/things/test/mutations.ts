@@ -3185,7 +3185,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rules.ts`,
 		find: "const everyone = effectiveTicks(given.kind, given.ticks.get(EVERYONE) ?? NO_NAMES_SET, kinds);",
 		replace: "const everyone = given.ticks.get(EVERYONE) ?? NO_NAMES_SET;",
-		tests: [`${T}/test/who-may-lines.test.ts`],
+		tests: [`${T}/test/who-may-lines.test.ts`, `${T}/test/world.test.ts`],
 	},
 	{
 		rule: "a cell's own ✕ leaves its party's other rows of that tick no route",
