@@ -462,7 +462,9 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   in the table owner's factory (`AttemptCaches`) checks its spec, loads every row after the tables are prepared, in
   the host data gate and before the object goes live (a failed load is `broken`), and ends with the attempt (its reads
   throw, a load under way stops, the store keeps it current no more; a successor loads afresh); an attempt's caches
-  share one interner. A `cached` member is implemented by the attempt's own caches by name (`checkCached`: names, own
+  share one interner and one commit feed: `self.subscribeCommit(listener)` (ERNDL-1389; `attempt.ts`, the store's
+  `cache-commit.ts`) is called once per commit that changed any of them, the feed made by the first `self.cache` or
+  `self.subscribeCommit`, ended with the attempt, inert in staging. A `cached` member is implemented by the attempt's own caches by name (`checkCached`: names, own
   caches, rows, key and every declared form; a reference's read handle re-exposed is refused); a reference's member
   (`ReferenceCached`) has a read handle per cache with no reads of its own, resolved at a step check's `read` through
   the binding to the serving instance's caches (`resolveCached`), `unavailable` without one. Staging checks the spec

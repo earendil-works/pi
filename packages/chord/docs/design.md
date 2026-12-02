@@ -2027,9 +2027,9 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
      between its old and new places; any other is unfiled from the entries of before and filed in those of after.
      Before's interned values are released; the overlay goes with the first adoption (every step of the group ran, and
      each change carries its rows). Once every cache of the commit adopted, the change feed tells each cache's
-     listeners (`subscribe`, below: the commit's changes to that cache, in the commit's publication; a listener reading
+     listeners (`subscribe`, above: the commit's changes to that cache, in the commit's publication; a listener reading
      another cache finds it adopted too; the queries served from memory follow it), then each owner's commit listeners
-     once (`subscribeCommit`, below). A refused step, alone or replayed alone after its group rolled back, adopts
+     once (`subscribeCommit`, above). A refused step, alone or replayed alone after its group rolled back, adopts
      nothing and tells nobody.
   **Cost:** the changed rows, a bulk write's key search, one read-back statement per cached table it changed; a commit
   writing no cached table stages no cache refresh (`chord.cache.read_back` counts the keys read back; a bulk write still
