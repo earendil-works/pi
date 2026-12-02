@@ -2578,12 +2578,14 @@ address, desktop and phone alike:
   `useSheet()` is the only code that pushes, leaves or reads such entries (each hook's ids its own): `open(id)` pushes
   one (an open while another sheet is opening, a second tap, opens nothing), Back or `close()` closes the topmost, a
   navigation (`navigate`, `route.go`) leaves every sheet entry before its push, so no sheet entry outlives its sheet (a
-  component unmounted with its sheets open or opening closes all of them the same way; a dialog whose opening Back
-  cancelled before it showed, or that was ignored while another sheet was opening, is told it ended: `open(id, { ended
-  })`). Landing on a sheet entry whose sheet isn't open after the person's Back or Forward or a reload (a restored tab
-  too) goes back to the deepest live entry below it; the owner's own traversals land where it queued them, its next move
-  going on from there, the base entry when no sheet is open, so Forward never reopens a sheet and a reload never shows a
-  stale dialog.
+  component unmounted with its sheets open or opening closes all of them the same way). The opener is told once when its
+  sheet ended, closed, cancelled before it showed or ignored while another sheet was opening: `open(id, { ended })`.
+  Landing on a sheet entry whose sheet isn't open after the person's Back or Forward or a reload (a restored tab too)
+  goes back to the deepest live entry below it, the base entry when no sheet is open, so Forward never reopens a sheet
+  and a reload never shows a stale dialog; the owner's own traversals land where it queued them, its next move going on
+  from there. A callback (an opener's `ended`, the sheets' subscribers, a menu's close) never runs while the operation
+  that produced it is mid-update: it is called once that operation has written its state and queued its moves, so what
+  it asks comes after them.
 - **One owner moves the history** (`page-history.ts`): every move (a route's push or replace, a sheet's entry pushed or
   left) goes through it, in the order asked. A browser's back transition (Chrome on Android, Safari's swipe) shows an
   entry as it was last painted, so a move that leaves an entry runs only while no menu is on screen and once the page
