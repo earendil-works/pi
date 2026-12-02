@@ -267,6 +267,16 @@ host.serve(Store, (_params, self) => {
   adopted it (read any of them: they show the whole commit); it returns the removal. It runs inside the commit's
   publication: read caches there, but don't write: a `self.tx` inside it rejects `invalid/reentrant`. A listener that
   throws is removed and reported (`listener_error`). It ends with the attempt: a restart's factory subscribes again.
+- **Follow a whole commit** with `self.subscribeCommit((commit) => …)` in the factory when your memos read several of
+  your caches: once per commit that changed any of them, after all of them adopted it and their per-table listeners
+  ran, with `commit.changes(cache)` for each of your caches (empty when the commit left it unchanged). Update a memo
+  there, not in a per-table listener, which runs while a later table of the same commit is still to be told. The same
+  rules hold: read, don't write; a throw removes it; it ends with the attempt.
+  ```ts
+  const members = self.cache(t.members, {});
+  const ticks = self.cache(t.ticks, { indexes: { of: byEq("workspace", "person") } });
+  self.subscribeCommit((commit) => world.apply(commit.changes(members), commit.changes(ticks)));
+  ```
 - **A permission and its write as one decision:** `tx.check((read) => …)` runs in the commit step before the writes,
   over the caches as the commit finds them; throw to refuse (the object stays live). A check is synchronous: it may
   not return a promise. Inside a check read through `read` (`read(cache)`, `read(ref.facts)`); a cache read directly

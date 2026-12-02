@@ -1850,7 +1850,7 @@ Spec `host-keyed/spec.md` §2 to §5.
   is admitted only while the caller's context is live; an object that cannot read an imported
   document fails alone.
 
-### Cached tables (ERNDL-1354, ERNDL-1380)
+### Cached tables (ERNDL-1354, ERNDL-1380, ERNDL-1389)
 
 Problem: a rule over several small tables (who sees what: workspaces, links, members, ticks) must answer live, for
 every screen and admission, from memory. Hand-building that cache means a loader with its own queue, a re-read of a
@@ -1965,6 +1965,29 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
     for (const { before, after } of changes) moved(before?.workspace, after?.workspace);
   });
   ```
+- **The commit feed** (`store/cache-commit.ts`, ERNDL-1389): an owner whose memos read several of its tables must
+  update them once per commit, after all of that commit's tables: a per-table listener runs while a later table of the
+  same commit is still to be told, and buffering its calls until a microtask relies on the tables being told in one
+  synchronous loop, a timing, not a boundary. So `self.subscribeCommit(listener)`, declared in the factory, calls
+  `listener(commit)` once per adopted commit that changed any of the object's caches (a change its record leaves equal
+  is no change), with `commit.changes(cache)` for each: that commit's changes to one of the object's caches, typed by
+  the cache, an array the listener may keep (the shared empty one for a cache the commit left unchanged; a cache of
+  another object is refused, `invalid/args`, naming it: the types cannot tell one attempt's cache from another's).
+  It is called after every cache of the commit adopted it and their per-table listeners ran, inside the commit's
+  publication (its batch: frames it causes go out with the commit), before the transaction resolves; one call per
+  commit of a group, in queue order; a host data operation that changes several objects' caches calls each object's
+  listeners once. A refused or rolled-back step calls nothing. As for the per-table feed, a `self.tx` inside it
+  rejects `invalid/reentrant`, and one that throws is removed and reported (`listener_error`), the commit standing.
+  Several listeners are told in declaration order; they end with the attempt (a successor declares its own), and a
+  reload's staging, which loads no cache, declares them inert. An object with no commit listener pays nothing for
+  the feed.
+  ```ts
+  const members = self.cache(t.members, {});
+  const ticks = self.cache(t.ticks, { indexes: { of: byEq("workspace", "person") } });
+  self.subscribeCommit((commit) => {                        // once per commit, after both caches adopted it
+    world.apply(commit.changes(members), commit.changes(ticks));
+  });
+  ```
 - **Activation:** after the tables are prepared, inside the host data gate, before the object goes live, the cache
   loads every row in key order, a page of 1,000 rows per statement (a bound on the load's transient memory: every row is
   read), all in one turn of the commit queue (`ChordStore.inLine`), so no commit lands between a read and its adoption.
@@ -2005,8 +2028,9 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
      Before's interned values are released; the overlay goes with the first adoption (every step of the group ran, and
      each change carries its rows). Once every cache of the commit adopted, the change feed tells each cache's
      listeners (`subscribe`, below: the commit's changes to that cache, in the commit's publication; a listener reading
-     another cache finds it adopted too; the queries served from memory follow it). A refused step, alone or replayed
-     alone after its group rolled back, adopts nothing.
+     another cache finds it adopted too; the queries served from memory follow it), then each owner's commit listeners
+     once (`subscribeCommit`, below). A refused step, alone or replayed alone after its group rolled back, adopts
+     nothing and tells nobody.
   **Cost:** the changed rows, a bulk write's key search, one read-back statement per cached table it changed; a commit
   writing no cached table stages no cache refresh (`chord.cache.read_back` counts the keys read back; a bulk write still
   stages its key selection, which on an uncached table selects nothing).
