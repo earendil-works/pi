@@ -88,31 +88,24 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/sign-in/test/mine.test.ts"],
 	},
 	{
-		rule: "MySignIns names the sign-in the caller is on",
+		rule: "/me marks the row of the page's own sign-in",
+		file: `${C}/me-page.tsx`,
+		find: "return token === null ? undefined : signInIdOf(token);",
+		replace: "return token === null ? undefined : token;",
+		tests: [`${C}/test/me-page.test.ts`],
+	},
+	{
+		rule: "MySignIns lists every sign-in of the person by last use",
 		file: "plugins/sign-in/mine.ts",
-		find: "const current = principal.signIn;",
-		replace: 'const current = principal.signIn === undefined ? undefined : "another";',
+		find: "rows: rows.map((row) => shown(row, byName)),",
+		replace: "rows: rows.slice(1).map((row) => shown(row, byName)),",
 		tests: ["plugins/sign-in/test/mine.test.ts"],
-	},
-	{
-		rule: "MySignIns lists the others by their last use",
-		file: "plugins/sign-in/mine.ts",
-		find: "[[signIns.rows.ofPersonByLastUse, { person }]]",
-		replace: "[[signIns.rows.ofPerson, { person }]]",
-		tests: ["plugins/sign-in/test/mine.test.ts", `${C}/test/me-page.test.ts`],
-	},
-	{
-		rule: "MySignIns lists the current sign-in as `current` only",
-		file: "plugins/sign-in/mine.ts",
-		find: "rows.filter(({ id }) => id !== current).map(",
-		replace: "rows.map(",
-		tests: ["plugins/sign-in/test/mine.test.ts", `${C}/test/me-page.test.ts`],
 	},
 	{
 		rule: "the last-use order: the latest first",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: '.orderBy((r) => r.lastUsed, "desc")',
-		replace: '.orderBy((r) => r.lastUsed, "asc")',
+		find: '.where((r) => eq(r.person, person))\n\t\t\t\t\t\t\t.orderBy((r) => r.lastUsed, "desc")',
+		replace: '.where((r) => eq(r.person, person))\n\t\t\t\t\t\t\t.orderBy((r) => r.lastUsed, "asc")',
 		tests: ["plugins/sign-in/test/mine.test.ts"],
 	},
 	{
@@ -139,8 +132,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the person's traversal drops every pending move",
 		file: "src/api/v1/page-history.ts",
-		find: 'if (event.navigationType === "traverse" && event.info !== OWN) this.#dropAll();',
-		replace: 'if (event.navigationType === "traverse" && event.info !== OWN) return;',
+		find: "\t\t\tthis.#dropAll();\n\t\t\tfor (const close of this.#popups) close();",
+		replace: "\t\t\tfor (const close of this.#popups) close();",
 		tests: [...["test/page-history.test.ts", "test/sheet.test.ts"], `${C}/test/history-moves.test.ts`],
 	},
 	{
@@ -174,8 +167,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a replace during a pending traversal lands on the entry it goes to",
 		file: "src/api/v1/page-history.ts",
-		find: "if (after === -1 && !this.#traversing) this.#make(move);",
-		replace: "if (after === -1 || after !== -1) this.#make(move);",
+		find: "if (traversal === -1 && !this.#traversing) {",
+		replace: "if (traversal === -1 || traversal !== -1) {",
 		tests: ["test/page-history.test.ts"],
 	},
 	{
@@ -188,9 +181,47 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a close while its sheet is opening leaves no entry",
 		file: "src/api/v1/sheet.ts",
-		find: "if (this.#opening !== undefined && mine(this.#opening.key)) {",
-		replace: "if (this.#opening !== undefined && mine(this.#opening.key) && false) {",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
+		find: "if (this.#opening?.startsWith(`${owner}:`)) {\n\t\t\tthis.#close(this.#stack.length);",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text it becomes, a template literal there.
+		replace: "if (this.#opening?.startsWith(`${owner}:`) && false) {\n\t\t\tthis.#close(this.#stack.length);",
 		tests: ["test/sheet.test.ts", `${C}/test/history-moves.test.ts`],
+	},
+	{
+		rule: "the person's traversal closes the menus on screen",
+		file: "src/api/v1/page-history.ts",
+		find: "\t\t\tthis.#dropAll();\n\t\t\tfor (const close of this.#popups) close();",
+		replace: "\t\t\tthis.#dropAll();",
+		tests: ["test/page-history.test.ts", `${C}/test/history-moves.test.ts`],
+	},
+	{
+		rule: "a menu opening again during its closing drops the pick",
+		file: "src/api/v1/page-history.ts",
+		find: "\t\t\tif (next) {\n\t\t\t\trelease.current?.();\n\t\t\t\trelease.current = history.popup(() => setOpen(false));\n\t\t\t}",
+		replace:
+			"\t\t\tif (next && release.current === undefined) release.current = history.popup(() => setOpen(false));",
+		tests: [`${C}/test/history-moves.test.ts`],
+	},
+	{
+		rule: "replaces after a traversal keep the order asked",
+		file: "src/api/v1/page-history.ts",
+		find: '\t\twhile (this.#moves[at]?.kind === "replace") at += 1;\n',
+		replace: "",
+		tests: ["test/page-history.test.ts", "test/sheet.test.ts"],
+	},
+	{
+		rule: "an unmounted owner takes all its sheets' entries",
+		file: "src/api/v1/sheet.ts",
+		find: "useEffect(() => () => sheets.release(owner), [sheets, owner]);",
+		replace: "useEffect(() => () => sheets.close(owner), [sheets, owner]);",
+		tests: ["test/sheet.test.ts"],
+	},
+	{
+		rule: "a dialog whose opening was cancelled is told it closed",
+		file: "plugins/things/dialog.ts",
+		find: "if (open || opening) asked.current = true;",
+		replace: "if (open) asked.current = true;",
+		tests: ["plugins/things/test/manage-dialog.test.ts"],
 	},
 	{
 		rule: "one sheet opens at a time",
