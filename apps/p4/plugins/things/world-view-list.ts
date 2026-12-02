@@ -75,6 +75,8 @@ export function serveViewList(host: FacetHost<P4Principal>): void {
 		const of = callerOfKey(caller);
 		// The admission lets in persons only.
 		const person = of.kind === "person" ? of.person : "";
+		// Kept by hand, not as an input of `self.ordered(over, attach)`: a new input restarts the windows at a first page,
+		// while a re-pointed `since` or `keep` keeps each window's end (target §14).
 		let since = 0;
 		let keep: readonly string[] = [];
 		/** The attachment now: what the windows project through and `point` re-points. */

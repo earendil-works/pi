@@ -119,12 +119,12 @@ export const Workspaces = defineTable("things.workspaces", {
 	key: ["workspace"],
 	// Children by parent (and kind); a subtree by the path text's prefix (and kind); a scope's lines by activity and by
 	// attention (the views' plans); a kind's lines by folded name and by activity (the agents' picker walks); the live
-	// lines (the cache's load); the lines one archive took under a path (a restore's); a parent's archived children by
-	// name (the archived children list).
+	// lines (the cache's load); the lines one archive took under a path (a restore's); a parent's archived children (the
+	// archived children list, sorted in memory).
 	indexes: {
 		live: ["archivedAt", "workspace"],
 		archived_under: ["archivedAt", "pathText"],
-		archived_children: ["parent", "archivedAt", "sort", "workspace"],
+		archived_children: ["parent", "archivedAt", "workspace"],
 		by_name: ["kind", "sort", "workspace"],
 		by_activity: ["kind", "touchedAt", "workspace"],
 		children: ["parent", "workspace"],

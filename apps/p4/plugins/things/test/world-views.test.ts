@@ -91,7 +91,7 @@ function specs(since: number): Map<string, ViewSpec> {
 			depth: "here",
 			sort: [{ by: "name", dir: "asc" }],
 		});
-		// Grouped by where they are, named only where the person is present (their place key, D663 in the head).
+		// Grouped by where they are, named only where the person is present (their place key: the folded names of the workspaces they are present in).
 		all.set(`places-${person}`, {
 			viewer: { kind: "person", person },
 			of: { kind: "kinds", kinds: [Session.name] },
@@ -1074,7 +1074,7 @@ describe("views, counted", () => {
 		assert.equal(visited, 0);
 	});
 
-	// The kept-end order (D662): a key compares as its projected id does, `<thing>@<workspace>` for a link.
+	// The kept-end order (a row carries its order as fields): a key compares as its projected id does, `<thing>@<workspace>` for a link.
 	it("orders rows of equal fields by their projected ids: a link's `<thing>@<workspace>`, code unit by code unit", async (t) => {
 		const { world, write, put, tables } = await setUp(t);
 		await write((tx) => {
@@ -1107,7 +1107,7 @@ describe("views, counted", () => {
 		);
 	});
 
-	// D662: a missing number is its own order field, so it sorts last either way.
+	// A missing number is its own order field, so it sorts last either way.
 	it("carries a missing number as its own field: last ascending, and so in its projected order too", async (t) => {
 		const { world, write, put, tables } = await setUp(t);
 		await write((tx) => {

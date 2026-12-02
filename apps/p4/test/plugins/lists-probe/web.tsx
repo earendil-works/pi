@@ -188,21 +188,24 @@ function Make({ kind, w }: { readonly kind: string; readonly w: string }) {
 	);
 }
 
-/** A list hook's answer as JSON, and its `more`. */
+/**
+ * A list hook's `more` and its answer as JSON. The button comes first: below the answer it moved whenever the rows'
+ * text reflowed (a font arriving late), so a click aimed at where it was missed it.
+ */
 function Shown({ hold }: { readonly hold: ListHold<unknown> }) {
 	const action = useAction();
 	return (
 		<>
-			<p data-answer>
-				{JSON.stringify(
-					hold.kind === "ready" ? { kind: "ready", rows: hold.rows, moreAfter: hold.moreAfter } : hold,
-				)}
-			</p>
 			{hold.kind === "ready" && (
 				<button type="button" data-more onClick={() => action.run((ctx) => hold.more(ctx))}>
 					more
 				</button>
 			)}
+			<p data-answer>
+				{JSON.stringify(
+					hold.kind === "ready" ? { kind: "ready", rows: hold.rows, moreAfter: hold.moreAfter } : hold,
+				)}
+			</p>
 		</>
 	);
 }

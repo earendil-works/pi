@@ -587,7 +587,7 @@ export function ownerOwnAnswer(
 /** The workspace tick that sets ticks: an owner's is never withheld. */
 const MANAGE_TICKS = "manageTicks";
 
-/** The ticks of `kind` for people, sorted: the one list per kinds generation, handed on. */
+/** The ticks of `kind` for people, sorted (the kinds' list, read only: `answer` closes and copies it). */
 function ownerTicks(kind: string, kinds: KindsLookup): string[] {
 	// Never changed, as every value handed to Chord; the schema's static type is mutable only because its builders
 	// write it.

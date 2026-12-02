@@ -464,10 +464,10 @@ export class World {
 		this.#context.telemetry.metrics?.counter("things.world.archived").add(1);
 		try {
 			const rows = sorted(await this.#readArchived(list.source), ChildRowOrder);
-			if (list.attached)
-				list.observer.advance({ kind: "value", value: rows, ops: [["r", rows]], retired: false }, this.#context);
+			// A call of an attachment Chord let go of meanwhile counts nothing (Chord §11).
+			list.observer.advance({ kind: "value", value: rows, ops: [["r", rows]], retired: false }, this.#context);
 		} catch (error) {
-			if (list.attached) list.observer.end({ kind: "failed", error });
+			list.observer.end({ kind: "failed", error });
 		}
 	}
 

@@ -4,8 +4,8 @@
 // every screen with equal params), which follows the World through the handle the store contributes (`AccessHandles`,
 // as `Gives` does): the World computes the rows and tells their splices in the commit that changed them
 // (`world-rows.ts`, `list-rows.ts`). A list taking a typed query takes it as a call (`search`), never a param, so a
-// search makes no object: the linkable list re-points its source to the new words; the picker's rows are read when it
-// is held and at each search (`picker.ts`), a page more of the agents' walk at a `more` past them, never followed. And
+// search makes no object: the linkable list's source follows the words searched last; the picker's rows are read when
+// it is held and at each search (`picker.ts`), never followed, and the agents a page at a time by its `agents` call. And
 // `Locate`, a keyed answer followed the same way (one source object per target and caller), whose admission is its
 // answer: denied wherever no list would show the target.
 
