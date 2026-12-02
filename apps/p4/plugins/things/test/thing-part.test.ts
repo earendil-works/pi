@@ -11,8 +11,8 @@ import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import type { ThingPartProps } from "@earendil-works/p4/v1/web";
 import { pageWorld } from "./page-world.ts";
 
-/** The lists probe (`ThingPart` and `KindMake` on its page) and the fixtures of the lists the World doesn't serve. */
-const PLUGINS = ["test/plugins/things-fixtures", "test/plugins/lists-probe"];
+/** The lists probe (`ThingPart` and `KindMake` on its page). */
+const PLUGINS = ["test/plugins/lists-probe"];
 
 describe("ThingPart's part, typed", () => {
 	it("takes Settings or one of the kind's declared views", () => {

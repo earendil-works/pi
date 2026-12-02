@@ -318,7 +318,7 @@ export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource
 }
 
 /** `rows` sorted in `order` (the array is the caller's, sorted in place). */
-function sorted<S extends Schema>(rows: Static<S>[], order: OrderedMember<S>): Static<S>[] {
+export function sorted<S extends Schema>(rows: Static<S>[], order: OrderedMember<S>): Static<S>[] {
 	return rows.sort((a, b) => order.compare(a, b));
 }
 

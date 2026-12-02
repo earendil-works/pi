@@ -40,17 +40,19 @@ import {
 	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
+import type { ArchivedSource } from "./archived-lists.ts";
 import type { Asker } from "./callers.ts";
 import { AGENTS, ATTENTION, Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
 import type { ComputedSource, KeyedSource } from "./list-rows.ts";
+import type { ChildRow } from "./lists.ts";
 import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import type { PickCursor, Picked, PickSource } from "./picker.ts";
 import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
-import type { Attachment, GroupAttachment, ViewSource } from "./world.ts";
+import type { Attachment, ChildrenSource, GroupAttachment, ViewSource } from "./world.ts";
 import type { Ref } from "./world-view.ts";
 import type { WorldView } from "./world-view-spec.ts";
 import type { ViewHold } from "./world-views.ts";
@@ -588,6 +590,30 @@ export type AccessHandle = {
 	 * view's rows (cached records, projected by the hold's `project`), re-pointed by `point`; `undefined` once ended.
 	 */
 	view(source: ViewSource, observer: OrderedValueObserver<Ref>, context: Context): Promise<ViewHold | undefined>;
+	/**
+	 * Attaches one screen to the live children list `source` names (`ChildrenList`): the World view the World builds
+	 * for it, its rows the workspaces' cached lines; `undefined` once ended.
+	 */
+	children(
+		source: ChildrenSource,
+		observer: OrderedValueObserver<Ref>,
+		context: Context,
+	): Promise<ViewHold | undefined>;
+	/** Attaches to person `person`'s live roots (`RootsList`), its rows in `ChildRowOrder`; `undefined` once ended. */
+	roots(
+		person: string,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<readonly ChildRow[]> | undefined>;
+	/**
+	 * Attaches to an archived children or roots list (`ChildrenList`, `RootsList` with `archived`), read from the
+	 * store, its rows in `ChildRowOrder`; `undefined` once ended.
+	 */
+	archived(
+		source: ArchivedSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<readonly ChildRow[]> | undefined>;
 	/** Attaches to what `caller` may do with `group` (`GroupAccess` follows it); `undefined` once ended. */
 	group(
 		group: string,

@@ -95,15 +95,24 @@ export const Viewer = union([obj({ kind: lit("person"), person: str() }), obj({ 
 /** Whose eyes (see `Viewer`). */
 export type Viewer = Static<typeof Viewer>;
 
-/** Which rows a view selects: these kinds (thing and workspace kinds), the kinds implementing an interface, or all. */
-export const Of = union([
+/** What `Of` may say: these kinds (thing and workspace kinds), the kinds implementing an interface, or all. */
+const OF = [
 	obj({ kind: lit("kinds"), kinds: arr(str()) }),
 	obj({ kind: lit("interface"), name: str() }),
 	obj({ kind: lit("all") }),
-]);
+] as const;
 
-/** Which rows a view selects (see `Of`). */
+/** Which rows a registered World view selects (see `OF`). */
+export const Of = union([...OF]);
+
+/** Which rows a registered World view selects (see `Of`). */
 export type Of = Static<typeof Of>;
+
+/**
+ * Which rows a view selects: `Of`, or every workspace kind (a children list's view, which the things layer builds
+ * itself: never a registered one, so no plugin's spec names it).
+ */
+const ViewOf = union([...OF, obj({ kind: lit("workspaces") })]);
 
 /** What a registered World view says (a `ViewSpec` without its viewer, scope, `since` and `keep`). */
 const WORLD_VIEW = {
@@ -128,6 +137,7 @@ export const ViewSpec = obj({
 	viewer: Viewer,
 	under: str(),
 	...WORLD_VIEW,
+	of: ViewOf,
 	since: opt(int()),
 	/** The screen's rows kept whatever `where` says (its open sessions): as many as it has open. */
 	keep: opt(arr(str())),
@@ -135,6 +145,9 @@ export const ViewSpec = obj({
 
 /** A view (see `ViewSpec`). */
 export type ViewSpec = Static<typeof ViewSpec>;
+
+/** What a view says besides its viewer, scope, `since` and `keep`: a registered spec, or one the things layer builds. */
+export type ViewShape = Omit<ViewSpec, "viewer" | "under" | "since" | "keep">;
 
 /** A World view as a plugin registers it and a page names it: its name (`<plugin>.<view>`) and its spec. */
 export type WorldView = { readonly name: string; readonly spec: WorldViewSpec };

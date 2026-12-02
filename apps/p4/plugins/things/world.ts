@@ -37,14 +37,17 @@ import {
 	type Static,
 	type TableItem,
 } from "@earendil-works/p4/v1";
-import { AccessRules, computeAccess, type MakesBasis, type Who } from "./access-rules.ts";
-import type { Caches, ThingLine, WorkspaceLine } from "./caches.ts";
+import { AccessRules, computeAccess, type MakesBasis, partyKeysOf, type Who } from "./access-rules.ts";
+import type { ArchivedSource } from "./archived-lists.ts";
+import type { Caches, MemberLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
 import { type Caller, partyKey, partyOf } from "./contract.ts";
 import { entriesOfRow, personOf } from "./entries.ts";
 import { FiledBelow } from "./filed-below.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
-import { type ComputedSource, type KeyedSource, type ListReads, rowsSpecOf } from "./list-rows.ts";
+import { type ComputedSource, type KeyedSource, type ListReads, rootRows, rowsSpecOf } from "./list-rows.ts";
+import { ListWatches } from "./list-watches.ts";
+import { type ChildRow, ChildRowOrder } from "./lists.ts";
 import { locatedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRows, sameCatalog, sameMakeRows } from "./makes.ts";
@@ -68,9 +71,9 @@ import {
 } from "./rules.ts";
 import type { SummaryReads } from "./summaries.ts";
 import { whoMayHead } from "./who-may-lines.ts";
-import { type AskedSource, RowsSource, type RowsSpec, type Shows, ValueSource } from "./world-rows.ts";
+import { type AskedSource, RowsSource, type RowsSpec, type Shows, sorted, ValueSource } from "./world-rows.ts";
 import type { Ref, ViewerState } from "./world-view.ts";
-import type { ViewSpec, WorldView } from "./world-view-spec.ts";
+import type { ViewShape, ViewSpec, WorldView } from "./world-view-spec.ts";
 import { type ViewHold, Views } from "./world-views.ts";
 
 /** What a workspace gives a caller: each thing with an answer, by thing id. */
@@ -161,7 +164,33 @@ export type WorldSources = {
 	readonly marks: () => ReadonlyMap<string, TableItem<Mark>>;
 	readonly summaries: SummaryReads;
 	readonly worldViews: () => ReadonlyMap<string, TableItem<WorldView>>;
+	/** An archived list's rows, read at the store's turn (the store's read of `archived-lists.ts`). */
+	readonly archived: (source: ArchivedSource) => Promise<ChildRow[]>;
 };
+
+/** Which children list one screen asks for: whose children, as whom, of which workspace kinds (none: every one). */
+export type ChildrenSource = { readonly workspace: string; readonly person: string; readonly kinds: readonly string[] };
+
+/** An attached archived list: what it reads, whom it tells, whether it is still held. */
+type ArchivedList = {
+	readonly source: ArchivedSource;
+	readonly observer: FollowObserver<unknown>;
+	attached: boolean;
+};
+
+/** No roots list is patched by key (`RowsSource`'s row of a key). */
+const NO_CHILD = (): undefined => undefined;
+
+/** An archived list shows nothing a rename re-rows (its rows are read from the store). */
+const NONE = (): boolean => false;
+
+/** A children list's selection without kinds: every workspace kind. */
+const EVERY_WORKSPACE = { kind: "workspaces" } as const;
+
+/** A children list's order: by the folded name (the id breaking ties). */
+const BY_NAME: ViewShape["sort"] = [{ by: "name", dir: "asc" }];
+
+const NO_IDS: readonly string[] = [];
 
 /** Which registered World view one screen asks for, as whom, where, with its `since` and `keep`. */
 export type ViewSource = {
@@ -200,6 +229,13 @@ export class World {
 	 * as the `Gives` views are.
 	 */
 	readonly #lists = new Set<AskedSource>();
+	/** What asks the roots lists and the archived children lists again (`list-watches.ts`). */
+	readonly #watches = new ListWatches();
+	/** The attached roots lists (computed, live) and archived lists (read from the store). */
+	readonly #roots = new Set<RowsSource<typeof ChildRow>>();
+	readonly #archived = new Set<ArchivedList>();
+	/** Reads an archived list's rows at the store's turn (`archived-lists.ts`). */
+	readonly #readArchived: (source: ArchivedSource) => Promise<ChildRow[]>;
 	readonly #listsAt = new Map<string, Set<AskedSource>>();
 	readonly #listsOf = new Map<string, Set<AskedSource>>();
 	/** The computed lists showing each party (by its key), and the keys each shows: a label routed by key. */
@@ -222,8 +258,9 @@ export class World {
 	#closed = false;
 
 	/** The World over caches `c`, reading what `sources` give, its own work under `context` (the store attempt's). */
-	constructor(c: Caches, { kinds, catalog, marks, summaries, worldViews }: WorldSources, context: Context) {
+	constructor(c: Caches, { kinds, catalog, marks, summaries, worldViews, archived }: WorldSources, context: Context) {
 		this.c = c;
+		this.#readArchived = archived;
 		this.#kinds = kinds;
 		this.#makeCatalog = catalog;
 		this.#worldViews = worldViews;
@@ -246,7 +283,7 @@ export class World {
 				// Only a registered leaf kind is a leaf: a workspace of a kind no plugin registers shows what is in it.
 				isLeaf: (kind) => this.#catalogNow().workspaceKind(kind)?.leaf === true,
 				kindsOf: (of) => this.#kindsOf(of),
-				selects: (of, kind) => selectsKind(of, kind, this.#kinds()),
+				selects: (of, kind) => selectsKind(of, kind, this.#kinds(), this.#catalogNow()),
 				marks,
 				isOwner: (person) => this.c.persons.get({ person })?.owner === 1,
 				partiesOf: (person) => [
@@ -327,6 +364,104 @@ export class World {
 		const registered = this.#worldViews().get(worldView)?.value.spec;
 		const frame = { viewer: { kind: "person", person } as const, under: scope, since, keep };
 		return this.views.attach(worldView, registered, frame, observer, this.#context);
+	}
+
+	/**
+	 * Attaches one screen's `observer` to the children of `source`'s workspace its person is present in, of its kinds
+	 * (none: every workspace kind), by name (`ChildrenList`): a view the World builds itself, shared by equal sources.
+	 */
+	async attachChildren(source: ChildrenSource, observer: OrderedValueObserver<Ref>): Promise<ViewHold | undefined> {
+		if (!this.open) return undefined;
+		const { workspace, person, kinds } = source;
+		const frame = { viewer: { kind: "person", person } as const, under: workspace, since: 0, keep: NO_IDS };
+		const shape: ViewShape = {
+			of: kinds.length === 0 ? EVERY_WORKSPACE : { kind: "kinds", kinds: [...kinds] },
+			depth: "here",
+			sort: BY_NAME,
+		};
+		// Its name keys the view with its kinds (no kind's name holds a "/").
+		return this.views.attachBuilt(`things.children/${kinds.join("/")}`, shape, frame, observer, this.#context);
+	}
+
+	/**
+	 * Attaches `observer` to person `person`'s roots (`RootsList`, `rootRows`), computed now and again whenever a
+	 * commit reaches them (`list-watches.ts`), told as ascending splices; `undefined` once closed.
+	 */
+	async attachRoots(
+		person: string,
+		observer: FollowObserver<unknown>,
+	): Promise<FollowAttachment<readonly ChildRow[]> | undefined> {
+		if (!this.open) return undefined;
+		const reads = this.listReads();
+		const list = new RowsSource<typeof ChildRow>(
+			{
+				workspace: "",
+				asker: { kind: "person", person },
+				order: ChildRowOrder,
+				compute: () => ({ rows: rootRows(reads, person), rowOf: NO_CHILD }),
+				keyed: undefined,
+			},
+			observer,
+		);
+		const rows = list.start();
+		this.#roots.add(list);
+		const unwatch = this.#watches.roots({
+			person,
+			parties: this.#partiesOf(person),
+			shows: (workspace) => list.rows.some((row) => row.workspace === workspace),
+			ask: () => this.#askList(list),
+		});
+		return {
+			value: rows,
+			detach: () => {
+				unwatch();
+				this.#roots.delete(list);
+			},
+		};
+	}
+
+	/**
+	 * Attaches `observer` to archived list `source` (`archived-lists.ts`): read at the store's turn now, and again
+	 * after the batch of every commit that reaches it (a `self.tx` can't run inside a commit's publication, Chord §10),
+	 * told whole; reads queue on the store's line, so they finish in commit order and the last told is the newest.
+	 * `undefined` once closed.
+	 */
+	async attachArchived(
+		source: ArchivedSource,
+		observer: FollowObserver<unknown>,
+	): Promise<FollowAttachment<readonly ChildRow[]> | undefined> {
+		if (!this.open) return undefined;
+		const list: ArchivedList = { source, observer, attached: true };
+		const ask = () => queueMicrotask(() => void this.#reread(list));
+		const unwatch =
+			source.of === "roots"
+				? this.#watches.roots({ person: source.person, parties: this.#partiesOf(source.person), shows: NONE, ask })
+				: this.#watches.children({ workspace: source.workspace, person: source.person, ask });
+		this.#archived.add(list);
+		const detach = () => {
+			list.attached = false;
+			unwatch();
+			this.#archived.delete(list);
+		};
+		try {
+			return { value: sorted(await this.#readArchived(source), ChildRowOrder), detach };
+		} catch (error) {
+			detach();
+			throw error;
+		}
+	}
+
+	/** Reads archived list `list` again and tells its rows whole, unless it was let go of meanwhile. */
+	async #reread(list: ArchivedList): Promise<void> {
+		if (!list.attached) return;
+		this.#context.telemetry.metrics?.counter("things.world.archived").add(1);
+		try {
+			const rows = sorted(await this.#readArchived(list.source), ChildRowOrder);
+			if (list.attached)
+				list.observer.advance({ kind: "value", value: rows, ops: [["r", rows]], retired: false }, this.#context);
+		} catch (error) {
+			if (list.attached) list.observer.end({ kind: "failed", error });
+		}
 	}
 
 	/** The registered World views changed: the views of each name whose spec is another built again with it. */
@@ -419,6 +554,10 @@ export class World {
 		this.#memoKids.clear();
 		for (const observer of observers) observer.end({ kind: "failed", error });
 		for (const list of lists) list.end(error);
+		for (const list of [...this.#roots]) list.end(error);
+		this.#roots.clear();
+		for (const list of [...this.#archived]) list.observer.end({ kind: "failed", error });
+		this.#archived.clear();
 		this.views.closeAll(error);
 	}
 
@@ -472,6 +611,7 @@ export class World {
 			pending.labels.add(partyKey({ kind: "person", person }));
 		}
 		this.#askGives(pending);
+		if (!this.#watches.empty) this.#askWatched(lines, members, switches, pending);
 		const marks = commit.changes(c.marks);
 		this.views.apply({ lines, things, links, members, switches, ticks, marks, groups, persons: pending.persons });
 		// The ticks recorded for a kind no plugin registers now (its record's commit landing after its plugin went):
@@ -482,6 +622,33 @@ export class World {
 		)
 			this.kindsChanged();
 		this.#context.telemetry.metrics?.histogram("things.world.apply").record(performance.now() - started);
+	}
+
+	/** `apply`'s part for the roots lists and the archived children lists (`list-watches.ts`). */
+	#askWatched(
+		lines: readonly CachedChange<WorkspaceLine>[],
+		members: readonly CachedChange<MemberLine>[],
+		switches: readonly CachedChange<SwitchLine>[],
+		pending: Pending,
+	): void {
+		const parties = new Set<string>();
+		for (const { before, after } of members) parties.add((after ?? before)!.partyKey);
+		for (const { before, after } of switches) parties.add((after ?? before)!.itemKey);
+		this.#watches.apply(
+			{ parties, persons: pending.persons, lines },
+			(person) => this.#partiesOf(person),
+			(workspace) => {
+				for (let at = workspace; at !== ""; at = this.c.workspaces.get({ workspace: at })?.parent ?? "") {
+					if (pending.workspaces.has(at)) return true;
+				}
+				return false;
+			},
+		);
+	}
+
+	/** The party keys person `person`'s lists are filed by: their own and their groups'. */
+	#partiesOf(person: string): readonly string[] {
+		return partyKeysOf(this.rules.who({ kind: "person", person }));
 	}
 
 	/** `apply`'s part for `Gives` and group views: asks those what the commit changed (`pending`) reaches. */
@@ -1046,8 +1213,9 @@ export class World {
 		const lines = new Set<string>();
 		const things = new Set<string>();
 		const kinds = this.#kinds();
-		for (const kind of this.#catalogNow().kinds) {
-			if (selectsKind(of, kind.name, kinds)) (kind.of === "workspace" ? lines : things).add(kind.name);
+		const catalog = this.#catalogNow();
+		for (const kind of catalog.kinds) {
+			if (selectsKind(of, kind.name, kinds, catalog)) (kind.of === "workspace" ? lines : things).add(kind.name);
 		}
 		return { lines, things };
 	}
@@ -1084,12 +1252,13 @@ function showsOtherwise(before: ThingLine, after: ThingLine): boolean {
 }
 
 /**
- * Whether `of` selects kind `kind`: every kind, the kinds it names, or those implementing its interface as registered
- * now (a workspace kind implements none: `interfaceOf` answers `""`).
+ * Whether `of` selects kind `kind`: every kind, every workspace kind (in `catalog`), the kinds it names, or those
+ * implementing its interface as registered now (a workspace kind implements none: `interfaceOf` answers `""`).
  */
-function selectsKind(of: ViewSpec["of"], kind: string, kinds: Kinds): boolean {
+function selectsKind(of: ViewSpec["of"], kind: string, kinds: Kinds, catalog: MakeCatalog): boolean {
 	return (
 		of.kind === "all" ||
+		(of.kind === "workspaces" && catalog.workspaceKind(kind) !== undefined) ||
 		(of.kind === "kinds" && of.kinds.includes(kind)) ||
 		(of.kind === "interface" && kinds.interfaceOf(kind) === of.name)
 	);

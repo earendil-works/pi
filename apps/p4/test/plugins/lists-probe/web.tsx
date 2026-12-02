@@ -6,7 +6,7 @@
 // away, replace the address in place, and go to a new entry showing the roots again (page-wide with `screen=p4.page`),
 // each keeping `w=`. Test code: plain elements.
 
-import { defineFacet, defineThing, defineWorkspace, NotesKind, obj, str } from "@earendil-works/p4/v1";
+import { defineFacet, defineThing, NotesKind, obj, str } from "@earendil-works/p4/v1";
 import {
 	KindMake,
 	type ListFrom,
@@ -33,11 +33,7 @@ import {
 	useWorldView,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
-import { Recent } from "./views.ts";
-
-/** Two workspace kinds for `useChildren`'s `kinds` (declared, never served: only their names are sent). */
-const Beta = defineWorkspace("lists-probe.beta", { leaf: false, makers: "people", input: obj({}) });
-const Alpha = defineWorkspace("lists-probe.alpha", { leaf: false, makers: "people", input: obj({}) });
+import { Alpha, Beta, Recent } from "./views.ts";
 
 /** A kind registered on the page only, for `KindMake`: its make step asks a title. */
 const Poster = defineThing("lists-probe.poster", {

@@ -31,17 +31,14 @@ export type Tree = {
 export type Who = "anna" | "kim" | "lea";
 
 /**
- * A page signed in as `who` on the tree, with the things fixtures when `fixtures` is set and the test plugins
- * `plugins` besides; `fn` gets the store's writes, in A and giving Anna by default. Closed however `fn` ends, after
- * checking the page reported no errors.
+ * A page signed in as `who` on the tree, with the test plugins `plugins` besides; `fn` gets the store's writes, in A
+ * and giving Anna by default. Closed however `fn` ends, after checking the page reported no errors.
  */
 export async function paging(
 	who: Who,
 	fn: (page: OpenedPage, tree: Tree, writes: StoreWrites) => Promise<void>,
 	options: {
 		readonly viewport?: Viewport;
-		/** The things fixtures: the roots list the chrome's switcher reads, which the World doesn't serve yet. */
-		readonly fixtures?: boolean;
 		readonly plugins?: readonly string[];
 		/** The chrome as the page's root, in place of the test frame (the chrome's own tests). */
 		readonly chrome?: boolean;
@@ -54,7 +51,6 @@ export async function paging(
 	const plugins = [
 		"test/plugins/test-app",
 		...(options.chrome === true ? [] : ["test/plugins/test-frame"]),
-		...(options.fixtures === true ? ["test/plugins/things-fixtures"] : []),
 		...(options.plugins ?? []),
 	];
 	const viewport = options.viewport ?? DESKTOP;

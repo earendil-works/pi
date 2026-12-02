@@ -14,6 +14,8 @@ import { ThingsStore } from "../../things/contract.server.ts";
 // in A, Kim only in C, Lea only in O) on a page whose root is the chrome. The World serves `Locate` (where each
 // workspace sits for the reader); the things fixtures serve a person's roots, the one list the World doesn't serve yet.
 import { type ChildRow, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+// in A, Kim only in C, Lea only in O) on a page whose root is the chrome. The World serves its lists: `Locate` (where
+// each workspace sits for the reader) and a person's roots (Anna's A, Kim's C, Lea's O).
 import type { OpenedPage, Viewport } from "@earendil-works/p4/v1/testing";
 import type { StoreWrites } from "../../things/test/page-world.ts";
 import {
@@ -28,7 +30,7 @@ import {
 
 export { at, historyMoves, personOf, recordHistory, type StoreWrites, type Tree, type Who };
 
-/** A page signed in as `who`, its root the chrome, the fixtures serving its roots (below); closed however `fn` ends. */
+/** A page signed in as `who`, its root the chrome; closed however `fn` ends. */
 export function chromePage(
 	who: Who,
 	fn: (page: OpenedPage, tree: Tree, writes: StoreWrites) => Promise<void>,
@@ -39,14 +41,7 @@ export function chromePage(
 		readonly colorScheme?: "light" | "dark";
 	} = {},
 ): Promise<void> {
-	return paging(
-		who,
-		async (page, tree, writes) => {
-			await roots(page, tree, who, [rootOf(tree, who)]);
-			await fn(page, tree, writes);
-		},
-		{ ...options, chrome: true, fixtures: true },
-	);
+	return paging(who, fn, { ...options, chrome: true });
 }
 
 /**

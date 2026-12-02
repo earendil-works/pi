@@ -117,7 +117,7 @@ export const PickerRow = obj({ party: Party, key: str(), label: str(), unnamed: 
 export type PickerRow = Static<typeof PickerRow>;
 
 /**
- * The lists' orders, as their sources keep their rows (the World's, a test's fixtures): hidden rows last, unnamed
+ * The lists' orders, as their sources keep their rows (the World's): hidden rows last, unnamed
  * agents after the named parties, then by the folded name or label, the id breaking ties.
  */
 export const ThingRowOrder = ordered(ThingListRow, { key: ["thing"], order: ["hidden", "sort", "thing"] });

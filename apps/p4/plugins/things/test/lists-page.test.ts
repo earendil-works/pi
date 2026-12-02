@@ -1,6 +1,5 @@
 // The list hooks (`lists-page.ts`) and the screen id (`useScreenId`), in a browser on the lists probe
-// (`test/plugins/lists-probe/`), over the real things store and its World (the children and roots lists over the
-// things fixtures, `test/plugins/things-fixtures/`, until the World serves them): each hook's shape (denied while not
+// (`test/plugins/lists-probe/`), over the real things store and its World: each hook's shape (denied while not
 // admitted, ready with its rows, `more` with `moreAfter`, a live change of the rows, denied after a revoke); the params
 // each hook sends (`of` a kind's name, `from`, `kinds` sorted and joined, `query`, `purpose`); `useLocate` denied and
 // ready, live; a page-wide list (`screen`) kept across navigations with no new hold; the screen id the same on Back to
@@ -10,42 +9,34 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-	type Context,
 	BACKGROUND_CONTEXT as context,
 	NotesKind,
 	type Party,
 	partyKey,
 	QUERY_MAX,
-	type Reference,
 	SIGN_IN_STORAGE,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, Browser, type OpenedPage } from "@earendil-works/p4/v1/testing";
-import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { type PageWorld, pageWorld, recordFrames, sentFrames, sentHolds } from "./page-world.ts";
 
-/** The probe, the fixtures behind the children and roots lists, and a second kind (cards) for `of`. */
-const PLUGINS = ["test/plugins/things-fixtures", "test/plugins/lists-probe", "test/plugins/chrome-kinds"];
+/** The probe and a second kind (cards) for `of`. */
+const PLUGINS = ["test/plugins/lists-probe", "test/plugins/chrome-kinds"];
 
 /** Who writes the cases' rows. */
 const BY = { kind: "plugin", plugin: "test" } as const;
 
 /** A page test on the lists probe as Anna, a member of Team; closed however `fn` ends. */
-async function probing(fn: (w: PageWorld, fixtures: (write: Write) => Promise<unknown>) => Promise<void>) {
+async function probing(fn: (w: PageWorld) => Promise<void>) {
 	const w = await pageWorld({ plugins: PLUGINS });
-	const fixtures = (write: Write) =>
-		w.page.server.host.root(async (ctx) => write(await ctx.get(Fixtures, {}), ctx), context);
 	try {
-		await fn(w, fixtures);
+		await fn(w);
 		assert.deepEqual(w.page.browser.errors, []);
 	} finally {
 		await w.close();
 	}
 }
-
-/** A test's writes through `Fixtures` (the children and roots lists). */
-type Write = (fixtures: Reference<typeof Fixtures>, ctx: Context) => Promise<unknown>;
 
 /** A row the probe shows, as far as finding one goes. */
 type Shown = { readonly thing?: string; readonly key?: string; readonly workspace?: string; readonly name?: string };
@@ -120,7 +111,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("each other hook holds its own list object with its params", async () => {
-		await probing(async (w, fixtures) => {
+		await probing(async (w) => {
 			const { team } = w;
 			const sub = await w.workspace("Sub", team);
 			await w.tick(team, "link");
@@ -134,17 +125,22 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			const lemurs = await w.store((s, ctx) =>
 				s.makeWorkspaceGroup({ workspace: team, name: "Lemurs", source: BY }, ctx),
 			);
-			const fixed = { workspace: team, archived: true, kinds: "lists-probe.alpha/lists-probe.beta" };
-			const child = { workspace: "c", kind: "things.plain", name: "C", sort: "c" };
-			const root = { workspace: "r", kind: "things.plain", name: "R", sort: "r" };
-			for (const [list, params, row] of [
-				["things.children-list", fixed, child],
-				["things.roots-list", { archived: false }, root],
-			] as const)
-				await fixtures(async (f, ctx) => {
-					await f.rows({ list, params, caller: w.caller, rows: [row] }, ctx);
-					await f.admit({ list, params, caller: w.caller, admitted: true }, ctx);
-				});
+			// An archived child of Team of one of the kinds the probe sends (Alpha), and one of another kind (plain).
+			const archived = await w.store(async (s, ctx) => {
+				const alpha = await s.makeWorkspace(
+					{ kind: "lists-probe.alpha", workspace: team, name: "C", input: {}, by: BY },
+					ctx,
+				);
+				const plain = await s.makeWorkspace(
+					{ kind: "things.plain", workspace: team, name: "D", input: {}, by: BY },
+					ctx,
+				);
+				for (const thing of [alpha, plain]) await s.setArchived({ parent: team, thing, archived: true }, ctx);
+				return alpha;
+			});
+			const child = { workspace: archived, kind: "lists-probe.alpha", name: "C", sort: "c" };
+			// Anna's one root: Team (she is put in there, not in Pi).
+			const root = { workspace: team, kind: "things.plain", name: "Team", sort: "team" };
 			const leoParty = { kind: "person", person: leo } as const;
 			// `alone`: the case's row is its list's only one (a filter not sent would show more).
 			const cases: {
@@ -258,20 +254,12 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("a page-wide list (`screen`) survives a navigation with no new hold; an entry's list is held anew", async () => {
-		await probing(async (w, fixtures) => {
+		await probing(async (w) => {
 			const { browser } = w.page;
-			const made = async () => {
-				let count = 0;
-				await fixtures(async (f, ctx) => {
-					count = await f.made({ list: "things.roots-list", caller: w.caller }, ctx);
-				});
-				return count;
-			};
-			const params = { archived: false };
-			await fixtures(async (f, ctx) => {
-				await f.rows({ list: "things.roots-list", params, caller: w.caller, rows: [] }, ctx);
-				await f.admit({ list: "things.roots-list", params, caller: w.caller, admitted: true }, ctx);
-			});
+			// The roots list objects the page held (a hold frame each).
+			const made = async () =>
+				(await sentHolds(w.page)).filter(({ contract }) => contract === "things.roots-list").length;
+			await recordFrames(w.page);
 			await w.probe("roots", { screen: "p4.page" });
 			await shows(w.page, `a.kind === "ready"`);
 			assert.equal(await made(), 1);

@@ -28,6 +28,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { ArchiveWrites } from "../archive.ts";
+import { archivedRows } from "../archived-lists.ts";
 import { type Caches, openCaches } from "../caches.ts";
 import { THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
 import { foldName } from "../fold.ts";
@@ -73,7 +74,12 @@ export type ProbeKinds = {
  * The World's sources over probe kinds `read` and the probe's summaries in use; a kind the probe doesn't register is
  * read from its ticks recorded in `caches` (as the store's).
  */
-function sourcesOf(read: ProbeKinds, summaries: Summaries, caches: Caches): WorldSources {
+function sourcesOf(
+	read: ProbeKinds,
+	summaries: Summaries,
+	caches: Caches,
+	archived: WorldSources["archived"],
+): WorldSources {
 	const lookup = read.lookup((kind) => caches.forms.get({ kind })?.ticks);
 	return {
 		kinds: () => lookup,
@@ -81,7 +87,13 @@ function sourcesOf(read: ProbeKinds, summaries: Summaries, caches: Caches): Worl
 		marks: () => read.marks,
 		summaries,
 		worldViews: () => read.worldViews,
+		archived,
 	};
+}
+
+/** The store's read of an archived list at its turn, over the probe's tables and `world`'s rules (as the store's). */
+function readArchived(self: StoreSelf<P4Principal>, t: Tables, world: () => World): WorldSources["archived"] {
+	return (source) => self.tx(async (tx) => archivedRows(tx, t, world().listReads(), source), context);
 }
 
 /** The probe's kinds: the board, plain workspaces and `more` workspace kinds; `marks` declared. */
@@ -162,7 +174,16 @@ const probeFacet = defineFacet((host) => {
 				for (const [kind, summary] of read.declared) if (summary !== undefined) declared.set(kind, summary);
 				summaries.notify(declared, ctx);
 				forms.record(new Map(), summaries.followedKinds(), ctx);
-				opened = new World(caches, sourcesOf(read, summaries, caches), ctx);
+				opened = new World(
+					caches,
+					sourcesOf(
+						read,
+						summaries,
+						caches,
+						readArchived(self, t, () => opened!),
+					),
+					ctx,
+				);
 				probed = { self, t, caches, world: opened, summaries, forms };
 				return opened;
 			},
@@ -265,7 +286,19 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 			.filter((metric) => metric.name === name)
 			.reduce((sum, metric) => sum + metric.value, 0);
 	/** A World over the same caches, built afresh (nothing memoized): close it when done. */
-	const fresh = () => new World(caches, sourcesOf(with_, summaries, caches), context);
+	const fresh = () => {
+		const made: World = new World(
+			caches,
+			sourcesOf(
+				with_,
+				summaries,
+				caches,
+				readArchived(self, tables, () => made),
+			),
+			context,
+		);
+		return made;
+	};
 	// The store's archive writes over the probe's tables: no make runs here, and a test names live targets (no check).
 	const archives = new ArchiveWrites(tables, () => false);
 	/** Archives (`archived`) or restores workspace `thing` through `parent` as the store does, in one commit. */

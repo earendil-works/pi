@@ -45,7 +45,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 	it("says there is nothing yet at home when no home view is registered", async () => {
 		const page = await openPage(
 			{
-				plugins: ["test/plugins/things-fixtures"],
+				plugins: [],
 				as: { kind: "person", id: "anna", name: "anna" },
 				viewport: DESKTOP,
 			},

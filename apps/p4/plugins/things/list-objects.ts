@@ -15,8 +15,13 @@ import {
 	allow,
 	arr,
 	bool,
+	type ChildRow,
+	ChildRowOrder,
+	ChildrenList,
 	Column,
 	type Context,
+	constant,
+	deny,
 	type FacetHost,
 	type FollowAttachment,
 	type FollowObserver,
@@ -31,6 +36,7 @@ import {
 	ManagedRowOrder,
 	ManagedThingsList,
 	method,
+	type NativeWatchable,
 	type OrderedRows,
 	type OrderedValueObserver,
 	obj,
@@ -42,6 +48,7 @@ import {
 	PickerList,
 	type PickerRow,
 	PickerRowOrder,
+	RootsList,
 	type Self,
 	type Static,
 	str,
@@ -54,11 +61,15 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
+import type { ArchivedSource } from "./archived-lists.ts";
+import type { WorkspaceLine } from "./caches.ts";
 import { askerOfKey, callerOfKey } from "./callers.ts";
-import { AccessHandles, attachToWorld, Gives } from "./contract.server.ts";
+import { type AccessHandle, AccessHandles, attachToWorld, Gives } from "./contract.server.ts";
 import { wordsOf } from "./fold.ts";
-import type { ComputedSource } from "./list-rows.ts";
+import { type ComputedSource, childRowOf } from "./list-rows.ts";
+import { messages } from "./messages.ts";
 import type { PickCursor, PickSource } from "./picker.ts";
+import type { Ref } from "./world-view.ts";
 
 /** How many rows a list's first page and each `more` take (target §14: a page of 50). */
 const PAGE = 50;
@@ -107,10 +118,28 @@ const PartyRows = local("things.party-rows", {
 	members: { rows: PartyRowOrder },
 });
 
+/**
+ * The workspaces right below one that one caller is present in, of `kinds` (`"/"`-joined names, `""`: every kind),
+ * live or archived (`ChildrenList`).
+ */
+const ChildRows = local("things.child-rows", {
+	version: 1,
+	params: { workspace: str(), caller: str(), kinds: str(), archived: bool() },
+	members: { rows: ChildRowOrder },
+});
+
+/** One caller's topmost workspaces, live or archived (`RootsList`). */
+const RootRows = local("things.root-rows", {
+	version: 1,
+	params: { caller: str(), archived: bool() },
+	members: { rows: ChildRowOrder },
+});
+
 /** Serves the computed lists' sources and list objects, `Locate` and `WhoMay`, on `host`. */
 export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
 	serveWhoMay(host);
+	serveChildren(host);
 	host.serve(ThingRows, ({ workspace, caller, of, from }, self) => ({
 		rows: rowsOf(self, { list: "things", workspace, asker: askerOfKey(caller), of, from }),
 	}));
@@ -186,6 +215,89 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 		},
 		{ admit: admitManager },
 	);
+}
+
+/**
+ * Serves `ChildrenList` and `RootsList` over their source objects: the live ones the World's (a World view of the
+ * children; a person's roots, computed), the archived ones read from the store (`archived-lists.ts`). Persons only:
+ * the lists are a person's tree.
+ */
+function serveChildren(host: FacetHost<P4Principal>): void {
+	host.serve(ChildRows, ({ workspace, caller, kinds, archived }, self) => {
+		const handles = self.registry(AccessHandles);
+		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
+		self.retryOn(handles);
+		const source = { workspace, person: personOfKey(caller), kinds: kinds === "" ? [] : kinds.split("/") };
+		if (archived) return { rows: archivedOf(self, handles, { of: "children", ...source }) };
+		return {
+			rows: self.ordered(
+				(observer: OrderedValueObserver<Ref>, ctx) =>
+					attachToWorld(handles, (handle) => handle.children(source, observer, ctx), ctx),
+				// A children view selects workspace kinds only (`World.attachChildren`): its rows are lines.
+				{ project: (ref: Ref) => childRowOf(ref as WorkspaceLine) },
+			),
+		};
+	});
+	host.serve(RootRows, ({ caller, archived }, self) => {
+		const handles = self.registry(AccessHandles);
+		self.retryOn(handles);
+		const person = personOfKey(caller);
+		if (archived) return { rows: archivedOf(self, handles, { of: "roots", person }) };
+		return {
+			rows: self.ordered<ChildRow>((observer, ctx) =>
+				attachToWorld(
+					handles,
+					// Told arrays are never changed (the World makes a new one per change).
+					async (handle) =>
+						(await handle.roots(person, observer, ctx)) as FollowAttachment<ChildRow[]> | undefined,
+					ctx,
+				),
+			),
+		};
+	});
+	host.serve(
+		ChildrenList,
+		({ workspace, kinds, archived }, principal, _admitted, self) => {
+			const source = self.get(ChildRows, { workspace, caller: callerKey(principal), kinds, archived });
+			const list = self.list("rows", source.rows, { first: PAGE });
+			return { list: list.value, more: (ctx) => list.more(ctx) };
+		},
+		{
+			admit: (params, principal, self) =>
+				principal.kind === "person" ? admitPresent(params, principal, self) : constant(NOT_A_PERSON),
+		},
+	);
+	host.serve(
+		RootsList,
+		({ archived }, principal, _admitted, self) => {
+			const source = self.get(RootRows, { caller: callerKey(principal), archived });
+			const list = self.list("rows", source.rows, { first: PAGE });
+			return { list: list.value, more: (ctx) => list.more(ctx) };
+		},
+		{ admit: (_params, principal) => constant(principal.kind === "person" ? PRESENT : NOT_A_PERSON) },
+	);
+}
+
+/** An archived list's rows (`source`), read from the store through the World (`World.attachArchived`). */
+function archivedOf(
+	self: Self,
+	handles: NativeWatchable<AccessHandle | undefined>,
+	source: ArchivedSource,
+): OrderedRows<ChildRow> {
+	return self.ordered<ChildRow>((observer, ctx) =>
+		attachToWorld(
+			handles,
+			// Told arrays are never changed (each read makes a new one).
+			async (handle) => (await handle.archived(source, observer, ctx)) as FollowAttachment<ChildRow[]> | undefined,
+			ctx,
+		),
+	);
+}
+
+/** The person of a list source's caller key: the lists of children and roots admit persons only. */
+function personOfKey(caller: string): string {
+	const of = callerOfKey(caller);
+	return of.kind === "person" ? of.person : "";
 }
 
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */
@@ -488,4 +600,6 @@ function admitManager(
 type Present = Record<string, never>;
 
 /** A present caller's admission: one value, so an unchanged one re-admits nobody. */
+const NOT_A_PERSON: Admission<never> = deny("things: the tree's lists are a person's", messages.message("notGiven"));
+
 const PRESENT: Admission<Present> = allow({});

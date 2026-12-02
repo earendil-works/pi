@@ -14,13 +14,14 @@
 // caller is present) and for an agent's label (`labels.ts`).
 
 import type { Schema } from "@earendil-works/p4/v1";
-import type { AccessRules, Who } from "./access-rules.ts";
+import { type AccessRules, partyKeysOf, type Who } from "./access-rules.ts";
 import type { Caches, ThingLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
 import { itemKey, type ManagedBy, managedByKey, type Origin, partyKey, partyOf } from "./contract.ts";
 import { matches } from "./fold.ts";
 import { labelOf } from "./labels.ts";
 import {
+	type ChildRow,
 	type ManagedRow,
 	ManagedRowOrder,
 	type PartyRow,
@@ -484,3 +485,34 @@ const thingKey = (row: { readonly thing: string }): string => row.thing;
 
 /** A party row's or a Who may line's party key. */
 const partyKeyOf = (row: { readonly key: string }): string => row.key;
+
+/**
+ * The roots list's rows of `person` (`RootsList`, target §14): an owner's Pi; anyone else's the workspaces where
+ * their parties are put in, that they are present in and aren't present at its parent (keyed reads of their member
+ * rows, `presentAt` at each place and its parent: O(their parties' member rows)).
+ */
+export function rootRows({ rules, c }: ListReads, person: string): ChildRow[] {
+	const who = rules.who({ kind: "person", person });
+	if (who.everything) {
+		// Pi: the one line without a parent.
+		const pi = c.workspaces.index("children").get("").values().next().value;
+		return pi === undefined ? [] : [childRowOf(pi)];
+	}
+	const roots = new Map<string, ChildRow>();
+	for (const party of partyKeysOf(who)) {
+		for (const { workspace } of c.members.index("byParty").get(party).values()) {
+			if (roots.has(workspace) || !rules.presentAt(workspace, who)) continue;
+			const line = c.workspaces.get({ workspace })!;
+			if (line.parent === "" || !rules.presentAt(line.parent, who)) roots.set(workspace, childRowOf(line));
+		}
+	}
+	return [...roots.values()];
+}
+
+/** A workspace's line as a list row shows it (`ChildRow`). */
+export function childRowOf({ workspace, kind, name, sort }: ChildLine): ChildRow {
+	return { workspace, kind, name, sort };
+}
+
+/** The fields of a workspace's line a list row shows. */
+type ChildLine = { readonly workspace: string; readonly kind: string; readonly name: string; readonly sort: string };

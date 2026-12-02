@@ -56,7 +56,7 @@ import {
 	type ViewOp,
 	type WorldReads,
 } from "./world-view.ts";
-import { sortRefusal, type ViewRow, type ViewSpec, type WorldViewSpec } from "./world-view-spec.ts";
+import { sortRefusal, type ViewRow, type ViewShape, type ViewSpec } from "./world-view-spec.ts";
 
 /** What the views read of the World besides `WorldReads`: the kinds a spec selects, the declared marks, summaries. */
 export type ViewsWorld = Omit<WorldReads, "pathNames" | "knownNames" | "summaryIn" | "summaryOf" | "report"> & {
@@ -110,7 +110,7 @@ export class Views implements WorldReads {
 	/** The views ordering by places (`group` or a text sort `where`): a container's rename builds them again. */
 	readonly #placeReaders = new Set<View>();
 	/** The views of registered World views, each with its name and the spec it was opened with (`attach`). */
-	readonly #named = new Map<View, { readonly name: string; registered: WorldViewSpec | undefined }>();
+	readonly #named = new Map<View, Named>();
 	/** The screens attached (`attach`): ended when the World closes. */
 	readonly #holds = new Set<ViewHold>();
 
@@ -239,13 +239,31 @@ export class Views implements WorldReads {
 	 */
 	attach(
 		name: string,
-		registered: WorldViewSpec | undefined,
+		registered: ViewShape | undefined,
 		frame: ViewFrame,
 		observer: OrderedValueObserver<Ref>,
 		context: Context,
 	): ViewHold {
+		return this.#hold({ name, registered, built: false }, frame, observer, context);
+	}
+
+	/**
+	 * Attaches one screen's `observer` to the view the things layer builds itself as `name` with `shape` (a children
+	 * list's), as `frame` sees it: `attach`'s, but no registration changes it (`reregistered` leaves it).
+	 */
+	attachBuilt(
+		name: string,
+		shape: ViewShape,
+		frame: ViewFrame,
+		observer: OrderedValueObserver<Ref>,
+		context: Context,
+	): ViewHold {
+		return this.#hold({ name, registered: shape, built: true }, frame, observer, context);
+	}
+
+	#hold(named: Named, frame: ViewFrame, observer: OrderedValueObserver<Ref>, context: Context): ViewHold {
 		const hold = new ViewHold(this, observer, frame, context);
-		hold.view = this.#viewOf(name, registered, frame);
+		hold.view = this.#viewOf(named, frame);
 		hold.view.observers.add(hold.told);
 		this.#holds.add(hold);
 		return hold;
@@ -274,7 +292,7 @@ export class Views implements WorldReads {
 			view.setKeep(keep);
 			return;
 		}
-		const next = this.#viewOf(named.name, named.registered, frame);
+		const next = this.#viewOf(named, frame);
 		view.observers.delete(hold.told);
 		if (view.observers.size === 0) this.close(view);
 		hold.view = next;
@@ -294,8 +312,9 @@ export class Views implements WorldReads {
 	 * spec is another resolved and built again with it (its viewer, scope, `since` and `keep` kept), its screens told
 	 * its rows whole; one no longer registered holds nothing, reported.
 	 */
-	reregistered(registeredOf: (name: string) => WorldViewSpec | undefined): void {
+	reregistered(registeredOf: (name: string) => ViewShape | undefined): void {
 		for (const [view, named] of [...this.#named]) {
+			if (named.built) continue;
 			const registered = registeredOf(named.name);
 			if (registered === named.registered) continue;
 			named.registered = registered;
@@ -309,7 +328,8 @@ export class Views implements WorldReads {
 	}
 
 	/** The open view of `name` seen as `frame`, else one opened (see `attach`). */
-	#viewOf(name: string, registered: WorldViewSpec | undefined, frame: ViewFrame): View {
+	#viewOf(named: Named, frame: ViewFrame): View {
+		const { name, registered } = named;
 		const key = viewKey(name, frame);
 		const open = this.#byId.get(key);
 		if (open !== undefined) return open;
@@ -323,12 +343,12 @@ export class Views implements WorldReads {
 		this.#views.add(view);
 		this.#byId.set(key, view);
 		this.#file(view);
-		this.#named.set(view, { name, registered });
+		this.#named.set(view, { ...named });
 		return view;
 	}
 
 	/** `spec` (World view `name`'s, registered as `registered`) resolved, or `undefined` (reported): it holds nothing. */
-	#resolveNamed(name: string, registered: WorldViewSpec | undefined, spec: ViewSpec): Resolved | undefined {
+	#resolveNamed(name: string, registered: ViewShape | undefined, spec: ViewSpec): Resolved | undefined {
 		if (registered === undefined) {
 			reportError(`things: no plugin registers the World view ${name}; it holds nothing`, undefined, this.#context);
 			return undefined;
@@ -875,12 +895,18 @@ function viewKey(name: string, { viewer, under, since, keep }: ViewFrame): strin
 }
 
 /** The view spec of registered World view `registered` as `frame` sees it (none registered: one selecting nothing). */
-function specOf(registered: WorldViewSpec | undefined, { viewer, under, since, keep }: ViewFrame): ViewSpec {
+function specOf(registered: ViewShape | undefined, { viewer, under, since, keep }: ViewFrame): ViewSpec {
 	return { ...(registered ?? NOTHING_REGISTERED), viewer, under, since, keep: [...keep] };
 }
 
 /** What a view of a World view no plugin registers is opened with: it selects nothing (and holds nothing). */
-const NOTHING_REGISTERED: WorldViewSpec = { of: { kind: "kinds", kinds: [] }, depth: "here", sort: [] };
+const NOTHING_REGISTERED: ViewShape = { of: { kind: "kinds", kinds: [] }, depth: "here", sort: [] };
+
+/**
+ * What a view is opened as: its name, its spec (`undefined`: no plugin registers the name), and whether the things
+ * layer builds it itself (a children list's: no registration changes it).
+ */
+type Named = { readonly name: string; registered: ViewShape | undefined; readonly built: boolean };
 
 /** What a view that does not resolve resolves to: nothing. */
 const UNRESOLVED: Resolved = { lineKinds: new Set(), thingKinds: new Set(), marks: new Map() };

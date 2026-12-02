@@ -16,7 +16,7 @@ const TOKEN = `localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`;
 async function signedIn(fn: (page: OpenedPage) => Promise<void>): Promise<void> {
 	const page = await openPage(
 		{
-			plugins: ["test/plugins/things-fixtures"],
+			plugins: [],
 			as: { kind: "person", id: "anna", name: "anna" },
 			viewport: DESKTOP,
 		},

@@ -28,6 +28,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ArchiveWrites } from "./archive.ts";
+import { archivedRows } from "./archived-lists.ts";
 import { openCaches } from "./caches.ts";
 import { callerOfKey } from "./callers.ts";
 import {
@@ -242,6 +243,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						marks: () => marksRegistry.value,
 						summaries,
 						worldViews: () => worldViewsRegistry.value,
+						// At the store's turn: the caches and the World's memos are those of every earlier commit.
+						archived: (source) => self.tx(async (tx) => archivedRows(tx, t, world!.listReads(), source), ctx),
 					},
 					ctx,
 				);
@@ -266,6 +269,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			pick: async (source, after, count) => world?.pick(source, after, count),
 			value: async (source, observer) => world?.attachValue(source, observer),
 			view: async (source, observer) => world?.attachView(source, observer),
+			children: async (source, observer) => world?.attachChildren(source, observer),
+			roots: async (person, observer) => world?.attachRoots(person, observer),
+			archived: async (source, observer) => world?.attachArchived(source, observer),
 		});
 		// The store's own context while it is live: what effects after a commit and a kind's one thing run under.
 		let live: Ctx<P4Principal> | undefined;

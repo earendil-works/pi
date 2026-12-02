@@ -348,10 +348,8 @@ try {
   and `WhoMay` the things layer's World serves for them, as a Pi does: the shared page worlds build it
   (`plugins/things/test/page-world.ts`'s `StoreWrites`: `thing`, `person`, `group`, `workspace`, `putIn`, `takeOut`,
   `hide`, `tick`, `rename`; `test-app-page.ts` plants the test app's tree and its persons; `hooks-world.ts` for the
-  hooks probe), never per test and never a stand-in of a list. The test plugin `test/plugins/things-fixtures/` serves
-  only what the World doesn't serve yet (`ChildrenList`, `RootsList`), from what a test writes through its `Fixtures`
-  object (`admit`, `rows`, per list, params and caller). The list hooks' own test,
-  `plugins/things/test/lists-page.test.ts`, shows the pattern.
+  hooks probe), never per test and never a stand-in of a list: every list (the children and roots too, archived ones
+  included) is the World's. The list hooks' own test, `plugins/things/test/lists-page.test.ts`, shows the pattern.
 - **A plugin applied while the page is open** (a kind's page facet loading, a facet removed and restored): the test
   writes it into the server's user root (`server.userRoot`), waits until `server.plugins` marks it, then `apply`s,
   as `p4 apply` does. A user-root plugin imports nothing outside itself, so a directory plugin is copied there from
@@ -392,7 +390,7 @@ try {
   element, since the owner's Plugins chip arrives with its hold and moves the bar under a click at a measured point.
 - **A page hook's world:** `hooksWorld()` (`plugins/things/test/hooks-world.ts`) opens a page on the hooks probe
   (`test/plugins/hooks-probe/`: a kind with a state, a method and an event, and one hook per `?probe=`) with the
-  things fixtures and the recorder; it drops the page's links as a revoke would (`dropLinks`), so a reference loads
+  frames recorder; it drops the page's links as a revoke would (`dropLinks`), so a reference loads
   again after it was live, and with `scheduleLongTimers` holds the page's timers of 10 s and more for the test to see
   and fire (a lingering reference's release: its delay and the moment it is armed, never a wait of its length).
 - **Every case** looks at the phone's viewport (`PHONE`, 390x844, touch emulated) and the desktop's (`DESKTOP`,
