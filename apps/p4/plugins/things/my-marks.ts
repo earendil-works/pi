@@ -54,11 +54,10 @@ export function serveMyMarks(host: FacetHost<P4Principal>): void {
 	);
 }
 
-/** One mark's write inside the store's transactions (who may set it is the caller's check, `store.ts`). */
 /** A mark set: whose, on which row, which mark, its value. */
 type MarkArgs = { readonly person: string; readonly row: string; readonly mark: string; readonly value: unknown };
 
-/** The marks' writes inside the store's transactions. */
+/** The marks' writes inside the store's transactions (who may set one is the caller's check, `checks.ts`). */
 export class MarkWrites {
 	readonly #t: Tables;
 	readonly #marks: () => ReadonlyMap<string, TableItem<Mark>>;
@@ -68,23 +67,31 @@ export class MarkWrites {
 		this.#marks = marks;
 	}
 
+	/** Mark `mark`'s declaration now (`undefined`: nobody declares it): what a set is staged from and checked against. */
+	declared(mark: string): Mark | undefined {
+		return this.#marks().get(mark)?.value;
+	}
+
 	/**
-	 * Person `person`'s mark `mark` on row `row` set to `value`, decided by the write's check (`refusal`): its fallback
-	 * deletes the stored row.
+	 * Person `person`'s mark `mark` on row `row` set to `value` as declaration `declared` says (staged from it, decided by
+	 * the write's check, `refusal`): its fallback deletes the stored row.
 	 */
-	set(tx: Tx, { person, row, mark, value }: MarkArgs): null {
-		const declared = this.#marks().get(mark)?.value;
+	set(tx: Tx, { person, row, mark, value }: MarkArgs, declared: Mark | undefined): null {
 		if (declared === undefined) return null;
 		if (value === declared.fallback) tx.delete(this.#t.marks, { person, row, mark });
 		else tx.put(this.#t.marks, { person, row, mark, value });
 		return null;
 	}
 
-	/** Throws why mark `mark` can't be set to `value`: nobody declares it now, or its schema refuses the value. */
-	refusal({ mark, value }: Pick<MarkArgs, "mark" | "value">): void {
-		const declared = this.#marks().get(mark)?.value;
-		if (declared === undefined) throw invalid("args", `things: no mark ${mark}`);
-		const reason = checkValue(declared.schema, value);
+	/**
+	 * Throws why mark `mark` can't be set to `value` as staged from `declared`: nobody declares it now, it is declared
+	 * anew since (by identity: the set was staged from another declaration), or its schema refuses the value.
+	 */
+	refusal({ mark, value }: Pick<MarkArgs, "mark" | "value">, declared: Mark | undefined): void {
+		const now = this.#marks().get(mark)?.value;
+		if (now === undefined) throw invalid("args", `things: no mark ${mark}`);
+		if (now !== declared) throw invalid("args", `things: mark ${mark} changed while it was set`);
+		const reason = checkValue(now.schema, value);
 		if (reason !== undefined) throw invalid("args", `things: mark ${mark}: ${reason}`);
 	}
 }

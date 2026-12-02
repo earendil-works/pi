@@ -30,7 +30,7 @@ import { covers } from "./declaration.ts";
 import { type KindInfo, type Makers, tickFor } from "./kind.ts";
 import { isMakeTick, type MakeTick, makeTickTarget } from "./makes.ts";
 import { messages } from "./messages.ts";
-import { checkTickRow } from "./placement.ts";
+import { tickRowRefusal } from "./placement.ts";
 import { audienceOf } from "./rules.ts";
 import { type Things, TickRows } from "./tables.ts";
 import type { Without } from "./workspace.ts";
@@ -95,10 +95,10 @@ export class TickWrites {
 
 	/**
 	 * Writes `source`'s rows `grants`, each at its kind's current version; one without `gives` is removed, whatever its
-	 * tick. A written row's tick is one its kind has (on a workspace's own line: a stored workspace tick, or a Make tick
-	 * naming a registered kind, workspace kind or interface, `makes.ts`); a giving one only where the thing is linked (or
-	 * at a workspace itself, item 88), given only to whom it is for (a Make tick's: whom its makers admit); a written one
-	 * only where its party may be named (`checkTickRow`). Removing a row is always allowed.
+	 * tick. A written row's tick is one its kind has (on a workspace's own line: a stored workspace tick, or a Make
+	 * tick naming a registered kind, workspace kind or interface, `makes.ts`); a giving one only where the thing is
+	 * linked (or at a workspace itself, item 88), given only to whom it is for (a Make tick's: whom its makers admit);
+	 * a written one only where its party may be named (`tickRowRefusal`). Removing a row is always allowed.
 	 */
 	async setTicks(tx: Tx, source: Source, grants: readonly TickInput[]): Promise<null> {
 		const upgraded = new Set<string>();
@@ -112,7 +112,8 @@ export class TickWrites {
 
 	/**
 	 * Whether row `input` may be written (see `setTicks`), over the caches `c` as of the write's turn: its cell, or the
-	 * refusal (an unregistered kind's too). A step check reads it through `read`; a server write over the store's caches.
+	 * refusal (an unregistered kind's too). A step check reads it through `read`; a server write over the store's
+	 * caches.
 	 */
 	cellOf(c: Reads, { workspace, thing, party, tick, gives }: TickInput): Cell {
 		const own = thing === workspace;
@@ -145,13 +146,8 @@ export class TickWrites {
 				}),
 			);
 		}
-		if (gives !== undefined) {
-			try {
-				checkTickRow(c, { workspace, thing, party, tick, gives });
-			} catch (error) {
-				return refused(error as Error);
-			}
-		}
+		const placed = gives === undefined ? undefined : tickRowRefusal(c, { workspace, thing, party, tick, gives });
+		if (placed !== undefined) return refused(placed);
 		return { kind: "cell", of: kind, info };
 	}
 
@@ -172,8 +168,8 @@ export class TickWrites {
 
 	/**
 	 * Whom Make tick `tick` can be given (decision 114): `@make:*` all; a kind's or workspace kind's whom its `makers`
-	 * admit (`anyone`: all, `people`: people), `undefined` for one only its plugin makes; an interface's all (each kind of
-	 * it capped by its own `makers` where it is offered); `undefined` for a name nobody registers.
+	 * admit (`anyone`: all, `people`: people), `undefined` for one only its plugin makes; an interface's all (each kind
+	 * of it capped by its own `makers` where it is offered); `undefined` for a name nobody registers.
 	 */
 	#makeTickFor(tick: MakeTick): TickFor | undefined {
 		const target = makeTickTarget(tick);
@@ -186,9 +182,10 @@ export class TickWrites {
 	/**
 	 * One cell (item 112, target §11): `party`'s `tick` on `thing` written in `workspace`, its manual row (`MANUAL`: a
 	 * person's or an agent's act by hand, no one's to take back) given or withheld (`gives`), or gone (`gives` left
-	 * out), as `setTicks` writes a row of that source. Every other source's rows of the cell stay (the maker's, a kind's
-	 * defaults: routes like any other). `cell` is what `cellOf` gave over the store's caches as of the write's turn:
-	 * nothing is staged for a refused one, which the write's step check refuses (after the caller's Manage ticks).
+	 * out), as `setTicks` writes a row of that source. Every other source's rows of the cell stay (the maker's, a
+	 * kind's defaults: routes like any other). `cell` is what `cellOf` gave over the store's caches as of the write's
+	 * turn: nothing is staged for a refused one, which the write's step check refuses (after the caller's Manage
+	 * ticks).
 	 */
 	async setTick(tx: Tx, args: TickInput, cell: Cell): Promise<null> {
 		if (cell.kind === "cell") await this.#write(tx, MANUAL, args, cell, new Set());

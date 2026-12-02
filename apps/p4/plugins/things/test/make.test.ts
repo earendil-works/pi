@@ -240,6 +240,36 @@ describe("one registration from the input check to the hook and the commit (Astr
 		return { at, plugin, things, root, hooks };
 	}
 
+	it("refuses, at its commit, a server make whose workspace kind was withdrawn after it was staged: no line", async (t) => {
+		const Kind = defineWorkspace("test.changing", { leaf: true, makers: "anyone", input: obj({}) });
+		const { at, plugin, things, root } = await changing(
+			t,
+			defineFacet((host) => workspaceServer(host, Kind, {})),
+		);
+		const kinds = await at.host.registry(WorkspaceKinds, context);
+		// Staged, then the kind's plugin withdraws it before the commit's check runs.
+		const makeWorkspace = TreeWrites.prototype.makeWorkspace;
+		t.mock.method(
+			TreeWrites.prototype,
+			"makeWorkspace",
+			async function (this: TreeWrites, ...args: Parameters<typeof makeWorkspace>) {
+				const staged = await makeWorkspace.apply(this, args);
+				await at.reload(
+					plugin,
+					context,
+					defineFacet(() => {}),
+				);
+				await until(kinds, (table) => !table.has(Kind.name), context);
+				return staged;
+			},
+		);
+		await assert.rejects(
+			things.makeWorkspace({ workspace: root, kind: Kind.name, name: "x", input: {}, by: BY }, context),
+			/changed while it was made/,
+		);
+		assert.equal(at.rows("workspaces").filter((row) => row.kind === Kind.name).length, 0);
+	});
+
 	it("refuses a make whose kind was reloaded while its offer was read: the new `making` never gets the old input", async (t) => {
 		const base = { leaf: true, makers: "people" } as const;
 		const Old = defineWorkspace("test.changing", { ...base, input: obj({ old: str() }) });

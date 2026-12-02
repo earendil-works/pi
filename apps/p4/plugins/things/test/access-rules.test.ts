@@ -4,13 +4,13 @@
 // is below.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
-import { ThingsStore } from "../contract.server.ts";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, defineFacet, type Reference, until } from "@earendil-works/p4/v1";
+import { ThingKinds, ThingsStore } from "../contract.server.ts";
 import type { Caller, Party, Source } from "../contract.ts";
-import { World as TheWorld } from "../world.ts";
-import { Board } from "./kinds.ts";
-import { type World, world } from "./world.ts";
+import type { World as TheWorld } from "../world.ts";
+import { BOARD_PLUGIN, Board } from "./kinds.ts";
+import { type World, worldWithEngine } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -20,11 +20,8 @@ let engine: TheWorld;
 let pi: string;
 
 beforeEach(async () => {
-	// The store's World, as it opens (its first commit): its caches are what the checks read through their step.
-	const flush = mock.method(TheWorld.prototype, "apply");
-	w = await world(context);
-	engine = flush.mock.calls[0]!.this as TheWorld;
-	flush.mock.restore();
+	// The store's World: its caches are what the checks read through their step.
+	({ w, engine } = await worldWithEngine(context));
 	store = await w.host.get(ThingsStore, {}, context);
 	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 });
@@ -126,6 +123,24 @@ describe("a checked write decides the caller's permission before its target", ()
 		for (const [write, call, permission] of cases) await assert.rejects(call(), permission, write);
 	});
 
+	it("a caller without Link linking or moving a thing whose kind is uninstalled gets the permission's refusal", async () => {
+		const team = await plain(pi, "Team");
+		const { caller } = await person("Ada", team);
+		const thing = await board(pi, "b");
+		await w.reload(
+			BOARD_PLUGIN,
+			context,
+			defineFacet(() => {}),
+		);
+		const kinds = await w.host.registry(ThingKinds, context);
+		await until(kinds, (table) => !table.has(Board.name), context);
+		await assert.rejects(store.link({ workspace: team, thing, caller }, context), /no Link where/);
+		await assert.rejects(
+			store.move({ workspace: team, from: pi, thing, caller }, context),
+			/no Link where .* is and here/,
+		);
+	});
+
 	it("a caller the permission lets in gets the target's own refusal", async () => {
 		const team = await plain(pi, "Team");
 		const { caller, party } = await person("Ada", team);
@@ -183,35 +198,35 @@ describe("a checked write at its turn", () => {
 			await store.putParty({ workspace: child, party, source: BY }, context);
 		}
 		const plan = await board(pi, "plan");
-		const read = new Set<string>();
+		// Every entry read of the four per-workspace indexes, by workspace, as the step's views read them (`rowsOf`,
+		// `get`): a check reads the caches through its step's views, which read the cache's own indexes.
+		const reads: string[] = [];
 		for (const cache of [engine.c.links, engine.c.members, engine.c.switches, engine.c.ticks] as const) {
-			const index = cache.index.bind(cache) as (name: string) => { get(workspace: string): unknown };
+			const index = cache.index.bind(cache) as (name: string) => object;
 			t.mock.method(cache, "index", (name: string) => {
 				const entries = index(name);
 				if (name !== "here") return entries;
-				// The entry reads counted by workspace; every other member the index's own.
 				return new Proxy(entries, {
 					get: (target, key) => {
-						if (key === "get") {
-							return (workspace: string) => {
-								read.add(workspace);
-								return target.get(workspace);
-							};
-						}
 						const value = Reflect.get(target, key);
-						return typeof value === "function" ? value.bind(target) : value;
+						if (typeof value !== "function") return value;
+						if (key !== "get" && key !== "rowsOf") return value.bind(target);
+						// `get(workspace)` takes the value, `rowsOf([workspace])` the values.
+						return (values: string | readonly string[], ...more: unknown[]) => {
+							reads.push(typeof values === "string" ? values : values[0]!);
+							return value.call(target, values, ...more);
+						};
 					},
 				});
 			});
 		}
 		await store.link({ workspace: team, thing: plan, caller }, context);
+		// Its target's path (Pi, Team), each workspace's four tables read once (a memo for the one check); no child.
+		assert.deepEqual(new Set(reads), new Set([pi, team]));
+		assert.equal(reads.length, 8, reads.join());
 		assert.deepEqual(
-			below.filter((child) => read.has(child)),
+			below.filter((child) => reads.includes(child)),
 			[],
-		);
-		assert.ok(
-			[...read].every((workspace) => workspace === pi || workspace === team),
-			[...read].join(),
 		);
 	});
 });

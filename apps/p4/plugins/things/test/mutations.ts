@@ -514,8 +514,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a changed declaration builds every view again",
 		file: `${T}/world-views.ts`,
-		find: "\t\t\tfor (const name of view.resolved.marks.keys()) this.#readMarks(view.state, name);\n\t\t\tthis.#rebuild(view);\n",
-		replace: "\t\t\tfor (const name of view.resolved.marks.keys()) this.#readMarks(view.state, name);\n",
+		find: "\t\t\tviewers.add(view.state);\n\t\t\tthis.#rebuild(view);\n",
+		replace: "\t\t\tviewers.add(view.state);\n",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{
@@ -684,8 +684,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §14: a summary is checked against its kind's schema",
 		file: `${T}/row-facts.ts`,
-		find: "\tif (reason !== undefined) return reason;\n\tconst bytes",
-		replace: "\tconst bytes",
+		find: "\treturn checkValue(declared.schema, summary);",
+		replace: "\treturn undefined;",
 		tests: [`${T}/test/row-facts.test.ts`],
 	},
 	{
@@ -712,9 +712,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §14: a summary is checked as strict JSON before its schema, running no accessor",
 		file: `${T}/row-facts.ts`,
-		find: '\tif (!isJsonValue(summary)) return "not strict JSON (finite numbers, plain objects and arrays, no cycles)";\n\tconst reason = checkValue(declared.schema, summary);\n\tif (reason !== undefined) return reason;\n',
+		find: '\tif (!isJsonValue(summary)) return "not strict JSON (finite numbers, plain objects and arrays, no cycles)";\n\treturn checkValue(declared.schema, summary);',
 		replace:
-			'\tconst reason = checkValue(declared.schema, summary);\n\tif (reason !== undefined) return reason;\n\tif (!isJsonValue(summary)) return "not strict JSON (finite numbers, plain objects and arrays, no cycles)";\n',
+			'\tconst reason = checkValue(declared.schema, summary);\n\tif (reason !== undefined) return reason;\n\tif (!isJsonValue(summary)) return "not strict JSON (finite numbers, plain objects and arrays, no cycles)";\n\treturn undefined;',
 		tests: [`${T}/test/row-facts.test.ts`],
 	},
 	{
@@ -734,15 +734,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §14: a summary's shape is its schema's fingerprint, not the object",
 		file: `${T}/summaries.ts`,
-		find: "\t\tif (used?.declaration === declaration) return false;",
-		replace: "\t\tif (used !== undefined) return false;",
+		find: "\t\tif (used?.declaration === declaration) {",
+		replace: "\t\tif (used !== undefined) {",
 		tests: [`${T}/test/summaries.test.ts`],
 	},
 	{
 		rule: "target §14: a kind's summary form is recorded, across restarts",
 		file: `${T}/summaries.ts`,
-		find: "\t\t\tthis.#recordForm(kind, form, ctx);\n",
-		replace: "\t\t\tvoid 0;\n",
+		find: "\t\tthis.#followed.set(kind, form);\n\t\tthis.#record(kind, form, ctx);",
+		replace: "\t\tthis.#followed.set(kind, form);",
 		tests: [`${T}/test/summaries.test.ts`],
 	},
 	{
@@ -803,13 +803,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/world.test.ts`],
 	},
 	{
-		rule: "the World: every change drops the memos, a read between two publications of one write too",
-		file: `${T}/world.ts`,
-		find: "\t#changedAt(workspace: string): void {\n",
-		replace: "\t#changedAt(workspace: string): void {\n\t\tif (this.#pending.workspaces.has(workspace)) return;\n",
-		tests: [`${T}/test/world.test.ts`],
-	},
-	{
 		rule: "the World: a group ask reads its caller once",
 		file: `${T}/world.ts`,
 		find: "\t\tconst { entries } = who;\n",
@@ -854,7 +847,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "target §14: a mark is set only on a row its person is let in on",
-		file: `${T}/store.ts`,
+		file: `${T}/checks.ts`,
 		find: "allowed: (asks) => asks.answer(workspace, thing, caller) !== undefined,",
 		replace: "allowed: () => true,",
 		tests: [`${T}/test/my-marks.test.ts`],
@@ -1037,14 +1030,14 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "target §8: linking checks where the thing is linked above",
-		file: `${T}/store.ts`,
+		file: `${T}/checks.ts`,
 		find: "if (links.get({ workspace: at, thing }) === undefined) continue;",
 		replace: "",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
 		rule: "target §8: linking refuses a thing hidden between",
-		file: `${T}/store.ts`,
+		file: `${T}/checks.ts`,
 		find: "if (line === undefined || !asks.available(workspace, thing)) return false;",
 		replace: "if (line === undefined) return false;",
 		tests: [`${T}/test/workspace-object.test.ts`],
@@ -1308,7 +1301,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a put-in or a group member is someone the picker offers the caller",
-		file: `${T}/store.ts`,
+		file: `${T}/checks.ts`,
 		find: "allowed: (asks) => offers(asks, { ...(workspace === undefined ? {} : { workspace }), caller, party }),",
 		replace: "allowed: () => true,",
 		tests: [`${T}/test/picker.test.ts`, `${T}/test/group-object.test.ts`, `${T}/test/workspace-object.test.ts`],
@@ -1393,7 +1386,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "linking's check reads the link of each workspace above only",
-		file: `${T}/store.ts`,
+		file: `${T}/checks.ts`,
 		find: "if (links.get({ workspace: at, thing }) === undefined) continue;",
 		replace:
 			'for (const _ of links.index("byThing").get(thing).values()) workspaces.get({ workspace: at });\n\t\t\t\tif (links.get({ workspace: at, thing }) === undefined) continue;',
@@ -1487,8 +1480,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §3: a kind's one thing is made once its kind registers",
 		file: `${T}/store.ts`,
-		find: "\t\t\tif (!installKinds() && summariesChanged) world?.views.redeclared();\n\t\t\tif (live !== undefined) await seeding.all(live);",
-		replace: "\t\t\tif (!installKinds() && summariesChanged) world?.views.redeclared();",
+		find: "\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);\n\t\t\tif (live !== undefined) await seeding.all(live);",
+		replace: "\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);",
 		tests: [`${T}/test/store.test.ts`],
 	},
 	{
@@ -1762,8 +1755,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "decision 183: a member registry change asks the views only when the catalog differs",
 		file: `${T}/world.ts`,
-		find: "if (this.#catalog !== undefined && sameCatalog(this.#catalog, next)) return;",
-		replace: "",
+		find: "if (this.#catalog === undefined || !sameCatalog(this.#catalog, next)) {",
+		replace: "if (true) {",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
@@ -1902,28 +1895,28 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "target §8: `moveThing` checks Link at `from`",
-		file: `${T}/store.ts`,
+		file: `${T}/checks.ts`,
 		find: "if (!link(workspace) || !link(from)) return false;",
 		replace: "if (!link(workspace)) return false;",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
 		rule: "target §8: `moveThing` checks the caller let in on the thing at `from`",
-		file: `${T}/store.ts`,
+		file: `${T}/checks.ts`,
 		find: "if (asks.answer(from, thing, caller) === undefined) return false;",
 		replace: "",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
 		rule: "decision 183: a thing moved down from above must not be hidden on the way",
-		file: `${T}/store.ts`,
+		file: `${T}/checks.ts`,
 		find: "return !below || asks.available(workspace, thing);",
 		replace: "return true;",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
 		rule: "decision 183: archiving takes the parent's Link",
-		file: `${T}/store.ts`,
+		file: `${T}/checks.ts`,
 		find: 'allowed: (asks) => asks.answer(workspace, workspace, caller)?.ticks.includes("link") === true,',
 		replace: "allowed: () => true,",
 		tests: [`${T}/test/workspace-object.test.ts`],
@@ -1974,8 +1967,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r2: a kind's make whose plugin reloaded its hooks is refused",
 		file: `${T}/make.ts`,
-		find: "\t\tif (store.hooks().get(request.kind)?.value !== hooks) {",
-		replace: "\t\tif (false) {",
+		find: "if (data?.value !== target.info || store.hooks().get(request.kind)?.value !== hooks) {",
+		replace: "if (false) {",
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
@@ -2568,10 +2561,10 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a checked write asks the caller's permission before its target",
-		file: `${T}/store.ts`,
-		find: "\t\t\t\tif (permission !== undefined && !permission.allowed(asks)) throw new Refused(permission.refused);\n\t\t\t\tstructure?.(asks);\n",
+		file: `${T}/checks.ts`,
+		find: "\t\t\tif (permission !== undefined && !permission.allowed(asks)) throw permission.refusal();\n\t\t\tstructure?.(asks);\n",
 		replace:
-			"\t\t\t\tstructure?.(asks);\n\t\t\t\tif (permission !== undefined && !permission.allowed(asks)) throw new Refused(permission.refused);\n",
+			"\t\t\tstructure?.(asks);\n\t\t\tif (permission !== undefined && !permission.allowed(asks)) throw permission.refusal();\n",
 		tests: [`${T}/test/access-rules.test.ts`],
 	},
 	{
@@ -2591,21 +2584,21 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a redemption's check decides what it brings the redeemer into",
 		file: `${T}/invites.ts`,
-		find: "\t\t\treturn destinationOf(asks.reads, row) !== undefined;",
-		replace: "\t\t\treturn true;",
+		find: "\t\t\t\tdestinationOf(asks.reads, row) !== undefined;",
+		replace: "\t\t\t\ttrue;",
 		tests: [`${T}/test/invites.test.ts`],
 	},
 	{
 		rule: "a summary is judged against the form chosen while its record is on its way",
 		file: `${T}/summaries.ts`,
-		find: "const before = this.#decided.get(kind) ?? this.#forms.get({ kind });",
+		find: "const before = this.#followed.get(kind) ?? this.#forms.get({ kind });",
 		replace: "const before = this.#forms.get({ kind });",
 		tests: [`${T}/test/summaries.test.ts`],
 	},
 	{
 		rule: "a kind no registry declares has no summary in use",
 		file: `${T}/summaries.ts`,
-		find: "if (!declared.has(kind) && this.#inUse.delete(kind)) changed = true;",
+		find: "if (!declared.has(kind) && this.#inUse.delete(kind)) changed.push(kind);",
 		replace: "",
 		tests: [`${T}/test/summaries.test.ts`],
 	},
@@ -2626,9 +2619,82 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a fact write ahead of the registry handler judges its kind's summary itself",
 		file: `${T}/store.ts`,
-		find: "\t\t\t\tif (declared !== undefined && declared !== summaries.of(args.kind)) {",
-		replace: "\t\t\t\tif (false) {",
+		find: "if (declared !== summaries.of(args.kind) && summaries.judge(args.kind, declared, live!)) {",
+		replace: "if (false) {",
 		tests: [`${T}/test/row-facts.test.ts`],
+	},
+	{
+		rule: "a make's check fences the kind's registration it was staged from, its data too",
+		file: `${T}/make.ts`,
+		find: "if (data?.value !== target.info || store.hooks().get(request.kind)?.value !== hooks) {",
+		replace: "if (store.hooks().get(request.kind)?.value !== hooks) {",
+		tests: [`${T}/test/make.test.ts`],
+	},
+	{
+		rule: "a mark set is refused when its mark was declared anew since it was staged",
+		file: `${T}/my-marks.ts`,
+		find: `\t\tif (now !== declared) throw invalid("args", \`things: mark \${mark} changed while it was set\`);\n`,
+		replace: "",
+		tests: [`${T}/test/my-marks.test.ts`],
+	},
+	{
+		rule: "a fact write ahead of the registry handler judges a kind that now declares none too",
+		file: `${T}/store.ts`,
+		find: "if (declared !== summaries.of(args.kind) && summaries.judge(args.kind, declared, live!)) {",
+		replace:
+			"if (declared !== undefined && declared !== summaries.of(args.kind) && summaries.judge(args.kind, declared, live!)) {",
+		tests: [`${T}/test/row-facts.test.ts`],
+	},
+	{
+		rule: "a registration of the declaration in use records its form when the cache lacks it",
+		file: `${T}/summaries.ts`,
+		find: "\t\t\tthis.#record(kind, used.form, ctx);\n\t\t\treturn false;",
+		replace: "\t\t\treturn false;",
+		tests: [`${T}/test/summaries.test.ts`],
+	},
+	{
+		rule: "a cut takes what it held out of the views in its commit",
+		file: `${T}/world-views.ts`,
+		find: "\t\tfor (const line of gone.values()) this.#cut(line, touch, rebuild, linkAt);\n",
+		replace: "",
+		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "a workspace kinds' change resolves the views again with the catalog in use",
+		file: `${T}/world.ts`,
+		find: "\t\t// What a World view selects reads every registered workspace kind: resolved again with the catalog in use.\n\t\tthis.views.redeclared();\n",
+		replace: "",
+		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "a viewer keeps copies only of the marks its views read after a redeclaration",
+		file: `${T}/world-views.ts`,
+		find: "\t\tfor (const state of viewers) this.#keepMarksRead(state);\n",
+		replace: "",
+		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "a check computes its target's path only, never what is below",
+		file: `${T}/access-rules.ts`,
+		find: "\t\tconst access = computed?.access ?? GONE;\n",
+		replace:
+			'\t\tfor (const child of reads.workspaces.index("children").get(id).values())\n\t\t\tentriesOf(reads, child.workspace, kinds, reported, context);\n\t\tconst access = computed?.access ?? GONE;\n',
+		tests: [`${T}/test/access-rules.test.ts`],
+	},
+	{
+		rule: "an expired link is cleared with no check holding it back",
+		file: `${T}/invites.ts`,
+		find: "\t\tif (row.expires <= Date.now() || !this.#tree.isLive(row.workspace)) {",
+		replace:
+			"\t\tcheck({ permission: makerMay(row) });\n\t\tif (row.expires <= Date.now() || !this.#tree.isLive(row.workspace)) {",
+		tests: [`${T}/test/invites.test.ts`],
+	},
+	{
+		rule: "a link's body reads the thing's kind without refusing (its check refuses)",
+		file: `${T}/tree.ts`,
+		find: "\t\tconst item = this.#kinds.find(row.kind);\n\t\tif (item === undefined) return null;",
+		replace: "\t\tconst item = this.#kinds.kind(row.kind);",
+		tests: [`${T}/test/access-rules.test.ts`],
 	},
 	...MOVED_IN,
 	...BY_VIEWPORT,

@@ -1,25 +1,25 @@
-// One open view of the World (target §14, "Views"; as the World page proved it): its rows are
-// the cached records themselves, held by reference in one sorted array (8 bytes a slot): a workspace's line, or a link
-// (a thing at one of its links). Its order is computed from the record (a link's: from its thing's), its summary (read in
-// its kind's summary in use) and its viewer's marks, never stored; what a page shows is made only for the rows a
-// window holds (`project`).
+// One open view of the World (target §14, "Views"; as the World page proved it): its rows are the cached records
+// themselves, held by reference in one sorted array (8 bytes a slot): a workspace's line, or a link (a thing at one of
+// its links). Its order is computed from the record (a link's: from its thing's), its summary (read in its kind's
+// summary in use) and its viewer's marks, never stored; what a page shows is made only for the rows a window holds
+// (`project`).
 //
 // Built on open: its candidates (a plan over the cache's indexes when `where` gives one, else every candidate under its
 // scope), admitted for its viewer by the World's rules (a line: the owner, or counted there; a link: an owner viewer
 // whose route there keeps a tick), kept by `where`, sorted once. After a commit the World touches the candidates a
-// change can concern, or marks the view stale (built again at the end of that flush).
+// change can concern, or marks the view stale (built again at the end of that commit's `apply`).
 //
 // A settle applies the touched rows one of two ways, by the cost of each. One by one: each found where it was by a
 // binary search with the order it had before the commit (the commit's rows and marks before, `Befores`), then the same
 // order takes the new record in its slot, any other goes out and in again by a binary search: about log2(n) comparisons
 // for each of the k touched rows of a view of n. One pass: every held row tested once against the touched keys (a Map
 // read, about a comparison's cost), the touched ones dropped and evaluated again, and the kept ones merged back (one
-// comparison a held row): about n. So a settle takes the pass when k * log2(n) > n (a mass removal: an archive, a
-// group taken out), else one by one.
+// comparison a held row): about n. So a settle takes the pass when k * log2(n) > n (a mass removal: an archive, a group
+// taken out), else one by one.
 //
 // A comparison allocates nothing: the row being placed or found has its order computed once (`Decorated`); the row it
-// is compared with is read field by field as far as the comparison needs, its records through reused keys, its
-// viewer's marks from the viewer's own map (`ViewerState.marks`), the place names compared in parts.
+// is compared with is read field by field as far as the comparison needs, its records through reused keys, its viewer's
+// marks from the viewer's own map (`ViewerState.marks`), the place names compared in parts.
 
 import type { Caches, LinkLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Attention } from "./contract.ts";
@@ -76,7 +76,7 @@ export type Resolved = {
 };
 
 /**
- * The rows and marks one flush changed, as they were before it (`undefined`: absent): what a settle finds the rows it
+ * The rows and marks one commit changed, as they were before it (`undefined`: absent): what a settle finds the rows it
  * holds by, since their order was computed from these.
  */
 export type Befores = {
@@ -91,7 +91,7 @@ export type Befores = {
 /** What a spec that no longer resolves selects: nothing. */
 const NOTHING: Resolved = { lineKinds: new Set(), thingKinds: new Set(), marks: new Map() };
 
-/** No changes: the befores outside a flush. */
+/** No changes: the befores outside a commit's `apply`. */
 export const NO_BEFORES: Befores = { lines: new Map(), links: new Map(), things: new Map(), marks: new Map() };
 
 /** What joins the names of a place's path: below every character a name holds. */
@@ -178,13 +178,11 @@ export class View {
 	rows: Ref[] = [];
 	/** Told the first place that changed after each settle or rebuild. */
 	readonly observers = new Set<(changed: number) => void>();
-	/** Marked stale in a flush: its touches are dropped, and the flush builds it again at its end. */
-	stale = false;
 	/** The touched lines by id, the touched links by thing and workspace. */
 	readonly #lines = new Map<string, Touch>();
 	readonly #links = new Map<string, Map<string, Touch>>();
 	#touched = 0;
-	/** While a settle looks rows up where they were: the flush's rows, and its viewer's marks before. */
+	/** While a settle looks rows up where they were: the commit's rows, and its viewer's marks before. */
 	#old: Befores | undefined;
 	#oldMarks: ReadonlyMap<string, ReadonlyMap<string, MarkValue | undefined>> | undefined;
 	/** The keys its comparisons read records by, reused (a cached table's `get` reads its key and keeps nothing). */
@@ -239,7 +237,6 @@ export class View {
 	/** Builds its rows from scratch (on open, and when stale): its candidates evaluated, sorted once. */
 	build(): Changed {
 		this.#clearTouches();
-		this.stale = false;
 		const decorated: Decorated[] = [];
 		if (!this.#unresolved) {
 			for (const candidate of this.candidates()) {
@@ -360,11 +357,10 @@ export class View {
 	}
 
 	/**
-	 * Touches `candidate`: evaluated again at the next settle, or (`swap`: no field it reads changed) its new record only
-	 * takes the old one's slot; a touch to evaluate wins over a swap. A stale view drops it.
+	 * Touches `candidate`: evaluated again at the next settle, or (`swap`: no field it reads changed) its new record
+	 * only takes the old one's slot; a touch to evaluate wins over a swap.
 	 */
 	touch(candidate: Candidate, swap: boolean): void {
-		if (this.stale) return;
 		const touch: Touch = { candidate, swap };
 		if (candidate.table === "line") {
 			const known = this.#lines.get(candidate.id);
@@ -408,7 +404,7 @@ export class View {
 
 	/**
 	 * Applies what was touched, one by one or in one pass (the file's head); answers the first place that changed.
-	 * `befores`: the flush's rows and marks before it.
+	 * `befores`: the commit's rows and marks before it.
 	 */
 	settle(befores: Befores): Changed {
 		const k = this.#touched;
@@ -521,7 +517,7 @@ export class View {
 		this.#touched = 0;
 	}
 
-	/** The record a candidate was before the flush: its line or link before (`befores`), else now. */
+	/** The record a candidate was before the commit: its line or link before (`befores`), else now. */
 	#oldRef(candidate: Candidate, befores: Befores): Ref | undefined {
 		if (candidate.table === "line") {
 			return befores.lines.has(candidate.id) ? befores.lines.get(candidate.id) : this.#refOf(candidate);
@@ -618,7 +614,7 @@ export class View {
 		return line === undefined || line.parent === "" ? "" : join(this.#w.pathNames(line.parent), line.name);
 	}
 
-	/** Workspace `workspace`'s line: before the flush inside a lookup, else now. */
+	/** Workspace `workspace`'s line: before the commit inside a lookup, else now. */
 	#lineOf(workspace: string): WorkspaceLine | undefined {
 		if (this.#old?.lines.has(workspace)) return this.#old.lines.get(workspace);
 		this.#lineKey.workspace = workspace;
@@ -742,7 +738,7 @@ export class View {
 
 	/**
 	 * Its viewer's value of mark `name` on row `row` (a line's id, a thing's): its own map's, else the fallback; inside
-	 * a lookup, the value before the flush.
+	 * a lookup, the value before the commit.
 	 */
 	#mark(name: string, row: string): MarkValue {
 		const fallback = this.resolved.marks.get(name)!.fallback;

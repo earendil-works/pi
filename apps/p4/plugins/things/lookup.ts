@@ -4,10 +4,12 @@
 
 import type { TableItem } from "@earendil-works/p4/v1";
 import { ticksOf } from "@earendil-works/p4/v1";
+import { WORKSPACE_KIND } from "./contract.ts";
 import { implementedName, type OwnerHistories } from "./interface.ts";
 import { type KindInfo, tickFor } from "./kind.ts";
 import { NO_GUESTS } from "./makes.ts";
 import type { KindsLookup } from "./rules.ts";
+import { WORKSPACE_ITEM } from "./workspace.ts";
 
 /** The kinds as the store reads them: the rules' lookup, and each kind's data. */
 export type Kinds = KindsLookup & { info(kind: string): KindInfo | undefined };
@@ -46,4 +48,9 @@ export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>, owners
 		interfaceOf: (kind) => implementedName(table.get(kind)?.value.interface, owners),
 		info: (kind) => table.get(kind)?.value,
 	};
+}
+
+/** The kinds `table` and the `Workspace` contract beside them (a workspace's own rows are of it), with `owners`. */
+export function kindsLookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>, owners: OwnerHistories): Kinds {
+	return lookupOf(new Map([...table, [WORKSPACE_KIND, WORKSPACE_ITEM]]), owners);
 }

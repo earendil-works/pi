@@ -140,6 +140,19 @@ describe("making a link (`Workspace.invite`, Manage people)", () => {
 });
 
 describe("redeeming a link", () => {
+	it("an expired link used is cleared, also when its maker no longer holds Manage people: no one brought in", async (t) => {
+		const { ws, anna } = await family();
+		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>
+			ref.invite!({ name: "late", role: "member", expires: 60_000 }, ctx),
+		);
+		await give(ws, anna.party, ["managePeople"], false);
+		const later = Date.now() + 60_001;
+		t.mock.method(Date, "now", () => later);
+		const persons = w.rows("persons").length;
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(url) }, context), { kind: "refused" });
+		assert.deepEqual([w.rows("invites").length, w.rows("persons").length - persons], [0, 0]);
+	});
+
 	it("as a member: a new person put in by name, by hand; a one-use link answers them again until spent", async () => {
 		const { ws, anna } = await family();
 		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>

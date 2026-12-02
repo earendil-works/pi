@@ -16,11 +16,13 @@ import {
 	MyMarks,
 	type P4Principal,
 	type Reference,
+	until,
 } from "@earendil-works/p4/v1";
 import { serveMarks } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../contract.server.ts";
+import { ThingMarks, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
+import { MarkWrites } from "../my-marks.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -157,5 +159,42 @@ describe("a person's marks", () => {
 		// The share that made Kim goes: Kim with it (nothing else gives her anything), her marks too.
 		await store.deleteEverythingFrom({ source: share }, context);
 		assert.deepEqual(stored(), []);
+	});
+});
+
+describe("a mark set at its turn", () => {
+	it("is refused when its mark is declared anew between staging and the commit: never a success that stored nothing", async (t) => {
+		const ada = await person("Ada", pi);
+		const Late = defineMark("test.late", bool(), false);
+		// Staged while nobody declares the mark (nothing to write); the mark registered before the commit's check runs.
+		const staged = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const original = MarkWrites.prototype.set;
+		t.mock.method(
+			MarkWrites.prototype,
+			"set",
+			async function (this: MarkWrites, ...args: Parameters<typeof original>) {
+				const done = original.apply(this, args);
+				staged.resolve();
+				await release.promise;
+				return done;
+			},
+		);
+		const setting = Promise.allSettled([set(ada, { workspace: pi, row: pi, mark: Late.name, value: true })]);
+		await staged.promise;
+		try {
+			await w.reload(
+				MARKS_PLUGIN,
+				context,
+				defineFacet((host) => serveMarks(host, [Pinned, ReadAt, Late])),
+			);
+			const registry = await w.host.registry(ThingMarks, context);
+			await until(registry, (table) => table.has(Late.name), context);
+		} finally {
+			release.resolve();
+		}
+		const [done] = await setting;
+		assert.equal(done!.status, "rejected");
+		assert.equal(stored().filter((row) => row.mark === Late.name).length, 0);
 	});
 });

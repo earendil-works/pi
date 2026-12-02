@@ -491,7 +491,7 @@ describe("what a view's upkeep costs", () => {
 	});
 
 	it("a view a commit reaches whole is built again inside that commit, however commits chain", async (t) => {
-		const { world, write, put, tables } = await setUp(t);
+		const { world, write, put, tables, fresh } = await setUp(t);
 		const view = world.views.open("sidebar-ada", relevant("ada", "coding", 0, []));
 		await write((tx) => {
 			put.line(tx, "s0", "coding", { kind: Session.name });
@@ -503,7 +503,9 @@ describe("what a view's upkeep costs", () => {
 		for (let i = 0; i < 20; i++) {
 			await write((tx) => tx.delete(tables.workspaceMembers, { workspace: "coding", partyKey: "group/team" }));
 			await write((tx) => tx.update(tables.workspaces, { workspace: "s0" }, { touchedAt: 20 + i }));
-			assert.equal(view.stale, false, `round ${i}`);
+			const other = fresh();
+			assert.deepEqual(view.rows, other.views.open("sidebar-ada", view.spec).rows, `round ${i}`);
+			other.close();
 			await write((tx) => put.member(tx, "coding", { kind: "group", group: "team" }));
 		}
 		assert.deepEqual(view.rows.map(keyOfRef), ["s0"]);
@@ -637,10 +639,13 @@ describe("what a view's upkeep costs", () => {
 			assert.deepEqual(summaries.summaryOf(line, context), { answeredAt: 1 });
 			return new WeakRef(line);
 		})();
+		// The row changed, the declaration still in use: the old record's memo goes with it.
 		await write((tx) => tx.update(tables.workspaces, { workspace: "s" }, { name: "renamed" }));
-		// Another declaration of the same shape (a reloaded plugin's): the one before goes.
+		assert.ok(await collected([record]), "a changed row's record is held by its migrated summary");
+		assert.ok(declared.deref() !== undefined);
+		// Another declaration of the same shape (a reloaded plugin's): the one before goes, with its memo.
 		summaries.judge(Session.name, NextSummary(), context);
-		assert.ok(await collected([record, declared]));
+		assert.ok(await collected([declared]), "a declaration no longer in use is held");
 	});
 
 	it("views opened and closed leave nothing held: no viewer, party file, mark copy or path name, the views collected", async (t) => {
@@ -995,7 +1000,6 @@ describe("views, counted", () => {
 		const view = world.views.open("projects-ada", specs(0).get("projects-ada")!);
 		const { evaluated } = view.counts;
 		await write((tx) => put.member(tx, "p2", { kind: "person", person: "ada" }));
-		assert.equal(view.stale, false);
 		assert.equal(view.counts.evaluated - evaluated, 1);
 	});
 
@@ -1010,5 +1014,89 @@ describe("views, counted", () => {
 		};
 		for (let i = 0; i < 8; i++) round();
 		assert.ok(await collected(worlds), "a closed World is still held by the caches' feeds");
+	});
+});
+
+describe("views and what a commit removes or redeclares", () => {
+	it("cutting a view's scope empties it in the cut's commit, as a fresh World builds it", async (t) => {
+		const { world, fresh, write, tables } = await setUp(t);
+		const spec = specs(0).get("projects-owner")!;
+		const live = world.views.open("held", spec);
+		const before = live.rows.length;
+		let told = 0;
+		live.observers.add(() => told++);
+		// The container cut (its line gone; the lines below stay until the removal's clear sweeps them).
+		await write((tx) => tx.delete(tables.workspaces, { workspace: "coding" }));
+		const other = fresh();
+		const built = other.views.open("oracle", spec).rows.length;
+		other.close();
+		assert.deepEqual([before, live.rows.length, built, told], [PROJECTS.length, 0, 0, 1]);
+	});
+
+	it("cutting a leaf takes the things linked there out of every view above it in the cut's commit", async (t) => {
+		const { world, fresh, write, tables, put } = await setUp(t);
+		await write((tx) => put.board(tx, "board", "p1"));
+		const spec: ViewSpec = {
+			viewer: { kind: "person", person: "owner" },
+			under: "pi",
+			depth: "everything",
+			of: { kind: "kinds", kinds: [Board.name] },
+			sort: [],
+		};
+		const live = world.views.open("held", spec);
+		let told = 0;
+		live.observers.add(() => told++);
+		const before = live.rows.length;
+		await write((tx) => tx.delete(tables.workspaces, { workspace: "p1" }));
+		const other = fresh();
+		const built = other.views.open("oracle", spec).rows.length;
+		other.close();
+		assert.deepEqual([before, live.rows.length, built, told], [1, 0, 0, 1]);
+	});
+
+	it("a workspace kinds' change rebuilds the open views with the new catalog", async (t) => {
+		const kinds: { -readonly [K in keyof typeof KINDS]: (typeof KINDS)[K] } = { ...KINDS };
+		const { world, fresh, write, put } = await setUp(t, kinds);
+		await write((tx) => put.line(tx, "s", "p1", { kind: Session.name }));
+		const spec: ViewSpec = {
+			viewer: { kind: "person", person: "owner" },
+			under: "p1",
+			depth: "here",
+			of: { kind: "kinds", kinds: [Session.name] },
+			sort: [],
+		};
+		const live = world.views.open("held", spec);
+		const before = live.rows.length;
+		// The session kind's plugin gone: the catalog without it.
+		kinds.catalog = probeKinds([], [Pinned, ReadAt]).catalog;
+		world.catalogChanged();
+		const other = fresh();
+		const built = other.views.open("oracle", spec).rows.length;
+		other.close();
+		assert.deepEqual([before, live.rows.length, built], [1, 0, 0]);
+	});
+
+	it("a view whose mark is no longer declared keeps no copy of it", async (t) => {
+		const marks = new Map(KINDS.marks);
+		const { world, write, tables, put } = await setUp(t, { ...KINDS, marks });
+		await write((tx) => {
+			for (let i = 0; i < 32; i++) {
+				put.line(tx, `s${i}`, "p1", { kind: Session.name });
+				tx.put(tables.marks, { person: "owner", row: `s${i}`, mark: Pinned.name, value: true });
+			}
+		});
+		const view = world.views.open("pinned", {
+			viewer: { kind: "person", person: "owner" },
+			under: "p1",
+			depth: "here",
+			of: { kind: "kinds", kinds: [Session.name] },
+			where: { op: "mine", mark: Pinned.name, value: true },
+			sort: [],
+		});
+		const before = world.views.held().marks;
+		marks.delete(Pinned.name);
+		t.mock.method(console, "error", () => {});
+		world.views.redeclared();
+		assert.deepEqual([before, view.readsMark(Pinned.name), world.views.held().marks], [32, false, 0]);
 	});
 });

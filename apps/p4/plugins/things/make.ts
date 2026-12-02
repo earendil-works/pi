@@ -29,6 +29,7 @@ import {
 import { checkValue } from "@earendil-works/p4/v1/server";
 import type { Asks } from "./access-rules.ts";
 import type { Reads } from "./caches.ts";
+import type { Checked, Permission } from "./checks.ts";
 import type { KindHook } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
 import type { Making, WorkspaceMakingAnswer } from "./hooks.ts";
@@ -36,7 +37,6 @@ import type { KindInfo } from "./kind.ts";
 import { type Makes, mayMake } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { hookArgsOf, type PendingMake, type PendingMakesRun } from "./pending-makes.ts";
-import type { Checked, Permission } from "./store.ts";
 import type { Changes } from "./tables.ts";
 import { type Made, makeRefusal, makeWorkspaceRefusal, type TreeWrites } from "./tree.ts";
 import type { Without, WorkspaceKindInfo } from "./workspace.ts";
@@ -49,7 +49,7 @@ export type MakeStore = {
 	kinds(): ReadonlyMap<string, TableItem<KindInfo>>;
 	workspaceKinds(): ReadonlyMap<string, TableItem<WorkspaceKindInfo>>;
 	hooks(): ReadonlyMap<string, TableItem<KindHook>>;
-	write<R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Ctx<P4Principal>, checked?: Checked<R>): Promise<R>;
+	write<R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Ctx<P4Principal>, checked?: Checked): Promise<R>;
 	/** What `caller` may make in `workspace` now (one question of the World, not live). */
 	makes(workspace: string, caller: Caller, ctx: Ctx<P4Principal>): Promise<Makes>;
 	readonly tree: TreeWrites;
@@ -127,10 +127,12 @@ export async function make(
 	if (hooks?.making !== undefined) await store.pending.begin(pending, ctx);
 	// Whether its `making` started: only then did it prepare anything to clear.
 	let started = false;
-	// A registration that changed since the input was checked refuses the make: right before `making` starts (nothing
-	// to clear: no `deleted`), and in the commit (what `making` prepared is cleared).
+	// A registration that changed since the input was checked (its data or its hooks, by identity) refuses the make:
+	// right before `making` starts (nothing to clear: no `deleted`), and in the commit's check, at its turn, whoever
+	// makes it (what `making` prepared is cleared).
 	const unchanged = () => {
-		if (store.hooks().get(request.kind)?.value !== hooks) {
+		const data = request.of === "thing" ? store.kinds().get(request.kind) : store.workspaceKinds().get(request.kind);
+		if (data?.value !== target.info || store.hooks().get(request.kind)?.value !== hooks) {
 			throw invalid("args", `things: ${request.kind} changed while it was made`, {
 				message: messages.message("makeRefused"),
 			});
@@ -159,7 +161,6 @@ export async function make(
 		};
 		const stands = await store.write(
 			async (tx) => {
-				unchanged();
 				const id = await write.commit(tx, made, target);
 				if (id === thing && hooks?.made !== undefined) store.pending.commit(tx, pending, answer.input, request.by);
 				return id;
@@ -167,9 +168,10 @@ export async function make(
 			ctx,
 			{
 				...(wire === undefined ? {} : { permission: offered(request, wire) }),
-				...(write.structure === undefined
-					? {}
-					: { structure: (asks: Asks) => write.structure!(asks.reads, made, target) }),
+				structure: (asks: Asks) => {
+					unchanged();
+					write.structure?.(asks.reads, made, target);
+				},
 			},
 		);
 		// Another one thing won meanwhile: what `making` prepared for this id is cleared.
@@ -217,15 +219,13 @@ function mayNotMake(request: MakeRequest): Error {
  * The commit's check for a caller over the wire (target §8): `makes` offers them the kind in the workspace, at the
  * write's turn; refused with `mayNotMake`.
  */
-function offered(request: MakeRequest, caller: Caller): Permission<string> {
+function offered(request: MakeRequest, caller: Caller): Permission {
 	return {
 		allowed: (asks) => {
 			const makes = asks.answer(request.workspace, request.workspace, caller)?.makes ?? [];
 			return mayMake(makes, { name: request.kind });
 		},
-		refused: () => {
-			throw mayNotMake(request);
-		},
+		refusal: () => mayNotMake(request),
 	};
 }
 

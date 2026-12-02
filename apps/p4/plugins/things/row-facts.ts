@@ -3,8 +3,8 @@
 // checked against the kind's summary in use (`summaries.ts`; the types serve the author, the check the boundary) and
 // written at its version. The write's step check asks, at its turn, that this declaration is still the one in use and
 // its form recorded (a registration between the call and the commit refuses it). Facts are a projection a kind
-// publishes after its own commit, never in it (two objects, two transactions): idempotent, so a kind publishes again the
-// facts of the rows it reconciles at its start, and a crash between the two leaves the old facts only until then.
+// publishes after its own commit, never in it (two objects, two transactions): idempotent, so a kind publishes again
+// the facts of the rows it reconciles at its start, and a crash between the two leaves the old facts only until then.
 
 import { ChordError, invalid, type RowOf, type Static, type TableDefinition, type Tx } from "@earendil-works/p4/v1";
 import { checkValue, isJsonValue } from "@earendil-works/p4/v1/server";
@@ -86,9 +86,9 @@ export type Migration =
 	| { readonly kind: "none"; readonly reason: unknown };
 
 /**
- * `old`, of version `from`, migrated by `declared.migrate` (`summaries.ts` reads stored summaries so): a per-row failure
- * (the kind's code throwing for this row, a result its declaration refuses or that is no storable JSON, its check
- * throwing) is this row's alone.
+ * `old`, of version `from`, migrated by `declared.migrate` (`summaries.ts` reads stored summaries so): a per-row
+ * failure (the kind's code throwing for this row, a result its declaration refuses or that is no storable JSON, its
+ * check throwing) is this row's alone.
  */
 export function migrationOf(declared: SummaryDeclaration, old: unknown, from: number): Migration {
 	try {

@@ -42,19 +42,20 @@ type RecordForm = (kind: string, form: SummaryForm, ctx: Context) => Promise<unk
 /** The store's summaries in use (see the file's head). */
 export class Summaries implements SummaryReads {
 	readonly #forms: CachedRead<FormRow, { readonly kind: string }>;
-	readonly #record: RecordForm;
+	readonly #store: RecordForm;
 	readonly #inUse = new Map<string, InUse>();
 	/**
-	 * The form this store attempt last chose to record per kind, until the cache holds it: a declaration judged while
-	 * that record is still on its way is judged against it, not the older form the cache still shows.
+	 * The form this store attempt last followed per kind (kept when the kind goes: one entry per kind judged): what a
+	 * declaration is judged against before the cache's row, which may not hold it yet (its record on its way, or
+	 * failed).
 	 */
-	readonly #decided = new Map<string, SummaryForm>();
+	readonly #followed = new Map<string, SummaryForm>();
 	readonly #migrated = new WeakMap<SummaryDeclaration, WeakMap<object, Summary | null>>();
 
 	/** Over the recorded forms `forms` (the cache), recording a followed form through `record`. */
 	constructor(forms: CachedRead<FormRow, { readonly kind: string }>, record: RecordForm) {
 		this.#forms = forms;
-		this.#record = record;
+		this.#store = record;
 	}
 
 	of(kind: string): SummaryDeclaration | undefined {
@@ -68,12 +69,13 @@ export class Summaries implements SummaryReads {
 
 	/**
 	 * The registries' kinds now: `declared` is the summary of every registered kind that declares one (a kind left out
-	 * is gone or declares none: none in use), each judged. Answers whether a summary in use changed.
+	 * is gone or declares none: none in use), each judged. Answers the kinds whose summary in use changed.
 	 */
-	notify(declared: ReadonlyMap<string, SummaryDeclaration>, ctx: Context): boolean {
-		let changed = false;
-		for (const kind of [...this.#inUse.keys()]) if (!declared.has(kind) && this.#inUse.delete(kind)) changed = true;
-		for (const [kind, declaration] of declared) if (this.judge(kind, declaration, ctx)) changed = true;
+	notify(declared: ReadonlyMap<string, SummaryDeclaration>, ctx: Context): readonly string[] {
+		const changed: string[] = [];
+		for (const kind of [...this.#inUse.keys()])
+			if (!declared.has(kind) && this.#inUse.delete(kind)) changed.push(kind);
+		for (const [kind, declaration] of declared) if (this.judge(kind, declaration, ctx)) changed.push(kind);
 		return changed;
 	}
 
@@ -85,7 +87,12 @@ export class Summaries implements SummaryReads {
 	judge(kind: string, declaration: SummaryDeclaration | undefined, ctx: Context): boolean {
 		const used = this.#inUse.get(kind);
 		if (declaration === undefined) return this.#inUse.delete(kind);
-		if (used?.declaration === declaration) return false;
+		if (used?.declaration === declaration) {
+			// A registration of the declaration in use: its form recorded, if the cache doesn't hold it (a failed
+			// record).
+			this.#record(kind, used.form, ctx);
+			return false;
+		}
 		const kept = used === undefined ? "it has none" : "the one before stays";
 		let form: SummaryForm;
 		try {
@@ -94,15 +101,15 @@ export class Summaries implements SummaryReads {
 			reportError(`things: ${kind}'s summary is refused; ${kept}`, error, ctx);
 			return false;
 		}
-		const before = this.#decided.get(kind) ?? this.#forms.get({ kind });
+		const before = this.#followed.get(kind) ?? this.#forms.get({ kind });
 		const refused = nextSummaryRefusal(kind, before, form);
 		if (refused !== undefined) {
 			reportError(`things: ${kind}'s summary is refused; ${kept}`, new Error(refused), ctx);
 			return false;
 		}
 		this.#inUse.set(kind, { declaration, form });
-		if (before?.version !== form.version || before.fingerprint !== form.fingerprint)
-			this.#recordForm(kind, form, ctx);
+		this.#followed.set(kind, form);
+		this.#record(kind, form, ctx);
 		return true;
 	}
 
@@ -138,14 +145,14 @@ export class Summaries implements SummaryReads {
 		return summary;
 	}
 
-	/** Records `form` as kind `kind`'s; a failed record is the store's failure, and the next judgment compares anew. */
-	#recordForm(kind: string, form: SummaryForm, ctx: Context): void {
-		this.#decided.set(kind, form);
-		const settled = () => {
-			if (this.#decided.get(kind) === form) this.#decided.delete(kind);
-		};
-		this.#record(kind, form, ctx).then(settled, (error) => {
-			settled();
+	/**
+	 * Records `form` as kind `kind`'s when the cache's row differs (one ordinary commit, queued ahead of any write
+	 * after the judgment); a failed record is the store's failure, reported, and the next registration records again.
+	 */
+	#record(kind: string, form: SummaryForm, ctx: Context): void {
+		const recorded = this.#forms.get({ kind });
+		if (recorded?.version === form.version && recorded.fingerprint === form.fingerprint) return;
+		this.#store(kind, form, ctx).catch((error) => {
 			reportError(`things: recording ${kind}'s summary form failed`, error, ctx);
 		});
 	}

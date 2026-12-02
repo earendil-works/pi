@@ -19,8 +19,8 @@
 // The World follows every commit of the store once, with all of the caches it changed (`apply`, the store's
 // `self.subscribeCommit`), inside the commit's publication: memos dropped, views asked and told, all in that commit,
 // before the write that made it answers. A write's own checks are no question of the World's: they run in the write's
-// commit step over the caches through the step (`access-rules.ts`), so nothing here is a queue. The Agents party (`AGENTS`)
-// is an asker too: what every session's agents get in a workspace.
+// commit step over the caches through the step (`access-rules.ts`), so nothing here is a queue. The Agents party
+// (`AGENTS`) is an asker too: what every session's agents get in a workspace.
 
 import {
 	type CachedChange,
@@ -109,8 +109,9 @@ type GroupView = {
 type Op = Extract<Parameters<FollowObserver<unknown>["advance"]>[0], { readonly kind: "value" }>["ops"][number];
 
 /**
- * What a commit changed that decides access (or a registry change: `all`): workspaces, things renamed, persons, parties; and
- * the watched workspaces whose line or an ancestor's was made or moved (filed again once, from their final path).
+ * What a commit changed that decides access (or a registry change: `all`): workspaces, things renamed, persons,
+ * parties; and the watched workspaces whose line or an ancestor's was made or moved (filed again once, from their final
+ * path).
  */
 type Pending = {
 	readonly workspaces: Set<string>;
@@ -118,7 +119,6 @@ type Pending = {
 	readonly renamed: Set<string>;
 	readonly persons: Set<string>;
 	readonly parties: Set<string>;
-	all: boolean;
 };
 
 const NO_ANSWERS: Answers = {};
@@ -126,7 +126,7 @@ const NO_STRINGS: ReadonlySet<string> = new Set();
 
 /**
  * What a World reads besides its caches, now: the kinds, the Make catalog, the declared marks, and each kind's summary
- * in use (the store's, `summaries-in-use.ts`).
+ * in use (the store's, `summaries.ts`).
  */
 export type WorldSources = {
 	readonly kinds: () => Kinds;
@@ -163,14 +163,13 @@ export class World {
 	 */
 	readonly #watchedBelow = new Map<string, Set<string>>();
 	readonly #ancestorsOf = new Map<string, readonly string[]>();
-	#pending: Pending = emptyPending();
 	/** The open views (`world-views.ts`), kept current by every commit. */
 	readonly views: Views;
 	/** The access rules over the caches as adopted, with the memos (`access-rules.ts`). */
 	readonly rules: AccessRules;
 	#closed = false;
 
-	/** The World over caches `c`, reading what `reads` gives, its own work under `context` (the store attempt's). */
+	/** The World over caches `c`, reading what `sources` give, its own work under `context` (the store attempt's). */
 	constructor(c: Caches, { kinds, catalog, marks, summaries }: WorldSources, context: Context) {
 		this.c = c;
 		this.#kinds = kinds;
@@ -236,8 +235,10 @@ export class World {
 	 */
 	kindsChanged(): void {
 		this.#catalog = undefined;
-		this.#pending.all = true;
-		this.#flushGives();
+		this.#memos.clear();
+		this.#memoKids.clear();
+		for (const view of this.#views) this.#ask(view);
+		for (const view of this.#groupViews) this.#askGroup(view, true);
 		this.views.redeclared();
 	}
 
@@ -247,11 +248,12 @@ export class World {
 	 */
 	catalogChanged(): void {
 		const next = this.#makeCatalog();
-		// What a list view selects reads every registered workspace kind: re-resolved at any change.
+		if (this.#catalog === undefined || !sameCatalog(this.#catalog, next)) {
+			this.#catalog = next;
+			for (const view of this.#views) this.#ask(view);
+		}
+		// What a World view selects reads every registered workspace kind: resolved again with the catalog in use.
 		this.views.redeclared();
-		if (this.#catalog !== undefined && sameCatalog(this.#catalog, next)) return;
-		this.#catalog = next;
-		for (const view of this.#views) this.#ask(view);
 	}
 
 	/** The answer `caller` gets for `thing` in `workspace` now (`undefined`: nothing): not live (`Things.answerOf`). */
@@ -317,22 +319,23 @@ export class World {
 	}
 
 	/**
-	 * Follows adopted commit `commit` (the store's `self.subscribeCommit`: once per commit, with every cache it changed,
-	 * inside the commit's publication, before its transaction resolves): drops the memos its rows invalidate, asks the
-	 * `Gives` and group views they reach (each told only a changed value) and settles the World views, so every frame
-	 * it causes is the commit's. Timed as the World's own work (`things.world.apply`).
+	 * Follows adopted commit `commit` (the store's `self.subscribeCommit`: once per commit, with every cache it
+	 * changed, inside the commit's publication, before its transaction resolves): drops the memos its rows invalidate,
+	 * asks the `Gives` and group views they reach (each told only a changed value) and settles the World views, so
+	 * every frame it causes is the commit's. Timed as the World's own work (`things.world.apply`).
 	 */
 	apply(commit: CommitChanges): void {
 		if (this.#closed) return;
 		const started = performance.now();
 		const { c } = this;
+		const pending = emptyPending();
 		const lines = commit.changes(c.workspaces);
-		for (const { before, after } of lines) this.#line(before, after);
+		for (const { before, after } of lines) this.#line(pending, before, after);
 		const things = commit.changes(c.things);
 		for (const { before, after } of things) {
 			// A thing's name is the one fact an answer carries that no access row does.
 			if (before !== undefined && after !== undefined && before.name !== after.name) {
-				this.#pending.renamed.add(after.thing);
+				pending.renamed.add(after.thing);
 			}
 		}
 		const links = commit.changes(c.links);
@@ -340,37 +343,26 @@ export class World {
 		const switches = commit.changes(c.switches);
 		const ticks = commit.changes(c.ticks);
 		// A new line of a party (or one gone): where it may be present changed, which its group views follow.
-		for (const { before, after } of members) this.#pending.parties.add((after ?? before)!.partyKey);
-		for (const changes of [links, members, switches, ticks]) this.#rows(changes);
+		for (const { before, after } of members) pending.parties.add((after ?? before)!.partyKey);
+		for (const changes of [links, members, switches, ticks]) this.#rows(pending, changes);
 		const groups = commit.changes(c.groups);
 		// A group made or gone; its members' own rows tell their persons.
 		for (const { before, after } of groups) {
-			this.#pending.parties.add(partyKey({ kind: "group", group: (after ?? before)!.group }));
+			pending.parties.add(partyKey({ kind: "group", group: (after ?? before)!.group }));
 		}
-		for (const { before, after } of commit.changes(c.persons)) this.#pending.persons.add((after ?? before)!.person);
+		for (const { before, after } of commit.changes(c.persons)) pending.persons.add((after ?? before)!.person);
 		for (const { before, after } of commit.changes(c.groupMembers)) {
-			this.#pending.persons.add((after ?? before)!.person);
+			pending.persons.add((after ?? before)!.person);
 		}
-		const persons = this.#pending.persons;
-		this.#flushGives();
+		this.#askGives(pending);
 		const marks = commit.changes(c.marks);
-		this.views.apply({ lines, things, links, members, switches, ticks, marks, groups, persons });
+		this.views.apply({ lines, things, links, members, switches, ticks, marks, groups, persons: pending.persons });
 		this.#context.telemetry.metrics?.histogram("things.world.apply").record(performance.now() - started);
 	}
 
-	/** `apply`'s part for `Gives` and group views: asks what `#pending` reaches, then starts it anew. */
-	#flushGives(): void {
-		const pending = this.#pending;
-		this.#pending = emptyPending();
-		if (this.#closed) return;
+	/** `apply`'s part for `Gives` and group views: asks those what the commit changed (`pending`) reaches. */
+	#askGives(pending: Pending): void {
 		for (const workspace of pending.refiled) if (this.#watched(workspace)) this.#fileWatched(workspace);
-		if (pending.all) {
-			this.#memos.clear();
-			this.#memoKids.clear();
-			for (const view of this.#views) this.#ask(view);
-			for (const view of this.#groupViews) this.#askGroup(view, true);
-			return;
-		}
 		const watched = this.#watchedUnder(pending.workspaces);
 		const asked = new Set<View>();
 		for (const at of watched) for (const view of this.#viewsAt.get(at) ?? []) asked.add(view);
@@ -386,28 +378,28 @@ export class World {
 	 * from their final path, however many of their lines a commit restores; a gone one under none, its watch kept for
 	 * its return); a parent left without workspaces below it and unwatched forgets its memo.
 	 */
-	#line(before: WorkspaceLine | undefined, after: WorkspaceLine | undefined): void {
+	#line(pending: Pending, before: WorkspaceLine | undefined, after: WorkspaceLine | undefined): void {
 		if (before !== undefined && after !== undefined && !decidesAccess(before, after)) return;
 		const workspace = (after ?? before)!.workspace;
-		this.#changedAt(workspace);
+		this.#changedAt(pending, workspace);
 		if (after === undefined) this.#make.delete(workspace);
 		const moved = before === undefined || after === undefined || before.pathText !== after.pathText;
 		if (moved) {
-			if (this.#watched(workspace)) this.#pending.refiled.add(workspace);
-			for (const below of this.#watchedBelow.get(workspace) ?? []) this.#pending.refiled.add(below);
+			if (this.#watched(workspace)) pending.refiled.add(workspace);
+			for (const below of this.#watchedBelow.get(workspace) ?? []) pending.refiled.add(below);
 		}
 		const left = before?.parent;
 		if (left !== undefined && left !== after?.parent && !this.#keeps(left)) this.#forget(left);
 	}
 
 	/** Changed rows of a table filed by workspace: each drops the memos at and below its workspace. */
-	#rows(changes: readonly CachedChange<{ readonly workspace: string }>[]): void {
-		for (const { before, after } of changes) this.#changedAt((after ?? before)!.workspace);
+	#rows(pending: Pending, changes: readonly CachedChange<{ readonly workspace: string }>[]): void {
+		for (const { before, after } of changes) this.#changedAt(pending, (after ?? before)!.workspace);
 	}
 
 	/** Something that decides access changed at `workspace`: its memo and the memos below it dropped (the memo tree). */
-	#changedAt(workspace: string): void {
-		this.#pending.workspaces.add(workspace);
+	#changedAt(pending: Pending, workspace: string): void {
+		pending.workspaces.add(workspace);
 		this.#dropMemo(workspace);
 	}
 
@@ -601,8 +593,8 @@ export class World {
 	}
 
 	/**
-	 * What `view`'s caller (`who`) may do with its group now (target §10), where they meet found anew (`meetings`: keyed
-	 * reads of their lines), then judged (`#judgeGroup`).
+	 * What `view`'s caller (`who`) may do with its group now (target §10), where they meet found anew (`meetings`:
+	 * keyed reads of their lines), then judged (`#judgeGroup`).
 	 */
 	#groupAccess(view: GroupView, who: Who): void {
 		const target = partyKey({ kind: "group", group: view.group });
@@ -807,7 +799,6 @@ function emptyPending(): Pending {
 		renamed: new Set(),
 		persons: new Set(),
 		parties: new Set(),
-		all: false,
 	};
 }
 

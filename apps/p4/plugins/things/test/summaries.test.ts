@@ -87,11 +87,35 @@ describe("a kind's summary judged at registration", () => {
 		const { summaries, recordedAt } = await judged(t);
 		summaries.judge(KIND, chat(1), context);
 		await recordedAt(1);
-		assert.equal(summaries.notify(new Map(), context), true);
+		assert.deepEqual(summaries.notify(new Map(), context), [KIND]);
 		assert.equal(summaries.of(KIND), undefined);
 		const back = chat(1);
-		assert.equal(summaries.notify(new Map([[KIND, back]]), context), true);
+		assert.deepEqual(summaries.notify(new Map([[KIND, back]]), context), [KIND]);
 		assert.equal(summaries.of(KIND), back);
+	});
+
+	it("a later registration of the declaration in use records its form after a failed record", async (t) => {
+		const { caches, self, tables, reports } = await judged(t);
+		let attempts = 0;
+		const summaries = new Summaries(caches.forms, async (kind, form, ctx) => {
+			attempts++;
+			if (attempts === 1) throw new Error("the store refused the record");
+			await self.tx(async (tx) => tx.put(tables.summaryForms, { kind, ...form }), ctx);
+		});
+		const declared = chat(1);
+		summaries.notify(new Map([[KIND, declared]]), context);
+		await eventually(
+			() => Promise.resolve(reports.mock.callCount()),
+			(n) => n === 1,
+		);
+		assert.equal(caches.forms.get({ kind: KIND }), undefined);
+		// The same declaration registered again (a registry's next value): its form recorded now.
+		summaries.notify(new Map([[KIND, declared]]), context);
+		await eventually(
+			() => Promise.resolve(caches.forms.get({ kind: KIND })?.version),
+			(version) => version === 1,
+		);
+		assert.equal(attempts, 2);
 	});
 
 	it("after a restart a refused declaration has none in use: the recorded form is the history", async (t) => {

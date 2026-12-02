@@ -15,13 +15,13 @@ import { invalid, lte, query, type RowOf, type TableDefinition, type Tx } from "
 import { hashToken, matchesHash, newToken } from "@earendil-works/p4/v1/server";
 import type { Reads } from "./caches.ts";
 import { actsAs, callerOf, THINGS } from "./callers.ts";
+import type { Checked, CheckIn, Permission } from "./checks.ts";
 import type { Redeemed, Spent } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
 import { managedByKey, partyKey, sourceKey } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Invites, type PeopleTables, type PeopleWrites } from "./people.ts";
 import { outsideSubtree, placementOfGroup } from "./placement.ts";
-import type { Checked, CheckIn, Permission } from "./store.ts";
 import { mustBeLive, type TreeWrites } from "./tree.ts";
 
 /** How long a link is valid unless it says: 7 days (R39). */
@@ -107,27 +107,32 @@ export class InviteWrites {
 	 * the link says (an entry of theirs there kept as it is), into the Guests group for a guest (made and put in at its
 	 * first guest), into the link's group too. A one-use link goes when a signed-in person redeems it; redeemed by a new
 	 * person it is marked with them (`spend` removes it once their sign-in is issued), and a link so marked answers that
-	 * person again without redeeming. Refused, writing nothing, for a link unknown, with a wrong secret, expired (it
-	 * goes), into a workspace gone (it goes), for a signed-in person who doesn't exist, a guest link while the Guests
-	 * group is taken out of the workspace (its manager took every guest out: putting it back would bring them all back),
-	 * or a link whose group is gone.
+	 * person again without redeeming. Refused, writing nothing, for a link unknown or with a wrong secret (no row to
+	 * redeem). An expired link, or one into a workspace gone, is only cleared (it goes; a cleanup no check holds back).
+	 * Every other refusal is its check's, at the write's turn (`redeemable`): the link's maker no longer holding Manage
+	 * people there or its group's manager check, a signed-in person who doesn't exist, a link expired by then, a guest
+	 * link while the Guests group is taken out of the workspace (its manager took every guest out: putting it back
+	 * would bring them all back), a link whose group is gone. The body stages the redemption; a refused check takes all
+	 * of it back. Every refusal answers the one `REFUSED` (`refusedRedemption`).
 	 */
 	async redeem(tx: Tx, link: string, person: string | undefined, check: CheckIn): Promise<Redeemed> {
-		// The row read at the write's turn: its maker's rights and what it brings the redeemer into are its check's.
+		// The row read at the write's turn (the body holds the store's line).
 		const row = await this.#valid(tx, link);
 		if (row === undefined) return REFUSED;
-		check(redeemable(row, person));
-		// An expired link, or one into a workspace gone, goes (a write of its own: refused, nothing else written).
 		if (row.expires <= Date.now() || !this.#tree.isLive(row.workspace)) {
 			tx.delete(this.#t.invites, { invite: row.invite });
 			return REFUSED;
 		}
-		if (row.redeemedBy !== "") return person === undefined ? made(row, row.redeemedBy) : REFUSED;
-		// Decided by the check (`redeemable`); here only what is staged.
-		const into = destinationOf(this.#c, row);
-		if (into === undefined) return REFUSED;
+		// Marked with its new person until spent: that person again, while its maker may still bring people in.
+		if (row.redeemedBy !== "") {
+			check({ permission: makerMay(row) });
+			return person === undefined ? made(row, row.redeemedBy) : REFUSED;
+		}
+		check(redeemable(row, person));
 		const who = person ?? (await this.#people.createPerson(tx, { name: row.name, madeBy: row.by }));
-		await this.#bringIn(tx, row, into, who);
+		// What it brings them into, as of this turn; without any, the check refuses everything staged here.
+		const into = destinationOf(this.#c, row);
+		if (into !== undefined) await this.#bringIn(tx, row, into, who);
 		if (!row.several) {
 			if (person === undefined) tx.put(this.#t.invites, { ...row, redeemedBy: who });
 			else tx.delete(this.#t.invites, { invite: row.invite });
@@ -211,14 +216,13 @@ type InviteRow = typeof Invites extends TableDefinition<infer C> ? RowOf<C> : ne
  * Making a link's check, at the write's turn: `caller` passes the manager check of the link's group (the method itself
  * is given by Manage people). Refused with `groupNotManaged`.
  */
-export function makeCheck(group: string | undefined, caller: Caller): Permission<never> {
+export function makeCheck(group: string | undefined, caller: Caller): Permission {
 	return {
 		allowed: (asks) => group === undefined || asks.mayChange(group, caller),
-		refused: () => {
-			throw invalid("args", `things: the caller may not add people to ${group}`, {
+		refusal: () =>
+			invalid("args", `things: the caller may not add people to ${group}`, {
 				message: messages.message("groupNotManaged"),
-			});
-		},
+			}),
 	};
 }
 
@@ -235,28 +239,46 @@ export function inviteRefusal(c: Reads, { workspace, group }: Pick<InviteArgs, "
 		throw outsideSubtree({ kind: "group", group }, workspace);
 }
 
+/** A redemption its check refused: the write answers `REFUSED` (`refusedRedemption`). */
+class RedemptionRefused extends Error {}
+
+/** `REFUSED` for a redemption its check refused; any other failure as it is. */
+export function refusedRedemption(error: unknown): Redeemed {
+	if (error instanceof RedemptionRefused) return REFUSED;
+	throw error;
+}
+
 /**
- * Redeeming's check of the link's row `row` (read in the write, at its turn) for `person` (signed in, else a new one):
- * its maker (a person or an agent; server code always may) still holds Manage people in its workspace and passes its
- * group's manager check; a signed-in person exists; what it brings the redeemer into is there (`destinationOf`).
- * Refused: nothing written. An expired link, a gone workspace and a link redeemed already answer in the write.
+ * Redemption's permission, over the link's row `row` (read in the write, at its turn): its maker (a person or an agent;
+ * server code always may) still holds Manage people in its workspace and passes its group's manager check.
  */
-function redeemable(row: InviteRow, person: string | undefined): Checked<Redeemed> {
+function makerMay(row: InviteRow): Permission {
 	return {
-		permission: {
-			allowed: (asks) => {
-				const maker = callerOf(row.by);
-				if (maker.kind !== "server") {
-					const there = asks.answer(row.workspace, row.workspace, maker);
-					if (there?.ticks.includes("managePeople") !== true) return false;
-					if (row.group !== "" && !asks.mayChange(row.group, maker)) return false;
-				}
-				const live = row.expires > Date.now() && row.redeemedBy === "";
-				if (!live) return true;
-				if (person !== undefined && asks.reads.persons.get({ person }) === undefined) return false;
-				return destinationOf(asks.reads, row) !== undefined;
-			},
-			refused: () => REFUSED,
+		allowed: (asks) => {
+			const maker = callerOf(row.by);
+			if (maker.kind === "server") return true;
+			const there = asks.answer(row.workspace, row.workspace, maker);
+			if (there?.ticks.includes("managePeople") !== true) return false;
+			return row.group === "" || asks.mayChange(row.group, maker);
+		},
+		refusal: () => new RedemptionRefused("things: the link's maker may no longer bring people in"),
+	};
+}
+
+/**
+ * A fresh redemption's check of `row` for `person` (signed in, else a new one), at the write's turn: `makerMay`, then
+ * the link not expired by now, a signed-in person who exists, and what it brings the redeemer into there
+ * (`destinationOf`). Refused: nothing written.
+ */
+function redeemable(row: InviteRow, person: string | undefined): Checked {
+	return {
+		permission: makerMay(row),
+		structure: (asks) => {
+			const can =
+				row.expires > Date.now() &&
+				(person === undefined || asks.reads.persons.get({ person }) !== undefined) &&
+				destinationOf(asks.reads, row) !== undefined;
+			if (!can) throw new RedemptionRefused("things: the link can't do what it says");
 		},
 	};
 }

@@ -25,10 +25,9 @@ import { type CleanupSource, type Party, partyKey, type Source } from "../contra
 import { Group } from "../group.ts";
 import { Workspace, WorkspaceContractKind } from "../workspace.ts";
 import type { Answers } from "../world.ts";
-import { World as TheWorld } from "../world.ts";
 import { BOARD_PLUGIN, Board, Defaults, Login, Seeded, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
 import { answersFrom, type Caller, type KindTicks, kindTicksOf, type MakeKinds, readEverything } from "./reference.ts";
-import { type World, world } from "./world.ts";
+import { type World, world, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
 /** The workspace ticks a row may name, as `Workspace` declares them (its internal `make` never), and Make ticks. */
@@ -830,12 +829,9 @@ describe("the World's own mechanics, on its caches", () => {
 
 /** A things host with its World caught at its first commit (counted work reads the World's own indexes). */
 async function counted(t: TestContext) {
-	const flush = t.mock.method(TheWorld.prototype, "apply");
-	const w = await world(context);
+	const { w, engine } = await worldWithEngine(context);
 	t.after(() => w.close(context));
 	const store = await w.host.get(ThingsStore, {}, context);
-	const engine = flush.mock.calls[0]!.this as TheWorld;
-	flush.mock.restore();
 	const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 	const by: Source = { kind: "plugin", plugin: "test" };
 	const plain = (parent: string, name: string) =>

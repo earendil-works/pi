@@ -83,28 +83,34 @@ export function outsideSubtree(party: Party, workspace: string): Error {
 }
 
 /**
- * Throws unless the tick row `row` may be written (given or withheld): its party placed (`placeParty`), never a
- * Guests group; on a workspace's own line, a management tick never given to the Agents row, and an owner's Manage
- * ticks never withheld (one keyed read of the person).
+ * Why the tick row `row` (given or withheld) may not be written (`undefined`: it may): its party placed (a
+ * workspace-managed group only at or below its manager), never a Guests group; on a workspace's own line, a management
+ * tick never given to the Agents row, and an owner's Manage ticks never withheld (one keyed read of the person).
  */
-export function checkTickRow(c: PlacementReads, row: TickRowArgs): void {
+export function tickRowRefusal(c: PlacementReads, row: TickRowArgs): Error | undefined {
 	const { workspace, thing, party, tick, gives } = row;
-	if (placeParty(c, workspace, party).guests) {
-		throw invalid("args", `things: ${workspace}'s Guests group gets the kinds' guest ticks, no rows of its own`, {
+	const placement = placementOf(c, workspace, party);
+	if (placement.kind === "outside") return outsideSubtree(party, workspace);
+	if (placement.kind === "guests") {
+		return invalid("args", `things: ${workspace}'s Guests group gets the kinds' guest ticks, no rows of its own`, {
 			message: messages.message("guestsNoCells"),
 		});
 	}
-	if (thing !== workspace) return;
+	if (thing !== workspace) return undefined;
 	if (gives && party.kind === "agents" && isManagementTick(tick)) {
-		throw invalid("args", `things: ${tick} goes to a person, a group or one session's agent, never the agents`, {
+		return invalid("args", `things: ${tick} goes to a person, a group or one session's agent, never the agents`, {
 			message: messages.message("managementToNamed"),
 		});
 	}
-	if (!gives && tick === "manageTicks" && party.kind === "person") {
-		if (c.persons.get({ person: party.person })?.owner === 1) {
-			throw invalid("args", `things: an owner's Manage ticks can't be withheld`, {
-				message: messages.message("ownerManageTicks"),
-			});
-		}
+	if (
+		!gives &&
+		tick === "manageTicks" &&
+		party.kind === "person" &&
+		c.persons.get({ person: party.person })?.owner === 1
+	) {
+		return invalid("args", `things: an owner's Manage ticks can't be withheld`, {
+			message: messages.message("ownerManageTicks"),
+		});
 	}
+	return undefined;
 }

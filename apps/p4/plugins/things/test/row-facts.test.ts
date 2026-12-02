@@ -27,13 +27,13 @@ import {
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
-import { ThingKinds, ThingsStore } from "../contract.server.ts";
+import { ThingKinds, ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { RowFacts } from "../row-facts.ts";
 import { Summaries } from "../summaries.ts";
-import { World as TheWorld } from "../world.ts";
+import type { World as TheWorld } from "../world.ts";
 import { Board } from "./kinds.ts";
-import { type World, world } from "./world.ts";
+import { type World, worldWithEngine } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
@@ -89,11 +89,8 @@ let pi: string;
 let engine: TheWorld;
 
 beforeEach(async () => {
-	// The store's World, as it opens (its first commit): what lists read summaries through.
-	const flush = mock.method(TheWorld.prototype, "apply");
-	w = await world(context, [{ name: PLUGIN, facet: notedFacet(Noted) }]);
-	engine = flush.mock.calls[0]!.this as TheWorld;
-	flush.mock.restore();
+	// The store's World: what lists read summaries through.
+	({ w, engine } = await worldWithEngine(context, [{ name: PLUGIN, facet: notedFacet(Noted) }]));
 	store = await w.host.get(ThingsStore, {}, context);
 	things = await w.host.get(Things, {}, context);
 	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
@@ -329,7 +326,7 @@ describe("a fact write and the summary in use", () => {
 	it("one ahead of the store's registry handler judges its kind's new summary itself, and is written at it", async () => {
 		const thing = await noted();
 		// The handler holds back the registry's news: the reloaded plugin's first publication comes first.
-		const notify = mock.method(Summaries.prototype, "notify", () => false);
+		const notify = mock.method(Summaries.prototype, "notify", () => []);
 		try {
 			await w.reload(PLUGIN, context, notedFacet(Noted.evolve((e) => e, { summary: NotedV2 })));
 			// The registry has the reload's kind (its value told after the reload answered).
@@ -345,6 +342,31 @@ describe("a fact write and the summary in use", () => {
 			[{ title: "next" }, 2],
 		);
 		assert.equal(engine.views.summaryIn(Noted.name), NotedV2);
+	});
+
+	it("one ahead of the store's registry handler after its kind dropped its summary is refused, nothing written", async (t) => {
+		const thing = await noted();
+		t.mock.method(Summaries.prototype, "notify", () => []);
+		const Bare = defineThing(Noted.name, {
+			version: 1,
+			makers: "anyone",
+			ticks: { read: { label: label("read") } },
+			defaultTicks: { everyone: ["read"] },
+		});
+		await w.reload(
+			PLUGIN,
+			context,
+			defineFacet((host) => thingServer(host, Bare, { implement: () => ({}) })),
+		);
+		const kinds = await w.host.registry(ThingKinds, context);
+		await until(
+			kinds,
+			(table) => table.has(Noted.name) && table.get(Noted.name)?.value.summary === undefined,
+			context,
+		);
+		await refused(setRowFacts(things, Noted, { row: thing, summary: { title: "retired shape" } }, context));
+		assert.equal(factsOf("things", thing).summaryVersion, 0);
+		assert.equal(engine.views.summaryIn(Noted.name), undefined);
 	});
 
 	it("one staged for a summary no longer in use at its turn is refused, nothing written", async (t) => {
@@ -368,13 +390,10 @@ describe("a fact write and the summary in use", () => {
 
 describe("facts and the World", () => {
 	it("a fact published asks no view and computes nothing, a group view and watched workspaces below too", async (t) => {
-		const flush = t.mock.method(TheWorld.prototype, "apply");
-		const fresh = await world(context, [{ name: PLUGIN, facet: notedFacet(Noted) }]);
+		const { w: fresh, engine } = await worldWithEngine(context, [{ name: PLUGIN, facet: notedFacet(Noted) }]);
 		t.after(() => fresh.close(context));
 		const s = await fresh.host.get(ThingsStore, {}, context);
 		const t2 = await fresh.host.get(Things, {}, context);
-		const engine = flush.mock.calls[0]!.this as TheWorld;
-		flush.mock.restore();
 		const root = (await s.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 		const team = await s.makeWorkspace(
 			{ kind: "things.plain", workspace: root, name: "Team", input: {}, by: BY },
@@ -431,7 +450,11 @@ describe("facts and the World", () => {
 					return { ready: async () => null };
 				});
 			});
+		const workspaceKinds = await w.host.registry(WorkspaceKinds, context);
+		const registered = workspaceKinds.value.get(Chat.name);
 		await w.reload(PLUGIN, context, republishing());
+		// The reload's registration in the registry (told after the reload answered): a make reads that one.
+		await until(workspaceKinds, (table) => table.get(Chat.name) !== registered, context);
 		const chat = await store.makeWorkspace({ kind: Chat.name, workspace: pi, name: "c", input: {}, by: BY }, context);
 		await setRowFacts(things, Chat, { row: chat, summary: { turns: 1 } }, context);
 		// The kind commits turn 2 and crashes before publishing it.

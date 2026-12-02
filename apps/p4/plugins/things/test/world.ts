@@ -9,6 +9,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
+import { mock } from "node:test";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	type ChordStore,
@@ -28,6 +29,7 @@ import { callerKey, createHttp, ServerRuntime } from "@earendil-works/p4/v1/serv
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT } from "@earendil-works/pi-telemetry";
 import { SignOuts } from "../contract.server.ts";
 import thingsServer from "../server.ts";
+import { World as TheWorld } from "../world.ts";
 import { BOARD, SPACES } from "./kinds.ts";
 
 /** The things plugin as a host loads it. */
@@ -212,4 +214,22 @@ export function signOutsStub(): { readonly plugin: PluginFacet<P4Principal>; rea
 		),
 	};
 	return { plugin, ended };
+}
+
+/**
+ * A test host (`world`) and its things store's World, caught at its first commit (the store's first start writes Pi):
+ * what counted and summary tests read the World's caches and views through. The store's own object holds the World;
+ * no API hands it out.
+ */
+export async function worldWithEngine(
+	context: Context,
+	more: readonly PluginFacet<P4Principal>[] = [],
+): Promise<{ readonly w: World; readonly engine: TheWorld }> {
+	const apply = mock.method(TheWorld.prototype, "apply");
+	try {
+		const w = await world(context, more);
+		return { w, engine: apply.mock.calls[0]!.this as TheWorld };
+	} finally {
+		apply.mock.restore();
+	}
 }

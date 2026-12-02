@@ -30,6 +30,8 @@ import { Pi, type Without, type WorkspaceKindInfo } from "./workspace.ts";
 export type TreeKinds = {
 	/** Kind `kind` as registered; `invalid` for one no plugin registers. */
 	kind(kind: string): TableItem<KindInfo>;
+	/** Kind `kind` as registered, or `undefined` (a checked write's body, which refuses nothing). */
+	find(kind: string): TableItem<KindInfo> | undefined;
 	/** The data of workspace kind `kind` (`undefined`: no plugin registers it now). */
 	workspaceKind(kind: string): WorkspaceKindInfo | undefined;
 };
@@ -255,7 +257,8 @@ export class TreeWrites {
 		// Decided by its check (`linkRefusal`): the thing exists and may be linked here.
 		const row = await tx.get(this.#t.things, { thing });
 		if (row === undefined || (await tx.get(this.#t.links, { workspace, thing })) !== undefined) return null;
-		const item = this.#kinds.kind(row.kind);
+		const item = this.#kinds.find(row.kind);
+		if (item === undefined) return null;
 		tx.put(this.#t.links, { workspace, thing, of: row.kind });
 		this.#grants.defaults(tx, { workspace, thing, item, granted: item.value.defaultTicks, without });
 		await this.#countLinks(tx, thing, 1);
@@ -299,8 +302,8 @@ export class TreeWrites {
 	): Promise<null> {
 		// Decided by its check (`moveRefusal`): linked at `from`, not here, and may be linked here.
 		const row = await tx.get(this.#t.things, { thing });
-		if (row === undefined) return null;
-		const item = this.#kinds.kind(row.kind);
+		const item = row === undefined ? undefined : this.#kinds.find(row.kind);
+		if (row === undefined || item === undefined) return null;
 		tx.deleteWhere(this.#t.ticks, (g) => and(eq(g.workspace, from), eq(g.thing, thing)));
 		tx.delete(this.#t.links, { workspace: from, thing });
 		tx.put(this.#t.links, { workspace, thing, of: row.kind });
