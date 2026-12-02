@@ -748,9 +748,11 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 				// The key's prefix.
 				here: ({ workspace }: { workspace: string }) =>
 					query(WorkspaceMembers).where((m) => eq(m.workspace, workspace)),
-				// Index `by_party`: where a party is put in.
+				// Index `archived_party`, in its order: where a party is put in, the live rows first.
 				where: ({ partyKey }: { partyKey: string }) =>
-					query(WorkspaceMembers).where((m) => eq(m.partyKey, partyKey)),
+					query(WorkspaceMembers)
+						.where((m) => eq(m.partyKey, partyKey))
+						.orderBy((m) => m.archivedAt, "asc"),
 			},
 		),
 		switches: self.queries(

@@ -163,7 +163,13 @@ export const WorkspaceMembers = defineTable("things.workspace-members", {
 		...ARCHIVED_AT,
 	},
 	key: ["workspace", "partyKey"],
-	indexes: { by_party: ["partyKey"], by_source: ["sourceKey"], live: ["archivedAt", "workspace", "partyKey"] },
+	// A party's rows by archive (an archive's agents' rows: index `live` would walk every live row).
+	indexes: {
+		by_party: ["partyKey"],
+		by_source: ["sourceKey"],
+		live: ["archivedAt", "workspace", "partyKey"],
+		archived_party: ["partyKey", "archivedAt"],
+	},
 });
 
 /**
@@ -175,7 +181,13 @@ export const Marks = defineTable("things.marks", {
 	version: 1,
 	columns: { person: str(), row: str(), mark: str(), value: json(unknown(), { version: 1 }), ...ARCHIVED_AT },
 	key: ["person", "row", "mark"],
-	indexes: { by_row: ["row"], by_person_mark: ["person", "mark"], live: ["archivedAt", "person", "row", "mark"] },
+	// A row's marks by archive (an archive's marks: index `live` would walk every live mark).
+	indexes: {
+		by_row: ["row"],
+		by_person_mark: ["person", "mark"],
+		live: ["archivedAt", "person", "row", "mark"],
+		archived_row: ["row", "archivedAt"],
+	},
 });
 
 /**
@@ -228,7 +240,12 @@ export const Switches = defineTable("things.switches", {
 	version: 1,
 	columns: { workspace: str(), itemKey: str(), item: json(Item, { version: 1 }), shown: bool(), ...ARCHIVED_AT },
 	key: ["workspace", "itemKey"],
-	indexes: { by_item: ["itemKey"], live: ["archivedAt", "workspace", "itemKey"] },
+	// An item's switches by archive (an archive's agents' switches: index `live` would walk every live switch).
+	indexes: {
+		by_item: ["itemKey"],
+		live: ["archivedAt", "workspace", "itemKey"],
+		archived_item: ["itemKey", "archivedAt"],
+	},
 });
 
 /**
@@ -258,6 +275,8 @@ export const TickRows = defineTable("things.ticks", {
 		by_source: ["sourceKey"],
 		by_party: ["partyKey"],
 		by_thing: ["thing"],
+		// A party's rows by archive (an archive's agents' rows: index `live` would walk every live row).
+		archived_party: ["partyKey", "archivedAt"],
 		live: ["archivedAt", "workspace", "thing", "partyKey", "tick", "sourceKey"],
 	},
 });

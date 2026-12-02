@@ -104,7 +104,7 @@ describe("the plans of the things store's queries", () => {
 				[
 					"workspaceMembers.where",
 					pages(things.workspaceMembers.where, { partyKey: `person/${ann}` }),
-					`${T}.workspace-members:by_party`,
+					`${T}.workspace-members:archived_party`,
 				],
 				["switches.here", pages(things.switches.here, { workspace: team }), undefined],
 				["ticks.here", pages(things.ticks.here, { workspace: team }), undefined],
@@ -162,6 +162,33 @@ describe("the plans of the things store's queries", () => {
 					)) {
 						assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
 					}
+				}
+			}
+			// An archive and its restore (a session with its agent put in elsewhere, a board, a mark): every read searches
+			// by the subtree's path, a key or an index of the written column, never index `live` by `archivedAt` alone
+			// (that walks every live row).
+			const kids = await plain("kids", other);
+			const session = await things.makeWorkspace(
+				{ kind: "things.plain", workspace: kids, name: "s", input: {}, by: { kind: "person", person: ann } },
+				context,
+			);
+			const agent = { kind: "agent", session } as const;
+			await things.putParty({ workspace: other, party: agent, source: by }, context);
+			await things.setSwitch({ workspace: other, item: { kind: "party", party: agent }, shown: false }, context);
+			await things.make({ kind: Board.name, name: "b", workspace: session, input: {}, by }, context);
+			const archivePlans = await plansOf(async () => {
+				await things.setArchived({ parent: other, thing: kids, archived: true }, context);
+				await things.setArchived({ parent: other, thing: kids, archived: false }, context);
+				await things.setArchived({ parent: other, thing: kids, archived: true }, context);
+				await things.setArchived({ parent: kids, thing: session, archived: false }, context).catch(() => null);
+				await things.setArchived({ parent: other, thing: session, archived: false }, context);
+			});
+			for (const plan of archivePlans) {
+				for (const step of plan.filter(
+					(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE)/.test(each),
+				)) {
+					assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
+					assert.ok(!/:live \(archivedAt=\?\)$/.test(step), plan.join(" | "));
 				}
 			}
 			// A guest's redemption finds the Guests group in the groups cache by its manager and `outside` (index

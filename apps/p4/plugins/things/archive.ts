@@ -109,9 +109,9 @@ export class ArchiveWrites {
 		if (found.kind !== "restore") return LIVE;
 		const t = this.#t;
 		// Its subtree as its archive took it (index `archived_under`), then each workspace between with its own value.
-		const taken = query(Workspaces).where((w) =>
-			and(eq(w.archivedAt, found.value), prefix(w.pathText, found.pathText)),
-		);
+		const taken = query(Workspaces)
+			.where((w) => and(eq(w.archivedAt, found.value), prefix(w.pathText, found.pathText)))
+			.orderBy((w) => w.pathText, "asc");
 		const back = [{ workspaces: [] as string[], value: found.value }];
 		for await (const line of tx.rows(t.workspaces, taken)) back[0]!.workspaces.push(line.workspace);
 		for (const { workspace, value } of found.between) back.push({ workspaces: [workspace], value });
@@ -157,7 +157,10 @@ export class ArchiveWrites {
 		const line = await tx.get(t.workspaces, { workspace });
 		if (line === undefined) return NO_ARCHIVE;
 		if (line.archivedAt !== 0) return { kind: "archived", parent: line.parent };
-		const lines = query(Workspaces).where((w) => and(prefix(w.pathText, line.pathText), eq(w.archivedAt, 0)));
+		// Index `archived_under`, in its order (the key's would sort).
+		const lines = query(Workspaces)
+			.where((w) => and(prefix(w.pathText, line.pathText), eq(w.archivedAt, 0)))
+			.orderBy((w) => w.pathText, "asc");
 		const workspaces: string[] = [];
 		for await (const row of tx.rows(t.workspaces, lines)) workspaces.push(row.workspace);
 		const inside = new Set(workspaces);
@@ -166,8 +169,13 @@ export class ArchiveWrites {
 		for await (const link of tx.rows(t.links, here)) linked.add(link.thing);
 		// A thing goes with its last live link: one linked live outside the subtree stays (index `by_thing`).
 		const kept = new Set<string>();
-		const everywhere = query(Links).where((l) => and(inArray(l.thing, [...linked]), eq(l.archivedAt, 0)));
-		for await (const link of tx.rows(t.links, everywhere)) if (!inside.has(link.workspace)) kept.add(link.thing);
+		// Every link of them, live or not, by index `by_thing` in its order (index `live` would walk every live link).
+		const everywhere = query(Links)
+			.where((l) => inArray(l.thing, [...linked]))
+			.orderBy((l) => l.thing, "asc");
+		for await (const link of tx.rows(t.links, everywhere)) {
+			if (link.archivedAt === 0 && !inside.has(link.workspace)) kept.add(link.thing);
+		}
 		const things = [...linked].filter((thing) => !kept.has(thing));
 		return { kind: "archive", workspaces, things, making: this.#making(new Set([...workspaces, ...things])) };
 	}
