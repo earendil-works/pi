@@ -100,7 +100,7 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>The text scale changed (on a thread of its own): measured on the UI thread.</summary>
-	void OnTextScaleChanged(UISettings sender, object args) => DispatcherQueue.TryEnqueue(Measure);
+	void OnTextScaleChanged(UISettings sender, object args) => Queued.Run(DispatcherQueue, Measure);
 
 	/// <summary>
 	/// The window closed: everything it follows is let go (the settings would keep it alive otherwise), and the web view
@@ -155,7 +155,7 @@ public sealed partial class PiWindow : Window
 	{
 		// Replaced from the dispatcher's next turn, not inside the old web view's own event.
 		var events = new PageEvents(
-			Show, OnControls, (gone, reason) => DispatcherQueue.TryEnqueue(() => ReplacePage(gone, reason)));
+			Show, OnControls, (gone, reason) => Queued.Run(DispatcherQueue, () => ReplacePage(gone, reason)));
 		var started = new PageHost(Background(), channel, channel.Prepare, events, budget);
 		page = started;
 		// After the cover among the root's children, under it by the cover's z-index: UI Automation stops at the web
@@ -301,6 +301,8 @@ public sealed partial class PiWindow : Window
 
 	void ToggleFullScreen()
 	{
+		// An F11 queued just before the window closed.
+		if (closed) return;
 		if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen) AppWindow.SetPresenter(windowed);
 		else AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
 	}

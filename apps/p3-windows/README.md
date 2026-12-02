@@ -138,10 +138,10 @@ check` does not cover C#.
   `PiWebView.cs` the web view's options (the Pi's profile), `WindowSubclass.cs` the app's hook into the window's
   procedure, `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame, `FullScreenKey.cs` is F11,
   `PageCoverView.cs` the cover UI Automation sees, `App.xaml.cs` ends the app with one line logged (`App.End`, also for
-  work nobody awaits: `Unawaited` in Pi.Core), `PiDataDirectory.cs` a Pi's data directory by its real path (the key of a
-  Pi on this PC's profile, the stand-in's for now), `StandInChannel.cs` and `StandIn/` the stand-in Pi (`bridge.js`, the
-  bridge's page side its pages speak), `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's
-  data folder.
+  work nobody awaits: `Unawaited` in Pi.Core, and work queued on the dispatcher: `Queued.cs`), `PiDataDirectory.cs` a
+  Pi's data directory by its real path (the key of a Pi on this PC's profile, the stand-in's for now),
+  `StandInChannel.cs` and `StandIn/` the stand-in Pi (`bridge.js`, the bridge's page side its pages speak),
+  `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's data folder.
 - The icon is p3-mac's logo:
   `magick -background none -density 300 ../p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.

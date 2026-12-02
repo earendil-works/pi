@@ -24,14 +24,15 @@
 #   tools/vm page-shot [file]   screenshot of the page only (CDP), default /tmp/win11-page.png
 #   tools/vm eval '<js>'        evaluate JavaScript in the page (CDP through an SSH tunnel), print the JSON result
 #   tools/vm input <cmd> ...    real Windows input in the desktop session (tools/input.ps1): hittest, click, drag, key
-#   tools/vm trace [seconds]    CPU trace of the running Debug build (dotnet-trace), copied to /tmp (the path printed)
+#   tools/vm trace [seconds]    CPU trace of the running Debug build's Pi (dotnet-trace), copied to /tmp (path printed)
 #   tools/vm ps '<command>'     run a PowerShell command in the VM (session 0: no desktop)
 #   tools/vm ssh                interactive shell in the VM
 #
-# The VM's checkout and published app are shared by every session on this Mac: a command that syncs or stops the Debug
-# build's Pi holds a lock from then to its end, a publish and a measure from before their sync to their last write, and
-# `ui-test` hands it to its tests, which hold it until they end, also when the command was cut off; one that finds it
-# held by another refuses (the error names the lock's file, to remove by hand when its holder was killed outright).
+# The VM's checkout and published app are shared by every session on this Mac: a command that syncs, stops or traces the
+# Debug build's Pi holds a lock from then to its end, a publish and a measure from before their sync to their last
+# write, and `ui-test` hands it to its tests, which hold it until they end, also when the command was cut off; one that
+# finds it held by another refuses (the error names the lock's file, to remove by hand when its holder was killed
+# outright).
 #
 # Settings: PI_WIN_TARGET; PI_WIN_STATE (SSH key and known hosts, default ~/.config/pi-windows);
 # PI_WIN_QEMU_DIR (default ~/Developer/VMs/win11), PI_WIN_QEMU_USER (default: your user name on the Mac);
@@ -349,7 +350,7 @@ check_rid() {
 }
 
 # The VM's checkout and published app, held by one run at a time (its id inside, LOCK_ID while this run holds it): a
-# command that syncs or stops the Debug build's Pi (run and stop too), a publish or a measure.
+# command that syncs, stops or traces the Debug build's Pi (run, stop and trace too), a publish or a measure.
 LOCK="$PUBLISH.lock"
 LOCK_ID=''
 
@@ -469,7 +470,7 @@ tunnel() {
 cmd=${1:-}
 shift || true
 case "$cmd" in
-	""|help|-h|--help) sed -n '2,43p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	""|help|-h|--help) sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	format) [ $# -eq 0 ] || [ "$*" = "--check" ] || { echo "usage: tools/vm format [--check]" >&2; exit 2; } ;;
 esac
 resolve_target

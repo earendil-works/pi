@@ -99,8 +99,8 @@
 			outline.style.cssText = `left: ${region.x}px; top: ${region.y}px; width: ${region.width}px; height: ${region.height}px`;
 			return outline;
 		}));
-		// A bar clipped to nothing (full screen: no titlebar area) keeps no focus and takes no key, as p3's page's
-		// would not: its controls are out of sight.
+		// In full screen (no titlebar area) the stand-in's bar is clipped to nothing: inert, so its controls out of
+		// sight keep no focus and take no key.
 		$("bar").inert = areas.titlebarArea.height === 0;
 		show("titlebar-area", rect(areas.titlebarArea));
 		const { top, right, bottom, left } = areas.insets;

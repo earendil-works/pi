@@ -29,9 +29,8 @@ static partial class FullScreenKey
 			// A hot key queued just before the window lost the foreground is not for it any more.
 			if (message != WM_HOTKEY || wParam != HotKey || GetForegroundWindow() != hwnd) return null;
 			// On the dispatcher's next turn, not inside the window procedure: the toggle measures the window and calls
-			// WinRT, and a failure there is logged as WinUI's unhandled ones are (App.xaml.cs) rather than ending the
-			// process from the procedure.
-			window.DispatcherQueue.TryEnqueue(() =>
+			// WinRT, and a failure there ends the app with its line logged (Queued).
+			Queued.Run(window.DispatcherQueue, () =>
 			{
 				// Still this window's key by then: not closed, still in front.
 				if (!closed && GetForegroundWindow() == hwnd) toggle();
