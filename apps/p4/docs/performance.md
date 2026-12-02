@@ -263,6 +263,10 @@ the harness, the coding tools and a subagent tool: never compare the two.
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.
+- **The page's base bundle** (`src/web/page.tsx` built as the server builds it, `buildBase` of
+  `@earendil-works/chord/surfaces`, its script gzipped with Node's zlib; ERNDL-1391): 504,638 B gzipped (1,593,812 raw)
+  before the page shared React DOM, Marked and the Base UI parts, 521,367 B (1,648,547 raw) after: +16.7 KB, Marked
+  and the accordion (Elanor uses the other parts already). A page-wide addition measures against this.
 
 ## A kind's numbers
 

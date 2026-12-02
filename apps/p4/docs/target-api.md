@@ -119,15 +119,24 @@ described here only.
 | `/v1/testing` | a plugin's tests: `testPlugin` (one facet built as production builds it, beside the base's facet), `testServer` (the real server in the test's process, test clients signed in as any principal), `workerScripts` (a root's worker scripts, for a runner's or a wrap's tests), `openPage` (a page test: a test server, a headless browser signed in as a person, one page at a viewport) with the browser driver `Browser`, the viewports `PHONE` and `DESKTOP`, `BROWSER_SKIP` (why browser tests are skipped: they run with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`) and `SHOTS` (where screenshots go, `P4_SHOTS`), the types `TestedFacet`, `TestServerOptions`, `TestServer`, `OpenPageOptions`, `OpenedPage`, `PagePerson`, `Viewport`. Re-exported: Chord's `TestedPlugin` and the server's `ServerError` |
 
 **Host packages.** Besides the API's entry points, a facet imports the packages its kind's process hands it
-(`KINDS` in `apps/p4/src/app.ts`), one instance each, the versions p4 pins; its build leaves them out, and a plugin
-never lists them in its `package.json`. Server and worker facets get the API alone. A web facet also gets React
-(`react`, `react/jsx-runtime`), React DOM (`react-dom`), Elanor (`@earendil-works/elanor-react`), Marked (`marked`, the
-markdown lexer) and the Base UI parts Elanor is built on, Elanor's own copy: `@base-ui/react/accordion`, `button`,
-`collapsible`, `context-menu`, `merge-props`, `popover`, `tooltip` and `use-render`. A plugin's own copy of React DOM
-or Base UI would hold its own React contexts, which Elanor's components around it cannot reach (a Base UI part from a
-second copy inside Elanor's collapsible finds no root); and a built-in plugin has no packages of its own. Icons are no
-host package (the whole set would weigh 695 KB gzipped in every page): `/v1/web` offers its icon set by name. Another
-package is the plugin's own dependency, bundled into its facet.
+(`KINDS` in `apps/p4/src/app.ts`), one instance each; its build leaves them out. Server and worker facets get the API
+alone. A web facet also gets React (`react`, `react/jsx-runtime`), React DOM (`react-dom`), Elanor
+(`@earendil-works/elanor-react`), Marked (`marked`, the markdown lexer) and the Base UI parts Elanor is built on,
+Elanor's own copy: `@base-ui/react/accordion`, `button`, `collapsible`, `context-menu`, `merge-props`, `popover`,
+`tooltip` and `use-render`. A plugin's own copy of React DOM or Base UI would hold its own React contexts, which
+Elanor's components around it cannot reach (a Base UI part from a second copy inside Elanor's collapsible finds no
+root); and a built-in plugin has no packages of its own. Icons are no host package (the whole set would weigh 695 KB
+gzipped in every page): `/v1/web` offers its icon set by name.
+
+A plugin, a third party's too, uses the exact versions p4 pins (today React and React DOM 19.3.0, Elanor 0.1.3, Marked
+18.0.11, Base UI 1.8.0), and their types come with the installed p4 (`@types/react`, `@types/react-dom`): it never
+declares a host package as its own dependency. One that does anyway still gets the page's instance at run time (the
+build leaves the specifier to the page), but its type check then runs against its own copy, which may not be what
+runs. The versions are p4's `package.json` (`dependencies`), or where p4 is installed `npm ls @earendil-works/p4
+--depth=1`; a p4 upgrade can move them. Another Base UI part (`@base-ui/react/menu`, the bare `@base-ui/react`) or
+another entry point of React DOM is never a plugin's own dependency either: bundled, it would be a second copy, so
+the page offers it like the eight, a base change to ask for. Any other package is the plugin's own dependency,
+bundled into its facet.
 
 Each entry point lists p4's own names here exhaustively, types included, and names what it re-exports, each surface
 with its members or as a whole module. The base exports only what exists today (the base's names and the re-exports
