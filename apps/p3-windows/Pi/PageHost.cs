@@ -237,7 +237,7 @@ sealed class PageHost : IPageView
 	public Task InstalledAsync() => bridge!.InstalledAsync();
 
 	/// <inheritdoc/>
-	public void Navigate(Uri link) => core!.Navigate(link.ToString());
+	public void Navigate(string link) => core!.Navigate(link);
 
 	/// <inheritdoc/>
 	public bool ScriptServes(Uri origin) => bridge!.ScriptServes(origin);

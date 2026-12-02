@@ -80,7 +80,14 @@ public sealed class PageModelTests
 
 		public Task InstalledAsync() => Installed.TryDequeue(out var next) ? next : Task.CompletedTask;
 
-		public void Navigate(Uri link) => Navigated.Add(link);
+		/// <summary>The addresses loaded, as the web view got them.</summary>
+		public List<string> Addresses { get; } = [];
+
+		public void Navigate(string link)
+		{
+			Addresses.Add(link);
+			Navigated.Add(new Uri(link));
+		}
 
 		public bool ScriptServes(Uri origin) => Served == origin;
 
@@ -188,6 +195,18 @@ public sealed class PageModelTests
 		Assert.AreEqual(Loading(1), model.State);
 		model.Message(Pi.ToString(), Ready(1));
 		Assert.AreEqual(new WindowState.Shown(Pi, 1, false), model.State);
+	}
+
+	[TestMethod]
+	public void TheOwnerLinkLoadsWithItsEscapes()
+	{
+		// Opus, review round 5: loaded in its display form (Uri.ToString()), the link lost escapes (`%20` became a
+		// space).
+		const string escaped = "https://pi-stand-in.example/_p3/owner?t=a%2Bb%3D%26c%20d";
+		channel.Answer = _ => Task.FromResult(new PiConnection(Pi, new Uri(escaped)));
+		model.Start();
+		model.Measured();
+		CollectionAssert.AreEqual(new[] { escaped }, view.Addresses);
 	}
 
 	[TestMethod]
@@ -473,6 +492,26 @@ public sealed class PageModelTests
 		Assert.AreEqual(2, channel.Asked);
 		CollectionAssert.AreEqual(new[] { LinkOf(1), LinkOf(2) }, view.Navigated);
 		Assert.AreEqual(0, view.Ended.Count);
+	});
+
+	[TestMethod]
+	public void AnOlderFailureTheRecoveryShowSupersededSignsNothingIn() => TestThread.Run(thread =>
+	{
+		// Astra, review round 5: two changes in flight; the first one's failure was answered by a fresh show the page
+		// said ready to, and the second, older failure then signed in again and replaced the healthy page.
+		SignInAndShow();
+		view.Stamp = () => model.Sending;
+		var first = model.Sending;
+		var second = model.Sending;
+		model.ScriptFailed(new InvalidOperationException("the first change"), first);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		model.ScriptFailed(new InvalidOperationException("the second change"), second);
+		thread.Drain();
+		Assert.AreEqual(1, channel.Asked, "the page stays");
+		// The recovery show's own failure is the document's.
+		model.ScriptFailed(new InvalidOperationException("the show"), view.Asked[^1]);
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked);
 	});
 
 	[TestMethod]

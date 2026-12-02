@@ -60,8 +60,11 @@ public interface IPageView
 	/// </summary>
 	Task InstalledAsync();
 
-	/// <summary>Loads <paramref name="link"/> in the web view.</summary>
-	void Navigate(Uri link);
+	/// <summary>
+	/// Loads the address <paramref name="link"/> in the web view, as given: its escapes (an owner link's token may hold
+	/// some) are the server's to read.
+	/// </summary>
+	void Navigate(string link);
 
 	/// <summary>
 	/// Whether the first values' script in place gives values to documents on <paramref name="origin"/> (with values
@@ -81,10 +84,11 @@ public interface IPageView
 
 /// <summary>
 /// What a script was sent to: the document there then (<paramref name="Generation"/>), how many navigations had started
-/// (<paramref name="Navigations"/>) and whether one was under way (<paramref name="Navigating"/>), so its failure tells
-/// a document replaced since from a navigation that may have aborted it.
+/// (<paramref name="Navigations"/>) and whether one was under way (<paramref name="Navigating"/>), and how many shows
+/// the model had sent (<paramref name="Shows"/>), so its failure tells a document replaced since from a navigation that
+/// may have aborted it, and a script a later show superseded from one that still counts.
 /// </summary>
-public readonly record struct ScriptSent(int Generation, int Navigations, bool Navigating);
+public readonly record struct ScriptSent(int Generation, int Navigations, bool Navigating, int Shows);
 
 /// <summary>Why a web view is done.</summary>
 public enum WebViewEnd
@@ -140,7 +144,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	int navigationsStarted;
 
 	/// <summary>What a script sent now was sent to (PageHost hands it back with the script's failure).</summary>
-	public ScriptSent Sending => new(generation, navigationsStarted, Navigating);
+	public ScriptSent Sending => new(generation, navigationsStarted, Navigating, showsSent);
+
+	/// <summary>How many shows the model sent in this web view (the one being sent counted already).</summary>
+	int showsSent;
 
 	/// <summary>Whether a navigation away from the document there is under way.</summary>
 	bool Navigating =>
@@ -153,8 +160,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// </summary>
 	int? recoveryPending;
 
-	/// <summary>The generation in which a failed script made the model ask the document again, if any.</summary>
-	int? askedAfterFailure;
+	/// <summary>
+	/// The generation in which a failed script made the model ask the document again, and that show (its count in
+	/// <see cref="showsSent"/>), if any.
+	/// </summary>
+	(int Generation, int Show)? askedAfterFailure;
 
 	/// <summary>
 	/// The generation of a script that failed while a navigation was under way: its document is asked again at the
@@ -215,7 +225,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		var document = view.TakeNumber();
 		Handle(new WindowEvent.Committed(counts ? document : null));
 		// Sent once the state machine heard of the commit: the show is the new document's, sent in the state after it.
-		if (document is { } show) view.AskForReady(show);
+		if (document is { } show)
+		{
+			showsSent++;
+			view.AskForReady(show);
+		}
 		// A replaced navigation's document after the latest ended: the show just sent asks it.
 		if (WindowStates.AsksAgain(State, navigations) && document is { } asked)
 			Handle(new WindowEvent.AskedAgain(asked));
@@ -328,13 +342,16 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// The document there missed values, or the show it was to answer: it gets the current values again with a new
 		// number, whose ready counts for it as the one it missed would have. Once per document; a second failure signs
 		// in again.
-		if (askedAfterFailure == generation)
+		if (askedAfterFailure is { } asked && asked.Generation == generation)
 		{
+			// A script sent before that show is superseded by it (the show carried the current values, and the page may
+			// have answered it since); only a later one failing fails the document.
+			if (sent.Shows < asked.Show) return;
 			Failed(error);
 			return;
 		}
-		askedAfterFailure = generation;
 		Ask();
+		askedAfterFailure = (generation, showsSent);
 	}
 
 	/// <summary>
@@ -343,6 +360,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	long? Ask()
 	{
 		if (view.TakeNumber() is not { } number) return null;
+		showsSent++;
 		view.AskForReady(number);
 		return number;
 	}
@@ -545,7 +563,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		if (Closed || signIn != signIns) return;
 		try
 		{
-			view.Navigate(link);
+			// AbsoluteUri keeps the link's escapes; Uri.ToString() is its display form, which undoes some (measured on
+			// .NET 10: `%20` becomes a space; `%2B`, `%3D` and `%26` stay).
+			view.Navigate(link.AbsoluteUri);
 		}
 		catch (Exception error)
 		{

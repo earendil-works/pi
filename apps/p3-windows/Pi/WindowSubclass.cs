@@ -48,8 +48,16 @@ sealed unsafe partial class WindowSubclass
 	{
 		// The handle the constructor registered with the subclass, alive until the window closed.
 		var subclass = (WindowSubclass)GCHandle.FromIntPtr(data).Target!;
-		foreach (var handler in subclass.handlers)
-			if (handler(message, wParam, lParam) is { } result) return result;
+		try
+		{
+			foreach (var handler in subclass.handlers)
+				if (handler(message, wParam, lParam) is { } result) return result;
+		}
+		catch (Exception error)
+		{
+			// A throw out of an UnmanagedCallersOnly procedure ends the process at once, unlogged: the app's rule instead.
+			App.End(error);
+		}
 		return DefSubclassProc(hwnd, message, wParam, lParam);
 	}
 
