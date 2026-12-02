@@ -237,8 +237,9 @@ export class AgentParts {
 	 * waited for too; a give or effect that ends meanwhile stops being waited for). Each give's `ready` is called once
 	 * per value of the session's settings (`settings()`, read anew each round, so every caller asks for the same: a
 	 * changed choice may need what the part hasn't got yet, a model's definition), in the give's own context, and shared
-	 * by every caller; one that fails is reported and counts as ready. Rejects when `context` is cancelled, keeping
-	 * nothing of the caller in what it waited on (`Completion`).
+	 * by every caller; one that fails is reported and counts as ready. It answers for the settings as they are when it
+	 * answers (changed during a round, it goes round again). Rejects when `context` is cancelled, keeping nothing of the
+	 * caller in what it waited on (`Completion`).
 	 */
 	async ready(context: Context, settings: () => unknown): Promise<void> {
 		for (;;) {
@@ -249,7 +250,8 @@ export class AgentParts {
 				if (given.result.ready !== undefined) waits.push(this.#readiness(kind, given, chosen).wait(context));
 			for (const effect of this.#running.values()) if (!effect.ran) waits.push(effect.done.wait(context));
 			await Promise.all(waits);
-			if (this.#generation === generation) return;
+			// Ready for the settings as they are when it answers: changed during the wait, it goes round again.
+			if (this.#generation === generation && settings() === chosen) return;
 		}
 	}
 

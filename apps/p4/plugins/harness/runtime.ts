@@ -141,12 +141,14 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			apply();
 			for (;;) {
 				const generation = opened.value.parts.generation;
+				const chosen = settings.value;
 				waiting = "the parts";
 				// The parts' readiness is for the settings now (a changed choice may wait for a model's definition).
 				await opened.value.parts.ready(bound, () => settings.value);
 				waiting = "the settings";
 				await opened.value.settings.applied(bound);
-				if (opened.value.parts.generation === generation) break;
+				// Ready means ready for the settings as they are now: changed during either wait, it goes round again.
+				if (opened.value.parts.generation === generation && settings.value === chosen) break;
 			}
 		} catch (error) {
 			if (context.abortSignal?.aborted === true) throw error;
