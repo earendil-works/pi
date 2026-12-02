@@ -130,7 +130,7 @@ describe("sheets in the history", () => {
 		assert.equal(window.gos, 1, "nothing open: nothing to close");
 	});
 
-	// Mario on his phone, ERNDL-1271 (D593): a back transition shows an entry as it was last painted.
+	// Mario on his phone, ERNDL-1271: a back transition shows an entry as it was last painted.
 	it("moves the history only from a painted state without the sheet: an open pushes, then shows; a close hides, then goes", async () => {
 		const window = new RecordedWindow([{ url: "/w/a" }]);
 		const sheets = new SheetCoordinator(window);

@@ -16,7 +16,7 @@ import {
 	useMessageText,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./me-page.module.css";
 import { messages } from "./messages.ts";
@@ -109,17 +109,15 @@ function SignInItem(props: { readonly row: MySignIn; readonly current: boolean; 
 						) : null}
 					</span>
 				</Table.CellPrimary>
-				<Table.CellSecondary>
+				<Table.CellSecondary className={styles.details}>
 					{[
-						...(row.via === undefined ? [] : [text(row.via)]),
-						t("since", row.created),
-						t("lastUsedAt", row.lastUsed),
-					].map((part, index) => (
-						// Each part whole on its line: the details wrap at the spaces between them.
-						<Fragment key={part}>
-							{index === 0 ? null : " · "}
-							<span className={styles.part}>{part}</span>
-						</Fragment>
+						...(row.via === undefined ? [] : [["via", text(row.via)] as const]),
+						["since", t("since", row.created)] as const,
+						["lastUsed", t("lastUsedAt", row.lastUsed)] as const,
+					].map(([part, words]) => (
+						<span className={styles.part} data-detail={part} key={part}>
+							{words}
+						</span>
 					))}
 				</Table.CellSecondary>
 			</Table.Cell>

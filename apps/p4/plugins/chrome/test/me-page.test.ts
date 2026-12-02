@@ -18,7 +18,7 @@ const ITEMS = `[...document.querySelectorAll("[data-sign-in]")].map((row) => {
 	return {
 		name: row.querySelector("td").firstElementChild.textContent.replace("This browser", "").trim(),
 		current: row.querySelector("[data-this-browser]") !== null,
-		details: row.querySelector("td").lastElementChild.textContent,
+		details: [...row.querySelectorAll("[data-detail]")].map((part) => part.textContent).join(" · "),
 		action: row.querySelector("button").textContent,
 		fits: box.left >= 0 && box.right <= innerWidth,
 	};
@@ -30,7 +30,7 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 		["desktop", DESKTOP],
 	] as const) {
 		for (const colorScheme of ["light", "dark"] as const) {
-			// Mario on his phone, ERNDL-1271 (D593): a cramped table, "owner" twice, dates over four lines.
+			// Mario on his phone, ERNDL-1271: a cramped table, "owner" twice, dates over four lines.
 			it(`lists their sign-ins one item each, this browser first, and ends another (${width}, ${colorScheme})`, async () => {
 				await chromePage(
 					"anna",

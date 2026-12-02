@@ -33,7 +33,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	// Mario on his phone, ERNDL-1271 (D593): the sheet's "Workspaces" label seemed to stay over home after its close.
+	// Mario on his phone, ERNDL-1271: the sheet's "Workspaces" label seemed to stay over home after its close.
 	for (const colorScheme of ["light", "dark"] as const) {
 		it(`the places sheet leaves nothing shown or hit-testable once its close resolves (${colorScheme})`, async () => {
 			await chromePage(

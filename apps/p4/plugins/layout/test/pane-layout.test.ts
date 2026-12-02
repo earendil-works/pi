@@ -110,7 +110,7 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click(`[data-pane-hidden="${hidden}"]`);
 			await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${A}/${hidden}~test-app.wide`)}`);
 			await page.browser.wait(`document.querySelector('[data-pane-tab="${hidden}"][data-active]') !== null`);
-			// Mario on his phone, ERNDL-1271 (D593): a pick moves the history once the menu is gone from the page.
+			// Mario on his phone, ERNDL-1271: a pick moves the history once the menu is gone from the page.
 			assert.deepEqual(
 				(await historyMoves(page)).filter((move) => move.popup),
 				[],

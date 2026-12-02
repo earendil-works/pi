@@ -31,7 +31,19 @@
 	white-space: nowrap;
 }
 
-/* One part of a sign-in's details (how it signed in, since, last used), kept whole on its line. */
+/* A sign-in's details (how it signed in, since, last used): they wrap between their parts, each part whole. */
+.details {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--semantic-dimension-space-gap-small);
+}
+
 .part {
 	white-space: nowrap;
+}
+
+/* A dot between two parts: punctuation, no words. */
+.part + .part::before {
+	content: "·";
+	margin-inline-end: var(--semantic-dimension-space-gap-small);
 }
