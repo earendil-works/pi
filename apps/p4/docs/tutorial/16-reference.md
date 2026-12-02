@@ -106,6 +106,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember` (an event member on a reference: `useEvents`, `on`) | shared data | [1](01-hello-thing.md), [5](05-workspaces.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | promised kinds `Workspace`, the workspace kinds `Pi`, `Plain`, `SessionWorkspace`, `AgentKind`, the interfaces `ModelProviderV1`, `MachineV1`, `VaultV1`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `NotesKind` | every built-in kind and interface, promised for other plugins (a later built-in kind joins with its plugin) | [5](05-workspaces.md)–[12](12-an-app.md) |
 | contracts `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf` | pickers and the rail | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
+| `HomeDefault`\*, `VIEW_ID_PATTERN`\* | the install's default home view (every person reads it, an owner sets it), a view id's characters | [13](13-super-admin.md) |
 
 ## Server (`/v1/server`)
 
