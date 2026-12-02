@@ -1,7 +1,7 @@
-// Every list's lifecycle (D241): over a named query (`list.ts`) or an ordered member (`ordered-list.ts`), a list has a
-// name and its pages (`first` rows each, or the whole list), its `more` requests, the end its object keeps across its
-// attempts (none for a whole list), and one lifecycle: a failure of what it reads, a retirement (a gap until a
-// successor reads), a pause (nobody follows it, D3), its attempt's end, the wait of a `more`. Each kind adds its
+// Every list's lifecycle, one for both kinds: over a named query (`list.ts`) or an ordered member (`ordered-list.ts`),
+// a list has a name and its pages (`first` rows each, or the whole list), its `more` requests, the end its object keeps
+// across its attempts (none for a whole list), and one lifecycle: a failure of what it reads, a retirement (a gap until
+// a successor reads), a pause (nobody follows it, D3), its attempt's end, the wait of a `more`. Each kind adds its
 // windows and how a `more` is asked of them.
 
 import { awaitWithContext, type Context } from "../context/index.ts";
@@ -46,10 +46,11 @@ export type ListKeeping = {
 const NO_MEMORY: ListMemory = { kind: "none" };
 
 /**
- * What every list has, over a named query (`List`) or an ordered member (`OrderedList`; D241): its name and pages,
- * its `more` requests, the end its object keeps, whether what it reads stopped serving, and its lifecycle (a failure of
- * what it reads, a retirement, a pause, its attempt's end, the wait of a `more`). Each kind keeps its windows
- * (`closeWindows`), how it reads, and how a `more` is asked of its windows (`ask`).
+ * What every list has, over a named query (`List`) or an ordered member (`OrderedList`; one lifecycle shared by
+ * both, so neither copies the other's rules): its name and pages, its `more` requests, the end its object keeps,
+ * whether what it reads stopped serving, and its lifecycle (a failure of what it reads, a retirement, a pause, its
+ * attempt's end, the wait of a `more`). Each kind keeps its windows (`closeWindows`), how it reads, and how a `more`
+ * is asked of its windows (`ask`).
  */
 export abstract class ListLifecycle extends FramedSource {
 	/** Its name in its object (`self.list(name, …)`). */
