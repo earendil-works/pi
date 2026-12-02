@@ -72,6 +72,7 @@
 
 ### Fixed
 
+- Sync: `uploadSession` reads each batch from the outbox once (its lines kept for the body, not read again) and at most 10 commits before it knows their size (100 before): uploading 32 MiB of 256 KiB commits held about 280 MiB for a moment, now about 50 MiB ([ERNDL-1156](https://linear.app/earendil/issue/ERNDL-1156)).
 - A cache index's `where` on a `str` column compares the value in its stored form (a lone surrogate as U+FFFD), as its SQL read binds it: such a row is no longer missing from the index while SQL finds it ([ERNDL-1390 Chord: a cache keeps only rows matching a where (archived rows leave memory)](https://linear.app/earendil/issue/ERNDL-1390)).
 - A table's `put` reads a row's own fields only: a row without a column named like an `Object.prototype` member (`constructor`, `toString`) writes it absent (`NULL`, or its default) instead of being refused for the inherited member ([ERNDL-1380 Chord: cached tables keep the owner's compact records (map) and one-row index entries as the row](https://linear.app/earendil/issue/ERNDL-1380)).
 - An object no longer keeps its factory's returned object for its life through a method without arguments (the wrapper Chord calls it through kept the member check's scope) ([ERNDL-1358 Chord: a removed method's replacement gets the object's current members](https://linear.app/earendil/issue/ERNDL-1358)).
