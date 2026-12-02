@@ -1,0 +1,41 @@
+// Searching models by name (`SessionModels.list` on the server, the model picker and the Settings part on the page):
+// each word of the query a prefix of a word of the provider's name, the model's name or its id, case-insensitive.
+// Plain functions: every host imports them.
+
+import type { ModelInfo, ProviderRows } from "./contract.ts";
+
+/** `rows` filtered by `query` (see the file's head); a provider with no model left is left out. No query: all. */
+export function filtered(rows: readonly ProviderRows[], query: string | undefined): ProviderRows[] {
+	const words = wordsOf(query ?? "");
+	if (words.length === 0) return [...rows];
+	const result: ProviderRows[] = [];
+	for (const row of rows) {
+		const provider = wordsOf(row.providerName);
+		const models = row.models.filter((model) => matches(words, provider, model));
+		if (models.length > 0) result.push({ ...row, models });
+	}
+	return result;
+}
+
+/** One provider's `models` filtered by `query`, its provider named `providerName`. */
+export function filteredModels(
+	models: readonly ModelInfo[],
+	providerName: string,
+	query: string,
+): readonly ModelInfo[] {
+	const words = wordsOf(query);
+	if (words.length === 0) return models;
+	const provider = wordsOf(providerName);
+	return models.filter((model) => matches(words, provider, model));
+}
+
+/** Whether every one of `words` prefixes a word of the provider's (`provider`) or of the model's name or id. */
+function matches(words: readonly string[], provider: readonly string[], model: ModelInfo): boolean {
+	const own = [...provider, ...wordsOf(model.name), ...wordsOf(model.id)];
+	return words.every((word) => own.some((candidate) => candidate.startsWith(word)));
+}
+
+/** The words of `text`, lowercased: runs of letters and digits. */
+function wordsOf(text: string): string[] {
+	return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}

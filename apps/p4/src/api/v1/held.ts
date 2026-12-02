@@ -7,7 +7,7 @@
 // own alone.
 
 import { useHost } from "@earendil-works/chord/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	BACKGROUND_CONTEXT,
 	type Contract,
@@ -71,6 +71,47 @@ export function useHeldOutcome<C extends Contract>(Type: C, params: ParamsOf<C> 
 }
 
 const NONE = { kind: "none" } as const;
+
+/**
+ * The page's one reference to `Type` at each of `params`, in order (`undefined` for one not held yet, or refused:
+ * reported), for a list of objects that changes (one model provider's rows per provider a session lists): one take per
+ * params for the component, given back when it leaves the list or the component unmounts, each shared with every other
+ * reader as `useHeld`'s is. The same array while it holds the same references.
+ */
+export function useHeldAll<C extends Contract>(
+	Type: C,
+	params: readonly ParamsOf<C>[],
+): readonly (Reference<C> | undefined)[] {
+	const store = heldStoreOf(useHost());
+	const keys = params.map(paramsKey);
+	const joined = keys.join("\n");
+	const [leases, setLeases] = useState<{
+		readonly store: HeldStore;
+		readonly refs: ReadonlyMap<string, Reference<C>>;
+	}>();
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `joined` is `params` by value: a new array must not re-hold.
+	useEffect(() => {
+		const refs = new Map<string, Reference<C>>();
+		const gives: (() => void)[] = [];
+		params.forEach((each, at) => {
+			const taken = store.take(Type, each, keys[at]!);
+			gives.push(taken.give);
+			if (taken.kind === "held") refs.set(keys[at]!, taken.ref);
+			else if (taken.fresh) reportError("p4 web: a hold the host refused", taken.error, BACKGROUND_CONTEXT);
+		});
+		setLeases({ store, refs });
+		return () => {
+			for (const give of gives) give();
+		};
+	}, [store, Type, joined]);
+	const refs = keys.map(
+		(key) => (leases?.store === store ? leases.refs.get(key) : undefined) ?? store.peek(Type, key),
+	);
+	// The same array while it holds the same references: a reader's effect over it runs only when one changed.
+	const last = useRef(refs);
+	if (last.current.length !== refs.length || last.current.some((ref, at) => ref !== refs[at])) last.current = refs;
+	return last.current;
+}
 
 /**
  * What a component took: the reference and the call that gives it back, or the host's refusal to hold it, shared by

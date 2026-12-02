@@ -39,6 +39,7 @@ export const messages = defineMessages("providers", {
 		noModels: "No models for this account.",
 		// The model picker.
 		loadingModels: "Loading models",
+		chooseModel: "Choose a model",
 		search: "Search models",
 		noneFound: "No model matches.",
 		notAvailable: "Not available here",

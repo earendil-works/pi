@@ -1,0 +1,33 @@
+/*
+ * The sign-in form: the method, the attempt's steps and its question, one column across the make step. Elanor's tokens
+ * only; a question's field and its show toggle stay side by side, the field taking the room.
+ */
+
+.form {
+	min-inline-size: 0;
+}
+
+.prompt {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.prompt > :first-child {
+	align-self: stretch;
+}
+
+/* A device code, read aloud and typed elsewhere: large enough to copy by eye. */
+.code {
+	font-size: var(--semantic-dimension-size-large);
+	letter-spacing: 0.1em;
+}
+
+.progress {
+	color: var(--semantic-color-text-secondary);
+}
+
+.error {
+	color: var(--semantic-color-text-negative);
+}

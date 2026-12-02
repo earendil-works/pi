@@ -35,6 +35,7 @@ import {
 	SessionModels,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { filtered } from "./search.ts";
 
 /** The answers of a caller in a workspace (`givesTo`), by thing: what this file reads of each. */
 type Answers = Readonly<
@@ -234,30 +235,6 @@ class ProviderHolding {
 /** Whether `a` and `b` hold the same items (by identity) in the same order. */
 function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
 	return a.length === b.length && a.every((item, i) => item === b[i]);
-}
-
-/**
- * `rows` filtered by `query`: each word a prefix of a word of the provider's name, the model's name or its id
- * (case-insensitive); a provider with no model left is left out. No query: all of them.
- */
-export function filtered(rows: readonly ProviderRows[], query: string | undefined): ProviderRows[] {
-	const words = wordsOf(query ?? "");
-	if (words.length === 0) return [...rows];
-	const result: ProviderRows[] = [];
-	for (const row of rows) {
-		const provider = wordsOf(row.providerName);
-		const models = row.models.filter((model) => {
-			const own = [...provider, ...wordsOf(model.name), ...wordsOf(model.id)];
-			return words.every((word) => own.some((candidate) => candidate.startsWith(word)));
-		});
-		if (models.length > 0) result.push({ ...row, models });
-	}
-	return result;
-}
-
-/** The words of `text`, lowercased: runs of letters and digits. */
-function wordsOf(text: string): string[] {
-	return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
 /** What a caller of `SessionModels` is granted: the worker's tick (`definition`, `list`) or nothing. */

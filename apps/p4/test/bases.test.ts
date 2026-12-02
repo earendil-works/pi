@@ -33,13 +33,17 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
  * The promised declarations `/v1` re-exports, which every base reads (ERNDL-1244, ERNDL-1265, ERNDL-1311, ERNDL-1312):
  * the things layer's shared names, kinds, lists, marks, summaries and World views (what they import of the things plugin
  * with them; the install's default home view, ERNDL-1254), the harness's shared names, the control plugin's contract,
- * the sign-in plugin's page object (ERNDL-1271), and the built-in kinds.
+ * the sign-in plugin's page object (ERNDL-1271), the built-in kinds, and the providers plugin's interface, kinds and
+ * model lists (ERNDL-1260).
  */
 const PROMISED = [
 	"plugins/control/contract.ts",
 	"plugins/harness/contract.ts",
 	"plugins/notes/contract.ts",
 	"plugins/notes/messages.ts",
+	"plugins/providers/contract.ts",
+	"plugins/providers/kinds.ts",
+	"plugins/providers/messages.ts",
 	"plugins/sign-in/contract.ts",
 	"plugins/things/contract.ts",
 	"plugins/things/declaration.ts",
@@ -85,6 +89,7 @@ describe("the bases", () => {
 				"plugins/layout/grid-store.ts",
 				"plugins/layout/pane-drag.ts",
 				"plugins/layout/tree.ts",
+				"plugins/providers/contract.web.ts",
 				"plugins/things/app-address.ts",
 				"plugins/things/app-entries.ts",
 				"plugins/things/app-reading.ts",
@@ -146,6 +151,7 @@ describe("the bases", () => {
 				"plugins/things/held-make.ts",
 				"plugins/things/thing-harness.ts",
 				"src/api/v1/chord-scope.ts",
+				"src/api/v1/providers.ts",
 				"src/api/v1/worker.ts",
 				"src/local-socket.ts",
 				"src/worker.ts",

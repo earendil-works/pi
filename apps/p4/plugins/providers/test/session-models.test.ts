@@ -19,7 +19,7 @@ import {
 import { within } from "../../../test/until.ts";
 import { refused } from "../../things/test/kind-server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderModels, NewSessionModels, SessionModels } from "../contract.ts";
-import { filtered } from "../session-models.ts";
+import { filtered } from "../search.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
