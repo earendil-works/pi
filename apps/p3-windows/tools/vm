@@ -304,11 +304,15 @@ check_rid() {
 }
 
 # The published app in the folder it replaces is stopped first (its files are in use); a Pi running from anywhere else
-# (the Debug build, a developer's) is left as it is.
+# (the Debug build, a developer's) is left as it is. Refused while a measure holds the published app (MEASURE_LOCK),
+# unless it is that measure's own publish.
 publish() {
 	check_rid "${1:-}"
 	sync
 	ps "Set-Location '$REMOTE'; $ARCH
+\$held = Get-Content '$MEASURE_LOCK' -ErrorAction SilentlyContinue
+if (\$held -and \$held -ne '${MEASURE_ID:-}') {
+Write-Error \"publish: \$held holds the published app; if it no longer runs, remove $MEASURE_LOCK\" }
 if ('${1:-}') { \$rid = '${1:-}' }
 \$target = if (\$rid -eq 'win-arm64') { 'ARM64' } else { 'x64' }
 \$folder = '$PUBLISH\\' + \$rid
@@ -326,6 +330,10 @@ if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
 # launch: an interrupted run asks measure.ps1 to stop, ends only the measured app and puts the page back. The Mac's
 # load average goes with each page.
 MEASURE_DATA='$env:LOCALAPPDATA\pi-measure\WebView2'
+# Held by one measure at a time (its id inside), from before its publish to its cleanup: another measure or a publish
+# would stop its app, share its data folder and take its page's backup away. One a measure left behind when it was
+# killed outright is removed by hand (the error names it).
+MEASURE_LOCK="$PUBLISH.measuring"
 
 measure() {
 	local rid=${1:-} runs=${2:-5} dir exe page
@@ -335,6 +343,11 @@ measure() {
 	[ "$runs" -ge 1 ] || { echo "measure: at least 1 run after the first launch" >&2; exit 2; }
 	check_rid "$rid"
 	[ -n "$rid" ] || rid=$(ps "$ARCH; \$rid" | tr -d '\r')
+	ps "try { New-Item -ItemType File -Path '$MEASURE_LOCK' -Value '$MEASURE_ID' -ErrorAction Stop | Out-Null } catch {
+Write-Error \"measure: \$(Get-Content '$MEASURE_LOCK' -ErrorAction SilentlyContinue) holds the published app; if it no longer runs, remove $MEASURE_LOCK\" }"
+	# Released only by this measure (global: the trap reads it when bash exits).
+	release="if ((Get-Content '$MEASURE_LOCK' -ErrorAction SilentlyContinue) -eq '$MEASURE_ID') { Remove-Item -Force '$MEASURE_LOCK' }"
+	trap 'ps "$release"' EXIT
 	publish "$rid"
 	dir="$PUBLISH\\$rid"
 	exe="$dir\\Pi.exe"
@@ -347,25 +360,26 @@ measure() {
 try { & '$REMOTE\\tools\\measure.ps1' stop '$exe' \"$MEASURE_DATA\" } finally {
 if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }
 # This measure's scheduled task, left registered when the SSH command that waited for it was cut off: told by the id
-# in its command (encoded in its arguments), never another session's; one still
-# running is given 30 s to see the stop and end first.
+# in its command (encoded in its arguments), never another session's; one still running is given 30 s to see the stop
+# and end first.
 \$ours = { @(Get-ScheduledTask -TaskName 'desktop-run-*' | Where-Object {
 [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String((\$_.Actions[0].Arguments -split ' ')[-1])) -match '$MEASURE_ID' }) }
 \$deadline = (Get-Date).AddSeconds(30)
 while (@(& \$ours | Where-Object State -eq 'Running').Count -gt 0 -and (Get-Date) -lt \$deadline) { Start-Sleep 1 }
 if (@(& \$ours | Where-Object State -eq 'Running').Count -gt 0) {
-# Still running: its marker stays for it to see.
-Write-Warning 'measure: its task still runs after 30 s; its stop marker stays, the task stays registered'
+# Still running: its marker stays for it to see, and the lock stays its.
+Write-Warning 'measure: its task still runs after 30 s; its stop marker and the lock stay, the task stays registered'
 } else {
 & \$ours | Unregister-ScheduledTask -Confirm:\$false
 # Last: no task of this measure is left to start and miss it (the markers piled up).
-Remove-Item -Force \"$MEASURE_DATA.$MEASURE_ID.stop\" -ErrorAction SilentlyContinue } }"
+Remove-Item -Force \"$MEASURE_DATA.$MEASURE_ID.stop\" -ErrorAction SilentlyContinue
+$release } }"
 	trap 'ps "$cleanup"' EXIT
 	measure_page "$exe" "the stand-in's page" "$runs"
 	ps "Copy-Item -Force '$page' '$page.measured'; Copy-Item -Force '$REMOTE\\tools\\blank.html' '$page'"
 	measure_page "$exe" "a blank page" "$runs"
 	# Put back before the cleanup is disarmed.
-	ps "if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }"
+	ps "if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }; $release"
 	trap - EXIT
 }
 

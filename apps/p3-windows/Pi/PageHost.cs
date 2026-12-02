@@ -228,7 +228,10 @@ sealed class PageHost : IPageView
 	public void Trust(Uri? origin) => bridge!.Trust(origin);
 
 	/// <inheritdoc/>
-	public long? AskForReady() => bridge!.Show();
+	public long? Number() => bridge!.Number();
+
+	/// <inheritdoc/>
+	public void AskForReady(long number) => bridge!.Show(number);
 
 	/// <inheritdoc/>
 	public Task InstalledAsync() => bridge!.InstalledAsync();
@@ -245,13 +248,19 @@ sealed class PageHost : IPageView
 	/// <inheritdoc/>
 	public void EndApp(Exception error) => App.End(error);
 
-	/// <summary>Tells the model if the script <paramref name="sent"/> fails, with the document it was sent to.</summary>
-	async void ObserveScript(Task sent)
+	/// <summary>
+	/// Tells the model if the script <paramref name="sent"/> fails, with what it was sent to (taken now), on a later
+	/// turn of the dispatcher, also when it failed before it returned: never inside the call that sent it, where the
+	/// model is still in the middle of an event.
+	/// </summary>
+	void ObserveScript(Task sent) => Run.Unawaited(ObserveAsync(sent, model.Sending));
+
+	async Task ObserveAsync(Task sent, ScriptSent to)
 	{
-		var to = model.Sending;
 		try
 		{
-			await sent;
+			await sent.ConfigureAwait(
+				ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding);
 		}
 		catch (Exception error)
 		{

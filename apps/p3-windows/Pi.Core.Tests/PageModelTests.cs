@@ -4,13 +4,14 @@
 // the asking); a document a replaced navigation committed is asked again once the latest navigation ended without a
 // document of its own (a download), in either order of that end and the commit, and shown on its answer, but an error
 // page or an earlier sign-in's document is not; a document cut off before it said ready signs in once no navigation is
-// under way, in either order of its failure and the end of a navigation away from it; the page's messages are taken
-// from the Pi's origin only; only a person opens another app; a failed call into the web view is dropped for a closed
-// model or a document a commit or a sign-in replaced, retires the model once when the browser process ended (before or
-// after WebView2 said so), and otherwise signs in again; a failed install loads nothing; after the page's process ended
-// the owner link waits for no install until a navigation started since committed; each recovery is made once until a
-// page is shown, across web views, then the app ends; a redirect is no new navigation. The work the model goes on with
-// later runs on the test's own thread (TestThread), when the test drains it.
+// under way, in either order of its failure and the end of a navigation away from it, and a Pi gone again before a page
+// was shown is asked for after the wait for a Pi; the page's messages are taken from the Pi's origin only; only a
+// person opens another app; a failed call into the web view is dropped for a closed model or a document a commit or a
+// sign-in replaced, retires the model once when the browser process ended (before or after WebView2 said so), and
+// otherwise signs in again; a failed install loads nothing; after the page's process ended the owner link waits for no
+// install until a navigation started since committed; each recovery is made once until a page is shown, across web
+// views, then the app ends; a redirect is no new navigation. The work the model goes on with later runs on the test's
+// own thread (TestThread), when the test drains it.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -65,19 +66,11 @@ public sealed class PageModelTests
 		/// </summary>
 		public Func<ScriptSent>? Stamp { get; set; }
 
-		/// <summary>
-		/// Told of each show with what it was sent to, before the call returns: a failure WebView2 reports at once.
-		/// </summary>
-		public Action<ScriptSent>? FailAtOnce { get; set; }
+		public long? Number() => Trusted is null ? null : ++Sequence;
 
-		public long? AskForReady()
+		public void AskForReady(long number)
 		{
-			if (Stamp is not { } stamp) return Trusted is null ? null : ++Sequence;
-			var sent = stamp();
-			Asked.Add(sent);
-			long? number = Trusted is null ? null : ++Sequence;
-			FailAtOnce?.Invoke(sent);
-			return number;
+			if (Stamp is { } stamp) Asked.Add(stamp());
 		}
 
 		public Task InstalledAsync() => Installed.TryDequeue(out var next) ? next : Task.CompletedTask;
@@ -340,6 +333,26 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
+	public void APiGoneAgainBeforeAPageWasShownIsAskedForAfterTheWait() => TestThread.Run(async thread =>
+	{
+		// Astra, review round 3: each failed load asked for a fresh owner link at once.
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: true);
+		model.NavigationCompleted(1, unreachable: true);
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked, "the first time at once");
+		model.NavigationStarting(2, LinkOf(2).ToString(), ByPage);
+		model.ContentLoading(2, errorPage: true);
+		var third = channel.Reached(3);
+		model.NavigationCompleted(2, unreachable: true);
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked, "again: not at once");
+		Assert.AreEqual(new WindowState.WaitingForPi(), model.State);
+		await third.Task;
+		CollectionAssert.AreEqual(new[] { LinkOf(1), LinkOf(2), LinkOf(3) }, view.Navigated, "after the wait");
+	});
+
+	[TestMethod]
 	public void ThePagesMessagesAreTakenFromThePisOriginOnly()
 	{
 		SignInAndLoad();
@@ -381,105 +394,127 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void TheBrowserGoneRetiresTheModelOnceWhetherAFailedCallOrProcessFailedComesFirst()
+	public void TheBrowserGoneFirstRetiresTheModelAndTheFailureAfterIsTheRetiredViews()
 	{
-		var error = new InvalidOperationException("the browser ended");
-		// ProcessFailed first: the failure that follows is the retired view's.
 		SignInAndLoad();
 		model.BrowserExited();
 		view.BrowserExited = true;
-		model.ScriptFailed(error, model.Sending);
+		model.ScriptFailed(new InvalidOperationException("the browser ended"), model.Sending);
 		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded }, view.Ends);
 		Assert.IsTrue(model.Closed);
-		// The failure first, read from the process (Opus, Astra, review round 1: a timer decided it).
-		Make();
+	}
+
+	[TestMethod]
+	public void AFailedCallBeforeTheBrowserSaidItEndedRetiresTheModelOnce()
+	{
+		// Read from the process (Opus, Astra, review round 1: a timer decided it).
 		view.BrowserExited = true;
 		model.Start();
-		model.ScriptFailed(error, model.Sending);
+		model.ScriptFailed(new InvalidOperationException("the browser ended"), model.Sending);
 		model.BrowserExited();
 		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded }, view.Ends);
-		// An install the load waited for.
-		Make();
+	}
+
+	[TestMethod]
+	public void AnInstallTheLoadWaitedForFailingWithTheBrowserGoneRetiresTheModel()
+	{
 		view.BrowserExited = true;
-		view.Installed.Enqueue(Task.FromException(error));
+		view.Installed.Enqueue(Task.FromException(new InvalidOperationException("the browser ended")));
 		model.Start();
 		model.Measured();
 		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded }, view.Ends);
 		Assert.AreEqual(0, view.Ended.Count);
-		// A commit's show WebView2 fails at once because the browser ended: the commit changes nothing after that (Opus,
-		// the fixes' reviews).
-		Make();
-		SignInAndLoad();
-		view.Stamp = () => model.Sending;
-		view.FailAtOnce = sent =>
-		{
-			view.BrowserExited = true;
-			model.ScriptFailed(error, sent);
-		};
-		int shown = view.Shown.Count;
-		model.ContentLoading(1, errorPage: false);
-		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded }, view.Ends);
-		Assert.AreEqual(shown, view.Shown.Count, "nothing shown after the model closed");
 	}
 
 	[TestMethod]
-	public void AFailedScriptForAnEarlierDocumentIsDroppedAndACurrentFailureIsAskedAgainThenSignsIn() =>
-		TestThread.Run(thread =>
-		{
-			SignInAndLoad();
-			model.ContentLoading(1, errorPage: false);
-			var sentTo = model.Sending;
-			model.NavigationStarting(2, Link.ToString(), ByPage);
-			model.ContentLoading(2, errorPage: false);
-			model.ScriptFailed(new InvalidOperationException("gone with its document"), sentTo);
-			// A sign-in since (the page's process ended): a script sent before it is the document before's (Astra,
-			// review round 2).
-			sentTo = model.Sending;
-			model.RendererExited();
-			model.ScriptFailed(new InvalidOperationException("gone with its document"), sentTo);
-			thread.Drain();
-			Assert.AreEqual(2, channel.Asked, "the renderer's sign-in only");
-			Assert.AreEqual(0, view.Ends.Count);
-			// A current failure: the document is asked again with a new show (Opus, the Polish review); a second one for
-			// the same document signs in again, which loads the page anew (Astra, the Polish review).
-			var current = new InvalidOperationException("the current document's");
-			model.NavigationStarting(3, LinkOf(2).ToString(), ByPage);
-			model.ContentLoading(3, errorPage: false);
-			model.NavigationCompleted(3, unreachable: false);
-			long sequence = view.Sequence;
-			model.ScriptFailed(current, model.Sending);
-			Assert.AreEqual(sequence + 1, view.Sequence, "asked again");
-			Assert.AreEqual(2, channel.Asked);
-			model.ScriptFailed(current, model.Sending);
-			// More failures before the recovery's sign-in started are its cause's: no end, no second sign-in (Opus, the
-			// Polish re-review).
-			model.ScriptFailed(current, model.Sending);
-			Assert.AreEqual(2, channel.Asked, "from the model's next turn");
-			thread.Drain();
-			Assert.AreEqual(3, channel.Asked);
-			CollectionAssert.Contains(view.Navigated, LinkOf(3));
-			// Again before a page was shown: the app ends, no loop of sign-ins, through the view (Opus, the Polish
-			// re-review: thrown into WebView2's handler, it was lost).
-			model.NavigationStarting(4, LinkOf(3).ToString(), ByPage);
-			model.ContentLoading(4, errorPage: false);
-			model.NavigationCompleted(4, unreachable: false);
-			FailTwice(current);
-			CollectionAssert.AreEqual(new[] { current }, view.Ended);
-			Assert.IsTrue(model.Closed, "it does nothing more meanwhile");
-			// Shown since: a failure signs in again (a model of its own).
-			Make();
-			SignInAndShow();
-			FailTwice(current);
-			thread.Drain();
-			Assert.AreEqual(2, channel.Asked);
-			Assert.AreEqual(0, view.Ended.Count);
-			// A closed model drops everything.
-			model.Close();
-			FailTwice(current);
-			thread.Drain();
-			Assert.AreEqual(0, view.Ended.Count);
-			Assert.AreEqual(2, channel.Asked);
-		});
+	public void AFailedScriptForADocumentACommitOrASignInReplacedIsDropped() => TestThread.Run(thread =>
+	{
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false);
+		var sentTo = model.Sending;
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.ContentLoading(2, errorPage: false);
+		model.ScriptFailed(new InvalidOperationException("gone with its document"), sentTo);
+		// A sign-in since (the page's process ended): a script sent before it is the document before's (Astra, review
+		// round 2).
+		sentTo = model.Sending;
+		model.RendererExited();
+		model.ScriptFailed(new InvalidOperationException("gone with its document"), sentTo);
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked, "the renderer's sign-in only");
+		Assert.AreEqual(0, view.Ends.Count);
+		Assert.AreEqual(0, view.Ended.Count);
+	});
+
+	[TestMethod]
+	public void ACurrentFailureIsAskedAgainThenSignsInOnce() => TestThread.Run(thread =>
+	{
+		// The document is asked again with a new show (Opus, the Polish review); a second failure for the same document
+		// signs in again, which loads the page anew (Astra, the Polish review).
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false);
+		model.NavigationCompleted(1, unreachable: false);
+		var current = new InvalidOperationException("the current document's");
+		long sequence = view.Sequence;
+		model.ScriptFailed(current, model.Sending);
+		Assert.AreEqual(sequence + 1, view.Sequence, "asked again");
+		model.ScriptFailed(current, model.Sending);
+		// More failures before the recovery's sign-in started are its cause's: no end, no second sign-in (Opus, the
+		// Polish re-review).
+		model.ScriptFailed(current, model.Sending);
+		Assert.AreEqual(1, channel.Asked, "from the model's next turn");
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked);
+		CollectionAssert.AreEqual(new[] { LinkOf(1), LinkOf(2) }, view.Navigated);
+		Assert.AreEqual(0, view.Ended.Count);
+	});
+
+	[TestMethod]
+	public void AFailureAgainBeforeAPageWasShownEndsTheApp() => TestThread.Run(thread =>
+	{
+		// No loop of sign-ins; the app ends through the view (Opus, the Polish re-review: thrown into WebView2's
+		// handler, it was lost).
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false);
+		model.NavigationCompleted(1, unreachable: false);
+		FailTwice(new InvalidOperationException("the first"));
+		thread.Drain();
+		model.NavigationStarting(2, LinkOf(2).ToString(), ByPage);
+		model.ContentLoading(2, errorPage: false);
+		model.NavigationCompleted(2, unreachable: false);
+		var again = new InvalidOperationException("again");
+		FailTwice(again);
+		CollectionAssert.AreEqual(new[] { again }, view.Ended);
+		Assert.IsTrue(model.Closed, "it does nothing more meanwhile");
+	});
+
+	[TestMethod]
+	public void AFailureAfterAPageWasShownSignsInAgain() => TestThread.Run(thread =>
+	{
+		SignInAndShow();
+		FailTwice(new InvalidOperationException("the first"));
+		thread.Drain();
+		model.NavigationStarting(2, LinkOf(2).ToString(), ByPage);
+		model.ContentLoading(2, errorPage: false);
+		model.NavigationCompleted(2, unreachable: false);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+		FailTwice(new InvalidOperationException("another, after a page was shown"));
+		thread.Drain();
+		Assert.AreEqual(3, channel.Asked);
+		Assert.AreEqual(0, view.Ended.Count);
+	});
+
+	[TestMethod]
+	public void AClosedModelDropsEveryFailure() => TestThread.Run(thread =>
+	{
+		SignInAndShow();
+		model.Close();
+		FailTwice(new InvalidOperationException("after the close"));
+		thread.Drain();
+		Assert.AreEqual(1, channel.Asked);
+		Assert.AreEqual(0, view.Ended.Count);
+	});
 
 	[TestMethod]
 	public void AFailedInstallLoadsNothingAndTheWindowSignsInAgain() => TestThread.Run(thread =>
@@ -579,20 +614,6 @@ public sealed class PageModelTests
 		model.ScriptFailed(failed, view.Asked[^1]);
 		Assert.AreEqual(2, view.Asked.Count, "asked again once");
 		model.ScriptFailed(failed, view.Asked[^1]);
-		thread.Drain();
-		Assert.AreEqual(2, channel.Asked, "then a sign-in");
-
-		// WebView2 reports the failure at once, before the show's call returns: the same, with no navigation's end.
-		Make();
-		SignInAndLoad();
-		view.Stamp = () => model.Sending;
-		int failures = 0;
-		view.FailAtOnce = sent =>
-		{
-			if (failures++ < 2) model.ScriptFailed(failed, sent);
-		};
-		model.ContentLoading(1, errorPage: false);
-		Assert.AreEqual(2, view.Asked.Count, "asked again once, at once");
 		thread.Drain();
 		Assert.AreEqual(2, channel.Asked, "then a sign-in");
 	});
@@ -733,11 +754,9 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void EachRecoveryLastsAcrossWebViewsUntilAPageIsShown() => TestThread.Run(thread =>
+	public void ThePagesProcessEndingAgainInTheNextWebViewBeforeAPageWasShownEndsTheApp()
 	{
-		// Opus, Astra, review round 2: the limits lived in two layers, and a spent sign-in retry did not survive a
-		// replacement. The page's process ended, then the browser: the next web view's page process ending before a
-		// page was shown ends the app.
+		// Opus, Astra, review round 2: the limits lived in two layers. The page's process ended, then the browser.
 		SignInAndLoad();
 		model.RendererExited();
 		model.BrowserExited();
@@ -745,9 +764,12 @@ public sealed class PageModelTests
 		SignInAndLoad();
 		model.RendererExited();
 		Assert.AreEqual(1, view.Ended.Count);
+	}
 
-		// A sign-in again after a failure, then the browser ended: the next web view's failure ends the app.
-		Make();
+	[TestMethod]
+	public void ASignInAgainSpentInOneWebViewStaysSpentInTheNext() => TestThread.Run(thread =>
+	{
+		// Astra, review round 2: a spent sign-in retry did not survive a replacement.
 		SignInAndLoad();
 		model.ContentLoading(1, errorPage: false);
 		model.NavigationCompleted(1, unreachable: false);
@@ -762,10 +784,13 @@ public sealed class PageModelTests
 		var again = new InvalidOperationException("failed again");
 		FailTwice(again);
 		CollectionAssert.AreEqual(new[] { again }, view.Ended);
+	});
 
-		// Web views replaced in a loop: the browser ending in the next before a page was shown ends the app; another
-		// reason is no loop; a page shown gives each back.
-		Make();
+	[TestMethod]
+	public void WebViewsReplacedInALoopEndTheAppAndAPageShownGivesEachReplacementBack()
+	{
+		// The browser ending in the next web view before a page was shown ends the app; another reason is no loop; a
+		// page shown gives each back.
 		SignInAndLoad();
 		model.BrowserExited();
 		model = Next();
@@ -782,7 +807,7 @@ public sealed class PageModelTests
 		model.BrowserExited();
 		Assert.AreEqual(3, view.Ends.Count);
 		Assert.IsInstanceOfType<AppEndException>(view.Ended.Single());
-	});
+	}
 
 	[TestMethod]
 	public void ARedirectIsNoNewNavigation()

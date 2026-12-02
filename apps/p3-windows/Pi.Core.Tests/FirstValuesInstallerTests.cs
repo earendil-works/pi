@@ -105,17 +105,21 @@ public sealed class FirstValuesInstallerTests
 	});
 
 	[TestMethod]
-	public void AFailedAddForValuesReplacedSinceFailsNoLaterWait() => TestThread.Run(thread =>
+	public void AFailedAddForValuesReplacedSinceFailsNoWaitBeforeOrAfter() => TestThread.Run(thread =>
 	{
 		installer.Trust(Pi);
 		installer.Update(Width(1000));
 		Finish(thread, 0, "one");
 		installer.Update(Width(1001));
+		// A load waits for 1001, and a resize goes back to 1000 (Astra, review round 3: the wait failed).
+		var before = installer.InstalledAsync();
 		installer.Update(Width(1000));
 		// The add of 1001 fails; 1000 is in place already (Astra, the Polish re-review: the owner link never loaded).
 		adds[1].Done.SetException(new InvalidOperationException("failed"));
 		thread.Drain();
-		Assert.IsTrue(installer.InstalledAsync().IsCompletedSuccessfully);
+		Assert.IsTrue(before.IsCompletedSuccessfully, "a wait started before the failure");
+		Assert.IsTrue(installer.InstalledAsync().IsCompletedSuccessfully, "a wait started after it");
+		Assert.AreEqual(2, adds.Count, "nothing added again");
 	});
 
 	[TestMethod]

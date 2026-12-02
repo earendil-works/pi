@@ -14,8 +14,8 @@ public sealed class RecoveryBudgetTests
 		var budget = new RecoveryBudget();
 		Recovery[] each =
 		[
-			new Recovery.SignInAgain(), new Recovery.PageProcessEnded(), new Recovery.Replaced(WebViewEnd.BrowserEnded),
-			new Recovery.Replaced(WebViewEnd.NoScriptInPlace),
+			new Recovery.SignInAgain(), new Recovery.PageProcessEnded(), new Recovery.PiGone(),
+			new Recovery.Replaced(WebViewEnd.BrowserEnded), new Recovery.Replaced(WebViewEnd.NoScriptInPlace),
 		];
 		foreach (var recovery in each) Assert.IsTrue(budget.Spend(recovery), $"{recovery} the first time");
 		foreach (var recovery in each) Assert.IsFalse(budget.Spend(recovery), $"{recovery} again");
