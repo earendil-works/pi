@@ -113,6 +113,7 @@ describe("the bases", () => {
 				"src/api/v1/sheet.ts",
 				"src/api/v1/sign-out.ts",
 				"src/api/v1/view-host.ts",
+				"src/api/v1/viewport.ts",
 				"src/api/v1/web.ts",
 				"src/api/v1/with-ticks.ts",
 				"src/app.ts",

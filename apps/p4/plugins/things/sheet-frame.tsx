@@ -5,9 +5,8 @@
 // (`useSheet`), so Back and the close button are one path.
 
 import { Drawer, IconButton, Modal, Stack } from "@earendil-works/elanor-react";
-import { CloseIcon } from "@earendil-works/p4/v1/web";
+import { CloseIcon, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactElement, ReactNode } from "react";
-import { useSyncExternalStore } from "react";
 import type { SheetFrameProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./sheet-frame.module.css";
@@ -16,7 +15,7 @@ import { useMessageText } from "./texts.ts";
 /** A sheet's frame: a modal on a wide viewport, a full-screen drawer on a phone. */
 export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 	const text = useMessageText();
-	const narrow = useSyncExternalStore(subscribeNarrow, isNarrow);
+	const narrow = useNarrowViewport();
 	const dismissed = (open: boolean) => {
 		if (!open) onClose();
 	};
@@ -64,18 +63,3 @@ type FrameTitle = ComponentType<{ readonly children: ReactNode }>;
 
 /** A frame's close part, rendered as the given button: Elanor's modal's or drawer's. */
 type FrameClose = ComponentType<{ readonly render: ReactElement; readonly children: ReactNode }>;
-
-/** Below 48rem of the viewport: the phone's form. */
-const NARROW = "(width < 48rem)";
-
-/** Whether the viewport is narrow now. */
-function isNarrow(): boolean {
-	return matchMedia(NARROW).matches;
-}
-
-/** Subscribes `changed` to the viewport crossing 48rem. */
-function subscribeNarrow(changed: () => void): () => void {
-	const query = matchMedia(NARROW);
-	query.addEventListener("change", changed);
-	return () => query.removeEventListener("change", changed);
-}

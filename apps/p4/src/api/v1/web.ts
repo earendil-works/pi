@@ -229,6 +229,7 @@ export {
 export { type Sheet, useSheet } from "./sheet.ts";
 export { pageSignIn, signOut } from "./sign-out.ts";
 export { useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
+export { useNarrowViewport } from "./viewport.ts";
 
 /**
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the

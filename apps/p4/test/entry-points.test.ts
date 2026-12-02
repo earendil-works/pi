@@ -303,6 +303,7 @@ describe("the entry points", () => {
 				"useMe",
 				"useMessageText",
 				"useNames",
+				"useNarrowViewport",
 				"useOpenWorkspace",
 				"usePageView",
 				"usePicker",

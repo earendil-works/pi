@@ -541,6 +541,26 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (true || plugins.some((plugin) =>",
 		tests: ["test/testing.test.ts"],
 	},
+	{
+		rule: "ERNDL-1311 polish: the viewport's form is known at a component's first render",
+		file: "src/api/v1/viewport.ts",
+		find: "export function useNarrowViewport(): boolean {\n\treturn useSyncExternalStore(subscribe, isNarrow);\n}",
+		// The form read only once a subscription ran: the first render takes the desktop's.
+		replace:
+			"let subscribed = false;\nexport function useNarrowViewport(): boolean {\n\treturn useSyncExternalStore((changed) => { const stop = subscribe(changed); setTimeout(() => { subscribed = true; changed(); }); return stop; }, () => subscribed && isNarrow());\n}",
+		tests: ["plugins/layout/test/pane-layout.test.ts"],
+		fails: "every form the layout took",
+	},
+	{
+		rule: "ERNDL-1311 polish: the viewport's form follows the viewport across 48rem",
+		file: "src/api/v1/viewport.ts",
+		find: 'query.addEventListener("change", changed);',
+		replace: "",
+		// The pane grid's case: nothing else re-renders it as the viewport changes (the chrome's frame is re-rendered by
+		// other hooks then, so its case passes without the subscription).
+		tests: ["plugins/layout/test/pane-layout.test.ts"],
+		fails: `document.querySelector('[data-items] [data-form="chips"] [data-pane-chip="p1"]') !== null`,
+	},
 ];
 
 await mutate(MUTATIONS);

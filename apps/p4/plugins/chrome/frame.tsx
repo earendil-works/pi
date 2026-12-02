@@ -12,6 +12,7 @@ import {
 	type PageShown,
 	PageView,
 	useMessages,
+	useNarrowViewport,
 	usePageView,
 	useRegistry,
 	useRoute,
@@ -29,7 +30,6 @@ import { TopBar } from "./top-bar.tsx";
 import { SlotProvider, useSlotFilled } from "./top-bar-slot.tsx";
 import { ViewBoundary } from "./view-boundary.tsx";
 import { useViewMenu } from "./view-menu.tsx";
-import { useNarrowViewport } from "./viewport.ts";
 
 /** The frame: the page's holds, the slot for the top view's controls, the chrome and the view. */
 export function Frame() {
