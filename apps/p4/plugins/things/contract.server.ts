@@ -44,7 +44,8 @@ import { AGENTS, ATTENTION, Caller, CleanupSource, callerKeyOf, Item, ManagedBy,
 import type { ServerHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
-import type { ListSource } from "./list-rows.ts";
+import type { ListSource, LocateSource } from "./list-rows.ts";
+import type { LocateAnswer } from "./locate.ts";
 import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
@@ -376,11 +377,6 @@ export const ThingsStore = local("things.store", {
 		makeWorkspaceGroup: method(obj({ workspace: str(), name: str({ min: 1, max: 200 }), source: Source }), str()),
 		/** Puts a person into a group as `source` did (a second source: a second row). */
 		addToGroup: method(obj({ group: str(), person: str(), source: Source, caller: opt(Caller) })),
-		/** The parties `caller` may put into `workspace` whose name has `query` in it, by name (`Workspace.picker`). */
-		picker: method(
-			obj({ workspace: str(), caller: Caller, query: str({ max: 200 }) }),
-			arr(obj({ party: Party, name: str() })),
-		),
 		/**
 		 * Replaces the groups sign-in provider `provider` put `person` in with `groups` (names; a group of the provider
 		 * of that name is made when missing): only `SignInFlow` calls it, so provider groups change only through it.
@@ -568,6 +564,14 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<FollowAttachment<readonly unknown[]> | undefined>;
+	/**
+	 * Attaches to where one target sits for a caller (`source`; `Locate` follows it), live; `undefined` once ended.
+	 */
+	locate(
+		source: LocateSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<LocateAnswer> | undefined>;
 	/** Attaches to what `caller` may do with `group` (`GroupAccess` follows it); `undefined` once ended. */
 	group(
 		group: string,

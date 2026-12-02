@@ -75,15 +75,21 @@ const MARKS = {
 	indexes: { byRow: byEq("row"), mine: byEq("person", "mark") },
 } as const;
 
-const PERSONS = { columns: ["person", "name", "owner"] } as const;
+// Every person, an owner or not (index `by_owner`: the owner's picker).
+const PERSONS = { columns: ["person", "name", "owner"], indexes: { byOwner: byEq("owner") } } as const;
 
 /** A kind's summary form, as the store recorded it (`summaries.ts`): every row, keyed by kind. */
 const SUMMARY_FORMS = {} as const;
 
-// A workspace's own Guests group by its manager (index `outside_of`).
+// A workspace's own Guests group by its manager (index `outside_of`); a manager's groups (index `by_manager`); every
+// group, outside or not (index `by_outside`: the owner's picker).
 const GROUPS = {
 	columns: ["group", "name", "managedBy", "managedByKey", "outside"],
-	indexes: { outsideOf: byEq("managedByKey", "outside") },
+	indexes: {
+		outsideOf: byEq("managedByKey", "outside"),
+		ofManager: byEq("managedByKey"),
+		byOutside: byEq("outside"),
+	},
 } as const;
 
 const GROUP_MEMBERS = {
@@ -185,4 +191,6 @@ export type MemberLine = NonNullable<ReturnType<Caches["members"]["get"]>>;
 export type SwitchLine = NonNullable<ReturnType<Caches["switches"]["get"]>>;
 export type TickLine = NonNullable<ReturnType<Caches["ticks"]["get"]>>;
 export type GroupLine = NonNullable<ReturnType<Caches["groups"]["get"]>>;
+export type PersonLine = NonNullable<ReturnType<Caches["persons"]["get"]>>;
+export type GroupMemberLine = NonNullable<ReturnType<Caches["groupMembers"]["get"]>>;
 export type MarkLine = NonNullable<ReturnType<Caches["marks"]["get"]>>;

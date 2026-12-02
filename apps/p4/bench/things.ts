@@ -17,8 +17,8 @@
 // of its agent holders, and one at a leaf; a plain workspace made by server code; a removal's first commit; a source's
 // cleanup with 50 persons it made; on p4 also a rename reaching 1,000 holders (reads and time), a link elsewhere
 // (the linked workspace read again, its join bringing the new `linkCount`: no keyed read, only that workspace's views
-// asked); the picker of a person in Pi and the owner's, a leaf commit while that
-// person holds 15 groups (their views asked by it), and a leaf commit asking 30 group views that all look at it; and on
+// asked); the picker of a person in Pi holding Manage people there and the owner's (on p4 its list held and read
+// to its end: the offer computed whole), a leaf commit while that person holds 15 groups (their views asked by it), and a leaf commit asking 30 group views that all look at it; and on
 // p4 a kind implementing an interface (ERNDL-1346): the heap per holder of a remote device (1,000 session agents
 // holding one) beside the same holds of a plain kind with the device's merged members and ticks
 // (`bench.device-twin`), and the remote device's plugin uninstalled and reinstalled with 100 holders of a remote
@@ -53,6 +53,7 @@ import {
 	openStore,
 	type P4Principal,
 	type ParamsOf,
+	PickerList,
 	type Reference,
 	Server,
 	sqliteBackend,
@@ -106,7 +107,10 @@ export type BenchSide = {
 	boards(workspace: string, caller: string): Promise<string[]>;
 	/** The machine owner's person. */
 	owner(): Promise<string>;
-	/** How many parties the picker offers person `person` in `workspace`. */
+	/**
+	 * How many parties the picker offers person `person` (holding Manage people there) in `workspace`: on p4 its list
+	 * held (the offer computed whole) and read to its end.
+	 */
 	picker(workspace: string, person: string): Promise<number>;
 	/** The side's `Group` contract (params `{ group }`). */
 	readonly groupContract: Contract;
@@ -502,8 +506,7 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 			return boards;
 		},
 		owner: async () => (await s.machineOwner({}, context)).person,
-		picker: async (workspace, person) =>
-			(await s.picker({ workspace, caller: { kind: "person", person }, query: "" }, context)).length,
+		picker: (workspace, person) => pickerOffered(host, workspace, person),
 		groupContract: Group,
 		reloadThings: async () => {
 			const report = await host.reload(
@@ -600,6 +603,21 @@ async function clientOf(server: Host<P4Principal>, principal: P4Principal): Prom
 	client.connect(toServer, { principal: { kind: "server" } }, context);
 	await client.load([], context);
 	return client;
+}
+
+/** How many parties p4's picker (`PickerList`) offers `person` in `workspace`: held from a client, read to its end. */
+async function pickerOffered(server: Host<P4Principal>, workspace: string, person: string): Promise<number> {
+	const client = await clientOf(server, { kind: "person", id: person, name: person });
+	const ref = client.hold(PickerList, { workspace, view: "bench", query: "", purpose: "party" }, context);
+	const watch = await ref.list.watch(context);
+	watch.start(async () => {});
+	await until(ref.list, (list) => list !== undefined, context);
+	while (ref.list.value.moreAfter) await ref.more(context);
+	const offered = ref.list.value.rows.length;
+	await watch.stop();
+	ref.release();
+	await client.close(context);
+	return offered;
 }
 
 /** The settled heap in KiB. */
@@ -825,6 +843,10 @@ async function people(
 	const { pi } = side;
 	const pia = await side.person("Pia", BY);
 	await side.putParty(pi, { kind: "person", person: pia }, BY);
+	// The picker is a Manage people holder's (p4's list admits no one else).
+	await side.setTicks(BY, [
+		{ workspace: pi, thing: pi, party: { kind: "person", person: pia }, tick: "managePeople", gives: true },
+	]);
 	const owner = await side.owner();
 	const pickers = async (person: string) => {
 		const times: number[] = [];

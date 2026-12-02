@@ -27,9 +27,6 @@ import {
 	type PartyRow,
 	PartyRowOrder,
 	PeopleList,
-	PickerList,
-	type PickerRow,
-	PickerRowOrder,
 	type Reference,
 	RootsList,
 	type ThingListRow,
@@ -52,12 +49,11 @@ const ROWS = {
 	[ChildrenList.name]: { member: "children", order: ChildRowOrder },
 	[RootsList.name]: { member: "children", order: ChildRowOrder },
 	[PeopleList.name]: { member: "parties", order: PartyRowOrder },
-	[PickerList.name]: { member: "picker", order: PickerRowOrder },
 	[WhoMay.name]: { member: "lines", order: LineOrder },
 } as const satisfies Record<string, { member: RowsMember; order: OrderedMember }>;
 
 /** A member of `FixtureRows`. */
-type RowsMember = "things" | "managed" | "children" | "parties" | "picker" | "lines";
+type RowsMember = "things" | "managed" | "children" | "parties" | "lines";
 
 /** The list objects' rows entry by contract name (a test names one of them). */
 const rowsOf = (list: string) => (ROWS as Record<string, (typeof ROWS)[keyof typeof ROWS]>)[list]!;
@@ -96,7 +92,6 @@ export default defineFacet((host) => {
 			managed: rows<ManagedRow>(),
 			children: rows<ChildRow>(),
 			parties: rows<PartyRow>(),
-			picker: rows<PickerRow>(),
 			lines: rows<Line>(),
 		};
 	});
@@ -106,21 +101,8 @@ export default defineFacet((host) => {
 		ticks: self.follow(async (follower) => store.ticks(key).attach(follower) as never),
 	}));
 	// The lists the things layer's World doesn't serve yet (ERNDL-1379's 4a serves the things, managed, linkable and
-	// people lists; the children and roots lists come with 4b).
-	for (const Type of [ChildrenList, RootsList, PickerList]) serveList(host, Type, store);
-	host.serve(
-		Locate,
-		(params, principal, _admitted, self) => ({
-			located: self.get(FixtureValues, { key: fixtureKey(Locate.name, params, callerKey(principal)) }).located,
-		}),
-		{
-			admit: (params, principal, self) =>
-				self.derive(
-					[self.get(FixtureValues, { key: fixtureKey(Locate.name, params, callerKey(principal)) }).located],
-					([answer]) => (answer.kind === "denied" ? DENIED : allow({})),
-				),
-		},
-	);
+	// people lists, the picker and `Locate`; the children and roots lists come with 4b).
+	for (const Type of [ChildrenList, RootsList]) serveList(host, Type, store);
 	host.serve(
 		WhoMay,
 		(params, principal, _admitted, self) => {
@@ -137,7 +119,7 @@ export default defineFacet((host) => {
 });
 
 /** The list objects served from `FixtureRows`. */
-type ListObject = typeof ChildrenList | typeof RootsList | typeof PickerList;
+type ListObject = typeof ChildrenList | typeof RootsList;
 
 /** Serves list object `Type`: the rows a test wrote for its params and caller, paged. */
 function serveList(host: FacetHost<P4Principal>, Type: ListObject, store: FixtureStore): void {

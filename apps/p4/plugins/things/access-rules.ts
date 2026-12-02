@@ -20,6 +20,7 @@ import {
 	agentCounts,
 	answerOf,
 	type Counted,
+	countsAt,
 	GONE,
 	type KindsLookup,
 	NOBODY,
@@ -30,6 +31,7 @@ import {
 	ownHere,
 	type PersonEntries,
 	personCounts,
+	seesPeople,
 	type ThingHere,
 	type WorkspaceAccess,
 	type WorkspaceEntries,
@@ -56,14 +58,10 @@ export type Asks = {
 };
 
 /**
- * What the picker offers `caller` (decision 106): the party keys present in `workspace` (if any) and in each of
- * `candidates` where the caller counts as present, persons hidden there left out.
+ * What the picker offers `caller` (decision 106) at `candidates`: the party keys present in each where the caller sees
+ * people (counts there as more than a guest: `seesPeople`), persons hidden there left out.
  */
-export type Offered = (
-	workspace: string | undefined,
-	candidates: Iterable<string>,
-	caller: Caller,
-) => ReadonlySet<string>;
+export type Offered = (candidates: Iterable<string>, caller: Caller) => ReadonlySet<string>;
 
 /**
  * Who asks, as the rules read them once per question: the asker, a person's entries (two keyed reads per group, made
@@ -76,6 +74,21 @@ export type Who = {
 	readonly everything: boolean;
 	readonly personKey: string | undefined;
 };
+
+/**
+ * The keys of the parties `who` counts as where they are put in: a person's own and their groups', an agent's named
+ * party; none for the Agents party and the server (no member row names them).
+ */
+export function partyKeysOf(who: Who): readonly string[] {
+	switch (who.asker.kind) {
+		case "person":
+			return [who.personKey!, ...who.entries!.groups.map(({ party }) => party)];
+		case "agent":
+			return [partyKey(who.asker)];
+		default:
+			return [];
+	}
+}
 
 /**
  * What an asker's `makes` in a workspace were computed from: its own Make rows, the asker's counted parties there and
@@ -138,18 +151,65 @@ export class AccessRules implements Asks {
 	}
 
 	/** What the picker offers `caller` (`Offered`). */
-	offered(workspace: string | undefined, candidates: Iterable<string>, caller: Caller): ReadonlySet<string> {
+	offered(candidates: Iterable<string>, caller: Caller): ReadonlySet<string> {
 		const who = this.who(caller);
 		const parties = new Set<string>();
-		const add = (access: WorkspaceAccess) => {
-			for (const party of access.present) if (!access.hidden.has(party)) parties.add(party);
-		};
-		if (workspace !== undefined) add(this.accessOf(workspace));
 		for (const at of candidates) {
 			const access = this.accessOf(at);
-			if (this.counted(access, who) !== NOBODY) add(access);
+			if (!seesPeople(this.counted(access, who))) continue;
+			for (const party of access.present) if (!access.hidden.has(party)) parties.add(party);
 		}
 		return parties;
+	}
+
+	/**
+	 * Whether `who` sees people in `workspace` (`seesPeople` of whom they count as there: more than a guest, through
+	 * their person or a group that isn't outside, or as an agent), read by key as `presentAt` is: where the picker
+	 * offers what is present.
+	 */
+	seesPeopleAt(workspace: string, who: Who): boolean {
+		const { asker, entries } = who;
+		switch (asker.kind) {
+			case "person":
+				return this.#countsAt(workspace, who, [
+					who.personKey!,
+					...entries!.groups.filter(({ outside }) => !outside).map(({ party }) => party),
+				]);
+			case "agent":
+				return this.#countsAt(workspace, who, [partyKey(asker)]);
+			default:
+				return false;
+		}
+	}
+
+	/**
+	 * Whether `who` is present in `workspace` (let in on its own thing: counted there; an owner and the server wherever
+	 * it exists), read by key (`#countsAt`). What names a session's agent (the hidden-names rule).
+	 */
+	presentAt(workspace: string, who: Who): boolean {
+		return this.#countsAt(workspace, who, who.everything ? undefined : partyKeysOf(who));
+	}
+
+	/**
+	 * Rule 4 at one workspace, read by key: whether one of `parties` of `who` (a person's own first) counts in
+	 * `workspace`, from the parent's result and the workspace's own member and switch rows of those parties, never its
+	 * entries (`countsAt`); `undefined`: anyone (an owner, the server) while the workspace exists.
+	 */
+	#countsAt(workspace: string, who: Who, parties: readonly string[] | undefined): boolean {
+		const line = this.reads.workspaces.get({ workspace });
+		if (line === undefined) return false;
+		const above = line.parent === "" ? ABOVE_THE_ROOT : this.accessOf(line.parent);
+		if (above === GONE) return false;
+		if (parties === undefined) return true;
+		const { members, switches } = this.reads;
+		return countsAt(
+			above,
+			line.showsPeople,
+			parties,
+			who.asker.kind === "person",
+			(party) => members.get({ workspace, partyKey: party }) !== undefined,
+			(party) => switches.get({ workspace, itemKey: party })?.shown,
+		);
 	}
 
 	mayChange(group: string, caller: Caller): boolean {

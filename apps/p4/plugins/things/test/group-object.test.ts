@@ -2,8 +2,9 @@
 // group's members show to its members, the owners, its managers and those it is present for (Leo holds Kids' members
 // through Family, where Kids is put in; Kids taken out of Family turns his hold denied, live); anyone else is denied; a
 // workspace-managed group's members are changed by a holder of Manage people in the managing workspace, a
-// people-managed one's by owners only, a provider's or a share's by nobody here; an added member must be one the picker
-// offers the caller; the members list pages; a group view goes with its last holder (no growth, GC).
+// people-managed one's by owners only, a provider's or a share's by nobody here; a guest sees no group's members where
+// they count only as a guest; an added member must be one the picker offers the caller; the members list pages; a group
+// view goes with its last holder (no growth, GC).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -110,6 +111,30 @@ describe("who sees a group", () => {
 			"forbidden",
 			"notGiven",
 		);
+	});
+});
+
+describe("what a guest sees of a group", () => {
+	it("denies a guest a group put in where they count only as a guest: they see no group's members there", async () => {
+		// ERNDL-1247 test 5: a guest sees no other members, a group's included.
+		const deploy = await plain(pi, "Deploy");
+		const guests = await store.makeGroup(
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: deploy }, outside: true },
+			context,
+		);
+		const kim = await person("Kim");
+		await store.addToGroup({ group: guests, person: kim.id, source: BY }, context);
+		await store.putParty({ workspace: deploy, party: groupParty(guests), source: BY }, context);
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
+		await store.putParty({ workspace: deploy, party: groupParty(kids), source: BY }, context);
+		await refused(
+			holding(kim, kids, async () => null),
+			"forbidden",
+			"notGiven",
+		);
+		// Put in by name, Kim counts as everyone there and sees it.
+		await store.putParty({ workspace: deploy, party: { kind: "person", person: kim.id }, source: BY }, context);
+		await holding(kim, kids, async (ref) => assert.equal(ref.info.value.name, "Kids"));
 	});
 });
 

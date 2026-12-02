@@ -765,7 +765,7 @@ describe("the World's own mechanics, on its caches", () => {
 		for (let i = 0; i < 256; i++) held.push(await w.attach(`s${i}`, { kind: "person", person: `p${i}` }, told([])));
 		assert.equal(w.held().memos, 257);
 		for (const attached of held) attached?.detach();
-		assert.deepEqual(w.held(), { memos: 1, views: 0, watched: 0 });
+		assert.deepEqual(w.held(), { memos: 1, views: 0, watched: 0, offers: 0 });
 	});
 
 	it("a group put in where its caller is present tells their group view (a new line of the party's)", async (t) => {

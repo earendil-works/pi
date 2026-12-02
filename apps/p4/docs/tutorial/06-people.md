@@ -192,9 +192,8 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 
 Names leak too, so the server filters every people list (the picker, Who is here, a group's members, chapter 7's
 Who may) before it searches, sorts or sends anything:
-- **The picker** offers only parties present where the caller is present (the owner: anyone). On ERNDL-1379's branch:
-  where the caller is present as more than a guest, plus, for a put-in, the groups the workspace manages; it reads its
-  rows at each search, never followed.
+- **The picker** offers only parties present where the caller is present as more than a guest (the owner: anyone),
+  and for a put-in into a workspace the groups that workspace manages, also when they are put in nowhere.
 - **Guests** see no other members of a workspace and no group's members: Kim's Who is here in Weekly shop lists no
   one but her.
 - **A group's members** show to its managers and to members present where it is put in.

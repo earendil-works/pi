@@ -1,12 +1,15 @@
-// One computed list's source in the World (target §14): the rows of a list for one caller in one workspace, computed
-// whole when the World asks again (`list-rows.ts`), kept in the list's order, and told to its observer as the splices
-// that turn the rows before into the rows now (Chord's `sortedSplices`: a row equal to its row before keeps its object
-// and sends nothing). It is a plain ordered source (`self.ordered(attach)`): immutable arrays, each told in the batch
-// running (inside the commit's `world.apply`), so its windows' frames are the commit's.
+// The World's computed sources (target §14): what one caller sees in one workspace, computed whole when the World asks
+// again (`world.ts`: a change at or above the workspace, the caller's person, the kinds, a shown field of one of its
+// things, a group under a manager at or above it), and told in the batch running (inside the commit's `world.apply`),
+// so its holders' frames are the commit's. Two shapes: a list's rows (`RowsSource`, `list-rows.ts`), kept in the list's
+// order and told as the splices that turn the rows before into the rows now (Chord's `sortedSplices`: a row equal to
+// its row before keeps its object and sends nothing), a plain ordered source (`self.ordered(attach)`) of immutable
+// arrays; and one keyed value (`ValueSource`: where one target sits, `Locate`), told whole when it differs.
 
 import {
 	type Context,
 	type FollowObserver,
+	type JsonValue,
 	type OrderedMember,
 	reportError,
 	type Schema,
@@ -15,28 +18,49 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Asker } from "./callers.ts";
 
-/** What a computed list's source is: where and for whom, its order, and how its rows are computed now. */
-export type RowsSpec<S extends Schema> = {
-	readonly workspace: string;
-	readonly asker: Asker;
+/**
+ * What a computed source is about: where and for whom, and whether it reads groups' rows (a group made, renamed or
+ * gone under a manager at or above `workspace` asks it again).
+ */
+export type SourceSpec = { readonly workspace: string; readonly asker: Asker; readonly groups: boolean };
+
+/** A computed list's source: what it is about, its order, and how its rows are computed now. */
+export type RowsSpec<S extends Schema> = SourceSpec & {
 	readonly order: OrderedMember<S>;
 	readonly compute: () => Static<S>[];
 };
 
+/** A computed value's source: what it is about, and how its value is computed now. */
+export type ValueSpec<T extends JsonValue> = SourceSpec & { readonly compute: () => T };
+
+/** A source the World asks again (see the file's head). */
+export interface AskedSource {
+	readonly spec: SourceSpec;
+	/** Computes it the first time, answering that (once the World filed it: its workspace's result is kept then). */
+	start(): unknown;
+	/** Computes it again and tells what changed, if anything. */
+	ask(context: Context): void;
+	/** Ends it (the World closed): its holders fail with their last value, and attach to the next World. */
+	end(error: unknown): void;
+}
+
 /** One attached computed list (see the file's head). */
-export class RowsSource<S extends Schema = Schema> {
+export class RowsSource<S extends Schema = Schema> implements AskedSource {
 	readonly spec: RowsSpec<S>;
 	readonly #observer: FollowObserver<unknown>;
 	/** The rows told last, in order. */
-	rows: readonly Static<S>[];
+	rows: readonly Static<S>[] = [];
 
 	constructor(spec: RowsSpec<S>, observer: FollowObserver<unknown>) {
 		this.spec = spec;
 		this.#observer = observer;
-		this.rows = sorted(spec.compute(), spec.order);
 	}
 
-	/** Computes the rows again and tells the splices from the rows before, when anything changed. */
+	start(): readonly Static<S>[] {
+		this.rows = sorted(this.spec.compute(), this.spec.order);
+		return this.rows;
+	}
+
 	ask(context: Context): void {
 		const after = sorted(this.spec.compute(), this.spec.order);
 		const ops = sortedSplices(this.rows, after, this.spec.order);
@@ -49,7 +73,40 @@ export class RowsSource<S extends Schema = Schema> {
 		}
 	}
 
-	/** Ends it (the World closed): its lists fail with their last rows, and attach to the next World. */
+	end(error: unknown): void {
+		this.#observer.end({ kind: "failed", error });
+	}
+}
+
+/** One attached computed value (see the file's head). */
+export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource {
+	readonly spec: ValueSpec<T>;
+	readonly #observer: FollowObserver<unknown>;
+	/** The value told last (`undefined` until it started). */
+	#value: T | undefined;
+
+	constructor(spec: ValueSpec<T>, observer: FollowObserver<unknown>) {
+		this.spec = spec;
+		this.#observer = observer;
+	}
+
+	start(): T {
+		const value = this.spec.compute();
+		this.#value = value;
+		return value;
+	}
+
+	ask(context: Context): void {
+		const after = this.spec.compute();
+		if (sameValue(this.#value, after)) return;
+		this.#value = after;
+		try {
+			this.#observer.advance({ kind: "value", value: after, ops: [["r", after]], retired: false }, context);
+		} catch (error) {
+			reportError("things: a value's source failed", error, context);
+		}
+	}
+
 	end(error: unknown): void {
 		this.#observer.end({ kind: "failed", error });
 	}
@@ -58,4 +115,15 @@ export class RowsSource<S extends Schema = Schema> {
 /** `rows` sorted in `order` (the array is the caller's, sorted in place). */
 function sorted<S extends Schema>(rows: Static<S>[], order: OrderedMember<S>): Static<S>[] {
 	return rows.sort((a, b) => order.compare(a, b));
+}
+
+/** Whether two JSON values say the same, member by member. */
+function sameValue(a: JsonValue | undefined, b: JsonValue | undefined): boolean {
+	if (a === b) return true;
+	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+	if (Array.isArray(a))
+		return Array.isArray(b) && a.length === b.length && a.every((item, i) => sameValue(item, b[i]));
+	if (Array.isArray(b)) return false;
+	const keys = Object.keys(a);
+	return keys.length === Object.keys(b).length && keys.every((key) => sameValue(a[key], b[key]));
 }

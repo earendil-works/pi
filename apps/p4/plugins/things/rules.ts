@@ -22,6 +22,11 @@ import type { AppInfo } from "./workspace.ts";
 /** A party's key (`partyKey`), as the maps in memory are keyed. */
 export type PartyKey = string;
 
+/** Whether party key `key` names a person, a group or one session's agent (everyone here and the agents are lines). */
+export function isNamedParty(key: PartyKey): boolean {
+	return key.startsWith("person/") || key.startsWith("group/") || key.startsWith("agent/");
+}
+
 /** Whom a grant's ticks are for, by its party: `agents` for the agents and one session's agent, else `people`. */
 export type Audience = "agents" | "people";
 

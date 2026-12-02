@@ -3,7 +3,8 @@
 // forgotten, nothing is read again after a commit; a write tells nothing by hand, the caches' change feed says which
 // rows changed. This part answers what a workspace gives a caller (`Gives`, every admission's source) and what a caller
 // may do with a group (`GroupAccess`), through the access rules (`access-rules.ts`) over its memos; and it keeps the
-// World views (`world-views.ts`) current.
+// World views (`world-views.ts`), the computed lists and `Locate`'s answers (`world-rows.ts`, `list-rows.ts`) and the
+// people pickers' offers (`picker-offers.ts`) current.
 //
 // What a workspace ends up with (`WorkspaceAccess`, the rules' rules 1 to 3) is computed from its parent's and its own
 // entries (`entries.ts`, five keyed cache reads) and memoized only where it is asked again and again: at a workspace
@@ -39,10 +40,12 @@ import type { Caches, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
 import { type Caller, partyKey } from "./contract.ts";
 import { entriesOfRow, personOf } from "./entries.ts";
-import type { ListReads } from "./list-rows.ts";
+import { type ListReads, type ListSource, type LocateSource, locatedOf, rowsSpecOf } from "./list-rows.ts";
+import type { LocateAnswer } from "./locate.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRows, sameCatalog, sameMakeRows } from "./makes.ts";
 import type { Mark } from "./marks.ts";
+import { PickerOffers } from "./picker-offers.ts";
 import {
 	ABOVE_THE_ROOT,
 	type Answer,
@@ -55,11 +58,12 @@ import {
 	ownerAnswer,
 	ownHere,
 	sameAnswer,
+	seesPeople,
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "./rules.ts";
 import type { SummaryReads } from "./summaries.ts";
-import { RowsSource, type RowsSpec } from "./world-rows.ts";
+import { type AskedSource, RowsSource, type RowsSpec, ValueSource } from "./world-rows.ts";
 import type { ViewerState } from "./world-view.ts";
 import type { ViewSpec } from "./world-view-spec.ts";
 import { Views } from "./world-views.ts";
@@ -125,6 +129,9 @@ type Pending = {
 	readonly shown: Set<string>;
 	readonly persons: Set<string>;
 	readonly parties: Set<string>;
+	/** The workspaces whose own groups were made, renamed or removed; whether owners' (`people`'s) were. */
+	readonly groupsOf: Set<string>;
+	peopleGroups: boolean;
 };
 
 const NO_ANSWERS: Answers = {};
@@ -163,10 +170,15 @@ export class World {
 	readonly #groupViews = new Set<GroupView>();
 	readonly #groupViewsAt = new Map<string, Set<GroupView>>();
 	readonly #groupViewsOf = new Map<string, Set<GroupView>>();
-	/** The computed lists' sources (`world-rows.ts`), by workspace and by person: asked as the `Gives` views are. */
-	readonly #lists = new Set<RowsSource>();
-	readonly #listsAt = new Map<string, Set<RowsSource>>();
-	readonly #listsOf = new Map<string, Set<RowsSource>>();
+	/**
+	 * The computed sources (`world-rows.ts`: the lists' rows, `Locate`'s answers), by workspace and by person: asked
+	 * as the `Gives` views are.
+	 */
+	readonly #lists = new Set<AskedSource>();
+	readonly #listsAt = new Map<string, Set<AskedSource>>();
+	readonly #listsOf = new Map<string, Set<AskedSource>>();
+	/** The people pickers' offers and sources (`picker-offers.ts`), kept by count commit by commit. */
+	readonly #pickers: PickerOffers;
 	/**
 	 * The watched workspaces (a view at them, or a group view looking at them) by each of their ancestors: what a
 	 * change at a workspace reaches below it, by key; and the ancestors each was filed under.
@@ -193,6 +205,7 @@ export class World {
 			reported: this.#reported,
 			context,
 		});
+		this.#pickers = new PickerOffers({ rules: this.rules, c }, context);
 		this.views = new Views(
 			c,
 			{
@@ -308,12 +321,16 @@ export class World {
 		return { value: view.last, detach: () => this.#detachGroup(view) };
 	}
 
-	/** What is held: the memoized workspaces, the views of both kinds attached, the watched workspaces. */
-	held(): { readonly memos: number; readonly views: number; readonly watched: number } {
+	/**
+	 * What is held: the memoized workspaces, the views of both kinds and the computed lists attached, the watched
+	 * workspaces, the pickers' offers.
+	 */
+	held(): { readonly memos: number; readonly views: number; readonly watched: number; readonly offers: number } {
 		return {
 			memos: this.#memos.size,
 			views: this.#views.size + this.#groupViews.size + this.#lists.size,
 			watched: this.#ancestorsOf.size,
+			offers: this.#pickers.size,
 		};
 	}
 
@@ -341,6 +358,7 @@ export class World {
 		this.#memoKids.clear();
 		for (const observer of observers) observer.end({ kind: "failed", error });
 		for (const list of lists) list.end(error);
+		this.#pickers.close(error);
 		this.views.closeAll();
 	}
 
@@ -374,13 +392,17 @@ export class World {
 		const groups = commit.changes(c.groups);
 		// A group made or gone; its members' own rows tell their persons.
 		for (const { before, after } of groups) {
-			pending.parties.add(partyKey({ kind: "group", group: (after ?? before)!.group }));
+			const row = (after ?? before)!;
+			pending.parties.add(partyKey({ kind: "group", group: row.group }));
+			if (row.managedBy.kind === "workspace") pending.groupsOf.add(row.managedBy.workspace);
+			else if (row.managedBy.kind === "people") pending.peopleGroups = true;
 		}
-		for (const { before, after } of commit.changes(c.persons)) pending.persons.add((after ?? before)!.person);
-		for (const { before, after } of commit.changes(c.groupMembers)) {
-			pending.persons.add((after ?? before)!.person);
-		}
+		const persons = commit.changes(c.persons);
+		for (const { before, after } of persons) pending.persons.add((after ?? before)!.person);
+		const groupMembers = commit.changes(c.groupMembers);
+		for (const { before, after } of groupMembers) pending.persons.add((after ?? before)!.person);
 		this.#askGives(pending);
+		this.#pickers.apply({ lines, members, switches, persons, groups, groupMembers });
 		const marks = commit.changes(c.marks);
 		this.views.apply({ lines, things, links, members, switches, ticks, marks, groups, persons: pending.persons });
 		this.#context.telemetry.metrics?.histogram("things.world.apply").record(performance.now() - started);
@@ -401,10 +423,11 @@ export class World {
 
 	/**
 	 * Asks again the computed lists `pending` reaches: those at a watched workspace a change reached (`watched`), those
-	 * of a person it touched, and those at and below a workspace linking a thing whose shown fields changed.
+	 * of a person it touched, those at and below a workspace linking a thing whose shown fields changed, and those
+	 * reading groups at and below a workspace whose own groups changed (every one for owners' groups).
 	 */
 	#askLists(pending: Pending, watched: ReadonlySet<string>): void {
-		const asked = new Set<RowsSource>();
+		const asked = new Set<AskedSource>();
 		for (const at of watched) for (const list of this.#listsAt.get(at) ?? []) asked.add(list);
 		for (const person of pending.persons) for (const list of this.#listsOf.get(person) ?? []) asked.add(list);
 		for (const thing of pending.shown) {
@@ -412,13 +435,30 @@ export class World {
 			for (const { workspace } of this.c.links.index("byThing").get(thing).values()) linking.add(workspace);
 			for (const at of this.#watchedUnder(linking)) for (const list of this.#listsAt.get(at) ?? []) asked.add(list);
 		}
+		if (pending.peopleGroups) for (const list of this.#lists) if (list.spec.groups) asked.add(list);
+		for (const at of this.#watchedUnder(pending.groupsOf)) {
+			for (const list of this.#listsAt.get(at) ?? []) if (list.spec.groups) asked.add(list);
+		}
 		for (const list of asked) this.#askList(list);
 	}
 
 	/** Asks `list` again (counted: `things.world.lists`). */
-	#askList(list: RowsSource): void {
+	#askList(list: AskedSource): void {
 		this.#context.telemetry.metrics?.counter("things.world.lists").add(1);
 		list.ask(this.#context);
+	}
+
+	/**
+	 * Attaches a list's source (`source`: which list, where, for whom) told through `observer`: a people picker's over
+	 * its caller's offer, any other a computed list (`attachRows`). `undefined` once it closed.
+	 */
+	async attachList(
+		source: ListSource,
+		observer: FollowObserver<unknown>,
+	): Promise<FollowAttachment<readonly unknown[]> | undefined> {
+		if (!this.open) return undefined;
+		if (source.list === "picker") return this.#pickers.attach(source, observer);
+		return this.attachRows(rowsSpecOf(this.listReads(), source), observer);
 	}
 
 	/**
@@ -430,18 +470,46 @@ export class World {
 		observer: FollowObserver<unknown>,
 	): Promise<FollowAttachment<readonly Static<S>[]> | undefined> {
 		if (!this.open) return undefined;
-		// Filed before its first rows are computed: its workspace's result is kept from then on (`#keeps`).
-		if (!this.#watched(spec.workspace)) this.#fileWatched(spec.workspace);
-		const list = new RowsSource(spec, observer) as RowsSource;
-		this.#lists.add(list);
-		addTo(this.#listsAt, spec.workspace, list);
-		if (spec.asker.kind === "person") addTo(this.#listsOf, spec.asker.person, list);
+		const list = this.#fileList(new RowsSource(spec, observer));
+		return { value: list.start(), detach: () => this.#detachList(list) };
+	}
+
+	/**
+	 * Attaches where one target sits for a caller (`Locate`; `source`: which target, where, for whom) told through
+	 * `observer`: answers it now, and tells it again whenever it changes until `detach`; `undefined` once it closed.
+	 */
+	async attachLocate(
+		source: LocateSource,
+		observer: FollowObserver<unknown>,
+	): Promise<FollowAttachment<LocateAnswer> | undefined> {
+		if (!this.open) return undefined;
+		const reads = this.listReads();
+		const spec = {
+			workspace: source.workspace,
+			asker: source.asker,
+			groups: false,
+			compute: () => locatedOf(reads, source),
+		};
+		const located = this.#fileList(new ValueSource(spec, observer));
+		return { value: located.start(), detach: () => this.#detachList(located) };
+	}
+
+	/**
+	 * Files `source` where commits find it, its workspace watched, before the caller starts it (its first computation
+	 * keeps that workspace's result from then on: `#keeps`).
+	 */
+	#fileList<A extends AskedSource>(source: A): A {
+		const { workspace, asker } = source.spec;
+		if (!this.#watched(workspace)) this.#fileWatched(workspace);
+		this.#lists.add(source);
+		addTo(this.#listsAt, workspace, source);
+		if (asker.kind === "person") addTo(this.#listsOf, asker.person, source);
 		this.#context.telemetry.metrics?.counter("things.world.attaches").add(1);
-		return { value: list.rows as readonly Static<S>[], detach: () => this.#detachList(list) };
+		return source;
 	}
 
 	/** Stops `list`; its workspace's memo goes with the last watcher unless workspaces below keep it. */
-	#detachList(list: RowsSource): void {
+	#detachList(list: AskedSource): void {
 		if (!this.#lists.delete(list)) return;
 		const { workspace, asker } = list.spec;
 		removeFrom(this.#listsAt, workspace, list);
@@ -692,8 +760,8 @@ export class World {
 	/**
 	 * `view`'s access at its kept meetings: the manager check (an owner for a `people`-managed group; Manage people at
 	 * the managing workspace itself for a workspace-managed one; nobody here for one a share, a provider or a plugin
-	 * manages) gives `change`; a manager, an owner, a member, or a person the group is present for where they meet may
-	 * `see`. Records where it looked.
+	 * manages) gives `change`; a manager, an owner, a member, or a person the group is present for where they meet and
+	 * they see people (`seesPeople`) may `see`. Records where it looked.
 	 */
 	#judgeGroup(view: GroupView, who: Who): void {
 		const { group, caller } = view;
@@ -715,7 +783,8 @@ export class World {
 		}
 		for (const at of view.meetings) {
 			const access = this.#accessOf(at);
-			if (access.present.has(target) && this.rules.counted(access, who) !== NOBODY) {
+			// Only where they see people (more than a guest there, target §10): a guest sees no group's members.
+			if (access.present.has(target) && seesPeople(this.rules.counted(access, who))) {
 				looked.add(at);
 				view.last = "see";
 				return;
@@ -896,6 +965,8 @@ function emptyPending(): Pending {
 		shown: new Set(),
 		persons: new Set(),
 		parties: new Set(),
+		groupsOf: new Set(),
+		peopleGroups: false,
 	};
 }
 

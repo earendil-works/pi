@@ -17,7 +17,6 @@ import {
 	method,
 	obj,
 	PartyRowOrder,
-	PickerRowOrder,
 	str,
 	ThingRowOrder,
 	union,
@@ -57,7 +56,6 @@ export const FixtureRows = local("things-fixtures.rows", {
 		managed: ManagedRowOrder,
 		children: ChildRowOrder,
 		parties: PartyRowOrder,
-		picker: PickerRowOrder,
 		lines: LineOrder,
 	},
 });

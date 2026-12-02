@@ -3,7 +3,7 @@
 // only): anyone present is let in with zero workspace ticks and sees its info and what they may make there; each
 // workspace tick they hold grants its members (Link: `linkThing`, `unlinkThing`, `moveThing`, `archiveThing`; Hide:
 // `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`; Manage people: `putIn`, `takeOut`, `hideParty`,
-// `setShowsPeople`, `makeGroup`, `picker`, `invite`; Manage ticks: `setTick`, one cell's manual row), and the internal
+// `setShowsPeople`, `makeGroup`, `invite`; Manage ticks: `setTick`, one cell's manual row), and the internal
 // tick `make` (`makeThing`) is granted while `makes` offers anything (decision 173). Every change is one write of the
 // things store; a person's or an agent's is by hand (source `manual`, no one's to take back), the server's the things
 // plugin's; a make and an archive keep who did them (the person, the agent or the plugin) as history. What the design
@@ -109,7 +109,6 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					store.setSwitch({ workspace, item: { kind: "party", party }, shown }, ctx),
 				setShowsPeople: ({ shown }, ctx) => store.setDefaults({ workspace, showsPeople: shown }, ctx),
 				makeGroup: ({ name }, ctx) => store.makeWorkspaceGroup({ workspace, name, source }, ctx),
-				picker: ({ query }, ctx) => store.picker({ workspace, caller, query }, ctx),
 				invite: async ({ name, role, uses, expires, group }, ctx) => {
 					const link = await store.createInvite(
 						{

@@ -900,8 +900,8 @@ views, the workspaces below they are present in, and the things there they are l
 | **Make** (`@make:<kind>` for a thing kind or a workspace kind, `@make:<interface>`, `@make:*`) | entries in `makes`, and `makeThing` and `makeWorkspace` (through the contract's internal tick `make`, granted while `makes` is not empty; it is not stored and not shown in Who may, whose Make column stands for the `@make:` rows) |
 | **Link** (`link`) | `linkThing`, `unlinkThing` (the last link deletes the thing; unlinking a workspace right below removes it), `moveThing` (below), `archiveThing({ thing, archived })` (archiving a workspace right below marks it archived) |
 | **Hide** (`hide`) | `hideThing({ thing, shown })` for things from above, `setShowsThings` (the default for things from above: What is here's "show things from above" switch); hidden rows in lists |
-| **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` (a thing's "Opens with" in its Settings view) for things linked here, and for a workspace right below `renameWorkspace({ workspace, name })` and `setWorkspaceView({ workspace, view })` ([ERNDL-1379](https://linear.app/earendil/issue/ERNDL-1379), planned: on main `renameThing` and `setView` take a workspace right below too) |
-| **Manage people** (`managePeople`) | `picker` *(reference)*, `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup` |
+| **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` (a thing's "Opens with" in its Settings view) for things linked here and workspaces right below |
+| **Manage people** (`managePeople`) | `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`; the picker (`usePicker`, section 14), which Manage ticks opens too |
 | **Manage ticks** (`manageTicks`) | `setTick` on the workspace and every thing here (on things from above: withhold only; the workspace's own ticks never come from above); the Who may table of things here it isn't let in on (section 14) |
 
 On ERNDL-1379's branch: Link gives `linkThing`, `unlinkThing` and `moveThing` for things only, and for a workspace right
@@ -1528,10 +1528,10 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   people they brought in; an automated source's own (a share's), taken back with it. A source's cleanup takes the links
   it made, a removed person's go with them, and a removed workspace's go with it.
 - **What people see of people** (picker, Who is here, `WhoMay`, group members) is checked on the server before search,
-  sort and serialization: the picker offers parties by the caller's presence; guests see no other members of a
-  workspace and no group's members; a group's members show to its managers and to members present where it is put in.
-  On ERNDL-1379's branch the picker offers the parties present where the caller sees people (and, for a put-in, the
-  groups the workspace manages, also those put in nowhere), read at each search, never followed (section 14).
+  sort and serialization: the picker offers the parties present where the caller sees people (and, for a put-in into
+  a workspace, the groups it manages, also put in nowhere: a Guests group taken out is put back so); guests see no
+  other members of a workspace and no group's members; a group's members show to its managers and to members present
+  where it is put in.
 - **Agents manage no people** unless given Manage people. A setup agent holding Manage people or Manage ticks uses
   them directly, without approval, through the things layer's tools `people_manage` and `ticks_set` (footgun in
   section 11).

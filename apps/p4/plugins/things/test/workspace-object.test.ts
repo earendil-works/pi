@@ -441,8 +441,7 @@ describe("the people calls (Manage people)", () => {
 			assert.equal(ref.putIn, undefined);
 			await give(family, ann.party, ["managePeople"]);
 			await until(ref.state, () => ref.putIn !== undefined, within("Manage people", ctx));
-			const offered = await ref.picker!({ query: "" }, ctx);
-			assert.ok(offered.some(({ name }) => name === "Leo"));
+			// Leo is offered to Ann: present in Club, where she is present too (whom the picker offers: picker.test.ts).
 			await ref.putIn!({ party: leo.party }, ctx);
 			await ref.takeOut!({ party: leo.party }, ctx);
 			await ref.setShowsPeople!({ shown: false }, ctx);

@@ -59,7 +59,6 @@ import { InviteWrites, inviteRefusal, makeCheck, refusedRedemption } from "./inv
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
 import type { KindInfo } from "./kind.ts";
 import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
-import { rowsSpecOf } from "./list-rows.ts";
 import { type Kinds, kindsLookupOf } from "./lookup.ts";
 import { type MakeStore, make } from "./make.ts";
 import { catalogOf } from "./makes.ts";
@@ -76,7 +75,6 @@ import {
 	PersonColumns,
 	Persons,
 } from "./people.ts";
-import { namesOf, offeredTo } from "./picker.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { RowFacts } from "./row-facts.ts";
@@ -205,7 +203,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// The World follows every commit that changed its caches, inside it (once `open` made it; the load is no
 		// commit).
 		self.subscribeCommit((commit) => world?.apply(commit));
-		// Set by `open`, before the store goes live: its own members (writes, the picker, `answerOf`) run only once
+		// Set by `open`, before the store goes live: its own members (writes, `answerOf`) run only once
 		// live, so they read it set (`world!`); the handles other objects call may come before, so they ask
 		// (`world?.`).
 		let world: World | undefined;
@@ -242,7 +240,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			attach: async (workspace, caller, observer) => world?.attach(workspace, caller, observer),
 			answer: async (workspace, thing, caller) => world?.answerNow(workspace, thing, caller),
 			group: async (group, caller, observer) => world?.attachGroup(group, caller, observer),
-			rows: async (source, observer) => world?.attachRows(rowsSpecOf(world.listReads(), source), observer),
+			rows: async (source, observer) => world?.attachList(source, observer),
+			locate: async (source, observer) => world?.attachLocate(source, observer),
 		});
 		// The store's own context while it is live: what effects after a commit and a kind's one thing run under.
 		let live: Ctx<P4Principal> | undefined;
@@ -477,11 +476,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => addToGroupRefusal(asks.reads, args),
 					),
 				),
-			picker: async ({ workspace, caller, query: text }, ctx) => {
-				const rules = world!.rules;
-				const keys = await offeredTo(rules, q, { workspace, caller }, ctx);
-				return namesOf(rules.reads, keys, text);
-			},
 			createInvite: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => invites.create(tx, args),

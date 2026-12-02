@@ -119,8 +119,8 @@ const MakeArgs = obj({
  * A workspace, held by anyone present there (target §8): its info and what the caller may make here, and every change
  * one of its ticks gives. Method names differ from tick names (decision 173): Link gives `linkThing`, `unlinkThing`,
  * `moveThing` and `archiveThing`; Hide `hideThing`/`setShowsThings`; Rename `renameThing`/`setView`; Manage people the
- * people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `picker`, `invite`); Manage ticks
- * `setTick`; the internal tick `make` gives `makeThing` and `makeWorkspace`.
+ * people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`; whom to put in is
+ * `PickerList`'s); Manage ticks `setTick`; the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
 export const Workspace = remote("things.workspace", {
 	version: 1,
@@ -181,8 +181,6 @@ export const Workspace = remote("things.workspace", {
 		setShowsPeople: method(obj({ shown: bool() })),
 		/** Makes a group this workspace manages, put in here; answers its id. */
 		makeGroup: method(obj({ name: str({ min: 1, max: 200 }) }), str()),
-		/** The parties the caller may put in here whose name has `query` in it, by name. */
-		picker: method(obj({ query: str({ max: 200 }) }), arr(obj({ party: Party, name: str() }))),
 		/**
 		 * An invite link into here (target §10): `member` puts its redeemer in by name, `guest` into this workspace's
 		 * Guests group; for one use (the default) or several, valid `expires` ms (7 days when left out), joining `group`
@@ -217,7 +215,7 @@ export const Workspace = remote("things.workspace", {
 		rename: { label: messages.message("tickRename"), gives: ["renameThing", "setView"] },
 		managePeople: {
 			label: messages.message("tickManagePeople"),
-			gives: ["putIn", "takeOut", "hideParty", "setShowsPeople", "makeGroup", "picker", "invite"],
+			gives: ["putIn", "takeOut", "hideParty", "setShowsPeople", "makeGroup", "invite"],
 		},
 		manageTicks: { label: messages.message("tickManageTicks"), gives: ["setTick"] },
 	},
