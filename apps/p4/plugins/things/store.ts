@@ -291,6 +291,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			const retired: Retired[] = [];
 			const signedOut: string[] = [];
 			const archivedUnder = new Set<string>();
+			let cut = false;
 			const result = await self.tx(async (tx) => {
 				if (checked !== undefined) checks.put(tx, checked);
 				const retiring: Retiring = {
@@ -313,13 +314,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				// What runs after the commit, started with it: the removed things' delete hooks, the removals of cut
 				// workspaces, the tellings of cleared ones, the removed persons' sign-outs.
 				for (const row of retired) lifecycle.retireIn(tx, row);
-				for (const cut of changes.cut) removal.removeIn(tx, cut);
+				for (const line of changes.cut) removal.removeIn(tx, line);
+				cut = changes.cut.length > 0;
 				for (const workspace of changes.cleared) removal.goneIn(tx, workspace);
 				if (signedOut.length > 0) signOuts.endIn(tx, signedOut);
 				return result;
 			}, ctx);
 			// The archived lists the write changed, which no cache tells: asked now, after its commit.
 			if (archivedUnder.size > 0) world?.archivedChanged(archivedUnder);
+			// A removal's cut ends the `made` of the workspaces it took off a live path, before the removal answers.
+			if (cut && live !== undefined) await pendingRun.cut((workspace) => tree.isLive(workspace), live);
 			// The `made` still pending for what the write removed: aborted, once for all of them.
 			if (retired.length > 0 && live !== undefined) {
 				pendingRun.removed(new Set(retired.map((row) => row.thing)), live);
@@ -355,6 +359,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		});
 		const pendingRun = new PendingMakesRun(self, {
 			// A workspace's make stands once its line is there; a thing's once its row is.
+			live: (workspace) => tree.isLive(workspace),
 			exists: async (tx, thing) =>
 				(await tx.get(t.things, { thing })) !== undefined ||
 				(await tx.get(t.workspaces, { workspace: thing })) !== undefined,

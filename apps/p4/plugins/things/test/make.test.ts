@@ -641,7 +641,7 @@ describe("the jobs of a make", () => {
 	});
 });
 
-describe("fixed things", () => {
+describe("things a workspace is made with", () => {
 	/** A world with the fixed things' fixtures, `FIXED` reset; answers a person, Ada, as a source. */
 	async function fixedWorld(): Promise<Source> {
 		await reopen([FIXED_FACET]);
@@ -843,8 +843,8 @@ describe("fixed things", () => {
 			{ kind: TestStudio.name, name: "Studio", workspace: team, input: {}, by: ada },
 			context,
 		);
-		const starter = String(thingsOf(Badge.name)[0]?.thing);
 		const row = thingsOf(Badge.name)[0];
+		const starter = String(row?.thing);
 		assert.deepEqual([row?.name, row?.fixed, JSON.parse(String(row?.madeBy))], ["Starter", 0, ada]);
 		/** Where the starter is linked, on disk. */
 		const linkedIn = () =>
@@ -861,6 +861,42 @@ describe("fixed things", () => {
 		assert.deepEqual(linkedIn(), [studio, team].sort());
 		assert.deepEqual(await store.unlink({ workspace: team, thing: starter }, context), { kind: "removed" });
 		assert.deepEqual(linkedIn(), [studio]);
+	});
+
+	// Astra, ERNDL-1408 round 1.
+	it("a fixed and a starter thing keep their own default ticks and link rules; the removal keeps a starter linked elsewhere", async () => {
+		const ann = await fixedWorld();
+		FIXED.things = [
+			{ kind: Badge, name: "Fixed", input: {}, fixed: true },
+			{ kind: Fixture, name: "Starter", input: { text: "part" }, without: { everyone: "all" }, fixed: false },
+		];
+		const made = await room(pi, ann);
+		const starter = String(thingsOf(Fixture.name)[0]?.thing);
+		const fixed = String(thingsOf(Badge.name)[0]?.thing);
+		/** `thing`'s tick rows on disk, as `<party kind> <tick>`. */
+		const ticks = (thing: string) =>
+			w
+				.rows("ticks")
+				.filter((tick) => tick.thing === thing)
+				.map((tick) => `${JSON.parse(String(tick.party)).kind} ${tick.tick}`)
+				.sort();
+		assert.deepEqual(ticks(starter), ["agents use", "person use"]);
+		assert.deepEqual(ticks(fixed), ["everyone use", "person use"]);
+		await store.link({ workspace: pi, thing: starter }, context);
+		assert.equal(await refusal(store.link({ workspace: pi, thing: fixed }, context)), "invalid fixedHereOnly");
+		await store.removeWorkspace({ workspace: made }, context);
+		await eventually(
+			() => w.runs("things.remove"),
+			(n) => n === 0,
+		);
+		assert.deepEqual(thingsOf(Badge.name), []);
+		assert.deepEqual(
+			w
+				.rows("links")
+				.filter((link) => link.thing === starter)
+				.map((link) => link.workspace),
+			[pi],
+		);
 	});
 
 	it("only a workspace kind's `making` names them: the wire's makes take no `fixed`", async () => {

@@ -17,7 +17,7 @@ import {
 	str,
 	untilAborted,
 } from "@earendil-works/p4/v1";
-import type { WorkspaceThing } from "../hooks.ts";
+import type { WorkspaceMade, WorkspaceThing } from "../hooks.ts";
 import { defineThing, type ThingKind } from "../kind.ts";
 import { catalogOf, MAKE_ANY } from "../makes.ts";
 import type { Requirement } from "../requires.ts";
@@ -282,7 +282,7 @@ export const NO_CATALOG = () => catalogOf(new Map(), new Map(), new Map());
  * What the fixed things' fixtures record and how a test steers them (`FIXED_FACET`): each hook's calls (`making` and
  * `deleted` by id, `made` as `<thing> <workspace>`), what the room's `making` and the fixture's wait for, the room's
  * requirements, the things it answers in place of its own (`undefined`: its agent-shaped fixed fixture), and the
- * studio's `made`: its calls (`<workspace> <parent>`), how many of them throw first, and what each waits for.
+ * studio's `made`: what each call got, how many of them throw first, and what each waits for.
  */
 export const FIXED = {
 	making: [] as string[],
@@ -292,7 +292,7 @@ export const FIXED = {
 	fixtureGate: undefined as Promise<void> | undefined,
 	requires: [] as Requirement[],
 	things: undefined as readonly WorkspaceThing[] | undefined,
-	studioMade: [] as string[],
+	studioMade: [] as WorkspaceMade[],
 	studioMadeFails: 0,
 	studioMadeGate: undefined as Promise<void> | undefined,
 };
@@ -388,7 +388,7 @@ export const fixedFacet = defineFacet((host) => {
 	});
 	workspaceServer(host, TestStudio, {
 		making: async () => ({ things: [{ kind: Badge, name: "Starter", input: {}, fixed: false }] }),
-		made: async ({ workspace, parent }, ctx) => {
+		made: async (made, ctx) => {
 			// Waited for until it opens, or until its run is aborted (the store stops, the workspace is removed).
 			await Promise.race([FIXED.studioMadeGate, untilAborted(ctx)]);
 			ctx.abortSignal?.throwIfAborted();
@@ -396,7 +396,7 @@ export const fixedFacet = defineFacet((host) => {
 				FIXED.studioMadeFails--;
 				throw new Error("the studio's work after its make failed");
 			}
-			FIXED.studioMade.push(`${workspace} ${parent}`);
+			FIXED.studioMade.push(made);
 		},
 	});
 	thingServer(host, Fixture, {

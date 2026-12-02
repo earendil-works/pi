@@ -1628,7 +1628,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a cut workspace's removal starts with the cut's commit",
 		file: `${T}/store.ts`,
-		find: "for (const cut of changes.cut) removal.removeIn(tx, cut);",
+		find: "for (const line of changes.cut) removal.removeIn(tx, line);",
 		replace: "",
 		tests: [`${T}/test/removal.test.ts`],
 	},
@@ -2608,9 +2608,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r3: `made` reads the thing again after any wait",
 		file: `${T}/pending-makes.ts`,
-		find: "\t\tfor (;;) {\n\t\t\tif (!(await this.#self.tx((tx) => this.#store.exists(tx, make.thing), ctx))) return;\n",
-		replace:
-			"\t\tif (!(await this.#self.tx((tx) => this.#store.exists(tx, make.thing), ctx))) return;\n\t\tfor (;;) {\n",
+		find: "\t\tfor (;;) {\n\t\t\tif (!(await this.#stands(make, ctx))) return;\n",
+		replace: "\t\tif (!(await this.#stands(make, ctx))) return;\n\t\tfor (;;) {\n",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
@@ -4039,6 +4038,41 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/pending-makes.ts`,
 		find: '\treturn make.made.of === "workspace" ? make.thing : make.workspace;',
 		replace: "\treturn make.workspace;",
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
+	{
+		rule: "ERNDL-1408 r1: a removal's cut ends its workspaces' `made` before the removal answers",
+		file: `${T}/store.ts`,
+		find: "\t\t\tif (cut && live !== undefined) await pendingRun.cut((workspace) => tree.isLive(workspace), live);\n",
+		replace: "",
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
+	{
+		rule: "ERNDL-1408 r1: a workspace's `made` runs only while the workspace is on a live path",
+		file: `${T}/pending-makes.ts`,
+		find: '\t\tif (make.made.of === "workspace") return this.#store.live(make.thing);\n',
+		replace: "",
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
+	{
+		rule: "ERNDL-1408 r1: a workspace kind's `made` gets exactly the new workspace, its parent and its maker",
+		file: `${T}/pending-makes.ts`,
+		find: "\t\t\treturn { thing, workspace: thing, parent: workspace, by };",
+		replace: "\t\t\treturn { thing: workspace, workspace: thing, parent: workspace, input: { leaked: true }, by };",
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
+	{
+		rule: "ERNDL-1408 r1: a workspace's make stores no input for its `made`",
+		file: `${T}/make.ts`,
+		find: ': { of: "workspace" };',
+		replace: ': ({ of: "workspace", input: request.input } as MadeAs);',
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
+	{
+		rule: "ERNDL-1408 r1: a workspace's `made` never runs on a thing kind of the same name",
+		file: `${T}/store.ts`,
+		find: 'return workspaceKinds.has(make.kind) ? { kind: "ready", made: own.made } : ABSENT;',
+		replace: 'return { kind: "ready", made: own.made };',
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	...MOVED_IN,

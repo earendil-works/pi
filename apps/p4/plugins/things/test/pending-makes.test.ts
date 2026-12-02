@@ -16,13 +16,24 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, obj, type Reference, str, until } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	obj,
+	type Reference,
+	str,
+	until,
+	untilAborted,
+} from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
+import type { WorkspaceHooks } from "../hooks.ts";
 import { defineThing } from "../kind.ts";
 import { PendingMakesRun } from "../pending-makes.ts";
-import { thingServer } from "../thing-server.ts";
+import { thingServer, workspaceServer } from "../thing-server.ts";
+import { TreeWrites } from "../tree.ts";
+import { defineWorkspace } from "../workspace.ts";
 import {
 	FIXED,
 	FIXED_FACET,
@@ -531,13 +542,18 @@ describe("a workspace kind's `made`", () => {
 	const studio = (parent: string) =>
 		store.makeWorkspace({ kind: TestStudio.name, name: "Studio", workspace: parent, input: {}, by: BY }, context);
 
+	/** What the studio `made` in `parent` must get, whole: the new workspace (as `thing` too), its parent, its maker. */
+	const madeOf = (made: string, parent: string) => [{ thing: made, workspace: made, parent, by: BY }];
+
 	it("runs after the commit, with the new workspace and its parent and no input", async () => {
 		await studioWorld();
 		const made = await studio(pi);
 		await eventually(
-			() => FIXED.studioMade,
-			(ran) => ran.join() === `${made} ${pi}`,
+			() => FIXED.studioMade.length,
+			(n) => n > 0,
 		);
+		// The whole argument: no input, nothing else.
+		assert.deepEqual(FIXED.studioMade, madeOf(made, pi));
 		await eventually(
 			() => store.madePending.value.length,
 			(n) => n === 0,
@@ -554,10 +570,12 @@ describe("a workspace kind's `made`", () => {
 			10_000,
 		);
 		await eventually(
-			() => FIXED.studioMade,
-			(ran) => ran.join() === `${made} ${pi}`,
+			() => FIXED.studioMade.length,
+			(n) => n > 0,
 			15_000,
 		);
+		// The whole argument: no input, nothing else.
+		assert.deepEqual(FIXED.studioMade, madeOf(made, pi));
 	});
 
 	it("runs again at the next start after a crash cut it off", async (t) => {
@@ -571,9 +589,11 @@ describe("a workspace kind's `made`", () => {
 		FIXED.studioMadeGate = undefined;
 		await restart(t, [FIXED_FACET]);
 		await eventually(
-			() => FIXED.studioMade,
-			(ran) => ran.join() === `${made} ${pi}`,
+			() => FIXED.studioMade.length,
+			(n) => n > 0,
 		);
+		// The whole argument: no input, nothing else.
+		assert.deepEqual(FIXED.studioMade, madeOf(made, pi));
 		await eventually(
 			() => store.madePending.value.length,
 			(n) => n === 0,
@@ -620,5 +640,195 @@ describe("a workspace kind's `made`", () => {
 		);
 		gate.resolve();
 		assert.deepEqual(FIXED.studioMade, []);
+	});
+	/** A workspace kind of its own (`test.after`), its `made` given per case. */
+	const After = defineWorkspace("test.after", { input: obj({}), leaf: false, makers: "people" });
+
+	/** A world serving `After` with `made`; answers its root and a make of `kind` in `parent` by server code. */
+	async function afterWorld(made: NonNullable<WorkspaceHooks<unknown>["made"]>) {
+		await w.close(context);
+		await open(
+			await world(context, [
+				{ name: "test-after", facet: defineFacet((host) => workspaceServer(host, After, { made })) },
+			]),
+		);
+		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(After.name), context);
+		const make = (kind: string, parent: string) =>
+			store.makeWorkspace({ kind, name: "x", workspace: parent, input: {}, by: BY }, context);
+		return make;
+	}
+
+	// Astra, ERNDL-1408 round 1.
+	it("a removal answers after its workspace's running `made` was told: a hook that heeds its signal sends nothing", async () => {
+		const started = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const ended = Promise.withResolvers<void>();
+		const sent: string[] = [];
+		const make = await afterWorld(async ({ workspace }, ctx) => {
+			started.resolve();
+			try {
+				await Promise.race([gate.promise, untilAborted(ctx)]);
+				ctx.abortSignal?.throwIfAborted();
+				sent.push(workspace);
+			} finally {
+				ended.resolve();
+			}
+		});
+		const subject = await make(After.name, pi);
+		await started.promise;
+		// Children whose lines the sweep clears after the cut: the cut alone must end the job.
+		for (let i = 0; i < 8; i++) await make("things.plain", subject);
+		await store.removeWorkspace({ workspace: subject }, context);
+		assert.ok(!w.rows("workspaces").some((row) => row.workspace === subject));
+		gate.resolve();
+		await ended.promise;
+		assert.deepEqual(sent, []);
+	});
+
+	// Astra, ERNDL-1408 round 1.
+	it("a `made` waiting for its plugin never starts for a workspace below a removed one, its line not swept yet", async (t) => {
+		const sent: string[] = [];
+		let fails = true;
+		const make = await afterWorld(async ({ workspace }) => {
+			if (fails) throw new Error("tried again later");
+			sent.push(workspace);
+		});
+		const team = await make("things.plain", pi);
+		const child = await make(After.name, team);
+		await eventually(
+			() => store.madePending.value[0]?.attempts,
+			(attempts) => attempts === 1,
+		);
+		// Its plugin goes: the next try waits for it.
+		await w.reload(
+			"test-after",
+			context,
+			defineFacet(() => {}),
+		);
+		await eventually(
+			() => w.count("things.made.waits"),
+			(n) => n === 1,
+		);
+		// The sweep held (each clear refused): the child's line stays on disk below Team's cut line.
+		t.mock.method(console, "error", () => {});
+		const sweep = t.mock.method(TreeWrites.prototype, "clear", async () => {
+			throw new Error("the sweep tries again later");
+		});
+		await store.removeWorkspace({ workspace: team }, context);
+		assert.ok(w.rows("workspaces").some((row) => row.workspace === child));
+		fails = false;
+		await w.reload(
+			"test-after",
+			context,
+			defineFacet((host) =>
+				workspaceServer(host, After, { made: async ({ workspace }) => void sent.push(workspace) }),
+			),
+		);
+		await eventually(
+			() => store.madePending.value.length,
+			(n) => n === 0,
+		);
+		sweep.mock.restore();
+		assert.deepEqual(sent, []);
+	});
+
+	// Astra, ERNDL-1408 round 1.
+	it("stores no workspace input; a thing kind of the same name never runs its `made`; the workspace kind's next code does", async () => {
+		const name = "test.samename";
+		const First = defineWorkspace(name, { input: obj({ address: str() }), leaf: false, makers: "people" });
+		const Upgraded = defineWorkspace(name, { input: obj({ revision: str() }), leaf: false, makers: "people" });
+		const Other = defineThing(name, {
+			version: 1,
+			ticks: { ok: { label: { namespace: "test", key: "ok", params: [] } } },
+		});
+		const seen: unknown[] = [];
+		await w.close(context);
+		const first = defineFacet((host) =>
+			workspaceServer(host, First, {
+				made: async () => {
+					throw new Error("waits for the next registration");
+				},
+			}),
+		);
+		await open(await world(context, [{ name: "test-samename", facet: first }]));
+		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(name), context);
+		const marker = "UNIQUE_INPUT_NOT_FOR_MADE";
+		const made = await store.makeWorkspace(
+			{ kind: name, workspace: pi, name: "x", input: { address: marker }, by: BY },
+			context,
+		);
+		await eventually(
+			() => store.madePending.value[0]?.attempts,
+			(n) => n === 1,
+		);
+		// On disk, the pending `made` says what it is of and nothing of the workspace's input.
+		const db = new DatabaseSync(w.path, { readOnly: true });
+		const rows = db
+			.prepare(
+				"SELECT r.content FROM chord_revisions r JOIN chord_documents d ON d.id = r.document_id WHERE d.namespace = 'chord.jobs' AND d.kind = 'things.made'",
+			)
+			.all();
+		db.close();
+		assert.ok(rows.length > 0);
+		for (const row of rows) {
+			const record = JSON.parse(String(row.content)) as { args: { thing: string; made: unknown } };
+			assert.equal(record.args.thing, made);
+			assert.deepEqual(record.args.made, { of: "workspace" });
+		}
+		// A thing kind of the same name registered in its place: the workspace's `made` waits, never runs there.
+		await w.reload(
+			"test-samename",
+			context,
+			defineFacet((host) =>
+				thingServer(host, Other, { implement: () => ({}), made: async (args) => void seen.push(args) }),
+			),
+		);
+		await eventually(
+			() => w.count("things.made.waits"),
+			(n) => n > 0,
+		);
+		assert.deepEqual([seen, store.madePending.value[0]?.thing], [[], made]);
+		// The workspace kind back with another input: it runs there, with no input.
+		await w.reload(
+			"test-samename",
+			context,
+			defineFacet((host) => workspaceServer(host, Upgraded, { made: async (args) => void seen.push(args) })),
+		);
+		await eventually(
+			() => store.madePending.value.length,
+			(n) => n === 0,
+		);
+		assert.deepEqual(seen, [{ thing: made, workspace: made, parent: pi, by: BY }]);
+	});
+	// Astra, ERNDL-1408 round 1: the cut's abort lost to a crash, the run comes back at the next start.
+	it("a `made` rerun at the next start never runs for a workspace below a removed one, its line not swept yet", async (t) => {
+		const sent: string[] = [];
+		let fails = true;
+		const made = async ({ workspace }: { readonly workspace: string }) => {
+			if (fails) throw new Error("tried again later");
+			sent.push(workspace);
+		};
+		const make = await afterWorld(made);
+		const team = await make("things.plain", pi);
+		const child = await make(After.name, team);
+		await eventually(
+			() => store.madePending.value[0]?.attempts,
+			(attempts) => attempts === 1,
+		);
+		// The removal commits its cut, and the process ends before the cut's abort (held here); the sweep held too.
+		t.mock.method(PendingMakesRun.prototype, "cut", async () => {});
+		t.mock.method(console, "error", () => {});
+		t.mock.method(TreeWrites.prototype, "clear", async () => {
+			throw new Error("the sweep tries again later");
+		});
+		await store.removeWorkspace({ workspace: team }, context);
+		fails = false;
+		await restart(t, [{ name: "test-after", facet: defineFacet((host) => workspaceServer(host, After, { made })) }]);
+		assert.ok(w.rows("workspaces").some((row) => row.workspace === child));
+		await eventually(
+			() => store.madePending.value.length,
+			(n) => n === 0,
+		);
+		assert.deepEqual(sent, []);
 	});
 });

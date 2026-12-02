@@ -10,8 +10,9 @@
 //   the hook is safe to repeat). It waits until the kind's hooks are registered and its code reads a thing's stored
 //   input (as a delete waits); before the call it reads the thing (or workspace) and the hooks again (gone: it is over,
 //   so no hook starts after its `deleted`); a hook that throws is tried again with backoff, its attempts and last error
-//   in the run's state (what `madePending` reads); a removal aborts its run. A run cut off by five crashes in a row
-//   starts again carrying the incarnation it crashed in, and in that incarnation first waits for new code (`jobs.ts`).
+//   in the run's state (what `madePending` reads); a removal aborts its run (a workspace's at the removal's cut). A run
+//   cut off by five crashes in a row starts again carrying the incarnation it crashed in, and in that incarnation first
+//   waits for new code (`jobs.ts`).
 
 import {
 	type Ctx,
@@ -111,6 +112,11 @@ export type PendingMakesStore = {
 	 * commit?).
 	 */
 	exists(tx: Tx, thing: string): Promise<boolean>;
+	/**
+	 * Whether `workspace` and every workspace on its path are there now (a removal cuts a subtree's top line in its
+	 * commit and sweeps the lines below later: a line alone is no live workspace).
+	 */
+	live(workspace: string): boolean;
 	/** Whether `make`'s `made` hook can run now (see `MadeNow`). */
 	madeNow(make: PendingMake & { readonly made: MadeAs }): MadeNow;
 	/**
@@ -261,12 +267,34 @@ export class PendingMakesRun {
 		);
 	}
 
+	/**
+	 * A removal cut workspaces (after its commit): the `made` of every workspace no longer on a live path (`live`: a cut
+	 * one, or one below it) is aborted, and this answers once each run ended, so the removal answers after its
+	 * workspaces' `made` was told. A thing's `made` stays until the thing itself goes (a starter thing may live on
+	 * through another link). Reads the outstanding runs and their keyed paths, never the subtree.
+	 */
+	async cut(live: (workspace: string) => boolean, ctx: Ctx<P4Principal>): Promise<void> {
+		const gone = this.#made.running.value.filter(
+			(run) => run.phase !== "blocked" && run.args.made.of === "workspace" && !live(run.args.thing),
+		);
+		await Promise.all(gone.map((run) => this.#made.abort(run.id, ctx)));
+	}
+
 	/** Things `things` were removed (after the removal's commit): the `made` still pending for them is aborted. */
 	removed(things: ReadonlySet<string>, ctx: Ctx<P4Principal>): void {
 		for (const run of this.#made.running.value) {
 			if (run.phase === "running" && run.key !== undefined && things.has(run.key))
 				void this.#made.abort(run.id, ctx);
 		}
+	}
+
+	/**
+	 * Whether what a committed make made still stands, so its `made` may run: a workspace on a live path (not cut, nor
+	 * below a cut one, whatever the sweep has reached), a thing whose row is there.
+	 */
+	async #stands(make: Committed, ctx: Ctx<P4Principal>): Promise<boolean> {
+		if (make.made.of === "workspace") return this.#store.live(make.thing);
+		return this.#self.tx((tx) => this.#store.exists(tx, make.thing), ctx);
 	}
 
 	/** The promise make `thing` settles: made by `begin`, kept until its `making` run read it. */
@@ -289,13 +317,14 @@ export class PendingMakesRun {
 	}
 
 	/**
-	 * One try: the kind's `made`. Before it, the thing is read (gone: over), then the hook is looked up with no wait
-	 * before the call; while it can't run (absent, or unfit for the stored input: reported), it waits for a registration
-	 * change and reads the thing again. A hook's throw ends the try (`retrying` tries again).
+	 * One try: the kind's `made`. Before it, what it made is read (gone, or a workspace no longer on a live path: over),
+	 * then the hook is looked up with no wait before the call; while it can't run (absent, or unfit for the stored input:
+	 * reported), it waits for a registration change and reads again. A hook's throw ends the try (`retrying` tries
+	 * again).
 	 */
 	async #madeOnce(make: Committed, ctx: Ctx<P4Principal>): Promise<void> {
 		for (;;) {
-			if (!(await this.#self.tx((tx) => this.#store.exists(tx, make.thing), ctx))) return;
+			if (!(await this.#stands(make, ctx))) return;
 			const now = this.#store.madeNow(make);
 			if (now.kind === "ready") {
 				if (now.made !== undefined) await now.made(madeArgsOf(make), ctx);
