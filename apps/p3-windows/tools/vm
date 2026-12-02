@@ -28,9 +28,10 @@
 #   tools/vm ps '<command>'     run a PowerShell command in the VM (session 0: no desktop)
 #   tools/vm ssh                interactive shell in the VM
 #
-# The VM's checkout and published app are shared by every session on this Mac: a command that syncs holds a lock from
-# its sync to its end, a publish and a measure from before their sync to their last write, and one that finds it held
-# by another refuses (the error names the lock's file, to remove by hand when its holder was killed outright).
+# The VM's checkout and published app are shared by every session on this Mac: a command that syncs or stops the Debug
+# build's Pi holds a lock from then to its end, a publish and a measure from before their sync to their last write, and
+# one that finds it held by another refuses (the error names the lock's file, to remove by hand when its holder was
+# killed outright).
 #
 # Settings: PI_WIN_TARGET; PI_WIN_STATE (SSH key and known hosts, default ~/.config/pi-windows);
 # PI_WIN_QEMU_DIR (default ~/Developer/VMs/win11), PI_WIN_QEMU_USER (default: your user name on the Mac);
@@ -212,7 +213,7 @@ exit \$code"
 # it finds), the build output stays.
 # Under the lock, held from here to the command's end unless this run holds it already.
 sync() {
-	[ -n "$LOCK_ID" ] || lock "$cmd"
+	hold
 	ps "New-Item -ItemType Directory -Force '$REMOTE' | Out-Null
 Get-ChildItem '$REMOTE' -Recurse -File | Where-Object { \$_.FullName -notmatch '\\\\(bin|obj|TestResults)\\\\' } | Remove-Item -Force"
 	COPYFILE_DISABLE=1 tar -czf - -C "$APP" --exclude bin --exclude obj --exclude .vs --exclude TestResults . |
@@ -258,6 +259,8 @@ foreach (\$f in \$files) {
 
 # The Debug build's Pi only ($EXE): the published app a measure runs, and any other Pi, are left as they are.
 stop() {
+	# Under the lock: the Debug build's Pi is the app another session's UI tests may be running.
+	hold
 	ps "$ARCH; \$exe = $EXE
 Get-Process Pi -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq \$exe } | Stop-Process -Force
 Start-Sleep -Milliseconds 300"
@@ -309,8 +312,8 @@ check_rid() {
 	esac
 }
 
-# The VM's checkout and published app, held by one run at a time (its id inside, LOCK_ID while this run holds it):
-# a command that syncs, a publish or a measure.
+# The VM's checkout and published app, held by one run at a time (its id inside, LOCK_ID while this run holds it): a
+# command that syncs or stops the Debug build's Pi (run and stop too), a publish or a measure.
 LOCK="$PUBLISH.lock"
 LOCK_ID=''
 
@@ -324,6 +327,11 @@ lock() {
 	ps "New-Item -ItemType Directory -Force (Split-Path '$LOCK') | Out-Null
 try { New-Item -ItemType File -Path '$LOCK' -Value '$LOCK_ID' -ErrorAction Stop | Out-Null } catch {
 Write-Error \"\$(Get-Content '$LOCK' -ErrorAction SilentlyContinue) holds the VM's checkout and published app; if it no longer runs, remove $LOCK\" }"
+}
+
+# Takes the lock for the command under way unless this run holds it already; held to the command's end.
+hold() {
+	[ -n "$LOCK_ID" ] || lock "$cmd"
 }
 
 # Releases the lock; the trap stays armed until the release came back (one again finds the lock not this run's).
@@ -424,7 +432,7 @@ tunnel() {
 cmd=${1:-}
 shift || true
 case "$cmd" in
-	""|help|-h|--help) sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	""|help|-h|--help) sed -n '2,43p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	format) [ $# -eq 0 ] || [ "$*" = "--check" ] || { echo "usage: tools/vm format [--check]" >&2; exit 2; } ;;
 esac
 resolve_target
