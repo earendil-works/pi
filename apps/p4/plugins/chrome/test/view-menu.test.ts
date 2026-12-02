@@ -10,13 +10,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, NotesKind } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { recordFrames, releaseFrames } from "../../things/test/page-world.ts";
-import { at, chromePage, locate, ownerPage, PAINTED, press } from "./chrome-page.ts";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { at, chromePage } from "./chrome-page.ts";
+import { at, chromePage, ownerPage, PAINTED, press } from "./chrome-page.ts";
 
 /** The chrome's thing fixtures: a card kind of two views implementing a shape, whose interface view is its outline. */
 const KINDS = "test/plugins/chrome-kinds";
@@ -48,34 +46,6 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("on a thing's page lists its kind's view, then Settings; none for a person of one view or one home view", async () => {
-		await chromePage("anna", async (page, { A }) => {
-			await locate(
-				page,
-				A,
-				{ thing: "t1" },
-				{
-					kind: "ready",
-					placement: "here",
-					path: [],
-					row: {
-						thing: "t1",
-						kind: NotesKind.name,
-						implements: "",
-						name: "Plans",
-						sort: "plans",
-						view: null,
-						from: { kind: "here" },
-						hidden: false,
-						available: true,
-						letIn: true,
-						fixed: false,
-						onlyHere: false,
-					},
-				},
-			);
-			await page.open(`/w/${A}/t/t1`);
-			await at(page, `/w/${A}/t/t1?view=notes.notes`);
-	it("on a thing's page lists its kind's view, then Settings; none for a person of one view, none at home", async () => {
 		await chromePage("anna", async (page, { A }, writes) => {
 			const plans = await writes.thing("Plans");
 			await page.open(`/w/${A}/t/${plans}`);

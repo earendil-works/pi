@@ -121,10 +121,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			workspaceMembers: self.table(WorkspaceMembers),
 			switches: self.table(Switches),
 			ticks: self.table(TickRows),
-			home: self.table(HomeMark),
 			marks: self.table(Marks),
 			kindForms: self.table(KindForms),
 			archiveClock: self.table(ArchiveClock),
+			home: self.table(HomeMark),
 			...openPeopleTables(self),
 		};
 		const kinds = self.registry(ThingKinds);

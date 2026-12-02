@@ -28,10 +28,6 @@ describe("the workspace switcher", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("pages the roots with More", async () => {
-		await chromePage("anna", async (page, tree) => {
-			const many = Array.from({ length: 60 }, (_, i) => child(`w${String(i).padStart(2, "0")}`, `W${i}`));
-			await roots(page, page.as, many);
-			await roots(page, tree, "anna", many);
 		await chromePage("anna", async (page, tree, writes) => {
 			// Anna's A and 59 workspaces she is put into right below Pi, where she isn't: 60 roots.
 			for (let i = 1; i < 60; i++) {

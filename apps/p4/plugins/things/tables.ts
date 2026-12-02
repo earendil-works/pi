@@ -3,9 +3,6 @@
 // install's default home view, with the indexes their named queries and writes search; the people tables are
 // `people.ts`'s. Version 1 in p4's own data directory; until p4's first deploy they change in place. What a write tells
 // besides the rows it changed (`Changes`).
-// workspace's own line: no workspace is a thing), links, who is put in where, switches and tick rows (item 112), with
-// the indexes their named queries and writes search; the people tables are `people.ts`'s. Version 1 in p4's own data
-// directory; until p4's first deploy they change in place. What a write tells besides the rows it changed (`Changes`).
 //
 // The archive (target §8, "Archived workspaces"; `archive.ts`): every table of a workspace's content has `archivedAt`,
 // 0 while live, else the value of the archive that took the row (one value per archive, `ArchiveClock`); the store's
@@ -326,10 +323,10 @@ export type Tables = PeopleTables & {
 	readonly workspaceMembers: TableOf<typeof WorkspaceMembers>;
 	readonly switches: TableOf<typeof Switches>;
 	readonly ticks: TableOf<typeof TickRows>;
-	readonly home: TableOf<typeof HomeMark>;
 	readonly marks: TableOf<typeof Marks>;
 	readonly kindForms: TableOf<typeof KindForms>;
 	readonly archiveClock: TableOf<typeof ArchiveClock>;
+	readonly home: TableOf<typeof HomeMark>;
 };
 
 /**

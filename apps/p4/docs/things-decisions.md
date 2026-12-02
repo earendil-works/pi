@@ -1464,7 +1464,10 @@ problem and recommendation.
      (`setModel`, `moveLocation`), never Read; the agents keep it by default. A turn, a steering message during a run
      and a queued follow-up all need Send, which includes Read (item 190). Renames `steer` and its label "Model &
      location" (item 152's list of the agent thing's ticks).
-189. DECIDED (Mario, 2026-12-02: "can it be configurable to return person/groups or agents?" ... "k"; refines 46 and
+
+## The picker read when asked (ERNDL-1379, 2026-12-02)
+
+192. DECIDED (Mario, 2026-12-02: "can it be configurable to return person/groups or agents?" ... "k"; refines 46 and
      the picker's list of the presence, people and tick rules): **the picker reads its rows when it is held and at each
      search; it follows nothing.** Problem: a live picker list per caller kept its offer current commit by commit,
      counting where each party is present across the caller's region; at a team of 50 that offer is tens of thousands

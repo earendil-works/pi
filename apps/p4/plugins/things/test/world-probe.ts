@@ -41,6 +41,7 @@ import { Summaries } from "../summaries.ts";
 import type { SummaryDeclaration } from "../summary.ts";
 import {
 	ArchiveClock,
+	HomeMark,
 	KindForms,
 	Links,
 	Marks,
@@ -153,6 +154,7 @@ const probeFacet = defineFacet((host) => {
 			marks: self.table(Marks),
 			kindForms: self.table(KindForms),
 			archiveClock: self.table(ArchiveClock),
+			home: self.table(HomeMark),
 			...openPeopleTables(self),
 		};
 		const caches = openCaches(self, t);
