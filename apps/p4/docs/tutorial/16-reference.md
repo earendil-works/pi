@@ -276,9 +276,10 @@ What the tables leave out, with the target API's section:
    workspace comes with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)):
    a new project's Defaults and Project rules are made by people until then (chapter 12).
 
-Revisited later, not open for this rework: deletion's mechanism and the things layer's performance at scale
-([ERNDL-1240 Things layer pass: deletion (late writes), performance at scale,
-simplification](https://linear.app/earendil/issue/ERNDL-1240)).
+Revisited later, not open for this rework: deletion's mechanism ([ERNDL-1251 Deleting a thing: option R in the things
+layer](https://linear.app/earendil/issue/ERNDL-1251)) and the things layer's performance at scale ([ERNDL-1286
+Performance at scale: hundreds of people and agents](https://linear.app/earendil/issue/ERNDL-1286), with deletion's
+known limits and measured alternatives).
 
 ## The rework order
 

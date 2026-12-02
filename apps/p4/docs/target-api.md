@@ -1904,7 +1904,7 @@ Server code asks only the few questions it has (a caller's things of a kind or i
 | the people here and coming down (persons, groups, agent parties) | | `useWorkspacePeople(workspace)` | |
 | whom the caller may put in or give ticks here (persons and groups; or the sessions' agents), and the groups an invite from here may join (the picker, searched) | | `usePicker(workspace, { query, purpose: "people" \| "agents" \| "inviteGroup" })` | |
 | where one target sits, by id (a deep link) | | `useLocate({ workspace, thing?, person?, group?, under? })` | |
-| the nearest of a kind at or above, the one here | `ThingsList` with `order: "nearest"` (below) | `useThings(workspace, { of, order: "nearest" })` (below) | the held list, nearest last |
+| the nearest of a kind at or above, the one here | `ThingsList`'s first row (below) | `useThings(workspace, { of })`'s first row (below) | the held list, nearest first |
 | one thing's reference | `self.get(Kind.contract, { workspace, thing })` (a workspace: `self.get(Workspace, { workspace })`) | `useThing(Kind, workspace, thing)` (loading, denied or ready, section 5), `useWorkspace(workspace)` (the same) | `HeldThing.ref` |
 | the caller's topmost workspaces (filter: `archived`) | `rootsOf(self, caller)` *(reference)* | `useRoots(filter?)` | |
 | what a workspace offers to make | `Workspace.makes` | `useWatch(ws.makes)` | `session.makes` (ERNDL-1419, planned) |
@@ -1932,8 +1932,9 @@ Server code asks only the few questions it has (a caller's things of a kind or i
   `"p4.page"` for the chrome's switcher roots): its list is the page's, one hold across navigations. Each list hook
   holds one list object of `/v1` (`ThingsList`, `ManagedThingsList`, `LinkableList`, `ChildrenList`, `RootsList`,
   `PeopleList`, `PickerList`; their params the filters as names, `""` for none), whose rows a source keeps in the order
-  `/v1` declares with them (`ThingRowOrder`, ...: hidden rows last, then `sort`, the id last). Filters take a kind or
-  interface token (`{ of: ModelProviderV1 }`); the hook sends the name. Big trees expand on demand: each open node holds
+  `/v1` declares with them (`ThingRowOrder`, ...: hidden rows last, then `sort`, the id last; with ERNDL-1410,
+  planned, a thing list's rows come nearest first, below). Filters take a kind or interface token
+  (`{ of: ModelProviderV1 }`); the hook sends the name. Big trees expand on demand: each open node holds
   its own `useChildren` and `useThings`.
 - **One visibility rule for every list:** hidden rows only for Hide holders there; guests see no other members; a row
   the caller isn't let in on leaves the server only in the management listing.
@@ -2014,21 +2015,21 @@ Server code asks only the few questions it has (a caller's things of a kind or i
   and nothing else: no reference, Settings or private state. `Workspace.setTick` stays the only write.
 - **Linkable:** let in on the thing where it is linked now, Link there (not hidden on the way), Link here. Bare rows
   never feed the link picker. `AddThing` offers linkable things with Link alone, without Make.
-- **The nearest and the one here come from `useThings`** (no helper hooks for them): with `order: "nearest"`
-  ([ERNDL-1410 p4: the World's lists reshaped](https://linear.app/earendil/issue/ERNDL-1410), planned) the same rows
-  come nearest first, ordered by the World: the thing linked here, then up the path. In ERNDL-1410's row shape `from` is
-  `null` for a thing linked here, else the id of the workspace above it comes from:
+- **The nearest and the one here come from `useThings`** (no helper hooks for them): its rows, and `ThingsList`'s,
+  always come nearest first ([ERNDL-1410 p4: the World's lists reshaped](https://linear.app/earendil/issue/ERNDL-1410),
+  planned): the things linked here, then up the path, ties by key; a page sorts them by name for display. In
+  ERNDL-1410's row shape `from` is `null` for a thing linked here, else the id of the workspace above it comes from:
 
   ```ts
-  const listed = useThings(project, { of: SessionDefaultsKind, order: "nearest" });   // whole, live, nearest first
+  const listed = useThings(project, { of: SessionDefaultsKind });                     // whole, live, nearest first
   const [nearest] = listed.kind === "ready" ? listed.rows : [];
   const here = nearest?.from === null ? nearest : undefined;                          // the one linked here
   ```
 
-  Server code asks the same list object with the same option (`ThingsList { workspace, of, from, order }`, what
-  `useThings` holds); the harness holds the nearest the agent is let in on. The known limit: a nearer thing the reader
-  isn't let in on doesn't show (the list holds only what the reader is let in on), so the page shows the next one up;
-  the server's own resolution (a session make's defaults, read as the server) is unaffected.
+  Server code reads the same list object (`ThingsList { workspace, of, from }`, what `useThings` holds); the harness
+  holds the nearest the agent is let in on. The known limit: a nearer thing the reader isn't let in on doesn't show (the
+  list holds only what the reader is let in on), so the page shows the next one up; the server's own resolution (a
+  session make's defaults, read as the server) is unaffected.
 - **One here:** a `stacking: "nearest"` kind allows one thing per workspace (a second make or link is refused in the
   store's commit), so two pages racing to "Override here" make one. A `workspaces: "one"` kind may still have several
   here.
@@ -2319,7 +2320,7 @@ plugin changes them on every open page.
 
 | Hook | What |
 |---|---|
-| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `useLinkable`, `useChildren`, `useWorkspacePeople`, `usePicker`, `useLocate`, `useWorldView`, `useThingAs`, `useRoots`, `useMakeIn` | sections 8, 14 (the nearest and the one here: `useThings` with `order: "nearest"`); `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5); a workspace reference's `info` is `{ workspace, name, kind, parent: Origin \| null, app, view, showsThings, showsPeople }` (section 8; `app` goes with ERNDL-1409, planned) |
+| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `useLinkable`, `useChildren`, `useWorkspacePeople`, `usePicker`, `useLocate`, `useWorldView`, `useThingAs`, `useRoots`, `useMakeIn` | sections 8, 14 (the nearest and the one here: `useThings`' first row); `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5); a workspace reference's `info` is `{ workspace, name, kind, parent: Origin \| null, app, view, showsThings, showsPeople }` (section 8; `app` goes with ERNDL-1409, planned) |
 | `usePathRows(target)`, `useDescendants(workspace, { kinds })`, `useApps()` | with [ERNDL-1409](https://linear.app/earendil/issue/ERNDL-1409) (planned): a target's path rows (`loading`, `denied`, or `{ rows, end }`, `end` the thing's, person's or group's name), through `Locate` held with `useHeld`, shared by the page host, breadcrumb and View menu; an anchored app's roots below a workspace (`DescendantsList`, section 14); the registered apps (`Apps`, section 21) |
 | `useSessionModels`, `useNewSessionModels`, `useMachines` | sections 14, 20 (no `useSessionRows` or `useSessionRowsOf`: a sidebar reads World views, section 20; [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned) |
 | `useWhoMay`, `usePerson` *(reference)*, `useGroup`, `useMe`, `usePreference` | sections 10, 11, 16 |
@@ -2795,7 +2796,7 @@ The app shows one settings screen per level: Coding, a project, a session. Each 
 
 ```tsx
 // a project's session defaults row
-const listed = useThings(project, { of: SessionDefaultsKind, order: "nearest" });   // section 14; ERNDL-1410's rows
+const listed = useThings(project, { of: SessionDefaultsKind });   // nearest first (section 14); ERNDL-1410's rows
 const [nearest] = listed.kind === "ready" ? listed.rows : [];     // labelled with FromLabel by its `from`
 const here = nearest?.from === null ? nearest : undefined;
 const held = useThing(SessionDefaultsKind, project, here?.id);
@@ -3362,8 +3363,8 @@ beyond the routes, apps and views above.
 
 What happens when a thing goes, and why a kind writes nothing special for it. This is the things layer's internal
 mechanism; the API a kind uses (its `deleted` hook) doesn't change, and the mechanism can be improved later without
-touching kinds ([ERNDL-1240 Things layer pass: deletion (late writes), performance at scale, simplification](https://linear.app/earendil/issue/ERNDL-1240)
-holds the known limits, the measured alternatives and a later pass over the things layer).
+touching kinds ([ERNDL-1251 Deleting a thing: option R in the things
+layer](https://linear.app/earendil/issue/ERNDL-1251) builds the part not built yet, step 3 below).
 
 ### The problem
 
@@ -3378,21 +3379,22 @@ N's data, and that row would stay forever.
 2. **First run:** the job's run calls the kind's `deleted` hook (it clears N's data; it must be safe to repeat), once a
    plugin serves the kind; a hook that throws is tried again with backoff, and a run cut off by crashes waits for new
    code before it runs again.
-3. **Running calls:** `thingServer` counts the calls currently running on each thing (every method of the thing's
-   objects, for every caller; the things store counts its own hook calls the same way). If calls on N ran while the
-   hook ran, the run runs the hook again when the last of them has ended, until a run had no call beside it. Then it
-   finishes. A late write is therefore removed by the next run.
+3. **Running calls** (ERNDL-1251, planned; main runs the hook once per delete, through the retire job's retries and
+   resume, without the run again after calls under way): `thingServer` counts the calls currently running on each thing
+   (every method of the thing's objects, for every caller; the things store counts its own hook calls the same way). If
+   calls on N ran while the hook ran, the run runs the hook again when the last of them has ended, until a run had no
+   call beside it. Then it finishes. A late write is therefore removed by the next run.
 4. **Restart:** a run cut off by a restart is run again at the start (nothing from before a restart still runs).
 5. **Server callers:** the server's admission on a thing denies once the thing's row is gone, so server code holding
    an old reference can't start new calls on a removed thing.
 
-Cost: about 120 ns per method call for the counter; one small entry per thing while calls run; normally one hook run
-per delete. The kinds' own gone tables (notes, checklist, canvas) go.
+Cost: about 120 ns per method call for the counter and one small entry per thing while calls run (both ERNDL-1251,
+planned); normally one hook run per delete. The kinds' own gone tables (notes, checklist, canvas) go.
 
 ### Rules for kinds (`thing-practices.md`)
 
-- **Await what you start** in a method: work started and not awaited isn't counted, so its write could land after the
-  last run.
+- **Await what you start** in a method (ERNDL-1251, planned, with step 3's count): work started and not awaited isn't
+  counted, so its write could land after the last run.
 - **Background work only updates rows that still exist** (read the row in the transaction, update it if it's there).
   A put for a thing happens only in a call on the thing or in its hooks. Writes outside calls (a routine, a job, server
   code with a stored id) aren't counted; on main they all follow this rule (the credential refresh and worker reports
@@ -3657,7 +3659,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? }) → { thing }` on each host (the wire method `Workspace.makeThing`; a workspace kind's `Workspace.makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `requires`, `without`, `showsPeople` and `fixed` |
 | `Made.workspace` (the parent, for a workspace) | `making({ workspace /* the new one */, parent })`, naming the workspace's fixed things, made in its own make commit; no workspace `made`, no seeds |
 | `putParty`/`removeParty`, `createInvite`, `makeGroup` spread over `ThingsStore`, `Workspace` | the page's verbs on `Workspace` and `Group` (`invite` with `role`); the server writes behind them internal to the things plugin |
-| `thingsOfKind`, `WorkspaceChildren`, `WorkspaceContents`, `Roots`, `UsableMachines`, unpaged | `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `Machines` (the nearest and the one here: `useThings` with `order: "nearest"`); paged through the index |
+| `thingsOfKind`, `WorkspaceChildren`, `WorkspaceContents`, `Roots`, `UsableMachines`, unpaged | `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `Machines` (the nearest and the one here: `useThings`' first row); paged through the index |
 | `SessionRow` per session; pins in the sessions store | World views over session rows (row facts and `SessionSummary`); read marks and pins are marks; no shell rows: presence shows a session's activity, a private session hides it ([ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned; the earlier target had `SessionRows` and `SessionRowsOf`, never built) |
 | one generic tool call view | `toolCard`, a parked state, code mode's card |
 | things with no people tick invisible to their managers | the management listing: bare rows for Hide, Link and Manage ticks holders, Who may for Manage ticks holders |
