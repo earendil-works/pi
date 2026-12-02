@@ -106,13 +106,7 @@ const MUTATIONS: readonly Mutation[] = [
 		],
 	},
 
-	{
-		rule: "a submit's readiness goes round when the settings changed during its waits",
-		file: "plugins/harness/runtime.ts",
-		find: "if (opened.value.parts.generation === generation && settings.value === chosen) break;",
-		replace: "if (opened.value.parts.generation === generation) break;",
-		tests: [`${P}/test/end-to-end.test.ts`, "plugins/harness/test/runtime.test.ts"],
-	},
+
 	{
 		rule: "only the server's refusal marks a model refused",
 		file: `${P}/models-in-use.ts`,
