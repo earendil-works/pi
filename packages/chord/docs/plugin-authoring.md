@@ -207,6 +207,15 @@ observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []
   until the next value; a failed call or a failed end of your runtime fails the source (`follow_failed`). Both reach
   `onError` a microtask later, once the failing call is applied: a handler that corrects your runtime there (drops the
   record it could not read, supplies a fallback) makes ordinary calls, each applied in its own right.
+- **Rows of what was typed: an input.** A search (a picker, "link a thing") is one list object per open screen whose
+  rows depend on the query. Make the query a writable of the source and attach for it: `self.ordered(typed, (query,
+  observer, ctx) => attach(query, observer, ctx))`, with a method that sets it (`search: async (q) => { typed.set(q);
+  return null; }`). Each new value lets go of the attachment, every list over the member starts again at a first page
+  of the new rows (a `more` asked meanwhile, also right after the search in the same turn, is a page of them), and
+  holders see one replacement once the new rows came; an input overtaken while it attached is never shown. Don't
+  switch attachments by hand, and don't make a list object per keystroke. The input is the source's attempt's: its
+  restart is another input (its lists open a first page of the writable's initial value), so a page re-sends its
+  search when its hold becomes live. Example 96.
 
 ## Tables in memory: cached tables
 

@@ -35,6 +35,7 @@ import { followedOver } from "./follow-over.ts";
 import { checkListRule, followedMemberNode, listNode, type ReadNode } from "./member-reads.ts";
 import { grantedImplementation, notOwnOrdered, reexposedOrdered } from "./members.ts";
 import type { ChordObject, LocalContract, RemoteContract, Served, ServedAdmission } from "./object.ts";
+import { notWritable } from "./ordered-source.ts";
 import type { Presence } from "./presence.ts";
 import {
 	firstOf,
@@ -530,8 +531,10 @@ class RecordingSelf {
 		return INERT;
 	}
 
-	ordered(): never {
+	ordered(first?: unknown, second?: unknown): never {
 		this.#assertDeclaring("ordered");
+		// Over an input (an attach after it): a writable, here staging's own; anything else is refused.
+		if (typeof second === "function" && first !== INERT_WRITABLE) throw notWritable(this.#object.label);
 		this.#ownOrdered ??= inert();
 		// Its handle, typed as every recording handle is (`inert`).
 		return this.#ownOrdered as never;

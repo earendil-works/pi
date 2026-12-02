@@ -793,8 +793,9 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   (contracts without one keep their fingerprints); `evolve` carries it over unchanged (its edits and `accepts` mappings
   are deferred with the `queries` members', [ERNDL-1318 Chord: evolve and accepts edits for ordered and queries
   members](https://linear.app/earendil/issue/ERNDL-1318), D232 6b). The provider returns what `self.ordered(attach)`
-  gave (section 11, "Lists over an ordered source"); a consumer on the same host reads it only with `self.list(name,
-  ref.rows, { first })`: the reference's member is a handle, no watchable. **Limits** (D232 6a, 6c): an ordered member
+  gave, or `self.ordered(over, attach)` over a changing input (section 11, "Lists over an ordered source"); a consumer
+  on the same host reads it only with `self.list(name, ref.rows, { first })`: the reference's member is a handle, no
+  watchable. **Limits** (D232 6a, 6c): an ordered member
   is what the factory's own `self.ordered` returned, so a facade re-exposing a reference's ordered member is refused at
   the member check; and a list reads an ordered member through a reference, so `self.list` over the object's own
   `self.ordered` source is refused (both also in a reload's staging). **`cached` members** (ERNDL-1354; `local`
@@ -2151,7 +2152,7 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
 | live query (named) | the first `n` rows of a named query, live | `self.liveQuery(namedQuery, args, { first })` |
 | count | the exact number of rows of a named query: every matching row read on each run | `self.count(namedQuery, args)` |
 | list | a named query a screen loads more of; backs a `listOf` member, runs only while followed | `self.list(name, [[namedQuery, args]], { first })` |
-| ordered member | rows another runtime keeps in memory in a declared order (an access index), attached while a list reads them | `ordered(Row, { key, order })`, `self.ordered(attach)` |
+| ordered member | rows another runtime keeps in memory in a declared order (an access index), attached while a list reads them; over a changing input (a search), attached anew for each | `ordered(Row, { key, order })`, `self.ordered(attach)`, `self.ordered(over, attach)` |
 | list over an ordered member | the member's rows a screen loads more of, no store read | `self.list(name, ref.rows, { first })` |
 | cached table | a table's rows in memory, current after every adopted commit, in declared indexes, read synchronously (metadata, not content; section 10) | `self.cache(table, { columns?, indexes, ordered })` |
 | `cached` member | an owner's caches, read by other objects on the host inside step checks (sections 5, 6) | `cached(cachedFacts({ ... }))`; `tx.check((read) => read(ref.facts))` |
@@ -2492,6 +2493,47 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   (`query_failed`, once per failure episode, on a microtask: above), a `more` whose page it fills rejects (its request
   kept), and the next value heals it, taken whole. A source's own failure stays the source's: reported once as
   `follow_failed`, its lists quiet.
+- **Over a changing input** (ERNDL-1399): `self.ordered(over, attach)` and `self.ordered(over, attach, { project })`.
+  Problem: a searched list (a people picker, a search for a thing to link) is one list object per open picker whose
+  rows depend on what is typed; a list object per keystroke would reopen every hold, and a hand-made switch of
+  attachments (buffering the new source's calls, dropping the old one's, a guard for overlapping searches, a page
+  counter beside the window) is a follow over a changing source rebuilt by hand, whose window is never restarted (after
+  72 rows loaded, a search's 51 rows were judged against the old end: `moreAfter` false, the rest unreachable). So the
+  input is the source's: `over` is a writable of the attempt's, `attach(input, observer, ctx)` attaches for the value
+  it holds, and a method sets it.
+  ```ts
+  host.serve(PickerRows, (params, self) => {
+    const typed = self.writable("");
+    return {
+      rows: self.ordered(typed, (query, observer, ctx) => directory.attach(params, query, observer, ctx)),
+      search: async (query) => { typed.set(query); return null; },
+    };
+  });
+  // the list object is unchanged: self.list("rows", self.get(PickerRows, params).rows, { first: 50 })
+  ```
+  Each new value (by identity) is another input, other rows. The source is a dependent of the writable for its attempt's
+  life: a batch that changes it marks the source, which reconciles a microtask later with its value (A, B, A in one
+  batch changes nothing), and a call or settlement of the current attachment in that batch is read after the value (a
+  moved input restarts the source first: that call counts nothing), as is an attachment that resolves before the
+  reconciliation (or throws at its call), and a `more` (asked right after a search, in the same turn, it reads the new
+  input). Restarting lets go of the attachment (its token cut: its calls and a late settlement reach nothing; detached
+  on a microtask, before the next attach starts; one still attaching is detached when it resolves, never shown), drops
+  the rows, the failure, the queued calls and the backoff, tells every window in one batch that it starts again
+  (`sourceRestarted`), and attaches the new input on the next microtask while a window reads it (`chord.ordered.attaches
+  { reason: "input" }`; idle, nothing attaches until a window opens). A window starting again is a window opening on a
+  first page: no rows, no end, no failure; its list moves it to the new read (`OrderedRead.input`: a token per input of
+  the source, made at its declaration and at each change, capturing nothing of the value), so the requests asked of the
+  input before drop (their calls go on, as a SQL list's at other arguments) and a `more` asked meanwhile is a page of
+  the new input's first value. The list shows its rows until then and switches in one frame, a replacement; a failure of
+  the new input's attachment fails it with its last rows (as a failed first run with new arguments), its retry heals it
+  at a first page. A kept end is a position of its input: the list's object's successor opens through it while the
+  source's input is the same, else a first page. **The input is the provider attempt's** (a writable): the provider's
+  restart makes another input, whatever its value, so its lists open a first page of the writable's initial value (a
+  page that searched sends its search again when its hold becomes live); a source of no input keeps its lists' ends
+  across the provider's restart. A paused list drops its requests and keeps nothing of what it read (no old input is
+  pinned). `over` is a writable only, checked at declaration and in staging (plugin code is bundled without type
+  checks): a registry value's new value is mostly a new runtime of the same rows, which should keep a list's end rather
+  than start it again. Example 96.
 - **The window** (one per list, `ordered-window.ts`): the source's rows from the start of the order through the end, a
   position (the end row's values of the effective order, `OrderedEnd`), or all rows while it has none. The first value
   is a first page (`first` rows, the end at the last of them when more rows follow) or, opening through a kept end, the
@@ -2524,15 +2566,17 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   `ListLifecycle`, shared with the SQL list (D241). When its source's attempt ends the list lets go of that window, and
   so of the source and its provider, keeping its value, its kept end and its requests: a `more` asked in the gap is the
   successor's; a pause ends the gap (its `more` answers `null`). **Requests** (`ListRequests`, its `ReadKey` an
-  `OrderedRead`: provider, member, effective order): a `more` asked while no window can read it (the window's source
-  attaching, a provider restart's gap) is the next window's of the same read, a page per request when it has rows.
+  `OrderedRead`: provider, member, effective order, the source's input): a `more` asked while no window can read it
+  (the window's source attaching or starting again for a new input, a provider restart's gap) is the next window's of
+  the same read, a page per request when it has rows.
   **Failure** (its source's, or a `project` that threw for one of its rows): the list fails with its last rows; a `more`
   on it with an end rejects with the failure and its page is read at the value that heals it, one without an end (or
   without a window: its path failed) rejects at once and asks nothing, as the SQL list's; a paused list's `more` answers
   `null` (D3). **The kept end:** `ChordObject.listMemory` keeps `{ read, end }` by the list's name (a tagged `KeptEnd`);
   the list's object's successor, and the list reading a provider's successor, open through it exactly; another provider,
-  member or order opens a first page; a paused list drops it (D96 Q6). A provider's successor attaches when the lists
-  move to it, once it is live (no object-level pre-attach): the lists show their rows meanwhile and switch in one frame.
+  member, order or input opens a first page; a paused list drops it (D96 Q6). A provider's successor attaches when the
+  lists move to it, once it is live (no object-level pre-attach): the lists show their rows meanwhile and switch in one
+  frame.
 - **Cost:** per change one pass over its ops at the source, and one slice of the new rows per run several ops brought
   (made once the change read as splices: a change that falls back to whole rows copies none; shared by every window);
   per list, the splices that reach its window and at most two more, one at its length and the first past it (a

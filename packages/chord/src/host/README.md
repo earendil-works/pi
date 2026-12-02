@@ -455,9 +455,12 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   `sortedSplices(before, after, ordered)` gives a provider that recomputes whole its ops. `self.ordered(attach, {
   project })` (ERNDL-1381) holds the owner's values instead, in the order of their rows, each window projecting the
   values it shows; such a source applies every call at once (never queued), so its owner may splice in place. An ordered
-  source's and an ordered list's failures are reported on a microtask, once the failing call is applied. A facade
-  re-exposing an ordered member, and a list over the object's own source, are refused (a list reads an ordered member
-  only through a reference to its provider).
+  source's and an ordered list's failures are reported on a microtask, once the failing call is applied.
+  `self.ordered(over, attach)` (ERNDL-1399) attaches for the value a writable holds: the source is a dependent of it,
+  and each new value lets go of the attachment, starts every window again as a first page (its list moving it to the
+  read of the new input, `OrderedRead.input`, a token per input) and attaches the new input. A facade re-exposing an
+  ordered member, and a list over the object's own source, are refused (a list reads an ordered member only through a
+  reference to its provider).
 - Cached tables (ERNDL-1354; `cached-table.ts`, `cached-member.ts`, the store's `cache*.ts`): `self.cache(table, spec)`
   in the table owner's factory (`AttemptCaches`) checks its spec, loads every row after the tables are prepared, in
   the host data gate and before the object goes live (a failed load is `broken`), and ends with the attempt (its reads

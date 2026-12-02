@@ -99,7 +99,14 @@ import {
 import type { ChordObject, Served, ServedAdmission } from "./object.ts";
 import { OPENING } from "./old-work.ts";
 import type { ResolvedOrdered } from "./ordered-member.ts";
-import { OrderedSource, type OrderedValueAttach } from "./ordered-source.ts";
+import {
+	type OrderedAttaching,
+	type OrderedOverAttach,
+	OrderedSource,
+	type OrderedValueAttach,
+	type OrderedValueOverAttach,
+	orderedOver,
+} from "./ordered-source.ts";
 import { OwnLiveQuery } from "./own-query.ts";
 import { QueryFacade } from "./query-facade.ts";
 import type { Reader } from "./query-reader.ts";
@@ -259,6 +266,25 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	 * it reads an ordered member through a reference.
 	 */
 	list<T>(name: string, rows: OrderedRows<T>, options: ListOptions): ListHandle<T>;
+	/**
+	 * An ordered member's implementation over a changing input (ERNDL-1399): `attach` runs for the value `over` (a
+	 * writable of this attempt's) holds, as `self.ordered(attach)`'s attach does; each new value (by identity) is
+	 * another input. After each batch that changed `over` (A, B, A in one batch changes nothing) the attachment of the
+	 * input before is let go of (its calls and its late settlement count no more; detached before the next attach
+	 * starts), every list over the member starts its window again as a first page of the new input within the same
+	 * list object (a `more` asked meanwhile is one of its pages, those asked before drop), and the new input attaches
+	 * while a list reads it; each list shows its rows until the new input's first value, then switches in one frame. A
+	 * list's kept end is a position of its input: another input opens a first page. The input is the attempt's: this
+	 * object's restart is another input (its lists open a first page of the writable's initial value). (Listed before
+	 * the forms below, so that a mistake in those is told against theirs.)
+	 */
+	ordered<S, T extends JsonValue>(over: Writable<S>, attach: OrderedOverAttach<S, T>): OrderedRows<T>;
+	/** `self.ordered(over, attach)` over the owner's values (`project`), as `self.ordered(attach, { project })`. */
+	ordered<S, V, T extends JsonValue>(
+		over: Writable<S>,
+		attach: OrderedValueOverAttach<S, V>,
+		options: OrderedSourceOptions<V, T>,
+	): OrderedRows<T>;
 	/**
 	 * The implementation of an ordered member (ERNDL-1317): another runtime's rows in the member's order, attached
 	 * (`attach`, as `self.follow`'s: the whole array as its value, each change a call with the ops on it, top-level
@@ -832,14 +858,24 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	ordered<T extends JsonValue>(
-		attach: FollowAttach<unknown[]> | OrderedValueAttach<unknown>,
-		options?: OrderedSourceOptions<unknown, JsonValue>,
+		first: FollowAttach<unknown[]> | OrderedValueAttach<unknown> | Writable<unknown>,
+		second?:
+			| OrderedSourceOptions<unknown, JsonValue>
+			| OrderedOverAttach<unknown, unknown>
+			| OrderedValueOverAttach<unknown, unknown>,
+		third?: OrderedSourceOptions<unknown, JsonValue>,
 	): OrderedRows<T> {
 		this.#assertDeclaring("ordered");
 		const { host, label } = this.#object;
+		// The forms differ by their second argument: an attach after the input, else the options. Either observer's calls
+		// are a value and ops on it: the source reads the ops as splices or takes it whole.
+		const over = typeof second === "function";
+		const attaching: OrderedAttaching = over
+			? { kind: "over", over: orderedOver(first, label), attach: second as OrderedOverAttach<unknown, unknown> }
+			: { kind: "fixed", attach: first as FollowAttach<unknown[]> };
+		const options = over ? third : (second as OrderedSourceOptions<unknown, JsonValue> | undefined);
 		const source = new OrderedSource(
-			// Either observer's calls are a value and ops on it: the source reads the ops as splices or takes it whole.
-			attach as FollowAttach<unknown[]>,
+			attaching,
 			{
 				label,
 				// Its attachments run as the live object's work: no activation span, no opener mark.
