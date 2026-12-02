@@ -65,4 +65,25 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	it("lets a text question be answered blank when the flow allows it (Copilot's github.com; Astra)", async () => {
+		const w = await pageWorld({ ticks: ["@make:providers.model-provider"], ...LOOKS[0]! });
+		try {
+			await w.probe("add");
+			await w.shows("[data-things-add-thing]");
+			await w.page.browser.type("[data-things-add-query]", "copilot");
+			await w.shows(`[data-things-make="providers.github-copilot"]`);
+			await w.page.browser.click(`[data-things-make="providers.github-copilot"]`);
+			// Its first question, before any call to GitHub: the enterprise address, blank for github.com.
+			await w.shows(`[data-providers-prompt="text"]`);
+			assert.deepEqual(
+				await w.page.browser.evaluate(
+					`(() => { const form = document.querySelector("[data-providers-prompt]").closest("form"); return [/blank/.test(form.textContent), form.querySelector("[data-providers-submit]").disabled]; })()`,
+				),
+				[true, false],
+			);
+		} finally {
+			await w.close();
+		}
+	});
 });

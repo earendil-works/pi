@@ -144,8 +144,10 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 				cancel: ({ attempt: id }) =>
 					turns.run("moves", async () => {
 						if (current?.attempt === id) {
+							// Ended at once, not waited for: a flow that ignores its abort holds up no later move, and its late
+							// outcome changes nothing (its signal is aborted and it is no longer the current one).
 							current.end();
-							await current.done;
+							current = undefined;
 						}
 						drop(id);
 						return null;

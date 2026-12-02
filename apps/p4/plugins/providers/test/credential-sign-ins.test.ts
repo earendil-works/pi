@@ -162,4 +162,38 @@ describe("signing in", () => {
 			"forbidden",
 		);
 	});
+
+	it("lets a new sign-in start at once after cancelling one whose flow ignores its abort (Astra)", async () => {
+		const running = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const slow = defineFacet((_host, self) =>
+			self.contribute(CredentialFlows, [
+				{
+					flow: "test.slow",
+					methods: [{ method: "m", label: { namespace: "test", key: "m", params: [] } }],
+					run: async () => {
+						running.resolve();
+						await finish.promise;
+						return "ok";
+					},
+				},
+			]),
+		);
+		s = await providersServer([], [{ name: "test-slow", facet: slow }]);
+		const ann = await s.person("Ann");
+		try {
+			await s.signInAs(ann, async (sign, ctx) => {
+				const attempt = await sign.start({ flow: "test.slow", method: "m" }, ctx);
+				await running.promise;
+				await sign.cancel({ attempt }, ctx);
+				const next = await sign.start({ flow: Anthropic.name, method: "api_key" }, ctx);
+				await until(sign.attempt, (value) => at(value, next, "working"), within("the next sign-in", context));
+				// The cancelled flow ending late shows nothing and keeps nothing.
+				finish.resolve();
+				await until(sign.attempt, (value) => at(value, next, "working"), within("still the next one", context));
+			});
+		} finally {
+			finish.resolve();
+		}
+	});
 });

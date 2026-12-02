@@ -239,7 +239,9 @@ function PromptField({
 			className={styles.prompt}
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (value.length > 0) onAnswer(prompt.id, value);
+				// The flow decides what a text answer may be (Copilot's blank enterprise address means github.com); a secret is
+				// never blank.
+				if (!secret || value.length > 0) onAnswer(prompt.id, value);
 			}}
 		>
 			<Field.Root>
@@ -261,7 +263,7 @@ function PromptField({
 					) : null}
 				</Stack>
 			</Field.Root>
-			<Button data-providers-submit disabled={value.length === 0} hierarchy="primary" type="submit">
+			<Button data-providers-submit disabled={secret && value.length === 0} hierarchy="primary" type="submit">
 				{t("submit")}
 			</Button>
 		</form>
