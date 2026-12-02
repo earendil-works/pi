@@ -35,7 +35,7 @@ builds them (the target API marks them the same way).
     </div>
     <div class="main">
       <span class="input">claude-sonnet-4-5 ▾</span> <span class="chip">~/p3-things</span>
-      <div class="note">ModelPicker over useSessionModels; setModel behind Configure on the agent thing (useHere(AgentKind))</div>
+      <div class="note">ModelPicker over useSessionModels; setModel behind Configure on the agent thing (its one row in useThings)</div>
       <div class="row"><span class="badge">$</span> bash · npm run check</div>
       <div class="row"><span class="badge k-notes">N</span> Changed · Deploy notes</div>
       <div class="note">Transcript; each tool call's card from toolCard (the generic card otherwise)</div>
@@ -125,7 +125,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `serveWorldViews` | a plugin's World views, registered by name | [12](12-an-app.md) |
 | `OneThing { kind }` | a kind's `one` thing (this device) | [9](09-interfaces-machines.md) |
 | `Preferences` | the preference registry | [14](14-approvals-and-more.md) |
-| `callerOf`, `thingsSourceOf`\*, `nearestOf`\*, `hereOf`\*, `rootsOf`\*, `givesTo`\*, `abortWhenLost`\* | a source's caller; server lists; ticks on a named thing; streams that end with a tick | [4](04-making-things.md), [9](09-interfaces-machines.md) |
+| `callerOf`, `thingsSourceOf`\*, `rootsOf`\*, `givesTo`\*, `abortWhenLost`\* | a source's caller; server lists; ticks on a named thing; streams that end with a tick | [4](04-making-things.md), [9](09-interfaces-machines.md) |
 | `SessionAgent`\*, `callerKey`\* | the base's contract the route to a session's worker holds (declared by the base, served by the sessions plugin: [ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250), planned, main names the harness plugin), and a principal's key in it | [11](11-sessions.md) |
 
 ## Page (`/v1/web`)
@@ -142,7 +142,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `personView`\*, `groupView`\*, `preferenceView` | views of persons, groups; a part in `/me` | [13](13-super-admin.md), [14](14-approvals-and-more.md) |
 | `toolCard(self, tool, { describe, running, failure, summary, hasResult, Result, Detail, CallInput, CallDetail })` | a tool's transcript card; its call carries `session` | [11](11-sessions.md), [13b](13b-polls.md) |
 | `useWatch`, `useAction`, `useMessages`, `useErrorText`\*, `useNames`, `useAgentName`, `useEvents` | reading, calls, texts, authors' names, events | [1](01-hello-thing.md), [13b](13b-polls.md) (`useEvents`) |
-| `useWorkspace`, `useThing` (loading, denied or ready), `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `useWorkspacePeople`, `usePicker`, `useLocate`, `useThingAs`, `useNearest`, `useHere`, `useMakeIn`, `useHeld`\* (the page's one reference per params, lingering) | references and lists (each list hook takes `{ screen }`) | [5](05-workspaces.md), [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md), [13](13-super-admin.md), [13b](13b-polls.md) |
+| `useWorkspace`, `useThing` (loading, denied or ready), `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `useWorkspacePeople`, `usePicker`, `useLocate`, `useThingAs`, `useMakeIn`, `useHeld`\* (the page's one reference per params, lingering) | references and lists (each list hook takes `{ screen }`) | [5](05-workspaces.md), [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md), [13](13-super-admin.md), [13b](13b-polls.md) |
 | `useWhoMay`, `usePerson`\*, `useGroup`, `useMe`\*, `usePreference` | Who may, people, preferences | [6](06-people.md), [7](07-who-may.md), [14](14-approvals-and-more.md) |
 | `useWorldView`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail and an app's pins (World views: [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned), pickers | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `useRegistry`, `useOpenWorkspace`, `useScreenId`\* | a registry's value, leave for a workspace's own address (inside an app: `route.go`), the screen's id | [11](11-sessions.md), [12](12-an-app.md) |

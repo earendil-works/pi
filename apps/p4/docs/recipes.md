@@ -40,9 +40,8 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
   (World views); per-person marks; a view tested in a browser on real data.
 - [ERNDL-1276 p4: sessions in lists: read marks, unread and status marks over World views](https://linear.app/earendil/issue/ERNDL-1276):
   marks that only rise, and a view reading marks it doesn't filter by.
-- [ERNDL-1248 p4: Lists with paging through the access index](https://linear.app/earendil/issue/ERNDL-1248): one per
-  workspace, the nearest wins (`useNearest`, `useHere`); a caller's things from server code (`thingsSourceOf`,
-  `nearestOf`, `hereOf`).
+- [ERNDL-1427 thingsSourceOf](https://linear.app/earendil/issue/ERNDL-1427): a caller's things from server code
+  (`thingsSourceOf`).
 - [ERNDL-1249 p4: fixed things, private creation and requires](https://linear.app/earendil/issue/ERNDL-1249): a private
   workspace; a fixed thing in a workspace; a make that needs another thing.
 - [ERNDL-1250 p4: The agent thing and SessionAgent](https://linear.app/earendil/issue/ERNDL-1250): the session's agent

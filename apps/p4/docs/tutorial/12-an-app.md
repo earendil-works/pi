@@ -27,9 +27,9 @@ fix she switches the skills from above off for that session only.
   View menu).
 - **The rail:** `useChildren`, World views registered by name (`defineWorldView`, `serveWorldViews`, `useWorldView`),
   `SessionMark`; and a third-party sidebar, "Active sessions", built from the same public API.
-- **Flat settings screens:** `SessionDefaultsKind`, reading with `useNearest` (met in chapter 11), writing to the one
-  here (`useHere`, chapter 11), "Override here" and "Use inherited"; the management listing (`useManagedThings`) for the
-  Context switches.
+- **Flat settings screens:** `SessionDefaultsKind`, reading the nearest from `useThings` with `order: "nearest"` (met in
+  chapter 11), writing to the one here, "Override here" and "Use inherited"; the management listing (`useManagedThings`)
+  for the Context switches.
 
 ## What Anna sees
 
@@ -218,9 +218,9 @@ Deploy fix only), makes pi-mono a new Defaults thing with every field (location 
 showed). In Deploy fix's Context list, Anna switches Skills off: that hides the skills thing in Deploy fix only.
 
 **Rule.** Each control on a level's screen maps to a thing:
-1. **Read the nearest** thing of that kind at or above, labelled by its `Origin` ("from Coding", or "from above").
-   When the nearest is one the person isn't let in on, say "set nearer by someone else" and offer nothing; never fall
-   back to a farther one.
+1. **Read the nearest** thing of that kind at or above, labelled by where it comes from ("from Coding"). A nearer one
+   the person isn't let in on doesn't show in `useThings`, so the screen shows the next one up (the server's own
+   resolution, a session make's defaults, is unaffected).
 2. **Write to the thing here.** With none here, "Override here" makes one, prefilled with the values from above.
    "Use inherited" unlinks the one here.
 3. **Session defaults are one whole thing:** model, location, shared and opensWith are all set; no per-field mixing.
@@ -237,13 +237,13 @@ sequenceDiagram
   participant P as Anna's page (pi-mono screen)
   participant W as Server: Workspace (pi-mono)
   participant S as Server: things store
-  P->>S: useNearest(SessionDefaultsKind, pi-mono)
-  S-->>P: found, from: above(Coding), defaults { gpt-5.5, ... }
+  P->>S: useThings(pi-mono, { of: SessionDefaultsKind, order: "nearest" })
+  S-->>P: rows: Coding's Defaults first (from: Coding); defaults { gpt-5.5, ... }
   rect rgb(255,244,229)
   P->>W: makeIn(pi-mono, SessionDefaultsKind, { input: { defaults: { ...shown, model } } })
   W->>S: commit: pi-mono's Defaults (one per workspace)
   end
-  S-->>P: live update: nearest is pi-mono's own, from: here
+  S-->>P: live update: pi-mono's own comes first (from: null)
   P->>W: later, "Use inherited": unlinkThing({ thing })
 ```
 
@@ -745,7 +745,7 @@ entry goes with it; the frame never closes itself.
 import { useState } from "react";
 import { mayMake, ModelProviderV1, SessionDefaultsKind, withTicks } from "@earendil-works/p4/v1";
 import {
-  AddThing, FromLabel, ModelPicker, useAction, useHere, useMakeIn, useMessages, useNearest, useNewSessionModels, useWatch, useWorkspace,
+  AddThing, FromLabel, ModelPicker, useAction, useMakeIn, useMessages, useNewSessionModels, useThing, useThings, useWatch, useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { AskForLogin } from "./ask-for-login.tsx";
 import { messages } from "./messages.ts";
@@ -775,21 +775,20 @@ export function ProjectScreen({ project }: { project: string }) {
 /** The session defaults row: the nearest defaults' model, edited here, overridden here, or inherited. */
 function DefaultsRow({ level }: { level: string }) {
   const { t } = useMessages(messages);
-  const nearest = useNearest(SessionDefaultsKind, level);
-  const here = useHere(SessionDefaultsKind, level);
-  const found = nearest.kind === "found" ? nearest : undefined;
-  const defaults = useWatch(found && withTicks(found.ref, "read")?.defaults);
+  const listed = useThings(level, { of: SessionDefaultsKind, order: "nearest" });   // whole, live, nearest first
+  const [found] = listed.kind === "ready" ? listed.rows : [];                // the nearest
+  const own = found?.from === null ? found : undefined;                       // the one here
+  const nearest = useThing(SessionDefaultsKind, level, found?.id);
+  const defaults = useWatch(nearest.kind === "ready" ? withTicks(nearest.ref, "read")?.defaults : undefined);
   const held = useWorkspace(level);                 // loading | denied | ready { ref }
   const ws = held.kind === "ready" ? held.ref : undefined;
   const makes = useWatch(ws?.makes);
   const models = useNewSessionModels(level);
   const makeIn = useMakeIn();
   const action = useAction();
-  if (nearest.kind === "unavailable") return <p>{t("defaults")}: {t("setNearerBySomeoneElse")}</p>;   // rule 1
   if (found === undefined || defaults === undefined) return <p>{t("defaults")}: {t("noDefaults")}</p>;
-  const own = here.kind === "found" ? here : undefined;
-  const set = own && withTicks(own.ref, "edit");                                          // Edit on the one here
-  const override = here.kind === "none" && makes !== undefined && mayMake(makes, SessionDefaultsKind);   // Make here; not while loading
+  const set = own && nearest.kind === "ready" ? withTicks(nearest.ref, "edit") : undefined;  // Edit on the one here
+  const override = listed.kind === "ready" && own === undefined && makes !== undefined && mayMake(makes, SessionDefaultsKind);   // not while loading
   const unlink = own && ws && withTicks(ws, "link");                                      // Link here
   const write = (next: typeof defaults) =>
     action.run((ctx) =>
@@ -806,7 +805,7 @@ function DefaultsRow({ level }: { level: string }) {
         {t("sharedSessions")}
       </label>
       {override && <small>{t("overrideHint")}</small>}
-      {unlink && own && <button onClick={() => action.run((ctx) => unlink.unlinkThing({ thing: own.thing }, ctx))}>{t("useInherited")}</button>}
+      {unlink && own && <button onClick={() => action.run((ctx) => unlink.unlinkThing({ thing: own.id }, ctx))}>{t("useInherited")}</button>}
       {action.error && <p role="alert">{action.error}</p>}
     </section>
   );
@@ -831,10 +830,12 @@ function LoginsRow({ coding }: { coding: string }) {
 
 ```
 
-- **`useNearest(Kind, workspace)`** answers `found` (with `thing`, `from`, `ref`), `unavailable` (the nearest is one the
-  person isn't let in on: never fall back past it) or `none`.
-- **`useHere(Kind, workspace)`** (chapter 11) answers the one thing of a `stacking: "nearest"` kind linked here, or
-  `none` (or `loading`). Writing goes there; "Override here" makes it, offered only on `none`, never while loading.
+- **The nearest and the one here come from `useThings`:** with `order: "nearest"` its rows come nearest first, ordered
+  by the World (the thing linked here, then up the path), so the first row is the nearest; it is the one here when its
+  `from` is `null` (ERNDL-1410's row shape: else the id of the workspace above). A nearer thing the person isn't let in
+  on doesn't show.
+- **The one here** is where writing goes; "Override here" makes it, offered only when the rows have loaded and none
+  is here.
   Because the kind allows one per workspace, two pages racing to override make one: the second make is refused in the
   store's commit.
 - **"Override here" copies every field:** `{ ...defaults, model }` takes location, shared and opensWith from what is
@@ -1068,7 +1069,7 @@ and its prompt section goes. Every other session keeps the skills.
 | `ReadAt`, `unread`, `SessionMark { row }` | the reader's read mark on a session, the unread condition, a session row's status mark |
 | `SessionDefaultsKind` | what a new session starts with; `stacking: "nearest"` |
 | `workspaceView(self, { view, title, View, route })` | a view on every workspace, of any workspace kind (a third-party sidebar) |
-| `useNearest(Kind, workspace)` | read the effective thing: `found`, `unavailable` or `none` |
+| `useThings(workspace, { of: Kind, order: "nearest" })` | the effective thing first: the one here (`from === null`), else the nearest above |
 | `useManagedThings(workspace, filter)` | the management listing: bare rows for Hide, Link and Manage ticks holders |
 
 Next: [13 · Super Admin](13-super-admin.md), one view on every workspace, and setup agents.

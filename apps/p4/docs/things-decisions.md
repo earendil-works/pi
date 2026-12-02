@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 200, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 201, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -831,7 +831,7 @@ problem and recommendation.
      Kept: again (MCP tool lists, skills folders), effect, showsThings, setView, provider-managed groups, ticksVersion,
      preference migrate, defineRegistry for apps, ManageDialog share/things, session.things, nearestOf.
 167. Its marking-read and pins parts are superseded by 194, its `things.seeds` table by 195, its `things.approvals`
-     table and the coding tools' gate rule by 199.
+     table and the coding tools' gate rule by 199, its `nearestOf` by 201.
      DECIDED (main session, 2026-11-28, closing the tutorial's gaps; reversible; its family parts superseded by 184 and
      185): the target API (`target-api.md`)
      declares what the tutorial found missing, following main and Chord:
@@ -1699,3 +1699,15 @@ builds it.
        the things layer's "Part of this workspace: it can't be removed, moved or linked elsewhere.". Rejected: one
        generic line only (it can't say what the thing is part of); the kind's title put into a sentence (its case and
        grammar differ by language).
+
+## The nearest and the one here from the things list (2026-12-02)
+
+201. DECIDED (Mario, 2026-12-02: "cancel the two issues we just talked about", then "guess we have a useThingsNearest?
+     or something? or an option on useThings?"): **no nearest or here helpers; the things list takes an order.**
+     `useNearest`, `nearestOf`, `useHere` and `hereOf` go ([ERNDL-1248](https://linear.app/earendil/issue/ERNDL-1248)
+     canceled). `useThings(workspace, { of: Kind, order: "nearest" })`, and the same option on the list object server
+     code holds (`ThingsList`), give the same rows nearest first, ordered by the World: the thing linked here, then up
+     the path. The first row is the nearest; it is the one here when its `from` is `null` (ERNDL-1410's row shape).
+     Rejected: a helper hook per question (item 194's rule), and the page walking its path rows to sort them. Known
+     limit: a nearer thing the reader isn't let in on doesn't show, so "set nearer by someone else" can't be shown;
+     the server's own resolution is unaffected.

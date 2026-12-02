@@ -22,10 +22,10 @@ coding app's list of sessions) lists Deploy fix but not Rotate keys, and reading
 - **The agent thing's ticks:** Read, Send (every message; includes Read), Stop, Configure (`configure`: `setModel`,
   `moveLocation`, `setCompaction`), Archive subagents; private sessions (`shared: false`).
 - **Starting a session:** `makeIn` with the session's make input, start locations, the model picker
-  (`useNewSessionModels`, `ModelPicker`), the nearest defaults shown but not sent (`useNearest`), and handing the new
-  session to the app, which opens it in its own route (chapter 12).
-- **Working in it:** `useHere(AgentKind, session)`, `useSessionModels`, `Transcript`, the agent's `location_move`, and a
-  tool card (`toolCard`).
+  (`useNewSessionModels`, `ModelPicker`), the nearest defaults shown but not sent (`useThings` with `order: "nearest"`),
+  and handing the new session to the app, which opens it in its own route (chapter 12).
+- **Working in it:** the agent thing from `useThings(session, { of: AgentKind })`, `useSessionModels`, `Transcript`, the
+  agent's `location_move`, and a tool card (`toolCard`).
 
 ## What Anna sees
 
@@ -335,8 +335,8 @@ thingServer(host, AgentKind, {
 
 The coding app's form sends only what the person changed, and shows the rest as the server will fill it.
 `useNewSessionModels(workspace)` answers the models a new session's agents there would get (`undefined` while loading);
-`ModelPicker` draws them. `useNearest(SessionDefaultsKind, workspace)` reads the nearest session defaults (chapter 12
-explains reading the nearest thing of a kind). The location picker is chapter 9's.
+`ModelPicker` draws them. The nearest session defaults come from `useThings` (chapter 12 explains reading the nearest
+thing of a kind). The location picker is chapter 9's.
 
 ```tsx
 // coding/new-session.tsx: the new-session sheet of a project: model, where, shared. Untouched fields stay out of the
@@ -345,7 +345,7 @@ explains reading the nearest thing of a kind). The location picker is chapter 9'
 import { type ReactNode, useState } from "react";
 import { type Location, mayMake, type ModelChoice, SessionDefaultsKind, SessionWorkspace, withTicks } from "@earendil-works/p4/v1";
 import {
-  ModelPicker, useAction, useMessages, useNearest, useNewSessionModels, useWatch, useWorkspace,
+  ModelPicker, useAction, useMessages, useNewSessionModels, useThing, useThings, useWatch, useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
@@ -357,9 +357,12 @@ type Draft = { model?: ModelChoice | null; location?: Location | null; shared?: 
 export function NewSessionForm({ project, onMade }: { project: string; onMade: (session: string) => void }) {
   const { t } = useMessages(messages);
   const models = useNewSessionModels(project);
-  const nearest = useNearest(SessionDefaultsKind, project);
+  // The nearest defaults: the project's own, else the nearest above (chapter 12).
+  const listed = useThings(project, { of: SessionDefaultsKind, order: "nearest" });
+  const [nearest] = listed.kind === "ready" ? listed.rows : [];
+  const held = useThing(SessionDefaultsKind, project, nearest?.id);
   // The defaults the server will use, when the person may read them; undefined while loading or unreadable.
-  const defaults = useWatch(nearest.kind === "found" ? withTicks(nearest.ref, "read")?.defaults : undefined);
+  const defaults = useWatch(held.kind === "ready" ? withTicks(held.ref, "read")?.defaults : undefined);
   const projectWs = useWorkspace(project);
   // Make gives `makeWorkspace`; `makes` says whether a session may be made here (the server checks again on submit).
   const make = projectWs.kind === "ready" ? withTicks(projectWs.ref, "make") : undefined;
@@ -432,8 +435,9 @@ The coding plugin's `messages.ts` gains `workspaceDefault`, `defaultShared`, `de
 ### `coding/session-header.tsx`: the session's header
 
 The header sits above the session's transcript (chapter 12 puts it above the session view, `transcript.session`, which
-draws the transcript and the panes the person opens beside it). It finds A with `useHere(AgentKind, session)` (A is
-fixed, so it is "the one here") and reads what was chosen, not what last ran. Each control appears only with its tick.
+draws the transcript and the panes the person opens beside it). It finds A as the one row of `useThings(session, { of:
+AgentKind })` (A is fixed, the one thing of its kind there) and reads what was chosen, not what last ran. Each control
+appears only with its tick.
 
 ```tsx
 // coding/session-header.tsx: a session's header (model, location, settings) above its transcript.
@@ -442,15 +446,16 @@ fixed, so it is "the one here") and reads what was chosen, not what last ran. Ea
 import { useState } from "react";
 import { AgentKind, type Location, MAIN_CONVERSATION, withTicks } from "@earendil-works/p4/v1";
 import {
-  ModelPicker, SettingsButton, useAction, useHere, useMessages, useSessionModels, useWatch,
+  ModelPicker, SettingsButton, useAction, useMessages, useSessionModels, useThing, useThings, useWatch,
 } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
 
 /** The session's header: model, location, settings, each with its tick (chapter 12 puts it in the app). */
 export function SessionHeader({ session }: { session: string }) {
-  const here = useHere(AgentKind, session);
-  const agent = here.kind === "found" ? here : undefined;
+  const agents = useThings(session, { of: AgentKind });
+  const held = useThing(AgentKind, session, agents.kind === "ready" ? agents.rows[0]?.id : undefined);
+  const agent = held.kind === "ready" ? held : undefined;
   const settings = useWatch(agent?.ref.settings);
   const sessionModel = useWatch(agent?.ref.model);
   const sessionLocation = useWatch(agent?.ref.location);
@@ -622,9 +627,9 @@ Everyone's Read and Send, in the same commit. Leo isn't present in S: it isn't i
 | `fixed`, `requires`, `showsPeople` in `making`'s answer | the things S comes with, in its own commit; checks redone before the commit; a private session |
 | `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()`; `Workspace.makeWorkspace({ kind, name, input })` | the page's make of a thing in any workspace; of a workspace right below one |
 | `useNewSessionModels(workspace)`, `useSessionModels(session)` | the models a new session would get, the models a session's agents get |
-| `useNearest(SessionDefaultsKind, workspace)` | the nearest session defaults, to show what an untouched field becomes (chapter 12) |
+| `useThings(workspace, { of: SessionDefaultsKind, order: "nearest" })` | the session defaults at and above, nearest first: the first shows what an untouched field becomes (chapter 12) |
 | `ModelPicker { models, value, onChange? }` | picks a `ModelChoice`; read-only without `onChange` |
-| `useHere(AgentKind, session)` | the session's agent thing (the one here) |
+| `useThings(session, { of: AgentKind })` | the session's agent thing (its one row) |
 | `MAIN_CONVERSATION`, `conversationKey(id)` | the main conversation's key; a Durable conversation id as the agent thing's key |
 | `Transcript { session, conversation }` | a conversation with its composer and tool cards, checked against the viewer's ticks on A |
 | `session.things(Kind)` | the agent's held things of another kind (its own agent thing) |
