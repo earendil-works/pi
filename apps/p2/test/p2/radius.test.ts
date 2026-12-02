@@ -11,13 +11,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
 import { Devices } from "../../plugins/devices/contract.ts";
 import { ProviderLogin } from "../../plugins/login/contract.ts";
-import {
-	currentShellPage,
-	RadiusBrain,
-	type RadiusStatus,
-	readRadiusConfig,
-	writeRadiusConfig,
-} from "../../plugins/radius/brain.ts";
+import { currentShellPage, RadiusBrain, type RadiusStatus } from "../../plugins/radius/brain.ts";
 import {
 	encodeRelayHeader,
 	RELAY_GUEST_HEADER,
@@ -33,6 +27,7 @@ import { GuestPresence, ShareInvite, Sharing } from "../../plugins/sharing/contr
 import { Terminals } from "../../plugins/terminals/contract.ts";
 import { radiusTransport } from "../../src/hosts/tui-radius.ts";
 import { Access } from "../../src/runtime/access.ts";
+import { readRadiusConfig, writeRadiusConfig } from "../../src/runtime/radius-config.ts";
 import { ServerNameSettings } from "../../src/runtime/server-name.ts";
 import { clientHost, expectChord, holdWith, http, localOwner, poll, until } from "./helpers.ts";
 import { radiusFixture as fixture, OWNER, PUBLIC_ORIGIN } from "./radius-fixture.ts";

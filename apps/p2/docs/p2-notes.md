@@ -33,7 +33,7 @@ P2_FAKE=1 npm start          # http://127.0.0.1:8788, data in ~/.pi/p2
 | `P2_IDLE_MS` | `300000` | idle time before a session worker stops |
 | `P2_PROVIDER`, `P2_MODEL` | unset | default model for new sessions after settings.json's `defaultModel` (both or neither; Pi Mobile's `PI_MOBILE_PROVIDER`/`PI_MOBILE_MODEL` work too) |
 | `P2_RADIUS` | unset | `0`: disable the outbound Radius brain connection even when signed in |
-| `PI_RADIUS_GATEWAY` | production Radius | gateway selected by `npm run radius:login` |
+| `PI_RADIUS_GATEWAY` | production Radius | gateway selected by `npm run radius:login`; `https:` only, plain HTTP for loopback (`secureRadiusGateway`: the owner's tokens go there) |
 | `P2_TERMINAL_DAEMON` | unset | optional local pi-env daemon binary; otherwise use packages/env release/development builds |
 
 - **Web UI** (Chord's web surface, slice 11; `src/hosts/server.ts`, `src/hosts/web.ts`): `webSurface` with
@@ -574,10 +574,39 @@ npm start
   removes any archived-session forwards left by an interrupted archive. A remote-environment session cannot open
   (mobile's message names the env); list and close work. The transcript shows mobile's `ports` card (summary,
   **Open … →** / **Public link →** from `details.forward`).
+- **Radius machines' forwards** (`plugins/ports/machine-forwards.ts`): a session working on a Radius machine
+  (`envs.json` type `radius`, [guide](remote-envs.md#radius-machines)) opens and closes forwards on that machine: its
+  agent keeps them and Radius relays their origins to it, so `ports` there talks to the agent (`forwards`,
+  `forwardSet`, `forwardRemove`) over the server's connection to it (`EnvManager.agentRequest`), with the same
+  one-forward-per-port rule (the owner's `machineAdd` too); its forwards carry the tag `{ p2: <radius.json serverId>,
+  session }`. A list and the write after it run in `EnvManager.withAgent`, one at a time per machine. `Ports` v4 adds
+  the owner's `machine`, `machineAdd`, `machineRemove`, `machineSetPublic` (the Ports sheet's section per machine; the
+  changes answer with the list, so the sheet's guesses settle on it). An archive records the session in
+  `p2.ports-machine-cleanups`; a routine removes its tagged forwards from every Radius machine and keeps the sessions
+  a machine could not take, throwing (`routine_failed`) so the failure is reported; it runs again at the next archive
+  and at server start. SSH environments and sandboxes still refuse `open`.
 - `test/p2/ports.test.ts` covers persistence, validation, ownership, fake-provider tool calls, reload, guest denial
   and archive cleanup. `test/p2/radius.test.ts` uses only a disposable localhost fake gateway/relay: remote-owner
   admission and provider access, HTTP credit in both directions, congestion, forwards, redirects, WebSockets,
   unavailable ports and anonymous public/private gates. All listeners use port 0 and private temporary data.
+
+### Machines through Radius
+
+A Radius machine (`envs.json` `{ "type": "radius", "server" }`, [guide](remote-envs.md#radius-machines)) is reached
+through the same client channel the TUI launcher uses: `radiusClientChannel` in `src/runtime/radius-client.ts` opens
+`/v1/servers/<server>/connect` with `pi-server.client.v2`, here with the owner credential of the data directory's
+`radius.json` (`ownerRadiusAccess`, one per data directory and process: read at every connect, refreshed in memory,
+never written: Radius does not rotate refresh tokens, and the brain saves its own). The brain, the TUI launcher and the
+owner access share one refresh implementation (`radiusCredentials`). The channel's first message is the head `{ type: "pi-env", token }`;
+then it carries pi-env's byte stream (`Connection`'s `transport` option in packages/env). The agent, not this server,
+answers it, so the brain plays no part: it works with `P2_RADIUS=0`. Every machine of the owner at Radius is an
+environment: the server lists them with the same credential (`plugins/envs/radius-machines.ts`; at start, every five
+minutes and on `refreshMachines`) and keeps envs.json's Radius entries equal to the listing (`syncMachineEnvs` in
+`config.ts`; an entry sessions use outlives its machine's removal). Deleting one removes the machine at Radius first.
+`Envs` v5 adds the `machines` state (the last listing), `refreshMachines`, `enroll` and `install` (the agent installed
+over an SSH environment, re-enrolling one installed before; its `notes`, `service` and `linger` decide when the sheet
+offers the switch); pages built with v4 still bind, see no Radius machines, and may not save over or delete one (their
+calls carry `withoutRadius`).
 
 ### TUI through Radius
 

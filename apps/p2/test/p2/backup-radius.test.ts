@@ -16,9 +16,9 @@ import { Backup, type BackupStatus } from "../../plugins/backup/contract.ts";
 import { RadiusSyncRemote } from "../../plugins/backup/radius-remote.ts";
 import { backupFiles } from "../../plugins/backup/uploader.ts";
 import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
-import { readRadiusConfig } from "../../plugins/radius/brain.ts";
 import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { type P2Server, startServer } from "../../src/hosts/server.ts";
+import { readRadiusConfig } from "../../src/runtime/radius-config.ts";
 import { clientHost, holdWith, localOwner, until } from "./helpers.ts";
 import { radiusFixture } from "./radius-fixture.ts";
 
