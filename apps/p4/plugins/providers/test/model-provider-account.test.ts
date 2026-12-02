@@ -1,13 +1,22 @@
 // One model provider's account (`model-provider-account.ts`): its provider loaded when the object activates, which
 // goes live only with its models (no holder reads an account without them); its account's models cut to the row's
-// ids; `null` for a thing without a row of its provider, or a provider no plugin contributes.
+// ids; `null` for a thing without a row of its provider, or a provider no plugin contributes; a provider's models
+// shared by its accounts, each copied only once some account's cut has it, read again only for a new entry of that
+// provider, and let go with the entry.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, type Provider } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type P4Principal,
+	type PluginFacet,
+	type Provider,
+} from "@earendil-works/p4/v1";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
+import { collected } from "../../../test/until.ts";
 import { ModelProviderAccount, ModelProviderStore, ModelProviderTypes } from "../contract.server.ts";
-import { modelInfos } from "../model-provider-account.ts";
+import { modelInfo } from "../model-provider-account.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
 let s: ProvidersServer | undefined;
@@ -75,7 +84,7 @@ describe("the account", () => {
 			provider: "test-gated",
 			providerName: "Gated",
 			models: [JSON.parse(JSON.stringify(small[0]))],
-			infos: modelInfos(small),
+			infos: small.map(modelInfo),
 		});
 	});
 
@@ -92,5 +101,84 @@ describe("the account", () => {
 		assert.equal(await read("t2", "test-gated"), null);
 		assert.equal(await read("t1", "test-other"), null);
 		assert.notEqual(await read("t1", "test-gated"), null);
+	});
+
+	it("copies no model outside its cut, and shares its provider's definitions with the other accounts", async () => {
+		let reads = 0;
+		const [small, large] = provider.getModels();
+		const counted: Provider = {
+			...provider,
+			id: "test-counted",
+			// The large model's endpoint, counted: only a copy of its definition reads it.
+			getModels: () => [
+				{ ...small!, provider: "test-counted" },
+				{
+					...large!,
+					provider: "test-counted",
+					get baseUrl() {
+						reads++;
+						return "https://example.invalid";
+					},
+				},
+			],
+		};
+		s = await providersServer([{ flow: "test.counted", provider: counted }]);
+		const store = await s.host.get(ModelProviderStore, {}, context);
+		await store.create({ thing: "t1", provider: "test-counted", credential: KEY }, context);
+		await store.create({ thing: "t2", provider: "test-counted", credential: KEY }, context);
+		const [one, two] = await Promise.all(
+			["t1", "t2"].map(
+				async (thing) =>
+					(await s!.host.get(ModelProviderAccount, { thing, provider: "test-counted" }, context)).account.value,
+			),
+		);
+		assert.deepEqual(
+			one?.infos.map(({ id }) => id),
+			["small"],
+		);
+		assert.equal(reads, 0, "the large model, cut away, was copied");
+		assert.equal(one?.models[0], two?.models[0], "each account made its own copy");
+	});
+
+	it("reads its provider's models again for a new entry of its provider only", async () => {
+		let catalogs = 0;
+		const counted: Provider = {
+			...provider,
+			id: "test-counted",
+			getModels: () => {
+				catalogs++;
+				return provider.getModels();
+			},
+		};
+		const other = (): PluginFacet<P4Principal> => ({
+			name: "test-other",
+			facet: defineFacet((_host, self) =>
+				self.contribute(ModelProviderTypes, [{ id: "test-other", name: "Other", load: async () => provider }]),
+			),
+		});
+		s = await providersServer([{ flow: "test.counted", provider: counted }], [other()]);
+		const store = await s.host.get(ModelProviderStore, {}, context);
+		await store.create({ thing: "t1", provider: "test-counted", credential: KEY }, context);
+		await s.host.root(async (ctx) => {
+			const account = await ctx.get(ModelProviderAccount, { thing: "t1", provider: "test-counted" });
+			assert.notEqual(account.account.value, null);
+			const before = catalogs;
+			await s!.w.reload("test-other", context, other().facet);
+			await turns();
+			assert.equal(catalogs, before, "another provider's change read this one's models again");
+		}, context);
+	});
+
+	it("lets its provider's shared models go with the registry's entry", async () => {
+		s = await providersServer([{ flow: "test.gated", provider }]);
+		const store = await s.host.get(ModelProviderStore, {}, context);
+		await store.create({ thing: "t1", provider: "test-gated", credential: KEY }, context);
+		const kept = await s.host.root(async (ctx) => {
+			const account = await ctx.get(ModelProviderAccount, { thing: "t1", provider: "test-gated" });
+			return new WeakRef(account.account.value!.infos[0]!);
+		}, context);
+		await s.close();
+		s = undefined;
+		assert.ok(await collected([kept]), "a provider's models outlived its entry");
 	});
 });

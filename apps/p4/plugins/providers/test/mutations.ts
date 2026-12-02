@@ -158,8 +158,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an account has its account's models only",
 		file: `${P}/model-provider-account.ts`,
-		find: "has === undefined || has.has(info.id)",
-		replace: "true",
+		find: "if (has !== undefined && !has.has(model.id)) continue;",
+		replace: "",
 		tests: [`${P}/test/model-provider-account.test.ts`],
 	},
 	{
@@ -167,6 +167,34 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-provider-account.ts`,
 		find: "found.provider !== provider || ",
 		replace: "",
+		tests: [`${P}/test/model-provider-account.test.ts`],
+	},
+	{
+		rule: "a failed provider load is tried again",
+		file: `${P}/server.ts`,
+		find: "if (loaded === loading) loaded = undefined;",
+		replace: "",
+		tests: [`${P}/test/server.test.ts`],
+	},
+	{
+		rule: "a sign-in cancelled while its provider loads starts no login",
+		file: `${P}/credential-flows.ts`,
+		find: "interaction.signal.throwIfAborted();\n\t\t\tlet credential",
+		replace: "let credential",
+		tests: [`${P}/test/credential-flows.test.ts`],
+	},
+	{
+		rule: "a provider's models are shared by its accounts",
+		file: `${P}/model-provider-account.ts`,
+		find: "SHIPPED.set(type, loading);",
+		replace: "",
+		tests: [`${P}/test/model-provider-account.test.ts`],
+	},
+	{
+		rule: "a provider's shared models go with its entry",
+		file: `${P}/model-provider-account.ts`,
+		find: "new WeakMap<ModelProviderType, Promise<Shipped>>()",
+		replace: "new Map<ModelProviderType, Promise<Shipped>>()",
 		tests: [`${P}/test/model-provider-account.test.ts`],
 	},
 	{

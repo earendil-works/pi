@@ -180,6 +180,15 @@ async function changeRow(
 	results.time("a model provider's Use reaching the last of 100 SessionModels holders", times.slice(1), {
 		cold: times[0]!,
 	});
+	// Given again outside the timed runs, whichever way the last run left it: the rows after this one read it.
+	await s.things.setTicks(
+		{
+			source: { kind: "plugin", plugin: "bench" },
+			ticks: [{ workspace: s.pi, thing, party: { kind: "agents" }, tick: "use", gives: true }],
+		},
+		context,
+	);
+	await Promise.all(held.map(({ ref }) => until(ref.providers, (providers) => providers.includes(thing), context)));
 	for (const one of held) one.release();
 }
 

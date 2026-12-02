@@ -1,7 +1,7 @@
 // The sign-in flows (`credential-flows.ts`): one entry per flow, the first by plugin name keeping a name another plugin
 // contributes too (reported); a model provider kind's flow offers OAuth first, then its API key, each labelled with the
-// provider's own text (the built-in list's, pinned to pi-ai by `kinds.test.ts`), and loads its provider only when a
-// sign-in runs.
+// provider's own text (the built-in list's, pinned to pi-ai by `kinds.test.ts`), loads its provider only when a
+// sign-in runs, and starts no login for a sign-in cancelled while its provider loaded.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -76,5 +76,42 @@ describe("a model provider kind's flow", () => {
 		const credential = await s.host.root((ctx) => flow.run(interaction, { method: "api_key" }, ctx), context);
 		assert.deepEqual(credential, { type: "api_key", key: "k" });
 		assert.equal(loads, 1);
+	});
+
+	it("starts no login for a sign-in cancelled while its provider loads", async () => {
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		let logins = 0;
+		const recording: Provider = {
+			...provider,
+			auth: {
+				apiKey: {
+					name: "Test API key",
+					login: async () => {
+						logins++;
+						return { type: "api_key", key: "k" };
+					},
+					resolve: async () => undefined,
+				},
+			},
+		};
+		const flow = modelProviderFlow("test.gated", { apiKey: "Test API key" }, async () => {
+			entered.resolve();
+			await release.promise;
+			return recording;
+		});
+		s = await providersServer(
+			[],
+			[{ name: "test-gated", facet: defineFacet((_host, self) => self.contribute(CredentialFlows, [flow])) }],
+		);
+		const ann = await s.person("Ann");
+		await s.signInAs(ann, async (sign, ctx) => {
+			const attempt = await sign.start({ flow: "test.gated", method: "api_key" }, ctx);
+			await entered.promise;
+			await sign.cancel({ attempt }, ctx);
+		});
+		release.resolve();
+		for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+		assert.equal(logins, 0);
 	});
 });

@@ -35,10 +35,13 @@ export function modelProviderFlow(flow: string, labels: SignInLabels, load: () =
 		methods,
 		run: async (interaction, { method }, ctx) => {
 			const { oauth, apiKey } = (await load()).auth;
+			// A sign-in cancelled while its provider loaded starts no login (one may start work outside, a listener).
+			interaction.signal.throwIfAborted();
 			let credential: Credential;
 			if (method === "oauth" && oauth !== undefined) {
 				// The device id some providers sign in with, made at the first sign-in that needs it.
 				const deviceId = await (await ctx.get(ModelProviderStore, {})).device({}, ctx);
+				interaction.signal.throwIfAborted();
 				credential = await oauth.login(interaction, { getDeviceId: () => deviceId });
 			} else if (method === "api_key" && apiKey?.login !== undefined) {
 				credential = await apiKey.login(interaction);

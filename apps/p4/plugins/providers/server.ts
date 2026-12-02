@@ -57,14 +57,27 @@ export default defineFacet((host, self) => {
 	self.contribute(ModelDefinitions, definitions);
 });
 
-/** Loads pi-ai's built-in provider `id` at the first call, and answers the same provider after it. */
+/**
+ * Loads pi-ai's built-in provider `id` at the first call, and answers the same provider after it; callers while it
+ * loads share the load, and a failed load is forgotten, so the next call tries again (as the worker's request code).
+ */
 function loaderOf(id: string): () => Promise<Provider> {
-	let loaded: Promise<Provider | undefined> | undefined;
-	return async () => {
-		loaded ??= loadProvider(id);
-		const provider = await loaded;
-		// The kinds are declared from pi-ai's list: it has one.
-		if (provider === undefined) throw new Error(`providers: pi-ai has no provider ${id}`);
-		return provider;
+	let loaded: Promise<Provider> | undefined;
+	return () => {
+		if (loaded === undefined) {
+			const loading = builtIn(id);
+			loaded = loading;
+			loading.catch(() => {
+				if (loaded === loading) loaded = undefined;
+			});
+		}
+		return loaded;
 	};
+}
+
+/** pi-ai's built-in provider `id`, loaded (the kinds are declared from pi-ai's list: it has one). */
+async function builtIn(id: string): Promise<Provider> {
+	const provider = await loadProvider(id);
+	if (provider === undefined) throw new Error(`providers: pi-ai has no provider ${id}`);
+	return provider;
 }
