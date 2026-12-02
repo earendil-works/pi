@@ -42,7 +42,10 @@ export const renderChip = (chip: MessageChip): ReactNode => <ChipView chip={chip
 /** More lines than this (more than the field shows) go in as a chip when pasted. */
 const MAX_PASTED_LINES = 10;
 
-/** A pasted `text` as it goes in: itself, or a chip past `MAX_PASTED_LINES`. */
+/**
+ * A pasted `text` as it goes in: itself, or a chip past `MAX_PASTED_LINES`. Elanor does not call it for
+ * Cmd/Ctrl+Shift+V, which pastes the text as text, and Undo after a chip gives the text as text (spec row).
+ */
 export function pastedValue(text: string, label: (lines: number) => string): Message {
 	const lines = text.split("\n").length;
 	if (lines <= MAX_PASTED_LINES) return [text];
