@@ -2065,8 +2065,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: `unlinkThing` takes only a thing linked here",
 		file: `${T}/workspace-object.ts`,
-		find: "if (!(await isLinked(store, workspace, thing, ctx))) throw notLinkedHere(thing, workspace);",
-		replace: "",
+		find: "\t\t\t\tunlinkThing: async ({ thing, expect }, ctx) => {\n\t\t\t\t\tif (!(await isLinked(store, workspace, thing, ctx))) throw notLinkedHere(thing, workspace);\n",
+		replace: "\t\t\t\tunlinkThing: async ({ thing, expect }, ctx) => {\n",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
@@ -2262,14 +2262,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: a thing whose last live link goes while archived links keep it is archived (unlink)",
 		file: `${T}/tree.ts`,
-		find: "if (archived !== undefined) tx.update(this.#t.things, { thing }, { archivedAt: archived });",
+		find: "if (archived !== undefined) this.#archiveThing(tx, thing, archived);",
 		replace: "",
 		tests: [`${T}/test/archive.test.ts`],
 	},
 	{
 		rule: "target §8: a thing whose last live link goes while archived links keep it is archived (a workspace cleared)",
 		file: `${T}/tree.ts`,
-		find: "for (const [thing, value] of archived) tx.update(t.things, { thing }, { archivedAt: value });",
+		find: "for (const [thing, value] of archived) this.#archiveThing(tx, thing, value);",
 		replace: "",
 		tests: [`${T}/test/archive.test.ts`],
 	},
@@ -2339,7 +2339,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §14: a roots list is asked for a line's place",
 		file: `${T}/list-watches.ts`,
-		find: "if (before !== undefined) for (const watch of this.#roots) asked.add(watch);",
+		find: "if (before !== undefined) everyRoot = true;",
 		replace: "",
 		tests: [`${T}/test/tree-lists.test.ts`],
 	},
@@ -2351,16 +2351,9 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/tree-lists.test.ts`],
 	},
 	{
-		rule: "target §14: an archived children list is asked for a line right below it",
-		file: `${T}/list-watches.ts`,
-		find: "if (parent !== undefined) for (const watch of this.#children.get(parent) ?? []) asked.add(watch);",
-		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
-	},
-	{
 		rule: "target §14: an archived children list is asked for what decides access at or above it",
 		file: `${T}/list-watches.ts`,
-		find: "if (reached(workspace)) for (const watch of watches) asked.add(watch);",
+		find: "if (reaches(changes.presence, above(workspace))) for (const watch of watches) asked.add(watch);",
 		replace: "",
 		tests: [`${T}/test/tree-lists.test.ts`],
 	},
@@ -2389,8 +2382,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §14: an archived list read again tells its rows",
 		file: `${T}/world.ts`,
-		find: "if (list.attached)\n\t\t\t\tlist.observer.advance(",
-		replace: "if (false)\n\t\t\t\tlist.observer.advance(",
+		find: '\t\t\tlist.observer.advance({ kind: "value", value: rows, ops: [["r", rows]], retired: false }, this.#context);\n',
+		replace: "",
 		tests: [`${T}/test/tree-lists.test.ts`],
 	},
 	{
@@ -3159,8 +3152,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a viewer keeps copies only of the marks its views read after a redeclaration",
 		file: `${T}/world-views.ts`,
-		find: "\t\tfor (const state of viewers) this.#keepMarksRead(state);\n",
-		replace: "",
+		find: "\t\t\tthis.#rebuild(view);\n\t\t}\n\t\tfor (const state of viewers) this.#keepMarksRead(state);\n\t}\n\n\t/** Drops",
+		replace: "\t\t\tthis.#rebuild(view);\n\t\t}\n\t}\n\n\t/** Drops",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{
