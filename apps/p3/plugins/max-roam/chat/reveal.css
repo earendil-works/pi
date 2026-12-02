@@ -1,0 +1,29 @@
+/*
+ * The colours of the letters fading in (reveal.ts): one highlight per step (`STEPS` there, six), the text's own colour
+ * (`--reveal-color`, else the primary text's) at (step + 0.5) / 6 opacity, so the newer, the more transparent.
+ * A stylesheet, not a `<style>` from reveal.ts: the page's CSP (`style-src 'self'`) blocks inline `<style>` elements.
+ */
+
+::highlight(reveal-0) {
+	color: color-mix(in srgb, var(--reveal-color, var(--semantic-color-text-primary)) 8%, transparent);
+}
+
+::highlight(reveal-1) {
+	color: color-mix(in srgb, var(--reveal-color, var(--semantic-color-text-primary)) 25%, transparent);
+}
+
+::highlight(reveal-2) {
+	color: color-mix(in srgb, var(--reveal-color, var(--semantic-color-text-primary)) 42%, transparent);
+}
+
+::highlight(reveal-3) {
+	color: color-mix(in srgb, var(--reveal-color, var(--semantic-color-text-primary)) 58%, transparent);
+}
+
+::highlight(reveal-4) {
+	color: color-mix(in srgb, var(--reveal-color, var(--semantic-color-text-primary)) 75%, transparent);
+}
+
+::highlight(reveal-5) {
+	color: color-mix(in srgb, var(--reveal-color, var(--semantic-color-text-primary)) 92%, transparent);
+}
