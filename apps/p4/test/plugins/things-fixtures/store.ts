@@ -1,5 +1,5 @@
 // The things fixtures' values in memory (one per server facet): per key (list object, params, caller), the rows a test
-// wrote, sorted in their list's order, and its admission and keyed values, each followed by the objects reading it.
+// wrote, sorted in their list's order, and its admission, each followed by the objects reading it.
 // A write tells each follower the new value and its ops (rows: `sortedSplices`, so a list window sees splices).
 
 import {
@@ -51,8 +51,6 @@ class Followed<T> {
 export class FixtureStore {
 	readonly #rows = new Map<string, Followed<JsonValue[]>>();
 	readonly #admitted = new Map<string, Followed<boolean>>();
-	readonly #located = new Map<string, Followed<JsonValue>>();
-	readonly #ticks = new Map<string, Followed<JsonValue[]>>();
 	readonly #made = new Map<string, number>();
 
 	/** Counts one list object made of `list` for `caller`. */
@@ -74,16 +72,6 @@ export class FixtureStore {
 	/** Whether `key`'s caller is admitted, followed (`false` until a test says otherwise). */
 	admitted(key: string): Followed<boolean> {
 		return entry(this.#admitted, key, () => false);
-	}
-
-	/** `Locate`'s answer for `key`, followed (denied until a test sets one). */
-	located(key: string): Followed<JsonValue> {
-		return entry(this.#located, key, () => ({ kind: "denied" }));
-	}
-
-	/** `WhoMay`'s columns for `key`, followed. */
-	ticks(key: string): Followed<JsonValue[]> {
-		return entry(this.#ticks, key, () => []);
 	}
 
 	/** Sets `key`'s rows, sorted by `order`, as splices of the rows before. */

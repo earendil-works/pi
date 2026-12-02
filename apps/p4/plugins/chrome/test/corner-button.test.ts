@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { at, chromePage, ERROR_TEXT, failSignOut, locate, restoreSignOut, SIGN_OUT_FAILED } from "./chrome-page.ts";
+import { at, chromePage, ERROR_TEXT, failSignOut, restoreSignOut, SIGN_OUT_FAILED } from "./chrome-page.ts";
 
 describe("the corner button", { skip: BROWSER_SKIP }, () => {
 	it("stands alone over a whole-page view: crumbs, the View menu's choices and the account in its menu", async () => {
@@ -34,32 +34,9 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 	it("stands alone over a thing's whole-page view too, its menu the thing's choices", async () => {
 		await chromePage(
 			"anna",
-			async (page, { A }) => {
-				await locate(
-					page,
-					A,
-					{ thing: "c1" },
-					{
-						kind: "ready",
-						placement: "here",
-						path: [],
-						row: {
-							thing: "c1",
-							kind: "chrome-kinds.card",
-							implements: "chrome-kinds.shape",
-							name: "Card",
-							sort: "card",
-							view: null,
-							from: { kind: "here" },
-							hidden: false,
-							available: true,
-							letIn: true,
-							fixed: false,
-							onlyHere: false,
-						},
-					},
-				);
-				await page.open(`/w/${A}/t/c1?view=chrome-kinds.poster`);
+			async (page, { A }, writes) => {
+				const card = await writes.thing("Card", { kind: "chrome-kinds.card" });
+				await page.open(`/w/${A}/t/${card}?view=chrome-kinds.poster`);
 				await page.browser.wait(`document.querySelector('[data-frame][data-area="page"]') !== null`);
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-top-bar]") === null`), true);
 				await page.browser.click("[data-corner-button]");
@@ -67,7 +44,7 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector('[data-corner-popup] [data-view-choice="view:chrome-kinds.front"]') !== null`,
 				);
 				await page.browser.click(`[data-corner-popup] [data-view-choice="view:chrome-kinds.front"]`);
-				await at(page, `/w/${A}/t/c1?view=chrome-kinds.front`);
+				await at(page, `/w/${A}/t/${card}?view=chrome-kinds.front`);
 				await page.browser.wait(`document.querySelector("[data-top-bar]") !== null`);
 			},
 			{ plugins: ["test/plugins/chrome-kinds"] },

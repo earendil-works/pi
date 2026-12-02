@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
-import { child, chromePage, locate, sits } from "./chrome-page.ts";
+import { chromePage } from "./chrome-page.ts";
 
 describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 	it("at home: the wordmark, the switcher on Home, no breadcrumb, no View menu, the account's name", async () => {
@@ -26,9 +26,9 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 
 	// Found with Astra's round-1 must 5 (the phone's): the same name widened the desktop's bar too.
 	it("keeps one row with a long name, the page never scrolling sideways", async () => {
-		await chromePage("anna", async (page, { A }) => {
+		await chromePage("anna", async (page, { A }, writes) => {
 			const name = "Work".repeat(46);
-			await locate(page, A, {}, sits([child(A, name, "test-app.app")]));
+			await writes.rename(A, name);
 			await page.open(`/w/${A}?view=test-app.wide`);
 			await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === ${JSON.stringify(name)}`);
 			const sizes = await page.browser.evaluate<{
@@ -60,19 +60,12 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 			it(`leaves the navigation its share beside a long account name (${crumbs} crumbs, ${width} px)`, async () => {
 				await chromePage(
 					"anna",
-					async (page, { A, N, M }) => {
+					async (page, { A, N, M }, writes) => {
 						const name = (word: string) =>
 							crumbs === "long" ? word.repeat(Math.ceil(151 / word.length)).slice(0, 151) : word;
-						await locate(
-							page,
-							M,
-							{},
-							sits([
-								child(A, name("App"), "test-app.app"),
-								child(N, name("Nested"), "test-app.nested"),
-								child(M, name("Inner"), "test-app.child"),
-							]),
-						);
+						await writes.rename(A, name("App"));
+						await writes.rename(N, name("Nested"));
+						await writes.rename(M, name("Inner"));
 						await page.open(`/w/${M}?view=test-app.wide`);
 						await page.browser.wait(`document.querySelectorAll("[data-crumbs] [data-crumb]").length === 3`);
 						await page.browser.wait(`document.querySelector("[data-view-menu]") !== null`);

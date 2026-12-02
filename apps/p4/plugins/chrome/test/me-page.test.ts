@@ -35,7 +35,7 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 			it(`lists their sign-ins one item each, this browser first, and ends another (${width}, ${colorScheme})`, async () => {
 				await chromePage(
 					"anna",
-					async (page) => {
+					async (page, { person }) => {
 						// Made in one order, last used in another: the page lists them as the server orders them.
 						const { chrome: phone, safari } = await page.server.host.root(async (ctx) => {
 							const signIns = await ctx.get(SignIns, {});
@@ -50,9 +50,9 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 									ctx,
 								);
 							};
-							const anna = { id: "anna", name: "anna" };
+							const anna = { id: person.anna, name: "anna" };
 							try {
-								await issue({ id: "kim", name: "kim" }, "Firefox · Mac");
+								await issue({ id: person.kim, name: "kim" }, "Firefox · Mac");
 								// Its User-Agent named neither browser nor system.
 								await issue(anna, "");
 								const chrome = await issue(anna, "Chrome · Android");

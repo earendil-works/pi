@@ -1,64 +1,63 @@
-// The list hooks (`lists-page.ts`) and the screen id (`useScreenId`), in a browser over the things fixtures
-// (`test/plugins/things-fixtures/`, served as the World will serve them) on the lists probe (`test/plugins/lists-probe/`): each hook's shape
-// (denied while not admitted, ready with its rows, `more` with `moreAfter`, a live change of the rows, denied after a
-// revoke); the params each hook sends (`of` a kind's name, `from`, `kinds` sorted and joined, `query`, `purpose`);
-// `useLocate` denied and ready; a page-wide list (`screen`) kept across navigations with no new hold; the screen id
-// the same on Back to an entry and apart across entries, the first entry's its own, kept by a replace and a reload, so
-// two cold pages of one person page their lists apart. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The list hooks (`lists-page.ts`) and the screen id (`useScreenId`), in a browser on the lists probe
+// (`test/plugins/lists-probe/`), over the real things store and its World (the children and roots lists over the
+// things fixtures, `test/plugins/things-fixtures/`, until the World serves them): each hook's shape (denied while not
+// admitted, ready with its rows, `more` with `moreAfter`, a live change of the rows, denied after a revoke); the params
+// each hook sends (`of` a kind's name, `from`, `kinds` sorted and joined, `query`, `purpose`); `useLocate` denied and
+// ready, live; a page-wide list (`screen`) kept across navigations with no new hold; the screen id the same on Back to
+// an entry and apart across entries, the first entry's its own, kept by a replace and a reload, so two cold pages of
+// one person page their lists apart. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
-	type LocateAnswer,
 	NotesKind,
+	type Party,
+	partyKey,
 	QUERY_MAX,
 	type Reference,
 	SIGN_IN_STORAGE,
-	type ThingListRow,
 } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, Browser, DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, Browser, type OpenedPage } from "@earendil-works/p4/v1/testing";
 import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
 import { eventually } from "../../../test/until.ts";
+import { type PageWorld, pageWorld, recordFrames, sentHolds } from "./page-world.ts";
 
-const ANNA = { kind: "person", id: "anna", name: "Anna" } as const;
-const CALLER = "person:anna";
-const PLUGINS = ["test/plugins/things-fixtures", "test/plugins/lists-probe"];
+/** The probe, the fixtures behind the children and roots lists, and a second kind (cards) for `of`. */
+const PLUGINS = ["test/plugins/things-fixtures", "test/plugins/lists-probe", "test/plugins/chrome-kinds"];
 
-/** A thing row named `name`. */
-const thing = (id: string, name: string): ThingListRow => ({
-	thing: id,
-	kind: NotesKind.name,
-	implements: "",
-	name,
-	sort: name.toLowerCase(),
-	view: null,
-	from: { kind: "here" },
-	hidden: false,
-	available: true,
-	letIn: true,
-	fixed: false,
-});
+/** Who writes the cases' rows. */
+const BY = { kind: "plugin", plugin: "test" } as const;
 
-/** A page test on the lists probe as Anna, closed however `fn` ends. */
-async function probing(fn: (page: OpenedPage, fixtures: (write: Write) => Promise<unknown>) => Promise<void>) {
-	const page = await openPage({ plugins: PLUGINS, leaveOut: ["chrome"], as: ANNA, viewport: DESKTOP }, context);
+/** A page test on the lists probe as Anna, a member of Team; closed however `fn` ends. */
+async function probing(fn: (w: PageWorld, fixtures: (write: Write) => Promise<unknown>) => Promise<void>) {
+	const w = await pageWorld({ plugins: PLUGINS });
 	const fixtures = (write: Write) =>
-		page.server.host.root(async (ctx) => write(await ctx.get(Fixtures, {}), ctx), context);
+		w.page.server.host.root(async (ctx) => write(await ctx.get(Fixtures, {}), ctx), context);
 	try {
-		await fn(page, fixtures);
-		assert.deepEqual(page.browser.errors, []);
+		await fn(w, fixtures);
+		assert.deepEqual(w.page.browser.errors, []);
 	} finally {
-		await page.close(context);
+		await w.close();
 	}
 }
 
-/** A test's writes through `Fixtures`. */
+/** A test's writes through `Fixtures` (the children and roots lists). */
 type Write = (fixtures: Reference<typeof Fixtures>, ctx: Context) => Promise<unknown>;
 
+/** A row the probe shows, as far as finding one goes. */
+type Shown = { readonly thing?: string; readonly key?: string; readonly workspace?: string; readonly name?: string };
+
 /** What the probe shows as its hook's answer. */
-async function answer(page: OpenedPage): Promise<{ kind: string; rows?: { thing?: string }[]; moreAfter?: boolean }> {
+async function answer(page: OpenedPage): Promise<{
+	kind: string;
+	rows?: Shown[];
+	moreAfter?: boolean;
+	placement?: string;
+	path?: Shown[];
+	row?: Shown;
+}> {
 	return JSON.parse(await page.browser.text("[data-answer]"));
 }
 
@@ -69,160 +68,184 @@ async function shows(page: OpenedPage, done: string): Promise<void> {
 	);
 }
 
+/** A notes row of the things lists, as a reader let in on it sees it. */
+const noteRow = (thing: string, name: string, from: unknown = { kind: "here" }) => ({
+	thing,
+	kind: NotesKind.name,
+	implements: "",
+	name,
+	sort: name.toLowerCase(),
+	view: null,
+	from,
+	hidden: false,
+	available: true,
+	letIn: true,
+	fixed: false,
+});
+
+/** A party's row in the people list and the picker. */
+const partyRow = (party: Party, label: string) => ({
+	party,
+	key: partyKey(party),
+	label,
+	unnamed: false,
+	sort: label.toLowerCase(),
+});
+
 describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 	it("useThings: denied until admitted, then its rows, `more`, a live change, denied after a revoke; `of` and `from` sent", async () => {
-		await probing(async (page, fixtures) => {
-			const params = { workspace: "w", of: NotesKind.name, from: "above" };
-			await page.open("/w/w?probe=things&of=notes&from=above");
-			await shows(page, `a.kind === "denied"`);
-			const rows = Array.from({ length: 60 }, (_, i) => thing(`t${String(i).padStart(2, "0")}`, `Note ${i}`));
-			await fixtures(async (f, ctx) => {
-				await f.rows({ list: "things.things-list", params, caller: CALLER, rows }, ctx);
-				await f.admit({ list: "things.things-list", params, caller: CALLER, admitted: true }, ctx);
-			});
-			await shows(page, `a.kind === "ready" && a.rows.length === 50 && a.moreAfter === true`);
-			await page.browser.click("[data-more]");
-			await shows(page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === false`);
-			await fixtures((f, ctx) =>
-				f.rows({ list: "things.things-list", params, caller: CALLER, rows: [thing("a", "Apple"), ...rows] }, ctx),
+		await probing(async (w) => {
+			const other = await w.workspace("Other", w.pi);
+			for (let i = 0; i < 60; i += 1) await w.thing(`Note ${String(i).padStart(2, "0")}`, { workspace: w.pi });
+			// Neither shows: a card is no note (`of`), a note of Other's own is not from above (`from`).
+			await w.thing("Card", { kind: "chrome-kinds.card", workspace: w.pi });
+			await w.thing("Here", { workspace: other });
+			await w.probe("things", { w: other, of: "notes", from: "above" });
+			await shows(w.page, `a.kind === "denied"`);
+			await w.putIn(w.party, other);
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 50 && a.moreAfter === true`);
+			await w.page.browser.click("[data-more]");
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === false`);
+			const names = (await answer(w.page)).rows!.map(({ name }) => name);
+			assert.deepEqual(
+				names,
+				Array.from({ length: 60 }, (_, i) => `Note ${String(i).padStart(2, "0")}`),
 			);
-			await shows(page, `a.kind === "ready" && a.rows[0].thing === "a"`);
-			await fixtures((f, ctx) =>
-				f.admit({ list: "things.things-list", params, caller: CALLER, admitted: false }, ctx),
-			);
-			await shows(page, `a.kind === "denied"`);
+			await w.thing("Apple", { workspace: w.pi });
+			await shows(w.page, `a.kind === "ready" && a.rows[0].name === "Apple"`);
+			await w.takeOut(w.party, other);
+			await shows(w.page, `a.kind === "denied"`);
 		});
 	});
 
 	it("each other hook holds its own list object with its params", async () => {
-		await probing(async (page, fixtures) => {
-			const cases: { probe: string; list: string; params: Record<string, string | boolean>; row: unknown }[] = [
+		await probing(async (w, fixtures) => {
+			const { team } = w;
+			const sub = await w.workspace("Sub", team);
+			await w.tick(team, "link");
+			await w.tick(sub, "link", { workspace: sub });
+			await w.tick(team, "managePeople");
+			const m = await w.thing("M");
+			// Linkable into Sub from Team with the query: the wish list; not the plans.
+			const wish = await w.thing("Wish list");
+			await w.thing("Plans");
+			const leo = await w.person("Leo");
+			const lemurs = await w.store((s, ctx) =>
+				s.makeWorkspaceGroup({ workspace: team, name: "Lemurs", source: BY }, ctx),
+			);
+			const fixed = { workspace: team, archived: true, kinds: "lists-probe.alpha/lists-probe.beta" };
+			const child = { workspace: "c", kind: "things.plain", name: "C", sort: "c", archived: { kind: "here" } };
+			const root = { workspace: "r", kind: "things.plain", name: "R", sort: "r", archived: { kind: "no" } };
+			for (const [list, params, row] of [
+				["things.children-list", fixed, child],
+				["things.roots-list", { archived: false }, root],
+			] as const)
+				await fixtures(async (f, ctx) => {
+					await f.rows({ list, params, caller: w.caller, rows: [row] }, ctx);
+					await f.admit({ list, params, caller: w.caller, admitted: true }, ctx);
+				});
+			const leoParty = { kind: "person", person: leo } as const;
+			// `alone`: the case's row is its list's only one (a filter not sent would show more).
+			const cases: {
+				probe: string;
+				params: Record<string, string>;
+				alone: boolean;
+				row: Shown & Readonly<Record<string, unknown>>;
+			}[] = [
+				{ probe: "managed", params: {}, alone: false, row: { ...noteRow(m, "M"), onlyHere: true } },
 				{
-					probe: "managed",
-					list: "things.managed-things-list",
-					params: { workspace: "w", of: "", from: "" },
-					row: { ...thing("m", "M"), onlyHere: true },
+					probe: "linkable",
+					params: { w: sub, query: "Wish" },
+					alone: true,
+					row: noteRow(wish, "Wish list", { kind: "above", workspace: team, name: "Team" }),
 				},
-				{
-					probe: "linkable&query=Wish",
-					list: "things.linkable-list",
-					params: { workspace: "w", of: "", query: "Wish" },
-					row: thing("l", "Wish list"),
-				},
-				{
-					probe: "children&kinds=1&archived=1",
-					list: "things.children-list",
-					params: { workspace: "w", archived: true, kinds: "lists-probe.alpha/lists-probe.beta" },
-					row: { workspace: "c", kind: "things.plain", name: "C", sort: "c", archived: { kind: "here" } },
-				},
-				{
-					probe: "roots",
-					list: "things.roots-list",
-					params: { archived: false },
-					row: { workspace: "r", kind: "things.plain", name: "R", sort: "r", archived: { kind: "no" } },
-				},
+				{ probe: "children", params: { kinds: "1", archived: "1" }, alone: true, row: child },
+				{ probe: "roots", params: {}, alone: true, row: root },
 				{
 					probe: "people",
-					list: "things.people-list",
-					params: { workspace: "w" },
-					row: {
-						party: { kind: "person", person: "leo" },
-						key: "person/leo",
-						label: "Leo",
-						sort: "leo",
-						from: { kind: "here" },
-						hidden: false,
-					},
+					params: {},
+					alone: false,
+					row: { ...partyRow(leoParty, "Leo"), from: { kind: "here" }, hidden: false },
 				},
 				{
-					probe: "picker&query=le&purpose=inviteGroup",
-					list: "things.picker-list",
-					params: { workspace: "w", query: "le", purpose: "inviteGroup" },
-					row: { party: { kind: "group", group: "kids" }, key: "group/kids", label: "Kids", sort: "kids" },
+					probe: "picker",
+					params: { query: "le", purpose: "inviteGroup" },
+					alone: true,
+					row: partyRow({ kind: "group", group: lemurs }, "Lemurs"),
 				},
 			];
-			for (const { probe, list, params, row } of cases) {
-				await fixtures(async (f, ctx) => {
-					await f.rows({ list, params, caller: CALLER, rows: [row] }, ctx);
-					await f.admit({ list, params, caller: CALLER, admitted: true }, ctx);
-				});
-				await page.open(`/w/w?probe=${probe}`);
-				await shows(page, `a.kind === "ready" && a.rows.length === 1`);
-				assert.deepEqual((await answer(page)).rows, [row], probe);
+			for (const { probe, params, alone, row } of cases) {
+				await w.probe(probe, params);
+				await shows(w.page, `a.kind === "ready" && a.rows.length > 0`);
+				const rows = (await answer(w.page)).rows!;
+				if (alone) assert.equal(rows.length, 1, probe);
+				const same = (shown: Shown) =>
+					shown.thing === row.thing && shown.key === row.key && shown.workspace === row.workspace;
+				assert.deepEqual(rows.find(same), row, probe);
 			}
 		});
 	});
 
-	it("useLocate: denied while unset, then the answer, live", async () => {
-		await probing(async (page, fixtures) => {
-			await page.open("/w/w?probe=locate");
-			await shows(page, `a.kind === "denied"`);
-			const located: LocateAnswer = {
-				kind: "ready",
-				placement: "here",
-				path: [],
-				row: { ...thing("t", "T"), onlyHere: false },
-			};
-			await fixtures((f, ctx) =>
-				f.locate(
-					{
-						list: "things.locate",
-						params: { workspace: "w", thing: "t", person: "", group: "", under: "" },
-						caller: CALLER,
-						answer: located,
-					},
-					ctx,
-				),
+	it("useLocate: denied while the thing is none of the reader's, then its place, live", async () => {
+		await probing(async (w) => {
+			const ledger = await w.thing("Ledger", { without: { everyone: "all" } });
+			await w.probe("locate", { t: ledger });
+			await shows(w.page, `a.kind === "denied"`);
+			await w.tick(ledger, "write");
+			await shows(w.page, `a.kind === "ready" && a.placement === "here"`);
+			const located = await answer(w.page);
+			assert.deepEqual(
+				located.path!.map(({ workspace }) => workspace),
+				[w.team],
 			);
-			await shows(page, `a.kind === "ready" && a.placement === "here"`);
-			assert.deepEqual(await answer(page), located);
+			assert.equal(located.row!.thing, ledger);
 		});
 	});
 
 	it("a page-wide list (`screen`) survives a navigation with no new hold; an entry's list is held anew", async () => {
-		await probing(async (page, fixtures) => {
-			const { browser } = page;
+		await probing(async (w, fixtures) => {
+			const { browser } = w.page;
 			const made = async () => {
 				let count = 0;
 				await fixtures(async (f, ctx) => {
-					count = await f.made({ list: "things.roots-list", caller: CALLER }, ctx);
+					count = await f.made({ list: "things.roots-list", caller: w.caller }, ctx);
 				});
 				return count;
 			};
 			const params = { archived: false };
 			await fixtures(async (f, ctx) => {
-				await f.rows({ list: "things.roots-list", params, caller: CALLER, rows: [] }, ctx);
-				await f.admit({ list: "things.roots-list", params, caller: CALLER, admitted: true }, ctx);
+				await f.rows({ list: "things.roots-list", params, caller: w.caller, rows: [] }, ctx);
+				await f.admit({ list: "things.roots-list", params, caller: w.caller, admitted: true }, ctx);
 			});
-			await page.open("/w/w?probe=roots&screen=p4.page");
-			await shows(page, `a.kind === "ready"`);
+			await w.probe("roots", { screen: "p4.page" });
+			await shows(w.page, `a.kind === "ready"`);
 			assert.equal(await made(), 1);
 			await browser.click("[data-navigate]");
 			await browser.wait(`document.querySelector("[data-answer]") === null`);
 			await browser.click("[data-go-roots-page]");
-			await shows(page, `a.kind === "ready"`);
+			await shows(w.page, `a.kind === "ready"`);
 			assert.equal(await made(), 1, "the page's one list, held through useHeld's linger");
 			// The same list on an entry's screen: a new entry is a new screen, its list a new object.
-			await page.open("/w/w?probe=roots");
-			await shows(page, `a.kind === "ready"`);
+			await w.probe("roots");
+			await shows(w.page, `a.kind === "ready"`);
 			const before = await made();
 			await browser.click("[data-navigate]");
 			await browser.wait(`document.querySelector("[data-answer]") === null`);
 			await browser.click("[data-go-roots]");
-			await shows(page, `a.kind === "ready"`);
+			await shows(w.page, `a.kind === "ready"`);
 			assert.equal(await made(), before + 1);
 		});
 	});
 
 	it("useScreenId: the same on Back to an entry, apart across entries", async () => {
-		await probing(async (page) => {
-			const { browser } = page;
+		await probing(async (w) => {
+			const { browser } = w.page;
 			const screen = () => browser.text("[data-screen]");
-			await page.open("/w/w?probe=none");
+			await w.probe("none");
 			await browser.wait(`document.querySelector("[data-screen]") !== null`);
 			const first = await screen();
 			await browser.click("[data-navigate]");
-			await browser.wait(`location.search === "?probe=other"`);
+			await browser.wait(`location.search === ${JSON.stringify(`?probe=other&w=${w.team}`)}`);
 			const second = await screen();
 			assert.notEqual(second, first);
 			await browser.back();
@@ -233,32 +256,32 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("a hold the host refuses (a query past the wire bound) is the list's failed state, reported once; the page goes on", async () => {
-		await probing(async (page) => {
-			await page.open(`/w/w?probe=linkable&query=${"x".repeat(QUERY_MAX + 1)}`);
-			await shows(page, `a.kind === "failed"`);
-			assert.equal(await page.browser.evaluate(`document.querySelector("[data-lists-probe]") !== null`), true);
+		await probing(async (w) => {
+			await w.probe("linkable", { query: "x".repeat(QUERY_MAX + 1) });
+			await shows(w.page, `a.kind === "failed"`);
+			assert.equal(await w.page.browser.evaluate(`document.querySelector("[data-lists-probe]") !== null`), true);
 			// A refusal is the caller's bug: told once, whoever shows it.
 			const reported = await eventually(
-				() => page.browser.errors.slice(),
+				() => w.page.browser.errors.slice(),
 				(errors) => errors.length > 0,
 			);
 			assert.equal(reported.length, 1);
 			assert.match(reported[0]!, /a hold the host refused/);
-			page.browser.errors.splice(0);
+			w.page.browser.errors.splice(0);
 		});
 	});
 
 	// Opus's round-1 finding: a replace keeps the screen.
 	it("useScreenId: the entry the document loaded on has its own, kept by a replace and a reload", async () => {
-		await probing(async (page) => {
-			const { browser } = page;
+		await probing(async (w) => {
+			const { browser } = w.page;
 			const screen = () => browser.text("[data-screen]");
-			await page.open("/w/w?probe=none");
+			await w.probe("none");
 			await browser.wait(`document.querySelector("[data-screen]") !== null`);
 			const first = await screen();
 			assert.notEqual(first, "");
 			await browser.click("[data-redirect]");
-			await browser.wait(`location.search === "?probe=replaced"`);
+			await browser.wait(`location.search === ${JSON.stringify(`?probe=replaced&w=${w.team}`)}`);
 			assert.equal(await screen(), first);
 			await browser.reload();
 			await browser.wait(`document.querySelector("[data-screen]")?.textContent === ${JSON.stringify(first)}`);
@@ -267,15 +290,11 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 
 	// Astra's round-1 probe.
 	it("two cold pages of one person page the same list apart", async () => {
-		await probing(async (page, fixtures) => {
-			const list = "things.things-list";
-			const params = { workspace: "w", from: "", of: "" };
-			const rows = Array.from({ length: 51 }, (_, i) => thing(`t${i}`, `t${i}`));
-			await fixtures(async (f, ctx) => {
-				await f.rows({ list, params, caller: CALLER, rows }, ctx);
-				await f.admit({ list, params, caller: CALLER, admitted: true }, ctx);
-			});
-			await page.open("/w/w?probe=things");
+		await probing(async (w) => {
+			const { page } = w;
+			for (let i = 0; i < 51; i += 1) await w.thing(`t${String(i).padStart(2, "0")}`);
+			await recordFrames(page);
+			await w.probe("things");
 			await shows(page, `a.rows?.length === 50`);
 			// A second browser, signed in with the first one's token, opening the same address cold.
 			const other = await Browser.start();
@@ -285,11 +304,18 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				);
 				await other.open(`${page.origin}/_p4/signed-in`);
 				await other.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
-				await other.open(`${page.origin}/w/w?probe=things`);
+				await recordFrames({ browser: other });
+				await other.open(`${page.origin}/w/${w.team}?probe=things&w=${w.team}`);
 				await other.wait(
 					`JSON.parse(document.querySelector("[data-answer]")?.textContent || "null")?.rows?.length === 50`,
 				);
-				assert.equal(await fixtures((f, ctx) => f.made({ list, caller: CALLER }, ctx)), 2, "a list each");
+				// A list object each: one hold of the things list from each page, with params (screens) apart.
+				const lists = async (paged: { readonly browser: Browser }) =>
+					(await sentHolds(paged)).filter(({ contract }) => contract === "things.things-list");
+				const mine = await lists(page);
+				const theirs = await lists({ browser: other });
+				assert.deepEqual([mine.length, theirs.length], [1, 1], "a list each");
+				assert.notEqual(mine[0]!.params, theirs[0]!.params);
 				await page.browser.click("[data-more]");
 				await shows(page, `a.rows?.length === 51`);
 				assert.equal(

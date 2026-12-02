@@ -64,26 +64,8 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("a workspace's Opens with offers its kind's views, the all-workspace views and its inherited app; a choice sets it on the parent", async () => {
-		await paging("anna", async (page, { A, C }) => {
-			await page.server.host.root(
-				async (ctx) =>
-					(await ctx.get(ThingsStore, {})).setTicks(
-						{
-							source: BY,
-							ticks: [
-								{
-									workspace: A,
-									thing: A,
-									party: { kind: "person", person: "anna" },
-									tick: "rename",
-									gives: true,
-								},
-							],
-						},
-						ctx,
-					),
-				context,
-			);
+		await paging("anna", async (page, { A, C }, writes) => {
+			await writes.tick(A, "rename");
 			await page.open(`/w/${C}/settings`);
 			await page.browser.click("[data-things-opens-with]");
 			for (const view of ["test-app.child", "test-app.wide", "test-app.app"])

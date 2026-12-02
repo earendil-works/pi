@@ -45,6 +45,8 @@ async function otherHomeAsDefault(page: OpenedPage): Promise<() => Promise<void>
 		await page.server.apply(context);
 	};
 }
+import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { chromePage } from "./chrome-page.ts";
 
 /** The elements `selector` names whose box is under 44 px either way: a touch target too small. */
 const SMALL_TARGETS = (selector: string) => `[...document.querySelectorAll(${JSON.stringify(selector)})]
@@ -56,7 +58,7 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 	it("names the owner, shows the View button only with something to show, icons for the rest", async () => {
 		await chromePage(
 			"anna",
-			async (page, { A, C }) => {
+			async (page, { A, C }, writes) => {
 				await page.open(`/w/${A}/${C}?view=test-app.app`);
 				await page.browser.wait(`document.querySelector("[data-place]")?.textContent === "Child"`);
 				await page.browser.wait(`document.querySelector("[data-view-button]") !== null`);
@@ -78,27 +80,9 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 				);
 				await page.browser.click("[data-sheet-close]");
 				await page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
-				await locate(
-					page,
-					A,
-					{ person: "kim" },
-					{
-						kind: "ready",
-						placement: "people",
-						path: [],
-						row: {
-							party: { kind: "person", person: "kim" },
-							key: "person:kim",
-							label: "Kim",
-							unnamed: false,
-							sort: "kim",
-							from: { kind: "here" },
-							hidden: false,
-						},
-					},
-				);
-				await page.open(`/w/${A}/p/kim`);
-				await page.browser.wait(`document.querySelector("[data-person='kim']") !== null`);
+				const pat = await writes.person("Pat");
+				await page.open(`/w/${A}/p/${pat}`);
+				await page.browser.wait(`document.querySelector("[data-person='${pat}']") !== null`);
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-view-button]") === null`), true);
 			},
 			{ viewport: PHONE },
@@ -109,9 +93,9 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 	it("truncates a long name within the bar, keeping it whole as the place's name", async () => {
 		await chromePage(
 			"anna",
-			async (page, { A }) => {
+			async (page, { A }, writes) => {
 				const name = "Work".repeat(46);
-				await locate(page, A, {}, sits([child(A, name, "test-app.app")]));
+				await writes.rename(A, name);
 				await page.open(`/w/${A}?view=test-app.wide`);
 				await page.browser.wait(`document.querySelector("[data-place]")?.textContent === ${JSON.stringify(name)}`);
 				const sizes = await page.browser.evaluate<{

@@ -1,8 +1,8 @@
 // A thing held through an interface on the page, in a browser (`thing-as-page.ts`, target §7), with the probe plugin
 // (`test/plugins/thing-as-probe/`: the gauge interface, the box implementing its versions 1 and 2, the view showing
-// `useThingAs`'s answer, an interface view) and `Locate` from the things fixtures: a thing `Locate` denies and one
-// whose hold the server denies answer the same; the kind is `Locate`'s, followed live (a kind nobody serves is
-// `uninstalled`, the box then ready with its reading); a mounted page holds once the kind's page facet loads (the
+// `useThingAs`'s answer, an interface view) and `Locate`, the World's over the real store: a thing `Locate` denies and
+// one it places whose hold the server denies (hidden there, for a Hide holder) answer the same; the kind is
+// `Locate`'s (the box ready with its reading); a mounted page holds once the kind's page facet loads (the
 // crate plugin, copied into the server's user root, applied while the page is open), `interface_version` is told
 // apart and reported once, and a reinstall of the kind's server facet heals without a remount; an interface view is
 // hosted with its piece, as the thing's order picks it. The page's binding choice itself (`pageBinding`: another
@@ -14,11 +14,11 @@ import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type LocateAnswer, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type OpenedPage } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
-import { at, BY, locate, paging } from "./test-app-page.ts";
+import { at, BY, paging } from "./test-app-page.ts";
 
 /** The probe's plugin, and the crate plugin's files a test copies into the user root. */
 const PROBE = "test/plugins/thing-as-probe";
@@ -26,29 +26,6 @@ const CRATE_FILES = fileURLToPath(new URL("../../../test/plugins/thing-as-probe/
 
 const BOX = "thing-as-probe.box";
 const CRATE = "thing-as-probe.crate";
-
-/** `Locate`'s answer for thing `thing` of kind `kind`, implementing the gauge, let in. */
-function located(thing: string, kind: string): LocateAnswer {
-	return {
-		kind: "ready",
-		placement: "here",
-		path: [],
-		row: {
-			thing,
-			kind,
-			implements: "thing-as-probe.gauge",
-			name: "Gauge",
-			sort: "gauge",
-			view: null,
-			from: { kind: "here" },
-			hidden: false,
-			available: true,
-			letIn: true,
-			fixed: false,
-			onlyHere: false,
-		},
-	};
-}
 
 /** Makes a thing of `kind` in `workspace`. */
 function make(page: OpenedPage, kind: string, workspace: string): Promise<string> {
@@ -76,32 +53,30 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 	it("a thing Locate denies and one whose hold the server denies answer the same", async () => {
 		await paging(
 			"anna",
-			async (page, { A, secret }) => {
-				await locate(page, A, { thing: "gone" }, { kind: "denied" });
+			async (page, { A, pi }, writes) => {
 				await page.open(`/w/${A}/gone/1?view=thing-as-probe.answer`);
 				await answers(page, "denied");
-				// Anna isn't in Secret: Locate's row (seen from A) is let in, the box's server denies the hold.
-				const hidden = await make(page, BOX, secret);
-				await locate(page, A, { thing: hidden }, located(hidden, BOX));
+				// A box of Pi hidden in A, where Anna holds Hide: Locate places it (`hidden`), the box's hold in A is
+				// denied (not available there).
+				const hidden = await make(page, BOX, pi);
+				await writes.tick(A, "hide");
+				await writes.hide({ kind: "thing", thing: hidden });
 				await page.open(`/w/${A}/${hidden}/1?view=thing-as-probe.answer`);
 				await answers(page, "denied");
 			},
-			{ fixtures: true, plugins: [PROBE] },
+			{ plugins: [PROBE] },
 		);
 	});
 
-	it("holds the kind Locate names, followed live: one nobody serves is uninstalled, the box then ready", async () => {
+	it("holds the kind Locate names: the box ready with its reading", async () => {
 		await paging(
 			"anna",
 			async (page, { A }) => {
 				const box = await make(page, BOX, A);
-				await locate(page, A, { thing: box }, located(box, "thing-as-probe.nobody"));
 				await page.open(`/w/${A}/${box}/2?view=thing-as-probe.answer`);
-				await answers(page, "unavailable", "uninstalled");
-				await locate(page, A, { thing: box }, located(box, BOX));
 				await answers(page, "ready", "", `box ${box}`);
 			},
-			{ fixtures: true, plugins: [PROBE] },
+			{ plugins: [PROBE] },
 		);
 	});
 
@@ -119,7 +94,6 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 					for (const file of ["interface.ts", "contract.ts", "server.ts"]) await copy(file);
 				});
 				const crate = await make(page, CRATE, A);
-				await locate(page, A, { thing: crate }, located(crate, CRATE));
 				await page.open(`/w/${A}/${crate}/1?view=thing-as-probe.answer`);
 				await answers(page, "unavailable", "not_on_this_host");
 				/** Marks the answer's element: a remount would drop the mark. */
@@ -152,7 +126,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				await answers(page, "ready", "", `crate ${crate}`);
 				assert.equal(await marked(), "kept");
 			},
-			{ fixtures: true, plugins: [PROBE] },
+			{ plugins: [PROBE] },
 		);
 	});
 
@@ -161,7 +135,6 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { A }) => {
 				const box = await make(page, BOX, A);
-				await locate(page, A, { thing: box }, located(box, BOX));
 				// The box has no views of its own: its interface's first view, written into the address.
 				await page.open(`/w/${A}/t/${box}`);
 				await at(page, `/w/${A}/t/${box}?view=thing-as-probe.face`);
@@ -178,7 +151,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				await at(page, `/w/${A}/t/${box}/first?view=thing-as-probe.face`);
 				await face("first");
 			},
-			{ fixtures: true, plugins: [PROBE] },
+			{ plugins: [PROBE] },
 		);
 	});
 });

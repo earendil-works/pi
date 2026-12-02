@@ -1,27 +1,9 @@
 // The things fixtures' contracts (a test plugin for `testServer` and `openPage`): `Fixtures`, what a test writes the
-// things layer's lists and keyed reads with, per list object, params (`view` left out: every screen gets them) and
-// caller, and how many list objects it made; and the local objects the fixtures' list objects read (`FixtureRows`, `FixtureValues`). Product code never
-// sees them: the things layer's World serves these lists in a Pi (ERNDL-1379).
+// lists the things layer's World doesn't serve yet (the children and roots lists, ERNDL-1379's 4b) with, per list
+// object, params (`view` left out: every screen gets them) and caller, and how many list objects it made; and the
+// local objects the fixtures' list objects read (`FixtureRows`, `FixtureValues`). Product code never sees them.
 
-import {
-	arr,
-	bool,
-	ChildRowOrder,
-	Column,
-	int,
-	LineOrder,
-	LocateAnswer,
-	local,
-	ManagedRowOrder,
-	map,
-	method,
-	obj,
-	PartyRowOrder,
-	str,
-	ThingRowOrder,
-	union,
-	unknown,
-} from "@earendil-works/p4/v1";
+import { arr, bool, ChildRowOrder, int, local, map, method, obj, str, union, unknown } from "@earendil-works/p4/v1";
 
 /** A list object's params as a test names them (`view` left out). */
 const Params = map(union([str(), bool()]));
@@ -34,37 +16,27 @@ export const Fixtures = local("things-fixtures.fixtures", {
 	version: 1,
 	params: {},
 	members: {
-		/** Whether `caller` is admitted (unset: denied); `Locate`'s admission is its answer's instead. */
+		/** Whether `caller` is admitted (unset: denied). */
 		admit: method(obj({ ...For, admitted: bool() })),
-		/** The rows `caller` sees (a list's, or `WhoMay`'s lines), in any order: the fixtures sort them, and splice. */
+		/** The rows `caller` sees, in any order: the fixtures sort them, and splice. */
 		rows: method(obj({ ...For, rows: arr(unknown()) })),
-		/** What `Locate` answers `caller` (unset: denied). */
-		locate: method(obj({ ...For, answer: LocateAnswer })),
-		/** `WhoMay`'s columns for `caller`. */
-		ticks: method(obj({ ...For, ticks: arr(Column) })),
 		/** How many objects of list object `list` the server made for `caller` so far (every screen's, every view's). */
 		made: method(obj({ list: str(), caller: str() }), int()),
 	},
 });
 
-/** The rows of one list object, params and caller (`key`), one member per row shape, sorted as the World sorts them. */
+/** The rows of one list object, params and caller (`key`), sorted as the World sorts them. */
 export const FixtureRows = local("things-fixtures.rows", {
 	version: 1,
 	params: { key: str() },
-	members: {
-		things: ThingRowOrder,
-		managed: ManagedRowOrder,
-		children: ChildRowOrder,
-		parties: PartyRowOrder,
-		lines: LineOrder,
-	},
+	members: { children: ChildRowOrder },
 });
 
-/** The admission and keyed values of one list object, params and caller (`key`). */
+/** The admission of one list object, params and caller (`key`). */
 export const FixtureValues = local("things-fixtures.values", {
 	version: 1,
 	params: { key: str() },
-	members: { admitted: bool(), located: LocateAnswer, ticks: arr(Column) },
+	members: { admitted: bool() },
 });
 
 /** The key of what a test set for `list` with `params` as `caller`: `view` left out, the params by name. */

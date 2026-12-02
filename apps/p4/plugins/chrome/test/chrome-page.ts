@@ -11,22 +11,27 @@ import { callerKey } from "@earendil-works/p4/v1/server";
 import { type Browser, type OpenedPage, openPage, type PagePerson, type Viewport } from "@earendil-works/p4/v1/testing";
 import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
+// in A, Kim only in C, Lea only in O) on a page whose root is the chrome. The World serves `Locate` (where each
+// workspace sits for the reader); the things fixtures serve a person's roots, the one list the World doesn't serve yet.
+import { type ChildRow, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import type { OpenedPage, Viewport } from "@earendil-works/p4/v1/testing";
+import type { StoreWrites } from "../../things/test/page-world.ts";
 import {
 	at,
 	historyMoves,
-	locate,
 	paging,
+	personOf,
 	recordHistory,
 	type Tree,
 	type Who,
 } from "../../things/test/test-app-page.ts";
 
-export { at, historyMoves, locate, recordHistory, type Tree, type Who };
+export { at, historyMoves, personOf, recordHistory, type StoreWrites, type Tree, type Who };
 
-/** A page signed in as `who`, its root the chrome, the fixtures answering as below; closed however `fn` ends. */
+/** A page signed in as `who`, its root the chrome, the fixtures serving its roots (below); closed however `fn` ends. */
 export function chromePage(
 	who: Who,
-	fn: (page: OpenedPage, tree: Tree) => Promise<void>,
+	fn: (page: OpenedPage, tree: Tree, writes: StoreWrites) => Promise<void>,
 	options: {
 		readonly viewport?: Viewport;
 		readonly plugins?: readonly string[];
@@ -36,9 +41,9 @@ export function chromePage(
 ): Promise<void> {
 	return paging(
 		who,
-		async (page, tree) => {
-			await answer(page, who, tree);
-			await fn(page, tree);
+		async (page, tree, writes) => {
+			await roots(page, tree, who, [rootOf(tree, who)]);
+			await fn(page, tree, writes);
 		},
 		{ ...options, chrome: true, fixtures: true },
 	);
@@ -182,5 +187,21 @@ export function roots(page: OpenedPage, person: PagePerson, rows: readonly Child
 		const fixtures = await ctx.get(Fixtures, {});
 		await fixtures.rows({ list: "things.roots-list", params: { archived: false }, caller, rows: [...rows] }, ctx);
 		await fixtures.admit({ list: "things.roots-list", params: { archived: false }, caller, admitted: true }, ctx);
+/** `who`'s topmost workspace in the tree: Anna's the app A, Kim's the child C, Lea's the other O. */
+function rootOf(tree: Tree, who: Who): ChildRow {
+	switch (who) {
+		case "anna":
+			return child(tree.A, "App", "test-app.app");
+		case "kim":
+			return child(tree.C, "Child", "test-app.child");
+		case "lea":
+			return child(tree.O, "Other", "test-app.other");
+	}
+/** Sets `who`'s topmost workspaces (the roots list, not archived). */
+export function roots(page: OpenedPage, tree: Tree, who: Who, rows: readonly ChildRow[]): Promise<void> {
+	const caller = `person:${tree.person[who]}`;
+		const params = { archived: false };
+		await fixtures.rows({ list: "things.roots-list", params, caller, rows: [...rows] }, ctx);
+		await fixtures.admit({ list: "things.roots-list", params, caller, admitted: true }, ctx);
 	}, context);
 }
