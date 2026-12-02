@@ -1,11 +1,20 @@
-// The person's own page, `/me` (target §10): their name and their sign-ins (`MySignIns`): each browser and device
-// signed in as them, through which provider, since when, last used; this browser marked with Sign out, the others with
-// End (that sign-in's links close). Only they see it. Their rename, groups and preferences come with the people pages
-// and the preferences.
+// The person's own page, `/me` (target §10): their name and their sign-ins (`MySignIns`), one item each, the same at
+// any width: the browser or device it was made on, then how it signed in (the provider's title), since when and when
+// last used; this browser's first, marked, with Sign out, the others by their last use with End (that sign-in's links
+// close). Only they see it. Their rename, groups and preferences come with the people pages and the preferences.
 
-import { Button, PageHeader, Table } from "@earendil-works/elanor-react";
-import { MySignIns, type Reference } from "@earendil-works/p4/v1";
-import { type LiveRef, useAction, useHeld, useLive, useMe, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { Button, Chip, PageHeader, Table } from "@earendil-works/elanor-react";
+import { type MySignIn, MySignIns, type Reference } from "@earendil-works/p4/v1";
+import {
+	type LiveRef,
+	useAction,
+	useHeld,
+	useLive,
+	useMe,
+	useMessages,
+	useMessageText,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./me-page.module.css";
 import { messages } from "./messages.ts";
@@ -14,6 +23,7 @@ import { signingOut } from "./sign-out.ts";
 /** `/me`: the person's name and their sign-ins. */
 export function MePage() {
 	const { t } = useMessages(messages);
+	const text = useMessageText();
 	const me = useMe();
 	const mine = useLive(useHeld(MySignIns, {}) as (Reference<typeof MySignIns> & LiveRef) | undefined);
 	const list = useWatch(mine?.list);
@@ -33,29 +43,30 @@ export function MePage() {
 				<ErrorLine text={action.error} />
 				{list === undefined || mine === undefined ? null : (
 					<Table.Container>
-						<Table.Root>
-							<Table.Head>
-								<Table.Row>
-									<Table.HeaderCell>{t("label")}</Table.HeaderCell>
-									<Table.HeaderCell>{t("provider")}</Table.HeaderCell>
-									<Table.HeaderCell>{t("created")}</Table.HeaderCell>
-									<Table.HeaderCell>{t("lastUsed")}</Table.HeaderCell>
-									<Table.HeaderCell />
-								</Table.Row>
-							</Table.Head>
+						<Table.Root data-sign-in-list="">
 							<Table.Body>
-								{list.rows.map((row) => (
+								{shownFirst(list.rows, current).map((row) => (
 									<Table.Row data-sign-in={row.id} key={row.id}>
 										<Table.Cell>
-											<Table.CellPrimary>{row.label}</Table.CellPrimary>
+											<Table.CellPrimary>
+												<span className={styles.name}>
+													{row.label}
+													{row.id === current ? (
+														<Chip.Root data-this-browser="" density="compact" variant="soft">
+															<Chip.Label>{t("thisBrowser")}</Chip.Label>
+														</Chip.Root>
+													) : null}
+												</span>
+											</Table.CellPrimary>
 											<Table.CellSecondary>
-												{row.id === current ? t("thisBrowser") : t(row.kind)}
+												{[
+													...(row.via === undefined ? [] : [text(row.via)]),
+													t("since", row.created),
+													t("lastUsedAt", row.lastUsed),
+												].join(" · ")}
 											</Table.CellSecondary>
 										</Table.Cell>
-										<Table.Cell>{row.provider}</Table.Cell>
-										<Table.Cell>{t("at", row.created)}</Table.Cell>
-										<Table.Cell>{t("at", row.lastUsed)}</Table.Cell>
-										<Table.Cell>
+										<Table.Cell className={styles.action}>
 											{row.id === current ? (
 												<Button
 													data-sign-in-out=""
@@ -97,4 +108,9 @@ export function MePage() {
 			</section>
 		</div>
 	);
+}
+
+/** The sign-ins in the order `/me` lists them: this browser's first, then the others by their last use, latest first. */
+function shownFirst(rows: readonly MySignIn[], current: string | undefined): readonly MySignIn[] {
+	return [...rows].sort((a, b) => (a.id === current ? -1 : b.id === current ? 1 : b.lastUsed - a.lastUsed));
 }

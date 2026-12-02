@@ -1,35 +1,74 @@
-// The person's own page (`me-page.tsx`) in a browser: their name and their sign-ins only, this browser marked with
-// Sign out, another ended with End (its row goes live); a Sign out clicked twice while its answer is on its way sends
-// one request, and its failure shows in the chrome's words. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The person's own page (`me-page.tsx`) in a browser, at the phone's and the desktop's widths, light and dark: their
+// name and their sign-ins only, one item each: this browser's first and marked, with Sign out, then the others by
+// their last use, each with its browser's name, how it signed in (its provider's title) and its times, with End (its
+// row goes live); nothing wider than the window. A Sign out clicked twice while its answer is on its way sends one
+// request, and its failure shows in the chrome's words. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { chromePage, ERROR_TEXT, SIGN_OUT_FAILED } from "./chrome-page.ts";
 
-/** The listed sign-ins' labels. */
-const LABELS = `[...document.querySelectorAll("[data-sign-in]")].map((row) => row.querySelector("td").textContent).join(" | ")`;
+/** The listed sign-ins: each item's name, whether it is this browser's, its details, and whether it fits the window. */
+const ITEMS = `[...document.querySelectorAll("[data-sign-in]")].map((row) => {
+	const box = row.getBoundingClientRect();
+	return {
+		name: row.querySelector("td").firstElementChild.textContent.replace("This browser", "").trim(),
+		current: row.querySelector("[data-this-browser]") !== null,
+		details: row.querySelector("td").lastElementChild.textContent,
+		action: row.querySelector("button").textContent,
+		fits: box.left >= 0 && box.right <= innerWidth,
+	};
+})`;
 
 describe("the person's own page", { skip: BROWSER_SKIP }, () => {
-	it("lists their sign-ins, this browser marked, and ends another", async () => {
-		await chromePage("anna", async (page) => {
-			const phone = await page.server.host.root(async (ctx) => {
-				const signIns = await ctx.get(SignIns, {});
-				const issue = (person: { id: string; name: string }, label: string) =>
-					signIns.issue({ person, provider: "test", subject: person.id, label, kind: "device" }, ctx);
-				await issue({ id: "kim", name: "kim" }, "kim's laptop");
-				return issue({ id: "anna", name: "anna" }, "anna's phone");
-			}, context);
-			await page.open("/me");
-			await page.browser.wait(`document.querySelector("[data-me] h1")?.textContent === "anna"`);
-			await page.browser.wait(`${LABELS} === "browser testThis browser | anna's phoneDevice"`);
-			assert.equal(await page.browser.evaluate(`document.querySelector("[data-sign-in-out]") !== null`), true);
-			await page.browser.click(`[data-sign-in-end="${phone.id}"]`);
-			await page.browser.wait(`${LABELS} === "browser testThis browser"`);
-		});
-	});
+	for (const [width, viewport] of [
+		["phone", PHONE],
+		["desktop", DESKTOP],
+	] as const) {
+		for (const colorScheme of ["light", "dark"] as const) {
+			// Mario on his phone, ERNDL-1271 (D593): a cramped table, "owner" twice, dates over four lines.
+			it(`lists their sign-ins one item each, this browser first, and ends another (${width}, ${colorScheme})`, async () => {
+				await chromePage(
+					"anna",
+					async (page) => {
+						const phone = await page.server.host.root(async (ctx) => {
+							const signIns = await ctx.get(SignIns, {});
+							const issue = (person: { id: string; name: string }, provider: string, label: string) =>
+								signIns.issue({ person, provider, subject: person.id, label, kind: "browser" }, ctx);
+							await issue({ id: "kim", name: "kim" }, "owner", "Firefox · Mac");
+							return issue({ id: "anna", name: "anna" }, "owner", "Chrome · Android");
+						}, context);
+						await page.open("/me");
+						await page.browser.wait(`document.querySelector("[data-me] h1")?.textContent === "anna"`);
+						await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 2`);
+						const items =
+							await page.browser.evaluate<
+								{ name: string; current: boolean; details: string; action: string; fits: boolean }[]
+							>(ITEMS);
+						assert.deepEqual(
+							items.map(({ name, current, action, fits }) => ({ name, current, action, fits })),
+							[
+								{ name: "browser test", current: true, action: "Sign out", fits: true },
+								{ name: "Chrome · Android", current: false, action: "End", fits: true },
+							],
+						);
+						assert.match(items[0]!.details, /^since .+ · last used .+$/);
+						assert.match(items[1]!.details, /^Owner link · since .+ · last used .+$/);
+						assert.equal(
+							await page.browser.evaluate("document.documentElement.scrollWidth === innerWidth"),
+							true,
+						);
+						await page.browser.click(`[data-sign-in-end="${phone.id}"]`);
+						await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 1`);
+					},
+					{ viewport, colorScheme },
+				);
+			});
+		}
+	}
 
 	// Astra, ERNDL-1271 round 1: a second click while the first is on its way.
 	it("sends one sign-out for two clicks while its answer is on its way, and shows its failure", async () => {

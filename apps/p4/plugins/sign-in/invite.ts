@@ -17,6 +17,7 @@ import {
 	reportError,
 } from "@earendil-works/p4/v1";
 import { INVITE_PATH, type Spent, ThingsStore } from "../things/contract.server.ts";
+import { browserLabel } from "./browser-label.ts";
 import { SignInFlow, SignInProviders, SignIns } from "./contract.server.ts";
 import { linkAnswer, linkPage } from "./link-page.ts";
 import { messages } from "./messages.ts";
@@ -53,8 +54,7 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 							subject: made.person,
 							name: made.name,
 							makes: "none",
-							// The provider's name: a page lists the sign-in under the invite provider's title.
-							label: INVITE,
+							label: browserLabel(request.headers.get("user-agent")),
 							kind: "browser",
 						},
 						ctx,

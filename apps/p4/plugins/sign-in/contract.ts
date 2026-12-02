@@ -1,13 +1,31 @@
 // The sign-in plugin's promised page object (`/v1`, target §10): `MySignIns`, the caller's own sign-ins as `/me` shows
-// them (each with its provider, label and times, never its token or hash), the sign-in the caller is on now, and ending
-// one of them. Server code uses `SignIns` (`contract.server.ts`); a page signs itself out at `SIGN_OUT_PATH`.
+// them (each with its provider and how it reads, its label and times, never its token or hash), the sign-in the caller
+// is on now, and ending one of them. Server code uses `SignIns` (`contract.server.ts`); a page signs itself out at `SIGN_OUT_PATH`.
 
-import { bool, listOf, method, num, obj, oneOf, remote, Server, type Static, str } from "@earendil-works/p4/v1";
+import {
+	bool,
+	listOf,
+	MessageSchema,
+	method,
+	num,
+	obj,
+	oneOf,
+	opt,
+	remote,
+	Server,
+	type Static,
+	str,
+} from "@earendil-works/p4/v1";
 
-/** One of the caller's sign-ins: its id, the provider it came through, its label and kind, when made and last used. */
+/**
+ * One of the caller's sign-ins: its id, the provider it came through and that provider's title (`via`, as people read
+ * it; none for a provider no longer there), its label (the browser and system it was made on, or a device's name), its
+ * kind, when made and last used.
+ */
 export const MySignIn = obj({
 	id: str(),
 	provider: str(),
+	via: opt(MessageSchema),
 	label: str(),
 	kind: oneOf("browser", "device"),
 	created: num(),

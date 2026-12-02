@@ -1,5 +1,5 @@
 // A person's own sign-ins (`mine.ts`, `MySignIns`): the caller's rows only, by the time they were made, without their
-// subject or principal; the sign-in the caller is on; ending one of theirs ends it (and closes its links), an id that
+// subject or principal, each with its provider's title (none for a provider not there); the sign-in the caller is on; ending one of theirs ends it (and closes its links), an id that
 // isn't theirs ends nothing; a worker and the server are refused.
 
 import assert from "node:assert/strict";
@@ -54,6 +54,39 @@ describe("a person's own sign-ins", () => {
 				},
 				context,
 				{ principal },
+			);
+		} finally {
+			await w.close(context);
+		}
+	});
+
+	it("names each sign-in's provider as people read it, from the providers there; none for one not there", async () => {
+		const w = await signInWorld(context);
+		try {
+			const store = await w.host.get(ThingsStore, {}, context);
+			const ada = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
+			const signIns = await w.host.get(SignIns, {}, context);
+			const issue = (provider: string) =>
+				signIns.issue(
+					{ person: { id: ada, name: "Ada" }, provider, subject: ada, label: "Chrome · Android", kind: "browser" },
+					context,
+				);
+			const owner = await issue("owner");
+			const gone = await issue("a-provider-since-removed");
+			await w.host.root(
+				async (ctx) => {
+					const mine = await ctx.get(MySignIns, {});
+					const listed = await until(mine.list, ({ rows }) => rows.length === 2, ctx);
+					assert.deepEqual(
+						listed.rows.map(({ id, via }) => [id, via]),
+						[
+							[owner.id, { namespace: "sign-in", key: "owner", params: [] }],
+							[gone.id, undefined],
+						],
+					);
+				},
+				context,
+				{ principal: { kind: "person", id: ada, name: "Ada", signIn: owner.id } },
 			);
 		} finally {
 			await w.close(context);

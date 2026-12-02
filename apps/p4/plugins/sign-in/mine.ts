@@ -1,6 +1,6 @@
 // `MySignIns` (`contract.ts`): a person's own sign-ins, served from `SignIns`' rows of that person (a list the caller
-// pages through, followed only while watched), the sign-in the caller is on, and ending one of theirs through
-// `SignIns.revoke`, which closes its links.
+// pages through, followed only while watched), each with its provider's title as the providers' registry has it now
+// (live), the sign-in the caller is on, and ending one of theirs through `SignIns.revoke`, which closes its links.
 
 import {
 	type Ctx,
@@ -12,7 +12,7 @@ import {
 	type Self,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { SignIns } from "./contract.server.ts";
+import { SignInProviders, SignIns } from "./contract.server.ts";
 import { type MySignIn, MySignIns } from "./contract.ts";
 
 /** Serves `MySignIns` on `host`. */
@@ -41,18 +41,18 @@ type SignInList = {
 	readonly more: (ctx: Ctx<P4Principal>) => Promise<null>;
 };
 
-/** `person`'s sign-ins as pages of a Chord list, by the time they were made, each without its subject or principal. */
+/**
+ * `person`'s sign-ins as pages of a Chord list, by the time they were made, each without its subject or principal and
+ * with its provider's title.
+ */
 function signInList(self: Self<P4Principal>, signIns: Reference<typeof SignIns>, person: string): SignInList {
 	const list = self.list("mine", [[signIns.rows.ofPerson, { person }]], { first: PAGE });
-	const value = self.derive([list.value], ([{ rows, moreAfter }]) => ({
-		rows: rows.map(({ id, provider, label, kind, created, lastUsed }) => ({
-			id,
-			provider,
-			label,
-			kind,
-			created,
-			lastUsed,
-		})),
+	const providers = self.registry(SignInProviders);
+	const value = self.derive([list.value, providers], ([{ rows, moreAfter }, byName]) => ({
+		rows: rows.map(({ id, provider, label, kind, created, lastUsed }) => {
+			const via = byName?.get(provider)?.title;
+			return { id, provider, ...(via === undefined ? {} : { via }), label, kind, created, lastUsed };
+		}),
 		moreAfter,
 	}));
 	return { value, more: (ctx) => list.more(ctx) };

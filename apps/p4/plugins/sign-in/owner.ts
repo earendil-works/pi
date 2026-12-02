@@ -7,6 +7,7 @@
 import { contribute, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
 import { hashToken, matchesHash, newToken, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ThingsStore } from "../things/contract.server.ts";
+import { browserLabel } from "./browser-label.ts";
 import { SIGN_IN_PREFIX, SignInFlow, SignInProviders } from "./contract.server.ts";
 import { linkAnswer, linkPage } from "./link-page.ts";
 import { messages } from "./messages.ts";
@@ -45,8 +46,7 @@ export function serveOwner(host: FacetHost<P4Principal>): void {
 							subject: owner.person,
 							name: owner.name,
 							makes: "none",
-							// The provider's name: a page lists the sign-in under the owner provider's title.
-							label: OWNER,
+							label: browserLabel(request.headers.get("user-agent")),
 							kind: "browser",
 						},
 						ctx,
