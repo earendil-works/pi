@@ -22,8 +22,8 @@ import {
 
 /**
  * One of the caller's sign-ins: its id, the provider it came through and that provider's title (`via`, as people read
- * it; none for a provider no longer there), its label (the browser and system it was made on, or a device's name), its
- * kind, when made and last used.
+ * it; none for a provider no longer there), its label (the browser and system it was made on, empty when its browser
+ * named neither, or a device's name), its kind, when made and last used.
  */
 export const MySignIn = obj({
 	id: str(),

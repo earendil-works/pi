@@ -41,6 +41,7 @@ export const messages = defineMessages("chrome", {
 		signIns: "Your sign-ins",
 		signInsHint: "Every browser and device signed in as you. End one you no longer use.",
 		thisBrowser: "This browser",
+		aBrowser: "A browser",
 		end: "End",
 		since: (time: number) => `since ${formatTime(time, WHEN)}`,
 		lastUsedAt: (time: number) => `last used ${formatTime(time, WHEN)}`,

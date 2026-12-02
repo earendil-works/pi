@@ -1413,8 +1413,9 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   (index per person on last use, then id; paged by `more`); each with its label, its provider and that provider's
   title as people read it (`via`, from the providers there now); and `revoke({ id })`, which ends one of theirs and
   closes its links). A browser's sign-in is labelled at the sign-in by its browser and system, read from the request's
-  `User-Agent` as product names ("Chrome · Android"; "A browser" when it names neither). `/me` lists them one item
-  each, in the server's order: `current` first and marked, with Sign out, then `list`, with End. **Signing out** is `signOut(ctx)` (`/v1/web`): a `POST` to `SIGN_OUT_PATH`
+  `User-Agent` as product names ("Chrome · Android"; empty when it names neither, and `/me` says "A browser" in the
+  reader's language). `/me` lists them one item each, in the server's order: `current` first and marked, with Sign
+  out, then `list`, with End. **Signing out** is `signOut(ctx)` (`/v1/web`): a `POST` to `SIGN_OUT_PATH`
   (`/_p4/sign-out`), authenticated as every route that needs a principal is (Chord's 401 without one), ends the sign-in
   it is authenticated as and answers 204 (also when a request just before ended it); then the page forgets its token,
   only while it is still the one stored, and loads again: signed out, or, when another tab stored another sign-in

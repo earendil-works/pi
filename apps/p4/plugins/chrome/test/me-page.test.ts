@@ -1,8 +1,9 @@
 // The person's own page (`me-page.tsx`) in a browser, at the phone's and the desktop's widths, light and dark: their
 // name and their sign-ins only, one item each: this browser's first and marked, with Sign out, then the others as the
-// server orders them, the latest used first (made in another order), each with its browser's name, how it signed in
-// (its provider's title) and its times, with End (its row goes live); nothing wider than the window. A Sign out clicked twice while its answer is on its way sends one
-// request, and its failure shows in the chrome's words. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// server orders them, the latest used first (made in another order), each with its browser's name ("A browser" for
+// one named neither), how it signed in (its provider's title) and its times, with End (its row goes live); nothing
+// wider than the window. A Sign out clicked twice while its answer is on its way sends one request, and its failure
+// shows in the chrome's words. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -51,6 +52,8 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 							const anna = { id: "anna", name: "anna" };
 							try {
 								await issue({ id: "kim", name: "kim" }, "Firefox · Mac");
+								// Its User-Agent named neither browser nor system.
+								await issue(anna, "");
 								const chrome = await issue(anna, "Chrome · Android");
 								const firefox = await issue(anna, "Firefox · Linux");
 								await issue(anna, "Safari · iOS");
@@ -63,7 +66,7 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 						}, context);
 						await page.open("/me");
 						await page.browser.wait(`document.querySelector("[data-me] h1")?.textContent === "anna"`);
-						await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 4`);
+						await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 5`);
 						const items =
 							await page.browser.evaluate<
 								{ name: string; current: boolean; details: string; action: string; fits: boolean }[]
@@ -75,6 +78,7 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 								{ name: "Firefox · Linux", current: false, action: "End", fits: true },
 								{ name: "Safari · iOS", current: false, action: "End", fits: true },
 								{ name: "Chrome · Android", current: false, action: "End", fits: true },
+								{ name: "A browser", current: false, action: "End", fits: true },
 							],
 						);
 						assert.match(items[0]!.details, /^since .+ · last used .+$/);
@@ -84,7 +88,7 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 							true,
 						);
 						await page.browser.click(`[data-sign-in-end="${phone.id}"]`);
-						await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 3`);
+						await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 4`);
 					},
 					{ viewport, colorScheme },
 				);

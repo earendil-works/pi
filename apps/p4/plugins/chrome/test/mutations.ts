@@ -116,6 +116,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/sign-in/test/mine.test.ts"],
 	},
 	{
+		rule: "a browser label stores no English",
+		file: "plugins/sign-in/browser-label.ts",
+		find: 'return named.join(" · ");',
+		replace: 'return named.length === 0 ? "A browser" : named.join(" · ");',
+		tests: ["plugins/sign-in/test/browser-label.test.ts"],
+	},
+	{
+		rule: "/me names a browser named neither in the reader's language",
+		file: `${C}/me-page.tsx`,
+		find: '{row.label === "" ? t("aBrowser") : row.label}',
+		replace: "{row.label}",
+		tests: [`${C}/test/me-page.test.ts`],
+	},
+	{
 		rule: "the page's holds are keyed by plugin and place",
 		file: "plugins/things/page-holds.ts",
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.

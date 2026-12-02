@@ -1,5 +1,5 @@
 // A sign-in's browser label (`browser-label.ts`): the browser and its system from a `User-Agent`, joined by "·",
-// either alone when only it is named, "A browser" for none or no header.
+// either alone when only it is named, empty (the page names it in the reader's language) for none or no header.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -34,13 +34,15 @@ describe("a sign-in's browser label", () => {
 				"Samsung Internet · Android",
 			],
 			["Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0", "Firefox · Linux"],
-			["curl/8.5.0", "A browser"],
+			["curl/8.5.0", ""],
 		];
 		for (const [userAgent, label] of cases) assert.equal(browserLabel(userAgent), label, userAgent);
 	});
 
-	it("is the one it can name alone, and A browser without a header", () => {
+	// Opus and Astra, ERNDL-1271 polish round 1: English stored in a row reads English forever.
+	it("is the one it can name alone, and empty for neither or without a header: no English stored", () => {
 		assert.equal(browserLabel("SomeBot (Windows)"), "Windows");
-		assert.equal(browserLabel(null), "A browser");
+		for (const userAgent of [null, "", "curl/8.5", "OddClient [locale=fr]"])
+			assert.equal(browserLabel(userAgent), "");
 	});
 });

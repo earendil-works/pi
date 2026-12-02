@@ -1,8 +1,8 @@
 // The person's own page, `/me` (target §10): their name and their sign-ins (`MySignIns`), one item each, the same at
-// any width: the browser or device it was made on, then how it signed in (the provider's title), since when and when
-// last used; this browser's first (`current`), marked, with Sign out, then the others as the server orders them (the
-// latest used first) with End (that sign-in's links close). Only they see it. Their rename, groups and preferences come
-// with the people pages and the preferences.
+// any width: the browser or device it was made on ("A browser" in the reader's language when it named neither), then
+// how it signed in (the provider's title), since when and when last used; this browser's first (`current`), marked,
+// with Sign out, then the others as the server orders them (the latest used first) with End (that sign-in's links
+// close). Only they see it. Their rename, groups and preferences come with the people pages and the preferences.
 
 import { Button, Chip, PageHeader, Table } from "@earendil-works/elanor-react";
 import { type MySignIn, MySignIns, type Reference } from "@earendil-works/p4/v1";
@@ -101,7 +101,7 @@ function SignInItem(props: { readonly row: MySignIn; readonly current: boolean; 
 			<Table.Cell>
 				<Table.CellPrimary>
 					<span className={styles.name}>
-						{row.label}
+						{row.label === "" ? t("aBrowser") : row.label}
 						{props.current ? (
 							<Chip.Root data-this-browser="" density="compact" variant="soft">
 								<Chip.Label>{t("thisBrowser")}</Chip.Label>
