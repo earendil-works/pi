@@ -12,6 +12,5 @@ export const messages = defineMessages("secrets", {
 		vaultFailed: "The secret vault could not complete the request.",
 		changed: "The secret changed while it was being updated. Try again.",
 		unavailable: "The secret is unavailable.",
-		valueTooLarge: "This credential is too large for the selected vault.",
 	},
 });

@@ -1,4 +1,4 @@
-// The server-only vault backend extension point: registration and immutable secret-value operations.
+// The server-only vault backend extension point: registration and custody of versioned encryption keys.
 
 import {
 	type Context,
@@ -14,18 +14,20 @@ import { messages } from "./messages.ts";
 /** Whether a vault can currently serve operations without disclosing a secret. */
 export type SecretVaultAvailability = "available" | "unavailable" | "user-action-required";
 
-/**
- * A server-only backend that stores secret values behind backend-specific references. Secrets keeps each reference
- * private and maps its stable, owner-facing token to it. References and owner IDs contain no secret value, and `put`
- * must not retain the supplied bytes.
- */
+/** A stable, non-secret reference to a key version and an owned copy of its 32-byte key. */
+export type SecretVaultKey = {
+	readonly reference: string;
+	readonly value: Uint8Array;
+};
+
+/** A server-only key custodian. Each configured vault has its own keys; no secret payload reaches a backend. */
 export type SecretVaultBackend = {
 	readonly id: string;
-	readonly maxValueBytes: number;
 	availability(): SecretVaultAvailability;
-	put(owner: string, value: Uint8Array, context: Context): Promise<string>;
-	get(owner: string, reference: string, context: Context): Promise<Uint8Array>;
-	remove(owner: string, reference: string, context: Context): Promise<void>;
+	/** Supplies the active key for new writes, provisioned if necessary. */
+	activeKey(context: Context): Promise<SecretVaultKey>;
+	/** Looks up the exact version without provisioning or falling back. Secrets clears both methods' returned bytes. */
+	keyByReference(reference: string, context: Context): Promise<Uint8Array>;
 };
 
 /** The installed vaults by id, each with its contributing plugin. */
