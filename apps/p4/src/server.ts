@@ -347,7 +347,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			// Every page holds the caller's language choice (`LocaleChoice`) on the server: Chord's `startPage` follows it
 			// for the page's language. Without this facet each page load leaves a hold nobody serves (`unbound_long`).
 			{ name: "chord.locale.choice", facet: localeChoiceFacet<P4Principal>() },
-			{ name: "p4.page", facet: pageFacet(await elanorAssets()) },
+			{ name: "p4.page", facet: pageFacet(await pageAssets()) },
 			{ name: "p4.server", facet: serverCoreFacet(runtime) },
 			{ name: "p4.signed-in", facet: SIGNED_IN },
 			...(options.facets ?? []),
@@ -621,7 +621,7 @@ export function admitRoute(principal: P4Principal, address: Address<typeof Sessi
 }
 
 /**
- * The page: Elanor's fonts and the brand's tokens as stable files (`elanorAssets`), then the surface's bootstrap,
+ * The page: its fonts and the brand's tokens as stable files (`pageAssets`), then the surface's bootstrap,
  * stylesheets and scripts, and the root the page's entry renders into.
  */
 function pageHtml(nonce: string, assets: PageAssets): string {
@@ -632,7 +632,7 @@ function pageHtml(nonce: string, assets: PageAssets): string {
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
 		"<title>Pi</title>",
-		...ELANOR_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
+		...PAGE_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
 		pageScripts(assets, nonce),
 		"</head>",
 		'<body><div id="root"></div></body>',
@@ -640,10 +640,15 @@ function pageHtml(nonce: string, assets: PageAssets): string {
 	].join("\n");
 }
 
-/** The stylesheets every page of p4 links before its own: Elanor's fonts and the `pi` brand's tokens. */
-export const ELANOR_STYLESHEETS = ["/fonts/elanor/mallos-serif.css", "/fonts/elanor/commit-mono.css", "/tokens.css"];
+/** The stylesheets every page of p4 links before its own: the fonts (Elanor's, Inter) and the `pi` brand's tokens. */
+export const PAGE_STYLESHEETS = [
+	"/fonts/elanor/mallos-serif.css",
+	"/fonts/elanor/commit-mono.css",
+	"/fonts/inter/index.css",
+	"/tokens.css",
+];
 
-/** The content types of Elanor's files the server serves. */
+/** The content types of the page's files the server serves. */
 const MIME_TYPES: Readonly<Record<string, string>> = {
 	".css": "text/css; charset=utf-8",
 	".otf": "font/otf",
@@ -652,29 +657,36 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Elanor's fonts at `/fonts/elanor/` (their stylesheets, files and licenses, unchanged, so their relative URLs hold)
- * and the `pi` brand's tokens at `/tokens.css`, read from the installed packages once at the start: stable
- * URLs every page links, the owner link's too, public (fonts and colors are no secret).
+ * The page's fonts and tokens, read from the installed packages once at the start: Elanor's fonts at `/fonts/elanor/`
+ * (their stylesheets, files and licenses), Inter at `/fonts/inter/` (Fontsource's stylesheet of its variable weights,
+ * upright, every subset by `unicode-range` so a page loads only those its text uses, the files it names, its license),
+ * each unchanged so their relative URLs hold, and the `pi` brand's tokens at `/tokens.css`: stable URLs every page
+ * links, the owner link's too, public (fonts and colors are no secret).
  */
-export async function elanorAssets(): Promise<ReadonlyMap<string, { readonly mime: string; readonly bytes: Buffer }>> {
+export async function pageAssets(): Promise<ReadonlyMap<string, { readonly mime: string; readonly bytes: Buffer }>> {
 	const require = createRequire(import.meta.url);
-	const fontRoot = dirname(require.resolve("@earendil-works/elanor-fonts/mallos-serif.css"));
+	const assets = new Map<string, { readonly mime: string; readonly bytes: Buffer }>();
+	const serve = async (path: string, file: string, mime = MIME_TYPES[extname(file)] ?? "application/octet-stream") =>
+		assets.set(path, { mime, bytes: await readFile(file) });
+	const elanor = dirname(require.resolve("@earendil-works/elanor-fonts/mallos-serif.css"));
 	const files = ["mallos-serif.css", "commit-mono.css"];
 	for (const directory of ["files", "licenses"]) {
-		for (const file of await readdir(join(fontRoot, directory))) files.push(`${directory}/${file}`);
+		for (const file of await readdir(join(elanor, directory))) files.push(`${directory}/${file}`);
 	}
-	const assets = new Map<string, { readonly mime: string; readonly bytes: Buffer }>();
-	for (const file of files) {
-		const mime = MIME_TYPES[extname(file)] ?? "application/octet-stream";
-		assets.set(`/fonts/elanor/${file}`, { mime, bytes: await readFile(join(fontRoot, file)) });
+	for (const file of files) await serve(`/fonts/elanor/${file}`, join(elanor, file));
+	const inter = dirname(require.resolve("@fontsource-variable/inter/package.json"));
+	const sheet = await readFile(join(inter, "index.css"), "utf8");
+	await serve("/fonts/inter/index.css", join(inter, "index.css"));
+	for (const [, file] of sheet.matchAll(/url\(\.\/(files\/[^)]+\.woff2)\)/g)) {
+		await serve(`/fonts/inter/${file}`, join(inter, file!));
 	}
-	const tokens = await readFile(require.resolve("@earendil-works/design-tokens/pi.css"));
-	assets.set("/tokens.css", { mime: MIME_TYPES[".css"]!, bytes: tokens });
+	await serve("/fonts/inter/LICENSE", join(inter, "LICENSE"), MIME_TYPES[".txt"]);
+	await serve("/tokens.css", require.resolve("@earendil-works/design-tokens/pi.css"), MIME_TYPES[".css"]);
 	return assets;
 }
 
-/** The base's page facet: Elanor's files (`elanorAssets`) as public routes. */
-function pageFacet(assets: Awaited<ReturnType<typeof elanorAssets>>): Facet<P4Principal> {
+/** The base's page facet: the page's fonts and tokens (`pageAssets`) as public routes. */
+function pageFacet(assets: Awaited<ReturnType<typeof pageAssets>>): Facet<P4Principal> {
 	return defineFacet<P4Principal>((_host, self) => self.contribute(Http, { routes: assetRoutes(assets) }));
 }
 

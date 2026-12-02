@@ -1,6 +1,6 @@
 // The page signed out (`src/web/signed-out.tsx`) in a browser, at the desktop's and the phone's widths, light and dark:
 // Elanor's empty state on the brand's canvas, its title and how to sign in from the page's messages, within the
-// window's width, its UI type in the brand's sans-serif primitive (p4's override of the brand's serif UI token, prose
+// window's width, its UI type in Inter, the base's font file loaded (p4's override of the brand's serif UI token, prose
 // left in the serif). In a browser without the Navigation API (`too-old.tsx`) the page says so in its messages and
 // starts nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -25,11 +25,16 @@ const shown = (view: string) => `(() => {
 		title: title?.textContent,
 		descriptions: [...view.querySelectorAll("p")].map((line) => line.textContent),
 		canvas: getComputedStyle(view).backgroundColor === expected,
-		// The UI in the brand's sans-serif primitive (p4's override of the UI token), prose still in its serif.
+		// The UI in Inter (p4's override of the brand's UI token), prose still in its serif.
 		fonts: [getComputedStyle(title).fontFamily.split(",")[0].replaceAll('"', ""), getComputedStyle(document.documentElement).getPropertyValue("--semantic-font-family-prose").includes("Mallos Serif")],
 		fits: document.documentElement.scrollWidth === innerWidth,
 	};
 })()`;
+
+/** Whether a face of Inter's loaded once the page's fonts settled, and the title's text is drawn in it. */
+const INTER_LOADED = `document.fonts.ready.then(() =>
+	[...document.fonts].some((face) => face.family.replaceAll('"', "") === "Inter Variable" && face.status === "loaded") &&
+	document.fonts.check('16px "Inter Variable"', document.querySelector("h1").textContent))`;
 
 describe("the page signed out", { skip: BROWSER_SKIP }, () => {
 	// t1271, ERNDL-1271 round 1: plain HTML in the brand's serif, backticks around `p4`, nothing of Elanor.
@@ -52,9 +57,11 @@ describe("the page signed out", { skip: BROWSER_SKIP }, () => {
 						title: messages("signedOut"),
 						descriptions: [messages("signInHere"), messages("ownerLink")],
 						canvas: true,
-						fonts: ["Inter", true],
+						fonts: ["Inter Variable", true],
 						fits: true,
 					});
+					// Inter's file actually loaded and drew the title (not a fallback's glyphs).
+					assert.equal(await page.browser.evaluate(INTER_LOADED), true);
 					assert.deepEqual(page.browser.errors, []);
 				} finally {
 					await page.close(context);
@@ -80,7 +87,7 @@ describe("the page signed out", { skip: BROWSER_SKIP }, () => {
 				title: messages("tooOld"),
 				descriptions: [messages("updateBrowser")],
 				canvas: true,
-				fonts: ["Inter", true],
+				fonts: ["Inter Variable", true],
 				fits: true,
 			});
 			// No entry keyed, no link opened: nothing of the page started.
