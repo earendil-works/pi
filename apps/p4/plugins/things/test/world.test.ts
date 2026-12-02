@@ -26,6 +26,8 @@ import { Gives, ThingsStore } from "../contract.server.ts";
 import { type CleanupSource, type Party, partyKey, type Source } from "../contract.ts";
 import { foldName } from "../fold.ts";
 import { Group } from "../group.ts";
+import { EVERY_THING, hereOf, thingAt } from "../list-rows.ts";
+import { whoMayList } from "../who-may-lines.ts";
 import { Workspace, WorkspaceContractKind } from "../workspace.ts";
 import type { Answers } from "../world.ts";
 import { BOARD_PLUGIN, Board, Defaults, Login, Seeded, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
@@ -1230,6 +1232,88 @@ describe("the Agents party (1247 §9)", () => {
 			isChordError(error, "invalid"),
 		);
 	});
+});
+
+// ERNDL-1247 test 10: one evaluation; after random commits the Agents party's answer and Who may's Agents line agree.
+describe("the Agents party against Who may's Agents line", () => {
+	for (const seed of [21, 22, 23]) {
+		it(`agrees cell by cell after random commits, and with the reference, seed ${seed}`, async (t) => {
+			const { w, engine } = await worldWithEngine(context);
+			t.after(() => w.close(context));
+			const r = new Run(w, seed);
+			await r.setUp();
+			for (let i = 0; i < 120; i++) await r.write();
+			const all = readEverything(w.path);
+			let compared = 0;
+			for (const workspace of r.workspaces) {
+				const answers = await asked(w, workspace, { kind: "agents" });
+				assert.deepEqual(
+					sorted(answers),
+					sorted(answersFrom(all, KINDS, MAKE_KINDS, workspace, { kind: "agents" })),
+				);
+				const shown = [...engine.rules.accessOf(workspace).things.keys(), workspace];
+				for (const thing of shown) {
+					const source = {
+						workspace,
+						thing,
+						asker: { kind: "server" },
+						persons: false,
+						groups: false,
+						agents: false,
+					} as const;
+					const line = whoMayList(engine.listReads(), source).rows.find(({ key }) => key === "agents");
+					if (line === undefined) continue;
+					const effective = Object.entries(line.cells)
+						.filter(([name, cell]) => cell.effective && !name.startsWith("@make:"))
+						.map(([name]) => name)
+						.sort();
+					assert.deepEqual(effective, [...(answers[thing]?.ticks ?? [])].sort(), `${workspace} ${thing}`);
+					compared++;
+				}
+			}
+			assert.ok(compared > 20, `only ${compared} lines compared`);
+		});
+	}
+});
+
+// Decision 28 of the World's lists: a row hidden at W (for a Hide holder) carries the answer the thing would give at W
+// if shown, the caller counted as at W: the reference's answer with W's switch of the thing turned on.
+describe("a hidden row's answer against the reference", () => {
+	for (const seed of [31, 33, 34, 35]) {
+		it(`equals the reference's answer with the thing shown there, after random commits, seed ${seed}`, async (t) => {
+			const { w, engine } = await worldWithEngine(context);
+			t.after(() => w.close(context));
+			const r = new Run(w, seed);
+			await r.setUp();
+			for (let i = 0; i < 150; i++) await r.write();
+			const all = readEverything(w.path);
+			const reads = engine.listReads();
+			let compared = 0;
+			for (const workspace of r.workspaces) {
+				for (const thing of r.things) {
+					const item = `thing/${thing}`;
+					// The thing shown there by its switch (one put in, or the one there turned on).
+					const switches = all.switches.filter((row) => !(row.workspace === workspace && row.item === item));
+					const asShown = { ...all, switches: [...switches, { workspace, item, person: false, shown: true }] };
+					for (const person of r.persons) {
+						const here = hereOf(reads, workspace, { kind: "person", person });
+						if (here === undefined) continue;
+						// As a Hide holder there sees it (the rows' rule), whatever their own ticks.
+						const holder = { ...here, own: { ...here.own, ticks: [...here.own.ticks, "hide"] } };
+						const at = thingAt(reads, holder, thing, EVERY_THING);
+						if (at === undefined || !at.hidden) continue;
+						const expected = answersFrom(asShown, KINDS, MAKE_KINDS, workspace, { kind: "person", person })[
+							thing
+						];
+						assert.deepEqual(at.answer?.ticks ?? [], expected?.ticks ?? [], `${workspace} ${thing} ${person}`);
+						compared++;
+					}
+				}
+			}
+			assert.ok(compared > 0, "no hidden row compared");
+			t.diagnostic(`seed ${seed}: ${compared} hidden rows compared`);
+		});
+	}
 });
 
 describe("the World's counted work (round 3)", () => {

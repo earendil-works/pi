@@ -116,6 +116,20 @@ describe("a workspace's things", () => {
 				assert.ok(held.rows().every(({ letIn }) => letIn));
 			},
 		);
+		// Filtered by where they come from: linked here, or from above.
+		for (const [from, shown] of [
+			["here", ["Ärger"]],
+			["above", ["Apple", "zebra"]],
+		] as const) {
+			await holding<{ name: string }>(
+				ann.principal,
+				ThingsList,
+				{ workspace: deploy, of: "", from },
+				async (held) => {
+					assert.deepEqual(names(held.rows()), shown, from);
+				},
+			);
+		}
 	});
 
 	it("denies a caller not present in the workspace", async () => {
@@ -200,6 +214,8 @@ describe("hidden things, the management listing, what may be linked", () => {
 		await board(team, "Shopping");
 		await board(pi, "From Pi");
 		await board(deploy, "Linked here");
+		// Present in Pi and let in on its board there, but with no Link in Pi: not hers to link.
+		await store.putParty({ workspace: pi, party: ann.party, source: BY }, context);
 		await holding<{ name: string }>(ann.principal, LinkableList, { workspace: deploy, of: "" }, async (held, ctx) => {
 			// One list object, searched: each search re-points its source, its rows told before the call answers.
 			const linkable = async (query: string) => {
@@ -247,6 +263,9 @@ describe("a workspace's people", () => {
 		};
 		assert.deepEqual(await people(ann.principal), ["Ann", "Guests", "Bob (hidden)"]);
 		assert.deepEqual(await people(kim.principal), ["Kim"], "a guest: their own row, no one else's");
+		// Without Manage people there, no hidden rows.
+		const lea = await person("Lea", deploy);
+		assert.deepEqual(await people(lea.principal), ["Ann", "Guests", "Lea"]);
 	});
 
 	it("names a session's agent only for a caller present in that session", async () => {
