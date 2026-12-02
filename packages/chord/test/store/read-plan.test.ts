@@ -891,9 +891,11 @@ describe("a plan's statement texts (hot-path review)", () => {
 		expect(await readOf(rows.select({ after: [1], limit: 1 }))).toEqual(["2"]);
 	});
 
-	it("finds a probe's text about as fast among thousands of shapes as among a few", () => {
+	it("finds a probe's text with as few comparisons among thousands of shapes as among a few", () => {
 		// astra2, ccd99ec5c: every probe scanned every text rendered so far (4,960 three-column probe shapes: 15 times
-		// slower). Past a few the texts are found in a map; the guard is a ratio of two timings in one process.
+		// slower). Past a few the texts are found in a map. Counted, not timed (a ratio of timings failed under the
+		// gates' load, ERNDL-1412): each text a probe is compared with reads its columns' length once, and so does the
+		// map's key.
 		const names = Array.from({ length: 32 }, (_, at) => `v${at}`);
 		const Readings = defineTable("readings", {
 			version: 1,
@@ -903,22 +905,24 @@ describe("a plan's statement texts (hot-path review)", () => {
 		const triples = names.flatMap((a, i) =>
 			names.slice(i + 1).flatMap((b, j) => names.slice(i + j + 2).map((c) => [a, b, c])),
 		);
-		const timed = (shapes: readonly string[][]): number => {
+		const compared = (shapes: readonly string[][]): number => {
 			const plan = new ReadPlan(query(Readings), "readings", {}, "rows", new Map());
 			for (const columns of shapes) plan.probe({ limit: 1 }, columns, [1, 1, 1]);
-			const last = shapes.at(-1)!;
-			let best = Number.POSITIVE_INFINITY;
-			for (let round = 0; round < 5; round++) {
-				const started = performance.now();
-				for (let call = 0; call < 20_000; call++) plan.probe({ limit: 1 }, last, [1, 1, 1]);
-				best = Math.min(best, performance.now() - started);
-			}
-			return best;
+			let reads = 0;
+			const last = new Proxy(shapes.at(-1)!, {
+				get: (target, key, receiver) => {
+					if (key === "length") reads++;
+					return Reflect.get(target, key, receiver);
+				},
+			});
+			plan.probe({ limit: 1 }, last, [1, 1, 1]);
+			return reads;
 		};
 		expect(triples).toHaveLength(4_960);
-		const few = timed(triples.slice(0, 4));
-		const many = timed(triples);
-		expect(many / few).toBeLessThan(5);
+		// The last of four: the first text, then the others scanned.
+		expect(compared(triples.slice(0, 4))).toBe(4);
+		// Among thousands: the first text, the eight scanned, then the map's key.
+		expect(compared(triples)).toBe(10);
 	});
 });
 
