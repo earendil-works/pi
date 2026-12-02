@@ -734,7 +734,6 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	async load(store: ChordStore, report: (error: unknown) => void, context: Context): Promise<void> {
 		this.#report = report;
 		const sql = this.#sql;
-		const definition = this.#definition;
 		const order = { columns: this.#loadOrder, direction: "asc" } as const;
 		await store.inLine(async () => {
 			let loaded = 0;
