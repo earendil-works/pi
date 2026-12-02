@@ -12,6 +12,7 @@ import type { SqliteValue } from "../../src/sqlite/index.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { type CacheChange, type CacheSpec, type DeclaredSpec, TableCache } from "../../src/store/cache.ts";
 import { type CheckRead, stageCheck } from "../../src/store/cache-check.ts";
+import { CommitFeed } from "../../src/store/cache-commit.ts";
 import { type CachedRow, prefixesOf, type RowKey } from "../../src/store/cache-index.ts";
 import { CacheRefresh } from "../../src/store/cache-step.ts";
 import { Interner } from "../../src/store/interner.ts";
@@ -125,7 +126,7 @@ export async function cacheWorld(
 		for (const row of rows) changes.put(row);
 		await at.commit(staged, { admit: () => true, adopt: () => {} }, context);
 	}
-	const cache = new TableCache(Links, handle.sql.table, spec, new Interner(), "app.store");
+	const cache = new TableCache(Links, handle.sql.table, spec, new Interner(), new CommitFeed(), "app.store");
 	await cache.load(at, unreported, context);
 	const feeds: (readonly CacheChange[])[] = [];
 	cache.subscribe((changes) => feeds.push(changes));
@@ -267,7 +268,14 @@ const MEASURED = new ChordError({ code: "released", reason: "ended", message: "m
  */
 async function expectAsFresh(world: CacheWorld, all: readonly CachedRow[], read: Candidates): Promise<void> {
 	const { cache, store } = world;
-	const fresh = new TableCache(Links, world.handle.sql.table, world.spec, new Interner(), "app.store");
+	const fresh = new TableCache(
+		Links,
+		world.handle.sql.table,
+		world.spec,
+		new Interner(),
+		new CommitFeed(),
+		"app.store",
+	);
 	await fresh.load(store, unreported, context);
 	fresh.end(store, MEASURED);
 	store.caches.register(cache);
@@ -316,7 +324,7 @@ export function link(workspace: string, thing: string, path: string, sort = 0, s
  */
 export async function heapPerRow(world: CacheWorld, spec: DeclaredSpec): Promise<number> {
 	const base = await settledHeap();
-	const cache = new TableCache(Links, world.handle.sql.table, spec, new Interner(), "app.store");
+	const cache = new TableCache(Links, world.handle.sql.table, spec, new Interner(), new CommitFeed(), "app.store");
 	await cache.load(world.store, unreported, context);
 	const loaded = await settledHeap();
 	const rows = cache.size;

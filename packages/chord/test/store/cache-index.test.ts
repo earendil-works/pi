@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { byEq, byPrefix } from "../../src/contracts/index.ts";
 import { TableCache } from "../../src/store/cache.ts";
+import { CommitFeed } from "../../src/store/cache-commit.ts";
 import { mirroredIndex, OneRow, prefixesOf } from "../../src/store/cache-index.ts";
 import { Interner } from "../../src/store/interner.ts";
 import { cacheWorld, commit, expectExact, heapPerRow, Links, link, MAPPED, SPEC } from "./cache-world.ts";
@@ -236,9 +237,10 @@ describe("declarations", () => {
 
 	for (const [what, spec, message] of refusals) {
 		it(`refuses ${what}`, () => {
-			expect(() => new TableCache(Links, "app.store:links", spec as never, new Interner(), "app.store")).toThrow(
-				message,
-			);
+			expect(
+				() =>
+					new TableCache(Links, "app.store:links", spec as never, new Interner(), new CommitFeed(), "app.store"),
+			).toThrow(message);
 		});
 	}
 

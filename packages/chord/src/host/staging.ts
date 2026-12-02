@@ -18,6 +18,7 @@ import { NO_ITEMS } from "../lists.ts";
 import type { Registry, RegistryProvider } from "../registries/index.ts";
 import { checkProvider, type RegistryValueSource } from "../registries/internal.ts";
 import type { DeclaredSpec } from "../store/cache.ts";
+import { CommitFeed } from "../store/cache-commit.ts";
 import { checkExposedOnce } from "../store/column-set.ts";
 import { checkLiveQuery } from "../store/live-query.ts";
 import type { Query } from "../store/query.ts";
@@ -441,10 +442,16 @@ class RecordingSelf {
 		const definition = this.#tableHandles.get(table);
 		if (definition === undefined) throw undeclaredTable(label, "cache");
 		const store = this.#assertPersistable(`cache of "${definition.name}"`);
-		this.#caches ??= new AttemptCaches(store);
+		// Never loaded: its caches adopt no commit, so their commit feed tells nothing.
+		this.#caches ??= new AttemptCaches(store, new CommitFeed());
 		const sqlName = tableSqlName(served.contract.name, definition.name);
 		// Plugin code: the spec is checked as declaration input.
 		return this.#caches.declare(definition, sqlName, spec as DeclaredSpec, label) as never;
+	}
+
+	/** A commit listener: inert, as the staging's caches are (nothing it stages adopts a commit). */
+	subscribeCommit(_listener: unknown): void {
+		this.#assertDeclaring("subscribeCommit");
 	}
 
 	liveQuery(query: unknown, args: unknown, range: unknown): never {

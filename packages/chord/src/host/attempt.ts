@@ -48,6 +48,7 @@ import type {
 	MappedTableOf,
 	ScalarNames,
 } from "../store/cache.ts";
+import { type CommitChanges, CommitFeed } from "../store/cache-commit.ts";
 import type { OrderedFormOf } from "../store/cache-ordered.ts";
 import { checkExposedOnce } from "../store/column-set.ts";
 import type { Columns, RowOf } from "../store/columns.ts";
@@ -371,6 +372,14 @@ export interface StoreSelf<P extends Principal = Principal> extends Self<P> {
 		const Sc extends Schema | undefined = undefined,
 	>(table: Table<C, K>, spec: MappedSpec<C, N, M, I, O> & { readonly schema?: Sc }): MappedTableOf<C, K, M, I, O>;
 	/**
+	 * Calls `listener` once per adopted commit that changed any of this object's caches (ERNDL-1389, design §10 "Cached
+	 * tables"), with all of them (`commit.changes(cache)`): after every cache of the commit adopted it and their
+	 * per-table listeners ran, inside the commit's publication, before its transaction resolves; one call per commit of
+	 * a group, in queue order. A listener reads caches; a `self.tx` there rejects `invalid/reentrant`. One that throws
+	 * is removed and reported (`listener_error`), and the commit stands. Ends with the attempt.
+	 */
+	subscribeCommit(listener: (commit: CommitChanges) => void): void;
+	/**
 	 * Contributes `value` to registry `R` from the moment this object is live until it ends, fails or restarts (R21: a
 	 * host-lifetime object): a plain value, or a Chord watchable of one (followed: its change recomposes). At most one
 	 * per registry.
@@ -537,6 +546,8 @@ type AttemptExtras = {
 	current: unknown;
 	/** Its caches (`self.cache`), loaded at activation and ended with it; made by the first. */
 	caches: AttemptCaches | undefined;
+	/** Its caches' commit listeners (`self.subscribeCommit`); made by the first cache or listener. */
+	commits: CommitFeed | undefined;
 };
 
 /**
@@ -731,10 +742,22 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		if (!(table instanceof TableHandle) || this.#extras?.tables?.get(table.definition.name) !== table) {
 			throw undeclaredTable(label, "cache");
 		}
-		this.#more().caches ??= new AttemptCaches(table.store);
+		this.#more().caches ??= new AttemptCaches(table.store, this.#commitFeed());
 		// The spec is checked against the table's columns; its rows and reads are typed by `StoreSelf.cache`'s forms.
 		const { definition, sql } = table;
 		return this.#extras!.caches!.declare(definition, sql.table, spec as DeclaredSpec, label) as never;
+	}
+
+	subscribeCommit(listener: (commit: CommitChanges) => void): void {
+		this.#assertDeclaring("subscribeCommit");
+		this.#commitFeed().listen(listener);
+	}
+
+	/** Its caches' commit feed, made by the first `self.cache` or `self.subscribeCommit`. */
+	#commitFeed(): CommitFeed {
+		const more = this.#more();
+		more.commits ??= new CommitFeed();
+		return more.commits;
 	}
 
 	queries<C extends Columns, K extends readonly string[], T, A extends { readonly [query: string]: unknown }>(
@@ -2382,6 +2405,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			ordered: undefined,
 			current: undefined,
 			caches: undefined,
+			commits: undefined,
 		};
 		return this.#extras;
 	}

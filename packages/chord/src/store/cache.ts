@@ -3,9 +3,10 @@
 // the table owner's factory; its spec is checked here once (cached columns, index forms over them, the table index each
 // mirrors). It loads every row at activation, in one turn of the store's commit queue; from then on the commit step
 // (`cache-step.ts`) reads back the rows commits change and the cache adopts them commit by commit after `COMMIT`, then
-// tells its change listeners (`subscribe`). With `map` (ERNDL-1380) it holds the owner's record of each row instead,
-// each record checked to keep its key, index and `intern` columns with the stored values; an equal record (`sameJson`)
-// is no change. The caches of one owner share one interner.
+// tells its change listeners (`subscribe`), then its owner's commit listeners (`cache-commit.ts`, ERNDL-1389). With
+// `map` (ERNDL-1380) it holds the owner's record of each row instead, each record checked to keep its key, index and
+// `intern` columns with the stored values; an equal record (`sameJson`) is no change. The caches of one owner share one
+// interner and one commit feed.
 
 import type { Context } from "../context/index.ts";
 import {
@@ -34,6 +35,7 @@ import type { JsonValue } from "../json.ts";
 import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
 import { chordMetrics } from "../telemetry.ts";
 import { VIEW_AT } from "./cache-check.ts";
+import type { CommitFeed } from "./cache-commit.ts";
 import { type CachedRow, CacheIndex, EqKey, mirroredIndex, type RowKey } from "./cache-index.ts";
 import { type OrderedFormOf, OrderedIndex, type Shifts } from "./cache-ordered.ts";
 import { CacheView, type CheckScope, Overlay } from "./cache-overlay.ts";
@@ -332,6 +334,8 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	readonly #physical: readonly string[];
 	/** The read-back of the rows of a commit's changed keys, bound as one JSON array, in the commit step. */
 	readonly readBack: string;
+	/** Its owner's commit listeners (`self.subscribeCommit`), told after its own listeners. */
+	readonly commits: CommitFeed;
 	#overlay: Overlay | undefined;
 	readonly #subscriptions = new Set<Subscription>();
 	/** Where a throwing listener's error goes (its host's `onError`), from its load on: only a loaded cache is told. */
@@ -341,15 +345,24 @@ export class TableCache implements CachedTable<CachedRow, object> {
 
 	/**
 	 * Checks `spec` against table `definition`, stored as `table` (its SQL name; declaration policy: JavaScript callers
-	 * reach every check); `interner` is its owner's. A reload's staging makes one to check a spec, and loads none.
+	 * reach every check); `interner` and `commits` are its owner's. A reload's staging makes one to check a spec, and
+	 * loads none.
 	 */
-	constructor(definition: TableDefinition, table: string, spec: DeclaredSpec, interner: Interner, label: string) {
+	constructor(
+		definition: TableDefinition,
+		table: string,
+		spec: DeclaredSpec,
+		interner: Interner,
+		commits: CommitFeed,
+		label: string,
+	) {
 		const sql = new TableSql(table, definition.columns, definition.rows.physical, definition.key);
 		this.table = table;
 		this.label = `${label}: cache of "${definition.name}"`;
 		this.#definition = definition;
 		this.#sql = sql;
 		this.#interner = interner;
+		this.commits = commits;
 		this.columns = cachedColumns(definition, spec, this.label);
 		this.#names = new Set(this.columns.map(({ name }) => name));
 		this.key = definition.key;

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { byEq, str } from "../../src/contracts/index.ts";
 import { TableCache } from "../../src/store/cache.ts";
+import { CommitFeed } from "../../src/store/cache-commit.ts";
 import { OrderedIndex } from "../../src/store/cache-ordered.ts";
 import { eq } from "../../src/store/expression.ts";
 import { Interner } from "../../src/store/interner.ts";
@@ -41,6 +42,7 @@ describe("order", () => {
 			handle.sql.table,
 			{ ordered: { byName: { by: byEq("group"), order: ["name"] } } },
 			new Interner(),
+			new CommitFeed(),
 			"app.store",
 		);
 		await cache.load(store, unreported, context);

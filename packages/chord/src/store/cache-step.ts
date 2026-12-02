@@ -111,14 +111,21 @@ export class CacheRefresh {
 	}
 
 	/**
-	 * Adopts each cache's changes, then tells each cache's listeners, inside the commit's batch: a listener reading
-	 * another cache of the commit finds it adopted too.
+	 * Adopts each cache's changes, then tells each cache's listeners, then each owner's commit listeners once with all
+	 * of its caches the commit changed, inside the commit's batch: a listener reading another cache of the commit finds
+	 * it adopted too.
 	 */
 	adopt(): void {
 		const applied = this.#applied.filter(({ changes }) => changes.length > 0);
 		this.#applied = [];
 		for (const { cache, changes } of applied) cache.adopt(changes, this.#context);
 		for (const { cache, changes } of applied) cache.tell(changes);
+		for (let at = 0; at < applied.length; at++) {
+			const { commits } = applied[at]!.cache;
+			// An owner is told once, at its first changed cache; one with no commit listener costs nothing.
+			if (!commits.listening || applied.findIndex(({ cache }) => cache.commits === commits) < at) continue;
+			commits.tell(applied.filter(({ cache }) => cache.commits === commits));
+		}
 	}
 
 	committed(): void {}

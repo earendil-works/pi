@@ -11,6 +11,7 @@ import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { byEq, int, opt, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { type CachedRowOf, TableCache } from "../../src/store/cache.ts";
+import { CommitFeed } from "../../src/store/cache-commit.ts";
 import type { CachedRow } from "../../src/store/cache-index.ts";
 import { CacheRefresh } from "../../src/store/cache-step.ts";
 import { eq } from "../../src/store/expression.ts";
@@ -43,7 +44,7 @@ describe("load", () => {
 		const rows = Array.from({ length: 2500 }, (_, at) => link(`w${at % 7}`, `t${at}`, `pi/${at % 5}/`, at));
 		const world = await cacheWorld(rows);
 		const { context: counting, counts } = await metered();
-		const again = new TableCache(Links, world.handle.sql.table, SPEC, new Interner(), "app.store");
+		const again = new TableCache(Links, world.handle.sql.table, SPEC, new Interner(), new CommitFeed(), "app.store");
 		const statements = world.store.read.bind(world.store);
 		let reads = 0;
 		world.store.read = (read, ctx) => {
@@ -62,7 +63,7 @@ describe("load", () => {
 		const held = holdNextCommit(world.store);
 		const queued = commit(world, { write: (tx) => tx.put(link("w", "a", "p/")) });
 		await held.entered;
-		const again = new TableCache(Links, world.handle.sql.table, SPEC, new Interner(), "app.store");
+		const again = new TableCache(Links, world.handle.sql.table, SPEC, new Interner(), new CommitFeed(), "app.store");
 		const loading = again.load(world.store, unreported, context);
 		held.release();
 		await Promise.all([queued, loading]);
@@ -104,7 +105,7 @@ describe("reads", () => {
 
 	it("a change's row key of one column is its row's interned value; a deletion's the key it was read back by", () => {
 		const Single = defineTable("single", { version: 1, columns: { id: str(), v: int() }, key: ["id"] });
-		const cache = new TableCache(Single, "single", {}, new Interner(), "app.store");
+		const cache = new TableCache(Single, "single", {}, new Interner(), new CommitFeed(), "app.store");
 		const made = vi.spyOn(cache, "keyOfRow");
 		// Two equal texts, built apart: the read-back's key and the row read back hold different strings.
 		const row = { id: ["c", "anonical"].join(""), v: 1 };
@@ -145,6 +146,7 @@ describe("map", () => {
 				},
 			},
 			new Interner(),
+			new CommitFeed(),
 			"app.store",
 		);
 		await again.load(world.store, unreported, context);
@@ -169,12 +171,26 @@ describe("map", () => {
 			[(row: CachedRow) => ({ ...row, note: (row.note as string).toLowerCase() }), "note"],
 		] as const) {
 			const spec = { ...SPEC, map, intern: ["note"] };
-			const cache = new TableCache(Links, world.handle.sql.table, spec, new Interner(), "app.store");
+			const cache = new TableCache(
+				Links,
+				world.handle.sql.table,
+				spec,
+				new Interner(),
+				new CommitFeed(),
+				"app.store",
+			);
 			await expect(cache.load(world.store, unreported, context)).rejects.toThrow(`in "${field}", the row`);
 		}
 		// A record whose fields cannot be written: Chord interns them in place.
 		const frozen = { ...SPEC, map: (row: CachedRow) => Object.freeze({ ...row }) };
-		const cache = new TableCache(Links, world.handle.sql.table, frozen, new Interner(), "app.store");
+		const cache = new TableCache(
+			Links,
+			world.handle.sql.table,
+			frozen,
+			new Interner(),
+			new CommitFeed(),
+			"app.store",
+		);
 		await expect(cache.load(world.store, unreported, context)).rejects.toThrow(
 			'map\'s record does not let its field "workspace" be written',
 		);
@@ -206,7 +222,7 @@ describe("map", () => {
 		await write(vehicles);
 		const spec = { intern: ["constructor"], indexes: { byMaker: byEq("id", { where: { constructor: "Ford" } }) } };
 		for (const each of [spec, { ...spec, map: (row: CachedRow) => ({ ...row }) }]) {
-			const cache = new TableCache(Vehicles, sql.table, each, new Interner(), "app.store");
+			const cache = new TableCache(Vehicles, sql.table, each, new Interner(), new CommitFeed(), "app.store");
 			await cache.load(world.store, unreported, context);
 			// a, b and Ford: no inherited function interned for a's absent value, and a filed nowhere.
 			expect(cache.interned).toBe(3);
@@ -281,7 +297,7 @@ describe("the change feed across caches", () => {
 		const world = await cacheWorld();
 		const Others = defineTable("others", { version: 1, columns: { id: str() }, key: ["id"] });
 		const handle = await tableIn(world.store, Others);
-		const others = new TableCache(Others, handle.sql.table, {}, new Interner(), "app.store");
+		const others = new TableCache(Others, handle.sql.table, {}, new Interner(), new CommitFeed(), "app.store");
 		await others.load(world.store, unreported, context);
 		const staged: StagedWrite[] = [];
 		const links = new TableChanges(world.handle, staged);
