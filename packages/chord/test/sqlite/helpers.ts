@@ -125,8 +125,8 @@ export function compileCounting(): { readonly db: NodeSqliteDatabase; compiles()
 
 /**
  * A Node SQLite facade on `:memory:` counting the list values the `SELECT`s over `json_each(?)` bind: every element of
- * the JSON array bound to each `json_each(?)` placeholder, per run, what SQLite parses (and an `IN` list sorts) at every
- * run of the statement. Other parameters (a cursor, an `eq` operand) are never counted, whatever their text.
+ * the JSON array bound to each `json_each(?)` placeholder, per run, what SQLite parses (and an `IN` list sorts) at
+ * every run of the statement. Other parameters (a cursor, an `eq` operand) are never counted, whatever their text.
  */
 export function listCounting(): { readonly db: NodeSqliteDatabase; listed(): number } {
 	const database = new DatabaseSync(":memory:");

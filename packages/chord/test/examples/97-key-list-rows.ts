@@ -1,9 +1,9 @@
-// A read naming many keys (ERNDL-1403): `tx.rows` over `inArray(column, keys)` reads every matching row in the query's
-// order, a page at a time, and each page binds the whole list again. So `rows()` reads pages of as many rows as the list
-// names (100 at least): 1,000 keys of 3 rows each are 3 pages, the list bound 3 times, not 30 pages of 100 binding it 30
-// times. Hand it the whole list: slicing it into chunks to save binding work is no longer needed, and chunks would
-// give up the query's order. The price is the prefetch: a page reads its rows before the first is yielded; a caller
-// wanting smaller pages reads `tx.page` with its own limit (and binds the list per page).
+// A read naming many keys (ERNDL-1403): `tx.rows` over `inArray(column, keys)` reads every matching row in the
+// query's order, a page at a time, and each page binds the whole list again. So `rows()` reads pages of as many rows
+// as the list names (100 at least): 1,000 keys of 3 rows each are 3 pages, the list bound 3 times, not 30 pages of 100
+// binding it 30 times. Hand it the whole list: slicing it into chunks to save binding work is no longer needed, and
+// chunks would give up the query's order. The price is the prefetch: a page reads its rows before the first is
+// yielded; a caller wanting smaller pages reads `tx.page` with its own limit (and binds the list per page).
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/97-key-list-rows.ts
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
