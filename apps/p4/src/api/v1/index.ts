@@ -305,3 +305,15 @@ export {
 	SessionModels,
 } from "../../../plugins/providers/contract.ts";
 export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
+// The sessions plugin's shared names (target §9): the agent thing, the session workspace kind and its summary, the
+// session defaults, a conversation's run, where a session starts, and the nullable choices.
+export {
+	AgentKind,
+	LocationOrNull,
+	ModelChoiceOrNull,
+	RunState,
+	SessionDefaultsKind,
+	SessionSummary,
+	SessionWorkspace,
+	StartLocation,
+} from "../../../plugins/sessions/contract.ts";

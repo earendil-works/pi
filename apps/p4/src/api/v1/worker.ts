@@ -122,6 +122,7 @@ export {
 	ThingHarnessParts,
 	thingHarness,
 } from "../../../plugins/things/contract.worker.ts";
+export { admitByAgent } from "./admit-by-agent.ts";
 export { chord, withChordHost } from "./chord-scope.ts";
 export { loadProvider } from "./providers.ts";
 

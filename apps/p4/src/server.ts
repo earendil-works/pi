@@ -611,7 +611,7 @@ function isolated<T>(plugin: string, run: () => T): T | undefined {
 
 /**
  * The route's admission: a caller reaches a session's worker only while it is let in on the session's agent thing
- * (`SessionAgent`, the contract the base declares and the harness plugin serves; target-api.md §9), followed live: no
+ * (`SessionAgent`, the contract the base declares and the sessions plugin serves; target-api.md §9), followed live: no
  * worker starts for a caller who would be denied, and one who loses it is cut off. Until a plugin serves it, nobody is
  * admitted. A worker never reaches another session's worker. The server's own holds (its waker, its deliveries) are
  * admitted without asking.

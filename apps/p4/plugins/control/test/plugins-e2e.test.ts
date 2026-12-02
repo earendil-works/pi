@@ -36,7 +36,7 @@ import {
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { recording } from "../../../test/observer.ts";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
-import { letIn, PROBE } from "../../../test/support.ts";
+import { AGENTS_PROBE, letIn, PROBE, WITHOUT_SESSIONS } from "../../../test/support.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 
@@ -60,7 +60,10 @@ async function serverWith(files: Readonly<Record<string, string>>) {
 		await mkdir(join(userRoot, path, ".."), { recursive: true });
 		await writeFile(join(userRoot, path), text);
 	}
-	running = await testServer({ dataDir, builtIn, plugins: [PROBE] }, context);
+	running = await testServer(
+		{ dataDir, builtIn, plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS },
+		context,
+	);
 	return { t: running, builtIn, userRoot: await realpath(userRoot) };
 }
 

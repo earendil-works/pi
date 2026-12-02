@@ -35,7 +35,8 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
  * with them; the install's default home view, ERNDL-1254), the harness's shared names, the control plugin's contract,
  * the sign-in plugin's page object (ERNDL-1271), the built-in kinds and interfaces (the machine interface and This
  * device, ERNDL-1261, whose machine rule, worker registry and picker hook the other bases read), the providers
- * plugin's interface, kinds and model lists (ERNDL-1260), and the secrets plugin's vault interface.
+ * plugin's interface, kinds and model lists (ERNDL-1260), the secrets plugin's vault interface, and the sessions
+ * plugin's shared names (ERNDL-1250).
  */
 const PROMISED = [
 	"plugins/control/contract.ts",
@@ -48,6 +49,8 @@ const PROMISED = [
 	"plugins/providers/kinds.ts",
 	"plugins/providers/messages.ts",
 	"plugins/secrets/contract.ts",
+	"plugins/sessions/contract.ts",
+	"plugins/sessions/messages.ts",
 	"plugins/sign-in/contract.ts",
 	"plugins/things/contract.ts",
 	"plugins/things/declaration.ts",
@@ -157,8 +160,10 @@ describe("the bases", () => {
 				"plugins/things/contract.worker.ts",
 				"plugins/things/held-make.ts",
 				"plugins/things/thing-harness.ts",
+				"src/api/v1/admit-by-agent.ts",
 				"src/api/v1/chord-scope.ts",
 				"src/api/v1/providers.ts",
+				"src/api/v1/session-agent.ts",
 				"src/api/v1/worker.ts",
 				"src/local-socket.ts",
 				"src/worker.ts",
@@ -198,6 +203,7 @@ describe("the bases", () => {
 				"src/base-code.ts",
 				"src/bin.ts",
 				"src/closing-link.ts",
+				"src/current-workers.ts",
 				"src/install.ts",
 				"src/links.ts",
 				"src/local-socket.ts",

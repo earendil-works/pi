@@ -19,7 +19,7 @@ import { NotesKind } from "../plugins/notes/contract.ts";
 import { ThingKinds } from "../plugins/things/contract.server.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
-import { ANN, letIn, PROBE } from "./support.ts";
+import { AGENTS_PROBE, ANN, letIn, PROBE, WITHOUT_SESSIONS } from "./support.ts";
 import { collected, within } from "./until.ts";
 
 /** What the plugin the test writes serves: its host's directory. */
@@ -88,7 +88,7 @@ describe("testPlugin's directories", () => {
 
 describe("testServer", () => {
 	it("loads the plugins under test beside the built-in ones; stop keeps the data directory, close removes it", async () => {
-		const t = await testServer({ plugins: [plugin, PROBE] }, context);
+		const t = await testServer({ plugins: [plugin, PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 		const dataDir = await t.host.root(
 			async (ctx) => (await ctx.get(Dir, {})).dir.value,
 			within("the plugin", context),
@@ -145,7 +145,7 @@ describe("testServer", () => {
 	});
 
 	it("signs a request in as the principal its token names; a request without one is anonymous", async () => {
-		const t = await testServer({ plugins: [PROBE] }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 		try {
 			const asked = (headers: Record<string, string>) =>
 				fetch(`http://127.0.0.1:${t.port}/_probe/principal`, { headers, signal: context.abortSignal });
@@ -208,7 +208,7 @@ describe("testServer", () => {
 
 	// Astra S5, review round 4: the first handle's close after a restart removed the data directory under the new server.
 	it("hands the data directory over at a restart: the first handle's close leaves it to the new server", async () => {
-		const t = await testServer({ plugins: [PROBE] }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 		await letIn(t.host, "s1", ANN, context);
 		const next = await t.restart(context);
 		try {

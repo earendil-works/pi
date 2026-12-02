@@ -36,6 +36,7 @@ import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { admitRoute, serverCoreFacet, usedRunner } from "../src/server.ts";
 import { workerCoreFacet } from "../src/worker.ts";
+import agentsProbeServer from "./plugins/agents-probe/server.ts";
 import probeServer from "./plugins/probe/server.ts";
 import probeWorker from "./plugins/probe/worker.ts";
 
@@ -45,11 +46,12 @@ const READY = 5000;
 /** A plugin as a host loads it. */
 type Plugin = { readonly name: string; readonly facet: Facet<P4Principal> };
 
-/** The server's plugins, by name: the base's own, and the probe, which serves `SessionAgent` as a test sets it. */
+/** The server's plugins, by name: the base's own, the probe, and the agents probe serving `SessionAgent` as a test sets it. */
 const SERVER_PLUGINS: readonly Plugin[] = [
 	{ name: "@earendil-works/p4-control", facet: controlServer },
 	{ name: "@earendil-works/p4-runner", facet: runnerServer },
 	{ name: "p4-test-probe", facet: probeServer },
+	{ name: "p4-test-agents-probe", facet: agentsProbeServer },
 ];
 
 /** A worker's plugins, by name. */

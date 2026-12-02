@@ -1,6 +1,6 @@
-// The probe's contracts: what the tests drive a session's worker with (`Probe`), and the answers the probe's server
-// facet serves as `SessionAgent` (`ProbeAgents`), which the route to session workers holds before it admits a caller
-// (the harness plugin serves `SessionAgent` in a Pi; p4's base serves none).
+// The probe's contracts: what the tests drive a session's worker with (`Probe`), and the answers the agents probe
+// serves as `SessionAgent` (`ProbeAgents`), which the route to session workers holds before it admits a caller (the
+// sessions plugin serves `SessionAgent` in a Pi; a test loads the agents probe in its place).
 
 import { arr, bool, local, method, num, obj, queries, remote, Session, str } from "@earendil-works/p4/v1";
 

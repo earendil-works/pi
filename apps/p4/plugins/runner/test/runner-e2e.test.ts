@@ -22,7 +22,16 @@ import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { type PluginScript, processLock, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
-import { ANN, alive, constantContract, constantPlugin, letIn, PROBE } from "../../../test/support.ts";
+import {
+	AGENTS_PROBE,
+	ANN,
+	alive,
+	constantContract,
+	constantPlugin,
+	letIn,
+	PROBE,
+	WITHOUT_SESSIONS,
+} from "../../../test/support.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { GRACE_MS } from "../worker-process.ts";
 
@@ -57,7 +66,10 @@ async function editableServer(): Promise<EditableServer> {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-e2e-"));
 	const builtIn = join(dataDir, "builtin");
 	await cp(BUILT_IN, builtIn, { recursive: true, filter: (path) => basename(path) !== "test" });
-	running = await testServer({ dataDir, builtIn, plugins: [PROBE] }, context);
+	running = await testServer(
+		{ dataDir, builtIn, plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS },
+		context,
+	);
 	return { t: running, builtIn };
 }
 
@@ -236,7 +248,7 @@ describe("a server's close", () => {
 	// clean-runner round 6 (Opus M1): the host closed the workers' links before the runner's stop, the lost link armed a
 	// kill as a crash, and the stop that followed was swallowed: every live worker was reported crashed at every close.
 	it("stops its live workers cleanly: none is reported as a crash", async () => {
-		const t = await testServer({ plugins: [PROBE] }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 		const { client, id } = await oneSession(t);
 		const held = await client.get(Probe, { session: id }, context);
 		const pid = held.pid.value;
@@ -257,7 +269,7 @@ describe("a server's close", () => {
 
 describe("a stop of a held session", () => {
 	it("keeps its worker stopped until retry; its holder's reference then reaches a new worker (Sol S6)", async () => {
-		const t = await testServer({ plugins: [PROBE] }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 		running = t;
 		const { client, id } = await oneSession(t);
 		const held = await client.get(Probe, { session: id }, context);
@@ -280,7 +292,7 @@ describe("a rollout after a crash, and a stop that races a retry", () => {
 	// Astra M1, ERNDL-1295 review round 1: an apply recovers a crashed session (the route resolves it again for its
 	// holders), and never lifts a stop asked after the crash.
 	it("an apply after a crash starts the held session again: its holder's reference works without a retry", async () => {
-		const t = await testServer({ plugins: [PROBE] }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 		running = t;
 		const { client, id } = await oneSession(t);
 		const held = await client.get(Probe, { session: id }, context);
@@ -297,7 +309,7 @@ describe("a rollout after a crash, and a stop that races a retry", () => {
 	});
 
 	it("a stop after a crash stays in force through an apply, until retry", async () => {
-		const t = await testServer({ plugins: [PROBE] }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 		running = t;
 		const { client, id } = await oneSession(t);
 		const held = await client.get(Probe, { session: id }, context);
@@ -325,7 +337,7 @@ describe("a rollout after a crash, and a stop that races a retry", () => {
 	// Astra M2, ERNDL-1295 review round 1: the stop queued behind a start under way killed what that start forked after
 	// a retry had lifted the stop and the route had taken its link: the holder failed, nothing resolved it again.
 	it("a retry while a stop waits for a start under way leaves the holder live, without another retry", async () => {
-		const t = await testServer({ plugins: [PROBE] }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 		running = t;
 		const { client, id } = await oneSession(t);
 		const runtime = (await t.host.registry(ServerRuntime, context)).value;
@@ -360,7 +372,7 @@ describe("a rollout after a crash, and a stop that races a retry", () => {
 
 describe("a wrap that adapts the link (the bridge)", () => {
 	it("a hold through it reaches the worker; released, the worker's idle exit is clean", async () => {
-		const t = await testServer({ plugins: [PROBE, BRIDGE] }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE, BRIDGE], leaveOut: WITHOUT_SESSIONS }, context);
 		running = t;
 		const { client, id } = await oneSession(t);
 		const held = await client.get(Probe, { session: id }, context);
@@ -378,7 +390,7 @@ describe("a wrap that adapts the link (the bridge)", () => {
 	// exit, the bridge closed back from its close listener, and the close told then armed a kill of a process group that
 	// may be another process's by then.
 	it("an exit through it before its channel's close fails the session with the exit's reason, and arms no kill after it", async () => {
-		const t = await testServer({ plugins: [PROBE, BRIDGE] }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE, BRIDGE], leaveOut: WITHOUT_SESSIONS }, context);
 		running = t;
 		const { client, id } = await oneSession(t);
 		const held = await client.get(Probe, { session: id }, context);
@@ -407,7 +419,7 @@ describe("a wrap that adapts the link (the bridge)", () => {
 	});
 
 	it("a stop asked while the start ran is a stop: the route refuses the bridged link, no failure", async () => {
-		const t = await testServer({ plugins: [PROBE, BRIDGE] }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE, BRIDGE], leaveOut: WITHOUT_SESSIONS }, context);
 		running = t;
 		const { client, id } = await oneSession(t);
 		const runtime = (await t.host.registry(ServerRuntime, context)).value;
