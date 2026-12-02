@@ -25,6 +25,7 @@ const party = {
 	party: { kind: "person", person: "leo" },
 	key: "person/leo",
 	label: "Leo",
+	unnamed: false,
 	sort: "leo",
 	from: { kind: "here" },
 	hidden: false,

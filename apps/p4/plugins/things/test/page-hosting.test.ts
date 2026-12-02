@@ -291,6 +291,7 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 	const party = (key: string, label: string) => ({
 		key,
 		label,
+		unnamed: false,
 		sort: label,
 		from: { kind: "here" as const },
 		hidden: false,

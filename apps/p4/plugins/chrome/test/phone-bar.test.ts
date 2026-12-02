@@ -90,6 +90,7 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 							party: { kind: "person", person: "kim" },
 							key: "person:kim",
 							label: "Kim",
+							unnamed: false,
 							sort: "kim",
 							from: { kind: "here" },
 							hidden: false,

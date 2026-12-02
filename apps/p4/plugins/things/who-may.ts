@@ -69,16 +69,29 @@ export type Cell = Static<typeof Cell>;
 
 /**
  * One party's line: the party, its key (`partyKey`), `rank` (0 for Everyone here, 1 for Agents, 2 for every other
- * party), its label under the hidden-names rule, `sort` (the label folded) and a cell per column whose audience covers
- * the party, by column name. Lines are ordered by `rank`, then `sort`, then `key`: the fixed lines first.
+ * party), its label under the hidden-names rule (`""` for the fixed lines and for an agent the caller may not name,
+ * `unnamed`: the page words them), `sort` (the label folded) and a cell per column whose audience covers the party, by
+ * column name. Lines are ordered by `rank`, `unnamed`, `sort`, then `key`: the fixed lines first, unnamed agents after
+ * the named parties.
  */
-export const Line = obj({ party: Party, key: str(), rank: int(), label: str(), sort: str(), cells: map(Cell) });
+export const Line = obj({
+	party: Party,
+	key: str(),
+	rank: int(),
+	label: str(),
+	unnamed: bool(),
+	sort: str(),
+	cells: map(Cell),
+});
 
 /** One party's line (see `Line`). */
 export type Line = Static<typeof Line>;
 
-/** The lines' order, as their source keeps them: the fixed lines first, then by the folded label, the key last. */
-export const LineOrder = ordered(Line, { key: ["key"], order: ["rank", "sort", "key"] });
+/**
+ * The lines' order, as their source keeps them: the fixed lines first, unnamed agents after the named parties, then by
+ * the folded label, the key last.
+ */
+export const LineOrder = ordered(Line, { key: ["key"], order: ["rank", "unnamed", "sort", "key"] });
 
 /**
  * The Who may table of `thing` (the workspace itself when it is `workspace`) in `workspace`, for one screen (`view`),

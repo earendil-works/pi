@@ -34,7 +34,14 @@ describe("the breadcrumb", { skip: BROWSER_SKIP }, () => {
 
 	it("ends with a person's or a thing's name, and is hidden at home", async () => {
 		await chromePage("anna", async (page, { A }) => {
-			const party = { key: "person:kim", label: "Kim", sort: "kim", from: { kind: "here" }, hidden: false } as const;
+			const party = {
+				key: "person:kim",
+				label: "Kim",
+				unnamed: false,
+				sort: "kim",
+				from: { kind: "here" },
+				hidden: false,
+			} as const;
 			const path = [
 				{ workspace: A, kind: "test-app.app", name: "App", sort: "app", archived: { kind: "no" } } as const,
 			];

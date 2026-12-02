@@ -105,8 +105,9 @@ export default defineFacet((host) => {
 		located: self.follow(async (follower) => store.located(key).attach(follower) as never),
 		ticks: self.follow(async (follower) => store.ticks(key).attach(follower) as never),
 	}));
-	for (const Type of [ThingsList, ManagedThingsList, LinkableList, ChildrenList, RootsList, PeopleList, PickerList])
-		serveList(host, Type, store);
+	// The lists the things layer's World doesn't serve yet (ERNDL-1379's 4a serves the things, managed, linkable and
+	// people lists; the children and roots lists come with 4b).
+	for (const Type of [ChildrenList, RootsList, PickerList]) serveList(host, Type, store);
 	host.serve(
 		Locate,
 		(params, principal, _admitted, self) => ({
@@ -136,27 +137,20 @@ export default defineFacet((host) => {
 });
 
 /** The list objects served from `FixtureRows`. */
-type ListObject =
-	| typeof ThingsList
-	| typeof ManagedThingsList
-	| typeof LinkableList
-	| typeof ChildrenList
-	| typeof RootsList
-	| typeof PeopleList
-	| typeof PickerList;
+type ListObject = typeof ChildrenList | typeof RootsList | typeof PickerList;
 
 /** Serves list object `Type`: the rows a test wrote for its params and caller, paged. */
 function serveList(host: FacetHost<P4Principal>, Type: ListObject, store: FixtureStore): void {
 	const { member } = rowsOf(Type.name);
-	// Every list object has the one shape `list` and `more` (`lists.ts`); served as `ThingsList`'s, its rows those of
-	// its own member (`ROWS`).
+	// Every list object has the one shape `list` and `more` (`lists.ts`); served as `ChildrenList`'s, its rows those
+	// of its own member (`ROWS`).
 	host.serve(
-		Type as typeof ThingsList,
+		Type as typeof ChildrenList,
 		(params, principal, _admitted, self) => {
 			const caller = callerKey(principal);
 			store.made(Type.name, caller);
 			const key = fixtureKey(Type.name, params, caller);
-			const rows = self.get(FixtureRows, { key })[member] as Reference<typeof FixtureRows>["things"];
+			const rows = self.get(FixtureRows, { key })[member] as Reference<typeof FixtureRows>["children"];
 			const list = self.list("rows", rows, { first: PAGE });
 			return { list: list.value, more: (ctx) => list.more(ctx) };
 		},

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useDebounced } from "./debounced.ts";
 import { FoldedRows } from "./folded-rows.tsx";
 import styles from "./page-parts.module.css";
+import { usePartyLabel } from "./party-label.ts";
 
 /**
  * The parties (`party`) or invite groups (`inviteGroup`) offered in `workspace`, searched; `onPick` gets the one
@@ -27,6 +28,7 @@ export function PartyPicker({
 }) {
 	const [query, setQuery] = useState("");
 	const picker = usePicker(workspace, { query: useDebounced(query), purpose });
+	const partyLabel = usePartyLabel();
 	return (
 		<Stack data-things-picker={purpose} gap="xSmall">
 			<Field.Root>
@@ -46,7 +48,7 @@ export function PartyPicker({
 				render={(row) => (
 					<li className={styles.row} key={row.key}>
 						<Button data-things-pick={row.key} density="compact" hierarchy="tertiary" onClick={() => onPick(row)}>
-							{row.label}
+							{partyLabel(row.party, row.label)}
 						</Button>
 					</li>
 				)}

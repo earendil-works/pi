@@ -15,6 +15,7 @@ import {
 	type Contract,
 	constant,
 	defineRegistry,
+	type FollowAttachment,
 	type FollowObserver,
 	int,
 	lit,
@@ -43,6 +44,7 @@ import { AGENTS, ATTENTION, Caller, CleanupSource, callerKeyOf, Item, ManagedBy,
 import type { ServerHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
+import type { ListSource } from "./list-rows.ts";
 import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
@@ -557,6 +559,15 @@ export type AccessHandle = {
 		caller: Caller,
 		context: Context,
 	): Promise<Static<typeof Answer> | undefined>;
+	/**
+	 * Attaches to a computed list's rows (`source`: which list, where, for whom; the list objects' sources follow it),
+	 * its rows in the list's order; `undefined` once ended.
+	 */
+	rows(
+		source: ListSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<readonly unknown[]> | undefined>;
 	/** Attaches to what `caller` may do with `group` (`GroupAccess` follows it); `undefined` once ended. */
 	group(
 		group: string,

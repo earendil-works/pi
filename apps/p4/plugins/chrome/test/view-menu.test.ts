@@ -87,6 +87,7 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 						party: { kind: "person", person: "kim" },
 						key: "person:kim",
 						label: "Kim",
+						unnamed: false,
 						sort: "kim",
 						from: { kind: "here" },
 						hidden: false,
@@ -171,7 +172,7 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 						kind: "ready",
 						placement: "people",
 						path: [],
-						row: { party, key, label: id, sort: id, from: { kind: "here" }, hidden: false },
+						row: { party, key, label: id, unnamed: false, sort: id, from: { kind: "here" }, hidden: false },
 					});
 					const own = party.kind === "person" ? "test-app.person" : "test-app.group";
 					await page.open(`/w/${A}/${party.kind === "person" ? "p" : "g"}/${id}`);

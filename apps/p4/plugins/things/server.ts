@@ -23,6 +23,7 @@ import { serveGroup } from "./group-object.ts";
 import { serveHomeDefault } from "./home-default-object.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import { kindView, ThingKindsView, workspaceKindView } from "./kinds-view.ts";
+import { serveLists } from "./list-objects.ts";
 import { serveMe } from "./me-object.ts";
 import { serveMyMarks } from "./my-marks.ts";
 import { serveOne } from "./one.ts";
@@ -77,6 +78,7 @@ export default defineFacet((host) => {
 	serveStore(host);
 	serveInterfaceReports(host);
 	serveGives(host);
+	serveLists(host);
 	serveOne(host);
 	serveThingsObjects(host);
 	serveWorkspace(host);

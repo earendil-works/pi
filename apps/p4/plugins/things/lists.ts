@@ -88,29 +88,41 @@ export type ChildRow = Static<typeof ChildRow>;
 
 /**
  * A party present in a workspace, as Who is here shows it: the party, its key (`partyKey`), its label under the
- * hidden-names rule, `sort` (the label folded), where it was put in (nearest at or above) and whether it is hidden
+ * hidden-names rule (`""` for an agent the caller may not name: `unnamed`, the page says "an agent"; such rows come
+ * after the named ones), `sort` (the label folded), where it was put in (nearest at or above) and whether it is hidden
  * here (only a Manage people holder sees such a row; hidden rows come last).
  */
-export const PartyRow = obj({ party: Party, key: str(), label: str(), sort: str(), from: Origin, hidden: bool() });
+export const PartyRow = obj({
+	party: Party,
+	key: str(),
+	label: str(),
+	unnamed: bool(),
+	sort: str(),
+	from: Origin,
+	hidden: bool(),
+});
 
 /** A party present in a workspace (see `PartyRow`). */
 export type PartyRow = Static<typeof PartyRow>;
 
-/** A party the picker offers: the party, its key (`partyKey`), its label and `sort` (the label folded). */
-export const PickerRow = obj({ party: Party, key: str(), label: str(), sort: str() });
+/**
+ * A party the picker offers: the party, its key (`partyKey`), its label (`""` and `unnamed` for an agent the caller may
+ * not name, after the named ones) and `sort` (the label folded).
+ */
+export const PickerRow = obj({ party: Party, key: str(), label: str(), unnamed: bool(), sort: str() });
 
 /** A party the picker offers (see `PickerRow`). */
 export type PickerRow = Static<typeof PickerRow>;
 
 /**
- * The lists' orders, as their sources keep their rows (the World's, a test's fixtures): hidden rows last, then by the
- * folded name or label, the id breaking ties.
+ * The lists' orders, as their sources keep their rows (the World's, a test's fixtures): hidden rows last, unnamed
+ * agents after the named parties, then by the folded name or label, the id breaking ties.
  */
 export const ThingRowOrder = ordered(ThingListRow, { key: ["thing"], order: ["hidden", "sort", "thing"] });
 export const ManagedRowOrder = ordered(ManagedRow, { key: ["thing"], order: ["hidden", "sort", "thing"] });
 export const ChildRowOrder = ordered(ChildRow, { key: ["workspace"], order: ["sort", "workspace"] });
-export const PartyRowOrder = ordered(PartyRow, { key: ["key"], order: ["hidden", "sort", "key"] });
-export const PickerRowOrder = ordered(PickerRow, { key: ["key"], order: ["sort", "key"] });
+export const PartyRowOrder = ordered(PartyRow, { key: ["key"], order: ["hidden", "unnamed", "sort", "key"] });
+export const PickerRowOrder = ordered(PickerRow, { key: ["key"], order: ["unnamed", "sort", "key"] });
 
 /** Where things in a list come from: here, above, or both (`""`). */
 const From = oneOf("", "here", "above");

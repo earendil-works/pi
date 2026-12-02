@@ -27,8 +27,11 @@ import {
 	ChordError,
 	type CommitChanges,
 	type Context,
+	type FollowAttachment,
 	type FollowObserver,
 	reportError,
+	type Schema,
+	type Static,
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import { AccessRules, computeAccess, type MakesBasis, type Who } from "./access-rules.ts";
@@ -36,6 +39,7 @@ import type { Caches, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
 import { type Caller, partyKey } from "./contract.ts";
 import { entriesOfRow, personOf } from "./entries.ts";
+import type { ListReads } from "./list-rows.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRows, sameCatalog, sameMakeRows } from "./makes.ts";
 import type { Mark } from "./marks.ts";
@@ -55,6 +59,7 @@ import {
 	type WorkspaceEntries,
 } from "./rules.ts";
 import type { SummaryReads } from "./summaries.ts";
+import { RowsSource, type RowsSpec } from "./world-rows.ts";
 import type { ViewerState } from "./world-view.ts";
 import type { ViewSpec } from "./world-view-spec.ts";
 import { Views } from "./world-views.ts";
@@ -116,6 +121,8 @@ type Pending = {
 	readonly workspaces: Set<string>;
 	readonly refiled: Set<string>;
 	readonly renamed: Set<string>;
+	/** Things whose fields a list row shows changed (name, view, link count, fixed seed). */
+	readonly shown: Set<string>;
 	readonly persons: Set<string>;
 	readonly parties: Set<string>;
 };
@@ -156,6 +163,10 @@ export class World {
 	readonly #groupViews = new Set<GroupView>();
 	readonly #groupViewsAt = new Map<string, Set<GroupView>>();
 	readonly #groupViewsOf = new Map<string, Set<GroupView>>();
+	/** The computed lists' sources (`world-rows.ts`), by workspace and by person: asked as the `Gives` views are. */
+	readonly #lists = new Set<RowsSource>();
+	readonly #listsAt = new Map<string, Set<RowsSource>>();
+	readonly #listsOf = new Map<string, Set<RowsSource>>();
 	/**
 	 * The watched workspaces (a view at them, or a group view looking at them) by each of their ancestors: what a
 	 * change at a workspace reaches below it, by key; and the ancestors each was filed under.
@@ -231,7 +242,8 @@ export class World {
 
 	/**
 	 * The kinds changed (a plugin loaded, reloaded or removed), the store's snapshot of them installed: every memo is
-	 * dropped (its grants' ticks read anew through `tickMapping`), every view asked, every World view resolved again.
+	 * dropped (its grants' ticks read anew through `tickMapping`), every view and list asked, every World view resolved
+	 * again.
 	 */
 	kindsChanged(): void {
 		this.#catalog = undefined;
@@ -239,6 +251,7 @@ export class World {
 		this.#memoKids.clear();
 		for (const view of this.#views) this.#ask(view);
 		for (const view of this.#groupViews) this.#askGroup(view, true);
+		for (const list of this.#lists) this.#askList(list);
 		this.views.redeclared();
 	}
 
@@ -257,6 +270,11 @@ export class World {
 		this.#catalog = next;
 		for (const view of this.#views) this.#ask(view);
 		this.views.redeclared();
+	}
+
+	/** What the computed lists read (`list-rows.ts`): the access rules with the memos, the caches, the kinds now. */
+	listReads(): ListReads {
+		return { rules: this.rules, c: this.c, kinds: this.#kinds };
 	}
 
 	/** The answer `caller` gets for `thing` in `workspace` now (`undefined`: nothing): not live (`Things.answerOf`). */
@@ -294,7 +312,7 @@ export class World {
 	held(): { readonly memos: number; readonly views: number; readonly watched: number } {
 		return {
 			memos: this.#memos.size,
-			views: this.#views.size + this.#groupViews.size,
+			views: this.#views.size + this.#groupViews.size + this.#lists.size,
 			watched: this.#ancestorsOf.size,
 		};
 	}
@@ -307,6 +325,10 @@ export class World {
 		this.#closed = true;
 		const error = new ChordError({ code: "unavailable", message: "things: the World closed" });
 		const observers = [...this.#views, ...this.#groupViews].map(({ observer }) => observer);
+		const lists = [...this.#lists];
+		this.#lists.clear();
+		this.#listsAt.clear();
+		this.#listsOf.clear();
 		this.#views.clear();
 		this.#viewsAt.clear();
 		this.#viewsOf.clear();
@@ -318,6 +340,7 @@ export class World {
 		this.#memos.clear();
 		this.#memoKids.clear();
 		for (const observer of observers) observer.end({ kind: "failed", error });
+		for (const list of lists) list.end(error);
 		this.views.closeAll();
 	}
 
@@ -336,10 +359,10 @@ export class World {
 		for (const { before, after } of lines) this.#line(pending, before, after);
 		const things = commit.changes(c.things);
 		for (const { before, after } of things) {
+			if (before === undefined || after === undefined) continue;
 			// A thing's name is the one fact an answer carries that no access row does.
-			if (before !== undefined && after !== undefined && before.name !== after.name) {
-				pending.renamed.add(after.thing);
-			}
+			if (before.name !== after.name) pending.renamed.add(after.thing);
+			if (showsOtherwise(before, after)) pending.shown.add(after.thing);
 		}
 		const links = commit.changes(c.links);
 		const members = commit.changes(c.members);
@@ -373,6 +396,58 @@ export class World {
 		for (const view of asked) this.#ask(view);
 		if (pending.renamed.size > 0) this.#renamed(pending.renamed, asked);
 		if (this.#groupViews.size > 0) this.#askGroups(pending, watched);
+		if (this.#lists.size > 0) this.#askLists(pending, watched);
+	}
+
+	/**
+	 * Asks again the computed lists `pending` reaches: those at a watched workspace a change reached (`watched`), those
+	 * of a person it touched, and those at and below a workspace linking a thing whose shown fields changed.
+	 */
+	#askLists(pending: Pending, watched: ReadonlySet<string>): void {
+		const asked = new Set<RowsSource>();
+		for (const at of watched) for (const list of this.#listsAt.get(at) ?? []) asked.add(list);
+		for (const person of pending.persons) for (const list of this.#listsOf.get(person) ?? []) asked.add(list);
+		for (const thing of pending.shown) {
+			const linking = new Set<string>();
+			for (const { workspace } of this.c.links.index("byThing").get(thing).values()) linking.add(workspace);
+			for (const at of this.#watchedUnder(linking)) for (const list of this.#listsAt.get(at) ?? []) asked.add(list);
+		}
+		for (const list of asked) this.#askList(list);
+	}
+
+	/** Asks `list` again (counted: `things.world.lists`). */
+	#askList(list: RowsSource): void {
+		this.#context.telemetry.metrics?.counter("things.world.lists").add(1);
+		list.ask(this.#context);
+	}
+
+	/**
+	 * Attaches a computed list's source (`spec`: where, for whom, how its rows are computed) told through `observer`:
+	 * answers its rows now, and tells each change from then on until `detach`; `undefined` once it closed.
+	 */
+	async attachRows<S extends Schema>(
+		spec: RowsSpec<S>,
+		observer: FollowObserver<unknown>,
+	): Promise<FollowAttachment<readonly Static<S>[]> | undefined> {
+		if (!this.open) return undefined;
+		// Filed before its first rows are computed: its workspace's result is kept from then on (`#keeps`).
+		if (!this.#watched(spec.workspace)) this.#fileWatched(spec.workspace);
+		const list = new RowsSource(spec, observer) as RowsSource;
+		this.#lists.add(list);
+		addTo(this.#listsAt, spec.workspace, list);
+		if (spec.asker.kind === "person") addTo(this.#listsOf, spec.asker.person, list);
+		this.#context.telemetry.metrics?.counter("things.world.attaches").add(1);
+		return { value: list.rows as readonly Static<S>[], detach: () => this.#detachList(list) };
+	}
+
+	/** Stops `list`; its workspace's memo goes with the last watcher unless workspaces below keep it. */
+	#detachList(list: RowsSource): void {
+		if (!this.#lists.delete(list)) return;
+		const { workspace, asker } = list.spec;
+		removeFrom(this.#listsAt, workspace, list);
+		if (asker.kind === "person") removeFrom(this.#listsOf, asker.person, list);
+		if (!this.#watched(workspace)) this.#unfileWatched(workspace);
+		if (!this.#keeps(workspace)) this.#forget(workspace);
 	}
 
 	/**
@@ -427,7 +502,7 @@ export class World {
 
 	/** Whether `workspace` is watched: a view at it, or a group view looking at it. */
 	#watched(workspace: string): boolean {
-		return this.#viewsAt.has(workspace) || this.#groupViewsAt.has(workspace);
+		return this.#viewsAt.has(workspace) || this.#groupViewsAt.has(workspace) || this.#listsAt.has(workspace);
 	}
 
 	/**
@@ -716,7 +791,7 @@ export class World {
 
 	/** Whether `id`'s result is memoized: workspaces below it ask for it, or a view watches it. */
 	#keeps(id: string): boolean {
-		return this.#viewsAt.has(id) || this.c.workspaces.index("children").get(id).size > 0;
+		return this.#viewsAt.has(id) || this.#listsAt.has(id) || this.c.workspaces.index("children").get(id).size > 0;
 	}
 
 	/**
@@ -778,6 +853,16 @@ export class World {
 	}
 }
 
+/** Whether a thing's change changes what a list row shows of it: its name, view, link count or fixed mark. */
+function showsOtherwise(before: ThingLine, after: ThingLine): boolean {
+	return (
+		before.name !== after.name ||
+		before.view !== after.view ||
+		before.linkCount !== after.linkCount ||
+		before.fixed !== after.fixed
+	);
+}
+
 /**
  * Whether `of` selects kind `kind`: every kind, the kinds it names, or those implementing its interface as registered
  * now (a workspace kind implements none: `interfaceOf` answers `""`).
@@ -808,6 +893,7 @@ function emptyPending(): Pending {
 		workspaces: new Set(),
 		refiled: new Set(),
 		renamed: new Set(),
+		shown: new Set(),
 		persons: new Set(),
 		parties: new Set(),
 	};

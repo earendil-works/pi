@@ -1,0 +1,302 @@
+// The computed lists on the server (`list-objects.ts`, `list-rows.ts`, the World's sources in `world-rows.ts`; target
+// §14): a person present in a workspace holds its things (let in only; ordered by the folded name; where each comes
+// from under the hidden-names rule; hidden ones for a Hide holder only), its management listing (bare rows for Hide,
+// Link and Manage ticks holders, `onlyHere` for a Link holder), what they may link there (Link above and here, searched
+// by word starts) and its people (a guest's own row only; hidden ones for a Manage people holder; an agent named only
+// for a caller present in its session); a caller not present is denied; a grant or a rename changes a held list live,
+// in its commit; a commit recomputes only the lists of the workspaces it reaches.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	type Contract,
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	LinkableList,
+	ManagedThingsList,
+	type P4Principal,
+	PeopleList,
+	type Reference,
+	ThingsList,
+	until,
+} from "@earendil-works/p4/v1";
+import { within } from "../../../test/until.ts";
+import { ThingsStore } from "../contract.server.ts";
+import type { Party, Source } from "../contract.ts";
+import { Board } from "./kinds.ts";
+import { type World, world } from "./world.ts";
+
+const BY: Source = { kind: "plugin", plugin: "test" };
+
+let w: World;
+let store: Reference<typeof ThingsStore>;
+let pi: string;
+
+beforeEach(async () => {
+	w = await world(context);
+	store = await w.host.get(ThingsStore, {}, context);
+	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+});
+
+afterEach(() => w.close(context));
+
+const plain = (parent: string, name: string) =>
+	store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
+
+const board = (workspace: string, name: string) =>
+	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
+
+/** A person put into `workspace` (when given): their principal and party. */
+async function person(name: string, workspace?: string) {
+	const id = await store.createPerson({ name, madeBy: BY }, context);
+	const party: Party = { kind: "person", person: id };
+	if (workspace !== undefined) await store.putParty({ workspace, party, source: BY }, context);
+	const principal: P4Principal = { kind: "person", id, name };
+	return { principal, party, id };
+}
+
+/** Gives `party` the workspace ticks `ticks` at `workspace` itself. */
+const give = (workspace: string, party: Party, ticks: readonly string[]) =>
+	store.setTicks(
+		{ source: BY, ticks: ticks.map((tick) => ({ workspace, thing: workspace, party, tick, gives: true })) },
+		context,
+	);
+
+/** A list object as a page holds it (every list object has `ThingsList`'s shape), and its rows now. */
+type Held<R> = { readonly ref: Reference<typeof ThingsList>; rows(): readonly R[] };
+
+/** Runs `fn` as `principal` holding list object `List` with `params` (its `view` added), its list followed. */
+function holding<R>(
+	principal: P4Principal,
+	List: Contract,
+	params: Record<string, unknown>,
+	fn: (held: Held<R>, ctx: Ctx<P4Principal>) => Promise<void>,
+): Promise<void> {
+	return w.host.root(
+		async (ctx) => {
+			const ref = (await ctx.get(List as typeof ThingsList, { view: "screen", ...params } as never, {
+				readyTimeout: 500,
+			})) as unknown as Reference<typeof ThingsList>;
+			(await ref.list.watch(ctx)).start(async () => {});
+			await until(ref.list, (list) => list !== undefined, within("the first page", ctx));
+			await fn({ ref, rows: () => ref.list.value.rows as unknown as readonly R[] }, ctx);
+		},
+		context,
+		{ principal },
+	);
+}
+
+/** The names of `rows`, in their order. */
+const names = (rows: readonly { readonly name: string }[]) => rows.map(({ name }) => name);
+
+describe("a workspace's things", () => {
+	it("lists what the caller is let in on, by folded name, each from where it is linked, named where they are present", async () => {
+		const team = await plain(pi, "Team");
+		const deploy = await plain(team, "Deploy");
+		const ann = await person("Ann", deploy);
+		await board(pi, "zebra");
+		await board(team, "Apple");
+		await board(deploy, "Ärger");
+		await holding<{ name: string; from: unknown; letIn: boolean }>(
+			ann.principal,
+			ThingsList,
+			{ workspace: deploy, of: "", from: "" },
+			async (held) => {
+				assert.deepEqual(names(held.rows()), ["Apple", "Ärger", "zebra"]);
+				// Ann is present in Deploy only: Team and Pi are above her, unnamed.
+				assert.deepEqual(
+					held.rows().map(({ from }) => from),
+					[{ kind: "aboveUnnamed" }, { kind: "here" }, { kind: "aboveUnnamed" }],
+				);
+				assert.ok(held.rows().every(({ letIn }) => letIn));
+			},
+		);
+	});
+
+	it("denies a caller not present in the workspace", async () => {
+		const team = await plain(pi, "Team");
+		const bob = await person("Bob");
+		await assert.rejects(
+			holding(bob.principal, ThingsList, { workspace: team, of: "", from: "" }, async () => {}),
+			/denied|not/i,
+		);
+	});
+});
+
+describe("hidden things, the management listing, what may be linked", () => {
+	it("shows a thing hidden here to a Hide holder only, last, as they would be let in on it if shown", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const bob = await person("Bob", team);
+		await give(team, ann.party, ["hide"]);
+		const shown = await board(pi, "shown");
+		const hidden = await board(pi, "hidden");
+		await store.setSwitch({ workspace: team, item: { kind: "thing", thing: hidden }, shown: false }, context);
+		const rows = async (who: P4Principal) => {
+			let seen: readonly { thing: string; hidden: boolean }[] = [];
+			await holding<{ thing: string; hidden: boolean }>(
+				who,
+				ThingsList,
+				{ workspace: team, of: "", from: "" },
+				async (held) => {
+					seen = held.rows();
+				},
+			);
+			return seen.map(({ thing, hidden }) => [thing, hidden]);
+		};
+		assert.deepEqual(await rows(ann.principal), [
+			[shown, false],
+			[hidden, true],
+		]);
+		assert.deepEqual(await rows(bob.principal), [[shown, false]]);
+	});
+
+	it("gives a Link holder bare rows of what they aren't let in on, and onlyHere for a thing linked only here", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const bob = await person("Bob", team);
+		await give(team, ann.party, ["link"]);
+		const open = await board(team, "open");
+		const closed = await board(team, "closed");
+		// Nobody but the owner is let in on `closed`: Everyone's default Read withheld at its link.
+		await store.setTicks(
+			{
+				source: BY,
+				ticks: [{ workspace: team, thing: closed, party: { kind: "everyone" }, tick: "read", gives: false }],
+			},
+			context,
+		);
+		const managed = async (who: P4Principal) => {
+			let seen: readonly { thing: string; letIn: boolean; onlyHere: boolean }[] = [];
+			await holding<{ thing: string; letIn: boolean; onlyHere: boolean }>(
+				who,
+				ManagedThingsList,
+				{ workspace: team, of: "", from: "" },
+				async (held) => {
+					seen = held.rows();
+				},
+			);
+			return seen.map(({ thing, letIn, onlyHere }) => [thing, letIn, onlyHere]);
+		};
+		assert.deepEqual(await managed(ann.principal), [
+			[closed, false, true],
+			[open, true, true],
+		]);
+		assert.deepEqual(await managed(bob.principal), [[open, true, false]]);
+	});
+
+	it("offers to link what comes down from where the caller has Link, by the search's word starts", async () => {
+		const team = await plain(pi, "Team");
+		const deploy = await plain(team, "Deploy");
+		const ann = await person("Ann", team);
+		await give(team, ann.party, ["link"]);
+		await give(deploy, ann.party, ["link"]);
+		await board(team, "Leo's Wish list");
+		await board(team, "Shopping");
+		await board(pi, "From Pi");
+		await board(deploy, "Linked here");
+		const linkable = async (query: string) => {
+			let seen: readonly { name: string }[] = [];
+			await holding<{ name: string }>(
+				ann.principal,
+				LinkableList,
+				{ workspace: deploy, of: "", query },
+				async (held) => {
+					seen = held.rows();
+				},
+			);
+			return names(seen);
+		};
+		// Not Pi's (no Link there), not Deploy's own (linked here already).
+		assert.deepEqual(await linkable(""), ["Leo's Wish list", "Shopping"]);
+		assert.deepEqual(await linkable("li WI"), ["Leo's Wish list"]);
+		assert.deepEqual(await linkable("ish"), []);
+	});
+});
+
+describe("a workspace's people", () => {
+	it("lists the parties present, a guest their own row only, hidden ones for a Manage people holder", async () => {
+		const team = await plain(pi, "Team");
+		const deploy = await plain(team, "Deploy");
+		const ann = await person("Ann", team);
+		const bob = await person("Bob", team);
+		await give(deploy, ann.party, ["managePeople"]);
+		await store.setSwitch({ workspace: deploy, item: { kind: "party", party: bob.party }, shown: false }, context);
+		const guests = await store.makeGroup(
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: deploy }, outside: true },
+			context,
+		);
+		const kim = await person("Kim");
+		await store.addToGroup({ group: guests, person: kim.id, source: BY }, context);
+		await store.putParty({ workspace: deploy, party: { kind: "group", group: guests }, source: BY }, context);
+		const people = async (who: P4Principal) => {
+			let seen: readonly { label: string; hidden: boolean }[] = [];
+			await holding<{ label: string; hidden: boolean }>(who, PeopleList, { workspace: deploy }, async (held) => {
+				seen = held.rows();
+			});
+			return seen.map(({ label, hidden }) => `${label}${hidden ? " (hidden)" : ""}`);
+		};
+		assert.deepEqual(await people(ann.principal), ["Ann", "Guests", "Bob (hidden)"]);
+		assert.deepEqual(await people(kim.principal), []);
+	});
+
+	it("names a session's agent only for a caller present in that session", async () => {
+		const team = await plain(pi, "Team");
+		const session = await plain(team, "Fix the login");
+		const ann = await person("Ann", team);
+		const bob = await person("Bob", team);
+		await store.putParty({ workspace: session, party: ann.party, source: BY }, context);
+		await store.setSwitch({ workspace: session, item: { kind: "party", party: bob.party }, shown: false }, context);
+		await store.putParty({ workspace: team, party: { kind: "agent", session }, source: BY }, context);
+		const labels = async (who: P4Principal) => {
+			let seen: readonly { key: string; label: string }[] = [];
+			await holding<{ key: string; label: string }>(who, PeopleList, { workspace: team }, async (held) => {
+				seen = held.rows();
+			});
+			return seen.filter(({ key }) => key.startsWith("agent/")).map(({ label }) => label);
+		};
+		assert.deepEqual(await labels(ann.principal), ["Fix the login"]);
+		assert.deepEqual(await labels(bob.principal), [""]);
+	});
+});
+
+describe("a computed list's upkeep", () => {
+	it("follows a grant and a rename live: the row leaves with the caller's last tick, and moves with its new name", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const first = await board(team, "b first");
+		await board(team, "c second");
+		await holding<{ name: string }>(
+			ann.principal,
+			ThingsList,
+			{ workspace: team, of: "", from: "" },
+			async (held) => {
+				await store.rename({ thing: first, name: "z last" }, context);
+				// Told in the rename's commit: the list holds it once the write answered.
+				assert.deepEqual(names(held.rows()), ["c second", "z last"]);
+				await store.setTicks(
+					{
+						source: BY,
+						ticks: [{ workspace: team, thing: first, party: { kind: "everyone" }, tick: "read", gives: false }],
+					},
+					context,
+				);
+				assert.deepEqual(names(held.rows()), ["c second"]);
+			},
+		);
+	});
+
+	it("a commit recomputes only the lists of the workspaces it reaches; an unrelated one none", async () => {
+		const team = await plain(pi, "Team");
+		const other = await plain(pi, "Other");
+		const ann = await person("Ann", team);
+		await holding(ann.principal, ThingsList, { workspace: team, of: "", from: "" }, async (held) => {
+			const before = w.count("things.world.lists");
+			await board(other, "elsewhere");
+			const unrelated = w.count("things.world.lists") - before;
+			await board(team, "here");
+			await until(held.ref.list, (list) => list.rows.length === 1, within("the board", context));
+			assert.deepEqual([unrelated, w.count("things.world.lists") - before], [0, 1]);
+		});
+	});
+});

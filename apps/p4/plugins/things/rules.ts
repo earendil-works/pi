@@ -422,6 +422,23 @@ export function countsAt(
 	return parties.some((party) => member(party) || (above.present.has(party) && (shown(party) ?? showsPeople)));
 }
 
+/**
+ * What people see of people (ERNDL-1247 §5, target §10): a person counting somewhere only through a Guests group (no
+ * route makes them part of everyone there) sees no other members there and no group's members; an agent's view of
+ * parties is its session's. Every people list filters by it before it reads a label.
+ */
+export function seesPeople(counted: Counted): boolean {
+	return counted.agent || counted.parties.includes(EVERYONE);
+}
+
+/**
+ * The management listing's rule (target §14): a Hide, Link or Manage ticks holder in a workspace (`ticks`, their own
+ * answer there) gets a bare row for everything linked or coming down there.
+ */
+export function getsListing(ticks: readonly string[]): boolean {
+	return ticks.includes("hide") || ticks.includes("link") || ticks.includes("manageTicks");
+}
+
 /** Rule 4 for an agent: its named party and the agents, if its named party is present. */
 export function agentCounts(access: WorkspaceAccess, agent: PartyKey): Counted {
 	return access.present.has(agent) ? { parties: [agent, AGENTS], named: agent, guests: false, agent: true } : NOBODY;

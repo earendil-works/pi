@@ -2,14 +2,15 @@
 // people list from the things fixtures: a Manage people holder gets the rows' switches (from above), Take out (put in
 // here; never a session's own agent there), the default "Show people from above", Make group (made through the real
 // store), Add (the picker; a put-in the store refuses shows its message), Invite (the link answered); a reader without
-// Manage people gets the rows only. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Manage people gets the rows only, an agent they may not name as "an agent". Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
 import { onEveryPage, type PageWorld, pageWorld } from "./page-world.ts";
 
-/** Team's people: Anna put in here, Leo from above (hidden), Kids a group from above. */
+/** Team's people: Anna put in here, Leo from above (hidden), Kids a group from above, an agent not named. */
 const people = (w: PageWorld) =>
 	w.list("things.people-list", { workspace: w.team }, [
 		{
@@ -43,6 +44,15 @@ const people = (w: PageWorld) =>
 			sort: "leo",
 			from: { kind: "aboveUnnamed" },
 			hidden: true,
+		},
+		// An agent the reader may not name: the server sends no label (the hidden-names rule).
+		{
+			party: { kind: "agent", session: "elsewhere" },
+			key: "agent/elsewhere",
+			label: "",
+			sort: "",
+			from: { kind: "aboveUnnamed" },
+			hidden: false,
 		},
 	]);
 
@@ -97,6 +107,9 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			await people(w);
 			await w.probe("who");
 			await w.shows(`[data-things-who-is-here][data-things-held] [data-things-party="group/kids"][data-narrow]`);
+			await w.page.browser.wait(
+				`document.querySelector('[data-things-party="agent/elsewhere"]')?.textContent.includes("an agent")`,
+			);
 			for (const control of [
 				"[data-things-hide-party]",
 				"[data-things-take-out]",

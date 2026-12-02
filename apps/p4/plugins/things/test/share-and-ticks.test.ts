@@ -46,6 +46,7 @@ async function whoMay(w: PageWorld): Promise<void> {
 			key: "everyone",
 			rank: 0,
 			label: "Everyone here",
+			unnamed: false,
 			sort: "everyone here",
 			cells: {
 				link: cell("given", ["withheld"]),
@@ -59,6 +60,7 @@ async function whoMay(w: PageWorld): Promise<void> {
 			key: "agents",
 			rank: 1,
 			label: "Agents",
+			unnamed: false,
 			sort: "agents",
 			cells: { link: cell("inherited", ["given", "withheld"]), "@make:*": cell("empty", []) },
 		},
@@ -67,6 +69,7 @@ async function whoMay(w: PageWorld): Promise<void> {
 			key: `person/${w.page.as.id}`,
 			rank: 2,
 			label: "Anna",
+			unnamed: false,
 			sort: "anna",
 			cells: { link: cell("withheld", ["none"]), manageTicks: cell("locked", []) },
 		},

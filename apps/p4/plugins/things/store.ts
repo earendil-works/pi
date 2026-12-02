@@ -59,6 +59,7 @@ import { InviteWrites, inviteRefusal, makeCheck, refusedRedemption } from "./inv
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
 import type { KindInfo } from "./kind.ts";
 import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
+import { rowsSpecOf } from "./list-rows.ts";
 import { type Kinds, kindsLookupOf } from "./lookup.ts";
 import { type MakeStore, make } from "./make.ts";
 import { catalogOf } from "./makes.ts";
@@ -241,6 +242,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			attach: async (workspace, caller, observer) => world?.attach(workspace, caller, observer),
 			answer: async (workspace, thing, caller) => world?.answerNow(workspace, thing, caller),
 			group: async (group, caller, observer) => world?.attachGroup(group, caller, observer),
+			rows: async (source, observer) => world?.attachRows(rowsSpecOf(world.listReads(), source), observer),
 		});
 		// The store's own context while it is live: what effects after a commit and a kind's one thing run under.
 		let live: Ctx<P4Principal> | undefined;
