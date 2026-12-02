@@ -35,7 +35,7 @@ public sealed class PageModelTests
 	/// <summary>The web view as the model sees it: what it was asked, recorded.</summary>
 	sealed class View : IPageView
 	{
-		public bool BrowserExited { get; set; }
+		public bool BrowserGone { get; set; }
 
 		/// <summary>
 		/// The origin the first values' script in place serves; the Pi's, unless a test says otherwise.
@@ -423,7 +423,7 @@ public sealed class PageModelTests
 	{
 		SignInAndLoad();
 		model.BrowserExited();
-		view.BrowserExited = true;
+		view.BrowserGone = true;
 		model.ScriptFailed(new InvalidOperationException("the browser ended"), model.Sending);
 		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded }, view.Ends);
 		Assert.IsTrue(model.Closed);
@@ -433,7 +433,7 @@ public sealed class PageModelTests
 	public void AFailedCallBeforeTheBrowserSaidItEndedRetiresTheModelOnce()
 	{
 		// Read from the process (Opus, Astra, review round 1: a timer decided it).
-		view.BrowserExited = true;
+		view.BrowserGone = true;
 		model.Start();
 		model.ScriptFailed(new InvalidOperationException("the browser ended"), model.Sending);
 		model.BrowserExited();
@@ -443,7 +443,7 @@ public sealed class PageModelTests
 	[TestMethod]
 	public void AnInstallTheLoadWaitedForFailingWithTheBrowserGoneRetiresTheModel()
 	{
-		view.BrowserExited = true;
+		view.BrowserGone = true;
 		view.Installed.Enqueue(Task.FromException(new InvalidOperationException("the browser ended")));
 		model.Start();
 		model.Measured();
@@ -536,6 +536,29 @@ public sealed class PageModelTests
 		thread.Drain();
 		Assert.AreEqual(asked, view.Asked.Count, "no show sent");
 		Assert.AreEqual(1, channel.Asked);
+	});
+
+	[TestMethod]
+	public void AFailureAnyLaterShowSupersededSignsNothingIn() => TestThread.Run(thread =>
+	{
+		// Astra, review round 6: the document's retry spent, a change sent during a download and one after it; the first
+		// one's failure got a free show, which carried the second one's values and was answered, and the second one's
+		// failure then signed in again.
+		SignInAndShow();
+		model.ScriptFailed(new InvalidOperationException("a failure"), model.Sending);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		var during = model.Sending;
+		model.NavigationCompleted(2, unreachable: false);
+		var after = model.Sending;
+		long sequence = view.Sequence;
+		model.ScriptFailed(new InvalidOperationException("the change during the download"), during);
+		Assert.AreEqual(sequence + 1, view.Sequence, "a fresh show");
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		model.ScriptFailed(new InvalidOperationException("the change after it"), after);
+		thread.Drain();
+		Assert.AreEqual(1, channel.Asked, "no new owner link");
+		CollectionAssert.AreEqual(new[] { LinkOf(1) }, view.Navigated);
 	});
 
 	[TestMethod]

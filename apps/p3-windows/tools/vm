@@ -458,13 +458,14 @@ exit \$LASTEXITCODE" | tr -d '\r'
 	echo "(Mac load average after: $(sysctl -n vm.loadavg))"
 }
 
-# DevTools listens on the VM's loopback; an SSH forward reaches it on every target. Mac port = VM port, so a tunnel to
-# the other target is replaced.
+# DevTools listens on the VM's loopback; an SSH forward reaches it, on a Mac port of each target's own (DEVTOOLS_MAC),
+# so a command for one VM never reaches the other's page and never cuts the other's tunnel.
 tunnel() {
-	if ! pgrep -qf "ssh -i $KEY .* -p $PORT $USER_NAME@$HOST .*-L $DEVTOOLS_PORT:127.0.0.1:$DEVTOOLS_PORT"; then
-		# Only this script's tunnels (they use its key), to the other target.
-		pkill -f "ssh -i $KEY .*-L $DEVTOOLS_PORT:" || true
-		"${SSH[@]}" -f -N -o ExitOnForwardFailure=yes -L "$DEVTOOLS_PORT:127.0.0.1:$DEVTOOLS_PORT"
+	case $TARGET in qemu) DEVTOOLS_MAC=9222 ;; parallels) DEVTOOLS_MAC=9223 ;; esac
+	if ! pgrep -qf "ssh -i $KEY .* -p $PORT $USER_NAME@$HOST .*-L $DEVTOOLS_MAC:127.0.0.1:$DEVTOOLS_PORT"; then
+		# Only this script's tunnel on this target's port, to an address the VM no longer has.
+		pkill -f "ssh -i $KEY .*-L $DEVTOOLS_MAC:" || true
+		"${SSH[@]}" -f -N -o ExitOnForwardFailure=yes -L "$DEVTOOLS_MAC:127.0.0.1:$DEVTOOLS_PORT"
 	fi
 }
 
@@ -489,8 +490,8 @@ case "$cmd" in
 	publish) check_rid "${1:-}"; lock publish; publish "${1:-}"; unlock ;;
 	measure) measure "${1:-}" "${2:-}" ;;
 	shot) shot "${1:-}" ;;
-	page-shot) tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_PORT" screenshot "${1:-/tmp/win11-page.png}" ;;
-	eval) [ -n "${1:-}" ] || { echo "usage: tools/vm eval '<js>'" >&2; exit 2; }; tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_PORT" eval "$1" ;;
+	page-shot) tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_MAC" screenshot "${1:-/tmp/win11-page.png}" ;;
+	eval) [ -n "${1:-}" ] || { echo "usage: tools/vm eval '<js>'" >&2; exit 2; }; tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_MAC" eval "$1" ;;
 	input) sync; ps "$ARCH; \$exe = $EXE
 C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments '-NoProfile -ExecutionPolicy Bypass -File $REMOTE\\tools\\input.ps1 $*' -Env ('PI_APP=' + \$exe) -Wait -TimeoutSec 60; exit \$LASTEXITCODE" ;;
 	trace) trace "${1:-10}" ;;

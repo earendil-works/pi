@@ -5,19 +5,20 @@
 import { writeFile } from "node:fs/promises";
 
 const [port, command, arg] = process.argv.slice(2);
-// Right after the app starts, WebView2 may not listen yet: retry for up to 15 s.
-const targets = await (async () => {
+// Right after the app starts, WebView2 may not listen yet, or list no page yet: retry for up to 15 s.
+const page = await (async () => {
 	for (let attempt = 0; ; attempt++) {
 		try {
-			return await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+			const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+			const found = targets.find((t) => t.type === "page");
+			if (found) return found;
+			if (attempt >= 30) throw new Error(`no page target on port ${port}`);
 		} catch (error) {
 			if (attempt >= 30) throw error;
-			await new Promise((resolve) => setTimeout(resolve, 500));
 		}
+		await new Promise((resolve) => setTimeout(resolve, 500));
 	}
 })();
-const page = targets.find((t) => t.type === "page");
-if (!page) throw new Error(`no page target on port ${port}`);
 
 const socket = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => {

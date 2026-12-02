@@ -3,8 +3,7 @@
 // folder through WebView2 under a host name of its own (`Prepare`, which the window gives each web view to prepare it
 // with), and that page as the owner link, a new one at each sign-in as p3's are (the page shows which it was loaded
 // with). Its key is that folder's real path in upper case, as a Pi on this PC's would be its data directory's. It is
-// not a test mode: it is the only Pi the skeleton has. The channel that replaces it in the window (PiWindow.xaml.cs)
-// needs nothing prepared.
+// not a test mode: it is the only Pi the skeleton has.
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 
