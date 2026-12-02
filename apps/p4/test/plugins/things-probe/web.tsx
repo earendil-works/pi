@@ -1,6 +1,6 @@
 // The things components' probe page (`plugins/things/test/*-view tests`): the page's one slot showing one component
-// as written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `what`, `who`, `add`, `manage-what`,
-// `manage-share`, `from`, `button`) on workspace `w` (thing `t`, `of=notes` where it narrows); a dialog's close and
+// as written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `what`, `who`, `add`, `add-and-open`
+// (its `onAdded` navigating to the thing made), `manage-what`, `manage-share`, `from`, `button`) on workspace `w` (thing `t`, `of=notes` where it narrows); a dialog's close and
 // add are shown (`[data-closed]`, `[data-added]`). Test code: plain elements around the components.
 
 import { defineFacet, NotesKind, type Origin } from "@earendil-works/p4/v1";
@@ -8,6 +8,7 @@ import {
 	AddThing,
 	FromLabel,
 	ManageDialog,
+	navigate,
 	PageRoot,
 	Settings,
 	SettingsButton,
@@ -58,6 +59,21 @@ function Probe({
 			return <WhatIsHere of={of} workspace={w} />;
 		case "who":
 			return <WhoIsHere workspace={w} />;
+		case "add-and-open":
+			return (
+				<Dialog
+					render={(close, added) => (
+						<AddThing
+							workspace={w}
+							onClose={close}
+							onAdded={(id) => {
+								added(id);
+								navigate(`/w/${w}/t/${id}`);
+							}}
+						/>
+					)}
+				/>
+			);
 		case "add":
 			return (
 				<Dialog render={(close, added) => <AddThing of={of} onAdded={added} onClose={close} workspace={w} />} />

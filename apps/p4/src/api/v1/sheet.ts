@@ -6,8 +6,9 @@
 // push), and landing on a sheet entry whose sheet isn't open (Forward, a reload, a restored tab) goes back to the
 // deepest live entry, so a reload never shows a stale dialog. A browser's back transition (Chrome on Android) shows an
 // entry as it was last painted: an open pushes first and shows its sheet once that has been painted; a close hides
-// first and goes back once that has been painted. Browser only; the coordinator takes the window it works on, so its
-// tests give it a recorded one.
+// first and goes back once that has been painted. Its callbacks (an opener's `ended`, its subscribers) follow the
+// owner's rule: called once the operation that produced them ended (`page-history.ts`). Browser only; the coordinator
+// takes the window it works on, so its tests give it a recorded one.
 
 import { useEffect, useId, useSyncExternalStore } from "react";
 import { type HistoryWindow, historyOf, type PageHistory } from "./page-history.ts";
@@ -63,7 +64,7 @@ export class SheetCoordinator {
 	#stack: readonly Open[] = [];
 	/** The base entry's key while a sheet is open or opening. */
 	#base = "";
-	/** The sheet asked to open and not shown yet, and how to cancel its push (true when it hadn't run). */
+	/** The sheet asked to open and not shown yet, and while it is, how to cancel its push (true when it hadn't run). */
 	#opening: Opening | undefined;
 	#cancel: (() => boolean) | undefined;
 	#version = 0;
@@ -72,10 +73,10 @@ export class SheetCoordinator {
 	constructor(window: HistoryWindow) {
 		this.#window = window;
 		this.#history = historyOf(window);
-		window.navigation.addEventListener("currententrychange", () => this.#landed());
+		window.navigation.addEventListener("currententrychange", () => this.#history.operation(() => this.#landed()));
 		this.#history.onNavigate(() => this.#close(0));
 		// A page loaded on a sheet entry (a reload, a restored tab) has no sheet open: back to its base entry.
-		if (markerOf(window.history.state) !== undefined) this.#landed();
+		if (markerOf(window.history.state) !== undefined) this.#history.operation(() => this.#landed());
 	}
 
 	/** Subscribes `changed` to every change of the open sheets (React's external store). */
@@ -98,9 +99,14 @@ export class SheetCoordinator {
 	 * stays as it is; while another is opening, nothing: its `ended` runs at once.
 	 */
 	open(key: string, ended?: () => void): void {
+		this.#history.operation(() => this.#open(key, ended));
+	}
+
+	/** `open`'s work, inside one of the owner's operations. */
+	#open(key: string, ended: (() => void) | undefined): void {
 		if (this.#opening?.key === key || this.isOpen(key)) return;
 		if (this.#opening !== undefined) {
-			ended?.();
+			if (ended !== undefined) this.#history.later(ended);
 			return;
 		}
 		const { navigation } = this.#window;
@@ -114,16 +120,18 @@ export class SheetCoordinator {
 				return { ...baseState(state), [SHEET_STATE]: marker };
 			},
 			{
-				painted: () => {
-					if (this.#opening !== opening) return;
-					this.#opening = undefined;
-					this.#set([...this.#stack, { key, entry: navigation.currentEntry!.key, ended }]);
-				},
-				dropped: () => {
-					if (this.#opening !== opening) return;
-					this.#opening = undefined;
-					ended?.();
-				},
+				painted: () =>
+					this.#history.operation(() => {
+						if (this.#opening !== opening) return;
+						this.#opened();
+						this.#set([...this.#stack, { key, entry: navigation.currentEntry!.key, ended }]);
+					}),
+				dropped: () =>
+					this.#history.operation(() => {
+						if (this.#opening !== opening) return;
+						this.#opened();
+						if (ended !== undefined) this.#history.later(ended);
+					}),
 			},
 		);
 	}
@@ -133,12 +141,14 @@ export class SheetCoordinator {
 	 * once, then Back over their entries once that has been painted; none open: nothing.
 	 */
 	close(owner: string): void {
-		if (this.#opening?.key.startsWith(`${owner}:`)) {
-			this.#close(this.#stack.length);
-			return;
-		}
-		const at = this.#stack.findLastIndex(({ key }) => key.startsWith(`${owner}:`));
-		if (at !== -1) this.#close(at);
+		this.#history.operation(() => {
+			if (this.#opening?.key.startsWith(`${owner}:`)) {
+				this.#close(this.#stack.length);
+				return;
+			}
+			const at = this.#stack.findLastIndex(({ key }) => key.startsWith(`${owner}:`));
+			if (at !== -1) this.#close(at);
+		});
 	}
 
 	/**
@@ -146,9 +156,11 @@ export class SheetCoordinator {
 	 * over all their entries once that has been painted; none: nothing.
 	 */
 	release(owner: string): void {
-		const at = this.#stack.findIndex(({ key }) => key.startsWith(`${owner}:`));
-		if (at !== -1) this.#close(at);
-		else if (this.#opening?.key.startsWith(`${owner}:`)) this.#close(this.#stack.length);
+		this.#history.operation(() => {
+			const at = this.#stack.findIndex(({ key }) => key.startsWith(`${owner}:`));
+			if (at !== -1) this.#close(at);
+			else if (this.#opening?.key.startsWith(`${owner}:`)) this.#close(this.#stack.length);
+		});
 	}
 
 	/** Whether the sheet `key` is open. */
@@ -162,16 +174,22 @@ export class SheetCoordinator {
 	 */
 	#close(to: number): void {
 		const opening = this.#opening;
-		this.#opening = undefined;
 		// `#cancel` is set whenever a sheet is opening: `pushSheet` answers it before anything can close it (it is set
 		// after `#opening` only because an idle owner pushes inside that call, and the landing must know the key).
 		const pushed = opening !== undefined && !this.#cancel!();
+		if (opening !== undefined) this.#opened();
 		if (to < this.#stack.length || pushed) {
 			const below = to === 0 ? this.#base : this.#stack[to - 1]!.entry;
 			this.#set(this.#stack.slice(0, to));
 			this.#history.traverse(below);
 		}
-		opening?.ended?.();
+		if (opening?.ended !== undefined) this.#history.later(opening.ended);
+	}
+
+	/** The opening is over (shown, dropped or cancelled): its cancel goes with it, and all it holds. */
+	#opened(): void {
+		this.#opening = undefined;
+		this.#cancel = undefined;
 	}
 
 	/**
@@ -201,17 +219,20 @@ export class SheetCoordinator {
 	}
 
 	/**
-	 * Sets the open sheets, tells the subscribers and the history owner (what the page shows changed), then the openers
-	 * of the sheets it closed (`ended`).
+	 * Sets the open sheets, tells the history owner (what the page shows changed) and, once the operation has ended, the
+	 * subscribers and the openers of the sheets it closed (`ended`). Every update keeps a prefix of the stack or appends
+	 * to it, so one of the same length is the same stack and the sheets closed are the old stack's rest.
 	 */
 	#set(stack: readonly Open[]): void {
-		if (stack.length === this.#stack.length && stack.every((open, i) => open === this.#stack[i])) return;
-		const gone = this.#stack.filter((open) => !stack.includes(open));
+		if (stack.length === this.#stack.length) return;
+		const gone = this.#stack.slice(stack.length);
 		this.#stack = stack;
 		this.#version += 1;
 		this.#history.changed();
-		for (const changed of this.#listeners) changed();
-		for (const { ended } of gone) ended?.();
+		this.#history.later(() => {
+			for (const changed of this.#listeners) changed();
+		});
+		for (const { ended } of gone) if (ended !== undefined) this.#history.later(ended);
 	}
 }
 

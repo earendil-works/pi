@@ -1,7 +1,7 @@
 // The add dialog (`add-thing.tsx`) in a browser, on the real store: Make offers what `makes` offers (notes, with a Make
 // tick for it), filtered by the search; the kind's default ticks previewed per party, an unticked party sent as
 // `without` (the new thing has no Everyone here row); no Link part without Link; the make answered through `onAdded` and the sheet closed; Link offers
-// the linkable list's rows only; Back closes the dialog first. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the linkable list's rows only; Back closes the dialog first; an `onAdded` navigating to the thing made stays there. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -83,6 +83,37 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(`document.querySelector('[data-things-link="a"]') === null`);
 			assert.equal(await w.page.browser.evaluate(`document.querySelectorAll("[data-things-add-query]").length`), 1);
 			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+// Astra, ERNDL-1271 polish round 4: `onAdded`'s navigation ran inside the sheet's close, before its traversal, and
+// the close took the page back.
+describe("the add dialog's onAdded", { skip: BROWSER_SKIP }, () => {
+	it("navigating to the thing just made, stays there: the close's step back goes first", async () => {
+		const w = await pageWorld({ ticks: ["@make:notes.notes"] });
+		try {
+			const { browser } = w.page;
+			await w.probe("add-and-open");
+			await browser.click(`[data-things-make="notes.notes"]`);
+			await w.shows("[data-things-make-go]");
+			await browser.click("[data-things-make-go]");
+			await browser.wait(`document.querySelector("[data-added]")?.textContent !== ""`);
+			const id = await browser.text("[data-added]");
+			const to = `/w/${w.team}/t/${id}`;
+			await browser.wait(`location.pathname === ${JSON.stringify(to)}`);
+			await browser.evaluate(
+				"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))))",
+			);
+			assert.deepEqual(
+				[
+					await browser.evaluate("location.pathname"),
+					await browser.evaluate("history.state?.p4sheet === undefined"),
+				],
+				[to, true],
+			);
 		} finally {
 			await w.close();
 		}

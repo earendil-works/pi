@@ -6,9 +6,11 @@
 // owner's; an open id opened again, or any open while one is opening (a second tap), pushes nothing; an open while a
 // close is pending runs after it; a close while its sheet is still opening leaves no entry; `release()` (an owner
 // unmounted) closes all of its sheets, a pending top too, where `close()` closes one; an opener is told once when its
-// sheet ended (closed, cancelled, or its open ignored); a dead entry landed on is repaired after the person's traversal
-// or a reload, never on the way of the owner's own moves; the person's Back during any of these waits leaves nothing
-// shown and nothing moving later; a window's coordinator goes with its window. In a browser, on the base probe
+// sheet ended (closed, cancelled, or its open ignored), and only once the operation ended: a navigation it asks follows
+// the close, an open it asks is kept; its callback is held no longer than its sheet; a close tells only the closed
+// sheets, comparing nothing of the stack kept; a dead entry landed on is repaired after the person's traversal or a
+// reload, never on the way of the owner's own moves; the person's Back during any of these waits leaves nothing shown
+// and nothing moving later; a window's coordinator goes with its window. In a browser, on the base probe
 // (`test/plugins/base-probe/`), at the phone's and the desktop's width: `useSheet` with `SheetFrame` (a modal wide, a
 // full-screen drawer narrow), two components with one id, Back, Forward, the close button, Escape, a reload on a sheet
 // entry and a navigation from a sheet on the real history; an address replaced in place while a sheet is open keeps the
@@ -47,6 +49,14 @@ async function settled(window: RecordedWindow, depth: number): Promise<void> {
 		await turn();
 	}
 	assert.equal(window.depth(), depth);
+}
+
+/** Paints and lets every traversal land, a few rounds over. */
+async function drained(window: RecordedWindow): Promise<void> {
+	for (let round = 0; round < 6; round++) {
+		window.paint(4);
+		await turn();
+	}
 }
 
 const traversals = (window: RecordedWindow) => window.calls.filter((call) => call.startsWith("traverseTo")).length;
@@ -229,6 +239,89 @@ describe("sheets in the history", () => {
 			["p:shown", "q:cancelled", "s:ignored", "r:first"],
 			"each once, the repeated open of r none",
 		);
+	});
+
+	// Astra, ERNDL-1271 polish round 4: a callback ran while its operation was mid-update.
+	it("calls an opener back once the operation ended: a navigation it asks follows the close", async () => {
+		const { window, sheets } = sheetsOn(["/prev", "/base"]);
+		const history = historyOf(window);
+		let ended = 0;
+		sheets.open("p:1", () => {
+			ended += 1;
+			history.push("/selected", () => ({}));
+		});
+		window.paint(4);
+		sheets.close("p");
+		await drained(window);
+		assert.deepEqual(
+			[ended, window.url, window.urls(), sheets.stack],
+			[1, "/selected", ["/prev", "/base", "/selected"], []],
+		);
+	});
+
+	it("keeps an open asked by the opener of an open a menu dropped; a later tap opens", async () => {
+		const { window, sheets } = sheetsOn(["/prev", "/base"]);
+		const history = historyOf(window);
+		let first = 0;
+		history.changed();
+		sheets.open("p:first", () => {
+			first += 1;
+			sheets.open("p:next");
+		});
+		history.popup(() => undefined)();
+		await drained(window);
+		assert.deepEqual([first, sheets.isOpen("p:next")], [1, true]);
+		sheets.release("p");
+		await drained(window);
+		sheets.open("q:usable");
+		await drained(window);
+		assert.equal(sheets.isOpen("q:usable"), true);
+	});
+
+	it("holds an opener's callback no longer than its sheet: released, it can be collected", async () => {
+		const { window, sheets } = sheetsOn(["/prev", "/base"]);
+		const start = () => {
+			const owner = { ended: 0 };
+			sheets.open("p:1", () => {
+				owner.ended += 1;
+			});
+			window.paint(4);
+			sheets.release("p");
+			return new WeakRef(owner);
+		};
+		const ref = start();
+		await drained(window);
+		assert.ok(await collected([ref]), "the released opener's callback outlives its sheet");
+	});
+
+	it("tells only the closed sheets: one close at depth 32 compares nothing of the stack kept", async () => {
+		const { window, sheets } = sheetsOn(["/prev", "/base"]);
+		let ended = 0;
+		for (let i = 0; i < 32; i++) {
+			sheets.open(`p:${i}`, () => {
+				ended += 1;
+			});
+			window.paint(4);
+		}
+		const includes = Array.prototype.includes;
+		const filter = Array.prototype.filter;
+		let scans = 0;
+		Array.prototype.includes = function (...args) {
+			scans += this.length;
+			return includes.apply(this, args);
+		};
+		Array.prototype.filter = function (this: unknown[], ...args: Parameters<typeof filter>) {
+			scans += this.length;
+			return filter.apply(this, args);
+		} as typeof filter;
+		try {
+			sheets.close("p");
+		} finally {
+			Array.prototype.includes = includes;
+			Array.prototype.filter = filter;
+		}
+		await drained(window);
+		assert.deepEqual([ended, scans], [1, 0]);
 	});
 
 	// Astra, ERNDL-1271 polish round 3: a landing on a dead entry, on the way of the owner's own moves, was repaired

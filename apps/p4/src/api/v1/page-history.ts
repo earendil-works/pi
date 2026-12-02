@@ -8,7 +8,12 @@
 // among them: one of theirs drops every move still pending and closes the menus on screen. A traversal goes to an entry
 // by its key (`navigation.traverseTo`), the next move waiting for its commit. The API can't hold a move back until a
 // paint before it starts (Safari has no precommit handlers), so the paint wait and the pending moves are this file's.
-// Browser only; the owner takes the window it works on, so its tests give it a recorded one.
+// A callback never runs while its operation is mid-update: a push's `painted` or `dropped`, a menu's close, a sheet's
+// `ended` and its subscribers' notices are collected (`later`) and called once the outermost operation (`operation`:
+// each of the owner's and the sheets' entry points, and the events they follow) has written all its state and queued
+// all its moves, so a callback starts from a coherent state and what it asks is queued after them, never erased. The
+// sheets' closer is no callback but part of a navigation: its traversals queue before the navigation's push. Browser
+// only; the owner takes the window it works on, so its tests give it a recorded one.
 
 import { useEffect, useRef, useState } from "react";
 
@@ -111,16 +116,39 @@ export class PageHistory {
 	readonly #popups = new Set<() => void>();
 	readonly #closers = new Set<() => void>();
 	#ownTraversal = false;
+	/** How deep in operations the owner is, and the callbacks they produced (see the file's head). */
+	#depth = 0;
+	readonly #later: (() => void)[] = [];
 
 	constructor(window: HistoryWindow) {
 		this.#window = window;
-		window.navigation.addEventListener("navigate", (event) => {
-			this.#ownTraversal = event.navigationType === "traverse" && event.info === OWN;
-			if (event.navigationType !== "traverse" || event.info === OWN) return;
-			// The person moved: what was asked is dropped, and an open menu closes (it belongs to the page left).
-			this.#dropAll();
-			for (const close of this.#popups) close();
-		});
+		window.navigation.addEventListener("navigate", (event) =>
+			this.operation(() => {
+				this.#ownTraversal = event.navigationType === "traverse" && event.info === OWN;
+				if (event.navigationType !== "traverse" || event.info === OWN) return;
+				// The person moved: what was asked is dropped, and an open menu closes (it belongs to the page left).
+				this.#dropAll();
+				for (const close of this.#popups) this.later(close);
+			}),
+		);
+	}
+
+	/**
+	 * Runs `operation` as one of the owner's: the callbacks it and the operations inside it produce (`later`) run once
+	 * the outermost one has ended, its state written and its moves queued.
+	 */
+	operation<T>(operation: () => T): T {
+		this.#depth += 1;
+		const result = operation();
+		this.#depth -= 1;
+		if (this.#depth === 0) for (const callback of this.#later.splice(0)) callback();
+		return result;
+	}
+
+	/** Calls `callback` once the current operation has ended; outside one, at once. */
+	later(callback: () => void): void {
+		if (this.#depth > 0) this.#later.push(callback);
+		else callback();
 	}
 
 	/**
@@ -129,9 +157,12 @@ export class PageHistory {
 	 * pending is dropped: the newest wins.
 	 */
 	push(url: string, state: EntryState): void {
-		this.#dropPushes();
-		for (const close of [...this.#closers, ...this.#popups]) close();
-		this.#ask({ kind: "push", url, state });
+		this.operation(() => {
+			this.#dropPushes();
+			for (const close of this.#closers) close();
+			for (const close of this.#popups) this.later(close);
+			this.#ask({ kind: "push", url, state });
+		});
 	}
 
 	/**
@@ -139,9 +170,11 @@ export class PageHistory {
 	 * push still pending is dropped. Answers a cancel: true when the push hadn't run yet (nothing more happens).
 	 */
 	pushSheet(state: EntryState, after: AfterPush): () => boolean {
-		this.#dropPushes();
 		const move: Move = { kind: "push", url: undefined, state, after };
-		this.#ask(move);
+		this.operation(() => {
+			this.#dropPushes();
+			this.#ask(move);
+		});
 		return () => {
 			this.#painting = this.#painting.filter((waiting) => waiting !== after);
 			const at = this.#moves.indexOf(move);
@@ -156,28 +189,32 @@ export class PageHistory {
 	 * replaces asked before (ahead of any push), so it lands on the entry the page goes to.
 	 */
 	replace(url: string | undefined, state: EntryState): void {
-		const move: Move = { kind: "replace", url, state };
-		const traversal = this.#moves.findLastIndex((pending) => pending.kind === "traverse");
-		if (traversal === -1 && !this.#traversing) {
-			this.#make(move);
-			return;
-		}
-		// After the traversal and the replaces asked before this one: in the order asked.
-		let at = traversal + 1;
-		while (this.#moves[at]?.kind === "replace") at += 1;
-		this.#moves.splice(at, 0, move);
+		this.operation(() => {
+			const move: Move = { kind: "replace", url, state };
+			const traversal = this.#moves.findLastIndex((pending) => pending.kind === "traverse");
+			if (traversal === -1 && !this.#traversing) {
+				this.#make(move);
+				return;
+			}
+			// After the traversal and the replaces asked before this one: in the order asked.
+			let at = traversal + 1;
+			while (this.#moves[at]?.kind === "replace") at += 1;
+			this.#moves.splice(at, 0, move);
+		});
 	}
 
 	/** A traversal to the entry `key` (a sheet's close: the entry below it), in order. */
 	traverse(key: string): void {
-		this.#ask({ kind: "traverse", key });
+		this.operation(() => this.#ask({ kind: "traverse", key }));
 	}
 
 	/** Registers a menu on screen until the returned release; `close` closes it. A push still pending is dropped. */
 	popup(close: () => void): () => void {
-		this.#dropPushes();
-		this.#popups.add(close);
-		this.changed();
+		this.operation(() => {
+			this.#dropPushes();
+			this.#popups.add(close);
+			this.changed();
+		});
 		return () => {
 			if (this.#popups.delete(close)) this.changed();
 		};
@@ -185,7 +222,8 @@ export class PageHistory {
 
 	/**
 	 * Whether the page's latest navigation is a traversal of the owner's own (one it queued, landing where it was told),
-	 * not the person's Back or Forward, a reload's or another move: the sheets repair a dead entry only after those.
+	 * not the person's Back or Forward, a reload's or another move: the sheets repair a dead entry only after those. It
+	 * holds where the sheets read it, since a navigation's `navigate` event fires before its `currententrychange`.
 	 */
 	get ownTraversal(): boolean {
 		return this.#ownTraversal;
@@ -201,12 +239,14 @@ export class PageHistory {
 		this.#painted = false;
 		const frame = ++this.#frame;
 		this.#window.requestAnimationFrame(() =>
-			this.#window.requestAnimationFrame(() => {
-				if (frame !== this.#frame) return;
-				this.#painted = true;
-				for (const waiting of this.#painting.splice(0)) waiting.painted();
-				this.#run();
-			}),
+			this.#window.requestAnimationFrame(() =>
+				this.operation(() => {
+					if (frame !== this.#frame) return;
+					this.#painted = true;
+					for (const waiting of this.#painting.splice(0)) this.later(waiting.painted);
+					this.#run();
+				}),
+			),
 		);
 	}
 
@@ -243,10 +283,11 @@ export class PageHistory {
 				const { committed, finished } = navigation.traverseTo(move.key, { info: OWN });
 				// Aborted by the person's own traversal (which dropped what was pending) or refused (the entry is gone):
 				// either way the next move's turn. `finished` settles as `committed` does; nothing waits on it.
-				const over = () => {
-					this.#traversing = false;
-					this.#run();
-				};
+				const over = () =>
+					this.operation(() => {
+						this.#traversing = false;
+						this.#run();
+					});
 				committed!.then(over, over);
 				finished!.catch(() => undefined);
 				break;
@@ -257,16 +298,17 @@ export class PageHistory {
 
 	/** The person moved the history: every pending move is dropped, and every push's wait for its paint. */
 	#dropAll(): void {
-		for (const move of this.#moves.splice(0)) if (move.kind === "push") move.after?.dropped();
-		for (const waiting of this.#painting.splice(0)) waiting.dropped();
+		for (const move of this.#moves.splice(0))
+			if (move.kind === "push" && move.after !== undefined) this.later(move.after.dropped);
+		for (const waiting of this.#painting.splice(0)) this.later(waiting.dropped);
 	}
 
 	/** Drops the pushes still pending (a newer push, a menu opening). */
 	#dropPushes(): void {
 		const kept: Move[] = [];
 		for (const move of this.#moves) {
-			if (move.kind === "push") move.after?.dropped();
-			else kept.push(move);
+			if (move.kind !== "push") kept.push(move);
+			else if (move.after !== undefined) this.later(move.after.dropped);
 		}
 		this.#moves = kept;
 	}
