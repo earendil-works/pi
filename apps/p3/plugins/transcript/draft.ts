@@ -28,8 +28,11 @@ export type DraftStore = {
 	readonly edit: (value: Message) => void;
 	/** After a send: empties the draft and clears the failure. */
 	readonly sent: () => void;
-	/** A send refused for `reason`: puts `message` back before the current draft, on a line of its own. */
-	readonly refused: (message: Message, reason: string) => void;
+	/**
+	 * A send refused for `reason` (`undefined`: the placing view's notice says why): puts `message` back before the
+	 * current draft, on a line of its own.
+	 */
+	readonly refused: (message: Message, reason: string | undefined) => void;
 	/** A stop failed for `reason`. */
 	readonly failed: (reason: string) => void;
 	/** Closes the failure's notice. */

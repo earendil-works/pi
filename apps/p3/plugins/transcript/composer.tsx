@@ -37,7 +37,7 @@ import {
 	toText,
 } from "./chips.tsx";
 import styles from "./composer.module.css";
-import type { ComposerProps } from "./contract.web.tsx";
+import { type ComposerProps, REFUSED_WITH_NOTICE } from "./contract.web.tsx";
 import { type DraftStore, useDraftStore } from "./draft.ts";
 import { messages } from "./messages.ts";
 import { MessageSuggestions } from "./suggestions.tsx";
@@ -84,7 +84,12 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 			actions.current?.clearHistory();
 			store.sent();
 			const { props, errorText } = latest.current;
-			void props.send(text, BACKGROUND_CONTEXT).catch((error: unknown) => store.refused(message, errorText(error)));
+			props.notice?.onClose();
+			void props
+				.send(text, BACKGROUND_CONTEXT)
+				.catch((error: unknown) =>
+					store.refused(message, error === REFUSED_WITH_NOTICE ? undefined : errorText(error)),
+				);
 		},
 		[store, touch],
 	);
@@ -93,11 +98,14 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 		if (sending === undefined || !store.take(sending.sent)) return;
 		void sending.sent.catch((error: unknown) => store.refused([sending.text], latest.current.errorText(error)));
 	}, [sending, store]);
+	// Not on a touch screen: the focus would raise the keyboard unasked.
+	const focusText = useCallback(() => {
+		if (!touch) actions.current?.focus({ at: "caret" });
+	}, [touch]);
 	const onClose = useCallback(() => {
 		store.dismiss();
-		// Not on a touch screen: the focus would raise the keyboard unasked.
-		if (!touch) actions.current?.focus({ at: "caret" });
-	}, [store, touch]);
+		focusText();
+	}, [store, focusText]);
 	const field = useMemo(
 		() => (
 			<Composer.InputGroup data-composer-field="">
@@ -109,7 +117,7 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 		),
 		[t, stoppable, stop],
 	);
-	const { footer, workspace } = props;
+	const { footer, workspace, notice } = props;
 	const suggestions = useMemo(() => <MessageSuggestions workspace={workspace} />, [workspace]);
 	const content = useMemo(
 		() => (
@@ -126,6 +134,18 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 					}}
 				>
 					<Composer.Header>
+						{notice === undefined ? null : (
+							<Notice
+								notice={{
+									kind: "event",
+									text: notice.text,
+									onClose: () => {
+										notice.onClose();
+										focusText();
+									},
+								}}
+							/>
+						)}
 						<DraftNotices onClose={onClose} store={store} />
 					</Composer.Header>
 					{field}
@@ -134,7 +154,7 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 				{suggestions}
 			</>
 		),
-		[field, footer, suggestions, store, stop, onClose],
+		[field, footer, notice, suggestions, store, stop, onClose, focusText],
 	);
 	return (
 		<DraftRoot actions={actions} draft={props.draft} onSubmit={onSubmit} store={store} touch={touch}>

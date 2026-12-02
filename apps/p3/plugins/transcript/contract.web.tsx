@@ -23,7 +23,8 @@ export type ComposerProps = {
 	readonly workspace: string;
 	/**
 	 * Sends the message's text. The field empties at once; a rejected send comes back before what was written since,
-	 * with the reason above the field. Read at send time: a new function each render is fine.
+	 * with the reason above the field (for `REFUSED_WITH_NOTICE`, `notice` gives the reason). Read at send time: a new
+	 * function each render is fine.
 	 */
 	readonly send: (text: string, context: Context) => Promise<unknown>;
 	/**
@@ -37,11 +38,23 @@ export type ComposerProps = {
 	 */
 	readonly sending?: { readonly text: string; readonly sent: Promise<unknown> } | undefined;
 	/**
+	 * An event notice from the placing view (a refused model pick), shown above the field before the draft's notices;
+	 * its × and the next send call `onClose`. Keep the same object while it shows: a new one renders the composer's
+	 * root again.
+	 */
+	readonly notice?: { readonly text: string; readonly onClose: () => void } | undefined;
+	/**
 	 * Items for the row below the field that are not sent (model pickers, figures). Memoize it: a new element renders
 	 * the composer's root again.
 	 */
 	readonly footer?: ReactNode;
 };
+
+/**
+ * What a placing view's `send` rejects with when its `notice` says why (a model pick refused before the message could
+ * go): the text comes back, with no second notice. A string, so it compares equal across plugin bundles.
+ */
+export const REFUSED_WITH_NOTICE = "transcript.composer.refused-with-notice";
 
 /** The composer (see `ComposerProps`); offered by the transcript plugin's web facet. */
 export const Composer = defineComponent<ComposerProps>("transcript.composer");

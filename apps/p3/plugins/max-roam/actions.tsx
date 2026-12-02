@@ -1,8 +1,8 @@
 // The composer's footer items, after p2 Elanor's (plugins/chat/composer.tsx) and Elanor's composer example: the model
 // and thinking pickers (ghost triggers, each a direct child of `Composer.Footer`) and, at its end, the figures
 // (context, cache hit, cost), wired to p3. The models come from `SessionModels` (per login the session may Use), the
-// choice is the session's (`SessionObject.setModel`, the Manage tick), the figures from the transcript's last
-// assistant usage and the conversation's `pi.usage` ledger.
+// choice is the session's (`SessionObject.setModel`, the Manage tick; a pick shows before the server takes it, see
+// model-choice.ts), the figures from the transcript's last assistant usage and the conversation's `pi.usage` ledger.
 
 import {
 	announce,
@@ -17,13 +17,11 @@ import styles from "./chat/chat.module.css";
 import { CacheDetail, ContextDetail, CostDetail, Figure } from "./chat/figures.tsx";
 import { useCoarsePointer } from "./chat/media.ts";
 import { cacheHitRate } from "./model/index.ts";
+import type { Choice } from "./model-choice.ts";
 import type { ModelFacts } from "./model-facts.ts";
-import { groupedModels, providerOrder, recentProviders, searchedModels, usedProvider } from "./model-list.ts";
+import { groupedModels, isSearch, providerOrder, recentProviders, searchedModels } from "./model-list.ts";
 import { Dropdown, SearchableDropdown, Skeleton } from "./ui/index.ts";
 import { useLoading } from "./ui/skeleton/use-loading.ts";
-
-/** What a pick asks for: a model (its picker value) or a thinking level. */
-export type Choice = { readonly value?: string; readonly thinkingLevel?: string };
 
 /**
  * The model and thinking level, in the composer's footer; only who may Manage the session chooses. Must sit inside
@@ -40,44 +38,49 @@ export function ModelPickers({
 }) {
 	const { loading, listed, byId } = facts;
 	const arrived = useLoading(loading).arrived ? styles.arrived : undefined;
-	const [picking, setPicking] = useState(false);
 	const [query, setQuery] = useState("");
-	// The list (model-list.ts): grouped by provider before anything is typed, one list by match while searching.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `picking` says when the list opens.
+	// Read from device storage when the list opens, not on every render.
+	const [recent, setRecent] = useState(recentProviders);
+	const current = facts.provider;
 	const order = useMemo(
 		() =>
 			providerOrder(
 				listed.map((each) => each.provider),
-				recentProviders(),
-				facts.value === null ? undefined : byId.get(facts.value)?.providerName,
+				recent,
+				current,
 			),
-		[listed, byId, facts.value, picking],
+		[listed, recent, current],
 	);
 	const groups = useMemo(() => groupedModels(listed, order), [listed, order]);
-	const found = useMemo(() => searchedModels(listed, query, order), [listed, query, order]);
-	const shown = query.trim() ? found : groups.flatMap((group) => group.models);
-	const ids = useMemo(() => shown.map((each) => each.id), [shown]);
+	const all = useMemo(() => groups.flatMap((group) => group.models.map((each) => each.id)), [groups]);
+	const searching = isSearch(query);
+	const found = useMemo(
+		() => (searching ? searchedModels(listed, query, order) : []),
+		[searching, listed, query, order],
+	);
+	const foundIds = useMemo(() => found.map((each) => each.id), [found]);
 	const modelFocus = useBackToText();
 	const thinkingFocus = useBackToText();
 	return (
 		<>
 			<SearchableDropdown.Root
-				items={ids}
-				filter={null}
+				items={all}
+				// Base UI's filter decides only whether an item matches, not the order: the search passes its ranked results.
+				filteredItems={searching ? foundIds : all}
+				// Enter takes the first result while typing, until another is highlighted (spec row).
+				autoHighlight
 				onInputValueChange={setQuery}
 				value={facts.value}
 				disabled={disabled || loading}
-				open={picking}
 				onOpenChange={(open, details) => {
-					setPicking(open);
-					if (!open) modelFocus.closed(details.reason);
+					if (open) setRecent(recentProviders());
+					else modelFocus.closed(details.reason);
 				}}
 				onValueChange={(next) => {
 					if (next === null) return;
 					const entry = byId.get(next);
 					if (entry === undefined) return;
-					usedProvider(entry.providerName);
-					onChoose({ value: next });
+					onChoose({ kind: "model", entry });
 					modelFocus.picked(`Model: ${entry.model.name} (${entry.providerName})`);
 				}}
 			>
@@ -96,10 +99,8 @@ export function ModelPickers({
 						) : (
 							<>
 								<span className={`${styles.modelName} ${arrived ?? ""}`}>{facts.name ?? "Default model"}</span>
-								{facts.value !== null && (
-									<span className={`${styles.modelProvider} ${arrived ?? ""}`}>
-										({byId.get(facts.value)?.providerName})
-									</span>
+								{facts.provider !== undefined && (
+									<span className={`${styles.modelProvider} ${arrived ?? ""}`}>({facts.provider})</span>
 								)}
 							</>
 						)}
@@ -117,7 +118,7 @@ export function ModelPickers({
 							</SearchableDropdown.InputGroup>
 							<SearchableDropdown.Empty>No models found.</SearchableDropdown.Empty>
 							<SearchableDropdown.List>
-								{query.trim()
+								{searching
 									? found.map((each) => (
 											<SearchableDropdown.Item key={each.id} value={each.id}>
 												{each.name}
@@ -150,7 +151,7 @@ export function ModelPickers({
 					}}
 					onValueChange={(next) => {
 						if (next === null) return;
-						onChoose({ thinkingLevel: next });
+						onChoose({ kind: "thinking", level: next });
 						thinkingFocus.picked(`Thinking level: ${next}`);
 					}}
 				>

@@ -6,8 +6,10 @@ import type { ModelChoice } from "@earendil-works/p3/v1";
 import { type LoginModels, loginOfProvider, type ModelInfo } from "../providers/contract.ts";
 import type { ListedModel } from "./model-list.ts";
 
-/** p3's thinking levels (the sessions contract's `ThinkingLevel`). */
-const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+type ThinkingLevel = ModelChoice["thinking"];
+
+/** p3's thinking levels, in the sessions contract's order. */
+const THINKING_LEVELS: readonly ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 /** The separator in a picker value: a login's thing id holds no NUL. */
 const SEP = "\u0000";
@@ -23,10 +25,12 @@ export type ModelFacts = {
 	readonly chosen: ModelChoice | null | undefined;
 	readonly value: string | null;
 	readonly name: string | undefined;
-	readonly thinkingLevels: readonly string[];
-	readonly thinkingLevel: string | undefined;
+	readonly thinkingLevels: readonly ThinkingLevel[];
+	readonly thinkingLevel: ThinkingLevel | undefined;
 	/** The window of the model that answers (the chosen one, else the one that answered last). */
 	readonly contextWindow: number | null | undefined;
+	/** The provider of the model that answers, as for `contextWindow`; the picker lists it first. */
+	readonly provider: string | undefined;
 	readonly listed: readonly ListedModel[];
 	readonly byId: ReadonlyMap<string, Entry>;
 };
@@ -46,7 +50,7 @@ export function modelFacts(
 		for (const model of login.models) {
 			const id = `${login.login}${SEP}${model.id}`;
 			byId.set(id, { login: login.login, providerName: login.providerName, model });
-			listed.push({ id, provider: login.providerName, name: model.name });
+			listed.push({ id, provider: login.providerName, name: model.name, model: model.id });
 		}
 	}
 	const chosenEntry = chosen == null ? undefined : byId.get(`${chosen.login}${SEP}${chosen.model}`);
@@ -59,9 +63,10 @@ export function modelFacts(
 		chosen,
 		value: chosenEntry === undefined || chosen == null ? null : `${chosen.login}${SEP}${chosen.model}`,
 		name: entry?.model.name ?? (chosen == null ? actual?.model : chosen.model),
-		thinkingLevels: entry === undefined || entry.model.reasoning ? [...THINKING_LEVELS] : [],
+		thinkingLevels: entry === undefined || entry.model.reasoning ? THINKING_LEVELS : [],
 		thinkingLevel: chosen?.thinking,
 		contextWindow: entry?.model.contextWindow ?? (models === undefined ? undefined : null),
+		provider: entry?.providerName,
 		listed,
 		byId,
 	};

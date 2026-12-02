@@ -33,7 +33,7 @@ import type { TranscriptItem } from "@earendil-works/pi-durable";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SessionModels } from "../providers/contract.ts";
 import type { ComposerProps } from "../transcript/contract.web.tsx";
-import { type Choice, ConversationStatus, ModelPickers } from "./actions.tsx";
+import { ConversationStatus, ModelPickers } from "./actions.tsx";
 import styles from "./chat/chat.module.css";
 import { ChatView } from "./chat/chat-view.tsx";
 import { StepsView } from "./chat/steps.tsx";
@@ -53,6 +53,7 @@ import {
 import { RoamComposer } from "./composer.tsx";
 import { type EntriesReader, useEarlier } from "./earlier.ts";
 import { buildTranscript, type ChatItem, chatItems, DEFAULT_DETAIL, type TranscriptData } from "./model/index.ts";
+import { useModelChoice } from "./model-choice.ts";
 import { modelFacts } from "./model-facts.ts";
 import roam from "./roam.module.css";
 import { toolActivities } from "./tools.ts";
@@ -275,32 +276,15 @@ export function RoamSessionView(props: {
 		const message = entry?.model?.[0];
 		return message !== undefined && "role" in message && message.role === "assistant" ? message : undefined;
 	}, [entries]);
+	const { chosen, choose, notice, applied: modelApplied } = useModelChoice(row?.model, modelSetter);
 	const facts = useMemo(
 		() =>
 			modelFacts(
 				models,
-				row === undefined ? undefined : row.model,
+				chosen,
 				lastAssistant === undefined ? undefined : { provider: lastAssistant.provider, model: lastAssistant.model },
 			),
-		[models, row, lastAssistant],
-	);
-	const choose = useCallback(
-		(choice: Choice) => {
-			if (modelSetter === undefined) return;
-			const current = row?.model ?? null;
-			let next = current;
-			if (choice.value !== undefined) {
-				const entry = facts.byId.get(choice.value);
-				if (entry === undefined) return;
-				next = { login: entry.login, model: entry.model.id, thinking: current?.thinking ?? "medium" };
-			} else if (choice.thinkingLevel !== undefined) {
-				if (current === null) return;
-				// The picker offers only the model's levels (`facts.thinkingLevels`), each a `ThinkingLevel`.
-				next = { ...current, thinking: choice.thinkingLevel as typeof current.thinking };
-			}
-			void modelSetter.setModel({ model: next }, BACKGROUND_CONTEXT).catch(() => {});
-		},
-		[modelSetter, row, facts.byId],
+		[models, chosen, lastAssistant],
 	);
 	const detail = shownSteps(views);
 	const loading = view === undefined || view === null;
@@ -331,8 +315,14 @@ export function RoamSessionView(props: {
 			<RoamComposer
 				footer={footer}
 				draft={session}
-				send={(text, ctx) => sender.send({ text, requestId: crypto.randomUUID() }, ctx)}
+				send={async (text, ctx) => {
+					// A pick applies before the next message is sent (Max's Composer spec, "Pick a model / level"). If the pick
+					// is refused, so is the send; the pick's notice says why (the owner's decision).
+					await modelApplied();
+					return sender.send({ text, requestId: crypto.randomUUID() }, ctx);
+				}}
 				sending={sending}
+				notice={notice}
 				stop={stopper === undefined || !transcript.busy ? undefined : (ctx) => stopper.stop(ctx)}
 				workspace={session}
 			/>
