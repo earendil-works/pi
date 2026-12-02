@@ -2,8 +2,8 @@ import { arr, obj, str } from "@earendil-works/pi-schema";
 import {
 	type AcceptsTable,
 	contribute,
+	defineDocument,
 	defineFacet,
-	defineState,
 	deriveTyped,
 	followNative,
 	forbidden,
@@ -41,7 +41,7 @@ const PORTS_ACCEPTS: AcceptsTable<typeof Ports> = { 3: {} };
  * Sessions archived while their forwards on Radius machines are still to be closed: kept until every machine took it,
  * so an offline machine is tried again when the next archive comes, or the server starts.
  */
-const MachineCleanups = defineState("p2.ports-machine-cleanups", {
+const MachineCleanups = defineDocument("p2.ports-machine-cleanups", {
 	schema: obj({ sessions: arr(str()) }),
 	version: 1,
 	initial: () => ({ sessions: [] }),
@@ -56,7 +56,7 @@ export default defineFacet((host) => {
 		const server = self.get(Server, {});
 		const envs = self.get(EnvService, {});
 		const managers = nativeOf(self, EnvManagers, "The SSH manager");
-		const cleanups = self.state(MachineCleanups);
+		const cleanups = self.document(MachineCleanups);
 		self.contribute(SessionArchived, {
 			"ports-machines": async (session, ctx) => {
 				await cleanups.change((draft) => {
