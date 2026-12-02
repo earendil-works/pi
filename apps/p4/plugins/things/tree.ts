@@ -367,7 +367,17 @@ export class TreeWrites {
 		if ((await tx.get(this.#t.workspaces, { workspace: thing })) === undefined) {
 			throw invalid("args", `things: no thing ${thing}`);
 		}
-		tx.update(this.#t.workspaces, { workspace: thing }, { name, sort: foldName(name) });
+		return this.renameWorkspace(tx, thing, name);
+	}
+
+	/**
+	 * Renames workspace `workspace`'s line, if there is one: the caller's check decides (`Workspace.renameWorkspace`'s
+	 * refuses an id of no live workspace right below, an archived one as one of none).
+	 */
+	async renameWorkspace(tx: Tx, workspace: string, name: string): Promise<null> {
+		if ((await tx.get(this.#t.workspaces, { workspace })) !== undefined) {
+			tx.update(this.#t.workspaces, { workspace }, { name, sort: foldName(name) });
+		}
 		return null;
 	}
 
@@ -380,7 +390,14 @@ export class TreeWrites {
 		if ((await tx.get(this.#t.workspaces, { workspace: thing })) === undefined) {
 			throw invalid("args", `things: no thing ${thing}`);
 		}
-		tx.update(this.#t.workspaces, { workspace: thing }, { view });
+		return this.setWorkspaceView(tx, thing, view);
+	}
+
+	/** Sets the view workspace `workspace` opens with, if there is one: the caller's check decides (`renameWorkspace`). */
+	async setWorkspaceView(tx: Tx, workspace: string, view: string): Promise<null> {
+		if ((await tx.get(this.#t.workspaces, { workspace })) !== undefined) {
+			tx.update(this.#t.workspaces, { workspace }, { view });
+		}
 		return null;
 	}
 

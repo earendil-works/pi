@@ -1031,7 +1031,11 @@ its `made` yet ("still being set up"), since its hook would make things in a wor
   agent also that session: archiving either takes it, and it comes back only when both are live. Restoring one of the
   two while the other stays archived gives the row the other's value, so that one's restore brings it back exactly.
   Example: Deploy fix's agent put into Ops; Deploy fix archived, then Ops; Deploy fix restored: the agent's row in Ops
-  stays out with Ops, and comes back with it.
+  stays out with Ops, and comes back with it. A restore is one computation over this rule: a row of an archive it
+  involves (its target's, those of the workspaces between) comes back exactly when every workspace it names is live
+  after it, else it takes the stamp of one it names that stays archived; so one archive of a parent restored one
+  child at a time brings a row naming two children back with the second. It reads everything it changes first, then
+  writes, its work growing with the rows it brings back and those they name.
 - **Removal:** a workspace's removal clears its archived descendants as the live ones; `removeWorkspace` removes an
   archived workspace right below as a live one (Delete in its parent's Archived fold). A thing whose last live link
   goes while archived links keep it is archived with them, everyone's marks on it too; restoring one of them brings it
@@ -1919,8 +1923,10 @@ Server code asks only the few questions it has (a caller's things of a kind or i
   child lines of the workspace, the caller's parties' member rows at them, their switches) and judged by the same access
   rules over the workspace's live access, when the fold opens, after each archive, restore or removal of an archived
   workspace that changes what is archived right below it (the only writes of archived rows a caller makes; they ask
-  every archived roots list too), and when who is present at or above it or the caller's groups change; a closed fold
-  reads nothing. A row's facts, a rename, a link or a tick never read it again. Each is paged with its own `more` and
+  every archived roots list too), and when who is present at or above it (a person, group or agent put in or out,
+  shown or hidden; a thing's switch decides nobody's presence) or the caller's groups change; a closed fold reads
+  nothing, and an open one reads once per write that changes it. A row's facts, a rename, a link, a tick or a thing's
+  switch never read it again. Each is paged with its own `more` and
   has **no count** (a count would read every child, and count what the caller may not open). An archived workspace
   deeper down is reached by restoring the one above it, or by id through the nearest live workspace above. A page
   showing a workspace that gets archived meanwhile shows it not available (section 21); nothing navigates away.

@@ -7,7 +7,8 @@
 // line's place or its people from above) or the person (their groups). What is archived below a workspace changes
 // only by an archive, a restore or the removal of an archived workspace, which the caches can't tell: those writes ask
 // the archived children lists of the workspaces they changed, and every archived roots list, after their commit
-// (`archived`). Each list asked once per commit.
+// (`archived`), naming the write's turn, so a list whose read started after that write (a commit's ask of it already
+// read it again) is not read twice for it. Each list asked once per commit.
 
 import type { WorkspaceLine } from "./caches.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
@@ -20,11 +21,12 @@ export type RootsWatch = {
 	parties: readonly string[];
 	/** The workspaces its rows show now (a live list's: a rename re-rows them), or none (an archived one's). */
 	shows(workspace: string): boolean;
-	ask(): void;
+	/** Asks it again; `since`: only if it hasn't read since that turn (an archive-family write's, `World.turn`). */
+	ask(since?: number): void;
 };
 
 /** An archived children list's filing: its workspace, its person and how to ask it. */
-export type ChildrenWatch = { readonly workspace: string; readonly person: string; ask(): void };
+export type ChildrenWatch = { readonly workspace: string; readonly person: string; ask(since?: number): void };
 
 /** What one commit changed that these lists read (`World.apply`'s part of it). */
 export type WatchedChanges = {
@@ -74,14 +76,14 @@ export class ListWatches {
 	}
 
 	/**
-	 * Asks the archived lists an archive-family write changed (after its commit): the archived children lists of
-	 * `under`, and every archived roots list (such writes are rare acts).
+	 * Asks the archived lists an archive-family write of turn `turn` changed (after its commit): the archived children
+	 * lists of `under`, and every archived roots list (such writes are rare acts).
 	 */
-	archived(under: ReadonlySet<string>): void {
+	archived(under: ReadonlySet<string>, turn: number): void {
 		const asked = new Set<RootsWatch | ChildrenWatch>();
 		for (const workspace of under) for (const watch of this.#children.get(workspace) ?? []) asked.add(watch);
 		for (const watch of this.#roots) if (watch.archived) asked.add(watch);
-		for (const watch of asked) watch.ask();
+		for (const watch of asked) watch.ask(turn);
 	}
 
 	/**

@@ -41,7 +41,7 @@ import { AccessRules, computeAccess, type MakesBasis, partyKeysOf, type Who } fr
 import type { ArchivedSource } from "./archived-lists.ts";
 import type { Caches, MemberLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
-import { type Caller, partyKey, partyOf } from "./contract.ts";
+import { type Caller, namesParty, partyKey, partyOf } from "./contract.ts";
 import { entriesOfRow, personOf } from "./entries.ts";
 import { FiledBelow } from "./filed-below.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
@@ -165,7 +165,8 @@ export type WorldSources = {
 	readonly summaries: SummaryReads;
 	readonly worldViews: () => ReadonlyMap<string, TableItem<WorldView>>;
 	/** An archived list's rows, read at the store's turn (the store's read of `archived-lists.ts`). */
-	readonly archived: (source: ArchivedSource) => Promise<ChildRow[]>;
+	/** Reads an archived list in a transaction of the store's, calling `started` as its turn on the line comes. */
+	readonly archived: (source: ArchivedSource, started: () => void) => Promise<ChildRow[]>;
 };
 
 /** Which children list one screen asks for: whose children, as whom, of which workspace kinds (none: every one). */
@@ -176,6 +177,10 @@ type ArchivedList = {
 	readonly source: ArchivedSource;
 	readonly observer: FollowObserver<unknown>;
 	attached: boolean;
+	/** Whether a read is asked whose turn on the store's line hasn't come yet. */
+	queued: boolean;
+	/** The turn its latest read started at (`World.turn`), 0 before any. */
+	readAt: number;
 };
 
 /** No roots list is patched by key (`RowsSource`'s row of a key). */
@@ -235,7 +240,8 @@ export class World {
 	readonly #roots = new Set<RowsSource<typeof ChildRow>>();
 	readonly #archived = new Set<ArchivedList>();
 	/** Reads an archived list's rows at the store's turn (`archived-lists.ts`). */
-	readonly #readArchived: (source: ArchivedSource) => Promise<ChildRow[]>;
+	readonly #readArchived: (source: ArchivedSource, started: () => void) => Promise<ChildRow[]>;
+	#turns = 0;
 	readonly #listsAt = new Map<string, Set<AskedSource>>();
 	readonly #listsOf = new Map<string, Set<AskedSource>>();
 	/** The computed lists showing each party (by its key), and the keys each shows: a label routed by key. */
@@ -432,8 +438,8 @@ export class World {
 		observer: FollowObserver<unknown>,
 	): Promise<FollowAttachment<readonly ChildRow[]> | undefined> {
 		if (!this.open) return undefined;
-		const list: ArchivedList = { source, observer, attached: true };
-		const ask = () => queueMicrotask(() => void this.#reread(list));
+		const list: ArchivedList = { source, observer, attached: true, queued: false, readAt: 0 };
+		const ask = (since?: number) => this.#askArchived(list, since);
 		const unwatch =
 			source.of === "roots"
 				? this.#watches.roots({
@@ -451,11 +457,35 @@ export class World {
 			this.#archived.delete(list);
 		};
 		try {
-			return { value: sorted(await this.#readArchived(source), ChildRowOrder), detach };
+			return { value: sorted(await this.#readArchived(source, () => this.#started(list)), ChildRowOrder), detach };
 		} catch (error) {
 			detach();
 			throw error;
 		}
+	}
+
+	/**
+	 * Asks archived list `list` to be read again after the running batch: once while a read asked waits for its turn,
+	 * and, for an archive-family write of turn `since`, not when a read started after it (that read saw the write).
+	 */
+	#askArchived(list: ArchivedList, since?: number): void {
+		if (list.queued || (since !== undefined && list.readAt > since)) return;
+		list.queued = true;
+		queueMicrotask(() => void this.#reread(list));
+	}
+
+	/** A read of archived list `list` got its turn on the store's line: what is asked from now on needs another. */
+	#started(list: ArchivedList): void {
+		list.queued = false;
+		list.readAt = this.turn();
+	}
+
+	/**
+	 * The next turn on the store's line, for a write or read that holds it (the archive-family writes' and the archived
+	 * lists' reads): what came before it is in what it read.
+	 */
+	turn(): number {
+		return ++this.#turns;
 	}
 
 	/** Reads archived list `list` again and tells its rows whole, unless it was let go of meanwhile. */
@@ -463,10 +493,11 @@ export class World {
 		if (!list.attached) return;
 		this.#context.telemetry.metrics?.counter("things.world.archived").add(1);
 		try {
-			const rows = sorted(await this.#readArchived(list.source), ChildRowOrder);
+			const rows = sorted(await this.#readArchived(list.source, () => this.#started(list)), ChildRowOrder);
 			// A call of an attachment Chord let go of meanwhile counts nothing (Chord §11).
 			list.observer.advance({ kind: "value", value: rows, ops: [["r", rows]], retired: false }, this.#context);
 		} catch (error) {
+			list.queued = false;
 			list.observer.end({ kind: "failed", error });
 		}
 	}
@@ -647,6 +678,8 @@ export class World {
 		}
 		for (const { before, after } of switches) {
 			const row = (after ?? before)!;
+			// A thing's switch decides nobody's presence or roots.
+			if (!namesParty(row.itemKey)) continue;
 			parties.add(row.itemKey);
 			presence.add(row.workspace);
 		}
@@ -665,11 +698,12 @@ export class World {
 	}
 
 	/**
-	 * An archive, a restore or the removal of an archived workspace committed (the store's write, after its commit):
-	 * the archived children lists of `under` and every archived roots list read again (`list-watches.ts`).
+	 * An archive, a restore or the removal of an archived workspace of turn `turn` committed (the store's write, after
+	 * its commit): the archived children lists of `under` and every archived roots list read again, unless read since
+	 * (`list-watches.ts`).
 	 */
-	archivedChanged(under: ReadonlySet<string>): void {
-		if (!this.#closed) this.#watches.archived(under);
+	archivedChanged(under: ReadonlySet<string>, turn: number): void {
+		if (!this.#closed) this.#watches.archived(under, turn);
 	}
 
 	/** The party keys person `person`'s lists are filed by: their own and their groups'. */

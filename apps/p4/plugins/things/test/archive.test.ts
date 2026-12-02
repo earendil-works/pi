@@ -9,19 +9,31 @@
 // restore bringing it back.
 
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { bool, BACKGROUND_CONTEXT as context, defineFacet, defineMark, type Reference } from "@earendil-works/p4/v1";
-import { serveMarks } from "@earendil-works/p4/v1/server";
+import {
+	bool,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	defineMark,
+	defineWorkspace,
+	obj,
+	type Reference,
+} from "@earendil-works/p4/v1";
+import { serveMarks, workspaceServer } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { type Party, partyKey, type Source } from "../contract.ts";
 import type { World as TheWorld } from "../world.ts";
-import { Board, TestLeaf } from "./kinds.ts";
+import { Board, TestLeaf, TestSession } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 const Pinned = defineMark("test.pinned", bool(), false);
 const MARKS = { name: "p4-test-marks", facet: defineFacet((host) => serveMarks(host, [Pinned])) };
+/** A workspace kind that holds workspaces and has a session's agents (a coordinator's). */
+const AgentContainer = defineWorkspace("test.cohort", { leaf: false, agent: true, makers: "anyone", input: obj({}) });
+const COHORT = { name: "p4-test-cohort", facet: defineFacet((host) => workspaceServer(host, AgentContainer, {})) };
 
 let w: World;
 let engine: TheWorld;
@@ -29,7 +41,7 @@ let store: Reference<typeof ThingsStore>;
 let pi: string;
 
 beforeEach(async () => {
-	({ w, engine } = await worldWithEngine(context, [MARKS]));
+	({ w, engine } = await worldWithEngine(context, [MARKS, COHORT]));
 	store = await w.host.get(ThingsStore, {}, context);
 	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 });
@@ -397,5 +409,117 @@ describe("a row's stamp is the archive that holds it out (Astra, round 8)", () =
 		);
 		await archive(pi, a, false);
 		assert.deepEqual(valuesOf("workspace-members", inB), [0]);
+	});
+});
+
+describe("a restore is one computation: a row of an archive it involves comes back iff every workspace it names is live after it", () => {
+	/** Waits until every committed make has run its `made` (an archive waits for them). */
+	const drained = () =>
+		eventually(
+			() => store.madePending.value.length,
+			(n) => n === 0,
+		);
+
+	// Astra, round 9: one archive of Team stamps both siblings and the rows between them with one value.
+	for (const restored of ["place", "session"] as const) {
+		it(`restoring only the ${restored} of one archive leaves out the rows naming both while the other stays archived`, async () => {
+			const team = await workspace(pi, "Team");
+			const a = await workspace(team, "A", TestSession.name);
+			const b = await workspace(team, "B");
+			const agent: Party = { kind: "agent", session: a };
+			const key = partyKey(agent);
+			await store.putParty({ workspace: b, party: agent, source: BY }, context);
+			await store.setTicks(
+				{ source: BY, ticks: [{ workspace: b, thing: b, party: agent, tick: "link", gives: true }] },
+				context,
+			);
+			await store.setSwitch({ workspace: b, item: { kind: "party", party: agent }, shown: false }, context);
+			await drained();
+			await archive(pi, team);
+			const stamp = lineValue(team)!;
+			const spanning = () =>
+				["workspace-members", "ticks", "switches"].flatMap((table) =>
+					valuesOf(table, (row) => row.workspace === b && (row.partyKey === key || row.itemKey === key)),
+				);
+			await archive(pi, restored === "place" ? b : a, false);
+			assert.deepEqual([lineValue(a), lineValue(b)], restored === "place" ? [stamp, 0] : [0, stamp]);
+			assert.deepEqual(spanning(), [stamp, stamp, stamp]);
+			// The other's restore (now right below the live Team) brings them back.
+			await archive(team, restored === "place" ? a : b, false);
+			assert.deepEqual(spanning(), [0, 0, 0]);
+		});
+	}
+
+	// Astra, round 9: S archived alone, then Team; S's restore brings Team back too, and every read comes before the
+	// writes (a line read after a bulk write is refused).
+	it("restores through an archived ancestor whose agent sits elsewhere, reading everything before it writes", async () => {
+		const team = await workspace(pi, "Team", AgentContainer.name);
+		const inside = await workspace(team, "Inside");
+		const s = await workspace(team, "S", TestSession.name);
+		const other = await workspace(pi, "Other");
+		const sAgent: Party = { kind: "agent", session: s };
+		const teamAgent: Party = { kind: "agent", session: team };
+		await store.putParty({ workspace: inside, party: sAgent, source: BY }, context);
+		await store.putParty({ workspace: other, party: teamAgent, source: BY }, context);
+		await drained();
+		await archive(team, s);
+		await archive(pi, team);
+		await archive(pi, s, false);
+		assert.equal(lineValue(team), 0);
+		assert.equal(lineValue(s), 0);
+		assert.ok(lineValue(inside)! > 0);
+		// Inside stays archived and holds S's agent's row out with its own stamp; Team's agent is back in Other.
+		assert.deepEqual(
+			valuesOf("workspace-members", (r) => r.workspace === inside && r.partyKey === partyKey(sAgent)),
+			[lineValue(inside)],
+		);
+		assert.deepEqual(
+			valuesOf("workspace-members", (r) => r.workspace === other && r.partyKey === partyKey(teamAgent)),
+			[0],
+		);
+		await archive(team, inside, false);
+		assert.deepEqual(
+			valuesOf("workspace-members", (r) => r.workspace === inside && r.partyKey === partyKey(sAgent)),
+			[0],
+		);
+	});
+
+	// Astra, round 9: each of n sessions' agents put into a destination of its own; a restore of the sessions alone
+	// names each agent key a bounded number of times, never once per destination.
+	it("binds a number of agent keys linear in the rows it moves, however the rows spread over destinations", async (t) => {
+		const samples: number[] = [];
+		for (const n of [8, 16]) {
+			const project = await workspace(pi, `Project ${n}`);
+			const elsewhere = await workspace(pi, `Elsewhere ${n}`);
+			for (let i = 0; i < n; i++) {
+				const session = await workspace(project, `S${i}`, TestSession.name);
+				const destination = await workspace(elsewhere, `B${i}`);
+				await store.putParty({ workspace: destination, party: { kind: "agent", session }, source: BY }, context);
+			}
+			await drained();
+			await archive(pi, project);
+			await archive(pi, elsewhere);
+			const db = new DatabaseSync(":memory:");
+			const statement = Object.getPrototypeOf(db.prepare("select 1"));
+			const run = statement.run;
+			let keys = 0;
+			const mocked = t.mock.method(statement, "run", function (this: { sourceSQL: string }, ...params: unknown[]) {
+				if (this.sourceSQL.startsWith("UPDATE")) {
+					for (const value of params) {
+						if (typeof value === "string" && value.startsWith('["agent/')) keys += JSON.parse(value).length;
+					}
+				}
+				return run.apply(this, params);
+			});
+			try {
+				await archive(pi, project, false);
+			} finally {
+				mocked.mock.restore();
+				db.close();
+			}
+			samples.push(keys);
+		}
+		assert.ok(samples[0]! > 0, `${samples}`);
+		assert.ok(samples[1]! <= 2.5 * samples[0]!, `${samples}`);
 	});
 });

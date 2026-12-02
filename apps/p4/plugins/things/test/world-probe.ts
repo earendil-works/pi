@@ -94,7 +94,11 @@ function sourcesOf(
 
 /** The store's read of an archived list at its turn, over the probe's tables and `world`'s rules (as the store's). */
 function readArchived(self: StoreSelf<P4Principal>, t: Tables, world: () => World): WorldSources["archived"] {
-	return (source) => self.tx(async (tx) => archivedRows(tx, t, world().listReads(), source), context);
+	return (source, started) =>
+		self.tx(async (tx) => {
+			started();
+			return archivedRows(tx, t, world().listReads(), source);
+		}, context);
 }
 
 /** The probe's kinds: the board, plain workspaces and `more` workspace kinds; `marks` declared. */
@@ -306,14 +310,15 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 	/** Archives (`archived`) or restores workspace `thing` through `parent` as the store does, in one commit. */
 	const archive = async (parent: string, thing: string, archived: boolean) => {
 		const changes = { archivedUnder: new Set<string>() };
-		const after = await self.tx(
-			(tx) =>
-				archived
-					? archives.archive(tx, { parent, thing }, undefined, () => {}, changes)
-					: archives.restore(tx, { parent, thing }, undefined, () => {}, changes),
-			context,
-		);
-		world.archivedChanged(changes.archivedUnder);
+		let turn = 0;
+		const after = await self.tx(async (tx) => {
+			const done = await (archived
+				? archives.archive(tx, { parent, thing }, undefined, () => {}, changes)
+				: archives.restore(tx, { parent, thing }, undefined, () => {}, changes));
+			turn = world.turn();
+			return done;
+		}, context);
+		world.archivedChanged(changes.archivedUnder, turn);
 		return after;
 	};
 	return {

@@ -441,3 +441,37 @@ describe("the archived folds, told by the writes that change them (Astra, round 
 		}
 	});
 });
+
+describe("an archived fold reads once per write that changes it (Astra, round 9)", () => {
+	it("reads an open archived roots fold once for an archive and once for a restore, though its commit asks it too", async () => {
+		const team = await workspace(pi, "Team");
+		const b = await workspace(team, "B");
+		const ann = await person("Ann", b);
+		await holding(ann.principal, RootsList, { archived: true }, async (h, ctx) => {
+			const count = () => w.count("things.world.archived");
+			let start = count();
+			await store.setArchived({ parent: team, thing: b, archived: true }, context);
+			await shows(h, ["B"], ctx);
+			const archived = count() - start;
+			start = count();
+			await store.setArchived({ parent: team, thing: b, archived: false }, context);
+			await shows(h, [], ctx);
+			assert.deepEqual([archived, count() - start], [1, 1]);
+		});
+	});
+
+	it("reads no archived fold again for a thing's switch: it decides nobody's presence", async () => {
+		const team = await workspace(pi, "Team");
+		const kid = await workspace(team, "Kid");
+		const ann = await person("Ann", team);
+		await store.setArchived({ parent: team, thing: kid, archived: true }, context);
+		const thing = await store.make({ kind: Board.name, name: "Board", workspace: pi, input: {}, by: BY }, context);
+		await holding(ann.principal, ChildrenList, { workspace: team, kinds: "", archived: true }, async (h) => {
+			assert.deepEqual(names(h.rows()), ["Kid"]);
+			const start = w.count("things.world.archived");
+			await store.setSwitch({ workspace: team, item: { kind: "thing", thing }, shown: false }, context);
+			await store.setSwitch({ workspace: team, item: { kind: "thing", thing }, shown: true }, context);
+			assert.equal(w.count("things.world.archived") - start, 0);
+		});
+	});
+});

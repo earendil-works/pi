@@ -244,7 +244,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						summaries,
 						worldViews: () => worldViewsRegistry.value,
 						// At the store's turn: the caches and the World's memos are those of every earlier commit.
-						archived: (source) => self.tx(async (tx) => archivedRows(tx, t, world!.listReads(), source), ctx),
+						archived: (source, started) =>
+							self.tx(async (tx) => {
+								started();
+								return archivedRows(tx, t, world!.listReads(), source);
+							}, ctx),
 					},
 					ctx,
 				);
@@ -287,6 +291,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			const retired: Retired[] = [];
 			const signedOut: string[] = [];
 			const archivedUnder = new Set<string>();
+			let turn = 0;
 			const result = await self.tx(async (tx) => {
 				if (checked !== undefined) checks.put(tx, checked);
 				const retiring: Retiring = {
@@ -304,6 +309,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					retiring,
 				};
 				const result = await fn(tx, changes);
+				// An archive-family write's turn on the store's line: an archived list read since saw it.
+				if (archivedUnder.size > 0) turn = world?.turn() ?? 0;
 				// The cleanup's last step, once all the write retires is known: the persons its sources made.
 				await cleanup.settle(tx, changes);
 				// What runs after the commit, started with it: the removed things' delete hooks, the removals of cut
@@ -315,7 +322,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				return result;
 			}, ctx);
 			// The archived lists the write changed, which no cache tells: asked now, after its commit.
-			if (archivedUnder.size > 0) world?.archivedChanged(archivedUnder);
+			if (archivedUnder.size > 0) world?.archivedChanged(archivedUnder, turn);
 			// The `made` still pending for what the write removed: aborted, once for all of them.
 			if (retired.length > 0 && live !== undefined) {
 				pendingRun.removed(new Set(retired.map((row) => row.thing)), live);
@@ -459,11 +466,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			rename: ({ thing, name }, ctx) => write((tx) => tree.rename(tx, thing, name), ctx),
 			setView: ({ thing, view }, ctx) => write((tx) => tree.setView(tx, thing, view), ctx),
 			renameWorkspace: ({ parent, workspace, name }, ctx) =>
-				write((tx) => tree.rename(tx, workspace, name), ctx, {
+				write((tx) => tree.renameWorkspace(tx, workspace, name), ctx, {
 					structure: (asks) => liveBelowRefusal(asks.reads, parent, workspace),
 				}),
 			setWorkspaceView: ({ parent, workspace, view }, ctx) =>
-				write((tx) => tree.setView(tx, workspace, view), ctx, {
+				write((tx) => tree.setWorkspaceView(tx, workspace, view), ctx, {
 					structure: (asks) => liveBelowRefusal(asks.reads, parent, workspace),
 				}),
 			removeWorkspace: async ({ workspace }, ctx) => {

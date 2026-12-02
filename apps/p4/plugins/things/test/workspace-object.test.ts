@@ -403,6 +403,17 @@ describe("unlinking, hiding, renaming", () => {
 		);
 	});
 
+	// Astra, round 9: the same refusal for an id of no workspace, so the two can't be told apart.
+	it("refuses renaming or setting the view of no workspace with the same refusal as an archived one", async () => {
+		const team = await plain(pi, "Team");
+		const ada = await person("Ada", pi);
+		await give(team, ada.party, ["rename"]);
+		await holding(ada.principal, team, async (ref, ctx) => {
+			await refused(ref.renameWorkspace!({ workspace: "absent", name: "x" }, ctx), "invalid", "notWorkspaceBelow");
+			await refused(ref.setWorkspaceView!({ workspace: "absent", view: "" }, ctx), "invalid", "notWorkspaceBelow");
+		});
+	});
+
 	it("a rename of the workspace reaches its holders' `info`", async () => {
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", team);

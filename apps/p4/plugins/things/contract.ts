@@ -207,9 +207,17 @@ export function sourceKey(source: Source): string {
 	}
 }
 
+/** The beginning of a thing's item key. */
+const THING_ITEM = "thing/";
+
 /** The key of `item`: a thing's `thing/<id>`, a party's its party key (no party key starts with `thing/`). */
 export function itemKey(item: Item): string {
-	return item.kind === "thing" ? `thing/${item.thing}` : partyKey(item.party);
+	return item.kind === "thing" ? `${THING_ITEM}${item.thing}` : partyKey(item.party);
+}
+
+/** Whether item key `key` (`itemKey`) names a party, not a thing. */
+export function namesParty(key: string): boolean {
+	return !key.startsWith(THING_ITEM);
 }
 
 /** The key of `by`: as `sourceKey` for a thing, a provider and a plugin, so a source's cleanup finds its groups. */
