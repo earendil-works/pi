@@ -1,8 +1,8 @@
 // The phone's sheets (`page-sheets.tsx`) in a browser: the places sheet lists where the page is and the person's
 // topmost workspaces, a pick popping the sheet's entry before it goes (no sheet entry left behind), Back closing it
 // first; once its close resolves (the history back on its base entry), nothing of it is shown or hit-testable, light
-// and dark; the View sheet's "This workspace" choices, and its "This tab" filled by the top view's slot. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// and dark; the View sheet's "This workspace" choices, and its "This tab" filled by the top view's slot. Skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

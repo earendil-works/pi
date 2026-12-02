@@ -55,7 +55,6 @@ export function PlacesSheet(props: {
 									data={{ "data-crumb": row.workspace }}
 									key={row.workspace}
 									path={targetPath({ kind: "workspace", workspace: row.workspace })}
-									onPick={navigate}
 								>
 									{row.name}
 								</Entry>
@@ -67,7 +66,7 @@ export function PlacesSheet(props: {
 				<SideNavigation.Group>
 					<SideNavigation.GroupLabel>{t("workspaces")}</SideNavigation.GroupLabel>
 					<SideNavigation.List>
-						<Entry data={{ "data-switcher-home": "" }} path={homePath([])} onPick={navigate}>
+						<Entry data={{ "data-switcher-home": "" }} path={homePath([])}>
 							{t("home")}
 						</Entry>
 						{roots.kind === "ready"
@@ -76,7 +75,6 @@ export function PlacesSheet(props: {
 										data={{ "data-switcher-root": row.workspace }}
 										key={row.workspace}
 										path={targetPath({ kind: "workspace", workspace: row.workspace })}
-										onPick={navigate}
 									>
 										{row.name}
 									</Entry>
@@ -122,7 +120,7 @@ export function AccountSheet({ sheet }: { readonly sheet: Sheet }) {
 	const action = useAction();
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={me?.kind === "person" ? me.name : t("account")}>
-			<SideNavigation.Root className={styles.list} data-account-popup="">
+			<SideNavigation.Root className={styles.list} data-account-sheet="">
 				<AccountGroup action={action} />
 				<ErrorLine text={action.error} />
 			</SideNavigation.Root>
@@ -137,7 +135,7 @@ function AccountGroup({ action }: { readonly action: Action }) {
 		<SideNavigation.Group>
 			<SideNavigation.GroupLabel>{t("account")}</SideNavigation.GroupLabel>
 			<SideNavigation.List>
-				<Entry data={{ "data-account-me": "" }} path="/me" onPick={navigate}>
+				<Entry data={{ "data-account-me": "" }} path="/me">
 					{t("me")}
 				</Entry>
 			</SideNavigation.List>
@@ -188,7 +186,7 @@ export function ViewSheet(props: {
 	);
 }
 
-/** "This workspace": the View menu's choices as links, the shown one active; a pick navigates (the sheet left first). */
+/** "This workspace": the View menu's choices as links, the shown one active; a pick navigates, leaving the sheet. */
 function Choices({ menu }: { readonly menu: ViewMenuChoices }) {
 	const { t } = useMessages(messages);
 	const title = useChoiceTitle();
@@ -216,10 +214,9 @@ function Choices({ menu }: { readonly menu: ViewMenuChoices }) {
 	);
 }
 
-/** One entry of a sheet's list: a link to `path`, which a pick follows through `onPick` (the sheet left first). */
+/** One entry of a sheet's list: a link to `path`, which a pick follows (`navigate`: the sheet left first). */
 function Entry(props: {
 	readonly path: string;
-	readonly onPick: (path: string) => void;
 	readonly data: Readonly<Record<string, string>>;
 	readonly children: ReactNode;
 }) {
@@ -230,7 +227,7 @@ function Entry(props: {
 				href={props.path}
 				onClick={(event: MouseEvent) => {
 					event.preventDefault();
-					props.onPick(props.path);
+					navigate(props.path);
 				}}
 			>
 				{props.children}

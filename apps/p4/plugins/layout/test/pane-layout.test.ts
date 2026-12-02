@@ -225,8 +225,8 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 				return page.browser.evaluate<number>("window.paneReads");
 			};
 			const counted = await reads(64);
-			// A few reads a tab for each of the bar's renders (142 here; a read per pair of tabs made 10,209): bounded by
-			// a read a tab for each of up to 16 renders, which a load may add.
+			// A few reads a tab for each of the bar's renders (142 here; a read per pair of tabs made 10,209):
+			// bounded by a read a tab for each of up to 16 renders, which a load may add.
 			assert.ok(counted > 0 && counted <= 16 * 64, `64 tabs: ${counted} reads`);
 		});
 	});

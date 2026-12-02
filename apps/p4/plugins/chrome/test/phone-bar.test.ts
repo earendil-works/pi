@@ -28,7 +28,7 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 					await page.browser.evaluate(`document.querySelector("[data-account-menu]").getAttribute("aria-label")`),
 					"Account",
 				);
-				// Mario on his phone, ERNDL-1271: 24 px icons, a place that read as a link, the account a desktop popup.
+				// Mario on his phone, ERNDL-1271: 24 px icons, a place read as a link, the account a desktop popup.
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-place] svg") !== null`), true);
 				assert.deepEqual(await page.browser.evaluate(SMALL_TARGETS("[data-top-bar] button")), []);
 				await page.browser.click("[data-account-menu]");

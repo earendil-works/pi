@@ -1,6 +1,6 @@
 /* The phone's sheets (page-sheets.tsx): the View sheet's two sections stacked; in each list the group labels and the
  * entries' text line up with the sheet's title (the entries' highlight reaching into the sheet's padding), each entry
- * and Sign out a touch target of at least 44 px (Elanor's x-large size), the entries in the primary text colour. Elanor's
+ * and Sign out a touch target of 48 px (Elanor's x-large size, 3rem), the entries in the primary text colour. Elanor's
  * tokens only. */
 
 .sections {

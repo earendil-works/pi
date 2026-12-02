@@ -46,7 +46,7 @@
 	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
-/* A phone's touch target: at least 44 px (Elanor's x-large size), the icon button drawn at its own size inside it. */
+/* A phone's touch target: 48 px (Elanor's x-large size, 3rem), the icon button drawn at its own size inside it. */
 .touch {
 	block-size: var(--semantic-dimension-size-x-large);
 	inline-size: var(--semantic-dimension-size-x-large);

@@ -1,7 +1,7 @@
 /* The corner button (corner-button.tsx): fixed at the page's end corner, in Elanor's medium padding from the edges,
  * Elanor's secondary icon button (the surface behind it, so it stays visible over any view), on a phone a touch target
- * of at least 44 px; a failure line beside it. It comes after the view's area, a stacking context of its own (frame.module.css), so
- * nothing a view draws covers it. Elanor's tokens only. */
+ * of 48 px (Elanor's x-large size, 3rem); a failure line beside it. It comes after the view's area, a stacking context
+ * of its own (frame.module.css), so nothing a view draws covers it. Elanor's tokens only. */
 
 .corner {
 	position: fixed;
