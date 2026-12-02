@@ -47,6 +47,21 @@ export { Connection as DaemonConnection, openTerminal, RemoteError } from "@eare
 // plugin's own npm dependency would have to be installed in its folder; through the API it is the server's one copy.
 export { parse as parseYaml } from "yaml";
 export * from "../../../plugins/environments/contract.server.ts";
+export {
+	FILE_VAULT,
+	MAX_SECRET_VALUE_BYTES,
+	SecretOwner,
+	Secrets,
+	SecretToken,
+	SecretValue,
+	withSecret,
+} from "../../../plugins/secrets/contract.server.ts";
+export {
+	type SecretVaultAvailability,
+	type SecretVaultBackend,
+	SecretVaultBackends,
+	secretVaultError,
+} from "../../../plugins/secrets/vaults.ts";
 export * from "../../../plugins/sessions/contract.server.ts";
 // A session's worker as the server starts it: the sessions plugin's waker, and the backup's catch-up.
 export { SessionStart } from "../../../plugins/sessions/contract.ts";

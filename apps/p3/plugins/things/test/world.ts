@@ -60,6 +60,8 @@ export const RUNTIME: PluginFacet<P3Principal> = {
 /** A running test host. */
 export type World = {
 	readonly host: Host<P3Principal>;
+	/** The host's store, for runtime stubs that expose plugin maintenance. */
+	readonly store: ChordStore;
 	/** The store's SQLite file. */
 	readonly path: string;
 	/** What the host reported. */
@@ -113,6 +115,7 @@ export async function world(
 	if (loaded.failed.length > 0) throw new Error("world: plugins failed", { cause: loaded.failed[0]!.error });
 	return {
 		host,
+		store,
 		path,
 		errors,
 		count: (name) => {
