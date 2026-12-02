@@ -6,12 +6,11 @@
 // file through `/v1/web`, the components are the tokens'.
 
 import type { Context, P4Principal } from "@earendil-works/p4/v1";
-import { useHost, useMessages, useRegistry } from "@earendil-works/p4/v1/web";
+import { useHost, useRegistry } from "@earendil-works/p4/v1/web";
 import { createElement, type ReactNode, useState } from "react";
 import { MoveDialog, MovedNotice, useAction } from "./contract.web.ts";
 import { MoveOptions } from "./move-options.ts";
 import { linkIn, type MoveTarget, readMove, takesNothing } from "./move-read.ts";
-import { page } from "./page-messages.ts";
 import { Workspace } from "./workspace.ts";
 
 /** A drop: the move, and the names its notice says (the dragged row's and the destination's, as the app shows them). */
@@ -29,7 +28,6 @@ type Shown = { readonly kind: "dialog" | "notice"; readonly move: MoveDropArgs }
 
 /** The drop rule (see the file's head). */
 export function useMoveDrop(): MoveDrop {
-	const { t } = useMessages(page);
 	const host = useHost<P4Principal>();
 	const options = useRegistry(MoveOptions) ?? NO_OPTIONS;
 	const action = useAction();
@@ -69,7 +67,8 @@ export function useMoveDrop(): MoveDrop {
 						onDone: close,
 						// Back where it was: from its new parent to its old one, under the same checks.
 						onUndo: () => action.run((ctx) => move(shown.move.to, shown.move.workspace, shown.move.parent, ctx)),
-						text: t("movedTo", shown.move.name, shown.move.toName),
+						name: shown.move.name,
+						toName: shown.move.toName,
 					});
 	return { drop, view, error: action.error };
 }

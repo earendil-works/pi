@@ -198,7 +198,9 @@ export const MoveDialog = defineComponent<MoveDialogProps>("things.move-dialog")
  * stand-in until Elanor has a toast). The app places it.
  */
 export const MovedNotice = defineComponent<{
-	readonly text: string;
+	/** The moved workspace's name and its destination's, as the app shows them. */
+	readonly name: string;
+	readonly toName: string;
 	readonly onUndo: () => void;
 	readonly onDone: () => void;
 }>("things.moved-notice");

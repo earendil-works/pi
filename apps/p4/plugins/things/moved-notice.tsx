@@ -11,17 +11,20 @@ import { page } from "./page-messages.ts";
 /** How long a notice shows, in ms. */
 const SHOWN_MS = 8000;
 
-/** A moved workspace's notice: `text`, its Undo, and `onDone` once it goes (time, a navigation, or after Undo). */
+/** A moved workspace's notice, its Undo, and `onDone` once it goes (time, a navigation, or after Undo). */
 export function MovedNotice({
-	text,
+	name,
+	toName,
 	onUndo,
 	onDone,
 }: {
-	readonly text: string;
+	readonly name: string;
+	readonly toName: string;
 	readonly onUndo: () => void;
 	readonly onDone: () => void;
 }) {
 	const { t } = useMessages(page);
+	const text = t("movedTo", name, toName);
 	const element = useRef<HTMLDivElement>(null);
 	const route = useRoute();
 	const first = useRef(route);
