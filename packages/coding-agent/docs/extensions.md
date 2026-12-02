@@ -1217,6 +1217,14 @@ ctx.sessionManager.getLeafId()              // Current leaf entry ID
 
 Access to models, providers, and resolved authentication. `ctx.modelRegistry.getProvider(id)` returns the effective pi-ai provider, while `getProviderAuth(id)` resolves its current API key, headers, base URL, and provider-scoped environment without requiring a loaded model. `ctx.model` is the active model, and `ctx.thinkingLevel` is its current effective thinking level.
 
+`ctx.modelRegistry.login(provider, type, interaction)` runs a provider's own login flow and stores the credential it returns, as `/login` does; `interaction.prompt()` answers the flow's questions. `ctx.modelRegistry.logout(provider)` removes a provider's stored credential, as `/logout` does; environment variables and `models.json` stay as they are. The model list follows both. Ask the user before either: a login can replace a working credential, and a logout cannot be undone.
+
+```typescript
+if (await ctx.ui.confirm("Remove the llama.cpp login?", "Its router no longer answers.")) {
+  await ctx.modelRegistry.logout("llama.cpp");
+}
+```
+
 `ctx.scopedModels` is the read-only list of models scoped to the current session — the same set the `/scoped-models` command shows. It is resolved at session start from the `--models` CLI flag and the `enabledModels` setting (matched against the available catalogue with minimatch on `provider/modelId` or a bare `modelId`). It is empty when no scoping is configured, meaning every available model is usable. Each entry is `{ model, thinkingLevel? }`, where `thinkingLevel` is set only when a pattern pinned it (e.g. `anthropic/*:high`). Use it to populate a model picker that mirrors the built-in one instead of enumerating the whole catalogue via `ctx.modelRegistry.getAvailable()`.
 
 #### Streaming model calls

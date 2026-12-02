@@ -3,16 +3,20 @@ import type {
 	AssistantImages,
 	AssistantMessage,
 	AssistantMessageEventStream,
+	AuthInteraction,
 	AuthOperationOptions,
 	AuthResult,
+	AuthType,
 	ClassifierApi,
 	ClassifierContext,
 	ClassifierModel,
 	ClassifierResult,
 	Context,
+	Credential,
 	ImageApi,
 	ImageModel,
 	ImagesContext,
+	LoginOptions,
 	Model,
 	ModelsApiStreamOptions,
 	ModelsClassifierOptions,
@@ -47,9 +51,12 @@ export { clearApiKeyCache } from "./provider-composer.ts";
  */
 export class ModelRegistry {
 	private readonly runtime: ModelRuntime;
+	private readonly loginOptions: LoginOptions;
 
-	constructor(runtime: ModelRuntime) {
+	/** `loginOptions` is the app context `/login` passes too, such as the device ID; extensions never supply it. */
+	constructor(runtime: ModelRuntime, loginOptions: LoginOptions = {}) {
 		this.runtime = runtime;
+		this.loginOptions = loginOptions;
 	}
 
 	/** Reload models.json asynchronously. Await before making synchronous registry reads. */
@@ -193,6 +200,14 @@ export class ModelRegistry {
 
 	getProviderAuth(provider: string): Promise<AuthResult | undefined> {
 		return this.runtime.getAuth(provider);
+	}
+
+	login(provider: string, type: AuthType, interaction: AuthInteraction): Promise<Credential> {
+		return this.runtime.login(provider, type, interaction, this.loginOptions);
+	}
+
+	logout(provider: string, options?: AuthOperationOptions): Promise<void> {
+		return this.runtime.logout(provider, options);
 	}
 
 	async getApiKeyForProvider(provider: string): Promise<string | undefined> {
