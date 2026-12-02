@@ -314,7 +314,7 @@ describe("AgentSession MCP OAuth", () => {
 
 		await harness.session.prompt("/mcp logout radius");
 		expect(notifications.at(-1)).toBe(
-			'MCP server "radius" uses the credentials of provider "radius". Run /logout radius.',
+			'MCP server "radius" uses the credentials of provider "radius". Run /logout and select "radius".',
 		);
 
 		await harness.session.prompt("/mcp login");
@@ -324,7 +324,7 @@ describe("AgentSession MCP OAuth", () => {
 
 		await harness.session.prompt("/mcp logout");
 		expect(notifications.at(-1)).toBe(
-			'MCP server "radius" uses the credentials of provider "radius". Run /logout radius.',
+			'MCP server "radius" uses the credentials of provider "radius". Run /logout and select "radius".',
 		);
 	});
 

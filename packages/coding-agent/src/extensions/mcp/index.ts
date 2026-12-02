@@ -142,7 +142,8 @@ function authProviderOf(entry: McpServerEntry): string | undefined {
 }
 
 function providerAuthMessage(name: string, provider: string, action: "login" | "logout"): string {
-	return `MCP server "${name}" uses the credentials of provider "${provider}". Run /${action} ${provider}.`;
+	const command = action === "login" ? `Run /login ${provider}.` : `Run /logout and select "${provider}".`;
+	return `MCP server "${name}" uses the credentials of provider "${provider}". ${command}`;
 }
 
 /** Exposures the server's tools can have, known from its config before it connects. */
@@ -1117,10 +1118,20 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 					return undefined;
 				}
 				if (relevant.length > 1) {
-					const hints = relevant
-						.map((server) => `${server.entry.name} (/${action} ${authProviderOf(server.entry)!})`)
-						.join(", ");
-					ctx.ui.notify(`No enabled MCP server uses OAuth. Use provider auth instead: ${hints}.`, "info");
+					if (action === "login") {
+						const hints = relevant
+							.map((server) => `${server.entry.name} (/login ${authProviderOf(server.entry)!})`)
+							.join(", ");
+						ctx.ui.notify(`No enabled MCP server uses OAuth. Use provider auth instead: ${hints}.`, "info");
+					} else {
+						const providers = [...new Set(relevant.map((server) => `"${authProviderOf(server.entry)!}"`))].join(
+							", ",
+						);
+						ctx.ui.notify(
+							`No enabled MCP server uses OAuth. Run /logout and select a provider (${providers}).`,
+							"info",
+						);
+					}
 					return undefined;
 				}
 			}
