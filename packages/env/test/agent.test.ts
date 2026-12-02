@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Connection } from "../src/connection.ts";
 import { RemoteExecutionEnv } from "../src/remote-env.ts";
 import { daemon } from "./daemon.ts";
-import { FakeRelay, MEMBER, OWNER, PUBLIC_ORIGIN } from "./fixtures/agent-relay.ts";
+import { FakeRelay, forwardOrigin, MEMBER, OWNER, PUBLIC_ORIGIN } from "./fixtures/agent-relay.ts";
 import { acceptUpgrade, offeredProtocols } from "./fixtures/agent-ws.ts";
 
 const context = BACKGROUND_CONTEXT;
@@ -244,6 +244,33 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 			expect(redeemed()).toEqual([first, second]);
 		});
 
+		it("refuses http:// gateways other than loopback ones", async () => {
+			const refused = await cli([
+				"enroll",
+				"--gateway",
+				"http://radius.example",
+				"--code",
+				"X",
+				"--state",
+				stateDir(),
+			]);
+			expect(refused.code).toBe(1);
+			expect(refused.stderr).toContain("http:// is only for localhost");
+			// An agent whose state names such a gateway does not start either.
+			const dir = stateDir();
+			writeFileSync(
+				join(dir, "agent.json"),
+				JSON.stringify({ gateway: "http://10.0.0.1:8787", serverId: "s", organizationId: "o", principalId: "p" }),
+			);
+			writeFileSync(
+				join(dir, "credentials.json"),
+				JSON.stringify({ access_token: "a", refresh_token: "r", expires_at: Date.now() + 86_400_000 }),
+			);
+			const agent = await cli(["agent", "--state", dir]);
+			expect(agent.code).toBe(1);
+			expect(agent.stderr).toContain("http:// is only for localhost");
+		});
+
 		it("enrolls through the device flow without a code", async () => {
 			const fake = await new FakeRelay().start();
 			cleanups.push(() => fake.close());
@@ -455,6 +482,11 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 				if (request.url === "/big") return { headers: { "content-type": "application/octet-stream" }, body: big };
 				if (request.url === "/upload") return { body: `${body.length}:${body.equals(upload)}` };
 				if (request.url === "/slow") return { body: "slow", delayMs: 300 };
+				if (request.url === "/hold") return { body: "held", delayMs: 5000 };
+				if (request.url === "/status-999") return { status: 999, body: "odd" };
+				// An app that echoes the request into a header, as redirects with a return URL do.
+				if (request.url?.startsWith("/echo-header/"))
+					return { headers: { "x-echo": (request.url ?? "").repeat(3) }, body: "" };
 				return undefined;
 			});
 			const echoPort = echo.port;
@@ -468,6 +500,14 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 			forwards.nothingPort = String(closedPort);
 			forwards.echoPort = String(echoPort);
 		}, 30_000);
+
+		/** An anonymous WebSocket channel to `forward`, once visitors have a free slot. */
+		function admittedVisit(forward: string) {
+			return until(async () => {
+				const result = await relay.openChannel({ forward, request: { method: "GET", path: "/", headers: [] } });
+				return result.channel ? result : undefined;
+			}, "a free visitor slot");
+		}
 
 		const big = Buffer.alloc(3 * 1024 * 1024 + 7);
 		for (let index = 0; index < big.length; index++) big[index] = (index * 31) % 251;
@@ -613,6 +653,103 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 			expect(result.status).toBe(502);
 			expect(result.body.toString()).toBe(`Nothing is listening on port ${forwards.nothingPort} of this machine.\n`);
 		});
+
+		it("answers 502 for response heads Radius would refuse, keeping the host socket", async () => {
+			const host = await relay.waitForHost(true);
+			const connects = relay.connects.length;
+			const odd = await relay.http({ principal: OWNER, forward: forwards.echo, path: "/status-999" });
+			expect(odd.status).toBe(502);
+			expect(odd.body.toString()).toContain("cannot be passed on");
+			// An anonymous visitor makes the app echo 3 × 8 KiB into a header.
+			const path = `/echo-header/${"%22".repeat(2700)}`;
+			const huge = await relay.http({ forward: forwards.public, path });
+			expect(huge.status).toBe(502);
+			const ordinary = await relay.http({ forward: forwards.public, path: "/echo-header/short" });
+			expect(ordinary.status).toBe(200);
+			expect(relay.host).toBe(host);
+			expect(relay.connects.length).toBe(connects);
+		});
+
+		it("refuses the owner's WebSockets from foreign pages and posts from other Radius pages", async () => {
+			const socket = (principal: typeof OWNER | undefined, origin: string) =>
+				relay.openChannel({
+					...(principal ? { principal } : {}),
+					forward: forwards.public,
+					request: { method: "GET", path: "/", headers: [["origin", origin]] },
+				});
+			const otherRadiusPage = "https://pub--someone--else12345.rdtun.test";
+			expect((await socket(OWNER, "https://example.com")).refused).toBe(1008);
+			expect((await socket(OWNER, otherRadiusPage)).refused).toBe(1008);
+			// The machine's other forwards may (a front end on one port, its back end on another).
+			const sibling = await socket(OWNER, forwardOrigin("sibling123"));
+			expect(sibling.channel).toBeDefined();
+			sibling.channel?.close();
+			// Anonymous channels carry no credentials: their origin grants nothing and is not checked.
+			const anonymous = await socket(undefined, "https://example.com");
+			expect(anonymous.channel).toBeDefined();
+			anonymous.channel?.close();
+			const post = (origin: string) =>
+				relay.http({
+					principal: OWNER,
+					forward: forwards.echo,
+					method: "POST",
+					path: "/",
+					headers: [
+						["origin", origin],
+						["content-length", "0"],
+					],
+				});
+			const refused = await post(otherRadiusPage);
+			expect(refused.status).toBe(403);
+			expect(refused.body.toString()).toBe("This page may not send requests to this port forward.\n");
+			// OAuth form_post callbacks and payment redirects post from other sites.
+			expect((await post("https://accounts.example.com")).status).toBe(200);
+			const get = await relay.http({
+				principal: OWNER,
+				forward: forwards.echo,
+				path: "/",
+				headers: [["origin", otherRadiusPage]],
+			});
+			expect(get.status).toBe(200);
+		});
+
+		it("serves anonymous visitors at most 8 WebSockets at a time, never counting the owner's", async () => {
+			const visit = () =>
+				relay.openChannel({ forward: forwards.public, request: { method: "GET", path: "/", headers: [] } });
+			// Visits of earlier tests end a moment after their channels closed.
+			const visits = [];
+			for (let index = 0; index < 8; index++) visits.push(await admittedVisit(forwards.public as string));
+			expect((await visit()).refused).toBe(1008);
+			const owner = await relay.openChannel({
+				principal: OWNER,
+				forward: forwards.public,
+				request: { method: "GET", path: "/", headers: [] },
+			});
+			expect(owner.channel).toBeDefined();
+			owner.channel?.close();
+			visits[0]?.channel?.close();
+			const next = await admittedVisit(forwards.public as string);
+			for (const result of [...visits, next]) result.channel?.close();
+		}, 30_000);
+
+		it("ends visitors' channels when their forward stops being public or is removed", async () => {
+			const tag = { test: "visitors" };
+			const opened = await connection.request("forwardSet", { port: Number(forwards.echoPort), public: true, tag });
+			const id = (opened.json.forward as { id: string }).id;
+			const socket = await admittedVisit(id);
+			const held = relay.http({ forward: id, path: "/hold" });
+			const owner = relay.http({ principal: OWNER, forward: id, path: "/hold" });
+			await until(() => echoRequests.filter((request) => request === "GET /hold").length >= 2, "the requests");
+			await connection.request("forwardSet", { id, port: Number(forwards.echoPort), public: false });
+			expect((await socket.channel?.closed)?.code).toBeDefined();
+			expect((await held).closed).toBe(1008);
+			// The owner's request was not a visit.
+			expect((await owner).status).toBe(200);
+			await connection.request("forwardSet", { id, port: Number(forwards.echoPort), public: true });
+			const again = await admittedVisit(id);
+			await connection.request("forwardRemove", { tag });
+			expect((await again.channel?.closed)?.code).toBeDefined();
+		}, 30_000);
 
 		it("pipes a WebSocket with the client's first subprotocol", async () => {
 			const origin = PUBLIC_ORIGIN.replace("https://", "https://fwd--").replace(

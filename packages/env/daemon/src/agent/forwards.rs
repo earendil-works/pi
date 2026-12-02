@@ -1,7 +1,9 @@
 //! The agent's port forwards (`forwards.json`) and the operations env channels manage them with: `forwards`,
-//! `forwardSet` and `forwardRemove` (docs/agent.md). The forward proxy looks forwards up here for every request.
+//! `forwardSet` and `forwardRemove` (docs/agent.md). The forward proxy looks forwards up here for every channel, and
+//! admits anonymous visitors here (visitors.rs), so a change of a forward ends the visits it no longer allows.
 
 use super::state::write_atomic;
+use super::visitors::{End, Visit, VisitKind, Visitors};
 use crate::errors::Failure;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -31,6 +33,16 @@ pub struct Forwards {
     /// The machine's cortex origin, `https://<label>.<domain>`, which forward origins derive from.
     origin: Option<String>,
     list: Mutex<Vec<Forward>>,
+    visitors: Visitors,
+}
+
+/// Whether an anonymous visitor may open a channel to a forward.
+pub enum Admission {
+    Admitted(Forward, Visit),
+    /// No such forward, or not a public one: the two look the same.
+    Unknown,
+    /// Visitors hold the most channels of this kind.
+    Full,
 }
 
 impl Forwards {
@@ -45,6 +57,7 @@ impl Forwards {
             path,
             origin,
             list: Mutex::new(list),
+            visitors: Visitors::default(),
         })
     }
 
@@ -55,6 +68,22 @@ impl Forwards {
             .iter()
             .find(|forward| forward.id == id)
             .cloned()
+    }
+
+    /// The public forward `id` for an anonymous visitor's channel of `kind`, which `end` ends. The visit is admitted
+    /// while the list is locked, so a change of the forward that a later `set` or `remove` makes ends it.
+    pub fn admit(&self, id: &str, kind: VisitKind, end: End) -> Admission {
+        let list = self.list.lock().unwrap();
+        let Some(forward) = list
+            .iter()
+            .find(|forward| forward.id == id && forward.public)
+        else {
+            return Admission::Unknown;
+        };
+        match self.visitors.admit(id, kind, end) {
+            Some(visit) => Admission::Admitted(forward.clone(), visit),
+            None => Admission::Full,
+        }
     }
 
     /// Run one of the forward operations of an env channel.
@@ -141,27 +170,50 @@ impl Forwards {
             }
         };
         self.save(&list)?;
+        // Visitors may keep nothing of a forward that moved or stopped being public; one that became public has none.
+        let moved = existing.is_some_and(|index| {
+            stored[index].port != forward.port || stored[index].public != forward.public
+        });
+        let ends = if moved {
+            self.visitors.take(&forward.id)
+        } else {
+            Vec::new()
+        };
         *stored = list;
+        drop(stored);
+        for end in ends {
+            end();
+        }
         Ok(forward)
     }
 
     fn remove(&self, json: &Value) -> Result<usize, Failure> {
         let mut stored = self.list.lock().unwrap();
-        let mut list = stored.clone();
-        let before = list.len();
-        match (json["id"].as_str(), &json["tag"]) {
-            (Some(id), _) => list.retain(|forward| forward.id != id),
-            (None, Value::Null) => {
-                return Err(Failure::new("EINVAL", "forwardRemove needs id or tag"));
-            }
-            (None, tag) => list.retain(|forward| forward.tag.as_ref() != Some(tag)),
+        let (removed, kept): (Vec<Forward>, Vec<Forward>) =
+            match (json["id"].as_str(), &json["tag"]) {
+                (Some(id), _) => stored.iter().cloned().partition(|forward| forward.id == id),
+                (None, Value::Null) => {
+                    return Err(Failure::new("EINVAL", "forwardRemove needs id or tag"));
+                }
+                (None, tag) => stored
+                    .iter()
+                    .cloned()
+                    .partition(|forward| forward.tag.as_ref() == Some(tag)),
+            };
+        if removed.is_empty() {
+            return Ok(0);
         }
-        let removed = before - list.len();
-        if removed > 0 {
-            self.save(&list)?;
-            *stored = list;
+        self.save(&kept)?;
+        *stored = kept;
+        let ends: Vec<End> = removed
+            .iter()
+            .flat_map(|forward| self.visitors.take(&forward.id))
+            .collect();
+        drop(stored);
+        for end in ends {
+            end();
         }
-        Ok(removed)
+        Ok(removed.len())
     }
 
     fn save(&self, list: &[Forward]) -> Result<(), Failure> {
@@ -333,12 +385,67 @@ mod tests {
             path: PathBuf::from("/dev/null/forwards.json"),
             origin: None,
             list: Mutex::new(Vec::new()),
+            visitors: Visitors::default(),
         };
         assert!(store.handle("forwardSet", &json!({ "port": 80 })).is_err());
         assert_eq!(
             store.handle("forwards", &json!({})).unwrap()["forwards"],
             json!([])
         );
+    }
+
+    #[test]
+    fn admits_visitors_to_public_forwards_and_ends_them_when_the_forward_changes() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let store = forwards("visitors");
+        let ended = Arc::new(AtomicUsize::new(0));
+        let end = || -> End {
+            let ended = ended.clone();
+            Box::new(move || {
+                ended.fetch_add(1, Ordering::SeqCst);
+            })
+        };
+        let open = |port: u16, public: bool| {
+            store
+                .handle("forwardSet", &json!({ "port": port, "public": public }))
+                .unwrap()["forward"]["id"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        let private = open(1, false);
+        let public = open(2, true);
+        let admit = |id: &str| store.admit(id, VisitKind::Socket, end());
+        assert!(matches!(admit(&private), Admission::Unknown));
+        assert!(matches!(admit("unknown"), Admission::Unknown));
+        let Admission::Admitted(forward, visit) = admit(&public) else {
+            panic!("a public forward admits visitors");
+        };
+        assert_eq!(forward.port, 2);
+        // A new name ends nothing; another port does.
+        let set = |fields: Value| store.handle("forwardSet", &fields).unwrap();
+        set(json!({ "id": public, "port": 2, "name": "renamed" }));
+        assert!(!visit.ended());
+        set(json!({ "id": public, "port": 3 }));
+        assert!(visit.ended());
+        assert_eq!(ended.load(Ordering::SeqCst), 1);
+        // So does no longer being public, and removal.
+        let Admission::Admitted(_, visit) = admit(&public) else {
+            panic!("still public");
+        };
+        set(json!({ "id": public, "port": 3, "public": false }));
+        assert!(visit.ended());
+        set(json!({ "id": public, "port": 3, "public": true }));
+        let Admission::Admitted(_, visit) = admit(&public) else {
+            panic!("public again");
+        };
+        store
+            .handle("forwardRemove", &json!({ "id": public }))
+            .unwrap();
+        assert!(visit.ended());
+        assert_eq!(ended.load(Ordering::SeqCst), 3);
+        std::fs::remove_file(&store.path).unwrap();
     }
 
     #[test]

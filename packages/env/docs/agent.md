@@ -37,7 +37,9 @@ pi-env uninstall [--state DIR] [--keep-state]
 - `uninstall` stops and removes the service and, unless `--keep-state`, the state directory. It does not remove the
   machine from Radius; the owner does that in the shell's Machines view, which also revokes its grant.
 
-The gateway defaults to `https://radius.pi.dev`; `http://` gateways (then `ws://`) are for local development and tests.
+The gateway defaults to `https://radius.pi.dev`; `http://` gateways (then `ws://`) are for local development and tests
+and only accepted for loopback hosts (`localhost`, 127.0.0.0/8, `[::1]`): `install`, `enroll` and `agent` refuse any
+other, since bearer tokens and sessions would cross the network in plain text.
 
 ## Enrollment
 
@@ -103,7 +105,7 @@ Radius (`packages/gateway/src/servers/protocol.ts`).
 | channel | handling |
 |---|---|
 | `ws`, no `forward`, no `request`, no `public_origin`, the owner (a Pi client's channel) | env channel (below) |
-| `http` or `ws` with `forward`, the owner or anonymous | forward proxy (below) |
+| `http` or `ws` with `forward`, the owner or anonymous | forward proxy (below), with its origin checks and visitor limits |
 | `http`, no `forward`, the owner | 404 `text/plain` "This machine runs pi-env without Pi." |
 | anything else (a browser's WebSocket to the machine's own origin, members, service accounts, anonymous without forward, `stream`) | `connection_close` 1008 |
 
@@ -133,6 +135,19 @@ A channel naming a forward goes to `localhost:<port>` of that forward (127.0.0.1
 - An unknown forward answers 404 "This port forward does not exist (any more)." (HTTP) or is refused with 1008
   (WebSocket). An anonymous channel (no principal, from the public `pub--` origin) reaches only forwards marked public;
   others look unknown.
+- Anonymous visitors get at most 8 WebSocket channels and 32 HTTP requests at a time (`src/agent/visitors.rs`): Radius
+  serves a machine 32 WebSocket clients and 128 HTTP requests, the owner's included, so visitors cannot take them all.
+  Beyond that, a WebSocket is refused with 1008, which frees the relay's slot, and a request answers 503. The owner's
+  channels are not counted. When a forward is removed, moves to another port or stops being public, its visitors'
+  channels end at once (`connection_close` 1008), WebSockets and requests in flight alike; the owner's stay.
+- The owner's channels are refused when their `Origin` is a page that must not use the owner's access
+  (`src/agent/origin.rs`). All forward origins of all machines share one domain, which is no public suffix, so a page on
+  anybody's forward is same-site with the owner's and the browser sends the owner's `SameSite=Lax` view cookie with
+  its requests. A WebSocket whose `Origin` is neither the forward's own origin nor another `fwd--` forward of this
+  machine is refused with 1008 (the client's upgrade gets 403). A request other than GET and HEAD whose `Origin` is
+  another Radius page (another machine's forward, any `pub--` forward) answers 403 "This page may not send requests to
+  this port forward."; other sites may still post (OAuth `form_post` callbacks, payment redirects), since their
+  cross-site requests carry no Lax cookie anyway. Anonymous channels carry no credentials and are not checked.
 - `Host` is `localhost:<port>`; an `Origin` equal to the forward's public origin becomes `http://localhost:<port>`;
   `X-Forwarded-Host` and `X-Forwarded-Proto` name the public origin. Hop-by-hop headers and the client address
   headers `Forwarded`, `X-Forwarded-For` and `X-Real-IP` are dropped.
@@ -146,10 +161,15 @@ A channel naming a forward goes to `localhost:<port>` of that forward (127.0.0.1
   are sent in frames of at most 256 KiB, never more than the relay's window unacknowledged. A `Location` starting with
   `http://localhost:<port>` or `http://127.0.0.1:<port>` (followed by nothing, `/` or `?`) points at the public origin.
   Nothing listening, or a failure before the response head, answers 502 "Nothing is listening on port N of this
-  machine."; a failure after it ends the channel with `connection_close`.
+  machine."; a failure after it ends the channel with `connection_close`. A response head Radius would refuse answers
+  502 "The server on port N of this machine answered with a response that cannot be passed on.": a status outside
+  200–599 (101, 999), or a `response` control message over 15 KiB (Radius closes the host socket, and with it every
+  channel and every session's commands, for one over its 16 KiB `maxControlMessageBytes`). So nothing a local app
+  answers, nor anything a visitor makes it answer, can cost the machine its connection.
 - WebSocket: the local socket is opened first, offered the client's first subprotocol only, with a 10 s timeout through
   the handshake (the connection belongs to the channel from the start, so an ended channel cuts it); then the channel
   socket. Either failing is refused with 1011. Messages pass unchanged both ways, and a close passes on with its code.
+  The local server's handshake answer stays with the agent; none of it reaches the host socket.
 
 Backpressure: each socket's writers block while its TCP connection does not take more, so a slow relay or client slows
 the local source instead of growing the agent's memory. See `src/agent/ws.rs` for how a reader waits without holding

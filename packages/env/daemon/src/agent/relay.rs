@@ -3,7 +3,9 @@
 //!
 //! - Env channels (`ws`, the owner, no forward) get their own channel socket and run a pi-env session
 //!   (channel.rs).
-//! - Forward channels (`http` or `ws` naming a forward) go to that forward's local port (proxy.rs).
+//! - Forward channels (`http` or `ws` naming a forward) go to that forward's local port (proxy.rs): the owner's, unless
+//!   their `Origin` is a page that must not use the owner's access (origin.rs), and anonymous visitors' to public
+//!   forwards, a few at a time (visitors.rs).
 //! - The owner's `http` requests to the machine's own origin get a 404: there is no Pi here.
 //! - Everything else is refused with 1008.
 //!
@@ -12,12 +14,13 @@
 //! and a host replaced by another instance (1012 "Server host replaced") reconnects without `replace`, so it waits
 //! until the other is gone instead of taking the server back. Reconnects back off from 1 to 30 s.
 
-use super::forwards::Forwards;
+use super::forwards::{Admission, Forwards};
 use super::net::{self, Origin};
 use super::oauth::{self, TokenError, encode};
 use super::state::{AgentConfig, Credentials, State};
+use super::visitors::{End, VisitKind};
 use super::ws::{self, ConnectError, Socket, WsMessage};
-use super::{channel, log, proxy};
+use super::{channel, log, origin, proxy};
 use crate::exec;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -50,6 +53,14 @@ const REFRESH_MARGIN_MS: u64 = 5 * 60_000;
 const REPLACED_CODE: u16 = 1012;
 const REPLACED_REASON: &str = "Server host replaced";
 const OWNER_HTTP_TEXT: &str = "This machine runs pi-env without Pi.\n";
+const FOREIGN_ORIGIN_TEXT: &str = "This page may not send requests to this port forward.\n";
+const BUSY_TEXT: &str = "This port forward has too many visitors right now; try again later.\n";
+/// The close code of a channel the agent refuses or ends by its rules; the relay answers a waiting upgrade with 403.
+const POLICY: u16 = 1008;
+/// The largest control message the agent sends. Radius closes the host socket, and with it every channel of the
+/// machine, for a control message over its `maxControlMessageBytes` (16 KiB, gateway `src/servers/config.ts`); the
+/// margin keeps clear of it.
+pub const MAX_CONTROL_BYTES: usize = 15 * 1024;
 
 /// What the agent's threads share: its enrollment, credentials, forwards and running sessions.
 pub struct Agent {
@@ -324,7 +335,7 @@ fn heartbeat(host: &Host) {
 }
 
 impl Channel {
-    fn end(&self) {
+    pub fn end(&self) {
         match self {
             Channel::Http(channel) => channel.end(),
             Channel::Sockets(sockets) => sockets.end(),
@@ -367,46 +378,97 @@ impl Host {
             && principal["organization_id"].as_str() == Some(&config.organization_id);
         let anonymous = principal.is_null();
         let kind = open["kind"].as_str().unwrap_or_default();
-        let request = proxy::RequestHead::from_json(&open["request"]);
-        let public_origin = open["public_origin"].as_str();
         match (kind, open["forward"].as_str()) {
             // A Pi client's channel: no browser request, no origin. A browser's WebSocket to the machine's own origin
             // carries both, and a page there must not get the owner's sessions.
-            ("ws", None) if owner && open["request"].is_null() && public_origin.is_none() => {
+            ("ws", None)
+                if owner && open["request"].is_null() && open["public_origin"].is_null() =>
+            {
                 let sockets = Arc::new(Sockets::default());
                 self.register(id, Channel::Sockets(sockets.clone()));
                 channel::open(self.clone(), id.to_string(), sockets);
             }
             ("http" | "ws", Some(forward)) if owner || anonymous => {
-                let (Some(request), Some(public_origin)) = (request, public_origin) else {
-                    return self.refuse(id, Some(1008));
-                };
-                if !request.valid() {
-                    return match kind {
-                        "http" => self.respond_text(id, 400, proxy::INVALID_REQUEST),
-                        _ => self.refuse(id, Some(1008)),
-                    };
-                }
-                let forward = self
-                    .agent
-                    .forwards
-                    .get(forward)
-                    // An anonymous visitor learns nothing about forwards that are not public: they look unknown.
-                    .filter(|forward| forward.public || !anonymous);
-                let target = forward.map(|forward| proxy::Target {
-                    port: forward.port,
-                    public_origin: public_origin.to_string(),
-                });
-                if kind == "http" {
-                    let window = open["window"].as_u64().unwrap_or(proxy::DEFAULT_WINDOW);
-                    proxy::open_http(self, id, request, target, window);
-                } else {
-                    proxy::open_ws(self, id, request, target);
-                }
+                self.open_forward(id, kind, forward, owner, open)
             }
             ("http", None) if owner => self.respond_text(id, 404, OWNER_HTTP_TEXT),
-            _ => self.refuse(id, Some(1008)),
+            _ => self.refuse(id, Some(POLICY)),
         }
+    }
+
+    /// A forward channel of the owner or of an anonymous visitor.
+    fn open_forward(
+        self: &Arc<Self>,
+        id: &str,
+        kind: &str,
+        forward: &str,
+        owner: bool,
+        open: &Value,
+    ) {
+        let request = proxy::RequestHead::from_json(&open["request"]);
+        let (Some(request), Some(public_origin)) = (request, open["public_origin"].as_str()) else {
+            return self.refuse(id, Some(POLICY));
+        };
+        if !request.valid() {
+            return self.refuse_forward(id, kind, 400, proxy::INVALID_REQUEST);
+        }
+        if owner
+            && !origin::admits(
+                kind,
+                &request.method,
+                request.values("origin"),
+                public_origin,
+            )
+        {
+            return self.refuse_forward(id, kind, 403, FOREIGN_ORIGIN_TEXT);
+        }
+        let (forward, visit) = if owner {
+            (self.agent.forwards.get(forward), None)
+        } else {
+            let visit_kind = match kind {
+                "http" => VisitKind::Request,
+                _ => VisitKind::Socket,
+            };
+            match self
+                .agent
+                .forwards
+                .admit(forward, visit_kind, self.ender(id))
+            {
+                Admission::Admitted(forward, visit) => (Some(forward), Some(visit)),
+                // An anonymous visitor learns nothing about forwards that are not public: they look unknown.
+                Admission::Unknown => (None, None),
+                Admission::Full => return self.refuse_forward(id, kind, 503, BUSY_TEXT),
+            }
+        };
+        let target = forward.map(|forward| proxy::Target {
+            port: forward.port,
+            public_origin: public_origin.to_string(),
+        });
+        if kind == "http" {
+            let window = open["window"].as_u64().unwrap_or(proxy::DEFAULT_WINDOW);
+            proxy::open_http(self, id, request, target, window, visit);
+        } else {
+            proxy::open_ws(self, id, request, target, visit);
+        }
+    }
+
+    /// Refuse a forward channel: an HTTP request with `status` and `text`, a WebSocket with the policy code.
+    fn refuse_forward(&self, id: &str, kind: &str, status: u16, text: &str) {
+        match kind {
+            "http" => self.respond_text(id, status, text),
+            _ => self.refuse(id, Some(POLICY)),
+        }
+    }
+
+    /// What ends a visitor's channel `id` when its forward changes; it does not keep the host alive.
+    fn ender(self: &Arc<Self>, id: &str) -> End {
+        let host = Arc::downgrade(self);
+        let id = id.to_string();
+        Box::new(move || {
+            if let Some(host) = host.upgrade() {
+                host.end_channel(&id);
+            }
+        })
     }
 
     fn data(&self, frame: &[u8]) {
@@ -433,20 +495,30 @@ impl Host {
         channels.insert(id.to_string(), channel);
     }
 
+    /// End channel `id` from this side, as a refusal the relay passes on to the client.
+    pub fn end_channel(&self, id: &str) {
+        let channel = self.channels.lock().unwrap().remove(id);
+        if let Some(channel) = channel {
+            channel.end();
+            self.refuse(id, Some(POLICY));
+        }
+    }
+
     /// Forget a channel that ended; whether it was still registered.
     pub fn remove(&self, id: &str) -> bool {
         self.channels.lock().unwrap().remove(id).is_some()
     }
 
     pub fn send_control(&self, control: Value) {
+        self.send_text(control.to_string());
+    }
+
+    /// A control message serialized already, at most MAX_CONTROL_BYTES (see `proxy::response_control`).
+    pub fn send_text(&self, control: String) {
         if self.closed.load(Ordering::SeqCst) {
             return;
         }
-        if self
-            .socket
-            .send(WsMessage::text(control.to_string()))
-            .is_err()
-        {
+        if self.socket.send(WsMessage::text(control)).is_err() {
             self.socket.terminate();
         }
     }

@@ -1,10 +1,11 @@
 //! Gateway addresses and connections to them: TCP, with TLS (rustls with ring and Mozilla's root certificates) for
-//! `https` gateways. `http` gateways are for local development and tests.
+//! `https` gateways. `http` gateways are for local development and tests, so only loopback hosts may use them: over
+//! any other network the bearer tokens and every session would travel in plain text.
 
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use std::io::{self, Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, OnceLock, mpsc};
 use std::time::Duration;
 
@@ -18,7 +19,8 @@ pub struct Origin {
 }
 
 impl Origin {
-    /// Parse `http(s)://host[:port]`, ignoring a trailing `/`; anything else is refused.
+    /// Parse `http(s)://host[:port]`, ignoring a trailing `/`; anything else is refused, and so is `http` for a host
+    /// that is not loopback (`localhost`, 127.0.0.0/8, `::1`).
     pub fn parse(text: &str) -> Result<Origin, String> {
         let invalid = || format!("invalid gateway URL {text:?}: use https://host[:port]");
         let (secure, rest) = if let Some(rest) = text.strip_prefix("https://") {
@@ -49,11 +51,13 @@ impl Origin {
         if host.is_empty() {
             return Err(invalid());
         }
-        Ok(Origin {
-            secure,
-            host: host.to_ascii_lowercase(),
-            port,
-        })
+        let host = host.to_ascii_lowercase();
+        if !secure && !loopback(&host) {
+            return Err(format!(
+                "refusing the gateway {text:?}: http:// is only for localhost, 127.0.0.0/8 and [::1]; use https://"
+            ));
+        }
+        Ok(Origin { secure, host, port })
     }
 
     /// `host[:port]` as the `Host` header names it; the scheme's default port is left out.
@@ -87,6 +91,14 @@ impl Origin {
             self.authority()
         )
     }
+}
+
+/// Whether `host` (lowercase, IPv6 without brackets) names this machine itself.
+fn loopback(host: &str) -> bool {
+    host == "localhost"
+        || host
+            .parse::<IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
 }
 
 /// A connection to a gateway or a local port: plain TCP, or TLS over it.
@@ -227,6 +239,25 @@ mod tests {
             Origin::parse("http://[::1]:9").unwrap().authority(),
             "[::1]:9"
         );
+        assert_eq!(
+            Origin::parse("http://localhost:8787").unwrap().text(),
+            "http://localhost:8787"
+        );
+        assert!(Origin::parse("http://127.1.2.3").is_ok());
+        for remote in [
+            "http://radius.pi.dev",
+            "http://10.0.0.1:8787",
+            "http://[::2]",
+            "http://localhost.example",
+        ] {
+            assert!(
+                Origin::parse(remote)
+                    .unwrap_err()
+                    .contains("only for localhost"),
+                "{remote}"
+            );
+        }
+        assert!(Origin::parse("https://10.0.0.1").is_ok());
         assert!(Origin::parse("ftp://x").is_err());
         assert!(Origin::parse("https://x/path").is_err());
         assert!(Origin::parse("https://x:99999").is_err());

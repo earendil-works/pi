@@ -9,11 +9,14 @@
 //!   bytes is unacknowledged, and request body bytes are credited once written to the local server.
 //! - WebSocket channels get their own channel socket, piped to the local WebSocket, which is offered the client's
 //!   first subprotocol.
-//! - An unknown forward answers 404 (HTTP) or is refused; nothing listening on the port answers 502.
+//! - An unknown forward answers 404 (HTTP) or is refused; nothing listening on the port answers 502, and so does a
+//!   response head Radius would refuse (a status outside 200–599, or a head too large for a control message), since
+//!   Radius closes the whole host socket for it.
 
 use super::http::{self, Body};
 use super::net::{self, Stream};
-use super::relay::{Channel, FRAME_BINARY, FRAME_END, Host, Sockets};
+use super::relay::{Channel, FRAME_BINARY, FRAME_END, Host, MAX_CONTROL_BYTES, Sockets};
+use super::visitors::Visit;
 use super::ws::{self, Socket, WsMessage};
 use serde_json::{Value, json};
 use std::io::{BufReader, Read, Write};
@@ -106,6 +109,14 @@ impl RequestHead {
         }
     }
 
+    /// The values of the headers named `name`, compared without case.
+    pub fn values<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+        self.headers
+            .iter()
+            .filter(move |(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
     pub fn from_json(value: &Value) -> Option<RequestHead> {
         let headers = value["headers"]
             .as_array()?
@@ -178,13 +189,15 @@ impl HttpChannel {
     }
 }
 
-/// Relay HTTP channel `id` to `target` (`None`: an unknown forward, answered with 404).
+/// Relay HTTP channel `id` to `target` (`None`: an unknown forward, answered with 404). An anonymous visitor's
+/// `visit` lasts as long as the channel.
 pub fn open_http(
     host: &Arc<Host>,
     id: &str,
     request: RequestHead,
     target: Option<Target>,
     window: u64,
+    visit: Option<Visit>,
 ) {
     let Some(target) = target else {
         return host.respond_text(id, 404, UNKNOWN_FORWARD);
@@ -198,13 +211,23 @@ pub fn open_http(
         local: Mutex::new(None),
     });
     // Registered before the next relay message, which may be a body frame of this channel.
-    host.register(id, Channel::Http(channel.clone()));
+    if !register(host, id, Channel::Http(channel.clone()), visit.as_ref()) {
+        return;
+    }
     let host = host.clone();
     let id = id.to_string();
     thread::spawn(move || {
+        let _visit = visit;
         match relay_http(&host, &id, &channel, request, &target, chunks) {
             Ok(()) => host.send_data(&id, FRAME_END, &[]),
             Err(Failure::Invalid) => host.respond_text(&id, 400, INVALID_REQUEST),
+            Err(Failure::Unrelayable) if !channel.ended.load(Ordering::SeqCst) => {
+                let text = format!(
+                    "The server on port {} of this machine answered with a response that cannot be passed on.\n",
+                    target.port
+                );
+                host.respond_text(&id, 502, &text);
+            }
             Err(Failure::BeforeResponse) if !channel.ended.load(Ordering::SeqCst) => {
                 let text = format!(
                     "Nothing is listening on port {} of this machine.\n",
@@ -221,11 +244,23 @@ pub fn open_http(
 }
 
 /// Where an HTTP channel failed: before the local server answered, the proxy answers 502 itself; a request it cannot
-/// pass on gets 400.
+/// pass on gets 400, and a response head it cannot pass on 502.
 enum Failure {
     Invalid,
     BeforeResponse,
+    Unrelayable,
     AfterResponse,
+}
+
+/// Keep forward channel `id` with the host; false (and the channel ended) when the visit it belongs to ended before it
+/// was registered, which the visit's end could not see.
+fn register(host: &Host, id: &str, channel: Channel, visit: Option<&Visit>) -> bool {
+    host.register(id, channel);
+    if visit.is_some_and(Visit::ended) {
+        host.end_channel(id);
+        return false;
+    }
+    true
 }
 
 fn relay_http(
@@ -279,25 +314,8 @@ fn relay_http(
     }
     let mut reader = BufReader::new(local);
     let head = http::read_head(&mut reader).map_err(before)?;
-    let headers: Vec<Value> = head
-        .headers
-        .iter()
-        .map(|(name, value)| {
-            let value = if name.eq_ignore_ascii_case("location") {
-                rewrite_location(value, target)
-            } else {
-                value.clone()
-            };
-            json!([name, value])
-        })
-        .collect();
-    host.send_control(json!({
-        "version": 2,
-        "type": "response",
-        "connection_id": id,
-        "status": head.status,
-        "headers": headers,
-    }));
+    let control = response_control(id, &head, target).ok_or(Failure::Unrelayable)?;
+    host.send_text(control);
     let mut body = Body::new(reader, http::framing(&request.method, &head));
     let mut buffer = vec![0u8; BODY_CHUNK];
     loop {
@@ -314,6 +332,36 @@ fn relay_http(
             sent += taken;
         }
     }
+}
+
+/// The serialized `response` control message for the local server's `head`; `None` when Radius would refuse it and
+/// close the host socket with every channel: a status outside 200–599 (such as 101 or 999), or a message over
+/// MAX_CONTROL_BYTES (Radius allows 256 headers, as many as `http::read_head` reads).
+fn response_control(id: &str, head: &http::Head, target: &Target) -> Option<String> {
+    if !(200..=599).contains(&head.status) {
+        return None;
+    }
+    let headers: Vec<Value> = head
+        .headers
+        .iter()
+        .map(|(name, value)| {
+            let value = if name.eq_ignore_ascii_case("location") {
+                rewrite_location(value, target)
+            } else {
+                value.clone()
+            };
+            json!([name, value])
+        })
+        .collect();
+    let control = json!({
+        "version": 2,
+        "type": "response",
+        "connection_id": id,
+        "status": head.status,
+        "headers": headers,
+    })
+    .to_string();
+    (control.len() <= MAX_CONTROL_BYTES).then_some(control)
 }
 
 /// Credit for request body bytes, sent to the relay once the local server took them.
@@ -364,21 +412,34 @@ fn write_body(
     true
 }
 
-/// Relay WebSocket channel `id` to `target` (`None`: an unknown forward, refused).
-pub fn open_ws(host: &Arc<Host>, id: &str, request: RequestHead, target: Option<Target>) {
+/// Relay WebSocket channel `id` to `target` (`None`: an unknown forward, refused). An anonymous visitor's `visit`
+/// lasts as long as the channel. The local server's handshake answer stays here: the client's upgrade completes once
+/// the channel socket is there, so nothing of that answer reaches the host socket.
+pub fn open_ws(
+    host: &Arc<Host>,
+    id: &str,
+    request: RequestHead,
+    target: Option<Target>,
+    visit: Option<Visit>,
+) {
     let Some(target) = target else {
         return host.refuse(id, Some(1008));
     };
     let sockets = Arc::new(Sockets::default());
-    host.register(id, Channel::Sockets(sockets.clone()));
+    if !register(host, id, Channel::Sockets(sockets.clone()), visit.as_ref()) {
+        return;
+    }
     let host = host.clone();
     let id = id.to_string();
     thread::spawn(move || {
+        let _visit = visit;
         // Until the channel socket is connected the relay waits for it: a failure is refused on the host socket,
         // which fails the client's upgrade at once.
         let Some((local, channel)) = open_pair(&host, &id, &request, &target, &sockets) else {
-            host.refuse(&id, Some(1011));
-            host.remove(&id);
+            // A channel ended meanwhile (by the relay, or as a visit) was answered already.
+            if host.remove(&id) {
+                host.refuse(&id, Some(1011));
+            }
             return sockets.end();
         };
         let upward = {
@@ -560,6 +621,34 @@ mod tests {
             head("POST", "/", &[("content-length", "+3")]).framing(),
             None
         );
+    }
+
+    #[test]
+    fn passes_on_only_response_heads_radius_accepts() {
+        let id = "0123abcd-4567-4890-abcd-ef0123456789";
+        let response = |status: u16, headers: Vec<(String, String)>| {
+            response_control(id, &http::Head { status, headers }, &target())
+        };
+        let control = response(
+            302,
+            vec![("Location".into(), "http://localhost:5173/a".into())],
+        )
+        .expect("an ordinary head");
+        let parsed: Value = serde_json::from_str(&control).unwrap();
+        assert_eq!(parsed["status"], json!(302));
+        assert_eq!(
+            parsed["headers"],
+            json!([["Location", "https://fwd--abc--x1.rdtun.example/a"]])
+        );
+        for status in [101, 199, 600, 999] {
+            assert!(response(status, Vec::new()).is_none(), "{status}");
+        }
+        // Escaping counts: quotes double in JSON.
+        let quoted = "\"".repeat(MAX_CONTROL_BYTES / 2);
+        assert!(quoted.len() < MAX_CONTROL_BYTES);
+        assert!(response(200, vec![("X-Echo".into(), quoted)]).is_none());
+        let fits = "a".repeat(MAX_CONTROL_BYTES - 200);
+        assert!(response(200, vec![("X-Echo".into(), fits)]).is_some());
     }
 
     #[test]

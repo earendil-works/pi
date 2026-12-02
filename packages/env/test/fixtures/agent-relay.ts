@@ -30,6 +30,8 @@ export const PUBLIC_ORIGIN = "https://0123456789abcdef0123456789abcdef.rdtun.tes
 
 /** Body bytes per request data frame the fake relay sends. */
 const REQUEST_FRAME = 16 * 1024;
+/** Radius' `maxControlMessageBytes`: a larger control message from the host closes the host socket. */
+const MAX_CONTROL_BYTES = 16 * 1024;
 
 export class FakeRelay {
 	readonly server: Server;
@@ -357,7 +359,17 @@ export class FakeRelay {
 
 	#fromHost(host: WsPeer, message: WsMessage): void {
 		if ("text" in message) {
+			// Radius closes the host socket, and with it every channel, for a control message it refuses.
+			if (Buffer.byteLength(message.text) > MAX_CONTROL_BYTES) {
+				host.close(1009, "Server host protocol error");
+				return;
+			}
 			const control = JSON.parse(message.text) as Record<string, unknown>;
+			const status = control.status as number;
+			if (control.type === "response" && !(status >= 200 && status <= 599)) {
+				host.close(1002, "Server host protocol error");
+				return;
+			}
 			if (control.type === "ping") {
 				host.send(JSON.stringify({ version: 2, type: "pong" }));
 				return;
