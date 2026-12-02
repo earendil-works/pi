@@ -2,8 +2,8 @@
 // and the views that follow them, in the store's object. It replaces the hand-made access index: nothing is loaded or
 // forgotten, nothing is read again after a commit; a write tells nothing by hand, the caches' change feed says which
 // rows changed. This part answers what a workspace gives a caller (`Gives`, every admission's source) and what a caller
-// may do with a group (`GroupAccess`), through the rules' questions (`judge.ts`) over its memos; and it keeps the World
-// views (`world-views.ts`) current.
+// may do with a group (`GroupAccess`), through the access rules (`access-rules.ts`) over its memos; and it keeps the
+// World views (`world-views.ts`) current.
 //
 // What a workspace ends up with (`WorkspaceAccess`, the rules' rules 1 to 3) is computed from its parent's and its own
 // entries (`entries.ts`, five keyed cache reads) and memoized only where it is asked again and again: at a workspace
@@ -19,7 +19,7 @@
 // The World follows every commit of the store once, with all of the caches it changed (`apply`, the store's
 // `self.subscribeCommit`), inside the commit's publication: memos dropped, views asked and told, all in that commit,
 // before the write that made it answers. A write's own checks are no question of the World's: they run in the write's
-// commit step over the caches through the step (`judge.ts`), so nothing here is a queue. The Agents party (`AGENTS`)
+// commit step over the caches through the step (`access-rules.ts`), so nothing here is a queue. The Agents party (`AGENTS`)
 // is an asker too: what every session's agents get in a workspace.
 
 import {
@@ -31,11 +31,11 @@ import {
 	reportError,
 	type TableItem,
 } from "@earendil-works/p4/v1";
+import { AccessRules, computeAccess, type MakesBasis, type Who } from "./access-rules.ts";
 import type { Caches, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
 import { type Caller, partyKey } from "./contract.ts";
 import { entriesOfRow, personOf } from "./entries.ts";
-import { computeAccess, Judge, type MakesBasis, type Who } from "./judge.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRows, sameCatalog, sameMakeRows } from "./makes.ts";
 import type { Mark } from "./marks.ts";
@@ -166,8 +166,8 @@ export class World {
 	#pending: Pending = emptyPending();
 	/** The open views (`world-views.ts`), kept current by every commit. */
 	readonly views: Views;
-	/** The rules' questions over the caches as adopted, with the memos (`judge.ts`). */
-	readonly judge: Judge;
+	/** The access rules over the caches as adopted, with the memos (`access-rules.ts`). */
+	readonly rules: AccessRules;
 	#closed = false;
 
 	/** The World over caches `c`, reading what `reads` gives, its own work under `context` (the store attempt's). */
@@ -176,7 +176,7 @@ export class World {
 		this.#kinds = kinds;
 		this.#makeCatalog = catalog;
 		this.#context = context;
-		this.judge = new Judge({
+		this.rules = new AccessRules({
 			reads: c,
 			kinds,
 			catalog: () => this.#catalogNow(),
@@ -256,7 +256,7 @@ export class World {
 
 	/** The answer `caller` gets for `thing` in `workspace` now (`undefined`: nothing): not live (`Things.answerOf`). */
 	answerNow(workspace: string, thing: string, caller: Caller): Answer | undefined {
-		return this.judge.answer(workspace, thing, caller);
+		return this.rules.answer(workspace, thing, caller);
 	}
 
 	/**
@@ -278,7 +278,7 @@ export class World {
 			meetings: NO_STRINGS,
 			last: "none",
 		};
-		this.#groupAccess(view, this.judge.who(caller));
+		this.#groupAccess(view, this.rules.who(caller));
 		this.#groupViews.add(view);
 		this.#indexGroupView(view);
 		this.#context.telemetry.metrics?.counter("things.world.attaches").add(1);
@@ -585,7 +585,7 @@ export class World {
 		this.#context.telemetry.metrics?.counter("things.world.group_asks").add(1);
 		const before = view.last;
 		this.#unindexGroupView(view);
-		const who = this.judge.who(view.caller);
+		const who = this.rules.who(view.caller);
 		if (anew) this.#groupAccess(view, who);
 		else this.#judgeGroup(view, who);
 		this.#indexGroupView(view);
@@ -615,7 +615,7 @@ export class World {
 		view.keys = keys;
 		const parties =
 			caller.kind === "person" ? [partyKey(caller), ...(entries?.groups ?? []).map(({ party }) => party)] : [];
-		view.meetings = parties.length === 0 ? NO_STRINGS : this.judge.meetings(parties, target);
+		view.meetings = parties.length === 0 ? NO_STRINGS : this.rules.meetings(parties, target);
 		this.#judgeGroup(view, who);
 	}
 
@@ -633,7 +633,7 @@ export class World {
 		view.last = "none";
 		const managedBy = this.c.groups.get({ group })?.managedBy;
 		if (managedBy === undefined || caller.kind === "server") return;
-		if (this.judge.manages(managedBy, who, looked)) {
+		if (this.rules.manages(managedBy, who, looked)) {
 			view.last = "change";
 			return;
 		}
@@ -645,7 +645,7 @@ export class World {
 		}
 		for (const at of view.meetings) {
 			const access = this.#accessOf(at);
-			if (access.present.has(target) && this.judge.counted(access, who) !== NOBODY) {
+			if (access.present.has(target) && this.rules.counted(access, who) !== NOBODY) {
 				looked.add(at);
 				view.last = "see";
 				return;
@@ -660,14 +660,14 @@ export class World {
 	 * last answers when nothing differs, and each unchanged thing's answer object kept.
 	 */
 	#answers(view: View): Answers {
-		const judge = this.judge;
+		const rules = this.rules;
 		const access = this.#accessOf(view.workspace);
-		const who = judge.who(view.asker);
-		const counted = who.everything ? NOBODY : judge.counted(access, who);
+		const who = rules.who(view.asker);
+		const counted = who.everything ? NOBODY : rules.counted(access, who);
 		const kinds = this.#kinds();
 		const last = view.last;
 		const answers: Record<string, Answer> = {};
-		const depths = judge.depths(view.workspace);
+		const depths = rules.depths(view.workspace);
 		let same = true;
 		let size = 0;
 		const put = (thing: string, answer: Answer | undefined) => {
@@ -681,8 +681,8 @@ export class World {
 			size++;
 		};
 		for (const [thing, given] of access.things)
-			put(thing, judge.thingAnswer(thing, given, depths, who, counted, kinds));
-		if (access.own !== undefined) put(access.own.id, judge.ownAnswer(view.workspace, access, who, counted, view));
+			put(thing, rules.thingAnswer(thing, given, depths, who, counted, kinds));
+		if (access.own !== undefined) put(access.own.id, rules.ownAnswer(view.workspace, access, who, counted, view));
 		return same && size === Object.keys(last).length ? last : answers;
 	}
 

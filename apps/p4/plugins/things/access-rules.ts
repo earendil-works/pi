@@ -1,10 +1,10 @@
-// The questions the things layer's rules answer about one state of the tables (`rules.ts` over `entries.ts`): what a
-// caller gets for a thing in a workspace, whether a thing is available there at all, whom the picker offers, where a
-// caller and a party meet, and whether a caller passes a group's manager check. One rule set, two readers: the World
-// asks it over the caches as adopted, with its memos (`world.ts`); a write's step check asks it over the caches through
-// its step (`tx.check`'s `read`: the group's earlier steps laid over them), with a memo that lives for that one check
-// (`stepAccess`), never the World's (they follow adopted commits only). A check computes the target's path (each
-// ancestor's links, members, switches and tick rows) and the caller's parties, never what is below.
+// The access rules: the questions the things layer's rules answer about one state of the tables (`rules.ts` over
+// `entries.ts`): what a caller gets for a thing in a workspace, whether a thing is available there at all, whom the
+// picker offers, where a caller and a party meet, and whether a caller passes a group's manager check. One rule set,
+// two readers: the World asks it over the caches as adopted, with its memos (`world.ts`); a write's step check asks it
+// over the caches through its step (`tx.check`'s `read`: the group's earlier steps laid over them), with a memo that
+// lives for that one check (`stepAccess`), never the World's (they follow adopted commits only). A check computes the
+// target's path (each ancestor's links, members, switches and tick rows) and the caller's parties, never what is below.
 
 import type { Context } from "@earendil-works/p4/v1";
 import type { Reads, WorkspaceLine } from "./caches.ts";
@@ -37,9 +37,9 @@ import {
 import type { AppInfo } from "./workspace.ts";
 
 /**
- * What a check inside a write's commit asks (`tx.check`, through a `Judge` over the step's reads): the answer a caller
- * gets for a thing now, whether a thing is available in a workspace at all (not hidden on its way there), what the
- * picker offers, the group manager check; and the reads themselves.
+ * What a check inside a write's commit asks (`tx.check`, through the access rules over the step's reads): the answer
+ * a caller gets for a thing now, whether a thing is available in a workspace at all (not hidden on its way there), what
+ * the picker offers, the group manager check; and the reads themselves.
  */
 export type Asks = {
 	readonly reads: Reads;
@@ -91,8 +91,8 @@ export type MakesBasis = {
 /** Where a caller's `makes` are kept between questions (a `Gives` view's), or none for a one-shot question. */
 export type MakesMemo = { makes: MakesBasis | undefined };
 
-/** What a judge reads: the tables, the kinds and the Make catalog now, and what a workspace ends up with. */
-export type JudgeSources = {
+/** What the access rules read: the tables, the kinds and the Make catalog now, and what a workspace ends up with. */
+export type AccessRulesSources = {
 	readonly reads: Reads;
 	readonly kinds: () => Kinds;
 	readonly catalog: () => MakeCatalog;
@@ -106,12 +106,12 @@ export type JudgeSources = {
 /** The Agents party as the rules count it everywhere (target §11): itself, no named party, under the Agents veto. */
 const THE_AGENTS: Counted = { parties: [AGENTS], named: undefined, guests: false, agent: true };
 
-/** The rules' questions over one read of the tables (see the file's head). */
-export class Judge implements Asks {
+/** The access rules over one read of the tables (see the file's head). */
+export class AccessRules implements Asks {
 	readonly reads: Reads;
-	readonly #s: JudgeSources;
+	readonly #s: AccessRulesSources;
 
-	constructor(sources: JudgeSources) {
+	constructor(sources: AccessRulesSources) {
 		this.reads = sources.reads;
 		this.#s = sources;
 	}

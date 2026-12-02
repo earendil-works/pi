@@ -3,13 +3,13 @@
 // its caches), never the whole directory but to the owner (every person and group, read whole in key order from the
 // store, bounded by the Pi's people). Anyone else comes by an invite link. Persons, groups and named agents: everyone
 // here and the agents are no one to put in. `offers` is the check a put-in and an added member run at their write's
-// turn (`tx.check`, over the caches through the step: `judge.ts`).
+// turn (`tx.check`, over the caches through the step: `access-rules.ts`).
 
 import type { Context, Reference } from "@earendil-works/p4/v1";
+import type { Asks } from "./access-rules.ts";
 import type { Reads } from "./caches.ts";
 import type { ThingsStore } from "./contract.server.ts";
 import { type Caller, type Party, partyKey, partyOf } from "./contract.ts";
-import type { Asks } from "./judge.ts";
 import { readAll } from "./read-all.ts";
 
 /** The store's directory, which the owner is offered whole: every person and group. */

@@ -936,7 +936,7 @@ describe("the World's counted work (Astra's round 1)", () => {
 			await store.putParty({ workspace: leaf, party: { kind: "person", person: p }, source: by }, context);
 			held.push(await engine.attachGroup(g, { kind: "person", person: p }, quiet));
 		}
-		const meetings = t.mock.method(engine.judge, "meetings");
+		const meetings = t.mock.method(engine.rules, "meetings");
 		await store.setDefaults({ workspace: leaf, showsPeople: false }, context);
 		for (const attached of held) attached?.detach();
 		assert.equal(meetings.mock.callCount(), 0);

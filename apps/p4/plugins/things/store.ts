@@ -2,7 +2,7 @@
 // people set), their named queries, every write, and the World (`world.ts`): the tables in memory (`caches.ts`) with
 // the rules and views over them, which its object owns and hands admissions through `AccessHandles`. Every write is one
 // transaction; one a rule allows is decided in its commit step (`tx.check`: the rules over the caches through the
-// step, `judge.ts`), and the World follows every commit before the write answers, so a caller's next admission sees
+// step, `access-rules.ts`), and the World follows every commit before the write answers, so a caller's next admission sees
 // it. The World sees the kinds as the snapshot the store installs at each registry change; a check reads the
 // registries now. Each kind's summary in use is judged synchronously (`summaries.ts`). Effects come after the
 // commit: the `deleted` hooks of what it removed (`lifecycle.ts`), the sign-ins of the persons it removed
@@ -29,6 +29,7 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { AccessRules, type Asks, stepAccess } from "./access-rules.ts";
 import { openCaches, readsOf } from "./caches.ts";
 import { callerOfKey } from "./callers.ts";
 import { Cleanup } from "./cleanup.ts";
@@ -48,7 +49,6 @@ import { type Caller, type Party, partyKey, WORKSPACE_KIND } from "./contract.ts
 import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
-import { type Asks, Judge, stepAccess } from "./judge.ts";
 import type { KindInfo } from "./kind.ts";
 import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
 import { type Kinds, lookupOf } from "./lookup.ts";
@@ -228,12 +228,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// The grants a kind cannot read, as checks meet them: reported once each for the store attempt's life.
 		const checkReported = new Set<string>();
 		/** The rules over the caches through a step check's `read` (a memo for that one check). */
-		const judgeOf = (read: CheckRead): Judge => {
+		const accessRulesOf = (read: CheckRead): AccessRules => {
 			const reads = readsOf(caches, read);
 			const now = kindsForChecks();
 			// A check runs in a write's commit, so once the store is live.
 			const context = live!;
-			return new Judge({
+			return new AccessRules({
 				reads,
 				kinds: () => now.kinds,
 				catalog: () => now.catalog,
@@ -245,7 +245,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		/** Puts `checked` into `tx`: decided at the write's turn, a refused permission answering what its `refused` gives. */
 		const checkIn = <R>(tx: Tx, { permission, structure }: Checked<R>): void => {
 			tx.check((read) => {
-				const asks = judgeOf(read);
+				const asks = accessRulesOf(read);
 				if (permission !== undefined && !permission.allowed(asks)) throw new Refused(permission.refused);
 				structure?.(asks);
 			});
@@ -539,9 +539,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					),
 				),
 			picker: async ({ workspace, caller, query: text }, ctx) => {
-				const judge = world!.judge;
-				const keys = await offeredTo(judge, q, { workspace, caller }, ctx);
-				return namesOf(judge.reads, keys, text);
+				const rules = world!.rules;
+				const keys = await offeredTo(rules, q, { workspace, caller }, ctx);
+				return namesOf(rules.reads, keys, text);
 			},
 			createInvite: ({ caller, ...args }, ctx) =>
 				write(

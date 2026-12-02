@@ -27,11 +27,11 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
+import type { Asks } from "./access-rules.ts";
 import type { Reads } from "./caches.ts";
 import type { KindHook } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
 import type { Making, WorkspaceMakingAnswer } from "./hooks.ts";
-import type { Asks } from "./judge.ts";
 import type { KindInfo } from "./kind.ts";
 import { type Makes, mayMake } from "./makes.ts";
 import { messages } from "./messages.ts";

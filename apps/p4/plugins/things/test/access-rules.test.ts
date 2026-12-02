@@ -1,4 +1,4 @@
-// The rules' questions at a write's turn (`judge.ts`, through the store's checked writes): a caller the permission
+// The access rules at a write's turn (`access-rules.ts`, through the store's checked writes): a caller the permission
 // refuses gets that refusal whatever the target (no existence oracle), a caller it lets in the target's own refusal; a
 // write racing a revocation is decided after it; a check reads the target's path and the caller's parties, never what
 // is below.

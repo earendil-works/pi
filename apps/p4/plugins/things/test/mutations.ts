@@ -832,7 +832,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "1247 §9: the Agents party counts as itself everywhere",
-		file: `${T}/judge.ts`,
+		file: `${T}/access-rules.ts`,
 		find: '\t\t\tcase "agents":\n\t\t\t\treturn THE_AGENTS;',
 		replace: '\t\t\tcase "agents":\n\t\t\t\treturn NOBODY;',
 		tests: [`${T}/test/world.test.ts`],
@@ -1308,7 +1308,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a people-managed group is changed by the owners",
-		file: `${T}/judge.ts`,
+		file: `${T}/access-rules.ts`,
 		find: 'case "people":\n\t\t\t\treturn who.entries?.owner === true;',
 		replace: 'case "people":\n\t\t\t\treturn false;',
 		tests: [`${T}/test/group-object.test.ts`],
@@ -1336,7 +1336,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a group's presence is looked for where its lines and the caller's meet: the deeper of each pair",
-		file: `${T}/judge.ts`,
+		file: `${T}/access-rules.ts`,
 		find: "if (entry.pathText.startsWith(root.pathText)) meets.add(entry.workspace);",
 		replace: "if (entry.pathText.startsWith(root.pathText)) meets.add(root.workspace);",
 		tests: [`${T}/test/group-object.test.ts`, `${T}/test/picker.test.ts`],
@@ -1371,7 +1371,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a group view followed where a commit touched its presence keeps the managing workspace among what it looked at",
-		file: `${T}/judge.ts`,
+		file: `${T}/access-rules.ts`,
 		find: "looked.add(managedBy.workspace);",
 		replace: "",
 		tests: [`${T}/test/group-object.test.ts`],
@@ -1754,7 +1754,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "decision 183: a view's makes are computed again only when its Make rows changed",
-		file: `${T}/judge.ts`,
+		file: `${T}/access-rules.ts`,
 		find: "basis.make === own.make &&",
 		replace: "false &&",
 		tests: [`${T}/test/workspace-object.test.ts`],
@@ -1951,14 +1951,14 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "target §8: `info.app`'s highest is the highest workspace the caller is present in",
-		file: `${T}/judge.ts`,
+		file: `${T}/access-rules.ts`,
 		find: "for (let i = at; i >= 0; i--) {",
 		replace: "for (let i = -1; i >= 0; i--) {",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
 		rule: "target §8: `info.app`'s between lists the workspace kinds strictly between",
-		file: `${T}/judge.ts`,
+		file: `${T}/access-rules.ts`,
 		find: "for (let i = at - 1; i > 0; i--) between.push(path[i]!.kind);",
 		replace: "",
 		tests: [`${T}/test/workspace-object.test.ts`],
@@ -2579,21 +2579,21 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t\tif (permission !== undefined && !permission.allowed(asks)) throw new Refused(permission.refused);\n\t\t\t\tstructure?.(asks);\n",
 		replace:
 			"\t\t\t\tstructure?.(asks);\n\t\t\t\tif (permission !== undefined && !permission.allowed(asks)) throw new Refused(permission.refused);\n",
-		tests: [`${T}/test/judge.test.ts`],
+		tests: [`${T}/test/access-rules.test.ts`],
 	},
 	{
 		rule: "a link's check refuses a missing thing",
 		file: `${T}/tree.ts`,
 		find: `\tif (row === undefined) throw invalid("args", \`things: no thing \${thing}\`);\n\tconst item = kinds.kind(row.kind);`,
 		replace: "\tif (row === undefined) return;\n\tconst item = kinds.kind(row.kind);",
-		tests: [`${T}/test/judge.test.ts`],
+		tests: [`${T}/test/access-rules.test.ts`],
 	},
 	{
 		rule: "an invite's check refuses a missing group",
 		file: `${T}/invites.ts`,
 		find: `\tif (row === undefined) throw invalid("args", \`things: no group \${group}\`);`,
 		replace: "\tif (row === undefined) return;",
-		tests: [`${T}/test/judge.test.ts`],
+		tests: [`${T}/test/access-rules.test.ts`],
 	},
 	{
 		rule: "a redemption's check decides what it brings the redeemer into",
