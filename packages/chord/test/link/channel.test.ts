@@ -3,7 +3,7 @@
 // (slice 15 §4).
 
 import { fork } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -536,26 +536,32 @@ describe("a stall of the server (slice 15 §4)", () => {
 			}
 			return counts;
 		};
+		/** Blocks the server's loop until `ended` holds (polled here), then sets `value`; resolves with its answer. */
+		const stall = async (value: number, ended: () => boolean): Promise<void> => {
+			const release = join(directory, `release-${value}`);
+			command({ kind: "stall", until: release, value });
+			await until(ended);
+			writeFileSync(release, "");
+			await answer();
+		};
 		const close = async (): Promise<void> => {
 			for (const host of hosts) await host.close(context);
 			server.kill();
 			rmSync(directory, { recursive: true, force: true });
 		};
-		return { hosts, path, answer, command, shown, errors, meter, close };
+		return { hosts, path, answer, command, stall, shown, errors, meter, close };
 	}
-
-	const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 	it("past `close`: no holder stays live with an old value; each closed link is reported once; a new link brings the value", async () => {
 		// The reproduction of bench round 1's stale holders: the server blocked past its clients' `close`. Its own
 		// heartbeat counts the stall as no silence and closes nothing; each client's finds the server silent and closes
-		// its link: the holders wait `loading` (never live and old), and the close is reported and counted.
-		const world = await stalled({ ping: 50, close: 100 }, 5, 10);
+		// its link: the holders wait `loading` (never live and old), and the close is reported and counted. The stall
+		// lasts until every client closed its link, and the heartbeat's bounds lie far above a loaded machine's pauses
+		// (ERNDL-1412: with a 100 ms `close`, links closed before the stall began and holders never came live).
+		const world = await stalled({ ping: 250, close: 1_000 }, 5, 10);
 		try {
 			await until(() => world.shown()["live 0"] === 50);
-			world.command({ kind: "stall", stall: 300, value: 1 });
-			await world.answer();
-			await settle(400);
+			await world.stall(1, () => world.errors.length === 5);
 			const shown = world.shown();
 			expect(shown["live 0"]).toBeUndefined();
 			expect(shown).toEqual({ loading: 50 });
@@ -576,14 +582,13 @@ describe("a stall of the server (slice 15 §4)", () => {
 
 	it("shorter than `close` − `ping`: no link closes, every holder gets the change", async () => {
 		// A link may have been quiet for up to `ping` before the stall began: only a stall shorter than `close − ping`
-		// is sure to keep it.
-		const world = await stalled({ ping: 50, close: 600 }, 5, 10);
+		// is sure to keep it. The stall ends at a third of that on the test's clock, as the loaded test sees it.
+		const world = await stalled({ ping: 250, close: 3_000 }, 5, 10);
 		try {
 			await until(() => world.shown()["live 0"] === 50);
-			world.command({ kind: "stall", stall: 300, value: 1 });
-			await world.answer();
+			const started = performance.now();
+			await world.stall(1, () => performance.now() - started > 900);
 			await until(() => world.shown()["live 1"] === 50);
-			await settle(200);
 			expect(world.shown()).toEqual({ "live 1": 50 });
 			expect(world.errors).toEqual([]);
 			world.command({ kind: "report" });
