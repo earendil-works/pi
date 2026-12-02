@@ -104,6 +104,21 @@ const MUTATIONS: readonly Mutation[] = [
 			`${P}/test/end-to-end.test.ts`,
 		],
 	},
+
+	{
+		rule: "a submit's readiness goes round when the settings changed during its waits",
+		file: "plugins/harness/runtime.ts",
+		find: "if (opened.value.parts.generation === generation && settings.value === chosen) break;",
+		replace: "if (opened.value.parts.generation === generation) break;",
+		tests: [`${P}/test/end-to-end.test.ts`, "plugins/harness/test/runtime.test.ts"],
+	},
+	{
+		rule: "only the server's refusal marks a model refused",
+		file: `${P}/models-in-use.ts`,
+		find: "if (error instanceof PluginError && error.code === NOT_OFFERED) {",
+		replace: "if (true) {",
+		tests: [`${P}/test/models-in-use.test.ts`],
+	},
 	{
 		rule: "a cancelled sign-in holds up no later one",
 		file: `${P}/credential-sign-ins.ts`,

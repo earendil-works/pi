@@ -17,8 +17,8 @@ import {
 	deny,
 	type FacetHost,
 	type Host,
-	invalid,
 	type P4Principal,
+	PluginError,
 	type Self,
 	type Watchable,
 	type Writable,
@@ -30,6 +30,7 @@ import {
 	ModelProviderModels,
 	ModelProviderV1,
 	NewSessionModels,
+	NOT_OFFERED,
 	type ProviderRows,
 	SessionModels,
 } from "./contract.ts";
@@ -94,9 +95,12 @@ export function serveSessionModels(host: FacetHost<P4Principal>): void {
 	);
 }
 
-/** The refusal of a model a provider does not offer (or a provider not listed). */
+/**
+ * The refusal of a model a provider does not offer (or a provider not listed): a code of its own, so the worker tells
+ * it from a failure to answer (a link down, a reload), which it tries again.
+ */
 function notOffered(provider: string, model: string) {
-	return invalid("args", `providers: ${provider} offers no model ${model} here`, {
+	return new PluginError(NOT_OFFERED, `providers: ${provider} offers no model ${model} here`, {
 		message: messages.message("notOffered"),
 	});
 }

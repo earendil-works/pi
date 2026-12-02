@@ -15,6 +15,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type Model,
 	type P4Principal,
+	PluginError,
 	type Provider,
 	until,
 	withCancel,
@@ -28,7 +29,7 @@ import {
 	type SessionSettings,
 } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
-import { BUILT_IN_MODEL_PROVIDERS, type ModelProviderV1, SessionModels } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, type ModelProviderV1, NOT_OFFERED, SessionModels } from "../contract.ts";
 import { ModelsInUse } from "../models-in-use.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -313,16 +314,16 @@ function settable<T>(initial: T) {
  * each definition answered by `define` (the model in use: `m`); held by an effect context the case may end.
  */
 function transitions(define: (model: string) => Promise<unknown>, rows: readonly string[] = ["m"]) {
-	const info = (id: string) => ({
+	const info = (id: string, name = id) => ({
 		id,
-		name: id,
+		name,
 		reasoning: false,
 		contextWindow: 1,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 	});
 	const providers = settable<readonly string[]>(["P"]);
 	const complete = settable(true);
-	const offered = settable(rows.map(info));
+	const offered = settable(rows.map((id) => info(id)));
 	const definition = async ({ model }: { model: string }) => define(model);
 	const session = {
 		session: "s",
@@ -336,7 +337,9 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 	const effect = withCancel(context);
 	inUse.attach(session, effect.context);
 	const ids = () => inUse.models("P").map(({ id }) => id);
-	const offer = (next: readonly string[]) => offered.set(next.map(info));
+	/** New rows offering `next`, each named `<id> <edition>` (another edition: rows that changed though the ids didn't). */
+	const offer = (next: readonly string[], edition = "") =>
+		offered.set(next.map((id) => info(id, `${id} ${edition}`.trim())));
 	return { inUse, providers, offer, session, effect, ids };
 }
 
@@ -418,8 +421,8 @@ describe("the models in use across changes (Astra's transitions, Opus's probe)",
 		});
 		try {
 			await turn();
-			// The rows change (a new frame, the model still offered) while the first fetch runs: a second one starts.
-			await t.offer(["m"]);
+			// The rows change (the model still offered, renamed) while the first fetch runs: a second one starts.
+			await t.offer(["m"], "renamed");
 			await turn();
 			assert.equal(gates.length, 2);
 			gates[0]!.resolve(defined("m", 1));
@@ -430,6 +433,61 @@ describe("the models in use across changes (Astra's transitions, Opus's probe)",
 			assert.equal((t.inUse.models("P")[0] as unknown as { maxTokens: number }).maxTokens, 2);
 		} finally {
 			for (const gate of gates) gate.resolve(defined("m"));
+			t.effect.cancel();
+		}
+	});
+
+	it("tries a definition that failed to come again at the next reconciliation, loading meanwhile (Opus R1)", async () => {
+		let calls = 0;
+		const t = transitions(async (id) => {
+			calls++;
+			if (calls === 1) throw new Error("the link went down");
+			return defined(id);
+		});
+		try {
+			await turn();
+			assert.deepEqual(t.ids(), []);
+			const { context: bound, cancel } = withCancel(context);
+			const waiting = t.inUse.ready([], bound);
+			await turn();
+			assert.deepEqual(t.ids(), ["m"], "ready's reconciliation fetched it again");
+			await waiting;
+			cancel();
+			assert.equal(calls, 2);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("counts the server's refusal (not offered) as refused for these rows: ready, never fetched again", async () => {
+		let calls = 0;
+		const t = transitions(async () => {
+			calls++;
+			throw new PluginError(NOT_OFFERED, "not offered");
+		});
+		try {
+			await turn();
+			await t.inUse.ready([], within("ready", context));
+			t.inUse.sync();
+			await turn();
+			assert.equal(calls, 1);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("fetches nothing again for rows that say the same as before", async () => {
+		let calls = 0;
+		const t = transitions(async (id) => {
+			calls++;
+			return defined(id);
+		});
+		try {
+			await turn();
+			await t.offer(["m"]);
+			await turn();
+			assert.equal(calls, 1);
+		} finally {
 			t.effect.cancel();
 		}
 	});

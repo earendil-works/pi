@@ -13,8 +13,10 @@
 // it; a model the rows no longer offer, or a provider no longer listed, is dropped at once, so a request for it is
 // refused, never sent; one that comes back is fetched again. A fetch is fenced by the hold, the provider's state and
 // the rows it started for: a late answer for anything since changed counts for nothing and the reconciliation decides
-// again. Each change of a provider's definitions asks the part to be given again (its providers then compose a new
-// `Models`, and the harness configures a conversation only once those offer its model: definition before configure).
+// again. Only the server's refusal (not offered) marks a model refused for its rows; any other failure is tried again
+// at the next reconciliation, the model loading meanwhile. Each change of a provider's definitions asks the part to be
+// given again (its providers then compose a new `Models`, and the harness configures a conversation only once those
+// offer its model: definition before configure).
 
 import {
 	type Api,
@@ -28,7 +30,7 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import type { HarnessSession, InterfaceHeld, SessionSettings } from "@earendil-works/p4/v1/worker";
-import { type ModelInfo, ModelProviderModels, type ModelProviderV1, SessionModels } from "./contract.ts";
+import { type ModelInfo, ModelProviderModels, type ModelProviderV1, NOT_OFFERED, SessionModels } from "./contract.ts";
 import type { ModelProviderRequests } from "./contract.worker.ts";
 import { heldProvider } from "./held-provider.ts";
 
@@ -51,13 +53,14 @@ type Attached = {
 };
 
 /**
- * One listed provider with a named model: its rows as last seen (the model ids it offers and the frame's number;
- * `undefined` until the first frame of the current follow), how to stop following them, each named model's definition
+ * One listed provider with a named model: its rows as last seen (the model ids it offers, `undefined` until the first
+ * frame of the current follow; the rows themselves; their number, counting each change), how to stop following them, each named model's definition
  * with the rows it was fetched against, the fetches under way and those refused (each with its rows' number), and its
  * models as one array (made once per change).
  */
 type ProviderState = {
 	offered: ReadonlySet<string> | undefined;
+	seen: readonly ModelInfo[] | undefined;
 	rows: number;
 	stop: (() => void) | undefined;
 	readonly definitions: Map<string, { readonly model: Model<Api>; readonly rows: number }>;
@@ -215,6 +218,7 @@ export class ModelsInUse {
 		if (state === undefined) {
 			state = {
 				offered: undefined,
+				seen: undefined,
 				rows: 0,
 				stop: undefined,
 				definitions: new Map(),
@@ -270,9 +274,13 @@ export class ModelsInUse {
 			(error: unknown) => {
 				if (!current()) return;
 				state.fetching.delete(model);
-				state.refused.set(model, rows);
 				reportError(`providers: the definition of ${model} (${thing})`, error, held.context);
-				this.sync();
+				// Only the server's refusal says these rows can't give it; any other failure (a link down, a reload) is
+				// tried again at the next reconciliation, the model loading meanwhile.
+				if (error instanceof PluginError && error.code === NOT_OFFERED) {
+					state.refused.set(model, rows);
+					this.sync();
+				} else this.#wake();
 			},
 		);
 	}
@@ -284,17 +292,23 @@ export class ModelsInUse {
 		state.offered = undefined;
 		const rows = held.session.hold(ModelProviderModels, { provider: thing }, context).models;
 		this.#watch(rows, context, (value: readonly ModelInfo[]) => {
+			// The same rows as before (a new hold's first frame, say) keep the definitions fetched against them.
+			if (state.seen === undefined || !sameRows(state.seen, value)) {
+				state.seen = value;
+				state.rows++;
+			}
 			state.offered = new Set(value.map(({ id }) => id));
-			state.rows++;
 		});
 	}
 
-	/** Stops following `state`'s rows: they are unknown until it follows them again (its fetches fenced by them). */
+	/**
+	 * Stops following `state`'s rows: what they offer is unknown until it follows them again (its fetches are the hold's,
+	 * fenced by it).
+	 */
 	#unfollow(state: ProviderState): void {
 		state.stop?.();
 		state.stop = undefined;
 		state.offered = undefined;
-		state.rows++;
 		state.fetching.clear();
 	}
 
@@ -401,6 +415,26 @@ export class ModelsInUse {
 		}
 		return loading;
 	}
+}
+
+/** Whether two frames of rows say the same, model by model and field by field. */
+function sameRows(a: readonly ModelInfo[], b: readonly ModelInfo[]): boolean {
+	return (
+		a.length === b.length &&
+		a.every((one, at) => {
+			const other = b[at]!;
+			return (
+				one.id === other.id &&
+				one.name === other.name &&
+				one.reasoning === other.reasoning &&
+				one.contextWindow === other.contextWindow &&
+				one.cost.input === other.cost.input &&
+				one.cost.output === other.cost.output &&
+				one.cost.cacheRead === other.cost.cacheRead &&
+				one.cost.cacheWrite === other.cost.cacheWrite
+			);
+		})
+	);
 }
 
 /** The model choices `settings` name now: the session's model and each conversation's own. */

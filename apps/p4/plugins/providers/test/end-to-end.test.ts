@@ -198,4 +198,77 @@ describe("the providers on the real harness", () => {
 		assert.equal(await submitted(harness, "two", "r2"), "done");
 		assert.equal(loads, 1);
 	});
+
+	it("makes a submit already waiting for another part follow a model chosen meanwhile (Astra's recheck)", async () => {
+		await s.close();
+		const began = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const definitions = defineFacet((_host, self) =>
+			self.contribute(ModelDefinitions, [
+				{
+					kind: FauxModelProvider.name,
+					definition: async (_thing, model) => {
+						if (model === "faux-thinking") {
+							began.resolve();
+							await finish.promise;
+						}
+						return FAUX_MODELS.find(({ id }) => id === model);
+					},
+				},
+			]),
+		);
+		s = await providersServer(
+			[],
+			[
+				{ name: "a-definitions", facet: definitions },
+				{ name: "p4-test-model-provider", facet: fauxServer },
+			],
+		);
+		try {
+			const ann = await s.person("Ann");
+			const session = await s.workspace("s1");
+			const thing = await testModelProvider(s, { workspace: session, by: ann }, context);
+			worker = await workerWorld(s.host, session, context);
+			const { context: holds } = withCancel(context);
+			worker.hold({
+				workspace: session,
+				things: new Map([[FauxModelProvider.name, [await held(worker, session, thing, holds)]]]),
+			});
+			worker.settle(choosing(thing, "faux-1"));
+			const harness = await worker.harness(context);
+			assert.equal(await submitted(harness, "one", "r1"), "done");
+			// Another part of the faux kind whose readiness the next submit waits for.
+			const other = Promise.withResolvers<void>();
+			const otherStarted = Promise.withResolvers<void>();
+			await worker.reload(
+				"p4-test-model-provider",
+				defineFacet((_host, self) => {
+					thingHarness(self, FauxModelProvider, () => ({
+						ready: async () => {
+							otherStarted.resolve();
+							await other.promise;
+						},
+					}));
+					self.contribute(ModelProviderCode, [{ kind: FauxModelProvider.name, load: async () => scripted() }]);
+				}),
+				context,
+			);
+			const second = submitted(harness, "two", "r2");
+			await otherStarted.promise;
+			worker.settle({
+				...choosing(thing, "faux-1"),
+				conversations: new Map([["1", { model: { provider: thing, model: "faux-thinking", thinking: "low" } }]]),
+			});
+			await began.promise;
+			other.resolve();
+			const early = await Promise.race([second.then(() => true), deadline(1000, false)]);
+			finish.resolve();
+			assert.equal(await second, "done");
+			assert.equal(early, false, "the waiting submit finished on the earlier model");
+			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+			assert.deepEqual((await root.agent(context)).model, { provider: thing, modelId: "faux-thinking" });
+		} finally {
+			finish.resolve();
+		}
+	});
 });

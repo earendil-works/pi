@@ -167,6 +167,12 @@ export const SessionModels = remote("providers.session-models", {
 });
 
 /**
+ * The code of `SessionModels.definition`'s refusal of a model its provider doesn't offer (or a provider not listed):
+ * the worker records it as refused, and tries any other failure again.
+ */
+export const NOT_OFFERED = "providers.notOffered";
+
+/**
  * The model providers a new session's agents in `workspace` would get (the Agents party's Use there), nearest first,
  * for everyone present in `workspace`; `complete` as in `SessionModels`.
  */

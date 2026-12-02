@@ -22,7 +22,13 @@ import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { collected, within } from "../../../test/until.ts";
 import { refused } from "../../things/test/kind-server.ts";
 import { SessionModelSet } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderModels, NewSessionModels, SessionModels } from "../contract.ts";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	ModelProviderModels,
+	NewSessionModels,
+	NOT_OFFERED,
+	SessionModels,
+} from "../contract.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
@@ -93,8 +99,9 @@ describe("SessionModels", () => {
 			const model = rows!.models[0]!.id;
 			const definition = (await ref.definition!({ provider: near, model }, ctx)) as { id: string; provider: string };
 			assert.deepEqual([definition.id, definition.provider], [model, "anthropic"]);
-			await refused(ref.definition!({ provider: near, model: "no-such-model" }, ctx), "invalid", "notOffered");
-			await refused(ref.definition!({ provider: "elsewhere", model }, ctx), "invalid", "notOffered");
+			const notOffered = (error: { readonly code?: unknown }) => error.code === NOT_OFFERED;
+			await assert.rejects(ref.definition!({ provider: near, model: "no-such-model" }, ctx), notOffered);
+			await assert.rejects(ref.definition!({ provider: "elsewhere", model }, ctx), notOffered);
 		});
 	});
 
