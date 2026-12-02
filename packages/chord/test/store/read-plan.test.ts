@@ -1,6 +1,7 @@
 // Read plans (slice 14 §3.3, §5, §6): `exists`, `existsNode`, the one-to-one join and conditions as data, compiled
 // against the store's bindings and run on SQLite; what a plan refuses before any SQL; the uses it lists for the skip
-// test; and the query plans: a joined read is driven from its own table, a probe is a keyed lookup.
+// test; the query plans: a joined read is driven from its own table, a probe is a keyed lookup; and how a range's
+// bounds are written so SQLite seeks to them (ERNDL-1406).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -24,6 +25,7 @@ import {
 } from "../../src/store/expression.ts";
 import { host } from "../../src/store/host-column.ts";
 import { OpenQuery } from "../../src/store/open-query.ts";
+import { readPage } from "../../src/store/page.ts";
 import { type Query, query } from "../../src/store/query.ts";
 import type { ReadRun } from "../../src/store/read.ts";
 import { PAIRED_ROWS, type Range, ReadPlan, type ShapeSlot, type StoredRead } from "../../src/store/read-plan.ts";
@@ -33,7 +35,7 @@ import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable, type TableDefinition } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import type { TableHandle } from "../../src/store/table-handle.ts";
-import { expectCollected, memoryStore, metered, tableIn } from "../support.ts";
+import { expectCollected, memoryStore, metered, tableIn, visitCountingStore } from "../support.ts";
 
 const SessionColumns = defineColumns("sessions.columns", {
 	columns: { id: str(), app: str(), private: bool(), lastTouch: int(), archivedAt: opt(int()) },
@@ -381,7 +383,8 @@ describe("uses and the probe", () => {
 		const paired = plan.paired({ through: [10, "s1"] }, ["id"], ["s1"]);
 		expect(paired.sql).toMatch(new RegExp(`t\\."id" = \\? LIMIT ${PAIRED_ROWS}$`));
 		expect(paired.sql).not.toMatch(/ORDER BY/);
-		expect(paired.params).toEqual(["club", 10, "s1", "s1"]);
+		// The bound first (so SQLite takes it as its range before the condition's own), then the condition.
+		expect(paired.params).toEqual([10, "s1", "club", "s1"]);
 		expect(await explained(paired)).toMatch(/^SEARCH t USING PRIMARY KEY \(id=\?\)/);
 	});
 
@@ -401,7 +404,7 @@ describe("uses and the probe", () => {
 		]);
 		const behind = plan.select({ after: [10, "s1"], limit: 3 });
 		expect(behind.sql.endsWith(` ${BOUND_LIMIT}`)).toBe(true);
-		expect(behind.params).toEqual(["club", 10, "s1", 3]);
+		expect(behind.params).toEqual([10, "s1", "club", 3]);
 	});
 
 	it("probes with `LIMIT 1` in the text: no limit parameter", async () => {
@@ -415,7 +418,7 @@ describe("uses and the probe", () => {
 			["s1"],
 		);
 		expect(probe.sql).toMatch(/t\."id" = \? LIMIT 1$/);
-		expect(probe.params).toEqual(["club", 10, "s1", "s1"]);
+		expect(probe.params).toEqual([10, "s1", "club", "s1"]);
 	});
 
 	it("has no keyed probe where the own table has no index for the match", async () => {
@@ -730,5 +733,209 @@ describe("a plan's statement texts (hot-path review)", () => {
 		const few = timed(triples.slice(0, 4));
 		const many = timed(triples);
 		expect(many / few).toBeLessThan(5);
+	});
+});
+
+const Links = defineTable("links", {
+	version: 1,
+	columns: { workspace: str(), thing: str() },
+	key: ["workspace", "thing"],
+});
+const Lines = defineTable("lines", {
+	version: 1,
+	columns: { workspace: str(), archivedAt: int(), pathText: str() },
+	key: ["workspace"],
+	indexes: { archived_under: ["archivedAt", "pathText"] },
+});
+
+/** `prefix` and the index `i`, padded to sort as numbers do. */
+const keyOf = (prefix: string, i: number): string => `${prefix}${String(i).padStart(5, "0")}`;
+
+/** A visit-counting store with `rows` of `definition` (one commit); the table's plan of `q` and the visit counter. */
+async function counting(definition: TableDefinition, rows: readonly { readonly [column: string]: unknown }[]) {
+	const counted = await visitCountingStore();
+	store = counted.store;
+	const handle = await tableIn(store, definition);
+	const staged: StagedWrite[] = [];
+	const changes = new TableChanges(handle, staged);
+	for (const row of rows) changes.put(row as never);
+	await store.commit(staged, FENCE, context);
+	return {
+		plan: (q: Query) => new ReadPlan(q, handle.sql.table, {}, "rows", store.reads),
+		visits: counted.visits,
+	};
+}
+
+/** Links: `big` with 3,000 rows, `w00000`… with 3 rows each (`keys` of them), `u00000`… with one each. */
+function links(keys: number): { workspace: string; thing: string }[] {
+	const rows = Array.from({ length: 3_000 }, (_, i) => ({ workspace: "big", thing: keyOf("t", i) }));
+	for (let i = 0; i < keys; i++) for (const thing of ["a", "b", "c"]) rows.push({ workspace: keyOf("w", i), thing });
+	for (let i = 0; i < 1_000; i++) rows.push({ workspace: keyOf("u", i), thing: "a" });
+	return rows;
+}
+
+/** Every row of `plan` read in pages of `limit` (`readPage`, as `rows()` reads), the pages, and the rows visited. */
+async function paged(plan: ReadPlan, limit: number, visits: () => number) {
+	const before = visits();
+	const rows: string[] = [];
+	let pages = 0;
+	let after: string | undefined;
+	do {
+		const page = await readPage(store, plan, limit, after, context);
+		pages++;
+		for (const row of page.stored) rows.push(Object.values(row).join("/"));
+		after = page.next;
+	} while (after !== undefined);
+	return { rows, pages, visited: visits() - before };
+}
+
+/** The rows a statement reads, each as its values joined. */
+async function readOf(statement: { readonly sql: string; readonly params: readonly unknown[] }): Promise<string[]> {
+	const rows = await store.read(
+		(executor) => executor.all<StoredRead>(statement.sql, ...(statement.params as never[])),
+		context,
+	);
+	return rows.map((row) => Object.values(row).join("/"));
+}
+
+describe("bounds SQLite seeks to (ERNDL-1406)", () => {
+	// Before: `(workspace, thing) > (?, ?)` beside `workspace = ?` made SQLite look the key up and test the cursor row by
+	// row: one key's 3,000 rows in pages of 100 visited 49,500 rows.
+	it("leaves a column the condition fixes out of the bound: a page within one key seeks to its cursor", async () => {
+		const { plan, visits } = await counting(Links, links(0));
+		const ascending = plan(query(Links).where((l) => eq(l.workspace, "big")));
+		const read = await paged(ascending, 100, visits);
+		expect([read.rows.length, read.pages, read.rows[0], read.rows.at(-1)]).toEqual([
+			3_000,
+			30,
+			"big/t00000",
+			"big/t02999",
+		]);
+		expect(read.visited).toBeLessThanOrEqual(3_000 + read.pages);
+		const descending = plan(
+			query(Links)
+				.where((l) => eq(l.workspace, "big"))
+				.orderBy((l) => l.thing, "desc"),
+		);
+		const down = await paged(descending, 100, visits);
+		expect([down.rows.length, down.rows[0]]).toEqual([3_000, "big/t02999"]);
+		expect(down.visited).toBeLessThanOrEqual(3_000 + down.pages);
+		const next = ascending.select({ after: ["big", "t00099"], limit: 100 });
+		expect(next.params).toEqual(["t00099", "big", 100]);
+		expect(await explained(next)).toMatch(/^SEARCH t USING PRIMARY KEY \(workspace=\? AND thing>\?\)/);
+	});
+
+	// Before: a window's run through its end over one key read the key's every row (3,000 visits for 50 rows).
+	it("ends a window's run within one key at its end", async () => {
+		const { plan, visits } = await counting(Links, links(0));
+		const window = plan(query(Links).where((l) => eq(l.workspace, "big")));
+		const before = visits();
+		const run = window.select({ through: ["big", "t00049"], limit: -1 });
+		expect(await readOf(run)).toHaveLength(50);
+		expect(visits() - before).toBeLessThanOrEqual(51);
+		expect(await explained(run)).toMatch(/^SEARCH t USING PRIMARY KEY \(workspace=\? AND thing<\?\)/);
+	});
+
+	// Before: SQLite took the prefix as its index range and tested the cursor row by row (3,000 rows: 49,500 visits).
+	it("writes the bound before the condition: the cursor wins over the condition's own range on its column", async () => {
+		const rows = Array.from({ length: 3_000 }, (_, i) => ({
+			workspace: keyOf("s", i),
+			archivedAt: 7,
+			pathText: `p/${keyOf("s", i)}/`,
+		}));
+		for (let i = 0; i < 1_000; i++)
+			rows.push({ workspace: keyOf("l", i), archivedAt: 0, pathText: `p/${keyOf("l", i)}/` });
+		const { plan, visits } = await counting(Lines, rows);
+		const restored = plan(
+			query(Lines)
+				.where((l) => and(eq(l.archivedAt, 7), prefix(l.pathText, "p/")))
+				.orderBy((l) => l.pathText),
+		);
+		const read = await paged(restored, 100, visits);
+		expect(read.rows).toHaveLength(3_000);
+		// SQLite seeks a row value by its first column and tests the rest: the cursor's own row is reached again.
+		expect(read.visited).toBeLessThanOrEqual(3_000 + 2 * read.pages);
+		const next = restored.select({ after: ["p/s00099/", "s00099"], limit: 100 });
+		expect(await explained(next)).toMatch(
+			/^SEARCH t USING COVERING INDEX \S*:archived_under \(archivedAt=\? AND \(pathText,workspace\)>\(\?,\?\) AND pathText<\?\)/,
+		);
+	});
+
+	// Before: SQLite looked every listed key up from the first and tested the cursor row by row (1,000 keys × 3 rows
+	// beside one key of 3,000 rows: 738,000 visits for 12,000 rows in pages of 100, in the probe on main).
+	it("reads a list's page in arms: the cursor's key past it, the listed keys after it", async () => {
+		const { plan, visits } = await counting(Links, links(1_000));
+		const listed = [...Array.from({ length: 1_000 }, (_, i) => keyOf("w", i)), "big"];
+		for (const direction of ["asc", "desc"] as const) {
+			const q = query(Links)
+				.where((l) => inArray(l.workspace, listed))
+				.orderBy((l) => l.workspace, direction);
+			const read = await paged(plan(q), 100, visits);
+			expect(read.rows).toHaveLength(6_000);
+			expect(read.rows[direction === "asc" ? 0 : 5_999]).toBe("big/t00000");
+			expect(read.visited).toBeLessThanOrEqual(6_000 + 2 * read.pages);
+		}
+		const next = plan(query(Links).where((l) => inArray(l.workspace, listed))).select({
+			after: ["big", "t00099"],
+			limit: 100,
+		});
+		expect(next.sql).toMatch(/UNION ALL/);
+		expect(await explained(next)).toMatch(/SEARCH t USING PRIMARY KEY \(workspace=\? AND thing>\?\)/);
+	});
+
+	it("reads what the bound's row value says, for every range: kept, dropped, armed, or from another where", async () => {
+		const rows = ["a", "b", "c", "d"].flatMap((workspace, at) =>
+			Array.from({ length: at + 1 }, (_, i) => ({ workspace, thing: `x${i}` })),
+		);
+		const { plan } = await counting(Links, rows);
+		const compare = (a: readonly string[], b: readonly string[]): number => {
+			for (let at = 0; at < Math.min(a.length, b.length); at++) if (a[at] !== b[at]) return a[at]! < b[at]! ? -1 : 1;
+			return 0;
+		};
+		const positions = [
+			["a"],
+			["b"],
+			["c"],
+			["e"],
+			["a", "x0"],
+			["b", "x0"],
+			["b", "x1"],
+			["c", "x1"],
+			["c", "x9"],
+			["d", "x2"],
+			["", ""],
+		];
+		const queries = [
+			query(Links).where((l) => eq(l.workspace, "b")),
+			query(Links).where((l) => eq(l.workspace, "c")),
+			query(Links).where((l) => inArray(l.workspace, ["a", "b", "d"])),
+			query(Links).where((l) => and(inArray(l.workspace, ["b", "d"]), eq(l.thing, "x1"))),
+			query(Links).where((l) => inArray(l.workspace, ["b"])),
+		];
+		for (const base of queries) {
+			for (const direction of ["asc", "desc"] as const) {
+				const read = plan(base.orderBy((l) => l.workspace, direction));
+				const sign = direction === "asc" ? 1 : -1;
+				const all = (await readOf(read.select({ limit: -1 }))).map((row) => row.split("/"));
+				for (const after of [undefined, ...positions]) {
+					for (const through of [undefined, ...positions]) {
+						if (after === undefined && through === undefined) continue;
+						const expected = all
+							.filter((row) => after === undefined || sign * compare(row, after) > 0)
+							.filter((row) => through === undefined || sign * compare(row, through) <= 0)
+							.map((row) => row.join("/"));
+						const range = {
+							...(after === undefined ? {} : { after }),
+							...(through === undefined ? {} : { through }),
+						};
+						expect([after, through, await readOf(read.select({ ...range, limit: -1 }))]).toEqual([
+							after,
+							through,
+							expected,
+						]);
+					}
+				}
+			}
+		}
 	});
 });

@@ -1748,9 +1748,30 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
   visited 101; the read's total work is no worse). A caller wanting smaller pages reads `page(q, limit)`, which reads
   the limit it chose and binds the list per call (as a named query's `page`): a long list paged with a small limit
   pays n per page. A caller hands the whole list to one read (chunks of it would give up the query's order).
-  Separately, a page continuing within a key its condition fixes (`eq` or `inArray` on the order's leading column)
-  re-reads that key's rows before the cursor ([ERNDL-1406 Chord: a paged read seeks to its cursor within a fixed key,
-  not re-reading the key's rows on every page](https://linear.app/earendil/issue/ERNDL-1406)).
+  How each page's bound is written so SQLite seeks to it is the next bullet.
+- **A bound SQLite seeks to (ERNDL-1406):** a range's bounds (a page's cursor, a window's end) are row values over the
+  order's leading columns, `(c1, c2) > (?, ?)`. SQLite seeks a row value only where it is an index range after the
+  index's equalities, so three cases tested the bound row by row and re-read, on every page, every row of the key
+  before the cursor (one key of 3,000 rows in pages of 100: 49,500 rows visited; a window's run through its 50th row
+  read all 3,000). The statements are written so it seeks: one visit a row, about one more a page.
+  1. **A column the condition fixes leaves the bound.** Where the condition fixes an order column to one value (a
+     top-level `eq`, or an `inArray` of one value) and the bound holds that value there, the column is left out of the
+     row value: over every row of the result it is equal, so the rest compares the same (`workspace = ? AND thing >
+     ?`). A bound from another `where` (rule 17 of slice 6a) holding another value there keeps it, as before. A bound
+     left with no column matches no row (`after`) or every row (`through`).
+  2. **The bounds come before the condition.** SQLite takes the first usable range term of an index column as its
+     range, so the cursor wins over the condition's own range on that column (the World's restore: `archivedAt = ?`,
+     a `prefix` on `pathText`, ordered by `pathText`).
+  3. **A page continuing within a listed key reads in arms.** Where the first order column not fixed to one value is
+     fixed by a list (a top-level `inArray`), a `select` whose bounds continue within it is one statement of arms
+     under the order and the limit, `SELECT * FROM (… UNION ALL …) ORDER BY … LIMIT +?`: the cursor's key past the
+     cursor (`c = ? AND (rest) > (…)`, only when the list names the key), the listed keys strictly between the bounds
+     (`c IN (SELECT value FROM json_each(?) WHERE value > ?)`), and the end's key up to the end; each arm keeps to the
+     other bound and carries the condition without its list term, so the list is bound once a statement. SQLite reads
+     the arms as the limit takes rows (a list of 1,000 keys of 3 rows beside one key of 3,000: 738,000 visits for
+     12,000 rows before, 12,029 after).
+  Probes and a window's keyed lookups take 1 and 2 (they search by the written row's columns: no arms); counts have
+  no bound. A plugin's index still decides the rest: an order no index delivers sorts on every page.
 - **The outbox (owner, 2026-10-26):** optional, `openStore(backend, ctx, { outbox: true })` (an omitted option keeps the
   persisted setting; switching needs an explicit `true` or `false`), persisted in the store's
   metadata (turning it on starts sync from an archive at the current `lastSeq`); a table in the store's backend,

@@ -21,6 +21,7 @@ import {
 	rejection,
 	tableIn,
 	tableOwner,
+	visitCountingStore,
 } from "../support.ts";
 
 const Edits = defineTable("edits", {
@@ -238,6 +239,23 @@ describe("rows over a list of keys (ERNDL-1403)", () => {
 			expect(new Set(whole).size).toBe(whole.length);
 		}
 		expect((await links.page(query(Links), 1_000, context)).items).toHaveLength(500);
+	});
+});
+
+describe("rows within one key (ERNDL-1406)", () => {
+	// Before, each page tested the cursor row by row over the key's rows before it: 3,000 rows, 49,500 visits.
+	it("reads one key's rows in pages that seek to their cursor: about one visit a row", async () => {
+		const counting = await visitCountingStore();
+		const links = await linked(counting.store, 1, () => 3_000);
+		const before = counting.visits();
+		let rows = 0;
+		for await (const _ of links.rows(
+			query(Links).where((l) => eq(l.workspace, workspaceKey(0))),
+			context,
+		))
+			rows++;
+		// 30 pages of 100, each but the last fetching 101 rows (whether more follow): 29 visits more.
+		expect([rows, counting.visits() - before]).toEqual([3_000, 3_029]);
 	});
 });
 

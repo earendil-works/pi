@@ -3,8 +3,8 @@
 // (c) 1,000 whole transactions back to back (a host's `change` against a Durable Session's `commit`), with and without
 // a watched document, and (d) transactions of one in-memory document only (no store); as bursts (median and p95 per
 // commit over several runs) and the heap after GC; the outbox's extra cost apart. Then (e) the other costs: queue wait
-// against step time, query pages, a read naming 10,000 keys, a 10k-row `updateWhere`'s step, long text per row, and
-// migration chunks (the first and the late ones).
+// against step time, query pages, a read naming 10,000 keys, one key's 10,000 rows in pages and a window run within
+// it, a 10k-row `updateWhere`'s step, long text per row, and migration chunks (the first and the late ones).
 // Run by hand from packages/chord (not in CI):
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/store.ts
 import { mkdtemp, rm } from "node:fs/promises";
@@ -22,8 +22,9 @@ import { createHost, defineFacet } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { sqliteBackend } from "../../src/store/backend.ts";
 import { changeDocument, createDocument } from "../../src/store/engine.ts";
-import { inArray, lt } from "../../src/store/expression.ts";
+import { eq, inArray, lt } from "../../src/store/expression.ts";
 import { query } from "../../src/store/query.ts";
+import { ReadPlan } from "../../src/store/read-plan.ts";
 import { TableSql, tableSqlName } from "../../src/store/sql.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import { openStore } from "../../src/store/store.ts";
@@ -444,6 +445,34 @@ console.log("(e) other costs:");
 	console.log(
 		`  a list of 10,000 keys, 30,000 rows: rows() ${median(listed).toFixed(1)} ms (3 pages), ` +
 			`pages of 100 ${median(by100).toFixed(0)} ms (300 pages), medians of 5`,
+	);
+	await close();
+}
+{
+	// One key's 10,000 rows (ERNDL-1406): `rows()` in pages of 100 that seek to their cursor within the key (each page
+	// tested the cursor row by row over the key's rows before it: about 500,000 rows visited), and a list window's run
+	// through its end at the key's 50th row (it read the key's every row).
+	const { store, table, handle, fence, close } = await fileTable(KeyLinks);
+	const staged: StagedWrite[] = [];
+	const changes = new TableChanges(handle, staged);
+	for (let i = 0; i < 10_000; i++) changes.put({ workspace: "w", thing: `t${String(i).padStart(5, "0")}` });
+	await store.commit(staged, fence, context);
+	const q = query(KeyLinks).where((l) => eq(l.workspace, "w"));
+	const window = new ReadPlan(q, table, {}, "rows", store.reads).select({ through: ["w", "t00049"], limit: -1 });
+	const paging: number[] = [];
+	const runs: number[] = [];
+	for (let run = 0; run < 5; run++) {
+		let started = performance.now();
+		for await (const _ of handle.rows(q, context));
+		paging.push(performance.now() - started);
+		started = performance.now();
+		for (let each = 0; each < 100; each++)
+			await store.read((executor) => executor.all(window.sql, ...window.params), context);
+		runs.push((performance.now() - started) * 10);
+	}
+	console.log(
+		`  one key of 10,000 rows: rows() ${median(paging).toFixed(1)} ms (100 pages); ` +
+			`a window run through its 50th row ${median(runs).toFixed(0)} µs; medians of 5`,
 	);
 	await close();
 }

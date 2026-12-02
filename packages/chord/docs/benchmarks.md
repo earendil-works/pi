@@ -2299,3 +2299,28 @@ The same probe found a second cost, not about binding: a page continuing within 
 key's rows before the cursor (one key of 3,000 rows in pages of 100: 49,500 rows visited for 3,000 read; a cursor SQLite
 seeks: 3,030). That is [ERNDL-1406 Chord: a paged read seeks to its cursor within a fixed key, not re-reading the
 key's rows on every page](https://linear.app/earendil/issue/ERNDL-1406).
+
+## Bounds SQLite seeks to (2026-12-02; ERNDL-1406)
+
+A page's cursor and a window's end are row values over the order's leading columns. SQLite tested them row by row in
+three cases, re-reading every row of the key before the cursor on every page: an order column fixed by the condition,
+a range of the condition on the bound's column, and a list on it. Design §10 says how the statements are written now.
+Counted with a SQLite facade that calls a counting function first in the `WHERE` of each own-table select, for every
+row its loop reaches (`test/sqlite/helpers.ts`' `visitCounting`; the tests in `test/store/read-plan.test.ts` and
+`test/store/table-handle.test.ts`). "Before" is the same shape's statement as main wrote it at cdb4803db, in the probes
+of ERNDL-1406's issue (`/tmp/rework/1406/`):
+
+| Read | Rows | Rows visited before | After |
+| --- | --- | --- | --- |
+| one key, pages of 100 (`eq(workspace)`, key order), ascending or descending | 3,000 | 49,500 | 3,029 |
+| a window's run through its end within one key | 50 of 3,000 | 3,000 a run | 50 |
+| the World's restore (`eq(archivedAt)`, `prefix(pathText)`, ordered by `pathText`), pages of 100 | 3,000 | 49,500 | 3,058 |
+| a list of 1,000 keys × 3 rows plus one key of 3,000 rows, pages of 100, ascending / descending | 6,000 | (12,000 rows: 738,000) | 6,087 / 6,059 |
+
+A page reads one row more than it returns (whether more follow): about one visit a page more. A row value is sought by
+its first column and the rest tested, so where the cursor's first column is not unique the cursor's own row is reached
+again: about two a page. The list's "before" is the probe's larger shape (3,000 keys); the arms read it with 12,029
+visits.
+
+**`test/bench/store.ts`**, (e) other costs: one key of 10,000 rows through `rows()` (100 pages), and a window's run
+through the key's 50th row; its times come from the first daily run on main.

@@ -91,9 +91,27 @@ export function identityOf(values: readonly SqliteValue[]): unknown {
 const OWN = "t";
 const PARTNER = "p";
 const NO_COLUMNS: readonly never[] = [];
-const UNBOUNDED: Range = { limit: 0 };
 const NO_PARAMS: readonly SqliteValue[] = [];
 const NO_EQUALITIES: readonly (readonly [string, readonly SqliteValue[]])[] = [];
+
+/**
+ * The positions of a bound its row value keeps, one bit each (bit `i` the `i`-th order column); `ABSENT` for no
+ * bound. Orders have a handful of columns, far fewer than 31.
+ */
+type Kept = number;
+const ABSENT = -1;
+
+/**
+ * The arms of a `select` continuing within a listed lead column `c` (one bit each): the bound's own key past it
+ * (`c = ?p` and the rest of the row value), the listed keys strictly between the bounds, the through key up to it, or
+ * both bounds within one key. `NO_ARMS`: a plain statement.
+ */
+type ArmsCode = number;
+const NO_ARMS = 0;
+const AFTER_KEY = 1;
+const BETWEEN = 2;
+const THROUGH_KEY = 4;
+const SAME_KEY = 8;
 
 /**
  * The last shape the plans of one named query shared (one slot per `OwnQuery`): two reads of the query whose
@@ -106,7 +124,8 @@ export type ShapeSlot = { last: WeakRef<PlanShape> | undefined };
  * A query compiled against the store's bindings. Its statements select the columns the mapping gets, the own key,
  * the matched own columns and the order columns, so a run can keep the keys the skip test needs. What depends on the
  * query's structure alone (uses, select list, statement texts: about 1 KiB) is its shape, shared through a
- * `ShapeSlot`; a plan keeps of its own only the query and the condition's parameters.
+ * `ShapeSlot`; a plan keeps of its own only the query and the condition's parameters (and, when its order leads with a
+ * listed column, the list's and the rest of the condition's, which its arms bind).
  */
 export class ReadPlan {
 	readonly query: Query;
@@ -121,6 +140,11 @@ export class ReadPlan {
 	readonly #shape: PlanShape;
 	/** The condition's parameters, kept for the plan's life: a list of exactly them. */
 	readonly #params: readonly SqliteValue[];
+	/**
+	 * A plan whose order leads with a listed column (`PlanShape.lead`): the list's bound value and the parameters of the
+	 * condition without its list term, what a statement's arms bind.
+	 */
+	readonly #listed: { readonly list: SqliteValue; readonly rest: readonly SqliteValue[] } | undefined;
 
 	/**
 	 * `shape`: what the plan is read as. A count depends on its condition and match columns only (slice 14 §3.3).
@@ -160,10 +184,28 @@ export class ReadPlan {
 		const select = selectList(query, uses, reads, partnerReads, counted ? NO_COLUMNS : order.columns, sides);
 		const from = fromClause(table, joined, partner);
 		const params: SqliteValue[] = [];
-		const where = condition === undefined ? undefined : whereSql(condition, params, conditionSql(sides, bindings));
+		const render = conditionSql(sides, bindings);
+		const where = condition === undefined ? undefined : whereSql(condition, params, render);
 		// A list of exactly its parameters (the one they were pushed to has room for 16 more).
 		this.#params = params.length === 0 ? NO_PARAMS : params.slice();
-		const made = new PlanShape(table, order, uses, sides, joined?.set.name, select, from, where);
+		const fixedIn = order.columns.map((name) => this.equalities.findIndex(([column]) => column === name));
+		const lead = leadOf(fixedIn, this.equalities);
+		let rest: string | undefined;
+		if (lead >= 0) {
+			// The list term is bound by the arm reading the keys between the bounds; the other arms fix the key.
+			const term = firstEquality(condition!, order.columns[lead]!, sides)!;
+			const without = withoutTerm(condition!, term);
+			const list: SqliteValue[] = [];
+			const restParams: SqliteValue[] = [];
+			whereSql(term, list, render);
+			rest = without === undefined ? undefined : whereSql(without, restParams, render);
+			this.#listed = { list: list[0]!, rest: restParams.length === 0 ? NO_PARAMS : restParams };
+		}
+		const made = new PlanShape(table, order, uses, sides, joined?.set.name, select, from, where, {
+			fixedIn,
+			lead,
+			rest,
+		});
 		// Every check above passed: only now may the query's last shape be taken, or this one become it.
 		const last = slot?.last?.deref();
 		if (last?.sameAs(made)) this.#shape = last;
@@ -186,34 +228,47 @@ export class ReadPlan {
 		return this.#shape.uses;
 	}
 
-	/** The rows of `range` in the plan's order; the limit is bound (`BOUND_LIMIT`): one text for every limit. */
+	/**
+	 * The rows of `range` in the plan's order; the limit is bound (`BOUND_LIMIT`): one text for every limit. A bound
+	 * within a listed lead column reads in arms (`PlanShape.armsText`).
+	 */
 	select(range: Range): Statement {
 		const shape = this.#shape;
-		const sql = shape.text("select", range, NO_COLUMNS, (filter) => {
+		const after = this.#kept(range.after);
+		const through = this.#kept(range.through);
+		const arms = this.#arms(range, after, through);
+		if (arms !== NO_ARMS) {
+			const sql = shape.text("select", after, through, arms, NO_COLUMNS, () => shape.armsText(after, through, arms));
+			return { sql, params: this.#armsParams(range, after, through, arms) };
+		}
+		const sql = shape.text("select", after, through, NO_ARMS, NO_COLUMNS, () => {
 			const direction = shape.order.direction === "asc" ? "ASC" : "DESC";
 			const sorting = shape.order.columns.map((name) => `${shape.sides.sql(name)} ${direction}`).join(", ");
-			return `SELECT ${shape.select} FROM ${shape.from}${filter} ORDER BY ${sorting} ${BOUND_LIMIT}`;
+			return `SELECT ${shape.select} FROM ${shape.from}${shape.filter(after, through)} ORDER BY ${sorting} ${BOUND_LIMIT}`;
 		});
-		return { sql, params: [...this.#bound(range), range.limit] };
+		return { sql, params: [...this.#bound(range, after, through), range.limit] };
 	}
 
 	/** `count(*)` of the rows matching the condition. */
 	count(): Statement {
-		const from = this.#shape.from;
-		const render = (filter: string): string => `SELECT count(*) AS count FROM ${from}${filter}`;
-		return { sql: this.#shape.text("count", UNBOUNDED, NO_COLUMNS, render), params: this.#bound(UNBOUNDED) };
+		const shape = this.#shape;
+		const render = (): string => `SELECT count(*) AS count FROM ${shape.from}${shape.filter(ABSENT, ABSENT)}`;
+		return { sql: shape.text("count", ABSENT, ABSENT, NO_ARMS, NO_COLUMNS, render), params: this.#params.slice() };
 	}
 
 	/**
 	 * The probe (slice 14 §3.3): whether a row of `range` has `values` in the own columns `columns`. One row or none.
 	 */
 	probe(range: Range, columns: readonly string[], values: readonly SqliteValue[]): Statement {
-		const from = this.#shape.from;
-		const sql = this.#shape.text("probe", range, columns, (filter) => {
+		const shape = this.#shape;
+		const after = this.#kept(range.after);
+		const through = this.#kept(range.through);
+		const sql = shape.text("probe", after, through, NO_ARMS, columns, () => {
+			const filter = shape.filter(after, through);
 			const limited = columns.map((name) => `${OWN}.${quote(name)} = ?`).join(" AND ");
-			return `SELECT 1 AS found FROM ${from}${filter}${filter === "" ? " WHERE " : " AND "}${limited} LIMIT 1`;
+			return `SELECT 1 AS found FROM ${shape.from}${filter}${filter === "" ? " WHERE " : " AND "}${limited} LIMIT 1`;
 		});
-		return { sql, params: [...this.#bound(range), ...values] };
+		return { sql, params: [...this.#bound(range, after, through), ...values] };
 	}
 
 	/**
@@ -223,18 +278,116 @@ export class ReadPlan {
 	 */
 	paired(bounds: Bounds, columns: readonly string[], values: readonly SqliteValue[]): Statement {
 		const shape = this.#shape;
-		const sql = shape.text("paired", bounds, columns, (filter) => {
+		const after = this.#kept(bounds.after);
+		const through = this.#kept(bounds.through);
+		const sql = shape.text("paired", after, through, NO_ARMS, columns, () => {
+			const filter = shape.filter(after, through);
 			const limited = columns.map((name) => `${OWN}.${quote(name)} = ?`).join(" AND ");
 			const where = `${filter}${filter === "" ? " WHERE " : " AND "}${limited}`;
 			return `SELECT ${shape.select} FROM ${shape.from}${where} LIMIT ${PAIRED_ROWS}`;
 		});
-		return { sql, params: [...this.#bound(bounds), ...values] };
+		return { sql, params: [...this.#bound(bounds, after, through), ...values] };
 	}
 
-	/** The parameters of a statement's filter, in the order `filter` renders them: the condition's, then the bounds'. */
-	#bound(range: Bounds): SqliteValue[] {
-		return [...this.#params, ...(range.after ?? NO_COLUMNS), ...(range.through ?? NO_COLUMNS)];
+	/**
+	 * The positions of `position` its row value keeps (`Kept`): every one but those the condition fixes to the value
+	 * the position holds there. Over every row of the result such a column equals the bound's value, so leaving it out
+	 * compares the same, and lets SQLite seek to the bound within the fixed key (with it, SQLite looks the key up and
+	 * tests the row value row by row). A position from another `where` (rule 17) that differs there keeps it.
+	 */
+	#kept(position: Position | undefined): Kept {
+		if (position === undefined) return ABSENT;
+		const fixedIn = this.#shape.fixedIn;
+		let kept = 0;
+		for (let at = 0; at < position.length; at++) {
+			const entry = fixedIn[at]!;
+			const values = entry < 0 ? undefined : this.equalities[entry]![1];
+			if (values === undefined || values.length !== 1 || values[0] !== position[at]) kept |= 1 << at;
+		}
+		return kept;
 	}
+
+	/**
+	 * The parameters of a statement's filter, in the order `PlanShape.filter` renders them: the bounds' kept values
+	 * (after, then through), then the condition's.
+	 */
+	#bound(range: Bounds, after: Kept, through: Kept): SqliteValue[] {
+		const params: SqliteValue[] = [];
+		pushKept(params, range.after, after, 0);
+		pushKept(params, range.through, through, 0);
+		for (const param of this.#params) params.push(param);
+		return params;
+	}
+
+	/**
+	 * Which arms a `select` reads (`ArmsCode`; `NO_ARMS`: one plain statement). Arms only when the plan's order leads
+	 * with a listed column and every bound the range has continues within it (its kept positions start there); a
+	 * bound value's own key is read only when the list names it (a position from another `where` may name another).
+	 */
+	#arms(range: Range, after: Kept, through: Kept): ArmsCode {
+		const lead = this.#shape.lead;
+		if (lead < 0) return NO_ARMS;
+		const leads = (kept: Kept): boolean => kept > 0 && (kept & -kept) === 1 << lead;
+		// An `after` keeping nothing matches nothing, a `through` keeping nothing everything: plain statements.
+		if ((after !== ABSENT && !leads(after)) || (through > 0 && !leads(through))) return NO_ARMS;
+		const fromAfter = after !== ABSENT;
+		const toThrough = through > 0;
+		if (!fromAfter && !toThrough) return NO_ARMS;
+		const listed = this.equalities[this.#shape.fixedIn[lead]!]![1];
+		const p = fromAfter ? range.after![lead]! : undefined;
+		const q = toThrough ? range.through![lead]! : undefined;
+		// `after` ending at the lead column takes none of its key's rows.
+		const pastKey = fromAfter && after >> (lead + 1) !== 0;
+		if (fromAfter && toThrough && p === q) return pastKey && listed.includes(p!) ? SAME_KEY : NO_ARMS;
+		let arms = BETWEEN;
+		if (pastKey && listed.includes(p!)) arms |= AFTER_KEY;
+		if (toThrough && listed.includes(q!)) arms |= THROUGH_KEY;
+		return arms;
+	}
+
+	/** The parameters of a `select`'s arms, in the order `PlanShape.armsText` renders them, then the limit. */
+	#armsParams(range: Range, after: Kept, through: Kept, arms: ArmsCode): SqliteValue[] {
+		const lead = this.#shape.lead;
+		const { list, rest } = this.#listed!;
+		const params: SqliteValue[] = [];
+		const p = range.after?.[lead];
+		const q = range.through?.[lead];
+		const arm = (...values: readonly SqliteValue[]): void => {
+			for (const value of values) params.push(value);
+		};
+		if (arms & SAME_KEY) {
+			arm(p!);
+			pushKept(params, range.after, after, lead + 1);
+			pushKept(params, range.through, through, lead + 1);
+			arm(...rest);
+		}
+		if (arms & AFTER_KEY) {
+			arm(p!);
+			pushKept(params, range.after, after, lead + 1);
+			if (through > 0) arm(q!);
+			arm(...rest);
+		}
+		if (arms & BETWEEN) {
+			arm(list);
+			if (after !== ABSENT) arm(p!);
+			if (through > 0) arm(q!);
+			arm(...rest);
+		}
+		if (arms & THROUGH_KEY) {
+			arm(q!);
+			pushKept(params, range.through, through, lead + 1);
+			if (after !== ABSENT) arm(p!);
+			arm(...rest);
+		}
+		params.push(range.limit);
+		return params;
+	}
+}
+
+/** Pushes the values of `position` at the kept positions from `from` on. */
+function pushKept(params: SqliteValue[], position: Position | undefined, kept: Kept, from: number): void {
+	if (position === undefined || kept <= 0) return;
+	for (let at = from; at < position.length; at++) if (kept & (1 << at)) params.push(position[at]!);
 }
 
 const NO_TEXTS: readonly Rendered[] = [];
@@ -261,6 +414,15 @@ class PlanShape {
 	readonly from: string;
 	/** The condition's text; `undefined` without a condition. */
 	readonly where: string | undefined;
+	/** Per order column, the index of the `equalities` entry fixing it, -1 for none (as the condition's text says). */
+	readonly fixedIn: readonly number[];
+	/**
+	 * The first order column the condition does not fix to one value, when a list fixes it (a top-level `inArray`):
+	 * a bound continuing within it reads in arms. -1 for none.
+	 */
+	readonly lead: number;
+	/** With a `lead`, the condition's text without its list term; `undefined` when nothing else is left. */
+	readonly rest: string | undefined;
 	/** The statement rendered first (a read's one `select`, mostly), and the others, by what they were rendered for. */
 	#first: Rendered | undefined;
 	#texts: Rendered[] | undefined;
@@ -276,6 +438,7 @@ class PlanShape {
 		select: string,
 		from: string,
 		where: string | undefined,
+		listed: { readonly fixedIn: readonly number[]; readonly lead: number; readonly rest: string | undefined },
 	) {
 		this.table = table;
 		this.order = order;
@@ -285,6 +448,9 @@ class PlanShape {
 		this.select = select;
 		this.from = from;
 		this.where = where;
+		this.fixedIn = listed.fixedIn;
+		this.lead = listed.lead;
+		this.rest = listed.rest;
 	}
 
 	/**
@@ -298,6 +464,8 @@ class PlanShape {
 			this.from === other.from &&
 			this.select === other.select &&
 			this.where === other.where &&
+			this.lead === other.lead &&
+			this.rest === other.rest &&
 			this.order.direction === other.order.direction &&
 			sameList(this.order.columns, other.order.columns) &&
 			this.uses.length === other.uses.length &&
@@ -306,53 +474,114 @@ class PlanShape {
 	}
 
 	/**
-	 * The text of one of its statements, rendered once per shape (which bounds the range has and how long, which
-	 * columns a probe is limited by): a probe runs per written key and read, so only its parameters are built per call.
+	 * The text of one of its statements, rendered once per shape (which positions of its bounds it keeps, its arms,
+	 * which columns a probe is limited by): a probe runs per written key and read, so only its parameters are built per
+	 * call.
 	 */
-	text(kind: string, range: Bounds, columns: readonly string[], render: (filter: string) => string): string {
+	text(
+		kind: string,
+		after: Kept,
+		through: Kept,
+		arms: ArmsCode,
+		columns: readonly string[],
+		render: () => string,
+	): string {
 		// Found field by field among the first few, not by a text key built per call (a probe runs per written key and
 		// read); past them by a text key in a map: a plan of hundreds of probe shapes would scan them all per probe.
-		const after = range.after?.length ?? -1;
-		const through = range.through?.length ?? -1;
 		const first = this.#first;
-		if (first !== undefined && renders(first, kind, after, through, columns)) return first.text;
+		if (first !== undefined && renders(first, kind, after, through, arms, columns)) return first.text;
 		const texts = this.#texts ?? NO_TEXTS;
-		for (const each of texts) if (renders(each, kind, after, through, columns)) return each.text;
-		const key = texts.length < SCANNED ? undefined : `${kind}|${after}|${through}|${columns.join(",")}`;
+		for (const each of texts) if (renders(each, kind, after, through, arms, columns)) return each.text;
+		const key = texts.length < SCANNED ? undefined : `${kind}|${after}|${through}|${arms}|${columns.join(",")}`;
 		const found = key === undefined ? undefined : this.#byKey?.get(key);
 		if (found !== undefined) return found;
-		const text = render(this.#filter(range));
+		const text = render();
 		if (key !== undefined) {
 			this.#byKey ??= new Map();
 			this.#byKey.set(key, text);
 			return text;
 		}
-		const rendered = { kind, after, through, columns: columns.slice(), text };
+		const rendered = { kind, after, through, arms, columns: columns.slice(), text };
 		if (first === undefined) this.#first = rendered;
 		else if (this.#texts === undefined) this.#texts = [rendered];
 		else this.#texts.push(rendered);
 		return text;
 	}
 
-	/** ` WHERE …` of the condition and the range's bounds (row-value comparisons over the leading order columns). */
-	#filter(range: Bounds): string {
-		const conditions: string[] = this.where === undefined ? [] : [this.where];
+	/**
+	 * ` WHERE …` of the bounds (row values over their kept positions) and then the condition. The bounds come first:
+	 * SQLite takes the first usable range term of an index column as its range, so a cursor wins over the condition's
+	 * own range on the same column (a `prefix`, a `gt`), which would leave the cursor a test row by row.
+	 */
+	filter(after: Kept, through: Kept): string {
 		const asc = this.order.direction === "asc";
-		const bound = (position: Position, operator: string): void => {
-			const columns = this.order.columns.slice(0, position.length).map(this.sides.sql).join(", ");
-			conditions.push(`(${columns}) ${operator} (${position.map(() => "?").join(", ")})`);
-		};
-		if (range.after !== undefined) bound(range.after, asc ? ">" : "<");
-		if (range.through !== undefined) bound(range.through, asc ? "<=" : ">=");
+		const conditions: string[] = [];
+		// An `after` keeping nothing lies past every row of the result (it ends within fixed columns); a `through`
+		// keeping nothing takes all of them.
+		if (after !== ABSENT) conditions.push(after === 0 ? "0" : this.#rowValue(after, asc ? ">" : "<"));
+		if (through > 0) conditions.push(this.#rowValue(through, asc ? "<=" : ">="));
+		if (this.where !== undefined) conditions.push(this.where);
 		return conditions.length === 0 ? "" : ` WHERE ${conditions.join(" AND ")}`;
+	}
+
+	/**
+	 * A `select` continuing within the listed lead column `c` as arms, one statement, `UNION ALL` under the order and
+	 * the limit, SQLite reading the arms in order as the limit takes rows: the after key's rows past the cursor
+	 * (`c = ?` and the rest of the row value), the listed keys strictly between the bounds (the list narrowed by
+	 * them), the through key's rows up to the end. Each arm has the condition without its list term (`rest`). In one
+	 * statement with the list as the condition writes it, SQLite looks each listed key up from the first and tests the
+	 * cursor row by row: every page read every row before the cursor again.
+	 */
+	armsText(after: Kept, through: Kept, arms: ArmsCode): string {
+		const asc = this.order.direction === "asc";
+		const lead = this.order.columns[this.lead]!;
+		const column = this.sides.sql(lead);
+		const pastLead = ~((2 << this.lead) - 1);
+		const key = (bounds: readonly (readonly [Kept, string])[]): string[] => [
+			`${column} = ?`,
+			...bounds.filter(([kept]) => (kept & pastLead) !== 0).map(([kept, op]) => this.#rowValue(kept & pastLead, op)),
+		];
+		const narrowed: string[] = [];
+		if (after !== ABSENT) narrowed.push(`value ${asc ? ">" : "<"} ?`);
+		if (through > 0) narrowed.push(`value ${asc ? "<" : ">"} ?`);
+		const parts: string[][] = [];
+		const fromAfter: readonly [Kept, string] = [after, asc ? ">" : "<"];
+		const toThrough: readonly [Kept, string] = [through, asc ? "<=" : ">="];
+		// A key arm keeps to the other bound too (its key may lie past it: an `after` beyond the `through`).
+		if (arms & SAME_KEY) parts.push(key([fromAfter, toThrough]));
+		if (arms & AFTER_KEY)
+			parts.push([...key([fromAfter]), ...(through > 0 ? [`${column} ${asc ? "<" : ">"} ?`] : [])]);
+		if (arms & BETWEEN) parts.push([`${column} IN (SELECT value FROM json_each(?) WHERE ${narrowed.join(" AND ")})`]);
+		if (arms & THROUGH_KEY)
+			parts.push([...key([toThrough]), ...(after !== ABSENT ? [`${column} ${asc ? ">" : "<"} ?`] : [])]);
+		const rest = this.rest === undefined ? "" : ` AND ${this.rest}`;
+		const selects = parts.map(
+			(terms) => `SELECT ${this.select} FROM ${this.from} WHERE ${terms.join(" AND ")}${rest}`,
+		);
+		const direction = asc ? "ASC" : "DESC";
+		// Over the arms' columns by the names the select list gives them (an order column's own name).
+		const sorting = this.order.columns.map((name) => `${quote(name)} ${direction}`).join(", ");
+		return `SELECT * FROM (${selects.join(" UNION ALL ")}) ORDER BY ${sorting} ${BOUND_LIMIT}`;
+	}
+
+	/** `(columns) op (?, …)` over the order columns at the kept positions. */
+	#rowValue(kept: Kept, op: string): string {
+		const columns: string[] = [];
+		for (let at = 0; at < this.order.columns.length; at++) {
+			if (kept & (1 << at)) columns.push(this.sides.sql(this.order.columns[at]!));
+		}
+		return `(${columns.join(", ")}) ${op} (${columns.map(() => "?").join(", ")})`;
 	}
 }
 
-/** A statement's text with what it was rendered for: its kind, its bounds' lengths (-1: none), a probe's columns. */
+/**
+ * A statement's text with what it was rendered for: its kind, its bounds' kept positions, its arms, a probe's columns.
+ */
 type Rendered = {
 	readonly kind: string;
-	readonly after: number;
-	readonly through: number;
+	readonly after: Kept;
+	readonly through: Kept;
+	readonly arms: ArmsCode;
 	readonly columns: readonly string[];
 	readonly text: string;
 };
@@ -360,14 +589,16 @@ type Rendered = {
 function renders(
 	rendered: Rendered,
 	kind: string,
-	after: number,
-	through: number,
+	after: Kept,
+	through: Kept,
+	arms: ArmsCode,
 	columns: readonly string[],
 ): boolean {
 	return (
 		rendered.kind === kind &&
 		rendered.after === after &&
 		rendered.through === through &&
+		rendered.arms === arms &&
 		sameList(rendered.columns, columns)
 	);
 }
@@ -661,6 +892,44 @@ function collectEqualities(node: WhereNode, sides: Sides, into: Map<string, read
 		term.name,
 		term.values.map((each) => toSqlite(typeof each === "string" ? each.toWellFormed() : each)),
 	);
+}
+
+/**
+ * The lead of a plan's order (`PlanShape.lead`): the first order column not fixed to one value, when a list of
+ * several fixes it; -1 otherwise. `fixedIn` maps order columns to `equalities` entries.
+ */
+function leadOf(
+	fixedIn: readonly number[],
+	equalities: readonly (readonly [string, readonly SqliteValue[]])[],
+): number {
+	for (const [at, entry] of fixedIn.entries()) {
+		const count = entry < 0 ? 0 : equalities[entry]![1].length;
+		if (count === 1) continue;
+		return count > 1 ? at : -1;
+	}
+	return -1;
+}
+
+/** The own `eq` or `inArray` term of `node`'s top-level `and` that `collectEqualities` counts for `column`. */
+function firstEquality(node: WhereNode, column: string, sides: Sides): WhereNode | undefined {
+	if ("and" in node) {
+		for (const each of node.and) {
+			const found = firstEquality(each, column, sides);
+			if (found !== undefined) return found;
+		}
+		return undefined;
+	}
+	// A stored format (`WhereNode`): told apart by its operator's key.
+	const name = "eq" in node ? node.eq[0] : "inArray" in node ? node.inArray[0] : undefined;
+	return name === column && !sides.isPartner(name) ? node : undefined;
+}
+
+/** `node` without `term` (one of its top-level `and` terms); `undefined` when nothing is left. */
+function withoutTerm(node: WhereNode, term: WhereNode): WhereNode | undefined {
+	if (node === term) return undefined;
+	if (!("and" in node)) return node;
+	const kept = node.and.flatMap((each) => withoutTerm(each, term) ?? []);
+	return kept.length === 0 ? undefined : { and: kept };
 }
 
 /**

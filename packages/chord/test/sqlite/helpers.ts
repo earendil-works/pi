@@ -178,3 +178,32 @@ function listSlots(sql: string): number[] {
 	}
 	return slots;
 }
+
+/**
+ * A Node SQLite facade on `:memory:` counting the rows the `SELECT`s' own-table loops reach (`node:sqlite` has no step
+ * counter): each `SELECT` is prepared with `visit()` first in the `WHERE` of each own-table select (`AS t`, every arm
+ * of a compound; never an `exists`' `AS e…`), a function SQLite calls for every row its loop reaches, before testing
+ * the rest. The plan is SQLite's own: `visit()` constrains no index.
+ */
+export function visitCounting(): { readonly db: NodeSqliteDatabase; visits(): number } {
+	const database = new DatabaseSync(":memory:");
+	let visits = 0;
+	database.function("visit", { deterministic: false }, () => {
+		visits++;
+		return 1;
+	});
+	const prepare = database.prepare.bind(database);
+	database.prepare = ((sql: string) =>
+		prepare(sql.startsWith("SELECT") ? visiting(sql) : sql)) as typeof database.prepare;
+	return { db: new NodeSqliteDatabase(database), visits: () => visits };
+}
+
+/** An own-table select's `FROM … AS t` (a join's `CROSS JOIN … ON …` included) and what follows it. */
+const OWN_FROM = / AS t((?: CROSS JOIN .*? ON .*?)?)( WHERE | ORDER BY | LIMIT |\)|$)/gs;
+
+/** `sql` with `visit()` first in each own-table select's `WHERE` (one added where it has none). */
+function visiting(sql: string): string {
+	return sql.replace(OWN_FROM, (_, join: string, next: string) =>
+		next === " WHERE " ? ` AS t${join} WHERE visit() AND ` : ` AS t${join} WHERE visit()${next}`,
+	);
+}

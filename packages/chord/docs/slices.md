@@ -250,6 +250,13 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   (`listCounting` in `test/sqlite/helpers.ts`, tested in `test/sqlite/helpers.test.ts`) in
   `test/store/table-handle.test.ts` and `test/documents/transaction.test.ts`; `test/bench/store.ts`'s case of 10,000
   keys; example 97.
+- **A bound SQLite seeks to** (built 2026-12-02, no slice of its own; ERNDL-1406): a range's bounds leave the order
+  columns the condition fixes to the bound's value, come before the condition, and a `select` continuing within a
+  listed lead column reads in arms (`store/read-plan.ts`: `ReadPlan.#kept`, `#arms`, `#armsParams`, `PlanShape.filter`,
+  `armsText`, the shape's `fixedIn`, `lead`, `rest`); counted through a SQLite facade (`visitCounting` in
+  `test/sqlite/helpers.ts`, tested in `test/sqlite/helpers.test.ts`) in `test/store/read-plan.test.ts` (with every
+  range over kept, dropped and armed bounds against the rows in order) and `test/store/table-handle.test.ts`;
+  `test/bench/store.ts`'s case of one key's 10,000 rows; example 98.
 - **A message of any namespace, formatters per options, preferences by the host's key** (built 2026-11-30, no slice of
   its own; ERNDL-1320, D280, D281, D282, D286): `renderMessage` over the bound `t.render` and the declaration
   `defineMessages` puts on its first entry (`MessagesSource`, `surfaces/messages.ts`), kept per namespace in the index

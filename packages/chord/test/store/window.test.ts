@@ -5,16 +5,19 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, str } from "../../src/contracts/index.ts";
+import { eq } from "../../src/store/expression.ts";
 import { query } from "../../src/store/query.ts";
+import { BETWEEN } from "../../src/store/read.ts";
 import { ReadPlan, type StoredRead } from "../../src/store/read-plan.ts";
 import type { Change } from "../../src/store/skip.ts";
-import type { Step } from "../../src/store/step.ts";
+import type { StagedWrite, Step } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
+import { TableChanges } from "../../src/store/table-changes.ts";
 import { Window, type WindowState } from "../../src/store/window.ts";
 import { WindowRows } from "../../src/store/window-rows.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
-import { memoryStore } from "../support.ts";
+import { memoryStore, tableIn, visitCountingStore } from "../support.ts";
 
 const Rows = defineTable("rows", {
 	version: 1,
@@ -165,5 +168,45 @@ describe("the requests a commit's step takes", () => {
 		const run = await next.fetch(stepReading(all), metrics, { kind: "step", transaction: {} as never });
 		// The step reads through the end only; the queued load takes the two pages at its place.
 		expect(run.state.mores).toBe(0);
+	});
+});
+
+const Links = defineTable("links", {
+	version: 1,
+	columns: { workspace: str(), thing: str() },
+	key: ["workspace", "thing"],
+});
+
+describe("a run within one key (ERNDL-1406)", () => {
+	// Before, the run through the end tested `(workspace, thing) <= (?, ?)` row by row: the key's every row (3,000).
+	it("reads through its end within the key the condition fixes, and no row past it", async () => {
+		const counting = await visitCountingStore();
+		store = counting.store;
+		const handle = await tableIn(store, Links);
+		const staged: StagedWrite[] = [];
+		const changes = new TableChanges(handle, staged);
+		for (let i = 0; i < 3_000; i++) changes.put({ workspace: "big", thing: `t${String(i).padStart(5, "0")}` });
+		await store.commit(staged, { admit: () => true, adopt: () => {} }, context);
+		const plan = new ReadPlan(
+			query(Links).where((l) => eq(l.workspace, "big")),
+			handle.sql.table,
+			{},
+			"rows",
+			store.reads,
+		);
+		const reading = store;
+		const reader = {
+			all: <T extends object>(sql: string, ...params: never[]) =>
+				reading.read((executor) => executor.all<T>(sql, ...params), context),
+			get: <T extends object>(sql: string, ...params: never[]) =>
+				reading.read((executor) => executor.get<T>(sql, ...params), context),
+		};
+		const metrics = chordMetrics(context.telemetry.metrics);
+		const filing = { refile() {}, keysEntered() {}, keysLeft() {} };
+		const window = new Window(plan, { kind: "window", first: 50, from: { kind: "first", asked: 0 } }, filing);
+		window.adopt(await window.fetch(reader, metrics, BETWEEN));
+		const before = counting.visits();
+		const run = await window.fetch(reader, metrics, BETWEEN);
+		expect([run.rows.length, counting.visits() - before]).toEqual([50, 50]);
 	});
 });
