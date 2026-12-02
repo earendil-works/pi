@@ -30,7 +30,7 @@ import { join, resolve } from "node:path";
 import { createMcpToolName, mcpNamespace, mcpServerSummary } from "@earendil-works/pi-mcp";
 import type { SelectItem } from "@earendil-works/pi-tui";
 import type { TSchema } from "typebox";
-import { getAgentDir } from "../../config.ts";
+import { APP_NAME, getAgentDir } from "../../config.ts";
 import type {
 	ExtensionAPI,
 	ExtensionCommandContext,
@@ -141,8 +141,16 @@ function authProviderOf(entry: McpServerEntry): string | undefined {
 	return "url" in entry.config ? entry.config.auth?.provider : undefined;
 }
 
-function providerAuthMessage(name: string, provider: string, action: "login" | "logout"): string {
-	const command = action === "login" ? `Run /login ${provider}.` : `Run /logout and select "${provider}".`;
+function providerLoginCommand(provider: string, isTui: boolean): string {
+	return isTui ? `/login ${provider}` : `${APP_NAME} auth login ${provider}`;
+}
+
+function providerAuthMessage(name: string, provider: string, action: "login" | "logout", isTui: boolean): string {
+	const command = isTui
+		? action === "login"
+			? `Run /login ${provider}.`
+			: `Run /logout and select "${provider}".`
+		: `Run "${APP_NAME} auth ${action} ${provider}".`;
 	return `MCP server "${name}" uses the credentials of provider "${provider}". ${command}`;
 }
 
@@ -238,14 +246,14 @@ function reachesServer(reach: "all" | readonly string[], server: string): boolea
 }
 
 /** Short state for lists and the startup report. `withError` appends the first line of a failure. */
-function describeState(server: McpServer, withError = true): string {
+function describeState(server: McpServer, withError = true, isTui = true): string {
 	if (!isEnabled(server)) return "disabled";
 	const connection = server.connection;
 	if (!connection) return "starting";
 	switch (connection.state) {
 		case "needs-auth": {
 			const provider = authProviderOf(server.entry);
-			return provider ? `needs sign-in (/login ${provider})` : "needs sign-in";
+			return provider ? `needs sign-in (${providerLoginCommand(provider, isTui)})` : "needs sign-in";
 		}
 		case "failed":
 			return withError ? `failed: ${firstLine(connection.error ?? "unknown error")}` : "failed";
@@ -654,7 +662,7 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 			for (const server of only ?? servers) {
 				const state = server.connection?.state;
 				if (state === "needs-auth" || state === "failed")
-					lines.push(`${server.entry.name}: ${describeState(server)}`);
+					lines.push(`${server.entry.name}: ${describeState(server, true, ctx.mode === "tui")}`);
 			}
 			if (lines.length === 0) return;
 			ctx.ui.notify(
@@ -686,12 +694,13 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 			server: McpServer,
 			prompt: McpSignInPrompt,
 			cancel?: AbortSignal,
+			isTui = true,
 		): Promise<string | undefined> => {
 			const connection = server.connection;
 			const url = connection?.oauthUrl;
 			if (!connection || !url) {
 				const provider = authProviderOf(server.entry);
-				if (provider) return providerAuthMessage(server.entry.name, provider, "login");
+				if (provider) return providerAuthMessage(server.entry.name, provider, "login", isTui);
 				return `MCP server "${server.entry.name}" does not use OAuth.`;
 			}
 			const runtime = await loadMcpRuntime();
@@ -1037,7 +1046,7 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 				const connection = server.connection;
 				if (connection?.state === "needs-auth") {
 					const provider = authProviderOf(server.entry);
-					return `${name}: needs sign-in, run ${provider ? `/login ${provider}` : `/mcp login ${name}`} (${exposure})`;
+					return `${name}: needs sign-in, run ${provider ? `"${APP_NAME} auth login ${provider}"` : `/mcp login ${name}`} (${exposure})`;
 				}
 				const tools = connection?.state === "connected" ? `, ${connection.tools.length} tools` : "";
 				const state = !isEnabled(server)
@@ -1094,11 +1103,12 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 			name: string | undefined,
 			ctx: ExtensionCommandContext,
 		): Promise<McpServer | undefined> => {
+			const isTui = ctx.mode === "tui";
 			if (name) {
 				const target = findServer(name);
 				const provider = target ? authProviderOf(target.entry) : undefined;
 				if (target && provider) {
-					ctx.ui.notify(providerAuthMessage(target.entry.name, provider, action), "error");
+					ctx.ui.notify(providerAuthMessage(target.entry.name, provider, action, isTui), "error");
 					return undefined;
 				}
 				return pickServer(name, ctx, oauthPick);
@@ -1114,11 +1124,22 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 				const relevant = preferred.length > 0 ? preferred : providerServers;
 				if (relevant.length === 1) {
 					const server = relevant[0]!;
-					ctx.ui.notify(providerAuthMessage(server.entry.name, authProviderOf(server.entry)!, action), "info");
+					ctx.ui.notify(
+						providerAuthMessage(server.entry.name, authProviderOf(server.entry)!, action, isTui),
+						"info",
+					);
 					return undefined;
 				}
 				if (relevant.length > 1) {
-					if (action === "login") {
+					if (!isTui) {
+						const hints = relevant
+							.map(
+								(server) =>
+									`${server.entry.name} (${APP_NAME} auth ${action} ${authProviderOf(server.entry)!})`,
+							)
+							.join(", ");
+						ctx.ui.notify(`No enabled MCP server uses OAuth. Use provider auth instead: ${hints}.`, "info");
+					} else if (action === "login") {
 						const hints = relevant
 							.map((server) => `${server.entry.name} (/login ${authProviderOf(server.entry)!})`)
 							.join(", ");
@@ -1151,18 +1172,23 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 					failure = await signInWithUi(ui, server);
 				});
 			} else {
-				failure = await signIn(server, {
-					showAuthorizationUrl: (url) => {
-						ctx.ui.notify(`Sign in to MCP server "${name}" in your browser:\n${url.href}`, "info");
-						openUrl(url.href);
+				failure = await signIn(
+					server,
+					{
+						showAuthorizationUrl: (url) => {
+							ctx.ui.notify(`Sign in to MCP server "${name}" in your browser:\n${url.href}`, "info");
+							openUrl(url.href);
+						},
+						promptForRedirectUrl: (signal) =>
+							ctx.ui.input(
+								`Waiting for sign-in to "${name}". If the browser cannot reach this machine, paste the URL it was redirected to.`,
+								"http://127.0.0.1:.../callback?code=...",
+								{ signal },
+							),
 					},
-					promptForRedirectUrl: (signal) =>
-						ctx.ui.input(
-							`Waiting for sign-in to "${name}". If the browser cannot reach this machine, paste the URL it was redirected to.`,
-							"http://127.0.0.1:.../callback?code=...",
-							{ signal },
-						),
-				});
+					undefined,
+					false,
+				);
 			}
 			// The session ended meanwhile, which cancelled the sign-in and made ctx stale.
 			if (signal.aborted) return;
@@ -1389,7 +1415,7 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 						else {
 							ensureDiscoveryActive(ctx);
 							ctx.ui.notify(
-								`Reconnected to MCP server "${server.entry.name}" (${describeState(server)}).`,
+								`Reconnected to MCP server "${server.entry.name}" (${describeState(server, true, ctx.mode === "tui")}).`,
 								"info",
 							);
 						}

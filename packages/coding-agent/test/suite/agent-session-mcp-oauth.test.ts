@@ -276,7 +276,7 @@ describe("AgentSession MCP OAuth", () => {
 	});
 
 	// #12756
-	it("points /mcp status, login, and logout to provider auth for auth.provider servers", async () => {
+	it("points non-TUI /mcp status, login, and logout to pi auth commands for auth.provider servers", async () => {
 		const server = await startOAuthMcpServer();
 		cleanups.push(server.close);
 		const entry: McpServerEntry = {
@@ -296,6 +296,7 @@ describe("AgentSession MCP OAuth", () => {
 		});
 		cleanups.push(() => harness.cleanup());
 		await harness.session.bindExtensions({
+			mode: "rpc",
 			uiContext: createTestUiContext({
 				notify: (message) => notifications.push(message),
 			}),
@@ -303,33 +304,33 @@ describe("AgentSession MCP OAuth", () => {
 
 		await harness.session.prompt("/mcp");
 		expect(notifications).toContain(
-			"MCP servers need attention:\n  radius: needs sign-in (/login radius)\nRun /mcp to fix.",
+			"MCP servers need attention:\n  radius: needs sign-in (pi auth login radius)\nRun /mcp to fix.",
 		);
-		expect(notifications.at(-1)).toBe("radius: needs sign-in, run /login radius (direct)");
+		expect(notifications.at(-1)).toBe('radius: needs sign-in, run "pi auth login radius" (direct)');
 
 		await harness.session.prompt("/mcp login radius");
 		expect(notifications.at(-1)).toBe(
-			'MCP server "radius" uses the credentials of provider "radius". Run /login radius.',
+			'MCP server "radius" uses the credentials of provider "radius". Run "pi auth login radius".',
 		);
 
 		await harness.session.prompt("/mcp logout radius");
 		expect(notifications.at(-1)).toBe(
-			'MCP server "radius" uses the credentials of provider "radius". Run /logout and select "radius".',
+			'MCP server "radius" uses the credentials of provider "radius". Run "pi auth logout radius".',
 		);
 
 		await harness.session.prompt("/mcp login");
 		expect(notifications.at(-1)).toBe(
-			'MCP server "radius" uses the credentials of provider "radius". Run /login radius.',
+			'MCP server "radius" uses the credentials of provider "radius". Run "pi auth login radius".',
 		);
 
 		await harness.session.prompt("/mcp logout");
 		expect(notifications.at(-1)).toBe(
-			'MCP server "radius" uses the credentials of provider "radius". Run /logout and select "radius".',
+			'MCP server "radius" uses the credentials of provider "radius". Run "pi auth logout radius".',
 		);
 	});
 
 	// #12756
-	it("omits OAuth Sign in from the /mcp TUI menu for auth.provider servers", async () => {
+	it("omits OAuth Sign in from the /mcp TUI menu and points /mcp login and logout to TUI commands", async () => {
 		initTheme("dark");
 		const keybindings = new KeybindingsManager();
 		setKeybindings(keybindings);
@@ -341,6 +342,7 @@ describe("AgentSession MCP OAuth", () => {
 			config: { url: server.url, exposure: "direct", auth: { provider: "radius" } },
 			source: "test",
 		};
+		const notifications: string[] = [];
 		let listScreen = "";
 		let serverScreen = "";
 		const harness = await createHarness({
@@ -356,6 +358,7 @@ describe("AgentSession MCP OAuth", () => {
 		await harness.session.bindExtensions({
 			mode: "tui",
 			uiContext: createTestUiContext({
+				notify: (message) => notifications.push(message),
 				custom: async (factory) =>
 					new Promise((resolve, reject) => {
 						const tui = { requestRender: vi.fn() } as unknown as TUI;
@@ -377,10 +380,33 @@ describe("AgentSession MCP OAuth", () => {
 		});
 
 		await harness.session.prompt("/mcp");
+		expect(notifications).toContain(
+			"MCP servers need attention:\n  radius: needs sign-in (/login radius)\nRun /mcp to fix.",
+		);
 		expect(listScreen).toContain("needs sign-in (/login radius)");
 		expect(serverScreen).toContain("State: needs sign-in (/login radius)");
 		expect(serverScreen).toContain("Reconnect");
 		expect(serverScreen).not.toContain("Sign in");
 		expect(serverScreen).not.toContain("opens the browser");
+
+		await harness.session.prompt("/mcp login radius");
+		expect(notifications.at(-1)).toBe(
+			'MCP server "radius" uses the credentials of provider "radius". Run /login radius.',
+		);
+
+		await harness.session.prompt("/mcp logout radius");
+		expect(notifications.at(-1)).toBe(
+			'MCP server "radius" uses the credentials of provider "radius". Run /logout and select "radius".',
+		);
+
+		await harness.session.prompt("/mcp login");
+		expect(notifications.at(-1)).toBe(
+			'MCP server "radius" uses the credentials of provider "radius". Run /login radius.',
+		);
+
+		await harness.session.prompt("/mcp logout");
+		expect(notifications.at(-1)).toBe(
+			'MCP server "radius" uses the credentials of provider "radius". Run /logout and select "radius".',
+		);
 	});
 });
