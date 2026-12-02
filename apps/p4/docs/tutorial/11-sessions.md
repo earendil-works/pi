@@ -395,9 +395,9 @@ function Field({ known, children }: { known: boolean; children: ReactNode }) {
 - **The form opens nothing itself:** it hands the new session to `onMade`. The coding app shows the form as a sheet
   (`useSheet`, inside its `SheetFrame`: a modal on desktop, a full-screen sheet on a phone; Back, Escape, the backdrop
   and the close button call `sheet.close()`) and ends it with
-  `route.go(session)` (chapter 12): a navigation leaves the sheet's history entry first, then the session opens
-  inside the app, so Back from it returns to where Anna was. `useOpenWorkspace` would leave the app for the session's
-  own address.
+  `route.go(session)` (chapter 12): a navigation from an open sheet takes the sheets' history entry, the session
+  opening inside the app, so Back from it returns to where Anna was. `useOpenWorkspace` would leave the app for the
+  session's own address.
 - **Shown is not sent.** Each field shows the nearest defaults Anna may read, live; a field she leaves alone stays out
   of the input, and the server fills it from the nearest defaults in `making`. Defaults she can't read, or not yet
   loaded, show "Use workspace default", never an invented value.

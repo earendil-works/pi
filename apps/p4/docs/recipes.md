@@ -861,8 +861,8 @@ export function NewNotebook({ workspace }: { readonly workspace: string }) {
   const make = () =>
     action.run(async (ctx) => {
       const { thing } = await makeIn(workspace, NotesKind, { name, input: {} }, ctx);
-      sheet.close();
       host.openTarget({ kind: "thing", workspace, thing });   // the page navigates; a host shows it its way
+      sheet.close();                     // a navigation's page took the sheet's entry and closed it; else this does
     });
   return (
     <>
@@ -1471,8 +1471,10 @@ See: target [§18](target-api.md#18-reusing-built-ins); [`testing.md`](testing.m
 
 ### I want a sheet that Back closes
 
-`useSheet()` owns a sheet's history entry: `open(id)` pushes one, Back or `close()` closes it, and a navigation from
-inside leaves it first. Draw the sheet in `SheetFrame`, which is a modal from 48rem and a drawer below.
+`useSheet()` owns the history entry of the open sheets, one for the whole stack: the first `open(id)` pushes it, a
+sheet opened above pushes nothing, `close()` closes this hook's topmost sheet (the last one leaves the entry), Back
+closes them all, and a navigation from inside takes their entry. Draw the sheet in `SheetFrame`, which is a modal from
+48rem and a drawer below.
 
 ```tsx
 // team/new-notebook.tsx
@@ -1490,9 +1492,10 @@ inside leaves it first. Draw the sheet in `SheetFrame`, which is a modal from 48
       )}
 ```
 
-- Never push history yourself; a menu whose items navigate takes `usePopup()`.
-- A navigation from a sheet is a plain `navigate` or `route.go`: the sheet's entry goes first, so Back lands where
-  the person was.
+- Never push history yourself, and never cancel or intercept a navigation: only the history owner touches navigation
+  (target §21). A menu takes `usePopup()` on its root, so it closes when the page goes Back.
+- A navigation from a sheet is a plain `navigate` or `route.go`, made while the sheet is open (not from `ended`): its
+  page takes the sheets' entry, so Back lands where the person was.
 
 See: target [§21 "Back, reload, links"](target-api.md#back-reload-links), [§18](target-api.md#18-reusing-built-ins).
 

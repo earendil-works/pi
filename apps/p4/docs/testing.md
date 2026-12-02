@@ -303,7 +303,8 @@ names here the test files that cover it:
 | `plugins/chrome/contract.web.ts`, `web.tsx` | every chrome test (`chrome-page.ts`); `messages.ts`: `messages.test.ts` |
 | `plugins/sign-in/contract.ts` | `plugins/sign-in/test/mine.test.ts`, `sign-out.test.ts` |
 | `plugins/sign-in/web.ts` | `plugins/chrome/test/me-page.test.ts` (the providers' titles on `/me`, in the reader's language) |
-| `src/api/v1/page-history.ts` | `test/page-history.test.ts` (the owner) and `test/sheet.test.ts`; `usePopup`: `plugins/chrome/test/history-moves.test.ts` (every chrome menu, frame by frame), `plugins/layout/test/pane-layout.test.ts` (the tab bar's menus) |
+| `src/api/v1/page-history.ts`, `route.ts`'s `startPageHistory` | `test/page-history.test.ts` (the owner) and `test/sheet.test.ts` (the stack of sheets in one entry); `sheet.test.ts`'s `startHistoryOf` case (the page's start keying the entry it settles on); in a browser `plugins/chrome/test/history-moves.test.ts` (every chrome flow's calls, end to end, made when asked); `test/release/release.test.ts` (one copy of the history's and the sheets' modules in the installed page) |
+| `src/api/v1/popup.ts` | `plugins/chrome/test/history-moves.test.ts` (an open menu closes at Back), `plugins/layout/test/pane-layout.test.ts` (the tab bar's menus) |
 | `src/api/v1/open-page.ts` | `test/browser.test.ts` and every page test |
 | `src/web/messages.ts`, `too-old.tsx` | `test/signed-out.test.ts` |
 
@@ -372,13 +373,19 @@ try {
   desktop's Who may only ever the table (`settings-view.test.ts`, `share-and-ticks.test.ts`,
   `plugins/layout/test/pane-layout.test.ts`; the tool's own case `page-world.test.ts`).
 - **The page's history moves:** `recordHistory(page)` (`plugins/things/test/test-app-page.ts`) records every
-  `pushState`, `replaceState`, `go` and `navigation.traverseTo` from the page's next document on, each with whether a
-  menu or sheet was shown or hit-testable then (`historyMoves` reads them): no move may leave an entry with a popup on
-  it. A case that lands a click, a Back or a rotation inside one of the history owner's waits holds the page's
-  animation frames (`requestAnimationFrame` replaced until the case lets them go: `holdFrames`, with `PAINTED` for a
-  painted frame, in `plugins/chrome/test/chrome-page.ts`); the owner's own rules are pinned
-  frame by frame on a recorded window (`test/recorded-window.ts`: entries with keys, `navigate` and
-  `currententrychange` events, traversals in a later task, frames run by `paint`).
+  `pushState`, `replaceState`, `go` and `navigation.traverseTo` from the page's next document on, in order
+  (`historyMoves` reads them): a flow asserts exactly the calls it makes and, with the driver's `history`, that it
+  leaves no entry behind. Moves are made when asked; a case pins that by holding the page's animation frames
+  (`holdFrames` in `plugins/chrome/test/chrome-page.ts`: `requestAnimationFrame` replaced) and reading the address in
+  the task of the click. A step that must land inside a close's traversal is asked in the same task as the close (one
+  `evaluate` clicking both), or the page's traversals are held (`HOLD_TRAVERSALS` of `test/held-traversals.ts`:
+  `navigation.traverseTo` wrapped until the case releases them; it delays a traversal, it never cancels one: only the
+  history owner touches navigation, target §21, so no case constructs a cancelled or refused move beyond the one that
+  pins "reported, nothing more"). What can still follow a step is a traversal's commit, never a frame: a case that
+  proves nothing more moved waits for the page's traversals to settle (`TRACK_TRAVERSALS`, then `TRAVERSALS_SETTLED`),
+  or for the final state, never a count of frames. The owner's own rules are pinned on a recorded window
+  (`test/recorded-window.ts`: entries with keys, `navigate` and `currententrychange` events, traversals in a later
+  task).
 - **The chrome as the owner:** `ownerPage(plugins, look, fn)` (`plugins/chrome/test/chrome-page.ts`) opens the chrome
   with the plugins a case names, signed in as the machine's owner; `press` clicks one of the owner's bar buttons by
   element, since the owner's Plugins chip arrives with its hold and moves the bar under a click at a measured point.
