@@ -170,13 +170,13 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 			await launched.waitFor(/lines: \[/);
 			// Twelve sent at once: the first eight wait at the proxy, the rest are refused at once. The launcher takes them
 			// in order, so the last one's refusal means it took all twelve; the GETs reach the proxy on their own
-			// connections, maybe later, so the eight held are awaited too (same 20 s bound as `waitFor`).
+			// connections, maybe later, so the eight held are awaited too.
 			const flood = async (): Promise<void> => {
 				const mark = launched.output.length;
 				proxy.hold();
 				launched.type("f");
 				await launched.waitFor(/request 1011: [^\r]*\r\n/, mark);
-				await expect.poll(() => proxy.held, { timeout: 20_000, interval: 50 }).toBe(8);
+				await until(() => proxy.held === 8);
 				const outcomes = launched.output.slice(mark).matchAll(/request (\d+): ([^\r]*)\r\n/g);
 				expect([...outcomes].map(([, id, said]) => `${id} ${said}`)).toEqual(
 					[1008, 1009, 1010, 1011].map((id) => `${id} terminal: too many requests at once`),
