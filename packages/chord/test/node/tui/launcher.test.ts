@@ -10,6 +10,7 @@ import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { SignIns } from "../../../src/node/app/index.ts";
 import { requireSandboxNode, terminalFile } from "../../../src/node/tui/index.ts";
 import { send } from "../http/support.ts";
+import { until } from "../workers/support.ts";
 import { HoldingProxy } from "./proxy.ts";
 import { Launched, linesPlugin, TUI_NODE, tuiApp } from "./support.ts";
 
@@ -217,25 +218,26 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 	it("ends on three Ctrl-C within a second, though the sandbox ignores them (Opus R2)", async () => {
 		const { app, port } = await tuiApp();
 		const launched = new Launched([`http://127.0.0.1:${port}`, "token", app.ownerTokenFile]);
-		const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 		try {
 			await launched.waitFor(/lines: \[/);
-			// The fixture's terminal code does nothing with Ctrl-C. One, then two more over a second later: still running.
+			// The fixture's terminal code ends nothing on Ctrl-C (it says `ctrl-c` for each it gets). One, then two more
+			// over a second after the launcher passed the first on: over a second apart on the launcher's clock too,
+			// however late a loaded machine lets it read them (ERNDL-1412: paced on the test's clock alone, a late read put
+			// all three within the launcher's second, and it ended).
+			const interrupts = () => launched.output.split("ctrl-c\r\n").length - 1;
 			launched.type("\x03");
-			await pause(1100);
+			await until(() => interrupts() === 1);
+			await new Promise((resolve) => setTimeout(resolve, 1_100));
 			launched.type("\x03");
-			await pause(50);
 			launched.type("\x03");
-			await pause(300);
+			await until(() => interrupts() === 3);
+			// Still running: a prompt opens and is answered.
 			launched.type("o");
 			await launched.waitFor(/Open example\.com in the browser\?/);
 			await launched.answer("n");
 			await launched.waitFor(/opened false/);
-			// Three within a second: the client ends, the terminal reset.
-			for (let index = 0; index < 3; index++) {
-				launched.type("\x03");
-				await pause(50);
-			}
+			// Three within a second, in one write: the client ends, the terminal reset.
+			launched.type("\x03\x03\x03");
 			expect(await launched.exited).toBe(130);
 			expect(launched.output.endsWith(RESET)).toBe(true);
 		} finally {

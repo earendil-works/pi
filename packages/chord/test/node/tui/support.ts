@@ -86,6 +86,10 @@ export class Launched {
 			this.output += chunk.toString();
 		});
 		this.exited = new Promise((resolve) => this.child.on("exit", (code) => resolve(code)));
+		// Keys typed after it ended (a case whose launcher ended early) show in its output; they crash nothing.
+		this.child.stdin!.on("error", (error) => {
+			this.output += `\n[keys not sent: ${error.message}]\n`;
+		});
 	}
 
 	/** Sends `keys` to the launcher's terminal. */
