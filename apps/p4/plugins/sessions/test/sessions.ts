@@ -21,6 +21,7 @@ import {
 import { ServerRuntime, type WorkerRunner, WorkerRunners, WorkerRunnerWraps } from "@earendil-works/p4/v1/server";
 import { usedRunner } from "../../../src/server.ts";
 import { BY, type KindServer, kindServer } from "../../things/test/kind-server.ts";
+import type { Recording } from "../../things/test/world.ts";
 import { AgentKind } from "../contract.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore } from "../store.ts";
@@ -92,10 +93,14 @@ export function testRunner(kept: Iterable<string> = []): TestRunner {
 	return runner;
 }
 
-/** Starts the sessions plugin's server facet on a test host (see the file's head), `beside` loaded too. */
+/**
+ * Starts the sessions plugin's server facet on a test host (see the file's head), `beside` loaded too, recording
+ * telemetry as `telemetry` says (a bench's memory and timing passes: none).
+ */
 export async function sessionsServer(
 	context: Context,
 	beside: readonly PluginFacet<P4Principal>[] = [],
+	telemetry: Recording = "recorded",
 ): Promise<SessionsServer> {
 	const workRoot = await mkdtemp(join(tmpdir(), "p4-sessions-"));
 	const current = new Map<string, string>();
@@ -152,10 +157,13 @@ export async function sessionsServer(
 			});
 		}),
 	};
-	const n = await kindServer({ name: SESSIONS, root: ROOT, server: sessionsFacet }, AgentKind, context, [
-		base,
-		...beside,
-	]);
+	const n = await kindServer(
+		{ name: SESSIONS, root: ROOT, server: sessionsFacet },
+		AgentKind,
+		context,
+		[base, ...beside],
+		telemetry,
+	);
 	hostOf.resolve(n.host);
 	const store = await n.host.get(AgentStore, {}, context);
 	return {
