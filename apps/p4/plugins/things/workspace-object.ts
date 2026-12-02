@@ -1,14 +1,14 @@
 // The `Workspace` object (target §8): what a page or an agent holds of a workspace, one per workspace and caller,
 // admitted by the caller's answer on the workspace's own thing (item 88: its own grants, written at itself, count there
 // only): anyone present is let in with zero workspace ticks and sees its info and what they may make there; each
-// workspace tick they hold grants its members (Link: `linkThing`, `unlinkThing`, `moveThing`, `archiveThing`; Hide:
-// `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`; Manage people: `putIn`, `takeOut`, `hideParty`,
-// `setShowsPeople`, `makeGroup`, `invite`; Manage ticks: `setTick`, one cell's manual row), and the internal
-// tick `make` (`makeThing`) is granted while `makes` offers anything (decision 173). Every change is one write of the
-// things store; a person's or an agent's is by hand (source `manual`, no one's to take back), the server's the things
-// plugin's; a make keeps who did it (the person, the agent or the plugin) as history. What the design checks at the
-// commit (a make's pair, a move's two ends, an archive's Link) is checked in the write's own operation. An archived
-// workspace is held by nobody: its line is no workspace of the World's until restored (target §8).
+// workspace tick they hold grants its members (Link: `linkThing`, `unlinkThing`, `moveThing`, `archiveWorkspace`,
+// `removeWorkspace`; Hide: `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`; Manage people: `putIn`,
+// `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`; Manage ticks: `setTick`, one cell's manual row), and
+// the internal tick `make` (`makeThing`) is granted while `makes` offers anything (decision 173). Every change is one
+// write of the things store; a person's or an agent's is by hand (source `manual`, no one's to take back), the server's
+// the things plugin's; a make keeps who did it (the person, the agent or the plugin) as history. What the design checks
+// at the commit (a make's pair, a move's two ends, an archive's Link) is checked in the write's own operation. An
+// archived workspace is held by nobody: its line is no workspace of the World's until restored (target §8).
 
 import {
 	type Admission,
@@ -30,7 +30,6 @@ import type { Origin } from "./contract.ts";
 import type { Makes } from "./makes.ts";
 import { messages } from "./messages.ts";
 import type { Answer } from "./rules.ts";
-import { DELETED, lastLink } from "./tree.ts";
 import { Workspace, type WorkspaceInfo } from "./workspace.ts";
 
 /** What a holder of `Workspace` is admitted with: the workspace ticks granted. */
@@ -72,21 +71,19 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				linkThing: ({ thing, without }, ctx) =>
 					store.link({ workspace, thing, ...(without === undefined ? {} : { without }), caller }, ctx),
 				unlinkThing: async ({ thing, expect }, ctx) => {
-					if (await isLinked(store, workspace, thing, ctx)) {
-						return store.unlink({ workspace, thing, ...(expect === undefined ? {} : { expect }) }, ctx);
-					}
-					if (await isChild(store, workspace, thing, ctx)) {
-						// A workspace has one place: confirmed as Remove, it is always its last (target §8).
-						if (expect === "remove") throw lastLink(thing);
-						await store.removeWorkspace({ workspace: thing }, ctx);
-						return DELETED;
-					}
-					throw notLinkedHere(thing, workspace);
+					if (!(await isLinked(store, workspace, thing, ctx))) throw notLinkedHere(thing, workspace);
+					return store.unlink({ workspace, thing, ...(expect === undefined ? {} : { expect }) }, ctx);
 				},
 				moveThing: ({ thing, from, without }, ctx) =>
 					store.move({ workspace, from, thing, ...(without === undefined ? {} : { without }), caller }, ctx),
-				archiveThing: ({ thing, archived }, ctx) =>
-					store.setArchived({ parent: workspace, thing, archived, caller }, ctx),
+				archiveWorkspace: ({ workspace: below, archived }, ctx) =>
+					store.setArchived({ parent: workspace, thing: below, archived, caller }, ctx),
+				removeWorkspace: async ({ workspace: below }, ctx) => {
+					// Archived or not: its line on disk names this workspace its parent.
+					if (!(await isChild(store, workspace, below, ctx))) throw notWorkspaceBelow(below, workspace);
+					await store.removeWorkspace({ workspace: below }, ctx);
+					return null;
+				},
 				hideThing: async ({ thing, shown }, ctx) => {
 					if (await isLinked(store, workspace, thing, ctx)) {
 						throw invalid("args", `things: ${thing} is linked in ${workspace}, not from above`, {
@@ -226,6 +223,13 @@ async function mustBeHere(
 	if (await isLinked(store, workspace, thing, ctx)) return;
 	if (await isChild(store, workspace, thing, ctx)) return;
 	throw notLinkedHere(thing, workspace);
+}
+
+/** The refusal of `below`, no workspace right below `workspace`. */
+function notWorkspaceBelow(below: string, workspace: string) {
+	return invalid("args", `things: ${below} is not a workspace below ${workspace}`, {
+		message: messages.message("notWorkspaceBelow"),
+	});
 }
 
 /** The refusal of a thing that is not linked in `workspace`. */

@@ -1281,7 +1281,8 @@ problem and recommendation.
        `resolved` accepting what pending makes stored. A member that declares `resolved` and gets no input from `making`
        is refused unless the input fits it.
      - **Archived is a workspace property** (amending 152's tick list: the agent thing's Archive tick goes), set by
-       `archiveThing` on the parent behind Link. Amended with ERNDL-1379 (Mario, 2026-12-02: "unreadable until
+       `archiveWorkspace` on the parent behind Link (a workspace's own methods: `removeWorkspace`, `archiveWorkspace`;
+       `linkThing`, `unlinkThing` and `moveThing` take things only, and moving a workspace is still open, 79). Amended with ERNDL-1379 (Mario, 2026-12-02: "unreadable until
        restored sounds fine"): **archived means unreadable until restored.** Archiving is one commit that sets one
        value, unique per archive, on every live row of the subtree (lines, links, members, switches, ticks, the rows
        naming its sessions' agents elsewhere, the things no live link keeps, the marks on all of these); the World's

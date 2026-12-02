@@ -112,7 +112,7 @@ so your app's own admin pane is built the same way.
     asks again. A `fixed` row (a session's agent thing) offers neither, nor Move.
   - **Move to** is one commit, `moveThing({ thing, from })` on the destination, never an unlink then a link, so a
     failure leaves the thing where it was. A kind linked in many workspaces asks Move here or Link here.
-  - **Archive** a workspace right below is `archiveThing` on its parent, behind the parent's Link, the tick that also
+  - **Archive** a workspace right below is `archiveWorkspace` on its parent, behind the parent's Link, the tick that also
     deletes it: one commit takes it and everything in it out of everyone's reach; Restore in the Archived fold brings
     back exactly that, so there is no confirm.
 
@@ -445,7 +445,7 @@ function ArchivedChildren({ workspace }: { workspace: string }) {
       {archived.rows.map((row) => (
         <li key={row.workspace} className="archived">
           {row.name}
-          {link && <button onClick={() => action.run((ctx) => link.archiveThing({ thing: row.workspace, archived: false }, ctx))}>{t("restore")}</button>}
+          {link && <button onClick={() => action.run((ctx) => link.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx))}>{t("restore")}</button>}
         </li>
       ))}
       <More list={archived} />
@@ -707,7 +707,7 @@ the node's `useManagedThings` is ready and carries the coding tools as a bare ro
 She ✕es Bash in the row for Deploy fix's agent; the next time the harness calls the coding tools' part for Deploy fix,
 `bash` is no longer offered.
 
-**Anna archives Hello world.** In pi-mono's node she picks Archive on the session: `archiveThing({ thing: hello,
+**Anna archives Hello world.** In pi-mono's node she picks Archive on the session: `archiveWorkspace({ workspace: hello,
 archived: true })` on pi-mono, which she holds Link in. The row leaves pi-mono's list and appears in its Archived fold,
 live, with no count anywhere; its tab, if open, shows it "Not available" (archived is unreadable until restored), and
 Leo, who had it open, sees the same. Restore in the fold brings it back, and both tabs show it again.
@@ -739,7 +739,7 @@ gone straight through to `ticks_set`, and the warning in the Who may table would
 | `useLocate({ workspace, thing?, person?, group?, under? })` | where a deep-linked target sits, or one `denied` |
 | `PaneLayout`, `HostedView`, `ViewHostProvider` | the pane grid; a tab hosting its view with its piece; a view host's `openTarget` |
 | `RouteShape { parse, format }` | a view's piece of the address (Super Admin's: the focused tab's key and view) |
-| `moveThing`, `unlinkThing({ thing, expect })`, `archiveThing` | Move to, Delete or Remove from here, Archive, and Restore in the Archived fold |
+| `moveThing`, `unlinkThing({ thing, expect })`, `removeWorkspace`, `archiveWorkspace` | Move to, Delete or Remove from here (a thing), Delete (a workspace), Archive, and Restore in the Archived fold |
 | `control.plugins`, `failingPlugins`, `pluginState` | the owner's Plugins tab and chip, and the one rule of a plugin's state |
 | `Settings`, `ShareAndTicks` | a target's Settings face, a thing's Who may table |
 | `people_manage`, `ticks_set` | the things layer's agent tools for an agent holding Manage people or Manage ticks |

@@ -19,13 +19,10 @@ import {
 	ChildRowOrder,
 	ChildrenList,
 	Column,
-	type Context,
 	constant,
 	deny,
 	type FacetHost,
 	type FollowAttachment,
-	type FollowObserver,
-	int,
 	type JsonValue,
 	LineOrder,
 	LinkableList,
@@ -68,7 +65,6 @@ import { type AccessHandle, AccessHandles, attachToWorld, Gives } from "./contra
 import { wordsOf } from "./fold.ts";
 import { type ComputedSource, childRowOf } from "./list-rows.ts";
 import { messages } from "./messages.ts";
-import type { PickCursor, PickSource } from "./picker.ts";
 import type { Ref } from "./world-view.ts";
 
 /** How many rows a list's first page and each `more` take (target §14: a page of 50). */

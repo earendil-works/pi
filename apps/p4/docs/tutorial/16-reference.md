@@ -176,7 +176,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `info` (`{ workspace, name, kind, parent, seeds, app, view, showsThings, showsPeople }`), `makes` | presence | [5](05-workspaces.md), [12](12-an-app.md) |
 | `requestThing({ kind, why })` | presence, not a guest (the internal tick `request`) | [10](10-logins-and-secrets.md) |
 | `makeThing({ kind, name, input, without? })`, `makeWorkspace({ kind, name, input, without? })` | Make (the internal tick `make`, granted while `makes` is not empty) | [4](04-making-things.md) |
-| `linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })` (answers `removed` or `deleted`), `moveThing({ thing, from, without? })`, `archiveThing({ thing, archived })` (on ERNDL-1379's branch `removeWorkspace({ workspace })` and `archiveWorkspace({ workspace, archived })` for a workspace right below) | Link | [5](05-workspaces.md), [13](13-super-admin.md) |
+| `linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })` (answers `removed` or `deleted`), `moveThing({ thing, from, without? })`, `removeWorkspace({ workspace })`, `archiveWorkspace({ workspace, archived })` | Link | [5](05-workspaces.md), [13](13-super-admin.md) |
 | `hideThing({ thing, shown })`, `setShowsThings` | Hide | [5](05-workspaces.md) |
 | `renameThing({ thing, name })`, `setView({ thing, view })` (for a workspace right below `renameWorkspace({ workspace, name })` and `setWorkspaceView({ workspace, view })`: ERNDL-1379, planned) | Rename | [5](05-workspaces.md), [13](13-super-admin.md) |
 | `picker`\*, `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup` | Manage people | [6](06-people.md) |

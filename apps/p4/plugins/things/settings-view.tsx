@@ -349,7 +349,7 @@ function ArchiveButton({ workspace, parent }: { readonly workspace: string; read
 			<Button
 				data-things-archive="archive"
 				hierarchy="secondary"
-				onClick={() => action.run((ctx) => link.archiveThing({ thing: workspace, archived: true }, ctx))}
+				onClick={() => action.run((ctx) => link.archiveWorkspace({ workspace, archived: true }, ctx))}
 			>
 				{t("archive")}
 			</Button>

@@ -155,7 +155,7 @@ there is decided by their ticks on that thing (chapter 3). The workspace ticks o
 | Workspace tick | Gives (on `Workspace`) | In the Family tree |
 |---|---|---|
 | **Make** (`@make:<kind>`, ...) | entries in `makes`, and `makeThing` (chapter 4) | Anna makes Wish list in Kids' corner, for Leo |
-| **Link** (`link`) | `linkThing`, `unlinkThing`, `moveThing`, `archiveThing` (chapter 13; on ERNDL-1379's branch `removeWorkspace` and `archiveWorkspace` for a workspace right below, the other three for things only) | Anna links Wish list into Birthday |
+| **Link** (`link`) | `linkThing`, `unlinkThing`, `moveThing` (things); `removeWorkspace`, `archiveWorkspace` (a workspace right below, chapter 13) | Anna links Wish list into Birthday |
 | **Hide** (`hide`) | `hideThing`, `setShowsThings`; hidden rows in lists | Anna hides Groceries in Kids' corner |
 | **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` for things here and workspaces right below (for a workspace `renameWorkspace({ workspace, name })` and `setWorkspaceView({ workspace, view })`: [ERNDL-1379](https://linear.app/earendil/issue/ERNDL-1379), planned) | Anna renames Kids' corner, on Family |
 | **Manage people** (`managePeople`) | invite, put in, take out, hide people, make groups | chapter 6 |

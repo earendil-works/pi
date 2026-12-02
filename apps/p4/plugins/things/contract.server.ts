@@ -320,7 +320,7 @@ export const ThingsStore = local("things.store", {
 		 * Archives workspace `thing`, a live one right below `parent`, with everything live below it (`archived`), or
 		 * restores `thing`, archived below `parent`, the nearest live workspace above it: what its archive took, and each
 		 * archived workspace between with what is at it (target §8, `archive.ts`). One commit either way; an archived
-		 * one archived again, or a live one restored, changes nothing. With `caller` (`Workspace.archiveThing`'s, not
+		 * one archived again, or a live one restored, changes nothing. With `caller` (`Workspace.archiveWorkspace`'s, not
 		 * the server), Link in `parent` checked in the same operation as the write. Answers whether it is archived after.
 		 */
 		setArchived: method(

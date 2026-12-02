@@ -104,7 +104,7 @@ const MakeArgs = obj({
 /**
  * A workspace, held by anyone present there (target §8): its info and what the caller may make here, and every change
  * one of its ticks gives. Method names differ from tick names (decision 173): Link gives `linkThing`, `unlinkThing`,
- * `moveThing` and `archiveThing`; Hide `hideThing`/`setShowsThings`; Rename `renameThing`/`setView`; Manage people the
+ * `moveThing` (things only), `archiveWorkspace` and `removeWorkspace` (a workspace right below); Hide `hideThing`/`setShowsThings`; Rename `renameThing`/`setView`; Manage people the
  * people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`; whom to put in is
  * `PickerList`'s); Manage ticks `setTick`; the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
@@ -133,9 +133,10 @@ export const Workspace = remote("things.workspace", {
 		 */
 		linkThing: method(obj({ thing: str(), without: opt(Without) })),
 		/**
-		 * Unlinks `thing` here (its link's tick rows go; the last link deletes it); a workspace right below is removed.
-		 * `expect` is what a person confirmed, compared in the commit: `remove` on what has become the thing's last link
-		 * is refused (`last_link`); `delete` when another link appeared only removes this one. Answers which happened.
+		 * Unlinks thing `thing` here (its link's tick rows go; the last link deletes it). `expect` is what a person
+		 * confirmed, compared in the commit: `remove` on what has become the thing's last link is refused (`last_link`);
+		 * `delete` when another link appeared only removes this one. Answers which happened. A workspace is no thing:
+		 * `removeWorkspace`.
 		 */
 		unlinkThing: method(
 			obj({ thing: str(), expect: opt(oneOf("remove", "delete")) }),
@@ -148,10 +149,12 @@ export const Workspace = remote("things.workspace", {
 		 */
 		moveThing: method(obj({ thing: str(), from: str(), without: opt(Without) })),
 		/**
-		 * Archives `thing`, a workspace right below, with everything in it (it is unreadable until restored), or restores
-		 * `thing`, archived below with every workspace between it and here (target §8, "Archived workspaces").
+		 * Archives `workspace`, right below, with everything in it (it is unreadable until restored), or restores
+		 * `workspace`, archived below with every workspace between it and here (target §8, "Archived workspaces").
 		 */
-		archiveThing: method(obj({ thing: str(), archived: bool() }), obj({ archived: bool() })),
+		archiveWorkspace: method(obj({ workspace: str(), archived: bool() }), obj({ archived: bool() })),
+		/** Removes `workspace`, right below (archived or not), with everything in it (target §8). */
+		removeWorkspace: method(obj({ workspace: str() })),
 		/** Shows or hides `thing`, which comes from above, here and below. */
 		hideThing: method(obj({ thing: str(), shown: bool() })),
 		/** The default for things from above here: shown or hidden until switched. */
@@ -198,7 +201,7 @@ export const Workspace = remote("things.workspace", {
 		make: { label: messages.message("tickMake"), gives: ["makeThing", "makeWorkspace"] },
 		link: {
 			label: messages.message("tickLink"),
-			gives: ["linkThing", "unlinkThing", "moveThing", "archiveThing"],
+			gives: ["linkThing", "unlinkThing", "moveThing", "archiveWorkspace", "removeWorkspace"],
 		},
 		hide: { label: messages.message("tickHide"), gives: ["hideThing", "setShowsThings"] },
 		rename: { label: messages.message("tickRename"), gives: ["renameThing", "setView"] },

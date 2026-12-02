@@ -904,7 +904,7 @@ views, the workspaces below they are present in, and the things there they are l
 | Tick | Gives (on `Workspace`) |
 |---|---|
 | **Make** (`@make:<kind>` for a thing kind or a workspace kind, `@make:<interface>`, `@make:*`) | entries in `makes`, and `makeThing` and `makeWorkspace` (through the contract's internal tick `make`, granted while `makes` is not empty; it is not stored and not shown in Who may, whose Make column stands for the `@make:` rows) |
-| **Link** (`link`) | `linkThing`, `unlinkThing` (the last link deletes the thing; unlinking a workspace right below removes it), `moveThing` (below), `archiveThing({ thing, archived })` (archives a workspace right below with its subtree, or restores one: below) |
+| **Link** (`link`) | `linkThing`, `unlinkThing` (the last link deletes the thing), `moveThing` (below; things only: moving a workspace is still open, decision 79), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree) and `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below) |
 | **Hide** (`hide`) | `hideThing({ thing, shown })` for things from above, `setShowsThings` (the default for things from above: What is here's "show things from above" switch); hidden rows in lists |
 | **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` (a thing's "Opens with" in its Settings view) for things linked here and workspaces right below |
 | **Manage people** (`managePeople`) | `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`; the picker (`usePicker`, section 14), which Manage ticks opens too |
@@ -1003,14 +1003,14 @@ never passes `by` or positive grants, and only a workspace kind's `making` names
 
 ### Archived workspaces
 
-Archiving takes a workspace below the root out of everyone's reach until it is restored. `archiveThing({ thing,
+Archiving takes a workspace below the root out of everyone's reach until it is restored. `archiveWorkspace({ workspace,
 archived: true })` on the parent's `Workspace`, given by Link there, archives a workspace right below with everything
 live in its subtree, in one commit: its lines, what is linked, put in, switched and given there, the rows other
 workspaces wrote about its sessions' agents (put in, given, hidden there), the things no live link keeps (one linked
-elsewhere stays), and everyone's marks on what it takes. Each row keeps the value of the archive that took it, one
-value per archive, and the rows stay stored. No confirm; an archived workspace archived again, or a live one restored,
-changes nothing; a write racing an archive is refused at its turn; an archive is refused while a make in the subtree
-has not run its `made` yet ("still being set up"), since its hook would make things in a workspace nobody holds.
+elsewhere stays), and everyone's marks on what it takes. Each row keeps the value of the archive that took it, one value
+per archive, and the rows stay stored. No confirm; an archived workspace archived again, or a live one restored, changes
+nothing; a write racing an archive is refused at its turn; an archive is refused while a make in the subtree has not run
+its `made` yet ("still being set up"), since its hook would make things in a workspace nobody holds.
 
 - **Archived is unreadable until restored.** An archived workspace is no workspace of anyone's: every holder at or
   below it (its `Workspace`, its things, a session's worker objects) is denied in the archive's commit, a new hold is
@@ -1018,12 +1018,12 @@ has not run its `made` yet ("still being set up"), since its hook would make thi
   (`useChildren(parent, { archived: true })`, `useRoots({ archived: true })`: section 14), read from the store.
   Example: Anna archives Deploy fix while Leo has it open; Leo's tab shows it not available; Anna restores it from
   Project's archive, and Leo's tab shows it again.
-- **Restore** is `archiveThing({ thing, archived: false })` on the nearest live workspace above it (Link there): one
+- **Restore** is `archiveWorkspace({ workspace, archived: false })` on the nearest live workspace above it (Link there): one
   commit bringing back exactly what that archive took, so a session archived before by an archive of its own stays
   archived. One restored inside an archived workspace brings each archived workspace between back with what is at it
   (its line, links, members, switches, ticks, marks), not their other children: a live workspace's ancestors are live.
   Archiving such a workspace again takes only what is live in it.
-- **Removal:** a workspace's removal clears its archived descendants as the live ones; `unlinkThing` removes an
+- **Removal:** a workspace's removal clears its archived descendants as the live ones; `removeWorkspace` removes an
   archived workspace right below as a live one. A thing whose last live link goes while archived links keep it is
   archived with them; restoring one of them brings it back.
 - **Server code** reads it for many workspaces at once with `Things.archivedOf({ workspaces })` (`[{ workspace,
@@ -3011,9 +3011,9 @@ Super Admin's actions:
 | Move to | a thing linked here, not fixed, not a bare row | let in on it; Link here and at the destination | `moveThing` on the destination; Move here or Link here for a `workspaces: "many"` kind; also by drag and drop |
 | Hide here / Show | a thing, person or group from above | Hide; Manage people | `hideThing`; `hideParty` |
 | Delete, or Remove from here | a thing linked here, not fixed | Link here | Delete when `onlyHere`, else Remove; `unlinkThing({ thing, expect })` |
-| Delete | a workspace right below | Link in its parent | `unlinkThing({ thing, expect: "delete" })` on the parent |
-| Archive | a workspace right below | Link in its parent | `archiveThing({ thing, archived: true })` on the parent; no confirm |
-| Restore | a row of an Archived fold | Link in the fold's workspace | `archiveThing({ thing, archived: false })` there |
+| Delete | a workspace right below | Link in its parent | `removeWorkspace({ workspace })` on the parent |
+| Archive | a workspace right below | Link in its parent | `archiveWorkspace({ workspace, archived: true })` on the parent; no confirm |
+| Restore | a row of an Archived fold | Link in the fold's workspace | `archiveWorkspace({ workspace, archived: false })` there |
 | Who may | any thing, the workspace itself | Manage ticks (others let in: read-only; a bare row: Manage ticks only) | `ShareAndTicks` |
 | Invite, Make group | a workspace | Manage people | `Invite`, `makeGroup` |
 | Copy link | anything let in | let in | the tab's address in the home form with Super Admin's view (`/<tab key>…?view=things.admin`: another home default would open another view) |
@@ -3394,7 +3394,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`, tick rows read through `tickMapping` |
 | `create.input`, the hook `create`, `ThingParts`' `Create` | make naming: `input`, the hooks `making` (before the commit) and `made` (thing kinds; [ERNDL-1249](https://linear.app/earendil/issue/ERNDL-1249), planned: on main workspace kinds still have `made` and `resolved`), `makeThing`, the page part `Make` (`MakeProps`) |
 | `Workspace.link`, `unlink`, `hide`, `rename`, `make` | `linkThing`, `unlinkThing` (with an optional `expect`, answering `removed` or `deleted`), `hideThing`, `renameThing`, `makeThing`, and the new `requestThing` and `moveThing` (method names differ from tick names) |
-| the agent thing's Archive tick, `setArchived`, the sessions store's `archivedAt` | archived is a workspace's: `archiveThing({ thing, archived })` on the parent's `Workspace` behind Link, unreadable until restored, `Things.archivedOf` (section 8) |
+| the agent thing's Archive tick, `setArchived`, the sessions store's `archivedAt` | archived is a workspace's: `archiveWorkspace({ workspace, archived })` on the parent's `Workspace` behind Link, unreadable until restored, `Things.archivedOf` (section 8) |
 | the things store's `pending` table and its runners | persisted jobs of the things store: `things.retire`, `things.remove`, `things.gone`, `things.sign-out`, and a make's `things.making` and `things.made` (sections 4, 23) |
 | no requests, approvals, vault, preferences | sections 12, 13, 15, 16 |
 

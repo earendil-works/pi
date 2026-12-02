@@ -2056,7 +2056,21 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
-		rule: "target §8: `archiveThing` takes a workspace right below only",
+		rule: "target §8: `removeWorkspace` removes only a workspace right below",
+		file: `${T}/workspace-object.ts`,
+		find: "if (!(await isChild(store, workspace, below, ctx))) throw notWorkspaceBelow(below, workspace);",
+		replace: "",
+		tests: [`${T}/test/workspace-object.test.ts`],
+	},
+	{
+		rule: "target §8: `unlinkThing` takes only a thing linked here, never a workspace",
+		file: `${T}/workspace-object.ts`,
+		find: "if (!(await isLinked(store, workspace, thing, ctx))) throw notLinkedHere(thing, workspace);",
+		replace: "",
+		tests: [`${T}/test/workspace-object.test.ts`],
+	},
+	{
+		rule: "target §8: `archiveWorkspace` takes a workspace right below only",
 		file: `${T}/archive.ts`,
 		find: 'if (found.kind !== "archive" || line === undefined || line.parent !== parent || parent === "") {',
 		replace: 'if (found.kind !== "archive" || line === undefined || parent === "") {',
@@ -3631,8 +3645,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the picker's agents read a first page at each query (in a browser)",
 		file: `${T}/lists-page.ts`,
-		find: "\t}, [ref, state, query]);\n\tif (hold.kind === \"refused\")",
-		replace: "\t}, [ref, state]);\n\tif (hold.kind === \"refused\")",
+		find: '\t}, [ref, state, query]);\n\tif (hold.kind === "refused")',
+		replace: '\t}, [ref, state]);\n\tif (hold.kind === "refused")',
 		tests: [`${T}/test/lists-page.test.ts`],
 	},
 	{
