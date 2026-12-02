@@ -293,6 +293,20 @@ async function itemsCache(rows: readonly object[], spec: object) {
 	return { world, handle, cache };
 }
 
+/** Commits `write`'s writes to `Items` as `self.tx` stages them, the caches' refresh adopted in the world's batch. */
+async function commitItems(
+	{ world, handle }: Awaited<ReturnType<typeof itemsCache>>,
+	write: (changes: TableChanges) => void,
+): Promise<void> {
+	const staged: StagedWrite[] = [];
+	const changes = new TableChanges(handle, staged);
+	write(changes);
+	const refresh = new CacheRefresh([changes], context);
+	staged.push(refresh.write);
+	const fence = { admit: () => true, adopt: () => world.batch.commit(() => refresh.adopt(), context) };
+	await world.store.commit(staged, fence, context);
+}
+
 /** An item of `id` in `state`, archived at `archivedAt` (0: live), hidden or not. */
 const item = (id: string, archivedAt = 0, state = "live", hidden = false) => ({
 	id,
@@ -360,23 +374,17 @@ describe("where", () => {
 
 	it("a column the cache does not hold: read for the check only, and an update of it alone moves the row", async () => {
 		const spec = { columns: ["id", "name"], where: { archivedAt: 0 }, indexes: { byName: byEq("name") } };
-		const { world, handle, cache } = await itemsCache([item("a"), item("b", 7)], spec);
+		const items = await itemsCache([item("a"), item("b", 7)], spec);
+		const { cache } = items;
 		expect(cache.get({ id: "a" })).toEqual({ id: "a", name: "a" });
 		expect(cache.get({ id: "b" })).toBeUndefined();
-		const staged: StagedWrite[] = [];
-		const changes = new TableChanges(handle, staged);
-		// An update assigning only the where's column: its key is read back.
-		changes.update({ id: "a" }, { archivedAt: 9 });
-		changes.update({ id: "b" }, { archivedAt: 0 });
-		const refresh = new CacheRefresh([changes], context);
-		staged.push(refresh.write);
 		const told: unknown[] = [];
 		cache.subscribe((changed) => told.push(changed.map(({ before, after }) => [before?.id, after?.id])));
-		await world.store.commit(
-			staged,
-			{ admit: () => true, adopt: () => world.batch.commit(() => refresh.adopt(), context) },
-			context,
-		);
+		// Updates assigning only the where's column: their keys are read back.
+		await commitItems(items, (changes) => {
+			changes.update({ id: "a" }, { archivedAt: 9 });
+			changes.update({ id: "b" }, { archivedAt: 0 });
+		});
 		expect([cache.get({ id: "a" }), cache.get({ id: "b" })]).toEqual([undefined, { id: "b", name: "b" }]);
 		expect([...cache.index("byName").get("b").values()]).toEqual([{ id: "b", name: "b" }]);
 		expect(told).toEqual([
@@ -394,26 +402,22 @@ describe("where", () => {
 		const both = await itemsCache([item("a"), item("b", 0, "live", true), item("c", 3)], {
 			where: { hidden: false, archivedAt: 0 },
 		});
-		expect([...[both.cache.get({ id: "a" })?.id], both.cache.size]).toEqual(["a", 1]);
+		expect([both.cache.get({ id: "a" })?.id, both.cache.size]).toEqual(["a", 1]);
 	});
 
 	it("map is never called for a row outside it, at the load and in a commit", async () => {
 		const ids: unknown[] = [];
-		const spec = { where: { archivedAt: 0 }, map: (row: CachedRow) => (ids.push(row.id), { ...row }) };
-		const { world, handle, cache } = await itemsCache([item("a"), item("b", 7)], spec);
-		const staged: StagedWrite[] = [];
-		const changes = new TableChanges(handle, staged);
-		changes.put(item("c", 5));
-		changes.put(item("d"));
-		const refresh = new CacheRefresh([changes], context);
-		staged.push(refresh.write);
-		await world.store.commit(
-			staged,
-			{ admit: () => true, adopt: () => world.batch.commit(() => refresh.adopt(), context) },
-			context,
-		);
+		const map = (row: CachedRow) => {
+			ids.push(row.id);
+			return { ...row };
+		};
+		const items = await itemsCache([item("a"), item("b", 7)], { where: { archivedAt: 0 }, map });
+		await commitItems(items, (changes) => {
+			changes.put(item("c", 5));
+			changes.put(item("d"));
+		});
 		expect(ids).toEqual(["a", "d"]);
-		expect(cache.size).toBe(2);
+		expect(items.cache.size).toBe(2);
 	});
 });
 
