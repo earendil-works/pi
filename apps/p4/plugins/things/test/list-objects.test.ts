@@ -550,7 +550,7 @@ describe("an agent's label (the hidden-names rule), re-rowed on presence", () =>
 		const labels = [label()];
 		await write((tx) => put.line(tx, "s", "two"));
 		labels.push(label());
-		await write((tx) => tx.update(tables.workspaces, { workspace: "s" }, { name: "After" }));
+		await write((tx) => tx.update(tables.workspaces, { workspace: "s" }, { name: "After", sort: "after" }));
 		labels.push(label());
 		held!.detach();
 		assert.deepEqual(labels, ["", "s", "After"]);

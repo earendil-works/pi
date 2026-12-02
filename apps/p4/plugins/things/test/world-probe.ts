@@ -28,6 +28,7 @@ import {
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { type Caches, openCaches } from "../caches.ts";
 import { THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
+import { foldName } from "../fold.ts";
 import { FormRecorder } from "../kind-forms.ts";
 import { type KindsOver, lookupOf } from "../lookup.ts";
 import { catalogOf, type MakeCatalog } from "../makes.ts";
@@ -199,6 +200,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 				workspace,
 				kind: more.kind ?? Plain.name,
 				name: workspace,
+				sort: foldName(workspace),
 				view: "",
 				madeBy: by,
 				madeByKey: "plugin/test",

@@ -24,6 +24,7 @@ import {
 import { eventually, within } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import { type CleanupSource, type Party, partyKey, type Source } from "../contract.ts";
+import { foldName } from "../fold.ts";
 import { Group } from "../group.ts";
 import { Workspace, WorkspaceContractKind } from "../workspace.ts";
 import type { Answers } from "../world.ts";
@@ -1251,7 +1252,8 @@ describe("the World's counted work (round 3)", () => {
 		});
 		// What asking both leaves reads of their lines, every line changed: the restore's reads past it are its refiling.
 		await write((tx) => {
-			for (const id of ["team", "s", "t"]) tx.update(tables.workspaces, { workspace: id }, { name: `${id}!` });
+			for (const id of ["team", "s", "t"])
+				tx.update(tables.workspaces, { workspace: id }, { name: `${id}!`, sort: foldName(`${id}!`) });
 		});
 		const asking = leafReads;
 		await write((tx) => {

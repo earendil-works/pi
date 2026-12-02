@@ -26,6 +26,7 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { collected } from "../../../test/until.ts";
+import { foldName } from "../fold.ts";
 import { Plain, WorkspaceContractKind } from "../workspace.ts";
 import { isLink, type Ref, type View } from "../world-view.ts";
 import type { ViewRow, ViewSpec } from "../world-view-spec.ts";
@@ -343,7 +344,7 @@ describe("the views against a fresh build and the reference", () => {
 						tx.update(
 							tables.workspaces,
 							{ workspace: chance(0.5) && sessions.length > 0 ? pick(sessions) : pick(PROJECTS) },
-							{ name: `n${Math.floor(random() * 100)}` },
+							((name) => ({ name, sort: foldName(name) }))(`n${Math.floor(random() * 100)}`),
 						),
 					),
 				// A session removed.
@@ -641,7 +642,7 @@ describe("what a view's upkeep costs", () => {
 			return new WeakRef(line);
 		})();
 		// The row changed, the declaration still in use: the old record's memo goes with it.
-		await write((tx) => tx.update(tables.workspaces, { workspace: "s" }, { name: "renamed" }));
+		await write((tx) => tx.update(tables.workspaces, { workspace: "s" }, { name: "renamed", sort: "renamed" }));
 		assert.ok(await collected([record]), "a changed row's record is held by its migrated summary");
 		assert.ok(declared.deref() !== undefined);
 		// Another declaration of the same shape (a reloaded plugin's): the one before goes, with its memo.
@@ -807,7 +808,7 @@ describe("views, fixed cases", () => {
 			tx.delete(tables.workspaces, { workspace: "child" });
 			tx.delete(tables.links, { workspace: "child", thing: "in-child" });
 		});
-		await write((tx) => tx.update(tables.workspaces, { workspace: "a" }, { name: "z" }));
+		await write((tx) => tx.update(tables.workspaces, { workspace: "a" }, { name: "z", sort: "z" }));
 		assert.deepEqual(view.rows.map(keyOfRef), ["in-m@m", "in-a@a"]);
 		assert.ok(world.views.held().paths <= paths, `${world.views.held().paths} names kept, ${paths} before`);
 	});
@@ -1256,7 +1257,7 @@ describe("views and what a commit removes or redeclares", () => {
 			};
 			await write((tx) => tx.delete(tables.workspaces, { workspace: cut }));
 			const afterCut = differing();
-			await write((tx) => tx.put(tables.workspaces, { ...line!, name: "new place" }));
+			await write((tx) => tx.put(tables.workspaces, { ...line!, name: "new place", sort: "new place" }));
 			assert.deepEqual([afterCut, differing()], [[], []]);
 		});
 	}

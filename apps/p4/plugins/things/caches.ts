@@ -32,6 +32,7 @@ const WORKSPACES = {
 		"workspace",
 		"kind",
 		"name",
+		"sort",
 		"view",
 		"madeByKey",
 		"madeAt",
@@ -50,8 +51,13 @@ const WORKSPACES = {
 		underOf: byPrefix("pathText", { eq: ["kind"] }),
 		attentive: byEq("parent", "attention"),
 	},
-	// A scope's lines newest first: a view's plan walks them down to its `since`.
-	ordered: { recent: { by: byEq("parent"), order: ["touchedAt"], direction: "desc" } },
+	// A scope's lines newest first: a view's plan walks them down to its `since`. A kind's lines by folded name and
+	// newest first: the agents' picker walks them from a prefix, or from the newest, a page at a time.
+	ordered: {
+		recent: { by: byEq("parent"), order: ["touchedAt"], direction: "desc" },
+		byName: { by: byEq("kind"), order: ["sort"] },
+		byActivity: { by: byEq("kind"), order: ["touchedAt"], direction: "desc" },
+	},
 } as const;
 
 // A workspace's links of one kind: the one-here rule (index `by_kind`).
@@ -172,7 +178,7 @@ function cacheThings(self: StoreSelf, t: Tables) {
 }
 
 function cacheWorkspaces(self: StoreSelf, t: Tables) {
-	return self.cache(t.workspaces, { ...WORKSPACES, map: withSort });
+	return self.cache(t.workspaces, WORKSPACES);
 }
 
 function cachePersons(self: StoreSelf, t: Tables) {

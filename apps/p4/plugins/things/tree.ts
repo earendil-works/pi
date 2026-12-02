@@ -18,6 +18,7 @@ import {
 	THINGS_PLUGIN,
 	WORKSPACE_KIND,
 } from "./contract.ts";
+import { foldName } from "./fold.ts";
 import type { KindInfo } from "./kind.ts";
 import { MAKE_ANY } from "./makes.ts";
 import { messages } from "./messages.ts";
@@ -365,7 +366,7 @@ export class TreeWrites {
 		if ((await tx.get(this.#t.workspaces, { workspace: thing })) === undefined) {
 			throw invalid("args", `things: no thing ${thing}`);
 		}
-		tx.update(this.#t.workspaces, { workspace: thing }, { name });
+		tx.update(this.#t.workspaces, { workspace: thing }, { name, sort: foldName(name) });
 		return null;
 	}
 
@@ -496,6 +497,7 @@ export class TreeWrites {
 			workspace: made.workspace,
 			kind: made.kind,
 			name: made.name,
+			sort: foldName(made.name),
 			view: made.view,
 			madeBy: made.by,
 			madeByKey: sourceKey(made.by),

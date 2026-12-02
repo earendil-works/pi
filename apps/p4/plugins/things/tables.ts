@@ -92,6 +92,8 @@ export const Workspaces = defineTable("things.workspaces", {
 		workspace: str(),
 		kind: str(),
 		name: str(),
+		/** The name folded (`foldName`): what lists order and the picker searches by, written with every name. */
+		sort: str(),
 		view: str(),
 		madeBy: json(SourceSchema, { version: 1 }),
 		madeByKey: str(),
@@ -107,8 +109,10 @@ export const Workspaces = defineTable("things.workspaces", {
 	},
 	key: ["workspace"],
 	// Children by parent (and kind); a subtree by the path text's prefix (and kind); a scope's lines by activity and by
-	// attention (the views' plans).
+	// attention (the views' plans); a kind's lines by folded name and by activity (the agents' picker walks).
 	indexes: {
+		by_name: ["kind", "sort", "workspace"],
+		by_activity: ["kind", "touchedAt", "workspace"],
 		children: ["parent", "workspace"],
 		children_of: ["parent", "kind"],
 		under: ["pathText"],
