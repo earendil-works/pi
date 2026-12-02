@@ -291,7 +291,8 @@ Rules:
 - **What `granted` holds.** A caller's `granted` (in `implement`, on a reference, on a held thing) is Chord's one set:
   the ticks granted, the ticks those give, and the members they give. So `granted.has("write")` and
   `granted.has("add")` both answer, and a tick that gives no member (the coding tools' Bash) is read the same way:
-  `granted.has("bash")`.
+  `granted.has("bash")`. An answer read as data (`things.answerOf`, `givesTo`, `SessionAgent`) lists the same ticks:
+  the ticks given and every tick they give (section 14).
 - **A tick may give ticks.** `moderate: { gives: ["history", "export"] }` with `export` a tick of its own: granting
   Moderate grants Export too (Chord takes the closure; a cycle is refused at declaration). A ✕ withholds a tick on its
   own row, not what another given tick gives: with Moderate given, ✕ on Export leaves Export in effect, and the form
@@ -1870,6 +1871,10 @@ Server code asks only the few questions it has (a caller's things of a kind or i
 
 - **Children and things are separate questions.** A child workspace is listed where it sits, for whoever is present
   in it; a thing where it is linked or comes down, for whoever is let in on it (and as a bare row for managers).
+- **Answers read as data are complete.** A caller's answer on a thing, however it is read (`thingsSourceOf`,
+  `things.answerOf`, `givesTo`, `SessionAgent`, the Agents party's), lists the ticks given and every tick they give,
+  the same ticks a reference to the thing is granted for that caller (section 3): notes with Write given answer
+  `["read", "write"]`. Check access through a reference's `granted`; code reading an answer expands nothing.
 - **Paging through the index:** presence, hides and links live in the things layer's access index, not a table, so lists
   page through it with a cursor and bookmarks the things layer keeps (step 1). Hooks answer `{ kind: "loading" } | {
   kind: "denied" } | { kind: "failed", error } | { kind: "ready", rows, moreAfter, more }` (`failed`: the host refused
@@ -2008,8 +2013,8 @@ Pickers use actor projections, not raw rows:
   `complete`. `<ModelPicker models value onChange? />` draws it; `useSessionModels(session)` and
   `useNewSessionModels(workspace)` answer the `models` array, `undefined` while loading or denied. A defaults screen
   asks `NewSessionModels { workspace }`: what a new session's agents there would get (the Agents party; no session yet:
-  its answers name every tick their ticks give, as Who may's Agents line shows them, since no admission hands them to
-  Chord). Making the session checks again (`requires`, section 9).
+  its answers name every tick their ticks give, as every answer does and Who may's Agents line shows them). Making the
+  session checks again (`requires`, section 9).
 - **Machine picker:** `Machines { workspace }`: the machines the person may use there, as rows
   `{ machine, name, usable, agentsWork }` (`useMachines(workspace)`); machines they may only edit show as not usable.
   **The machine rule** (`machineAvailable`, `checkMachine`) is the same in the picker, Files (streamed transfers

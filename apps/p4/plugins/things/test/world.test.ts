@@ -4,10 +4,11 @@
 // holding `Gives`; then random writes, renames, archives and restores among them. After every write the dumb reference
 // (`reference.ts`, reading the store's file) must say what every watcher was last told and what a sample of fresh
 // questions answer; a watcher told what it already had fails the run; after the run the store's next object (a reload)
-// answers the same. The World's own mechanics follow, counted: what a change asks (a rename only the views showing the
-// thing, a write deciding no access nothing), what is memoized (containers and watched workspaces, never a leaf nobody
-// watches), group views asked only by the commits that touch them, answers that never change once handed out, the end
-// of an attempt.
+// answers the same. Every answer read as data equals the ticks a reference held as that caller is granted (Chord's
+// closure: Write given alone answers Read too), after random writes. The World's own mechanics follow, counted: what a
+// change asks (a rename only the views showing the thing, a write deciding no access nothing), what is memoized
+// (containers and watched workspaces, never a leaf nobody watches), group views asked only by the commits that touch
+// them, answers that never change once handed out, the end of an attempt.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
@@ -17,6 +18,7 @@ import {
 	defineFacet,
 	type FollowObserver,
 	isChordError,
+	type P4Principal,
 	type Reference,
 	ticksOf,
 	until,
@@ -544,6 +546,98 @@ async function run(t: TestContext, seed: number, writes: number): Promise<void> 
 describe("the World against the reference", () => {
 	for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
 		it(`random writes agree with the reference, seed ${seed}`, (t) => run(t, seed, 150));
+	}
+});
+
+/** The ticks of `Board` (`granted` holds them beside the members they give). */
+const BOARD_TICKS: ReadonlySet<string> = new Set(ticksOf(Board.contract).map(({ name }) => name));
+
+/** The principal behind `caller` (no principal is the Agents party). */
+function principalOf(caller: Caller): P4Principal | undefined {
+	switch (caller.kind) {
+		case "person":
+			return { kind: "person", id: caller.person, name: caller.person };
+		case "agent":
+			return { kind: "worker", session: caller.session };
+		case "agents":
+			return undefined;
+	}
+}
+
+/** The ticks a reference to board `thing` in `workspace`, held as `principal`, is granted: Chord's closure. */
+function grantedTicks(w: World, principal: P4Principal, workspace: string, thing: string): Promise<string[]> {
+	return w.host.root(
+		async (ctx) => {
+			const ref = await ctx.get(Board.contract, { workspace, thing }, { readyTimeout: 2000 });
+			try {
+				return [...ref.granted].filter((name) => BOARD_TICKS.has(name)).sort();
+			} finally {
+				ref.release();
+			}
+		},
+		context,
+		{ principal },
+	);
+}
+
+describe("answers read as data against a reference's granted ticks", () => {
+	it("lists a tick and every tick it gives: Write given alone answers Read too, as the reference is granted", async (t) => {
+		const w = await world(context);
+		t.after(() => w.close(context));
+		const store = await w.host.get(ThingsStore, {}, context);
+		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const by: Source = { kind: "plugin", plugin: "test" };
+		const bob = await store.createPerson({ name: "Bob", madeBy: by }, context);
+		await store.putParty({ workspace: pi, party: { kind: "person", person: bob }, source: by }, context);
+		const board = await store.make({ kind: Board.name, name: "B", workspace: pi, input: {}, by }, context);
+		await store.setTicks(
+			{
+				source: { kind: "manual" },
+				ticks: [
+					{ workspace: pi, thing: board, party: { kind: "everyone" }, tick: "read", gives: false },
+					{ workspace: pi, thing: board, party: { kind: "person", person: bob }, tick: "write", gives: true },
+				],
+			},
+			context,
+		);
+		const answer = await store.answerOf({ workspace: pi, thing: board, caller: `person:${bob}` }, context);
+		assert.deepEqual(answer?.ticks, ["read", "write"]);
+		const principal: P4Principal = { kind: "person", id: bob, name: "Bob" };
+		assert.deepEqual(await grantedTicks(w, principal, pi, board), ["read", "write"]);
+	});
+
+	for (const seed of [1, 2, 3]) {
+		it(`equal for every person's and agent's answer on a board after random writes, seed ${seed}`, async (t) => {
+			const w = await world(context);
+			t.after(() => w.close(context));
+			const r = new Run(w, seed, { archiving: true });
+			await r.setUp();
+			for (let i = 0; i < 200; i++) await r.write();
+			const live = new Set(readEverything(w.path).workspaces.map(({ id }) => id));
+			let compared = 0;
+			let closed = 0;
+			for (let i = 0; i < 60; i++) {
+				const workspace = r.pick(r.workspaces.filter((id) => live.has(id)));
+				const caller = r.someCaller();
+				const principal = principalOf(caller);
+				if (principal === undefined) continue;
+				const answers = await asked(w, workspace, caller);
+				for (const [thing, answer] of Object.entries(answers)) {
+					if (answer.kind !== Board.name) continue;
+					assert.deepEqual(
+						[...answer.ticks],
+						await grantedTicks(w, principal, workspace, thing),
+						`${callerKey(caller)} on ${thing} at ${workspace}`,
+					);
+					compared++;
+					if (answer.ticks.includes("write")) closed++;
+				}
+			}
+			// Enough answers compared, some through a tick that gives another (Write giving Read).
+			assert.ok(compared > 50, `only ${compared} answers compared`);
+			assert.ok(closed > 0, "no answer held Write");
+			t.diagnostic(`seed ${seed}: ${compared} answers compared, ${closed} with Write`);
+		});
 	}
 });
 
