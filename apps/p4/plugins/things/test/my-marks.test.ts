@@ -1,8 +1,8 @@
 // Marks (`marks.ts`, `my-marks.ts`, target §14): a plugin declares its marks (`serveMarks`); a person sets their own on
-// a row they are let in on (`MyMarks`), checked against the mark's schema, its fallback deleting the stored row; refused
-// alike for a row they aren't let in on and one that doesn't exist, for a mark nobody declares (its plugin gone: the
-// rows stay stored) and a value its schema refuses; nobody but a person holds `MyMarks`; a row's marks go with the row,
-// a person's with the person.
+// a row they are let in on (`MyMarks`), checked against the mark's schema, its fallback deleting the stored row;
+// refused alike for a row they aren't let in on and one that doesn't exist, for a mark nobody declares (its plugin
+// gone: the rows stay stored) and a value its schema refuses; nobody but a person holds `MyMarks`; a row's marks go
+// with the row, a person's with the person.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -197,4 +197,49 @@ describe("a mark set at its turn", () => {
 		assert.equal(done!.status, "rejected");
 		assert.equal(stored().filter((row) => row.mark === Late.name).length, 0);
 	});
+
+	// A declaration is immutable: the same one registered again means what it meant when the set was staged.
+	const replacements = [
+		{ by: "another fallback: refused, the stored row kept", next: defineMark(Pinned.name, bool(), true) },
+		{ by: "the same declaration again: it stands", next: Pinned },
+	];
+	for (const { by, next } of replacements) {
+		it(`spanning its mark's registration replaced by ${by}`, async (t) => {
+			const ada = await person("Ada", pi);
+			await set(ada, { workspace: pi, row: pi, mark: Pinned.name, value: true });
+			const registry = await w.host.registry(ThingMarks, context);
+			const before = registry.value.get(Pinned.name);
+			const original = MarkWrites.prototype.set;
+			t.mock.method(
+				MarkWrites.prototype,
+				"set",
+				async function (this: MarkWrites, ...args: Parameters<typeof original>) {
+					const staged = original.apply(this, args);
+					// Between staging and the commit: the mark uninstalled with its plugin (the same declaration's
+					// case), then registered again, `next`.
+					if (next === Pinned) {
+						await w.reload(
+							MARKS_PLUGIN,
+							context,
+							defineFacet(() => {}),
+						);
+						await until(registry, (table) => !table.has(Pinned.name), context);
+					}
+					await w.reload(
+						MARKS_PLUGIN,
+						context,
+						defineFacet((host) => serveMarks(host, [next, ReadAt])),
+					);
+					await until(registry, (table) => table.get(Pinned.name) !== before && table.has(Pinned.name), context);
+					return staged;
+				},
+			);
+			// `false` is Pinned's fallback: the set deletes the stored row.
+			const [done] = await Promise.allSettled([
+				set(ada, { workspace: pi, row: pi, mark: Pinned.name, value: false }),
+			]);
+			const left = stored().filter((row) => row.mark === Pinned.name).length;
+			assert.deepEqual([done!.status, left], next === Pinned ? ["fulfilled", 0] : ["rejected", 1]);
+		});
+	}
 });

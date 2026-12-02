@@ -1,4 +1,4 @@
-// A caller-checked write's check (D603's shape; target §8, §10, §11, §14): decided in the write's commit step
+// A caller-checked write's check (target §8, §10, §11, §14): decided in the write's commit step
 // (`tx.check`), at its turn, by the access rules (`access-rules.ts`) over the caches through the step: the caller's
 // permission first (none for server code), then the write's structure (a missing or wrong target, ...), so a caller
 // the permission refuses learns nothing of the targets. Such a write's body only stages; it may read what it stages
@@ -27,7 +27,10 @@ import { messages } from "./messages.ts";
 import { offers } from "./picker.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
-/** A caller's permission for a write: whether it may (asked over the caches through the write's step), and its refusal. */
+/**
+ * A caller's permission for a write: whether it may (asked over the caches through the write's step), and its
+ * refusal.
+ */
 export type Permission = { allowed(asks: Asks): boolean; refusal(): Error };
 
 /**

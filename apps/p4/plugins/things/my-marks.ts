@@ -85,7 +85,9 @@ export class MarkWrites {
 
 	/**
 	 * Throws why mark `mark` can't be set to `value` as staged from `declared`: nobody declares it now, it is declared
-	 * anew since (by identity: the set was staged from another declaration), or its schema refuses the value.
+	 * anew since (by identity: the set was staged from another declaration), or its schema refuses the value. The fence
+	 * is the declaration's meaning, not its registration's lifetime: a declaration is immutable, so the same one
+	 * uninstalled and registered again meanwhile stages the same write, which stands.
 	 */
 	refusal({ mark, value }: Pick<MarkArgs, "mark" | "value">, declared: Mark | undefined): void {
 		const now = this.#marks().get(mark)?.value;

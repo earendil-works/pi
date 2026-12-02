@@ -147,7 +147,10 @@ export const THING_PARAMS = { workspace: str(), thing: str() };
 export const EVERYONE = "everyone";
 export const AGENTS = "agents";
 
-/** What a row asks of its viewers (its `attention`, target §14): nothing, it is working, it waits for someone, it failed. */
+/**
+ * What a row asks of its viewers (its `attention`, target §14): nothing, it is working, it waits for someone, it
+ * failed.
+ */
 export const ATTENTION = ["none", "working", "needs-you", "failed"] as const;
 
 /** What a row asks of its viewers (see `ATTENTION`). */

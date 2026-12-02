@@ -57,7 +57,9 @@ function refused(error: Error): Cell {
 	return { kind: "refused", error };
 }
 
-/** A party that makes things (decision 90): a person, or one session's agent; none for a thing, a provider, a plugin. */
+/**
+ * A party that makes things (decision 90): a person, or one session's agent; none for a thing, a provider, a plugin.
+ */
 export function makerParty(by: Source): Party | undefined {
 	switch (by.kind) {
 		case "person":

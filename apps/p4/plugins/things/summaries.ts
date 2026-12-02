@@ -21,7 +21,9 @@ import { nextSummaryRefusal, type SummaryDeclaration, type SummaryForm, summaryF
 /** A kind's summary in use: its declaration and that declaration's form. */
 export type InUse = { readonly declaration: SummaryDeclaration; readonly form: SummaryForm };
 
-/** A row as summaries are read from it: its kind, its stored summary (JSON, `null`: none) and that summary's version. */
+/**
+ * A row as summaries are read from it: its kind, its stored summary (JSON, `null`: none) and that summary's version.
+ */
 export type Summarized = { readonly kind: string; readonly summary: unknown; readonly summaryVersion: number };
 
 /** A summary as lists read it. */
