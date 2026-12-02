@@ -300,7 +300,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 		return made;
 	};
 	// The store's archive writes over the probe's tables: no make runs here, and a test names live targets (no check).
-	const archives = new ArchiveWrites(tables, () => false);
+	const archives = new ArchiveWrites(tables, caches, () => false);
 	/** Archives (`archived`) or restores workspace `thing` through `parent` as the store does, in one commit. */
 	const archive = (parent: string, thing: string, archived: boolean) =>
 		self.tx(

@@ -331,3 +331,14 @@ export type Tables = PeopleTables & {
 	readonly kindForms: TableOf<typeof KindForms>;
 	readonly archiveClock: TableOf<typeof ArchiveClock>;
 };
+
+/**
+ * `keys` in slices: a read naming many keys reads a slice at a time, since each page of `tx.rows` binds the whole list
+ * again (one list of n keys over p pages binds n times p values).
+ */
+export function* slices<T>(keys: readonly T[]): Generator<T[]> {
+	for (let at = 0; at < keys.length; at += SLICE) yield keys.slice(at, at + SLICE);
+}
+
+/** How many keys a read of `slices` names at once. */
+const SLICE = 500;

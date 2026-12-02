@@ -8,17 +8,18 @@
 // with every row at it (its line, links, members, switches, ticks, marks; not its other children), since a live row's
 // ancestors are live; the things whose links come back come back whatever took them.
 //
-// Every read is on disk, in the write's own transaction, before its writes: the transaction holds the store's line
-// from its start through its commit, and its SQL sees its group's earlier steps, so what it finds is what its commit
-// changes. The decision is its check's, at the commit step (`tx.check`: Link at the parent, then the structure over
-// the caches through the step and what the reads found).
+// Every read is in the write's own transaction, before its writes: the transaction holds the store's line from its
+// start through its commit, so the caches (what an archive takes is live: their rows) and its SQL (what a restore
+// brings back is archived: on disk) are as of its turn, and what it finds is what its commit changes. The decision is
+// its check's, at the commit step (`tx.check`: Link at the parent, then the structure over the caches through the step
+// and what the reads found).
 
 import { and, eq, gt, inArray, invalid, prefix, query, type Tx } from "@earendil-works/p4/v1";
-import type { Reads } from "./caches.ts";
+import type { Caches, Reads } from "./caches.ts";
 import type { CheckIn, Permission } from "./checks.ts";
 import { partyKey } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { Links, type Tables, Workspaces } from "./tables.ts";
+import { Links, slices, type Tables, Workspaces } from "./tables.ts";
 
 /** What an archive or a restore names: the workspace it acts on, and the live workspace it is asked through. */
 export type ArchiveArgs = { readonly parent: string; readonly thing: string };
@@ -58,14 +59,17 @@ type Restoring =
 /** The archive's writes inside the store's transactions (see the file's head). */
 export class ArchiveWrites {
 	readonly #t: Tables;
+	readonly #c: Caches;
 	readonly #making: (ids: ReadonlySet<string>) => boolean;
 
 	/**
-	 * Writes in `t`; `making` tells whether a committed make of any of the ids (workspaces or things) has not run its
-	 * `made` yet (an archive waits for it: its hook would make things in a workspace nobody holds).
+	 * Writes in `t`, reading the live rows from `c`; `making` tells whether a committed make of any of the ids (workspaces
+	 * or things) has not run its `made` yet (an archive waits for it: its hook would make things in a workspace nobody
+	 * holds).
 	 */
-	constructor(t: Tables, making: (ids: ReadonlySet<string>) => boolean) {
+	constructor(t: Tables, c: Caches, making: (ids: ReadonlySet<string>) => boolean) {
 		this.#t = t;
+		this.#c = c;
 		this.#making = making;
 	}
 
@@ -115,11 +119,13 @@ export class ArchiveWrites {
 		const back = [{ workspaces: [] as string[], value: found.value }];
 		for await (const line of tx.rows(t.workspaces, taken)) back[0]!.workspaces.push(line.workspace);
 		for (const { workspace, value } of found.between) back.push({ workspaces: [workspace], value });
-		// The things whose links come back (the keys, then `archivedAt` checked: index `live` is no help for one value).
+		// The things whose links come back (their workspaces' keys, a slice at a time).
 		const things = new Set<string>();
 		for (const { workspaces, value } of back) {
-			const links = query(Links).where((l) => and(inArray(l.workspace, workspaces), eq(l.archivedAt, value)));
-			for await (const link of tx.rows(t.links, links)) things.add(link.thing);
+			for (const slice of slices(workspaces)) {
+				const links = query(Links).where((l) => and(inArray(l.workspace, slice), eq(l.archivedAt, value)));
+				for await (const link of tx.rows(t.links, links)) things.add(link.thing);
+			}
 		}
 		const live = { archivedAt: 0 };
 		for (const { workspaces, value } of back) this.#move(tx, workspaces, value, 0);
@@ -149,34 +155,29 @@ export class ArchiveWrites {
 	}
 
 	/**
-	 * What archiving `workspace` takes, read on disk at the write's turn: its live subtree (index `under`), the things
-	 * linked there that no live link elsewhere keeps, whether a make among them is still to run `made`; or none to take.
+	 * What archiving `workspace` takes, read at the write's turn: its line on disk (archived already, or none), and from
+	 * the caches its live subtree (index `under`), the things linked there that no live link elsewhere keeps (index
+	 * `byThing`), whether a make among them is still to run `made`; or none to take.
 	 */
 	async #archiving(tx: Tx, workspace: string): Promise<Archiving> {
-		const t = this.#t;
-		const line = await tx.get(t.workspaces, { workspace });
+		const line = await tx.get(this.#t.workspaces, { workspace });
 		if (line === undefined) return NO_ARCHIVE;
 		if (line.archivedAt !== 0) return { kind: "archived", parent: line.parent };
-		// Index `archived_under`, in its order (the key's would sort).
-		const lines = query(Workspaces)
-			.where((w) => and(prefix(w.pathText, line.pathText), eq(w.archivedAt, 0)))
-			.orderBy((w) => w.pathText, "asc");
+		// What it takes is live: the caches' rows (the body holds the store's line, so they are as of its turn).
+		const c = this.#c;
 		const workspaces: string[] = [];
-		for await (const row of tx.rows(t.workspaces, lines)) workspaces.push(row.workspace);
+		for (const row of c.workspaces.index("under").get(line.pathText).values()) workspaces.push(row.workspace);
 		const inside = new Set(workspaces);
-		const linked = new Set<string>();
-		const here = query(Links).where((l) => and(inArray(l.workspace, workspaces), eq(l.archivedAt, 0)));
-		for await (const link of tx.rows(t.links, here)) linked.add(link.thing);
-		// A thing goes with its last live link: one linked live outside the subtree stays (index `by_thing`).
-		const kept = new Set<string>();
-		// Every link of them, live or not, by index `by_thing` in its order (index `live` would walk every live link).
-		const everywhere = query(Links)
-			.where((l) => inArray(l.thing, [...linked]))
-			.orderBy((l) => l.thing, "asc");
-		for await (const link of tx.rows(t.links, everywhere)) {
-			if (link.archivedAt === 0 && !inside.has(link.workspace)) kept.add(link.thing);
+		const seen = new Set<string>();
+		const things: string[] = [];
+		for (const at of workspaces) {
+			for (const { thing } of c.links.index("here").get(at).values()) {
+				if (seen.has(thing)) continue;
+				seen.add(thing);
+				// A thing goes with its last live link: one linked live outside the subtree stays.
+				if (!linkedOutside(c, thing, inside)) things.push(thing);
+			}
 		}
-		const things = [...linked].filter((thing) => !kept.has(thing));
 		return { kind: "archive", workspaces, things, making: this.#making(new Set([...workspaces, ...things])) };
 	}
 
@@ -248,6 +249,12 @@ export function restoreRefusal(c: Reads, { parent, thing }: ArchiveArgs, found: 
 			message: messages.message("restoreFromNearest"),
 		});
 	}
+}
+
+/** Whether `thing` has a live link outside the workspaces `inside` (the links cache's index by thing). */
+function linkedOutside(c: Caches, thing: string, inside: ReadonlySet<string>): boolean {
+	for (const { workspace } of c.links.index("byThing").get(thing).values()) if (!inside.has(workspace)) return true;
+	return false;
 }
 
 /** `thing` is no workspace (live to archive, archived to restore) below `parent`. */

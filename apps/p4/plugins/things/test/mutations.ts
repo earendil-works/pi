@@ -2073,8 +2073,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: an archive takes the workspace's whole live subtree",
 		file: `${T}/archive.ts`,
-		find: "const lines = query(Workspaces).where((w) => and(prefix(w.pathText, line.pathText), eq(w.archivedAt, 0)));",
-		replace: "const lines = query(Workspaces).where((w) => and(eq(w.workspace, workspace), eq(w.archivedAt, 0)));",
+		find: 'for (const row of c.workspaces.index("under").get(line.pathText).values()) workspaces.push(row.workspace);',
+		replace: "workspaces.push(line.workspace);",
 		tests: [`${T}/test/archive.test.ts`],
 	},
 	{
@@ -2087,8 +2087,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: a thing goes with its last live link only",
 		file: `${T}/archive.ts`,
-		find: "if (!inside.has(link.workspace)) kept.add(link.thing);",
-		replace: "",
+		find: "if (!linkedOutside(c, thing, inside)) things.push(thing);",
+		replace: "things.push(thing);",
 		tests: [`${T}/test/archive.test.ts`],
 	},
 	{
@@ -2108,8 +2108,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: a restore takes back only the lines its archive took",
 		file: `${T}/archive.ts`,
-		find: "and(eq(w.archivedAt, found.value), prefix(w.pathText, found.pathText)),",
-		replace: "and(gt(w.archivedAt, 0), prefix(w.pathText, found.pathText)),",
+		find: ".where((w) => and(eq(w.archivedAt, found.value), prefix(w.pathText, found.pathText)))",
+		replace: ".where((w) => and(gt(w.archivedAt, 0), prefix(w.pathText, found.pathText)))",
 		tests: [`${T}/test/archive.test.ts`],
 	},
 	{
