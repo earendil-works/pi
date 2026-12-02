@@ -25,6 +25,7 @@ export const messages = defineMessages("things", {
 		tickRename: "Rename",
 		tickManagePeople: "Manage people",
 		tickManageTicks: "Manage ticks",
+		tickSetHome: "Set the home for everyone",
 		tickChange: "Change members",
 		notOffered: "This person can't be added here: put them in a workspace you share first, or invite them.",
 		groupNotManaged: "This group's members are changed by its manager, not here.",

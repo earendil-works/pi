@@ -4,11 +4,12 @@
 // view, Settings. Inside a host that resolves by the order (a Super Admin tab): the same without the inherited app,
 // and a view registered `nests: false` is skipped at every step. A thing: the asked view, Opens with, its kind's first
 // view, its interface's first view, Settings. A person or a group: the asked view, its first view (no Settings face).
+// Home: the asked view, the install's default, the first home view by plugin name, else none.
 // The asked view counts only where it is offered to this reader: an id not installed, not offered here or, inside a
 // host, one that never nests is resolved by the order. Data only.
 
 import type { HostedThingProps } from "./thing-page.ts";
-import type { GroupEntry, HostedEntry, PersonEntry, WorkspaceEntry } from "./views.ts";
+import type { GroupEntry, HomeEntry, HostedEntry, PersonEntry, WorkspaceEntry } from "./views.ts";
 
 /** Where a view opens: the page itself, or a host resolving by the order (a Super Admin tab). */
 export type Where = "page" | "tab";
@@ -44,8 +45,19 @@ export type ThingFacts = {
 export type PartyFacts<E> = { readonly asked: string | undefined; readonly views: readonly E[] };
 
 /**
+ * What the order picks a home view from: the address's view, the install's default (`HomeDefault`'s; `null`: none set,
+ * `undefined` while it loads) and the home views, in plugin order.
+ */
+export type HomeFacts = {
+	readonly asked: string | undefined;
+	readonly installDefault: string | null | undefined;
+	readonly views: readonly HomeEntry[];
+};
+
+/**
  * What opens: loading (something the choice depends on isn't known yet), a view (`app`: the inherited app, run
- * through the base's app route), the Settings face, or nothing (a person or group no view is registered for).
+ * through the base's app route), the Settings face, or nothing (a person or group no view is registered for, home
+ * with no home view).
  */
 export type Ordered<E> =
 	| { readonly kind: "loading" }
@@ -111,6 +123,16 @@ export function thingChoices(facts: ThingFacts): readonly HostedEntry<HostedThin
 /** The view a person or a group opens in: the asked one where it is registered, else the first, else none. */
 export function orderParty<E extends PersonEntry | GroupEntry>(facts: PartyFacts<E>): Ordered<E> {
 	const entry = facts.views.find(({ view }) => view === facts.asked) ?? facts.views[0];
+	return entry === undefined ? NONE : { kind: "view", entry, app: false };
+}
+
+/** The home view `/` shows (see the file's head); only an address without a valid view waits for the default. */
+export function orderHome(facts: HomeFacts): Ordered<HomeEntry> {
+	const pick = (id: string | null | undefined) => facts.views.find(({ view }) => view === id);
+	const asked = pick(facts.asked);
+	if (asked !== undefined) return { kind: "view", entry: asked, app: false };
+	if (facts.installDefault === undefined) return LOADING;
+	const entry = pick(facts.installDefault) ?? facts.views[0];
 	return entry === undefined ? NONE : { kind: "view", entry, app: false };
 }
 

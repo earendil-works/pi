@@ -90,7 +90,7 @@ function Shown({ page }: { readonly page: PageShown }) {
 		case "unknown":
 			return <Note text="notFound" />;
 		case "home":
-			return page.home === undefined ? <Note text="nothingToShow" /> : <PageView page={page} />;
+			return page.home.kind === "none" ? <Note text="nothingToShow" /> : <PageView page={page} />;
 		default:
 			return <PageView page={page} />;
 	}
@@ -98,7 +98,7 @@ function Shown({ page }: { readonly page: PageShown }) {
 
 /** What renders `page`'s view: a registry entry, new with an apply that changed it. */
 function codeOf(page: PageShown): unknown {
-	if (page.kind === "home") return page.home;
+	if (page.kind === "home") return page.home.kind === "view" ? page.home.entry : undefined;
 	if (page.kind !== "target") return undefined;
 	const { content } = page;
 	return content.of === "view" ? content.shown.entry : content.of === "app" ? content.entry : undefined;

@@ -1,7 +1,8 @@
 // The things store's own tables (data model F: on disk only what people set): things, the workspace tree (each
-// workspace's own line: no workspace is a thing), links, who is put in where, switches and tick rows (item 112), with
-// the indexes their named queries and writes search; the people tables are `people.ts`'s. Version 1 in p4's own data
-// directory; until p4's first deploy they change in place. What a write tells besides what it touched (`Changes`).
+// workspace's own line: no workspace is a thing), links, who is put in where, switches, tick rows (item 112) and the
+// install's default home view, with the indexes their named queries and writes search; the people tables are
+// `people.ts`'s. Version 1 in p4's own data directory; until p4's first deploy they change in place. What a write tells
+// besides what it touched (`Changes`).
 
 import { arr, bool, defineColumns, defineTable, int, json, nul, str, type TableOf, union } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
@@ -133,6 +134,13 @@ export const TickRows = defineTable("things.ticks", {
 	indexes: { by_source: ["sourceKey"], by_party: ["partyKey"], by_thing: ["thing"] },
 });
 
+/** The install's default home view (row `home`; `HomeDefault`): its view id, set by an owner. No row: none set. */
+export const HomeMark = defineTable("things.home", {
+	version: 1,
+	columns: { mark: str(), view: str() },
+	key: ["mark"],
+});
+
 /**
  * What a write tells besides what it touched: the things it removed (their delete hooks run after the commit), the
  * persons it removed (their sign-ins end after it), and what it retires for its cleanup (`Retiring`).
@@ -170,4 +178,5 @@ export type Tables = PeopleTables & {
 	readonly workspaceMembers: TableOf<typeof WorkspaceMembers>;
 	readonly switches: TableOf<typeof Switches>;
 	readonly ticks: TableOf<typeof TickRows>;
+	readonly home: TableOf<typeof HomeMark>;
 };

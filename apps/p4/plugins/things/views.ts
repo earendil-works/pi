@@ -1,6 +1,6 @@
 // The views of workspaces, persons and groups (target §8, §19, §21): all-workspace views (`workspaceView`, on every
-// workspace of every workspace kind, Super Admin among them), the home view (`homeView`, the one `/` shows), and the
-// views of persons and groups (`personView`, `groupView`). A workspace kind's own views come with its `workspacePage`
+// workspace of every workspace kind, Super Admin among them), home views (`homeView`, of which `/` shows one by the
+// view order: Super Admin, an app switcher), and the views of persons and groups (`personView`, `groupView`). A workspace kind's own views come with its `workspacePage`
 // (`thing-page.ts`), a thing kind's with its `thingPage`. Every view gets its piece of the address through its host as a
 // `ViewRoute` over the `RouteShape` it registered (none: no segments of its own). An entry is kept with its route
 // erased (`HostedEntry`): the host parses the piece with the entry's own shape and hands the view that shape's value.
@@ -78,8 +78,18 @@ export type PersonEntry = HostedEntry<PersonViewProps<unknown>>;
 /** A group view as hosts keep it. */
 export type GroupEntry = HostedEntry<GroupViewProps<unknown>>;
 
-/** The home view as the page keeps it: its component and the shape of its piece. */
+/** A home view as plugins register it (see `ViewOf`; home is the page's main area and no host's). */
+export type HomeView<R = undefined> = {
+	readonly view: string;
+	readonly title: MessageData;
+	readonly View: ComponentType<HomeViewProps<R>>;
+	readonly route?: RouteShape<R>;
+};
+
+/** A home view as the page keeps it: its id, its title, its component and the shape of its piece. */
 export type HomeEntry = {
+	readonly view: string;
+	readonly title: MessageData;
 	readonly View: ComponentType<HomeViewProps<unknown>>;
 	readonly route: RouteShape<unknown> | undefined;
 };
@@ -90,8 +100,11 @@ export const WorkspaceViews = defineRegistry<readonly WorkspaceEntry[], Readonly
 	{ version: 1 },
 );
 
-/** The home view: the first registration by plugin name (a second is reported); none while no plugin registers one. */
-export const HomeViews = defineRegistry<HomeEntry, HomeEntry | undefined>("things.home-view", { version: 1 });
+/** Every home view by id, in plugin order (the first by plugin name wins an id; a second is reported). */
+export const HomeViews = defineRegistry<readonly HomeEntry[], ReadonlyMap<string, TableItem<HomeEntry>>>(
+	"things.home-views",
+	{ version: 1 },
+);
 
 /** Every person view by id, in plugin order (the first by plugin name wins an id; a second is reported). */
 export const PersonViews = defineRegistry<readonly PersonEntry[], ReadonlyMap<string, TableItem<PersonEntry>>>(
@@ -110,13 +123,17 @@ export function workspaceView<R = undefined>(self: FacetSelf, view: WorkspaceVie
 	collect(self, WorkspaceViews, [hostedEntry(view, undefined)]);
 }
 
-/** Registers the home view: what `/` shows over the person's topmost workspaces (one per install). */
-export function homeView<R = undefined>(
-	self: FacetSelf,
-	home: { readonly View: ComponentType<HomeViewProps<R>>; readonly route?: RouteShape<R> },
-): void {
-	// The host hands the view only values of its own shape's parse.
-	self.contribute(HomeViews, { View: home.View as HomeEntry["View"], route: home.route as RouteShape<unknown> });
+/** Registers a home view: one of the views `/` shows over the person's topmost workspaces, by the view order. */
+export function homeView<R = undefined>(self: FacetSelf, home: HomeView<R>): void {
+	collect(self, HomeViews, [
+		{
+			view: home.view,
+			title: home.title,
+			// The host hands the view only values of its own shape's parse.
+			View: home.View as HomeEntry["View"],
+			route: home.route as RouteShape<unknown> | undefined,
+		},
+	]);
 }
 
 /** Registers a view of persons (the first is a person's default view). */
@@ -157,11 +174,5 @@ export function serveViewRegistries(host: FacetHost<P4Principal>): void {
 	host.serve(WorkspaceViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.view, report) });
 	host.serve(PersonViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.view, report) });
 	host.serve(GroupViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.view, report) });
-	host.serve(HomeViews, {
-		compose: ([first, ...others], { report }) => {
-			for (const other of others)
-				report({ message: "a second home view is registered", plugins: [first!.plugin, other.plugin] });
-			return first?.value;
-		},
-	});
+	host.serve(HomeViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.view, report) });
 }

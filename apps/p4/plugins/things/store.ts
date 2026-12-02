@@ -66,6 +66,7 @@ import { serveRemoval } from "./removal.ts";
 import { serveSignOuts } from "./sign-outs.ts";
 import {
 	type Changes,
+	HomeMark,
 	Links,
 	type Retired,
 	type Retiring,
@@ -84,6 +85,9 @@ import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 /** A write checked first, in the same operation of the index: whether it may run, and what it answers if not. */
 export type Checked<R> = { allowed(asks: Asks): Promise<boolean>; refused(): R };
 
+/** The key of the install's default home view's one row (`things.home`). */
+const HOME = "home";
+
 /** Serves `ThingsStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
 	host.serve(ThingsStore, (_params, self) => {
@@ -94,6 +98,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			workspaceMembers: self.table(WorkspaceMembers),
 			switches: self.table(Switches),
 			ticks: self.table(TickRows),
+			home: self.table(HomeMark),
 			...openPeopleTables(self),
 		};
 		const kinds = self.registry(ThingKinds);
@@ -329,6 +334,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			setSwitch: (args, ctx) => write((tx, touched) => tree.setSwitch(tx, touched, args), ctx),
 			setDefaults: (args, ctx) => write((tx, touched) => tree.setDefaults(tx, touched, args), ctx),
+			setHomeView: ({ view }, ctx) =>
+				write(async (tx) => {
+					tx.put(t.home, { mark: HOME, view });
+					return null;
+				}, ctx),
 			setTicks: ({ source, ticks: rows }, ctx) =>
 				write((tx, touched) => grants.setTicks(tx, touched, source, rows), ctx),
 			setTick: ({ caller, ...args }, ctx) =>
@@ -810,6 +820,14 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					query(GroupMembers)
 						.where((m) => and(eq(m.group, group), eq(m.person, person)))
 						.join(GroupColumns, (m) => ({ group: m.group })),
+			},
+		),
+		home: self.queries(
+			t.home,
+			{ map: ({ view }) => ({ view }), reads: ["view"] },
+			{
+				// The key: the one row.
+				one: (_args: Record<never, never>) => query(HomeMark).where((h) => eq(h.mark, HOME)),
 			},
 		),
 	};

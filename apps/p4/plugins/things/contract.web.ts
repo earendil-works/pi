@@ -41,7 +41,7 @@ export {
 export { type Names, useAgentName, useNames } from "./names.ts";
 export { useOpenWorkspace } from "./open-workspace.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
-export { type PageContent, type PageShown, usePageView } from "./page-view.ts";
+export { type HomeShowing, type PageContent, type PageShown, usePageView } from "./page-view.ts";
 export { useGroup, useMe } from "./people-page.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";
 export { type InterfaceHold, useThingAs } from "./thing-as-page.ts";
@@ -75,10 +75,20 @@ export {
 	workspacePage,
 } from "./thing-page.ts";
 export { KindMake, type KindMakeProps, ThingPart, type ThingPartProps } from "./thing-part.ts";
-export { type Shown, useViewChoices, useViewOrder, type ViewChoice, type ViewPick } from "./use-view-order.ts";
+export {
+	type HomeOwner,
+	type HomeShown,
+	type Shown,
+	useViewChoices,
+	useViewOrder,
+	type ViewChoice,
+	type ViewOwner,
+	type ViewPick,
+} from "./use-view-order.ts";
 export {
 	type GroupViewProps,
 	groupView,
+	type HomeView,
 	type HomeViewProps,
 	homeView,
 	type PersonViewProps,

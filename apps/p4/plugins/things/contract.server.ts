@@ -213,6 +213,9 @@ export const MakeArgs = obj(MAKE_FIELDS);
 /** A committed make whose `made` has not succeeded yet: its thing, how often its hooks failed, the last error. */
 export const MadePending = obj({ thing: str(), attempts: int(), error: opt(str()) });
 
+/** The install's default home view, its one row (`HomeDefault`). */
+export const HomeRow = obj({ view: str() });
+
 /** Whether one workspace is archived now (`Things.archivedOf`'s answer, per workspace). */
 export const ArchivedOf = obj({ workspace: str(), archived: Archived });
 
@@ -254,6 +257,8 @@ export const ThingsStore = local("things.store", {
 		groups: queries(GroupRow, { one: obj({ group: str() }), ofIds: obj({ groups: arr(str()) }), all: obj({}) }),
 		/** A group's members with their names, one row per source (`Group.members`). */
 		groupMembersNamed: queries(GroupMemberNamed, { ofGroup: obj({ group: str() }) }),
+		/** The install's default home view: its row, none while no owner set one. */
+		home: queries(HomeRow, { one: obj({}) }),
 		groupMembers: queries(GroupMemberRow, {
 			ofPerson: obj({ person: str() }),
 			of: obj({ group: str(), person: str() }),
@@ -327,6 +332,8 @@ export const ThingsStore = local("things.store", {
 		/** Shows or hides a thing or party from above; `shown` left out removes the switch (the default decides). */
 		setSwitch: method(obj({ workspace: str(), item: Item, shown: opt(bool()) })),
 		setDefaults: method(obj({ workspace: str(), showsThings: opt(bool()), showsPeople: opt(bool()) })),
+		/** Sets the install's default home view (`HomeDefault.setView`: an owner's, the id's characters checked there). */
+		setHomeView: method(obj({ view: str() })),
 		/**
 		 * Writes `source`'s tick rows (a source rewrites only its own), all or none: a giving one only where the thing
 		 * is linked, a tick only to whom it is for; each at the kind's current version.

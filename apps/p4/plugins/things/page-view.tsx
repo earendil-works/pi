@@ -1,8 +1,8 @@
 // `PageView` (the token is `/v1/web`'s, `contract.web.ts`): the page host's rendering of what `usePageView()` decided
-// (target §21). Home renders the home view with its piece; a target its view with its piece, an app view through the
-// base's app route, or the Settings face; a denied target the neutral "Not available". Each view's changes become the
-// page's history: a push is a new entry (`navigate`), a replace corrects the current one (`redirect`), always at the
-// target's own address with the view's id pinned.
+// (target §21). Home renders the home view the order picked with its piece, its `?view=` kept; a target its view with
+// its piece, an app view through the base's app route, or the Settings face; a denied target the neutral "Not
+// available". Each view's changes become the page's history: a push is a new entry (`navigate`), a replace corrects the
+// current one (`redirect`), always at the target's own address with the view's id pinned.
 
 import { homePath, navigate, type OnPiece, redirect, type Target, targetPath } from "@earendil-works/p4/v1/web";
 import { useCallback } from "react";
@@ -18,7 +18,7 @@ import type { HomeEntry } from "./views.ts";
 export function PageViewPart({ page }: { readonly page: PageShown }) {
 	switch (page.kind) {
 		case "home":
-			return page.home === undefined ? null : <Home home={page.home} piece={page.piece} />;
+			return page.home.kind === "view" ? <Home home={page.home.entry} piece={page.piece} /> : null;
 		case "me":
 		case "unknown":
 		case "loading":
@@ -30,9 +30,9 @@ export function PageViewPart({ page }: { readonly page: PageShown }) {
 	}
 }
 
-/** The home view with its piece, its changes at `/`. */
+/** The home view with its piece, its changes at `/` with its id pinned. */
 function Home({ home, piece }: { readonly home: HomeEntry; readonly piece: readonly string[] }) {
-	const onPiece = useCallback<OnPiece>((next, how) => step(homePath(next), how), []);
+	const onPiece = useCallback<OnPiece>((next, how) => step(homePath(next, home.view), how), [home.view]);
 	const route = useHostedRoute(home.route, piece, onPiece);
 	return <home.View route={route} />;
 }

@@ -1,14 +1,16 @@
 // The page host (target §21): what the page shows for the address, decided once, by the chrome's frame
-// (`usePageView()`), and rendered by `PageView` (`page-view.tsx`). Home (`/`) shows the home view with its piece; a
-// target's Settings face shows the generic Settings view; otherwise the view the order picks (`useViewOrder`), or an
-// app view's address read by the base's app route (`useAppReading`). An address that lacks its view, names one not
-// valid for this reader, or is an app link in a form other than the canonical one is replaced in place (no history
-// step) with the address it resolves to, and nothing shows until it has: every history entry and every copied link
-// names its screen. The View menu's and the breadcrumb's owner is the top view's `opens` of its value (an app's opened
-// workspace), else the page's target. Hooks only: the base bundle carries this file through `/v1/web`.
+// (`usePageView()`), and rendered by `PageView` (`page-view.tsx`). Home (`/`) shows the home view the order picks
+// (`?view=`, the install's default, the first by plugin name) with its piece; a target's Settings face shows the
+// generic Settings view; otherwise the view the order picks (`useViewOrder`), or an app view's address read by the
+// base's app route (`useAppReading`). An address that lacks its view, names one not valid for this reader, or is an app
+// link in a form other than the canonical one is replaced in place (no history step) with the address it resolves to,
+// and nothing shows until it has: every history entry and every copied link names its screen. The View menu's and the
+// breadcrumb's owner is the top view's `opens` of its value (an app's opened workspace), else the page's target. Hooks
+// only: the base bundle carries this file through `/v1/web`.
 
 import {
 	type Face,
+	homePath,
 	type Route,
 	redirect,
 	type Target,
@@ -21,20 +23,16 @@ import type { AppReading } from "./app-address.ts";
 import { isAppView, useAppReading } from "./app-reading.ts";
 import { parsePiece } from "./hosted-route.ts";
 import { WorkspacePages } from "./thing-page.ts";
-import { type Shown, useViewOrder } from "./use-view-order.ts";
-import { type HomeEntry, HomeViews, type WorkspaceEntry } from "./views.ts";
+import { type HomeShown, type Shown, useViewOrder, type ViewPick } from "./use-view-order.ts";
+import type { HomeEntry, WorkspaceEntry } from "./views.ts";
 
 /**
- * What the page shows: home (with the home view, if one is registered), `/me` and an unknown path (the chrome draws
- * those), a target loading or denied, or a target in its face with its owner, its area and what renders it.
+ * What the page shows: home (with the home view the order picked, none while no home view is registered), `/me` and
+ * an unknown path (the chrome draws those), a target loading or denied, or a target in its face with its owner, its
+ * area and what renders it.
  */
 export type PageShown =
-	| {
-			readonly kind: "home";
-			readonly area: "main";
-			readonly home: HomeEntry | undefined;
-			readonly piece: readonly string[];
-	  }
+	| { readonly kind: "home"; readonly area: "main"; readonly home: HomeShowing; readonly piece: readonly string[] }
 	| { readonly kind: "me" }
 	| { readonly kind: "unknown" }
 	| { readonly kind: "loading"; readonly target: Target }
@@ -53,6 +51,15 @@ export type PageShown =
 			readonly content: PageContent;
 	  };
 
+/**
+ * Home's view: loading (the home views or the install's default not known yet, or the address being replaced), the
+ * one it shows, or none (no home view is registered).
+ */
+export type HomeShowing =
+	| { readonly kind: "loading" }
+	| { readonly kind: "view"; readonly entry: HomeEntry }
+	| { readonly kind: "none" };
+
 /** What renders a target: a view with its piece, an app view run by the base's app route, the Settings face, or none. */
 export type PageContent =
 	| { readonly of: "view"; readonly shown: Shown; readonly piece: readonly string[] }
@@ -63,7 +70,6 @@ export type PageContent =
 /** What the page shows for its address, the address replaced in place where it doesn't name its screen. */
 export function usePageView(): PageShown {
 	const route = useRoute();
-	const home = useRegistry(HomeViews);
 	const pages = useRegistry(WorkspacePages);
 	const target = route.kind === "target" ? route.target : undefined;
 	const asked = route.kind === "target" && route.face.kind === "view" ? route.face.view : undefined;
@@ -82,15 +88,26 @@ export function usePageView(): PageShown {
 			? target
 			: undefined;
 	const pick = useViewOrder(ordered, { where: "page", asked });
-	const decided = decide(route, pages === undefined, isApp, app.reading, app.entry, pick);
+	const homePick = useViewOrder(route.kind === "home" ? HOME : undefined, {
+		where: "page",
+		asked: route.kind === "home" ? route.view : undefined,
+	});
+	const decided =
+		route.kind === "home"
+			? fromHome(route, homePick)
+			: decide(route, pages === undefined, isApp, app.reading, app.entry, pick);
 	const to = decided.kind === "replace" ? decided.path : undefined;
 	useEffect(() => {
 		if (to !== undefined && to !== location.pathname + location.search) redirect(to);
 	}, [to]);
 	if (decided.kind === "shown") return decided.shown;
-	if (route.kind === "home") return { kind: "home", area: "main", home, piece: route.piece };
+	if (route.kind === "home") return { kind: "home", area: "main", home: HOME_LOADING, piece: route.piece };
 	return target === undefined ? UNKNOWN : { kind: "loading", target };
 }
+
+const HOME_LOADING = { kind: "loading" } as const;
+
+const HOME = { kind: "home" } as const;
 
 const UNKNOWN = { kind: "unknown" } as const;
 
@@ -100,17 +117,39 @@ type Decided =
 	| { readonly kind: "replace"; readonly path: string }
 	| { readonly kind: "wait" };
 
-/** The page's decision for `route` from the app reading and the order's pick (see the file's head). */
+const NO_HOME_VIEW = { kind: "none" } as const;
+
+/**
+ * Home's page: the home view the order picked, the address replaced unless its `?view=` names it (the piece kept: the
+ * view's own parse falls back from one it can't read); none registered, home with none and the address as it is.
+ */
+function fromHome(route: Extract<Route, { readonly kind: "home" }>, pick: ViewPick<HomeShown>): Decided {
+	switch (pick.kind) {
+		case "loading":
+			return WAIT;
+		case "view": {
+			const { entry } = pick.shown;
+			if (route.view !== entry.view) return { kind: "replace", path: homePath(route.piece, entry.view) };
+			return shown({ kind: "home", area: "main", home: { kind: "view", entry }, piece: route.piece });
+		}
+		// Home has no Settings face and denies no one: no home view to show.
+		case "settings":
+		case "denied":
+		case "none":
+			return shown({ kind: "home", area: "main", home: NO_HOME_VIEW, piece: route.piece });
+	}
+}
+
+/** The page's decision for a target's `route` from the app reading and the order's pick (see the file's head). */
 function decide(
-	route: Route,
+	route: Exclude<Route, { readonly kind: "home" }>,
 	pagesLoading: boolean,
 	isApp: boolean,
 	reading: AppReading,
 	entry: WorkspaceEntry | undefined,
-	pick: ReturnType<typeof useViewOrder>,
+	pick: ViewPick,
 ): Decided {
 	if (route.kind === "me" || route.kind === "unknown") return { kind: "shown", shown: route };
-	if (route.kind === "home") return WAIT;
 	const { target, face, piece } = route;
 	// A person's or group's Settings face is no face of theirs: the order decides their view.
 	if (face.kind === "settings" && (target.kind === "workspace" || target.kind === "thing")) {
@@ -136,7 +175,7 @@ function shown(page: PageShown): Decided {
  * The Settings face of `target` (its `/settings` address, any piece after it replaced away), shown where the order lets
  * this reader see the target at all: denied where it denies (a bare row's face only for a Manage ticks holder).
  */
-function settingsFace(target: Target, piece: readonly string[], pick: ReturnType<typeof useViewOrder>): Decided {
+function settingsFace(target: Target, piece: readonly string[], pick: ViewPick): Decided {
 	if (piece.length > 0) return { kind: "replace", path: targetPath(target, SETTINGS) };
 	switch (pick.kind) {
 		case "loading":
@@ -189,12 +228,7 @@ function fromApp(target: Target, face: Face, reading: AppReading, entry: Workspa
 }
 
 /** The page of the order's pick for `target` with `face` and `piece`: the address replaced unless it names the pick. */
-function fromPick(
-	target: Target,
-	face: Face,
-	piece: readonly string[],
-	pick: ReturnType<typeof useViewOrder>,
-): Decided {
+function fromPick(target: Target, face: Face, piece: readonly string[], pick: ViewPick): Decided {
 	switch (pick.kind) {
 		case "loading":
 			return WAIT;

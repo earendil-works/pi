@@ -5,8 +5,9 @@
 // the child's own view; the all-workspace views `test-app.wide` and `test-app.tabs` (a host of tabs by target: the
 // focused tab's piece from the address, the others' from the stored grid); `test-app.solo`, which never nests;
 // `test-app.sheets`, two nested sheets and a pick that finishes them (`useSheet`); `test-app.whole`, which takes the
-// whole page, and `test-app.throws`, which throws while it renders (the chrome's tests); a home view; a person and a
-// group view. The home view and the tabs host put a marker into the top bar's slot (`TopBarSlot`).
+// whole page, and `test-app.throws`, which throws while it renders (the chrome's tests); a home view, `test-app.home`
+// (`test-home` brings a second); a person and a group view. The home view and the tabs host put a marker into the top
+// bar's slot (`TopBarSlot`).
 
 import { defineFacet, defineMessages, defineRegistry, Translations } from "@earendil-works/p4/v1";
 import {
@@ -63,6 +64,7 @@ const messages = defineMessages("test-app", {
 		app: "App",
 		child: "Child",
 		group: "Group",
+		home: "Home view",
 		items: "Items",
 		nested: "Nested",
 		other: "Other",
@@ -108,7 +110,7 @@ export default defineFacet((host, self) => {
 	workspaceView(self, { view: "test-app.sheets", title: title("sheets"), View: Sheets, route: ONE });
 	workspaceView(self, { view: "test-app.whole", title: title("whole"), View: Whole, area: "page" });
 	workspaceView(self, { view: "test-app.throws", title: title("throws"), View: Throws });
-	homeView(self, { View: Home, route: ONE });
+	homeView(self, { view: "test-app.home", title: title("home"), View: Home, route: ONE });
 	personView(self, {
 		view: "test-app.person",
 		title: title("person"),

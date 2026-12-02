@@ -26,11 +26,12 @@ export type Target =
 export type Face = { readonly kind: "view"; readonly view: string | undefined } | { readonly kind: "settings" };
 
 /**
- * Where the page is: home (`/` and the home view's piece), the person's own page (`/me`), a target in a face with its
- * view's piece, or a path that is none of these.
+ * Where the page is: home (`/`, the home view `?view=` names, `undefined` while it names none: the view order resolves
+ * it, and the home view's piece), the person's own page (`/me`), a target in a face with its view's piece, or a path
+ * that is none of these.
  */
 export type Route =
-	| { readonly kind: "home"; readonly piece: readonly string[] }
+	| { readonly kind: "home"; readonly view: string | undefined; readonly piece: readonly string[] }
 	| { readonly kind: "me" }
 	| { readonly kind: "target"; readonly target: Target; readonly face: Face; readonly piece: readonly string[] }
 	| { readonly kind: "unknown" };
@@ -78,15 +79,14 @@ export function routeOf(at: string): Route {
 	const segments = segmentsOf(url.pathname);
 	if (segments === undefined) return UNKNOWN;
 	const [first, workspace, ...after] = segments;
-	if (first === undefined) return { kind: "home", piece: [] };
+	const view = url.searchParams.get("view") ?? undefined;
 	if (first === "me") return segments.length === 1 ? ME : UNKNOWN;
-	if (first !== "w") return { kind: "home", piece: segments };
+	if (first !== "w") return { kind: "home", view, piece: segments };
 	if (workspace === undefined) return UNKNOWN;
 	const [inner, id] = after;
 	const named = id !== undefined && (inner === "t" || inner === "p" || inner === "g");
 	const target = named ? innerTarget(workspace, inner, id) : { kind: "workspace" as const, workspace };
 	const tail = named ? after.slice(2) : after;
-	const view = url.searchParams.get("view") ?? undefined;
 	if (tail[0] === "settings") return { kind: "target", target, face: SETTINGS, piece: tail.slice(1) };
 	return { kind: "target", target, face: { kind: "view", view }, piece: tail };
 }
@@ -95,13 +95,12 @@ export function routeOf(at: string): Route {
 export function targetPath(target: Target, face: Face = NO_VIEW, piece: readonly string[] = []): string {
 	const segments = ["w", target.workspace, ...targetSegments(target)];
 	if (face.kind === "settings") segments.push("settings");
-	const path = pathOf([...segments, ...piece]);
-	return face.kind === "view" && face.view !== undefined ? `${path}?view=${encodeURIComponent(face.view)}` : path;
+	return withView(pathOf([...segments, ...piece]), face.kind === "view" ? face.view : undefined);
 }
 
-/** The address of home with the home view's `piece`. */
-export function homePath(piece: readonly string[]): string {
-	return pathOf(piece);
+/** The address of home in home view `view` (none: the view order resolves it) with that view's `piece`. */
+export function homePath(piece: readonly string[], view?: string): string {
+	return withView(pathOf(piece), view);
 }
 
 /**
@@ -189,6 +188,11 @@ function targetSegments(target: Target): string[] {
 		case "group":
 			return ["g", target.group];
 	}
+}
+
+/** `path` with `?view=` naming `view`, if any. */
+function withView(path: string, view: string | undefined): string {
+	return view === undefined ? path : `${path}?view=${encodeURIComponent(view)}`;
 }
 
 /** `segments` as a path, each encoded. */

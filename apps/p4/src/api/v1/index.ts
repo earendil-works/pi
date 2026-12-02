@@ -69,6 +69,7 @@ export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";
 // import only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last (below).
 export { Caller, Origin, Party, partyKey, Source, sourceKey } from "../../../plugins/things/contract.ts";
 export { Group } from "../../../plugins/things/group.ts";
+export { HomeDefault } from "../../../plugins/things/home-default.ts";
 export {
 	defineInterface,
 	evolveInterface,

@@ -1,6 +1,7 @@
 // The phone's sheets (target §21 "The chrome", phone): the places sheet (where the page is, and the switcher: Home and
 // the person's topmost workspaces; from the corner button also the View menu's choices and the account's entries) and
-// the View sheet ("This tab", what the top view put into `TopBarSlot`; "This workspace", the View menu's choices) and
+// the View sheet ("This tab", what the top view put into `TopBarSlot`; "This workspace", the View menu's choices, at
+// home "Home" with the home views and an owner's "Use as home for everyone") and
 // the account sheet (the phone's account button: the person's own page and Sign out). Each opens through `useSheet`, so
 // Back closes it first; a pick navigates, which leaves the sheet's entry first. Lists are Elanor's side navigation,
 // each entry a link to its address.
@@ -186,13 +187,18 @@ export function ViewSheet(props: {
 	);
 }
 
-/** "This workspace": the View menu's choices as links, the shown one active; a pick navigates, leaving the sheet. */
+/**
+ * "This workspace" ("Home" at home): the View menu's choices as links, the shown one active; a pick navigates, leaving
+ * the sheet. At home an owner's "Use as home for everyone" follows.
+ */
 function Choices({ menu }: { readonly menu: ViewMenuChoices }) {
 	const { t } = useMessages(messages);
 	const title = useChoiceTitle();
 	return (
 		<SideNavigation.Group>
-			<SideNavigation.GroupLabel>{t("thisWorkspace")}</SideNavigation.GroupLabel>
+			<SideNavigation.GroupLabel>
+				{menu.owner.kind === "home" ? t("home") : t("thisWorkspace")}
+			</SideNavigation.GroupLabel>
 			<SideNavigation.List>
 				{menu.choices.map((choice) => (
 					<SideNavigation.Item key={choiceKey(choice)}>
@@ -210,7 +216,28 @@ function Choices({ menu }: { readonly menu: ViewMenuChoices }) {
 					</SideNavigation.Item>
 				))}
 			</SideNavigation.List>
+			{menu.setHome === undefined ? null : <SetHomeButton setHome={menu.setHome} />}
 		</SideNavigation.Group>
+	);
+}
+
+/** "Use as home for everyone" in a sheet: the sheet stays open, its failure under it; once it succeeded it goes. */
+function SetHomeButton({ setHome }: { readonly setHome: NonNullable<ViewMenuChoices["setHome"]> }) {
+	const { t } = useMessages(messages);
+	const action = useAction();
+	return (
+		<>
+			<Button
+				className={styles.action}
+				data-view-set-home=""
+				disabled={action.pending}
+				hierarchy="tertiary"
+				onClick={() => action.run(setHome)}
+			>
+				{t("useAsHome")}
+			</Button>
+			<ErrorLine text={action.error} />
+		</>
 	);
 }
 

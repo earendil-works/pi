@@ -1,10 +1,11 @@
-// The things plugin's web facet: its page registries and texts (`page-registries.ts`) and the page's components
-// behind `/v1/web`'s tokens (target §18, §21: Settings, What is here, Who is here, the add dialog, the manage dialog,
-// the from label, the Settings button, Who may, the invite dialog, the sheet frame, and the views' hosts `PageView` and
-// `HostedView`).
+// The things plugin's web facet: its page registries and texts (`page-registries.ts`), the page's components behind
+// `/v1/web`'s tokens (target §18, §21: Settings, What is here, Who is here, the add dialog, the manage dialog, the from
+// label, the Settings button, Who may, the invite dialog, the sheet frame, and the views' hosts `PageView` and
+// `HostedView`), and the install's default home view (`HomeDefault`) held for the page's life, so `/` reads it without
+// a fetch.
 
-import { defineFacet } from "@earendil-works/p4/v1";
-import { Components, componentOf } from "@earendil-works/p4/v1/web";
+import { defineFacet, HomeDefault } from "@earendil-works/p4/v1";
+import { Components, componentOf, pageHold, useHeld } from "@earendil-works/p4/v1/web";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import {
 	AddThing,
@@ -49,4 +50,11 @@ export default defineFacet((host, self) => {
 		componentOf(HostedView, HostedViewPart),
 		componentOf(PageView, PageViewPart),
 	]);
+	pageHold(self, HomeDefaultHold);
 });
+
+/** The install's default home view, held for the page's life (the view order at home, the View menu's owner item). */
+function HomeDefaultHold() {
+	useHeld(HomeDefault, {});
+	return null;
+}
