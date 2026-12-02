@@ -9,8 +9,10 @@
 // - In this process, Durable with code mode (`plugins/harness/codemode.ts`) on SQLite: a script that made 10 or 100
 //   calls, cut off by a close in its next call (not safe to replay: it answers `interrupted`), from the reopen until
 //   the script makes its next call live (the journal replayed).
-// The worker rows carry the 55 MiB budget in a release run (`--release`; from source a worker reads near twice a
-// release's: no budget), and such a run exits non-zero when a worker passed it.
+// The settled rows (idle, after scripts, after the computing and waiting ones ended) carry the 55 MiB budget in a release
+// run (`--release`; from source a worker reads near twice a release's: no budget), and such a run exits non-zero when a
+// worker passed it: the budget is for settled memory. The rows while scripts compute or wait, and the peak, are figures
+// without it: a script's thread is held only while it runs or waits.
 // A quick run (`P4_BENCH_QUICK=1`) starts 3 workers instead of 10 and times fewer scripts and replays.
 // Run from apps/p4, with Node 26, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/codemode.ts [--release <dir>]
@@ -101,7 +103,8 @@ async function workers(): Promise<void> {
 				["three scripts waiting on a parked call", "cmbench.wait-3"],
 			] as const) {
 				await benchCommand(fleet.dataDir, command);
-				results.memory(`worker, ${name}`, await fleet.settled(), BUDGET);
+				// While they run or wait: a figure, not the settled budget.
+				results.memory(`worker, ${name}`, await fleet.settled());
 				if (command === "cmbench.spin-3") {
 					const busyPing = await benchCommand(fleet.dataDir, "cmbench.ping");
 					results.time("another conversation's answer while three scripts compute", busyPing as number[]);
@@ -109,7 +112,7 @@ async function workers(): Promise<void> {
 				}
 				await benchCommand(fleet.dataDir, "cmbench.stop");
 			}
-			results.memory("worker, peak while scripts computed or waited", fleet.peaks(phases), BUDGET);
+			results.memory("worker, peak while scripts computed or waited", fleet.peaks(phases));
 			results.memory("worker, after the computing and waiting scripts ended", await fleet.settled(), BUDGET);
 		});
 	} finally {

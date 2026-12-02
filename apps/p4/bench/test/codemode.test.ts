@@ -1,7 +1,7 @@
 // The code-mode bench (`bench/codemode.ts`) in the result format: run quick, it records each row as a metric (the
 // workers' memory idle, after scripts, with scripts computing and waiting, and after; the scripts' times with the
 // first apart; another conversation's answers; the replays with their cold first apart), each with its declared
-// threshold, and no budget from source (a release run carries the 55 MiB budget).
+// threshold, and no budget from source (a release run carries the 55 MiB budget on its settled rows only).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
