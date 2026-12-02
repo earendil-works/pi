@@ -247,7 +247,9 @@ describe.skipIf(CHROMIUM === undefined)("a page's plugin stylesheets", () => {
 					'globalThis.errors.filter((error) => error.kind === "stylesheet_failed").map(({ plugin, reason }) => [plugin, reason])',
 				),
 			).toEqual([["@test/e", "error"]]);
-			expect(await browser.evaluate<string>(color("part-e"))).toBe("rgb(0, 0, 0)");
+			// The old stylesheet goes once the page drew a frame after the reload, not with the new code (ERNDL-1412: read
+			// right after the code, a loaded page still had it).
+			await browser.wait(`${color("part-e")} === "rgb(0, 0, 0)"`);
 			// The server is reachable again; another plugin's update loads `e`'s stylesheet (the same URL) again.
 			await release();
 			await edit(app, "f", partPlugin("part-f", "v2", ".f { color: rgb(4, 4, 4); }"));
