@@ -1,13 +1,13 @@
 // The session workspace kind (target §9; ERNDL-1250 test 10, its parts not resting on the machine rule): a session made
 // through `makeWorkspace` comes with its agent thing, fixed, in its own commit, with what `making` resolved as A's
-// input; a field the form left out comes from the nearest session defaults (read as the server), an explicit `null`
-// stays; a private session hides people from above and its agent thing has no Everyone's Read and Send; the defaults
-// kind's ticks (Read, Use for the agents, Edit including Read) and its one thing in Pi. R41's rows and `requires` come
-// with the machine rule (ERNDL-1261).
+// input, and lists it marked fixed; a field the form left out comes from the nearest session defaults (read as the
+// server), an explicit `null` stays; a private session hides people from above and its agent thing has no Everyone's
+// Read and Send; the defaults kind's ticks (Read, Use for the agents, Edit including Read) and its one thing in Pi.
+// R41's rows and `requires` come with the machine rule (ERNDL-1261).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, ticksOf, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, ThingsList, ticksOf, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { within } from "../../../test/until.ts";
 import { type SessionDefaults, SessionDefaultsKind } from "../contract.ts";
@@ -46,6 +46,24 @@ describe("making a session", () => {
 		assert.deepEqual(
 			links.map((row) => row.workspace),
 			[session],
+		);
+	});
+
+	it("lists its agent thing in the session's things list marked fixed", async () => {
+		const ann = await s.n.person("Ann");
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const rows = await s.n.host.root(
+			async (ctx) => {
+				const list = await ctx.get(ThingsList, { view: "screen", workspace: session, of: "", from: "here" });
+				return (await until(list.list, (value) => value !== undefined, within("the first page", ctx))).rows;
+			},
+			context,
+			{ principal: ann },
+		);
+		assert.deepEqual(
+			rows.map(({ thing, fixed }) => [thing, fixed]),
+			[[agent, true]],
 		);
 	});
 
