@@ -15,7 +15,7 @@ import { seeded } from "../../environments/test/seeded.ts";
 import sessionsServer from "../../sessions/server.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import thingsServer from "../../things/server.ts";
-import { Backups, type TargetChoice } from "../contract.ts";
+import { Backups, type ChosenTarget, type TargetChoice } from "../contract.ts";
 import { BackupTargets, type Opened } from "../targets.ts";
 
 /** The plugin's directory. */
@@ -68,8 +68,8 @@ export function setTarget({ t, owner }: TargetWorld, choice: TargetChoice | null
 	return t.root(async (ctx) => (await ctx.get(Backups, {})).setTarget(choice, ctx), context, { principal: owner });
 }
 
-/** Where backups go, as the owner sees it. */
-export function targetOf({ t, owner }: TargetWorld): Promise<TargetChoice | null> {
+/** Where backups go, as the owner sees it: the chosen target with its id. */
+export function targetOf({ t, owner }: TargetWorld): Promise<ChosenTarget | null> {
 	return t.root(async (ctx) => (await ctx.get(Backups, {})).target.value, context, { principal: owner });
 }
 

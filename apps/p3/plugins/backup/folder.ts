@@ -4,7 +4,6 @@
 // resolved through symbolic links, never in a folder the machine hides (Pi's own data folder).
 
 import {
-	BACKGROUND_CONTEXT,
 	type Context,
 	contribute,
 	type FacetHost,
@@ -19,31 +18,22 @@ import {
 	type MachineHost,
 	type MachineHostResolver,
 	MachineHosts,
-	ServerRuntime,
 } from "@earendil-works/p3/v1/server";
-import { deviceId } from "./device.ts";
+import { BackupDevice } from "./device.ts";
 import { messages } from "./messages.ts";
 import { BackupTargets, type BackupTargetType, type Opened } from "./targets.ts";
 
-/** Contributes the folder target type on `host`, its slots named with this Pi's device. */
+/** Contributes the folder target type on `host`, its slots named with this Pi server's device. */
 export function serveFolderTarget(host: FacetHost<P3Principal>): void {
 	contribute(host, "backup.folder-target", (self) => {
 		const hosts = self.registry(MachineHosts);
-		const { dataDir } = self.registry(ServerRuntime).value;
-		let device: Promise<string> | undefined;
-		// Shared by every open after the first: no caller's cancel ends it; a failure is tried again by the next.
-		const ownDevice = () => {
-			if (device !== undefined) return device;
-			const made = deviceId(dataDir, BACKGROUND_CONTEXT);
-			device = made;
-			made.catch(() => {
-				if (device === made) device = undefined;
-			});
-			return made;
-		};
+		const device = self.get(BackupDevice, {});
 		self.contribute(
 			BackupTargets,
-			folderTarget((machine, ctx) => hosts.value(machine, ctx), ownDevice),
+			folderTarget(
+				(machine, ctx) => hosts.value(machine, ctx),
+				async () => device.device.value,
+			),
 		);
 	});
 }

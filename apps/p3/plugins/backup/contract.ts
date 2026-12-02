@@ -35,15 +35,17 @@ import {
  * here (a new reason) also needs a new version there; the type check at the store's door says so.
  * - `synced`: everything is uploaded.
  * - `retrying`: the last upload failed; it is retried by itself.
- * - `paused` (`off`): backup is off. The outbox keeps the commits, so turning it on again uploads only those.
+ * - `paused`: nothing broke, uploads wait. `off`: backup is off; the outbox keeps the commits, so turning it on again
+ *   uploads only those. `no_target`: the owner has not chosen where backups go.
  * - `stopped`: uploads stopped and need the owner. `diverged`: another Pi continued the session first. `behind`: the
- *   store lost commits that were already uploaded. `refused`: the target refused an upload for good.
+ *   store lost commits that were already uploaded. `refused`: the target refused an upload for good. `invalid_target`:
+ *   the target cannot work until the owner changes it (a file where the folder was, no access).
  */
 export const BackupState = union([
 	obj({ kind: lit("synced") }),
 	obj({ kind: lit("retrying"), error: str() }),
-	obj({ kind: lit("paused"), reason: oneOf("off") }),
-	obj({ kind: lit("stopped"), reason: oneOf("diverged", "behind", "refused"), error: str() }),
+	obj({ kind: lit("paused"), reason: oneOf("off", "no_target") }),
+	obj({ kind: lit("stopped"), reason: oneOf("diverged", "behind", "refused", "invalid_target"), error: str() }),
 ]);
 
 /** Where a store's backup stands. */
@@ -92,6 +94,16 @@ export const TargetChoice = obj({ type: str({ min: 1, max: 100 }), settings: unk
 export type TargetChoice = Static<typeof TargetChoice>;
 
 /**
+ * The chosen target with its id: made when the owner chooses a target, kept while they edit its settings (the same
+ * target type), new for another target type. A session's upload bookmark is kept per target id, so an edited target
+ * resumes where its sessions were and another target starts from a full copy.
+ */
+export const ChosenTarget = obj({ id: str(), type: str(), settings: unknown() });
+
+/** The chosen target with its id. */
+export type ChosenTarget = Static<typeof ChosenTarget>;
+
+/**
  * The owner's overview: whether sessions are backed up by default, where backups go (`null` until chosen), the server
  * store's status (`null` until it first reports), and how many sessions are in each state.
  *
@@ -99,15 +111,15 @@ export type TargetChoice = Static<typeof TargetChoice>;
  * default changes.
  */
 export const Backups = remote("backup.backups", {
-	// Version 2: where backups go (`target`, `setTarget`).
-	version: 2,
+	// Version 2: where backups go (`target`, `setTarget`). Version 3: `target` carries its id.
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	// The owners' only: admitted by the things plugin's `admitOwner`.
 	admission: obj({}),
 	state: {
 		defaultEnabled: bool(),
-		target: union([TargetChoice, nul()]),
+		target: union([ChosenTarget, nul()]),
 		server: union([BackupStatus, nul()]),
 		counts: Counts,
 	},
@@ -168,7 +180,9 @@ export const INVALID_TARGET = "backup.invalidTarget";
 /**
  * For a session's worker, about its own session (the session comes from the worker's identity, not from params).
  * `enabled` says whether to back up the store: the session's own choice, else the default. The worker turns the store's
- * outbox on or off to match. `report` tells the server where the backup stands.
+ * outbox on or off to match. `device` is this Pi server's device id, the one its slots carry (`device.ts`); `target` the
+ * chosen target's id, `null` while none is chosen: the worker keeps its upload bookmark per target id. `report` tells
+ * the server where the backup stands.
  *
  * Uploads (version 2): a slot's body streams through the server to the target as it arrives. `begin` opens the target
  * (checked again at every upload) and asks for the slot: the result when the target wants no body, else an upload;
@@ -177,10 +191,11 @@ export const INVALID_TARGET = "backup.invalidTarget";
  * a time per session; one a worker stops sending to is dropped.
  */
 export const SessionBackup = remote("backup.session", {
-	version: 2,
+	// Version 3: `device` and `target`, what the worker's uploader names its slots and bookmarks by.
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
-	state: { enabled: bool() },
+	state: { enabled: bool(), device: str(), target: union([str(), nul()]) },
 	methods: {
 		report: method(obj({ status: BackupStatus })),
 		begin: method(obj({ after: int(), to: int(), archive: opt(bool()) }), Begun),
