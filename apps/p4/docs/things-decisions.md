@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 199, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 200, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -1668,7 +1668,7 @@ builds it.
 
 ## Fixed things built (ERNDL-1249, 2026-12-02)
 
-199. DECIDED (the main session, reversible; built with [ERNDL-1249 p4: fixed things, private creation and
+200. DECIDED (the main session, reversible; built with [ERNDL-1249 p4: fixed things, private creation and
      requires](https://linear.app/earendil/issue/ERNDL-1249), item 195's design): **how a workspace make with fixed
      things runs, and how the page says a thing is fixed.**
      - **A making job per part:** the workspace and each fixed thing with a `making` hook get their own `things.making`
