@@ -976,10 +976,13 @@ class BoundsLayout {
 	readonly lead: number;
 	/** How the condition renders its lists: plainly, or keeping their JSON for the arms. */
 	readonly list: ConditionSql["list"];
-	/** With a lead, its term (`firstEquality`, an `inArray`: several values fix the column) and its list. */
-	readonly #term: { readonly node: WhereNode; readonly list: ListTerm } | undefined;
-	/** With a lead, each list term's JSON as the condition rendered it (a term object binds the same values anywhere). */
-	readonly #encoded = new Map<ListTerm, SqliteValue>();
+	/**
+	 * With a lead: its term (`firstEquality`, an `inArray`: several values fix the column), its list, and each list
+	 * term's JSON as the condition rendered it (a term object binds the same values anywhere). Nothing without one.
+	 */
+	readonly #term:
+		| { readonly node: WhereNode; readonly list: ListTerm; readonly encoded: Map<ListTerm, SqliteValue> }
+		| undefined;
 
 	constructor(
 		counted: boolean,
@@ -993,13 +996,17 @@ class BoundsLayout {
 		// A lead is a list of the condition's: it has one.
 		const node = this.lead < 0 ? undefined : firstEquality(condition!, columns[this.lead]!, sides);
 		// A stored format (`WhereNode`): told apart by its operator's key.
-		this.#term = node !== undefined && "inArray" in node ? { node, list: node.inArray } : undefined;
+		const lead =
+			node !== undefined && "inArray" in node
+				? { node, list: node.inArray, encoded: new Map<ListTerm, SqliteValue>() }
+				: undefined;
+		this.#term = lead;
 		this.list =
-			this.#term === undefined
+			lead === undefined
 				? inlineList
 				: (column, term, params) => {
 						const json = listJson(term[1]);
-						this.#encoded.set(term, json);
+						lead.encoded.set(term, json);
 						params.push(json);
 						return `${column} IN (${LIST_VALUES})`;
 					};
@@ -1019,9 +1026,9 @@ class BoundsLayout {
 		const { fixedIn, lead } = this;
 		const term = this.#term;
 		if (term === undefined) return { seek: { fixedIn, lead, rest: undefined, lists: 0 }, binding: undefined };
-		const lists = [this.#encoded.get(term.list)!];
+		const lists = [term.encoded.get(term.list)!];
 		const render = conditionSql(sides, bindings, (name, each) => {
-			lists.push(this.#encoded.get(each)!);
+			lists.push(term.encoded.get(each)!);
 			return `${name} IN (SELECT value FROM l${lists.length - 1})`;
 		});
 		const params: SqliteValue[] = [];
