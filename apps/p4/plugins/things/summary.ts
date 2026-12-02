@@ -1,10 +1,11 @@
 // A kind's summary (target §14, "Row facts, summaries and marks"): a small typed value per row of the kind (a session's
 // last answer, its running subagents, its title), declared by the kind, published by its plugin after the commit of the
-// change it reflects (`row-facts.ts`), and shown to anyone who sees the row, so it holds nothing a tick guards. Lists
-// may filter and sort by its declared `fields` only (numbers and texts at its top level). A kind's next version may
-// declare a new summary at a higher `version` with a pure `migrate` from the one before; stored summaries are read
-// through it (`summaries.ts`), never migrated by a job, and a row is stored in the new shape when its summary is next
-// written.
+// change it reflects (`row-facts.ts`), and shown to anyone who sees the row, so it holds nothing a tick guards. It is a
+// small projection for lists, held in memory for every row of its kind: the kind keeps it small (no bound is enforced;
+// the store checks strict JSON and the schema). Lists may filter and sort by its declared `fields` only (numbers and
+// texts at its top level). A kind's next version may declare a new summary at a higher `version` with a pure `migrate`
+// from the one before; stored summaries are read through it (`summaries.ts`), never migrated by a job, and a row is
+// stored in the new shape when its summary is next written.
 
 import { type Schema, type Static, schemaFingerprint } from "@earendil-works/p4/v1";
 
@@ -24,12 +25,6 @@ export type SummaryDeclaration<S extends Schema = Schema> = {
 	/** The stored summary of version `from` (every version below this one) in this version's shape. */
 	readonly migrate?: (old: unknown, from: number) => Static<S>;
 };
-
-/**
- * A summary's JSON is at most this many bytes in UTF-8: every row's summary is in memory and shown to everyone who
- * sees the row.
- */
-export const SUMMARY_MAX_BYTES = 512;
 
 /**
  * Declares a summary (see `SummaryDeclaration`): its fields are typed by its schema; checked here is what types can't

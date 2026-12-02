@@ -696,13 +696,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/row-facts.test.ts`],
 	},
 	{
-		rule: "target §14: a summary is at most 512 bytes of UTF-8 JSON",
-		file: `${T}/row-facts.ts`,
-		find: 'const bytes = Buffer.byteLength(JSON.stringify(summary), "utf8");',
-		replace: "const bytes = JSON.stringify(summary).length;",
-		tests: [`${T}/test/row-facts.test.ts`],
-	},
-	{
 		rule: "target §14: a migrated summary its declaration refuses becomes none",
 		file: `${T}/row-facts.ts`,
 		find: 'return refused === undefined ? { kind: "migrated", summary: next } : { kind: "none", reason: refused };',

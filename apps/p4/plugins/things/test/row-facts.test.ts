@@ -1,10 +1,9 @@
 // A row's facts (`row-facts.ts`, target §14): a kind's plugin publishes, after its own commit, when a thing or a
 // workspace of its kind was last active, what it asks of its viewers and its summary, a field left out kept; a kind's
 // start publishes them again (a crash between heals); a fact asks no view; refused for a row of
-// another kind, a kind declaring no summary, a summary its schema refuses or longer than 512 bytes of UTF-8, an
-// attention that is none of the four; a new summary version migrates every stored summary below it once its plugin
-// registers it, in batches read in index order, and a `migrate` result its declaration refuses, or a `migrate` that
-// throws, or one that is no strict JSON, leaves that row with none, reported.
+// another kind, a kind declaring no summary, a summary its schema refuses, an attention that is none of the four; a new
+// summary version reads every stored summary below it in its shape once its plugin registers it, and a `migrate` result
+// its declaration refuses, or a `migrate` that throws, or one that is no strict JSON, reads as none, reported.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock, type TestContext } from "node:test";
@@ -154,13 +153,12 @@ describe("setting a row's facts", () => {
 		});
 	});
 
-	it("refuses another kind's row, a kind with no summary, a summary its schema refuses or too long, an attention of none", async () => {
+	it("refuses another kind's row, a kind with no summary, a summary its schema refuses, an attention of none", async () => {
 		const thing = await noted();
 		const board = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
 		await refused(setRowFacts(things, Noted, { row: board, touchedAt: 1 }, context));
 		await refused(setRowFacts(things, Board, { row: board, summary: {} }, context));
 		await refused(setRowFacts(things, Noted, { row: thing, summary: { title: 7 } }, context));
-		await refused(setRowFacts(things, Noted, { row: thing, summary: { title: "x".repeat(600) } }, context));
 		await refused(things.setFacts({ row: thing, kind: Noted.name, attention: "bored" as "none" }, context));
 		await refused(setRowFacts(things, { name: "test.nobody" }, { row: thing, touchedAt: 1 }, context));
 		// Nothing of it was written.
@@ -249,37 +247,6 @@ describe("a summary's strict JSON", () => {
 		const reported = await nextSummary(t, Accessors);
 		assert.equal(listed(migrated), null);
 		assert.equal(reads, 0);
-		assert.equal(reports(reported, "could not be read"), 1);
-	});
-});
-
-describe("a summary's bound", () => {
-	it("is 512 bytes of JSON in UTF-8, ASCII or not; a refused write changes nothing", async () => {
-		const thing = await noted();
-		const ascii = (n: number) => ({ title: "x".repeat(n) });
-		const accents = (n: number, more = "") => ({ title: "é".repeat(n) + more });
-		// `{"title":""}` is 12 bytes.
-		await setRowFacts(things, Noted, { row: thing, summary: ascii(500) }, context);
-		await refused(setRowFacts(things, Noted, { row: thing, touchedAt: 7, summary: ascii(501) }, context));
-		await setRowFacts(things, Noted, { row: thing, summary: accents(250) }, context);
-		await refused(setRowFacts(things, Noted, { row: thing, touchedAt: 7, summary: accents(250, "x") }, context));
-		assert.deepEqual(factsOf("things", thing).summary, accents(250));
-		assert.notEqual(factsOf("things", thing).touchedAt, 7);
-	});
-
-	it("holds for a summary read migrated: one over it reads as none, reported, the others read migrated", async (t) => {
-		const [long, short] = [await noted("long"), await noted("short")];
-		await setRowFacts(things, Noted, { row: long, summary: { title: "x".repeat(300) } }, context);
-		await setRowFacts(things, Noted, { row: short, summary: { title: "y" } }, context);
-		const Doubled = defineSummary({
-			version: 2,
-			schema: obj({ title: str() }),
-			fields: ["title"],
-			migrate: (old) => ({ title: `${(old as { title: string }).title}${(old as { title: string }).title}` }),
-		});
-		const reported = await nextSummary(t, Doubled);
-		assert.deepEqual(listed(short), { title: "yy" });
-		assert.equal(listed(long), null);
 		assert.equal(reports(reported, "could not be read"), 1);
 	});
 });

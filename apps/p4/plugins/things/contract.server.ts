@@ -465,8 +465,8 @@ export const Things = local("things.things", {
 		/**
 		 * Sets the facts of row `row` (a thing or a workspace) of kind `kind` (target §14, "Row facts, summaries and
 		 * marks"): when it was last active, what it asks of its viewers, its summary (checked against the kind's
-		 * declared summary, at most `SUMMARY_MAX_BYTES` of JSON). Written by the kind's plugin, in its server code: a
-		 * row of another kind is refused. One commit; every list showing the row follows.
+		 * summary in use: strict JSON of its schema). Written by the kind's plugin, in its server code: a row of another
+		 * kind is refused. One commit; every list showing the row follows.
 		 */
 		setFacts: method(RowFactsArgs),
 	},

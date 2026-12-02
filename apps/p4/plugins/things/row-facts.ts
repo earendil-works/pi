@@ -11,7 +11,7 @@ import { checkValue, isJsonValue } from "@earendil-works/p4/v1/server";
 import type { Caches } from "./caches.ts";
 import type { RowFactsArgs } from "./contract.server.ts";
 import type { Summaries } from "./summaries.ts";
-import { SUMMARY_MAX_BYTES, type SummaryDeclaration } from "./summary.ts";
+import type { SummaryDeclaration } from "./summary.ts";
 import type { Tables, Things } from "./tables.ts";
 
 /** Where a kind's rows are (`undefined`: nobody registers it): a thing kind's in `things`, a workspace kind's in `workspaces`. */
@@ -42,7 +42,7 @@ export class RowFacts {
 	/**
 	 * Sets the facts of row `row` of kind `kind` (`Things.setFacts`): refused, with nothing written, for a kind nobody
 	 * registers, a row that is not one of it, and a summary its kind has none in use of or that its declaration in use
-	 * refuses (its schema, its size in UTF-8 bytes); refused at its turn when that declaration is no longer in use
+	 * refuses (strict JSON, its schema); refused at its turn when that declaration is no longer in use
 	 * (`invalid`) or its form not recorded yet (`unavailable`: a failed record; the next registration records it). An
 	 * attention that is none of `ATTENTION` is the wire's to refuse.
 	 */
@@ -102,14 +102,11 @@ export function migrationOf(declared: SummaryDeclaration, old: unknown, from: nu
 
 /**
  * Why `summary` is no summary of `declared` (`undefined`: it is): it is no strict JSON (a `bigint`, a non-finite
- * number, a class instance, an accessor), its schema refuses it, or its JSON is longer than `SUMMARY_MAX_BYTES` in
- * UTF-8. The one check of every summary written, set or migrated.
+ * number, a class instance, an accessor), or its schema refuses it. The one check of every summary written or read
+ * migrated; its size is its kind's to keep small (`summary.ts`).
  */
 export function refusal(declared: SummaryDeclaration, summary: unknown): string | undefined {
 	// Strict JSON first: its walk reads only data properties, so no accessor of a value refused here ever runs.
 	if (!isJsonValue(summary)) return "not strict JSON (finite numbers, plain objects and arrays, no cycles)";
-	const reason = checkValue(declared.schema, summary);
-	if (reason !== undefined) return reason;
-	const bytes = Buffer.byteLength(JSON.stringify(summary), "utf8");
-	return bytes > SUMMARY_MAX_BYTES ? `${bytes} bytes of JSON, more than ${SUMMARY_MAX_BYTES}` : undefined;
+	return checkValue(declared.schema, summary);
 }
