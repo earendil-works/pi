@@ -1044,7 +1044,7 @@ and its prompt section goes. Every other session keeps the skills.
 | `route.value`, `route.go`, `route.inner`; `RouteShape { parse, format }` | a view's piece of the address, through its host; Back steps through it |
 | `HostedView { target, view, piece, onPiece }` | shows a registered view inside another, with its piece (the session view in the app) |
 | `useChildren(workspace, { kinds, archived })` | workspaces right below, with their seeds state: the rail's levels |
-| `useSheet()` (`open`, `close`, `isOpen`) | a sheet in the history: Back closes it first; a navigation leaves it before its push |
+| `useSheet()` (`open(id, { ended }?)`, `close`, `isOpen`) | a sheet in the history: Back closes it first; a navigation leaves it before its push; `ended` tells the opener once it ended |
 | `useSessionRows(workspace, { archived, depth, since })` | the rail's live lists: rows, shells, count, and `markRead`; public, so any plugin builds its own sidebar |
 | `useSessionRowsOf(workspace, sessions)` | a given set of sessions (an app's pins), paged like the rail's lists |
 | `SessionMark { row }` | a session's status mark |

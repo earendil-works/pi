@@ -365,6 +365,13 @@ try {
   the holds; its gate holds back every frame from the first one naming a text until the test lets them go
   (`gateFrames`, `gatedFrames`, `heldFrames`, `releaseFrames(page, count?)`), so a hold stays loading, or a call
   under way, for exactly as long as the case needs.
+- **The page's history moves:** `recordHistory(page)` (`plugins/things/test/test-app-page.ts`) records every
+  `pushState`, `replaceState`, `go` and `navigation.traverseTo` from the page's next document on, each with whether a
+  menu or sheet was shown or hit-testable then (`historyMoves` reads them): no move may leave an entry with a popup on
+  it. A case that lands a click, a Back or a rotation inside one of the history owner's waits holds the page's
+  animation frames (`requestAnimationFrame` replaced until the case lets them go); the owner's own rules are pinned
+  frame by frame on a recorded window (`test/recorded-window.ts`: entries with keys, `navigate` and
+  `currententrychange` events, traversals in a later task, frames run by `paint`).
 - **A page hook's world:** `hooksWorld()` (`plugins/things/test/hooks-world.ts`) opens a page on the hooks probe
   (`test/plugins/hooks-probe/`: a kind with a state, a method and an event, and one hook per `?probe=`) with the
   things fixtures and the recorder; it drops the page's links as a revoke would (`dropLinks`), so a reference loads
