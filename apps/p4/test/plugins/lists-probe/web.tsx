@@ -1,7 +1,7 @@
 // The things layer's page probe (`lists-page.test.ts`, `thing-part.test.ts`): the page's one slot showing what one
 // hook or part answers, chosen by the address's `?probe=` (`things`, `managed`, `linkable`, `children`, `roots`,
-// `people`, `picker`, `locate`: of thing `t=`; `part`: `ThingPart` of thing `t=` with `part=`; `make`: `KindMake` of
-// `kind=`), on the workspace `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `kinds=1`,
+// `people`, `picker`, `locate`: of thing `t=`; `world`: the probe's World view, `since=` and `keep=` (ids joined by
+// `,`); `part`: `ThingPart` of thing `t=` with `part=`; `make`: `KindMake` of `kind=`), on the workspace `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `kinds=1`,
 // `query=...`), its answer as JSON and a button for `more`; the screen's id (`useScreenId`); buttons that navigate
 // away, replace the address in place, and go to a new entry showing the roots again (page-wide with `screen=p4.page`),
 // each keeping `w=`. Test code: plain elements.
@@ -30,8 +30,10 @@ import {
 	useScreenId,
 	useThings,
 	useWorkspacePeople,
+	useWorldView,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Recent } from "./views.ts";
 
 /** Two workspace kinds for `useChildren`'s `kinds` (declared, never served: only their names are sent). */
 const Beta = defineWorkspace("lists-probe.beta", { leaf: false, makers: "people", input: obj({}) });
@@ -109,6 +111,8 @@ function Probe({ probe, query, w }: { readonly probe: string; readonly query: UR
 			return <Picker query={query} w={w} />;
 		case "locate":
 			return <Located w={w} t={t} />;
+		case "world":
+			return <WorldView query={query} w={w} />;
 		case "part":
 			return (
 				<div data-part>
@@ -163,6 +167,14 @@ function Picker({ query, w }: ProbeProps) {
 	// As the address says, unchecked: a case sends a purpose the host refuses (the list's `failed` state).
 	const purpose = (query.get("purpose") ?? "people") as "people" | "agents" | "inviteGroup";
 	return <Shown hold={usePicker(w, { query: query.get("query") ?? "", purpose })} />;
+}
+
+function WorldView({ query, w }: ProbeProps) {
+	const since = query.get("since");
+	const kept = query.get("keep");
+	// One array per address: the hook compares the ids, an array a render makes anew would do too.
+	const keep = useMemo(() => (kept === null ? undefined : kept.split(",")), [kept]);
+	return <Shown hold={useWorldView(Recent, w, { since: since === null ? undefined : Number(since), keep })} />;
 }
 
 function Located({ w, t }: { readonly w: string; readonly t: string }) {

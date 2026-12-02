@@ -15,6 +15,9 @@ export const messages = defineMessages("things", {
 		// A denied target names nothing: no name, kind or icon of it reaches the page (the hidden-names rule).
 		notAvailable: "Not available",
 		noView: "Nothing here shows this yet.",
+		// A screen names a World view no plugin registers now (its plugin uninstalled, or not yet loaded).
+		worldViewUnknown: "This list isn't available.",
+		worldViewOwners: "Only an owner may see this list.",
 		catchingUp: "This was just updated. Try again in a moment.",
 		tickNotFor: (tick: string, party: string) => `${tick} cannot be given to ${party}.`,
 		// No workspace named: the person may not be present where the thing is linked (decision 96).

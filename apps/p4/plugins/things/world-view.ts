@@ -9,6 +9,10 @@
 // whose route there keeps a tick), kept by `where`, sorted once. After a commit the World touches the candidates a
 // change can concern, or marks the view stale (built again at the end of that commit's `apply`).
 //
+// Its observers are told each change as it is made (`ViewOp`, Chord's ops of an ordered source over the owner's values:
+// a source with `project` reads each call against the array as it is then): a row taken out, put in, or replaced in its
+// slot as one splice right after that splice, a build or a pass as the rows whole.
+//
 // A settle applies the touched rows one of two ways, by the cost of each. One by one: each found where it was by a
 // binary search with the order it had before the commit (the commit's rows and marks before, `Befores`), then the same
 // order takes the new record in its slot, any other goes out and in again by a binary search: about log2(n) comparisons
@@ -22,6 +26,7 @@
 // marks from the viewer's own map (`ViewerState.marks`), the place names compared in parts. A text sort by name or
 // place compares the folded names the records keep (`sort`), so "apple" comes before "Zebra".
 
+import type { OrderedValueOp } from "@earendil-works/p4/v1";
 import type { Caches, LinkLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Attention } from "./contract.ts";
 import type { Mark, MarkValue } from "./marks.ts";
@@ -39,8 +44,9 @@ export type Candidate =
 
 /**
  * A viewer as the views keep it while one of its views is open: its key (its party key: `person/<id>`, `group/<id>`),
- * its spec form, whether it is the owner, the party keys presence is read for, and its marks the open views read (by
- * mark, by row: what a comparison reads instead of the cache).
+ * its spec form, whether it is the owner, the party keys presence is read for, its marks the open views read (by
+ * mark, by row: what a comparison reads instead of the cache), and the place names of the containers its views
+ * ordered rows by, as it may read them (`WorldReads.pathNames`).
  */
 export type ViewerState = {
 	readonly key: string;
@@ -48,6 +54,7 @@ export type ViewerState = {
 	owner: boolean;
 	parties: readonly string[];
 	readonly marks: Map<string, Map<string, MarkValue>>;
+	readonly paths: Map<string, string>;
 };
 
 /** What a view reads of the World besides its caches. */
@@ -58,19 +65,28 @@ export type WorldReads = {
 	/** Whether owner `state` sees thing `row` at its link in `workspace` (a route there keeps a tick). */
 	ownerSeesLink(state: ViewerState, row: ThingLine, workspace: string): boolean;
 	/**
-	 * The folded names (`sort`) from below the root down to `workspace`, joined by `PATH_SEPARATOR` (memoized for
-	 * containers).
+	 * The place key of `workspace` for viewer `state`: from below the root down to it, each workspace's folded name
+	 * (`sort`) where the viewer is present, else its id (no hidden name leaves the server in a row's order), joined by
+	 * `PATH_SEPARATOR`; memoized per viewer for containers.
 	 */
-	pathNames(workspace: string): string;
-	/** The memoized names of `workspace` (a container's), else `undefined`. */
-	knownNames(workspace: string): string | undefined;
+	pathNames(state: ViewerState, workspace: string): string;
+	/** `state`'s memoized place key of `workspace` (a container's), else `undefined`. */
+	knownNames(state: ViewerState, workspace: string): string | undefined;
 	/** Kind `kind`'s summary in use (a thing kind's or a workspace kind's). */
 	summaryIn(kind: string): SummaryDeclaration | undefined;
 	/** `row`'s summary in the shape of its kind's summary in use (`summaries.ts`), or none. */
 	summaryOf(row: WorkspaceLine | ThingLine): Summary | null;
 	/** Whether workspace kind `kind` is a leaf (it holds no workspaces: a session). */
 	isLeaf(kind: string): boolean;
+	/** Reports an observer that threw (the others are still told). */
+	report(error: unknown): void;
 };
+
+/** A change of a view's rows as its observers are told it, right after it is made (see the file's head). */
+export type ViewOp = OrderedValueOp<Ref>;
+
+/** An observer of a view: told each change (`ViewOp`) with the view's rows as they are after it. */
+export type ViewObserver = (op: ViewOp, rows: readonly Ref[]) => void;
 
 /** What a view selects, resolved at open: the workspace kinds and thing kinds, and the marks it reads by name. */
 export type Resolved = {
@@ -114,9 +130,6 @@ export function isLink(ref: Ref): ref is LinkLine {
 	return "of" in ref;
 }
 
-/** Where a view's observers look again after a change: from this place on (`undefined`: nothing changed). */
-export type Changed = number | undefined;
-
 /** What a view did: the counted tests read it (plain numbers, no telemetry: one is added per comparison). */
 export type ViewCounts = {
 	/** Orders computed once (`Decorated`). */
@@ -159,12 +172,13 @@ type TextSort = Extract<Sort, { readonly by: "name" | "kind" | "where" }>;
 
 /** One view, for one spec. */
 export class View {
-	readonly id: string;
-	readonly spec: ViewSpec;
+	/** Its key among the open views (its spec's, made once by its opener; a view moved in place takes a new one). */
+	id: string;
+	spec: ViewSpec;
 	readonly state: ViewerState;
 	resolved: Resolved;
 	/** The row fields its where, sort and group read (a change of another field leaves its order alike). */
-	readonly reads: ReadonlySet<string>;
+	reads: ReadonlySet<string> = new Set();
 	readonly counts: ViewCounts = { decorated: 0, compared: 0, sorted: 0, evaluated: 0, passes: 0 };
 	/** Whether its spec no longer resolves (a mark or a summary field no longer declared): it holds nothing. */
 	#unresolved = false;
@@ -174,14 +188,14 @@ export class View {
 		return compareDecorated(a, b);
 	};
 	readonly #w: WorldReads;
-	readonly #numbers: readonly NumberKey[];
-	readonly #text: TextSort | undefined;
+	#numbers: readonly NumberKey[] = [];
+	#text: TextSort | undefined;
 	since: number;
 	keep: ReadonlySet<string>;
 	/** Its rows, in its order: the cached records themselves. */
 	rows: Ref[] = [];
-	/** Told the first place that changed after each settle or rebuild. */
-	readonly observers = new Set<(changed: number) => void>();
+	/** Told each change as it is made (see the file's head). */
+	readonly observers = new Set<ViewObserver>();
 	/** The touched lines by id, the touched links by thing and workspace. */
 	readonly #lines = new Map<string, Touch>();
 	readonly #links = new Map<string, Map<string, Touch>>();
@@ -201,6 +215,12 @@ export class View {
 		this.#w = world;
 		this.since = spec.since ?? 0;
 		this.keep = new Set(spec.keep ?? []);
+		this.#derive();
+	}
+
+	/** Its sort keys and the fields it reads, from its spec. */
+	#derive(): void {
+		const spec = this.spec;
 		this.#numbers = spec.sort.flatMap((sort): NumberKey[] => {
 			const desc = sort.dir === "desc";
 			if (sort.by === "mark") return [{ kind: "mark", name: sort.mark, desc }];
@@ -222,6 +242,16 @@ export class View {
 		this.reads = reads;
 	}
 
+	/**
+	 * Takes spec `spec` (its registration changed: the same viewer, scope, `since` and `keep`) resolved as `resolved`
+	 * (`undefined`: it no longer resolves, and holds nothing); built again by the World.
+	 */
+	respec(spec: ViewSpec, resolved: Resolved | undefined): void {
+		this.spec = spec;
+		this.#derive();
+		this.redeclare(resolved);
+	}
+
 	/** Whether it selects rows of workspace kind (`line`) or thing kind (`link`) `kind`. */
 	selects(table: Candidate["table"], kind: string): boolean {
 		return (table === "line" ? this.resolved.lineKinds : this.resolved.thingKinds).has(kind);
@@ -238,8 +268,11 @@ export class View {
 		this.resolved = resolved ?? NOTHING;
 	}
 
-	/** Builds its rows from scratch (on open, and when stale): its candidates evaluated, sorted once. */
-	build(): Changed {
+	/**
+	 * Builds its rows from scratch (on open, and when stale): its candidates evaluated, sorted once; its observers told
+	 * the rows whole (also the same records: what they show may have changed; a window reads them whole, O(its rows)).
+	 */
+	build(): void {
 		this.#clearTouches();
 		const decorated: Decorated[] = [];
 		if (!this.#unresolved) {
@@ -249,10 +282,19 @@ export class View {
 			}
 		}
 		decorated.sort(this.#sortOrder);
-		const before = this.rows;
-		const after = decorated.map(({ ref }) => ref);
-		this.rows = after;
-		return firstDifference(before, after);
+		this.rows = decorated.map(({ ref }) => ref);
+		this.#tell(["r", this.rows]);
+	}
+
+	/** Tells each observer `op` (just made); one that throws is reported. */
+	#tell(op: ViewOp): void {
+		for (const observer of [...this.observers]) {
+			try {
+				observer(op, this.rows);
+			} catch (error) {
+				this.#w.report(error);
+			}
+		}
 	}
 
 	/** Its candidates: a plan over the cache's indexes when `where` gives one, else every candidate under its scope. */
@@ -385,12 +427,15 @@ export class View {
 	}
 
 	/** Moves `since` on: a later one only drops rows (each checked again), an earlier one builds again. */
-	setSince(since: number): Changed {
+	setSince(since: number): void {
 		const earlier = since < this.since;
 		this.since = since;
-		if (earlier) return this.build();
+		if (earlier) {
+			this.build();
+			return;
+		}
 		for (const ref of this.rows) this.touch(candidateOf(ref), false);
-		return this.settle(NO_BEFORES);
+		this.settle(NO_BEFORES);
 	}
 
 	/**
@@ -398,7 +443,7 @@ export class View {
 	 * or a thing at each of its links. Costs the comparison of the two sets, O(|keep| before and after), plus the
 	 * candidates the changed ids reach, then settling them as any changed rows.
 	 */
-	setKeep(keep: readonly string[]): Changed {
+	setKeep(keep: readonly string[]): void {
 		const before = this.keep;
 		const after = new Set(keep);
 		this.keep = after;
@@ -410,29 +455,31 @@ export class View {
 		};
 		for (const id of before) if (!after.has(id)) changed(id);
 		for (const id of after) if (!before.has(id)) changed(id);
-		return this.settle(NO_BEFORES);
+		this.settle(NO_BEFORES);
 	}
 
 	/**
-	 * Applies what was touched, one by one or in one pass (the file's head); answers the first place that changed.
+	 * Applies what was touched, one by one or in one pass (the file's head), its observers told each change.
 	 * `befores`: the commit's rows and marks before it.
 	 */
-	settle(befores: Befores): Changed {
+	settle(befores: Befores): void {
 		const k = this.#touched;
-		if (k === 0) return undefined;
+		if (k === 0) return;
 		// The view's size after the settle at most: an empty view filled by many rows is one sorted batch too.
 		const n = this.rows.length + k;
-		if (k * Math.log2(n + 1) > n) return this.#pass();
-		return this.#oneByOne(befores);
+		if (k * Math.log2(n + 1) > n) this.#pass();
+		else this.#oneByOne(befores);
 	}
 
-	/** Each touched row found where it was (by its order before), evaluated now, and moved only if its order changed. */
-	#oneByOne(befores: Befores): Changed {
+	/**
+	 * Each touched row found where it was (by its order before), evaluated now, and moved only if its order changed;
+	 * each splice told right after it.
+	 */
+	#oneByOne(befores: Befores): void {
 		const touches = this.#takeTouches();
 		const rows = this.rows;
 		const out: number[] = [];
 		const inserts: Ref[] = [];
-		let first = Number.MAX_SAFE_INTEGER;
 		this.#old = befores;
 		this.#oldMarks = this.state.viewer.kind === "person" ? befores.marks.get(this.state.viewer.person) : undefined;
 		const found = touches.map(({ candidate }) => {
@@ -454,45 +501,45 @@ export class View {
 			if (at >= 0 && next !== undefined && this.#compare(next, olds[i]!) === 0) {
 				// The same place: the record taken in its slot (a page sees a change only if a shown field did).
 				rows[at] = next;
-				first = Math.min(first, at);
+				this.#tell(["p", [], at, 1, [next]]);
 				return;
 			}
-			if (at >= 0) {
-				out.push(at);
-				first = Math.min(first, at);
-			}
+			if (at >= 0) out.push(at);
 			if (next !== undefined) inserts.push(next);
 		});
 		out.sort((a, b) => b - a);
-		for (const at of out) rows.splice(at, 1);
+		for (const at of out) {
+			rows.splice(at, 1);
+			this.#tell(["p", [], at, 1, []]);
+		}
 		for (const ref of inserts) {
 			const at = this.#place(rows, this.#decorate(ref));
 			rows.splice(at, 0, ref);
-			first = Math.min(first, at);
+			this.#tell(["p", [], at, 0, [ref]]);
 		}
-		return first === Number.MAX_SAFE_INTEGER ? undefined : first;
 	}
 
 	/**
 	 * One pass: every held row tested against the touched keys (a swap takes its new record, any other touched row is
-	 * dropped), the dropped and the new ones evaluated, sorted, and merged back.
+	 * dropped), the dropped and the new ones evaluated, sorted, and merged back; told as the rows whole when anything
+	 * changed.
 	 */
-	#pass(): Changed {
+	#pass(): void {
 		this.counts.passes++;
 		const lines = this.#lines;
 		const links = this.#links;
 		const kept: Ref[] = [];
-		// The first touched row held: what it shows may have changed though its record is the same (a link whose thing
-		// changed, a mark behind it).
-		let first = Number.MAX_SAFE_INTEGER;
-		this.rows.forEach((ref, at) => {
+		// A touched row held: what it shows may have changed though its record is the same (a link whose thing changed,
+		// a mark behind it).
+		let touchedHeld = false;
+		for (const ref of this.rows) {
 			const touch = isLink(ref) ? links.get(ref.thing)?.get(ref.workspace) : lines.get(ref.workspace);
 			if (touch === undefined) kept.push(ref);
 			else {
-				if (!touch.swap) first = Math.min(first, at);
+				if (!touch.swap) touchedHeld = true;
 				if (touch.swap) kept.push(this.#refOf(touch.candidate) ?? ref);
 			}
-		});
+		}
 		const added: Decorated[] = [];
 		for (const { candidate, swap } of this.#takeTouches()) {
 			if (swap) continue;
@@ -509,9 +556,7 @@ export class View {
 		while (j < added.length) merged.push(added[j++]!.ref);
 		const before = this.rows;
 		this.rows = merged;
-		const changed = firstDifference(before, merged);
-		const at = Math.min(first, changed ?? Number.MAX_SAFE_INTEGER);
-		return at === Number.MAX_SAFE_INTEGER ? undefined : at;
+		if (touchedHeld || !sameRefs(before, merged)) this.#tell(["r", merged]);
 	}
 
 	/** The touches, taken (each once), cleared. */
@@ -606,23 +651,43 @@ export class View {
 	}
 
 	/**
-	 * The names down to workspace `workspace`, then `tail` (`""`: none), against `other`: a container's names are kept,
-	 * a leaf's are its parent's and its own name (its line before, inside a lookup), compared in parts.
+	 * The place key of workspace `workspace` for its viewer (`WorldReads.pathNames`), then `tail` (`""`: none), against
+	 * `other`: a container's is kept, a leaf's is its parent's and its own part (its line before, inside a lookup),
+	 * compared in parts.
 	 */
 	#comparePlace(workspace: string, tail: string, other: string): number {
-		const known = this.#w.knownNames(workspace);
+		const known = this.#containerKey(workspace);
 		if (known !== undefined) return compareJoined(known, tail, "", other);
 		const line = this.#lineOf(workspace);
 		if (line === undefined || line.parent === "") return compareJoined("", tail, "", other);
-		return compareJoined(this.#w.pathNames(line.parent), line.sort, tail, other);
+		return compareJoined(this.#w.pathNames(this.state, line.parent), this.#partOf(line), tail, other);
 	}
 
-	/** The names down to workspace `workspace` (see `#comparePlace`), built: a decorated row's. */
+	/** The place key of workspace `workspace` (see `#comparePlace`), built: a decorated row's. */
 	#placeNames(workspace: string): string {
-		const known = this.#w.knownNames(workspace);
+		const known = this.#containerKey(workspace);
 		if (known !== undefined) return known;
 		const line = this.#lineOf(workspace);
-		return line === undefined || line.parent === "" ? "" : join(this.#w.pathNames(line.parent), line.sort);
+		return line === undefined || line.parent === ""
+			? ""
+			: join(this.#w.pathNames(this.state, line.parent), this.#partOf(line));
+	}
+
+	/**
+	 * The place key of `workspace` when it holds workspaces, memoized for its viewer (made at the first comparison that
+	 * reads it, then read: no comparison builds one), else `undefined`: a leaf (its key built from its parent's, in
+	 * parts), or a workspace this commit changed, read as it was inside a lookup.
+	 */
+	#containerKey(workspace: string): string | undefined {
+		const known = this.#w.knownNames(this.state, workspace);
+		if (known !== undefined || this.#old?.lines.has(workspace) === true) return known;
+		const holds = this.#w.c.workspaces.index("children").get(workspace).size > 0;
+		return holds ? this.#w.pathNames(this.state, workspace) : undefined;
+	}
+
+	/** A leaf's own part of its place key: its folded name where its viewer is present, else its id. */
+	#partOf(line: WorkspaceLine): string {
+		return this.#w.seesLine(this.state, line) ? line.sort : line.workspace;
 	}
 
 	/** Workspace `workspace`'s line: before the commit inside a lookup, else now. */
@@ -632,9 +697,17 @@ export class View {
 		return this.#w.c.workspaces.get(this.#lineKey);
 	}
 
-	/** `ref` with its order computed once (from its record, its thing's, its viewer's marks; before, inside a lookup). */
+	/**
+	 * `ref` with its order computed once (from its record, its thing's, its viewer's marks; before, inside a lookup):
+	 * counted, a comparison's.
+	 */
 	#decorate(ref: Ref): Decorated {
 		this.counts.decorated++;
+		return this.#orderOf(ref);
+	}
+
+	/** `ref` with its order computed (see `#decorate`; a projection's, not counted). */
+	#orderOf(ref: Ref): Decorated {
 		const link = isLink(ref);
 		const id = link ? ref.thing : ref.workspace;
 		const second = link ? ref.workspace : "";
@@ -657,7 +730,8 @@ export class View {
 	/** A number sort key's value (a descending one negated; missing: last either way). */
 	#value(key: NumberKey, id: string, row: WorkspaceLine | ThingLine): number {
 		const n = this.#number(key, id, row);
-		return n === MISSING ? MISSING : key.desc ? -n : n;
+		// `0 - n`, not `-n`: a descending 0 stays 0 (a row's order field is JSON, which has no -0).
+		return n === MISSING ? MISSING : key.desc ? 0 - n : n;
 	}
 
 	/** The record whose fields `ref` shows: the line itself, a link's thing (before, inside a lookup). */
@@ -796,21 +870,32 @@ export class View {
 		}
 	}
 
-	/** The row a page shows for `ref` (a window's rows only): id, place, kind, name, facts, summary, marks it reads. */
+	/**
+	 * The row a page shows for `ref` (a window's rows only): id, its order's fields (`ViewRow`, as the comparisons read
+	 * them), place, kind, name, facts, summary, marks it reads.
+	 */
 	project(ref: Ref): ViewRow {
 		const link = isLink(ref);
 		const row = this.#rowOf(ref)!;
 		const id = link ? ref.thing : ref.workspace;
 		const marks: Record<string, MarkValue> = {};
 		for (const name of this.resolved.marks.keys()) marks[name] = this.#mark(name, id);
+		const { g, n1, n2, t } = this.#orderOf(ref);
 		return {
 			id: link ? linkKey(ref.thing, ref.workspace) : ref.workspace,
+			g,
+			m1: n1 === MISSING,
+			n1: n1 === MISSING ? 0 : n1,
+			m2: n2 === MISSING,
+			n2: n2 === MISSING ? 0 : n2,
+			t,
 			at: link ? ref.workspace : ref.parent,
 			kind: row.kind,
 			name: row.name,
 			touchedAt: row.touchedAt,
 			attention: row.attention as Attention,
-			summary: this.summaryOf(row) as Record<string, unknown> | null,
+			// A summary in its shape is the stored JSON (or its kind's migration of it), checked at its write.
+			summary: this.summaryOf(row) as ViewRow["summary"],
 			marks,
 		};
 	}
@@ -853,10 +938,32 @@ function compareText(a: string, b: string): number {
 	return a === b ? 0 : a < b ? -1 : 1;
 }
 
-/** The key's order: a line's id or a link's thing, then its workspace. */
+/** The key's order against `d`'s (see `compareIds`). */
 function compareKey(id: string, second: string, d: Decorated): number {
-	if (id !== d.id) return id < d.id ? -1 : 1;
-	return compareText(second, d.second);
+	return compareIds(id, second, d.id, d.second);
+}
+
+/**
+ * Key `a` (`second` its link's workspace, `""` for a line) against key `b` as their projected ids compare (`linkKey`'s
+ * `<thing>@<workspace>`, a line's id alone: what a kept end compares), code unit by code unit, building neither.
+ */
+function compareIds(a: string, aSecond: string, b: string, bSecond: string): number {
+	const aLength = aSecond === "" ? a.length : a.length + 1 + aSecond.length;
+	const bLength = bSecond === "" ? b.length : b.length + 1 + bSecond.length;
+	const shorter = Math.min(aLength, bLength);
+	for (let i = 0; i < shorter; i++) {
+		const order = idCodeAt(a, aSecond, i) - idCodeAt(b, bSecond, i);
+		if (order !== 0) return order;
+	}
+	return aLength - bLength;
+}
+
+const AT_CODE = "@".charCodeAt(0);
+
+/** The code unit at `i` of a key's projected id (`id`, then `@` and `second` when there is one). */
+function idCodeAt(id: string, second: string, i: number): number {
+	if (i < id.length) return id.charCodeAt(i);
+	return i === id.length ? AT_CODE : second.charCodeAt(i - id.length - 1);
 }
 
 /** Ascending by group, the numbers, the text, then the key. */
@@ -865,15 +972,12 @@ function compareDecorated(a: Decorated, b: Decorated): number {
 	if (a.n1 !== b.n1) return a.n1 < b.n1 ? -1 : 1;
 	if (a.n2 !== b.n2) return a.n2 < b.n2 ? -1 : 1;
 	if (a.t !== b.t) return a.t < b.t ? -1 : 1;
-	if (a.id !== b.id) return a.id < b.id ? -1 : 1;
-	return compareText(a.second, b.second);
+	return compareIds(a.id, a.second, b.id, b.second);
 }
 
-/** The first place `after` differs from `before` (`undefined`: they hold the same records). */
-function firstDifference(before: readonly Ref[], after: readonly Ref[]): Changed {
-	let first = 0;
-	while (first < before.length && first < after.length && before[first] === after[first]) first++;
-	return first === before.length && first === after.length ? undefined : first;
+/** Whether `before` and `after` hold the same records, in order. */
+function sameRefs(before: readonly Ref[], after: readonly Ref[]): boolean {
+	return before.length === after.length && before.every((ref, at) => ref === after[at]);
 }
 
 /** Whether two records are one row of a view (a line by its id, a link by its thing and workspace). */

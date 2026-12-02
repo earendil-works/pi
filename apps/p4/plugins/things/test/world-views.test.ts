@@ -28,8 +28,8 @@ import {
 import { collected } from "../../../test/until.ts";
 import { foldName } from "../fold.ts";
 import { Plain, WorkspaceContractKind } from "../workspace.ts";
-import { isLink, type Ref, type View } from "../world-view.ts";
-import type { ViewRow, ViewSpec } from "../world-view-spec.ts";
+import { isLink, type Ref, type View, type ViewOp } from "../world-view.ts";
+import { type ViewRow, ViewRowOrder, type ViewSpec } from "../world-view-spec.ts";
 import { Board } from "./kinds.ts";
 import { kindTicksOf, ownFrom, readEverything } from "./reference.ts";
 import { seeded } from "./seeded.ts";
@@ -88,6 +88,15 @@ function specs(since: number): Map<string, ViewSpec> {
 			of: { kind: "kinds", kinds: [Plain.name] },
 			under: "coding",
 			depth: "here",
+			sort: [{ by: "name", dir: "asc" }],
+		});
+		// Grouped by where they are, named only where the person is present (their place key, D663 in the head).
+		all.set(`places-${person}`, {
+			viewer: { kind: "person", person },
+			of: { kind: "kinds", kinds: [Session.name] },
+			under: "pi",
+			depth: "everything",
+			group: "where",
 			sort: [{ by: "name", dir: "asc" }],
 		});
 		all.set(`newest-${person}`, {
@@ -178,19 +187,23 @@ describe("the views against a fresh build and the reference", () => {
 			const sessions: string[] = [];
 			const boards: { thing: string; at: string }[] = [];
 			const open = new Map<string, View>();
-			// Each view's window as a page would hold it: its first rows, projected again only from where it is told.
+			// Each view's rows as its observers are told them, projected as told (as a window takes them): each splice
+			// applied to the rows told before, the rows whole replacing them.
 			const windows = new Map<string, ViewRow[]>();
 			for (const [id, spec] of specs(since)) {
 				const view = world.views.open(id, spec);
 				open.set(id, view);
 				windows.set(
 					id,
-					view.rows.slice(0, WINDOW).map((ref) => view.project(ref)),
+					view.rows.map((ref) => view.project(ref)),
 				);
-				view.observers.add((changed) => {
-					const page = windows.get(id)!;
-					page.splice(changed);
-					for (const ref of view.rows.slice(changed, WINDOW)) page.push(view.project(ref));
+				view.observers.add((op) => {
+					if (op[0] === "r")
+						windows.set(
+							id,
+							op[1].map((ref) => view.project(ref)),
+						);
+					else windows.get(id)!.splice(op[2], op[3], ...op[4].map((ref) => view.project(ref)));
 				});
 			}
 			const containers = ["coding", ...PROJECTS];
@@ -399,8 +412,16 @@ describe("the views against a fresh build and the reference", () => {
 							`step ${step}: view ${id} after commits ${made.join()}`,
 						);
 						assert.ok(view.rows.every(current), `step ${step}: view ${id} holds a replaced record`);
+						// The order fields each row carries sort as the view does (what a kept end is compared by).
+						const projected = view.rows.map((ref) => view.project(ref));
+						assert.ok(
+							projected.every((row, i) => i === 0 || ViewRowOrder.compare(projected[i - 1]!, row) < 0),
+							`step ${step}: view ${id}'s rows out of their declared order`,
+						);
+						const told = windows.get(id)!;
+						assert.equal(told.length, built.rows.length, `step ${step}: view ${id}'s rows told`);
 						assert.deepEqual(
-							windows.get(id),
+							told.slice(0, WINDOW),
 							built.rows.slice(0, WINDOW).map((ref) => built.project(ref)),
 							`step ${step}: view ${id}'s window after commits ${made.join()}`,
 						);
@@ -731,14 +752,17 @@ describe("views, fixed cases", () => {
 			for (let i = 0; i < 16; i++) put.board(tx, `b${i}`, "p1");
 		});
 		const view = world.views.open("everything", specs(0).get("everything")!);
-		const told: number[] = [];
-		view.observers.add((changed) => told.push(changed));
+		const told: ViewOp[] = [];
+		view.observers.add((op) => told.push(op));
 		await write((tx) => {
 			for (let i = 0; i < 16; i++) tx.update(tables.things, { thing: `b${i}` }, { touchedAt: 9000 + i });
 		});
 		assert.ok(view.counts.passes > 0);
-		const first = view.rows.findIndex((ref) => isLink(ref));
-		assert.deepEqual(told, [first]);
+		// One pass, the rows told whole: the same records, what they show changed.
+		assert.deepEqual(
+			told.map((op) => op[0]),
+			["r"],
+		);
 	});
 
 	it("a summary's meaning changing re-resolves and rebuilds the views reading it", async (t) => {
@@ -1010,6 +1034,69 @@ describe("views, counted", () => {
 		const next = defineSummary({ ...Session.info.summary!, version: 2, migrate: () => ({ answeredAt: 0 }) });
 		world.views.redeclaredFor(summaries.notify(new Map([[Session.name, next]]), context));
 		assert.equal(visited, 0);
+	});
+
+	// The kept-end order (D662): a key compares as its projected id does, `<thing>@<workspace>` for a link.
+	it("orders rows of equal fields by their projected ids: a link's `<thing>@<workspace>`, code unit by code unit", async (t) => {
+		const { world, write, put, tables } = await setUp(t);
+		await write((tx) => {
+			for (const thing of ["t1", "t10", "t1-"]) {
+				put.board(tx, thing, "p1");
+				tx.update(tables.things, { thing }, { name: "same" });
+			}
+		});
+		const view = world.views.open("same", {
+			...specs(0).get("everything")!,
+			depth: "everything",
+			group: undefined,
+			of: { kind: "kinds", kinds: [Board.name] },
+		});
+		// "t1-@p1" < "t10@p1" < "t1@p1": '-' and '0' before '@'.
+		assert.deepEqual(
+			view.rows.map((ref) => view.project(ref).id),
+			["t1-@p1", "t10@p1", "t1@p1"],
+		);
+	});
+
+	// The place key per viewer (round 4, Opus S2): a person's comparisons read their memoized key of a container.
+	it("a comparison over a person's view grouped by place builds no place key: a row changed reads the memo", async (t) => {
+		const { world, write, put, tables } = await setUp(t);
+		await write((tx) => {
+			for (let i = 0; i < 64; i++) put.line(tx, `s${i}`, PROJECTS[i % 4]!, { kind: Session.name });
+		});
+		const view = world.views.open("places-cy", specs(0).get("places-cy")!);
+		assert.equal(view.rows.length, 64);
+		const pathNames = t.mock.method(world.views, "pathNames");
+		const { compared } = view.counts;
+		await write((tx) => tx.update(tables.workspaces, { workspace: "s9" }, { name: "zz", sort: "zz", touchedAt: 1 }));
+		assert.ok(view.counts.compared - compared >= 6, `${view.counts.compared - compared} comparisons`);
+		assert.equal(pathNames.mock.callCount(), 0);
+		// Last in its place's group (p1), by its new name.
+		const p1 = view.rows.filter((ref) => !isLink(ref) && ref.parent === "p1");
+		assert.equal(keyOfRef(p1.at(-1)!), "s9");
+	});
+
+	it("names a container in a person's place key only while they are present there, its id otherwise", async (t) => {
+		const { world, write, put, tables } = await setUp(t);
+		await write((tx) => {
+			put.line(tx, "s0", "p1", { kind: Session.name });
+			put.member(tx, "s0", { kind: "person", person: "cy" });
+			tx.update(tables.workspaces, { workspace: "p1" }, { name: "Project One", sort: foldName("Project One") });
+		});
+		const view = world.views.open("places-cy", specs(0).get("places-cy")!);
+		const key = () => view.project(view.rows.find((ref) => keyOfRef(ref) === "s0")!).g;
+		assert.equal(key(), ["coding", "project one"].join("\u0001"));
+		// Cy hidden at p1 (she comes from Pi): present in s0 alone (put in there), p1 is named by its id now.
+		await write((tx) =>
+			tx.put(tables.switches, {
+				workspace: "p1",
+				itemKey: "person/cy",
+				item: { kind: "party", party: { kind: "person", person: "cy" } },
+				shown: false,
+			}),
+		);
+		assert.equal(key(), ["coding", "p1"].join("\u0001"));
+		assert.ok(world.views.held().paths > 0);
 	});
 
 	it("a comparison builds no lookup key: things in leaves, grouped by place, read their places by one reused key", async (t) => {

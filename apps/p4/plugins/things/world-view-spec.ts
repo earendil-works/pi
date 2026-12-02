@@ -6,12 +6,20 @@
 // named; the World refuses a spec naming a mark nobody declares or a summary field a selected kind doesn't declare.
 // The rows a view holds are the cached records themselves (`world-view.ts`); a page reads them through a list window.
 //
+// A plugin registers what a screen shows as a World view by name (`defineWorldView`, served with `serveWorldViews`): its
+// spec without the viewer (the caller), the scope (the screen's workspace), `since` and `keep` (the screen's, sent to
+// its list object): a page names a registered view, never sends a spec. A row carries the view's order as fields of its
+// own (`ViewRow`'s `g`, `m1`, `n1`, `m2`, `n2`, `t` and its `id`, `ViewRowOrder`), so a list's kept end, which Chord
+// keeps as those fields, is restored exactly after a restart.
+//
 // Import order: `/v1` is the entry (see `contract.ts`).
 
 import {
 	arr,
 	bool,
+	checkValue,
 	int,
+	type JsonValue,
 	lit,
 	map,
 	nul,
@@ -19,6 +27,8 @@ import {
 	obj,
 	oneOf,
 	opt,
+	ordered,
+	type Schema,
 	type Static,
 	str,
 	union,
@@ -95,11 +105,9 @@ export const Of = union([
 /** Which rows a view selects (see `Of`). */
 export type Of = Static<typeof Of>;
 
-/** A view (see the file's head). */
-export const ViewSpec = obj({
-	viewer: Viewer,
+/** What a registered World view says (a `ViewSpec` without its viewer, scope, `since` and `keep`). */
+const WORLD_VIEW = {
 	of: Of,
-	under: str(),
 	/** `here`: right in `under`; `below`: anywhere under it but inside leaves (sessions); `everything`: theirs too. */
 	depth: oneOf("here", "below", "everything"),
 	where: opt(Where),
@@ -107,6 +115,19 @@ export const ViewSpec = obj({
 	sort: arr(Sort, { max: 3 }),
 	/** Rows grouped by where they are (the names down to their workspace) or by kind, groups in that order. */
 	group: opt(oneOf("where", "kind")),
+};
+
+/** A registered World view's spec (see the file's head). */
+export const WorldViewSpec = obj(WORLD_VIEW);
+
+/** A registered World view's spec (see `WorldViewSpec`). */
+export type WorldViewSpec = Static<typeof WorldViewSpec>;
+
+/** A view (see the file's head). */
+export const ViewSpec = obj({
+	viewer: Viewer,
+	under: str(),
+	...WORLD_VIEW,
 	since: opt(int()),
 	/** The screen's rows kept whatever `where` says (its open sessions): as many as it has open. */
 	keep: opt(arr(str())),
@@ -115,21 +136,63 @@ export const ViewSpec = obj({
 /** A view (see `ViewSpec`). */
 export type ViewSpec = Static<typeof ViewSpec>;
 
+/** A World view as a plugin registers it and a page names it: its name (`<plugin>.<view>`) and its spec. */
+export type WorldView = { readonly name: string; readonly spec: WorldViewSpec };
+
+/** A World view's name: a plugin's name, a dot, the view's (lowercase words joined by `-`). */
+const WORLD_VIEW_NAME = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
+
+/**
+ * Defines World view `name` (`<plugin>.<view>`) of `spec`, checked here: the spec against its schema (it is code, so a
+ * wrong one is the plugin's bug, thrown at load) and the sort rule the schema can't state. What the World checks when
+ * a view opens (a mark nobody declares, a summary field a selected kind lacks) depends on what is installed then.
+ */
+export function defineWorldView(name: string, spec: WorldViewSpec): WorldView {
+	if (!WORLD_VIEW_NAME.test(name)) throw new Error(`defineWorldView: "${name}" is no <plugin>.<view>`);
+	const reason = checkValue(WorldViewSpec, spec) ?? sortRefusal(spec.sort);
+	if (reason !== undefined) throw new Error(`defineWorldView: ${name}: ${reason}`);
+	return { name, spec };
+}
+
+/** Why `sort` breaks the sort rule (at most two number or mark keys, then at most one text key, last), or none. */
+export function sortRefusal(sort: readonly Sort[]): string | undefined {
+	const texts = sort.filter((key) => key.by === "name" || key.by === "kind" || key.by === "where");
+	return sort.length - texts.length > 2 || texts.length > 1 || (texts.length === 1 && sort.at(-1) !== texts[0])
+		? "a view sorts by at most two numbers, then at most one text"
+		: undefined;
+}
+
+/** A summary's field value: strict JSON, checked at its write (`row-facts.ts`), which `unknown` can't say. */
+const SummaryValue = unknown() as Schema<JsonValue>;
+
 /**
  * A row as a view shows it, for any kind: its id (a link's: `<thing>@<workspace>`), where it is (a workspace's parent,
  * a thing's link), its kind, name, facts, summary (`null`: none, or not migrated yet) and the viewer's marks the view
- * reads, by name.
+ * reads, by name; and its place in the view's order (`ViewRowOrder`): `g` its group (its kind, or where it is: the
+ * folded names down to it of the workspaces its viewer is present in, an id for one they aren't, so no hidden name
+ * leaves the server; `""` ungrouped), each of the view's number keys as two fields, `m` (true when the row has no
+ * value: it sorts last either way) and `n` (the value, negated for a descending key; 0 when missing), and `t` its text
+ * key (`""` for none).
  */
 export const ViewRow = obj({
 	id: str(),
+	g: str(),
+	m1: bool(),
+	n1: num(),
+	m2: bool(),
+	n2: num(),
+	t: str(),
 	at: str(),
 	kind: str(),
 	name: str(),
 	touchedAt: int(),
 	attention: oneOf(...ATTENTION),
-	summary: union([map(unknown()), nul()]),
+	summary: union([map(SummaryValue), nul()]),
 	marks: map(union([bool(), num(), str()])),
 });
 
 /** A row as a view shows it (see `ViewRow`). */
 export type ViewRow = Static<typeof ViewRow>;
+
+/** A view's rows in its order (see `ViewRow`): what a World view's list declares, the id last. */
+export const ViewRowOrder = ordered(ViewRow, { key: ["id"], order: ["g", "m1", "n1", "m2", "n2", "t", "id"] });

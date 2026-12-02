@@ -200,6 +200,7 @@ export {
 	useWhoMay,
 	useWorkspace,
 	useWorkspacePeople,
+	useWorldView,
 	type ViewChoice,
 	type ViewOwner,
 	type ViewPick,

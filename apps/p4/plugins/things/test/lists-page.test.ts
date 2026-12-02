@@ -22,7 +22,7 @@ import {
 import { BROWSER_SKIP, Browser, type OpenedPage } from "@earendil-works/p4/v1/testing";
 import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
 import { eventually } from "../../../test/until.ts";
-import { type PageWorld, pageWorld, recordFrames, sentHolds } from "./page-world.ts";
+import { type PageWorld, pageWorld, recordFrames, sentFrames, sentHolds } from "./page-world.ts";
 
 /** The probe, the fixtures behind the children and roots lists, and a second kind (cards) for `of`. */
 const PLUGINS = ["test/plugins/things-fixtures", "test/plugins/lists-probe", "test/plugins/chrome-kinds"];
@@ -200,6 +200,34 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				[w.team],
 			);
 			assert.equal(located.row!.thing, ledger);
+		});
+	});
+
+	it("useWorldView: its registered view's rows, `since` and `keep` sent, and sent again when the hold is live anew", async () => {
+		await probing(async (w) => {
+			const ids: string[] = [];
+			for (let i = 0; i < 60; i += 1) ids.push(await w.workspace(`W${String(i).padStart(2, "0")}`, w.team));
+			// Since far ahead: only the kept ones, the end of the first page's 50 moved on by `more`.
+			const kept = ids.filter((_, i) => i % 2 === 0);
+			await w.recordFrames();
+			await w.probe("world", { since: String(9_000_000_000_000), keep: kept.join(",") });
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 30 && a.moreAfter === false`);
+			assert.deepEqual(
+				(await answer(w.page)).rows!.map(({ name }) => name),
+				Array.from({ length: 30 }, (_, i) => `W${String(2 * i).padStart(2, "0")}`),
+			);
+			// Without `since` and `keep` every one (a page of 50): what a hold's source has until they are sent.
+			await w.probe("world");
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 50 && a.moreAfter === true`);
+			await w.probe("world", { since: String(9_000_000_000_000), keep: kept.join(",") });
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 30`);
+			// A reload (the recorder starts over with the new document): its hold sends both again, two calls after it.
+			await w.page.browser.reload();
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 30`);
+			const after = await sentFrames(w.page);
+			const held = after.findIndex((frame) => frame.kind === "hold" && frame.contract === "things.view-list");
+			assert.ok(held >= 0);
+			assert.ok(after.slice(held).filter((frame) => frame.kind === "call").length >= 2);
 		});
 	});
 

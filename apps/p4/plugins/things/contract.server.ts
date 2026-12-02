@@ -25,6 +25,7 @@ import {
 	type NativeWatchable,
 	nul,
 	num,
+	type OrderedValueObserver,
 	obj,
 	oneOf,
 	opt,
@@ -49,7 +50,10 @@ import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import type { PickCursor, Picked, PickSource } from "./picker.ts";
 import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
-import type { Attachment, GroupAttachment } from "./world.ts";
+import type { Attachment, GroupAttachment, ViewSource } from "./world.ts";
+import type { Ref } from "./world-view.ts";
+import type { WorldView } from "./world-view-spec.ts";
+import type { ViewHold } from "./world-views.ts";
 
 /**
  * What redeeming an invite link did (`InviteWrites.redeem`): refused (nothing written); a person signed in already put
@@ -583,6 +587,11 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<FollowAttachment<unknown> | undefined>;
+	/**
+	 * Attaches one screen to the World view `source` names (its source object follows it, `world-view-list.ts`): the
+	 * view's rows (cached records, projected by the hold's `project`), re-pointed by `point`; `undefined` once ended.
+	 */
+	view(source: ViewSource, observer: OrderedValueObserver<Ref>, context: Context): Promise<ViewHold | undefined>;
 	/** Attaches to what `caller` may do with `group` (`GroupAccess` follows it); `undefined` once ended. */
 	group(
 		group: string,
@@ -676,6 +685,14 @@ export const KindHooks = defineRegistry<KindHook, ReadonlyMap<string, TableItem<
 
 /** Every declared mark, by name, each with its plugin (`serveMarks`: the first by plugin name wins a name). */
 export const ThingMarks = defineRegistry<Mark, ReadonlyMap<string, TableItem<Mark>>>("things.marks", { version: 1 });
+
+/**
+ * Every registered World view, by name, each with its plugin (`serveWorldViews`: the first by plugin name wins a
+ * name): what a screen's `ViewList` names.
+ */
+export const WorldViews = defineRegistry<WorldView, ReadonlyMap<string, TableItem<WorldView>>>("things.world-views", {
+	version: 1,
+});
 
 /**
  * Ends every sign-in of the persons a commit removed (the cleanup of a source): the sign-in plugin contributes it; the

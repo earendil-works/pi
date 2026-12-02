@@ -2,13 +2,16 @@
 // (`view`: the screen's id, `useScreenId`), admitted for the caller present in its workspace (`RootsList`: any person;
 // `PickerList`: Manage people or Manage ticks there), its rows a Chord list (`listOf`) a screen loads more of. Filters
 // are flat params: a kind's or interface's name (`of`, `""`: any), where things come from (`from`), the workspace
-// kinds (`kinds`, their sorted names joined by `/`). The server side (who sees what) is the things layer's World
+// kinds (`kinds`, their sorted names joined by `/`). A registered World view is one list object per screen too
+// (`ViewList`, named by the view's registered name). The server side (who sees what) is the things layer's World
 // (ERNDL-1379); the page side is `lists-page.ts`.
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 
 import {
+	arr,
 	bool,
+	int,
 	listOf,
 	lit,
 	method,
@@ -25,6 +28,7 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import { Origin, Party } from "./contract.ts";
+import { ViewRow } from "./world-view-spec.ts";
 
 /**
  * A search query's wire bound: a name is at most 200 characters, so a query saying something about one is never
@@ -210,4 +214,31 @@ export const PickerList = remote("things.picker-list", {
 	admission: obj({}),
 	state: { list: listOf(PickerRow) },
 	methods: { more: method(), search: method(Query) },
+});
+
+/**
+ * A page's id set's wire bound (things-decisions 167): the rows one screen keeps whatever its view's `where` says (its
+ * open sessions, a tab per target until closed). The ids are kept by one screen's view and each costs a touch when
+ * it changes; a screen holds far fewer.
+ */
+export const KEEP_MAX = 10_000;
+
+/**
+ * One screen's list of a registered World view (`useWorldView`; target §14, "World views"): `worldView` its registered
+ * name, `scope` the workspace it is under, the viewer the caller (a person present in `scope`; a view selecting thing
+ * kinds an owner's only; an unknown name denied). Its `since` and `keep` are the screen's, sent as calls (an array is
+ * no param) and kept by its source until the next: `since` the time its `since` conditions compare with, `keep` the
+ * ids it keeps whatever `where` says.
+ */
+export const ViewList = remote("things.view-list", {
+	version: 1,
+	params: { view: str(), worldView: str(), scope: str() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(ViewRow) },
+	methods: {
+		more: method(),
+		since: method(int({ min: 0 })),
+		keep: method(arr(str({ max: 100 }), { max: KEEP_MAX })),
+	},
 });

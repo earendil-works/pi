@@ -108,6 +108,7 @@ export {
 	ThingListRow,
 	ThingRowOrder,
 	ThingsList,
+	ViewList,
 } from "../../../plugins/things/lists.ts";
 export { Locate, LocateAnswer } from "../../../plugins/things/locate.ts";
 export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things/makes.ts";
@@ -115,6 +116,13 @@ export { defineMark, type Mark, type MarkValue, MyMarks } from "../../../plugins
 export { defineSummary, type SummaryDeclaration, type SummaryField } from "../../../plugins/things/summary.ts";
 export { Cell, CellValue, Column, Line, LineOrder, WhoMay } from "../../../plugins/things/who-may.ts";
 export { defineWorkspace, Pi, Plain, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
+export {
+	defineWorldView,
+	ViewRow,
+	ViewRowOrder,
+	type WorldView,
+	WorldViewSpec,
+} from "../../../plugins/things/world-view-spec.ts";
 export {
 	LINK_PROTOCOL,
 	P4Principal,

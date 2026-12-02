@@ -31,6 +31,7 @@ import {
 	type FollowAttachment,
 	type FollowObserver,
 	type JsonValue,
+	type OrderedValueObserver,
 	reportError,
 	type Schema,
 	type Static,
@@ -68,9 +69,9 @@ import {
 import type { SummaryReads } from "./summaries.ts";
 import { whoMayHead } from "./who-may-lines.ts";
 import { type AskedSource, RowsSource, type RowsSpec, type Shows, ValueSource } from "./world-rows.ts";
-import type { ViewerState } from "./world-view.ts";
-import type { ViewSpec } from "./world-view-spec.ts";
-import { Views } from "./world-views.ts";
+import type { Ref, ViewerState } from "./world-view.ts";
+import type { ViewSpec, WorldView } from "./world-view-spec.ts";
+import { type ViewHold, Views } from "./world-views.ts";
 
 /** What a workspace gives a caller: each thing with an answer, by thing id. */
 export type Answers = Readonly<Record<string, Answer>>;
@@ -151,14 +152,24 @@ const NO_ANSWERS: Answers = {};
 const NO_STRINGS: ReadonlySet<string> = new Set();
 
 /**
- * What a World reads besides its caches, now: the kinds, the Make catalog, the declared marks, and each kind's summary
- * in use (the store's, `summaries.ts`).
+ * What a World reads besides its caches, now: the kinds, the Make catalog, the declared marks, each kind's summary in
+ * use (the store's, `summaries.ts`), and the registered World views (`WorldViews`).
  */
 export type WorldSources = {
 	readonly kinds: () => Kinds;
 	readonly catalog: () => MakeCatalog;
 	readonly marks: () => ReadonlyMap<string, TableItem<Mark>>;
 	readonly summaries: SummaryReads;
+	readonly worldViews: () => ReadonlyMap<string, TableItem<WorldView>>;
+};
+
+/** Which registered World view one screen asks for, as whom, where, with its `since` and `keep`. */
+export type ViewSource = {
+	readonly worldView: string;
+	readonly person: string;
+	readonly scope: string;
+	readonly since: number;
+	readonly keep: readonly string[];
 };
 
 /** The World of one store object: `attach` for `Gives`, `attachGroup` for `GroupAccess`, `views` for lists. */
@@ -168,6 +179,7 @@ export class World {
 	/** Builds the make catalog from the kinds and workspace kinds now (`catalogChanged`, `kindsChanged`). */
 	readonly #makeCatalog: () => MakeCatalog;
 	#catalog: MakeCatalog | undefined;
+	readonly #worldViews: () => ReadonlyMap<string, TableItem<WorldView>>;
 	/** The store attempt's context: what the World's own work after commits runs under. */
 	readonly #context: Context;
 	/** The grants a kind cannot read, reported once each for this World's life. */
@@ -210,10 +222,11 @@ export class World {
 	#closed = false;
 
 	/** The World over caches `c`, reading what `sources` give, its own work under `context` (the store attempt's). */
-	constructor(c: Caches, { kinds, catalog, marks, summaries }: WorldSources, context: Context) {
+	constructor(c: Caches, { kinds, catalog, marks, summaries, worldViews }: WorldSources, context: Context) {
 		this.c = c;
 		this.#kinds = kinds;
 		this.#makeCatalog = catalog;
+		this.#worldViews = worldViews;
 		this.#context = context;
 		this.rules = new AccessRules({
 			reads: c,
@@ -304,6 +317,24 @@ export class World {
 		this.views.redeclared();
 	}
 
+	/**
+	 * Attaches one screen's `observer` to the World view `source` names, as its person sees it under its scope (the
+	 * view of the same key shared, else opened: `Views.attach`); `undefined` once closed.
+	 */
+	async attachView(source: ViewSource, observer: OrderedValueObserver<Ref>): Promise<ViewHold | undefined> {
+		if (!this.open) return undefined;
+		const { worldView, person, scope, since, keep } = source;
+		const registered = this.#worldViews().get(worldView)?.value.spec;
+		const frame = { viewer: { kind: "person", person } as const, under: scope, since, keep };
+		return this.views.attach(worldView, registered, frame, observer, this.#context);
+	}
+
+	/** The registered World views changed: the views of each name whose spec is another built again with it. */
+	worldViewsChanged(): void {
+		const registered = this.#worldViews();
+		this.views.reregistered((name) => registered.get(name)?.value.spec);
+	}
+
 	/** What the computed lists read (`list-rows.ts`): the access rules with the memos, the caches, the kinds now. */
 	listReads(): ListReads {
 		return { rules: this.rules, c: this.c, kinds: this.#kinds };
@@ -388,7 +419,7 @@ export class World {
 		this.#memoKids.clear();
 		for (const observer of observers) observer.end({ kind: "failed", error });
 		for (const list of lists) list.end(error);
-		this.views.closeAll();
+		this.views.closeAll(error);
 	}
 
 	/**
