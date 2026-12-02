@@ -28,6 +28,8 @@ export function TabBar({ group, panes, insertAt, onShow, onClose, onDrag }: TabB
 	const scroller = useRef<HTMLDivElement>(null);
 	const hidden = useHiddenTabs(scroller, group.tabs);
 	const shown = group.tabs.filter((id) => panes.has(id));
+	// Whether a tab has a closable one to its right, from one walk: the bar renders on every drag move.
+	const lastClosable = shown.findLastIndex((id) => panes.get(id)!.closable);
 	const insert = <span className={styles.insert} data-pane-insert="" />;
 	return (
 		<div className={styles.bar}>
@@ -39,14 +41,11 @@ export function TabBar({ group, panes, insertAt, onShow, onClose, onDrag }: TabB
 								{insertAt === index ? insert : null}
 								<PaneTab
 									id={id}
-									pane={panes.get(id)!}
+									index={index}
+									shown={shown}
+									panes={panes}
 									active={id === group.active}
-									others={closable(
-										panes,
-										shown.filter((other) => other !== id),
-									)}
-									after={closable(panes, shown.slice(index + 1))}
-									all={closable(panes, shown)}
+									closesRight={index < lastClosable}
 									onClose={onClose}
 									onDrag={onDrag}
 								/>
@@ -62,34 +61,45 @@ export function TabBar({ group, panes, insertAt, onShow, onClose, onDrag }: TabB
 }
 
 /**
- * One tab with its context menu (Close, Close others, Close to the right, Close all, of the closable panes given): a
- * close from the menu runs once the closed menu has been painted (`useMenuPick`), since it moves the history.
+ * One tab with its context menu (Close, Close others, Close to the right, Close all, of the closable panes among the
+ * group's `shown` tabs, chosen at the click): a close from the menu runs once the closed menu has been painted
+ * (`useMenuPick`), since it moves the history.
  */
-function PaneTab(props: {
+function PaneTab({
+	id,
+	index,
+	shown,
+	panes,
+	active,
+	closesRight,
+	onClose,
+	onDrag,
+}: {
 	readonly id: string;
-	readonly pane: Pane;
+	readonly index: number;
+	readonly shown: readonly string[];
+	readonly panes: ReadonlyMap<string, Pane>;
 	readonly active: boolean;
-	readonly others: readonly string[];
-	readonly after: readonly string[];
-	readonly all: readonly string[];
+	/** Whether a closable tab is to its right (Close to the right is offered). */
+	readonly closesRight: boolean;
 	readonly onClose: (panes: readonly string[]) => void;
 	readonly onDrag: (pane: string, event: ReactPointerEvent) => void;
 }) {
 	const { t } = useMessages(messages);
 	const menu = useMenuPick();
-	const { id, pane, onClose } = props;
-	const close = (ids: readonly string[]) => menu.pick(() => onClose(ids));
+	const pane = panes.get(id)!;
+	const close = (ids: readonly string[]) => menu.pick(() => onClose(closable(panes, ids)));
 	return (
 		<ContextMenu.Root {...menu.root}>
 			<ContextMenu.Trigger
-				render={<span className={styles.tab} data-active={props.active ? "" : undefined} data-pane-tab={id} />}
+				render={<span className={styles.tab} data-active={active ? "" : undefined} data-pane-tab={id} />}
 			>
 				<Tabs.Tab
 					value={id}
 					onAuxClick={(event) => {
 						if (event.button === MIDDLE && pane.closable) onClose([id]);
 					}}
-					onPointerDown={(event) => props.onDrag(id, event)}
+					onPointerDown={(event) => onDrag(id, event)}
 				>
 					{pane.title}
 				</Tabs.Tab>
@@ -105,11 +115,13 @@ function PaneTab(props: {
 						<ContextMenu.Item disabled={!pane.closable} onClick={() => close([id])}>
 							{t("closeTab")}
 						</ContextMenu.Item>
-						<ContextMenu.Item onClick={() => close(props.others)}>{t("closeOthers")}</ContextMenu.Item>
-						<ContextMenu.Item disabled={props.after.length === 0} onClick={() => close(props.after)}>
+						<ContextMenu.Item onClick={() => close(shown.filter((other) => other !== id))}>
+							{t("closeOthers")}
+						</ContextMenu.Item>
+						<ContextMenu.Item disabled={!closesRight} onClick={() => close(shown.slice(index + 1))}>
 							{t("closeRight")}
 						</ContextMenu.Item>
-						<ContextMenu.Item onClick={() => close(props.all)}>{t("closeAll")}</ContextMenu.Item>
+						<ContextMenu.Item onClick={() => close(shown)}>{t("closeAll")}</ContextMenu.Item>
 					</ContextMenu.Popup>
 				</ContextMenu.Positioner>
 			</ContextMenu.Portal>

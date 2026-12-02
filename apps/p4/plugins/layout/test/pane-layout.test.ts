@@ -1,11 +1,12 @@
 // The pane layout in a browser (`pane-layout.tsx`, `pane-splits.tsx`, `tab-bar.tsx`, `pane-chips.tsx`), nested: the
-// test app's tabs host (`test/plugins/test-app/`) shows a tab whose view is itself a layout of two panes. A tab
-// dragged to a group's edge splits that group, in its own layout only; a tab dragged out over the outer layout
-// changes neither; a drag from outside a layout is taken where the host accepts outside drops; the close menu's
-// "Close others" and a middle click close through the host; an overflowing tab bar's "+n" menu lists the hidden tabs and
-// shows one picked, both picks moving the history only once their menu is gone. A drag changes the arrangement only: dragging the focused
-// tab or another one to a group's edge adds no history entry and keeps the focus (the address). Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// test app's tabs host (`test/plugins/test-app/`) shows a tab whose view is itself a layout of two panes. A tab dragged
+// to a group's edge splits that group, in its own layout only; a tab dragged out over the outer layout changes neither;
+// a drag from outside a layout is taken where the host accepts outside drops; the close menu's "Close others" and a
+// middle click close through the host ("Close to the right" offered only with a tab to the right); an overflowing tab
+// bar's "+n" menu lists the hidden tabs and shows one picked, both picks moving the history only once their menu is
+// gone. A drag changes the arrangement only: dragging the focused tab or another one to a group's edge adds no history
+// entry and keeps the focus (the address). A bar reads each pane a bounded number of times, however many tabs it has.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -123,6 +124,13 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 				`(() => { const tab = document.querySelector("[data-items] [data-pane-tab='p1']"); const r = tab.getBoundingClientRect(); tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 })); })()`,
 			);
 			await page.browser.wait(`document.querySelector("[data-pane-menu='p1']") !== null`);
+			// p2, closable, is to p1's right: Close to the right is offered.
+			assert.equal(
+				await page.browser.evaluate(
+					`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close to the right").hasAttribute("data-disabled")`,
+				),
+				false,
+			);
 			await page.browser.evaluate(
 				`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close others").click()`,
 			);
@@ -131,6 +139,19 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 				(await historyMoves(page)).filter((move) => move.popup),
 				[],
 			);
+			// The last tab has none to its right.
+			await page.browser.evaluate(
+				`(() => { const tab = document.querySelector("[data-items] [data-pane-tab='p1']"); const r = tab.getBoundingClientRect(); tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 })); })()`,
+			);
+			await page.browser.wait(`document.querySelector("[data-pane-menu='p1']") !== null`);
+			assert.equal(
+				await page.browser.evaluate(
+					`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close to the right").hasAttribute("data-disabled")`,
+				),
+				true,
+			);
+			await page.browser.escape();
+			await page.browser.wait(`document.querySelector("[data-pane-menu='p1']") === null`);
 			await page.browser.evaluate(
 				`document.querySelector("[data-items] [data-pane-tab='p1'] [role='tab']").dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 }))`,
 			);
@@ -167,6 +188,47 @@ describe("a drag and the history", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(await page.browser.history(), before, pane);
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-items]").dataset.focused`), "p1");
 			}
+		});
+	});
+});
+
+/** What the page runs before its own scripts: every keyed read of a pane `cost-<i>` counted (`paneReads`). */
+const COUNT_READS = `window.paneReads = 0; {
+	const get = Map.prototype.get;
+	Map.prototype.get = function (key) {
+		const found = get.call(this, key);
+		if (typeof key === "string" && key.startsWith("cost-") && found?.closable === true) window.paneReads += 1;
+		return found;
+	};
+}`;
+
+describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
+	// Astra, ERNDL-1271 polish round 1: each tab's close lists were built for every tab at every render (n² reads).
+	it("reads each pane a bounded number of times however many tabs the bar has: its close lists are made at the click", async () => {
+		await paging("anna", async (page, { A }) => {
+			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: COUNT_READS });
+			const reads = async (n: number): Promise<number> => {
+				const keys = Array.from({ length: n }, (_, i) => `cost-${i}`);
+				const grid = {
+					tree: { kind: "group", id: "g1", tabs: keys, active: keys[0] },
+					tabs: Object.fromEntries(keys.map((key) => [key, { piece: [], view: "test-app.wide" }])),
+				};
+				// Stored before anything on the page reads it, then read by a new document (counted from its start).
+				await page.open("/");
+				await page.browser.evaluate(
+					`localStorage.setItem(${JSON.stringify(`p4.grid.anna.tabs.${A}`)}, ${JSON.stringify(JSON.stringify({ lastUse: Date.now(), grid }))})`,
+				);
+				// No tab focused by the address: the host writes nothing before it read the stored grid.
+				await page.open(`/w/${A}?view=test-app.tabs`);
+				await page.browser.reload();
+				await page.browser.wait(`document.querySelectorAll("[data-pane-tabs] [data-pane-tab]").length === ${n}`);
+				return page.browser.evaluate<number>("window.paneReads");
+			};
+			const few = await reads(16);
+			const many = await reads(64);
+			// At most four reads a tab, and four times the tabs about four times the reads (a read per pair of tabs made
+			// 1,266 and 10,209).
+			assert.ok(few > 0 && many <= 4 * 64 && many < 6 * few, `16 tabs: ${few} reads, 64 tabs: ${many}`);
 		});
 	});
 });
