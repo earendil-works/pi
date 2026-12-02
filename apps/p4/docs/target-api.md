@@ -592,7 +592,8 @@ come only through the session's logins. No `tool_search` is installed.
 - **Tools are behind code mode by default:** the harness installs every tool it is given, a kind part's or an
   always-installed (`HarnessPlugins`) extension's, with Durable's `deferred: true` and `callers: ["tools"]` unless it
   says `direct: true`; the harness owns `deferred` and `callers` for every tool, so a tool gives neither (`HarnessTool`
-  refuses them, and the harness drops them from a direct tool that gives them anyway). The model finds such tools with `searchTools`, `describeTool`, `describeNamespace` and calls them from scripts
+  refuses them, and the harness drops them from a direct tool that gives them anyway). The model finds such tools with
+  `searchTools`, `describeTool`, `describeNamespace` and calls them from scripts
   (`await tools.notes_create({ name: "Plan" })`).
 - **Each part is its own namespace** (`Extension.namespace`: `{ name, description, instructions? }`), listed in the
   `codemode` prompt section while the part is installed, also before it has tools.

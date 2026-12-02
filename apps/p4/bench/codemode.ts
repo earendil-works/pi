@@ -15,10 +15,12 @@
 // run (`--release`; from source a worker reads near twice a release's: no budget), and such a run exits non-zero when a
 // worker passed it: the budget is for settled memory. The rows while scripts compute or wait, and the peak, are figures
 // without it: a script's thread is held only while it runs or waits.
-// A quick run (`P4_BENCH_QUICK=1`) starts 3 workers instead of 10 and times fewer scripts and replays.
+// A quick run (`P4_BENCH_QUICK=1`) starts 3 workers instead of 10 and times fewer scripts and replays. Its first line
+// names the checkout's commit (and whether its tree is clean) and Node.
 // Run from apps/p4, with Node 26, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/codemode.ts [--release <dir>]
 
+import { execFileSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -50,7 +52,12 @@ const P4 =
 	release === undefined
 		? COMMAND
 		: [join(release, "install", "node_modules", "@earendil-works", "p4", "dist", "p4.js")];
-console.log(`p4 from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`);
+/** The checkout's head commit, and whether its tree differs from it: the run's numbers are that commit's only if clean. */
+const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const head = `${git("rev-parse", "--short", "HEAD")} (${git("status", "--porcelain").length === 0 ? "clean" : "modified"})`;
+console.log(
+	`commit ${head}; p4 from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`,
+);
 
 const results = benchResults("codemode");
 
