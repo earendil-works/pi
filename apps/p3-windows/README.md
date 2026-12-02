@@ -129,10 +129,10 @@ check` does not cover C#.
   one state machine (`WindowState.cs`, with `NavigationIds.cs`), the model of the page that drives it with the web
   view's events, the sign-in and the failures of calls into the web view (`PageModel.cs`), the window's recoveries
   before a page is shown again (`RecoveryBudget.cs`), a script's failure heard on a later turn (`ScriptFailure.cs`),
-  work nobody awaits (`Unawaited.cs`), the crash log's line, never an error's message (`CrashLine.cs`), the first
-  values' script (`FirstValuesInstaller.cs`), where a link goes (`PageNavigation.cs`), the channel to the Pi
-  (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`), the page's background
-  colour (`PageBackground.cs`).
+  work nobody awaits (`Unawaited.cs`), the crash log's line, the app's own reason, never another error's message
+  (`CrashLine.cs`), the first values' script (`FirstValuesInstaller.cs`), where a link goes (`PageNavigation.cs`), the
+  channel to the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`), the
+  page's background colour (`PageBackground.cs`).
 - `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and the
   keyboard while it is up, the theme, full screen. `PageHost.cs` is one web view: it tells the model of the page
   WebView2's events and does what the model asks. `WebViewBridge.cs` makes the host bridge's calls into WebView2,
