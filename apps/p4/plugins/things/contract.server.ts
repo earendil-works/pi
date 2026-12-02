@@ -583,11 +583,11 @@ export const Things = local("things.things", {
 		/** The answer caller `caller` (`callerKey` of its principal) gets for `thing` in `workspace` now; `null`: none. */
 		answerOf: method(obj({ workspace: str(), thing: str(), caller: str() }), union([Answer, nul()])),
 		/**
-		 * Whether each of `workspaces` is archived now (the sessions waker's check, target §8): its line on disk taken by
-		 * an archive (a live line's ancestors are live, so none is archived from above); ids of no workspace, and of one
-		 * below a removed workspace, are left out. Read by key from the lines and their paths' ancestors (two keyed
-		 * reads), never through the World. Server code only: it has no bound of its own; a caller over the wire is
-		 * bounded at its own method.
+		 * Whether each of `workspaces` is archived now (the sessions start pass's check, target §8): its line on disk
+		 * taken by an archive (a live line's ancestors are live, so none is archived from above); ids of no workspace,
+		 * and of one below a removed workspace, are left out. Read by key from the lines and their paths' ancestors
+		 * (two keyed reads), never through the World. Server code only: it has no bound of its own; a caller over the
+		 * wire is bounded at its own method.
 		 */
 		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
 		/**

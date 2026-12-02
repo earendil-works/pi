@@ -10,7 +10,7 @@
 //   idle in turn), per second;
 // - the facts' start pass over every session, nothing stale and with 1 % stale (reports committed, their facts not
 //   published), and the heap it takes;
-// - the waker's start pass over 2,000 working sessions (300 quick) when a runner appears: to its last start, and
+// - the start pass over 2,000 working sessions (300 quick) when a runner appears: to its last start, and
 //   `Things.archivedOf` over them cold (after a reload of the things plugin) and warm.
 // Run from apps/p4 with Node 26, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/sessions.ts
@@ -20,7 +20,7 @@ import { runInNewContext } from "node:vm";
 import { BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/p4/v1";
 import { callerKey, SessionAgent, Things } from "@earendil-works/p4/v1/server";
 import { OwnAgent, type Report } from "../plugins/sessions/contract.ts";
-import { healFacts, SessionFacts } from "../plugins/sessions/facts.ts";
+import { FactsPublisher, healFacts } from "../plugins/sessions/facts.ts";
 import { SESSIONS as PLUGIN, sessionsServer } from "../plugins/sessions/test/sessions.ts";
 import { eventually } from "../test/until.ts";
 import { benchResults } from "./support/result.ts";
@@ -53,7 +53,6 @@ const report = (seq: number, busy: number): Report =>
 				seq,
 				run: { kind: "idle" },
 				busy: 0,
-				waiting: 0,
 				agents: [],
 				lastMessage: 0,
 				answeredAt: 0,
@@ -156,7 +155,7 @@ results.opsPerSecond("reports through the fence with their facts", perSecond);
 
 // The facts' start pass over every session: nothing stale, then 1 % stale.
 const things = await s.n.host.get(Things, {}, context);
-const facts = await s.n.host.get(SessionFacts, {}, context);
+const facts = await s.n.host.get(FactsPublisher, {}, context);
 const publish = async (session: string) => void (await facts.publish({ session }, context));
 await healFacts(s.store, things, publish, context);
 const clean: number[] = [];
@@ -185,7 +184,7 @@ results.time("the facts' start pass over every session, nothing stale", clean);
 results.memory("the facts' start pass: the heap it takes", passHeap);
 results.time("the facts' start pass over every session, 1 % stale", stale);
 
-// The waker's start pass over the working sessions, and its archived check.
+// The start pass over the working sessions, and its archived check.
 const working = sessions.slice(0, WORKING);
 for (const session of working) {
 	s.current.set(session, "bench-working");
@@ -212,9 +211,9 @@ for (let round = 0; round < ROUNDS; round++) {
 	await things.archivedOf({ workspaces: working }, context);
 	archivedWarm.push(performance.now() - checked);
 }
-results.time("the waker's start pass over the working sessions, to its last start", passes);
-results.time("the waker's archived check over the working sessions, cold", archivedCold);
-results.time("the waker's archived check over the working sessions, warm", archivedWarm);
+results.time("the start pass over the working sessions, to its last start", passes);
+results.time("the start pass's archived check over the working sessions, cold", archivedCold);
+results.time("the start pass's archived check over the working sessions, warm", archivedWarm);
 
 await s.close();
 await results.write();

@@ -1,14 +1,14 @@
-// The reporter on a session's worker (target §9, "A is served on the server"; Durable §5.6, §8.2, §9.1, §9.3): what
-// the session's agents do, from Durable's committed state, sent to the server as `OwnAgent.report`. It follows, with
+// The reporter on a session's worker (target §9, "A is served on the server"; Durable §5.6, §8.2, §9.1, §9.3): what the
+// session's agents do, from Durable's committed state, sent to the server as `OwnAgent.report`. It follows, with
 // synchronous observers that only record (`advance`), each reported conversation's `pi.live` (its run) and its
 // conversation view (its newest entry: the conversation's last activity, a top-level conversation's newest message and
-// answer, and the model its agent uses), and the open harness's deadline publications. The main conversation is always
-// reported, and each subagent the subagents plugin names (`SessionAgents`); one that leaves is reported ended and its
-// observers detached. It sends on a change of what a report carries (field by field: streamed partials and tool output
-// change none of it), one report at a time, the changes since the last applied one folded into the next; a worker's
-// first report and the next after `sendWhole` are whole. An applied report acknowledges the deadline publication it
-// carried to the harness it read it from (the idle rule's other half: the worker may stop once the server has its next
-// wake); `stale` can't come from the worker the base records and is reported; `gone` (the agent thing went) ends it.
+// answer, and the model its agent uses), and the open harness's deadline (its earliest sleep). The main conversation is
+// always reported, and each subagent the subagents plugin names (`SessionAgents`); one that leaves is reported ended
+// and its observers detached. It sends on a change of what a report carries (field by field: streamed partials and tool
+// output change none of it), one report at a time, the changes since the last applied one folded into the next; a
+// worker's first report and the next after `sendWhole` are whole. The next wake is reported for the server's start pass
+// (a worker stays up while a sleep is armed: the harness counts it busy); `stale` can't come from the worker the base
+// records and is reported; `gone` (the agent thing went) ends it.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -27,7 +27,6 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	type ConversationView,
-	type Deadline,
 	LiveDoc,
 	type LiveState,
 	type OpenHarness,
@@ -89,14 +88,14 @@ type Followed = { readonly seen: Seen; readonly detach: () => void };
 type Applied = {
 	readonly run: RunState;
 	readonly busy: number;
-	readonly waiting: number;
 	readonly agents: ReadonlyMap<ConversationKey, AgentInfo>;
 	readonly lastMessage: number;
 	readonly answeredAt: number;
-	readonly deadline: Deadline;
+	/** The earliest sleep's deadline (`null`: none). */
+	readonly wakeAt: number | null;
 };
 
-/** What a report carries now, with the deadline publication and the harness it was read from. */
+/** What a report carries now, with the harness it was read from. */
 type Now = Applied & { readonly harness: OpenHarness };
 
 /** The reporter of one worker (see the file's head). */
@@ -126,7 +125,7 @@ class Reporter {
 		this.#detachAll();
 		this.#harness = harness;
 		if (harness === undefined) return;
-		// The deadline's every publication is reported, and acknowledged by the harness that published it.
+		// Each change of the deadline is reported.
 		void harness.deadline.watch(this.#context).then(
 			(watch) => {
 				if (this.#harness !== harness) return void watch.stop();
@@ -247,12 +246,10 @@ class Reporter {
 		if (harness === undefined) return undefined;
 		const agents = new Map<ConversationKey, AgentInfo>();
 		let busy = 0;
-		let waiting = 0;
 		let lastMessage = 0;
 		let answeredAt = 0;
 		for (const { seen } of this.#followed.values()) {
 			if (seen.run.kind === "busy") busy++;
-			if (seen.run.kind === "waiting") waiting++;
 			if (seen.topLevel) {
 				lastMessage = Math.max(lastMessage, seen.lastActivity);
 				answeredAt = Math.max(answeredAt, seen.answeredAt);
@@ -267,7 +264,8 @@ class Reporter {
 			});
 		}
 		const run = this.#followed.get(MAIN_CONVERSATION)?.seen.run ?? IDLE;
-		return { harness, run, busy, waiting, agents, lastMessage, answeredAt, deadline: harness.deadline.value };
+		const wakeAt = harness.deadline.value.at ?? null;
+		return { harness, run, busy, agents, lastMessage, answeredAt, wakeAt };
 	}
 
 	/** Sends reports while something changed, one at a time (see the file's head). */
@@ -296,7 +294,6 @@ class Reporter {
 					case "applied":
 						this.#applied = located;
 						this.#whole = false;
-						located.harness.acknowledged(located.deadline);
 						break;
 					case "sendWhole":
 						this.#whole = true;
@@ -341,11 +338,10 @@ class Reporter {
 				seq: ++this.#seq,
 				run: now.run,
 				busy: now.busy,
-				waiting: now.waiting,
 				agents: [...now.agents.values()],
 				lastMessage: now.lastMessage,
 				answeredAt: now.answeredAt,
-				wakeAt: now.deadline.at ?? null,
+				wakeAt: now.wakeAt,
 			};
 		}
 		const changed = [...now.agents.values()].filter(
@@ -356,13 +352,11 @@ class Reporter {
 			kind: "changes" as const,
 			...(sameRun(applied.run, now.run) ? {} : { run: now.run }),
 			...(applied.busy === now.busy ? {} : { busy: now.busy }),
-			...(applied.waiting === now.waiting ? {} : { waiting: now.waiting }),
 			...(changed.length === 0 ? {} : { agents: changed }),
 			...(ended.length === 0 ? {} : { ended }),
 			...(applied.lastMessage === now.lastMessage ? {} : { lastMessage: now.lastMessage }),
 			...(applied.answeredAt === now.answeredAt ? {} : { answeredAt: now.answeredAt }),
-			// Every publication is reported (acknowledging it keeps the idle rule), also one with an equal time.
-			...(applied.deadline === now.deadline ? {} : { wakeAt: now.deadline.at ?? null }),
+			...(applied.wakeAt === now.wakeAt ? {} : { wakeAt: now.wakeAt }),
 		};
 		if (Object.keys(report).length === 1) return undefined;
 		return { ...report, seq: ++this.#seq };
@@ -437,8 +431,6 @@ function sameRun(a: RunState, b: RunState): boolean {
 			if (x.since !== y.since || x.rounds !== y.rounds || x.step.kind !== y.step.kind) return false;
 			return x.step.kind !== "tools" || y.step.kind !== "tools" || sameNames(x.step.names, y.step.names);
 		}
-		case "waiting":
-			return b.kind === "waiting";
 		case "failed":
 			return b.kind === "failed" && a.reason === b.reason && a.detail === b.detail;
 		case "stopped":

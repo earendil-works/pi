@@ -1,7 +1,7 @@
 // The plans of the agent thing's store's reads (testing.md rule 5; ERNDL-1250 test 19), as SQLite runs them: each named
-// query searches its index or the key (first page and the page after a bookmark; `agents.due` the wake index bounded
-// on both sides), `agents.all` walks the key in its order (the start pass), none sorts in a temporary B-tree; the
-// report reads A's row by `by_session` and the rows it names by key.
+// query searches its index or the key (first page and the page after a bookmark), `agents.all` walks the key in its
+// order (the facts' start pass), none sorts in a temporary B-tree; the report reads A's row by `by_session` and the
+// rows it names by key.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -51,7 +51,7 @@ describe("the plans of the agent thing's store's reads", () => {
 						currentWorker: (session: string) => current.get(session),
 					}) as unknown as ServerRuntime,
 			});
-			// No runner: the waker waits for one.
+			// No runner: the start pass waits for one.
 			facet.serve(WorkerRunners, { compose: () => undefined });
 		});
 		try {
@@ -75,7 +75,6 @@ describe("the plans of the agent thing's store's reads", () => {
 							seq: 1,
 							run: { kind: "busy" },
 							busy: 1,
-							waiting: 0,
 							agents: ["1", "2"].map((conversation) => ({
 								conversation,
 								name: conversation,
@@ -102,9 +101,7 @@ describe("the plans of the agent thing's store's reads", () => {
 					[() => agents.agents.ofSession.page({ session: "s1" }, 1, context)],
 					`${A}:by_session`,
 				],
-				["agents.working", pages(agents.agents.working, {}), `${A}:working`],
-				["agents.wakes", pages(agents.agents.wakes, { after: 0 }), `${A}:by_wake`],
-				["agents.due", pages(agents.agents.due, { from: 0, to: 200 }), `${A}:by_wake`],
+				["agents.pending", pages(agents.agents.pending, {}), `${A}:pending`],
 				["settings.of", pages(agents.settings.of, { agent: "a1" }), undefined],
 				["conversations.of", pages(agents.conversations.of, { agent: "a1" }), `${C}:by_activity`],
 			]);

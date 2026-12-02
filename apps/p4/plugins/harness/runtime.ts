@@ -5,8 +5,8 @@
 // `settings.ts`), resumes the work left once the holding is applied, the parts are ready and the settings applied
 // (`ready`, as p3's: one bound; a submit waits the same, and neither configures a model), and contributes the open
 // harness (`SessionHarness`), Durable's run settings and what keeps the worker alive (`WorkerBusy`): a runnable task,
-// or a deadline publication the server has not acknowledged (`wakeups.ts`; Durable §5.6: a process that exits when
-// idle hands its next deadline on first). Once the session's work ended (`SessionSettings.ended`: archived or removed)
+// or an armed sleep (`wakeups.ts`; Durable §5.6: without the server taking over its wakes, the process that sleeps
+// stays up and wakes the sleep itself). Once the session's work ended (`SessionSettings.ended`: archived or removed)
 // it aborts every top-level conversation, refuses sends, resumes nothing and keeps the worker up for nothing, so the
 // runner's idle stop ends it; stored work stays, and a session restored while its worker runs takes sends again.
 
@@ -93,8 +93,6 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const changes = self.writable(0);
 	const changed = (): void => changes.set(changes.value + 1);
 	const deadline = self.writable<Deadline>({ at: undefined });
-	/** The last deadline publication the server acknowledged while it was the current one. */
-	const acknowledged = self.writable<Deadline | undefined>(undefined);
 	const wakeups = new Wakeups(active, deadline, () => opened.value.durable.resume());
 	/** Whether the session's work ended (archived or removed): nothing resumes or keeps the worker up, sends refused. */
 	const ended = self.derive([settings], ([now]) => now?.ended === true);
@@ -168,9 +166,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	};
 	self.contribute(
 		WorkerBusy,
-		self.derive([active, deadline, acknowledged, ended], ([now, current, acked, over]) =>
-			!over && (now || (current.at !== undefined && acked !== current)) ? 1 : 0,
-		),
+		self.derive([active, deadline, ended], ([now, { at }, over]) => (!over && (now || at !== undefined) ? 1 : 0)),
 	);
 	self.on(holding, apply);
 	self.on(parts, apply);
@@ -200,11 +196,6 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			return opened.value.durable;
 		},
 		deadline,
-		// Only the current publication of this harness counts: a reply for an older one, or for another harness's (a
-		// reload's), never acknowledges the deadline published now.
-		acknowledged: (publication) => {
-			if (publication === deadline.value) acknowledged.set(publication);
-		},
 		location: (conversation, context) => opened.value.settings.location(conversationId(conversation), context),
 		submit: async (conversation, { text, requestId }, context) => {
 			await ready(context);

@@ -613,8 +613,8 @@ function isolated<T>(plugin: string, run: () => T): T | undefined {
  * The route's admission: a caller reaches a session's worker only while it is let in on the session's agent thing
  * (`SessionAgent`, the contract the base declares and the sessions plugin serves; target-api.md §9), followed live: no
  * worker starts for a caller who would be denied, and one who loses it is cut off. Until a plugin serves it, nobody is
- * admitted. A worker never reaches another session's worker. The server's own holds (its waker, its deliveries) are
- * admitted without asking.
+ * admitted. A worker never reaches another session's worker. The server's own holds (the sessions plugin's start pass,
+ * its deliveries) are admitted without asking.
  */
 export function admitRoute(principal: P4Principal, address: Address<typeof Session>, self: AdmitSelf) {
 	if (principal.kind === "server") return constant(allow(null));

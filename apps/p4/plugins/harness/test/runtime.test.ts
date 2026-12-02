@@ -1,8 +1,7 @@
 // The harness on a session's worker (`runtime.ts`, `worker.ts`; target §6, §19): Durable opened on the worker's store,
 // paused, with the root conversation; work resumes once what the agent holds is applied and ready (no holding given:
 // at once); a submit reaches the model the session chose; the always-installed extensions are in every conversation;
-// the worker counts busy while a sleep's deadline isn't acknowledged; tool results' images are fitted before they are
-// stored.
+// the worker counts busy while a sleep is armed; tool results' images are fitted before they are stored.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
@@ -425,7 +424,7 @@ const Dozer = sleeping("test.dozer", 1_800_000);
 const Napper = sleeping("test.napper", 300);
 
 describe("busy", () => {
-	it("counts busy while a sleep's deadline isn't acknowledged, idle once it is", async () => {
+	it("counts busy while a sleep is armed, idle once none is", async () => {
 		const plugin = defineFacet((_host, self) =>
 			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper, Dozer] })]),
 		);
@@ -435,50 +434,31 @@ describe("busy", () => {
 		});
 		const harness = await world.harness(context);
 		const busy = await world.host.registry(WorkerBusy, context);
-		await harness.durable.commit(
+		const late = await harness.durable.commit(
 			(tx) =>
 				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
 			context,
 		);
-		const published = await until(harness.deadline, ({ at }) => at !== undefined, context);
+		const first = await until(harness.deadline, ({ at }) => at !== undefined, context);
 		await eventually(
 			() => busy.value,
 			(value) => value === 1,
 		);
-		harness.acknowledged(published);
-		await eventually(
-			() => busy.value,
-			(value) => value === 0,
-		);
-		// A later publication with a deadline keeps it busy until that one is acknowledged.
-		await harness.durable.commit(
-			(tx) =>
-				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
-			context,
-		);
-		assert.equal(harness.deadline.value, published, "a later sleep leaves the earliest deadline");
+		// An earlier sleep is a new deadline, still busy.
 		const early = await harness.durable.commit(
 			(tx) =>
 				tx.createTask(Dozer, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
 			context,
 		);
-		const next = await until(harness.deadline, (value) => value !== published, context);
-		await eventually(
-			() => busy.value,
-			(value) => value === 1,
-		);
-		harness.acknowledged(published);
-		assert.equal(busy.value, 1, "an older publication's acknowledgement counts for nothing");
-		harness.acknowledged(next);
+		await until(harness.deadline, (value) => value !== first && value.at !== undefined, context);
+		assert.equal(busy.value, 1);
+		await harness.durable.abortTask(early, context);
+		await harness.durable.abortTask(late, context);
+		await until(harness.deadline, ({ at }) => at === undefined, context);
 		await eventually(
 			() => busy.value,
 			(value) => value === 0,
 		);
-		// A late reply for the older publication never takes the current one's acknowledgement back.
-		harness.acknowledged(published);
-		await settledFor(20);
-		assert.equal(busy.value, 0, "an older reply regressed the current acknowledgement");
-		await harness.durable.abortTask(early, context);
 	});
 });
 
@@ -1129,8 +1109,21 @@ describe("the ready bound", () => {
 /** The runner plugin on the worker: it stops the worker once idle for its idle time. */
 const RUNNER = { name: "@earendil-works/p4-runner", facet: runnerWorker };
 
+/** A task that sleeps until its input (an epoch time), then ends. */
+const SleepUntil = defineTask<number, { phase: "sleep" } | { phase: "end" }, null>({
+	name: "test.sleep-until",
+	version: 1,
+	initial: () => ({ phase: "sleep" }),
+	phases: {
+		sleep: (task, runtime, ctx) => runtime.sleepUntil(task.input, { phase: "end" }, ctx),
+		end: (_task, runtime, ctx) =>
+			runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), ctx),
+	},
+	abort: (_task, runtime, ctx) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
+});
+
 describe("the runner's idle stop", () => {
-	it("waits while a sleep's deadline isn't acknowledged, and stops the worker once it is", async () => {
+	it("waits while a sleep is armed, and stops the worker once none is", async () => {
 		const plugin = defineFacet((_host, self) =>
 			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper] })]),
 		);
@@ -1141,20 +1134,47 @@ describe("the runner's idle stop", () => {
 			facets: [{ name: "test.plugin", facet: plugin }, RUNNER],
 		});
 		const harness = await world.harness(context);
-		await harness.durable.commit(
+		const sleeper = await harness.durable.commit(
 			(tx) =>
 				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
 			context,
 		);
-		const published = await until(harness.deadline, ({ at }) => at !== undefined, context);
-		// Several idle times pass with every task parked: the unacknowledged deadline keeps the worker.
+		await until(harness.deadline, ({ at }) => at !== undefined, context);
+		// Several idle times pass with every task parked: the armed sleep keeps the worker.
 		await settledFor(idleMs * 5);
 		assert.equal(world.closes(), 0);
-		harness.acknowledged(published);
+		await harness.durable.abortTask(sleeper, context);
 		await eventually(
 			() => world!.closes(),
 			(count) => count === 1,
 		);
+	});
+
+	it("stops a worker once its last sleep ran", async () => {
+		const plugin = defineFacet((_host, self) =>
+			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [SleepUntil] })]),
+		);
+		world = await harnessWorld(context, {
+			session: false,
+			idleMs: 50,
+			facets: [{ name: "test.plugin", facet: plugin }, RUNNER],
+		});
+		const harness = await world.harness(context);
+		await harness.durable.commit(
+			(tx) =>
+				tx.createTask(SleepUntil, Date.now() + 100, {
+					ownership: { kind: "conversation" },
+					conversationId: ROOT_CONVERSATION_ID,
+				}),
+			context,
+		);
+		await until(harness.deadline, ({ at }) => at !== undefined, context);
+		const closes = world.closes();
+		await eventually(
+			() => world!.closes(),
+			(count) => count > closes,
+		);
+		assert.equal(harness.deadline.value.at, undefined);
 	});
 });
 
@@ -1348,144 +1368,6 @@ describe("GC", () => {
 		source = undefined;
 		held = undefined;
 		assert.ok(await collected(refs));
-	});
-});
-
-/** A task that sleeps until its input (an epoch time), then ends. */
-const SleepUntil = defineTask<number, { phase: "sleep" } | { phase: "end" }, null>({
-	name: "test.sleep-until",
-	version: 1,
-	initial: () => ({ phase: "sleep" }),
-	phases: {
-		sleep: (task, runtime, ctx) => runtime.sleepUntil(task.input, { phase: "end" }, ctx),
-		end: (_task, runtime, ctx) =>
-			runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), ctx),
-	},
-	abort: (_task, runtime, ctx) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
-});
-
-describe("the idle handover", () => {
-	it("never stops on an old acknowledgement of the same deadline (a sleep, cleared, then again at the same ms)", async () => {
-		const plugin = defineFacet((_host, self) =>
-			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [SleepUntil] })]),
-		);
-		const idleMs = 50;
-		world = await harnessWorld(context, {
-			session: false,
-			idleMs,
-			facets: [{ name: "test.plugin", facet: plugin }, RUNNER],
-		});
-		const harness = await world.harness(context);
-		const busy = await world.host.registry(WorkerBusy, context);
-		const when = Date.now() + 60_000;
-		const sleep = () =>
-			harness.durable.commit(
-				(tx) =>
-					tx.createTask(SleepUntil, when, {
-						ownership: { kind: "conversation" },
-						conversationId: ROOT_CONVERSATION_ID,
-					}),
-				context,
-			);
-		const first = await sleep();
-		const a = await until(harness.deadline, ({ at }) => at === when, context);
-		harness.acknowledged(a);
-		await eventually(
-			() => busy.value,
-			(value) => value === 0,
-		);
-		// The reporter sends the clear; the server applies it (no alarm now), its reply still on its way.
-		await harness.durable.abortTask(first, context);
-		const cleared = await until(harness.deadline, ({ at }) => at === undefined, context);
-		await sleep();
-		const again = await until(harness.deadline, ({ at }) => at === when, context);
-		assert.notEqual(again, a, "the same deadline again is a publication of its own");
-		const closes = world.closes();
-		await settledFor(idleMs * 5);
-		assert.equal(busy.value, 1);
-		assert.equal(world.closes(), closes, "stopped with a sleep the server holds no alarm for");
-		harness.acknowledged(cleared);
-		await settledFor(idleMs * 3);
-		assert.equal(world.closes(), closes);
-		harness.acknowledged(again);
-		await eventually(
-			() => world!.closes(),
-			(count) => count > closes,
-		);
-	});
-
-	it("counts only this harness's current publication: a reply naming its predecessor's acknowledges nothing", async () => {
-		const plugin = defineFacet((_host, self) =>
-			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [SleepUntil] })]),
-		);
-		world = await harnessWorld(context, {
-			session: false,
-			idleMs: 35,
-			facets: [{ name: "test.plugin", facet: plugin }, RUNNER],
-		});
-		const registered = await world.host.registry(SessionHarness, context);
-		const old = await world.harness(context);
-		const sleep = (at: number) =>
-			old.durable.commit(
-				(tx) =>
-					tx.createTask(SleepUntil, at, {
-						ownership: { kind: "conversation" },
-						conversationId: ROOT_CONVERSATION_ID,
-					}),
-				context,
-			);
-		// The old harness publishes A; while the reporter's report of A is on its way, B (earlier), then a reload.
-		const late = Date.now() + 90_000;
-		const early = late - 60_000;
-		await sleep(late);
-		const pending = await until(old.deadline, ({ at }) => at === late, context);
-		await sleep(early);
-		await until(old.deadline, ({ at }) => at === early, context);
-		await world.reload(HARNESS.name, context);
-		const fresh = (await until(registered, (value) => value !== undefined && value !== old, context))!;
-		const current = await until(fresh.deadline, ({ at }) => at === early, context);
-		const busy = await world.host.registry(WorkerBusy, context);
-		await eventually(
-			() => busy.value,
-			(value) => value === 1,
-		);
-		const closes = world.closes();
-		// The reply for A reaches the reporter, whose harness is the new one now: the server holds an alarm for A only.
-		fresh.acknowledged(pending);
-		await settledFor(100);
-		assert.deepEqual({ busy: busy.value, closes: world.closes() - closes }, { busy: 1, closes: 0 });
-		fresh.acknowledged(current);
-		await eventually(
-			() => world!.closes(),
-			(count) => count > closes,
-		);
-	});
-
-	it("lets a worker no reporter follows stop once its last sleep ran", async () => {
-		const plugin = defineFacet((_host, self) =>
-			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [SleepUntil] })]),
-		);
-		world = await harnessWorld(context, {
-			session: false,
-			idleMs: 50,
-			facets: [{ name: "test.plugin", facet: plugin }, RUNNER],
-		});
-		const harness = await world.harness(context);
-		await harness.durable.commit(
-			(tx) =>
-				tx.createTask(SleepUntil, Date.now() + 100, {
-					ownership: { kind: "conversation" },
-					conversationId: ROOT_CONVERSATION_ID,
-				}),
-			context,
-		);
-		await until(harness.deadline, ({ at }) => at !== undefined, context);
-		const closes = world.closes();
-		await eventually(
-			() => world!.closes(),
-			(count) => count > closes,
-		);
-		assert.equal(harness.deadline.value.at, undefined);
 	});
 });
 

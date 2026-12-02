@@ -1,6 +1,6 @@
-// The sessions bench (`bench/sessions.ts`) in the result format: run quick (300 sessions, 5 rounds), it records the agent
-// thing's holds (cold first values, the heap per hold), a choice reaching 100 holders, `SessionAgent`'s answer and heap,
-// reports per second through the fence, the facts' start pass (clean, 1 % stale, its heap) and the waker's start pass
+// The sessions bench (`bench/sessions.ts`) in the result format: run quick (300 sessions, 5 rounds), it records the
+// agent thing's holds (cold first values, the heap per hold), a choice reaching 100 holders, `SessionAgent`'s answer
+// and heap, reports per second through the fence, the facts' start pass (clean, 1 % stale, its heap) and the start pass
 // with its archived check, with the default thresholds.
 
 import assert from "node:assert/strict";
@@ -32,9 +32,9 @@ describe("the sessions bench", () => {
 			["the facts' start pass over every session, nothing stale", "ms", RELATIVE, undefined, false, 5],
 			["the facts' start pass: the heap it takes", "MiB", MEMORY, undefined, false, 5],
 			["the facts' start pass over every session, 1 % stale", "ms", RELATIVE, undefined, false, 5],
-			["the waker's start pass over the working sessions, to its last start", "ms", RELATIVE, undefined, false, 5],
-			["the waker's archived check over the working sessions, cold", "ms", RELATIVE, undefined, false, 5],
-			["the waker's archived check over the working sessions, warm", "ms", RELATIVE, undefined, false, 5],
+			["the start pass over the working sessions, to its last start", "ms", RELATIVE, undefined, false, 5],
+			["the start pass's archived check over the working sessions, cold", "ms", RELATIVE, undefined, false, 5],
+			["the start pass's archived check over the working sessions, warm", "ms", RELATIVE, undefined, false, 5],
 		]);
 	});
 });

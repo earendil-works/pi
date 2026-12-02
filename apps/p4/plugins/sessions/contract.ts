@@ -2,7 +2,7 @@
 // (`sessions.agent`: the session's agents, the rights over them, and the session's data, served from its own store),
 // a conversation's run as the worker reports it, where a session starts, and the objects between a session's worker
 // and the server: `OwnAgent` (what the worker follows and reports), `AgentThings` (what the session's agent party is
-// given) and `SessionStart` (what the waker holds to start a worker). Data only; every facet imports it.
+// given) and `SessionStart` (what the start pass holds to start a worker). Data only; every facet imports it.
 
 import {
 	arr,
@@ -81,13 +81,11 @@ export const Work = obj({ since: int({ min: 0 }), rounds: int({ min: 0 }), step:
 
 /**
  * A conversation's run, from Durable's committed `pi.live` (spec §8.2), as the worker's reporter maps it: busy while a
- * run is set; waiting for an approval; failed or stopped (an abort: Stop, or the session's work ended) by the newest
- * run's failure, its reason Durable's code (`runFailure.reason`) and its detail the text that came with it; idle
- * otherwise.
+ * run is set; failed or stopped (an abort: Stop, or the session's work ended) by the newest run's failure, its reason
+ * Durable's code (`runFailure.reason`) and its detail the text that came with it; idle otherwise.
  */
 export const RunState = union([
 	obj({ kind: lit("busy"), work: opt(Work) }),
-	obj({ kind: lit("waiting"), why: lit("approval") }),
 	obj({ kind: lit("failed"), reason: str({ max: 200 }), detail: opt(str()) }),
 	obj({ kind: lit("stopped"), reason: opt(str({ max: 200 })) }),
 	obj({ kind: lit("idle") }),
@@ -193,7 +191,7 @@ export const AgentKind = defineThing("sessions.agent", {
 export const SessionSummary = defineSummary({
 	version: 1,
 	schema: obj({
-		run: oneOf("idle", "busy", "waiting", "failed", "stopped"),
+		run: oneOf("idle", "busy", "failed", "stopped"),
 		reason: opt(str({ max: 200 })),
 		busy: int({ min: 0 }),
 		answeredAt: int({ min: 0 }),
@@ -267,16 +265,15 @@ export const SessionDefaultsKind = defineThing("sessions.defaults", {
 });
 
 /**
- * What a whole report carries: the main conversation's run, the conversations with work in the foreground (`busy`) and
- * those waiting for someone (`waiting`), every reported conversation, the newest message's and the newest answer's
- * times over the top-level conversations, and the next wake (`null`: none).
+ * What a whole report carries: the main conversation's run, the conversations with work in the foreground (`busy`),
+ * every reported conversation, the newest message's and the newest answer's times over the top-level conversations,
+ * and the next wake (`null`: none).
  */
 const WholeReport = obj({
 	kind: lit("whole"),
 	seq: int({ min: 1 }),
 	run: RunState,
 	busy: int({ min: 0 }),
-	waiting: int({ min: 0 }),
 	agents: arr(AgentInfo),
 	lastMessage: int({ min: 0 }),
 	answeredAt: int({ min: 0 }),
@@ -289,7 +286,6 @@ const ChangesReport = obj({
 	seq: int({ min: 1 }),
 	run: opt(RunState),
 	busy: opt(int({ min: 0 })),
-	waiting: opt(int({ min: 0 })),
 	agents: opt(arr(AgentInfo)),
 	ended: opt(arr(ConversationKey)),
 	lastMessage: opt(int({ min: 0 })),
@@ -325,9 +321,9 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
 /**
  * Session `session`'s worker's object on the server (its worker only, while the session is a workspace of the World:
  * archived or removed, it is denied): the settings its agents follow (`null` until the agent thing's row is there),
- * and its reports, fenced by the worker's incarnation and `seq`. A report's counts are the worker's own: `busy` the
- * reported conversations with a run, `waiting` those waiting for someone, the main one included; a conversation's run
- * changing names it in `agents`, and the main one's is `run` too.
+ * and its reports, fenced by the worker's incarnation and `seq`. A report's count is the worker's own: `busy` the
+ * reported conversations with a run, the main one included; a conversation's run changing names it in `agents`, and
+ * the main one's is `run` too.
  */
 export const OwnAgent = remote("sessions.own-agent", {
 	version: 1,
@@ -357,8 +353,8 @@ export const AgentThings = remote("sessions.agent-things", {
 });
 
 /**
- * The session's worker's object the waker holds to start it (the server only): answering it means the worker's host is
- * up.
+ * The session's worker's object the start pass holds to start it (the server only): answering it means the worker's
+ * host is up.
  */
 export const SessionStart = remote("sessions.start", {
 	version: 1,

@@ -1,7 +1,7 @@
 // The test topology: p4's server and its session workers as hosts in one process, linked in memory, each with its
 // own SQLite store, the plugins' facets imported as modules (no build). The base's pieces are the real ones
 // (`serverCoreFacet`, `admitRoute`, `workerCoreFacet`); the route starts a worker as a host, not a process, and the
-// runner it contributes is asked by the waker alone. `reload` renews a plugin's facet object on the server or a
+// runner it contributes is asked by the start pass alone. `reload` renews a plugin's facet object on the server or a
 // worker (its objects restart, as after an edit); `count` reads the server's metrics.
 
 import { mkdir, mkdtemp, rm } from "node:fs/promises";

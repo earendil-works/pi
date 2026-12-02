@@ -87,7 +87,6 @@ describe("reading it", () => {
 			seq: 1,
 			run: { kind: "idle" },
 			busy: 0,
-			waiting: 0,
 			agents: [conversation(MAIN_CONVERSATION, 1)],
 			lastMessage: 0,
 			answeredAt: 0,

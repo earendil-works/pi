@@ -1,5 +1,5 @@
 // The mutation check (testing.md rule 9; `test/mutate.ts`) for the sessions plugin's core rules (ERNDL-1250: the agent
-// thing's store, the reports and their fence, the facts and their start pass, the waker and the sweep).
+// thing's store, the reports and their fence, the facts and their start pass, the start pass and the sweep).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
@@ -9,7 +9,7 @@ const S = "plugins/sessions";
 const STORE = [`${S}/test/store.test.ts`];
 const OWN = [`${S}/test/own-agent.test.ts`];
 const FACTS = [`${S}/test/facts.test.ts`];
-const WAKER = [`${S}/test/waker.test.ts`];
+const PASS = [`${S}/test/start-pass.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -35,10 +35,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: STORE,
 	},
 	{
-		rule: "the worker's waiting count is stored as reported",
+		rule: "a session is pending while a wake is set (not only while at work)",
 		file: `${S}/store.ts`,
-		find: "waiting: report.waiting ?? row.waiting,",
-		replace: "waiting: row.waiting,",
+		find: "pending: busy > 0 || wakeAt > 0 ? 1 : 0,",
+		replace: "pending: busy > 0 ? 1 : 0,",
 		tests: STORE,
 	},
 	{
@@ -78,40 +78,39 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: FACTS,
 	},
 	{
-		rule: "a wake behind the cursor is due at once",
-		file: `${S}/waker.ts`,
-		find: "if (turn.live && wakeAt <= after.value.after) await wake([session], turn.number, context);",
+		rule: "a change of the runner cancels the pass under way, its starts included",
+		file: `${S}/start-pass.ts`,
+		find: 'cancelPass?.(new Error("sessions: the runner changed"));',
 		replace: "",
-		tests: WAKER,
+		tests: PASS,
 	},
 	{
-		rule: "deadlines are followed only once the runner's pass ran",
-		file: `${S}/waker.ts`,
-		find: "if (!turn.live || at === undefined) return;",
-		replace: "if (at === undefined) return;",
-		tests: WAKER,
+		rule: "a change of the wraps is a pass of its own",
+		file: `${S}/start-pass.ts`,
+		find: "self.on(wraps, changed);",
+		replace: "",
+		tests: PASS,
 	},
 	{
-		rule: "a pass reads only the wakes due in it",
-		file: `${S}/store.ts`,
-		find: ".where((row) => and(gt(row.wakeAt, from), lte(row.wakeAt, to)))",
-		replace: ".where((row) => gt(row.wakeAt, from))",
-		tests: WAKER,
-		fails: "later rows read for one due wake",
+		rule: "a pass that fails throws, so its routine runs it again",
+		file: `${S}/start-pass.ts`,
+		find: "\t\t\t\tthrow error;",
+		replace: "",
+		tests: PASS,
 	},
 	{
-		rule: "a runner's turn sweeps before it starts anything",
-		file: `${S}/waker.ts`,
+		rule: "a pass sweeps before it starts anything",
+		file: `${S}/start-pass.ts`,
 		find: "await sweepGone(runner, store, context);",
 		replace: "",
-		tests: WAKER,
+		tests: PASS,
 	},
 	{
-		rule: "an archived due session is skipped",
-		file: `${S}/waker.ts`,
+		rule: "an archived session is skipped",
+		file: `${S}/start-pass.ts`,
 		find: ".filter(({ archived }) => !archived)",
 		replace: "",
-		tests: WAKER,
+		tests: PASS,
 	},
 ];
 

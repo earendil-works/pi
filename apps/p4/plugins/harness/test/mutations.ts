@@ -284,32 +284,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: RUNTIME,
 	},
 	{
-		rule: "§1.4: busy while the current deadline publication is not acknowledged",
+		rule: "§1.4: busy while a sleep is armed",
 		file: `${H}/runtime.ts`,
-		find: "now || (current.at !== undefined && acked !== current) ? 1 : 0",
-		replace: "now ? 1 : 0",
-		tests: RUNTIME,
-	},
-	{
-		rule: "§1.4: an acknowledgement names its publication, not its value",
-		file: `${H}/runtime.ts`,
-		find: "acked !== current",
-		replace: "acked?.at !== current.at",
-		tests: RUNTIME,
-	},
-	{
-		rule: "§1.4: only this harness's current publication is acknowledged (an older one's or a predecessor's reply counts for nothing)",
-		file: `${H}/runtime.ts`,
-		find: "if (publication === deadline.value) acknowledged.set(publication);",
-		replace: "acknowledged.set(publication);",
-		tests: RUNTIME,
-	},
-	{
-		rule: "§1.4: every change of the deadline is a new publication",
-		file: `${H}/wakeups.ts`,
-		find: "this.#deadline.set({ at: wake.at });",
-		replace:
-			"const seen = ((globalThis as { seen?: Map<unknown, Deadline> }).seen ??= new Map());\n\t\tthis.#deadline.set(seen.get(wake.at) ?? seen.set(wake.at, { at: wake.at }).get(wake.at)!);",
+		find: "now || at !== undefined",
+		replace: "now",
 		tests: RUNTIME,
 	},
 	{

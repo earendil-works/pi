@@ -1,7 +1,7 @@
-// The sweep of sessions gone (target §9, "The waker, the sweep, the folder"): what a runner keeps for a session that
+// The sweep of sessions gone (target §9, "Keeping a session's work going"): what a runner keeps for a session that
 // has no agent thing's row (its directory: an agent thing's removal that found no runner, its plugin reloading) is
-// deleted, each one reported as it goes (decision 125: nothing of a Pi's data goes silently). The waker runs it
-// whenever a runner appears, before it starts any worker.
+// deleted, each one reported as it goes (decision 125: nothing of a Pi's data goes silently). The start pass runs it
+// whenever the runner the route uses changes, before it starts any worker.
 
 import { type Context, type Reference, reportError } from "@earendil-works/p4/v1";
 import type { WorkerRunner } from "@earendil-works/p4/v1/server";
@@ -35,7 +35,7 @@ export async function sweepGone(
 	}
 }
 
-/** Reports `error` of `what`, unless it is the waker's end (its reload, the server's close): that is no failure. */
+/** Reports `error` of `what`, unless its pass was cancelled (the runner changed, the server's close): no failure. */
 function reportFailure(what: string, error: unknown, context: Context): void {
 	if (context.abortSignal?.aborted !== true) reportError(what, error, context);
 }

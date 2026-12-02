@@ -29,13 +29,12 @@ beforeEach(async () => {
 
 afterEach(() => s.close());
 
-/** A whole report of `seq` with `busy` conversations at work and `waiting` waiting for someone. */
-const whole = (seq: number, busy = 0, waiting = 0): Report => ({
+/** A whole report of `seq` with `busy` conversations at work. */
+const whole = (seq: number, busy = 0): Report => ({
 	kind: "whole",
 	seq,
 	run: busy > 0 ? { kind: "busy" } : { kind: "idle" },
 	busy,
-	waiting,
 	agents: [],
 	lastMessage: 0,
 	answeredAt: 0,
@@ -130,15 +129,13 @@ describe("reports", () => {
 		assert.deepEqual((await worldFacts(session))?.summary, { run: "idle", busy: 0, answeredAt: 0 });
 	});
 
-	it("publish the session's facts once they changed: working, then waiting for someone", async () => {
+	it("publish the session's facts once they changed: working, then idle", async () => {
 		const session = await s.session("Robot");
 		s.current.set(session, s.n.host.incarnation);
 		await reports(session, [whole(1, 2)]);
 		const working = await worldFacts(session);
 		assert.deepEqual([working?.attention, working?.summary], ["working", { run: "busy", busy: 2, answeredAt: 0 }]);
-		await reports(session, [{ kind: "changes", seq: 2, waiting: 1 }]);
-		assert.equal((await worldFacts(session))?.attention, "needs-you");
-		await reports(session, [{ kind: "changes", seq: 3, waiting: 0, busy: 0, run: { kind: "idle" } }]);
+		await reports(session, [{ kind: "changes", seq: 2, busy: 0, run: { kind: "idle" } }]);
 		assert.equal((await worldFacts(session))?.attention, "none");
 	});
 

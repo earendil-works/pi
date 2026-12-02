@@ -1,10 +1,10 @@
 // The sessions plugin on a session's worker (target §9; ERNDL-1250 tests 15, 16, 17), the worker a host linked to the
 // sessions server as the route links one: the settings the harness follows (`SessionSettings`, from `OwnAgent`: live,
-// `ended` once the session is archived, followed again once restored), the reporter (its first report whole and
-// fenced by the worker's own incarnation; a run's failure reported and published; a deadline publication reported,
-// stored as the next wake and acknowledged, so the worker may stop), what the agent holds (`HeldThings`: a kind's part
-// and an interface-wide part called with the things the session's agent is given, by their slots; a thing taken away
-// leaves at once), and `SessionStart` (the server only).
+// `ended` once the session is archived, followed again once restored), the reporter (its first report whole and fenced
+// by the worker's own incarnation; a run's failure reported and published; each change of the deadline reported as the
+// next wake, the worker busy while it sleeps), what the agent holds (`HeldThings`: a kind's part and an interface-wide
+// part called with the things the session's agent is given, by their slots; a thing taken away leaves at once), and
+// `SessionStart` (the server only).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -144,22 +144,23 @@ describe("the reporter", () => {
 		);
 	});
 
-	it("reports each deadline publication, stored as the next wake, and acknowledges it so the worker may stop", async () => {
+	it("reports each change of the deadline as the next wake (cleared: none); the worker is busy while it sleeps", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const worker = await workerOf(session);
 		const harness = await worker.harness(context);
 		const busy = await worker.host.registry(WorkerBusy, context);
-		await harness.durable.commit(
+		const wakeAt = async () => (await s.store.agents.one.page({ agent }, 1, context)).items[0]?.wakeAt;
+		const sleeper = await harness.durable.commit(
 			(tx) =>
 				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
 			context,
 		);
 		const { at } = await until(harness.deadline, (value) => value.at !== undefined, within("the deadline", context));
-		await eventually(
-			async () => (await s.store.agents.one.page({ agent }, 1, context)).items[0]?.wakeAt,
-			(wakeAt) => wakeAt === at,
-		);
+		await eventually(wakeAt, (stored) => stored === at);
+		assert.equal(busy.value, 1);
+		await harness.durable.abortTask(sleeper, context);
+		await eventually(wakeAt, (stored) => stored === 0);
 		await eventually(
 			() => busy.value,
 			(value) => value === 0,

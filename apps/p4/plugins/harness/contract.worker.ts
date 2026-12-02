@@ -93,26 +93,15 @@ export const SessionSettings = defineRegistry<SessionSettings | undefined, Sessi
 	{ version: 1 },
 );
 
-/**
- * One publication of the earliest sleep's deadline: each change of `at` (a clear included) is a new object, and an
- * acknowledgement names that object, never an equal value published before or after it, nor another harness's (a
- * reload's).
- */
+/** The earliest sleep's deadline (`undefined`: no sleep armed), published anew at each change of `at`. */
 export type Deadline = { readonly at: number | undefined };
 
 /** The session's open harness, for the transcript and the reporter. */
 export type OpenHarness = {
 	/** Durable's harness, for following conversations and the task graph. */
 	readonly durable: Harness;
-	/** The earliest sleep's deadline (Durable's `wake().at`), live: the reporter sends each publication's `at`. */
+	/** The earliest sleep's deadline (Durable's `wake().at`), live: the reporter sends each change. */
 	readonly deadline: NativeWatchable<Deadline>;
-	/**
-	 * The server applied the report carrying publication `deadline` (the object the reporter read from this harness's
-	 * `deadline`): counted only while it is this harness's current publication, so the worker may stop when idle. A
-	 * reply for an older publication, or for another harness's, counts for nothing; any later publication with a deadline
-	 * keeps the worker busy until that one is acknowledged, so an idle stop never strands a sleep.
-	 */
-	acknowledged(deadline: Deadline): void;
 	/** Where conversation `conversation` works now: its own location, else its owner's, else the session's. */
 	location(conversation: ConversationKey, context: Context): Promise<Location | undefined>;
 	/**

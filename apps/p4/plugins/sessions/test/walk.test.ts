@@ -1,11 +1,11 @@
 // The end-to-end walk (ERNDL-1250 test 18, moved here from ERNDL-1252): a real p4 server with the built-in plugins and
 // the walk's test plugin (a model provider kind whose part gives a faux provider scripted with tutorial chapter 02's
 // turn); a session made in a workspace with a notebook and the provider there; a send to its agent starts its worker
-// (the waker's and the route's real paths: `SessionAgent`, the session's own agent thing), the model runs the script
-// through code mode on the notes plugin's real part, as the session's agent: Groceries gets Eggs, written by the
-// session's agent party. The session's Write on Groceries is taken back while the script waits between its two writes:
-// the holding republishes the notebook read-only and the notes part offers no write, so the second fails (the first
-// note kept, the script failing there), and the run still answers.
+// (the route's real paths: `SessionAgent`, the session's own agent thing), the model runs the script through code mode
+// on the notes plugin's real part, as the session's agent: Groceries gets Eggs, written by the session's agent party.
+// The session's Write on Groceries is taken back while the script waits between its two writes: the holding republishes
+// the notebook read-only and the notes part offers no write, so the second fails (the first note kept, the script
+// failing there), and the run still answers.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";

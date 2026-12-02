@@ -214,7 +214,7 @@ export async function until<T>(source: NativeWatchable<T>, done: (value: T) => b
 
 /**
  * Reports `error` of `what` (who failed doing what: "p4 runner: s1: worker"), a failure nobody awaits (a worker that
- * crashed, a start the waker could not make), in `context`'s work. For now one line on stderr, which reaches
+ * crashed, a start the sessions plugin could not make), in `context`'s work. For now one line on stderr, which reaches
  * `logs/server.log` for a background server (a worker's stderr is the server's); with the telemetry package
  * (ERNDL-715) it records the failure on `context`'s telemetry instead, and call sites stay as they are. It never
  * throws: any value is a valid `error`, a cyclic object or a BigInt included.

@@ -622,12 +622,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				}
 				return found;
 			},
-			pi: async (_args, ctx) => {
-				const pi = await self.tx((tx) => tree.root(tx), ctx);
-				// Pi is made as the store opens (`ensurePi`), before it serves anything, and is never removed.
-				if (pi === undefined) throw invalid("args", "things: Pi isn't made yet");
-				return pi;
-			},
+			// Pi is made as the store opens (`ensurePi`), before it serves anything, and is never removed.
+			pi: async (_args, ctx) => (await self.tx((tx) => tree.root(tx), ctx))!,
 			setMark: ({ person, workspace, ...args }, ctx) => {
 				// The declaration the set is staged from: its check refuses it if another is declared by its turn.
 				const declared = marks.declared(args.mark);

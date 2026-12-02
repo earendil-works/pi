@@ -1,9 +1,9 @@
 // The session's row facts (target §9, "The session's row facts"; ERNDL-1250 test 11): derived from the agent thing's
-// row (last active at its newest message, else its making; failed, waiting for someone, working, or nothing; the
-// summary without a failure's detail), compared field by field; the start pass runs at the plugin's start (a crash
-// between a report's commit and its publication heals then), asks only for the stale rows, reads the World's facts
-// with no SQL, never writes an older row's facts over a report's (each publication reads the row at its own turn),
-// and skips an archived session until it is restored. A report's own publications: own-agent.test.ts.
+// row (last active at its newest message, else its making; failed, working, or nothing; the summary without a failure's
+// detail), compared field by field; the start pass runs at the plugin's start (a crash between a report's commit and
+// its publication heals then), asks only for the stale rows, reads the World's facts with no SQL, never writes an older
+// row's facts over a report's (each publication reads the row at its own turn), and skips an archived session until it
+// is restored. A report's own publications: own-agent.test.ts.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -11,10 +11,10 @@ import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/
 import { Things } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
 import { OwnAgent, type Report, type RunState } from "../contract.ts";
-import { factsOf, healFacts, SessionFacts, sameFacts } from "../facts.ts";
+import { FactsPublisher, factsOf, healFacts, sameFacts } from "../facts.ts";
 import { asWorker, SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
 
-const ROW = { createdAt: 10, lastMessage: 0, run: { kind: "idle" } as RunState, busy: 0, waiting: 0, answeredAt: 0 };
+const ROW = { createdAt: 10, lastMessage: 0, run: { kind: "idle" } as RunState, busy: 0, answeredAt: 0 };
 
 describe("the facts of a row", () => {
 	it("are last active at the newest message, else at the making", () => {
@@ -22,10 +22,9 @@ describe("the facts of a row", () => {
 		assert.equal(factsOf({ ...ROW, lastMessage: 30 }).touchedAt, 30);
 	});
 
-	it("ask for attention: failed, else needs you, else working, else none", () => {
+	it("ask for attention: failed, else working, else none", () => {
 		const failed: RunState = { kind: "failed", reason: "model_error", detail: "the transcript's words" };
-		assert.equal(factsOf({ ...ROW, run: failed, waiting: 1, busy: 1 }).attention, "failed");
-		assert.equal(factsOf({ ...ROW, waiting: 1, busy: 1 }).attention, "needs-you");
+		assert.equal(factsOf({ ...ROW, run: failed, busy: 1 }).attention, "failed");
 		assert.equal(factsOf({ ...ROW, busy: 1 }).attention, "working");
 		assert.equal(factsOf(ROW).attention, "none");
 	});
@@ -69,7 +68,6 @@ describe("the start pass", () => {
 			seq: 1,
 			run: { kind: "busy" },
 			busy: 1,
-			waiting: 0,
 			agents: [],
 			lastMessage: 50,
 			answeredAt: 0,
@@ -80,7 +78,7 @@ describe("the start pass", () => {
 
 	/** Publishes as the facts object does (one at a time per session, the row read at its turn). */
 	async function publish(session: string): Promise<void> {
-		await (await s.n.host.get(SessionFacts, {}, context)).publish({ session }, context);
+		await (await s.n.host.get(FactsPublisher, {}, context)).publish({ session }, context);
 	}
 
 	/** Session `session`'s facts as the World holds them. */
@@ -140,7 +138,6 @@ describe("the start pass", () => {
 					seq: 1,
 					run: { kind: "busy" },
 					busy: 1,
-					waiting: 0,
 					agents: [],
 					lastMessage: 0,
 					answeredAt: 0,

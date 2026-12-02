@@ -1,8 +1,8 @@
 // The sessions plugin's tests' server: its server facet beside the things plugin's on the things plugin's test host
 // (`kindServer`), with the base's `ServerRuntime` and `WorkerRunners` as a test sets them: each session's current
 // worker (what the report fence compares with), a work root of the test's own, a runner keeping what a test says it
-// keeps and recording each removal, and the starts the waker asks (its holds of `SessionStart`, recorded instead of
-// routed: this tier has no session workers).
+// keeps and recording each removal, and the starts the start pass asks (its holds of `SessionStart`, recorded instead
+// of routed: this tier has no session workers).
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -49,9 +49,9 @@ export type SessionsServer = {
 	readonly store: Reference<typeof AgentStore>;
 	/** Each session's current worker's incarnation, as the base records it. */
 	readonly current: Map<string, string>;
-	/** The sessions the waker started, in order. */
+	/** The sessions the start pass started, in order. */
 	readonly starts: string[];
-	/** The most starts the waker had under way at once. */
+	/** The most starts the start pass had under way at once. */
 	readonly mostAtOnce: () => number;
 	/** Holds every start from now until the returned function lets them all answer. */
 	holdStarts(): () => void;
@@ -76,7 +76,7 @@ export function testRunner(kept: Iterable<string> = []): TestRunner {
 		attempts: [],
 		removed: [],
 		failing: new Set(),
-		start: () => Promise.reject(new Error("test runner: the waker starts through SessionStart here")),
+		start: () => Promise.reject(new Error("test runner: the start pass starts through SessionStart here")),
 		stop: async () => {},
 		retry: () => {},
 		remove: async (id) => {
@@ -108,7 +108,7 @@ export async function sessionsServer(
 	let held: Promise<void> | undefined;
 	let underWay = 0;
 	let most = 0;
-	// The waker holds `SessionStart` through `host.root`: recorded here, each start answering at once.
+	// The start pass holds `SessionStart` through `host.root`: recorded here, each start answering at once.
 	const recording = {
 		root: async (fn: (ctx: { get(type: unknown, params: { session: string }): Promise<unknown> }) => Promise<void>) =>
 			fn({
@@ -126,7 +126,7 @@ export async function sessionsServer(
 	};
 	const runners: TestRunner[] = [];
 	// The runner the route would use, as the base composes it (the wraps over the one runner), on the test's host once
-	// it is there (the waker asks for it as the host loads).
+	// it is there (the start pass asks for it as the host loads).
 	const hostOf = Promise.withResolvers<Host<P4Principal>>();
 	let used: ReturnType<typeof usedRunner> | undefined;
 	const runner = async (ctx: Context) => {
@@ -138,7 +138,7 @@ export async function sessionsServer(
 		facet: defineFacet((facet) => {
 			facet.serve(ServerRuntime, {
 				// What the sessions and things plugins read of it: the machine, the work root, the current workers, and the
-				// host the waker starts workers through (recording them).
+				// host the start pass starts workers through (recording them).
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },

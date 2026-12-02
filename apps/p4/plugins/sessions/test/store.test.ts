@@ -4,8 +4,8 @@
 // the session), and the worker's reports through the fence: an older worker's or an applied `seq` is stale (also when
 // the worker is replaced between the body and the commit's step), a new worker starts whole, the same one applies only
 // the next change, a whole report replaces what it no longer names, a report writes only the fence and the observed
-// columns (the worker's counts as given), the times only move forward, an ended conversation's row and choices go, and
-// a report after A went is `gone`.
+// columns (the worker's count as given; pending while at work or a wake is set), the times only move forward, an ended
+// conversation's row and choices go, and a report after A went is `gone`.
 
 import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
@@ -45,7 +45,6 @@ const whole = (seq: number, more: Partial<Extract<Report, { kind: "whole" }>> = 
 	seq,
 	run: IDLE,
 	busy: 0,
-	waiting: 0,
 	agents: [conversation(MAIN_CONVERSATION)],
 	lastMessage: 0,
 	answeredAt: 0,
@@ -242,16 +241,16 @@ describe("applying a report", () => {
 		assert.doesNotMatch(updates.join("\n"), /"(model|location|session|createdAt)"\s*=/);
 	});
 
-	it("keeps the worker's counts of conversations at work and waiting for someone", async () => {
+	it("keeps the worker's count of conversations at work", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		s.current.set(session, "w1");
-		await report(session, "w1", whole(1, { busy: 2, waiting: 2 }));
-		assert.deepEqual([(await row(agent))?.busy, (await row(agent))?.waiting], [2, 2]);
-		await report(session, "w1", changes(2, { waiting: 1 }));
-		assert.deepEqual([(await row(agent))?.busy, (await row(agent))?.waiting], [2, 1]);
+		await report(session, "w1", whole(1, { busy: 2 }));
+		assert.equal((await row(agent))?.busy, 2);
+		await report(session, "w1", changes(2, { lastMessage: 5 }));
+		assert.equal((await row(agent))?.busy, 2);
 		await report(session, "w1", whole(3));
-		assert.deepEqual([(await row(agent))?.busy, (await row(agent))?.waiting], [0, 0]);
+		assert.equal((await row(agent))?.busy, 0);
 	});
 
 	it("whole: replaces the conversations, removing those it no longer names with their choices", async () => {
@@ -296,19 +295,19 @@ describe("applying a report", () => {
 		);
 	});
 
-	it("keeps the next wake (none: 0) and the working mark from busy", async () => {
+	it("keeps the next wake (none: 0); pending while at work or a wake is set", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
+		const pending = async () => (await s.store.agents.pending.page({}, 10, context)).items.map((r) => r.agent);
 		s.current.set(session, "w1");
 		await report(session, "w1", whole(1, { busy: 1, wakeAt: 500 }));
-		assert.deepEqual([(await row(agent))?.wakeAt], [500]);
-		assert.deepEqual(
-			(await s.store.agents.working.page({}, 10, context)).items.map((r) => r.agent),
-			[agent],
-		);
-		await report(session, "w1", changes(2, { busy: 0, wakeAt: null }));
-		assert.deepEqual([(await row(agent))?.wakeAt], [0]);
-		assert.deepEqual((await s.store.agents.working.page({}, 10, context)).items, []);
+		assert.deepEqual([(await row(agent))?.wakeAt, await pending()], [500, [agent]]);
+		await report(session, "w1", changes(2, { busy: 0 }));
+		assert.deepEqual(await pending(), [agent], "a wake set keeps it pending");
+		await report(session, "w1", changes(3, { wakeAt: null }));
+		assert.deepEqual([(await row(agent))?.wakeAt, await pending()], [0, []]);
+		await report(session, "w1", changes(4, { busy: 1 }));
+		assert.deepEqual(await pending(), [agent], "work in the foreground makes it pending");
 	});
 });
 

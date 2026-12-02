@@ -9,16 +9,13 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
-	and,
 	ConversationKey,
 	type Ctx,
 	eq,
 	type FacetHost,
-	gt,
 	int,
 	invalid,
 	local,
-	lte,
 	MAIN_CONVERSATION,
 	method,
 	obj,
@@ -63,7 +60,6 @@ export const AgentRow = obj({
 	seq: int(),
 	run: RunState,
 	busy: int(),
-	waiting: int(),
 	lastMessage: int(),
 	answeredAt: int(),
 	wakeAt: int(),
@@ -78,17 +74,15 @@ export const AgentStore = local("sessions.store", {
 	params: {},
 	members: {
 		/**
-		 * The agent things' rows: one by id; all in key order (the start pass); a session's; those with work in the
-		 * foreground (every row: a session left out would never resume); those whose wake comes after `after`, earliest
-		 * first; those whose wake is after `from` and at or before `to` (a pass of the waker), earliest first.
+		 * The agent things' rows: one by id; all in key order (the facts' start pass); a session's; those the start pass
+		 * starts, with work in the foreground or a wake set, in key order (every row: a session left out would never
+		 * resume).
 		 */
 		agents: queries(AgentRow, {
 			one: obj({ agent: str() }),
 			all: obj({}),
 			ofSession: obj({ session: str() }),
-			working: obj({}),
-			wakes: obj({ after: int() }),
-			due: obj({ from: int(), to: int() }),
+			pending: obj({}),
 		}),
 		/** An agent thing's conversations with a choice of their own. */
 		settings: queries(ConversationSetting, { of: obj({ agent: str() }) }),
@@ -162,22 +156,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					all: (_args: Record<never, never>) => query(Agents).orderBy((row) => row.agent),
 					// Index `by_session`.
 					ofSession: ({ session }: { session: string }) => query(Agents).where((row) => eq(row.session, session)),
-					// Index `working`.
-					working: (_args: Record<never, never>) =>
+					// Index `pending`.
+					pending: (_args: Record<never, never>) =>
 						query(Agents)
-							.where((row) => eq(row.working, 1))
-							.orderBy((row) => row.agent),
-					// Index `by_wake`.
-					wakes: ({ after }: { after: number }) =>
-						query(Agents)
-							.where((row) => gt(row.wakeAt, after))
-							.orderBy((row) => row.wakeAt)
-							.orderBy((row) => row.agent),
-					// Index `by_wake`, bounded on both sides: a pass reads only the wakes due in it.
-					due: ({ from, to }: { from: number; to: number }) =>
-						query(Agents)
-							.where((row) => and(gt(row.wakeAt, from), lte(row.wakeAt, to)))
-							.orderBy((row) => row.wakeAt)
+							.where((row) => eq(row.pending, 1))
 							.orderBy((row) => row.agent),
 				},
 			),
@@ -223,8 +205,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						seq: 0,
 						run: { kind: "idle" },
 						busy: 0,
-						working: 0,
-						waiting: 0,
+						pending: 0,
 						lastMessage: 0,
 						answeredAt: 0,
 						wakeAt: 0,
@@ -349,6 +330,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			} else for (const conversation of report.ended ?? []) ended(tx, agent, conversation);
 			for (const reported of report.agents ?? []) tx.put(conversations, { agent, ...reported });
 			const busy = report.busy ?? row.busy;
+			const wakeAt = report.wakeAt === undefined ? row.wakeAt : (report.wakeAt ?? 0);
 			tx.update(
 				agents,
 				{ agent },
@@ -357,11 +339,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					seq: report.seq,
 					run: report.run ?? row.run,
 					busy,
-					working: busy > 0 ? 1 : 0,
-					waiting: report.waiting ?? row.waiting,
+					pending: busy > 0 || wakeAt > 0 ? 1 : 0,
 					lastMessage: Math.max(row.lastMessage, report.lastMessage ?? 0),
 					answeredAt: Math.max(row.answeredAt, report.answeredAt ?? 0),
-					wakeAt: report.wakeAt === undefined ? row.wakeAt : (report.wakeAt ?? 0),
+					wakeAt,
 				},
 			);
 		}
@@ -406,8 +387,8 @@ export function fence(
 	return report.kind === "whole" || report.seq === row.seq + 1 ? "apply" : "sendWhole";
 }
 
-/** An agent thing's row as the queries answer it (the index column `working` is `busy`'s). */
-function agentRowOf({ working: _working, ...row }: AgentLine): AgentRow {
+/** An agent thing's row as the queries answer it (the index column `pending` is `busy`'s and `wakeAt`'s). */
+function agentRowOf({ pending: _pending, ...row }: AgentLine): AgentRow {
 	return row;
 }
 

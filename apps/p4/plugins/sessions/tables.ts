@@ -1,8 +1,8 @@
-// The agent thing's tables (target §9, "Agents, ids and data"): one row per agent thing (the session's desired model and
-// location, the report fence, the observed run and times, the next wake), one row per conversation with a choice of
+// The agent thing's tables (target §9, "Agents, ids and data"): one row per agent thing (the session's desired model
+// and location, the report fence, the observed run and times, the next wake), one row per conversation with a choice of
 // its own, and one row per conversation the worker reported. Keyed by the agent thing, as every kind's data (target
-// §4), the session an indexed column: the worker, the runner, the waker and the sweep name sessions. SQL only, nothing
-// cached. Version 1 in p4's own data directory; until p4's first lasting deploy they change in place.
+// §4), the session an indexed column: the worker, the runner, the start pass and the sweep name sessions. SQL only,
+// nothing cached. Version 1 in p4's own data directory; until p4's first lasting deploy they change in place.
 
 import { defineTable, int, json, lit, obj, type RowOf, type Schema, str, union } from "@earendil-works/p4/v1";
 import { CompactionOrNull, LocationOrNull, ModelChoiceOrNull, RunState } from "./contract.ts";
@@ -18,8 +18,7 @@ const AGENT_COLUMNS = {
 	seq: int(),
 	run: json(RunState, { version: 1 }),
 	busy: int(),
-	working: int(),
-	waiting: int(),
+	pending: int(),
 	lastMessage: int(),
 	answeredAt: int(),
 	wakeAt: int(),
@@ -31,15 +30,15 @@ export type AgentLine = RowOf<typeof AGENT_COLUMNS>;
 /**
  * Every agent thing: its session, when it was made; desired: the model and location new top-level conversations get;
  * the fence: the incarnation of the worker whose report was applied last (`""` before the first) and that report's
- * `seq`; observed: the main conversation's run, the conversations with work in the foreground (`busy`; `working` is
- * `busy > 0`, 1 or 0, the waker's index column), the conversations waiting for someone
- * (`waiting`), the newest message's and answer's times over the top-level conversations, and the next wake (`0`: none).
+ * `seq`; observed: the main conversation's run, the conversations with work in the foreground (`busy`), the newest
+ * message's and answer's times over the top-level conversations, and the next wake (`0`: none); `pending`, the start
+ * pass's index column: 1 while `busy > 0` or a wake is set, else 0.
  */
 export const Agents = defineTable("sessions.agents", {
 	version: 1,
 	columns: AGENT_COLUMNS,
 	key: ["agent"],
-	indexes: { by_session: ["session"], working: ["working", "agent"], by_wake: ["wakeAt", "agent"] },
+	indexes: { by_session: ["session"], pending: ["pending", "agent"] },
 });
 
 /** A conversation's own choice as stored: never set, or set (to a value, `null` included: cleared). */

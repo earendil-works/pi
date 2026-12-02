@@ -1,7 +1,7 @@
 // The session's row facts (target §9, "The session's row facts"; §14): what every list shows of a session, derived from
 // its agent thing's row and published to the World after A's own commits (`setRowFacts`: its own commit, idempotent).
-// One object publishes them (`SessionFacts`): after each applied report, and once at its start for every row (the start
-// pass), so a crash between a report's commit and its publication leaves no stale row past the next start.
+// One object publishes them (`FactsPublisher`): after each applied report, and once at its start for every row (the
+// start pass), so a crash between a report's commit and its publication leaves no stale row past the next start.
 //
 // The rule (one source of truth, no order to keep across callers): a session's publications run one at a time, and each
 // reads, at its own turn, A's row as committed now and the World's facts of the session, and writes only when they
@@ -14,7 +14,6 @@
 import {
 	type Attention,
 	type Context,
-	contribute,
 	type FacetHost,
 	local,
 	method,
@@ -33,7 +32,7 @@ import { AgentStore } from "./store.ts";
 type Facts = { readonly touchedAt: number; readonly attention: Attention; readonly summary: SessionSummary };
 
 /** The sessions' facts publisher (server code of this plugin): see the file's head. */
-export const SessionFacts = local("sessions.facts", {
+export const FactsPublisher = local("sessions.facts-publisher", {
 	version: 1,
 	params: {},
 	members: {
@@ -48,29 +47,23 @@ type FactsSource = {
 	readonly lastMessage: number;
 	readonly run: RunState;
 	readonly busy: number;
-	readonly waiting: number;
 	readonly answeredAt: number;
 };
 
 /**
  * The facts of a session whose agent thing's row is `row`: last active at its newest message (its making before the
- * first); failed, else waiting for someone, else working, else nothing; the summary without a failure's detail.
+ * first); failed, else working, else nothing (the World's `needs-you` has no producer in a session); the summary
+ * without a failure's detail.
  */
 export function factsOf(row: FactsSource): Facts {
 	const { run, busy, answeredAt } = row;
 	const reason = run.kind === "failed" || run.kind === "stopped" ? run.reason : undefined;
+	const attention: Attention = run.kind === "failed" ? "failed" : busy > 0 ? "working" : "none";
 	return {
 		touchedAt: row.lastMessage || row.createdAt,
-		attention: attentionOf(row),
+		attention,
 		summary: { run: run.kind, ...(reason === undefined ? {} : { reason }), busy, answeredAt },
 	};
-}
-
-/** What a session asks of its viewers (see `factsOf`). */
-function attentionOf({ run, busy, waiting }: FactsSource): Attention {
-	if (run.kind === "failed") return "failed";
-	if (waiting > 0) return "needs-you";
-	return busy > 0 ? "working" : "none";
 }
 
 /** Whether `a` and `b` are the same facts, field by field. */
@@ -83,27 +76,28 @@ function sameSummary(a: SessionSummary, b: SessionSummary): boolean {
 	return a.run === b.run && a.reason === b.reason && a.busy === b.busy && a.answeredAt === b.answeredAt;
 }
 
-/** Serves `SessionFacts` on `host`, and holds it for the host's life: its start pass runs once it is live. */
+/**
+ * Serves `FactsPublisher` on `host`: a `local` with empty params lives as long as the host, so its start pass runs once
+ * at the host's start.
+ */
 export function serveFacts(host: FacetHost<P4Principal>): void {
-	host.serve(SessionFacts, (_params, self) => {
+	host.serve(FactsPublisher, (_params, self) => {
 		const store = self.get(AgentStore, {});
 		const things = self.get(Things, {});
 		/** Each session's publication under way: the next waits for it (the entry goes when the last one settles). */
 		const turns = new Map<string, Promise<void>>();
 		const publish = (session: string, context: Context): Promise<void> => {
+			// `publishNow` reports its failures and never rejects.
 			const run = (turns.get(session) ?? Promise.resolve()).then(() => publishNow(store, things, session, context));
-			const settled = run.catch(() => {});
-			turns.set(session, settled);
-			void settled.then(() => {
-				if (turns.get(session) === settled) turns.delete(session);
+			turns.set(session, run);
+			void run.then(() => {
+				if (turns.get(session) === run) turns.delete(session);
 			});
 			return run;
 		};
 		self.onLive(async (ctx) => void (await healFacts(store, things, publish, ctx)));
 		return { publish: async ({ session }, ctx) => publish(session, ctx).then(() => null) };
 	});
-	// The start pass is the object's: something must hold it from the start.
-	contribute(host, "sessions.facts-holder", (self) => void self.get(SessionFacts, {}));
 }
 
 /**
