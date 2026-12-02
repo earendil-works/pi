@@ -119,12 +119,17 @@ export function serveSignIns(host: FacetHost<P3Principal>): void {
 		// answer without a read (the hook cannot wait). Loaded before anyone is authenticated, after the sign-ins version 1
 		// kept in the document moved into the table.
 		const known = new Map<string, Known>();
+		// The newest sign-in's `created`: the next one's is later, also in the same millisecond (`ofPerson` lists them in
+		// the order they were made; two of one millisecond were ordered by their random ids, ERNDL-1412).
+		let newest = 0;
 		self.open(
 			async (ctx) => {
 				await moveDocumentSignIns(self, document, table, ctx);
 				await self.tx(async (tx) => {
-					for await (const { id, hash, principal, lastUsed } of tx.rows(table, query(SignInsTable)))
+					for await (const { id, hash, principal, created, lastUsed } of tx.rows(table, query(SignInsTable))) {
 						known.set(id, { hash, principal, lastUsed });
+						newest = Math.max(newest, created);
+					}
 					return null;
 				}, ctx);
 				return null;
@@ -198,6 +203,8 @@ export function serveSignIns(host: FacetHost<P3Principal>): void {
 				const id = newToken(12);
 				const secret = newToken(32);
 				const now = Date.now();
+				const created = Math.max(now, newest + 1);
+				newest = created;
 				if (document.value.cookie.id === "") {
 					await document.change((draft) => {
 						if (draft.cookie.id === "") draft.cookie = { id: newToken(8), secret: newToken(32) };
@@ -205,7 +212,7 @@ export function serveSignIns(host: FacetHost<P3Principal>): void {
 				}
 				const hash = hashToken(secret);
 				await self.tx(async (tx) => {
-					tx.put(table, rowOf(id, { hash, label, kind, principal, created: now, lastUsed: now }));
+					tx.put(table, rowOf(id, { hash, label, kind, principal, created, lastUsed: now }));
 					return null;
 				}, ctx);
 				known.set(id, { hash, principal, lastUsed: now });
