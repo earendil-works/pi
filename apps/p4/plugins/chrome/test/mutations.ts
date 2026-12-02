@@ -240,8 +240,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a callback never runs while its operation is mid-update",
 		file: "src/api/v1/page-history.ts",
-		find: "\t\tif (this.#depth > 0) this.#later.push(callback);\n\t\telse callback();",
-		replace: "\t\tcallback();",
+		find: "\t\tif (this.#depth > 0) this.#later.push(callback);\n\t\telse deliver(callback);",
+		replace: "\t\tdeliver(callback);",
 		tests: ["test/sheet.test.ts", "plugins/things/test/add-thing.test.ts"],
 	},
 	{
@@ -256,6 +256,42 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/sheet.ts",
 		find: "const gone = this.#stack.slice(stack.length);",
 		replace: "const gone = this.#stack.filter((open) => !stack.includes(open));",
+		tests: ["test/sheet.test.ts"],
+	},
+	{
+		rule: "an opening's stage decides whether a close goes back",
+		file: "src/api/v1/sheet.ts",
+		find: 'const pushed = opening?.stage === "pushed";',
+		replace: "const pushed = opening !== undefined;",
+		tests: ["test/sheet.test.ts"],
+	},
+	{
+		rule: "the landing on an opening's entry marks it pushed",
+		file: "src/api/v1/sheet.ts",
+		find: 'this.#opening.stage = "pushed";',
+		replace: "",
+		tests: ["test/sheet.test.ts"],
+	},
+	{
+		rule: "each callback is called on its own, a throw reported",
+		file: "src/api/v1/page-history.ts",
+		find: 'reportError("p4 web: a history callback failed", error, BACKGROUND_CONTEXT);',
+		replace: "throw error;",
+		tests: ["test/sheet.test.ts", "test/page-history.test.ts"],
+	},
+	{
+		rule: "each subscriber is told on its own",
+		file: "src/api/v1/sheet.ts",
+		find: "for (const changed of this.#listeners) this.#history.later(changed);",
+		replace: "this.#history.later(() => {\n\t\t\tfor (const changed of this.#listeners) changed();\n\t\t});",
+		tests: ["test/sheet.test.ts"],
+	},
+	{
+		rule: "an operation that threw still unwinds and delivers",
+		file: "src/api/v1/page-history.ts",
+		find: "\t\ttry {\n\t\t\treturn operation();\n\t\t} finally {",
+		replace:
+			"\t\t{\n\t\t\tconst result = operation();\n\t\t\tthis.#depth -= 1;\n\t\t\tif (this.#depth === 0) for (const callback of this.#later.splice(0)) deliver(callback);\n\t\t\treturn result;\n\t\t}\n\t\t{",
 		tests: ["test/sheet.test.ts"],
 	},
 	{

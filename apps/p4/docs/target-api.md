@@ -2584,8 +2584,8 @@ address, desktop and phone alike:
   goes back to the deepest live entry below it, the base entry when no sheet is open, so Forward never reopens a sheet
   and a reload never shows a stale dialog; the owner's own traversals land where it queued them, its next move going on
   from there. A callback (an opener's `ended`, the sheets' subscribers, a menu's close) never runs while the operation
-  that produced it is mid-update: it is called once that operation has written its state and queued its moves, so what
-  it asks comes after them.
+  that produced it is mid-update: it is called once that operation has written its state and queued its moves (also when
+  it threw), so what it asks comes after them, and each on its own: a throw is reported, the next is still called.
 - **One owner moves the history** (`page-history.ts`): every move (a route's push or replace, a sheet's entry pushed or
   left) goes through it, in the order asked. A browser's back transition (Chrome on Android, Safari's swipe) shows an
   entry as it was last painted, so a move that leaves an entry runs only while no menu is on screen and once the page
