@@ -128,9 +128,8 @@ Elanor's components around it cannot reach (a Base UI part from a second copy in
 root); and a built-in plugin has no packages of its own. Icons are no host package (the whole set would weigh 695 KB
 gzipped in every page): `/v1/web` offers its icon set by name.
 
-A plugin, a third party's too, uses the exact versions p4 pins (today React and React DOM 19.3.0, Elanor 0.1.3, Marked
-18.0.11, Base UI 1.8.0), and their types come with the installed p4 (`@types/react`, `@types/react-dom`): it never
-declares a host package as its own dependency. One that does anyway still gets the page's instance at run time (the
+A plugin, a third party's too, uses the exact versions p4 pins, and their types come with the installed p4
+(`@types/react`, `@types/react-dom`): it never declares a host package as its own dependency. One that does anyway still gets the page's instance at run time (the
 build leaves the specifier to the page), but its type check then runs against its own copy, which may not be what
 runs. The versions are p4's `package.json` (`dependencies`), or where p4 is installed `npm ls @earendil-works/p4
 --depth=1`; a p4 upgrade can move them. Another Base UI part (`@base-ui/react/menu`, the bare `@base-ui/react`) or
