@@ -24,7 +24,7 @@ async function shows(list: Reference<typeof Checklist>, done: readonly boolean[]
 	await until(
 		list.items,
 		(items) => items.length === done.length && items.every((item, at) => item.done === done[at]),
-		within(`the items done: ${done.join()}`, context, 10_000),
+		within(`the items done: ${done.join()}`, context),
 	);
 }
 
@@ -53,7 +53,7 @@ describe("the checklist end to end", () => {
 		await until(
 			anns.state,
 			(state) => state.kind === "live" && anns.setDone !== undefined,
-			within("Ann live", context, 10_000),
+			within("Ann live", context),
 		);
 		await anns.setDone!({ id: stove, done: true }, context);
 		await shows(bens, [true, true]);

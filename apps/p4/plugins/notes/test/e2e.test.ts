@@ -23,7 +23,7 @@ async function shows(notes: Reference<typeof NotesKind.contract>, text: string, 
 	await until(
 		notes.list!,
 		({ rows: [first] }) => first?.text === text && first.author.kind === "person" && first.author.name === name,
-		within(`"${text}" by ${name}`, context, 10_000),
+		within(`"${text}" by ${name}`, context),
 	);
 }
 
@@ -51,7 +51,7 @@ describe("the notes end to end", () => {
 		await until(
 			anns.state,
 			(state) => state.kind === "live" && withTicks(anns, "write") !== undefined,
-			within("Ann live", context, 10_000),
+			within("Ann live", context),
 		);
 		await withTicks(anns, "write")!.add({ text: "after the reload" }, context);
 		await shows(bens, "after the reload", "Ann");
@@ -61,7 +61,7 @@ describe("the notes end to end", () => {
 		await until(
 			anns.state,
 			(state) => state.kind === "live" && withTicks(anns, "write") !== undefined,
-			within("Ann live again", context, 10_000),
+			within("Ann live again", context),
 		);
 		assert.deepEqual(
 			bens.list!.value.rows.map(({ text }) => text),

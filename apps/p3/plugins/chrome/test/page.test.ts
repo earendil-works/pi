@@ -411,7 +411,7 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 		const line = async (text: string) => {
 			await browser.wait(`document.querySelector('[data-terminal-input="ready"]') !== null`);
 			await browser.click("[data-terminal-screen]");
-			await browser.wait(`document.activeElement?.matches('[data-terminal-input="ready"]') === true`, 5_000);
+			await browser.wait(`document.activeElement?.matches('[data-terminal-input="ready"]') === true`);
 			await browser.call("Input.insertText", { text });
 			await browser.enter();
 		};
@@ -521,7 +521,7 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 			buttons: 0,
 			clickCount: 1,
 		});
-		await browser.wait(`document.activeElement?.matches('[data-terminal-input="ready"]') === true`, 5_000);
+		await browser.wait(`document.activeElement?.matches('[data-terminal-input="ready"]') === true`);
 		await browser.call("Input.dispatchKeyEvent", {
 			type: "keyDown",
 			key: "c",
@@ -1149,7 +1149,7 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 				");",
 			].join("\n"),
 		);
-		await until(t.plugins, (state) => state.set, within("the new plugin seen", context, 10_000));
+		await until(t.plugins, (state) => state.set, within("the new plugin seen", context));
 		await t.apply(context);
 		await browser.size(PHONE);
 		await browser.open(`${origin}/w/${pi}/t/${sketch}?view=print.board`);
@@ -1160,7 +1160,7 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 		await browser.wait(`document.querySelector("[data-print]") && location.search === "?view=print.board"`);
 		await browser.size(DESKTOP);
 		await rm(file);
-		await until(t.plugins, (state) => state.dirty.length > 0, within("the removal seen", context, 10_000));
+		await until(t.plugins, (state) => state.dirty.length > 0, within("the removal seen", context));
 		await t.apply(context);
 	});
 
@@ -1208,7 +1208,7 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 				'data-add-confirm-button="" data-draft-apply=""',
 			),
 		);
-		await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
+		await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context));
 		await t.apply(context);
 		await browser.wait(
 			`document.querySelector("[data-draft-apply]") && document.querySelector("[data-new-session]")`,
@@ -1301,7 +1301,7 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 				`data-add-confirm-button="" ${marker}=""`,
 			),
 		);
-		await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
+		await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context));
 		await t.apply(context);
 		await browser.wait(`document.querySelector("[${marker}]") && document.querySelector("[data-new-session]")`);
 	}
@@ -1510,7 +1510,7 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 			await writeFile(file, (await readFile(file, "utf8")).replace(from, to));
 		};
 		const apply = async () => {
-			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
+			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context));
 			await t.apply(context);
 		};
 		// An unsent draft in a session survives the transcript's and the chrome's apply (review round 1, must 4).
@@ -1554,7 +1554,7 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 				");",
 			].join("\n"),
 		);
-		await until(t.plugins, (state) => state.set, within("the new plugin seen", context, 10_000));
+		await until(t.plugins, (state) => state.set, within("the new plugin seen", context));
 		await t.apply(context);
 		const reported = () => browser.console.filter((line) => line.includes(MISSING_COMPONENT)).length;
 		const before = reported();
@@ -1579,18 +1579,18 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 			].join("\n");
 		await rm(join(t.userRoot, "skew.web.tsx"));
 		await writeFile(file, source('throw new Error("broken on purpose");'));
-		await until(t.plugins, (state) => state.dirty.length > 0, within("the plugin seen", context, 10_000));
+		await until(t.plugins, (state) => state.dirty.length > 0, within("the plugin seen", context));
 		await t.apply(context);
 		await browser.open(`${origin}/w/${pi}/p/${ownerId}`);
 		await browser.wait(`document.querySelector("[data-view-error]")?.textContent.includes("broken on purpose")`);
 		const at = await browser.evaluate<string>("location.pathname");
 		await writeFile(file, source('return <p data-fixed="">fixed</p>;'));
-		await until(t.plugins, (state) => state.dirty.length > 0, within("the fix seen", context, 10_000));
+		await until(t.plugins, (state) => state.dirty.length > 0, within("the fix seen", context));
 		await t.apply(context);
 		await browser.wait(`document.querySelector("[data-fixed]") !== null`);
 		assert.equal(await browser.evaluate("location.pathname"), at);
 		await rm(file);
-		await until(t.plugins, (state) => state.dirty.length > 0, within("the removal seen", context, 10_000));
+		await until(t.plugins, (state) => state.dirty.length > 0, within("the removal seen", context));
 		await t.apply(context);
 	});
 

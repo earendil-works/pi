@@ -40,7 +40,6 @@ describe("the kinds' test server", () => {
 					return n.count("chord.query.runs") - before;
 				},
 				(runs) => runs > 0,
-				5000,
 			);
 		} finally {
 			await n.close();

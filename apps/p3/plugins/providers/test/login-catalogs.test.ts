@@ -80,7 +80,6 @@ async function storedCut(world: World) {
 	const rows = await eventually(
 		async () => (await catalogs.catalogs.one.page({ provider: "cut" }, 1, context)).items,
 		(found) => found.length > 0,
-		5_000,
 	);
 	return rows[0]!.entry;
 }
@@ -127,7 +126,6 @@ describe("the catalog runs", () => {
 		await eventually(
 			async () => [runs.began, runs.ended],
 			([began, ended]) => began === before + 1 && ended === before,
-			5_000,
 		);
 	});
 
@@ -143,7 +141,6 @@ describe("the catalog runs", () => {
 		await eventually(
 			async () => runs.ended,
 			(ended) => ended === before,
-			5_000,
 		);
 		// An absence (testing.md 2): a run for the withdrawn contribution would start with the reload.
 		await new Promise((resolve) => setTimeout(resolve, 200));

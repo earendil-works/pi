@@ -78,12 +78,10 @@ describe("a workspace's removal", () => {
 		await eventually(
 			() => LEAF.gone,
 			(gone) => gone.includes(s1),
-			5000,
 		);
 		await eventually(
 			() => w.runs("things.gone"),
 			(count) => count === 0,
-			5000,
 		);
 	});
 

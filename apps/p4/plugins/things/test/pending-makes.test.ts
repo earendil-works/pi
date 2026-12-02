@@ -336,7 +336,6 @@ describe("`made`", () => {
 		await eventually(
 			() => MADE.made,
 			(made) => made.includes(`${thing} `),
-			15_000,
 		);
 		await eventually(
 			() => store.madePending.value.length,
@@ -361,7 +360,6 @@ describe("`made`", () => {
 		await eventually(
 			() => w.count("things.made.waits"),
 			(n) => n > waits,
-			10_000,
 		);
 		assert.deepEqual([MADE.calls, MADE.made], [1, []]);
 		assert.equal(store.madePending.value.length, 1);
@@ -393,7 +391,6 @@ describe("`made`", () => {
 		await eventually(
 			() => w.count("things.made.waits"),
 			(n) => n > waits,
-			10_000,
 		);
 		// The removal commits; its abort of the waiting run has not come (held), as after a commit not yet followed.
 		t.mock.method(PendingMakesRun.prototype, "removed", () => {});
@@ -403,7 +400,6 @@ describe("`made`", () => {
 		await eventually(
 			() => w.count("things.made.tries"),
 			(n) => n > tries,
-			10_000,
 		);
 		assert.deepEqual([MADE.calls, MADE.made], [1, []]);
 	});
@@ -424,7 +420,6 @@ describe("`made`", () => {
 		await eventually(
 			() => w.count("things.made.waits"),
 			(n) => n > waits,
-			10_000,
 		);
 		// Its removal aborts the waiting `made`: nothing pending is left behind, waiting for a plugin forever.
 		await store.unlink({ workspace: pi, thing }, context);
@@ -518,7 +513,6 @@ describe("`made` and the code that reads its stored input", () => {
 		await eventually(
 			() => w.count("things.made.waits"),
 			(n) => n > waits,
-			10_000,
 		);
 		assert.deepEqual([seen, store.madePending.value.map(({ thing }) => thing)], [[], [made]]);
 		await w.reload("test-upgraded", context, facetOf(1));

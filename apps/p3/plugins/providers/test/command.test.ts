@@ -62,7 +62,6 @@ describe("the command's catalog requests", () => {
 		await eventually(
 			async () => fake.hits.length,
 			(count) => count > 0,
-			20_000,
 		);
 		assert.ok(fake.hits.every(({ userAgent }) => userAgent?.startsWith("pi/")));
 		assert.ok(

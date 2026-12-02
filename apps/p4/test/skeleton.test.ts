@@ -205,7 +205,7 @@ export default defineFacet((_host, self) =>
  * Waits until the watcher's marks pass `marked`, then applies once with the command `apply`; asserts no step stopped.
  */
 async function applied(t: TestServer, marked: (marks: typeof t.plugins.value) => boolean): Promise<void> {
-	await until(t.plugins, marked, within("the watcher's marks", context, 10_000));
+	await until(t.plugins, marked, within("the watcher's marks", context));
 	const reply = await askServer(t.dataDir, { kind: "command", name: "apply" }, 60_000);
 	assert.ok(reply.kind === "answered" && reply.answer.kind === "answer", JSON.stringify(reply));
 	assert.equal((reply.answer.value as { readonly stopped: unknown }).stopped, null);

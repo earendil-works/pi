@@ -126,7 +126,7 @@ describe("testServer", () => {
 	it("leaves out of a root of its own (a relative path) as of the built-in one, and refuses a directory that is no plugin", async () => {
 		const relativeRoot = await testServer({ builtIn: "plugins", leaveOut: ["chrome"] }, context);
 		try {
-			const kinds = await relativeRoot.host.registry(ThingKinds, within("the things registry", context, 10_000));
+			const kinds = await relativeRoot.host.registry(ThingKinds, within("the things registry", context));
 			assert.ok(kinds.value.has(NotesKind.name));
 		} finally {
 			await relativeRoot.close(context);

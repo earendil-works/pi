@@ -379,13 +379,14 @@ const TEST_IDLE_MS = 300;
 /**
  * A client host connected over WebSocket to the server of `dataDir` (any running p3 server, a launched `p3 server`
  * too) on `port`, signed in as the owner with a fresh owner link's cookie, loaded with no plugins; a call waits
- * `readyTimeout` ms at most for its object.
+ * `readyTimeout` ms at most for its object, the host's default (as a page's) unless given: a test's own shorter deadline
+ * raced the machine's speed (ERNDL-1412).
  */
 export async function ownerClient(
 	dataDir: string,
 	port: number,
 	context: Context,
-	readyTimeout = 10_000,
+	readyTimeout?: number,
 ): Promise<Host<P3Principal>> {
 	return clientWith({ cookie: await ownerCookie(dataDir, port, context) }, port, context, readyTimeout);
 }
@@ -401,7 +402,7 @@ async function signedInClient(
 		async (ctx) => (await ctx.get(SignIns, {})).issue({ principal, label: "test", kind: "device" }, ctx),
 		context,
 	);
-	return clientWith({ authorization: `Bearer ${issued.token}` }, port, context, 10_000);
+	return clientWith({ authorization: `Bearer ${issued.token}` }, port, context);
 }
 
 /** A client host connected over WebSocket on `port` with `headers`, loaded with no plugins. */
@@ -409,12 +410,15 @@ async function clientWith(
 	headers: Readonly<Record<string, string>>,
 	port: number,
 	context: Context,
-	readyTimeout: number,
+	readyTimeout?: number,
 ): Promise<Host<P3Principal>> {
 	// Node's WebSocket (undici) takes an init object with headers; the DOM type knows only protocols.
 	const init = { headers } as unknown as string[];
 	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, init);
-	const client = createHost<P3Principal>({ readyTimeout, onError: (error) => console.error("client:", error) });
+	const client = createHost<P3Principal>({
+		...(readyTimeout === undefined ? {} : { readyTimeout }),
+		onError: (error) => console.error("client:", error),
+	});
 	client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
 	await client.load([], context);
 	return client;

@@ -104,7 +104,7 @@ async function reloadRunner(
 	await until(
 		t.plugins,
 		(marks) => marks.dirty.includes(RUNNER) && marked(marks),
-		within("the runner's edit marked", context, 10_000),
+		within("the runner's edit marked", context),
 	);
 	const result = await t.apply(context);
 	assert.equal(result.stopped, undefined);
@@ -112,7 +112,7 @@ async function reloadRunner(
 	const runner = await until(
 		await t.host.registry(WorkerRunners, context),
 		(now) => now !== undefined && now !== before,
-		within("the new runner", context, 10_000),
+		within("the new runner", context),
 	);
 	if (runner === undefined) return assert.fail("no runner");
 	return runner;
@@ -140,7 +140,7 @@ describe("a reload of the runner plugin", () => {
 		const held = await client.get(Probe, { session: id }, context);
 		const pid = held.pid.value;
 		await reloadRunner(editable);
-		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context));
 		assert.ok(!alive(pid), "the old runner stopped its worker");
 		assert.ok(alive(held.pid.value), "the holder's reference reaches the new worker");
 		// A call on the same reference reaches the new worker.
@@ -230,16 +230,12 @@ describe("a stop of a held session", () => {
 		if (runner === undefined) return assert.fail("no runner");
 		await runner.stop(id);
 		assert.ok(!alive(pid), "the worker stopped");
-		const failed = await until(
-			held.state,
-			(state) => state.kind === "failed",
-			within("the hold failing", context, 10_000),
-		);
+		const failed = await until(held.state, (state) => state.kind === "failed", within("the hold failing", context));
 		assert.ok(failed.kind === "failed" && failed.cause.kind === "waiting");
 		assert.match(failed.cause.error.message, /suspended/);
 		assert.equal((await t.workers(context))[id], undefined, "nothing started it again");
 		runner.retry(id);
-		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context));
 		await held.busy(0, context);
 	});
 });

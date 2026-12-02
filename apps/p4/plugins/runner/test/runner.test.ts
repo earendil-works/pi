@@ -911,8 +911,7 @@ describe("the local runner with the real worker", () => {
 			mock.timers.enable({ apis: ["setTimeout"] });
 			await successor.start(Session({ id: "a" }), context);
 			// Turns, not timers (they are mocked): it forked and waits for the lock.
-			const waiting = await turnsUntil(() => successor.state().a?.status === "starting");
-			assert.ok(waiting, "the successor's worker forked");
+			await turnsUntil(() => successor.state().a?.status === "starting");
 			assert.deepEqual(Object.keys(successor.state().a ?? {}).sort(), ["pid", "status", "waiting"]);
 			mock.timers.tick(START_MS);
 			mock.timers.reset();
@@ -987,11 +986,10 @@ describe("the local runner with the real worker", () => {
 		mock.timers.enable({ apis: ["setTimeout"] });
 		await t.runner.start(Session({ id: "a" }), context);
 		// Turns, not timers (they are mocked): until the runner read the worker's `locked` (it no longer waits for the lock).
-		const locked = await turnsUntil(() => {
+		await turnsUntil(() => {
 			const state = t.runner.state().a;
 			return state?.status === "starting" && state.waiting === undefined;
 		});
-		assert.ok(locked, "the runner read its `locked`");
 		mock.timers.tick(START_MS);
 		mock.timers.reset();
 		assert.deepEqual(await stateOf(t.runner, "a", (status) => status === "failed"), {
@@ -1061,9 +1059,10 @@ async function storeClosed(t: Rig): Promise<boolean> {
 	return files.includes("store.sqlite") && !files.includes("store.sqlite-wal");
 }
 
-/** Whether `done` holds within 30 s, tried every turn (for cases whose timers are mocked). */
-async function turnsUntil(done: () => boolean): Promise<boolean> {
-	const deadline = performance.now() + 30_000;
-	while (!done() && performance.now() < deadline) await new Promise((resolve) => setImmediate(resolve));
-	return done();
+/**
+ * Resolves once `done` holds, tried every turn (for cases whose timers are mocked). No deadline of its own: the case's
+ * timeout is the hang guard (ERNDL-1412).
+ */
+async function turnsUntil(done: () => boolean): Promise<void> {
+	while (!done()) await new Promise((resolve) => setImmediate(resolve));
 }

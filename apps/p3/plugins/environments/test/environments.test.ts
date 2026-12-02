@@ -199,7 +199,6 @@ describe("the environments plugin on the server", () => {
 			await eventually(
 				() => [...typeLog],
 				(log) => log.includes("close box.lan"),
-				2000,
 			);
 			assert.deepEqual(typeLog, ["connect box.lan", "close box.lan"]);
 			assert.equal(await hosts(box, context), undefined);

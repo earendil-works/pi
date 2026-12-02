@@ -145,6 +145,16 @@ and restarts nothing. Never edit the checkout's own base files in a test.
    plugins use) for changes made elsewhere; after a call on the same reference the value is already there;
    `eventually(probe, done)` (`test/until.ts`) only for what no watchable shows (a process's exit, a file). No sleeps
    for synchronization. `test/until.ts` imports nothing of p4: a built-in plugin's own tests use it too.
+   **A wait has no deadline of its own.** A deadline on a wait races the machine's speed: on a loaded machine (the
+   gates run every suite at once beside other work) a wait that is right takes many times as long as alone, and fails
+   with nothing wrong. The case's timeout is the one hang guard (`--test-timeout=120000`, as `npm test` runs; Chord's
+   and Durable's vitest configs alike), and a case that times out names the waits it stopped in: `within("what",
+   ctx)` names a wait and `eventually` its last result, both printed after the case (`test/until.ts`), and the
+   browser driver's `wait` prints its expression with the page's address, console and a screenshot. A test client
+   (`testServer`'s `client`, `ownerClient`) waits for an object as a page does, with the host's default. Where a
+   rule itself is timed (a debounce, an idle stop, three Ctrl-C within a second), the case paces its steps by what
+   the code under test has done, never by its own clock alone; a bound on elapsed time is a lower bound that load can
+   only lengthen, never an upper one.
 3. **Access:** every object refuses the principals it does not serve (`forbidden`); a person sees only what their
    admission allows.
 4. **Reload:** every facet you touch, reloaded while used (a list open, a worker held): nothing lost, no error. Model:
@@ -410,10 +420,9 @@ try {
   for what the page shows (`wait`), never sleep; before a screenshot of a dialog or a popup, `settled` waits until its
   animations ended and checks it is on top. The last case asserts that the server reported nothing (`server.errors`)
   and the page logged no error (`browser.errors`).
-- **Nothing hangs:** a `wait` gives up after 20 s (its failure names the expression, the page's console and a
-  screenshot), a DevTools call after 60 s, a closed DevTools socket fails every call waiting; `close` stops Chromium
-  by signals if it doesn't close by itself. At a load near 100 (others' suites on slayer) a case can miss a wait:
-  rerun it before reading a failure as a bug.
+- **Nothing hangs:** a `wait` has no deadline of its own (rule 2): the case's timeout ends it, and the case names
+  the expression with the page's address, its console and a screenshot; a DevTools call gives up after 60 s, a closed
+  DevTools socket fails every call waiting; `close` stops Chromium by signals if it doesn't close by itself.
 - **Screenshots** go to `SHOTS`: `P4_SHOTS`, else `/tmp/p4-shots/`, for a person to look at.
 - **Run only when asked,** never in a plain `npm test`: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN` (on slayer
   `CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker`, the Playwright image's Chromium), else the suite is

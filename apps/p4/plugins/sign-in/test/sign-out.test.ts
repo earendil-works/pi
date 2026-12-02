@@ -315,7 +315,7 @@ describe("signing out on p4's server", () => {
 			const router = await until(
 				await e.t.host.registry(Http, context),
 				(now) => handlerOf(now) !== before,
-				within("the rebuilt route", context, 10_000),
+				within("the rebuilt route", context),
 			);
 			const handler = handlerOf(router)!;
 			const answer = await e.t.host.root((ctx) => handler(sent, ctx), context, { principal });

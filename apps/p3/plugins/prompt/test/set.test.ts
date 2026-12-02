@@ -17,9 +17,6 @@ import { type Skills, SkillsKind } from "../skills-kind.ts";
 import { PromptStore } from "../store.ts";
 import { type PromptServer, promptKind } from "./prompt-server.ts";
 
-/** How long a wait for what a folder watch sees may take (a loaded machine delays its events). */
-const WATCHED = 10_000;
-
 let n: PromptServer<typeof Skills>;
 let store: Reference<typeof PromptStore>;
 
@@ -51,9 +48,9 @@ describe("a set", () => {
 		await writeSkill("coding", "release", "Cut a release");
 		const set = await n.host.get(SkillSet, { thing: await setIn("coding") }, context);
 		try {
-			await until(set.skills, (list) => list.length === 1, within("the folder's skills", context, WATCHED));
+			await until(set.skills, (list) => list.length === 1, within("the folder's skills", context));
 			await writeSkill("coding", "review", "Review a change");
-			await until(set.skills, (list) => list.length === 2, within("the new skill", context, WATCHED));
+			await until(set.skills, (list) => list.length === 2, within("the new skill", context));
 		} finally {
 			set.release();
 		}
@@ -67,7 +64,7 @@ describe("a set", () => {
 		);
 		const set = await n.host.get(SkillSet, { thing: await setIn("coding") }, context);
 		try {
-			await until(set.skills, (list) => list[0]?.name === "release", within("the skill", context, WATCHED));
+			await until(set.skills, (list) => list[0]?.name === "release", within("the skill", context));
 			assert.match((await set.read({ name: "release" }, context)).text, /The steps\./);
 			await refused(set.read({ name: "cut-release" }, context), "invalid");
 		} finally {
@@ -80,11 +77,11 @@ describe("a set", () => {
 		const thing = await setIn("existing");
 		const set = await n.host.get(SkillSet, { thing }, context);
 		try {
-			await until(set.skills, (list) => list.length === 1, within("loaded", context, WATCHED));
+			await until(set.skills, (list) => list.length === 1, within("loaded", context));
 			await store.configureSkills({ thing, folder: "later" }, context);
-			await until(set.skills, (list) => list.length === 0, within("the new folder, missing", context, WATCHED));
+			await until(set.skills, (list) => list.length === 0, within("the new folder, missing", context));
 			await writeSkill("later", "new", "after");
-			await until(set.skills, (list) => list[0]?.name === "new", within("its first skill", context, WATCHED));
+			await until(set.skills, (list) => list[0]?.name === "new", within("its first skill", context));
 		} finally {
 			set.release();
 		}
@@ -98,12 +95,12 @@ describe("a set", () => {
 		const thing = await setIn("old");
 		const set = await n.host.get(SkillSet, { thing }, context);
 		try {
-			await until(set.skills, (list) => list.length === 1, within("the old folder", context, WATCHED));
+			await until(set.skills, (list) => list.length === 1, within("the old folder", context));
 			await store.configureSkills({ thing, folder: "later/child" }, context);
-			await until(set.skills, (list) => list.length === 0, within("the missing folder", context, WATCHED));
+			await until(set.skills, (list) => list.length === 0, within("the missing folder", context));
 			// One rename, no other write: the set's watch was armed after its read of the missing folder.
 			await rename(staged, join(n.root, "later"));
-			await until(set.skills, (list) => list[0]?.name === "new-skill", within("the install", context, WATCHED));
+			await until(set.skills, (list) => list[0]?.name === "new-skill", within("the install", context));
 		} finally {
 			set.release();
 		}
@@ -117,7 +114,7 @@ describe("a set", () => {
 		const thing = await setIn("one");
 		const set = await n.host.get(SkillSet, { thing }, context);
 		try {
-			const listed = await until(set.skills, (list) => list.length === 1, within("the skills", context, WATCHED));
+			const listed = await until(set.skills, (list) => list.length === 1, within("the skills", context));
 			assert.match((await set.read({ name: "release" }, context)).text, /one\n$/);
 			await store.configureSkills({ thing, folder: "two" }, context);
 			// `read` answers the other folder's text once its read is in: the list it found was the same.

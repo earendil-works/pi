@@ -85,7 +85,7 @@ async function reloadRunner(
 	await until(
 		t.plugins,
 		(marks) => marks.dirty.includes(RUNNER) && marked(marks),
-		within("the runner's edit marked", context, 10_000),
+		within("the runner's edit marked", context),
 	);
 	const result = await t.apply(context);
 	assert.equal(result.stopped, undefined);
@@ -93,7 +93,7 @@ async function reloadRunner(
 	const runner = await until(
 		await t.host.registry(WorkerRunners, context),
 		(now) => now !== undefined && now !== before,
-		within("the new runner", context, 10_000),
+		within("the new runner", context),
 	);
 	if (runner === undefined) return assert.fail("no runner");
 	return runner;
@@ -107,7 +107,7 @@ describe("a reload of the runner plugin", () => {
 		const held = await client.get(Probe, { session: id }, context);
 		const pid = held.pid.value;
 		await reloadRunner(editable);
-		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context));
 		assert.ok(!alive(pid), "the old runner stopped its worker");
 		assert.ok(alive(held.pid.value), "the holder's reference reaches the new worker");
 		// A call on the same reference reaches the new worker.
@@ -178,14 +178,14 @@ describe("a reload of the runner plugin", () => {
 		const { t } = editable;
 		// A plugin of the user's root written after the start: an apply discovers it.
 		await writeFile(join(t.userRoot, `${MARKED}.worker.ts`), constantPlugin(MARKED, "1"));
-		await until(t.plugins, ({ set }) => set, within("the new plugin marked", context, 10_000));
+		await until(t.plugins, ({ set }) => set, within("the new plugin marked", context));
 		assert.equal((await t.apply(context)).stopped, undefined);
 		const { client, id } = await oneSession(t);
 		const held = await client.get(Marked, { session: id }, context);
 		assert.equal(held.value.value, "1");
 		await writeFile(join(t.userRoot, `${MARKED}.worker.ts`), constantPlugin(MARKED, "2"));
 		await reloadRunner(editable, ({ dirty }) => dirty.includes(MARKED));
-		await until(held.value, (value) => value === "2", within("the new worker script's value", context, 10_000));
+		await until(held.value, (value) => value === "2", within("the new worker script's value", context));
 	});
 });
 
@@ -204,9 +204,9 @@ describe("a reload of the runner plugin after a crash", () => {
 			() => old.state(),
 			(state) => state[id]?.status === "failed",
 		);
-		await until(held.state, (state) => state.kind === "failed", within("the crash seen", context, 10_000));
+		await until(held.state, (state) => state.kind === "failed", within("the crash seen", context));
 		await reloadRunner(editable);
-		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context));
 		await held.busy(0, context);
 	});
 
@@ -228,7 +228,7 @@ describe("a reload of the runner plugin after a crash", () => {
 		assert.ok(held.state.value.kind === "failed" && /suspended/.test(held.state.value.cause.error.message));
 		assert.equal(next.state()[id], undefined, "the new runner started nothing");
 		next.retry(id);
-		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context));
 	});
 });
 
@@ -266,16 +266,12 @@ describe("a stop of a held session", () => {
 		if (runner === undefined) return assert.fail("no runner");
 		await runner.stop(id);
 		assert.ok(!alive(pid), "the worker stopped");
-		const failed = await until(
-			held.state,
-			(state) => state.kind === "failed",
-			within("the hold failing", context, 10_000),
-		);
+		const failed = await until(held.state, (state) => state.kind === "failed", within("the hold failing", context));
 		assert.ok(failed.kind === "failed" && failed.cause.kind === "waiting");
 		assert.match(failed.cause.error.message, /suspended/);
 		assert.equal((await t.workers(context))[id], undefined, "nothing started it again");
 		runner.retry(id);
-		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context));
 		await held.busy(0, context);
 	});
 });
@@ -290,13 +286,13 @@ describe("a rollout after a crash, and a stop that races a retry", () => {
 		const held = await client.get(Probe, { session: id }, context);
 		const pid = held.pid.value;
 		await held.crash(context);
-		await until(held.state, (state) => state.kind === "failed", within("the crash seen", context, 10_000));
+		await until(held.state, (state) => state.kind === "failed", within("the crash seen", context));
 		await eventually(
 			() => t.workers(context),
 			(workers) => workers[id]?.status === "failed",
 		);
 		assert.equal((await t.apply(context)).stopped, undefined);
-		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context));
 		await held.busy(0, context);
 	});
 
@@ -316,13 +312,13 @@ describe("a rollout after a crash, and a stop that races a retry", () => {
 		await until(
 			held.state,
 			(state) => state.kind === "failed" && /suspended/.test(state.cause.error.message),
-			within("the hold suspended", context, 10_000),
+			within("the hold suspended", context),
 		);
 		assert.equal((await t.apply(context)).stopped, undefined);
 		assert.equal((await t.workers(context))[id], undefined, "the apply started nothing");
 		assert.equal(held.state.value.kind, "failed", "the hold stays suspended");
 		runner.retry(id);
-		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context));
 		await held.busy(0, context);
 	});
 
@@ -357,7 +353,7 @@ describe("a rollout after a crash, and a stop that races a retry", () => {
 		} finally {
 			release.resolve();
 		}
-		await until(holding.state, (state) => state.kind === "live", within("the holder live again", context, 10_000));
+		await until(holding.state, (state) => state.kind === "live", within("the holder live again", context));
 		await holding.busy(0, context);
 	});
 });
@@ -440,7 +436,7 @@ describe("a wrap that adapts the link (the bridge)", () => {
 		const failed = await until(
 			holding.state,
 			(state) => state.kind === "failed",
-			within("the hold suspended", context, 10_000),
+			within("the hold suspended", context),
 		);
 		assert.ok(failed.kind === "failed" && /suspended/.test(failed.cause.error.message));
 		assert.deepEqual(await t.workers(context), {}, "no failure, nothing running");

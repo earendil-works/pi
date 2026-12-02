@@ -486,7 +486,6 @@ describe("making a login", () => {
 		await eventually(
 			async () => (await store.logins.one.page({ thing }, 1, context)).items,
 			(rows) => rows.length === 0,
-			2000,
 		);
 		await refused(set(FAUX_PROVIDER, "three"), "invalid");
 		assert.deepEqual((await store.logins.one.page({ thing }, 1, context)).items, []);
@@ -500,7 +499,6 @@ describe("making a login", () => {
 		await eventually(
 			async () => (await store.logins.one.page({ thing }, 1, context)).items,
 			(rows) => rows.length === 0,
-			2000,
 		);
 	});
 });

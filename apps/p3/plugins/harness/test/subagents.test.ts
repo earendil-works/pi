@@ -151,7 +151,6 @@ describe("the subagents' part", () => {
 		await eventually(
 			() => requests().filter(({ last }) => last === text).length,
 			(count) => count === 1,
-			5000,
 		).catch((error: unknown) => {
 			// What the model got instead says where the script went.
 			throw new Error(
@@ -243,7 +242,6 @@ describe("the subagents' part", () => {
 		await eventually(
 			() => open.durable.inspect(context),
 			(found) => found.tasks.length === 0 && found.submissions.length === 0,
-			5000,
 		);
 	});
 
@@ -306,7 +304,6 @@ describe("the subagents' part", () => {
 		await eventually(
 			async () => (await (await harness()).durable.inspect(context)).tasks.length,
 			(count) => count === 0,
-			5000,
 		);
 		assert.equal(requests().filter(({ last }) => last.startsWith("[subagent reader answered]")).length, 1);
 	});
@@ -555,7 +552,6 @@ describe("the subagents' part", () => {
 				requests().filter(({ last }) => last.startsWith("[subagent reader failed: the message was withdrawn"))
 					.length,
 			(count) => count === 1,
-			5000,
 		);
 		assert.ok(!requests().some(({ last }) => last.includes("queued message")));
 	});
@@ -1021,7 +1017,7 @@ describe("the subagents' part", () => {
 		const two = [says("child", "from two"), says("", "ok two")];
 		const { ask, lasts } = await withLogins([realLogin("one", one), realLogin("two", two), subagents()]);
 		for (const text of ["@models", "@ambiguous", "@spawn"]) await ask(text);
-		await eventually(lasts, (all) => all.includes("[subagent reader answered] from two"), 5000);
+		await eventually(lasts, (all) => all.includes("[subagent reader answered] from two"));
 		await ask("@status");
 		const all = await lasts();
 		assert.deepEqual(listedOf(all), [

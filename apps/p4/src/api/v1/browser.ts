@@ -3,12 +3,15 @@
 // the viewport (a phone with touch, or a desktop), waits for an expression, clicks and types as a person would (real
 // input events), steps through the history as the browser's buttons do, and takes screenshots. The page's console and
 // uncaught errors are kept. Browser tests run only when asked (`P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), never in a
-// plain `npm test`; every call and every wait has its bound, so nothing a page does keeps a test waiting forever.
+// plain `npm test`. Its waits have no deadline of their own (a deadline races the machine's speed, ERNDL-1412): the
+// case's timeout is the hang guard, and a case that times out names the wait it stopped in, with the page's address, its
+// console and a screenshot. A DevTools call has its bound, and a closed socket fails every call waiting.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { afterEach, type TestContext } from "node:test";
 
 /** The Chromium binary the tests use, or `undefined`. */
 export const CHROMIUM = process.env.CHROMIUM_BIN;
@@ -33,11 +36,26 @@ export const PHONE: Viewport = { width: 390, height: 844, phone: true };
 /** The desktop's viewport. */
 export const DESKTOP: Viewport = { width: 1280, height: 900, phone: false };
 
-/** How long `wait` waits by default. */
-const WAIT_MS = 20_000;
-
-/** How long one DevTools call may take: longer than any wait a test makes. */
+/** How long one DevTools call may take: one that never answers is a Chromium that hangs. */
 const CALL_TIMEOUT_MS = 60_000;
+
+/** The waits under way in the running case: what describes each once the case timed out, and what ends it then. */
+const waits = new Map<() => Promise<string>, AbortController>();
+
+// Under the test runner (`node --test` runs each file with NODE_TEST_CONTEXT set): a case that timed out prints the waits
+// it stopped in, each with what the page showed then.
+if (process.env.NODE_TEST_CONTEXT !== undefined) {
+	afterEach(async (context) => {
+		// A hook after each case: its context is the case's, its signal aborted when the case timed out.
+		const test = context as TestContext;
+		const stopped = [...waits];
+		waits.clear();
+		if (!test.signal.aborted || stopped.length === 0) return;
+		const described = await Promise.all(stopped.map(([describe]) => describe()));
+		for (const [, end] of stopped) end.abort(new Error("the case ended"));
+		console.error(`${test.name}: stopped waiting in the browser for:\n${described.join("\n")}`);
+	});
+}
 
 /** One headless Chromium with one page. */
 export class Browser {
@@ -90,10 +108,14 @@ export class Browser {
 		try {
 			const portFile = join(profile, "DevToolsActivePort");
 			// Chromium writes the file in two steps: the port is there once its second line is.
-			const lines = await poll(
-				async () => (await readFile(portFile, "utf8")).split("\n"),
-				(read) => read.length > 1,
-				60_000,
+			const lines = await waiting(
+				async () => `Chromium's DevTools port (${portFile})`,
+				(signal) =>
+					poll(
+						async () => (await readFile(portFile, "utf8")).split("\n"),
+						(read) => read.length > 1,
+						signal,
+					),
 			);
 			const port = lines[0];
 			const targets = (await (
@@ -179,14 +201,17 @@ export class Browser {
 		if (result.errorText !== undefined) throw new Error(`Browser: ${url}: ${result.errorText}`);
 		const loader = result.loaderId;
 		// No loader: a navigation within the document (a fragment), which loads nothing.
-		if (loader !== undefined) await poll(() => this.#loaded.has(loader), Boolean, 30_000);
+		if (loader !== undefined)
+			await this.#waiting(`the document of ${url}`, (signal) =>
+				poll(() => this.#loaded.has(loader), Boolean, signal),
+			);
 	}
 
 	/** Reloads the page and waits for its new document. */
 	async reload(): Promise<void> {
 		const before = this.#loads;
 		await this.call("Page.reload");
-		await poll(() => this.#loads > before, Boolean, 30_000);
+		await this.#waiting("the reloaded document", (signal) => poll(() => this.#loads > before, Boolean, signal));
 	}
 
 	/** Goes one entry back in the history, as the browser's Back button (or a phone's back gesture) does. */
@@ -220,19 +245,24 @@ export class Browser {
 		return answer.result.value;
 	}
 
-	/** Waits until `expression` is truthy in the page; the failure names it, the page's console and a screenshot. */
-	async wait(expression: string, timeoutMs = WAIT_MS): Promise<void> {
-		try {
-			await poll(() => this.evaluate<boolean>(`Boolean(${expression})`), Boolean, timeoutMs);
-		} catch (error) {
+	/**
+	 * Waits until `expression` is truthy in the page. No deadline: a case that times out while it waits names it, the page's
+	 * address, its console and a screenshot.
+	 */
+	async wait(expression: string): Promise<void> {
+		await this.#waiting(expression, (signal) =>
+			poll(() => this.evaluate<boolean>(`Boolean(${expression})`), Boolean, signal),
+		);
+	}
+
+	/** `wait`'s promise, a wait for `what` that a case that timed out names with what the page showed then. */
+	#waiting<T>(what: string, wait: (signal: AbortSignal) => Promise<T>): Promise<T> {
+		return waiting(async () => {
 			const at = await this.evaluate<string>("location.pathname").catch(() => "?");
-			// What the page showed when the wait gave up, for whoever reads the failure.
 			const shot = join(SHOTS, `failure-${process.pid}-${Date.now()}.png`);
 			await this.screenshot(shot).catch(() => {});
-			throw new Error(
-				`waiting for ${expression} (at ${at}, screenshot ${shot}): ${(error as Error).message}\nconsole:\n${this.console.join("\n")}`,
-			);
-		}
+			return `  ${what} (at ${at}, screenshot ${shot})\n  console:\n${this.console.join("\n")}`;
+		}, wait);
 	}
 
 	/** The text of the first element `selector` matches (`""` when none). */
@@ -430,21 +460,32 @@ function argText(arg: ConsoleArg): string {
 }
 
 /**
- * Reads `read` every 10 ms until `done` accepts its value, which it answers; a read that throws counts as not done.
- * Fails after `timeoutMs` with the last value or error.
+ * `wait`'s promise, under way among the case's waits until it settles: `describe` says what it waits for; the signal it
+ * gets aborts when the case timed out meanwhile.
  */
-async function poll<T>(read: () => T | Promise<T>, done: (value: T) => boolean, timeoutMs: number): Promise<T> {
-	const deadline = Date.now() + timeoutMs;
-	let last: unknown;
+async function waiting<T>(describe: () => Promise<string>, wait: (signal: AbortSignal) => Promise<T>): Promise<T> {
+	const end = new AbortController();
+	waits.set(describe, end);
+	try {
+		return await wait(end.signal);
+	} finally {
+		waits.delete(describe);
+	}
+}
+
+/**
+ * Reads `read` every 10 ms until `done` accepts its value, which it answers; a read that throws counts as not done.
+ * Rejects once `signal` aborts.
+ */
+async function poll<T>(read: () => T | Promise<T>, done: (value: T) => boolean, signal: AbortSignal): Promise<T> {
 	for (;;) {
+		signal.throwIfAborted();
 		try {
 			const value = await read();
 			if (done(value)) return value;
-			last = value;
-		} catch (error) {
-			last = error;
+		} catch {
+			// Not done yet.
 		}
-		if (Date.now() > deadline) throw new Error(`not within ${timeoutMs} ms (last: ${String(last)})`);
 		await new Promise((resolve) => setTimeout(resolve, 10));
 	}
 }
@@ -454,13 +495,12 @@ async function poll<T>(read: () => T | Promise<T>, done: (value: T) => boolean, 
  * `chromium-docker` runs it), then SIGKILL.
  */
 async function stop(child: ChildProcess): Promise<void> {
-	const exited = () => child.exitCode !== null || child.signalCode !== null;
-	for (const signal of [undefined, "SIGTERM", "SIGKILL"] as const) {
-		if (signal !== undefined) child.kill(signal);
-		const gone = await poll(exited, Boolean, 5_000).then(
-			() => true,
-			() => false,
-		);
-		if (gone) return;
-	}
+	if (child.exitCode !== null || child.signalCode !== null) return;
+	const exited = new Promise((resolve) => child.once("exit", resolve));
+	// Five seconds of grace before each signal: a policy of the stop, not a wait of the test.
+	const term = setTimeout(() => child.kill("SIGTERM"), 5_000);
+	const kill = setTimeout(() => child.kill("SIGKILL"), 10_000);
+	await exited;
+	clearTimeout(term);
+	clearTimeout(kill);
 }

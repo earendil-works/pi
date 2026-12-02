@@ -488,12 +488,9 @@ async function clientWith(
 	// Node's WebSocket (undici) takes an init object with headers; the DOM type knows only protocols.
 	const init = { headers } as unknown as string[];
 	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, init);
-	const client = createHost<P4Principal>({
-		// A first hold may wait for the worker plugins' first build and a fork: 30 s covers four suites at once on a busy
-		// machine (10 s did not, at a load of 40 on 32 threads).
-		readyTimeout: 30_000,
-		onError: (error) => console.error("client:", error),
-	});
+	// A get waits as a page's does (the host's default deadline): a first hold may wait for the worker plugins' first
+	// build and a fork, and no deadline of a test's own races the machine (ERNDL-1412; 10 s, then 30 s, failed under load).
+	const client = createHost<P4Principal>({ onError: (error) => console.error("client:", error) });
 	client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
 	await client.load([], context);
 	return client;

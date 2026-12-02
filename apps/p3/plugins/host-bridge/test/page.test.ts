@@ -1116,7 +1116,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				file,
 				`${await readFile(file, "utf8")}\n(globalThis as { __kept?: boolean }).__kept = true;\n`,
 			);
-			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
+			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context));
 			await t.apply(context);
 			await browser.wait("window.__kept === true");
 			await ready(2);
@@ -1143,7 +1143,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				file,
 				`${await readFile(file, "utf8")}\n(globalThis as { __stopApply?: boolean }).__stopApply = true;\n`,
 			);
-			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
+			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context));
 			await t.apply(context);
 			await browser.wait("window.__stopApply === true");
 			await ready(2);
@@ -1178,7 +1178,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				file,
 				`${await readFile(file, "utf8")}\n(globalThis as { __applied?: boolean }).__applied = true;\n`,
 			);
-			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
+			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context));
 			await t.apply(context);
 			await browser.wait("window.__applied === true");
 			// The new code says hello, and answers the app's hello with its number.
@@ -1233,7 +1233,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				file,
 				`${await readFile(file, "utf8")}\n(globalThis as { __replaced?: boolean }).__replaced = true;\n`,
 			);
-			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
+			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context));
 			await t.apply(context);
 			await browser.wait("window.__replaced === true");
 			assert.deepEqual(await set(), expected(undefined));
@@ -1254,7 +1254,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			const source = await readFile(file, "utf8");
 			const apply = async (code: string) => {
 				await writeFile(file, code);
-				await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
+				await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context));
 				await t.apply(context);
 			};
 			await apply(source.replace("export const VERSION = 1;", "export const VERSION = 2;"));
@@ -1308,7 +1308,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				document.documentElement.style.setProperty("--safe-area-inset-right", "0px", "important");
 			})()`);
 			await rm(join(builtIn, "host-bridge"), { recursive: true });
-			await until(t.plugins, (state) => state.dirty.length > 0, within("the removal seen", context, 10_000));
+			await until(t.plugins, (state) => state.dirty.length > 0, within("the removal seen", context));
 			await t.apply(context);
 			await browser.wait(`window.__sent.at(-1)?.kind === "bye"`);
 			assert.equal(await listeners("pi-host"), 0);

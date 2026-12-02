@@ -108,13 +108,11 @@ describe("the kind", () => {
 		await eventually(
 			() => stored(notebook),
 			(rows) => rows.length === 0,
-			2000,
 		);
 		const store = await n.host.get(NotesStore, {}, context);
 		await eventually(
 			async () => (await store.orders.of.page({ notebook }, 1, context)).items,
 			(rows) => rows.length === 0,
-			2000,
 		);
 		// The things layer runs `deleted` again after a failure or a restart: a second run finds nothing and succeeds.
 		const hook = (await n.host.registry(KindHooks, context)).value.get(NotesKind.name)?.value.deleted;
@@ -482,7 +480,6 @@ describe("a notebook's order", () => {
 		await eventually(
 			async () => (await store.orders.of.page({ notebook }, 1, context)).items,
 			(rows) => rows.length === 0,
-			2000,
 		);
 		const other = await n.thingIn(n.pi);
 		assert.equal(await n.holding(ann, n.pi, other, async (notes) => notes.order!.value), "newest");

@@ -65,7 +65,7 @@ describe("whether the Pi is backed up", () => {
 			const chosen = backups.target.value;
 			const file = join(builtIn, "backup", "server.ts");
 			await writeFile(file, `${await readFile(file, "utf8")}\n// edited\n`);
-			await until(t.plugins, (marks) => marks.dirty.length > 0, within("the watcher's marks", context, 10_000));
+			await until(t.plugins, (marks) => marks.dirty.length > 0, within("the watcher's marks", context));
 			await t.apply(context);
 			await until(backups.state, (state) => state.kind === "live", within("Backups live again", context));
 			assert.equal(backups.enabled.value, true);
@@ -102,7 +102,6 @@ describe("a session's backup", () => {
 			const slots = await eventually(
 				() => readdir(join(target, session, "slots")).catch(() => []),
 				(names) => names.length > 0,
-				30_000,
 			);
 			assert.ok(slots.length > 0);
 			const synced = await eventually(
@@ -112,7 +111,6 @@ describe("a session's backup", () => {
 						return (await list.list.watch(ctx)).value.rows.map((row) => row.session);
 					}, context),
 				(sessions) => sessions.includes(session),
-				30_000,
 			);
 			assert.ok(synced.includes(session));
 			// A restore from the folder: the session's history as the folder holds it, into an empty store.
@@ -170,11 +168,11 @@ describe("the catch-up", () => {
 					name.endsWith(".json"),
 				);
 			const caughtUp = async () => (await Promise.all(sessions.map(slotsOf))).filter((slots) => slots.length > 0);
-			await eventually(caughtUp, (done) => done.length > 0, 30_000);
+			await eventually(caughtUp, (done) => done.length > 0);
 			const before = await Promise.all(sessions.map(slotsOf));
 			// Another restart, the catch-up under way: it goes on with the sessions left.
 			t = await t.restart(context);
-			await eventually(caughtUp, (done) => done.length === sessions.length, 60_000);
+			await eventually(caughtUp, (done) => done.length === sessions.length);
 			// A session caught up before the restart got nothing more: no commit since.
 			for (const [i, slots] of before.entries()) {
 				if (slots.length > 0) assert.deepEqual((await slotsOf(sessions[i]!)).sort(), [...slots].sort());

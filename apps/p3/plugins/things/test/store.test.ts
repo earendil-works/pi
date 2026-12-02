@@ -555,7 +555,6 @@ describe("a plugin's one thing", () => {
 		await eventually(
 			() => HOOKS,
 			(hooks) => hooks.includes(`delete ${other}`),
-			2000,
 		);
 		held.resolve();
 		assert.equal(await ensured, machines(at.w.path)[0]?.thing);
@@ -1088,7 +1087,6 @@ describe("races, failures and restarts", () => {
 		await eventually(
 			() => at.w.rows("pending").length,
 			(count) => count === 0,
-			3000,
 		);
 		assert.equal(attempts, 2);
 	});

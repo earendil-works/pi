@@ -295,7 +295,6 @@ describe("the plugin's SignIns", () => {
 		await eventually(
 			() => listed(t),
 			(rows) => rows.some((row) => row.id === issued.id && row.lastUsed === start + 61_000),
-			2000,
 		);
 		assert.deepEqual(t.errors.slice(loaded), []);
 	});

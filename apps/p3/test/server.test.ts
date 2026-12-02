@@ -405,7 +405,7 @@ describe("the route's start of a worker", () => {
 		assert.equal(worker.state.value.kind, "failed");
 		// Stopped, not failed: a retry starts it, and the holder binds the new worker.
 		runner?.retry(id);
-		await until(worker.state, (state) => state.kind === "live", within("the new worker", context, 10_000));
+		await until(worker.state, (state) => state.kind === "live", within("the new worker", context));
 		worker.release();
 	});
 });

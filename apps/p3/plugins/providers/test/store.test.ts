@@ -302,7 +302,6 @@ describe("storing a credential", () => {
 		await eventually(
 			() => host.stored("t"),
 			(row) => row.credential === "null" && typeof row.secret === "string" && !host.migrationPending(),
-			2_000,
 		);
 		assert.deepEqual(host.errors, []);
 		assert.equal((await (await host.store()).authorize({ thing: "t" }, context)).auth.apiKey, marker);
@@ -438,7 +437,6 @@ describe("a rotation", () => {
 		const row = await eventually(
 			async () => ({ stored: host.stored("t"), credential: await host.credential("t") }),
 			(found) => found.credential.access === "rotated" && found.stored.models === '["m","new"]',
-			5_000,
 		);
 		assert.deepEqual(JSON.parse(String(row.stored.models)), ["m", "new"]);
 	});
@@ -663,7 +661,6 @@ describe("a reload while a refresh runs", () => {
 		await eventually(
 			async () => (await host.credential("t")).access,
 			(access) => access === "rotated",
-			2000,
 		);
 		// Its refusal comes after the rotation was written: it read the older credential, so it marks nothing.
 		gates[1]!.resolve();

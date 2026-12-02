@@ -67,7 +67,6 @@ async function reported(server: Server, states: string[]): Promise<void> {
 	await eventually(
 		() => server.reports,
 		(reports) => reports.length >= states.length,
-		5000,
 	);
 	assert.deepEqual(server.reports, states);
 }
@@ -225,7 +224,6 @@ describe("the harness plugin on a worker", () => {
 		await eventually(
 			() => server.readies,
 			(readies) => readies > 0,
-			5000,
 		);
 		server.hold([fallback, chosen]);
 		complete();
@@ -355,7 +353,7 @@ describe("the harness plugin on a worker", () => {
 		await open.submit(undefined, { text: "go", requestId: "go" }, context);
 		await until(busy, (count) => count === 1, within("busy", context));
 		await writeFile(join(folder, "gate"), "");
-		await until(busy, (count) => count === 0, within("idle", context, 5000));
+		await until(busy, (count) => count === 0, within("idle", context));
 	});
 
 	it("schedules nothing for an archived session and refuses its submit", async () => {
@@ -508,7 +506,7 @@ describe("the harness plugin on a worker", () => {
 				.map(({ last }) => last.trim())
 				.filter((last) => last.startsWith(folder));
 		const ranIn = async (where: string, times: number) =>
-			eventually(ran, (folders) => folders.filter((at) => at === where).length >= times, 5000);
+			eventually(ran, (folders) => folders.filter((at) => at === where).length >= times);
 		await ask("@spawn");
 		await ranIn(folder, 1);
 		const [session] = sessions;
