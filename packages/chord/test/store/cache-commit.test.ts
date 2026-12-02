@@ -1,7 +1,7 @@
 // Tests of an owner's commit feed (ERNDL-1389, design §10 "Cached tables"): once per adopted commit that changed any
 // of the owner's caches, with all of them, after every cache adopted it and every per-table listener ran, inside the
 // commit's batch; a commit its caches find unchanged, a refused or rolled-back step, and an owner with no commit
-// listener tell nothing (the last making no closure or context in the dispatch); grouped commits one call each in queue
+// listener tell nothing (the last allocating nothing in the dispatch); grouped commits one call each in queue
 // order, each seeing its own commit adopted; a function declared twice told twice; a throwing listener removed and
 // reported, the commit standing; another owner's cache refused; nothing after its owner's end.
 
@@ -204,17 +204,19 @@ describe("the commit feed", () => {
 		expect(calls).toBe(1);
 	});
 
-	it("an owner with no commit listener costs a commit nothing: the dispatch makes no closure or context", () => {
-		// The worker runs the dispatch over owners with no listener; V8 prints its bytecode as it compiles it.
+	it("an owner with no commit listener costs a commit nothing: the quiet dispatch allocates nothing", () => {
+		// The worker samples every allocation of warmed quiet dispatches, beside a control that makes a map per call;
+		// interpreted only (`--max-opt=0`), so what ran is what is counted.
 		const worker = fileURLToPath(new URL("./cache-commit.worker.ts", import.meta.url));
-		const run = spawnSync(
-			process.execPath,
-			["--conditions=source", "--print-bytecode", "--print-bytecode-filter=tellOwners", worker],
-			{ encoding: "utf8", timeout: 60_000 },
-		);
+		const run = spawnSync(process.execPath, ["--max-opt=0", "--conditions=source", worker], {
+			encoding: "utf8",
+			timeout: 60_000,
+		});
 		expect(run.status, run.stderr).toBe(0);
-		expect(run.stdout).toContain("bytecode for function: tellOwners");
-		expect(run.stdout.match(/CreateClosure|CreateBlockContext|CreateFunctionContext/g)).toBeNull();
+		const { dispatch, control } = JSON.parse(run.stdout) as { dispatch: number; control: number };
+		// The control shows the sampler sees a quiet path's allocations; the dispatch makes none.
+		expect(control).toBeGreaterThan(0);
+		expect(dispatch).toBe(0);
 	});
 
 	it("an owner with no commit listener costs a commit nothing: it is never told", async () => {
