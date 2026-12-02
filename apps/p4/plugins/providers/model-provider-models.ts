@@ -39,6 +39,8 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 				root.catch((error: unknown) => held.reject(error));
 				try {
 					const watch = await (await held.promise).watch(lifetime);
+					// Detached while it was made: the watch is stopped already.
+					if (lifetime.abortSignal?.aborted === true) return { value: watch.value, detach: cancel };
 					watch.start(async (call) => observer.advance(call, context));
 					void watch.closed.then((end) =>
 						lifetime.abortSignal?.aborted === true ? undefined : observer.end(end),

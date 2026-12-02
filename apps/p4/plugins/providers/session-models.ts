@@ -188,6 +188,8 @@ class ProviderHolding {
 		};
 		member.watch(this.#context).then(
 			(watch) => {
+				// A watch made as the holding ended is stopped already.
+				if (this.#ended) return;
 				take(watch.value);
 				watch.start(async (call) => {
 					if (call.kind === "value") take(call.value);

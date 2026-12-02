@@ -17,6 +17,7 @@ import {
 	type Provider,
 	type Reference,
 	reportError,
+	type Watchable,
 	withCancel,
 } from "@earendil-works/p4/v1";
 import type { HarnessSession, InterfaceHeld, SessionSettings } from "@earendil-works/p4/v1/worker";
@@ -30,11 +31,16 @@ type Held = InterfaceHeld<typeof ModelProviderV1>;
 /** No models (a provider none of whose models is held). */
 const NONE: readonly Model<Api>[] = Object.freeze([]);
 
-/** `SessionModels` as the part's effect holds it: the reference, its context, and the session it holds for. */
+/**
+ * `SessionModels` as the part's effect holds it: the reference, its context, the session it holds for, and its
+ * providers and completeness as last seen (`undefined` and `false` until its first frames).
+ */
 type Attached = {
 	readonly ref: Reference<typeof SessionModels>;
 	readonly context: Context;
 	readonly session: HarnessSession;
+	providers: readonly string[] | undefined;
+	complete: boolean;
 };
 
 /** One provider's rows followed while the worker holds a definition of it: its last rows and how to stop. */
@@ -80,7 +86,7 @@ export class ModelsInUse {
 	 */
 	attach(session: HarnessSession, context: Context): void {
 		const ref = session.hold(SessionModels, { session: session.session }, context);
-		const held: Attached = { ref, context, session };
+		const held: Attached = { ref, context, session, providers: undefined, complete: false };
 		this.#held = held;
 		context.abortSignal?.addEventListener(
 			"abort",
@@ -92,15 +98,12 @@ export class ModelsInUse {
 			},
 			{ once: true },
 		);
-		for (const member of [ref.providers, ref.complete] as const) {
-			void member.watch(context).then(
-				(watch) => {
-					this.sync();
-					watch.start(async () => this.sync());
-				},
-				() => undefined,
-			);
-		}
+		this.#watch(ref.providers, context, (providers) => {
+			held.providers = providers;
+		});
+		this.#watch(ref.complete, context, (complete) => {
+			held.complete = complete;
+		});
 	}
 
 	/**
@@ -114,8 +117,8 @@ export class ModelsInUse {
 			this.#named.set(choice.provider, named);
 		}
 		const held = this.#held;
-		if (held !== undefined) {
-			const listed = new Set(held.ref.providers.value);
+		if (held?.providers !== undefined) {
+			const listed = new Set(held.providers);
 			for (const thing of [...this.#definitions.keys()]) if (!listed.has(thing)) this.#drop(thing);
 			for (const [thing, models] of this.#named) {
 				if (!listed.has(thing)) continue;
@@ -176,7 +179,7 @@ export class ModelsInUse {
 			try {
 				await this.#next(context);
 			} catch {
-				const listed = new Set(this.#held?.ref.providers.value ?? []);
+				const listed = new Set(this.#held?.providers ?? []);
 				const loading = usable
 					.map(({ thing }) => thing)
 					.filter((thing) => !listed.has(thing) || this.#pending(thing));
@@ -194,11 +197,30 @@ export class ModelsInUse {
 	/** Whether `SessionModels` is complete and every model in use of a listed provider is fetched or failed. */
 	#ready(): boolean {
 		const held = this.#held;
-		if (held === undefined || !held.ref.complete.value) return false;
-		const listed = new Set(held.ref.providers.value);
+		if (held?.providers === undefined || !held.complete) return false;
+		const listed = new Set(held.providers);
 		return choicesOf(this.#settings()).every(
 			({ provider, model }) =>
 				!listed.has(provider) || (!this.#lacks(provider, model) && !this.#fetching.has(keyOf(provider, model))),
+		);
+	}
+
+	/** Follows `member` until `context` ends: each value told to `seen`, then everything synced. */
+	#watch<T>(member: Watchable<T>, context: Context, seen: (value: T) => void): void {
+		void member.watch(context).then(
+			(watch) => {
+				// A watch made as its context ended is stopped already: nothing to follow.
+				if (context.abortSignal?.aborted === true) return;
+				seen(watch.value);
+				this.sync();
+				watch.start(async (call) => {
+					if (call.kind !== "value") return;
+					seen(call.value);
+					this.sync();
+				});
+			},
+			// The hold ended before a value (its context ended, or the worker lost its grant): nothing to follow.
+			() => undefined,
 		);
 	}
 
@@ -248,6 +270,8 @@ export class ModelsInUse {
 		this.#followed.set(thing, followed);
 		void rows.watch(context).then(
 			(watch) => {
+				// A watch made as its context ended is stopped already: nothing to follow.
+				if (context.abortSignal?.aborted === true) return;
 				followed.rows = watch.value;
 				watch.start(async (call) => {
 					if (call.kind !== "value" || call.value === followed.rows) return;

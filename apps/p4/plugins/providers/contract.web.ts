@@ -79,6 +79,8 @@ function useFollowed(
 		const follow = <T>(member: Watchable<T>, seen: (value: T) => void) =>
 			member.watch(context).then(
 				(handle) => {
+					// A watch made as the effect ended is stopped already.
+					if (context.abortSignal?.aborted === true) return;
 					seen(handle.value);
 					handle.start(async (call) => {
 						if (call.kind === "value") seen(call.value);
