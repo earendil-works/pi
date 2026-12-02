@@ -309,8 +309,8 @@ host.serve(Store, (_params, self) => {
 - **Other plugins read your caches** through a `cached(...)` member that declares what they may read: `cachedFacts({
   links: { row: LinkRow, key: ["workspace", "thing"], indexes: { here: byEq("workspace") } } })`. Your cache must have
   that key and those indexes, of the same forms (it may have more of its own); renaming one is a new contract. Holders
-  get a read handle with no reads of its own, typed by the declaration: a step check's `read` reads it (`get`, the
-  declared indexes, `rows()`; and the queries served from memory, when they land).
+  get a read handle with no reads of its own, typed by the declaration: only a step check's `read` reads it (`get`, the
+  declared indexes, `rows()`).
 
 ## Who may do what: admission
 

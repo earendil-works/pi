@@ -813,10 +813,10 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   declared index or ordered index (by name, its form: kind, columns, `eq`, `where`, order, direction) are not the
   facts'; the cache may have more indexes of its own. Also in a reload's staging. A holder's reference has a read handle
   per name (`ref.facts.lines`), typed by the declaration; it holds no cache and has no reads of its own (a call is a
-  `TypeError`, a property it lacks): a step check's `read` (section 6) reads it, its reads typed (`get(key)` by the key,
-  `index(name).get(...)` by the declared forms, `rows()` by the row), and the queries served from memory add theirs.
-  Each read resolves through the reference's binding to the caches of the instance the object serves now, so the
-  owner's restart moves every reader to its successor's caches. **Host-keyed members** (decision "Documents and table
+  `TypeError`, a property it lacks): a step check's `read` (section 6) is its only reader, its reads typed (`get(key)`
+  by the key, `index(name).get(...)` by the declared forms, `rows()` by the row). Each read resolves through the
+  reference's binding to the caches of the instance the object serves now, so the owner's restart moves every reader
+  to its successor's caches. **Host-keyed members** (decision "Documents and table
   rows can belong to a host", 2026-11-09; spec `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member by
   addresses of a host kind; its implementation is a handle of a definition keyed by that kind (`keyed: Session`; another
   key kind fails the activation), the reference's member takes addresses (`ref.meta.at(Session({ id }))`, checked and
@@ -2081,9 +2081,8 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
      Before's interned values are released; the overlay goes with the first adoption (every step of the group ran, and
      each change carries its rows). Once every cache of the commit adopted, the change feed tells each cache's
      listeners (`subscribe`, above: the commit's changes to that cache, in the commit's publication; a listener reading
-     another cache finds it adopted too; the queries served from memory follow it), then each owner's commit listeners
-     once (`subscribeCommit`, above). A refused step, alone or replayed alone after its group rolled back, adopts
-     nothing and tells nobody.
+     another cache finds it adopted too), then each owner's commit listeners once (`subscribeCommit`, above). A
+     refused step, alone or replayed alone after its group rolled back, adopts nothing and tells nobody.
   **Cost:** the changed rows, a bulk write's key search, one read-back statement per cached table it changed; a commit
   writing no cached table stages no cache refresh (`chord.cache.read_back` counts the keys read back; a bulk write still
   stages its key selection, which on an uncached table selects nothing).
