@@ -5,9 +5,10 @@
 // goes back to the deepest live entry; a page loaded on a sheet entry (a reload on A+2) goes back to A; ids are their
 // owner's; an open id opened again, or any open while one is opening (a second tap), pushes nothing; an open while a
 // close is pending runs after it; a close while its sheet is still opening leaves no entry; `release()` (an owner
-// unmounted) closes all of its sheets, a pending top too, where `close()` closes one; an opening is told to the
-// subscribers (`isOpening`), and its end; the person's Back during any of these waits leaves nothing shown and nothing
-// moving later; a window's coordinator goes with its window. In a browser, on the base probe
+// unmounted) closes all of its sheets, a pending top too, where `close()` closes one; an opener is told once when its
+// sheet ended (closed, cancelled, or its open ignored); a dead entry landed on is repaired after the person's traversal
+// or a reload, never on the way of the owner's own moves; the person's Back during any of these waits leaves nothing
+// shown and nothing moving later; a window's coordinator goes with its window. In a browser, on the base probe
 // (`test/plugins/base-probe/`), at the phone's and the desktop's width: `useSheet` with `SheetFrame` (a modal wide, a
 // full-screen drawer narrow), two components with one id, Back, Forward, the close button, Escape, a reload on a sheet
 // entry and a navigation from a sheet on the real history; an address replaced in place while a sheet is open keeps the
@@ -205,20 +206,50 @@ describe("sheets in the history", () => {
 		assert.deepEqual([sheets.stack, window.index], [[], 0]);
 	});
 
-	// Astra, ERNDL-1271 polish round 2: Back before a dialog's first paint left it unable to close or open again.
-	it("tells its subscribers an opening and its end: isOpening, then open, or neither once Back dropped it", async () => {
+	// Astra, ERNDL-1271 polish rounds 2 and 3: a dialog cancelled or ignored before it showed kept its trigger dead.
+	it("tells an opener once when its sheet ended: closed, cancelled before it showed, or the open ignored", async () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
-		let told = 0;
-		sheets.subscribe(() => {
-			told += 1;
-		});
-		sheets.open("p:add");
-		assert.deepEqual([sheets.isOpening("p:add"), sheets.isOpen("p:add"), told > 0], [true, false, true]);
-		const before = told;
-		window.traverse(-1);
-		assert.deepEqual([sheets.isOpening("p:add"), sheets.isOpen("p:add"), told > before], [false, false, true]);
+		const ended: string[] = [];
+		const open = (key: string) => sheets.open(key, () => ended.push(key));
+		open("p:shown");
 		window.paint(4);
-		assert.equal(sheets.isOpen("p:add"), false);
+		sheets.close("p");
+		await settled(window, 0);
+		open("q:cancelled");
+		window.traverse(-1);
+		open("r:first");
+		open("s:ignored");
+		open("r:first");
+		window.paint(4);
+		sheets.release("r");
+		await settled(window, 0);
+		window.paint(4);
+		assert.deepEqual(
+			ended,
+			["p:shown", "q:cancelled", "s:ignored", "r:first"],
+			"each once, the repeated open of r none",
+		);
+	});
+
+	// Astra, ERNDL-1271 polish round 3: a landing on a dead entry, on the way of the owner's own moves, was repaired
+	// behind a newer move and undid it.
+	it("repairs a dead entry after the person's traversal or a reload only, never on the owner's own way", async () => {
+		for (const next of ["push", "open"] as const) {
+			const { window, sheets } = sheetsOn(["/prev", "/base"]);
+			opened(window, sheets, "p:1");
+			opened(window, sheets, "p:2");
+			sheets.close("p");
+			sheets.release("p");
+			if (next === "push") historyOf(window).push("/new", () => ({}));
+			else sheets.open("other:1");
+			for (let step = 0; step < 6; step++) {
+				window.paint(4);
+				await turn();
+			}
+			if (next === "push")
+				assert.deepEqual([window.url, window.urls(), sheets.stack], ["/new", ["/prev", "/base", "/new"], []]);
+			else assert.deepEqual([window.depth(), sheets.stack], [1, ["other:1"]]);
+		}
 	});
 
 	// Astra, ERNDL-1271 polish round 1: a second tap queued a second open, which Back then replayed.
@@ -492,6 +523,29 @@ describe("sheets on the page, frame by frame", { skip: BROWSER_SKIP }, () => {
 				[(await browser.history()).index, await browser.evaluate("history.state?.p4sheet?.depth ?? 0")],
 				[base, 0],
 			);
+		});
+	});
+
+	// Astra, ERNDL-1271 polish round 3: the upper sheet's close, landing on the lower's entry after Finish closed it,
+	// was repaired behind Finish's push and took the page back.
+	it("a navigation from the lower sheet during the upper's close stays where it went", async () => {
+		await probe(async ({ browser }) => {
+			await browser.click(`[data-owner="a"] [data-open]`);
+			await browser.click("[data-open-over]");
+			await browser.wait(`document.querySelector("[data-sheet-over]") !== null`);
+			await browser.evaluate(FRAMES);
+			await browser.evaluate(HOLD_FRAMES);
+			await browser.click("[data-sheet-frame]:has([data-sheet-over]) [data-sheet-close]");
+			await browser.wait(
+				`document.querySelector("[data-sheet-over]") === null && document.querySelector('[data-sheet="a"]') !== null`,
+			);
+			await browser.click("[data-finish]");
+			await browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
+			await browser.evaluate("window.resumeFrames()");
+			await browser.wait(`location.pathname === "/w/done"`);
+			await browser.evaluate(FRAMES);
+			await browser.evaluate(FRAMES);
+			assert.equal(await browser.evaluate("location.pathname"), "/w/done");
 		});
 	});
 

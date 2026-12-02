@@ -110,10 +110,12 @@ export class PageHistory {
 	#frame = 0;
 	readonly #popups = new Set<() => void>();
 	readonly #closers = new Set<() => void>();
+	#ownTraversal = false;
 
 	constructor(window: HistoryWindow) {
 		this.#window = window;
 		window.navigation.addEventListener("navigate", (event) => {
+			this.#ownTraversal = event.navigationType === "traverse" && event.info === OWN;
 			if (event.navigationType !== "traverse" || event.info === OWN) return;
 			// The person moved: what was asked is dropped, and an open menu closes (it belongs to the page left).
 			this.#dropAll();
@@ -179,6 +181,14 @@ export class PageHistory {
 		return () => {
 			if (this.#popups.delete(close)) this.changed();
 		};
+	}
+
+	/**
+	 * Whether the page's latest navigation is a traversal of the owner's own (one it queued, landing where it was told),
+	 * not the person's Back or Forward, a reload's or another move: the sheets repair a dead entry only after those.
+	 */
+	get ownTraversal(): boolean {
+		return this.#ownTraversal;
 	}
 
 	/** Registers what a navigation closes first: the sheets' coordinator, which lives as long as the window. */
