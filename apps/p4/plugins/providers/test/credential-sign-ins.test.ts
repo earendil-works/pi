@@ -1,4 +1,4 @@
-// The people's sign-ins (`credential-sign-ins.ts`; D393's addendum): a key flow and an OAuth flow run to a finished
+// The people's sign-ins (`credential-sign-ins.ts`): a key flow and an OAuth flow run to a finished
 // attempt through the person's `CredentialSignIn` (questions, their answers, the flow's notices), the credential in no
 // value the page gets; a cancel ends the attempt; a new start replaces the running one (the old id adopts nothing); a
 // flow of no model provider runs through the same attempts, and adopting it into a model provider is refused; only a

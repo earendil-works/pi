@@ -1,4 +1,4 @@
-// The providers on the real harness (target §6, §7; D377, D387): a session's worker linked to the server, holding test
+// The providers on the real harness (target §6, §7): a session's worker linked to the server, holding test
 // model providers (`testModelProvider`) as the session's worker: a first submit waits for `ready` and reaches the model
 // the session chose through the provider registered under the thing's id (`ModelRef { provider: <thing>, modelId }`);
 // a second model provider of the same kind is a second provider; a changed model is configured only once its

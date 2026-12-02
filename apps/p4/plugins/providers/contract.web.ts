@@ -2,7 +2,7 @@
 // component is the web facet's, `model-picker.tsx`, so a live apply changes it on every open page) and the hooks that
 // feed it. `useSessionModels(session)` and `useNewSessionModels(workspace)` hold the session's or workspace's
 // provider list and each listed provider's `ModelProviderModels` through the page's held objects (one hold per
-// provider for the page, shared across sessions and components, D384), and answer the rows in the list's order,
+// provider for the page, shared across sessions and components), and answer the rows in the list's order,
 // `undefined` while loading or denied.
 
 import type { Context, ModelChoice, Reference, Watchable } from "@earendil-works/p4/v1";

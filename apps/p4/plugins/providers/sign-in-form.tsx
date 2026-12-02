@@ -1,4 +1,4 @@
-// The sign-in form (target §7, §15; D393's addendum): one flow's sign-in on the person's own page, over
+// The sign-in form (target §7, §15): one flow's sign-in on the person's own page, over
 // `CredentialSignIn`. Each model provider kind's make step is this form for its flow (`signInMake`), and so is its
 // Settings part's Sign in again. It picks the method (a segmented control when the flow offers more than one), starts
 // the person's attempt (or resumes their running one of this flow and method, after a reload or on another device),

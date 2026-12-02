@@ -1,4 +1,4 @@
-// The session's models in use on its worker (`models-in-use.ts`, `held-provider.ts`; D377, D387): the models the
+// The session's models in use on its worker (`models-in-use.ts`, `held-provider.ts`): the models the
 // settings name are fetched from `SessionModels.definition` once and added to their provider (under the model
 // provider's id), the part asked to be given again; `ready` resolves once `SessionModels` is complete and those are
 // in, and fails naming the providers still loading when cancelled; a model not offered is reported and not waited for;

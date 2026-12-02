@@ -1,4 +1,4 @@
-// A model provider for other plugins' tests (`testModelProvider`, D331 Q5): a thing of the test kind
+// A model provider for other plugins' tests (`testModelProvider`): a thing of the test kind
 // `test-models.faux` (the plugin `TEST_MODEL_PROVIDER`, `faux-model-provider/` beside this module, shipped as source
 // with the API like the built-in plugins; loaded into the test server with `plugins`), made as the
 // server in a workspace by a person: its two faux models offered to the agents there (Use by default), each request

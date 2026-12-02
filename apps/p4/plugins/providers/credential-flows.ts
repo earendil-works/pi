@@ -1,4 +1,4 @@
-// The sign-in flows on the server (`CredentialFlows`, D393's addendum): one entry per flow, keyed by its name, each
+// The sign-in flows on the server (`CredentialFlows`, generic by flow): one entry per flow, keyed by its name, each
 // with how it signs in and running it to a credential; the attempts (`credential-sign-ins.ts`) run any flow the same
 // way. This plugin contributes the model providers' flows: one per built-in kind, named as the kind, its methods from
 // the built-in list's labels (`kinds.ts`, pinned to pi-ai's `provider.auth`), running its pi-ai provider's own login

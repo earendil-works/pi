@@ -1749,26 +1749,26 @@ builds it.
 203. DECIDED (the main session and Mario, reversible; built with [ERNDL-1260 p4: providers
      reimplemented](https://linear.app/earendil/issue/ERNDL-1260)): **how a model provider signs in, which models
      reach a session, and how the worker gets them.**
-     - **An interface, one kind per pi-ai built-in provider** (`providers.model-provider`, `providers.<id>`): the built-in
-       list is a constant of ids and names pinned to pi-ai by a test, so the page and the worker declare the kinds
-       without loading pi-ai's providers; a kind adds no members or ticks of its own.
+     - **An interface, one kind per pi-ai built-in provider** (`providers.model-provider`, `providers.<id>`): the
+       built-in list is a constant of ids and names pinned to pi-ai by a test, so the page and the worker declare the
+       kinds without loading pi-ai's providers; a kind adds no members or ticks of its own.
      - **A provider loaded at its first use, on the server too:** the list also holds each provider's sign-in method
        labels, so the flows are listed without a provider; a provider is loaded (`loadProvider`, `/v1/server` as on the
-       worker) at a sign-in, a request's auth or its account's models, once per load of the plugin; an account goes
-       live only once its provider is loaded, so no holder reads a model provider without its models. Rejected:
+       worker) at a sign-in, a request's auth or its account's models, once per load of the plugin; an account goes live
+       only once its provider is loaded, so no holder reads a model provider without its models. Rejected:
        `builtinProviders()` at the facet's start (every provider in the server, about 4.5 MiB of it, whether used or
        not).
-     - **Sign-ins generic by flow:** a server registry of flows (`CredentialFlows`, one per model provider kind, named as
-       the kind; MCP and Radius add theirs later), one attempt per person (`CredentialSignIns { person }`, in memory: a
-       flow 10 minutes, a finished credential 15, the object outliving its person's last page by 15), the page's
+     - **Sign-ins generic by flow:** a server registry of flows (`CredentialFlows`, one per model provider kind, named
+       as the kind; MCP and Radius add theirs later), one attempt per person (`CredentialSignIns { person }`, in memory:
+       a flow 10 minutes, a finished credential 15, the object outliving its person's last page by 15), the page's
        `CredentialSignIn` for any person (Make is checked at the make). A finished attempt is adopted once, by its own
        person, into the thing whose kind's flow it ran: a thing learns its provider from its kind, never from data. A
        cancel ends a flow without waiting for it (a flow that ignores its abort holds up no later sign-in).
      - **The models split per provider:** `ModelProviderModels { provider }`, one object per model provider shared by
        every holder, admitted to every signed-in principal (its rows name the provider, never the thing); a small
        `SessionModels { session }` (the providers the agent may Use, nearest first, complete only once each one's rows
-       are in) and `NewSessionModels { workspace }` (the Agents party's). The worker gets one model's full definition
-       on demand (`definition`, through `ModelDefinitions` by kind), never the catalog.
+       are in) and `NewSessionModels { workspace }` (the Agents party's). The worker gets one model's full definition on
+       demand (`definition`, through `ModelDefinitions` by kind), never the catalog.
      - **The worker's models in use as one reconciliation:** the models the session's settings name (read from the
        harness's `SessionSettings`), kept for the worker's life; each listed provider's rows followed while it is listed
        and named; a definition is for the rows it was fetched against: changed rows fetch it again, the old one kept
@@ -1779,8 +1779,8 @@ builds it.
      - **Definition before configure, and readiness for the current settings:** a fetched definition gives the part
        again, so its providers compose a new `Models` and the harness configures the model only then; the harness's
        readiness takes a settings getter, asks a part's `ready` again for changed settings, and goes round after every
-       wait whose settings changed meanwhile, so a submit never runs on a model chosen before. Rejected: readiness taking
-       the settings value (two waiters holding values read at different times re-asked each other endlessly).
+       wait whose settings changed meanwhile, so a submit never runs on a model chosen before. Rejected: readiness
+       taking the settings value (two waiters holding values read at different times re-asked each other endlessly).
      - **The `model` requirement** checked as the server just before a make's commit, not in it: the models a new
        session's agents are offered come from the providers plugin's objects, which no commit reads.
      - **A test kind for other plugins' tests** (`testModelProvider`, `/v1/testing`): its own store and its own

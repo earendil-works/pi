@@ -1,8 +1,8 @@
-// One model provider's models on the server (`ModelProviderModels { provider }`, D384): one object per model provider
-// thing, shared by every session and page that holds it. Its rows are the thing's `info` read as the server through the
-// interface (`thingAs(self, ModelProviderV1)`), so any kind implementing it lists its models the same way; `models` is
-// computed and sent only while watched. Admitted to the server, sessions' workers and any signed-in person (D386): its
-// rows carry no secret and name no workspace or thing (`providerName` is the provider's name, never the thing's).
+// One model provider's models on the server (`ModelProviderModels { provider }`, target §14): one object per model
+// provider thing, shared by every session and page that holds it. Its rows are the thing's `info` read as the server
+// through the interface (`thingAs(self, ModelProviderV1)`), so any kind implementing it lists its models the same way;
+// `models` is computed and sent only while watched. Admitted to the server, sessions' workers and any signed-in person:
+// its rows carry no secret and name no workspace or thing (`providerName` is the provider's name, never the thing's).
 // Which model providers a session may use is `SessionModels`'.
 
 import {
@@ -63,7 +63,7 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 /** Everyone admitted, with no data. */
 const ADMITTED: Admission<Record<never, never>> = allow({});
 
-/** Admits the server, sessions' workers and any signed-in person (D386): nothing in the object is secret. */
+/** Admits the server, sessions' workers and any signed-in person: nothing in the object is secret. */
 function admitSignedIn(_params: object, _principal: P4Principal, _self: AdmitSelf): Watchable<Admission<object>> {
 	return constant(ADMITTED);
 }

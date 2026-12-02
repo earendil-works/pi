@@ -1,4 +1,4 @@
-// Which model providers reach agents (`session-models.ts`; D377, D384, D386): `SessionModels { session }` lists the
+// Which model providers reach agents (`session-models.ts`): `SessionModels { session }` lists the
 // model providers the session's agent may Use, nearest first, complete only once each listed one's rows are in; it
 // follows a withhold live; everyone the session's agent thing lets in (`SessionAgent`) reads the list, the session's
 // own worker and the server also get one model's definition (refused for a provider not listed or a model it doesn't

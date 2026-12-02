@@ -566,8 +566,8 @@ A part that needs a session-scoped object (the model providers' part needs `Sess
 session.session }, ctx)`, passing its give's `ready` context or its `effect` context: a plain reference, held as the
 session's worker, released when that context ends (a `ready` context with the give: the part given again, its kind gone,
 the holding withdrawn; an `effect` context with the part function) or when the harness closes. The model providers'
-part holds it in its `effect` context: its `ready` is asked only when a submit or a resume waits, while a changed model's
-definition must be fetched before any wait. Each part's hold is its
+part holds it in its `effect` context: its `ready` is asked only when a submit or a resume waits, while a changed
+model's definition must be fetched before any wait. Each part's hold is its
 own reference, and Chord shares one wire hold among a host's references to one object, so two parts holding the same
 object cost one hold. No part reaches the worker runtime itself. A tool that needs an object for one call uses the call
 scope instead: `chord(async (ctx) => (await ctx.get(Contract, params)).method(...), context)` (`/v1/worker`) runs as the
@@ -887,11 +887,11 @@ Reinstalling restores everything.
 (`ModelProviderInfo { provider, providerName, method: "api_key" | "oauth", status: "signedIn" | "signInAgain", models:
 ModelInfo[] }`, the account's models as summaries); Use, for agents, gives `authorize` (one request's `RequestAuth`,
 refreshed on the server when it expired, one refresh at a time per model provider); Manage, for people, gives
-`signInAgain({ attempt })` (the caller's finished sign-in of the kind's flow replaces the credential); agents hold Use by
-default, the maker and the owner every tick. One kind per pi-ai built-in provider (`providers.<id>`, `makers:
-"people"`, input `{ attempt }`, no members or ticks of its own), made with the maker's own finished sign-in (section 15).
-On a session's worker the providers plugin's one interface-wide part gives a provider per held model provider with Use
-whose kind has request code, registered under the thing's id (two model providers of one pi-ai provider are two
+`signInAgain({ attempt })` (the caller's finished sign-in of the kind's flow replaces the credential); agents hold Use
+by default, the maker and the owner every tick. One kind per pi-ai built-in provider (`providers.<id>`, `makers:
+"people"`, input `{ attempt }`, no members or ticks of its own), made with the maker's own finished sign-in (section
+15). On a session's worker the providers plugin's one interface-wide part gives a provider per held model provider with
+Use whose kind has request code, registered under the thing's id (two model providers of one pi-ai provider are two
 providers; a `ModelChoice`'s `provider` names the thing), holding only the models in use, each fetched as its definition
 (`SessionModels.definition`, section 14) and given to the provider before the harness configures a conversation with it;
 the `models` namespace's `models_list` tool; and `ready` (the session's models complete and the models in use defined).

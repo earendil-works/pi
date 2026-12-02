@@ -79,12 +79,13 @@ its own way and needs its own request code. Yet "the agents may use this login's
 mean the same for all of them.
 
 **Example.** A login is a **model provider**, a thing of a kind implementing the interface `providers.model-provider`
-(`ModelProviderV1`, [chapter 9](09-interfaces-machines.md)). Its ticks are the agents' **Use**, which gives
-`authorize` (the request auth of one model request), and people's **Manage** (sign in again). Its default grant gives
-the agents Use and nobody else anything: the maker and the owner get Manage as maker and owner. Each provider is its
-own kind: `providers.openai`, `providers.anthropic`, `providers.github-copilot`, `providers.compatible` (a compatible endpoint, [ERNDL-1330](https://linear.app/earendil/issue/ERNDL-1330), planned). Each kind
-brings its sign-in form (page), its `making` and data (server) and its request code (worker); the harness, the model
-pickers and the add dialog's "Model providers" group go through the interface.
+(`ModelProviderV1`, [chapter 9](09-interfaces-machines.md)). Its ticks are the agents' **Use**, which gives `authorize`
+(the request auth of one model request), and people's **Manage** (sign in again). Its default grant gives the agents Use
+and nobody else anything: the maker and the owner get Manage as maker and owner. Each provider is its own kind:
+`providers.openai`, `providers.anthropic`, `providers.github-copilot`, `providers.compatible` (a compatible endpoint,
+[ERNDL-1330](https://linear.app/earendil/issue/ERNDL-1330), planned). Each kind brings its sign-in form (page), its
+`making` and data (server) and its request code (worker); the harness, the model pickers and the add dialog's "Model
+providers" group go through the interface.
 
 A login reaches the workspaces below the one it is linked in, like any thing ([chapter 5](05-workspaces.md)): Anna's
 OpenAI login in Coding serves Deploy fix, but not Weekly shop, a session in Family, because Coding isn't above Family.
@@ -225,7 +226,7 @@ export const ModelProviderV1 = defineInterface("providers.model-provider", {
   defaultTicks: { agents: ["use"] },
 });
 
-/** One kind per pi-ai built-in provider: the same make input; never made by an agent (a credential is a person's decision). */
+/** One kind per pi-ai built-in provider, never made by an agent (a credential is a person's decision). */
 function builtInModelProvider(id: string) {
   return defineThing(`providers.${id}`, { implements: ModelProviderV1, version: 1, makers: "people", ticks: {}, input: ModelProviderInput });
 }
@@ -407,9 +408,9 @@ export default defineFacet((host, self) => {
   choice `{ provider, model, thinking }` names the model provider as its `provider`. A request runs on the model as the
   provider holds it then; one it no longer holds is refused, never sent.
 - **Models on demand:** `ModelsInUse` follows each listed provider's rows (`ModelProviderModels`) while a model of it is
-  named: a changed list fetches its definitions again (the old one kept meanwhile), a model no longer offered is dropped.
-  Each change gives the part again (`again`), so its providers compose a new `Models` and the harness configures the
-  model only then.
+  named: a changed list fetches its definitions again (the old one kept meanwhile), a model no longer offered is
+  dropped. Each change gives the part again (`again`), so its providers compose a new `Models` and the harness
+  configures the model only then.
 - **`session.hold(Contract, params, ctx)`** holds a session-scoped object as the session's worker for as long as `ctx`
   lasts; here `SessionModels`, whose `definition` and `list` only the session's worker may call, held with the part's
   `effect` context (the part's `ready` is asked only when a submit or a resume waits). A tool needing an object for one
@@ -576,9 +577,9 @@ export async function askForFirstLogin(coding: string, by: Source, ctx: Ctx): Pr
    `workspace: coding` would need the agent present in Coding, which a session's agent isn't (above).
 5. The worker's held list gains the model provider; the interface-wide part answers a second provider, under its
    thing's id; `SessionModels` lists it once its rows are in.
-6. The notice reaches the conversation. The agent picks a Claude model for itself through its agent thing
-   ([chapter 11](11-sessions.md)); the worker fetches that model's definition and the harness configures the
-   conversation with it before its next request; the agent runs the comparison. At no step did a token pass through the page's state, the
+6. The notice reaches the conversation. The agent picks a Claude model for itself through its agent thing ([chapter
+   11](11-sessions.md)); the worker fetches that model's definition and the harness configures the conversation with it
+   before its next request; the agent runs the comparison. At no step did a token pass through the page's state, the
    transcript or the worker's storage.
 
 ## Recap

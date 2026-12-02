@@ -1,4 +1,4 @@
-// `/v1/testing`'s `testModelProvider` (D331 Q5) with the test kind's plugin (`TEST_MODEL_PROVIDER`): made by a person
+// `/v1/testing`'s `testModelProvider` with the test kind's plugin (`TEST_MODEL_PROVIDER`): made by a person
 // without a sign-in, it reaches a session's agent like any model provider (`SessionModels` lists it with its two faux
 // models, `definition` defines them through its kind's `ModelDefinitions` entry), and a request on its request code
 // answers the script in turn, its auth from the thing's `authorize`.

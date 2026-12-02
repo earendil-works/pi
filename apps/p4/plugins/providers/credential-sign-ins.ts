@@ -1,4 +1,4 @@
-// The people's sign-ins (`CredentialSignIns`, one object per person; D393's addendum, p3's `sign-in.ts` keyed by flow):
+// The people's sign-ins (`CredentialSignIns`, one object per person; p3's `sign-in.ts` keyed by flow):
 // a person's page starts a sign-in of a flow (`CredentialFlows`), the flow runs here on the server, asks its questions
 // and tells its steps through the person's attempt, and a finished one's credential waits in the person's object, in
 // memory, for the make or sign-in again that adopts it (`adopt`, bound to the person who started it, usable once): one

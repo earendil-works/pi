@@ -1,4 +1,4 @@
-// Which model providers reach agents, on the server (D377, D384, D386): `SessionModels { session }`, the ones session
+// Which model providers reach agents, on the server (target §14): `SessionModels { session }`, the ones session
 // `session`'s agent may Use, and `NewSessionModels { workspace }`, the ones a new session's agents in `workspace` would
 // get (the Agents party's Use there). Each is one computation for every holder (`SessionModelSet`,
 // `NewSessionModelSet`, p3's `SessionHolding`): it follows the agents' answers (`givesTo`, as the server: answers carry

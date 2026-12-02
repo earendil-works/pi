@@ -1,4 +1,4 @@
-// A test model provider kind (`/v1/testing`'s `testModelProvider`, D331 Q5): a kind implementing the model provider
+// A test model provider kind (`/v1/testing`'s `testModelProvider`): a kind implementing the model provider
 // interface whose models are two faux ones and whose requests answer what the test scripted, so other plugins' tests
 // get a session with models without a sign-in. Its make input is the script (each request's answer, in turn; the last
 // one repeats); its data is its own store's (`server.ts`).

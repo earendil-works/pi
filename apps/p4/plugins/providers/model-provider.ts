@@ -2,7 +2,7 @@
 // (`info` from its row and its account, `authorize` under Use, `signInAgain` under Manage) and its hooks: `making`
 // adopts the maker's own finished sign-in of the kind's flow and stores its credential before the commit that makes
 // the thing; `deleted` removes the row (a refused make, the last unlink). A thing learns what it is from its attempt's
-// flow, never from a data field: each kind's hooks close over its pi-ai provider's id (decision 14), the provider
+// flow, never from a data field: each kind's hooks close over its pi-ai provider's id, the provider
 // itself loaded where it is used (the store, the account).
 
 import {

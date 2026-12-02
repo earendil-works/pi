@@ -1,10 +1,9 @@
-// The session's models in use on its worker (D377, D387): a held model provider's provider holds only the models the
-// session's settings name (the session's model and each conversation's own, `SessionSettings`), fetched one by one
+// The session's models in use on its worker (target §7, §14): a held model provider's provider holds only the models
+// the session's settings name (the session's model and each conversation's own, `SessionSettings`), fetched one by one
 // (`SessionModels.definition`) and kept for the worker's life (a conversation may still run on an earlier model until
-// its new one is configured; bounded by the distinct models chosen while the worker lives). It holds `SessionModels`
-// as the session's worker in the part's effect context (a plain reference, D395: the part's `ready` is called only
-// when a submit or resume waits, while a changed model's definition must be fetched before any wait, so the next
-// request uses it).
+// its new one is configured; bounded by the distinct models chosen while the worker lives). It holds `SessionModels` as
+// the session's worker in the part's effect context (a plain reference: the part's `ready` is called only when a submit
+// or resume waits, while a changed model's definition must be fetched before any wait, so the next request uses it).
 //
 // One reconciliation, from what is known now, never from what an earlier event said: for each listed provider with a
 // named model it follows that provider's `ModelProviderModels` rows (for as long as the provider is listed and named,
