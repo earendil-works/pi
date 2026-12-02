@@ -1,9 +1,9 @@
 // The corner button (`corner-button.tsx`) in a browser: a view that takes the whole page, a workspace's or a thing's,
-// gets no bar, only the corner button: on a wide viewport a menu with the crumbs, the View menu's choices and the account's entries; on a phone the
-// places sheet with the same; the viewport widening with the sheet open takes the sheet and its history entry with it;
-// no view's own layers cover it. A failed Sign out shows under it, in the menu on a wide viewport (it stays open) and
-// in the sheet on a phone, the page staying signed in; a second click signs out. Skipped without `P4_BROWSER_TESTS=1`
-// and `CHROMIUM_BIN`.
+// gets no bar, only the corner button (Elanor's secondary icon button, the surface behind it): on a wide viewport a
+// menu with the crumbs, the View menu's choices and the account's entries; on a phone the places sheet with the same;
+// the viewport widening with the sheet open takes the sheet and its history entry with it; no view's own layers cover
+// it. A failed Sign out shows under it, in the menu on a wide viewport (it stays open) and in the sheet on a phone, the
+// page staying signed in; a second click signs out. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -16,6 +16,11 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 			await page.open(`/w/${A}?view=test-app.whole`);
 			await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-top-bar]") === null`), true);
+			// Mario on his phone, ERNDL-1271: with no background it got lost over a view's content.
+			assert.equal(
+				await page.browser.evaluate(`document.querySelector("[data-corner-button]").dataset.hierarchy`),
+				"secondary",
+			);
 			await page.browser.click("[data-corner-button]");
 			await page.browser.wait(`document.querySelector("[data-corner-popup] [data-crumb]") !== null`);
 			await page.browser.wait(`document.querySelector("[data-corner-popup] [data-account-sign-out]") !== null`);

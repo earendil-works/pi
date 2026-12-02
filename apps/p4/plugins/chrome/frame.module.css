@@ -12,7 +12,7 @@
 	position: sticky;
 	inset-block-start: 0;
 	z-index: 1;
-	padding-inline: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-x-large);
 	background: var(--semantic-color-background-canvas);
 }
 
@@ -24,6 +24,6 @@
 }
 
 .frame[data-area="main"] > .main {
-	padding-block: var(--semantic-dimension-space-padding-medium);
-	padding-inline: var(--semantic-dimension-space-padding-medium);
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+	padding-inline: var(--semantic-dimension-space-padding-x-large);
 }

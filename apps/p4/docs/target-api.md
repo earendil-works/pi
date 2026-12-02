@@ -2759,13 +2759,16 @@ views above.
   the control plugin's rule), "Restart needed" (base files changed), "n plugins changed" (changed or needing install),
   else nothing. It is no button yet: its click, opening Super Admin's Plugins tab, comes with Super Admin. A person
   who isn't an owner never holds `control.plugins`.
-- **The connection** is a chip in its colour (connected, connecting, offline), its word its accessible name as the
-  Plugins chip's is (on both layouts); the account menu names the person, opens `/me` and signs out (section 10). A
+- **The connection** is a chip in its colour (connected, connecting, offline) with its word, also its accessible name
+  as the Plugins chip's is; on a phone it shows only while not connected. The account menu (on a phone the account
+  sheet) names the person, opens `/me` and signs out (section 10). A
   sign-out that fails or that the server refuses is said in the chrome's words, whole, where Sign out was: under it in
-  the account menu or the corner's menu (which stays open, and shows it again reopened), in the places sheet, on
+  the account menu or the corner's menu (which stays open, and shows it again reopened), in the account sheet or the
+  places sheet, on
   `/me`; the bar shows none. The page stays signed in and Sign out stays offered beside it.
 - **The corner button** sits after the view's area, which is a stacking context of its own: nothing a view layers
-  (a fixed toolbar, any `z-index`) covers it. On a phone it opens the places sheet; a viewport widening with the sheet
+  (a fixed toolbar, any `z-index`) covers it; it is Elanor's secondary icon button, the surface behind it, so it stays
+  visible over any view. On a phone it opens the places sheet; a viewport widening with the sheet
   open takes the sheet and its history entry with it.
 - **The switcher's trigger** names the topmost workspace the page is in, Home at home, else "Workspaces" (while where
   the page is loads, is denied, or on `/me`); a long name truncates within the bar, which stays one row, its text whole
@@ -2775,11 +2778,13 @@ views above.
   life, outside every view, holding through `useHeld` so screens and pickers open without a fetch; a hold that throws
   is reported and renders nothing more. The chrome's own: `Me`, the switcher's roots (the page's own list, screen
   `p4.page`, one hold for the page's life) and the owner's `control.plugins`.
-- **Phone** (below 48rem of the viewport): the wordmark, where the page is (a tap opens the places sheet: the crumbs,
-  Home and the topmost workspaces), the View button (the View sheet: "This tab" from a mounted `TopBarSlot`, "This
+- **Phone** (below 48rem of the viewport): the wordmark, where the page is (a button with a chevron; a tap opens the
+  places sheet: the crumbs, Home and the topmost workspaces), the View button (the View sheet: "This tab" from a mounted `TopBarSlot`, "This
   workspace" the View menu's choices; shown only when one has something; only the top view fills "This tab", never a
-  view hosted inside it), the chip and the connection as icons, the account as an icon. The sheets are `useSheet`'s,
-  so Back closes them first; phone Back is the browser's history.
+  view hosted inside it), the Plugins chip as its icon, the connection only while not connected, the account as an
+  icon opening the account sheet (the person's own page and Sign out). Each button, sheet entry and Sign out is a touch
+  target of at least 44 px. The sheets are `useSheet`'s, so Back closes them first; phone Back is the browser's
+  history.
 
 ---
 

@@ -1,17 +1,21 @@
 // The phone's sheets (target §21 "The chrome", phone): the places sheet (where the page is, and the switcher: Home and
 // the person's topmost workspaces; from the corner button also the View menu's choices and the account's entries) and
-// the View sheet ("This tab", what the top view put into `TopBarSlot`; "This workspace", the View menu's choices).
-// Each opens through `useSheet`, so Back closes it first; a pick navigates, which leaves the sheet's entry first.
-// Lists are Elanor's side navigation, each entry a link to its address.
+// the View sheet ("This tab", what the top view put into `TopBarSlot`; "This workspace", the View menu's choices) and
+// the account sheet (the phone's account button: the person's own page and Sign out). Each opens through `useSheet`, so
+// Back closes it first; a pick navigates, which leaves the sheet's entry first. Lists are Elanor's side navigation,
+// each entry a link to its address.
 
-import { Button, SideNavigation } from "@earendil-works/elanor-react";
+import { Button, Separator, SideNavigation } from "@earendil-works/elanor-react";
 import {
+	type Action,
 	homePath,
+	LogoutIcon,
 	navigate,
 	type Sheet,
 	SheetFrame,
 	targetPath,
 	useAction,
+	useMe,
 	useMessages,
 	useRoots,
 } from "@earendil-works/p4/v1/web";
@@ -41,7 +45,7 @@ export function PlacesSheet(props: {
 	const action = useAction();
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={props.title}>
-			<SideNavigation.Root data-places-sheet="">
+			<SideNavigation.Root className={styles.list} data-places-sheet="">
 				{crumbs === undefined ? null : (
 					<SideNavigation.Group>
 						<SideNavigation.GroupLabel>{t("breadcrumb")}</SideNavigation.GroupLabel>
@@ -57,6 +61,7 @@ export function PlacesSheet(props: {
 								</Entry>
 							))}
 						</SideNavigation.List>
+						<Separator />
 					</SideNavigation.Group>
 				)}
 				<SideNavigation.Group>
@@ -89,29 +94,64 @@ export function PlacesSheet(props: {
 						</Button>
 					) : null}
 				</SideNavigation.Group>
-				{menu === undefined ? null : <Choices menu={menu} />}
+				{menu === undefined ? null : (
+					<>
+						<Separator />
+						<Choices menu={menu} />
+					</>
+				)}
 				{props.account === true ? (
-					<SideNavigation.Group>
-						<SideNavigation.GroupLabel>{t("account")}</SideNavigation.GroupLabel>
-						<SideNavigation.List>
-							<Entry data={{ "data-account-me": "" }} path="/me" onPick={navigate}>
-								{t("me")}
-							</Entry>
-						</SideNavigation.List>
-						<Button
-							data-account-sign-out=""
-							density="compact"
-							disabled={action.pending}
-							hierarchy="tertiary"
-							onClick={() => action.run(signingOut)}
-						>
-							{t("signOut")}
-						</Button>
-					</SideNavigation.Group>
+					<>
+						<Separator />
+						<AccountGroup action={action} />
+					</>
 				) : null}
 				<ErrorLine text={action.error} />
 			</SideNavigation.Root>
 		</SheetFrame>
+	);
+}
+
+/**
+ * The account sheet (the phone's account button): who is signed in, their own page and Sign out, its failure under it
+ * (the page stays signed in, Sign out offered again).
+ */
+export function AccountSheet({ sheet }: { readonly sheet: Sheet }) {
+	const { t } = useMessages(messages);
+	const me = useMe();
+	const action = useAction();
+	return (
+		<SheetFrame onClose={() => sheet.close()} title={me?.kind === "person" ? me.name : t("account")}>
+			<SideNavigation.Root className={styles.list} data-account-popup="">
+				<AccountGroup action={action} />
+				<ErrorLine text={action.error} />
+			</SideNavigation.Root>
+		</SheetFrame>
+	);
+}
+
+/** The account's entries in a sheet: the person's own page, and Sign out through `action`. */
+function AccountGroup({ action }: { readonly action: Action }) {
+	const { t } = useMessages(messages);
+	return (
+		<SideNavigation.Group>
+			<SideNavigation.GroupLabel>{t("account")}</SideNavigation.GroupLabel>
+			<SideNavigation.List>
+				<Entry data={{ "data-account-me": "" }} path="/me" onPick={navigate}>
+					{t("me")}
+				</Entry>
+			</SideNavigation.List>
+			<Button
+				className={styles.action}
+				data-account-sign-out=""
+				disabled={action.pending}
+				hierarchy="tertiary"
+				iconStart={<LogoutIcon />}
+				onClick={() => action.run(signingOut)}
+			>
+				{t("signOut")}
+			</Button>
+		</SideNavigation.Group>
 	);
 }
 
@@ -131,7 +171,7 @@ export function ViewSheet(props: {
 		<SheetFrame onClose={() => sheet.close()} title={t("view")}>
 			<div className={styles.sections} data-view-sheet="">
 				{props.slot ? (
-					<SideNavigation.Root data-view-sheet-tab="">
+					<SideNavigation.Root className={styles.list} data-view-sheet-tab="">
 						<SideNavigation.Group>
 							<SideNavigation.GroupLabel>{t("thisTab")}</SideNavigation.GroupLabel>
 							<div ref={props.onSlot} />
@@ -139,7 +179,7 @@ export function ViewSheet(props: {
 					</SideNavigation.Root>
 				) : null}
 				{menu === undefined ? null : (
-					<SideNavigation.Root data-view-sheet-workspace="">
+					<SideNavigation.Root className={styles.list} data-view-sheet-workspace="">
 						<Choices menu={menu} />
 					</SideNavigation.Root>
 				)}

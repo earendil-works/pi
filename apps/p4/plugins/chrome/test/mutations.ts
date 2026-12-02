@@ -207,6 +207,41 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/sheet.test.ts"],
 	},
 	{
+		rule: "the phone shows no connection chip while connected",
+		file: `${C}/connection.tsx`,
+		find: 'if (narrow && state === "connected") return null;',
+		replace: "",
+		tests: [`${C}/test/connection.test.ts`, `${C}/test/phone-bar.test.ts`],
+	},
+	{
+		rule: "the phone's bar buttons are touch targets",
+		file: `${C}/top-bar.module.css`,
+		find: ".touch {\n\tblock-size: var(--semantic-dimension-size-x-large);",
+		replace: ".touch {\n\tblock-size: auto;",
+		tests: [`${C}/test/phone-bar.test.ts`],
+	},
+	{
+		rule: "the sheets' entries are touch targets",
+		file: `${C}/page-sheets.module.css`,
+		find: "\tmin-block-size: var(--semantic-dimension-size-x-large);\n\tcolor",
+		replace: "\tcolor",
+		tests: [`${C}/test/phone-bar.test.ts`],
+	},
+	{
+		rule: "the phone's account is a sheet",
+		file: `${C}/phone-bar.tsx`,
+		find: 'onClick={() => sheet.open("account")}',
+		replace: "onClick={() => undefined}",
+		tests: [`${C}/test/phone-bar.test.ts`],
+	},
+	{
+		rule: "the corner button has a surface behind it",
+		file: `${C}/corner-button.tsx`,
+		find: 'render={<IconButton aria-label={t("menu")} hierarchy="secondary" />}',
+		replace: 'render={<IconButton aria-label={t("menu")} />}',
+		tests: [`${C}/test/corner-button.test.ts`],
+	},
+	{
 		rule: "the page's holds are keyed by plugin and place",
 		file: "plugins/things/page-holds.ts",
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.

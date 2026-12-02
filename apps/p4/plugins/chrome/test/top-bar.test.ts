@@ -1,8 +1,8 @@
 // The desktop's bar (`top-bar.tsx`) in a browser: the wordmark, the switcher, at home no breadcrumb and no View menu;
 // the connection and the account's name; one row whatever the names' length (a long one truncates, the page never
 // scrolls sideways); a long account name beside long or short crumbs leaves the navigation its share: every crumb, the
-// switcher and the View menu visible and clickable, at 768 and 1280 px. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// switcher and the View menu visible and clickable, at 768 and 1280 px; the actions (the connection, the account) end
+// at the bar's own end, on `/me` and on a workspace. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -119,5 +119,27 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 		}
+	}
+
+	// Main session, ERNDL-1271 polish: the actions' cap bounds their width; it never moves them off the bar's end.
+	for (const width of [768, 1280]) {
+		it(`ends the actions at the bar's end (${width} px)`, async () => {
+			await chromePage(
+				"anna",
+				async (page, { A }) => {
+					for (const path of ["/me", `/w/${A}?view=test-app.app`]) {
+						await page.open(path);
+						await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+						const gap = await page.browser.evaluate<number>(`(() => {
+							const bar = document.querySelector("[data-top-bar]");
+							const end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingInlineEnd);
+							return Math.round(end - document.querySelector("[data-account-menu]").getBoundingClientRect().right);
+						})()`);
+						assert.equal(gap, 0, path);
+					}
+				},
+				{ viewport: { ...DESKTOP, width } },
+			);
+		});
 	}
 });

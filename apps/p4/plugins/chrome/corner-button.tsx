@@ -26,7 +26,13 @@ export function PhoneCorner({ crumbs, menu }: CornerProps) {
 	return (
 		<>
 			<div className={styles.corner}>
-				<IconButton aria-label={t("menu")} data-corner-button="phone" onClick={() => sheet.open("places")}>
+				<IconButton
+					aria-label={t("menu")}
+					className={styles.touch}
+					data-corner-button="phone"
+					hierarchy="secondary"
+					onClick={() => sheet.open("places")}
+				>
 					<MenuIcon />
 				</IconButton>
 			</div>
@@ -51,7 +57,10 @@ export function DesktopCorner({ crumbs, menu }: CornerProps) {
 	return (
 		<div className={styles.corner}>
 			<Menu.Root {...popup}>
-				<Menu.Trigger data-corner-button="desktop" render={<IconButton aria-label={t("menu")} />}>
+				<Menu.Trigger
+					data-corner-button="desktop"
+					render={<IconButton aria-label={t("menu")} hierarchy="secondary" />}
+				>
 					<MenuIcon />
 				</Menu.Trigger>
 				<Menu.Portal>

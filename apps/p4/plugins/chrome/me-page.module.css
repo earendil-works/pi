@@ -42,8 +42,8 @@
 	white-space: nowrap;
 }
 
-/* A dot between two parts: punctuation, no words. */
-.part + .part::before {
+/* A dot after each part but the last: punctuation, no words; a wrapped line starts with a part, not a dot. */
+.part:not(:last-child)::after {
 	content: "·";
-	margin-inline-end: var(--semantic-dimension-space-gap-small);
+	margin-inline-start: var(--semantic-dimension-space-gap-small);
 }

@@ -1,8 +1,8 @@
 // The page's connection to its server in the top bar: Elanor has no status indicator, so a soft chip in its semantic
 // colour with an icon (connected, connecting, offline) says it, its word its accessible name (a status takes its name
-// from its label, not from its text); on a phone the chip is its icon alone and its word a tooltip.
+// from its label, not from its text); on a phone nothing while connected, the chip with its word otherwise.
 
-import { Chip, Tooltip } from "@earendil-works/elanor-react";
+import { Chip } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
@@ -21,12 +21,13 @@ const SHOWN = {
 	waiting: { word: "offline", semantic: "negative", Icon: WarningIcon },
 } as const;
 
-/** The connection's chip: with its word on a wide viewport, the colour with a tooltip on a phone. */
+/** The connection's chip, with its word; on a phone (`narrow`) only while not connected. */
 export function ConnectionStatus({ narrow }: { readonly narrow: boolean }) {
 	const { t } = useMessages(messages);
 	const state: ConnectionState = useRegistry(PageConnection) ?? "connecting";
+	if (narrow && state === "connected") return null;
 	const { word, semantic, Icon } = SHOWN[state];
-	const chip = (
+	return (
 		<Chip.Root
 			aria-label={t(word)}
 			aria-live="polite"
@@ -39,18 +40,7 @@ export function ConnectionStatus({ narrow }: { readonly narrow: boolean }) {
 			<Chip.Icon>
 				<Icon />
 			</Chip.Icon>
-			{narrow ? null : <Chip.Label>{t(word)}</Chip.Label>}
+			<Chip.Label>{t(word)}</Chip.Label>
 		</Chip.Root>
-	);
-	if (!narrow) return chip;
-	return (
-		<Tooltip.Root>
-			<Tooltip.Trigger render={chip} />
-			<Tooltip.Portal>
-				<Tooltip.Positioner sideOffset={4}>
-					<Tooltip.Popup>{t(word)}</Tooltip.Popup>
-				</Tooltip.Positioner>
-			</Tooltip.Portal>
-		</Tooltip.Root>
 	);
 }

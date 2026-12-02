@@ -18,8 +18,12 @@
 	border-radius: 0;
 }
 
+/* The content, scrolling; it reaches into the frame's padding by Elanor's medium padding (and pads itself back), so a
+ * list's highlight may extend there while its text lines up with the title. */
 .body {
 	flex: 1;
 	min-block-size: 0;
 	overflow: auto;
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-medium));
+	padding-inline: var(--semantic-dimension-space-padding-medium);
 }

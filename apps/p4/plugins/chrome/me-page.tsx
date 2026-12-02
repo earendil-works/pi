@@ -4,7 +4,7 @@
 // with Sign out, then the others as the server orders them (the latest used first) with End (that sign-in's links
 // close). Only they see it. Their rename, groups and preferences come with the people pages and the preferences.
 
-import { Button, Chip, PageHeader, Table } from "@earendil-works/elanor-react";
+import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
 import { type MySignIn, MySignIns, type Reference } from "@earendil-works/p4/v1";
 import {
 	type LiveRef,
@@ -33,12 +33,16 @@ export function MePage() {
 	return (
 		<div className={styles.me} data-me="">
 			<PageHeader.Root>
-				<PageHeader.Title level={1}>{me?.kind === "person" ? me.name : t("me")}</PageHeader.Title>
+				<Heading level={1} size={3}>
+					{me?.kind === "person" ? me.name : t("me")}
+				</Heading>
 				<PageHeader.Description>{t("meHint")}</PageHeader.Description>
 			</PageHeader.Root>
 			<section className={styles.section} data-sign-ins="">
 				<PageHeader.Root>
-					<PageHeader.Title level={2}>{t("signIns")}</PageHeader.Title>
+					<Heading level={2} size={5}>
+						{t("signIns")}
+					</Heading>
 					<PageHeader.Description>{t("signInsHint")}</PageHeader.Description>
 				</PageHeader.Root>
 				<ErrorLine text={action.error} />
@@ -50,7 +54,6 @@ export function MePage() {
 									<SignInItem row={current} current>
 										<Button
 											data-sign-in-out=""
-											density="compact"
 											disabled={action.pending}
 											hierarchy="secondary"
 											onClick={() => action.run(signingOut)}
@@ -63,7 +66,6 @@ export function MePage() {
 									<SignInItem key={row.id} row={row} current={false}>
 										<Button
 											data-sign-in-end={row.id}
-											density="compact"
 											disabled={action.pending}
 											hierarchy="secondary"
 											onClick={() => action.run((ctx) => mine.revoke({ id: row.id }, ctx))}
@@ -77,12 +79,7 @@ export function MePage() {
 					</Table.Container>
 				)}
 				{list?.moreAfter === true && mine !== undefined ? (
-					<Button
-						data-sign-ins-more=""
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => action.run((ctx) => mine.more(ctx))}
-					>
+					<Button data-sign-ins-more="" hierarchy="tertiary" onClick={() => action.run((ctx) => mine.more(ctx))}>
 						{t("more")}
 					</Button>
 				) : null}
