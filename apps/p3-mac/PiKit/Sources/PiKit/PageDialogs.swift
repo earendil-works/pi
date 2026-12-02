@@ -7,8 +7,9 @@ import WebKit
 
 @MainActor
 final class PageDialogs: WebPage.DialogPresenting {
-	/// The page's window; a page loads only after it is set. The dialogs open on the window before are answered with
-	/// cancel.
+	/// The window the current document's dialogs come to: none while no document of the signed-in Pi is current (the
+	/// window model's; a dialog asked for then is answered with cancel). The dialogs open on the window before are
+	/// answered with cancel.
 	weak var window: NSWindow? {
 		didSet { if window !== oldValue { cancelOpen() } }
 	}

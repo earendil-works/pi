@@ -19,12 +19,13 @@
 // show it; a window that hosts the page anew counts nothing free until the page answers, and a closed window's
 // measurement loads no root of the next run, and its drag, forwarder and keyboard are gone with it, a page dialog open
 // on it is answered with cancel and none comes to it any more, as is one whose document another replaced or whose
-// process ended, and none comes while no document of the signed-in Pi is current (its Pi went away); a window has no
-// tabs; two windows on one Pi are both shown, each signed in on its own; a link to another site opens outside, a script
-// going there opens nothing, and the window stays; the pointer goes to the page, the latest once the one before came,
-// is taken back while a new document loads covered (the window drags as any then), goes to it once it is shown, and
-// again with a new number, also when away (`nil`), to a document restored from the back-forward cache and to a new
-// bridge in it; a bridge that stops (`bye`) has it given again, its free answer counting no more.
+// process ended, and none comes while no document of the signed-in Pi is current (signing in, its Pi gone, its root
+// loading), one of the current document does also before its `ready`; a window has no tabs; two windows on one Pi are
+// both shown, each signed in on its own; a link to another site opens outside, a script going there opens nothing, and
+// the window stays; the pointer goes to the page, the latest once the one before came, is taken back while a new
+// document loads covered (the window drags as any then), goes to it once it is shown, and again with a new number, also
+// when away (`nil`), to a document restored from the back-forward cache and to a new bridge in it; a bridge that stops
+// (`bye`) has it given again, its free answer counting no more.
 import AppKit
 import Foundation
 import SwiftUI
@@ -326,7 +327,7 @@ import WebKit
 
 	@Test func aWindowHasNoTabs() async throws {
 		// Opus, review round 25: the window group allowed the system's tabs, whose bar grew the titlebar area. The app
-		// turns automatic tabbing off at launch: the UI tests.
+		// also turns automatic tabbing off at launch (PiApp.swift), for windows restored together: checked by hand.
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { _, window in
@@ -468,6 +469,44 @@ import WebKit
 			try await until("the Pi is gone") { model.state == .waitingForPi }
 			_ = try await model.page.callJavaScript("alert('connection lost'); return true")
 			#expect(window.begun == 1, "none over the cover from the document left behind")
+		}
+	}
+
+	@Test func aDialogComesFromTheCurrentDocumentReadyOrNotNeverFromTheOneBeforeASignIn() async throws {
+		// Opus and Astra, review round 27: the loading and signing-in cases of the rule were not pinned.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			let window = SheetWindow(
+				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
+				backing: .buffered, defer: false)
+			window.isReleasedWhenClosed = false
+			window.contentView = NSHostingView(rootView: WebView(model.page))
+			defer { window.contentView = nil }
+			held.attach(window)
+			held.run()
+			try await loaded(model, pi)
+			try await until("the document committed, not ready") { documentNumber(model) != nil && !model.state.isShown }
+			_ = try await model.page.callJavaScript("alert('current, not ready'); return true")
+			#expect(window.begun == 1, "the current document's, before its `ready`")
+			try await ready(model)
+			// Its Pi unreachable, then answering late: a sign-in, then the root held.
+			pi.silenceNextChannelRequest()
+			pi.hold(true)
+			defer { pi.hold(false) }
+			pi.resetPages(true)
+			_ = model.page.reload()
+			try await until("signing in") { model.state == .signingIn }
+			pi.resetPages(false)
+			_ = try await model.page.callJavaScript("alert('while signing in'); return true")
+			#expect(window.begun == 1, "none from the document before, while signing in")
+			try await until("the root loads") {
+				if case .loading(let loading) = model.state { return loading.document == nil }
+				return false
+			}
+			_ = try await model.page.callJavaScript("alert('while the root loads'); return true")
+			#expect(window.begun == 1, "none from the document before, while the root loads")
 		}
 	}
 

@@ -42,7 +42,11 @@ signal(SIGTERM, SIG_IGN)
 let interrupts = [SIGINT, SIGTERM].map { signalNumber in
 	let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .global())
 	source.setEventHandler {
-		if let pid = launched.pid { kill(pid, SIGTERM) }
+		// Also one being launched: its process waited for (Astra, review round 27: one not registered yet stayed).
+		if let pid = launched.instance() {
+			kill(pid, SIGTERM)
+			_ = try? waitFor("the app gone", seconds: 20) { kill(pid, 0) != 0 ? true : nil }
+		}
 		savedFrame.restore()
 		exit(130)
 	}
@@ -95,11 +99,12 @@ func launchAndMeasure(_ directory: String, settle: Bool) throws -> Run {
 	defer { log.stop() }
 	let before = Set(pids().filter { path(of: $0) == binary })
 	try savedFrame.remove()
+	launched.launching(besides: before)
 	run("/usr/bin/open", ["-n", app.path(percentEncoded: false), "--args", "-PiDataDirectory", directory, "-ApplePersistenceIgnoreState", "YES"])
-	let pid = try waitFor("the app's process", seconds: 20) { pids().first { path(of: $0) == binary && !before.contains($0) } }
-	launched.pid = pid
-	let started = try startTime(of: pid)
+	let pid = try waitFor("the app's process", seconds: 20) { newInstance(besides: before) }
+	launched.running(pid)
 	defer { quit(pid) }
+	let started = try startTime(of: pid)
 	let shown = try waitFor("window: shown", seconds: 60) { () -> Double? in
 		if kill(pid, 0) != 0 { return .nan }
 		return log.time(of: "window: shown", in: pid)
@@ -187,18 +192,47 @@ func quit(_ pid: pid_t) {
 		savedFrame.restore()
 		exit(1)
 	}
-	launched.pid = nil
+	launched.ended()
 	Thread.sleep(forTimeInterval: 2)
 }
 
-/// The app instance launched last, for an interruption to quit.
-final class Launched: @unchecked Sendable {
-	private let lock = NSLock()
-	private var current: pid_t?
+/// The process of an instance of the app that is not one of `others`, if one runs.
+func newInstance(besides others: Set<pid_t>) -> pid_t? {
+	pids().first { path(of: $0) == binary && !others.contains($0) }
+}
 
-	var pid: pid_t? {
-		get { lock.withLock { current } }
-		set { lock.withLock { current = newValue } }
+/// The app instance launched last, for an interruption to quit: also while it is being launched, before its process
+/// is known.
+final class Launched: @unchecked Sendable {
+	private enum State {
+		case none
+		/// Being launched: the instances running before it are not it.
+		case launching(besides: Set<pid_t>)
+		case running(pid_t)
+	}
+
+	private let lock = NSLock()
+	private var state = State.none
+
+	func launching(besides others: Set<pid_t>) {
+		lock.withLock { state = .launching(besides: others) }
+	}
+
+	func running(_ pid: pid_t) {
+		lock.withLock { state = .running(pid) }
+	}
+
+	func ended() {
+		lock.withLock { state = .none }
+	}
+
+	/// The instance's process: for one being launched, once it runs (up to 20 s).
+	func instance() -> pid_t? {
+		switch lock.withLock({ state }) {
+		case .none: nil
+		case .running(let pid): pid
+		case .launching(let others): try? waitFor("the app's process", seconds: 20) { newInstance(besides: others) }
+		}
 	}
 }
 
