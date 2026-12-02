@@ -25,6 +25,8 @@ import {
 	obj,
 	oneOf,
 	opt,
+	prefix,
+	replacePrefix,
 	str,
 	type Tx,
 } from "@earendil-works/p4/v1";
@@ -191,6 +193,7 @@ describe("the views against a fresh build and the reference", () => {
 			const removed = new Set<string>();
 			let archives = 0;
 			let restores = 0;
+			let moves = 0;
 			const boards: { thing: string; at: string }[] = [];
 			const open = new Map<string, View>();
 			// Each view's rows as its observers are told them, projected as told (as a window takes them): each splice
@@ -418,6 +421,30 @@ describe("the views against a fresh build and the reference", () => {
 					await archive(parents.get(thing)!, thing, true);
 					archives++;
 				},
+				// A session or a project moved below another container (the store's move: its parent set and the path text
+				// of its line and every line below it rewritten by one statement, archived lines included).
+				() => {
+					const live = (id: string) => caches.workspaces.get({ workspace: id }) !== undefined;
+					const thing = pick((chance(0.3) || sessions.length === 0 ? PROJECTS : sessions).filter(live));
+					const line = thing === undefined ? undefined : caches.workspaces.get({ workspace: thing });
+					const to = pick(containers.filter(live));
+					const target = to === undefined ? undefined : caches.workspaces.get({ workspace: to });
+					if (line === undefined || target === undefined || line.parent === to) return Promise.resolve();
+					// Never into itself or below it.
+					if (target.pathText.startsWith(line.pathText)) return Promise.resolve();
+					const from = line.pathText;
+					const into = `${target.pathText}${thing}/`;
+					parents.set(thing!, to!);
+					moves++;
+					return write((tx) => {
+						tx.update(tables.workspaces, { workspace: thing! }, { parent: to! });
+						tx.updateWhere(
+							tables.workspaces,
+							(w) => prefix(w.pathText, from),
+							(w) => ({ pathText: replacePrefix(w.pathText, from, into) }),
+						);
+					});
+				},
 			];
 			// The commits made, by their place in `commits`: a failure names them, to replay.
 			const made: number[] = [];
@@ -485,6 +512,7 @@ describe("the views against a fresh build and the reference", () => {
 			}
 			assert.ok(sessions.length > 10, "few sessions were made");
 			assert.ok(archives > 0 && restores > 0, `${archives} archives, ${restores} restores`);
+			assert.ok(moves > 0, "nothing was moved");
 			assert.ok(peak > 40, `the views held only ${peak} rows at most`);
 		});
 	}
@@ -1325,6 +1353,52 @@ describe("views, counted", () => {
 		const { evaluated } = view.counts;
 		await write((tx) => put.member(tx, "p2", { kind: "person", person: "ada" }));
 		assert.equal(view.counts.evaluated - evaluated, 1);
+	});
+
+	it("a move rebuilds the views at and below it, reaches those above its two places by their rows, no other", async (t) => {
+		const { world, write, put, tables, caches } = await setUp(t);
+		await write((tx) => {
+			put.line(tx, "s1", "p0", { kind: Session.name });
+			put.line(tx, "s2", "p3", { kind: Session.name });
+			put.member(tx, "coding", { kind: "person", person: "ada" });
+		});
+		const views = new Map<string, View>();
+		const told = new Map<string, number>();
+		const open = (id: string, spec: ViewSpec) => {
+			const view = world.views.open(id, spec);
+			views.set(id, view);
+			told.set(id, 0);
+			view.observers.add(() => told.set(id, told.get(id)! + 1));
+		};
+		const sessionsIn = (under: string, depth: ViewSpec["depth"] = "here"): ViewSpec => ({
+			viewer: { kind: "person", person: "ada" },
+			of: { kind: "kinds", kinds: [Session.name] },
+			under,
+			depth,
+			sort: [{ by: "name", dir: "asc" }],
+		});
+		open("old-parent", sessionsIn("p0"));
+		open("new-parent", sessionsIn("p1"));
+		open("elsewhere", sessionsIn("p3"));
+		open("coding", sessionsIn("coding", "below"));
+		const evaluated = views.get("elsewhere")!.counts.evaluated;
+		const from = caches.workspaces.get({ workspace: "s1" })!.pathText;
+		const into = `${caches.workspaces.get({ workspace: "p1" })!.pathText}s1/`;
+		await write((tx) => {
+			tx.update(tables.workspaces, { workspace: "s1" }, { parent: "p1" });
+			tx.updateWhere(
+				tables.workspaces,
+				(w) => prefix(w.pathText, from),
+				(w) => ({ pathText: replacePrefix(w.pathText, from, into) }),
+			);
+		});
+		assert.deepEqual(views.get("old-parent")!.rows.map(keyOfRef), []);
+		assert.deepEqual(views.get("new-parent")!.rows.map(keyOfRef), ["s1"]);
+		assert.deepEqual([...views.get("coding")!.rows.map(keyOfRef)].sort(), ["s1", "s2"]);
+		assert.ok(told.get("old-parent")! > 0 && told.get("new-parent")! > 0);
+		// The view of the other project is neither told nor evaluated anything.
+		assert.equal(told.get("elsewhere"), 0);
+		assert.equal(views.get("elsewhere")!.counts.evaluated, evaluated);
 	});
 
 	it("a World closed leaves no feed of its views on caches that outlive it: its views and itself collected", async (t) => {

@@ -669,11 +669,13 @@ export class Views implements WorldReads {
 		for (const { before, after } of b.lines.values()) {
 			const line = (after ?? before)!;
 			if (before !== undefined && after !== undefined) {
-				if (before.parent !== after.parent || before.pathText !== after.pathText) {
-					for (const state of this.#viewers.values()) this.#forgetFor(state, "");
-					for (const view of this.#views) rebuild(view);
-					return;
+				// A moved workspace (a new parent): what its move reaches, once for its subtree. A line below it whose
+				// path text changed with it is part of that walk.
+				if (before.parent !== after.parent) {
+					this.#moved(before, after, touch, rebuild);
+					continue;
 				}
+				if (before.pathText !== after.pathText) continue;
 				if (before.showsPeople !== after.showsPeople) this.#at(after.workspace, undefined, touch, rebuild);
 				if (before.name !== after.name) {
 					if (this.c.workspaces.index("children").get(after.workspace).size > 0) {
@@ -703,6 +705,54 @@ export class Views implements WorldReads {
 			const swap = before !== undefined && after !== undefined && sameShown(before, after);
 			this.#ancestors(line.pathText, false, (view) => {
 				if (view.selects("line", line.kind)) touch(view, { table: "line", id: line.workspace }, swap);
+			});
+		}
+	}
+
+	/**
+	 * A workspace moved from `before`'s place to `after`'s (target §8, "Moving a workspace"): every viewer's place keys
+	 * at and below it forgotten (its names and who is present there may differ); the views scoped at or below it built
+	 * again; the views scoped above its old or its new place reached by what the move changes for them: a `here` view
+	 * the child of its scope on each of the two paths (the moved one right below its old and new parent; above them,
+	 * whether that child still leads toward a children view's viewer), a deep view its subtree's lines and links as
+	 * candidates, or built again when it orders by places (`where`); every other view untouched. O(depth + subtree),
+	 * the views found by scope.
+	 */
+	#moved(
+		before: WorkspaceLine,
+		after: WorkspaceLine,
+		touch: (view: View, candidate: Candidate) => void,
+		rebuild: (view: View) => void,
+	): void {
+		this.#forgetPaths(after.pathText);
+		// Its old parent may have lost its last child and its new one gained a first: their names change with their
+		// role (a container's, a leaf's), as a removal's and a make's do.
+		this.#forget(before.parent);
+		this.#forget(after.parent);
+		// Index `under` holds the moved line itself too.
+		const below = [...this.c.workspaces.index("under").get(after.pathText).values()];
+		for (const at of below) {
+			for (const view of this.#here.get(at.workspace) ?? []) rebuild(view);
+			for (const view of this.#deep.get(at.workspace) ?? []) rebuild(view);
+		}
+		for (const path of [before.pathText, after.pathText]) {
+			const ids = path.split("/").slice(0, -2);
+			ids.forEach((id, i) => {
+				const child = i + 1 < ids.length ? ids[i + 1]! : after.workspace;
+				for (const view of this.#here.get(id) ?? []) touch(view, { table: "line", id: child });
+				for (const view of this.#deep.get(id) ?? []) {
+					if (this.#placeReaders.has(view)) {
+						rebuild(view);
+						continue;
+					}
+					for (const at of below) {
+						if (view.selects("line", at.kind)) touch(view, { table: "line", id: at.workspace });
+						for (const link of this.c.links.index("here").get(at.workspace).values()) {
+							if (view.selects("link", link.of))
+								touch(view, { table: "link", thing: link.thing, at: at.workspace });
+						}
+					}
+				}
 			});
 		}
 	}

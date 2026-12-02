@@ -232,7 +232,9 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 	const paths = new Map<string, readonly string[]>();
 	const put = {
 		line: (tx: Tx, workspace: string, parent = "", more: { kind?: string; showsPeople?: boolean } = {}) => {
-			const path = [...(paths.get(parent) ?? []), workspace];
+			// Its parent's path as stored (a move rewrites it), else as put in this same write.
+			const above = caches.workspaces.get({ workspace: parent })?.pathText.split("/").slice(0, -1);
+			const path = [...(above ?? paths.get(parent) ?? []), workspace];
 			paths.set(workspace, path);
 			tx.put(tables.workspaces, {
 				workspace,
