@@ -43,7 +43,7 @@ export type HistoryWindow = {
 /** An entry's state as a move writes it, from the current entry's state (any page code's: a trust boundary). */
 export type EntryState = (current: unknown) => object;
 
-/** What waits on a sheet's push: `painted` once a frame was painted after it, else `dropped`. */
+/** What waits on a sheet's push: `painted` once a frame was painted after it, else `dropped` (also when refused). */
 export type AfterPush = { readonly painted: () => void; readonly dropped: () => void };
 
 /** A menu's root props (Elanor's `Menu.Root`, `ContextMenu.Root`, the switcher's): its open state, registered. */
@@ -273,7 +273,15 @@ export class PageHistory {
 		const { history, navigation } = this.#window;
 		switch (move.kind) {
 			case "push":
-				history.pushState(move.state(history.state), "", move.url);
+				try {
+					history.pushState(move.state(history.state), "", move.url);
+				} catch (error) {
+					// Refused (WebKit past 100 history calls in 10 s, Firefox past its state's size): the push's third
+					// outcome. The move is dropped and told so, the error reported, and the queue goes on.
+					if (move.after !== undefined) this.later(move.after.dropped);
+					reportError("p4 web: the browser refused a history push", error, BACKGROUND_CONTEXT);
+					return;
+				}
 				if (move.after !== undefined) this.#painting.push(move.after);
 				break;
 			case "replace":

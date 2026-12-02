@@ -295,6 +295,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/sheet.test.ts"],
 	},
 	{
+		rule: "a push the browser refuses is dropped, told and the queue goes on",
+		file: "src/api/v1/page-history.ts",
+		find: "\t\t\t\t\tif (move.after !== undefined) this.later(move.after.dropped);\n\t\t\t\t\treportError(",
+		replace: "\t\t\t\t\tthrow error;\n\t\t\t\t\treportError(",
+		tests: ["test/sheet.test.ts", "test/page-history.test.ts"],
+	},
+	{
 		rule: "one sheet opens at a time",
 		file: "src/api/v1/sheet.ts",
 		find: "\t\tif (this.#opening !== undefined) {\n\t\t\tif (ended !== undefined) this.#history.later(ended);\n\t\t\treturn;\n\t\t}\n",

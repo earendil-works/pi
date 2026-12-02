@@ -2,9 +2,11 @@
 // moves at once; a move that leaves an entry waits while a menu is registered and until the page was painted after it
 // changed (two frames, the paint pinned frame by frame); moves run in the order asked, a traversal holding the ones
 // after it until it committed; a replace runs at once, also with a menu open, and after a pending or started traversal
-// (in the order asked, before a pending push); the newest push wins, a menu opening drops a pending push, the person's
-// traversal drops every pending move; a navigation closes the registered menus and what `onNavigate` registered, before
-// its push; one owner per window, gone with it.
+// (in the order asked, before a pending push); the newest push wins, a menu opening (also again while closing) drops a
+// pending push, the person's traversal drops every pending move and closes the menus on screen; a menu's registration
+// answers its release even when a callback it caused throws; a push the browser refuses is dropped and reported, the
+// moves after it still run; a navigation closes the registered menus and what `onNavigate` registered, before its push;
+// one owner per window, gone with it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -188,6 +190,34 @@ describe("the page's history moves", () => {
 			assert.equal(window.url, "/done");
 		} finally {
 			console.error = error;
+		}
+	});
+
+	// Opus, ERNDL-1271 polish round 6: a route push refused at its turn stopped the moves after it.
+	it("a push the browser refuses is dropped and reported; the moves after it still run", async () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/b" }]);
+		const history = new PageHistory(window);
+		const reported: unknown[] = [];
+		const error = console.error;
+		console.error = (...args: unknown[]) => reported.push(args[0]);
+		const real = window.history.pushState;
+		window.history.pushState = () => {
+			window.history.pushState = real;
+			throw new DOMException(
+				"Attempt to use history.pushState() more than 100 times per 10 seconds",
+				"SecurityError",
+			);
+		};
+		try {
+			history.changed();
+			history.push("/refused", plain);
+			history.traverse("e0");
+			window.paint();
+			await turn();
+			assert.deepEqual([window.urls(), window.url, reported.length], [["/a", "/b"], "/a", 1]);
+		} finally {
+			console.error = error;
+			window.history.pushState = real;
 		}
 	});
 

@@ -53,6 +53,15 @@ async function settled(window: RecordedWindow, depth: number): Promise<void> {
 	assert.equal(window.depth(), depth);
 }
 
+/** Makes the window's next `pushState` throw as a browser refusing it does (WebKit past 100 calls in 10 s). */
+function refusingOnce(window: RecordedWindow): void {
+	const real = window.history.pushState;
+	window.history.pushState = () => {
+		window.history.pushState = real;
+		throw new DOMException("Attempt to use history.pushState() more than 100 times per 10 seconds", "SecurityError");
+	};
+}
+
 /** Paints and lets every traversal land, a few rounds over. */
 async function drained(window: RecordedWindow): Promise<void> {
 	for (let round = 0; round < 6; round++) {
@@ -425,6 +434,46 @@ describe("sheets in the history", () => {
 		sheets.close("p");
 		await drained(window);
 		assert.deepEqual([shown, changes, ended, window.depth()], [true, 2, 1, 0]);
+	});
+
+	// Opus, ERNDL-1271 polish round 6: a sheet push the browser refused was never resolved, and no sheet opened again.
+	it("a sheet push the browser refuses is dropped and reported, idle or at its turn: the next sheet opens", async () => {
+		for (const at of ["idle", "turn"] as const) {
+			const { window, sheets } = sheetsOn(["/a"]);
+			const reported: unknown[] = [];
+			const error = console.error;
+			console.error = (...args: unknown[]) => reported.push(args[0]);
+			try {
+				if (at === "turn") {
+					opened(window, sheets, "p:first");
+					sheets.close("p");
+				}
+				let ended = 0;
+				if (at === "idle") refusingOnce(window);
+				sheets.open("p:add", () => {
+					ended += 1;
+				});
+				if (at === "turn") {
+					// The close's traversal commits; then p:add's turn, which the browser refuses.
+					window.paint(2);
+					await turn();
+					refusingOnce(window);
+				}
+				window.paint(4);
+				let invited = 0;
+				sheets.open("q:invite", () => {
+					invited += 1;
+				});
+				await drained(window);
+				assert.deepEqual(
+					[sheets.stack, window.depth(), ended, invited, reported.length],
+					[["q:invite"], 1, 1, 0, 1],
+					at,
+				);
+			} finally {
+				console.error = error;
+			}
+		}
 	});
 
 	// Astra, ERNDL-1271 polish round 3: a landing on a dead entry, on the way of the owner's own moves, was repaired

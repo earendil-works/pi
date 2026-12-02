@@ -230,8 +230,8 @@ export class SheetCoordinator {
 
 	/**
 	 * Sets the open sheets, tells the history owner (what the page shows changed) and, once the operation has ended, each
-	 * subscriber and the openers of the sheets it closed (`ended`), each on its own. Every update keeps a prefix of the stack or appends
-	 * to it, so one of the same length is the same stack and the sheets closed are the old stack's rest.
+	 * subscriber and the openers of the sheets it closed (`ended`), each on its own. Every update keeps a prefix of the
+	 * stack or appends to it, so one of the same length is the same stack and the sheets closed are the old stack's rest.
 	 */
 	#set(stack: readonly Open[]): void {
 		if (stack.length === this.#stack.length) return;
