@@ -2,16 +2,16 @@
 // titlebar area only once the page answered that pointer with no control there; the pointer is given to the page while
 // the area is there and taken back once it went; given again with a new number, where it is now, when asked to. With
 // the window's events as the drag's monitor sees them (no real pointer), on a window that is not key: the event's point
-// exactly as AppKit has it, taken back on an exit through the window's top edge, the window movable again on a release
-// outside the area; a press on a window button, also one fading under the area, is the button's, and the page is not
-// asked about its point (AppKit's hit test says where a button is, edges included); a point where another window is on
-// top is not the page's, also for a drag or a release that comes to the window of its press, which ends the visit there
-// also when the pointer is back by then; the pointer is given as it enters and where a menu left it, with no move
-// after; an exit, a menu, or another window's event away from the point ends the visit also when the pointer is back by
-// then, and no point is the page's while any menu tracks; an answer taken while another window covers the point ends
-// the visit; moves below the bar, also another window's, ask the window server nothing and read the pointer once; a
-// resize or a move of the window ends the visit of a pointer at rest; a menu tracking makes the window movable until it
-// ends, a key while it is dispatched (the Window menu's shortcuts).
+// exactly as AppKit has it, taken back on an exit through the window's top edge, the window movable again on a drag or
+// a release of any button outside the area; a press on a window button, also one fading under the area, is the
+// button's, and the page is not asked about its point (AppKit's hit test says where a button is, edges included); a
+// point where another window is on top is not the page's, also for a drag or a release that comes to the window of its
+// press, which ends the visit there also when the pointer is back by then; the pointer is given as it enters and where
+// a menu left it, with no move after; an exit, a menu, or another window's event away from the point ends the visit
+// also when the pointer is back by then, and no point is the page's while any menu tracks; an answer taken while
+// another window covers the point ends the visit; moves below the bar, also another window's, ask the window server
+// nothing and read the pointer once; a resize or a move of the window ends the visit of a pointer at rest; a menu
+// tracking makes the window movable until it ends, a key while it is dispatched (the Window menu's shortcuts).
 import AppKit
 import CoreGraphics
 import Testing
@@ -104,6 +104,8 @@ import Testing
 	/// A mouse event of `type` at `location` in `window`'s coordinates (its bottom-left corner), as `drag`'s monitor
 	/// sees it.
 	private func send(_ type: NSEvent.EventType, at location: CGPoint, to window: NSWindow, through drag: TitlebarDrag) throws {
+		// The monitor gets only these (Astra, review round 21: the drags and releases were not pinned).
+		try #require(TitlebarDrag.events.contains(NSEvent.EventTypeMask(type: type)))
 		let event = try #require(
 			type == .mouseExited || type == .mouseEntered
 				? NSEvent.enterExitEvent(
@@ -128,20 +130,24 @@ import Testing
 			try send(.mouseExited, at: CGPoint(x: point.x, y: 399.75), to: window, through: drag)
 			#expect(sent() == [point, nil])
 			let tracking = window.contentView?.trackingAreas.first { $0.owner !== window.contentView }
-			#expect(tracking?.options.isSuperset(of: [.mouseEnteredAndExited, .mouseMoved, .activeAlways]) == true)
+			// Its rect is none: the view's visible rect (Astra, review round 21).
+			#expect(tracking?.options.isSuperset(of: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect]) == true)
 		}, now: { now })
 	}
 
-	@Test func aReleaseOutsideTheAreaLeavesTheWindowMovable() throws {
-		// Astra, review round 6: no answer comes for `nil`, which would make it movable again.
+	@Test(arguments: [
+		NSEvent.EventType.leftMouseDragged, .leftMouseUp, .rightMouseDragged, .rightMouseUp, .otherMouseDragged, .otherMouseUp,
+	])
+	func aDragOrReleaseOfAnyButtonOutsideTheAreaLeavesTheWindowMovable(_ type: NSEvent.EventType) throws {
+		// Astra, review round 6: no answer comes for `nil`, which would make it movable again; review round 21: each
+		// one alone (a drag before the release accounted for the whole result).
 		var now: CGPoint? = point
 		try eventDrag({ drag, window, sent in
 			drag.area = area
 			drag.take(PointerAnswer(ask: 1, control: CGRect(x: 290, y: 4, width: 40, height: 20)))
 			#expect(!window.isMovable)
 			now = CGPoint(x: 300, y: 150)
-			try send(.rightMouseDragged, at: CGPoint(x: 300, y: 250), to: window, through: drag)
-			try send(.rightMouseUp, at: CGPoint(x: 300, y: 250), to: window, through: drag)
+			try send(type, at: CGPoint(x: 300, y: 250), to: window, through: drag)
 			#expect(sent() == [point, nil])
 			#expect(window.isMovable)
 		}, now: { now })

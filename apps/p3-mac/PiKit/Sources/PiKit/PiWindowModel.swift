@@ -107,6 +107,11 @@ final class PiWindowModel {
 		forwarder?.stop()
 		drag?.stop()
 		keyboard?.stop()
+		// Dropped, not only stopped: an answer or a state change coming before the run ends reaches none of them
+		// (Opus, review round 21).
+		forwarder = nil
+		drag = nil
+		keyboard = nil
 		tracker.detach()
 		if let closing { NotificationCenter.default.removeObserver(closing) }
 		closing = nil

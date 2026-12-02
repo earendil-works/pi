@@ -133,13 +133,4 @@ import WebKit
 			#expect(try await page.evaluateJavaScript("window.typed") as? String == "ac")
 		}
 	}
-
-	/// Waits up to 10 s until `done` holds.
-	private func until(_ what: Comment, _ done: () async throws -> Bool) async throws {
-		let deadline = ContinuousClock.now + .seconds(10)
-		while try await !done() {
-			try #require(ContinuousClock.now < deadline, what)
-			try await Task.sleep(for: .milliseconds(10))
-		}
-	}
 }

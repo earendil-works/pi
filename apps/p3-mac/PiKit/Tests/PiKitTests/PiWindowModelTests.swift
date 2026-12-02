@@ -15,12 +15,12 @@
 // the Pi garbled after its commit does not sign in again; a run given up changes nothing in the next run's window, and
 // a load of its failing while the next run signs in starts no second sign-in; a Pi that went away is asked for again,
 // and the document it showed is trusted no more, also once the app signed in again on the same origin: its `ready` does
-// not show it; a window that hosts the page anew counts nothing free until the page answers, and a closed
-// window's measurement loads no root of the next run; a link to another site opens outside, a script going there opens
-// nothing, and the window stays; the pointer goes to the page, the latest once the one before came, is taken back while
-// a new document loads covered (the window drags as any then), goes to it once it is shown, and again with a new
-// number, also when away (`nil`), to a document restored from the back-forward cache and to a new bridge in it; a
-// bridge that stops (`bye`) has it given again, its free answer counting no more.
+// not show it; a window that hosts the page anew counts nothing free until the page answers, and a closed window's
+// measurement loads no root of the next run, and its drag is gone with it; a link to another site opens outside, a
+// script going there opens nothing, and the window stays; the pointer goes to the page, the latest once the one before
+// came, is taken back while a new document loads covered (the window drags as any then), goes to it once it is shown,
+// and again with a new number, also when away (`nil`), to a document restored from the back-forward cache and to a new
+// bridge in it; a bridge that stops (`bye`) has it given again, its free answer counting no more.
 import AppKit
 import Foundation
 import SwiftUI
@@ -45,6 +45,9 @@ import WebKit
 			model.attach(to: window)
 			let task = Task { await model.run() }
 			do { try await body(model, window) } catch { failure = error }
+			// A load the test started, held or slow, would keep the store in use past its removal (Astra, review
+			// round 21: the removal timed out and its error replaced the test's).
+			model.page.stopLoading()
 			task.cancel()
 			await task.value
 			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
@@ -87,6 +90,7 @@ import WebKit
 			} catch {
 				failure = error
 			}
+			model.page.stopLoading()
 			first.cancel()
 			second?.cancel()
 			await second?.value
@@ -95,21 +99,6 @@ import WebKit
 		}
 		try await pi.removeStore()
 		if let failure { throw failure }
-	}
-
-	/// Waits up to 10 s until `done` holds.
-	private func until(_ what: Comment, _ done: () -> Bool) async throws {
-		try await untilAsync(what) { done() }
-	}
-
-	/// Waits up to 10 s until `done` holds, asked again every 10 ms.
-	private func untilAsync(_ what: Comment, _ done: () async throws -> Bool) async throws {
-		let deadline = ContinuousClock.now + .seconds(10)
-		while try await !done() {
-			// A failed wait ends the test's steps, into its cleanup (Astra, review round 20: setup went on after one).
-			try #require(ContinuousClock.now < deadline, what)
-			try await Task.sleep(for: .milliseconds(10))
-		}
 	}
 
 	/// The width of the titlebar area in the safe areas the current page has.
@@ -129,7 +118,7 @@ import WebKit
 	/// What p3's page does once the values the app sent after its document's commit are on screen: `ready` with their
 	/// number, in `version`.
 	private func ready(_ model: PiWindowModel, version: Int = 1) async throws {
-		try await untilAsync("the page has the values sent after its commit") {
+		try await until("the page has the values sent after its commit") {
 			guard let number = documentNumber(model) else { return false }
 			return try await model.page.callJavaScript("return window.piHost.sequence") as? Int ?? 0 >= number
 		}
@@ -252,6 +241,39 @@ import WebKit
 		}
 	}
 
+	@Test func aFailedStepLeavesNoStoreBehindAlsoWithALoadHeld() async throws {
+		// Astra, review round 21: the store stayed in use, and its removal's error replaced the test's.
+		struct Failed: Error {}
+		let pi = try TestPi()
+		defer { pi.close() }
+		await #expect(throws: Failed.self) {
+			try await running(pi) { model, _ in
+				try await loaded(model, pi)
+				pi.hold(true)
+				_ = Task { for try await _ in model.page.load(pi.origin.appending(path: "w/next")) {} }
+				try await until("the load reached the Pi") { pi.pages.contains { $0.path == "/w/next" } }
+				throw Failed()
+			}
+		}
+		pi.hold(false)
+		let id = piDataStoreID(for: piDataDirectory(pi.dataDirectory))
+		let left = await WKWebsiteDataStore.allDataStoreIdentifiers.contains(id)
+		#expect(!left)
+		// Not left to the next run, also when the fixture failed.
+		if left { try await pi.removeStore() }
+	}
+
+	@Test func aClosedWindowsDragIsGoneWithIt() async throws {
+		// Opus, review round 21: a stopped drag still took the page's answers until the run ended.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, window in
+			#expect(model.drag != nil)
+			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
+			#expect(model.drag == nil)
+		}
+	}
+
 	@Test func aDocumentBeingNavigatedAwayFromCannotShowItself() async throws {
 		let pi = try TestPi()
 		defer { pi.close() }
@@ -331,7 +353,7 @@ import WebKit
 			let before = try #require(try await titlebarWidth(model))
 			window.setContentSize(NSSize(width: 800, height: 400))
 			var current = before
-			try await untilAsync("the next page got the new values") {
+			try await until("the next page got the new values") {
 				current = try await titlebarWidth(model) ?? before
 				return current != before
 			}
@@ -442,7 +464,7 @@ import WebKit
 			drag.topmost = { [window] _ in window.windowNumber }
 			_ = try await model.page.callJavaScript(record)
 			for x in 500..<550 { drag.pointer.give(CGPoint(x: x, y: 16)) }
-			try await untilAsync("the last pointer came") {
+			try await until("the last pointer came") {
 				try await model.page.callJavaScript("return window.pointers.at(-1)?.x === 549 && window.pointers.at(-1).y === 16") as? Bool == true
 			}
 			#expect(try await model.page.callJavaScript("return window.pointers.length") as? Int == 2, "the first, then the latest")
@@ -455,18 +477,18 @@ import WebKit
 			_ = try await model.page.callJavaScript(record)
 			try await ready(model)
 			#expect(drag.area.height > 0)
-			try await untilAsync("the resting pointer came") {
+			try await until("the resting pointer came") {
 				try await model.page.callJavaScript("return window.pointers.at(-1)?.x === 300 && window.pointers.at(-1).y === 10") as? Bool == true
 			}
 			// A new bridge in the document (an apply of the plugin) says hello: it gets the resting pointer again, with
 			// a new number (opus and astra, review round 5).
 			let asks = try #require(try await model.page.callJavaScript("return window.pointers.length") as? Int)
 			try await post(model, "{ kind: 'hello', version: 1 }")
-			try await untilAsync("the pointer came again") {
+			try await until("the pointer came again") {
 				try await model.page.callJavaScript("return window.pointers.length === \(asks + 1) && window.pointers.at(-1)?.x === 300") as? Bool == true
 			}
 			drag.pointer.give(nil)
-			try await untilAsync("the pointer left") {
+			try await until("the pointer left") {
 				try await model.page.callJavaScript("return window.pointers.at(-1) === null") as? Bool == true
 			}
 		}
@@ -493,7 +515,7 @@ import WebKit
 				""")
 			let last = { (what: String) in try await model.page.callJavaScript("return received.at(-1)?.\(what)") }
 			drag.giveAgain()
-			try await untilAsync("the page has the point") { try await last("at?.x") as? Double == 300.5 }
+			try await until("the page has the point") { try await last("at?.x") as? Double == 300.5 }
 			let first = try #require(try await last("ask") as? Int)
 			let item = try #require(model.page.backForwardList.currentItem)
 			let number = try #require(documentNumber(model))
@@ -503,13 +525,13 @@ import WebKit
 			try await ready(model)
 			for try await _ in model.page.load(item) {}
 			#expect(try await model.page.callJavaScript("return window.restored") as? Bool == true, "from the cache")
-			try await untilAsync("the restored page got nil") { try await last("at") is NSNull }
+			try await until("the restored page got nil") { try await last("at") is NSNull }
 			let restored = try #require(try await last("ask") as? Int)
 			#expect(restored > first)
 			try await ready(model)
 			let count = try #require(try await model.page.callJavaScript("return received.length") as? Int)
 			try await post(model, "{ kind: 'hello', version: 1 }")
-			try await untilAsync("the new bridge got nil, though the pointer did not move") {
+			try await until("the new bridge got nil, though the pointer did not move") {
 				try await model.page.callJavaScript("return received.length") as? Int == count + 1
 			}
 			#expect(try await last("at") is NSNull)
@@ -670,6 +692,7 @@ import WebKit
 				failure = error
 			}
 			pi.hold(false)
+			model.page.stopLoading()
 			for run in runs {
 				run.cancel()
 				await run.value
@@ -817,6 +840,7 @@ import WebKit
 			} catch {
 				failure = error
 			}
+			model.page.stopLoading()
 			for run in runs {
 				run.cancel()
 				await run.value
