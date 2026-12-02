@@ -3,7 +3,10 @@
 // a host data import or delete keeps it current, an ended attempt's cache is let go of (reads throw, it is collected),
 // a reload while held restarts the owner with its table unchanged, with an added index and with a dropped one; and the
 // owner's change feed (`subscribe`, typed by the cache's rows) tells each adopted commit once every cache of it
-// adopted; and a cache of the owner's records (`map`, ERNDL-1380) is typed by them in its reads, indexes and feed.
+// adopted; its commit feed (`self.subscribeCommit`, ERNDL-1389) once per commit with all of its changed caches,
+// declared before or after them, ended with its attempt with or without a cache, inert in staging, each owner of a
+// host data commit told once; and a cache of the owner's records (`map`, ERNDL-1380) is typed by them in its reads,
+// indexes and feed.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -11,6 +14,7 @@ import { arr, byEq, int, lit, local, method, obj, opt, str, union, unknown } fro
 import type { ChordError } from "../../src/data/index.ts";
 import { AttemptCaches } from "../../src/host/cached-table.ts";
 import { createHost, defineFacet, type FacetHost, type Host, type StoreSelf } from "../../src/host/index.ts";
+import type { Writable } from "../../src/state/writable.ts";
 import type { ArchivePart } from "../../src/store/archive.ts";
 import type { CachedChange, CachedTable, TableCache } from "../../src/store/cache.ts";
 import { type CommitChanges, CommitFeed } from "../../src/store/cache-commit.ts";
@@ -24,7 +28,17 @@ import { defineTable } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
 import { unreported } from "../store/cache-world.ts";
-import { expectCollected, flushed, loaded, memoryStore, metered, rejection, Session, tableIn } from "../support.ts";
+import {
+	expectCollected,
+	flushed,
+	holdNextCommit,
+	loaded,
+	memoryStore,
+	metered,
+	rejection,
+	Session,
+	tableIn,
+} from "../support.ts";
 
 /** Entries of sessions: each belongs to its session's host; a label and a rank; a JSON note. */
 const Entries = defineTable("entries", {
@@ -655,6 +669,174 @@ describe("the commit feed", () => {
 		expect(kept).toBeDefined();
 		await host.close(context);
 	});
+
+	it("a listener declared before the object's caches is told", async () => {
+		const told: string[] = [];
+		const { host } = await loaded(
+			(h) =>
+				h.serve(NoteStore, (_, self: StoreSelf) => {
+					const notes = self.table(Notes);
+					let cached: CachedTable<{ readonly id: string }, object> | undefined;
+					self.subscribeCommit((commit) => told.push(...commit.changes(cached!).map(({ after }) => after!.id)));
+					cached = self.cache(notes, {});
+					return {
+						put: async ({ id, label, rank }, ctx) => {
+							await self.tx(async (tx) => tx.put(notes, { id, label, rank, body: { text: "" } }), ctx);
+							return null;
+						},
+					};
+				}),
+			{ store: await memoryStore() },
+		);
+		const notes = await host.get(NoteStore, {}, context);
+		await notes.put({ id: "n1", label: "a", rank: 1 }, context);
+		expect(told).toEqual(["n1"]);
+		await host.close(context);
+	});
+
+	for (const withCache of [true, false]) {
+		const name = `a listener is let go of with its attempt, its table handle still held (${withCache ? "with" : "without"} a cache)`;
+		it(name, async () => {
+			const Rows = defineTable("rows", { version: 1, columns: { id: str() }, key: ["id"] });
+			const Thing = local("app.thing", { version: 1, params: {}, members: { put: method(str()) } });
+			let table: object | undefined;
+			let first: WeakRef<object> | undefined;
+			const setup = (h: FacetHost) =>
+				h.serve(Thing, (_, self: StoreSelf) => {
+					const rows = self.table(Rows);
+					table ??= rows;
+					const listener = () => {};
+					first ??= new WeakRef(listener);
+					self.subscribeCommit(listener);
+					if (withCache) self.cache(rows, {});
+					return {
+						put: async (id, ctx) => {
+							await self.tx(async (tx) => tx.put(rows, { id }), ctx);
+							return null;
+						},
+					};
+				});
+			const { host } = await loaded(setup, { store: await memoryStore() });
+			const thing = await host.get(Thing, {}, context);
+			await thing.put("before", context);
+			const report = await host.reload([{ name: "@test/app", facet: defineFacet(setup) }], context);
+			expect(report.objects).toEqual([{ object: "app.thing", kind: "restarted" }]);
+			await thing.put("after", context);
+			await host.close(context);
+			await expectCollected(first!);
+			expect(table).toBeDefined();
+		});
+	}
+
+	it("a restart during the old attempt's last commit: staging hears nothing, the old listener then the successor's", async () => {
+		const store = await memoryStore();
+		const trace: string[] = [];
+		let attempts = 0;
+		const staged = Promise.withResolvers<void>();
+		let signal: Writable<string> | undefined;
+		const setup = (h: FacetHost) =>
+			h.serve(NoteStore, (_, self: StoreSelf) => {
+				const at = ++attempts;
+				trace.push(`factory ${at}`);
+				const notes = self.table(Notes);
+				const written = self.writable("initial");
+				signal ??= written;
+				self.subscribeCommit((commit) => {
+					trace.push(`listener ${at}: ${commit.changes(cached).length}`);
+					written.set(`commit ${at}`);
+				});
+				const cached = self.cache(notes, {});
+				cached.subscribe(() => written.set(`table ${at}`));
+				// The second factory run is the reload's staging.
+				if (at === 2) staged.resolve();
+				return {
+					put: async ({ id, label, rank }, ctx) => {
+						await self.tx(async (tx) => tx.put(notes, { id, label, rank, body: { text: "" } }), ctx);
+						return null;
+					},
+				};
+			});
+		const { host, errors } = await loaded(setup, { store, reloadDrainTimeout: 4000 });
+		const notes = await host.get(NoteStore, {}, context);
+		const watch = await signal!.watch(context);
+		const frames: string[] = [];
+		watch.start(async (call) => {
+			if (call.kind === "value") frames.push(call.value);
+		});
+		await flushed();
+		frames.length = 0;
+		// The old attempt's last commit is admitted and held while the reload stages the new code.
+		const hold = holdNextCommit(store);
+		const write = notes.put({ id: "old", label: "a", rank: 1 }, context);
+		await hold.entered;
+		const reloading = host.reload([{ name: "@test/app", facet: defineFacet(setup) }], context);
+		try {
+			await staged.promise;
+		} finally {
+			hold.release();
+		}
+		await write;
+		await reloading;
+		await notes.put({ id: "new", label: "a", rank: 2 }, context);
+		await flushed();
+		expect(errors).toEqual([]);
+		expect(trace).toEqual(["factory 1", "factory 2", "listener 1: 1", "factory 3", "listener 3: 1"]);
+		// The table listener's write and the commit listener's are one frame: the commit's.
+		expect(frames).toEqual(["commit 1"]);
+		await host.close(context);
+	});
+
+	for (const owners of [4, 8, 16]) {
+		it(`a host data delete across ${owners} owners reads each changed cache's owner once, each told with every cache emptied`, async () => {
+			const Rows = defineTable("rows", {
+				version: 1,
+				columns: { id: str(), session: hostColumn(Session) },
+				key: ["id"],
+			});
+			const types = Array.from({ length: owners }, (_, at) =>
+				local(`app.owner${at}`, { version: 1, params: {}, members: { put: method(str()) } }),
+			);
+			const caches: TableCache[] = [];
+			const seen: number[][] = [];
+			let deleting = false;
+			const setup = (h: FacetHost) => {
+				for (const [at, type] of types.entries()) {
+					h.serve(type, (_, self: StoreSelf) => {
+						const rows = self.table(Rows);
+						// Every handle `self.cache` gives is a `TableCache`.
+						caches[at] = self.cache(rows, {}) as unknown as TableCache;
+						self.subscribeCommit(() => {
+							if (deleting) seen.push(caches.map((cache) => cache.size));
+						});
+						return {
+							put: async (id, ctx) => {
+								await self.tx(async (tx) => tx.put(rows, { id, session: Session({ id: "S1" }) }), ctx);
+								return null;
+							},
+						};
+					});
+				}
+			};
+			const { host, errors } = await loaded(setup, { store: await memoryStore() });
+			for (const type of types) await (await host.get(type, {}, context)).put("row", context);
+			let reads = 0;
+			for (const cache of caches) {
+				const { commits } = cache;
+				Object.defineProperty(cache, "commits", {
+					get: () => {
+						reads++;
+						return commits;
+					},
+				});
+			}
+			deleting = true;
+			await host.deleteHostData(Session({ id: "S1" }), context);
+			expect(errors).toEqual([]);
+			expect(seen).toEqual(Array.from({ length: owners }, () => Array<number>(owners).fill(0)));
+			expect(reads).toBe(owners);
+			await host.close(context);
+		});
+	}
 
 	it("a host data delete changing two objects' caches tells each object once", async () => {
 		const told: string[] = [];

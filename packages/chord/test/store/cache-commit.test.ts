@@ -1,9 +1,12 @@
 // Tests of an owner's commit feed (ERNDL-1389, design §10 "Cached tables"): once per adopted commit that changed any
 // of the owner's caches, with all of them, after every cache adopted it and every per-table listener ran, inside the
 // commit's batch; a commit its caches find unchanged, a refused or rolled-back step, and an owner with no commit
-// listener tell nothing (the last allocating nothing); grouped commits one call each in queue order; a throwing listener
-// removed and reported, the commit standing; another owner's cache refused; nothing after its owner's end.
+// listener tell nothing (the last making no closure or context in the dispatch); grouped commits one call each in queue
+// order, each seeing its own commit adopted; a function declared twice told twice; a throwing listener removed and
+// reported, the commit standing; another owner's cache refused; nothing after its owner's end.
 
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { str } from "../../src/contracts/index.ts";
@@ -142,6 +145,35 @@ describe("the commit feed", () => {
 		expect(told).toEqual([[["a", 1, 2]], [["a", 2, 3]]]);
 	});
 
+	it("grouped commits: each call sees its own commit adopted, its rows before the group's earlier commit's", async () => {
+		const world = await cacheWorld([link("w", "a", "p/", 0)]);
+		const feed = world.cache.commits;
+		feed.start(unreported);
+		const told: unknown[] = [];
+		feed.listen((commit) => {
+			const adopted = world.cache.get({ workspace: "w", thing: "a" })?.sort;
+			told.push([adopted, commit.changes(world.cache)[0]!.before?.sort]);
+		});
+		// Queued at once: one group in the store's queue.
+		await Promise.all([1, 2, 3].map((sort) => commit(world, { write: (tx) => tx.put(link("w", "a", "p/", sort)) })));
+		expect(told).toEqual([
+			[1, 0],
+			[2, 1],
+			[3, 2],
+		]);
+	});
+
+	it("a function declared several times is told once per declaration", async () => {
+		const world = await cacheWorld();
+		const feed = world.cache.commits;
+		feed.start(unreported);
+		let calls = 0;
+		const listener = () => calls++;
+		for (let declared = 0; declared < 16; declared++) feed.listen(listener);
+		await commit(world, { write: (tx) => tx.put(link("w", "a", "p/")) });
+		expect(calls).toBe(16);
+	});
+
 	it("a throwing listener is removed and reported, the commit stands and the other listeners are told", async () => {
 		const world = await cacheWorld();
 		const feed = world.cache.commits;
@@ -170,6 +202,19 @@ describe("the commit feed", () => {
 		feed.end();
 		await commit(world, { write: (tx) => tx.put(link("w", "b", "p/")) });
 		expect(calls).toBe(1);
+	});
+
+	it("an owner with no commit listener costs a commit nothing: the dispatch makes no closure or context", () => {
+		// The worker runs the dispatch over owners with no listener; V8 prints its bytecode as it compiles it.
+		const worker = fileURLToPath(new URL("./cache-commit.worker.ts", import.meta.url));
+		const run = spawnSync(
+			process.execPath,
+			["--conditions=source", "--print-bytecode", "--print-bytecode-filter=tellOwners", worker],
+			{ encoding: "utf8", timeout: 60_000 },
+		);
+		expect(run.status, run.stderr).toBe(0);
+		expect(run.stdout).toContain("bytecode for function: tellOwners");
+		expect(run.stdout.match(/CreateClosure|CreateBlockContext|CreateFunctionContext/g)).toBeNull();
 	});
 
 	it("an owner with no commit listener costs a commit nothing: it is never told", async () => {

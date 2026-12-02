@@ -2,14 +2,16 @@
 // in each cached table (a keyed write its key; a bulk write, before it runs, the keys of its condition, selected in the
 // step's transaction), and after the commit's writes reads each one's final row back by key, so the database decides
 // the stored values (no second evaluator). The changes become the step's part of its group's overlay and are adopted
-// after `COMMIT`, in queue order, inside the commit's batch, where the cache tells its listeners; a refused or
-// rolled-back step adopts nothing. An untouched cached table costs a commit nothing.
+// after `COMMIT`, in queue order, inside the commit's batch, where the cache tells its listeners, then each owner's
+// commit listeners (`cache-commit.ts`); a refused or rolled-back step adopts nothing. An untouched cached table costs a
+// commit nothing.
 
 import type { Context } from "../context/index.ts";
 import { NO_ITEMS } from "../lists.ts";
 import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
 import { chordMetrics } from "../telemetry.ts";
 import type { CacheChange, TableCache } from "./cache.ts";
+import { tellOwners } from "./cache-commit.ts";
 import type { WhereNode } from "./expression.ts";
 import { quote, whereSql } from "./sql.ts";
 import type { StagedWrite, Step } from "./step.ts";
@@ -112,20 +114,15 @@ export class CacheRefresh {
 
 	/**
 	 * Adopts each cache's changes, then tells each cache's listeners, then each owner's commit listeners once with all
-	 * of its caches the commit changed, inside the commit's batch: a listener reading another cache of the commit finds
-	 * it adopted too.
+	 * of its caches the commit changed (`tellOwners`), inside the commit's batch: a listener reading another cache of
+	 * the commit finds it adopted too.
 	 */
 	adopt(): void {
 		const applied = this.#applied.filter(({ changes }) => changes.length > 0);
 		this.#applied = [];
 		for (const { cache, changes } of applied) cache.adopt(changes, this.#context);
 		for (const { cache, changes } of applied) cache.tell(changes);
-		for (let at = 0; at < applied.length; at++) {
-			const { commits } = applied[at]!.cache;
-			// An owner is told once, at its first changed cache; one with no commit listener costs nothing.
-			if (!commits.listening || applied.findIndex(({ cache }) => cache.commits === commits) < at) continue;
-			commits.tell(applied.filter(({ cache }) => cache.commits === commits));
-		}
+		tellOwners(applied);
 	}
 
 	committed(): void {}

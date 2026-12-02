@@ -18,25 +18,48 @@ export interface CommitChanges {
 }
 
 /** One cache's changes in an adopted commit. */
-type CacheChanges = { readonly cache: TableCache; readonly changes: readonly CacheChange[] };
+export type CacheChanges = { readonly cache: TableCache; readonly changes: readonly CacheChange[] };
 
-/** A commit listener's subscription: one per `subscribeCommit` call (a function declared twice is told twice). */
+/**
+ * Tells each owner of `changed` (one adopted commit's caches with changes, in the commit's order) once, with all of its
+ * caches, owners in the order of their first cache: grouped in one pass, and nothing made for an owner with no commit
+ * listener.
+ */
+export function tellOwners(changed: readonly CacheChanges[]): void {
+	let owners: Map<CommitFeed, CacheChanges[]> | undefined;
+	// Indexed: no iterator on the path of a commit no owner listens to.
+	for (let at = 0; at < changed.length; at++) {
+		const each = changed[at]!;
+		const { commits } = each.cache;
+		if (!commits.listening) continue;
+		owners ??= new Map();
+		const caches = owners.get(commits);
+		if (caches === undefined) owners.set(commits, [each]);
+		else caches.push(each);
+	}
+	if (owners !== undefined) for (const [commits, caches] of owners) commits.tell(caches);
+}
+
+/**
+ * A commit listener's subscription: one per `subscribeCommit` call, so a function declared twice is told twice. Only a
+ * factory adds them, never during a call.
+ */
 type Subscription = { readonly listener: (commit: CommitChanges) => void };
 
 /** The commit listeners of one owner's caches, in declaration order; its caches hold it. */
 export class CommitFeed {
-	readonly #subscriptions: Subscription[] = [];
+	readonly #subscriptions = new Set<Subscription>();
 	/** Where a throwing listener's error goes (its host's `onError`), from its caches' load on. */
 	#report: ((error: unknown) => void) | undefined;
 
-	/** Whether it has a listener: a commit changing none of its caches, or one it has none for, costs nothing. */
+	/** Whether it has a listener: an owner with none is never told, and costs a commit nothing. */
 	get listening(): boolean {
-		return this.#subscriptions.length > 0;
+		return this.#subscriptions.size > 0;
 	}
 
 	/** Calls `listener` with each adopted commit's changes to its caches, until its owner ends. */
 	listen(listener: (commit: CommitChanges) => void): void {
-		this.#subscriptions.push({ listener });
+		this.#subscriptions.add({ listener });
 	}
 
 	/** Its caches load: from now on a listener that throws is reported to `report`. */
@@ -50,14 +73,13 @@ export class CommitFeed {
 	 */
 	tell(changed: readonly CacheChanges[]): void {
 		const commit = new Commit(changed, this);
-		for (const subscription of [...this.#subscriptions]) {
-			// Ended meanwhile (its owner's end clears it), or removed for a throw: not called.
-			if (!this.#subscriptions.includes(subscription)) continue;
+		// No copy: nothing adds a listener during a call, and a `Set` skips one deleted or cleared meanwhile.
+		for (const subscription of this.#subscriptions) {
 			try {
 				subscription.listener(commit);
 			} catch (error) {
 				// As a throwing watch listener: it ends, and the commit (adopted already) stands.
-				this.#subscriptions.splice(this.#subscriptions.indexOf(subscription), 1);
+				this.#subscriptions.delete(subscription);
 				this.#report!(error);
 			}
 		}
@@ -65,7 +87,7 @@ export class CommitFeed {
 
 	/** Its owner ended: its listeners are dropped. */
 	end(): void {
-		this.#subscriptions.length = 0;
+		this.#subscriptions.clear();
 	}
 }
 

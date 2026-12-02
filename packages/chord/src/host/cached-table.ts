@@ -52,12 +52,8 @@ export class AttemptCaches {
 		for (const cache of this.#caches) await cache.load(this.#store, report, context);
 	}
 
-	/**
-	 * The attempt ended: its caches leave the store's caches (a load under way stops), their reads throw `error`, and
-	 * its commit listeners are dropped.
-	 */
+	/** The attempt ended: its caches leave the store's caches (a load under way stops), their reads throw `error`. */
 	end(error: ChordError): void {
 		for (const cache of this.#caches) cache.end(this.#store, error);
-		this.#commits.end();
 	}
 }

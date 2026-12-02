@@ -546,7 +546,7 @@ type AttemptExtras = {
 	current: unknown;
 	/** Its caches (`self.cache`), loaded at activation and ended with it; made by the first. */
 	caches: AttemptCaches | undefined;
-	/** Its caches' commit listeners (`self.subscribeCommit`); made by the first cache or listener. */
+	/** Its caches' commit listeners (`self.subscribeCommit`); made by the first cache or listener, ended with it. */
 	commits: CommitFeed | undefined;
 };
 
@@ -1751,8 +1751,10 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		// The named queries it offered are offered no more (slice 14 §3.2): their readers' reads leave the store's
 		// index before a successor prepares the tables, and read the successor's queries when it is live.
 		for (const handle of this.#extras?.tables?.values() ?? NO_ITEMS) handle.store.reads.retire(handle);
-		// Its caches are kept current no more, and their reads throw the object's error.
+		// Its caches are kept current no more, and their reads throw the object's error; its commit listeners go, also
+		// when a factory declared some and no cache.
 		this.#extras?.caches?.end(ended);
+		this.#extras?.commits?.end();
 		for (const follow of this.#follows) follow.detach();
 		for (const source of this.#extras?.sources ?? NO_ITEMS) source.detach();
 		for (const source of this.#extras?.ordered ?? NO_ITEMS) source.detach();
