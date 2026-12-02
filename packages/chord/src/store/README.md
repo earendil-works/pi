@@ -87,7 +87,9 @@ const copy = await importStore(sqliteBackend(db), decodeJsonl(bytes), ctx);
   values of the key, the indexes and `intern`'s columns are interned in the owner's `interner.ts`. With `map`
   (ERNDL-1380) the cache holds the owner's record of each row (`TableCache.recordOf`: decoded, mapped, its key, index
   and intern fields checked against the stored values); an index entry of one row is a `OneRow`, a `Map` from its
-  second row (`cache-index.ts`).
+  second row (`cache-index.ts`). With `where` (ERNDL-1390) only the rows storing its values are kept
+  (`TableCache.holds`, before decode): loaded through the table index of its columns then the key, and a read-back
+  row outside it is absent (a row leaving it is a deletion, one entering it an insert).
   Step checks (`tx.check((read) => …)`, synchronous, `cache-check.ts`) run first in the step, reading caches through the
   overlay; a throw refuses the commit. Counters: `chord.cache.loaded`, `.read_back`, `.splices`, `.bytes_moved`.
 - Writes in `self.tx`: `put` (an upsert), `update(key, set)`, `delete(key)`, `updateWhere(where, set)`,

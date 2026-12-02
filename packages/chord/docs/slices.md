@@ -219,6 +219,11 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   (`store/cache-ordered.ts`), the read-back one statement per table, the keys bound as one JSON array
   (`store/cache-step.ts`, `TableSql.getManyColumns`), a change's key computed once; `test/bench/cache.ts`'s parts and
   costs sections; the targets re-stated per part (`benchmarks.md`, design §10).
+- **A cache's rows kept by a `where`** (built 2026-12-02, no slice of its own; ERNDL-1390): `self.cache(table, {
+  where })` keeps only the rows storing its values, its columns cached or not (`store/cache.ts` `holds`, the load
+  through the table index of its columns then the key, `cache-step.ts`'s read-back taking a row outside it as absent);
+  `cachedFacts`' `where` (`contracts/cached.ts`, compared in `host/cached-member.ts`); index reads' `where` terms with
+  unary `+`; `test/bench/cache.ts`'s archive section; example 94.
 - **The commit feed of an object's caches** (built 2026-12-02, no slice of its own; ERNDL-1389):
   `self.subscribeCommit(listener)`, one call per adopted commit that changed any of the object's caches, with
   `commit.changes(cache)` for each, after every cache adopted it and its per-table listeners ran

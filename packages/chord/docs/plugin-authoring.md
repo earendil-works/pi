@@ -251,6 +251,24 @@ host.serve(Store, (_params, self) => {
   other records by their ids, never by object (a record is replaced at every change of its row). To expose a mapped
   cache through a `cached(...)` member, give `map` a `schema` of exactly the record's fields, at every depth (each
   member of a union, nested objects, array elements). `intern` works without `map` too, for `str()` columns.
+- **Keep only the live rows: `where`.** A table that flags rows (archived, 0 while live) need not keep the flagged ones
+  in memory. Declare the table index the load reads by, the `where`'s columns (the key follows in every index):
+  ```ts
+  const Links = defineTable("links", {
+  	version: 1,
+  	columns: { workspace: str(), thing: str(), path: str(), archivedAt: int() },
+  	key: ["workspace", "thing"],
+  	indexes: { live: ["archivedAt"] }, // the load's index: without it the cache is refused
+  });
+  const links = self.cache(self.table(Links), {
+  	where: { archivedAt: 0 }, // only live rows
+  	columns: ["workspace", "thing", "path"], // the flag need not be cached
+  	indexes: { here: byEq("workspace") },
+  });
+  ```
+  A write that sets the flag (one bulk `updateWhere` for a whole project) takes its rows out: the feeds see each as a
+  deletion, its memory goes; setting it back brings them in as inserts. `map` never sees a row outside the `where`. A
+  `cached(...)` member's facts declare the same `where`.
 - **Nothing to report.** Write as always; the commit step reads every changed row back and the cache adopts it after
   `COMMIT`, a bulk `updateWhere` or `deleteWhere` included. An `update` of uncached columns costs the cache nothing.
 - **Indexes are declarations** over the row's own cached columns: `byEq(...columns, { where? })`, `byPrefix(column, {
