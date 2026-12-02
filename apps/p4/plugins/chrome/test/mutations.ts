@@ -295,9 +295,9 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/sheet.test.ts"],
 	},
 	{
-		rule: "a push the browser refuses is dropped, told and the queue goes on",
+		rule: "a write the browser refuses is dropped, told and the queue goes on",
 		file: "src/api/v1/page-history.ts",
-		find: "\t\t\t\t\tif (move.after !== undefined) this.later(move.after.dropped);\n\t\t\t\t\treportError(",
+		find: '\t\t\t\t\tif (move.kind === "push" && move.after !== undefined) this.later(move.after.dropped);\n\t\t\t\t\treportError(',
 		replace: "\t\t\t\t\tthrow error;\n\t\t\t\t\treportError(",
 		tests: ["test/sheet.test.ts", "test/page-history.test.ts"],
 	},
@@ -311,8 +311,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an open shows its sheet once the page left was painted",
 		file: "src/api/v1/page-history.ts",
-		find: "if (move.after !== undefined) this.#painting.push(move.after);",
-		replace: "move.after?.painted();",
+		find: 'if (move.kind === "push" && move.after !== undefined) this.#painting.push(move.after);',
+		replace: 'if (move.kind === "push") move.after?.painted();',
 		tests: ["test/sheet.test.ts"],
 	},
 	{

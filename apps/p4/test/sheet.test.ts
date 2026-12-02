@@ -408,19 +408,17 @@ describe("sheets in the history", () => {
 	});
 
 	// Astra and Opus, ERNDL-1271 polish round 5: a history write the browser refused left the depth raised.
-	it("goes on after a history write the browser refused: the error is the caller's, later callbacks still come", async () => {
+	it("goes on after an operation threw: its error is the caller's, later callbacks still come", async () => {
 		const { window, sheets } = sheetsOn(["/prev", "/a"]);
 		const history = historyOf(window);
-		const replace = window.history.replaceState;
-		const refused = new Error("the browser refused a history write");
-		window.history.replaceState = () => {
-			throw refused;
-		};
+		const failed = new Error("an entry's state could not be made");
 		assert.throws(
-			() => history.replace("/bad", () => ({})),
-			(error) => error === refused,
+			() =>
+				history.replace("/bad", () => {
+					throw failed;
+				}),
+			(error) => error === failed,
 		);
-		window.history.replaceState = replace;
 		let changes = 0;
 		let ended = 0;
 		sheets.subscribe(() => {

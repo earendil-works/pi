@@ -273,20 +273,21 @@ export class PageHistory {
 		const { history, navigation } = this.#window;
 		switch (move.kind) {
 			case "push":
+			case "replace": {
+				const state = move.state(history.state);
 				try {
-					history.pushState(move.state(history.state), "", move.url);
+					if (move.kind === "push") history.pushState(state, "", move.url);
+					else history.replaceState(state, "", move.url);
 				} catch (error) {
-					// Refused (WebKit past 100 history calls in 10 s, Firefox past its state's size): the push's third
-					// outcome. The move is dropped and told so, the error reported, and the queue goes on.
-					if (move.after !== undefined) this.later(move.after.dropped);
-					reportError("p4 web: the browser refused a history push", error, BACKGROUND_CONTEXT);
+					// Refused (WebKit past 100 history calls in 10 s, Firefox past its state's size): a write's third
+					// outcome. The move is dropped (a push's waiter told so), the error reported, and the queue goes on.
+					if (move.kind === "push" && move.after !== undefined) this.later(move.after.dropped);
+					reportError("p4 web: the browser refused a history write", error, BACKGROUND_CONTEXT);
 					return;
 				}
-				if (move.after !== undefined) this.#painting.push(move.after);
+				if (move.kind === "push" && move.after !== undefined) this.#painting.push(move.after);
 				break;
-			case "replace":
-				history.replaceState(move.state(history.state), "", move.url);
-				break;
+			}
 			case "traverse": {
 				if (navigation.currentEntry?.key === move.key) return;
 				this.#traversing = true;

@@ -2598,9 +2598,10 @@ address, desktop and phone alike:
   drops every pending move and closes the menus on screen; a navigation asked from a menu that then goes (a rotation)
   still runs: it is the page's. The page moves through the browser's Navigation API (`navigation.traverseTo` an entry by
   its key, its `navigate` event telling the person's traversals apart from the owner's), which p4 requires: Chrome 102,
-  Safari 26.2, Firefox 147 or newer; a browser without it gets the page's message that it is too old. A push the browser
-  refuses (WebKit past 100 history calls in 10 s) is dropped, its sheet's opener told it ended, and reported; the moves
-  after it still run. The page plays no animation of its own on a history step, so none doubles a browser's transition.
+  Safari 26.2, Firefox 147 or newer; a browser without it gets the page's message that it is too old. A push or replace
+  the browser refuses (WebKit past 100 history calls in 10 s) is dropped (a sheet's opener told it ended) and reported,
+  at once or at its turn; the moves after it still run, and nothing is thrown to `navigate`, `redirect` or `keyEntry`.
+  The page plays no animation of its own on a history step, so none doubles a browser's transition.
 - **Only the focused path is in the address.** Which tabs are open and how grids are split is the person's, per device
   (below); each unfocused tab keeps its hosted piece there. A reload on the same device restores the grids and focuses
   what the address names; another device or person gets their own grids plus the named tab.

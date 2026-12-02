@@ -4,8 +4,8 @@
 // after it until it committed; a replace runs at once, also with a menu open, and after a pending or started traversal
 // (in the order asked, before a pending push); the newest push wins, a menu opening (also again while closing) drops a
 // pending push, the person's traversal drops every pending move and closes the menus on screen; a menu's registration
-// answers its release even when a callback it caused throws; a push the browser refuses is dropped and reported, the
-// moves after it still run; a navigation closes the registered menus and what `onNavigate` registered, before its push;
+// answers its release even when a callback it caused throws; a push or a replace the browser refuses is dropped and
+// reported, at once or at its turn, the moves after it still run; a navigation closes the registered menus and what `onNavigate` registered, before its push;
 // one owner per window, gone with it.
 
 import assert from "node:assert/strict";
@@ -218,6 +218,45 @@ describe("the page's history moves", () => {
 		} finally {
 			console.error = error;
 			window.history.pushState = real;
+		}
+	});
+
+	// Opus, ERNDL-1271 polish round 7: a replace refused at its turn stopped the queue, its error unhandled.
+	it("a replace the browser refuses is dropped and reported, at once or at its turn; the push behind it still runs", async () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/b" }]);
+		const history = new PageHistory(window);
+		const reported: unknown[] = [];
+		const error = console.error;
+		console.error = (...args: unknown[]) => reported.push(args[0]);
+		const unhandled: unknown[] = [];
+		const onUnhandled = (rejection: unknown) => unhandled.push(rejection);
+		process.on("unhandledRejection", onUnhandled);
+		const real = window.history.replaceState;
+		const refusing = () => {
+			window.history.replaceState = () => {
+				window.history.replaceState = real;
+				throw new DOMException(
+					"Attempt to use history.replaceState() more than 100 times per 10 seconds",
+					"SecurityError",
+				);
+			};
+		};
+		try {
+			refusing();
+			history.replace("/b?refused", plain);
+			refusing();
+			history.traverse("e0");
+			history.replace("/a?v=1", plain);
+			history.push("/c", plain);
+			for (let round = 0; round < 3; round++) {
+				window.paint(4);
+				await turn();
+			}
+			assert.deepEqual([window.urls(), reported.length, unhandled.length], [["/a", "/c"], 2, 0]);
+		} finally {
+			console.error = error;
+			process.off("unhandledRejection", onUnhandled);
+			window.history.replaceState = real;
 		}
 	});
 
