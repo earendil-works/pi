@@ -282,6 +282,11 @@ host.serve(Store, (_params, self) => {
   array, changed in place at each commit (an entry growing from one row to two, or back, is a new map; an emptied entry
   is dropped, a later one is new; no entry gives a shared empty one). Read them now and don't keep them across turns:
   call `get` or `rows` again.
+- **Every row: `rows()`.** `cache.rows()` iterates every row the cache holds, each once, in no stated order, with no
+  copy: a directory of every person needs no index kept only to walk it (`for (const person of persons.rows())`). It
+  is live like the entry reads: iterate it now. Inside a step check, `read(cache).rows()` includes the group's earlier
+  steps; when one of them changed this cache, that walk allocates a little per row (a generator's results), so prefer
+  `get` and index reads in a check where they answer.
 - **Follow your cache's commits** with `cache.subscribe((changes) => …)`: once per commit that changed it, with each
   row's `{ key, before, after }` typed as the cache's rows (`undefined`: absent), after every cache of the commit
   adopted it (read any of them: they show the whole commit); it returns the removal. It runs inside the commit's
@@ -304,8 +309,8 @@ host.serve(Store, (_params, self) => {
 - **Other plugins read your caches** through a `cached(...)` member that declares what they may read: `cachedFacts({
   links: { row: LinkRow, key: ["workspace", "thing"], indexes: { here: byEq("workspace") } } })`. Your cache must have
   that key and those indexes, of the same forms (it may have more of its own); renaming one is a new contract. Holders
-  get a read handle with no reads of its own, typed by the declaration: a step check's `read` reads it (and the queries
-  served from memory, when they land).
+  get a read handle with no reads of its own, typed by the declaration: a step check's `read` reads it (`get`, the
+  declared indexes, `rows()`; and the queries served from memory, when they land).
 
 ## Who may do what: admission
 

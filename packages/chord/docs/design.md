@@ -814,14 +814,15 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   facts'; the cache may have more indexes of its own. Also in a reload's staging. A holder's reference has a read handle
   per name (`ref.facts.lines`), typed by the declaration; it holds no cache and has no reads of its own (a call is a
   `TypeError`, a property it lacks): a step check's `read` (section 6) reads it, its reads typed (`get(key)` by the key,
-  `index(name).get(...)` by the declared forms), and the queries served from memory add theirs. Each read resolves
-  through the reference's binding to the caches of the instance the object serves now, so the owner's restart moves
-  every reader to its successor's caches. **Host-keyed members** (decision "Documents and table rows can belong to a
-  host", 2026-11-09; spec `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member by addresses of a host
-  kind; its implementation is a handle of a definition keyed by that kind (`keyed: Session`; another key kind fails the
-  activation), the reference's member takes addresses (`ref.meta.at(Session({ id }))`, checked and encoded to the
-  canonical key), and the kind's name joins the member's normal form (`{ keyed, key }`; string-keyed members keep their
-  fingerprints). A changed key kind is a change `accepts` can only refuse (a value mapping cannot map keys).
+  `index(name).get(...)` by the declared forms, `rows()` by the row), and the queries served from memory add theirs.
+  Each read resolves through the reference's binding to the caches of the instance the object serves now, so the
+  owner's restart moves every reader to its successor's caches. **Host-keyed members** (decision "Documents and table
+  rows can belong to a host", 2026-11-09; spec `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member by
+  addresses of a host kind; its implementation is a handle of a definition keyed by that kind (`keyed: Session`; another
+  key kind fails the activation), the reference's member takes addresses (`ref.meta.at(Session({ id }))`, checked and
+  encoded to the canonical key), and the kind's name joins the member's normal form (`{ keyed, key }`; string-keyed
+  members keep their fingerprints). A changed key kind is a change `accepts` can only refuse (a value mapping cannot
+  map keys).
 - **Methods:** `method()` (no arguments, no result), `method(args)`, `method(args, result)`, `method(undefined,
   result)`. A method without arguments omits them in the API (`ref.bump(ctx)`, implemented as `bump: async (ctx) =>
   …`); `null` is their internal and wire form (owner, 2026-10-22).
@@ -1851,7 +1852,7 @@ Spec `host-keyed/spec.md` §2 to §5.
   is admitted only while the caller's context is live; an object that cannot read an imported
   document fails alone.
 
-### Cached tables (ERNDL-1354, ERNDL-1380, ERNDL-1389, ERNDL-1390)
+### Cached tables (ERNDL-1354, ERNDL-1380, ERNDL-1389, ERNDL-1390, ERNDL-1395)
 
 Problem: a rule over several small tables (who sees what: workspaces, links, members, ticks) must answer live, for
 every screen and admission, from memory. Hand-building that cache means a loader with its own queue, a re-read of a
@@ -1983,10 +1984,18 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   oracle; residency loads through them.
 - **Reads** are synchronous, anywhere on the host, as of the last adopted commit: `get(key)`, `index(name).get(...
   values)` (a `ReadonlyMap` by row key: every row of the entry, never a part), `ordered(name).rows(...values)` (in the
-  order), `size`. Both entry reads give the live structure, not a copy: the entry's map or array, changed in place at
-  each commit's adoption (never within a synchronous read); an entry of one row is a small one-row map, one that grows
-  to two rows or shrinks to one is a new map, an emptied entry is dropped and a later one is a new map or array, and no
-  entry gives the shared empty one. So read it now and don't keep it across turns: call `get` or `rows` again. A cache
+  order), `size`, and `rows()` (ERNDL-1395: every row it holds, each once, in no stated order, O(rows); an
+  `IterableIterator` of the rows themselves, no copy and no index kept for it, so a directory of every person needs no
+  index over a column of few values). On the owner's handle `rows()` is the rows map's own iterator: per row it
+  allocates only what a `Map`'s `values()` does (counted against one). A step check's view gives the same without its
+  group's overlay; with one, a generator over the adopted rows the overlay did not change (by key), then the overlay's
+  present rows (a row an earlier step deleted or took out of the `where` is skipped, one it put or updated given once,
+  as after), at the generator's result objects, two per row (counted): that path exists only while an earlier step of
+  the check's group changed this very cache. Both entry reads give the live structure, not a copy: the entry's map or
+  array, changed in place at each commit's adoption (never within a synchronous read); an entry of one row is a small
+  one-row map, one that grows to two rows or shrinks to one is a new map, an emptied entry is dropped and a later one is
+  a new map or array, and no entry gives the shared empty one. So read it now and don't keep it across turns: call `get`
+  or `rows` again (`rows()`'s iterator too: one kept past a commit's adoption walks the rows map as it changes). A cache
   never shows half a commit; a refused or rolled-back step changes nothing. Its attempt's end takes it out of the
   store's caches and its reads throw the object's error. A step check reads a cache through `read` (`CachedRead`: the
   reads, no feed).
