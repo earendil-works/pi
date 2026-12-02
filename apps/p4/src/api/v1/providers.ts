@@ -1,6 +1,6 @@
-// pi-ai's built-in providers for a session's worker, each loaded on its first use (`loadProvider`): a worker holds
-// only the providers of the model providers it uses, never the whole catalog (all of them at once cost about 12 MiB
-// more per worker than one; slayer, Node 26, 2026-11-26).
+// pi-ai's built-in providers for a session's worker and the server, each loaded on its first use (`loadProvider`): a
+// process holds only the providers of the model providers it uses, never the whole catalog (all of them at once cost
+// about 12 MiB more per worker than one; slayer, Node 26, 2026-11-26).
 // The dynamic imports are the point (the one place p4 imports late): a module is loaded only when its provider is.
 
 import type { Provider } from "@earendil-works/pi-ai";

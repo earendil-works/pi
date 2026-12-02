@@ -55,9 +55,8 @@ export {
 } from "@earendil-works/chord/workers/child";
 // pi-ai's models and its built-in providers, for the providers plugin's server facet: a model provider's request auth
 // (`createModels` over its own credential, `ModelsError` naming a failure by its code) and the providers its built-in
-// kinds sign in with.
+// kinds sign in with, each loaded at its first use (`loadProvider`: the server holds only the providers in use).
 export { createModels, ModelsError } from "@earendil-works/pi-ai";
-export { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 // The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
 export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/providers/contract.server.ts";
 export {
@@ -102,6 +101,7 @@ export { callerKey } from "../../app.ts";
 // `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.
 export { checkValue } from "./check-value.ts";
 export * from "./control.ts";
+export { loadProvider } from "./providers.ts";
 export { SessionAgent } from "./session-agent.ts";
 
 /** The server's process values, for plugins: what only the base has. */

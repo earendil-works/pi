@@ -110,10 +110,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 		const runtime = self.registry(ServerRuntime);
 		const turns = new Turns();
 		const read = (thing: string, context: Context) => self.tx((tx: Tx) => tx.get(rows, { thing }), context);
-		const providerOf = (id: string): Provider => {
+		/** pi-ai's provider `id`, loaded at its first use (the registry's entry keeps it). */
+		const providerOf = async (id: string): Promise<Provider> => {
 			const found = types.value.get(id)?.value;
 			if (found === undefined) throw new PluginError("providers.unknown", `providers: no provider ${id} here`);
-			return found;
+			return found.load();
 		};
 		// This server process: its id and its start; a process id alone comes back after a restart.
 		const me = `${process.pid}@${performance.timeOrigin}`;
@@ -219,7 +220,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 		) => {
 			// Only this plugin's server code stores credentials, pi-ai's.
 			const saved = credential as Credential;
-			const models = modelsOf(providerOf(id), saved);
+			const models = modelsOf(await providerOf(id), saved);
 			await self.tx(async (tx) => {
 				const found = await tx.get(rows, { thing });
 				if (kind === "create" ? found !== undefined : found?.provider !== id) {
@@ -268,7 +269,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					const row = await read(thing, ctx);
 					if (row === undefined) throw invalid("args", `providers: no model provider ${thing}`);
 					if (cooling(row.failedAt)) throw needsSignIn(thing);
-					const provider = providerOf(row.provider);
+					const provider = await providerOf(row.provider);
 					const refresh: Refresh = { failed: false };
 					const models = createModels({
 						credentials: credentialsOf(thing, provider, refresh, ctx),

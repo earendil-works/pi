@@ -1,6 +1,7 @@
 // The sign-in flows (`credential-flows.ts`): one entry per flow, the first by plugin name keeping a name another plugin
 // contributes too (reported); a model provider kind's flow offers OAuth first, then its API key, each labelled with the
-// provider's own text, and only the methods its provider has a login for.
+// provider's own text (the built-in list's, pinned to pi-ai by `kinds.test.ts`), and loads its provider only when a
+// sign-in runs.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -43,22 +44,17 @@ describe("the flows registry", () => {
 });
 
 describe("a model provider kind's flow", () => {
-	const base = fauxProvider({ provider: "test" }).provider;
 	const login = async () => ({ type: "api_key" as const, key: "k" });
-	const oauth = {
-		name: "Test account",
-		loginLabel: "Sign in with Test",
-		login: async () => ({ type: "oauth" as const, access: "a", refresh: "r", expires: 0 }),
-		refresh: async <T>(credential: T) => credential,
-		toAuth: async () => ({}),
+	const provider: Provider = {
+		...fauxProvider({ provider: "test" }).provider,
+		auth: { apiKey: { name: "Test API key", login, resolve: async () => undefined } },
 	};
+	const interaction = { signal: new AbortController().signal, prompt: async () => "", notify: () => {} };
 
 	it("offers OAuth first, then the API key, labelled with the provider's own text", () => {
-		const provider: Provider = {
-			...base,
-			auth: { oauth, apiKey: { name: "Test API key", login, resolve: async () => undefined } },
-		};
-		const flow = modelProviderFlow("test.kind", provider);
+		const flow = modelProviderFlow("test.kind", { oauth: "Sign in with Test", apiKey: "Test API key" }, async () => {
+			throw new Error("not loaded to list its methods");
+		});
 		assert.deepEqual(
 			flow.methods.map(({ method, label }) => [method, label.params[0]]),
 			[
@@ -66,10 +62,19 @@ describe("a model provider kind's flow", () => {
 				["api_key", "Test API key"],
 			],
 		);
+		assert.deepEqual(modelProviderFlow("test.kind", {}, async () => provider).methods, []);
 	});
 
-	it("offers only the methods its provider has a login for", () => {
-		const provider: Provider = { ...base, auth: { apiKey: { name: "Ambient", resolve: async () => undefined } } };
-		assert.deepEqual(modelProviderFlow("test.kind", provider).methods, []);
+	it("loads its provider only when a sign-in runs, and runs that provider's login", async () => {
+		let loads = 0;
+		const flow = modelProviderFlow("test.kind", { apiKey: "Test API key" }, async () => {
+			loads++;
+			return provider;
+		});
+		assert.equal(loads, 0);
+		s = await providersServer();
+		const credential = await s.host.root((ctx) => flow.run(interaction, { method: "api_key" }, ctx), context);
+		assert.deepEqual(credential, { type: "api_key", key: "k" });
+		assert.equal(loads, 1);
 	});
 });

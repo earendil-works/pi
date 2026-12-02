@@ -1,7 +1,8 @@
 // The providers plugin's server-side contract: the model providers' store (`ModelProviderStore`: each one's credential
 // until the vault, its account's model ids, the refresh lease, its request auth), the sign-in flows (`CredentialFlows`,
 // a registry: one entry per flow) and the people's attempts (`CredentialSignIns`, one object per person), pi-ai's
-// providers the built-in kinds sign in with (`ModelProviderTypes`, this plugin's own registry), one model provider's
+// providers the built-in kinds sign in with, each loaded at its first use (`ModelProviderTypes`, this plugin's own
+// registry), one model provider's
 // account models (`ModelProviderAccount`), and the one computation of which model providers reach a session's agent or
 // a new session's agents (`SessionModelSet`, `NewSessionModelSet`). Server code of this plugin only (the flows registry is the extension
 // point MCP and Radius sign-ins add flows to later).
@@ -87,11 +88,22 @@ export const ModelProviderStore = local("providers.model-providers", {
 	},
 });
 
-/** pi-ai's providers the built-in kinds sign in and refresh with, by provider id (the first by plugin name wins). */
-export const ModelProviderTypes = defineRegistry<readonly Provider[], ReadonlyMap<string, TableItem<Provider>>>(
-	"providers.model-provider-types",
-	{ version: 1 },
-);
+/**
+ * A pi-ai provider the built-in kinds sign in, refresh and list models with: its id, its name, and loading it (its
+ * module imported at the first call, the same provider answered after it), so the server holds only the providers
+ * in use.
+ */
+export type ModelProviderType = {
+	readonly id: string;
+	readonly name: string;
+	load(): Promise<Provider>;
+};
+
+/** pi-ai's providers the built-in kinds use, by provider id (the first by plugin name wins). */
+export const ModelProviderTypes = defineRegistry<
+	readonly ModelProviderType[],
+	ReadonlyMap<string, TableItem<ModelProviderType>>
+>("providers.model-provider-types", { version: 1 });
 
 /**
  * Where a model provider kind's models are defined: its kind's name, and model `model` of its thing `thing` as pi-ai's
@@ -171,12 +183,13 @@ export const CredentialSignIns = local("providers.credential-sign-ins", {
 });
 
 /**
- * Model provider `thing`'s account, the same for every holder: its provider, its provider's name, its account's models
- * as pi-ai's definitions (plain JSON) and as summaries; `null` while it has no row (or its provider is gone).
+ * Model provider `thing`'s account at pi-ai's provider `provider` (its kind's), the same for every holder: its
+ * provider, its provider's name, its account's models as pi-ai's definitions (plain JSON) and as summaries; `null`
+ * while it has no row of that provider (or its provider is gone). Live once its provider is loaded.
  */
 export const ModelProviderAccount = local("providers.model-provider-account", {
 	version: 1,
-	params: { thing: str() },
+	params: { thing: str(), provider: str() },
 	members: {
 		account: union([
 			nul(),

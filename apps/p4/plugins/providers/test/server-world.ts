@@ -33,7 +33,7 @@ import { ThingsStore } from "../../things/contract.server.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { CredentialFlows, ModelProviderTypes } from "../contract.server.ts";
 import { type Attempt, CredentialSignIn } from "../contract.ts";
-import { modelProviderFlow } from "../credential-flows.ts";
+import { modelProviderFlow, type SignInLabels } from "../credential-flows.ts";
 import providersFacet from "../server.ts";
 
 /** A person's principal. */
@@ -230,13 +230,25 @@ function testFacet(providers: readonly TestProvider[]) {
 		});
 		self.contribute(
 			ModelProviderTypes,
-			providers.map(({ provider }) => provider),
+			providers.map(({ provider }) => ({ id: provider.id, name: provider.name, load: async () => provider })),
 		);
 		self.contribute(
 			CredentialFlows,
-			providers.map(({ flow, provider }) => modelProviderFlow(flow, provider)),
+			providers.map(({ flow, provider }) => modelProviderFlow(flow, signInLabels(provider), async () => provider)),
 		);
 	});
+}
+
+/**
+ * The labels of pi-ai provider `provider`'s sign-in methods, as the built-in list (`kinds.ts`) states them: OAuth's
+ * login label (else its name), the API key's name when the key has a login.
+ */
+export function signInLabels(provider: Provider): SignInLabels {
+	const { oauth, apiKey } = provider.auth;
+	return {
+		...(oauth === undefined ? {} : { oauth: oauth.loginLabel ?? oauth.name }),
+		...(apiKey?.login === undefined ? {} : { apiKey: apiKey.name }),
+	};
 }
 
 /** Answers every prompt of a pi-ai login with `answer` (for flows run outside an attempt). */

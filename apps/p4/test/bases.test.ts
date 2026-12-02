@@ -181,6 +181,7 @@ describe("the bases", () => {
 				"plugins/things/thing-server.ts",
 				"plugins/things/things-object.ts",
 				"plugins/things/world-view-list.ts",
+				"src/api/v1/providers.ts",
 				"src/api/v1/server.ts",
 				"src/api/v1/session-agent.ts",
 				"src/apply-records.ts",

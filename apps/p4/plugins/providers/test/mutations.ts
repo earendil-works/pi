@@ -106,7 +106,6 @@ const MUTATIONS: readonly Mutation[] = [
 		],
 	},
 
-
 	{
 		rule: "only the server's refusal marks a model refused",
 		file: `${P}/models-in-use.ts`,
@@ -155,6 +154,20 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "return words.every((word) =>",
 		replace: "return words.some((word) =>",
 		tests: [`${P}/test/search.test.ts`],
+	},
+	{
+		rule: "an account has its account's models only",
+		file: `${P}/model-provider-account.ts`,
+		find: "has === undefined || has.has(info.id)",
+		replace: "true",
+		tests: [`${P}/test/model-provider-account.test.ts`],
+	},
+	{
+		rule: "an account is of its kind's provider only",
+		file: `${P}/model-provider-account.ts`,
+		find: "found.provider !== provider || ",
+		replace: "",
+		tests: [`${P}/test/model-provider-account.test.ts`],
 	},
 	{
 		rule: "an interface part gets the things implementing its interface only",
