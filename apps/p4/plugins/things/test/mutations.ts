@@ -610,8 +610,8 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "a mark's row is evaluated only in its person's views whose scope can hold it",
 		file: `${T}/world-views.ts`,
-		find: 'if (view.selects("line", line.kind) && this.#scopeHolds(view, line, false))',
-		replace: 'if (view.selects("line", line.kind))',
+		find: "\t\t\t\tthis.#ancestors(line.pathText, false, (view) => {\n\t\t\t\t\tif (view.state === state",
+		replace: "\t\t\t\t[...(this.#byViewer.get(state.key) ?? [])].forEach((view) => {\n\t\t\t\t\tif (view.state === state",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{
@@ -629,6 +629,13 @@ const RESHAPED: Mutation[] = [
 		tests: [`${T}/test/presence-paths.test.ts`],
 	},
 
+	{
+		rule: "a mark on a thing is routed by each link's place to the views whose scope can hold it",
+		file: `${T}/world-views.ts`,
+		find: "this.#ancestors(place.pathText, true, (view) => {",
+		replace: "[...(this.#byViewer.get(state.key) ?? [])].forEach((view) => {",
+		tests: [`${T}/test/world-views.test.ts`],
+	},
 	{
 		rule: "the things lists nearest last: ordered by level, the farthest above first, here last",
 		file: `${T}/lists.ts`,
@@ -667,8 +674,8 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "a mark on a thing touches only the views selecting its link's kind",
 		file: `${T}/world-views.ts`,
-		find: 'const chosen = views.filter((view) => view.selects("link", link.of));',
-		replace: "const chosen = views;",
+		find: 'if (view.state === state && view.readsMark(row.mark) && view.selects("link", link.of))',
+		replace: "if (view.state === state && view.readsMark(row.mark))",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{

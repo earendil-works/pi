@@ -1652,6 +1652,43 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 		assert.ok(places <= size, `${places} reads of the links' places`);
 	});
 
+	// Astra, round 3: a mark on a thing linked in twelve workspaces read the scope of each of twelve board Selections
+	// elsewhere once per link (144 reads, 576 at 24).
+	it("routes a mark on a thing by its links' places: no Selection elsewhere is read per link", async (t) => {
+		const pin = defineMark("test.pinned", bool(), false);
+		const { world, put, write, tables, caches } = await probe(t, probeKinds([], [pin]));
+		const size = 12;
+		await write((tx) => {
+			put.line(tx, "pi");
+			tx.put(tables.persons, ann);
+			for (let i = 0; i < size; i++) {
+				put.line(tx, `link${i}`, "pi");
+				put.line(tx, `else${i}`, "pi");
+			}
+			put.board(tx, "board", "link0");
+			for (let i = 1; i < size; i++) tx.put(tables.links, { workspace: `link${i}`, thing: "board", of: Board.name });
+			tx.update(tables.things, { thing: "board" }, { linkCount: size });
+		});
+		const views = Array.from({ length: size }, (_, i) =>
+			world.views.open(`view${i}`, {
+				viewer: asker,
+				of: { kind: "kinds", kinds: [Board.name] },
+				depth: "everything",
+				under: `else${i}`,
+				sort: [],
+				since: 0,
+			}),
+		);
+		const keyed = t.mock.method(caches.workspaces, "get");
+		const before = views.map((view) => view.counts.evaluated);
+		await write((tx) => tx.put(tables.marks, { person: "ann", row: "board", mark: pin.name, value: true }));
+		const elsewhere = keyed.mock.calls.filter(({ arguments: [key] }) => key.workspace.startsWith("else")).length;
+		const evaluated = views.map((view, i) => view.counts.evaluated - before[i]!);
+		for (const view of views) world.views.close(view);
+		assert.deepEqual(evaluated, Array(size).fill(0));
+		assert.equal(elsewhere, 0);
+	});
+
 	it("is built again when a registered workspace kind's summary in use changes (its rows' summaries read anew)", async (t) => {
 		const { world, put, write, tables } = await probe(t);
 		await write((tx) => {

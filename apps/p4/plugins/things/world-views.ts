@@ -812,42 +812,27 @@ export class Views implements WorldReads {
 				if (after === undefined) rows.delete(row.row);
 				else rows.set(row.row, markValue(after));
 			}
-			// Only the person's views that read the mark and whose scope can hold the row, of a kind they select (a view
-			// elsewhere neither holds it nor could take it).
-			const views = [...(this.#byViewer.get(`person/${row.person}`) ?? [])].filter((view) =>
-				view.readsMark(row.mark),
-			);
-			if (views.length === 0) continue;
+			// No view of the person open: nothing reads the mark.
+			if (state === undefined) continue;
+			// Routed by where the row sits, as a write of it is (`#ancestors`: only the views whose scope can hold it),
+			// to the person's views that read the mark and select its kind: a line's place, or each of a thing's links.
 			const line = this.c.workspaces.get({ workspace: row.row });
 			if (line !== undefined) {
-				for (const view of views)
-					if (view.selects("line", line.kind) && this.#scopeHolds(view, line, false))
+				this.#ancestors(line.pathText, false, (view) => {
+					if (view.state === state && view.readsMark(row.mark) && view.selects("line", line.kind))
 						touch(view, { table: "line", id: row.row });
+				});
 				continue;
 			}
-			// A thing's row sits at each of its links: each link's place read once, its views those selecting its kind.
 			for (const link of this.c.links.index("byThing").get(row.row).values()) {
-				const chosen = views.filter((view) => view.selects("link", link.of));
-				if (chosen.length === 0) continue;
 				const place = this.c.workspaces.get({ workspace: link.workspace });
 				if (place === undefined) continue;
-				for (const view of chosen)
-					if (this.#scopeHolds(view, place, true))
+				this.#ancestors(place.pathText, true, (view) => {
+					if (view.state === state && view.readsMark(row.mark) && view.selects("link", link.of))
 						touch(view, { table: "link", thing: row.row, at: link.workspace });
+				});
 			}
 		}
-	}
-
-	/**
-	 * Whether `view`'s scope can hold a row at `line`: the line itself (`self` false: right in its scope, or anywhere
-	 * under it for a deep view), or a link at that workspace (`self` true: at its scope, or under it).
-	 */
-	#scopeHolds(view: View, line: WorkspaceLine, self: boolean): boolean {
-		const under = view.spec.under;
-		if (view.spec.depth === "here") return self ? line.workspace === under : line.parent === under;
-		const scope = this.c.workspaces.get({ workspace: under });
-		if (scope === undefined || !line.pathText.startsWith(scope.pathText)) return false;
-		return self || line.workspace !== under;
 	}
 
 	/**
