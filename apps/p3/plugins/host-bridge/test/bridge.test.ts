@@ -7,12 +7,14 @@
 // version, nothing else. The page's messages: `hello` and `bye` in the bridge's version, `ready` in it with a number,
 // and an answer about the pointer in it with a number, the number of the pointer it answers and a control's box or
 // `null` pass; another version or none, a missing or bad number, a malformed box, a field more, and another kind are
-// refused.
+// refused. What Radius adds: a link base in the values (absent passes; empty, too long or not a string is refused),
+// `navigate` with a key and the entry (push or replace), the page's `route` and `appearance`, and the rule a route key follows (a plain absolute path of
+// the page's own with an optional query: no `//` start, backslash, fragment, control character or dot segment).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkValue } from "@earendil-works/p3/v1";
-import { HostMessage, HostValues, inThisVersion, PageMessage, SafeAreas, VERSION } from "../bridge.ts";
+import { HostMessage, HostValues, inThisVersion, isRouteKey, PageMessage, SafeAreas, VERSION } from "../bridge.ts";
 
 /** Safe areas as the macOS app sends them for a 1100 px wide window. */
 const AREAS = {
@@ -150,5 +152,69 @@ describe("the page's messages", () => {
 			{ kind: "navigate" },
 		];
 		for (const value of refused) assert.notEqual(checkValue(PageMessage, value), undefined, JSON.stringify(value));
+	});
+});
+
+describe("what Radius adds (ERNDL-1199)", () => {
+	const message = { kind: "show", version: VERSION, sequence: 1, safeAreas: AREAS };
+
+	it("a link base in the values passes, absent too (the apps send none); empty, too long or not a string is refused", () => {
+		const base = "https://radius.earendil.com/pi/acme/11111111-0000-4000-8000-000000000000";
+		assert.equal(checkValue(HostMessage, { ...message, linkBase: base }), undefined);
+		assert.equal(checkValue(HostMessage, { ...message, kind: "safe-areas", linkBase: base }), undefined);
+		assert.equal(
+			checkValue(HostValues, { version: VERSION, sequence: 0, safeAreas: AREAS, linkBase: base }),
+			undefined,
+		);
+		for (const linkBase of ["", "x".repeat(2_049), null, 1])
+			assert.notEqual(checkValue(HostMessage, { ...message, linkBase }), undefined, JSON.stringify(linkBase));
+	});
+
+	it("navigate passes with a key of 1 to 2,048 characters and its entry, push or replace, nothing else", () => {
+		for (const entry of ["push", "replace"])
+			assert.equal(checkValue(HostMessage, { kind: "navigate", version: VERSION, key: "/me", entry }), undefined);
+		for (const value of [
+			{ kind: "navigate", version: VERSION, key: "", entry: "push" },
+			{ kind: "navigate", version: VERSION, key: `/${"x".repeat(2_048)}`, entry: "push" },
+			{ kind: "navigate", version: VERSION + 1, key: "/me", entry: "push" },
+			{ kind: "navigate", version: VERSION, key: "/me" },
+			{ kind: "navigate", version: VERSION, key: "/me", entry: "reload" },
+			{ kind: "navigate", version: VERSION, key: "/me", entry: "push", title: "" },
+		])
+			assert.notEqual(checkValue(HostMessage, value), undefined, JSON.stringify(value));
+	});
+
+	it("route and appearance pass as the page sends them; a title over 256, another preference or a field more is refused", () => {
+		assert.equal(
+			checkValue(PageMessage, { kind: "route", version: VERSION, key: "/w/a?view=x", title: "Pi" }),
+			undefined,
+		);
+		for (const preference of ["system", "light", "dark"])
+			assert.equal(checkValue(PageMessage, { kind: "appearance", version: VERSION, preference }), undefined);
+		for (const value of [
+			{ kind: "route", version: VERSION, key: "/", title: "x".repeat(257) },
+			{ kind: "route", version: VERSION, key: "", title: "" },
+			{ kind: "appearance", version: VERSION, preference: "sepia" },
+			{ kind: "appearance", version: VERSION, preference: "dark", scheme: "dark" },
+		])
+			assert.notEqual(checkValue(PageMessage, value), undefined, JSON.stringify(value));
+	});
+
+	it("a route key is a plain absolute path of the page's own with an optional query", () => {
+		for (const key of ["/", "/me", "/w/a/t/b?view=notes", "/w/%E2%9C%93"]) assert.equal(isRouteKey(key), true, key);
+		for (const key of [
+			"",
+			"me",
+			"//evil.example/me",
+			"/a\\b",
+			"/a#b",
+			"/a\nb",
+			"/a/../b",
+			"/a/%2e%2e/b",
+			"/a/./b",
+			"/%E0%A4%A",
+			`/${"x".repeat(2_048)}`,
+		])
+			assert.equal(isRouteKey(key), false, key);
 	});
 });

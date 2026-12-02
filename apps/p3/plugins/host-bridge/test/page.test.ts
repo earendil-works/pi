@@ -6,19 +6,19 @@
 // dispatched with `safe-areas`, a `show` the same with `show`. It also counts the page's `elementFromPoint` calls.
 //
 // In a browser the page is left as it is, also one that defines WebView2's channel. The bridge says `hello` once,
-// first. The first values are applied before the first render, every property from its own value, at the phone's and
-// the desktop's size, light and dark; once the page's first contentful paint was reported and the next frame began, it
-// sends `ready` with the values' number, in a task after that frame's callbacks; in WebView2 (the Windows app) through
-// `chrome.webview`. A `show` is answered the same way once its frame was painted and the next one began, also in a page
-// restored from the back-forward cache, also one whose values the page has already (it came late; older values are
-// ignored); a change is not answered; a change before the first `ready` or while a `show` waits is the one the answer
-// says, two frames after it; of `show`s close together only the latest is answered. A change updates the properties and
-// the overlay, which fires one `geometrychange`, reading no declaration block to tell a value is there. Malformed
-// values, the first or a change, are ignored and reported, the values before them kept, and nothing but `hello` comes
-// without values; a pointer given meanwhile is answered once valid values came. Values in another version, the first or
-// a message, are ignored quietly: the page stays as it is, with the browser's own overlay and its own safe-area
-// properties, says only `hello`, and answers no pointer. An overlay the page does not let be replaced is reported, the
-// rest works.
+// first, then the page's appearance (the system's) and its first route, through the app's handler too. The first values
+// are applied before the first render, every property from its own value, at the phone's and the desktop's size, light
+// and dark; once the page's first contentful paint was reported and the next frame began, it sends `ready` with the
+// values' number, in a task after that frame's callbacks; in WebView2 (the Windows app) through `chrome.webview`. A
+// `show` is answered the same way once its frame was painted and the next one began, also in a page restored from the
+// back-forward cache, also one whose values the page has already (it came late; older values are ignored); a change is
+// not answered; a change before the first `ready` or while a `show` waits is the one the answer says, two frames after
+// it; of `show`s close together only the latest is answered. A change updates the properties and the overlay, which
+// fires one `geometrychange`, reading no declaration block to tell a value is there. Malformed values, the first or a
+// change, are ignored and reported, the values before them kept, and nothing but `hello` comes without values; a
+// pointer given meanwhile is answered once valid values came. Values in another version, the first or a message, are
+// ignored quietly: the page stays as it is, with the browser's own overlay and its own safe-area properties, says only
+// `hello`, and answers no pointer. An overlay the page does not let be replaced is reported, the rest works.
 //
 // The control under the app's pointer: answered at once with the values' number, nothing before a pointer; a control's
 // box, none over the empty part of p3's top bar (which marks itself for dragging), also for each of two free points in
@@ -139,7 +139,11 @@ function appScript(first: unknown, options: AppOptions = {}): string {
 		}).observe({ type: "paint", buffered: true });
 		const point = Document.prototype.elementFromPoint;
 		Document.prototype.elementFromPoint = function (...args) { window.__points++; return point.apply(this, args); };
+		window.__told = [];
 		const record = (message) => {
+			// The page's route and appearance, which the apps take no part in yet (the macOS app drops a kind it does not
+			// know), in \`__told\`, apart from the messages the other cases pin; \`framed.test.ts\` pins their changes.
+			if (message.kind === "route" || message.kind === "appearance") return void window.__told.push(JSON.parse(JSON.stringify(message)));
 			window.__sent.push(JSON.parse(JSON.stringify(message)));
 			if (message.kind === "ready") window.__ready.push({ sequence: message.sequence, contentful: window.__frames > window.__contentfulAt, afterFrame: !inFrame, frames: window.__frames });
 		};
@@ -369,6 +373,19 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual((await sent()).at(-1), { kind: "ready", version: VERSION, sequence: 0 });
 			assert.deepEqual(await shapes(), [READY]);
 		});
+
+		it("come with the page's appearance and first route, through the app's handler too", async () => {
+			// Opus, review round 1: the app transport's route and appearance had no case.
+			await open(areas(DESKTOP.width));
+			await ready();
+			const told = await browser.evaluate<PageMessage[]>("window.__told");
+			for (const message of told) assert.equal(checkValue(PageMessage, message), undefined, JSON.stringify(message));
+			// The page's template's title, the address opened: the bridge starts before the page renders.
+			assert.deepEqual(told.slice(0, 2), [
+				{ kind: "appearance", version: VERSION, preference: "system" },
+				{ kind: "route", version: VERSION, key: "/", title: "Pi" },
+			]);
+		});
 	});
 
 	describe("in WebView2 (the Windows app)", () => {
@@ -536,7 +553,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual((await overlay()).rect, good.titlebarArea);
 			const reports = browser.console.filter((line) => line.includes("host-bridge: "));
 			assert.equal(reports.filter((line) => line.includes("malformed first values")).length, 1);
-			assert.equal(reports.filter((line) => line.includes("a malformed message from the app")).length, 1);
+			assert.equal(reports.filter((line) => line.includes("a malformed message from the host")).length, 1);
 		});
 
 		it("first, leave a pointer given meanwhile to be answered once valid values came", async () => {
