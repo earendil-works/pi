@@ -21,8 +21,9 @@
 // effect comes by (inherited, or withheld here and still given: "given by Moderate").
 //
 // A line is computed once with the routes as they stand; a cell with a row of its own, or a write it might make, reads
-// the thing's grants with only its party's entries read anew from that party's rows (no copy of the rest): a table
-// costs linear in its cells, not in its rows times its cells.
+// the thing's grants with only its party's entries of its tick read anew from that party's rows of that tick (a row
+// changes nothing else; no copy of the rest): a table reads its rows once, not once per cell. A patch of a line (a
+// label, a person's groups) reads it over the table its list's last whole computation prepared (`whoMayList`).
 
 import { type MessageData, ticksOf } from "@earendil-works/p4/v1";
 import type { Who } from "./access-rules.ts";
@@ -49,6 +50,7 @@ import {
 } from "./rules.ts";
 import { type Cell, type CellValue, type Column, type Line, toggled } from "./who-may.ts";
 import { isManagementTick } from "./workspace.ts";
+import type { Computed } from "./world-rows.ts";
 
 /**
  * A Who may table as its object names it: of `thing` (the workspace's own when it is `workspace`) in `workspace`, for
@@ -74,23 +76,26 @@ export function whoMayHead(r: ListReads, source: WhoMaySource): WhoMayHead {
 
 const DENIED: WhoMayHead = { kind: "denied" };
 
-/** `source`'s lines for its viewer, each with a cell per column whose audience covers its party (none: denied). */
-export function whoMayLines(r: ListReads, source: WhoMaySource): Line[] {
+/**
+ * `source`'s lines for its viewer, each with a cell per column whose audience covers its party (none: denied), and a
+ * party's line by key over the same table: a patch (a label, a person's groups: nothing the table read) computes that
+ * line alone, reading no other party's rows.
+ */
+export function whoMayList(r: ListReads, source: WhoMaySource): Computed<Line> {
 	const table = tableOf(r, source);
-	if (table === undefined) return [];
+	if (table === undefined) return { rows: [], rowOf: () => undefined };
 	const lines: Line[] = [];
 	for (const [key, party] of partiesOf(table)) {
 		const line = lineOf(table, key, party);
 		if (line !== undefined) lines.push(line);
 	}
-	return lines;
-}
-
-/** Party `key`'s line in `source`'s table, by key (`undefined`: no such line, or denied): one line computed anew. */
-export function whoMayLine(r: ListReads, source: WhoMaySource, key: string): Line | undefined {
-	const table = tableOf(r, source);
-	const party = table === undefined ? undefined : partyIn(table, key);
-	return party === undefined ? undefined : lineOf(table!, key, party);
+	return {
+		rows: lines,
+		rowOf: (key) => {
+			const party = partyIn(table, key);
+			return party === undefined ? undefined : lineOf(table, key, party);
+		},
+	};
 }
 
 /** A column as a table computes its cells: what the page gets, whom its cells are for, and a Make grant's kind. */
@@ -133,8 +138,11 @@ type Table = {
 	/** What the thing gives in the workspace above (unless linked here): what a cell's routes start from. */
 	readonly above: ThingHere | undefined;
 	readonly columns: readonly TableColumn[];
-	/** The tick rows written there on the thing by party, and its manual ones by party and tick: read once. */
-	readonly rows: ReadonlyMap<string, readonly TickEntry[]>;
+	/**
+	 * The tick rows written there on the thing by party and tick (what a cell's own row, or a write it simulates,
+	 * changes: only that tick's entries of its party), and its manual ones by party and tick: read once.
+	 */
+	readonly rows: ReadonlyMap<string, ReadonlyMap<string, readonly TickEntry[]>>;
 	readonly manual: ReadonlyMap<string, ReadonlyMap<string, TickEntry>>;
 	/** The rows where it is linked by party (the same rows when linked there): an inherited tick's route. */
 	readonly linkRows: ReadonlyMap<string, readonly TickEntry[]>;
@@ -187,7 +195,7 @@ function tableOf(r: ListReads, source: WhoMaySource): Table | undefined {
 		linked,
 		above: linked ? undefined : r.rules.accessOf(line.parent).things.get(thing),
 		columns: info === undefined ? [] : columnsOf(r, info, own, rows),
-		rows: byParty(rows),
+		rows: byPartyAndTick(rows),
 		manual: manualOf(rows),
 		linkRows: byParty(linkRows),
 		named,
@@ -204,6 +212,19 @@ function byParty(rows: readonly TickEntry[]): ReadonlyMap<string, readonly TickE
 		const of = by.get(row.party);
 		if (of === undefined) by.set(row.party, [row]);
 		else of.push(row);
+	}
+	return by;
+}
+
+/** `rows` by party and tick. */
+function byPartyAndTick(rows: readonly TickEntry[]): ReadonlyMap<string, ReadonlyMap<string, readonly TickEntry[]>> {
+	const by = new Map<string, Map<string, TickEntry[]>>();
+	for (const row of rows) {
+		const of = by.get(row.party) ?? new Map<string, TickEntry[]>();
+		by.set(row.party, of);
+		const at = of.get(row.tick);
+		if (at === undefined) of.set(row.tick, [row]);
+		else at.push(row);
 	}
 	return by;
 }
@@ -423,9 +444,9 @@ function cellOf(table: Table, line: LineParty, tableColumn: TableColumn, effect:
 	const manual = table.manual.get(line.key)?.get(tick);
 	const local: CellValue = manual === undefined ? "none" : manual.gives ? "given" : "withheld";
 	const effective = inEffect(table, effect, line, tableColumn);
-	const rows = table.rows.get(line.key) ?? NO_ROWS;
+	const rows = table.rows.get(line.key)?.get(tick) ?? NO_ROWS;
 	const others = rows.filter((row) => row !== manual);
-	const without = manual === undefined ? table.given : givenWith(table, line.key, others);
+	const without = manual === undefined ? table.given : givenWith(table, line.key, tick, others);
 	const othersGive =
 		manual === undefined ? effective : inEffect(table, effectOf(table, without, line), line, tableColumn);
 	const locked =
@@ -445,7 +466,7 @@ function cellOf(table: Table, line: LineParty, tableColumn: TableColumn, effect:
 	const after = (value: CellValue): boolean => {
 		if (value === local) return effective;
 		if (value === "none") return othersGive;
-		const written = givenWith(table, line.key, [...others, manualRow(table, line, tick, value === "given")]);
+		const written = givenWith(table, line.key, tick, [...others, manualRow(table, line, tick, value === "given")]);
 		return inEffect(table, effectOf(table, written, line), line, tableColumn);
 	};
 	const turns = (on: boolean) => {
@@ -483,42 +504,67 @@ function isOwner(table: Table, person: string): boolean {
 }
 
 /**
- * What the thing gives there with party `key`'s rows there being `rows` (its own left out, or a write simulated):
- * only that party's entries read anew from them, every other party's as the table has them, with no copy of the rest.
+ * What the thing gives there with party `key`'s rows of tick `tick` there being `rows` (its own left out, or a write
+ * simulated): a row changes only its own tick of its party (its grant, what it takes from a named party, the Agents
+ * row's veto), so only that tick's entries are read anew from `rows`, every other tick and party as the table has them,
+ * with no copy of the rest.
  */
-function givenWith(table: Table, key: string, rows: readonly TickEntry[]): ThingHere | OwnHere {
+function givenWith(table: Table, key: string, tick: string, rows: readonly TickEntry[]): ThingHere | OwnHere {
 	const kinds = table.r.kinds();
 	const { workspace } = table.source;
 	if (table.own) {
 		const own = table.given as OwnHere;
 		const partial = ownHereOf(workspace, rows, kinds);
 		const make: MakeRows = {
-			given: new WithEntry(own.make.given, key, partial.make.given.get(key)),
-			withheld: new WithEntry(own.make.withheld, key, partial.make.withheld.get(key)),
+			given: withTickOf(own.make.given, key, tick, partial.make.given.get(key)),
+			withheld: withTickOf(own.make.withheld, key, tick, partial.make.withheld.get(key)),
 		};
-		return { ...withParty(own, key, partial), make };
+		return { ...withTick(own, key, tick, partial), make };
 	}
-	const above = table.above === undefined ? undefined : onlyParty(table.above, key);
-	return withParty(table.given, key, thingHereOf(above, table.given.kind, workspace, rows, kinds));
+	const above = table.above === undefined ? undefined : onlyTick(table.above, key, tick);
+	return withTick(table.given, key, tick, thingHereOf(above, table.given.kind, workspace, rows, kinds));
 }
 
-/** `given` with party `key`'s entries (its ticks, what is taken from it, the Agents row's veto) from `partial`. */
-function withParty<T extends ThingHere>(given: T, key: string, partial: ThingHere): T {
+/**
+ * `given` with party `key`'s entries of tick `tick` (its grant, what is taken from it, the Agents row's veto) as
+ * `partial` has them, computed from that tick's rows alone.
+ */
+function withTick<T extends ThingHere>(given: T, key: string, tick: string, partial: ThingHere): T {
 	return {
 		...given,
-		ticks: new WithEntry(given.ticks, key, partial.ticks.get(key)),
-		takenFromNamed: new WithEntry(given.takenFromNamed, key, partial.takenFromNamed.get(key)),
+		ticks: withTickOf(given.ticks, key, tick, partial.ticks.get(key)),
+		takenFromNamed: withTickOf(given.takenFromNamed, key, tick, partial.takenFromNamed.get(key)),
 		// Only the Agents row's rows veto (`withheld` of rules.ts).
-		vetoed: key === AGENTS ? partial.vetoed : given.vetoed,
+		vetoed: key === AGENTS ? withName(given.vetoed, tick, partial.vetoed.has(tick)) : given.vetoed,
 	};
 }
 
-/** What comes down from above for party `key` alone: the start of its own entries' computation (`thingHereOf`). */
-function onlyParty(above: ThingHere, key: string): ThingHere {
-	const one = <V>(map: ReadonlyMap<string, V>): ReadonlyMap<string, V> => {
-		const value = map.get(key);
-		return value === undefined ? new Map() : new Map([[key, value]]);
-	};
+/** `map` with key `key`'s set holding `tick` exactly when `partial` does (`undefined`: none), never copied whole. */
+function withTickOf(
+	map: ReadonlyMap<string, ReadonlySet<string>>,
+	key: string,
+	tick: string,
+	partial: ReadonlySet<string> | undefined,
+): ReadonlyMap<string, ReadonlySet<string>> {
+	const before = map.get(key) ?? NONE;
+	const after = withName(before, tick, partial?.has(tick) === true);
+	if (after === before) return map;
+	return new WithEntry(map, key, after.size === 0 ? undefined : after);
+}
+
+/** `names` holding `name` exactly when `has` says: `names` itself when it already does. */
+function withName(names: ReadonlySet<string>, name: string, has: boolean): ReadonlySet<string> {
+	if (names.has(name) === has) return names;
+	const changed = new Set(names);
+	if (has) changed.add(name);
+	else changed.delete(name);
+	return changed;
+}
+
+/** What comes down from above for party `key`'s tick `tick` alone: the start of that tick's computation. */
+function onlyTick(above: ThingHere, key: string, tick: string): ThingHere {
+	const one = (map: ReadonlyMap<string, ReadonlySet<string>>): ReadonlyMap<string, ReadonlySet<string>> =>
+		map.get(key)?.has(tick) === true ? new Map([[key, new Set([tick])]]) : new Map();
 	return { ...above, ticks: one(above.ticks), takenFromNamed: one(above.takenFromNamed) };
 }
 

@@ -34,6 +34,7 @@ import type {
 	TickLine,
 	WorkspaceLine,
 } from "./caches.ts";
+import { addTo, removeFrom } from "./keyed-sets.ts";
 import type { Mark, MarkValue } from "./marks.ts";
 import type { SummaryReads } from "./summaries.ts";
 import {
@@ -659,14 +660,4 @@ function nested<V>(maps: Map<string, Map<string, V>>, key: string): Map<string, 
 		maps.set(key, map);
 	}
 	return map;
-}
-
-function addTo<T>(sets: Map<string, Set<T>>, key: string, value: T): void {
-	const set = sets.get(key) ?? new Set<T>();
-	sets.set(key, set.add(value));
-}
-
-function removeFrom<T>(sets: Map<string, Set<T>>, key: string, value: T): void {
-	const set = sets.get(key);
-	if (set?.delete(value) && set.size === 0) sets.delete(key);
 }

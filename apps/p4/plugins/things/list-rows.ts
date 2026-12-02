@@ -4,9 +4,10 @@
 // the groups an invite from there may join (`PickerList`'s `inviteGroup`). Each is computed whole, in its list's order
 // (`lists.ts`), whenever the World asks its source again (`world.ts`: a change at or above the workspace, the caller's
 // person, the kinds, a group of a manager at or above it); the source diffs it into splices. A change that leaves
-// access as it was (a thing's name, view or link count; a party's label) re-rows only its key, through the list's
-// keyed row (`rowOf` of its spec). Nothing here is kept between asks. The people picker's own list is kept by count
-// instead (`picker-offers.ts`): its offer spans every workspace the caller is present in.
+// access as it was (a thing's name, view or link count; a party's label) re-rows only its key, through the row
+// function the list's last whole computation left (`Computed`: over the caller's access there as it read it, which no
+// such change touches). The people picker's own list is kept by count instead (`picker-offers.ts`): its offer spans
+// every workspace the caller is present in.
 //
 // The rules a row follows: one visibility rule for every list (hidden rows only for a Hide holder, or for parties a
 // Manage people holder; guests see no other members; a thing the caller isn't let in on leaves the server only in the
@@ -45,8 +46,8 @@ import {
 	type WorkspaceAccess,
 } from "./rules.ts";
 import { LineOrder } from "./who-may.ts";
-import { type WhoMaySource, whoMayLine, whoMayLines } from "./who-may-lines.ts";
-import type { RowsSpec } from "./world-rows.ts";
+import { type WhoMaySource, whoMayList } from "./who-may-lines.ts";
+import type { Computed, RowsSpec } from "./world-rows.ts";
 
 /** What the rows are computed over: the access rules (the World's, with its memos), its caches, the kinds now. */
 export type ListReads = { readonly rules: AccessRules; readonly c: Caches; readonly kinds: () => Kinds };
@@ -78,60 +79,52 @@ export function hereOf(r: ListReads, workspace: string, asker: Asker): Here | un
 	return { workspace, access, who, counted, own, named: new Set(own.above), depths: r.rules.depths(workspace) };
 }
 
+/** A list nobody's rows are in: its caller isn't present in its workspace. */
+const NOTHING: Computed<never> = { rows: [], rowOf: () => undefined };
+
 /**
  * The things linked in `workspace` or coming down to it that `asker` is let in on (`ThingsList`), each with its
- * answer; for a Hide holder there also those hidden there (switched off) they would be let in on if shown.
+ * answer; for a Hide holder there also those hidden there (switched off) they would be let in on if shown. A thing's
+ * row by key over the same `here`.
  */
-export function thingRows(r: ListReads, workspace: string, asker: Asker, filter: ThingsFilter): ThingListRow[] {
-	const here = hereOf(r, workspace, asker);
-	if (here === undefined) return [];
-	const rows: ThingListRow[] = [];
-	forEachThing(r, here, filter, (at) => {
-		if (at.answer !== undefined) rows.push(thingRow(r, here, at, true));
-	});
-	return rows;
-}
-
-/** Thing `thing`'s row in `thingRows`, by key (`undefined`: not in it). */
-export function thingRowOf(
+export function thingsList(
 	r: ListReads,
 	workspace: string,
 	asker: Asker,
 	filter: ThingsFilter,
-	thing: string,
-): ThingListRow | undefined {
+): Computed<ThingListRow> {
 	const here = hereOf(r, workspace, asker);
-	const at = here === undefined ? undefined : thingAt(r, here, thing, filter);
-	return at?.answer === undefined ? undefined : thingRow(r, here!, at, true);
+	if (here === undefined) return NOTHING;
+	const rowOf = (at: ThingAt | undefined) => (at?.answer === undefined ? undefined : thingRow(r, here, at, true));
+	const rows: ThingListRow[] = [];
+	forEachThing(r, here, filter, (at) => {
+		const row = rowOf(at);
+		if (row !== undefined) rows.push(row);
+	});
+	return { rows, rowOf: (thing) => rowOf(thingAt(r, here, thing, filter)) };
 }
 
 /**
  * The management listing of `workspace` for `asker` (`ManagedThingsList`): for a Hide, Link or Manage ticks holder
  * there every thing linked or coming down (bare, `letIn: false`, where they aren't let in on it; hidden ones for a
- * Hide holder) with `onlyHere` for a Link holder; for anyone else present `thingRows`' rows.
+ * Hide holder) with `onlyHere` for a Link holder; for anyone else present `thingsList`'s rows. A thing's row by key
+ * over the same `here`.
  */
-export function managedRows(r: ListReads, workspace: string, asker: Asker, filter: ThingsFilter): ManagedRow[] {
+export function managedList(r: ListReads, workspace: string, asker: Asker, filter: ThingsFilter): Computed<ManagedRow> {
 	const here = hereOf(r, workspace, asker);
-	if (here === undefined) return [];
+	if (here === undefined) return NOTHING;
 	const rows: ManagedRow[] = [];
 	forEachThing(r, here, filter, (at) => {
 		const listed = managedRow(r, here, at);
 		if (listed !== undefined) rows.push(listed);
 	});
-	return rows;
-}
-
-/** Thing `thing`'s row in `managedRows`, by key (`undefined`: not in it). */
-export function managedRowOf(
-	r: ListReads,
-	workspace: string,
-	asker: Asker,
-	filter: ThingsFilter,
-	thing: string,
-): ManagedRow | undefined {
-	const here = hereOf(r, workspace, asker);
-	const at = here === undefined ? undefined : thingAt(r, here, thing, filter);
-	return at === undefined ? undefined : managedRow(r, here!, at);
+	return {
+		rows,
+		rowOf: (thing) => {
+			const at = thingAt(r, here, thing, filter);
+			return at === undefined ? undefined : managedRow(r, here, at);
+		},
+	};
 }
 
 /**
@@ -148,17 +141,17 @@ export function managedRow(r: ListReads, here: Here, at: ThingAt): ManagedRow | 
 /**
  * The things `asker` may link into `workspace` (`LinkableList`): with Link here, the things coming down from a
  * workspace above where they have Link and are let in on the thing (not hidden on the way: available here), whose
- * folded name has each of `words` starting a word of it.
+ * folded name has each of `words` starting a word of it. A thing's row by key over the same `here` and Link answers.
  */
-export function linkableRows(
+export function linkableList(
 	r: ListReads,
 	workspace: string,
 	asker: Asker,
 	of: string,
 	words: readonly string[],
-): ThingListRow[] {
+): Computed<ThingListRow> {
 	const here = hereOf(r, workspace, asker);
-	if (here === undefined || !here.own.ticks.includes("link")) return [];
+	if (here === undefined || !here.own.ticks.includes("link")) return NOTHING;
 	// Link at each workspace things come down from, asked once per workspace.
 	const linkAt = new Map<string, boolean>();
 	const rows: ThingListRow[] = [];
@@ -166,21 +159,7 @@ export function linkableRows(
 		const row = linkableRow(r, here, thing, of, words, linkAt);
 		if (row !== undefined) rows.push(row);
 	}
-	return rows;
-}
-
-/** Thing `thing`'s row in `linkableRows`, by key (`undefined`: not in it). */
-export function linkableRowOf(
-	r: ListReads,
-	workspace: string,
-	asker: Asker,
-	of: string,
-	words: readonly string[],
-	thing: string,
-): ThingListRow | undefined {
-	const here = hereOf(r, workspace, asker);
-	if (here === undefined || !here.own.ticks.includes("link")) return undefined;
-	return linkableRow(r, here, thing, of, words, new Map());
+	return { rows, rowOf: (thing) => linkableRow(r, here, thing, of, words, linkAt) };
 }
 
 /**
@@ -329,11 +308,12 @@ const ABOVE_UNNAMED: Origin = { kind: "aboveUnnamed" };
 /**
  * The parties present in `workspace` (`PeopleList`): persons, groups and named agents put in there or coming down,
  * persons hidden there left out; for a Manage people holder there also those present in the workspace above and
- * hidden there (`hidden: true`). A caller who sees no people there (`seesPeople`: a guest) gets their own row only.
+ * hidden there (`hidden: true`). A caller who sees no people there (`seesPeople`: a guest) gets their own row only. A
+ * party's row by key over the same `here` and people rule.
  */
-export function partyRows(r: ListReads, workspace: string, asker: Asker): PartyRow[] {
+export function peopleList(r: ListReads, workspace: string, asker: Asker): Computed<PartyRow> {
 	const here = hereOf(r, workspace, asker);
-	if (here === undefined) return [];
+	if (here === undefined) return NOTHING;
 	const people = peopleOf(r, here);
 	const rows: PartyRow[] = [];
 	const add = (key: string) => {
@@ -345,17 +325,11 @@ export function partyRows(r: ListReads, workspace: string, asker: Asker): PartyR
 	for (const key of people.above?.present ?? []) if (!here.access.present.has(key)) add(key);
 	const own = here.who.personKey;
 	if (!people.sees && own !== undefined && !here.access.present.has(own)) add(own);
-	return rows;
-}
-
-/** Party `key`'s row in `partyRows`, by key (`undefined`: not in it). */
-export function partyRowOf(r: ListReads, workspace: string, asker: Asker, key: string): PartyRow | undefined {
-	const here = hereOf(r, workspace, asker);
-	return here === undefined ? undefined : peopleOf(r, here).rowOf(key);
+	return { rows, rowOf: people.rowOf };
 }
 
 /**
- * The people rule of the caller's workspace (see `partyRows`): whether they see people there, what its workspace
+ * The people rule of the caller's workspace (see `peopleList`): whether they see people there, what its workspace
  * above has for a Manage people holder who does (their hidden rows' source), and party `key`'s row there
  * (`undefined`: not shown to the caller): present and not hidden, hidden here for that holder, or a guest's own (they
  * count here through their Guests group, never by a member row of their own: their own row still shows).
@@ -485,54 +459,44 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 			return {
 				...base,
 				order: ThingRowOrder,
-				compute: () => thingRows(r, workspace, asker, source),
-				keyed: { of: "things", keyOf: thingKey, rowOf: (thing) => thingRowOf(r, workspace, asker, source, thing) },
+				compute: () => thingsList(r, workspace, asker, source),
+				keyed: { of: "things", keyOf: thingKey },
 			};
 		case "managed":
 			return {
 				...base,
 				order: ManagedRowOrder,
-				compute: () => managedRows(r, workspace, asker, source),
-				keyed: {
-					of: "things",
-					keyOf: thingKey,
-					rowOf: (thing) => managedRowOf(r, workspace, asker, source, thing),
-				},
+				compute: () => managedList(r, workspace, asker, source),
+				keyed: { of: "things", keyOf: thingKey },
 			};
-		case "linkable": {
-			const { of, words } = source;
+		case "linkable":
 			return {
 				...base,
 				order: ThingRowOrder,
-				compute: () => linkableRows(r, workspace, asker, of, words),
-				keyed: {
-					of: "things",
-					keyOf: thingKey,
-					rowOf: (thing) => linkableRowOf(r, workspace, asker, of, words, thing),
-				},
+				compute: () => linkableList(r, workspace, asker, source.of, source.words),
+				keyed: { of: "things", keyOf: thingKey },
 			};
-		}
 		case "inviteGroups":
 			return {
 				...base,
 				groups: true,
 				order: PickerRowOrder,
-				compute: () => inviteGroupRows(r, workspace, asker, source.words),
+				compute: () => ({ rows: inviteGroupRows(r, workspace, asker, source.words), rowOf: () => undefined }),
 				keyed: undefined,
 			};
 		case "people":
 			return {
 				...base,
 				order: PartyRowOrder,
-				compute: () => partyRows(r, workspace, asker),
-				keyed: { of: "parties", keyOf: partyKeyOf, rowOf: (key) => partyRowOf(r, workspace, asker, key) },
+				compute: () => peopleList(r, workspace, asker),
+				keyed: { of: "parties", keyOf: partyKeyOf },
 			};
 		case "whoMay":
 			return {
 				...base,
 				order: LineOrder,
-				compute: () => whoMayLines(r, source),
-				keyed: { of: "parties", keyOf: partyKeyOf, rowOf: (key) => whoMayLine(r, source, key) },
+				compute: () => whoMayList(r, source),
+				keyed: { of: "parties", keyOf: partyKeyOf },
 			};
 	}
 }

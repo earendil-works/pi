@@ -372,6 +372,83 @@ describe("a computed list's upkeep", () => {
 	});
 });
 
+describe("a computed source's routes", () => {
+	// Astra, round 6, item 6: one rename patched every Locate of a thing at the workspace (24 patches, 23 things read).
+	it("patches only the Locate of the renamed thing among the Locates at its workspace", async (t: TestContext) => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const boards: string[] = [];
+		for (let i = 0; i < 24; i++) boards.push(await board(team, `b${i}`));
+		const told: string[] = [];
+		const held = [];
+		for (const thing of boards) {
+			const source = {
+				of: "locate",
+				workspace: team,
+				asker: ann.caller,
+				thing,
+				person: "",
+				group: "",
+				under: "",
+			} as const;
+			held.push(await engine.attachValue(source, { advance: () => void told.push(thing), end: () => {} }));
+		}
+		const others = new Set(boards.slice(1));
+		const get = engine.c.things.get.bind(engine.c.things);
+		let read = 0;
+		t.mock.method(engine.c.things, "get", (key: { readonly thing: string }) => {
+			if (others.has(key.thing)) read++;
+			return get(key);
+		});
+		const patches = w.count("things.world.patches");
+		await store.rename({ thing: boards[0]!, name: "After" }, context);
+		assert.deepEqual([w.count("things.world.patches") - patches, read, told], [1, 0, [boards[0]]]);
+		for (const attached of held) attached?.detach();
+	});
+
+	// Astra, round 6, item 10: a list let go of inside its own call was filed again after it, and told again.
+	it("files no more a list its holder let go of inside the call that told it", async () => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(team, "Lab");
+		const ann = await person("Ann", team);
+		await store.putParty({ workspace: team, party: { kind: "agent", session: lab }, source: BY }, context);
+		// Another list kept open, so the workspace stays watched.
+		const kept = await engine.attachList(
+			{ list: "things", workspace: team, asker: ann.caller, of: "", from: "" },
+			{ advance: () => {}, end: () => {} },
+		);
+		let calls = 0;
+		const observer = (() => {
+			let attached: { detach(): void } | undefined;
+			const observer = {
+				advance: () => {
+					calls++;
+					attached?.detach();
+				},
+				end: () => {},
+			};
+			return {
+				observer,
+				attach: async () => {
+					attached = await engine.attachList({ list: "people", workspace: team, asker: ann.caller }, observer);
+				},
+			};
+		})();
+		await observer.attach();
+		await store.rename({ thing: lab, name: "First" }, context);
+		const patches = w.count("things.world.patches");
+		await store.rename({ thing: lab, name: "Second" }, context);
+		assert.deepEqual([calls, w.count("things.world.patches") - patches], [1, 0]);
+		// Let go of inside a whole computation's call (a put-in at the workspace asks it whole): the same.
+		await observer.attach();
+		await store.putParty({ workspace: team, party: (await person("Bob")).party, source: BY }, context);
+		const asked = w.count("things.world.patches");
+		await store.rename({ thing: lab, name: "Third" }, context);
+		assert.deepEqual([calls, w.count("things.world.patches") - asked], [2, 0]);
+		kept?.detach();
+	});
+});
+
 describe("a hidden thing's row", () => {
 	it("carries the answer the thing would give here if shown, with what is withheld here", async () => {
 		const team = await plain(pi, "Team");

@@ -41,6 +41,8 @@ import type { Caches, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
 import { type Caller, partyKey, partyOf } from "./contract.ts";
 import { entriesOfRow, personOf } from "./entries.ts";
+import { FiledBelow } from "./filed-below.ts";
+import { addTo, removeFrom } from "./keyed-sets.ts";
 import { type KeyedSource, type ListReads, type ListSource, rowsSpecOf } from "./list-rows.ts";
 import { locatedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
@@ -188,7 +190,7 @@ export class World {
 	readonly #listsOf = new Map<string, Set<AskedSource>>();
 	/** The computed lists showing each party (by its key), and the keys each shows: a label routed by key. */
 	readonly #showing = new Map<string, Set<AskedSource>>();
-	readonly #shown = new Map<AskedSource, ReadonlySet<string>>();
+	readonly #shown = new Map<AskedSource, Set<string>>();
 	/**
 	 * The sessions whose agent a computed list shows, filed under their ancestors: a session's agent is named only for
 	 * a reader present in that session, so a change there or above patches its label in the lists showing it.
@@ -477,7 +479,7 @@ export class World {
 		for (const list of asked) this.#askList(list);
 		const patches = new Map<AskedSource, Set<string>>();
 		const patch = (list: AskedSource, shows: Shows, key: string) => {
-			if (list.shows !== shows || asked.has(list)) return;
+			if (list.shows !== shows || asked.has(list) || !list.patches(key)) return;
 			const keys = patches.get(list);
 			if (keys === undefined) patches.set(list, new Set([key]));
 			else keys.add(key);
@@ -509,35 +511,52 @@ export class World {
 		this.#show(list);
 	}
 
-	/** Patches `keys` in `list` (counted: `things.world.patches`), filing the parties it shows anew. */
+	/** Patches `keys` in `list` (counted: `things.world.patches`), filing anew only whether it shows each of them. */
 	#patchList(list: AskedSource, keys: ReadonlySet<string>): void {
 		this.#context.telemetry.metrics?.counter("things.world.patches").add(1);
 		list.patch(keys, this.#context);
-		this.#show(list);
+		// Its holder may have let go of it while told (`detach` inside the observer's call, which forgot what it
+		// showed): nothing to file then.
+		const shown = this.#shown.get(list);
+		if (shown === undefined) return;
+		for (const key of keys) {
+			if (list.showsParty(key)) this.#showsKey(list, shown, key);
+			else this.#hidesKey(list, shown, key);
+		}
 	}
 
 	/**
-	 * Files the parties `list` shows now under their keys (`#showing`): what a label's change patches by key; a session
-	 * whose agent a list shows first is filed under its ancestors (`#labelled`), and taken out with the last.
+	 * Files the parties `list` shows now under their keys (`#showing`): what a label's change patches by key. A list
+	 * its holder let go of while told (`detach` inside the observer's call) is filed no more.
 	 */
 	#show(list: AskedSource): void {
 		const shown = list.partyKeys();
-		if (shown === undefined) return;
+		if (shown === undefined || !this.#lists.has(list)) return;
 		const keys = new Set(shown);
-		const before = this.#shown.get(list);
-		for (const key of before ?? []) {
-			if (keys.has(key)) continue;
-			removeFrom(this.#showing, key, list);
-			if (!this.#showing.has(key)) this.#labelledGone(key);
-		}
-		for (const key of keys) {
-			if (before?.has(key) === true) continue;
-			const first = !this.#showing.has(key);
-			addTo(this.#showing, key, list);
-			const party = first ? partyOf(key) : undefined;
-			if (party?.kind === "agent") this.#labelled.file(party.session, this.c);
-		}
-		this.#shown.set(list, keys);
+		const before = this.#shown.get(list) ?? new Set<string>();
+		this.#shown.set(list, before);
+		for (const key of [...before]) if (!keys.has(key)) this.#hidesKey(list, before, key);
+		for (const key of keys) this.#showsKey(list, before, key);
+	}
+
+	/**
+	 * `list` shows party `key` (kept in `shown`, its keys): filed under it; a session whose agent a list shows first is
+	 * filed under its ancestors (`#labelled`).
+	 */
+	#showsKey(list: AskedSource, shown: Set<string>, key: string): void {
+		if (shown.has(key)) return;
+		shown.add(key);
+		const first = !this.#showing.has(key);
+		addTo(this.#showing, key, list);
+		const party = first ? partyOf(key) : undefined;
+		if (party?.kind === "agent") this.#labelled.file(party.session, this.c);
+	}
+
+	/** `list` no longer shows party `key`: unfiled; a session's agent shown by no list is taken out of `#labelled`. */
+	#hidesKey(list: AskedSource, shown: Set<string>, key: string): void {
+		if (!shown.delete(key)) return;
+		removeFrom(this.#showing, key, list);
+		if (!this.#showing.has(key)) this.#labelledGone(key);
 	}
 
 	/** No list shows party `key` any more: a session's agent's session is no longer filed (`#labelled`). */
@@ -1022,52 +1041,6 @@ export class World {
 	}
 }
 
-/**
- * Workspace ids filed under each of their ancestors, from their lines' path texts: what a change at a workspace reaches
- * below it, by key. One whose line is made, moved or gone is filed again (one without a line under none).
- */
-class FiledBelow {
-	readonly #below = new Map<string, Set<string>>();
-	readonly #ancestors = new Map<string, readonly string[]>();
-
-	/** How many are filed. */
-	get size(): number {
-		return this.#ancestors.size;
-	}
-
-	/** Whether `id` is filed. */
-	has(id: string): boolean {
-		return this.#ancestors.has(id);
-	}
-
-	/** The ids filed below `workspace`. */
-	under(workspace: string): ReadonlySet<string> {
-		return this.#below.get(workspace) ?? NO_STRINGS;
-	}
-
-	/** Files `id` under its line's ancestors in `c` (again, if filed before). */
-	file(id: string, c: Caches): void {
-		this.unfile(id);
-		const line = c.workspaces.get({ workspace: id });
-		// A path text is the ids from the root down, each with a `/`: itself last, its last part empty.
-		const ancestors = line === undefined ? [] : line.pathText.split("/").slice(0, -2);
-		for (const at of ancestors) addTo(this.#below, at, id);
-		this.#ancestors.set(id, ancestors);
-	}
-
-	/** Takes `id` out of its ancestors' files. */
-	unfile(id: string): void {
-		for (const at of this.#ancestors.get(id) ?? []) removeFrom(this.#below, at, id);
-		this.#ancestors.delete(id);
-	}
-
-	/** Files nothing. */
-	clear(): void {
-		this.#below.clear();
-		this.#ancestors.clear();
-	}
-}
-
 /** What a `Locate` source shows a patch by: its thing, or its person or group (a party's key), else nothing. */
 function targetOf(source: KeyedSource & { readonly of: "locate" }): {
 	readonly shows: Shows | undefined;
@@ -1135,14 +1108,4 @@ function opsBetween(before: Answers, after: Answers): Op[] {
 	for (const thing of Object.keys(before)) if (after[thing] === undefined) ops.push(["d", [thing]]);
 	for (const [thing, answer] of Object.entries(after)) if (before[thing] !== answer) ops.push(["s", [thing], answer]);
 	return ops;
-}
-
-function addTo<T>(sets: Map<string, Set<T>>, key: string, value: T): void {
-	const set = sets.get(key) ?? new Set<T>();
-	sets.set(key, set.add(value));
-}
-
-function removeFrom<T>(sets: Map<string, Set<T>>, key: string, value: T): void {
-	const set = sets.get(key);
-	if (set?.delete(value) && set.size === 0) sets.delete(key);
 }

@@ -2,7 +2,8 @@
 // the commit's `world.apply`), so its holders' frames are the commit's. The World asks a source again whole when access
 // may have changed for it (`world.ts`: a change at or above the workspace, the caller's person, the kinds, a group
 // under a manager at or above it), and patches it by key when only what a row shows changed (a thing's name, view or
-// link count; a party's label): only that key's row is computed again. Two shapes: a list's rows (`RowsSource`,
+// link count; a party's label): only that key's row is computed again, by the row function its last whole computation
+// left (`Computed`). Two shapes: a list's rows (`RowsSource`,
 // `list-rows.ts`), kept in the list's order and told as the splices that turn the rows before into the rows now
 // (Chord's `sortedSplices`: a row equal to its row before keeps its object and sends nothing), a plain ordered source
 // (`self.ordered(attach)`) of immutable arrays; and one keyed value (`ValueSource`: where one target sits, `Locate`; a
@@ -31,19 +32,26 @@ export type Shows = "things" | "parties";
 
 /**
  * A computed list's source: what it is about, its order, how its rows are computed now, and, for one patched by key,
- * what its rows are keyed by, each row's key and the row of a key now (`undefined`: not in the list).
+ * what its rows are keyed by and each row's key.
  */
 export type RowsSpec<S extends Schema> = SourceSpec & {
 	readonly order: OrderedMember<S>;
-	readonly compute: () => Static<S>[];
+	readonly compute: () => Computed<Static<S>>;
 	readonly keyed: Keyed<Static<S>> | undefined;
 };
+
+/**
+ * A list's rows computed whole, and the row of a key now (`undefined`: not in the list) over what that computation
+ * read: what the patches until the next whole computation re-row a key by (the World patches a list only where
+ * nothing that computation read changed, `world.ts`, so its preparation, the caller's access there or a Who may
+ * table's rows, is read once, not once per patch).
+ */
+export type Computed<R> = { readonly rows: R[]; readonly rowOf: (key: string) => R | undefined };
 
 /** How a computed list's rows are keyed (see `RowsSpec`). */
 export type Keyed<R> = {
 	readonly of: Shows;
 	keyOf(row: R): string;
-	rowOf(key: string): R | undefined;
 };
 
 /**
@@ -61,6 +69,8 @@ export interface AskedSource {
 	readonly spec: SourceSpec;
 	/** What a patch of it names (`undefined`: it is never patched, only asked). */
 	readonly shows: Shows | undefined;
+	/** Whether a patch of `key` (of what it `shows`) can change it: a keyed list any key, a keyed value its target's. */
+	patches(key: string): boolean;
 	/** Computes it the first time, answering that (once the World filed it: its workspace's result is kept then). */
 	start(): unknown;
 	/** Computes it again and tells what changed, if anything. */
@@ -69,11 +79,23 @@ export interface AskedSource {
 	patch(keys: ReadonlySet<string>, context: Context): void;
 	/** The party keys it shows now (`undefined`: it shows no party): a label's change patches it by key. */
 	partyKeys(): Iterable<string> | undefined;
+	/** Whether it shows party `key` now (after a patch of it). */
+	showsParty(key: string): boolean;
 	/** Ends it (the World closed): its holders fail with their last value, and attach to the next World. */
 	end(error: unknown): void;
 }
 
-/** One attached computed list (see the file's head). */
+/** No row for any key: a list not computed yet. */
+const NO_ROW = (): undefined => undefined;
+
+/**
+ * One attached computed list (see the file's head). A patch of k keys in a list of n rows takes one of two ways, by
+ * their comparisons, as a World view's settle does (`world-view.ts`): one by one, each key's row before found and its
+ * row now placed by a binary search (about k * log2(n) comparisons), or one pass over the rows, the patched keys
+ * dropped by a Map read each and their rows now merged back (about n); the pass when k * log2(n) > n. Either way the
+ * splices come from where the patched rows were and go, the new array is one copy, and only the patched keys' entries
+ * of the row index change.
+ */
 export class RowsSource<S extends Schema = Schema> implements AskedSource {
 	readonly spec: RowsSpec<S>;
 	readonly #observer: FollowObserver<unknown>;
@@ -81,6 +103,8 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 	rows: readonly Static<S>[] = [];
 	/** The rows told last by key (a keyed list's): what a patch finds a key's row by. */
 	readonly #byKey = new Map<string, Static<S>>();
+	/** The row of a key over what the last whole computation read (see `Computed`). */
+	#rowOf: (key: string) => Static<S> | undefined = NO_ROW;
 
 	constructor(spec: RowsSpec<S>, observer: FollowObserver<unknown>) {
 		this.spec = spec;
@@ -91,44 +115,100 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 		return this.spec.keyed?.of;
 	}
 
+	patches(_key: string): boolean {
+		return this.spec.keyed !== undefined;
+	}
+
 	start(): readonly Static<S>[] {
-		this.#set(sorted(this.spec.compute(), this.spec.order));
+		const { rows, rowOf } = this.spec.compute();
+		this.#rowOf = rowOf;
+		this.#set(sorted(rows, this.spec.order));
 		return this.rows;
 	}
 
 	ask(context: Context): void {
-		this.#tell(sorted(this.spec.compute(), this.spec.order), context);
+		const { rows, rowOf } = this.spec.compute();
+		this.#rowOf = rowOf;
+		const after = sorted(rows, this.spec.order);
+		const ops = sortedSplices(this.rows, after, this.spec.order);
+		if (ops.length === 0) return;
+		this.#set(after);
+		this.#tell(after, ops, context);
 	}
 
 	patch(keys: ReadonlySet<string>, context: Context): void {
 		// Only a keyed list is patched: the World patches the sources by what they show.
 		const keyed = this.spec.keyed!;
-		const { order } = this.spec;
-		let after: Static<S>[] | undefined;
+		const out: Static<S>[] = [];
+		const into: Static<S>[] = [];
 		for (const key of keys) {
 			const before = this.#byKey.get(key);
-			const now = keyed.rowOf(key);
-			if (before === undefined && now === undefined) continue;
-			after ??= [...this.rows];
-			if (before !== undefined) after.splice(lowerBound(after, before, order), 1);
-			if (now !== undefined) after.splice(lowerBound(after, now, order), 0, now);
+			const now = this.#rowOf(key);
+			if (
+				before === undefined
+					? now === undefined
+					: now !== undefined && sameValue(before as JsonValue, now as JsonValue)
+			)
+				continue;
+			if (before !== undefined) out.push(before);
+			if (now !== undefined) into.push(now);
 		}
-		if (after !== undefined) this.#tell(after, context);
+		if (out.length === 0 && into.length === 0) return;
+		const { order } = this.spec;
+		into.sort((a, b) => order.compare(a, b));
+		const n = this.rows.length;
+		const k = out.length + into.length;
+		const { after, ops } = k * Math.log2(n + 1) > n ? this.#pass(out, into, keyed) : this.#oneByOne(out, into);
+		for (const row of out) this.#byKey.delete(keyed.keyOf(row));
+		for (const row of into) this.#byKey.set(keyed.keyOf(row), row);
+		this.rows = after;
+		this.#tell(after, ops, context);
 	}
 
 	partyKeys(): Iterable<string> | undefined {
 		return this.spec.keyed?.of === "parties" ? this.#byKey.keys() : undefined;
 	}
 
+	showsParty(key: string): boolean {
+		return this.#byKey.has(key);
+	}
+
 	end(error: unknown): void {
 		this.#observer.end({ kind: "failed", error });
 	}
 
-	/** Tells the splices from the rows told last to `after` (in order), when anything changed. */
-	#tell(after: Static<S>[], context: Context): void {
-		const ops = sortedSplices(this.rows, after, this.spec.order);
-		if (ops.length === 0) return;
-		this.#set(after);
+	/** The patched rows' places by binary search: `out` (rows told) where they are, `into` (sorted) where they go. */
+	#oneByOne(out: readonly Static<S>[], into: readonly Static<S>[]): Spliced<S> {
+		const { order } = this.spec;
+		const removed = out.map((row) => lowerBound(this.rows, row, order)).sort((a, b) => a - b);
+		const gaps = into.map((row) => lowerBound(this.rows, row, order));
+		return splicedFrom(this.rows, removed, into, gaps);
+	}
+
+	/**
+	 * The patched rows' places in one pass over the rows: each told row whose key is patched (`out`) dropped, by a Map
+	 * read, and `into` (sorted) merged in.
+	 */
+	#pass(out: readonly Static<S>[], into: readonly Static<S>[], keyed: Keyed<Static<S>>): Spliced<S> {
+		const { order } = this.spec;
+		const leaving = new Set(out.map((row) => keyed.keyOf(row)));
+		const removed: number[] = [];
+		const gaps: number[] = [];
+		let j = 0;
+		for (let i = 0; i < this.rows.length; i++) {
+			const row = this.rows[i]!;
+			while (j < into.length && order.compare(into[j]!, row) < 0) {
+				gaps.push(i);
+				j++;
+			}
+			if (leaving.has(keyed.keyOf(row))) removed.push(i);
+		}
+		while (j++ < into.length) gaps.push(this.rows.length);
+		return splicedFrom(this.rows, removed, into, gaps);
+	}
+
+	/** Tells `ops`, which turn the rows told before into `after`. */
+	#tell(after: readonly Static<S>[], ops: Op[], context: Context): void {
 		try {
 			this.#observer.advance({ kind: "value", value: after, ops, retired: false }, context);
 		} catch (error) {
@@ -136,7 +216,7 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 		}
 	}
 
-	/** Keeps `rows` as the rows told, by key too for a keyed list. */
+	/** Keeps `rows` as the rows told, by key too for a keyed list (a whole computation's). */
 	#set(rows: readonly Static<S>[]): void {
 		this.rows = rows;
 		const keyed = this.spec.keyed;
@@ -144,6 +224,46 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 		this.#byKey.clear();
 		for (const row of rows) this.#byKey.set(keyed.keyOf(row), row);
 	}
+}
+
+/** A patch's result: the rows after it and the splices that make them of the rows before. */
+type Spliced<S extends Schema> = { readonly after: Static<S>[]; readonly ops: Op[] };
+
+/** One op of a source's change (Chord's delta op; its module is not part of the API). */
+type Op = ReturnType<typeof sortedSplices>[number];
+
+/**
+ * `rows` with the rows at the sorted indexes `removed` taken out and `into` (sorted) put in at their gaps `gaps` (each
+ * the index in `rows` it goes before), and the ascending splices that do it: each removal and insertion in the order of
+ * its place in `rows`, an insertion before a removal at the same place, at its index in the array as the splices before
+ * it left it (as `sortedSplices` gives them).
+ */
+function splicedFrom<S extends Schema>(
+	rows: readonly Static<S>[],
+	removed: readonly number[],
+	into: readonly Static<S>[],
+	gaps: readonly number[],
+): Spliced<S> {
+	const after: Static<S>[] = [];
+	const ops: Op[] = [];
+	let from = 0;
+	let i = 0;
+	let j = 0;
+	while (i < removed.length || j < into.length) {
+		const put = j < into.length && (i >= removed.length || gaps[j]! <= removed[i]!);
+		const at = put ? gaps[j]! : removed[i]!;
+		for (; from < at; from++) after.push(rows[from]!);
+		if (put) {
+			ops.push(["p", [], after.length, 0, [into[j]! as JsonValue]]);
+			after.push(into[j++]!);
+		} else {
+			ops.push(["p", [], after.length, 1, []]);
+			from++;
+			i++;
+		}
+	}
+	for (; from < rows.length; from++) after.push(rows[from]!);
+	return { after, ops };
 }
 
 /** One attached computed value (see the file's head). */
@@ -160,6 +280,14 @@ export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource
 
 	get shows(): Shows | undefined {
 		return this.spec.shows;
+	}
+
+	patches(key: string): boolean {
+		return this.spec.keys.includes(key);
+	}
+
+	showsParty(key: string): boolean {
+		return this.spec.shows === "parties" && this.spec.keys.includes(key);
 	}
 
 	start(): T {
