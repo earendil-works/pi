@@ -68,6 +68,7 @@ import {
 	valuesOf,
 	waitLive,
 } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 import { Store as FollowedStore, followedWorld, serveFollowed } from "./fixtures/followed.ts";
 
 /** Every remote object bound while this file runs, weakly. */
@@ -695,7 +696,7 @@ describe("keyed state members (slice 6a §12)", () => {
 		const { host, errors } = await persistedNotes(store, persistedMemo(2));
 		const provider = await host.get(NoteStore, {}, context);
 		const view = host.hold(NoteView, { id: "a", copy: 1 }, context);
-		await vi.waitFor(() => expect(view.state.value.kind).toBe("failed"));
+		await waitFor(() => expect(view.state.value.kind).toBe("failed"));
 		expect(view.state.value).toMatchObject({
 			kind: "failed",
 			cause: { kind: "waiting", error: { message: expect.stringContaining("cannot migrate") } },
@@ -818,7 +819,9 @@ describe("a reference's grant (review round 2, Sol 1 and 4)", () => {
 		const held = client.hold(Desk, {}, context);
 		// Loading: every grantable member is there, its calls park until the binding decides.
 		expect(held.write).toBeDefined();
-		await expect.poll(() => held.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+		await waitFor(async () =>
+			expect(await (() => held.state.value)()).toMatchObject({ kind: "failed", cause: { kind: "denied" } }),
+		);
 		expect([[...held.granted], held.write]).toEqual([[], undefined]);
 		await client.close(context);
 		await server.close(context);
@@ -977,7 +980,7 @@ describe("a reference's grant (review round 2, Sol 1 and 4)", () => {
 			"one",
 		]);
 		gate.resolve();
-		await expect.poll(() => ref.state.value.kind).toBe("live");
+		await waitFor(async () => expect(await (() => ref.state.value.kind)()).toBe("live"));
 		expect([[...ref.granted], ref.number]).toEqual([[], undefined]);
 		await host.close(context);
 	});
@@ -1002,7 +1005,7 @@ describe("a reference's grant is its own binding's (review round 2, granttest F4
 		await waitLive(first);
 		expect([...first.granted]).toEqual(["f0", "reader", "s0"]);
 		links[1].close();
-		await expect.poll(() => first.state.value.kind).toBe("loading");
+		await waitFor(async () => expect(await (() => first.state.value.kind)()).toBe("loading"));
 		const second = client.hold(Flagged, {}, context);
 		expect([second.state.value.kind, [...second.granted]]).toEqual(["loading", []]);
 		await client.close(context);
@@ -1030,7 +1033,9 @@ describe("a reference's grant is its own binding's (review round 2, granttest F4
 		await host.load([{ name: "test", facet }], context);
 		const current = await host.get(V2, {}, context);
 		const older = host.hold(V1, {}, context);
-		await expect.poll(() => older.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
+		await waitFor(async () =>
+			expect(await (() => older.state.value)()).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }),
+		);
 		expect([[...current.granted], [...older.granted]]).toEqual([["reader", "s1"], []]);
 		await host.close(context);
 	});

@@ -178,7 +178,7 @@ export async function fleet(
 
 /** Waits until `ready()` holds, polling every 10 ms, for at most `ms`. */
 export async function until(ready: () => boolean): Promise<void> {
-	const done = pendingWait("until");
+	const done = pendingWait(() => "until");
 	try {
 		while (!ready()) await new Promise((resolve) => setTimeout(resolve, 10));
 	} finally {

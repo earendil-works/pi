@@ -25,6 +25,7 @@ import type { RolloutHost } from "../../../src/node/plugins/index.ts";
 import type { Workers } from "../../../src/node/workers/index.ts";
 import { constant } from "../../../src/state/index.ts";
 import { expectCollected, holdNextCommit, memoryStore } from "../../support.ts";
+import { waitFor } from "../../wait-for.ts";
 import { Control, Reports, type WorkerBehaviour } from "../fixtures/workers/control.ts";
 import { context, ENTRY, type Fleet, fleet, Notes, Session, type TestPrincipal, until } from "./support.ts";
 
@@ -414,11 +415,9 @@ describe("failures stay until retry or a rollout (R2)", () => {
 		try {
 			behaviours.set("S2", { connect: false });
 			const silent = server.hold(Notes, { id: "S2" }, context);
-			await vi.waitFor(() => expect(stateOf(workers.state.value, "S2")?.status).toBe("starting"), {
-				timeout: 5_000,
-			});
+			await waitFor(() => expect(stateOf(workers.state.value, "S2")?.status).toBe("starting"));
 			await vi.advanceTimersByTimeAsync(60_000);
-			await vi.waitFor(() => expect(stateOf(workers.state.value, "S2")?.status).toBe("failed"), { timeout: 5_000 });
+			await waitFor(() => expect(stateOf(workers.state.value, "S2")?.status).toBe("failed"));
 			expect(stateOf(workers.state.value, "S2")?.error?.message).toBe("worker failed to start");
 			expect(errors.findLast(({ kind }) => kind === "worker_failed")).toMatchObject({
 				error: { message: expect.stringContaining("did not start within 60 s") },
@@ -437,9 +436,7 @@ describe("failures stay until retry or a rollout (R2)", () => {
 			const notes = server.hold(Notes, { id: "S1" }, context);
 			// The incarnation comes with the link's handshake, after `started` cleared the start timer: a forked worker
 			// connects in its own time, so advancing the clock before it would fire the timer (CI flake).
-			await vi.waitFor(() => expect(stateOf(workers.state.value, "S1")?.incarnation).toBeDefined(), {
-				timeout: 5_000,
-			});
+			await waitFor(() => expect(stateOf(workers.state.value, "S1")?.incarnation).toBeDefined());
 			expect(stateOf(workers.state.value, "S1")?.status).toBe("starting");
 			await vi.advanceTimersByTimeAsync(120_000);
 			expect(stateOf(workers.state.value, "S1")?.status).toBe("starting");
@@ -1530,7 +1527,7 @@ describe("a start a rollout recovers loads that rollout's set; later rollouts sh
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		try {
 			const first = plugins.rollout([workers.step("first")], good, context);
-			await vi.waitFor(() => expect(attempts()).toBe(2), { timeout: 5_000 });
+			await waitFor(() => expect(attempts()).toBe(2));
 			let settled = false;
 			const second = plugins.rollout([workers.step("second")], good, context).finally(() => {
 				settled = true;

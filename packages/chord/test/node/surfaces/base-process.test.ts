@@ -7,9 +7,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { inBaseChild } from "../../../src/node/surfaces/base-process.ts";
+import { waitFor } from "../../wait-for.ts";
 import { holdPipe, readerHolds, untilHeld } from "../pipes.ts";
 
 /** A directory with a one-line valid entry. */
@@ -94,7 +95,7 @@ describe("the context", () => {
 			await untilHeld(join(dir, "held.mjs"));
 			controller.abort(new Error("cancel Apply"));
 			await expect(scanning).rejects.toThrow("cancel Apply");
-			await vi.waitFor(() => expect(readerHolds(join(dir, "held.mjs"))).toBe(false), { timeout: 5_000 });
+			await waitFor(() => expect(readerHolds(join(dir, "held.mjs"))).toBe(false));
 			held.close();
 		},
 	);

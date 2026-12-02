@@ -29,6 +29,7 @@ import { addressParam, HostData } from "../../../src/node/app/data.ts";
 import { AppInfo, type AppOptions } from "../../../src/node/app/index.ts";
 import { PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { changesOf, flushed, rejection } from "../../support.ts";
+import { waitFor } from "../../wait-for.ts";
 import { send } from "../http/support.ts";
 import { holdPipe, readerHolds, untilHeld } from "../pipes.ts";
 import { gitRepository, writePlugin } from "../plugins/support.ts";
@@ -318,7 +319,7 @@ describe("applying changes one after another", () => {
 		const edit = async (text: string): Promise<void> => {
 			const seen = marks.length;
 			await writeFile(join(root, "echo", "server.ts"), ECHO_SERVER.replace('"echo"', JSON.stringify(text)));
-			await vi.waitFor(() => expect(marks.length).toBeGreaterThan(seen), { timeout: 5_000 });
+			await waitFor(() => expect(marks.length).toBeGreaterThan(seen));
 		};
 		try {
 			await edit("v2");
@@ -535,9 +536,7 @@ describe("base code", () => {
 				await new Promise((resolve) => setTimeout(resolve, 200));
 				expect(app.plugins.state.value.base).toEqual([]);
 				await writeFile(changed, "export const changed = 1;");
-				await vi.waitFor(() => expect(app.plugins.state.value.base).toEqual([realpathSync(changed)]), {
-					timeout: 5_000,
-				});
+				await waitFor(() => expect(app.plugins.state.value.base).toEqual([realpathSync(changed)]));
 			} finally {
 				await app.close(context);
 			}
@@ -696,9 +695,7 @@ describe("bases built after the listen", () => {
 				fd = -1;
 				await old.app.basesBuilt;
 				await writeFile(join(dir, "go"), "");
-				await vi.waitFor(async () => expect(await readFile(join(dir, "result"), "utf8")).toBe("lazy"), {
-					timeout: 5_000,
-				});
+				await waitFor(async () => expect(await readFile(join(dir, "result"), "utf8")).toBe("lazy"));
 			} finally {
 				if (fd >= 0) closeSync(fd);
 				await next.app.close(context);
@@ -759,7 +756,7 @@ describe("bases built after the listen", () => {
 			expect((await send(port, "GET", "/_chord/web/base")).status).toBe(503);
 			expect((await send(port, "GET", "/_chord/owner")).status).toBe(200);
 			const notes = app.host.hold(Notes, { id: "p1" }, context);
-			await vi.waitFor(() => expect(notes.state.value.kind).toBe("failed"));
+			await waitFor(() => expect(notes.state.value.kind).toBe("failed"));
 			expect(notes.state.value).toMatchObject({ cause: { error: { message: "worker failed to start" } } });
 			notes.release();
 		} finally {
@@ -782,9 +779,7 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 			const base = app.web!.base;
 			expect((await app.applyChanges(context)).restartNeeded).toEqual([]);
 			await writeFile(join(dir, "dep.ts"), "export const v = 2;\n");
-			await vi.waitFor(() => expect(app.plugins.state.value.base).toEqual([join(dir, "dep.ts")]), {
-				timeout: 5_000,
-			});
+			await waitFor(() => expect(app.plugins.state.value.base).toEqual([join(dir, "dep.ts")]));
 			const result = await app.applyChanges(context);
 			expect(result.restartNeeded).toEqual([join(dir, "dep.ts")]);
 			expect(result.steps.map(({ name, hosts }) => `${name} ${hosts.map(({ kind }) => kind).join(",")}`)).toEqual([
@@ -874,7 +869,7 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 					await Promise.race([applied, new Promise((resolve) => setTimeout(() => resolve("pending"), 400))]),
 				).toBe("settled");
 				// Only the test's own end of the pipe stays: the watcher never keeps it open for a read that waits.
-				await vi.waitFor(() => expect(opened()).toBe(1));
+				await waitFor(() => expect(opened()).toBe(1));
 			} finally {
 				held.close();
 				await app.close(context);

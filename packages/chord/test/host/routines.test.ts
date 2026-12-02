@@ -42,6 +42,7 @@ import {
 	type TestPrincipal,
 	transported,
 } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 
 /** What an `on` handler gets: a watch's value call. */
 type WatchValueCall<T> = Extract<WatchCall<T>, { kind: "value" }>;
@@ -750,7 +751,7 @@ describe("on", () => {
 			});
 		});
 		// 0 → 1 → 2 → 3, then the write of 3 changes nothing and nothing calls again (waited for, not timed: Opus F3).
-		await vi.waitFor(() => expect(calls).toBe(4), { timeout: 2_000 });
+		await waitFor(() => expect(calls).toBe(4));
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect(calls).toBe(4);
 	});

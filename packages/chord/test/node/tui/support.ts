@@ -108,7 +108,7 @@ export class Launched {
 	 * timeout is the hang guard, and names this wait with its pattern.
 	 */
 	async waitFor(pattern: RegExp, from = 0): Promise<RegExpMatchArray> {
-		const done = pendingWait(`waitFor ${pattern}`);
+		const done = pendingWait(() => `waitFor ${pattern}`);
 		try {
 			for (;;) {
 				const found = this.output.slice(from).match(pattern);

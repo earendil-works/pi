@@ -602,7 +602,7 @@ describe("a stall of the server (slice 15 §4)", () => {
 
 /** Resolves once `done` holds, polling; no deadline of its own (the case's timeout, naming this wait). */
 async function until(done: () => boolean): Promise<void> {
-	const ended = pendingWait("until");
+	const ended = pendingWait(() => "until");
 	try {
 		while (!done()) await new Promise((resolve) => setTimeout(resolve, 10));
 	} finally {

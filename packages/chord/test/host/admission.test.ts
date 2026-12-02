@@ -76,6 +76,7 @@ import {
 	tickLabel,
 	valuesOf,
 } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 import { Store as FollowedStore, followedWorld, serveFollowed, upstreamFailure } from "./fixtures/followed.ts";
 
 /** Every decision declared while this file runs, weakly. */
@@ -390,7 +391,7 @@ describe("a denial's message (slice 15 §2)", () => {
 		const built: string[] = [];
 		const { h, set } = await served({ built, admit }, { mode: "deny:noShare" });
 		const doc = h.hold(Doc, { id: "a" }, context);
-		await vi.waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
+		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
 		expect(told((doc.state.value as { cause: { error: unknown } }).cause.error)).toEqual({
 			code: "forbidden",
 			message: "no access",
@@ -428,10 +429,10 @@ describe("a denial's message (slice 15 §2)", () => {
 		const built: string[] = [];
 		const { h, set } = await served({ built, admit }, { mode: "deny:first" });
 		const doc = h.hold(Doc, { id: "a" }, context);
-		await vi.waitFor(() => expect(messageOf(doc)).toMatchObject({ key: "first" }));
+		await waitFor(() => expect(messageOf(doc)).toMatchObject({ key: "first" }));
 		const started = decisions.length;
 		await set("deny:second");
-		await vi.waitFor(() => expect(messageOf(doc)).toMatchObject({ key: "second" }));
+		await waitFor(() => expect(messageOf(doc)).toMatchObject({ key: "second" }));
 		expect([built, decisions.length - started]).toEqual([[], 0]);
 		await h.close(context);
 	});
@@ -446,16 +447,16 @@ describe("a denial's message (slice 15 §2)", () => {
 			);
 		const { h, set } = await served({ built: [], admit }, { mode: "plain" });
 		const doc = h.hold(Doc, { id: "a" }, context);
-		await vi.waitFor(() => expect(doc.state.value).toMatchObject({ cause: { error: { message: reason } } }));
+		await waitFor(() => expect(doc.state.value).toMatchObject({ cause: { error: { message: reason } } }));
 		await set("message");
-		await vi.waitFor(() => expect(messageOf(doc)).toEqual(message));
+		await waitFor(() => expect(messageOf(doc)).toEqual(message));
 		await h.close(context);
 	});
 
 	it("that is no message as data breaks the attempt, reported once", async () => {
 		const { h, errors } = await served({ built: [], admit }, { mode: "bad" });
 		const doc = h.hold(Doc, { id: "a" }, context);
-		await vi.waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
+		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
 		expect(reports(errors)).toEqual([
 			"activation_failed: test.doc(a): its denial's message is no message as data (MessageSchema): no access",
 		]);
@@ -560,10 +561,10 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		// The factory's value is the first one's: an equal decision is that decision.
 		expect(built[0]).toMatchObject({ level: 1, tags: ["x"], n: 0 });
 		await set("data");
-		await vi.waitFor(() => expect(built).toHaveLength(2));
+		await waitFor(() => expect(built).toHaveLength(2));
 		expect(built[1]).toMatchObject({ level: 2 });
 		await set("fewer");
-		await vi.waitFor(() => expect([...thing.granted]).toEqual(["adder", "add"]));
+		await waitFor(() => expect([...thing.granted]).toEqual(["adder", "add"]));
 		expect(built).toHaveLength(3);
 		await h.close(context);
 	});
@@ -573,7 +574,7 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		await set("fewer");
 		const thing = await h.get(Picked, {}, context);
 		await set("unknown");
-		await vi.waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
+		await waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
 		expect(reports(errors)).toEqual([
 			'activation_failed: eq.thing: its admission granted "nope": no tick of its contract',
 		]);
@@ -584,7 +585,7 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		const { h, set, errors } = await picked();
 		await set("member");
 		const thing = h.hold(Picked, {}, context);
-		await vi.waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
+		await waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
 		expect(reports(errors)).toEqual([
 			'activation_failed: eq.thing: its admission granted "add": no tick of its contract',
 		]);
@@ -595,12 +596,12 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		const { h, set } = await picked();
 		await set("denied");
 		const thing = h.hold(Picked, {}, context);
-		await vi.waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
+		await waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
 		const shown = thing.state.value;
 		await set("deniedAgain");
 		expect(thing.state.value).toBe(shown);
 		await set("otherMessage");
-		await vi.waitFor(() => expect(thing.state.value).not.toBe(shown));
+		await waitFor(() => expect(thing.state.value).not.toBe(shown));
 		expect(thing.state.value).toMatchObject({ cause: { error: { details: { message: { params: [2, "a"] } } } } });
 		await h.close(context);
 	});
@@ -1788,9 +1789,9 @@ describe("over a link", () => {
 		const { server, client, set } = await overLink({ built: [], admit: messageAdmit });
 		await set("deny:noShare");
 		const doc = client.hold(Doc, { id: "a" }, context);
-		await vi.waitFor(() => expect(messageOf(doc)).toEqual({ namespace: "docs", key: "noShare", params: ["owner"] }));
+		await waitFor(() => expect(messageOf(doc)).toEqual({ namespace: "docs", key: "noShare", params: ["owner"] }));
 		await set("deny:later");
-		await vi.waitFor(() => expect(messageOf(doc)).toMatchObject({ key: "later" }));
+		await waitFor(() => expect(messageOf(doc)).toMatchObject({ key: "later" }));
 		doc.release();
 		await client.close(context);
 		await server.close(context);
@@ -1920,11 +1921,11 @@ describe("over a link", () => {
 			await set("read");
 			const first = { attempts: attempts.length, decisions: decisions.length };
 			const doc = client.hold(Doc, { id: "a" }, context);
-			await vi.waitFor(() => expect(role(doc)).toBe("reader"));
+			await waitFor(() => expect(role(doc)).toBe("reader"));
 			for (let regrant = 1; regrant <= 20; regrant++) {
 				const mode = regrant % 2 === 1 ? "write" : "read";
 				await set(mode);
-				await vi.waitFor(() => expect(role(doc)).toBe(mode === "write" ? "writer" : "reader"));
+				await waitFor(() => expect(role(doc)).toBe(mode === "write" ? "writer" : "reader"));
 			}
 			await delivered();
 			const made = {

@@ -43,7 +43,7 @@ export function aborted(signal: AbortSignal): Promise<never> {
  * load: the case's timeout is the hang guard, and names this wait).
  */
 export async function eventually(check: () => boolean | Promise<boolean>): Promise<void> {
-	const done = pendingWait("eventually");
+	const done = pendingWait(() => "eventually");
 	try {
 		while (!(await check())) await flush();
 	} finally {

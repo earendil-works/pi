@@ -22,6 +22,7 @@ import { type BuiltFacet, createPlugins, discoverPlugins, type PluginRoot } from
 import { type PluginsState, PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { Batch } from "../../../src/state/internal.ts";
 import { changesOf, delivered } from "../../support.ts";
+import { waitFor } from "../../wait-for.ts";
 import { makePipe } from "../pipes.ts";
 import { KINDS, settleFileEvents, tempRoot, writeFiles, writePlugin } from "./support.ts";
 
@@ -255,9 +256,7 @@ describe("the watcher's marks", () => {
 		expect(watcher.value).toMatchObject({ set: true, dirty: ["@test/b"] });
 		await writeFile(join(base, "core.ts"), "export {};");
 		watcher.mark(join(base, "core.ts"));
-		await vi.waitFor(() => expect(watcher.value).toMatchObject({ base: [join(base, "core.ts")] }), {
-			timeout: 5_000,
-		});
+		await waitFor(() => expect(watcher.value).toMatchObject({ base: [join(base, "core.ts")] }));
 		watcher.close();
 	});
 
@@ -279,9 +278,7 @@ describe("the watcher's marks", () => {
 		expect(watcher.value).toMatchObject({ base: [] });
 		// A real event on the file: its directory is watched.
 		await writeFile(join(elsewhere, "entry.ts"), "export {};");
-		await vi.waitFor(() => expect(watcher.value).toMatchObject({ base: [join(elsewhere, "entry.ts")] }), {
-			timeout: 5_000,
-		});
+		await waitFor(() => expect(watcher.value).toMatchObject({ base: [join(elsewhere, "entry.ts")] }));
 		expect(base).not.toBe(elsewhere);
 		watcher.close();
 	});
@@ -317,7 +314,7 @@ describe("the watcher's marks", () => {
 		const changes = changesOf(await watcher.watch(context));
 		await writeFile(join(root, "a", "node_modules-free.ts"), "export {};");
 		await writeFiles(join(root, "b", "node_modules", "pkg"), { "index.js": "" });
-		await vi.waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["@test/a"] }), { timeout: 5_000 });
+		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["@test/a"] }));
 		await delivered();
 		expect(changes.at(-1)).toMatchObject({ kind: "value", value: { dirty: ["@test/a"] } });
 		watcher.close();
@@ -453,7 +450,7 @@ describe("the watcher and single-file plugins (slice 12 §4)", () => {
 		await writeFiles(root, { "hello.server.ts": "" });
 		// The write's own event is taken before the snapshot (under load it could come during the discovery below and
 		// mark `set` after it, as a later change would).
-		await vi.waitFor(() => expect(watcher.value).toMatchObject({ set: true }), { timeout: 5_000 });
+		await waitFor(() => expect(watcher.value).toMatchObject({ set: true }));
 		watcher.mark(join(root, "hello.server.ts"));
 		expect(watcher.value).toMatchObject({ set: true, dirty: [] });
 		const seen = watcher.discoverySnapshot();
@@ -522,10 +519,10 @@ describe("the watcher, fix round 1", () => {
 	it("watches a directory that appears later, and marks the files in it", async () => {
 		const { root, watcher } = await watched();
 		await writeFiles(join(root, "a", "lib"), { "first.ts": "" });
-		await vi.waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["@test/a"] }), { timeout: 5_000 });
+		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["@test/a"] }));
 		watcher.applied(["@test/a"], watcher.snapshot(["@test/a"]));
 		await writeFile(join(root, "a", "lib", "second.ts"), "export {};");
-		await vi.waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["@test/a"] }), { timeout: 5_000 });
+		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["@test/a"] }));
 		watcher.close();
 	});
 });
@@ -534,7 +531,7 @@ describe("the watcher and links", () => {
 	it("survives a link loop created under a root (its stat never escapes the callback) and still marks it (Sol)", async () => {
 		const { root, watcher } = await watched();
 		await symlink("loop", join(root, "a", "loop"));
-		await vi.waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["@test/a"] }), { timeout: 5_000 });
+		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["@test/a"] }));
 		watcher.close();
 	});
 });
@@ -554,7 +551,7 @@ describe("base code compared with what the running bases read (p3 step 0a)", () 
 
 	/** Waits until the watcher's `base` mark names `files`. */
 	async function baseIs(watcher: PluginWatcher, files: readonly string[]): Promise<void> {
-		await vi.waitFor(() => expect(watcher.value).toMatchObject({ base: files }), { timeout: 5_000 });
+		await waitFor(() => expect(watcher.value).toMatchObject({ base: files }));
 		await settleFileEvents();
 	}
 
@@ -688,14 +685,14 @@ describe("base code compared with what the running bases read (p3 step 0a)", () 
 			// The first comparison is held at its read; a second one is queued behind it, not reading beside it.
 			void watcher.recordBase(new Map([[file, hashOf("as built")]]));
 			watcher.mark(file);
-			await vi.waitFor(() => expect(opens(file)).toBe(1));
+			await waitFor(() => expect(opens(file)).toBe(1));
 			await settled();
 			expect(opens(file)).toBe(1);
 			// The first read gets other bytes: marked.
 			first!();
 			await baseIs(watcher, [file]);
 			// Only now does the second read open the file, and it decides: the recorded bytes.
-			await vi.waitFor(() => expect(opens(file)).toBe(2));
+			await waitFor(() => expect(opens(file)).toBe(2));
 			await writeFile(file, "as built");
 			second!();
 			await baseIs(watcher, []);
@@ -790,7 +787,7 @@ describe('base changes named for a restart (decision "A base change answers rest
 			const [read] = hold(file, 1);
 			await writeFile(file, "v2");
 			watcher.mark(file);
-			await vi.waitFor(() => expect(reads.waiting.get(file)).toEqual([]));
+			await waitFor(() => expect(reads.waiting.get(file)).toEqual([]));
 			const controller = new AbortController();
 			const aborted = watcher.changedBase(withAbortSignal(controller.signal, context));
 			controller.abort(new Error("cancel Apply"));
@@ -812,7 +809,7 @@ describe('base changes named for a restart (decision "A base change answers rest
 		await watcher.recordBase(new Map([[file, hashOf("v1")]]));
 		const [read] = hold(file, 1);
 		watcher.mark(file);
-		await vi.waitFor(() => expect(reads.waiting.get(file)).toEqual([]));
+		await waitFor(() => expect(reads.waiting.get(file)).toEqual([]));
 		await writeFile(file, "v2");
 		const answer = watcher.changedBaseNow();
 		watcher.close();
@@ -845,7 +842,7 @@ describe('base changes named for a restart (decision "A base change answers rest
 		await settleFileEvents();
 		const file = join(dir, "new.ts");
 		await writeFile(file, "hi");
-		await vi.waitFor(() => expect(watcher.value).toMatchObject({ base: [file] }), { timeout: 5_000 });
+		await waitFor(() => expect(watcher.value).toMatchObject({ base: [file] }));
 		await watcher.recordBase(new Map([[file, hashOf("hi")]]));
 		expect(watcher.value).toMatchObject({ base: [file] });
 		expect(await watcher.changedBase(context)).toEqual([file]);
@@ -1429,7 +1426,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 				(files) => ({ files }),
 				(error: Error) => ({ error: error.message }),
 			);
-			await vi.waitFor(() => expect(opens(file)).toBe(before + 1));
+			await waitFor(() => expect(opens(file)).toBe(before + 1));
 			watcher.close();
 			const settled = await Promise.race([answer, new Promise((resolve) => setTimeout(() => resolve("held"), 150))]);
 			expect(settled).toEqual({ error: "plugins: the watcher closed" });
@@ -1453,11 +1450,11 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 					(files) => ({ files }),
 					(error: Error) => ({ error: error.message }),
 				);
-				await vi.waitFor(() => expect(opens(file)).toBe(before + 1));
+				await waitFor(() => expect(opens(file)).toBe(before + 1));
 				watcher.mark(file);
 				sweepRead!();
 				// The sweep's comparison found the edit and the sweep ended; the event's comparison is held at its read.
-				await vi.waitFor(() => expect(opens(file)).toBe(before + 2));
+				await waitFor(() => expect(opens(file)).toBe(before + 2));
 				await new Promise((resolve) => setTimeout(resolve, 50));
 				watcher.close();
 				const settled = await Promise.race([
@@ -1593,14 +1590,14 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 						() => "settled",
 					);
 					// Eight reads open (held), the other 24 waiting for a descriptor.
-					await vi.waitFor(() => expect(opened()).toBe(8));
+					await waitFor(() => expect(opened()).toBe(8));
 					if (how === "close") watcher.close();
 					else controller.abort(new Error("cancel Apply"));
 					expect(
 						await Promise.race([answer, new Promise((resolve) => setTimeout(() => resolve("held"), 150))]),
 					).toBe("settled");
 					for (const release of releases) release();
-					await vi.waitFor(() => expect(files.filter(selfHolds)).toEqual([]));
+					await waitFor(() => expect(files.filter(selfHolds)).toEqual([]));
 					expect(opened()).toBe(8);
 				} finally {
 					for (const release of releases) release();
@@ -1642,7 +1639,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 				const controller = new AbortController();
 				const answer = watcher.changedBase(withAbortSignal(controller.signal, context));
 				// The new file's comparison finished (base set), the recorded one's read held: the caller leaves.
-				await vi.waitFor(() => expect(watcher.value).toMatchObject({ base: [fresh] }));
+				await waitFor(() => expect(watcher.value).toMatchObject({ base: [fresh] }));
 				controller.abort(new Error("cancel Apply"));
 				await expect(answer).rejects.toThrow("cancel Apply");
 				rmSync(fresh);
@@ -1667,7 +1664,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 				const [release] = hold(a, 1);
 				const before = opens(a);
 				const first = watcher.changedBase(context);
-				await vi.waitFor(() => expect(opens(a)).toBe(before + 1));
+				await waitFor(() => expect(opens(a)).toBe(before + 1));
 				writeFileSync(b, "new B");
 				release!();
 				expect(await first).toEqual([a]);
@@ -1750,7 +1747,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 				mkdirSync(feature);
 				const [release] = hold(feature, 1);
 				const first = watcher.changedBase(context);
-				await vi.waitFor(() => expect(reads.lists.get(feature)).toBe(1));
+				await waitFor(() => expect(reads.lists.get(feature)).toBe(1));
 				rmSync(feature, { recursive: true });
 				release!();
 				expect(await first).toEqual([]);
@@ -1775,7 +1772,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 				mkdirSync(feature, { recursive: true });
 				const [release] = hold(feature, 1);
 				const first = watcher.changedBase(context);
-				await vi.waitFor(() => expect(reads.lists.get(feature)).toBe(1));
+				await waitFor(() => expect(reads.lists.get(feature)).toBe(1));
 				rmSync(feature, { recursive: true });
 				release!();
 				expect(await first).toEqual([]);
@@ -1860,7 +1857,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 			const [child] = hold(feature, 1);
 			try {
 				const first = watcher.changedBase(context);
-				await vi.waitFor(() => expect([reads.lists.get(dir), reads.lists.get(feature)]).toEqual([1, 1]));
+				await waitFor(() => expect([reads.lists.get(dir), reads.lists.get(feature)]).toEqual([1, 1]));
 				rmSync(feature, { recursive: true });
 				parent();
 				child!();
