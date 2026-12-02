@@ -22,7 +22,7 @@ import { type SubtreeSessions, serveThingReferences } from "@earendil-works/p4/v
 import { eventually } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
-import { Board, TestArea, TestLeaf } from "./kinds.ts";
+import { Board, FIXED_FACET, resetFixed, TestArea, TestCrew, TestLeaf, TestRoom } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -60,7 +60,8 @@ const REFERENCES: PluginFacet<P4Principal> = {
 
 beforeEach(async () => {
 	CHOICES.clear();
-	w = await world(context, [REFERENCES]);
+	resetFixed();
+	w = await world(context, [REFERENCES, FIXED_FACET]);
 	store = await w.host.get(ThingsStore, {}, context);
 	pi = (await store.workspaces.children.page({ parent: "" }, 10, context)).items[0]!.workspace;
 });
@@ -271,6 +272,32 @@ describe("moving a workspace", () => {
 			store.setTick({ workspace: b, thing: b, party: caller, tick: "link", gives: false }, context),
 		]);
 		assert.equal(lines().get(w1)!.parent, linked.status === "fulfilled" ? b : a);
+	});
+
+	it("carries its fixed things and those below it with it: still linked there only, still fixed", async () => {
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const crew = await make(a, "Crew", TestCrew.name);
+		const room = await make(crew, "Room", TestRoom.name);
+		const fixedLinks = () =>
+			w
+				.rows("things")
+				.filter((row) => row.fixed === 1)
+				.map((row) => ({
+					thing: String(row.thing),
+					at: w
+						.rows("links")
+						.filter((link) => link.thing === row.thing)
+						.map((link) => String(link.workspace)),
+				}));
+		const before = fixedLinks();
+		assert.deepEqual(before.map(({ at }) => at).sort(), [[crew], [room]].sort());
+		await store.moveWorkspace({ parent: a, workspace: crew, to: b }, context);
+		assert.deepEqual(fixedLinks(), before);
+		assert.equal(lines().get(room)!.pathText, `${pi}/${b}/${crew}/${room}/`);
+		// A fixed thing never moves on its own (`moveThing` refuses it), and its workspace's move left it fixed.
+		const board = before.find(({ at }) => at[0] === crew)!.thing;
+		await refused(store.move({ workspace: b, from: crew, thing: board }, context), "invalid");
 	});
 
 	it("races an archive of itself in one order or the other, never in between", async () => {
