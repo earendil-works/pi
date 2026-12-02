@@ -1,0 +1,197 @@
+// Code mode's numbers (ERNDL-1252), every number a metric of the result format (`support/result.ts`), in two parts.
+// - Session workers of a launched `p4 server` (this checkout's source, or the release with `--release <dir>`), with the
+//   bench plugin (`plugins/cmbench/`: pi-ai's faux model running the scripts the bench sends, a tool that parks until
+//   stopped): idle with code mode installed and unused; the first script, send to settled (it compiles the wasm and
+//   starts the first thread), and later ones; settled after 1, 10, 50 and 100 scripts (flat after the first: each
+//   script's thread ends with it); one and three scripts computing at once, and one and three waiting on a parked
+//   nested call, each settled while they run (a worker thread with its VM each: no parking); another conversation's
+//   answer while three scripts compute, against one while none does; settled once they ended.
+// - In this process, Durable with code mode (`plugins/harness/codemode.ts`) on SQLite: a script that made 10 or 100
+//   calls, cut off by a close in its next call, from the reopen until it runs live again (the journal replayed).
+// The worker rows carry the 55 MiB budget in a release run (`--release`; from source a worker reads near twice a
+// release's: no budget), and such a run exits non-zero when a worker passed it.
+// A quick run (`P4_BENCH_QUICK=1`) starts 3 workers instead of 10 and times fewer scripts and replays.
+// Run from apps/p4, with Node 26, through heavy.sh bench:
+//   node --conditions=source --disable-warning=ExperimentalWarning bench/codemode.ts [--release <dir>]
+
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { type Context, BACKGROUND_CONTEXT as context, obj, str, untilAborted } from "@earendil-works/p4/v1";
+import {
+	createModels,
+	createRegistry,
+	defineExtension,
+	defineTool,
+	fauxAssistantMessage,
+	fauxProvider,
+	fauxText,
+	fauxToolCall,
+	Harness,
+} from "@earendil-works/p4/v1/worker";
+import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { sessionCodemode, workerSandbox } from "../plugins/harness/codemode.ts";
+import { COMMAND } from "../src/install.ts";
+import { benchCommand, Fleet } from "./support/fleet.ts";
+import { workerBudget } from "./support/memory.ts";
+import { benchResults, failOverBudget } from "./support/result.ts";
+
+const { release } = parseArgs({ options: { release: { type: "string" } } }).values;
+
+/** Node's arguments that run `p4`: the release installed in `--release`, else this checkout's source. */
+const P4 =
+	release === undefined
+		? COMMAND
+		: [join(release, "install", "node_modules", "@earendil-works", "p4", "dist", "p4.js")];
+console.log(`p4 from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`);
+
+const results = benchResults("codemode");
+
+/** How many workers the worker rows start, later scripts they time, and replays of each size. */
+const WORKERS = results.runs(10, 3);
+const LATER = results.runs(20, 10);
+const REPLAYS = results.runs(10, 3);
+
+/** The worker rows' budget: 55 MiB in a release run, none from source (`workerBudget`). */
+const BUDGET = workerBudget(release);
+
+/** The bench plugin. */
+const CMBENCH = { name: "cmbench", dir: fileURLToPath(new URL("./plugins/cmbench/", import.meta.url)) };
+
+/** The scripts the "after n scripts" rows read after, in all. */
+const AFTER = [10, 50, 100] as const;
+
+/** The worker rows on one fleet of `WORKERS` workers. */
+async function workers(): Promise<void> {
+	const root = await mkdtemp(join(tmpdir(), "p4-bench-codemode-"));
+	try {
+		const fleet = await Fleet.start(P4, join(root, "fleet"), CMBENCH, process.env, WORKERS);
+		await fleet.run(async () => {
+			const script = async () => {
+				const began = performance.now();
+				await benchCommand(fleet.dataDir, "cmbench.script");
+				return performance.now() - began;
+			};
+			results.memory("worker, idle, code mode installed and unused", await fleet.settled(), BUDGET);
+			const first = await script();
+			results.memory("worker, after 1 script", await fleet.settled(), BUDGET);
+			const later: number[] = [];
+			let run = 1;
+			for (const after of AFTER) {
+				for (; run < after; run++) {
+					const took = await script();
+					if (later.length < LATER) later.push(took);
+				}
+				results.memory(`worker, after ${after} scripts`, await fleet.settled(), BUDGET);
+			}
+			results.time("a script, send to settled, every worker at once (the first: the wasm compiled)", later, {
+				cold: first,
+			});
+			const idlePing = await benchCommand(fleet.dataDir, "cmbench.ping");
+			const phases = Date.now();
+			for (const [name, command] of [
+				["one script computing", "cmbench.spin-1"],
+				["three scripts computing at once", "cmbench.spin-3"],
+				["one script waiting on a parked call", "cmbench.wait-1"],
+				["three scripts waiting on a parked call", "cmbench.wait-3"],
+			] as const) {
+				await benchCommand(fleet.dataDir, command);
+				results.memory(`worker, ${name}`, await fleet.settled(), BUDGET);
+				if (command === "cmbench.spin-3") {
+					const busyPing = await benchCommand(fleet.dataDir, "cmbench.ping");
+					results.time("another conversation's answer while three scripts compute", busyPing as number[]);
+					results.time("another conversation's answer while none does", idlePing as number[]);
+				}
+				await benchCommand(fleet.dataDir, "cmbench.stop");
+			}
+			results.memory("worker, peak while scripts computed or waited", fleet.peaks(phases), BUDGET);
+			results.memory("worker, after the computing and waiting scripts ended", await fleet.settled(), BUDGET);
+		});
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+}
+
+/**
+ * A script that made `calls` calls and was cut off in its next one by a close, reopened `REPLAYS` times: from the
+ * reopen until its next call runs again, live (the journal replayed), ms.
+ */
+async function replays(calls: number): Promise<number[]> {
+	const times: number[] = [];
+	for (let i = 0; i < REPLAYS; i++) {
+		const root = await mkdtemp(join(tmpdir(), "p4-bench-replay-"));
+		try {
+			times.push(await replay(join(root, "durable.sqlite"), calls));
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	}
+	return times;
+}
+
+/** One replay of a script with `calls` journaled calls, on `file`: from the reopen until its next call runs again. */
+async function replay(file: string, calls: number): Promise<number> {
+	const faux = fauxProvider({ provider: "faux", models: [{ id: "m1" }] });
+	let blocked = Promise.withResolvers<void>();
+	const tools = defineExtension({
+		name: "bench.tools",
+		tools: [
+			defineTool({
+				name: "quick",
+				description: "Answers at once.",
+				parameters: obj({}),
+				structuredOutputSchema: str(),
+				replay: "safe",
+				execute: async () => ({ output: [{ type: "text", text: "ok" }], structuredOutput: "ok" }),
+			}),
+			defineTool({
+				name: "block",
+				description: "Waits until the harness closes.",
+				parameters: obj({}),
+				structuredOutputSchema: str(),
+				replay: "safe",
+				execute: async (_args, _api, ctx: Context) => {
+					blocked.resolve();
+					await untilAborted(ctx);
+					throw new Error("closed");
+				},
+			}),
+		],
+	});
+	const code = `for (let i = 0; i < ${calls}; i++) await tools.quick({});\nreturn await tools.block({});`;
+	faux.setResponses([fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" })]);
+	const open = async () => {
+		const registry = createRegistry();
+		registry.install(sessionCodemode({ worker: undefined }, workerSandbox));
+		registry.install(tools);
+		const models = createModels();
+		models.setProvider(faux.provider);
+		const harness = await Harness.open(await openNodeSqliteStorage(file), { models, registry }, context);
+		harness.resume();
+		return harness;
+	};
+	const first = await open();
+	const root = await first.root(context, { agent: { model: { provider: "faux", modelId: "m1" } } });
+	await root.submit({ type: "input", content: "go" }, context);
+	await blocked.promise;
+	await first.close(context);
+	blocked = Promise.withResolvers<void>();
+	faux.setResponses([fauxAssistantMessage([fauxText("done")])]);
+	const reopening = performance.now();
+	const second = await open();
+	await blocked.promise;
+	const took = performance.now() - reopening;
+	await second.close(context);
+	return took;
+}
+
+await workers();
+for (const calls of [10, 100] as const) {
+	const times = await replays(calls);
+	results.time(`replay: a script with ${calls} journaled calls, reopen to live`, times.slice(1), { cold: times[0]! });
+}
+await results.write();
+// A release run fails when a worker passed its budget, its JSON written for a look; a source run declares none.
+failOverBudget(results);
