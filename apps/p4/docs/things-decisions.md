@@ -1786,6 +1786,7 @@ builds it.
      - **A test kind for other plugins' tests** (`testModelProvider`, `/v1/testing`): its own store and its own
        `ModelDefinitions` and `ModelProviderCode` entries, shipped as source with the API so an installed release finds
        it.
+
 ## Machines as an interface (ERNDL-1261, 2026-12-03)
 
 204. DECIDED (the main session on the plan of [ERNDL-1261 p4: environments
