@@ -1,7 +1,9 @@
 import { SseDecoder } from "@earendil-works/pi-ai/utils/sse";
 
+/** A router model's state. */
 export type LlamaModelStatus = "unloaded" | "loading" | "loaded" | "downloading" | "sleeping";
 
+/** One model in a router's `/models` list. */
 export interface LlamaModelInfo {
 	id: string;
 	aliases?: string[];
@@ -44,6 +46,7 @@ export interface LlamaModelEvent {
 	data?: unknown;
 }
 
+/** Progress of a download or load: what happens, how far (0 to 1), and a detail such as the bytes done. */
 export interface LlamaProgress {
 	message: string;
 	ratio?: number;
@@ -148,6 +151,7 @@ export function formatBytes(bytes: number): string {
 	return `${value >= 10 ? value.toFixed(1) : value.toFixed(2)} ${unit}`;
 }
 
+/** A llama.cpp server URL without a trailing slash or `/v1`; throws for anything but http and https. */
 export function normalizeLlamaServerUrl(value: string): string {
 	const url = new URL(value.trim());
 	if (url.protocol !== "http:" && url.protocol !== "https:") {
@@ -170,6 +174,7 @@ function connectionErrorDetail(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
+/** A client for a llama.cpp router: lists, downloads, loads and unloads its models and watches their progress. */
 export class LlamaClient {
 	readonly serverUrl: string;
 	private readonly apiKey: string | undefined;

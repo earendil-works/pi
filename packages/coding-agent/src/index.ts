@@ -414,6 +414,15 @@ export {
 // Built-in extensions. The CLI loads them; SDK sessions add them to their extension factories.
 export { type CodemodeExtensionOptions, createCodemodeExtension } from "./extensions/codemode/index.ts";
 export type { CodemodeStoreEntryData, CodemodeToolDetails } from "./extensions/codemode/tool.ts";
+// The llama.cpp router client the built-in llama.cpp extension uses, for extensions that manage a router.
+export {
+	LlamaClient,
+	type LlamaModelInfo,
+	type LlamaModelStatus,
+	type LlamaProgress,
+	normalizeLlamaServerUrl,
+} from "./extensions/llama/client.ts";
+export { LLAMA_PROVIDER_ID } from "./extensions/llama/provider.ts";
 export type { LoadedMcpConfig, McpExposure, McpServerConfig, McpServerEntry } from "./extensions/mcp/config.ts";
 export { createMcpExtension, type McpExtensionOptions, type McpTransportFactory } from "./extensions/mcp/index.ts";
 export { createToolSearchExtension } from "./extensions/tool-search/index.ts";
