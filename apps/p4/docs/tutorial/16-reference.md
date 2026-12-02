@@ -116,7 +116,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `thingServer(host, Kind, { implement, making, made, deleted, workspaceGone\*, exported?, imported? })` | a kind's object for one caller, and its hooks | [1](01-hello-thing.md), [4](04-making-things.md), [11](11-sessions.md), [14](14-approvals-and-more.md) |
 | `implement({ thing, workspace, caller, granted, self })` | state a tick gives as builders (an interface's members too); `self.get` only here | [1](01-hello-thing.md), [9](09-interfaces-machines.md) |
 | `thingInterface(host, Interface)`, `workspaceServer(host, WorkspaceKind, hooks)`, `thingAs(self, Interface)` | an interface's owner; a workspace kind's hooks; holding a thing through an interface (`uninstalled`, `interface_version`, `interface_mismatch` otherwise) | [9](09-interfaces-machines.md), [10](10-logins-and-secrets.md) |
-| `makeThing(things, Kind, { workspace, name, input, by, without? }, ctx)`, `makeWorkspace(things, WorkspaceKind, { workspace, name, input, by, without? }, ctx)` | make as trusted code (fixed things only through a workspace kind's `making`: `fixed`, with `requires`, `without`, `showsPeople`) | [11](11-sessions.md), [12](12-an-app.md) |
+| `makeThing(things, Kind, { workspace, name, input, by, without? }, ctx)`, `makeWorkspace(things, WorkspaceKind, { workspace, name, input, by, without? }, ctx)` | make as trusted code (the things a workspace is made with only through a workspace kind's `making`: `things`, each `fixed` or a starter thing, with `requires`, `without`, `showsPeople`) | [11](11-sessions.md), [12](12-an-app.md) |
 | `requestThing(things, KindOrInterface, { workspace, why, key, by }, ctx)` | ask people for a thing, no reply | [10](10-logins-and-secrets.md) |
 | `Things` (`make`, `request`, `answerOf`\*, `archivedOf`) | the things layer for server code | [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `People` (`persons.ofIds`) | names for authors; people writes are internal to the things plugin | [1](01-hello-thing.md), [6](06-people.md) |
@@ -220,7 +220,7 @@ What the tables leave out, with the target API's section:
   is part of its importer's build at the version it pinned (§2).
 - **`without`** only subtracts default ticks for one link, in its commit: `{ agents: ["write"] }` leaves out the
   agents' Write, `{ everyone: "all" }` every default for Everyone here. No wire caller passes positive grants or `by`,
-  and only a workspace kind's `making` names fixed things (§8).
+  and only a workspace kind's `making` names the things a workspace is made with (§8).
 - **`requires`** in `making`'s answer: `{ kind: "answer", workspace, thing, caller, tick? }` checked in the make's
   commit, `{ kind: "model", workspace, model }` just before it; any failure refuses the make (§8, §9).
 - **An agent's Make:** `session.makes` lists only kinds that give agents at least one tick, and `session.make` answers
@@ -247,8 +247,8 @@ What the tables leave out, with the target API's section:
 | no code mode in main's harness | code mode, kind tools deferred, `structuredOutputSchema` |
 | the session kind with Read, Send, Stop, Manage | the session workspace kind and the agent thing `sessions.agent`, served on the server, owning the session's data ([ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250), planned) |
 | model and location written on the worker | the agent thing's `setModel` and `moveLocation` behind Configure (`configure`), also at spawn |
-| `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? })` (the wire methods `Workspace.makeThing` and `makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `requires`, `without`, `showsPeople` and `fixed` |
-| `Made.workspace` (the parent) | `making({ workspace, parent })` naming the workspace's fixed things; no workspace `made`, no seeds |
+| `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? })` (the wire methods `Workspace.makeThing` and `makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `requires`, `without`, `showsPeople` and `things` |
+| `Made.workspace` (the parent) | `making({ workspace, parent })` naming the things the workspace is made with (`things`, fixed or starter); `made({ workspace, parent, by })` after the commit, no stored input; no seeds |
 | `thingsOfKind`, `WorkspaceChildren`, `Roots`, `UsableMachines`, unpaged | the lists of chapters 5 and 12, paged through the index |
 | `SessionRow` per session; pins in the sessions store | World views over session rows; read marks and pins are marks; presence shows activity ([ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned) |
 | one generic tool call view | `toolCard`, a parked state, code mode's card |
@@ -315,10 +315,10 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
    remote contracts (`evolve` tick edits, `tickMapping`, `ticksOf`); shared entries removed (third-party kinds pinned).
 1. **The things layer:** interfaces and workspace kinds; the agent thing on the server owning the session's data, and
    `SessionAgent`; workspace views and the View menu; presence and the tick rules (Who may, the Share modal, management
-   ticks for named agents only, the two warnings); the management listing; private making, `requires`, fixed things made
-   in their workspace's own commit; the lists, paged through the index; code mode in the harness and the agent tools
-   `people_manage` and `ticks_set`; every built-in kind promised in `/v1`, third-party kinds pinned, `Kind.evolve`;
-   `names.md` and `thing-practices.md`.
+   ticks for named agents only, the two warnings); the management listing; private making, `requires`, the things a
+   workspace is made with (fixed or starter) in its own commit and a workspace kind's `made`; the lists, paged through
+   the index; code mode in the harness and the agent tools `people_manage` and `ticks_set`; every built-in kind promised
+   in `/v1`, third-party kinds pinned, `Kind.evolve`; `names.md` and `thing-practices.md`.
 2. **The plugins** onto the new API: notes, checklist, canvas, prompt, providers, environments, files, terminals,
    sessions, harness, subagents, transcript, tools, backup, layout, chrome, sign-in, people pages.
 3. **Super Admin:** home and the admin view, with its tree and nested pane grid, the routes and the View menu.
@@ -362,7 +362,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | Everyone here | the party of every person present in a workspace, guests excluded | [3](03-read-and-write.md) |
 | facet | a plugin's file for one host: `server.ts`, `web.tsx`, `worker.ts` | [1](01-hello-thing.md) |
 | interface, implementing kind | a contract many kinds implement, each from its own plugin; a kind that implements one | [9](09-interfaces-machines.md) |
-| fixed thing | a thing its workspace's `making` names, made in the workspace's own commit, linked there only and gone with it (a session's agent thing, Coding's coding tools and subagents) | [11](11-sessions.md) |
+| fixed thing | a thing its workspace's `making` names with `fixed: true`, made in the workspace's own commit, linked there only and gone with it (a session's agent thing, Coding's coding tools and subagents) | [11](11-sessions.md) |
 | guest | someone invited to see only what a share gives visitors; in the share's guest group, never Everyone here | [6](06-people.md) |
 | harness | the loop on the worker that prompts the model and runs its tools | [2](02-agents-use-it.md) |
 | harness part | a kind's function (`thingHarness`) that turns the held things of the kind into tools, prompt sections and more | [2](02-agents-use-it.md) |
@@ -404,6 +404,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | Share modal, Who may table | the table of who may do what with a thing (`ShareAndTicks`) | [7](07-who-may.md) |
 | source | who caused a change: a thing, a sign-in provider or a plugin (automated: taken back when it goes), `manual` (a person's or an agent's act by hand: no one's to take back), and as `madeBy` the person or agent who made something | [4](04-making-things.md), [6](06-people.md) |
 | stacking | whether every thing of a kind that reaches a workspace applies (`all`) or only the nearest (`nearest`) | [8](08-contributions.md) |
+| starter thing | a thing its workspace's `making` names with `fixed: false`, made in the workspace's own commit, an ordinary thing from then on | [12](12-an-app.md) |
 | store object | a plugin's own `local` that owns its tables and does its writes; server only | [1](01-hello-thing.md) |
 | Super Admin | a home view and Pi's view: the tree of every workspace the reader is present in, and what they open in a pane grid | [13](13-super-admin.md) |
 | thing | anything people and agents use: a notebook, a login, a machine, a workspace | [1](01-hello-thing.md) |

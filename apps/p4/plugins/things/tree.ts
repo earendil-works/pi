@@ -54,7 +54,10 @@ export type Made = {
 	readonly showsThings?: boolean;
 	/** A workspace's: whether people from above show at first, from `making`'s answer (its kind's when left out). */
 	readonly showsPeople?: boolean;
-	/** A thing's: whether it is a fixed thing of the workspace it is made in (target §8, "Fixed things"). */
+	/**
+	 * A thing's: whether it is a fixed thing of the workspace it is made in (target §8, "Things a workspace is made
+	 * with").
+	 */
 	readonly fixed: boolean;
 	/** The plugin of its kind: the source of what the make puts in. */
 	readonly plugin: string;
@@ -727,7 +730,7 @@ export function putPartyRefusal(c: Reads, { workspace, party }: { readonly works
 	placeParty(c, workspace, party);
 }
 
-/** The refusal of an unlink or a move of a fixed thing (target §8, "Fixed things"). */
+/** The refusal of an unlink or a move of a fixed thing (target §8, "Things a workspace is made with"). */
 function fixedStays(thing: string): Error {
 	return invalid("args", `things: ${thing} is fixed in its workspace`, { message: messages.message("fixedStays") });
 }

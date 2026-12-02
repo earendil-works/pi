@@ -114,11 +114,11 @@ or none.
 | `things.preferences` | one value per person and key |
 
 Deletion runs as the `things.retire` job (below). A make is two jobs, each only when a part has the hook:
-`things.making`, one per part with a `making` hook (a workspace and each of its fixed things), from that part's first
+`things.making`, one per part with a `making` hook (a workspace and each thing it is made with), from that part's first
 write until the make commits (cut off by a crash, its finish clears what `making` may have prepared, unless the thing
-committed) and `things.made`, a thing kind's (a fixed thing's too), started in the commit with the input, run again
-after a restart until `made` succeeded; a workspace kind has no `made`. `things.things.fixed` marks a fixed thing,
-written in its workspace's make commit.
+committed) and `things.made`, one per part with a `made` hook (a thing kind's with its input, a workspace kind's with
+none), started in the commit, run again after a restart until `made` succeeded. `things.things.fixed` marks a fixed
+thing, written in its workspace's make commit.
 
 ## One commit per write
 

@@ -319,7 +319,8 @@ export type WorkspacePageParts<W extends WorkspaceKind, Rs extends readonly unkn
 	readonly Make?: ComponentType<MakeProps<InputOf<W>>>;
 	/**
 	 * The line a fixed thing's Settings shows under its name, saying why it can't be removed, moved or linked elsewhere
-	 * ("Part of this session: ..."; target §8, "Fixed things"); the things layer's generic line when left out.
+	 * ("Part of this session: ..."; target §8, "Things a workspace is made with"); the things layer's generic line when
+	 * left out.
 	 */
 	readonly fixedLine?: MessageData;
 } & (ViewIdsOf<W>["length"] extends 0

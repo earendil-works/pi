@@ -360,7 +360,7 @@ thingServer(host, NotesKind, {
 |---|---|---|
 | `implement` | `{ thing, workspace, caller, granted, self }` | one thing's members for one caller, those of its interface included (section 7). `workspace`: where the caller holds it; `granted`: the ticks granted and the members they give (section 3). The kind's own data is in its own store, keyed by thing |
 | `making` | `{ thing, workspace, input, by }`, `ctx` | before the commit that makes the thing: prepares its contents. `workspace`: where it is made (a workspace kind gets `{ workspace: the new id, parent }`, section 8). A throw makes nothing. May answer `{ view }` (its own default view) |
-| `made` | the same, `ctx` (a thing kind's; a workspace kind has none, section 8) | after the commit; waits while no plugin serves the kind, or while the code registered can't read the stored input; a throw is tried again with backoff (1 s doubling to 60 s) until it succeeds; ends when the thing is removed |
+| `made` | the same, `ctx` (a workspace kind's gets `{ workspace /* the new one */, parent, by }` and no input, section 8) | after the commit; waits while no plugin serves the kind, or while the code registered can't read the stored input; a throw is tried again with backoff (1 s doubling to 60 s) until it succeeds; ends when the thing is removed |
 | `deleted` | `thing`, `ctx` | after the thing went (section 22), also when a make was refused after `making` wrote; retried, safe to repeat |
 | `workspaceGone` *(reference)* | `workspace`, `ctx` | clears what the kind kept per workspace; retried |
 | `exported`, `imported` | section 17 | both or neither; to be decided |
@@ -383,20 +383,20 @@ thingServer(host, NotesKind, {
   its order. `more` on an unwatched list does nothing and answers `null`; on a watched one it loads the next page.
 - **`self.get` only in the factory.** A method uses a reference the factory declared, or `ctx.get`.
 - **Hooks are idempotent; a failed make cleans up.** A make is two persisted jobs of the things store, each only when a
-  part has the hook (section 23): `things.making`, one per part with a `making` hook (a workspace and each of its fixed
-  things), from a commit of its own before that part's `making` until the make commits, and `things.made` (thing kinds
-  only, a fixed thing's kind included), started in the make's commit with the new id, workspace and kind, the non-secret
-  input and the source, its attempts and last error in the run's state. When `making` throws, or the commit is refused
-  afterwards (the caller lost Make while `making` awaited, the parent or a workspace above it went, the kind's
-  registration (its hooks) changed, even by a reload or by uninstall and reinstall under the same name), it runs the
-  `deleted` of every part whose `making` started, also after an uninstall (it waits for the kind). A crash or a stop of
-  the store during `making` runs the kind's `deleted` if it has a `making` hook (whether it started is unknown then),
-  unless the make committed; a crash after the commit runs `made` again at the next start.
+  part has the hook (section 23): `things.making`, one per part with a `making` hook (a workspace and each thing it is
+  made with), from a commit of its own before that part's `making` until the make commits, and `things.made`, one per
+  part with a `made` hook, started in the make's commit with the new id, workspace and kind, a thing's non-secret input
+  (a workspace's make stores none) and the source, its attempts and last error in the run's state. When `making` throws,
+  or the commit is refused afterwards (the caller lost Make while `making` awaited, the parent or a workspace above it
+  went, the kind's registration (its hooks) changed, even by a reload or by uninstall and reinstall under the same
+  name), it runs the `deleted` of every part whose `making` started, also after an uninstall (it waits for the kind). A
+  crash or a stop of the store during `making` runs the kind's `deleted` if it has a `making` hook (whether it started
+  is unknown then), unless the make committed; a crash after the commit runs `made` again at the next start.
 - **A pending make's input meets new code as stored.** A thing kind's `made` gets the input as stored, and it runs only
   on code that reads it: the kind's `input` must accept the stored value. An upgrade that changed it leaves the make
   waiting, reported, until code that can read it is registered (a fix, or a rollback); there is no input adapter.
   Change `input` so it still accepts what pending makes stored (new fields optional). A workspace kind's make stores
-  no input: it has no `made` (section 8).
+  no input: its `made` reads what it needs from the kind's own store (section 8).
 - **Store writes need no gone check:** the things layer removes what a late write leaves (section 22). Background
   work only updates rows that still exist.
 - **Shared connections stay shared** (a machine's host, a provider's catalog loop): in the plugin's store or a
@@ -1013,13 +1013,13 @@ make(Kind, { name, input, without? }, ctx)   // a thing kind; a workspace kind i
 
 | Host | Call |
 |---|---|
-| server | `makeThing(things, Kind, { workspace, name, input, by, without? }, ctx)`, calling the local `Things.make` with names (a local contract takes data, not tokens); `makeWorkspace(things, WorkspaceKind, { workspace, name, input, by, without? }, ctx)` makes a workspace right below `workspace`, answering `{ workspace }`. Trusted (section 10). A fixed thing is never made this way: only by its workspace's own make ("Fixed things", below) |
+| server | `makeThing(things, Kind, { workspace, name, input, by, without? }, ctx)`, calling the local `Things.make` with names (a local contract takes data, not tokens); `makeWorkspace(things, WorkspaceKind, { workspace, name, input, by, without? }, ctx)` makes a workspace right below `workspace`, answering `{ workspace }`. Trusted (section 10). A fixed thing is never made this way: only by its workspace's own make ("Things a workspace is made with", below) |
 | page | `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()`, typed by the kind's input, for any workspace (the rail's "+" names the project); calls the wire method `Workspace.makeThing({ kind, name, input, without? })`; a workspace kind's make step calls `Workspace.makeWorkspace({ kind, name, input, without? })` |
 | worker | `session.make(Kind, args, ctx)`, thing kinds only, in the session (making elsewhere returns with coordinator agents) (ERNDL-1419, planned) |
 
 **`without` only subtracts defaults:** `{ everyone?: string[] | "all", agents?: string[] | "all" }` names default ticks
 not to write for this link, in the same commit; `Workspace.linkThing({ thing, without? })` takes it too. A wire caller
-never passes `by` or positive grants, and only a workspace kind's `making` names fixed things.
+never passes `by` or positive grants, and only a workspace kind's `making` names the things a workspace is made with.
 
 ### Archived workspaces
 
@@ -1142,13 +1142,13 @@ export const Coding = defineWorkspace("coding.coding", {
   defaultTicks: { everyone: [makeTick(Project)] },
 });
 
-// coding/server.ts: what Coding and a project come with, fixed things made in their own make commit. Instructions,
-// skills and Coding's defaults, and a project's Project rules, are made by people in Settings; starter things that
-// aren't fixed are ERNDL-1408.
+// coding/server.ts: what Coding and a project come with, made in their own make commit: fixed things, and starter
+// things people may change or remove (`fixed: false`). Instructions, skills and Coding's defaults, and a project's
+// Project rules, are made by people in Settings (or as starter things, ERNDL-1275's choice).
 workspaceServer(host, Coding, {
-  making: async () => ({ fixed: [
-    { kind: CodingToolsKind, name: "Coding tools", input: {} },
-    { kind: SubagentsKind, name: "Subagents", input: {} },
+  making: async () => ({ things: [
+    { kind: CodingToolsKind, name: "Coding tools", input: {}, fixed: true },
+    { kind: SubagentsKind, name: "Subagents", input: {}, fixed: true },
   ] }),
 });
 // a project's make input becomes its fixed Defaults, the start folder of every session made in it (ERNDL-1275,
@@ -1161,7 +1161,7 @@ workspaceServer(host, Project, {
     return {
       requires: [{ kind: "answer", workspace: parent, thing: machine, caller: by, tick: "use" },
         ...(model === null ? [] : [{ kind: "model", workspace: parent, model }])],
-      fixed: [{ kind: SessionDefaultsKind, name: "Defaults", input: { defaults: {
+      things: [{ kind: SessionDefaultsKind, name: "Defaults", fixed: true, input: { defaults: {
         model, location: { machine, folder: input.folder }, shared: above.shared, opensWith: above.opensWith } } }],
     };
   },
@@ -1175,18 +1175,17 @@ appView(self, { app: "coding.app", title: messages.message("app"), Icon: CodeIco
 ```
 
 `defineWorkspace(name, {...})` is data only, with no version: nothing versions a workspace kind's data. Its hooks come
-with `workspaceServer(host, Kind, hooks)` (`/v1/server`; served as `<name>.kind`, one plugin per workspace kind name,
-as for thing kinds), its look with `workspacePage(self, Kind, { title, Icon, Make?, fixedLine?, views? })` (`/v1/web`;
-`fixedLine`: the line its fixed things' Settings show, "Fixed things" below). A workspace kind's custom state lives in
-fixed things inside it (as the session's agent thing), ordinary thing kinds with their own contracts and stores;
-members on the workspace object itself stay possible later. Thing kinds and workspace kinds share one hooks registry
-(`KindHooks`), one Make name space and one `makes` list; otherwise they are separate (declarations, tables, verbs, data
-registries).
-
-A workspace kind has one `input` schema, no `resolved` and no `made`; its `making` names its fixed things and may answer
-`requires`, `without` and `showsPeople` (private creation in one commit, below). What changes with
-[ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404) (planned): it declares no view ids; until then main's
-`defineWorkspace` takes `views`.
+with `workspaceServer(host, Kind, hooks)` (`/v1/server`; served as `<name>.kind`, one plugin per workspace kind name, as
+for thing kinds), its look with `workspacePage(self, Kind, { title, Icon, Make?, fixedLine?, views? })` (`/v1/web`;
+`fixedLine`: the line its fixed things' Settings show, "Things a workspace is made with" below). A workspace kind's
+custom state lives in fixed things inside it (as the session's agent thing), ordinary thing kinds with their own
+contracts and stores; members on the workspace object itself stay possible later. Thing kinds and workspace kinds share
+one hooks registry (`KindHooks`), one Make name space and one `makes` list; otherwise they are separate (declarations,
+tables, verbs, data registries).
+A workspace kind has one `input` schema and no `resolved`; its `making` names the things it is made with and may answer
+`requires`, `without` and `showsPeople` (private creation in one commit, below); its `made` runs after the commit. What
+changes with [ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404) (planned): it declares no view ids; until then
+main's `defineWorkspace` takes `views`.
 
 | Field | Meaning |
 |---|---|
@@ -1199,12 +1198,13 @@ A workspace kind has one `input` schema, no `resolved` and no `made`; its `makin
 | `showsPeople`, `showsThings` | whether people and things from above show at first (`false`: hidden until switched on) |
 | `summary` | its rows' summary (`defineSummary`), what every list shows of its workspaces (`SessionSummary`, section 9; section 14) |
 | `app` | the id of its app view (`"coding.app"`), registered in its `workspacePage` `views`: the workspace is that app's workspace, and the workspaces below inherit the app ("The inherited app", below). Goes with [ERNDL-1409 p4: apps chosen by the address](https://linear.app/earendil/issue/ERNDL-1409) (planned): an app is an `appView` anchored to a workspace kind by `root` (section 20) |
-| `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, input, by }`; may answer `{ requires, without, showsPeople, showsThings, view, fixed }` (below) |
+| `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, input, by }`; may answer `{ requires, without, showsPeople, showsThings, view, things }` (below) |
+| `made` (server) | after the commit: work that must come after it; gets `{ workspace /* the new id */, parent, by }`, no input (the make stores none: it reads what it needs from the kind's own store); retried with backoff until it succeeds, rerun after a crash, waits while the kind's plugin is away, ends when the workspace is removed; safe to repeat. An archive of its subtree waits for it ("still being set up") |
 | `views` (page) | its views in order, the one list of them (no ids declared in `defineWorkspace`; `workspacePage` refuses a kind whose `app` it doesn't register), `{ view, title, View, route?, area?, nests?, shows? }`, each `View` given `WorkspaceViewProps<R>` (`{ workspace, route }`, section 21). The first is its own view (the default); all-workspace views (`workspaceView`) are offered beside them on every workspace of every workspace kind, kinds installed later included (section 21). An entry `{ view: "things.admin" }` without `View` names an all-workspace view as this workspace kind's own (that is how Super Admin is Pi's). `route` declares the view's piece of the address; an app view declares none (its piece is the base's, section 21) and names its registry in `shows`, an `AppRegistry<E>` (section 20). `area`: `"main"` (default) or `"page"`, as for thing views (section 5). Built with [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane grid](https://linear.app/earendil/issue/ERNDL-1254) |
 
 `making` resolves its one `input` inside itself (the nearest defaults, a start location: section 9) and never answers
-an `input`; a workspace kind has no `made`, and its make stores no pending input. Its answer is written in the make's
-commit: the switches `without`, `showsPeople`, `showsThings`, `view`, its fixed things (`fixed`, "Fixed things" below),
+an `input`; the make stores no pending input. Its answer is written in the make's commit: the switches `without`,
+`showsPeople`, `showsThings`, `view`, the things it is made with (`things`, "Things a workspace is made with" below),
 and `requires`, rechecked after `making`'s await, any failure refusing the make:
 `{ kind: "answer", workspace, thing, caller, tick? }` (`caller` a `Caller` or `"agents"`, the Agents party's answer as
 Who may's Agents line shows it; without `tick`, any answer; `tick` checked against the answer's closure) in the make's
@@ -1214,7 +1214,8 @@ just before it, as the server: the providers plugin's `NewSessionModels { worksp
 the make is refused (`forbidden`, `modelNotOffered`) and the parts' `deleted` run; its thinking level is not checked
 (the harness clamps it at use). That check runs before the commit, not in it (the models a new session's agents are
 offered are no commit's to read). `making`'s `without` and the request's are applied together (both only
-subtract). The types (`WorkspaceHooks`, `WorkspaceMakingAnswer`, `FixedThing`, `Requirement`) come from `/v1/server`.
+subtract). The types (`WorkspaceHooks`, `WorkspaceMade`, `WorkspaceMakingAnswer`, `WorkspaceThing`,
+`Requirement`) come from `/v1/server`.
 
 **The inherited app** (main's; it goes with ERNDL-1409, planned, which picks the app by the address and the nearest
 `appView` anchored on the path, section 20). Problem: a session in a project in Coding has no view of its own, yet must
@@ -1236,48 +1237,53 @@ kind, workspace, highest, between } | null`.
 **The maker of a workspace** is put in and gets every workspace tick that fits them, and `@make:*` there. An agent
 maker gets Make, Link, Hide and Rename, never Manage people or Manage ticks: those need an explicit grant.
 
-**A private make is one commit:** `making` answers `without` and `showsPeople: false`, and the
-workspace, its maker's rows, those switches and its fixed things (each with its own `without`) are written together:
-there is no commit in which people from above see a private workspace or its fixed things with Everyone's rows.
+**A private make is one commit:** `making` answers `without` and `showsPeople: false`, and the workspace, its maker's
+rows, those switches and the things it is made with (each with its own `without`) are written together: there is no
+commit in which people from above see a private workspace or its things with Everyone's rows.
 
-### Fixed things
+### Things a workspace is made with
 
-There are no seeds: a starter thing that isn't fixed, and work after a workspace's make, are [ERNDL-1408 p4: starter
-things an app's workspace comes with (not fixed), and work after a workspace's
-make](https://linear.app/earendil/issue/ERNDL-1408) (section 25).
-
-Problem: some workspaces come with a thing that belongs to them for good. Example: a session can't work without its
-agent thing, which must exist from the session's first commit and can never be unlinked, moved or linked elsewhere.
-Rule: a workspace kind's `making` names its fixed things, and they are made in the workspace's own make commit:
+Problem: some workspaces come with things. Example: a session can't work without its agent thing, which must exist
+from the session's first commit and can never be unlinked, moved or linked elsewhere; a new project should start with
+its Defaults, which people may later change or remove. Rule: a workspace kind's `making` names the things the workspace
+is made with, each fixed or not, and they are made in the workspace's own make commit:
 
 ```ts
-// sessions/server.ts: the agent thing comes with the session, in one commit
+// sessions/server.ts: the agent thing comes with the session, in one commit, fixed
 making: async ({ workspace, parent, input, by }, ctx) => ({ ...,   // model, location, shared resolved in here
-  fixed: [{ kind: AgentKind, name: "Agent", input: { model, location }, without: shared ? undefined : { everyone: ["read", "send"] } }] }),
+  things: [{ kind: AgentKind, name: "Agent", input: { model, location }, fixed: true,
+    without: shared ? undefined : { everyone: ["read", "send"] } }] }),
 ```
 
-- **One commit:** each fixed thing's input is checked against its kind's on the server and its kind's `making` runs
-  before the commit (after the workspace kind's); the workspace, its maker's rows and every fixed thing (its row marked
-  `fixed`, its one link here, its kind's default ticks but its `without`, its maker's rows) are written together. A
-  refused commit runs the `deleted` of every part whose `making` started; nothing is retried, since nothing runs after
-  the commit to make them. A fixed thing's kind's `made`, if it has one, runs after the commit as for any thing. A
-  fixed thing whose kind isn't registered refuses the make; two of one kind are refused, and so is an input its kind
-  refuses (`invalid`, before any of their `making` starts). Each part's registration is read with its input's check,
-  before the first `making`, so a reload of any part's plugin while the make waits refuses it (before that part's
-  `making`, or at the commit), as for the workspace kind's.
-- **Fixed for good:** linked here only, never unlinked (no Remove or Delete) and never moved, for every caller, server
-  code included: while live, Link elsewhere is refused with `fixedHereOnly` (also while its kind's plugin is away),
-  unlink and move with `fixedStays`. It goes with the workspace. An archive keeps the mark: unlink is still refused with
-  `fixedStays` (it reads the thing's own row), while link and move see no live thing (a move answers `notLinkedHere`, a
-  link that there is no such thing); a restore brings the same fixed thing back, still fixed. Lists mark it `fixed`
-  (section 14), so a page offers no Remove, Delete or Move on it, and the Link list (`useLinkable`) never offers it; the
-  page shows a lock on its row (What is here, the management listing, Super Admin's tree) and one line under its name in
-  its Settings, worded by its workspace kind: `workspacePage`'s `fixedLine` ("Part of this session: it can't be removed,
-  moved or linked elsewhere."), else the things layer's "Part of this workspace: ...".
-- **Only this way:** `makeThing` and the wire's makes never make a fixed thing. In the target: a session's agent thing,
-  Coding's coding tools and subagents, and a project's Defaults (built by [ERNDL-1275 p4: Coding app: the coding and
-  project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned, on these fixed
-  things).
+- **One commit:** each thing's input is checked against its kind's on the server and its kind's `making` runs before
+  the commit (after the workspace kind's), each written down as its own part; the workspace, its maker's rows and every
+  thing (its one link here, its row marked `fixed` when it is fixed, its kind's default ticks but its `without`, its
+  maker's rows) are written together. A refused commit runs the `deleted` of every part whose `making` started; nothing
+  is retried, since nothing runs after the commit to make them. A thing's kind's `made`, if it has one, runs after the
+  commit as for any thing. A thing whose kind isn't registered refuses the make; two of one kind are refused, and so is
+  an input its kind refuses (`invalid`, before any of their `making` starts). Each part's registration is read with its
+  input's check, before the first `making`, so a reload of any part's plugin while the make waits refuses it (before
+  that part's `making`, or at the commit), as for the workspace kind's.
+- **Starter things** (`fixed: false`) are ordinary things from then on: people with the ticks for it rename, remove,
+  move or link them elsewhere, as any thing linked there.
+- **Fixed things** (`fixed: true`) are fixed for good: linked here only, never unlinked (no Remove or Delete) and never
+  moved, for every caller, server code included: while live, Link elsewhere is refused with `fixedHereOnly` (also while
+  its kind's plugin is away), unlink and move with `fixedStays`. It goes with the workspace. An archive keeps the mark:
+  unlink is still refused with `fixedStays` (it reads the thing's own row), while link and move see no live thing (a
+  move answers `notLinkedHere`, a link that there is no such thing); a restore brings the same fixed thing back, still
+  fixed. Lists mark it `fixed` (section 14), so a page offers no Remove, Delete or Move on it, and the Link list
+  (`useLinkable`) never offers it; the page shows a lock on its row (What is here, the management listing, Super
+  Admin's tree) and one line under its name in its Settings, worded by its workspace kind: `workspacePage`'s
+  `fixedLine` ("Part of this session: it can't be removed, moved or linked elsewhere."), else the things layer's "Part
+  of this workspace: ...".
+- **Only this way for fixed things:** `makeThing` and the wire's makes never make a fixed thing. In the target: a
+  session's agent thing, Coding's coding tools and subagents, and a project's Defaults (built by [ERNDL-1275 p4: Coding
+  app: the coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned,
+  on these fixed things).
+- **Work after the commit** is the workspace kind's `made` (the table above): it gets the new workspace, its parent
+  and its maker, no input, and runs as a thing kind's `made` does (a persisted `things.made` job, retried until it
+  succeeds, rerun after a crash, ended by the workspace's removal). What the workspace must have from its first commit
+  comes in `things`, never from `made`.
 
 **A kind's `one` thing** is made in Pi when the kind registers (also for a plugin installed later), found as the one
 thing of its kind its plugin made, and made again if deleted. A kind implementing an interface has its own `one` (this
@@ -1286,7 +1292,7 @@ it is made.
 
 ### The built-in workspace kinds
 
-| Workspace kind | Leaf | Its fixed things | Views |
+| Workspace kind | Leaf | The things it is made with | Views |
 |---|---|---|---|
 | `things.pi` (the root, never made) | no | none (kinds make their `one` things) | Super Admin, named by id (`{ view: "things.admin" }`, section 21) |
 | `things.plain` | no | none | none: the generic Settings view |
@@ -2386,7 +2392,7 @@ section 2's table.
 | `ThingPart { kind?, workspace, thing, part }` | a kind's own part, embedded: its Settings part or one of its views, as its plugin registered it, holding the thing as the person; the thing's kind found where it sits (`useLocate`), never from the caller; nothing while it loads, for a bare row, or for a part the kind doesn't have. `part` is `"Settings" \| string`, a view id the kind's `thingPage` registers (`<ThingPart kind={NotesKind} part="notes.notes" ... />`); an id it doesn't register renders nothing ([ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404), planned: on main, with `kind`, `part` is typed by the kind's declared views) |
 | `KindMake { workspace, kind, onReady }` *(reference)* | a kind's or workspace kind's make step (its `Make`, given `MakeProps<Input>`), `kind` by name; nothing for a kind without one |
 | `AddThing { workspace, of?, onAdded, onClose }` (`of`: a kind or an interface, as list filters take it) | make (what `makes` offers) or link (what `useLinkable` offers) |
-| `WhatIsHere { workspace, of? }` (`of`: a kind or an interface) | things here and from above (the hidden ones folded for a Hide holder), with Hide switches and the workspace default "Show things from above" (`setShowsThings`); the management listing for Hide, Link and Manage ticks holders, a bare row opening its Share dialog for a Manage ticks holder; a fixed thing's row with a lock (section 8, "Fixed things"); a row's name opens it through the view host; Add (the add dialog) with Make or Link, its Link list never offering a fixed thing; paged with "More", no counts |
+| `WhatIsHere { workspace, of? }` (`of`: a kind or an interface) | things here and from above (the hidden ones folded for a Hide holder), with Hide switches and the workspace default "Show things from above" (`setShowsThings`); the management listing for Hide, Link and Manage ticks holders, a bare row opening its Share dialog for a Manage ticks holder; a fixed thing's row with a lock (section 8, "Things a workspace is made with"); a row's name opens it through the view host; Add (the add dialog) with Make or Link, its Link list never offering a fixed thing; paged with "More", no counts |
 | `WhoIsHere { workspace }` | people here and from above (`useWorkspacePeople`), with switches, Take out (never a session's own agent there) and the workspace default "Show people from above" (`setShowsPeople`) for Manage people holders; Invite, Make group, and Add (someone already on this Pi, through the picker, then `putIn`) |
 | `Invite { workspace, onClose }` | the invite dialog: member or guest, one use or several, how long it is valid, an optional group (`usePicker`'s `inviteGroup`); the link to copy (`Workspace.invite`) |
 | `ShareAndTicks { workspace, thing, layout?, ticks?, parties? }` | the Who may table (section 11): a line per party, a column per tick, each cell's look with its reason as a tooltip, a click writing its first `next` value; on a workspace one Make column reading All, Some or None, its grants (`@make:*`, each interface with its kinds, the other kinds) in a popover or a phone sheet; a party added through the picker; `table` or `cards` by the viewport unless `layout` names one |
@@ -2556,7 +2562,7 @@ what happens to main's.
 | server, page | `Translations` | the plugin's messages in every language | kept |
 | page | `thingPage` (views, Settings, Make), `personView` *(reference)*, `groupView` *(reference)* | a kind's views and parts; views of persons and groups | replace `ThingParts`, `Views` |
 | page | `thingPage(self, Kind, parts?)` without parts | a kind registered on the page with its data and version chain, no look (new) | |
-| page | `workspacePage` (`things.workspace-pages`) | a workspace kind's title, icon, Make, its fixed things' line and views (new) | |
+| page | `workspacePage` (`things.workspace-pages`) | a workspace kind's title, icon, Make, its fixed things' line (`fixedLine`) and views (new) | |
 | page | `moveOption` (`things.move-options`) | a workspace kind's plugin's line in a move's dialog: an offer, on or off at first, run after the move (section 8; ERNDL-1343, planned) (new) | |
 | page | `interfaceHeading` (`things.interface-headings`), `interfaceViews` (`things.interface-views`) | an interface group's heading in the add dialog (the owner's only); views offered for every thing implementing the interface, one entry per plugin and interface (new) | |
 | page | `workspaceView` | all-workspace views, on every workspace of every workspace kind: `{ view, title, View, kinds?, route?, nests?, area? }`; with `kinds` (ERNDL-1409, planned) only on workspaces of those kinds (new; Super Admin is one, section 21) | |
@@ -3741,11 +3747,12 @@ What is still to decide, with whom, and the problem each decision solves.
    so its sessions start in its folder. The first-login ask is the page's: the app's start screen and the new-session
    sheet offer "Sign in to a model provider" (`AddThing` over `ModelProviderV1`) while `NewSessionModels` there is
    empty.
-7. **Starter things that aren't fixed, and work after a workspace's make ([ERNDL-1408 p4: starter things an app's
-   workspace comes with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408);
-   section 8).** A workspace's fixed things come with its commit; things people may change or remove (a new project's
-   Project rules, Coding's base instructions and skills) are made by people until a design brings them back without
-   seeds, as is any other work after a make.
+7. **Closed: starter things that aren't fixed, and work after a workspace's make** ([ERNDL-1408 p4: starter things an
+   app's workspace comes with (not fixed), and work after a workspace's
+   make](https://linear.app/earendil/issue/ERNDL-1408); section 8). A workspace kind's `making` names the things the
+   workspace is made with, each `fixed` or a starter thing people may change or remove (a new project's Project rules,
+   Coding's base instructions and skills, as the apps choose), all in the workspace's own commit; work after the
+   commit is the workspace kind's `made`, run as a thing kind's `made` is.
 
 ---
 
@@ -3771,8 +3778,8 @@ What is still to decide, with whom, and the problem each decision solves.
 | `HarnessSession.moveLocation`, `SessionFacts.moveLocation`, `configureAgent` writing the roster | the agent thing's `setModel`/`moveLocation` behind `configure`, on the server, for people and agents alike, also at spawn; `facts.moveLocation` retired |
 | a session default applied on every submit | applied when a conversation starts |
 | `harness.subagents`; queued subagent messages withdrawn when Use is withheld | `subagents.subagents`; queued messages are delivered whatever happens to the subagents thing; losing Use only stops offering the tool |
-| `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? }) → { thing }` on each host (the wire method `Workspace.makeThing`; a workspace kind's `Workspace.makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `requires`, `without`, `showsPeople` and `fixed` |
-| `Made.workspace` (the parent, for a workspace) | `making({ workspace /* the new one */, parent })`, naming the workspace's fixed things, made in its own make commit; no workspace `made`, no seeds |
+| `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? }) → { thing }` on each host (the wire method `Workspace.makeThing`; a workspace kind's `Workspace.makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `requires`, `without`, `showsPeople` and `things` |
+| `Made.workspace` (the parent, for a workspace) | `making({ workspace /* the new one */, parent })`, naming the things the workspace is made with (`things`, fixed or starter things), made in its own make commit; `made({ workspace, parent, by })` after it, no stored input; no seeds |
 | `putParty`/`removeParty`, `createInvite`, `makeGroup` spread over `ThingsStore`, `Workspace` | the page's verbs on `Workspace` and `Group` (`invite` with `role`); the server writes behind them internal to the things plugin |
 | `thingsOfKind`, `WorkspaceChildren`, `WorkspaceContents`, `Roots`, `UsableMachines`, unpaged | `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `Machines` (the nearest and the one here: `useThings`' last row); paged through the index |
 | `SessionRow` per session; pins in the sessions store | World views over session rows (row facts and `SessionSummary`); read marks and pins are marks; no shell rows: presence shows a session's activity, a private session hides it ([ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned; the earlier target had `SessionRows` and `SessionRowsOf`, never built) |
@@ -3787,7 +3794,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | a kind's `kind.ts`; another plugin's kind imported by path | `contract.ts`; built-in kinds through `/v1` (every one is promised), a third-party kind as a pinned dependency |
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
 | `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`, tick rows read through `tickMapping` |
-| `create.input`, the hook `create`, `ThingParts`' `Create` | make naming: `input`, the hooks `making` (before the commit) and `made` (thing kinds), `makeThing`, the page part `Make` (`MakeProps`) |
+| `create.input`, the hook `create`, `ThingParts`' `Create` | make naming: `input`, the hooks `making` (before the commit) and `made` (after it), `makeThing`, the page part `Make` (`MakeProps`) |
 | `Workspace.link`, `unlink`, `hide`, `rename`, `make` | `linkThing`, `unlinkThing` (with an optional `expect`, answering `removed` or `deleted`), `hideThing`, `renameThing`, `makeThing`, and the new `requestThing` and `moveThing` (method names differ from tick names), for things; a workspace right below is removed by `removeWorkspace({ workspace })`, archived by `archiveWorkspace({ workspace, archived })`, renamed by `renameWorkspace({ workspace, name })` and given its Opens with by `setWorkspaceView({ workspace, view })` (a workspace is no thing) |
 | the agent thing's Archive tick, `setArchived`, the sessions store's `archivedAt` | archived is a workspace's: `archiveWorkspace({ workspace, archived })` on the parent's `Workspace` behind Link, unreadable until restored, `Things.archivedOf` (section 8) |
 | the things store's `pending` table and its runners | persisted jobs of the things store: `things.retire`, `things.remove`, `things.gone`, `things.sign-out`, and a make's `things.making` and `things.made` (sections 4, 23) |
@@ -3811,7 +3818,8 @@ What is still to decide, with whom, and the problem each decision solves.
    - workspace views and the View menu; presence rules; the tick rules of section 11 (the Who may table, the Share
      modal, management ticks for named agents only; the two warnings: ERNDL-1418, planned); the management
      listing;
-   - private making, `requires`, fixed things made in their workspace's own commit;
+   - private making, `requires`, the things a workspace is made with (fixed or starter) in its own commit, and a
+     workspace kind's `made`;
    - the lists of section 14 with paging through the index;
    - code mode in the harness; the agent tools `people_manage` and `ticks_set`;
    - every built-in kind promised in `/v1`; third-party kinds as pinned dependencies; `Kind.evolve` and tick rows

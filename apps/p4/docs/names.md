@@ -19,7 +19,8 @@ meaning from `packages/chord/docs/design.md` §2.
 | kind | a plugin's type of thing (`defineThing`): its members, ticks, default ticks and makers; it may implement one interface | type |
 | interface | a contract many kinds implement (`defineInterface`: `environments.machine`, implemented by this device and an SSH host); consumers hold a thing through it without naming its kind | family, trait |
 | implementing kind | a kind that implements an interface (`defineThing(name, { implements })`), the interface's members merged into its contract | family member |
-| kind hooks | a kind's or workspace kind's server hooks (`making`, `made` (a thing kind's only), `deleted`, `workspaceGone`), in one registry, `KindHooks` (`things.kind-hooks`), for both | thing hooks |
+| kind hooks | a kind's or workspace kind's server hooks (`making`, `made`, `deleted`, `workspaceGone`), in one registry, `KindHooks` (`things.kind-hooks`), for both | thing hooks |
+| things a workspace is made with | what a workspace kind's `making` answers in `things` (`WorkspaceThing`): made in the workspace's own commit, each a fixed thing (`fixed: true`) or a starter thing (`fixed: false`) | seeds, starter kit, fixed things (for the whole list) |
 | tick | a right on a thing, granted to a party where it is linked (Read, Draw, Bash; the workspace ticks Link, Hide, Configure, Manage people, Manage access; Make) | permission, scope |
 | grant | one row giving (or withholding) one tick to one party on one thing in one workspace | |
 | answer | what a caller gets for a thing in a workspace: its ticks (perhaps none), from the things plugin's index | |

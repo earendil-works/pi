@@ -1,9 +1,9 @@
 # 11 · Sessions: a workspace with agents in it
 
 This chapter teaches sessions as decided: the agent thing as [ERNDL-1250 p4: The agent thing and
-SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) builds it (planned), made as a fixed thing in the
-session's own make commit (target §8, "Fixed things"). None of the sessions part is built yet: main has no sessions
-plugin, agent kind or session workspace kind (target §9).
+SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) builds it (planned), made as a fixed thing in the session's
+own make commit (target §8, "Things a workspace is made with"). None of the sessions part is built yet: main has no
+sessions plugin, agent kind or session workspace kind (target §9).
 
 ## The use case
 
@@ -205,7 +205,7 @@ sequenceDiagram
   participant S as Server: things store
   P->>W: makeWorkspace({ kind: "sessions.session", input: { model } })
   W->>X: making: nearest defaults fill location, shared
-  X-->>W: { requires: [Use on This device, model offered], fixed: [Agent { model, location }] }
+  X-->>W: { requires: [Use on This device, model offered], things: [Agent { model, location }, fixed] }
   W->>X: A's making: its row, the session's folder
   W->>W: recheck requires
   rect rgb(255,244,229)
@@ -306,8 +306,8 @@ workspaceServer(host, SessionWorkspace, {
       requires: requirements(parent, resolved, by),
       ...(resolved.shared ? {} : { showsPeople: false }),
       ...(resolved.opensWith === null ? {} : { view: resolved.opensWith }),
-      fixed: [{ kind: AgentKind, name: "Agent", input: { model: resolved.model, location: resolved.location },
-        without: resolved.shared ? undefined : { everyone: ["read", "send"] } }],
+      things: [{ kind: AgentKind, name: "Agent", input: { model: resolved.model, location: resolved.location },
+        fixed: true, without: resolved.shared ? undefined : { everyone: ["read", "send"] } }],
     };
   },
 });
@@ -321,13 +321,15 @@ thingServer(host, AgentKind, {
 });
 ```
 
-- **`fixed`** in `making`'s answer names the things S comes with. Each one's input is checked against its kind's, its
-  kind's `making` runs, then one commit writes S, Anna's rows and A (marked fixed, linked in S only, its default ticks
-  but its `without`). No page, agent or `makeThing` call can make a fixed thing, and none can link it elsewhere, remove
-  or move it (`fixedHereOnly`, `fixedStays`). Its row shows a lock, and its Settings the line the session's
-  `workspacePage` words with `fixedLine` ("Part of this session: it can't be removed, moved or linked elsewhere.").
-- **A workspace kind has one `input`** and no `made`: what `making` resolved reaches A as A's input, never as an answer
-  of its own.
+- **`things`** in `making`'s answer names the things S comes with, A with `fixed: true`. Each one's input is checked
+  against its kind's, its kind's `making` runs, then one commit writes S, Anna's rows and A (marked fixed, linked in S
+  only, its default ticks but its `without`). No page, agent or `makeThing` call can make a fixed thing, and none can
+  link it elsewhere, remove or move it (`fixedHereOnly`, `fixedStays`). Its row shows a lock, and its Settings the line
+  the session's `workspacePage` words with `fixedLine` ("Part of this session: it can't be removed, moved or linked
+  elsewhere.").
+- **A workspace kind has one `input`**, and the make stores none: what `making` resolved reaches A as A's input, never
+  as an answer of its own. The session workspace kind has no `made`: nothing about a session must come after its
+  commit.
 - **`requires`** is checked again after `making`'s await and in the commit, so a Use taken away meanwhile refuses the
   make, and A's `deleted` cleans up after its `making`.
 
@@ -625,7 +627,7 @@ Everyone's Read and Send, in the same commit. Leo isn't present in S: it isn't i
 |---|---|
 | `sessions.session` (`SessionWorkspace`) | the session workspace kind: a leaf with `agent: true`; its one make input ([reference](16-reference.md)) |
 | `sessions.agent` (`AgentKind`) | the agent thing, owning the session's data: Read, Send (includes Read), Stop (includes Read), Configure (`setModel`, `moveLocation`, `setCompaction`), Archive subagents (`archiveAgent`) |
-| `fixed`, `requires`, `showsPeople` in `making`'s answer | the things S comes with, in its own commit; checks redone before the commit; a private session |
+| `things` (`fixed: true`), `requires`, `showsPeople` in `making`'s answer | the things S comes with, in its own commit; checks redone before the commit; a private session |
 | `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()`; `Workspace.makeWorkspace({ kind, name, input })` | the page's make of a thing in any workspace; of a workspace right below one |
 | `useNewSessionModels(workspace)`, `useSessionModels(session)` | the models a new session would get, the models a session's agents get |
 | `useThings(workspace, { of: SessionDefaultsKind })` | the session defaults at and above, nearest last: the last shows what an untouched field becomes (chapter 12) |

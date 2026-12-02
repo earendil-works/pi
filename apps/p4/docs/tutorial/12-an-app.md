@@ -1,13 +1,13 @@
 # 12 · An app: the coding app
 
 This chapter teaches the coding app as decided: no seeds, Coding's coding tools and subagents fixed things made in its
-own commit (target §8, "Fixed things"), everything else people make ([ERNDL-1275 p4: Coding app: the coding and project
-workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned); the rail over World views,
-with read marks and pins as marks and no shell rows ([ERNDL-1276 p4: sessions in lists: read marks, unread and status
-marks over World views](https://linear.app/earendil/issue/ERNDL-1276) and [ERNDL-1277 p4: Coding app: the
-rail](https://linear.app/earendil/issue/ERNDL-1277), planned); and kinds that declare no view ids ([ERNDL-1404 p4: kinds
-declare no view ids; the page's registration is the one list](https://linear.app/earendil/issue/ERNDL-1404), planned).
-None of the coding app, its rail or the sessions plugin is built yet; target §8 and §20 hold the design.
+own commit (target §8, "Things a workspace is made with"), everything else people make ([ERNDL-1275 p4: Coding app: the
+coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned); the rail
+over World views, with read marks and pins as marks and no shell rows ([ERNDL-1276 p4: sessions in lists: read marks,
+unread and status marks over World views](https://linear.app/earendil/issue/ERNDL-1276) and [ERNDL-1277 p4: Coding app:
+the rail](https://linear.app/earendil/issue/ERNDL-1277), planned); and kinds that declare no view ids ([ERNDL-1404 p4:
+kinds declare no view ids; the page's registration is the one list](https://linear.app/earendil/issue/ERNDL-1404),
+planned). None of the coding app, its rail or the sessions plugin is built yet; target §8 and §20 hold the design.
 
 ## The use case
 
@@ -139,13 +139,14 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 Defaults and Project rules. Making things after the workspace's commit needs a hook retried until it succeeds, with
 keys so a retry makes nothing twice and a thing people removed doesn't come back.
 
-**Rule.** A workspace kind makes nothing after its commit: it has no `made`. What a workspace must always have is a
-fixed thing its `making` names, made in its own commit: Coding's coding tools and subagents (made only by plugins, they
-are Coding's for good, linked there only, and every session below gets them from above unless it hides them), like a
-session's agent thing (chapter 11). What people may change or remove, they make themselves: Coding's Defaults, Base
-instructions and Skills, a project's Defaults and Project rules, in Settings ("Override here", Add). Starter things that
-aren't fixed, and work after a workspace's make, are a later item ([ERNDL-1408 p4: starter things an app's workspace
-comes with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)).
+**Rule.** What a workspace comes with, its `making` names in `things`, made in its own commit, no retry needed. A
+thing with `fixed: true` is the workspace's for good: Coding's coding tools and subagents (made only by plugins, linked
+in Coding only, and every session below gets them from above unless it hides them), like a session's agent thing
+(chapter 11). A thing with `fixed: false` is a starter thing, an ordinary thing from then on: people may change,
+remove or move it (Coding's base instructions, a project's Project rules, if the app chooses to start them; else people
+make them in Settings, "Override here", Add). Work that must come after the commit is the workspace kind's `made`,
+retried until it succeeds as a thing kind's is ([ERNDL-1408 p4: starter things an app's workspace comes with (not
+fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)).
 
 ### The rail: who sees which session
 
@@ -340,9 +341,9 @@ import { ProjectSessions } from "./views.ts";
 export default defineFacet((host) => {
   workspaceServer(host, Coding, {
     /** Before Coding's commit: the things it comes with, made in that one commit and fixed in Coding for good. */
-    making: async () => ({ fixed: [
-      { kind: CodingToolsKind, name: "Coding tools", input: {} },
-      { kind: SubagentsKind, name: "Subagents", input: {} },
+    making: async () => ({ things: [
+      { kind: CodingToolsKind, name: "Coding tools", input: {}, fixed: true },
+      { kind: SubagentsKind, name: "Subagents", input: {}, fixed: true },
     ] }),
   });
   workspaceServer(host, Project, {});
@@ -1056,7 +1057,7 @@ and its prompt section goes. Every other session keeps the skills.
 | API | What it does |
 |---|---|
 | `defineWorkspace(name, { leaf, madeIn, makers, input, defaultTicks, showsPeople, showsThings, app })` | a kind of workspace ([reference](16-reference.md)) |
-| `workspaceServer(host, WorkspaceKind, hooks)` | a workspace kind registered on the server, with its hooks (`making`, naming its fixed things), or none |
+| `workspaceServer(host, WorkspaceKind, hooks)` | a workspace kind registered on the server, with its hooks (`making`, naming the things it is made with; `made` after its commit), or none |
 | `app: "<viewId>"` on the workspace kind, `info.app` | its app view as data; the workspaces below inherit it |
 | `workspacePage`'s `views: [{ view, title, View, route?, shows? }]`, `WorkspaceViewProps` (`{ workspace, route }`) | a workspace kind's views; an app view names the registry of what it shows |
 | `AppRegistry<E>` of `AppEntry` entries with a `Pane`, `shows`, `host.serve(R, { compose: composeAppEntries })` | the workspaces an app shows, each drawn by its `Pane` with its piece; served by the app |

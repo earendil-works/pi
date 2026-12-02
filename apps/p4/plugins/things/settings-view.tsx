@@ -175,9 +175,9 @@ function ThingSettings({
 }
 
 /**
- * Why a fixed thing has no Remove, Delete or Move (target §8, "Fixed things"): one line under its name, worded by the
- * kind of `workspace`, the workspace it belongs to (`workspacePage`'s `fixedLine`), else the things layer's generic
- * one; nothing until that kind is known, so the line never changes its words.
+ * Why a fixed thing has no Remove, Delete or Move (target §8, "Things a workspace is made with"): one line under its
+ * name, worded by the kind of `workspace`, the workspace it belongs to (`workspacePage`'s `fixedLine`), else the things
+ * layer's generic one; nothing until that kind is known, so the line never changes its words.
  */
 function FixedLine({ workspace }: { readonly workspace: string }) {
 	const { t } = useMessages(page);

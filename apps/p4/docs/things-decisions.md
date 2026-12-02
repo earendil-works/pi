@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 204, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 205, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -1545,7 +1545,8 @@ builds it.
      [ERNDL-1249 p4: fixed things, private creation and requires](https://linear.app/earendil/issue/ERNDL-1249)): **no
      seeds; fixed things come with their workspace's own make; workspace kinds lose `resolved`, `making`'s `input`
      answer and `made`.**
-     Supersedes 153's seeds and `made`, and `resolved` in 172, 183 and 185.
+     Supersedes 153's seeds and `made`, and `resolved` in 172, 183 and 185. Amended by 205: `fixed` becomes `things`
+     (fixed or starter things) and workspace kinds get `made` back.
      - **Seeds go from the design** (none were built): the table `things.seeds` and its keys, `makeThing`'s `seed` and
        its answers, waiting seeds, `info.seeds` and `ChildRow.seeds`, and the reserved key `@one` (a kind's `one` thing
        is found as the one thing of its kind its plugin made). Coding's `making` answers its coding tools and subagents
@@ -1818,3 +1819,22 @@ builds it.
      - **A location's folder is a full path:** `Location`'s schema (the harness's shared name) refuses an empty machine
        and a folder not starting with `/`, so every writer (a move, a session's input, session defaults) gets the rule
        from the wire check. POSIX paths only, as the base.
+
+## Starter things and work after a workspace's make (ERNDL-1408, 2026-12-02)
+
+205. DECIDED (Mario, 2026-12-02: "approved fixed -> things, impl that", and on work after a make: "any simple impl for
+     that? sounds trivial to me?"; built with [ERNDL-1408 p4: starter things an app's workspace comes with (not fixed),
+     and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)): **a workspace kind's `making`
+     names the things the workspace is made with, fixed or not, and workspace kinds get `made` back.** Amends 195 (its
+     `fixed` answer and "workspace kinds lose `made`") and 200's first bullet.
+     - **One list, `things: [{ kind, name, input, without?, fixed }]`:** every entry is made in the workspace's own
+       commit with the checks and per-part `things.making` job of 195 and 200; `fixed: true` is a fixed thing as there
+       (never unlinked, moved or linked elsewhere), `fixed: false` a starter thing, an ordinary linked thing from then
+       on (a new project's Project rules, Coding's base instructions, as an app chooses). Rejected: a second answer
+       field for starter things beside `fixed` (two lists of the same things with one flag between them).
+     - **A workspace kind's `made`,** run as a thing kind's: a `things.made` job started in the workspace's commit,
+       retried with backoff until it succeeds, rerun after a crash, waiting while the kind's plugin is away, ended by
+       the workspace's removal; an archive of its subtree waits for it. It gets `{ workspace, parent, by }` and no
+       input: the make stores none, and `made` reads what it needs from the kind's own store. What a workspace must have
+       from its first commit comes in `things`, never from `made`. Rejected: keeping the workspace's `things.making` job
+       alive past the commit (it is abandoned on a crash and its finish retires the parts: another job's meaning).
