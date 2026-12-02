@@ -355,6 +355,40 @@ describe("the paths to presence", () => {
 		});
 	});
 
+	it("follow a group's put-in after the person joined it (their paths refiled by their groups)", async () => {
+		const team = await workspace(pi, "Team");
+		const b = await workspace(team, "B");
+		const c = await workspace(b, "C");
+		const kim = await person("Kim", team);
+		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" }, outside: false }, context);
+		await store.setDefaults({ workspace: b, showsPeople: false }, context);
+		await holding(kim.principal, team, async (held, ctx) => {
+			assert.deepEqual(names(held.children()), []);
+			// Kim joins Crew first; only then is Crew put in, below B: B leads toward her presence.
+			await store.addToGroup({ group: crew, person: kim.id, source: BY }, context);
+			await store.putParty({ workspace: c, party: { kind: "group", group: crew }, source: BY }, context);
+			await until(held.ref.children, (list) => stands(list.rows).join() === "B:inert", within("B inert", ctx));
+		});
+	});
+
+	it("leave a workspace cut by a removal in its commit: its subtree is on no path while it is cleared", async () => {
+		const team = await workspace(pi, "Team");
+		const a = await workspace(team, "A");
+		const c = await workspace(a, "C");
+		const kim = await person("Kim", c);
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(Workspace, { workspace: a }, { readyTimeout: 500 });
+				await until(ref.info, (info) => !info.present, within("inert", ctx));
+				await store.removeWorkspace({ workspace: a }, context);
+				// In the cut's commit: denied, not held inert while the rows below are cleared in the background.
+				assert.equal(ref.state.value.kind, "failed");
+			},
+			context,
+			{ principal: kim.principal },
+		);
+	});
+
 	it("builds an asker's paths once per change that can move them, O(memberships x depth)", async () => {
 		const team = await workspace(pi, "Team");
 		const deep = await workspace(await workspace(await workspace(team, "L1"), "L2"), "L3");
