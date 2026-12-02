@@ -198,8 +198,21 @@ describe("a workspace's children", () => {
 		const { detach: children } = (await engine.attachChildren({ workspace: team, viewer }, observer))!;
 		const { detach: onPath } = (await engine.attachOnPath(team, viewer, observer))!;
 		const { detach: line } = (await engine.attachLine(team, observer))!;
-		for (const detach of [children, onPath, line]) detach();
-		assert.deepEqual([engine.views.held().views, engine.held().paths], [0, 0]);
+		// The whole lists' sources (things, people, the picker), the archived fold's, a Selection's view.
+		const asker = viewer;
+		const lists = await Promise.all([
+			engine.attachList({ list: "things", workspace: team, asker, of: "", from: "" }, observer),
+			engine.attachList({ list: "people", workspace: team, asker }, observer),
+			engine.attachList({ list: "picker", workspace: team, asker, purpose: "people" }, observer),
+		]);
+		const { detach: archived } = (await engine.attachArchived({ workspace: team, person: ann.id }, observer))!;
+		const { detach: selection } = (await engine.attachView(
+			{ selection: "test.none", person: ann.id, scope: team, since: 0 },
+			observer,
+		))!;
+		const detaches = [children, onPath, line, archived, selection, ...lists.map((list) => list!.detach)];
+		for (const detach of detaches) detach();
+		assert.deepEqual([engine.views.held().views, engine.held().paths, engine.held().views], [0, 0, 0]);
 	});
 });
 
