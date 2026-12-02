@@ -2323,9 +2323,8 @@ its first column and the rest tested, so where the cursor's first column is not 
 again: about two a page. A cursor from another `where` lying before the condition's own range tests the rows between
 once (4,900 rows before a `prefix` range of 51 in the test).
 
-The arms bind each list once a statement, in materialized CTEs: two lists (2 keys and 13 values) over 400 rows in
-pages of 100 bind 60 values, 15 a page (`test/store/table-handle.test.ts`); arms binding the second list per arm bound
-99.
+The arms bind each list once a statement, in materialized CTEs, one per list term: two lists (2 keys and 13 values)
+over 400 rows in pages of 100 bind 60 values, 15 a page (`test/store/table-handle.test.ts`), as ERNDL-1403 counts.
 
 **`test/bench/store.ts`**, (e) other costs: one key of 10,000 rows through `rows()` (100 pages), and a window's run
 through the key's 50th row; its times come from the first daily run on main.
