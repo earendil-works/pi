@@ -425,7 +425,7 @@ export default defineFacet((_host, self) => {
 });
 
 function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
-  const read = withTicks(ref, "read");                         // undefined without Read
+  const read = withTicks(ref, "read");                         // typed | undefined; Write includes Read
   const write = withTicks(ref, "write");                        // undefined without Write
   const list = useWatch(read?.list);
   const action = useAction();
@@ -1148,7 +1148,7 @@ export const AgentKind = defineThing("harness.agent", {
     read: { label: m("tickRead"), for: "all" },                                     // see the transcripts (gives no member)
     send: { label: m("tickSend"), for: "people", gives: ["read"] },                 // write to the agents; includes Read
     stop: { label: m("tickStop"), for: "people", gives: ["read"] },                 // stop a run; includes Read
-    configure: { label: m("tickConfigure"), for: "all", gives: ["setModel", "moveLocation"] },   // "Settings"; no Read
+    configure: { label: m("tickConfigure"), for: "all", gives: ["setModel", "moveLocation"] },   // "Configure"; no Read
     archive: { label: m("tickArchive"), for: "people", gives: ["setArchived"] },
   },
   defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },   // agents choose models, move
@@ -1158,9 +1158,10 @@ export const AgentKind = defineThing("harness.agent", {
 - **Send is every message:** a turn, a steering message during a run, a queued follow-up all need Send, and Send
   includes Read (an editing tick includes the reading one, section 3): nobody writes to agents whose transcripts they
   can't see. Stop includes Read the same way.
-- **Settings (`configure`) gives the session's settings, no Read:** the methods that choose models and locations
-  (with ERNDL-1250 also `setCompaction`). The agents hold it by default to switch their own model or move, which must
-  not open every session's transcripts to them.
+- **Configure (`configure`) gives the session's settings, no Read:** the methods that choose models and locations
+  (with [ERNDL-1250 p4: The agent thing and SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) also
+  `setCompaction`). The agents hold it by default to switch their own model or move, which must not open every
+  session's transcripts to them.
 
 The agent thing's `archived`, `setArchived` and `archive` tick go with [ERNDL-1250 p4: The agent thing and
 SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) and [ERNDL-1264 p4: sessions reimplemented (session
@@ -1328,9 +1329,8 @@ implement: ({ workspace, caller, self }) => {
   the routed subject.
 - **The worker's objects stay on the worker,** as on main: `Transcript { session, conversation }` and the conversation
   objects check their caller's ticks on A (`read`, `send`, `stop`) through `SessionAgent`, method by method (Send and
-  Stop include Read: nobody writes to or stops agents whose transcripts they can't see; section 3). The worker follows
-  its settings through the sessions plugin's `SessionSettings`, contributed from `SessionFacts`, its own session row
-  (above).
+  Stop include Read, above). The worker follows its settings through the sessions plugin's `SessionSettings`,
+  contributed from `SessionFacts`, its own session row (above).
 - **Routes are checked before any wake:** a page caller needs an answer on A, so a visitor who sees only S's shell
   can't wake an archived worker. The server's own paths (the waker, inbox deliveries) are separate. A route from one
   session's worker to another's is refused.
@@ -2328,7 +2328,7 @@ const settings = useWatch(agent?.ref.settings);                    // what was c
 const sessionModel = useWatch(agent?.ref.model);
 const chosen = settings?.find((c) => c.conversation === MAIN_CONVERSATION)?.model;
 const value = chosen !== undefined ? chosen : sessionModel;
-const settable = agent && withTicks(agent.ref, "configure");      // absent without "Settings"
+const settable = agent && withTicks(agent.ref, "configure");      // absent without "Configure"
 <ModelPicker models={useSessionModels(session)} value={value}
   onChange={settable && ((model) => action.run((ctx) => settable.setModel({ conversation: MAIN_CONVERSATION, model }, ctx)))} />
 // below it: <Transcript session={session} conversation={MAIN_CONVERSATION} />, and <SettingsButton workspace={session} />

@@ -746,7 +746,7 @@ problem and recommendation.
 152. DECIDED (Mario): the session's conversation part is the agent thing (`harness.agent`): one per session, made by the
      session type, holding the session's agents (main and subagents); ticks Read, Send, Stop, Model & location, Archive.
      Reverses decision 76. The session's worker is the agent thing's host. (The Archive tick goes: archived is a
-     workspace's, 183. Model & location is Settings, `configure`, and Send and Stop include Read: 190, 191.)
+     workspace's, 183. Model & location is Configure, `configure`, and Send and Stop include Read: 190, 191.)
 153. DECIDED (Mario): a workspace type makes its seed things in code after its commit (`made`, retried until done);
      `fixed: true` on that create makes a thing that can't be unlinked and goes with its workspace; one fixed thing per
      kind per workspace. No declarative seeds, no `parts`, no `bound`.
@@ -803,7 +803,8 @@ problem and recommendation.
      may", the modal "Share". Setup agents: agents may hold Manage people and Manage ticks (decision 81) and their calls
      go straight through, no approval gate (withdraws that part of 160/161); documented footgun: Send on a session whose
      agent holds management ticks gives those rights through the agent; Who may warns when giving such Send to others.
-164. Its family parts are superseded by 184 and 185. DECIDED (main session, 2026-11-28, review round 5; reversible): a
+164. Its family parts are superseded by 184 and 185; its steer method is the Configure tick's, `configure`: 191.
+     DECIDED (main session, 2026-11-28, review round 5; reversible): a
      management-only listing gives Hide/Link/Manage ticks holders bare rows of everything here (kinds with no people
      tick become manageable); Manage people and Manage ticks go only to a named session's agent, never the Agents row;
      one server projection resolves a session's fixed agent thing for the route, the worker and SessionModels; explicit
@@ -1419,7 +1420,7 @@ problem and recommendation.
      only a View sheet left empty (whether a view fills its This tab is known only a commit or more after it shows: a
      newly mounted component token renders nothing until its registry read answers).
 
-## An editing tick gives the reading one (ERNDL-1401, 2026-12-02)
+## An editing tick gives the reading one (2026-12-02)
 
 190. DECIDED (Mario, 2026-12-02: "read/write ticks, bit weird that i can have write without read ... shouldn't [write
      give read]?"): **an editing tick gives the reading one.** A kind with a reading and an editing tick lists the
@@ -1429,12 +1430,13 @@ problem and recommendation.
      its own (`drop: { gives: ["add"] }`), never Write with Read withheld: a ✕ withholds a tick on its own row only, so
      with Write given, ✕ on Read leaves Read in effect ("given by Write"). Defaults keep the reading tick beside the
      editing one where withholding the editing tick should leave a reader. Ticks that change plain state or manage (the
-     agent thing's Settings, `configure`, and Archive) are not editing ticks of what Read shows and give no Read: the
-     agents' default Settings must not open every session's transcripts to them. Rejected: listing Read's members again
-     under Write (two lists that drift); leaving Write without Read possible (a writer adding notes they can't see).
+     agent thing's Configure and Archive) are not editing ticks of what Read shows and give no Read: the agents' default
+     Configure must not open every session's transcripts to them. Rejected: listing Read's members again under Write
+     (two lists that drift); leaving Write without Read possible (a writer adding notes they can't see).
 
-191. DECIDED (Mario, 2026-12-02, with item 190): **the agent thing's Model & location tick is Settings, `configure`;
-     every message is Send.** `configure` (label "Settings", for people and agents) gives the methods that choose the
-     session's settings (`setModel`, `moveLocation`), never Read; the agents keep it by default. A turn, a steering
-     message during a run and a queued follow-up all need Send, which includes Read (item 190). Renames `steer` and its
-     label "Model & location" (item 152's list of the agent thing's ticks).
+191. DECIDED (Mario, 2026-12-02, with item 190): **the agent thing's Model & location tick is Configure,
+     `configure`; every message is Send.** `configure` (label "Configure", a verb as every tick's; "Settings" would
+     read as the Settings view; for people and agents) gives the methods that choose the session's settings
+     (`setModel`, `moveLocation`), never Read; the agents keep it by default. A turn, a steering message during a run
+     and a queued follow-up all need Send, which includes Read (item 190). Renames `steer` and its label "Model &
+     location" (item 152's list of the agent thing's ticks).

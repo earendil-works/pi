@@ -137,7 +137,9 @@ own session gets its own contract.
 export const SessionKind = defineWorkspace("sessions.session", { version: 2, leaf: true, makers: "anyone",
 	state: { row: SessionRow, detail: SessionDetail },
 	methods: { archive: method(), restore: method(), setModel: …, moveLocation: … },   // its name: Configure in the parent
-	ticks: { read: { label: messages.message("tickRead") }, send: { …, for: "people" }, stop: { …, for: "people" },
+	// Send and Stop include Read: an editing tick gives the reading one (target §3).
+	ticks: { read: { label: messages.message("tickRead") }, send: { …, for: "people", gives: ["read"] },
+		stop: { …, for: "people", gives: ["read"] },
 		manage: { …, for: "people", gives: ["detail", "archive", "restore", "setModel", "moveLocation"] } },
 	defaultTicks: { agents: [MAKE_ANY], everyone: ["read", "send"], guests: ["read"] },
 	create: { input: obj({ location: opt(Location) }) } });

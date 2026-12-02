@@ -14,7 +14,7 @@ coding app's list of sessions) lists Deploy fix but not Rotate keys, and reading
 - **The session workspace and its agent thing:** the workspace kind `sessions.session` (leaf, `agent: true`), the agent
   thing `harness.agent` (`AgentKind`) made as a **fixed seed** (`makeThing(..., { fixed, seed })`), served on the
   server.
-- **The agent thing's ticks:** Read, Send (every message; includes Read), Stop, Settings (`configure`: `setModel`,
+- **The agent thing's ticks:** Read, Send (every message; includes Read), Stop, Configure (`configure`: `setModel`,
   `moveLocation`), Archive; private sessions (`shared: false`).
 - **Starting a session:** `makeIn` with the session's make input, start locations, the model picker
   (`useNewSessionModels`, `ModelPicker`), the nearest defaults shown but not sent (`useNearest`), and handing the new
@@ -65,14 +65,14 @@ leaves alone aren't sent, so the server fills them from the same defaults.*
   <div class="sheet">
     <div class="h">Share · Deploy fix · Agent</div>
     <table class="ticks">
-      <tr><th></th><th>Read</th><th>Send</th><th>Stop</th><th>Model &amp; location</th><th>Archive</th></tr>
+      <tr><th></th><th>Read</th><th>Send</th><th>Stop</th><th>Configure</th><th>Archive</th></tr>
       <tr><td>Everyone here</td><td><span class="c given"></span></td><td><span class="c given"></span></td><td><span class="c empty"></span></td><td><span class="c empty"></span></td><td><span class="c empty"></span></td></tr>
       <tr><td>Anna <span class="muted">· maker</span></td><td><span class="c given"></span></td><td><span class="c given"></span></td><td><span class="c given"></span></td><td><span class="c given"></span></td><td><span class="c given"></span></td></tr>
       <tr><td>Leo</td><td><span class="c inherited"></span></td><td><span class="c inherited"></span></td><td><span class="c empty"></span></td><td><span class="c empty"></span></td><td><span class="c empty"></span></td></tr>
       <tr><td>Kim <span class="muted">· guest</span></td><td><span class="c inherited"></span></td><td><span class="c empty"></span></td><td><span class="c empty"></span></td><td><span class="c empty"></span></td><td><span class="c empty"></span></td></tr>
       <tr><td>Agents</td><td><span class="c empty"></span></td><td></td><td></td><td><span class="c given"></span></td><td></td></tr>
     </table>
-    <div class="note">Agents get Model &amp; location by default: the agent may pick its model and move itself.</div>
+    <div class="note">Agents get Configure by default: the agent may pick its model and move itself.</div>
   </div>
 </div>
 ```
@@ -98,7 +98,7 @@ Read without Send on A.
 | Read (`read`) | people and agents | see the transcripts (gives no member) |
 | Send (`send`) | people | write to the agents; includes Read |
 | Stop (`stop`) | people | stop a run; includes Read |
-| Settings (`configure`) | people and agents | `setModel`, `moveLocation`; no Read |
+| Configure (`configure`) | people and agents | `setModel`, `moveLocation`; no Read |
 | Archive (`archive`) | people | `setArchived` |
 
 A's defaults: Everyone here Read and Send, a share's guests Read, the agents `configure`. The maker gets every tick. S
@@ -106,7 +106,7 @@ keeps the session's data (its row, its worker folder); A holds none and exposes 
 
 **Send is every message.** A turn, a steering message while a run goes on and a queued follow-up all need Send, and
 Send includes Read, as an editing tick includes the reading one (chapter 3): nobody writes to agents whose transcripts
-they can't see. Stop includes Read too. Settings changes the session's settings and gives no Read: the agents hold it
+they can't see. Stop includes Read too. Configure changes the session's settings and gives no Read: the agents hold it
 by default to switch their own model or move, and that must not open every session's transcripts to them.
 
 **A fixed seed.** A is made with `fixed: true`: it is linked in S only, can't be unlinked or linked elsewhere, goes with
@@ -117,8 +117,7 @@ safe to retry: a retry finds the existing A instead of making a second.
 workers, opening the coding app would start dozens. So the harness plugin serves A with `thingServer` like any kind,
 its state coming from the sessions plugin's `SessionConfig` and the worker's reports. Reading A never starts a worker.
 The worker's own objects (the transcript, the conversations) stay on the worker and check their caller's ticks on A,
-method by method. Send and Stop include Read, as an editing tick includes the reading one (chapter 3): nobody writes to
-or stops agents whose transcripts they can't see.
+method by method (Read, Send, Stop).
 
 *Who holds what: S and A on the server, the conversations on the worker, which checks every caller's ticks on A.*
 
@@ -259,7 +258,7 @@ export const AgentKind = defineThing("harness.agent", {
     read: { label: m("tickRead"), for: "all" },
     send: { label: m("tickSend"), for: "people", gives: ["read"] },   // Send includes Read
     stop: { label: m("tickStop"), for: "people", gives: ["read"] },   // Stop includes Read
-    configure: { label: m("tickConfigure"), for: "all", gives: ["setModel", "moveLocation"] },   // "Settings"; no Read
+    configure: { label: m("tickConfigure"), for: "all", gives: ["setModel", "moveLocation"] },   // "Configure"; no Read
     archive: { label: m("tickArchive"), for: "people", gives: ["setArchived"] },
   },
   defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },
@@ -445,7 +444,7 @@ export function SessionHeader({ session }: { session: string }) {
   const main = settings?.find((chosen) => chosen.conversation === MAIN_CONVERSATION);
   const model = main?.model !== undefined ? main.model : sessionModel;
   const location = main?.location !== undefined ? main.location : sessionLocation;
-  const settable = agent && withTicks(agent.ref, "configure");                // absent without Settings
+  const settable = agent && withTicks(agent.ref, "configure");                // absent without Configure
   const archive = agent && withTicks(agent.ref, "archive");                   // absent without Archive
   return (
     <>
@@ -489,8 +488,8 @@ function LocationChip({ session, value, onMove }: { session: string; value: Loca
 ```
 
 - **Every hook runs on every render.** `useWatch(agent?.ref.model)` reads `undefined` until A is found.
-- **`ModelPicker` without `onChange` is read-only:** Leo sees which model runs, but has no Settings (`configure`), so no
-  menu.
+- **`ModelPicker` without `onChange` is read-only:** Leo sees which model runs, but has no Configure (`configure`), so
+  no menu.
 - **Below the header, `Transcript { session, conversation }`** draws a conversation with its composer and tool cards
   (inside the session view, chapter 12). It asks the worker, which checks the viewer's Read, Send and Stop on A for
   each call: Kim gets the transcript without a composer; Leo gets the composer but no Stop button.
@@ -612,7 +611,7 @@ sees doesn't change.
 | API | What it does |
 |---|---|
 | `sessions.session` (`SessionWorkspace`) | the session workspace kind: a leaf with `agent: true`; its make input and `resolved` ([reference](16-reference.md)) |
-| `harness.agent` (`AgentKind`) | the agent thing: Read, Send (includes Read), Stop (includes Read), Settings (`configure`: `setModel`, `moveLocation`), Archive (`setArchived`) |
+| `harness.agent` (`AgentKind`) | the agent thing: Read, Send (includes Read), Stop (includes Read), Configure (`setModel`, `moveLocation`), Archive (`setArchived`) |
 | `makeThing(things, Kind, { ..., seed, fixed, without }, ctx)` | the server's make; `seed` makes it retry-safe, `fixed` ties it to its workspace |
 | `resolved`, `requires`, `showsPeople` in `making`'s answer | what `made` gets; checks redone before the commit; a private session |
 | `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()`; `Workspace.makeWorkspace({ kind, name, input })` | the page's make of a thing in any workspace; of a workspace right below one |

@@ -149,9 +149,9 @@ as text, no picker, because he has Read but not Write.
 
 ## Narrowing by tick: `withTicks`
 
-**Problem.** The view serves a reader and a writer (who reads too), and their ticks can change while it is
-open. Checking member by member (`ref.add`, `ref.edit`, `ref.remove`) gets long, and TypeScript can't tell they come
-and go together.
+**Problem.** The view serves a reader and a writer (who reads too), and their ticks can change while it is open.
+Checking member by member (`ref.add`, `ref.edit`, `ref.remove`) gets long, and TypeScript can't tell they come and go
+together.
 
 **Example.** Anna withholds Write from Leo while he has Groceries open. His add box and every Edit and Delete button
 must go at once.
@@ -555,7 +555,7 @@ import { messages } from "./messages.ts";
 
 /** The notebook: its notes for a reader, with an add box and each note's Edit and Delete for a writer. */
 export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
-  const read = withTicks(ref, "read");                         // undefined without Read (Write includes it)
+  const read = withTicks(ref, "read");                         // typed | undefined; every drawn caller has Read
   const write = withTicks(ref, "write");                        // undefined without Write
   const list = useWatch(read?.list);                             // watching starts the list read on the server
   const action = useAction();
@@ -638,8 +638,9 @@ function AddNote({ onAdd }: { onAdd: (text: string) => void }) {
 - **Two callers, one view:** Write (Anna, who reads through it) gets the list, the add box, Edit and Delete; Read only
   (Leo) gets the list; no tick means no view at all (`thingPage` draws "denied"). Every caller the view is drawn for
   holds Read, so the list needs no other branch.
-- **`useWatch(read?.list)`:** `useWatch(undefined)` is `undefined`, so a caller without Read watches nothing and the
-  server opens no list read for them.
+- **`useWatch(read?.list)`:** `withTicks` is typed `| undefined` (and answers `undefined` while the hold fails), and
+  `useWatch(undefined)` is `undefined`, so the view needs no branch for it: nothing is watched and the server opens no
+  list read.
 - **`withTicks(ref, "read")?.order`** in the Settings part: the same narrowing, for the one member it shows.
 - **A note added draws one row:** the server keeps every other note's object, `useAction().run` stays one function, and
   the handlers take the note's id, so each other row gets the props it had and `memo` skips it.
@@ -812,7 +813,8 @@ function find(things: readonly Notebook[], id: string, may: "read" | "write"): N
    `edit`, and the refusal shows as `action.error`.
 
 **And if Anna had withheld Read instead.** With Write still given, Leo would keep Read: Write gives it, and a ✕
-withholds a tick on its own row only. His Read cell would show greyed, "given by Write".
+withholds a tick on its own row only. His Read cell would show her ✕, still in effect, with "given by Write"; a greyed
+✓ means no row of his own, which is what clearing the ✕ gives back.
 
 **And if Anna had withheld both.** Leo would hold no tick on Groceries. By rule 1 it would no longer exist for him: it
 leaves Family's list on his phone, and his open view shows "denied".
