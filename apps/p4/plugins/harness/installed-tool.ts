@@ -1,23 +1,29 @@
-// How the harness installs a kind part's tool (target §6, decision 149): behind code mode unless the part says
-// `direct` (Durable's `deferred` and `callers: ["tools"]`: not in the model's tool list, nor declared in the `codemode`
-// section, callable from scripts), and with `scope: "main"` refused in a subagent's conversation, whoever calls it
-// (the model, or a script there: a nested call runs in its caller's conversation). The rest stays as the part gave it
-// (`replay`, `structuredOutputSchema`, `parameters`, `cancel`).
+// How the harness installs a tool, a kind part's or an always-installed extension's (target §6, decision 149): behind
+// code mode unless it says `direct` (Durable's `deferred` and `callers: ["tools"]`: not in the model's tool list, nor
+// declared in the `codemode` section, callable from scripts), and with `scope: "main"` refused in a subagent's
+// conversation, whoever calls it (the model, or a script there: a nested call runs in its caller's conversation). The
+// rest stays as it was given (`replay`, `structuredOutputSchema`, `parameters`, `cancel`).
 
 import { forbidden } from "@earendil-works/p4/v1";
-import type { Extension, HarnessTool } from "@earendil-works/p4/v1/worker";
+import type { Extension } from "@earendil-works/p4/v1/worker";
 
 /** A tool as Durable's registry takes it. */
 type Installed = NonNullable<Extension["tools"]>[number];
 
+/**
+ * A tool the harness installs: a part's or an always-installed extension's, `defineTool`'s (`HarnessTool`) or Durable's
+ * own (`createCodingTools`), read for `direct` and `scope`.
+ */
+type Given = Installed & { readonly direct?: true; readonly scope?: "main" };
+
 /** `tool` as the harness installs it. */
-export function installedTool(tool: HarnessTool): Installed {
+export function installedTool(tool: Given): Installed {
 	const scoped = tool.scope === "main" ? mainOnly(tool) : tool;
 	return tool.direct === true ? scoped : { ...scoped, deferred: true, callers: ["tools"] };
 }
 
 /** `tool`, refusing a call in a conversation a task owns (a subagent's). */
-function mainOnly(tool: HarnessTool): Installed {
+function mainOnly(tool: Given): Installed {
 	return {
 		...tool,
 		execute: async (args, api, context) => {

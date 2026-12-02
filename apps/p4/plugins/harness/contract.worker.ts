@@ -18,7 +18,8 @@ import type { ConversationKey, Location, ModelChoice } from "./contract.ts";
 
 /**
  * Extensions installed in every conversation of the session, before work resumes: one contribution per facet, an array.
- * By extension name; the first by plugin name wins a name, a second is reported.
+ * By extension name; the first by plugin name wins a name, a second is reported. Their tools are installed as a part's
+ * are: behind code mode unless `direct`, `scope: "main"` kept to top-level conversations (`defineTool` makes them).
  */
 export const HarnessPlugins = defineRegistry<readonly Extension[], ReadonlyMap<string, TableItem<Extension>>>(
 	"harness.plugins",

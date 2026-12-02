@@ -92,6 +92,11 @@ export class AgentParts {
 	#given: ReadonlyMap<string, Given> = new Map();
 	/** The names of the `HarnessPlugins` extensions given last. */
 	#plugins: Plugins = new Map();
+	/**
+	 * Each contributed `HarnessPlugins` extension as installed (its tools through `installedTool`), by the contributed
+	 * object: an unchanged contribution keeps its installed object, which `Installs` compares by identity.
+	 */
+	readonly #installedPlugins = new WeakMap<Extension, Extension>();
 	/** What the parts are to be given (`undefined`: no holding), and what they were given last. */
 	#inputs: Inputs | undefined;
 	#applied: Inputs | undefined;
@@ -179,10 +184,21 @@ export class AgentParts {
 	plugins(plugins: Plugins): void {
 		const changes = new Map<string, Extension | undefined>();
 		for (const name of this.#plugins.keys()) if (!plugins.has(name)) changes.set(name, undefined);
-		for (const [name, { value }] of plugins) changes.set(name, value);
+		for (const [name, { value }] of plugins) changes.set(name, this.#installedPlugin(value));
 		this.#plugins = plugins;
 		this.#installs.change("plugin", changes);
 		this.#installed();
+	}
+
+	/** `extension` as the harness installs it: its tools as a part's (`installedTool`), one object per contribution. */
+	#installedPlugin(extension: Extension): Extension {
+		let installed = this.#installedPlugins.get(extension);
+		if (installed === undefined) {
+			installed =
+				extension.tools === undefined ? extension : { ...extension, tools: extension.tools.map(installedTool) };
+			this.#installedPlugins.set(extension, installed);
+		}
+		return installed;
 	}
 
 	/**
@@ -460,7 +476,7 @@ export class AgentParts {
  * `kind`'s extension from its part's `result`, with `tasks`: named after the kind, also when it gives nothing; its
  * tools as the harness installs them (`installedTool`: behind code mode unless `direct`).
  */
-function extensionOf(kind: string, result: HarnessPart, tasks: HarnessPart["tasks"]): Extension {
+export function extensionOf(kind: string, result: HarnessPart, tasks: HarnessPart["tasks"]): Extension {
 	const sections = sectionsOf(result.prompt);
 	return {
 		name: kind,

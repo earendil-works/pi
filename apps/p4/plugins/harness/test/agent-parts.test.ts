@@ -1,11 +1,11 @@
 // What a session's agent gets from what it holds (`agent-parts.ts`, `installs.ts`; target §6): the harness's own
-// extensions and the always-installed ones first, then each kind's extension under the kind's name, called also with
-// nothing held; a kind given again replaced in place, keeping its position; nothing installed again for unchanged
-// inputs; one owner per name; departures before arrivals; a refused install and a throwing part leave the kind out,
-// reported, and a blocked one gets in once its blocker leaves; every call into a part guarded per kind; effects run
-// once per kind and part, after the install that holds the new tasks back; `again` calls only its part again;
-// providers of the installed kinds composed into `Models`; environments and readiness from the parts; a withdrawn
-// holding clears the kinds.
+// extensions and the always-installed ones first (their tools installed as a part's, one object per contribution, let
+// go with it), then each kind's extension under the kind's name, called also with nothing held; a kind given again
+// replaced in place, keeping its position; nothing installed again for unchanged inputs; one owner per name; departures
+// before arrivals; a refused install and a throwing part leave the kind out, reported, and a blocked one gets in once
+// its blocker leaves; every call into a part guarded per kind; effects run once per kind and part, after the install
+// that holds the new tasks back; `again` calls only its part again; providers of the installed kinds composed into
+// `Models`; environments and readiness from the parts; a withdrawn holding clears the kinds.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
@@ -751,6 +751,37 @@ describe("one owner per name, departures before arrivals", () => {
 		publications = 0;
 		parts.plugins(pluginsOf(one));
 		assert.equal(publications, 0);
+	});
+
+	it("installs an always-installed extension's tools as a part's, one installed object per contribution", () => {
+		const direct = defineTool({
+			name: "p_direct",
+			description: "Direct.",
+			parameters: obj({}),
+			direct: true,
+			execute: async () => ({ output: [] }),
+		});
+		const plugin = defineExtension({ name: "p", tools: [tool("p_hidden"), direct] });
+		const parts = agentParts({}, pluginsOf(plugin));
+		const installed = registry.snapshot().extension("p")!;
+		const [hidden, offered] = installed.tools!;
+		assert.deepEqual([hidden!.deferred, hidden!.callers], [true, ["tools"]]);
+		assert.equal(offered, direct);
+		// The same contribution again: the same installed object, nothing published (Installs compares by identity).
+		publications = 0;
+		parts.plugins(pluginsOf(plugin));
+		assert.equal(publications, 0);
+		assert.equal(registry.snapshot().extension("p"), installed);
+	});
+
+	it("lets go of an always-installed extension's installed object once it is no longer contributed", async () => {
+		const parts = agentParts();
+		const installed = (() => {
+			parts.plugins(pluginsOf(defineExtension({ name: "p", tools: [tool("p_hidden")] })));
+			return new WeakRef(registry.snapshot().extension("p")!);
+		})();
+		parts.plugins(pluginsOf());
+		assert.ok(await collected([installed]));
 	});
 });
 

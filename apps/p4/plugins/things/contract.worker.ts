@@ -95,19 +95,20 @@ export type HarnessSession = {
 };
 
 /**
- * A tool as a part gives it: Durable's, behind code mode by default; `direct: true` also offers it to the model,
- * `scope: "main"` keeps it to the session's top-level conversations (also for nested calls). A tool behind code mode
- * declares what scripts get back (`structuredOutputSchema`; `str()` for a tool whose answer is text), so a script
- * always gets a value, never JSON text to parse; a direct tool may leave it out.
+ * A tool as a part or an always-installed extension gives it: Durable's, behind code mode by default; `direct: true`
+ * also offers it to the model, `scope: "main"` keeps it to the session's top-level conversations (also for nested
+ * calls). The harness owns Durable's `deferred` and `callers` (`direct` decides them), so a tool gives neither. A tool
+ * behind code mode declares what scripts get back (`structuredOutputSchema`; `str()` for a tool whose answer is text,
+ * returned as `structuredOutput` on success only: an error result leaves it out, so the script's call rejects with the
+ * result's text), so a script always gets a value, never JSON text to parse; a direct tool may leave it out.
  */
 export type HarnessTool<
 	P extends object = object,
 	D extends JsonValue = JsonValue,
 	C extends JsonValue = JsonValue,
-> = ToolRegistration<P, D, C> & { readonly scope?: "main" } & (
-		| { readonly direct: true }
-		| { readonly direct?: undefined; readonly structuredOutputSchema: object }
-	);
+> = Omit<ToolRegistration<P, D, C>, "deferred" | "callers"> & {
+	readonly scope?: "main";
+} & ({ readonly direct: true } | { readonly direct?: undefined; readonly structuredOutputSchema: object });
 
 /** A tool a part gives (Durable's `defineTool`, typed with `direct?` and `scope?`): it infers `args` from `parameters`. */
 export function defineTool<P extends object, D extends JsonValue = JsonValue, C extends JsonValue = JsonValue>(

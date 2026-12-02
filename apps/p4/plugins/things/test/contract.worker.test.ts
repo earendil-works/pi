@@ -1,6 +1,7 @@
 // The things layer's worker contract (`contract.worker.ts`, target §6), its types: `defineTool` takes `direct` and
 // `scope` and infers `args` from `parameters`; a tool behind code mode (not `direct`) must declare
-// `structuredOutputSchema`, a direct one need not; a part's tools are checked the same way. The cases are type checks
+// `structuredOutputSchema`, a direct one need not; neither takes `deferred` or `callers`; a part's tools are checked
+// the same way. The cases are type checks
 // (`npm run check` fails when one breaks); each also runs, so a renamed export fails here too.
 
 import assert from "node:assert/strict";
@@ -59,6 +60,28 @@ describe("defineTool", () => {
 			execute: async () => ({ output: [] }),
 		});
 		assert.equal(direct.structuredOutputSchema, undefined);
+	});
+
+	it("takes neither `deferred` nor `callers`: `direct` decides them", () => {
+		defineTool({
+			name: "read",
+			description: "Reads.",
+			parameters: obj({}),
+			direct: true,
+			// Opus S2, review round 1: a direct tool for scripts only was offered to no one.
+			// @ts-expect-error the harness gives `callers`.
+			callers: ["tools"],
+			execute: async () => ({ output: [] }),
+		});
+		defineTool({
+			name: "notes_list",
+			description: "Lists.",
+			parameters: obj({}),
+			structuredOutputSchema: str(),
+			// @ts-expect-error the harness gives `deferred`.
+			deferred: true,
+			execute: async () => answer(""),
+		});
 	});
 
 	it("checks a part's tools the same way", () => {
