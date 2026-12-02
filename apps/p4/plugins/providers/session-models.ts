@@ -25,7 +25,7 @@ import {
 	type Writable,
 } from "@earendil-works/p4/v1";
 import { AGENTS, callerKey, givesTo, ServerRuntime, SessionAgent } from "@earendil-works/p4/v1/server";
-import { ModelProviderAccount, NewSessionModelSet, SessionModelSet } from "./contract.server.ts";
+import { ModelDefinitions, NewSessionModelSet, SessionModelSet } from "./contract.server.ts";
 import {
 	type ModelInfo,
 	ModelProviderModels,
@@ -39,14 +39,22 @@ import { filtered } from "./search.ts";
 
 /** The answers of a caller in a workspace (`givesTo`), by thing: what this file reads of each. */
 type Answers = Readonly<
-	Record<string, { readonly implements: string; readonly ticks: readonly string[]; readonly depth: number }>
+	Record<
+		string,
+		{ readonly kind: string; readonly implements: string; readonly ticks: readonly string[]; readonly depth: number }
+	>
 >;
 
-/** What a provider set publishes: whether it is complete, the providers nearest first, and their rows. */
-type Published = { readonly complete: boolean; readonly providers: string[]; readonly rows: ProviderRows[] };
+/** What a provider set publishes: whether it is complete, the providers nearest first, their rows and kinds. */
+type Published = {
+	readonly complete: boolean;
+	readonly providers: string[];
+	readonly rows: ProviderRows[];
+	readonly kinds: Record<string, string>;
+};
 
 /** Nothing yet: not complete before the agents' answers are known. */
-const EMPTY: Published = { complete: false, providers: [], rows: [] };
+const EMPTY: Published = { complete: false, providers: [], rows: [], kinds: {} };
 
 /** Serves the provider sets, `SessionModels` and `NewSessionModels` on `host`. */
 export function serveSessionModels(host: FacetHost<P4Principal>): void {
@@ -58,6 +66,7 @@ export function serveSessionModels(host: FacetHost<P4Principal>): void {
 		SessionModels,
 		({ session }, _principal, _admitted, self) => {
 			const set = self.get(SessionModelSet, { session });
+			const definitions = self.registry(ModelDefinitions);
 			return {
 				complete: set.complete,
 				providers: set.providers,
@@ -65,10 +74,11 @@ export function serveSessionModels(host: FacetHost<P4Principal>): void {
 					// The listed provider's rows now: a model it no longer lists is refused, never defined.
 					const rows = set.rows.value.find(({ id }) => id === provider);
 					if (rows === undefined || !rows.models.some(({ id }) => id === model)) throw notOffered(provider, model);
-					const account = (await ctx.get(ModelProviderAccount, { thing: provider })).account.value;
-					const at = account?.infos.findIndex(({ id }) => id === model) ?? -1;
-					if (account === null || at < 0) throw notOffered(provider, model);
-					return account.models[at] as JsonValue;
+					// Defined by the thing's kind (its kind's entry: a built-in kind's reads its account).
+					const source = definitions.value.get(set.kinds.value[provider] ?? "")?.value;
+					const found = await source?.definition(provider, model, ctx);
+					if (found === undefined) throw notOffered(provider, model);
+					return found;
 				},
 				list: async ({ query }) => filtered(set.rows.value, query),
 			};
@@ -108,6 +118,7 @@ function providerSet(self: Self<P4Principal>, answers: Watchable<Answers>) {
 		complete: self.derive([published], ([now]) => now.complete),
 		providers: self.derive([published], ([now]) => now.providers),
 		rows: self.derive([published], ([now]) => now.rows),
+		kinds: self.derive([published], ([now]) => now.kinds),
 	};
 }
 
@@ -128,8 +139,9 @@ class ProviderHolding {
 	readonly #host: Host<P4Principal>;
 	readonly #out: Writable<Published>;
 	readonly #context: Context;
-	/** The providers the agents may Use, nearest first. */
+	/** The providers the agents may Use, nearest first, and each one's kind. */
 	#providers: readonly string[] = [];
+	#kinds: Record<string, string> = {};
 	#synced = false;
 	readonly #held = new Map<string, Held>();
 	#ended = false;
@@ -148,6 +160,7 @@ class ProviderHolding {
 			.filter(([, answer]) => answer.implements === ModelProviderV1.name && answer.ticks.includes("use"))
 			.sort(([a, one], [b, other]) => one.depth - other.depth || (a < b ? -1 : a > b ? 1 : 0))
 			.map(([thing]) => thing);
+		this.#kinds = Object.fromEntries(this.#providers.map((thing) => [thing, answers[thing]!.kind]));
 		const wanted = new Set(this.#providers);
 		for (const [thing, held] of this.#held) {
 			if (wanted.has(thing)) continue;
@@ -214,7 +227,7 @@ class ProviderHolding {
 			rows.push(this.#rowsOf(thing));
 		}
 		const same = before.complete === !pending && sameList(before.providers, providers) && sameList(before.rows, rows);
-		if (!same) this.#out.set({ complete: !pending, providers, rows });
+		if (!same) this.#out.set({ complete: !pending, providers, rows, kinds: this.#kinds });
 	}
 
 	/** Whether `thing`'s name and rows arrived. */

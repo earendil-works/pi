@@ -146,6 +146,7 @@ describe("the bases", () => {
 				...SHARED,
 				"plugins/harness/again-when.ts",
 				"plugins/harness/contract.worker.ts",
+				"plugins/providers/contract.worker.ts",
 				"plugins/things/collect.ts",
 				"plugins/things/contract.worker.ts",
 				"plugins/things/held-make.ts",
@@ -166,6 +167,7 @@ describe("the bases", () => {
 			ownFiles(inputs),
 			[
 				...SHARED,
+				"plugins/providers/contract.server.ts",
 				"plugins/sign-in/contract.server.ts",
 				"plugins/things/admission.ts",
 				"plugins/things/binding.ts",

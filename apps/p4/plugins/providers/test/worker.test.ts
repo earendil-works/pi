@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, defineFacet, type PluginFacet, type P4Principal } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, type P4Principal, type PluginFacet } from "@earendil-works/p4/v1";
 import { type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
 import {
 	type HarnessSession,

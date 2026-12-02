@@ -52,6 +52,7 @@ export type { TestedPlugin } from "@earendil-works/chord/plugins";
 export type { ServerError } from "../../server.ts";
 export { BROWSER_SKIP, Browser, DESKTOP, PHONE, SHOTS, type Viewport } from "./browser.ts";
 export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from "./open-page.ts";
+export { TEST_MODEL_PROVIDER, testModelProvider } from "./test-model-provider.ts";
 
 /**
  * Which facet of a plugin a test loads: its server facet, or its worker facet on session `session`'s worker. Each gets

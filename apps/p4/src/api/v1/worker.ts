@@ -98,6 +98,8 @@ export {
 	SessionHarness,
 	SessionSettings,
 } from "../../../plugins/harness/contract.worker.ts";
+// The providers plugin's request code by kind: a model provider kind's requests on the worker (target §7, §19).
+export { ModelProviderCode, type ModelProviderRequests } from "../../../plugins/providers/contract.worker.ts";
 export {
 	type AgentMade,
 	type AgentMake,

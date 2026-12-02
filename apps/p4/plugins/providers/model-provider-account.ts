@@ -1,10 +1,10 @@
 // One model provider's account on the server (`ModelProviderAccount { thing }`, p3's `LoginAccount`): its provider and
 // the chat models of its account, pi-ai's shipped models of its provider cut to the ids its account has (its row; the
-// cut is made when a credential is written). Read by the thing's `info` and by `SessionModels.definition`; its two live
+// cut is made when a credential is written). Read by the thing's `info` and by `SessionModels.definition` (the built-in kinds' `ModelDefinitions` entry); its two live
 // reads, the row and the providers registry, are the same for every holder, and the definitions are made plain JSON
 // here, once, for every holder and wire after it.
 
-import type { Api, FacetHost, JsonValue, Model, P4Principal } from "@earendil-works/p4/v1";
+import type { Api, Ctx, FacetHost, JsonValue, Model, P4Principal } from "@earendil-works/p4/v1";
 import { ModelProviderAccount, ModelProviderStore, ModelProviderTypes } from "./contract.server.ts";
 import type { ModelInfo } from "./contract.ts";
 
@@ -38,6 +38,21 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 		});
 		return { account };
 	});
+}
+
+/**
+ * The built-in kinds' model definitions (`ModelDefinitions`): model `model` of model provider `thing` as its account
+ * has it now (`undefined`: its account has no such model).
+ */
+export async function accountDefinition(
+	thing: string,
+	model: string,
+	ctx: Ctx<P4Principal>,
+): Promise<JsonValue | undefined> {
+	const account = (await ctx.get(ModelProviderAccount, { thing })).account.value;
+	const at = account?.infos.findIndex(({ id }) => id === model) ?? -1;
+	// The account's definitions are plain JSON (`plain` made them so; `unknown` in the schema).
+	return account === null || at < 0 ? undefined : (account.models[at] as JsonValue);
 }
 
 /** `models` (pi-ai's definitions) as pickers and the Settings part show them. */

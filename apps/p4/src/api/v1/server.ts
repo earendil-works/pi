@@ -58,6 +58,8 @@ export {
 // kinds sign in with.
 export { createModels, ModelsError } from "@earendil-works/pi-ai";
 export { builtinProviders } from "@earendil-works/pi-ai/providers/all";
+// The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
+export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/providers/contract.server.ts";
 export {
 	SignInFlow,
 	type SignInProvider,

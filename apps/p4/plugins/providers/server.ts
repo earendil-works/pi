@@ -6,13 +6,18 @@
 
 import { defineFacet, type Provider } from "@earendil-works/p4/v1";
 import { builtinProviders, thingInterface } from "@earendil-works/p4/v1/server";
-import { CredentialFlows, ModelProviderTypes } from "./contract.server.ts";
+import {
+	CredentialFlows,
+	type ModelDefinitionSource,
+	ModelDefinitions,
+	ModelProviderTypes,
+} from "./contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1 } from "./contract.ts";
 import { modelProviderFlow, serveCredentialFlows } from "./credential-flows.ts";
 import { serveCredentialSignIns } from "./credential-sign-ins.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { serveBuiltInKind } from "./model-provider.ts";
-import { serveModelProviderAccount } from "./model-provider-account.ts";
+import { accountDefinition, serveModelProviderAccount } from "./model-provider-account.ts";
 import { serveModelProviderModels } from "./model-provider-models.ts";
 import { serveModelProviderStore } from "./model-provider-store.ts";
 import { firstByKey } from "./registries.ts";
@@ -21,6 +26,7 @@ import { serveSessionModels } from "./session-models.ts";
 export default defineFacet((host, self) => {
 	thingInterface(host, ModelProviderV1);
 	host.serve(ModelProviderTypes, { compose: firstByKey((provider: Provider) => provider.id) });
+	host.serve(ModelDefinitions, { compose: firstByKey((source: ModelDefinitionSource) => source.kind) });
 	serveCredentialFlows(host);
 	serveModelProviderStore(host);
 	serveCredentialSignIns(host);
@@ -38,4 +44,8 @@ export default defineFacet((host, self) => {
 	}
 	self.contribute(ModelProviderTypes, [...providers.values()]);
 	self.contribute(CredentialFlows, flows);
+	self.contribute(
+		ModelDefinitions,
+		BUILT_IN_MODEL_PROVIDERS.map((Kind) => ({ kind: Kind.name, definition: accountDefinition })),
+	);
 });

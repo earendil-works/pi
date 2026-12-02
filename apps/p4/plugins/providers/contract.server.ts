@@ -17,6 +17,7 @@ import {
 	type JsonValue,
 	local,
 	type MessageData,
+	map,
 	method,
 	nul,
 	obj,
@@ -91,6 +92,23 @@ export const ModelProviderTypes = defineRegistry<readonly Provider[], ReadonlyMa
 	"providers.model-provider-types",
 	{ version: 1 },
 );
+
+/**
+ * Where a model provider kind's models are defined: its kind's name, and model `model` of its thing `thing` as pi-ai's
+ * definition (plain JSON), as the thing's account has it now (`undefined`: it has no such model). `SessionModels`
+ * answers a session's worker from it, for every kind implementing the interface (a built-in kind's entry reads its
+ * account; a test kind's or a third party's its own data).
+ */
+export type ModelDefinitionSource = {
+	readonly kind: string;
+	definition(thing: string, model: string, ctx: Ctx<P4Principal>): Promise<JsonValue | undefined>;
+};
+
+/** The model definitions by kind name: one entry per kind; the first by plugin name wins, a duplicate is reported. */
+export const ModelDefinitions = defineRegistry<
+	readonly ModelDefinitionSource[],
+	ReadonlyMap<string, TableItem<ModelDefinitionSource>>
+>("providers.model-definitions", { version: 1 });
 
 /** What a flow asks and tells the person while it runs (pi-ai's login interaction). */
 export type CredentialInteraction = {
@@ -168,10 +186,10 @@ export const ModelProviderAccount = local("providers.model-provider-account", {
 });
 
 /**
- * Which model providers reach agents, nearest first, whether the list is complete (each listed one's rows in), and the
- * listed ones' rows in that order (what `SessionModels.list` and `definition` read).
+ * Which model providers reach agents, nearest first, whether the list is complete (each listed one's rows in), the
+ * listed ones' rows in that order and their kinds by thing (what `SessionModels.list` and `definition` read).
  */
-const ProviderSet = { complete: bool(), providers: arr(str()), rows: arr(ProviderRows) };
+const ProviderSet = { complete: bool(), providers: arr(str()), rows: arr(ProviderRows), kinds: map(str()) };
 
 /** The model providers session `session`'s agent may Use: one computation for every holder of `SessionModels`. */
 export const SessionModelSet = local("providers.session-model-set", {
