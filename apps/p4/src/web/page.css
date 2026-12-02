@@ -15,3 +15,11 @@
 .p4-too-old {
 	padding-inline: var(--semantic-dimension-space-padding-medium);
 }
+
+/* A deliberate override of the pi brand's UI font token, pending Elanor: the brand sets the UI in its serif (Mallos
+ * Serif); p4's UI uses the brand's sans-serif primitive for now ("Inter", "Helvetica Neue", "Arial", sans-serif). Inter
+ * isn't served yet (Elanor's font package has none), so the system's sans shows until it is. Prose keeps
+ * --semantic-font-family-prose. Unlayered and after the brand's tokens, so it wins over them. */
+:root {
+	--semantic-font-family-ui: var(--primitive-font-family-sans-serif);
+}

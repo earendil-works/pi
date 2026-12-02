@@ -1,7 +1,8 @@
 // The page signed out (`src/web/signed-out.tsx`) in a browser, at the desktop's and the phone's widths, light and dark:
 // Elanor's empty state on the brand's canvas, its title and how to sign in from the page's messages, within the
-// window's width. In a browser without the Navigation API (`too-old.tsx`) the page says so in its messages and starts
-// nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// window's width, its UI type in the brand's sans-serif primitive (p4's override of the brand's serif UI token, prose
+// left in the serif). In a browser without the Navigation API (`too-old.tsx`) the page says so in its messages and
+// starts nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -24,6 +25,8 @@ const shown = (view: string) => `(() => {
 		title: title?.textContent,
 		descriptions: [...view.querySelectorAll("p")].map((line) => line.textContent),
 		canvas: getComputedStyle(view).backgroundColor === expected,
+		// The UI in the brand's sans-serif primitive (p4's override of the UI token), prose still in its serif.
+		fonts: [getComputedStyle(title).fontFamily.split(",")[0].replaceAll('"', ""), getComputedStyle(document.documentElement).getPropertyValue("--semantic-font-family-prose").includes("Mallos Serif")],
 		fits: document.documentElement.scrollWidth === innerWidth,
 	};
 })()`;
@@ -49,6 +52,7 @@ describe("the page signed out", { skip: BROWSER_SKIP }, () => {
 						title: messages("signedOut"),
 						descriptions: [messages("signInHere"), messages("ownerLink")],
 						canvas: true,
+						fonts: ["Inter", true],
 						fits: true,
 					});
 					assert.deepEqual(page.browser.errors, []);
@@ -76,6 +80,7 @@ describe("the page signed out", { skip: BROWSER_SKIP }, () => {
 				title: messages("tooOld"),
 				descriptions: [messages("updateBrowser")],
 				canvas: true,
+				fonts: ["Inter", true],
 				fits: true,
 			});
 			// No entry keyed, no link opened: nothing of the page started.
