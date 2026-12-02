@@ -1182,14 +1182,15 @@ making: async ({ workspace, parent, input, by }, ctx) => ({ ...,   // model, loc
   refuses (`invalid`, before any of their `making` starts). Each part's registration is read with its input's check,
   before the first `making`, so a reload of any part's plugin while the make waits refuses it (before that part's
   `making`, or at the commit), as for the workspace kind's.
-- **Fixed for good:** linked here only (Link elsewhere refused, `fixedHereOnly`, also while its kind's plugin is away),
-  never unlinked (no Remove or Delete) and never moved (`fixedStays`), for every caller, server code included, also
-  while its workspace is archived; it goes with the workspace, and an archive and a restore of the workspace take and
-  bring it back with it, still fixed. Lists mark it `fixed` (section 14), so a page offers no Remove, Delete or Move on
-  it, and the Link list (`useLinkable`) never offers it; the page shows a lock on its row (What is here, the management
-  listing, Super Admin's tree) and one line under its name in its Settings, worded by its workspace kind:
-  `workspacePage`'s `fixedLine` ("Part of this session: it can't be removed, moved or linked elsewhere."), else the
-  things layer's "Part of this workspace: ...".
+- **Fixed for good:** linked here only, never unlinked (no Remove or Delete) and never moved, for every caller, server
+  code included: while live, Link elsewhere is refused with `fixedHereOnly` (also while its kind's plugin is away),
+  unlink and move with `fixedStays`. It goes with the workspace. An archive keeps the mark: unlink is still refused with
+  `fixedStays` (it reads the thing's own row), while link and move see no live thing (a move answers `notLinkedHere`, a
+  link that there is no such thing); a restore brings the same fixed thing back, still fixed. Lists mark it `fixed`
+  (section 14), so a page offers no Remove, Delete or Move on it, and the Link list (`useLinkable`) never offers it; the
+  page shows a lock on its row (What is here, the management listing, Super Admin's tree) and one line under its name in
+  its Settings, worded by its workspace kind: `workspacePage`'s `fixedLine` ("Part of this session: it can't be removed,
+  moved or linked elsewhere."), else the things layer's "Part of this workspace: ...".
 - **Only this way:** `makeThing` and the wire's makes never make a fixed thing. In the target: a session's agent thing,
   Coding's coding tools and subagents, and a project's Defaults (built by [ERNDL-1275 p4: Coding app: the coding and
   project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned, on these fixed

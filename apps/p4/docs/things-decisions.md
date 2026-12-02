@@ -1690,7 +1690,9 @@ builds it.
        that needs the kind served (a fixed thing whose plugin is away is still refused `fixedHereOnly`); an unlink reads
        the thing's own row in its write, where it reads the link, since an archive takes the thing out of the caches
        with its mark, and refuses before the last-link rule, so a fixed thing is refused `fixedStays` whatever `expect`
-       says, archived or not. The Link list (`useLinkable`) leaves fixed things out: it offers only what can be linked.
+       says, archived or not. While archived, link and move see no live thing at all (a move answers `notLinkedHere`, a
+       link that there is no such thing): nothing makes archived rows visible just to give another refusal. The Link
+       list (`useLinkable`) leaves fixed things out: it offers only what can be linked.
      - **The page:** a lock (named "Part of its workspace") on a fixed thing's row in What is here and the management
        listing (Super Admin's tree takes it from the same `fixed`, ERNDL-1274), and one line under its name in its
        Settings: `workspacePage`'s `fixedLine`, a message the workspace kind words ("Part of this session: ..."), else
