@@ -59,7 +59,15 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	const whole = page.kind === "target" && page.area === "page";
 	const home = page.kind === "home";
 	const bar = narrow ? (
-		<PhoneBar chip={chip} crumbs={crumbs} home={home} menu={menu} onSlot={onSlot} slot={slot} />
+		<PhoneBar
+			chip={chip}
+			crumbs={crumbs}
+			home={home}
+			menu={menu}
+			onSlot={onSlot}
+			slot={slot}
+			view={shownView(page)}
+		/>
 	) : (
 		<TopBar chip={chip} crumbs={crumbs} home={home} menu={menu} />
 	);
@@ -96,9 +104,24 @@ function Shown({ page }: { readonly page: PageShown }) {
 	}
 }
 
+/** The view `page` shows by id; none while it shows none (a target's Settings face, loading, denied). */
+function shownView(page: PageShown): string | undefined {
+	switch (page.kind) {
+		case "home":
+			return page.home.kind === "shown" ? page.home.entry.view : undefined;
+		case "target":
+			return page.face.kind === "view" ? page.face.view : undefined;
+		case "me":
+		case "unknown":
+		case "loading":
+		case "denied":
+			return undefined;
+	}
+}
+
 /** What renders `page`'s view: a registry entry, new with an apply that changed it. */
 function codeOf(page: PageShown): unknown {
-	if (page.kind === "home") return page.home.kind === "view" ? page.home.entry : undefined;
+	if (page.kind === "home") return page.home.kind === "shown" ? page.home.entry : undefined;
 	if (page.kind !== "target") return undefined;
 	const { content } = page;
 	return content.of === "view" ? content.shown.entry : content.of === "app" ? content.entry : undefined;

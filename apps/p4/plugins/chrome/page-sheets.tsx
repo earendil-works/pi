@@ -1,10 +1,10 @@
 // The phone's sheets (target §21 "The chrome", phone): the places sheet (where the page is, and the switcher: Home and
 // the person's topmost workspaces; from the corner button also the View menu's choices and the account's entries) and
 // the View sheet ("This tab", what the top view put into `TopBarSlot`; "This workspace", the View menu's choices, at
-// home "Home" with the home views and an owner's "Use as home for everyone") and
-// the account sheet (the phone's account button: the person's own page and Sign out). Each opens through `useSheet`, so
-// Back closes it first; a pick navigates, which leaves the sheet's entry first. Lists are Elanor's side navigation,
-// each entry a link to its address.
+// home "Home" with the home views and an owner's "Use as home for everyone") and the account sheet (the phone's account
+// button: the person's own page and Sign out). Each opens through `useSheet`, so Back closes it first; a pick
+// navigates, which leaves the sheet's entry first. Lists are Elanor's side navigation, each entry a link to its
+// address.
 
 import { Button, Separator, SideNavigation } from "@earendil-works/elanor-react";
 import {

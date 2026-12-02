@@ -23,8 +23,9 @@ import type { AppReading } from "./app-address.ts";
 import { isAppView, useAppReading } from "./app-reading.ts";
 import { parsePiece } from "./hosted-route.ts";
 import { WorkspacePages } from "./thing-page.ts";
-import { type HomeShown, type Shown, useViewOrder, type ViewPick } from "./use-view-order.ts";
-import type { HomeEntry, WorkspaceEntry } from "./views.ts";
+import { type Shown, useViewOrder, type ViewOwner, type ViewPick } from "./use-view-order.ts";
+import type { HomeShowing } from "./view-order.ts";
+import type { WorkspaceEntry } from "./views.ts";
 
 /**
  * What the page shows: home (with the home view the order picked, none while no home view is registered), `/me` and
@@ -51,15 +52,6 @@ export type PageShown =
 			readonly content: PageContent;
 	  };
 
-/**
- * Home's view: loading (the home views or the install's default not known yet, or the address being replaced), the
- * one it shows, or none (no home view is registered).
- */
-export type HomeShowing =
-	| { readonly kind: "loading" }
-	| { readonly kind: "view"; readonly entry: HomeEntry }
-	| { readonly kind: "none" };
-
 /** What renders a target: a view with its piece, an app view run by the base's app route, the Settings face, or none. */
 export type PageContent =
 	| { readonly of: "view"; readonly shown: Shown; readonly piece: readonly string[] }
@@ -83,19 +75,15 @@ export function usePageView(): PageShown {
 	// The Settings face is gated on the order's facts as a view is (a target denied to this reader is denied in either
 	// face). Until the workspace kinds' pages are known, whether `asked` is an app view isn't: nothing is held meanwhile
 	// (a guest of an app's opened workspace never holds the app's workspace).
-	const ordered =
-		route.kind === "target" && (route.face.kind === "settings" || (pages !== undefined && !isApp))
-			? target
-			: undefined;
-	const pick = useViewOrder(ordered, { where: "page", asked });
-	const homePick = useViewOrder(route.kind === "home" ? HOME : undefined, {
-		where: "page",
-		asked: route.kind === "home" ? route.view : undefined,
-	});
-	const decided =
+	const ordered: ViewOwner | undefined =
 		route.kind === "home"
-			? fromHome(route, homePick)
-			: decide(route, pages === undefined, isApp, app.reading, app.entry, pick);
+			? HOME
+			: route.kind === "target" && (route.face.kind === "settings" || (pages !== undefined && !isApp))
+				? target
+				: undefined;
+	// One order for the page: home's answer (`HomeShowing`) and a target's (`ViewPick`) differ in their tags.
+	const pick = useViewOrder(ordered, { where: "page", asked: route.kind === "home" ? route.view : asked });
+	const decided = decide(route, pages === undefined, isApp, app.reading, app.entry, pick);
 	const to = decided.kind === "replace" ? decided.path : undefined;
 	useEffect(() => {
 		if (to !== undefined && to !== location.pathname + location.search) redirect(to);
@@ -117,39 +105,19 @@ type Decided =
 	| { readonly kind: "replace"; readonly path: string }
 	| { readonly kind: "wait" };
 
-const NO_HOME_VIEW = { kind: "none" } as const;
-
-/**
- * Home's page: the home view the order picked, the address replaced unless its `?view=` names it (the piece kept: the
- * view's own parse falls back from one it can't read); none registered, home with none and the address as it is.
- */
-function fromHome(route: Extract<Route, { readonly kind: "home" }>, pick: ViewPick<HomeShown>): Decided {
-	switch (pick.kind) {
-		case "loading":
-			return WAIT;
-		case "view": {
-			const { entry } = pick.shown;
-			if (route.view !== entry.view) return { kind: "replace", path: homePath(route.piece, entry.view) };
-			return shown({ kind: "home", area: "main", home: { kind: "view", entry }, piece: route.piece });
-		}
-		// Home has no Settings face and denies no one: no home view to show.
-		case "settings":
-		case "denied":
-		case "none":
-			return shown({ kind: "home", area: "main", home: NO_HOME_VIEW, piece: route.piece });
-	}
-}
-
-/** The page's decision for a target's `route` from the app reading and the order's pick (see the file's head). */
+/** The page's decision for `route` from the app reading and the order's pick (see the file's head). */
 function decide(
-	route: Exclude<Route, { readonly kind: "home" }>,
+	route: Route,
 	pagesLoading: boolean,
 	isApp: boolean,
 	reading: AppReading,
 	entry: WorkspaceEntry | undefined,
-	pick: ViewPick,
+	pick: ViewPick | HomeShowing,
 ): Decided {
 	if (route.kind === "me" || route.kind === "unknown") return { kind: "shown", shown: route };
+	if (route.kind === "home") return fromHome(route, pick);
+	// The order was asked about this target: home's own answer (`shown`) comes only for home.
+	if (pick.kind === "shown") return WAIT;
 	const { target, face, piece } = route;
 	// A person's or group's Settings face is no face of theirs: the order decides their view.
 	if (face.kind === "settings" && (target.kind === "workspace" || target.kind === "thing")) {
@@ -161,6 +129,18 @@ function decide(
 }
 
 const WAIT = { kind: "wait" } as const;
+
+/**
+ * Home's page: the home view the order picked, the address replaced unless its `?view=` names it (the piece kept: the
+ * view's own parse falls back from one it can't read); none registered, home with none and the address as it is.
+ * Until the pick arrives (loading; a target's answers never come for home), it waits.
+ */
+function fromHome(route: Extract<Route, { readonly kind: "home" }>, pick: ViewPick | HomeShowing): Decided {
+	if (pick.kind === "none") return shown({ kind: "home", area: "main", home: pick, piece: route.piece });
+	if (pick.kind !== "shown") return WAIT;
+	if (route.view !== pick.entry.view) return { kind: "replace", path: homePath(route.piece, pick.entry.view) };
+	return shown({ kind: "home", area: "main", home: pick, piece: route.piece });
+}
 
 const SETTINGS = { kind: "settings" } as const;
 

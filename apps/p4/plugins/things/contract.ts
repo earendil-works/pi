@@ -13,6 +13,12 @@ import { lit, obj, oneOf, type Static, str, union } from "@earendil-works/p4/v1"
 /** The `Workspace` contract's name: the kind a workspace's own tick rows are of (a workspace is no thing). */
 export const WORKSPACE_KIND = "things.workspace";
 
+/**
+ * A view id's characters, as a pattern (view ids appear in addresses: `?view=`, a Super Admin tab's `~v.<view>`): the
+ * one rule the page's `VIEW_ID` and `HomeDefault.setView` check.
+ */
+export const VIEW_ID_PATTERN = "^[a-z0-9][a-z0-9._-]{0,63}$";
+
 /** The prefix of the things layer's reserved names: a kind's or tick's own name never holds it. */
 export const RESERVED = "@";
 

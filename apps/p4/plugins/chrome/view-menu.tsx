@@ -41,11 +41,16 @@ export type ViewMenuChoices = {
 	readonly setHome: ((context: Context) => Promise<null>) | undefined;
 };
 
-/** The View menu of `page`; `undefined` on `/me`, while it loads, when denied, or with fewer than two choices. */
+/**
+ * The View menu of `page`; `undefined` on `/me`, while it (or home's view) loads, when denied, or with fewer than two
+ * choices.
+ */
 export function useViewMenu(page: PageShown): ViewMenuChoices | undefined {
-	const owner = page.kind === "target" ? page.owner : page.kind === "home" ? HOME : undefined;
+	// Home owns the menu once it shows a view, as a target owns it once its page is shown.
+	const shownHome = page.kind === "home" && page.home.kind === "shown" ? page.home.entry.view : undefined;
+	const owner = page.kind === "target" ? page.owner : shownHome === undefined ? undefined : HOME;
 	const choices = useViewChoices(owner, "page");
-	const setHome = useSetHome(page.kind === "home" && page.home.kind === "view" ? page.home.entry.view : undefined);
+	const setHome = useSetHome(shownHome);
 	if (owner === undefined || choices === undefined || choices.length < 2) return undefined;
 	const shown = choices.find((choice) => isShown(page, choice));
 	return { owner, choices, shown, setHome };
@@ -72,7 +77,7 @@ function useSetHome(view: string | undefined): ViewMenuChoices["setHome"] {
 function isShown(page: PageShown, choice: ViewChoice): boolean {
 	switch (page.kind) {
 		case "home":
-			return choice.kind === "view" && page.home.kind === "view" && page.home.entry.view === choice.view;
+			return choice.kind === "view" && page.home.kind === "shown" && page.home.entry.view === choice.view;
 		case "target":
 			// The app view is among the opened workspace's choices (its inherited app).
 			return choice.kind === "settings"

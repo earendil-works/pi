@@ -4,10 +4,8 @@
 // `setView`. A stored id no home view has now is skipped by the view order. Data only: every host imports it.
 
 import { method, nul, obj, remote, Server, str, union } from "@earendil-works/p4/v1";
+import { VIEW_ID_PATTERN } from "./contract.ts";
 import { messages } from "./messages.ts";
-
-/** A view id's characters (the base's `VIEW_ID`, which a test holds it to): the wire's check of what is stored. */
-const VIEW_ID_PATTERN = "^[a-z0-9][a-z0-9._-]{0,63}$";
 
 /**
  * The install's default home view, for every signed-in person: `view` its id (`null`: none set, the first home view by
@@ -20,7 +18,7 @@ export const HomeDefault = remote("things.home-default", {
 	admission: obj({}),
 	state: { view: union([str(), nul()]) },
 	methods: {
-		/** Makes `view` the home view for everyone whose address and choice name none. */
+		/** Makes `view` (a view id's characters, `VIEW_ID_PATTERN`) the home view for everyone whose address names none. */
 		setView: method(obj({ view: str({ pattern: VIEW_ID_PATTERN }) })),
 	},
 	ticks: { set: { label: messages.message("tickSetHome"), gives: ["setView"] } },

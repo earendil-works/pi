@@ -4,10 +4,13 @@
 // mounted `TopBarSlot`, "This workspace" when the page has a View menu); the owner's Plugins chip as its icon; the
 // connection only while not connected, with its word; the account button, which opens the account sheet (the person's
 // own page, Sign out). The place and the buttons are touch targets of 48 px (Elanor's x-large size). Phone Back is the
-// browser's history: the sheets are entries of it (`useSheet`), nothing is kept besides.
+// browser's history: the sheets are entries of it (`useSheet`), nothing is kept besides. An open View sheet closes
+// through `useSheet` when the page's view changes in place (a home view uninstalled while it showed), so no empty sheet
+// or stranded entry stays.
 
 import { Button, IconButton, Layout, TopNavigation } from "@earendil-works/elanor-react";
 import { AppsIcon, KeyboardArrowDownIcon, PersonIcon, useMe, useMessages, useSheet } from "@earendil-works/p4/v1/web";
+import { useEffect, useRef } from "react";
 import { ownerName } from "./breadcrumb.tsx";
 import { ConnectionStatus } from "./connection.tsx";
 import { messages } from "./messages.ts";
@@ -16,15 +19,33 @@ import { PluginsChip } from "./plugins-chip.tsx";
 import styles from "./top-bar.module.css";
 import type { BarProps } from "./top-bar.tsx";
 
-/** The phone's bar; `slot` says whether a `TopBarSlot` is mounted, `onSlot` takes the View sheet's "This tab". */
+/**
+ * The phone's bar; `slot` says whether a `TopBarSlot` is mounted, `onSlot` takes the View sheet's "This tab", `view`
+ * names the view the page shows (none while it shows none).
+ */
 export function PhoneBar(
-	props: BarProps & { readonly slot: boolean; readonly onSlot: (element: HTMLElement | null) => void },
+	props: BarProps & {
+		readonly slot: boolean;
+		readonly onSlot: (element: HTMLElement | null) => void;
+		readonly view: string | undefined;
+	},
 ) {
 	const { t } = useMessages(messages);
 	const { home, crumbs, menu, chip } = props;
 	const sheet = useSheet();
 	const me = useMe();
 	const place = (crumbs === undefined ? undefined : ownerName(crumbs)) ?? (home ? t("home") : t("workspaces"));
+	const offers = props.slot || menu !== undefined;
+	// The View sheet is the shown view's: one shown in its place (a home view uninstalled, another picked in place)
+	// closes it, so neither an empty sheet nor its entry stays. A navigation closes it anyway.
+	const viewOpen = sheet.isOpen("view");
+	const { close } = sheet;
+	const opened = useRef(props.view);
+	useEffect(() => {
+		const changed = opened.current !== props.view;
+		opened.current = props.view;
+		if (changed && viewOpen) close();
+	}, [props.view, viewOpen, close]);
 	return (
 		<>
 			<Layout.Header data-top-bar="phone" render={<TopNavigation.Root className={styles.bar} />}>
@@ -41,7 +62,7 @@ export function PhoneBar(
 					</Button>
 				</TopNavigation.Identity>
 				<TopNavigation.Actions className={styles.actions}>
-					{props.slot || menu !== undefined ? (
+					{offers ? (
 						<IconButton
 							aria-label={t("view")}
 							className={styles.touch}

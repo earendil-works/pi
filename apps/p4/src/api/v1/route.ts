@@ -7,6 +7,7 @@
 // `routeOf` and the formatters are pure.
 
 import { useMemo, useSyncExternalStore } from "react";
+import { VIEW_ID_PATTERN } from "./index.ts";
 import { historyOf } from "./page-history.ts";
 
 /**
@@ -61,8 +62,8 @@ export type RouteShape<R> = {
 /** How a hosted part records a change of its piece: a history entry (`push`), or in place (`replace`). */
 export type OnPiece = (piece: readonly string[], how: "push" | "replace") => void;
 
-/** A view id's characters (it appears in `?view=` and in a Super Admin tab's `~v.<view>`). */
-export const VIEW_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+/** A view id's characters (it appears in `?view=` and in a Super Admin tab's `~v.<view>`): `/v1`'s `VIEW_ID_PATTERN`. */
+export const VIEW_ID = new RegExp(VIEW_ID_PATTERN);
 
 /** The first segments after `/w/<workspace>` the base reads; a view's piece never starts with one. */
 export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set(["t", "p", "g", "settings"]);

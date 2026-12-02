@@ -67,7 +67,15 @@ export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";
 // The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
 // one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins
 // import only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last (below).
-export { Caller, Origin, Party, partyKey, Source, sourceKey } from "../../../plugins/things/contract.ts";
+export {
+	Caller,
+	Origin,
+	Party,
+	partyKey,
+	Source,
+	sourceKey,
+	VIEW_ID_PATTERN,
+} from "../../../plugins/things/contract.ts";
 export { Group } from "../../../plugins/things/group.ts";
 export { HomeDefault } from "../../../plugins/things/home-default.ts";
 export {

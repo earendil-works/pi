@@ -18,7 +18,7 @@ import type { HomeEntry } from "./views.ts";
 export function PageViewPart({ page }: { readonly page: PageShown }) {
 	switch (page.kind) {
 		case "home":
-			return page.home.kind === "view" ? <Home home={page.home.entry} piece={page.piece} /> : null;
+			return page.home.kind === "shown" ? <Home home={page.home.entry} piece={page.piece} /> : null;
 		case "me":
 		case "unknown":
 		case "loading":

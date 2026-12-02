@@ -1,10 +1,11 @@
 // The views of workspaces, persons and groups (target §8, §19, §21): all-workspace views (`workspaceView`, on every
 // workspace of every workspace kind, Super Admin among them), home views (`homeView`, of which `/` shows one by the
-// view order: Super Admin, an app switcher), and the views of persons and groups (`personView`, `groupView`). A workspace kind's own views come with its `workspacePage`
-// (`thing-page.ts`), a thing kind's with its `thingPage`. Every view gets its piece of the address through its host as a
-// `ViewRoute` over the `RouteShape` it registered (none: no segments of its own). An entry is kept with its route
-// erased (`HostedEntry`): the host parses the piece with the entry's own shape and hands the view that shape's value.
-// Tokens and data: the base bundle carries this file through `/v1/web`.
+// view order: Super Admin, an app switcher), and the views of persons and groups (`personView`, `groupView`). A
+// workspace kind's own views come with its `workspacePage` (`thing-page.ts`), a thing kind's with its `thingPage`.
+// Every view gets its piece of the address through its host as a `ViewRoute` over the `RouteShape` it registered (none:
+// no segments of its own). An entry is kept with its route erased (`HostedEntry`): the host parses the piece with the
+// entry's own shape and hands the view that shape's value. Tokens and data: the base bundle carries this file through
+// `/v1/web`.
 
 import {
 	defineRegistry,
@@ -78,13 +79,8 @@ export type PersonEntry = HostedEntry<PersonViewProps<unknown>>;
 /** A group view as hosts keep it. */
 export type GroupEntry = HostedEntry<GroupViewProps<unknown>>;
 
-/** A home view as plugins register it (see `ViewOf`; home is the page's main area and no host's). */
-export type HomeView<R = undefined> = {
-	readonly view: string;
-	readonly title: MessageData;
-	readonly View: ComponentType<HomeViewProps<R>>;
-	readonly route?: RouteShape<R>;
-};
+/** A home view as plugins register it: a view (`ViewOf`) without `area` or `nests` (home is no host's, main only). */
+export type HomeView<R = undefined> = Omit<ViewOf<HomeViewProps<R>, R>, "area" | "nests">;
 
 /** A home view as the page keeps it: its id, its title, its component and the shape of its piece. */
 export type HomeEntry = {

@@ -128,7 +128,6 @@ export {
 	groupView,
 	type HomeOwner,
 	type HomeShowing,
-	type HomeShown,
 	type HomeView,
 	type HomeViewProps,
 	HostedView,
