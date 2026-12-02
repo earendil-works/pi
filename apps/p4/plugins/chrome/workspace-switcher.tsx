@@ -4,15 +4,7 @@
 // navigates to the workspace's own address (the page host writes its view in place) or to home.
 
 import { ProjectSwitcher } from "@earendil-works/elanor-react";
-import {
-	homePath,
-	navigate,
-	targetPath,
-	useAction,
-	useMenuPick,
-	useMessages,
-	useRoots,
-} from "@earendil-works/p4/v1/web";
+import { homePath, navigate, targetPath, useAction, useMessages, usePopup, useRoots } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import styles from "./workspace-switcher.module.css";
 
@@ -27,16 +19,16 @@ export function WorkspaceSwitcherPart({ current }: { readonly current: string })
 	const { t } = useMessages(messages);
 	const roots = useRoots({ screen: PAGE_SCREEN });
 	const action = useAction();
-	const menu = useMenuPick();
+	const popup = usePopup();
 	return (
-		<ProjectSwitcher.Root {...menu.root}>
+		<ProjectSwitcher.Root {...popup}>
 			<ProjectSwitcher.Trigger className={styles.trigger} data-switcher="">
 				<span className={styles.label}>{current}</span>
 			</ProjectSwitcher.Trigger>
 			<ProjectSwitcher.Portal>
 				<ProjectSwitcher.Positioner align="start" sideOffset={4}>
 					<ProjectSwitcher.Popup data-switcher-popup="">
-						<ProjectSwitcher.Item data-switcher-home="" onClick={() => menu.pick(() => navigate(homePath([])))}>
+						<ProjectSwitcher.Item data-switcher-home="" onClick={() => navigate(homePath([]))}>
 							{t("home")}
 						</ProjectSwitcher.Item>
 						{roots.kind === "ready" && roots.rows.length > 0 ? (
@@ -48,11 +40,7 @@ export function WorkspaceSwitcherPart({ current }: { readonly current: string })
 										<ProjectSwitcher.Item
 											data-switcher-root={row.workspace}
 											key={row.workspace}
-											onClick={() =>
-												menu.pick(() =>
-													navigate(targetPath({ kind: "workspace", workspace: row.workspace })),
-												)
-											}
+											onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.workspace }))}
 										>
 											{row.name}
 										</ProjectSwitcher.Item>

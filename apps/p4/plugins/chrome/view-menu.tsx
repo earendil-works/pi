@@ -8,14 +8,13 @@ import { Button, Menu } from "@earendil-works/elanor-react";
 import {
 	CheckIcon,
 	KeyboardArrowDownIcon,
-	type MenuPick,
 	navigate,
 	type PageShown,
 	type Target,
 	targetPath,
-	useMenuPick,
 	useMessages,
 	useMessageText,
+	usePopup,
 	useViewChoices,
 	type ViewChoice,
 } from "@earendil-works/p4/v1/web";
@@ -68,11 +67,11 @@ export function useChoiceTitle(): (choice: ViewChoice) => string {
 
 /** The desktop's View menu: its trigger names the shown choice. */
 export function ViewMenu({ menu }: { readonly menu: ViewMenuChoices }) {
-	const pick = useMenuPick();
+	const popup = usePopup();
 	const { t } = useMessages(messages);
 	const title = useChoiceTitle();
 	return (
-		<Menu.Root {...pick.root}>
+		<Menu.Root {...popup}>
 			<Menu.Trigger
 				data-view-menu=""
 				render={<Button density="compact" hierarchy="tertiary" iconEnd={<KeyboardArrowDownIcon />} />}
@@ -82,7 +81,7 @@ export function ViewMenu({ menu }: { readonly menu: ViewMenuChoices }) {
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={4}>
 					<Menu.Popup data-view-popup="">
-						<ChoiceItems menu={menu} pick={pick.pick} />
+						<ChoiceItems menu={menu} />
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>
@@ -91,14 +90,14 @@ export function ViewMenu({ menu }: { readonly menu: ViewMenuChoices }) {
 }
 
 /** The View menu's choices as a menu's items, the shown one checked; a pick navigates (the View menu, the corner's). */
-export function ChoiceItems({ menu, pick }: { readonly menu: ViewMenuChoices; readonly pick: MenuPick["pick"] }) {
+export function ChoiceItems({ menu }: { readonly menu: ViewMenuChoices }) {
 	const title = useChoiceTitle();
 	return menu.choices.map((choice) => (
 		<Menu.Item
 			data-view-choice={choiceKey(choice)}
 			icon={choice === menu.shown ? <CheckIcon /> : undefined}
 			key={choiceKey(choice)}
-			onClick={() => pick(() => choose(menu.owner, choice))}
+			onClick={() => choose(menu.owner, choice)}
 		>
 			{title(choice)}
 		</Menu.Item>

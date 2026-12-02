@@ -1,6 +1,7 @@
 // The page signed out (`src/web/signed-out.tsx`) in a browser, at the desktop's and the phone's widths, light and dark:
 // Elanor's empty state on the brand's canvas, its title and how to sign in from the page's messages, within the
-// window's width. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// window's width. In a browser without the Navigation API (`too-old.tsx`) the page says so in its messages and starts
+// nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -8,9 +9,9 @@ import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/
 import { BROWSER_SKIP, DESKTOP, openPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { messages } from "../src/web/messages.ts";
 
-/** What the page signed out shows: its Elanor parts, its words, its colours and its width. */
-const SHOWN = `(() => {
-	const view = document.querySelector(".p4-signed-out");
+/** What the page's notice `view` shows: its Elanor parts, its words, its colours and its width. */
+const shown = (view: string) => `(() => {
+	const view = document.querySelector(${JSON.stringify(view)});
 	const title = view.querySelector("h1");
 	const canvas = getComputedStyle(document.documentElement).getPropertyValue("--semantic-color-background-canvas");
 	const probe = document.createElement("div");
@@ -43,7 +44,7 @@ describe("the page signed out", { skip: BROWSER_SKIP }, () => {
 					await page.browser.evaluate(`localStorage.removeItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
 					await page.open("/");
 					await page.browser.wait(`document.querySelector(".p4-signed-out h1") !== null`);
-					assert.deepEqual(await page.browser.evaluate(SHOWN), {
+					assert.deepEqual(await page.browser.evaluate(shown(".p4-signed-out")), {
 						elanor: true,
 						title: messages("signedOut"),
 						descriptions: [messages("signInHere"), messages("ownerLink")],
@@ -57,4 +58,31 @@ describe("the page signed out", { skip: BROWSER_SKIP }, () => {
 			});
 		}
 	}
+
+	// Mario, ERNDL-1271 polish: the page's history needs the Navigation API (Chrome 102, Safari 26.2, Firefox 147).
+	it("says the browser is too old where it has no Navigation API, and starts nothing", async () => {
+		const page = await openPage(
+			{ plugins: [], as: { kind: "person", id: "anna", name: "Anna" }, viewport: PHONE },
+			context,
+		);
+		try {
+			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: "delete Window.prototype.navigation; delete window.navigation;",
+			});
+			await page.open("/");
+			await page.browser.wait(`document.querySelector(".p4-too-old h1") !== null`);
+			assert.deepEqual(await page.browser.evaluate(shown(".p4-too-old")), {
+				elanor: true,
+				title: messages("tooOld"),
+				descriptions: [messages("updateBrowser")],
+				canvas: true,
+				fits: true,
+			});
+			// No entry keyed, no link opened: nothing of the page started.
+			assert.deepEqual(await page.browser.evaluate(`[history.state, "navigation" in window]`), [null, false]);
+			assert.deepEqual(page.browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
 });

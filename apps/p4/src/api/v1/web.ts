@@ -210,9 +210,8 @@ export {
 	workspacePage,
 	workspaceView,
 } from "../../../plugins/things/contract.web.ts";
-export { afterPaint, type PaintFrames } from "./after-paint.ts";
 export { HELD_LINGER_CAP, HELD_LINGER_MS, type HeldOutcome, useHeld, useHeldOutcome } from "./held.ts";
-export { type MenuPick, useMenuPick } from "./menu-pick.ts";
+export { type Popup, usePopup } from "./page-history.ts";
 export {
 	type Face,
 	homePath,

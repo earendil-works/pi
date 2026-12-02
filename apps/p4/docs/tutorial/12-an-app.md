@@ -679,7 +679,7 @@ function SessionGroup({ workspace, onOpen }: { workspace: string; onOpen: OnOpen
   );
 }
 
-/** "+": the new-session form as a sheet; making the session finishes the sheet, then opens it in the app. */
+/** "+": the new-session form as a sheet; making the session opens it in the app (the sheet's entry left first). */
 function NewSession({ workspace, onOpen }: { workspace: string; onOpen: OnOpen }) {
   const { t } = useMessages(messages);
   const held = useWorkspace(workspace);
@@ -691,7 +691,7 @@ function NewSession({ workspace, onOpen }: { workspace: string; onOpen: OnOpen }
       <button aria-label={t("newSession")} onClick={() => sheet.open("new-session")}>+</button>
       {sheet.isOpen("new-session") && (
         <SheetFrame title={t("newSession")} onClose={() => sheet.close()}>
-          <NewSessionForm project={workspace} onMade={(session) => sheet.finish(() => onOpen(session))} />
+          <NewSessionForm project={workspace} onMade={onOpen} />
         </SheetFrame>
       )}
     </>
@@ -723,9 +723,9 @@ entry goes with it; the frame never closes itself.
   `depth: 1`, each with its own paging.
 - **The new-session form is a sheet** (`useSheet`, target §18 and §21): a modal on desktop, a full-screen sheet on a
   phone; Back, Escape, the backdrop and the close button close it (`sheet.close()`). Each `useSheet()` keys its sheets
-  apart, so the start's New session and every level's "+" can all use the id `"new-session"`. `sheet.finish(() =>
-  onOpen(session))` pops the sheet's history entry before the push, so Back from the new session lands where Anna was,
-  never on a dead form.
+  apart, so the start's New session and every level's "+" can all use the id `"new-session"`. `onOpen(session)` is a
+  navigation (`route.go`), which leaves the sheet's history entry before its push, so Back from the new session lands
+  where Anna was, never on a dead form.
 - **Pins and Archive are left out to stay short:** the coding app keeps pins in its `coding.sidebar` preference
   (`pinned`, chapter 14) and shows them with `useSessionRowsOf(coding, pinned)`, a paged list of exactly those sessions,
   whatever their age. Its Archive group lists `useSessionRows(coding, { archived: true, depth: 0 })`, kept on the page
@@ -1044,7 +1044,7 @@ and its prompt section goes. Every other session keeps the skills.
 | `route.value`, `route.go`, `route.inner`; `RouteShape { parse, format }` | a view's piece of the address, through its host; Back steps through it |
 | `HostedView { target, view, piece, onPiece }` | shows a registered view inside another, with its piece (the session view in the app) |
 | `useChildren(workspace, { kinds, archived })` | workspaces right below, with their seeds state: the rail's levels |
-| `useSheet()` (`open`, `isOpen`, `finish`) | a sheet in the history: Back closes it first; `finish` pops it before navigating |
+| `useSheet()` (`open`, `close`, `isOpen`) | a sheet in the history: Back closes it first; a navigation leaves it before its push |
 | `useSessionRows(workspace, { archived, depth, since })` | the rail's live lists: rows, shells, count, and `markRead`; public, so any plugin builds its own sidebar |
 | `useSessionRowsOf(workspace, sessions)` | a given set of sessions (an app's pins), paged like the rail's lists |
 | `SessionMark { row }` | a session's status mark |

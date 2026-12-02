@@ -367,7 +367,7 @@ function ArchiveButton({
 /**
  * Remove from here or Delete (by `onlyHere`), behind a confirm that sends what the person confirmed (`expect`); a
  * Remove refused as the last link (`last_link`) asks again with Delete. Done, it opens the workspace's Settings
- * (pushed, so Back returns to the removed thing's address): the confirm's sheet finished first, then the host's navigation.
+ * (pushed, so Back returns to the removed thing's address): the navigation leaves the confirm's sheet first.
  */
 function Unlink({
 	workspace,
@@ -452,7 +452,7 @@ function Confirm({
 									}
 									throw failure;
 								}
-								sheet.finish(() => host.openTarget({ kind: "workspace", workspace }, "settings"));
+								host.openTarget({ kind: "workspace", workspace }, "settings");
 							})
 						}
 						semantic="negative"

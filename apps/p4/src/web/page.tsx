@@ -40,6 +40,7 @@ import {
 	TOKEN_PROTOCOL,
 } from "../app.ts";
 import { SignedOut } from "./signed-out.tsx";
+import { TooOld } from "./too-old.tsx";
 
 /** The connection's state, kept from the first report on: the page facet's object may go live after it. */
 let connection: ConnectionState = "connecting";
@@ -108,17 +109,22 @@ function Root() {
 	return Page === undefined ? null : <Page />;
 }
 
-// The entry the document loaded on gets its key before anything reads it (each document its own screens).
-keyEntry();
-
 const token = localStorage.getItem(SIGN_IN_STORAGE);
-// This document's sign-in for its life (an earlier document of the tab may have left another).
-if (token === null) {
-	sessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);
-	signOut();
+// The page's history moves through the Navigation API (`page-history.ts`), which every browser p4 serves has (Chrome
+// 102, Safari 26.2, Firefox 147): a feature check, since an older one has none.
+if (!("navigation" in window)) {
+	root.render(<TooOld />);
 } else {
-	sessionStorage.setItem(PAGE_SIGN_IN_STORAGE, token);
-	start(token);
+	// The entry the document loaded on gets its key before anything reads it (each document its own screens).
+	keyEntry();
+	// This document's sign-in for its life (an earlier document of the tab may have left another).
+	if (token === null) {
+		sessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);
+		signOut();
+	} else {
+		sessionStorage.setItem(PAGE_SIGN_IN_STORAGE, token);
+		start(token);
+	}
 }
 
 /** Starts the page signed in with `token`: what its link and its Sign out use, whatever storage keeps later. */

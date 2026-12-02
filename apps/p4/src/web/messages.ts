@@ -1,5 +1,6 @@
-// The base page's own texts (everything that reaches the page is a message): what the page signed out says. The page
-// signed out has no host, so no reader's language: it reads the first catalog, English.
+// The base page's own texts (everything that reaches the page is a message): what the page signed out says, and what
+// it says in a browser too old for it. Neither has a host, so no reader's language: they read the first catalog,
+// English.
 
 import { defineMessages } from "@earendil-works/p4/v1";
 
@@ -9,5 +10,7 @@ export const messages = defineMessages("p4.page", {
 		signedOut: "Signed out",
 		signInHere: "Open a sign-in link to use Pi here.",
 		ownerLink: "On the computer Pi runs on, the p4 command prints the owner's sign-in link.",
+		tooOld: "This browser is too old for Pi",
+		updateBrowser: "Open Pi in a current Chrome, Safari or Firefox, or update this browser.",
 	},
 });

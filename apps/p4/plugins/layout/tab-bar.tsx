@@ -2,10 +2,11 @@
 // dragged to reorder, move or split (its drag begins here), closed by its × (Elanor's icon button), a middle click or
 // its context menu (Close, Close others, Close to the right, Close all: the group's tabs), and a bar wider than its
 // group scrolls, with "+n" listing the tabs out of sight (Elanor's menu) to show one. Closing asks the host
-// (`onClose`), which closes them and moves the history; from a menu, once the closed menu has been painted.
+// (`onClose`), which closes them and moves the history; its menus are popups of the page's history (`usePopup`), so
+// a move that leaves an entry waits until the closed menu has been painted.
 
 import { Button, ContextMenu, IconButton, Menu, Tabs } from "@earendil-works/elanor-react";
-import { CloseIcon, ExpandMoreIcon, useMenuPick, useMessages } from "@earendil-works/p4/v1/web";
+import { CloseIcon, ExpandMoreIcon, useMessages, usePopup } from "@earendil-works/p4/v1/web";
 import { Fragment, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import type { Pane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -62,8 +63,7 @@ export function TabBar({ group, panes, insertAt, onShow, onClose, onDrag }: TabB
 
 /**
  * One tab with its context menu (Close, Close others, Close to the right, Close all, of the closable panes among the
- * group's `shown` tabs, chosen at the click): a close from the menu runs once the closed menu has been painted
- * (`useMenuPick`), since it moves the history.
+ * group's `shown` tabs, chosen at the click); the menu is a popup of the page's history (`usePopup`).
  */
 function PaneTab({
 	id,
@@ -86,11 +86,11 @@ function PaneTab({
 	readonly onDrag: (pane: string, event: ReactPointerEvent) => void;
 }) {
 	const { t } = useMessages(messages);
-	const menu = useMenuPick();
+	const popup = usePopup();
 	const pane = panes.get(id)!;
-	const close = (ids: readonly string[]) => menu.pick(() => onClose(closable(panes, ids)));
+	const close = (ids: readonly string[]) => onClose(closable(panes, ids));
 	return (
-		<ContextMenu.Root {...menu.root}>
+		<ContextMenu.Root {...popup}>
 			<ContextMenu.Trigger
 				render={<span className={styles.tab} data-active={active ? "" : undefined} data-pane-tab={id} />}
 			>
@@ -129,17 +129,17 @@ function PaneTab({
 	);
 }
 
-/** "+n": the tabs out of sight, one shown on a pick once the closed menu has been painted (it moves the history). */
+/** "+n": the tabs out of sight, one shown on a pick (its step waits until the closed menu has been painted). */
 function HiddenTabs(props: {
 	readonly hidden: readonly string[];
 	readonly panes: ReadonlyMap<string, Pane>;
 	readonly onShow: (pane: string) => void;
 }) {
 	const { t } = useMessages(messages);
-	const menu = useMenuPick();
+	const popup = usePopup();
 	const { hidden, panes } = props;
 	return (
-		<Menu.Root {...menu.root}>
+		<Menu.Root {...popup}>
 			<Menu.Trigger
 				render={
 					<Button
@@ -157,7 +157,7 @@ function HiddenTabs(props: {
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup>
 						{hidden.map((id) => (
-							<Menu.Item key={id} data-pane-hidden={id} onClick={() => menu.pick(() => props.onShow(id))}>
+							<Menu.Item key={id} data-pane-hidden={id} onClick={() => props.onShow(id)}>
 								{panes.get(id)?.title ?? id}
 							</Menu.Item>
 						))}

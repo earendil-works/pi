@@ -90,12 +90,16 @@ export async function paging(
 }
 
 /** A history move the page made: which call, and whether a popup (a menu, a sheet) was shown or hit-testable then. */
-export type HistoryMove = { readonly call: "pushState" | "replaceState" | "go"; readonly popup: boolean };
+export type HistoryMove = {
+	readonly call: "pushState" | "replaceState" | "go" | "traverseTo";
+	readonly popup: boolean;
+};
 
 /** What a popup is on the page: a sheet's frame, a menu (Elanor's and the chrome's, by their roles and markers). */
 const POPUPS = `[data-sheet-frame], [role="menu"], [data-places-sheet], [data-view-sheet]`;
 
-/** What the page runs before its own scripts: each history call, with whether a popup was shown then. */
+/** What the page runs before its own scripts: each history call (the Navigation API's traversals too), with whether a
+ * popup was shown then. */
 const RECORD_HISTORY = `window.historyMoves = []; (() => {
 	const shown = () => [...document.querySelectorAll(${JSON.stringify(POPUPS)})].some((e) => {
 		const box = e.getBoundingClientRect();
@@ -103,10 +107,12 @@ const RECORD_HISTORY = `window.historyMoves = []; (() => {
 		const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
 		return e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || (hit !== null && e.contains(hit));
 	});
-	for (const call of ["pushState", "replaceState", "go"]) {
-		const real = history[call].bind(history);
-		history[call] = (...args) => { window.historyMoves.push({ call, popup: shown() }); return real(...args); };
-	}
+	const record = (target, call) => {
+		const real = target[call].bind(target);
+		target[call] = (...args) => { window.historyMoves.push({ call, popup: shown() }); return real(...args); };
+	};
+	for (const call of ["pushState", "replaceState", "go"]) record(history, call);
+	record(navigation, "traverseTo");
 })();`;
 
 /**

@@ -2,10 +2,12 @@
 // `/w/<workspace>[/t/<thing> | /p/<person> | /g/<group>][/settings]` and `?view=`; everything after it is the piece of
 // the view shown there. A view never writes the address: its host hands it a `ViewRoute` over its piece and receives
 // each change (`OnPiece`), and the view declares its piece's shape (`RouteShape`). Here: the address as a `Route`, the
-// one formatter (`targetPath`, `homePath`), the history steps hosts make (`navigate`, `redirect`) and the screen's id
-// (`useScreenId`: the history entry's key). Browser only, but `routeOf` and the formatters are pure.
+// one formatter (`targetPath`, `homePath`), the history steps hosts make (`navigate`, `redirect`, through the page's
+// history owner, `page-history.ts`) and the screen's id (`useScreenId`: the history entry's key). Browser only, but
+// `routeOf` and the formatters are pure.
 
 import { useMemo, useSyncExternalStore } from "react";
+import { historyOf } from "./page-history.ts";
 
 /**
  * What is displayed (decision 70): a workspace, or a thing, a person or a group as seen from a workspace (a thing's
@@ -102,10 +104,12 @@ export function homePath(piece: readonly string[]): string {
 	return pathOf(piece);
 }
 
-/** Goes to `path` without reloading the page: a new history entry, with a key of its own (`useScreenId`). */
+/**
+ * Goes to `path` without reloading the page: a new history entry, with a key of its own (`useScreenId`). What is open
+ * on the page (a menu, sheets) closes first; the entry is pushed once that has been painted (`page-history.ts`).
+ */
 export function navigate(path: string): void {
-	history.pushState(newEntry(), "", path);
-	dispatchEvent(new Event(NAVIGATED));
+	historyOf(window).push(path, () => ({ [ENTRY]: crypto.randomUUID() }));
 }
 
 /**
@@ -115,8 +119,7 @@ export function navigate(path: string): void {
  * same screen (`useScreenId`), its lists kept, and a sheet open on it stays its sheet.
  */
 export function redirect(path: string): void {
-	history.replaceState({ ...entryState(), [ENTRY]: currentEntry() || crypto.randomUUID() }, "", path);
-	dispatchEvent(new Event(NAVIGATED));
+	historyOf(window).replace(path, keyed);
 }
 
 /**
@@ -126,7 +129,7 @@ export function redirect(path: string): void {
  */
 export function keyEntry(): void {
 	if (currentEntry() !== "") return;
-	history.replaceState({ ...entryState(), [ENTRY]: crypto.randomUUID() }, "");
+	historyOf(window).replace(undefined, keyed);
 }
 
 /**
@@ -198,33 +201,23 @@ const ENTRY = "p4entry";
 
 /** The current entry's key, `""` when it has none (before `keyEntry`, or a state other page code wrote). */
 function currentEntry(): string {
-	// The history's state is any page code's: a trust boundary.
-	const state: unknown = history.state;
+	return keyOf(history.state);
+}
+
+/** The key in an entry's state `state`, `""` for none (the history's state is any page code's: a trust boundary). */
+function keyOf(state: unknown): string {
 	const key = typeof state === "object" && state !== null ? (state as Record<string, unknown>)[ENTRY] : undefined;
 	return typeof key === "string" ? key : "";
 }
 
-/** What the current entry's state holds (a sheet's marker among it), to keep beside its key on a replace. */
-function entryState(): object {
-	// The history's state is any page code's: a trust boundary.
-	const state: unknown = history.state;
-	return typeof state === "object" && state !== null ? state : {};
+/** Entry state `state` with its key kept, or a new one where it has none: what a replace writes. */
+function keyed(state: unknown): object {
+	const kept = typeof state === "object" && state !== null ? state : {};
+	return { ...kept, [ENTRY]: keyOf(state) || crypto.randomUUID() };
 }
 
-/** A new entry's state: its key. */
-function newEntry(): Record<string, string> {
-	return { [ENTRY]: crypto.randomUUID() };
-}
-
-/** The event `navigate` and `redirect` dispatch; `popstate` covers back and forward. */
-const NAVIGATED = "p4:navigate";
-
-/** Subscribes `changed` to the route's changes. */
+/** Subscribes `changed` to the route's changes: the page's current entry (a move, Back, Forward). */
 function subscribe(changed: () => void): () => void {
-	addEventListener("popstate", changed);
-	addEventListener(NAVIGATED, changed);
-	return () => {
-		removeEventListener("popstate", changed);
-		removeEventListener(NAVIGATED, changed);
-	};
+	navigation.addEventListener("currententrychange", changed);
+	return () => navigation.removeEventListener("currententrychange", changed);
 }

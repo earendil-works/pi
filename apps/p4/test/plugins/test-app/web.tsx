@@ -236,7 +236,7 @@ function Sheets({ route }: WorkspaceViewProps<string | undefined>) {
 					<button data-sheet-close="" type="button" onClick={() => sheet.close()}>
 						close
 					</button>
-					<button data-sheet-pick="" type="button" onClick={() => sheet.finish(() => route.go("b"))}>
+					<button data-sheet-pick="" type="button" onClick={() => route.go("b")}>
 						pick
 					</button>
 				</div>

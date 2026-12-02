@@ -106,7 +106,7 @@ function SheetOwner({ name }: { readonly name: string }) {
 						<button type="button" data-open-over onClick={() => sheet.open("over")}>
 							over
 						</button>
-						<button type="button" data-finish onClick={() => sheet.finish(() => navigate("/w/done"))}>
+						<button type="button" data-finish onClick={() => navigate("/w/done")}>
 							finish
 						</button>
 					</div>

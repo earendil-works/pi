@@ -1,139 +1,67 @@
-// The sheet coordinator (`src/api/v1/sheet.ts`) on a recorded history: nested sheets and Back; a `close()` closes its
-// owner's topmost sheet and those above, a second one while the first is pending does nothing; `finish` pops every
-// sheet entry before its navigation runs (a picker over a confirm choosing B leaves `previous, A, B`); Forward onto a
-// closed sheet's entry goes back to the deepest live entry; a page loaded on a sheet entry (a reload on A+2) goes back
-// to A; ids are their owner's: two owners with one id open apart; an open id opened again pushes nothing; an open while
-// a go is pending runs after it; a window's coordinator goes with its window (garbage). In a browser, on the base probe (`test/plugins/base-probe/`), at the phone's and the
-// desktop's width: `useSheet` with `SheetFrame` (a modal wide, a full-screen drawer narrow), two components with one
-// id, Back, Forward, the close button, Escape, a reload on a sheet entry and `finish` on the real history; an address
-// replaced in place while a sheet is open keeps the sheet's entry, so a reload still returns to its base.
+// The sheet coordinator (`src/api/v1/sheet.ts`) on a recorded window (`recorded-window.ts`): nested sheets and Back; an
+// open pushes its entry, then shows the sheet once that was painted; a close hides at once, then goes back to the entry
+// below once that was painted; `close()` closes its owner's topmost sheet and those above; a navigation leaves every
+// sheet entry first (a picker over a confirm choosing B leaves `previous, A, B`); Forward onto a closed sheet's entry
+// goes back to the deepest live entry; a page loaded on a sheet entry (a reload on A+2) goes back to A; ids are their
+// owner's; an open id opened again, or any open while one is opening (a second tap), pushes nothing; an open while a
+// close is pending runs after it; a close while its sheet is still opening leaves no entry; the person's Back during
+// any of these waits leaves nothing shown and nothing moving later; a window's coordinator goes with its window. In a
+// browser, on the base probe (`test/plugins/base-probe/`), at the phone's and the desktop's width: `useSheet` with
+// `SheetFrame` (a modal wide, a full-screen drawer narrow), two components with one id, Back, Forward, the close
+// button, Escape, a reload on a sheet entry and a navigation from a sheet on the real history; an address replaced in
+// place while a sheet is open keeps the sheet's entry, so a reload still returns to its base.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { SHEET_STATE, SheetCoordinator, type SheetWindow, sheetsOf } from "../src/api/v1/sheet.ts";
+import { historyOf } from "../src/api/v1/page-history.ts";
+import { SHEET_STATE, SheetCoordinator, sheetsOf } from "../src/api/v1/sheet.ts";
+import { RecordedWindow, turn } from "./recorded-window.ts";
 import { collected, eventually } from "./until.ts";
 
-/** A browser's history as the coordinator sees it: entries with a URL and a state, popstate after each traversal. */
-class RecordedWindow implements SheetWindow {
-	readonly entries: { url: string; state: unknown }[];
-	index: number;
-	gos = 0;
-	readonly #listeners: (() => void)[] = [];
-	readonly history = {
-		state: undefined as unknown,
-		pushState: (state: unknown, _unused: string, url?: string) => {
-			this.entries.splice(this.index + 1);
-			this.entries.push({ url: url ?? this.url, state });
-			this.index += 1;
-			this.#sync();
-		},
-		go: (delta?: number) => {
-			this.gos += 1;
-			// A traversal is asynchronous in a browser: its popstate comes in a later task.
-			setTimeout(() => this.traverse(delta ?? 0), 0);
-		},
-	};
-
-	constructor(entries: readonly { url: string; state?: unknown }[], index = entries.length - 1) {
-		this.entries = entries.map(({ url, state }) => ({ url, state: state ?? null }));
-		this.index = index;
-		this.#sync();
-	}
-
-	get url(): string {
-		return this.entries[this.index]!.url;
-	}
-
-	addEventListener(_type: "popstate", listener: () => void): void {
-		this.#listeners.push(listener);
-	}
-
-	/** The frames asked for and not yet run: `paint` runs them, one frame at a time. */
-	#frames: (() => void)[] = [];
-
-	requestAnimationFrame(callback: () => void): number {
-		this.#frames.push(callback);
-		return this.#frames.length;
-	}
-
-	/** Paints `count` frames: each runs the callbacks asked for before it (one asked during a frame runs in the next). */
-	paint(count = 2): void {
-		for (let frame = 0; frame < count; frame++) for (const callback of this.#frames.splice(0)) callback();
-	}
-
-	/** The person's Back, Forward, or a `go`: the entry `delta` away, then popstate. */
-	traverse(delta: number): void {
-		this.index = Math.max(0, Math.min(this.entries.length - 1, this.index + delta));
-		this.#sync();
-		for (const listener of this.#listeners) listener();
-	}
-
-	/** A navigation (the base's `navigate`): a new entry with no state. */
-	navigate(url: string): void {
-		this.history.pushState(null, "", url);
-	}
-
-	/** The depth of the entry shown (0: the base entry). */
-	depth(): number {
-		const state = this.history.state as { [SHEET_STATE]?: { depth: number } } | null;
-		return state?.[SHEET_STATE]?.depth ?? 0;
-	}
-
-	#sync(): void {
-		this.history.state = this.entries[this.index]!.state;
-	}
+/** A recorded window on `urls` (the last current) with its coordinator. */
+function sheetsOn(urls: readonly string[]): { readonly window: RecordedWindow; readonly sheets: SheetCoordinator } {
+	const window = new RecordedWindow(urls.map((url) => ({ url })));
+	return { window, sheets: sheetsOf(window) };
 }
 
-/** Waits until the coordinator has no go pending: the recorded window shows `depth`. */
-const settled = (window: RecordedWindow, depth: number) =>
-	eventually(
-		() => window.depth(),
-		(at) => at === depth,
-		2000,
-	);
+/** Opens `key` and paints until it shows. */
+function opened(window: RecordedWindow, sheets: SheetCoordinator, key: string): void {
+	sheets.open(key);
+	window.paint(2);
+	window.paint(2);
+	assert.equal(sheets.isOpen(key), true, key);
+}
+
+/** Paints and lets the owner's traversals land until the page is on depth `depth`. */
+async function settled(window: RecordedWindow, depth: number): Promise<void> {
+	for (let step = 0; step < 10 && window.depth() !== depth; step++) {
+		window.paint();
+		await turn();
+	}
+	assert.equal(window.depth(), depth);
+}
+
+const traversals = (window: RecordedWindow) => window.calls.filter((call) => call.startsWith("traverseTo")).length;
 
 describe("sheets in the history", () => {
-	it("nests: each open is an entry with the same address; Back closes the topmost first", async () => {
-		const window = new RecordedWindow([{ url: "/w/a" }]);
-		const sheets = new SheetCoordinator(window);
-		sheets.open("p:add");
-		sheets.open("q:confirm");
-		window.paint(4);
+	it("nests: each open is an entry with the same address; Back closes the topmost first", () => {
+		const { window, sheets } = sheetsOn(["/w/a"]);
+		opened(window, sheets, "p:add");
+		opened(window, sheets, "q:confirm");
 		assert.deepEqual(sheets.stack, ["p:add", "q:confirm"]);
-		assert.deepEqual(
-			window.entries.map(({ url }) => url),
-			["/w/a", "/w/a", "/w/a"],
-		);
+		assert.deepEqual(window.urls(), ["/w/a", "/w/a", "/w/a"]);
 		window.traverse(-1);
 		assert.deepEqual(sheets.stack, ["p:add"]);
 		window.traverse(-1);
 		assert.deepEqual(sheets.stack, []);
 	});
 
-	it("close() closes its owner's topmost sheet and those above it; a second close while one is pending does nothing", async () => {
-		const window = new RecordedWindow([{ url: "/w/a" }]);
-		const sheets = new SheetCoordinator(window);
-		sheets.open("p:add");
-		sheets.open("q:confirm");
-		window.paint(4);
-		sheets.close("p");
-		sheets.close("q");
-		assert.equal(window.gos, 0, "hidden first, the go after that was painted");
-		window.paint();
-		assert.equal(window.gos, 1);
-		await settled(window, 0);
-		assert.deepEqual(sheets.stack, []);
-		sheets.close("p");
-		assert.equal(window.gos, 1, "nothing open: nothing to close");
-	});
-
 	// Mario on his phone, ERNDL-1271: a back transition shows an entry as it was last painted.
 	it("moves the history only from a painted state without the sheet: an open pushes, then shows; a close hides, then goes", async () => {
-		const window = new RecordedWindow([{ url: "/w/a" }]);
-		const sheets = new SheetCoordinator(window);
+		const { window, sheets } = sheetsOn(["/w/a"]);
 		sheets.open("p:add");
 		assert.equal(window.entries.length, 2, "the entry is pushed at once");
 		assert.deepEqual(sheets.stack, [], "the sheet is not shown before the page left was painted without it");
@@ -141,57 +69,55 @@ describe("sheets in the history", () => {
 		assert.deepEqual(sheets.stack, []);
 		window.paint(1);
 		assert.deepEqual(sheets.stack, ["p:add"]);
+		window.paint(2);
 		sheets.close("p");
 		assert.deepEqual(sheets.stack, [], "hidden at once");
 		window.paint(1);
-		assert.equal(window.gos, 0, "not before the hidden state was painted");
+		assert.equal(traversals(window), 0, "not before the hidden state was painted");
 		window.paint(1);
-		assert.equal(window.gos, 1);
+		assert.equal(traversals(window), 1);
 		await settled(window, 0);
-		// A quick Back before an open's sheet shows: it never shows.
-		sheets.open("p:add");
-		window.traverse(-1);
-		window.paint();
-		assert.deepEqual(sheets.stack, []);
+		assert.equal(window.index, 0);
 	});
 
-	it("finish pops every sheet entry before its navigation: a picker over a confirm choosing B leaves previous, A, B", async () => {
-		const window = new RecordedWindow([{ url: "/w/previous" }, { url: "/w/a" }]);
-		const sheets = new SheetCoordinator(window);
-		sheets.open("p:confirm");
-		sheets.open("q:picker");
-		window.paint(4);
-		let ran = 0;
-		sheets.finish(() => {
-			ran += 1;
-			window.navigate("/w/b");
-		});
-		sheets.finish(() => assert.fail("a second finish while one is pending is ignored"));
-		assert.deepEqual(sheets.stack, [], "hidden at once");
+	it("close() closes its owner's topmost sheet and those above it", async () => {
+		const { window, sheets } = sheetsOn(["/w/a"]);
+		opened(window, sheets, "p:add");
+		opened(window, sheets, "q:confirm");
 		window.paint();
-		assert.equal(ran, 0, "not before the popstate");
+		sheets.close("p");
+		sheets.close("q");
+		assert.deepEqual(sheets.stack, []);
+		await settled(window, 0);
+		assert.equal(traversals(window), 1, "one traversal to the entry below them");
+		sheets.close("p");
+		window.paint();
+		assert.equal(traversals(window), 1, "nothing open: nothing to close");
+	});
+
+	it("a navigation leaves every sheet entry first: a picker over a confirm choosing B leaves previous, A, B", async () => {
+		const { window, sheets } = sheetsOn(["/w/previous", "/w/a"]);
+		opened(window, sheets, "p:confirm");
+		opened(window, sheets, "q:picker");
+		window.paint();
+		historyOf(window).push("/w/b", () => ({}));
+		assert.deepEqual(sheets.stack, [], "hidden at once");
 		await eventually(
-			() => ran,
-			(count) => count === 1,
+			async () => {
+				window.paint();
+				await turn();
+				return window.url;
+			},
+			(url) => url === "/w/b",
 			2000,
 		);
-		assert.deepEqual(
-			window.entries.map(({ url }) => url),
-			["/w/previous", "/w/a", "/w/b"],
-		);
-		assert.deepEqual(sheets.stack, []);
-		sheets.finish(() => {
-			ran += 1;
-		});
-		assert.equal(ran, 2, "with no sheet open it runs at once");
+		assert.deepEqual(window.urls(), ["/w/previous", "/w/a", "/w/b"]);
 	});
 
 	it("Forward onto a closed sheet's entry goes back to the deepest live entry; the sheet below stays open", async () => {
-		const window = new RecordedWindow([{ url: "/w/a" }]);
-		const sheets = new SheetCoordinator(window);
-		sheets.open("p:add");
-		sheets.open("q:confirm");
-		window.paint(4);
+		const { window, sheets } = sheetsOn(["/w/a"]);
+		opened(window, sheets, "p:add");
+		opened(window, sheets, "q:confirm");
 		window.traverse(-1);
 		assert.deepEqual(sheets.stack, ["p:add"]);
 		window.traverse(1);
@@ -205,49 +131,117 @@ describe("sheets in the history", () => {
 	});
 
 	it("a page loaded on a sheet entry (a reload on A+2) goes back to A's base entry", async () => {
+		const marker = (key: string, depth: number) => ({ view: "kept", [SHEET_STATE]: { key, depth, base: "e1" } });
 		const window = new RecordedWindow([
 			{ url: "/w/previous" },
 			{ url: "/w/a", state: { view: "kept" } },
-			{ url: "/w/a", state: { view: "kept", [SHEET_STATE]: { key: "r1:add", depth: 1 } } },
-			{ url: "/w/a", state: { view: "kept", [SHEET_STATE]: { key: "r2:confirm", depth: 2 } } },
+			{ url: "/w/a", state: marker("r1:add", 1) },
+			{ url: "/w/a", state: marker("r2:confirm", 2) },
 		]);
-		const sheets = new SheetCoordinator(window);
+		const sheets = sheetsOf(window);
 		await settled(window, 0);
-		assert.equal(window.index, 1);
-		assert.equal(window.url, "/w/a");
-		assert.deepEqual(sheets.stack, []);
+		assert.deepEqual([window.index, window.url, sheets.stack], [1, "/w/a", []]);
 	});
 
 	it("keys sheets by owner: two owners with one id open apart; an open id opened again pushes nothing", () => {
 		const window = new RecordedWindow([{ url: "/w/a", state: { view: "kept" } }]);
-		const sheets = new SheetCoordinator(window);
-		sheets.open("r1:new-session");
+		const sheets = sheetsOf(window);
+		opened(window, sheets, "r1:new-session");
 		sheets.open("r1:new-session");
 		window.paint(4);
 		assert.equal(window.entries.length, 2);
-		assert.equal(sheets.isOpen("r1:new-session"), true);
 		assert.equal(sheets.isOpen("r2:new-session"), false);
-		assert.deepEqual(window.history.state, { view: "kept", [SHEET_STATE]: { key: "r1:new-session", depth: 1 } });
+		assert.deepEqual(window.history.state, {
+			view: "kept",
+			[SHEET_STATE]: { key: "r1:new-session", depth: 1, base: "e0" },
+		});
 	});
 
-	it("an open while a go is pending runs once the go landed", async () => {
-		const window = new RecordedWindow([{ url: "/w/a" }]);
-		const sheets = new SheetCoordinator(window);
-		sheets.open("p:add");
-		window.paint();
+	it("an open while a close is pending runs once the close landed", async () => {
+		const { window, sheets } = sheetsOn(["/w/a"]);
+		opened(window, sheets, "p:add");
 		sheets.close("p");
 		sheets.open("q:invite");
 		assert.deepEqual(sheets.stack, []);
-		window.paint();
-		// The go lands (a later task), then the queued open pushes its entry.
 		await eventually(
-			() => (window.history.state as { [SHEET_STATE]?: { key: string } } | null)?.[SHEET_STATE]?.key,
-			(key) => key === "q:invite",
+			async () => {
+				window.paint();
+				await turn();
+				return sheets.stack;
+			},
+			(stack) => stack[0] === "q:invite",
 			2000,
 		);
-		window.paint();
-		assert.deepEqual(sheets.stack, ["q:invite"]);
 		assert.equal(window.entries.length, 2, "the closed sheet's entry was replaced");
+	});
+
+	// Opus, ERNDL-1271 polish round 1: a close in the open's wait (an unmount's) left the entry.
+	it("a close while its sheet is still opening leaves no sheet and no entry", async () => {
+		const { window, sheets } = sheetsOn(["/w/a"]);
+		sheets.open("p:add");
+		sheets.close("p");
+		await settled(window, 0);
+		window.paint(4);
+		assert.deepEqual([sheets.stack, window.index], [[], 0]);
+	});
+
+	// Astra, ERNDL-1271 polish round 1: a second tap queued a second open, which Back then replayed.
+	it("a second open while one is opening pushes nothing; Back before it shows leaves nothing", async () => {
+		const taps = sheetsOn(["/w/a"]);
+		taps.sheets.open("p:places");
+		taps.sheets.open("p:places");
+		taps.sheets.open("q:other");
+		taps.window.paint(4);
+		taps.window.paint(4);
+		assert.deepEqual([taps.sheets.stack, taps.window.entries.length], [["p:places"], 2]);
+		const { window, sheets } = sheetsOn(["/w/a"]);
+		sheets.open("p:places");
+		sheets.open("p:places");
+		window.traverse(-1);
+		window.paint(4);
+		await turn();
+		window.paint(4);
+		assert.deepEqual([sheets.stack, window.index, window.calls.length], [[], 0, 1]);
+	});
+
+	it("Back during a close's wait leaves nothing shown and no traversal after it; a reload in it goes to the base", async () => {
+		const { window, sheets } = sheetsOn(["/w/a"]);
+		opened(window, sheets, "p:places");
+		sheets.close("p");
+		window.traverse(-1);
+		window.paint(4);
+		await turn();
+		assert.deepEqual([sheets.stack, window.index, traversals(window)], [[], 0, 0]);
+		// Forward onto that entry, closed: back to its base.
+		window.traverse(1);
+		await settled(window, 0);
+		assert.deepEqual([sheets.stack, window.index], [[], 0]);
+		// A reload in a close's wait: the new document's coordinator goes to the base.
+		opened(window, sheets, "p:places");
+		sheets.close("p");
+		const reloaded = new SheetCoordinator(window);
+		await settled(window, 0);
+		assert.deepEqual(reloaded.stack, []);
+	});
+
+	// Astra, ERNDL-1271 polish round 1: a click in a close's wait was popped by the close's delayed go.
+	it("a navigation asked during a close's wait goes after it, from the base entry: no dead entry behind it", async () => {
+		const { window, sheets } = sheetsOn(["/w/a"]);
+		opened(window, sheets, "p:places");
+		sheets.close("p");
+		historyOf(window).push("/w/a/child", () => ({}));
+		await eventually(
+			async () => {
+				window.paint();
+				await turn();
+				return window.url;
+			},
+			(url) => url === "/w/a/child",
+			2000,
+		);
+		window.paint(4);
+		await turn();
+		assert.deepEqual([window.urls(), window.index, sheets.stack], [["/w/a", "/w/a/child"], 1, []]);
 	});
 });
 

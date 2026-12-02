@@ -1,0 +1,261 @@
+// The page's history, one owner per page (target §21 "Back, reload, links"): every move of the history (a route's push
+// or replace, a sheet's entry pushed or left) goes through `PageHistory`, in order, so none times itself around
+// another. A browser's back transition (Chrome on Android, Safari's swipe) shows an entry as it was last painted, so a
+// move that leaves an entry waits until no menu is on screen (`usePopup` registers one) and the page has been painted
+// since what it shows last changed; a replace leaves no entry behind and runs at once, after a traversal still pending
+// so that it lands on the entry the page goes to. The browser's Navigation API (required: Chrome 102, Safari 26.2,
+// Firefox 147; the page's entry checks for it) tells of every move before it commits, the person's Back and Forward
+// among them: one of theirs drops every move still pending. A traversal goes to an entry by its key
+// (`navigation.traverseTo`), the next move waiting for its commit. The API can't hold a move back until a paint before
+// it starts (Safari has no precommit handlers), so the paint wait and the pending moves are this file's. Browser only;
+// the owner takes the window it works on, so its tests give it a recorded one.
+
+import { useEffect, useRef, useState } from "react";
+
+/** What the owner uses of the page's Navigation API. */
+export type HistoryNavigation = {
+	readonly currentEntry: { readonly key: string } | null;
+	traverseTo(
+		key: string,
+		options: { readonly info: unknown },
+	): { readonly committed?: Promise<unknown>; readonly finished?: Promise<unknown> };
+	addEventListener(type: "navigate", listener: (event: NavigationEvent) => void): void;
+	addEventListener(type: "currententrychange", listener: () => void): void;
+};
+
+/** What the owner reads of a `navigate` event. */
+export type NavigationEvent = { readonly navigationType: string; readonly info: unknown };
+
+/** What the owner uses of the page's window: its history, its navigation and its frames. */
+export type HistoryWindow = {
+	readonly history: Pick<History, "state" | "pushState" | "replaceState">;
+	readonly navigation: HistoryNavigation;
+	requestAnimationFrame(callback: () => void): unknown;
+};
+
+/** An entry's state as a move writes it, from the state of the entry it is made on (any page code's: a trust boundary). */
+export type EntryState = (current: unknown) => object;
+
+/** What waits on a sheet's push: `painted` once a frame was painted after it, else `dropped`. */
+export type AfterPush = { readonly painted: () => void; readonly dropped: () => void };
+
+/** A menu's root props (Elanor's `Menu.Root`, `ContextMenu.Root`, the project switcher's): its open state, registered. */
+export type Popup = {
+	readonly open: boolean;
+	readonly onOpenChange: (open: boolean) => void;
+	readonly onOpenChangeComplete: (open: boolean) => void;
+};
+
+/**
+ * A menu whose items move the history: spread on its root. While it is open (until its closing has finished) the page's
+ * history moves nothing that leaves an entry; a navigation closes it, then moves once the closed menu has been painted.
+ */
+export function usePopup(): Popup {
+	const history = historyOf(window);
+	const [open, setOpen] = useState(false);
+	const release = useRef<(() => void) | undefined>(undefined);
+	// A menu gone while open no longer holds the history.
+	useEffect(
+		() => () => {
+			release.current?.();
+			release.current = undefined;
+		},
+		[],
+	);
+	return {
+		open,
+		onOpenChange: (next) => {
+			if (next && release.current === undefined) release.current = history.popup(() => setOpen(false));
+			setOpen(next);
+		},
+		// The menu is gone from the page once its closing (its animation) has finished.
+		onOpenChangeComplete: (next) => {
+			if (next) return;
+			release.current?.();
+			release.current = undefined;
+		},
+	};
+}
+
+/** A move waiting its turn. */
+type Move =
+	| { readonly kind: "push"; readonly url: string | undefined; readonly state: EntryState; readonly after?: AfterPush }
+	| { readonly kind: "replace"; readonly url: string | undefined; readonly state: EntryState }
+	| { readonly kind: "traverse"; readonly key: string };
+
+/** The `info` the owner's own traversals carry: a `navigate` event without it is someone else's (the person's). */
+const OWN = Symbol("p4.history");
+
+/**
+ * The page's one owner of its history moves (see the file's head). Moves run in the order asked; one that leaves an
+ * entry (a push, a traversal) only while no menu is registered and the page was painted since it last changed (each
+ * move, each popup shown or hidden, each `changed()`: two animation frames, the first running before the paint); a
+ * traversal holds the moves after it until it committed. The person's traversal drops every pending move, a newer
+ * push the pushes still pending, and a menu opening those too.
+ */
+export class PageHistory {
+	readonly #window: HistoryWindow;
+	#moves: Move[] = [];
+	/** Pushes made and waiting for a frame painted after them. */
+	#painting: AfterPush[] = [];
+	#traversing = false;
+	#painted = true;
+	/** The paint wait's turn: a change meanwhile starts a new one. */
+	#frame = 0;
+	readonly #popups = new Set<() => void>();
+	readonly #closers = new Set<() => void>();
+
+	constructor(window: HistoryWindow) {
+		this.#window = window;
+		window.navigation.addEventListener("navigate", (event) => {
+			if (event.navigationType === "traverse" && event.info !== OWN) this.#dropAll();
+		});
+	}
+
+	/**
+	 * A navigation to `url`: what is open on the page closes first (every popup, and whatever `onNavigate` registered:
+	 * the sheets, whose entries are left), then the new entry is pushed once that has been painted. A push still
+	 * pending is dropped: the newest wins.
+	 */
+	push(url: string, state: EntryState): void {
+		this.#dropPushes();
+		for (const close of [...this.#closers, ...this.#popups]) close();
+		this.#ask({ kind: "push", url, state });
+	}
+
+	/**
+	 * A sheet's entry over the current one (the same address); `after` learns whether it was painted or dropped. A
+	 * push still pending is dropped. Answers a cancel: true when the push hadn't run yet (nothing more happens).
+	 */
+	pushSheet(state: EntryState, after: AfterPush): () => boolean {
+		this.#dropPushes();
+		const move: Move = { kind: "push", url: undefined, state, after };
+		this.#ask(move);
+		return () => {
+			this.#painting = this.#painting.filter((waiting) => waiting !== after);
+			const at = this.#moves.indexOf(move);
+			if (at === -1) return false;
+			this.#moves.splice(at, 1);
+			return true;
+		};
+	}
+
+	/**
+	 * The current entry's address and state in place: at once, or, while a traversal is pending, right after it (before
+	 * any push), so it lands on the entry the page goes to.
+	 */
+	replace(url: string | undefined, state: EntryState): void {
+		const move: Move = { kind: "replace", url, state };
+		const after = this.#moves.findLastIndex((pending) => pending.kind === "traverse");
+		if (after === -1 && !this.#traversing) this.#make(move);
+		else this.#moves.splice(after + 1, 0, move);
+	}
+
+	/** A traversal to the entry `key` (a sheet's close: the entry below it), in order. */
+	traverse(key: string): void {
+		this.#ask({ kind: "traverse", key });
+	}
+
+	/** Registers a menu on screen until the returned release; `close` closes it. A push still pending is dropped. */
+	popup(close: () => void): () => void {
+		this.#dropPushes();
+		this.#popups.add(close);
+		this.changed();
+		return () => {
+			if (this.#popups.delete(close)) this.changed();
+		};
+	}
+
+	/** Registers what a navigation closes first: the sheets' coordinator, which lives as long as the window. */
+	onNavigate(close: () => void): void {
+		this.#closers.add(close);
+	}
+
+	/** What the page shows changed (a sheet shown or hidden): a move that leaves an entry waits until it was painted. */
+	changed(): void {
+		this.#painted = false;
+		const frame = ++this.#frame;
+		this.#window.requestAnimationFrame(() =>
+			this.#window.requestAnimationFrame(() => {
+				if (frame !== this.#frame) return;
+				this.#painted = true;
+				for (const waiting of this.#painting.splice(0)) waiting.painted();
+				this.#run();
+			}),
+		);
+	}
+
+	#ask(move: Move): void {
+		this.#moves.push(move);
+		this.#run();
+	}
+
+	/** Runs the pending moves whose turn it is (see the class's doc). */
+	#run(): void {
+		while (this.#moves.length > 0 && !this.#traversing) {
+			const move = this.#moves[0]!;
+			if (move.kind !== "replace" && (this.#popups.size > 0 || !this.#painted)) return;
+			this.#moves.shift();
+			this.#make(move);
+		}
+	}
+
+	/** Makes `move` on the window's history. */
+	#make(move: Move): void {
+		const { history, navigation } = this.#window;
+		switch (move.kind) {
+			case "push":
+				history.pushState(move.state(history.state), "", move.url);
+				if (move.after !== undefined) this.#painting.push(move.after);
+				break;
+			case "replace":
+				history.replaceState(move.state(history.state), "", move.url);
+				break;
+			case "traverse": {
+				if (navigation.currentEntry?.key === move.key) return;
+				this.#traversing = true;
+				// The API always answers both promises; the DOM types mark a WebIDL dictionary's members optional.
+				const { committed, finished } = navigation.traverseTo(move.key, { info: OWN });
+				// Aborted by the person's own traversal (which dropped what was pending) or refused (the entry is gone):
+				// either way the next move's turn. `finished` settles as `committed` does; nothing waits on it.
+				const over = () => {
+					this.#traversing = false;
+					this.#run();
+				};
+				committed!.then(over, over);
+				finished!.catch(() => undefined);
+				break;
+			}
+		}
+		this.changed();
+	}
+
+	/** The person moved the history: every pending move is dropped, and every push's wait for its paint. */
+	#dropAll(): void {
+		for (const move of this.#moves.splice(0)) if (move.kind === "push") move.after?.dropped();
+		for (const waiting of this.#painting.splice(0)) waiting.dropped();
+	}
+
+	/** Drops the pushes still pending (a newer push, a menu opening). */
+	#dropPushes(): void {
+		const kept: Move[] = [];
+		for (const move of this.#moves) {
+			if (move.kind === "push") move.after?.dropped();
+			else kept.push(move);
+		}
+		this.#moves = kept;
+	}
+}
+
+/** Each window's owner, gone with its window. */
+const owners = new WeakMap<HistoryWindow, PageHistory>();
+
+/** `window`'s history owner, made at its first use. */
+export function historyOf(window: HistoryWindow): PageHistory {
+	let owner = owners.get(window);
+	if (owner === undefined) {
+		owner = new PageHistory(window);
+		owners.set(window, owner);
+	}
+	return owner;
+}

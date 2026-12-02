@@ -302,8 +302,10 @@ names here the test files that cover it:
 | `plugins/chrome/error-line.tsx`, `sign-out.ts` | `account-menu.test.ts`, `corner-button.test.ts`, `me-page.test.ts`, `page-sheets.test.ts` |
 | `plugins/chrome/contract.web.ts`, `web.tsx` | every chrome test (`chrome-page.ts`); `messages.ts`: `messages.test.ts` |
 | `plugins/sign-in/contract.ts` | `plugins/sign-in/test/mine.test.ts`, `sign-out.test.ts` |
+| `plugins/sign-in/web.ts` | `plugins/chrome/test/me-page.test.ts` (the providers' titles on `/me`, in the reader's language) |
+| `src/api/v1/page-history.ts` | `test/page-history.test.ts` (the owner) and `test/sheet.test.ts`; `usePopup`: `plugins/chrome/test/history-moves.test.ts` (every chrome menu, frame by frame), `plugins/layout/test/pane-layout.test.ts` (the tab bar's menus) |
 | `src/api/v1/open-page.ts` | `test/browser.test.ts` and every page test |
-| `src/web/messages.ts` | `test/signed-out.test.ts` |
+| `src/web/messages.ts`, `too-old.tsx` | `test/signed-out.test.ts` |
 
 ## UI tests
 

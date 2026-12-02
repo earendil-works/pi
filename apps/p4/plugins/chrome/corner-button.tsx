@@ -5,15 +5,7 @@
 // failed Sign out shows under Sign out, in the menu on a wide viewport (it stays open), in the sheet on a phone.
 
 import { IconButton, Menu } from "@earendil-works/elanor-react";
-import {
-	MenuIcon,
-	navigate,
-	targetPath,
-	useAction,
-	useMenuPick,
-	useMessages,
-	useSheet,
-} from "@earendil-works/p4/v1/web";
+import { MenuIcon, navigate, targetPath, useAction, useMessages, usePopup, useSheet } from "@earendil-works/p4/v1/web";
 import { AccountItems } from "./account-menu.tsx";
 import { type Crumbs, ownerName } from "./breadcrumb.tsx";
 import styles from "./corner-button.module.css";
@@ -55,10 +47,10 @@ export function PhoneCorner({ crumbs, menu }: CornerProps) {
 export function DesktopCorner({ crumbs, menu }: CornerProps) {
 	const { t } = useMessages(messages);
 	const action = useAction();
-	const pick = useMenuPick();
+	const popup = usePopup();
 	return (
 		<div className={styles.corner}>
-			<Menu.Root {...pick.root}>
+			<Menu.Root {...popup}>
 				<Menu.Trigger data-corner-button="desktop" render={<IconButton aria-label={t("menu")} />}>
 					<MenuIcon />
 				</Menu.Trigger>
@@ -72,11 +64,7 @@ export function DesktopCorner({ crumbs, menu }: CornerProps) {
 										<Menu.Item
 											data-crumb={row.workspace}
 											key={row.workspace}
-											onClick={() =>
-												pick.pick(() =>
-													navigate(targetPath({ kind: "workspace", workspace: row.workspace })),
-												)
-											}
+											onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.workspace }))}
 										>
 											{row.name}
 										</Menu.Item>
@@ -88,12 +76,12 @@ export function DesktopCorner({ crumbs, menu }: CornerProps) {
 									<Menu.Separator />
 									<Menu.Group>
 										<Menu.GroupLabel>{t("view")}</Menu.GroupLabel>
-										<ChoiceItems menu={menu} pick={pick.pick} />
+										<ChoiceItems menu={menu} />
 									</Menu.Group>
 								</>
 							)}
 							<Menu.Separator />
-							<AccountItems action={action} pick={pick.pick} />
+							<AccountItems action={action} />
 						</Menu.Popup>
 					</Menu.Positioner>
 				</Menu.Portal>

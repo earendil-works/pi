@@ -7,7 +7,8 @@ session workers, the command, the API plugins import) with the runner and contro
 page its components, the page host and the view order), the notes kind (`plugins/notes`), the sign-in plugin
 (`plugins/sign-in`: sign-ins by token, never a cookie, and the owner link), the harness, the pane grid
 (`plugins/layout`) and the page's chrome (`plugins/chrome`). The other built-in kinds and the apps come with their own
-items. Node 26.3.1 or newer.
+items. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102, Safari 26.2, Firefox 147
+or newer), and says so in one without it.
 
 ## The command
 

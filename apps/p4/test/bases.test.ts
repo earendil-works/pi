@@ -106,10 +106,9 @@ describe("the bases", () => {
 				"plugins/things/views.ts",
 				"plugins/things/who-may-page.ts",
 				"src/api/v1/check-value.ts",
-				"src/api/v1/after-paint.ts",
 				"src/api/v1/held.ts",
 				"src/api/v1/index.ts",
-				"src/api/v1/menu-pick.ts",
+				"src/api/v1/page-history.ts",
 				"src/api/v1/route.ts",
 				"src/api/v1/sheet.ts",
 				"src/api/v1/sign-out.ts",
@@ -122,6 +121,7 @@ describe("the bases", () => {
 				"src/web/page.tsx",
 				"src/web/reset.css",
 				"src/web/signed-out.tsx",
+				"src/web/too-old.tsx",
 			].sort(),
 		);
 	});

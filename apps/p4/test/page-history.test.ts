@@ -1,0 +1,149 @@
+// The page's history owner (`src/api/v1/page-history.ts`) on a recorded window (`recorded-window.ts`): an idle owner
+// moves at once; a move that leaves an entry waits while a menu is registered and until the page was painted after it
+// changed (two frames, the paint pinned frame by frame); moves run in the order asked, a traversal holding the ones
+// after it until it committed; a replace runs at once, also with a menu open, and after a pending traversal (before a
+// pending push); the newest push wins, a menu opening drops a pending push, the person's traversal drops every pending
+// move; a navigation closes the registered menus and what `onNavigate` registered, before its push; one owner per window,
+// gone with it.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { historyOf, PageHistory } from "../src/api/v1/page-history.ts";
+import { RecordedWindow, turn } from "./recorded-window.ts";
+import { collected } from "./until.ts";
+
+const plain = () => ({});
+
+describe("the page's history moves", () => {
+	it("an idle owner pushes and replaces at once", () => {
+		const window = new RecordedWindow([{ url: "/a" }]);
+		const history = new PageHistory(window);
+		history.push("/b", plain);
+		history.replace("/c", plain);
+		assert.deepEqual(window.urls(), ["/a", "/c"]);
+	});
+
+	// Astra, ERNDL-1271 polish round 1: removing the menu's paint wait passed every case; this pins it frame by frame.
+	it("a push waits while a menu is on screen, then until a frame without it was painted", () => {
+		const window = new RecordedWindow([{ url: "/a" }]);
+		const history = new PageHistory(window);
+		let open = true;
+		const release = history.popup(() => {
+			open = false;
+		});
+		window.paint();
+		history.push("/me", plain);
+		assert.equal(open, false, "the navigation closed the menu");
+		window.paint(4);
+		assert.deepEqual(window.urls(), ["/a"], "the menu still closing (registered): nothing moves");
+		release();
+		window.paint(1);
+		assert.deepEqual(window.urls(), ["/a"], "the frame without the menu not painted yet");
+		window.paint(1);
+		assert.deepEqual(window.urls(), ["/a", "/me"]);
+	});
+
+	it("each move changes the page: the next push waits until it was painted", () => {
+		const window = new RecordedWindow([{ url: "/a" }]);
+		const history = new PageHistory(window);
+		history.push("/b", plain);
+		history.traverse("e0");
+		history.push("/c", plain);
+		assert.deepEqual(window.urls(), ["/a", "/b"]);
+	});
+
+	it("a traversal holds the moves after it until it committed", async () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/sheet" }]);
+		const history = new PageHistory(window);
+		history.traverse("e0");
+		history.push("/child", plain);
+		await turn();
+		assert.equal(window.url, "/a");
+		window.paint();
+		assert.deepEqual(window.urls(), ["/a", "/child"], "pushed from the entry the traversal landed on");
+	});
+
+	it("a replace runs at once with a menu open, and after a pending traversal, before a pending push", async () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/a" }]);
+		const history = new PageHistory(window);
+		const release = history.popup(() => undefined);
+		history.replace("/a?v=1", plain);
+		assert.equal(window.url, "/a?v=1", "a replace leaves no entry behind");
+		release();
+		window.paint();
+		history.traverse("e0");
+		history.push("/b", plain);
+		history.replace("/a?v=2", plain);
+		assert.equal(window.url, "/a?v=1", "not on the entry being left");
+		window.paint();
+		await turn();
+		assert.deepEqual(window.urls(), ["/a?v=2", "/a?v=1"], "on the entry landed on, before the push");
+		window.paint();
+		assert.deepEqual(window.urls(), ["/a?v=2", "/b"]);
+	});
+
+	it("the newest push wins; a menu opening drops a pending push", () => {
+		const window = new RecordedWindow([{ url: "/a" }]);
+		const history = new PageHistory(window);
+		history.changed();
+		history.push("/old", plain);
+		history.push("/new", plain);
+		window.paint();
+		assert.deepEqual(window.urls(), ["/a", "/new"]);
+		history.push("/me", plain);
+		// Astra, ERNDL-1271 polish round 1: the account menu reopened while its pick waited.
+		const release = history.popup(() => undefined);
+		release();
+		window.paint();
+		assert.deepEqual(window.urls(), ["/a", "/new"]);
+	});
+
+	it("the person's traversal drops every pending move, a push's wait for its paint too", async () => {
+		const window = new RecordedWindow([{ url: "/w" }, { url: "/home" }], 0);
+		const history = new PageHistory(window);
+		history.changed();
+		history.push("/me", plain);
+		// Astra, ERNDL-1271 polish round 1: Back during a pick's wait pushed `/me` over Home and dropped Forward.
+		window.traverse(1);
+		window.paint();
+		await turn();
+		assert.deepEqual([window.urls(), window.url], [["/w", "/home"], "/home"]);
+		let after = "";
+		history.pushSheet(plain, {
+			painted: () => {
+				after = "painted";
+			},
+			dropped: () => {
+				after = "dropped";
+			},
+		});
+		window.traverse(-1);
+		window.paint();
+		assert.equal(after, "dropped", "pushed, then left before it was painted");
+	});
+
+	it("a navigation closes what onNavigate registered first, then pushes", () => {
+		const window = new RecordedWindow([{ url: "/a" }]);
+		const history = new PageHistory(window);
+		const order: string[] = [];
+		history.onNavigate(() => {
+			order.push("closed");
+			history.traverse("e0");
+		});
+		history.push("/b", () => {
+			order.push("pushed");
+			return {};
+		});
+		assert.deepEqual(order, ["closed", "pushed"]);
+	});
+});
+
+describe("each window's history owner", () => {
+	it("is one per window, and goes with its window", async () => {
+		let window: RecordedWindow | undefined = new RecordedWindow([{ url: "/a" }]);
+		assert.equal(historyOf(window), historyOf(window));
+		const refs = [new WeakRef(window), new WeakRef(historyOf(window))];
+		window = undefined;
+		assert.ok(await collected(refs), "the owner outlives its window");
+	});
+});
