@@ -1,10 +1,10 @@
 // The sessions store (`store.ts`) as server code calls it: a row written by the session kind's create hook (this
 // device's machine in a folder of its own under the work root, or a location on a machine there is), its writes refused
 // for a session there is not, an archived session's report of working refused, the waker's `working` without archived
-// sessions; and data version 1 wrote (7093618af) opened by this version (decision 125): a session's model choice reads
-// as none, session defaults keep everything but their model, and rows naming this device as `this-device` are
-// rewritten (this device's machine, a session's own folder moved to the work root by one rename). A two-version restart
-// is not possible in-tree: a stand-in of the older plugin writes the old rows.
+// sessions, `all` with them; and data version 1 wrote (7093618af) opened by this version (decision 125): a session's
+// model choice reads as none, session defaults keep everything but their model, and rows naming this device as
+// `this-device` are rewritten (this device's machine, a session's own folder moved to the work root by one rename). A
+// two-version restart is not possible in-tree: a stand-in of the older plugin writes the old rows.
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -123,6 +123,8 @@ describe("the sessions store", () => {
 		}
 		await store.archive({ session: "b" }, context);
 		assert.deepEqual(await store.working({}, context), ["a"]);
+		// The backup's catch-up: every session, archived ones too.
+		assert.deepEqual((await store.all({}, context)).sort(), ["a", "b"]);
 		await assert.rejects(store.report({ session: "b", state: "working" }, context), /is archived/);
 		await store.report({ session: "b", state: "settled" }, context);
 		await store.restore({ session: "b" }, context);

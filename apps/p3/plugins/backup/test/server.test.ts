@@ -557,8 +557,8 @@ const TargetsV1 = defineTable("backup.target", {
 	key: ["id"],
 });
 
-describe("a target version 1 wrote, and the states version 4 adds (decision 125)", () => {
-	it("opens: the chosen target gets the id `first`; a state of version 4's reasons is kept", async () => {
+describe("a target version 1 wrote, and the states versions 4 and 5 add (decision 125)", () => {
+	it("opens: the chosen target gets the id `first`; a state of version 4's and 5's reasons is kept", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "p3-backup-v4-"));
 		try {
 			const path = join(dir, "store.sqlite");
@@ -582,6 +582,11 @@ describe("a target version 1 wrote, and the states version 4 adds (decision 125)
 				await backup.report({ session: "s1", status: { state: invalid, at: 3 } }, context);
 				const state = (await backup.states.one.page({ session: "s1" }, 1, context)).items[0];
 				assert.deepEqual(state, { session: "s1", state: invalid, since: 3 });
+				// Version 5's reason, in the same store: a cell of the older version stays as it was beside it.
+				const failed = { kind: "stopped", reason: "catch_up_failed", error: "no worker" } as const;
+				await backup.report({ session: "s1", status: { state: failed, at: 4 } }, context);
+				const again = (await backup.states.one.page({ session: "s1" }, 1, context)).items[0];
+				assert.deepEqual(again, { session: "s1", state: failed, since: 3 });
 			});
 		} finally {
 			await rm(dir, { recursive: true, force: true });

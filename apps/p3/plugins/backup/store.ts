@@ -154,17 +154,32 @@ const StoredStateV1 = union([
 ]);
 
 /**
- * A session's backup state as `backup.sessions` stores it, version 2: `BackupState` frozen here, with `paused`'s
- * `no_target` and `stopped`'s `invalid_target`. The contract's `BackupState` may change (a new reason); this may not,
- * as Chord records its fingerprint with the table: a change is a new version in a new table version, with its test
- * (decision 125). The two are the same shape today, so a state passes from one to the other as it is, and a contract
- * edit fails the type check here.
+ * A session's backup state as version 4 of `backup.sessions` stored it (its cells' version 2): with `paused`'s
+ * `no_target` and `stopped`'s `invalid_target`. Kept as it was deployed (decision 125).
+ */
+const StoredStateV2 = union([
+	obj({ kind: lit("synced") }),
+	obj({ kind: lit("retrying"), error: str() }),
+	obj({ kind: lit("paused"), reason: oneOf("off", "no_target") }),
+	obj({ kind: lit("stopped"), reason: oneOf("diverged", "behind", "refused", "invalid_target"), error: str() }),
+]);
+
+/**
+ * A session's backup state as `backup.sessions` stores it, version 3: `BackupState` frozen here, with `stopped`'s
+ * `catch_up_failed`. The contract's `BackupState` may change (a new reason); this may not, as Chord records its
+ * fingerprint with the table: a change is a new version in a new table version, with its test (decision 125). The two
+ * are the same shape today, so a state passes from one to the other as it is, and a contract edit fails the type check
+ * here.
  */
 const StoredState = union([
 	obj({ kind: lit("synced") }),
 	obj({ kind: lit("retrying"), error: str() }),
 	obj({ kind: lit("paused"), reason: oneOf("off", "no_target") }),
-	obj({ kind: lit("stopped"), reason: oneOf("diverged", "behind", "refused", "invalid_target"), error: str() }),
+	obj({
+		kind: lit("stopped"),
+		reason: oneOf("diverged", "behind", "refused", "invalid_target", "catch_up_failed"),
+		error: str(),
+	}),
 ]);
 
 /** A session's backup state as `backup.sessions` stores it. */
@@ -195,11 +210,19 @@ const SessionsV3 = evolveTable(SessionsV2, (t) =>
 );
 
 /**
- * Version 4: the state's cells at version 2 (`StoredState`: `no_target`, `invalid_target`). A cell of version 1 reads
+ * Version 4: the state's cells at version 2 (`StoredStateV2`: `no_target`, `invalid_target`). A cell of version 1 reads
  * as it is: every state version 1 can hold, version 2 holds too.
  */
-const Sessions = evolveTable(SessionsV3, (t) =>
-	t.json("state", json(StoredState, { version: 2, migrate: (old) => old as StoredState })),
+const SessionsV4 = evolveTable(SessionsV3, (t) =>
+	t.json("state", json(StoredStateV2, { version: 2, migrate: (old) => old as Static<typeof StoredStateV2> })),
+);
+
+/**
+ * Version 5: the state's cells at version 3 (`StoredState`: `catch_up_failed`). A cell of version 2 reads as it is:
+ * every state version 2 can hold, version 3 holds too.
+ */
+const Sessions = evolveTable(SessionsV4, (t) =>
+	t.json("state", json(StoredState, { version: 3, migrate: (old) => old as StoredState })),
 );
 
 /** Version 2's choice text as `enabled`: `on` and `off`; `default` follows the default (missing). */

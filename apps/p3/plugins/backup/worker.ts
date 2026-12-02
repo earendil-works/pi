@@ -38,9 +38,12 @@ export default defineFacet((host) => {
 			const files = new NodeExecutionEnv({ cwd: dir });
 			const pause = new PausedOutbox(store, files, dir);
 			// A status the server misses is replaced by the next one. A stopped uploader uploads nothing more: paused.
-			const report = (status: BackupStatus) => {
+			// With the target an uploader's status is for: `synced` with the current one catches the session up.
+			const report = (status: BackupStatus, target?: string) => {
 				if (status.state.kind === "stopped") void pause.paused(BACKGROUND_CONTEXT).catch(() => {});
-				void backup.report({ status }, BACKGROUND_CONTEXT).catch(() => {});
+				void backup
+					.report({ status, ...(target === undefined ? {} : { target }) }, BACKGROUND_CONTEXT)
+					.catch(() => {});
 			};
 			const remote = new ChunkedRemote(session, (fn, context) =>
 				worker.root(async (inner) => fn(await inner.get(SessionBackup, {}), inner), context),
@@ -75,7 +78,7 @@ export default defineFacet((host) => {
 					remote,
 					bookmarks: bookmarksOf(dir, target),
 					files,
-					report,
+					report: (status) => report(status, target),
 					describe: (copy, at, context) =>
 						worker.root(async (inner) => {
 							await (await inner.get(SessionBackup, {})).describe({ copy, at }, inner);
