@@ -31,7 +31,14 @@ import * as jsx from "react/jsx-runtime";
 import * as ReactDom from "react-dom";
 import { createRoot } from "react-dom/client";
 import { keyEntry } from "../api/v1/route.ts";
-import { LINK_PROTOCOL, PAGE_SIGN_IN_STORAGE, SIGN_IN_STORAGE, SIGNED_IN_PATH, TOKEN_PROTOCOL } from "../app.ts";
+import {
+	type KINDS,
+	LINK_PROTOCOL,
+	PAGE_SIGN_IN_STORAGE,
+	SIGN_IN_STORAGE,
+	SIGNED_IN_PATH,
+	TOKEN_PROTOCOL,
+} from "../app.ts";
 import { SignedOut } from "./signed-out.tsx";
 
 /** The connection's state, kept from the first report on: the page facet's object may go live after it. */
@@ -120,6 +127,7 @@ function start(token: string): void {
 		connect: () =>
 			new WebSocket(`${location.origin.replace(/^http/, "ws")}/chord`, [LINK_PROTOCOL, `${TOKEN_PROTOCOL}${token}`]),
 		canRetry: () => stillSignedIn(token),
+		// Exactly the web kind's host packages (`KINDS.web`): one missing or one more fails the type check.
 		modules: {
 			"@earendil-works/p4/v1": v1,
 			"@earendil-works/p4/v1/web": v1web,
@@ -136,7 +144,7 @@ function start(token: string): void {
 			"@base-ui/react/popover": BaseUiPopover,
 			"@base-ui/react/tooltip": BaseUiTooltip,
 			"@base-ui/react/use-render": BaseUiUseRender,
-		},
+		} satisfies Record<(typeof KINDS.web.hostPackages)[number], object>,
 		core: [{ name: "p4.page", facet: pageFacet }],
 		themes: false,
 		onConnection: (state) => {

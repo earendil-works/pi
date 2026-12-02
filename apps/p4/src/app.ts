@@ -30,7 +30,8 @@ export const API = { name: "@earendil-works/p4", versions: ["v1"] } as const;
  * Elanor is built on (Elanor's own copy, the version p4 pins with it) come from the page too: a plugin's own copy of
  * either has its own React contexts, which Elanor's components around it cannot reach (a Base UI part from a second
  * copy inside an Elanor collapsible or dropdown finds no root). Marked, the markdown lexer, too: a built-in plugin has
- * no packages of its own.
+ * no packages of its own. A further Base UI part or React DOM entry point is never a plugin's own dependency (bundled,
+ * it is a second copy): it is added here, a base change.
  */
 export const KINDS = {
 	server: { platform: "node", hostPackages: ["@earendil-works/p4/v1", "@earendil-works/p4/v1/server"] },

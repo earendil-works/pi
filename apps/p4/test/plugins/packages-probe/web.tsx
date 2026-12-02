@@ -74,7 +74,6 @@ const Count = obj({ n: int() });
 
 /** Every shared package rendered, each under its `data-*` mark. */
 function PackagesProbe() {
-	const bad = checkValue(Count, { n: "one" });
 	return (
 		<main data-packages-probe>
 			<p data-react-dom={String(createPortal === webPortal)} />
@@ -116,7 +115,7 @@ function PackagesProbe() {
 				))}
 			</div>
 			<p data-check-good={String(checkValue(Count, { n: 1 }) === undefined)} />
-			<p data-check-bad={bad ?? ""} />
+			<p data-check-bad={checkValue(Count, { n: "one" }) ?? ""} />
 		</main>
 	);
 }
