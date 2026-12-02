@@ -14,7 +14,7 @@ import { partyKeysOf, type Who } from "./access-rules.ts";
 import { childRowOf, type ListReads } from "./list-rows.ts";
 import type { ChildRow } from "./lists.ts";
 import { countsAt, type WorkspaceAccess } from "./rules.ts";
-import { Switches, slices, type Tables, WorkspaceMembers, Workspaces } from "./tables.ts";
+import { Switches, type Tables, WorkspaceMembers, Workspaces } from "./tables.ts";
 
 /** Which archived list: a workspace's children (of `kinds`, none: every kind) or a person's roots, as the person. */
 export type ArchivedSource =
@@ -46,10 +46,8 @@ async function children(
 	const parties = [...partyKeysOf(who)];
 	const ids = lines.map((line) => line.workspace);
 	const members = new RowsAt<true>();
-	for (const slice of slices(ids)) {
-		const put = query(WorkspaceMembers).where((m) => and(inArray(m.workspace, slice), inArray(m.partyKey, parties)));
-		for await (const row of tx.rows(t.workspaceMembers, put)) members.set(row.workspace, row.partyKey, true);
-	}
+	const put = query(WorkspaceMembers).where((m) => and(inArray(m.workspace, ids), inArray(m.partyKey, parties)));
+	for await (const row of tx.rows(t.workspaceMembers, put)) members.set(row.workspace, row.partyKey, true);
 	const switches = await switchesAt(tx, t, ids, parties);
 	const above = reads.rules.accessOf(workspace);
 	return lines.filter((line) => counts(above, line, parties, members, switches)).map(childRowOf);
@@ -66,13 +64,11 @@ async function roots(tx: Tx, t: Tables, reads: ListReads, who: Who): Promise<Chi
 	if (ids.length === 0) return [];
 	const { rules } = reads;
 	const lines: ArchivedLine[] = [];
-	for (const slice of slices(ids)) {
-		for await (const line of tx.rows(
-			t.workspaces,
-			query(Workspaces).where((w) => inArray(w.workspace, slice)),
-		)) {
-			if (line.archivedAt > 0) lines.push(line);
-		}
+	for await (const line of tx.rows(
+		t.workspaces,
+		query(Workspaces).where((w) => inArray(w.workspace, ids)),
+	)) {
+		if (line.archivedAt > 0) lines.push(line);
 	}
 	const switches = await switchesAt(
 		tx,
@@ -119,10 +115,8 @@ class RowsAt<V> {
 /** The switches of `parties` at `workspaces` (their keys' leading columns: the primary key). */
 async function switchesAt(tx: Tx, t: Tables, workspaces: string[], parties: string[]): Promise<RowsAt<boolean>> {
 	const switches = new RowsAt<boolean>();
-	for (const slice of slices(workspaces)) {
-		const shown = query(Switches).where((s) => and(inArray(s.workspace, slice), inArray(s.itemKey, parties)));
-		for await (const row of tx.rows(t.switches, shown)) switches.set(row.workspace, row.itemKey, row.shown);
-	}
+	const shown = query(Switches).where((s) => and(inArray(s.workspace, workspaces), inArray(s.itemKey, parties)));
+	for await (const row of tx.rows(t.switches, shown)) switches.set(row.workspace, row.itemKey, row.shown);
 	return switches;
 }
 
