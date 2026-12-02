@@ -98,7 +98,7 @@ describe("code mode (fake provider)", () => {
 		const running = await until(chat.view, (value) =>
 			Boolean(
 				live(value)?.nestedTools?.some(
-					(slot) => slot.status === "running" && String(slot.arguments.command).startsWith("sleep"),
+					(slot) => slot.status === "running" && String(slot.arguments.command).startsWith("while kill -0"),
 				),
 			),
 		);
@@ -112,7 +112,9 @@ describe("code mode (fake provider)", () => {
 			],
 		);
 		// A compatible reload of code mode (and chat) keeps the sandbox: the script keeps waiting on its call.
-		const sleeping = live(running)?.nestedTools?.find((slot) => String(slot.arguments.command).startsWith("sleep"));
+		const sleeping = live(running)?.nestedTools?.find((slot) =>
+			String(slot.arguments.command).startsWith("while kill -0"),
+		);
 		const report = await fixture.server.reload(["codemode", "chat"]);
 		assert.equal(report.stopped, undefined);
 		// The same nested call is still running after the commit (the view resets, then follows Durable again).
@@ -125,7 +127,8 @@ describe("code mode (fake provider)", () => {
 	});
 
 	it("resumes the script after the worker is killed mid-call; finished calls do not run again", async () => {
-		// The previous test left the script waiting in `sleep 5`: kill the worker process there.
+		// The previous test left the script waiting in its middle call (it runs until its worker is gone): kill the worker
+		// process there.
 		const hosts = fixture.server.host.hold(Hosts, {}, BACKGROUND_CONTEXT);
 		const workers = await until(hosts.workers, (value) => Boolean(value?.[session]?.running && value[session]?.pid));
 		const pid = workers![session]!.pid!;
@@ -157,7 +160,7 @@ describe("code mode (fake provider)", () => {
 		await until(chat.view, (value) =>
 			Boolean(
 				live(value)?.nestedTools?.some(
-					(slot) => slot.status === "running" && String(slot.arguments.command).startsWith("sleep"),
+					(slot) => slot.status === "running" && String(slot.arguments.command).startsWith("while kill -0"),
 				),
 			),
 		);
