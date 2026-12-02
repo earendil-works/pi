@@ -2,7 +2,7 @@
 
 p4 is one Pi per person: a server on the person's machine, one worker process per session, and everything else as
 plugins, built on Chord (`packages/chord`) and Durable (`packages/durable`). It is the target API built clean beside p3,
-in `apps/p4/` on main ([ERNDL-1140 p4: the target API built clean](https://linear.app/earendil/issue/ERNDL-1140)): today
+in `apps/p4/` on main ([ERNDL-702 Area: Services](https://linear.app/earendil/issue/ERNDL-702)): today
 its base (the server, the session workers, the `p4` command, the API plugins import) with the runner and control
 plugins, the things layer (with the page's components, its page host and the view order), the notes kind, sign-in, the
 harness, the pane grid (`layout`) and the page's chrome; the other built-in kinds and the apps come with their own

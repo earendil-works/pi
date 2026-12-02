@@ -1600,7 +1600,7 @@ builds it.
        work or a pending wake, once, skipping archived ones. Cost: a session sleeping until a far time keeps its worker
        up until then. Rejected for now: a waker on the server following every session's next wake (a cursor, a queue,
        the deadline acknowledgment as a liveness input); the server taking over sleeping sessions' wakes, so a sleeping
-       worker can stop, is a polish issue ([ERNDL-1414 p4 polish: the waker: sleeping workers stop, the server wakes
+       worker can stop, is a polish issue ([ERNDL-1414 The waker: sleeping workers stop, the server wakes
        them (takes over Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
      - **Archived:** an archived session's worker learns its work ended from the session no longer held
        (`SessionSettings.ended`), aborts, refuses sends and ends by the idle stop.
