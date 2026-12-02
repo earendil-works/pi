@@ -136,7 +136,9 @@ type Seek = {
 	readonly lists: number;
 };
 
-/** What a list-led plan's arms bind: each list's JSON, once (`l0` the lead's), and the rest of the condition's values. */
+/**
+ * What a list-led plan's arms bind: each list's JSON, once (`l0` the lead's), and the rest of the condition's values.
+ */
 type ArmsBinding = { readonly lists: readonly SqliteValue[]; readonly rest: readonly SqliteValue[] };
 
 /** A count's bounds layout: it has none. */
@@ -303,9 +305,10 @@ export class ReadPlan {
 
 	/**
 	 * `position` as the statement writes it (`Written`): every position kept but those the condition fixes to the
-	 * value the position holds there. Over every row of the result such a column equals the bound's value, so leaving
-	 * it out compares the same, and lets SQLite seek to the bound within the fixed key (with it, SQLite looks the key up
-	 * and tests the row value row by row). A position from another `where` (rule 17) that differs there keeps it.
+	 * value the position holds there. Over every row of the result such a column equals the bound's value, so
+	 * leaving it out compares the same, and lets SQLite seek to the bound within the fixed key (with it, SQLite looks
+	 * the key up and tests the row value row by row). A position from another `where` (rule 17) that differs there
+	 * keeps it.
 	 */
 	#written(position: Position | undefined): Written {
 		if (position === undefined) return ABSENT;
@@ -463,7 +466,10 @@ class PlanShape {
 	 * a bound continuing within it reads in arms. -1 for none.
 	 */
 	readonly lead: number;
-	/** With a `lead`, the condition's text without its list term, each list term read from its CTE (`BoundsLayout.arms`). */
+	/**
+	 * With a `lead`, the condition's text without its list term, each list term read from its CTE
+	 * (`BoundsLayout.arms`).
+	 */
 	readonly rest: string | undefined;
 	/** With a `lead`, how many list CTEs the arms declare: one per list term, the lead's (`l0`), then the rest's. */
 	readonly lists: number;
@@ -574,12 +580,12 @@ class PlanShape {
 
 	/**
 	 * A `select` continuing within the listed lead column `c` as arms, one statement, `UNION ALL` under the order and
-	 * the limit, SQLite reading the arms as the limit takes rows: the after key's rows past the cursor (`c = ?` and the
-	 * rest of the row value), the listed keys strictly between the bounds (the list narrowed by them), the through key's
-	 * rows up to the end. Each arm has the condition without its list term (`rest`). Every list is bound and parsed
-	 * once, in a materialized CTE the arms read (`l0` the lead's). In one statement with the list as the condition
-	 * writes it, SQLite looks each listed key up from the first and tests the cursor row by row: every page read every
-	 * row before the cursor again.
+	 * the limit, SQLite reading the arms as the limit takes rows: the after key's rows past the cursor (`c = ?` and
+	 * the rest of the row value), the listed keys strictly between the bounds (the list narrowed by them), the through
+	 * key's rows up to the end. Each arm has the condition without its list term (`rest`). Every list term is bound
+	 * and parsed once, in its own materialized CTE the arms read (`l0` the lead's). In one statement with the list as
+	 * the condition writes it, SQLite looks each listed key up from the first and tests the cursor row by row: every
+	 * page read every row before the cursor again.
 	 */
 	armsText(after: Written, through: Written, arms: ArmsCode): string {
 		const asc = this.order.direction === "asc";
@@ -1014,9 +1020,9 @@ class BoundsLayout {
 
 	/**
 	 * Once the condition rendered: the shape's `Seek` and, with a lead, what the arms read and bind. The condition
-	 * without the lead's term, one CTE per list term in render order (`l0` the lead's, `l1`… the rest's as they render),
-	 * each bound by its term's JSON. Only the condition's structure decides the text and the layout, never which values
-	 * a list holds or whether two terms share one array.
+	 * without the lead's term, one CTE per list term in render order (`l0` the lead's, `l1`… the rest's as they
+	 * render), each bound by its term's JSON. Only the condition's structure decides the text and the layout, never
+	 * which values a list holds or whether two terms share one array.
 	 */
 	arms(
 		condition: WhereNode | undefined,

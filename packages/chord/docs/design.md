@@ -1778,9 +1778,10 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
      limit takes rows (a list of 1,000 keys of 3 rows beside one key of 3,000, 6,000 rows: 183,059 visits before,
      6,087 after).
   Probes and a window's keyed lookups take 1 and 2 (they search by the written row's columns: no arms); counts have
-  no bound. A list's text values compare as stored text does: a lone surrogate is U+FFFD in its JSON (`json_each`
-  reads an escape's code unit as it stands), as in a bound `eq` value and in the store. A plugin's index still decides
-  the rest: an order no index delivers sorts on every page.
+  no bound. A list's text values compare as stored text does, in reads and in a write's condition (`updateWhere`,
+  `deleteWhere`) alike: a lone surrogate is U+FFFD in its JSON (`json_each` reads an escape's code unit as it stands),
+  as in a bound `eq` value and in the store, so such a value matches rows stored with U+FFFD (before, it matched
+  nothing). A plugin's index still decides the rest: an order no index delivers sorts on every page.
 - **The outbox (owner, 2026-10-26):** optional, `openStore(backend, ctx, { outbox: true })` (an omitted option keeps the
   persisted setting; switching needs an explicit `true` or `false`), persisted in the store's
   metadata (turning it on starts sync from an archive at the current `lastSeq`); a table in the store's backend,

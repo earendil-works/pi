@@ -843,8 +843,8 @@ describe("a plan's statement texts (hot-path review)", () => {
 		expect(await readOf(statement)).toEqual(["p/q/2", "r/p/2", "r/q/2"]);
 	});
 
-	// Round 3 (Astra): finding the lead's list walked the condition again per earlier filter (n × (n - 1) / 2 node reads
-	// for n chained filters before it); the render notes it now, one walk whatever the lead's place.
+	// Round 3 (Astra): finding the lead's list walked the condition again per earlier filter (n × (n - 1) / 2 node
+	// reads for n chained filters before it); the render notes it now, one walk whatever the lead's place.
 	it("finds the lead's list in one walk of the condition, however many filters come before it", async () => {
 		const Docs = defineTable("docs", { version: 1, columns: { ws: int(), k: int(), tag: int() }, key: ["ws", "k"] });
 		const { plan } = await counting(Docs, [{ ws: 1, k: 1, tag: 1 }]);
@@ -877,8 +877,8 @@ describe("a plan's statement texts (hot-path review)", () => {
 		expect(reads.first).toBeLessThanOrEqual(8 * 129);
 	});
 
-	// Round 2 (Astra M1): a count's shape has no bounds layout; a rows plan of the same query took it and could not write
-	// its cursor.
+	// Round 2 (Astra M1): a count's shape has no bounds layout; a rows plan of the same query took it and could not
+	// write its cursor.
 	it("keeps a count's shape apart from a rows plan's: a list window after a count continues from its cursor", async () => {
 		const Ids = defineTable("ids", { version: 1, columns: { id: int() }, key: ["id"] });
 		const { plan } = await counting(Ids, [{ id: 1 }, { id: 2 }]);
@@ -986,8 +986,8 @@ async function readOf(statement: { readonly sql: string; readonly params: readon
 }
 
 describe("bounds SQLite seeks to (ERNDL-1406)", () => {
-	// Before: `(workspace, thing) > (?, ?)` beside `workspace = ?` made SQLite look the key up and test the cursor row by
-	// row: one key's 3,000 rows in pages of 100 visited 49,500 rows.
+	// Before: `(workspace, thing) > (?, ?)` beside `workspace = ?` made SQLite look the key up and test the cursor row
+	// by row: one key's 3,000 rows in pages of 100 visited 46,529 rows.
 	it("leaves a column the condition fixes out of the bound: a page within one key seeks to its cursor", async () => {
 		const { plan, visits } = await counting(Links, links(0));
 		const ascending = plan(query(Links).where((l) => eq(l.workspace, "big")));
@@ -1201,7 +1201,8 @@ describe("bounds SQLite seeks to (ERNDL-1406)", () => {
 		expect(listed.params.filter((param) => typeof param === "string" && param.startsWith("["))).toHaveLength(1);
 	});
 
-	// Round 1 (Astra's cost probe): a column fixed to one value before the listed lead, both left out where they may be.
+	// Round 1 (Astra's cost probe): a column fixed to one value before the listed lead, both left out where they may
+	// be.
 	it("seeks within a fixed key that precedes the listed lead", async () => {
 		const Data = defineTable("data", {
 			version: 1,

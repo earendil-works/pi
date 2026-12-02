@@ -28,7 +28,7 @@ export type Recorded = {
 	plansOf(read: Read): Promise<string[][]>;
 };
 
-/** A SQLite database in memory recording the `SELECT`s whose text matches `stores` (Chord's table names). */
+/** A SQLite database in memory recording the reads whose text matches `stores` (Chord's table names). */
 export function recorded(stores: RegExp): Recorded {
 	const database = new DatabaseSync(":memory:");
 	const prepare = database.prepare.bind(database);
@@ -37,7 +37,8 @@ export function recorded(stores: RegExp): Recorded {
 	const runs: string[] = [];
 	database.prepare = (sql) => {
 		const statement = prepare(sql);
-		if (!sql.startsWith("SELECT ") || !stores.test(sql)) return statement;
+		// A read is a `SELECT`, or one with its lists in CTEs first (Chord's arms over a list: `WITH … SELECT`).
+		if (!/^(SELECT|WITH) /.test(sql) || !stores.test(sql)) return statement;
 		const all = statement.all.bind(statement);
 		const get = statement.get.bind(statement);
 		const iterate = statement.iterate.bind(statement);
