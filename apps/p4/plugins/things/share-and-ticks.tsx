@@ -272,8 +272,9 @@ function Reason({
 
 /**
  * A line's one Make cell: All (`@make:*` in effect), Some (any other Make grant in effect) or None; it opens the
- * Make grants, each a cell: in a popover on a wide viewport, in a sheet on a phone's (one opened stays a sheet until it
- * closes, also when the viewport widens).
+ * Make grants, each a cell: in a popover on a wide viewport, in a sheet on a phone's. One opened stays a sheet until it
+ * closes while this cell stays mounted (cards a caller chose), also when the viewport widens; where the cards turn into
+ * the table, the cell unmounts and takes its sheet with it.
  */
 function MakeCell({
 	line,

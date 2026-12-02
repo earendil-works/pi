@@ -19,19 +19,19 @@ function isNarrow(): boolean {
 
 /** Subscribes `changed` to the viewport crossing 48rem. */
 function subscribe(changed: () => void): () => void {
-	const query = narrowQuery();
-	query.addEventListener("change", changed);
-	return () => query.removeEventListener("change", changed);
+	const list = narrowQuery();
+	list.addEventListener("change", changed);
+	return () => list.removeEventListener("change", changed);
 }
 
 /**
  * The page's one query for 48rem, made on first use (never at import: `/v1/web` is imported in Node too), so a render
  * reads it without making another and every subscriber listens on the same one.
  */
-let narrow: MediaQueryList | undefined;
+let query: MediaQueryList | undefined;
 
 /** The page's query, made at its first use. */
 function narrowQuery(): MediaQueryList {
-	narrow ??= matchMedia(NARROW);
-	return narrow;
+	query ??= matchMedia(NARROW);
+	return query;
 }

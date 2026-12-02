@@ -1928,15 +1928,17 @@ section 2's table.
 | `SheetFrame { title, onClose, children }` | the frame of every sheet and dialog: Elanor's modal from 48rem of the viewport, a full-screen drawer below (a sheet covers the page, so the viewport decides, not the container); each dismissal (Escape, the close button, the backdrop, a swipe) calls `onClose`, the owner's `sheet.close()`, and the owner renders it while its sheet is open |
 
 Every component that opens a sheet or dialog (`AddThing`, `Invite`, `ManageDialog`, confirms) opens it through
-`useSheet`, so Back closes the topmost sheet first (section 21), and draws it in `SheetFrame`; each works at both
-widths and is replaceable through `Components`. **The phone form is the viewport's** (decision 188): below 48rem of
-the viewport (`useNarrowViewport()`, `matchMedia("(width < 48rem)")`), for the chrome, the sheets, these components
-and the pane grid alike. It is known before a component's first render, so nothing is drawn by a guess and nothing is
-measured: the Settings view opens only General on a phone and every section on a desktop, Who may draws cards or the
-table, its Make grants a sheet or a popover (a sheet opened on a phone stays one until it closes, also when the
-viewport widens, so Back finds it shown). The cost: a narrow pane on a desktop (a Settings view in a 300 px tab) shows
-the desktop form; where only the look should follow the pane (a row that wraps), a CSS container query reflows it
-(each pane's body is the query container of the view in it, section 21), never a form chosen by measuring.
+`useSheet`, so Back closes the topmost sheet first (section 21), and draws it in `SheetFrame`; each works at both widths
+and is replaceable through `Components`. **The phone form is the viewport's** (decision 188): below 48rem of the
+viewport (`useNarrowViewport()`, `matchMedia("(width < 48rem)")`), for the chrome, the sheets, these components and the
+pane grid alike. It is known before a component's first render, so nothing is drawn by a guess and nothing is measured:
+the Settings view opens only General on a phone and every section on a desktop, Who may draws cards or the table, its
+Make grants a sheet or a popover. While its owner stays mounted (cards a caller chose with `layout`), an open Make sheet
+follows the viewport as drawer or modal until it closes, so Back finds it shown; where the default layout replaces the
+cards with the table, that owner unmounts and takes its sheet and its history entry with it. The cost: a narrow pane on
+a desktop (a Settings view in a 300 px tab) shows the desktop form; where only the look should follow the pane (a row
+that wraps), a CSS container query reflows it (each pane's body is the query container of the view in it, section 21),
+never a form chosen by measuring.
 
 **A component's token is a component.** Each component above is a `defineComponent` token (`/v1/web`), and the token
 renders as written: `<Settings target={{ kind: "workspace", workspace }} />` renders the implementation `Components`
@@ -2733,10 +2735,10 @@ it. Opened on a workspace W (`/w/<W>?view=things.admin`) the tree starts at W; a
   `apply()` (answering the record's `seq`). The chip and the tab read a plugin's state with one rule:
   `failingPlugins(failures)` (every running host's current failures; the record is never read) and `pluginState(plugin,
   marks, failing)` (needs install, failed with `changedSince`, changed, loaded).
-- **Phone** (below 48rem): the tree is drill-down lists, one level per address (`w.<ws>~tree`, and From above, People
-  and Archived as levels of their own); a tab fills the screen under one chip row of the open tabs, a hosted grid adds
-  its own; View | Settings and the tab's View menu move into the top bar's View sheet ("This tab", filled through
-  `TopBarSlot`, beside "This workspace", the page's menu); at most two chip rows sit above content.
+- **Phone** (below 48rem of the viewport): the tree is drill-down lists, one level per address (`w.<ws>~tree`, and From
+  above, People and Archived as levels of their own); a tab fills the screen under one chip row of the open tabs, a
+  hosted grid adds its own; View | Settings and the tab's View menu move into the top bar's View sheet ("This tab",
+  filled through `TopBarSlot`, beside "This workspace", the page's menu); at most two chip rows sit above content.
 
 Super Admin's actions:
 

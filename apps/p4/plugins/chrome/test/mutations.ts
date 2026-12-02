@@ -564,7 +564,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1311 polish: the page has one viewport media query, made at its first use",
 		file: "src/api/v1/viewport.ts",
-		find: "\tnarrow ??= matchMedia(NARROW);\n\treturn narrow;",
+		find: "\tquery ??= matchMedia(NARROW);\n\treturn query;",
 		replace: "\treturn matchMedia(NARROW);",
 		tests: ["test/viewport.test.ts"],
 		fails: "one query, made once",

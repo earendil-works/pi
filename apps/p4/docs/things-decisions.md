@@ -1392,6 +1392,7 @@ problem and recommendation.
      Taken: the viewport, `useNarrowViewport()` of `/v1/web` (`matchMedia("(width < 48rem)")`, known before the first
      render), for the chrome, the sheets, the things layer's components and the pane grid alike. The cost: a narrow
      pane on a desktop (a Settings view in a 300 px tab) shows the desktop form; where only a look should follow its
-     pane, a CSS container query reflows it, each pane's body being the query container of the view in it. A sheet
-     opened on a phone stays a sheet until it closes, also when the viewport widens, so its history entry is never
-     hidden.
+     pane, a CSS container query reflows it, each pane's body being the query container of the view in it. While its
+     owner stays mounted, an open sheet follows the viewport as drawer or modal until it closes, so its history entry
+     is never hidden; an owner the new form replaces (Who may's cards turning into the table) unmounts and takes its
+     sheet and entry with it.
