@@ -36,7 +36,9 @@ guides an agent needs while building. p3's history (its decisions, slice briefs 
 
 Then the target API: `target-api.md` (what plugins and apps are written against, section by section),
 `things-decisions.md` (the decisions behind it, items 1 to 189, newest last) and `tutorial/` (the target API taught
-chapter by chapter, one story; `tutorial/README.md`), kept true to the build with `target-api.md`.
+chapter by chapter, one story; `tutorial/README.md`), kept true to the build with `target-api.md`. `recipes.md` is the
+shortcut between them: task-first recipes ("I want a workspace kind"), each with its code, the rules that bite and a
+test, type-checked and run against main.
 
 For depth, only when a guide sends you there: Chord's design (`packages/chord/docs/design.md`; §3 hosts and links, §6
 objects and admission, §§9-11 documents, tables, queries, lists, §17 registries, §21 reload, §23 HTTP, workers and
