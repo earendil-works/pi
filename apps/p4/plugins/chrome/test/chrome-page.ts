@@ -74,6 +74,14 @@ export async function ownerPage(
 	}
 }
 
+/**
+ * Presses `selector` in the owner's phone bar: a click event on the element itself, since the owner's Plugins chip
+ * comes with its hold and moves the bar's buttons, so a click at a measured point can land on its neighbour.
+ */
+export function press(page: OpenedPage, selector: string): Promise<void> {
+	return page.browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+}
+
 /** What the chrome says when signing out failed, and when the server refused to end the sign-in. */
 export const SIGN_OUT_FAILED = "Signing out didn't work. Check the connection and try again.";
 export const SIGN_OUT_REFUSED = "This sign-in can't be ended here: another sign-in provider made it.";

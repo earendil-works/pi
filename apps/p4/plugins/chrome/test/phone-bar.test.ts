@@ -14,7 +14,10 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { at, child, chromePage, locate, ownerPage, sits } from "./chrome-page.ts";
+import { at, child, chromePage, locate, ownerPage, press, sits } from "./chrome-page.ts";
+
+/** Resolves once the page has painted its next frame. */
+const PAINTED = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";
 
 /** A home view of the user root's (`other.home`), a plugin of one file: one more home view, installed by an apply. */
 const OTHER_HOME = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
@@ -146,7 +149,7 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 						`document.querySelector("[data-other]") !== null && document.querySelector("[data-connection]") === null`,
 					);
 					const start = (await page.browser.history()).index;
-					await page.browser.click("[data-view-button]");
+					await press(page, "[data-view-button]");
 					await page.browser.wait(`document.querySelector("[data-view-sheet] [data-view-choice]") !== null`);
 					await uninstall();
 					await at(page, shows);
@@ -169,4 +172,97 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 			});
 		}
 	}
+	// Astra, rw-1254h round 2, must: a tap on View just before the Apply opened the sheet after the view had changed.
+	for (const colorScheme of ["light", "dark"] as const) {
+		it(`closes a View sheet still opening when its view changes in place (${colorScheme})`, async () => {
+			await ownerPage(["test/plugins/test-home"], { viewport: PHONE, colorScheme }, async (page) => {
+				const { browser } = page;
+				const uninstall = await otherHomeAsDefault(page);
+				await page.open("/");
+				await at(page, "/?view=other.home");
+				await browser.wait(
+					`document.querySelector("[data-other]") !== null && document.querySelector("[data-connection]") === null`,
+				);
+				const start = (await browser.history()).index;
+				await browser.evaluate(PAINTED);
+				// Painted what it shows, so the open's push runs at once; then the history owner shows the opening sheet
+				// only once a frame paints its entry: hold the frames there.
+				await browser.evaluate(`(() => {
+					const frame = window.requestAnimationFrame.bind(window);
+					const held = [];
+					window.requestAnimationFrame = (callback) => held.push(callback);
+					window.resumeFrames = () => {
+						window.requestAnimationFrame = frame;
+						for (const callback of held) frame(callback);
+					};
+				})()`);
+				await press(page, "[data-view-button]");
+				await browser.wait(
+					`history.state?.p4sheet !== undefined && document.querySelector("[data-view-sheet]") === null`,
+				);
+				await uninstall();
+				await browser.wait(
+					`document.querySelector("[data-other]") === null && document.querySelector("[data-view-button]") === null`,
+				);
+				// Whether the sheet ever shows from here on: it must not, not even before it closes.
+				await browser.evaluate(`(() => {
+					window.sheetShown = false;
+					new MutationObserver(() => {
+						if (document.querySelector("[data-view-sheet]") !== null) window.sheetShown = true;
+					}).observe(document.body, { childList: true, subtree: true });
+				})()`);
+				await browser.evaluate("window.resumeFrames()");
+				await at(page, "/?view=test-home.launcher");
+				await browser.wait(
+					`document.querySelector("[data-launcher]") !== null && history.state?.p4sheet === undefined`,
+				);
+				for (let frame = 0; frame < 4; frame++) await browser.evaluate(PAINTED);
+				assert.deepEqual(
+					[
+						await browser.evaluate("window.sheetShown"),
+						await browser.evaluate(`document.querySelector("[data-view-sheet]") === null`),
+						(await browser.history()).index,
+					],
+					[false, true, start],
+				);
+				assert.deepEqual(
+					[
+						await browser.evaluate(`document.querySelector("[data-view-sheet]") === null`),
+						(await browser.history()).index,
+					],
+					[true, start],
+				);
+			});
+		});
+	}
+	// Astra, rw-1254h round 2: the View sheet's request ends with it, so a later change leaves the other sheets alone.
+	it("leaves the places sheet open when the view changes after the View sheet ended", async () => {
+		await ownerPage(["test/plugins/test-home"], { viewport: PHONE }, async (page) => {
+			const { browser } = page;
+			const uninstall = await otherHomeAsDefault(page);
+			await page.open("/");
+			await at(page, "/?view=other.home");
+			await browser.wait(
+				`document.querySelector("[data-other]") !== null && document.querySelector("[data-connection]") === null`,
+			);
+			await press(page, "[data-view-button]");
+			await browser.wait(`document.querySelector("[data-view-sheet]") !== null`);
+			await browser.back();
+			await browser.wait(
+				`document.querySelector("[data-view-sheet]") === null && history.state?.p4sheet === undefined`,
+			);
+			await press(page, "[data-place]");
+			await browser.wait(`document.querySelector("[data-places-sheet]") !== null`);
+			await uninstall();
+			await at(page, "/?view=test-home.launcher");
+			await browser.wait(`document.querySelector("[data-launcher]") !== null`);
+			for (let frame = 0; frame < 4; frame++) await browser.evaluate(PAINTED);
+			assert.deepEqual(
+				await browser.evaluate(
+					`[document.querySelector("[data-places-sheet]") !== null, history.state?.p4sheet !== undefined]`,
+				),
+				[true, true],
+			);
+		});
+	});
 });
