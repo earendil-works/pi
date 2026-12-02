@@ -1,11 +1,13 @@
 // Code mode's numbers (ERNDL-1252), every number a metric of the result format (`support/result.ts`), in two parts.
 // - Session workers of a launched `p4 server` (this checkout's source, or the release with `--release <dir>`), with the
-//   bench plugin (`plugins/cmbench/`: pi-ai's faux model running the scripts the bench sends, a tool that parks until
-//   stopped): idle with code mode installed and unused; the first script, send to settled (it compiles the wasm and
-//   starts the first thread), and later ones; settled after 1, 10, 50 and 100 scripts (flat after the first: each
-//   script's thread ends with it); one and three scripts computing at once, and one and three waiting on a parked
-//   nested call, each settled while they run (a worker thread with its VM each: no parking); another conversation's
-//   answer while three scripts compute, against one while none does; settled once they ended.
+//   bench plugin (`plugins/cmbench/`: pi-ai's faux model running the scripts the bench sends and checking their
+//   results, a tool that parks until stopped, one that marks a call): idle with code mode installed and unused; each
+//   worker's first script (it compiles the wasm and starts the first thread), send to its first call and send to
+//   settled; later scripts, send to settled (a failed script fails the bench, it is never timed); settled after 1, 10,
+//   50 and 100 scripts (measured once at 29 to 41 MiB against 20 idle, moving with no trend: performance.md, "Code
+//   mode"); one and three scripts computing at once, and one and three waiting on a parked nested call, each settled
+//   while they run (a worker thread with its VM each: no parking); another conversation's answer while three scripts
+//   compute, against one while none does; settled once they ended.
 // - In this process, Durable with code mode (`plugins/harness/codemode.ts`) on SQLite: a script that made 10 or 100
 //   calls, cut off by a close in its next call (not safe to replay: it answers `interrupted`), from the reopen until
 //   the script makes its next call live (the journal replayed).
@@ -78,7 +80,16 @@ async function workers(): Promise<void> {
 				return performance.now() - began;
 			};
 			results.memory("worker, idle, code mode installed and unused", await fleet.settled(), BUDGET);
-			const first = await script();
+			// Each worker's first script: the wasm compiled, its first thread and VM started.
+			const firsts = (await benchCommand(fleet.dataDir, "cmbench.first")) as { call: number; settled: number }[];
+			results.time(
+				"a worker's first script, send to its first call (the wasm compiled, a thread and a VM started)",
+				firsts.map(({ call }) => call),
+			);
+			results.time(
+				"a worker's first script, send to settled",
+				firsts.map(({ settled }) => settled),
+			);
 			results.memory("worker, after 1 script", await fleet.settled(), BUDGET);
 			const later: number[] = [];
 			let run = 1;
@@ -89,9 +100,7 @@ async function workers(): Promise<void> {
 				}
 				results.memory(`worker, after ${after} scripts`, await fleet.settled(), BUDGET);
 			}
-			results.time("a script, send to settled, every worker at once (the first: the wasm compiled)", later, {
-				cold: first,
-			});
+			results.time("a later script, send to settled, every worker at once", later);
 			// The first makes the other conversation: not timed.
 			await benchCommand(fleet.dataDir, "cmbench.ping");
 			const idlePing = await benchCommand(fleet.dataDir, "cmbench.ping");
@@ -185,7 +194,7 @@ async function replay(file: string, calls: number): Promise<number> {
 	faux.setResponses([fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" })]);
 	const open = async () => {
 		const registry = createRegistry();
-		registry.install(sessionCodemode({ worker: undefined }, workerSandbox));
+		registry.install(sessionCodemode(() => workerSandbox({ worker: undefined })));
 		registry.install(tools);
 		const models = createModels();
 		models.setProvider(faux.provider);

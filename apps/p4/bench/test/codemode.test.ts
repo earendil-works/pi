@@ -21,18 +21,20 @@ describe("the code-mode bench", () => {
 		assert.equal(result.quick, true);
 		assert.deepEqual(declared(result), [
 			worker("worker, idle, code mode installed and unused"),
+			[
+				"a worker's first script, send to its first call (the wasm compiled, a thread and a VM started)",
+				"ms",
+				TIME,
+				undefined,
+				false,
+				3,
+			],
+			["a worker's first script, send to settled", "ms", TIME, undefined, false, 3],
 			worker("worker, after 1 script"),
 			worker("worker, after 10 scripts"),
 			worker("worker, after 50 scripts"),
 			worker("worker, after 100 scripts"),
-			[
-				"a script, send to settled, every worker at once (the first: the wasm compiled)",
-				"ms",
-				TIME,
-				undefined,
-				true,
-				10,
-			],
+			["a later script, send to settled, every worker at once", "ms", TIME, undefined, false, 10],
 			worker("worker, one script computing"),
 			worker("worker, three scripts computing at once"),
 			["another conversation's answer while three scripts compute", "ms", TIME, undefined, false, 3],

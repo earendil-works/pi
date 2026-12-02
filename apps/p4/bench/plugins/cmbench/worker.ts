@@ -1,8 +1,9 @@
 // The code-mode bench on a session's worker (see `contract.ts`): what the sessions plugin will give the harness (a
 // holding with one model provider and the bench's kind, the session's settings choosing its model), a model-provider
 // kind whose part gives pi-ai's faux provider, answering every request from what it asks (a user message
-// `script:<code>` is a `codemode` call of that code, anything else a plain answer), a kind whose part gives a tool
-// that parks until it is stopped (a gate's wait), and the bench's object, which submits through `SessionHarness`.
+// `script:<code>` is a `codemode` call of that code, anything else a plain answer, a script's result checked first), a
+// kind whose part gives a tool that parks until it is stopped (a gate's wait) and one that marks a script's first
+// call, and the bench's object, which submits through `SessionHarness`.
 
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -34,14 +35,16 @@ const Bench = defineThing("cmbench.bench", { version: 1, ticks: {}, input: obj({
 /** The prefix of a user message the faux model runs as a script. */
 const SCRIPT = "script:";
 
-/** Each request's answer, from the request: a script's call for `script:<code>`, else a plain answer. */
-const answer = (context: { readonly messages: readonly { readonly role: string; readonly content: unknown }[] }) => {
-	const last = context.messages.at(-1);
-	const text = typeof last?.content === "string" ? last.content : "";
-	return last?.role === "user" && text.startsWith(SCRIPT)
-		? fauxAssistantMessage([fauxToolCall("codemode", { code: text.slice(SCRIPT.length) })], { stopReason: "toolUse" })
-		: fauxAssistantMessage([fauxText("done")]);
-};
+/** A request's last message, as the faux model reads it: its role, its content, and for a tool result its error. */
+type Last = { readonly role: string; readonly content: unknown; readonly isError?: boolean };
+
+/** The text of a message's content: a string, or its text parts joined. */
+const textOf = (content: unknown): string =>
+	typeof content === "string"
+		? content
+		: Array.isArray(content)
+			? content.map((part: { type?: string; text?: string }) => (part.type === "text" ? part.text : "")).join("")
+			: "";
 
 /** The scripts `start` runs: one computing until stopped, one waiting on the parked tool until stopped. */
 const STARTED = { spin: "for (;;) {}", wait: "return await tools.cmbench_hold({});" } as const;
@@ -49,6 +52,42 @@ const STARTED = { spin: "for (;;) {}", wait: "return await tools.cmbench_hold({}
 export default defineFacet((host, facet) => {
 	/** The faux model, answering requests as `answer` says; each request takes one queued step. */
 	const faux = fauxProvider({ provider: PROVIDER, models: [{ id: "m1" }] });
+	/**
+	 * What the script under way must answer (`script` and `first` run one at a time per worker), and the failures the
+	 * faux model saw in the script's result: a failed script must fail the bench, never count as a fast one.
+	 */
+	let expected: string | undefined;
+	const failures: string[] = [];
+	/**
+	 * Each request's answer, from its last message: a script's call for `script:<code>`; after the script's result, a
+	 * plain answer, the result checked against `expected` first (only the one preceding result: no history walked).
+	 */
+	const answer = (context: { readonly messages: readonly Last[] }) => {
+		const last = context.messages.at(-1);
+		const text = textOf(last?.content);
+		if (last?.role === "user" && text.startsWith(SCRIPT)) {
+			const code = text.slice(SCRIPT.length);
+			return fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" });
+		}
+		if (
+			last?.role === "toolResult" &&
+			(last.isError === true || (expected !== undefined && !text.includes(expected)))
+		)
+			failures.push(text);
+		return fauxAssistantMessage([fauxText("done")]);
+	};
+	/** Resolved by `cmbench_mark` when a script calls it: the first script's first call. */
+	let marked: PromiseWithResolvers<number> | undefined;
+	const mark = defineTool({
+		name: "cmbench_mark",
+		description: "Marks that a script made its first call.",
+		parameters: obj({}),
+		structuredOutputSchema: str(),
+		execute: async () => {
+			marked?.resolve(performance.now());
+			return { output: [{ type: "text", text: "marked" }], structuredOutput: "marked" };
+		},
+	});
 	thingHarness(facet, ModelProvider, (things) => ({
 		providers: things.some(({ thing }) => thing === PROVIDER) ? [faux.provider] : [],
 	}));
@@ -61,7 +100,7 @@ export default defineFacet((host, facet) => {
 	});
 	thingHarness(facet, Bench, () => ({
 		namespace: { name: "cmbench", description: "The bench's tools." },
-		tools: [hold],
+		tools: [hold, mark],
 	}));
 	contribute(host, "cmbench.session", (self) => {
 		// The parts read only a held thing's id.
@@ -90,6 +129,16 @@ export default defineFacet((host, facet) => {
 			faux.appendResponses(Array.from({ length: requests }, () => answer));
 			return conversation.submit({ type: "input", content, requestId: randomUUID() }, ctx);
 		};
+		/** Runs `code` in the main conversation until settled; throws unless it answered and its result had `value`. */
+		const run = async (code: string, value: string, ctx: Context) => {
+			const open = await opened(ctx);
+			const root = (await open.durable.conversation(ROOT_CONVERSATION_ID, ctx))!;
+			expected = value;
+			failures.length = 0;
+			const submitted = await ask(root, `${SCRIPT}${code}`, 2, ctx);
+			const { status } = await submitted.wait(ctx);
+			if (status !== "done" || failures.length > 0) throw new Error(`cmbench: the script ${status}: ${failures}`);
+		};
 		return {
 			pid: constant(process.pid),
 			resumed: async (_args, ctx) => {
@@ -98,15 +147,21 @@ export default defineFacet((host, facet) => {
 				while ((await open.durable.inspect(ctx)).scheduling !== "running") await sleep(5);
 				return null;
 			},
-			script: async (code, ctx) => {
-				const open = await opened(ctx);
-				const root = (await open.durable.conversation(ROOT_CONVERSATION_ID, ctx))!;
-				return (await (await ask(root, `${SCRIPT}${code}`, 2, ctx)).wait(ctx)).status;
+			script: async ({ code, value }, ctx) => {
+				await run(code, value, ctx);
+				return null;
+			},
+			first: async (_args, ctx) => {
+				marked = Promise.withResolvers<number>();
+				const began = performance.now();
+				await run("await tools.cmbench_mark({}); return 'first';", "first", ctx);
+				const settled = performance.now();
+				return { call: (await marked.promise) - began, settled: settled - began };
 			},
 			start: async ({ count, kind }, ctx) => {
 				const open = await opened(ctx);
 				const { durable } = open;
-				const code = kind === "wait" ? STARTED.wait : STARTED.spin;
+				const code = STARTED[kind];
 				for (let i = 0; i < count; i++) {
 					const conversation =
 						i === 0
@@ -134,7 +189,8 @@ export default defineFacet((host, facet) => {
 				const open = await opened(ctx);
 				other ??= await open.durable.createConversation({ ownership: { kind: "ownerless" } }, ctx);
 				const began = performance.now();
-				await (await ask(other, "ping", 1, ctx)).wait(ctx);
+				const { status } = await (await ask(other, "ping", 1, ctx)).wait(ctx);
+				if (status !== "done") throw new Error(`cmbench: ping ${status}`);
 				return performance.now() - began;
 			},
 		};
