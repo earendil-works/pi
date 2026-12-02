@@ -215,7 +215,11 @@ real harness (its tools in a conversation, a model's answer, a restart) is teste
 `harnessWorld` (`plugins/harness/test/world.ts`: a worker host on a SQLite store with the things and harness plugins'
 worker facets, a fixture holding and session settings the test sets, a faux model-provider kind, `stop` and `at` for a
 worker restart), until [ERNDL-1331 p4: testHarness in /v1/testing for third-party plugins' harness
-parts](https://linear.app/earendil/issue/ERNDL-1331) brings `testHarness` to `/v1/testing`.
+parts](https://linear.app/earendil/issue/ERNDL-1331) brings `testHarness` to `/v1/testing`. A test that needs a model
+provider (a session's models, the model picker, a make's `model` requirement) makes one with
+`testModelProvider(server, { workspace, by, script? }, context)` (`/v1/testing`): a thing of the test kind
+`test-models.faux`, no sign-in, its two faux models (`faux-1`, `faux-thinking`) answering the script in turn; its plugin
+`TEST_MODEL_PROVIDER` is loaded with `testServer`'s `plugins` (`plugins/providers/test/testing.test.ts`).
 
 | Helper | What it is | Where |
 | --- | --- | --- |

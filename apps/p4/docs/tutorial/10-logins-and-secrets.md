@@ -82,7 +82,7 @@ mean the same for all of them.
 (`ModelProviderV1`, [chapter 9](09-interfaces-machines.md)). Its ticks are the agents' **Use**, which gives
 `authorize` (the request auth of one model request), and people's **Manage** (sign in again). Its default grant gives
 the agents Use and nobody else anything: the maker and the owner get Manage as maker and owner. Each provider is its
-own kind: `providers.openai`, `providers.anthropic`, `providers.github-copilot`, `providers.compatible`. Each kind
+own kind: `providers.openai`, `providers.anthropic`, `providers.github-copilot`, `providers.compatible` (a compatible endpoint, [ERNDL-1330](https://linear.app/earendil/issue/ERNDL-1330), planned). Each kind
 brings its sign-in form (page), its `making` and data (server) and its request code (worker); the harness, the model
 pickers and the add dialog's "Model providers" group go through the interface.
 
@@ -186,14 +186,16 @@ sequenceDiagram
 ```ts
 // excerpt: providers/contract.ts
 // What every model provider is (the interface `providers.model-provider`): its info for everyone let in, one
-// request's auth for the agents (Use), signing in again for people (Manage). One kind per provider implements it (this
-// tutorial plugin has four; the real one has every pi-ai built-in). The credential is in no state, input or result but
+// request's auth for the agents (Use), signing in again for people (Manage). One kind per pi-ai built-in provider
+// implements it (`providers.anthropic`, `providers.openai`, ...). The credential is in no state, input or result but
 // `authorize`'s, which only a session's worker gets.
 
 import { arr, defineInterface, defineThing, method, obj, oneOf, str } from "@earendil-works/p4/v1";
+import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
 
-// ModelInfo, RequestAuth and SignInMethod, the schemas the facets share, stand above in this file (not shown).
+// ModelInfo ({ id, name, reasoning, contextWindow, cost }), RequestAuth and SignInMethod, the schemas the facets share,
+// stand above in this file (not shown), as do the model lists (section 14) and the sign-in's contract.
 
 /** A model provider as everyone let in sees it: provider, how it signs in, whether its credential works, its models. */
 export const ModelProviderInfo = obj({
@@ -223,18 +225,13 @@ export const ModelProviderV1 = defineInterface("providers.model-provider", {
   defaultTicks: { agents: ["use"] },
 });
 
-/** One kind per provider: the same make input; never made by an agent (a credential is a person's decision). */
-function modelProvider(provider: string) {
-  return defineThing(`providers.${provider}`, { implements: ModelProviderV1, version: 1, makers: "people", input: ModelProviderInput, ticks: {} });
+/** One kind per pi-ai built-in provider: the same make input; never made by an agent (a credential is a person's decision). */
+function builtInModelProvider(id: string) {
+  return defineThing(`providers.${id}`, { implements: ModelProviderV1, version: 1, makers: "people", ticks: {}, input: ModelProviderInput });
 }
 
-export const OpenAI = modelProvider("openai");
-export const Anthropic = modelProvider("anthropic");
-export const GitHubCopilot = modelProvider("github-copilot");
-export const Compatible = modelProvider("compatible");
-
-/** The plugin's kinds with their pi-ai provider ids. */
-export const PROVIDERS = [[OpenAI, "openai"], [Anthropic, "anthropic"], [GitHubCopilot, "github-copilot"], [Compatible, "compatible"]] as const;
+/** The kinds, in the order of `BUILT_IN_PROVIDERS` (`kinds.ts`: pi-ai's ids and names, pinned to pi-ai by a test). */
+export const BUILT_IN_MODEL_PROVIDERS = BUILT_IN_PROVIDERS.map(({ id }) => builtInModelProvider(id));
 ```
 
 - **Use is for agents only.** A person never gets `authorize`, so no page can read a request's auth. People's tick is
@@ -246,282 +243,220 @@ export const PROVIDERS = [[OpenAI, "openai"], [Anthropic, "anthropic"], [GitHubC
 - **Another plugin's provider** (a local engine, a company gateway) is one more kind implementing `ModelProviderV1`,
   with its own store and Settings: the harness, the pickers and the add dialog take it as they take OpenAI.
 
-### `providers/server.ts`: each provider's object, the credential in the vault
+### `providers/server.ts`: each provider's object and sign-in flow
 
-`Secrets` is a server-only object (`/v1/server`). Each provider's `making` puts the credential in the vault; its
-object replaces it when a manager signs in again.
+Each kind's sign-in is a **flow** in the plugin's registry `CredentialFlows`, named as the kind: the person's attempt
+runs it on the server and keeps the credential until a make or a sign in again adopts it. Each provider's `making`
+adopts the maker's own attempt; its object replaces the credential when a manager signs in again. Until the vault
+([ERNDL-1282](https://linear.app/earendil/issue/ERNDL-1282), planned) the plugin's own store keeps the credential;
+with it, `making` puts it in the vault and the store keeps the token (the excerpt after the code).
 
 ```ts
-// providers/server.ts: the model provider interface's owner, and each provider's kind: its info for everyone let in,
-// `authorize` for the agents (Use), sign in again for its managers (Manage), and a `making` that closes over its
-// provider: the credential goes from the maker's finished sign-in attempt into the vault, the store keeps the token.
+// excerpt: providers/server.ts: the model provider interface's owner, and each provider's kind with its flow: its
+// info for everyone let in, `authorize` for the agents (Use), sign in again for its managers (Manage), and a `making`
+// that closes over its kind: the maker's own finished attempt of the kind's flow, adopted once, into the store.
 
-import { type Ctx, defineFacet, forbidden, invalid, type Source, Translations } from "@earendil-works/p4/v1";
-import { callerOf, Secrets, thingInterface, thingServer } from "@earendil-works/p4/v1/server";
-import { CredentialSignIns, ModelProviderStore } from "./contract.server.ts";
-import { ModelProviderV1, PROVIDERS } from "./contract.ts";
-import { infoOf } from "./model-provider-info.ts";
-import { messages } from "./messages.ts";
-import { serveCredentialSignIns } from "./sign-in.ts";
-import { serveModelProviderStore } from "./store.ts";
+import { type Ctx, defineFacet, invalid, type Provider, type Source } from "@earendil-works/p4/v1";
+import { loadProvider, thingInterface, thingServer } from "@earendil-works/p4/v1/server";
+import { CredentialFlows, CredentialSignIns, ModelProviderAccount, ModelProviderStore, ModelProviderTypes } from "./contract.server.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1 } from "./contract.ts";
+import { modelProviderFlow } from "./credential-flows.ts";
+import { BUILT_IN_PROVIDERS } from "./kinds.ts";
+import { infoOf } from "./model-provider.ts";
 
 export default defineFacet((host, self) => {
-  serveModelProviderStore(host);
-  serveCredentialSignIns(host);
+  // ...the store, the sign-ins, the account and the model lists served here (not shown)
   thingInterface(host, ModelProviderV1);                                   // the owner: the interface's history
-  for (const [Kind, provider] of PROVIDERS) {
+  for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
+    // From the built-in list (id, name, sign-in labels): no pi-ai provider is loaded to declare the kind.
+    const provider = BUILT_IN_PROVIDERS[at]!;
+    const load = loaderOf(provider.id);   // `loadProvider(id)` at the first sign-in, request or account read, then kept
+    self.contribute(ModelProviderTypes, [{ id: provider.id, name: provider.name, load }]);
+    self.contribute(CredentialFlows, [modelProviderFlow(Kind.name, provider, load)]);
     thingServer(host, Kind, {
       implement: ({ thing, caller, self }) => {
         const store = self.get(ModelProviderStore, {});
-        const secrets = self.get(Secrets, {});
+        const account = self.get(ModelProviderAccount, { thing, provider: provider.id });
         return {
-          info: infoOf(self, store, thing),
-          // Use: the request auth of one model request; the store reads the secret and refreshes it when it expired.
+          info: infoOf(self, store, account, thing, provider),
+          // Use: the request auth of one model request; the store refreshes it when it expired, one refresh at a time.
           authorize: (_args, ctx) => store.authorize({ thing }, ctx),
-          // Manage: a new sign-in at this kind's provider, the caller's own attempt; same token, same vault.
+          // Manage: the caller's own new sign-in at this kind's provider replaces the credential (another account too).
           signInAgain: async ({ attempt }, ctx) => {
-            if (caller.kind !== "person") throw forbidden("providers: only a person signs in");   // Manage is for people
-            const adopted = await (await ctx.get(CredentialSignIns, { person: caller.person })).adopt({ attempt, thing }, ctx);
-            if (adopted.provider !== provider) throw invalid("args", `providers: a ${adopted.provider} sign-in can't renew a ${provider} model provider`);
-            const { token } = await store.tokenOf({ thing }, ctx);
-            await secrets.replace({ token, owner: thing, value: adopted.credential }, ctx);
-            await store.signedIn({ thing }, ctx);
+            await store.replace({ thing, provider: provider.id, credential: await adopted(Kind.name, caller, attempt, ctx) }, ctx);
             return null;
           },
         };
       },
-      making: makingOf(provider),
+      making: async ({ thing, input, by }, ctx) => {
+        const credential = await adopted(Kind.name, by, input.attempt, ctx);
+        await (await ctx.get(ModelProviderStore, {})).create({ thing, provider: provider.id, credential }, ctx);
+      },
       // Safe to repeat: after a make refused past `making`, and after the last unlink.
-      deleted: async (thing: string, ctx: Ctx) => (await ctx.get(ModelProviderStore, {})).remove({ thing }, ctx),
+      deleted: async (thing, ctx) => (await ctx.get(ModelProviderStore, {})).remove({ thing }, ctx),
     });
   }
-  self.contribute(Translations, messages.translations);
 });
 
-/**
- * Before the commit that makes a `provider` model provider: adopts the maker's own finished attempt, once, refuses one
- * for another provider, and puts the credential into the vault (the nearest at or above `workspace`, where it is made).
- */
-function makingOf(provider: string) {
-  return async ({ thing, workspace, input, by }: { thing: string; workspace: string; input: { attempt: string }; by: Source }, ctx: Ctx) => {
-    const maker = callerOf(by);
-    if (maker.kind !== "person") throw forbidden("providers: a model provider is made by a person signing in");
-    const adopted = await (await ctx.get(CredentialSignIns, { person: maker.person })).adopt({ attempt: input.attempt, thing }, ctx);
-    if (adopted.provider !== provider) throw invalid("args", `providers: a ${adopted.provider} sign-in can't make a ${provider} model provider`);
-    const token = await (await ctx.get(Secrets, {})).put({ value: adopted.credential, owner: thing, workspace }, ctx);
-    await (await ctx.get(ModelProviderStore, {})).create({ thing, provider, token }, ctx);
+/** Person `by`'s own finished attempt, adopted once; refused for anyone but a person and for another kind's flow. */
+async function adopted(flow: string, by: Source, attempt: string, ctx: Ctx): Promise<unknown> {
+  if (by.kind !== "person") throw invalid("args", `providers: a person signs in to ${flow}`);
+  const found = await (await ctx.get(CredentialSignIns, { person: by.person })).adopt({ attempt }, ctx);
+  if (found.flow !== flow) throw invalid("args", `providers: a ${found.flow} sign-in can't sign in to ${flow}`);
+  return found.credential;
+}
+
+/** Loads pi-ai's built-in provider `id` at the first call, and answers the same provider after it. */
+function loaderOf(id: string): () => Promise<Provider> {
+  let loaded: Promise<Provider | undefined> | undefined;
+  return async () => {
+    loaded ??= loadProvider(id);
+    const provider = await loaded;
+    if (provider === undefined) throw new Error(`providers: pi-ai has no provider ${id}`);
+    return provider;
   };
 }
 ```
 
-Inside `ModelProviderStore.authorize`, the store reads the value back for that owner, and writes a refreshed one in
-place:
+With the vault (planned), `making` puts the credential there and the store keeps the token; `authorize` reads the
+value back for that owner and writes a refreshed one in place:
 
 ```ts
-// excerpt: providers/store.ts
-// inside ModelProviderStore.authorize
+// excerpt: providers/store.ts, with the vault (ERNDL-1282, planned)
+const token = await (await ctx.get(Secrets, {})).put({ value: credential, owner: thing, workspace }, ctx);
 const value = await secrets.get({ token, owner: thing }, ctx);           // refused when the token isn't this owner's
 await secrets.replace({ token, owner: thing, value: refreshed }, ctx);   // an OAuth refresh: same token, same vault
 ```
 
-- **`CredentialSignIns { person }`** is the providers plugin's own object, one per person (main's `SignIns { owner }`):
-  a finished sign-in waits there, in memory, for its person. Both paths open the object of the person who acts (the
-  maker in `making`, the caller in `signInAgain`), so an attempt id someone else started finds nothing.
-- **`adopt({ attempt, thing })`** takes the attempt once and answers `{ provider, credential }`. The provider comes
-  from where the code runs, never from a data field: each kind's `making` and `signInAgain` close over its provider. A
-  sign-in for another provider makes or renews nothing. Neither checks that the account is the same: signing in again
-  may switch the model provider to another account at that provider.
+- **`CredentialFlows`** holds one flow per kind, named as the kind: its methods (OAuth, an API key) from the built-in
+  list's labels, and running it to a credential with the provider loaded then. MCP and Radius sign-ins add their flows
+  to the same registry later.
+- **A provider is loaded at its first use**, a sign-in, a request's auth or its account's models, not at the start:
+  the server holds only the providers of its model providers (`loadProvider`, as a worker loads them). Its account
+  (`ModelProviderAccount`) goes live once its provider is loaded, so no holder reads a model provider without its
+  models.
+- **`CredentialSignIns { person }`** is the providers plugin's own object, one per person: a finished sign-in waits
+  there, in memory, for its person. Both paths open the object of the person who acts (the maker in `making`, the caller
+  in `signInAgain`), so an attempt id someone else started finds nothing.
+- **`adopt({ attempt })`** takes the attempt once and answers `{ flow, credential }`. The kind comes from where the
+  code runs, never from a data field: each kind's `making` and `signInAgain` close over its flow. A sign-in of another
+  flow makes or renews nothing. Neither checks that the account is the same: signing in again may switch the model
+  provider to another account at that provider.
 - **Each kind is an ordinary kind:** `thingServer` serves it with its own `implement` and hooks, its data in the
   plugin's store keyed by thing. The server's registry is what "installed" means (chapter 9), so a provider missing
-  here is in no `makes`. The facet also serves the plugin's private store and sign-in objects.
-- **`put` happens before the commit.** If `making` throws after it, or the make is refused afterwards (Anna lost Make
-  while `making` awaited), the things layer removes the secret with the failed make. After the kind's `deleted`, its
-  secret goes too: the kind writes no cleanup for it.
-- **The vault is bound at `put`.** Linking the model provider elsewhere, or a nearer vault added later, changes nothing:
-  `get` resolves by the token's binding.
-- **A vault in use stays.** Unlinking Pi's file vault while Anna's model provider keeps a secret in it is refused with
-  "vault in use", naming no owner (the caller may not see it).
+  here is in no `makes`.
+- **The credential reaches no caller:** the store's named query for `info` leaves it out; `authorize` answers only the
+  request auth; a provider's error text reaches neither a caller nor the log.
+- **With the vault, `put` happens before the commit.** If `making` throws after it, or the make is refused afterwards
+  (Anna lost Make while `making` awaited), the things layer removes the secret with the failed make; after the kind's
+  `deleted`, its secret goes too. The vault is bound at `put`, and a vault in use stays (unlinking it is refused with
+  "vault in use", naming no owner).
 
-### `providers/worker.ts`: `providers` and `ready`
+### `providers/worker.ts`: `providers`, `models_list` and `ready`
 
 A held model provider with Use becomes one pi-ai provider in the session, under the thing's id, so two model providers
-of one pi-ai provider stay two and a model choice names the one it came from. Its models are its entry in the session's
-catalog, `SessionModels`, which the server computes. The harness waits for every part's `ready` before it picks a
-model, so the first submit after a worker start never picks from a half-loaded catalog.
+of one pi-ai provider stay two and a model choice names the one it came from. It holds only the models in use: the
+session's settings name them, and each is fetched once as its definition (`SessionModels.definition`, from the server)
+and added to its provider before the harness configures a conversation with it. Its requests take their auth from the
+thing's `authorize` and run on the kind's request code, loaded at the first request.
 
 ```ts
-// providers/worker.ts: the model provider interface's harness part, over the held model providers of every kind. Each
-// one the agent holds with Use gives one pi-ai provider of its own: its models are its entry in the session's catalog
-// (`SessionModels.catalog`), its request auth its `authorize` on the server at each request, its request code its
-// kind's. Every request waits for the session's models to be complete and is made on the model as the catalog has it.
+// excerpt: providers/worker.ts: each kind registered with its request code, and the interface's one part over the held
+// model providers of every kind.
 
-import { type Api, BACKGROUND_CONTEXT, type Context, defineFacet, type Model, PluginError, type Provider, type Reference, SessionModels, until, withAbortSignal } from "@earendil-works/p4/v1";
-import { type HarnessSession, type InterfaceHeld, lazyStream, thingHarness } from "@earendil-works/p4/v1/worker";
-import { ModelProviderV1, PROVIDERS } from "./contract.ts";
-import { requestCodeOf } from "./request-code.ts";
+import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { loadProvider, ModelProviderCode, SessionSettings, thingHarness } from "@earendil-works/p4/v1/worker";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1 } from "./contract.ts";
+import { ModelsInUse } from "./models-in-use.ts";
+import { modelsList } from "./tools.ts";
 
-/** A model provider the agent holds, of any kind. */
-type Held = InterfaceHeld<typeof ModelProviderV1>;
-
-/** The session's models as a provider reads them: the catalog now, and a wait until it is complete. */
-type Catalog = { now: () => readonly { provider: string; models: unknown }[]; complete: (ctx: Context) => Promise<void> };
-
-/** This plugin's kinds' request code by kind name (pi-ai's, loaded on its first request). */
-const REQUEST_CODE = new Map(PROVIDERS.map(([Kind, provider]) => [Kind.name, () => requestCodeOf(provider)]));
-
-export default defineFacet((_host, self) => {
-  for (const [Kind] of PROVIDERS) thingHarness(self, Kind);             // each kind registered on the worker
-  thingHarness(self, ModelProviderV1, (things, session) => {
-    const catalog = sessionCatalog(session, things);
-    return {
-      providers: things.flatMap((held) => {
-        const provider = heldProvider(held, catalog);
-        return provider === undefined ? [] : [provider];
-      }),
-      ready: catalog.complete,
-    };
+export default defineFacet((host, self) => {
+  // ...ModelProviderCode served here (one entry per kind, the first by plugin name wins)
+  for (const Kind of BUILT_IN_MODEL_PROVIDERS) thingHarness(self, Kind);       // each kind registered on the worker
+  self.contribute(ModelProviderCode, BUILT_IN_MODEL_PROVIDERS.map((Kind) => ({
+    kind: Kind.name,
+    load: async () => (await loadProvider(Kind.name.slice("providers.".length)))!,   // pi-ai's, at the first request
+  })));
+  contribute(host, "providers.worker", (object) => {
+    const code = object.registry(ModelProviderCode);
+    const settings = object.registry(SessionSettings);                         // the models the session chose
+    const inUse = new ModelsInUse(() => settings.value, (kind) => code.value.get(kind)?.value);
+    object.on(settings, () => inUse.sync());
+    const tools = [modelsList(inUse)];
+    thingHarness(object, ModelProviderV1, (things, session) => {
+      const usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
+      inUse.keep(usable);
+      return {
+        namespace: { name: "models", description: "The models this session's agents may use." },
+        tools,
+        providers: usable.map((held) => inUse.provider(held)),
+        again: (refresh) => inUse.listen(refresh),                               // a definition in: given again
+        effect: async (_h, context) => inUse.attach(session, context),          // SessionModels held for the part
+        ready: (context) => inUse.ready(usable, context),
+      };
+    });
   });
 });
-
-/**
- * The session's catalog: `SessionModels`, held as the session's worker (the one holder granted `catalog`, pi-ai's full
- * model definitions; the pickers' `models` are summaries only).
- */
-function sessionCatalog(session: HarnessSession, held: readonly Held[]): Catalog {
-  let models: Reference<typeof SessionModels> | undefined;
-  return {
-    now: () => models?.catalog?.value ?? [],
-    complete: async (ctx) => {
-      models ??= await session.hold(SessionModels, { session: session.session }, ctx);
-      await complete(models, held, ctx);
-    },
-  };
-}
-
-/** Resolves once the session's models are complete; cancelled by `ctx`, fails naming the providers still loading. */
-async function complete(models: Reference<typeof SessionModels>, held: readonly Held[], ctx: Context): Promise<void> {
-  try {
-    await until(models.complete, (done) => done, ctx);
-  } catch {
-    const listed = new Set((models.catalog?.value ?? []).map(({ provider }) => provider));
-    const loading = held.filter(({ thing }) => !listed.has(thing)).map(({ thing }) => thing);
-    throw new PluginError("providers.loading", `providers: the models of ${loading.join(", ")} are still loading`, { loading });
-  }
-}
-
-/** `held`'s pi-ai provider, under its thing's id; `undefined` without Use, or for a kind whose request code isn't here. */
-function heldProvider({ thing, kind, ref }: Held, catalog: Catalog): Provider | undefined {
-  const requestCode = REQUEST_CODE.get(kind);                        // another plugin's kind: its own part gives it
-  const shown = ref.info.value;
-  if (ref.authorize === undefined || requestCode === undefined) return undefined;
-  /** Its models in the catalog now, under this provider's id. */
-  const modelsNow = (): Model<Api>[] => {
-    const entry = catalog.now().find(({ provider }) => provider === thing);
-    // Assumed until SessionModels.catalog is typed: its entries are pi-ai's own model definitions for the account.
-    return ((entry?.models ?? []) as Model<Api>[]).map((model) => ({ ...model, provider: thing }));
-  };
-  /** One request: the request code first (its first load may take a while), then the complete catalog's model. */
-  const request = (
-    model: Model<Api>,
-    signal: AbortSignal | undefined,
-    run: (code: Provider, model: Model<Api>) => ReturnType<Provider["streamSimple"]>,
-  ) =>
-    lazyStream(model, async () => {
-      const code = await requestCode();
-      await catalog.complete(signal === undefined ? BACKGROUND_CONTEXT : withAbortSignal(signal, BACKGROUND_CONTEXT));
-      // Read and sent with nothing awaited between: a model hidden meanwhile is refused, never sent.
-      const now = modelsNow().find((offered) => offered.id === model.id);
-      if (now === undefined) throw new PluginError("providers.hidden", `providers: ${thing} offers no model ${model.id} any more`);
-      // pi-ai's request code checks the model's own provider id, so requests go out under `shown.provider`.
-      return run(code, { ...now, provider: shown.provider });
-    }, undefined, signal);
-  return {
-    id: thing,
-    name: shown.providerName,
-    auth: {
-      apiKey: {
-        name: shown.providerName,
-        // On the agent's reference: Use taken back refuses the next request.
-        resolve: async () => (ref.authorize === undefined ? undefined : ref.authorize({}, BACKGROUND_CONTEXT)),
-      },
-    },
-    getModels: () => modelsNow(),
-    stream: (model, context, options) => request(model, options?.signal, (code, now) => code.stream(now, context, options)),
-    streamSimple: (model, context, options) => request(model, options?.signal, (code, now) => code.streamSimple(now, context, options)),
-  };
-}
 ```
 
 - **One part over every kind:** `thingHarness(self, ModelProviderV1, part)` gets the held model providers of every kind
-  implementing the interface, each with its `kind` and its reference typed as the interface. This plugin's kinds take
-  their request code from `REQUEST_CODE`; another plugin's provider kind gives its own pi-ai provider from its own part
-  (`thingHarness(self, ItsKind, part)`), so its request code runs on the worker too.
-- **`providers`**: one pi-ai `Provider` per held model provider, registered under its thing's id: a model choice
-  `{ provider, model, thinking }` names the model provider as its `provider`.
+  implementing the interface, each with its `kind` and its reference typed as the interface. A kind's request code
+  comes from the owner's registry `ModelProviderCode`, keyed by kind; another plugin's provider kind contributes its own
+  entry there.
+- **`providers`**: one pi-ai `Provider` per held model provider with Use, registered under its thing's id: a model
+  choice `{ provider, model, thinking }` names the model provider as its `provider`. A request runs on the model as the
+  provider holds it then; one it no longer holds is refused, never sent.
+- **Models on demand:** `ModelsInUse` follows each listed provider's rows (`ModelProviderModels`) while a model of it is
+  named: a changed list fetches its definitions again (the old one kept meanwhile), a model no longer offered is dropped.
+  Each change gives the part again (`again`), so its providers compose a new `Models` and the harness configures the
+  model only then.
 - **`session.hold(Contract, params, ctx)`** holds a session-scoped object as the session's worker for as long as `ctx`
-  lasts; here `SessionModels`, whose catalog only the session's worker may read, held with the `ready` context, which
-  ends when the part is given again (the held model providers changed) or the harness closes. Each part's hold is its
-  own reference, Chord sharing one wire hold among the worker's references to one object. A tool needing an object for
-  one call uses `chord(async (ctx) => ..., context)` instead, whose references go when it settles.
-- **`ready(ctx)`** resolves once what the part gives is complete; cancelled by `ctx`, it fails saying what is still
-  loading. The harness calls it once per give and waits for it at each resume and submit, at most 10 s: a provider that
-  never loads can't stop the agent.
-- **`catalog`, not `models`:** `SessionModels.models` holds the pickers' summaries (`{ id, name, reasoning,
-  contextWindow }`); only the session's worker is granted `catalog`, the full definitions a request needs.
-- **Checked at each request:** a request waits for the catalog to be complete again and takes the model as the catalog
-  has it then, after loading the request code; a model a provider lost meanwhile is refused instead of sent.
-- **`authorize` at each request.** The credential stays on the server. Only the session's worker holds a reference with
-  `authorize`; the answer lives in memory for one request. No tool result, prompt or environment variable gets it.
+  lasts; here `SessionModels`, whose `definition` and `list` only the session's worker may call, held with the part's
+  `effect` context (the part's `ready` is asked only when a submit or a resume waits). A tool needing an object for one
+  call uses `chord(async (ctx) => ..., context)` instead.
+- **`ready(ctx)`** resolves once the session's models are complete and the models in use are defined; cancelled by
+  `ctx`, it fails saying what is still loading. The harness waits for it at each resume and submit, at most 10 s, and
+  asks it again when the session's settings change.
+- **`models_list`** answers `SessionModels.list`: the session's model providers' rows, filtered on the server.
 
 ### `providers/web.tsx`: the group's heading, each provider's look and sign-in form
 
 ```tsx
-// providers/web.tsx: the model provider interface's page side: the add dialog's group heading, and each provider
-// kind's look, Settings part (sign in again, for its managers) and sign-in form as its make step.
+// excerpt: providers/web.tsx: the model provider interface's page side: the add dialog's group heading, each provider
+// kind's look, Settings part (sign in again, for its managers) and sign-in form as its make step, and the model picker.
 
-import { defineFacet, type InterfaceRef, Translations, withTicks } from "@earendil-works/p4/v1";
-import { interfaceHeading, KeyIcon, type MakeProps, pluginTitle, thingPage, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
-import { ModelProviderV1, PROVIDERS } from "./contract.ts";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { Components, componentOf, interfaceHeading, KeyIcon, thingPage } from "@earendil-works/p4/v1/web";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1 } from "./contract.ts";
+import { ModelPicker } from "./contract.web.ts";
+import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
-import { SignInFlow } from "./sign-in.tsx";
+import { ModelPickerView } from "./model-picker.tsx";
+import { modelProviderSettings } from "./model-provider-settings.tsx";
+import { signInMake } from "./sign-in-form.tsx";
 
 export default defineFacet((_host, self) => {
-  pluginTitle(self, { title: messages.message("plugin"), Icon: KeyIcon });
   interfaceHeading(self, ModelProviderV1, { title: messages.message("modelProviders"), Icon: KeyIcon });
-  for (const [Kind, provider] of PROVIDERS) {
-    thingPage(self, Kind, { title: messages.message(provider), Icon: KeyIcon, views: [], Settings: ModelProviderSettings, Make: signInStep(provider) });
+  for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
+    const { name } = BUILT_IN_PROVIDERS[at]!;
+    thingPage(self, Kind, {
+      title: messages.message("providerText", name),
+      Icon: KeyIcon,
+      views: [],
+      Make: signInMake(Kind.name, name),               // the sign-in form: hands { attempt }, never the credential
+      Settings: modelProviderSettings(Kind.name),      // status, models, and Sign in again with Manage
+    });
   }
+  self.contribute(Components, [componentOf(ModelPicker, ModelPickerView)]);
   self.contribute(Translations, messages.translations);
 });
-
-/** A provider's make step: its sign-in flow, which hands the finished attempt's id, never the credential. */
-function signInStep(provider: string) {
-  return function SignInStep({ onReady }: MakeProps<{ attempt: string }>) {
-    return <SignInFlow provider={provider} onDone={(attempt) => onReady({ attempt })} />;
-  };
-}
-
-/** A model provider's Settings part: provider and status for everyone let in; "Sign in again" for its managers. */
-function ModelProviderSettings({ ref }: { ref: InterfaceRef<typeof ModelProviderV1> }) {
-  const { t } = useMessages(messages);
-  const info = useWatch(ref.info);
-  const manage = withTicks(ref, "manage");                       // absent without Manage
-  const action = useAction();
-  if (info === undefined) return <p>{t("loading")}</p>;
-  return (
-    <section>
-      <p>{info.providerName} · {info.status === "signedIn" ? t("signedIn") : t("signInAgainNeeded")}</p>
-      {manage && <SignInFlow provider={info.provider} onDone={(attempt) => action.run((ctx) => manage.signInAgain({ attempt }, ctx))} />}
-      {action.error && <p role="alert">{action.error}</p>}
-    </section>
-  );
-}
 ```
 
-`SignInFlow` (`providers/sign-in.tsx`, the plugin's own, as on main) starts an attempt on the server, opens the
-provider's page or asks for a key, and calls `onDone` with the attempt's id when the server holds the credential. The
-Settings part is written once against the interface: every provider kind's reference has `info` and, with Manage,
-`signInAgain`.
+The sign-in form (`SignInForm`, `providers/sign-in-form.tsx`) holds `CredentialSignIn`: it picks the method (OAuth or a
+key, when the kind offers both), starts the person's attempt (or resumes their running one), shows the provider's
+address as a link that opens a new tab (the page never navigates away), a device code with its copy button, and each
+question as a field, and hands the finished attempt's id on. The Settings part shows the provider, its status and its
+account's models; "Sign in again" (with Manage) opens the same form in a sheet and ends with `signInAgain`.
 
 ### Requests: asking from the agent
 
@@ -625,24 +560,25 @@ export async function askForFirstLogin(coding: string, by: Source, ctx: Ctx): Pr
 
 ## What happens when the agent asks for Claude
 
-1. In Deploy fix, Anna writes "compare with Claude". The agent's catalog has only OpenAI models (Anna's login from
-   Coding). It runs a script that calls `thing_request` for `providers.anthropic` and gets
+1. In Deploy fix, Anna writes "compare with Claude". The agent's models (`models_list`) are only OpenAI's (Anna's
+   login from Coding). It runs a script that calls `thing_request` for `providers.anthropic` and gets
    `{ request, status: "waiting for a person" }` at once. It tells Anna it asked.
 2. The things plugin raises an inbox item in Deploy fix. Anna is present there and, as the session's maker, holds
    `@make:*`; model provider kinds are `makers: "people"`, so Make for `providers.anthropic` counts for her. Leo, if present, gets the
    item only if his Make there covers `providers.anthropic` (its own, the interface's or `@make:*`).
-3. Anna opens the item. It draws Anthropic's `Make`: `SignInFlow` runs the OAuth flow; the server holds the
-   credential as Anna's attempt; `onReady({ attempt })`.
+3. Anna opens the item. It draws Anthropic's `Make`: the sign-in form runs the kind's flow (OAuth); the server holds
+   the credential as Anna's attempt; `onReady({ attempt })`.
 4. The inbox calls `completeRequest({ request, name: "Anthropic", input: { attempt } })`. The kind's `making` adopts
-   the attempt, puts the credential into Pi's file vault (the nearest at or above Deploy fix) and stores the token.
+   the attempt and stores the credential (with the vault, planned: in Pi's file vault, the nearest at or above Deploy
+   fix, the store keeping the token).
    One commit makes the login in Deploy fix, writes the Agents' Use and Anna's Manage, consumes the request and stores
    the reply. The request named no workspace, so the login sits in the session and serves only it; asking for
    `workspace: coding` would need the agent present in Coding, which a session's agent isn't (above).
 5. The worker's held list gains the model provider; the interface-wide part answers a second provider, under its
-   thing's id, and `ready`
-   waits until `SessionModels` lists its models.
+   thing's id; `SessionModels` lists it once its rows are in.
 6. The notice reaches the conversation. The agent picks a Claude model for itself through its agent thing
-   ([chapter 11](11-sessions.md)) and runs the comparison. At no step did a token pass through the page's state, the
+   ([chapter 11](11-sessions.md)); the worker fetches that model's definition and the harness configures the
+   conversation with it before its next request; the agent runs the comparison. At no step did a token pass through the page's state, the
    transcript or the worker's storage.
 
 ## Recap
@@ -651,10 +587,13 @@ export async function askForFirstLogin(coding: string, by: Source, ctx: Ctx): Pr
 |---|---|
 | `providers.model-provider` (`ModelProviderV1`), its kinds (`providers.openai`, ...) | the model provider interface: agents' Use gives `authorize`, people's Manage gives sign in again; one kind per provider ([reference](16-reference.md)) |
 | harness `providers` | one pi-ai provider per held model provider, under its thing's id |
-| harness `ready(ctx)` | resolves once the part's gifts are complete (the session's models) |
+| harness `ready(ctx)` | resolves once the part's gifts are complete (the session's models, the models in use defined); asked again for changed settings |
 | `session.hold(Contract, params, ctx)` | a session-scoped object held as the session's worker while `ctx` lasts |
 | `RequestOutcome` | a request's answer: made (with the thing) or declined (with why) |
-| `SessionModels { session }` | the models the session's agent may use, one entry per login, and `complete` |
+| `SessionModels { session }` | the model providers the session's agent may Use, nearest first, and `complete`; for the session's worker, one model's `definition` and the merged `list` |
+| `ModelProviderModels { provider }`, `NewSessionModels { workspace }` | one model provider's rows, shared by every holder; the model providers a new session's agents there would get |
+| `CredentialFlows`, `CredentialSignIns { person }`, `CredentialSignIn` | the sign-in flows (one per kind), a person's attempts, the page's sign-in (server and page) |
+| `ModelProviderCode`, `ModelDefinitions` | a kind's request code on the worker, its models' definitions on the server, keyed by kind |
 | `Secrets.put({ value, owner, workspace })` | stores a secret in the nearest vault, answers its token (server only) |
 | `Secrets.get` / `replace` / `remove` | read, refresh in place, drop a secret, always with its owner |
 | `secrets.vault` (`VaultV1`), `secrets.file` | the vault interface and its sealed-file kind, Pi's `one` vault |
