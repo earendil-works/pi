@@ -1677,16 +1677,20 @@ builds it.
        with a `made` gets its `things.made` job in the workspace's commit. Rejected: one job for the whole make (its
        finish would have to name parts it never started).
      - **Refused before any fixed thing's `making` starts:** a kind no plugin registers, two of one kind, an input its
-       kind's schema refuses (`invalid`); the workspace kind's `making` has run, so its `deleted` runs. Every part's
-       registration is checked again at the commit, so a reload of a fixed thing's kind's plugin refuses the make as a
-       reload of the workspace kind's does.
+       kind's schema refuses (`invalid`); the workspace kind's `making` has run, so its `deleted` runs. Each part's
+       registration (its kind's data and hooks) is read in one step with its input's check, the requested kind's before
+       its offer is asked and every fixed kind's before the first `making`, and checked again right before that part's
+       `making` and at the commit: a reload of any part's plugin, the workspace kind's or a fixed kind's, refuses the
+       make, and a part whose `making` never started runs no `deleted`.
      - **Requirements after the permission:** checked in the commit's check after the caller's permission and the
        tree's rules, for every caller (they are the workspace kind's own); `"agents"` asks the access rules for the
        Agents party's answer, the one Who may's Agents line shows; `tick` is looked up in the answer's closure.
      - **Both `without`s subtract:** the request's and `making`'s are joined per party (`"all"` wins).
-     - **The fixed mark is read where the refusal is decided:** link and move refuse in their checks; an unlink decides
-       in its write over the caches as of its turn (the mark never changes once its thing is made), before the last-link
-       rule, so a fixed thing is refused `fixedStays` whatever `expect` says.
+     - **The fixed mark is the thing's own:** link and move refuse in their checks from the cached row, before anything
+       that needs the kind served (a fixed thing whose plugin is away is still refused `fixedHereOnly`); an unlink reads
+       the thing's own row in its write, where it reads the link, since an archive takes the thing out of the caches
+       with its mark, and refuses before the last-link rule, so a fixed thing is refused `fixedStays` whatever `expect`
+       says, archived or not. The Link list (`useLinkable`) leaves fixed things out: it offers only what can be linked.
      - **The page:** a lock (named "Part of its workspace") on a fixed thing's row in What is here and the management
        listing (Super Admin's tree takes it from the same `fixed`, ERNDL-1274), and one line under its name in its
        Settings: `workspacePage`'s `fixedLine`, a message the workspace kind words ("Part of this session: ..."), else

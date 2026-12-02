@@ -1179,15 +1179,17 @@ making: async ({ workspace, parent, input, by }, ctx) => ({ ...,   // model, loc
   refused commit runs the `deleted` of every part whose `making` started; nothing is retried, since nothing runs after
   the commit to make them. A fixed thing's kind's `made`, if it has one, runs after the commit as for any thing. A
   fixed thing whose kind isn't registered refuses the make; two of one kind are refused, and so is an input its kind
-  refuses (`invalid`, before any of their `making` starts). A reload of any part's plugin while the make waits refuses
-  it at the commit, as for the workspace kind's.
-- **Fixed for good:** linked here only (Link elsewhere refused, `fixedHereOnly`), never unlinked (no Remove or Delete)
-  and never moved (`fixedStays`), for every caller, server code included; it goes with the workspace, and an archive
-  and a restore of the workspace take and bring it back with it, still fixed. Lists mark it `fixed` (section 14), so a
-  page offers no Remove, Delete or Move on it; the page shows a lock on its row (What is here, the management listing,
-  Super Admin's tree) and one line under its name in its Settings, worded by its workspace kind: `workspacePage`'s
-  `fixedLine` ("Part of this session: it can't be removed, moved or linked elsewhere."), else the things layer's "Part
-  of this workspace: ...".
+  refuses (`invalid`, before any of their `making` starts). Each part's registration is read with its input's check,
+  before the first `making`, so a reload of any part's plugin while the make waits refuses it (before that part's
+  `making`, or at the commit), as for the workspace kind's.
+- **Fixed for good:** linked here only (Link elsewhere refused, `fixedHereOnly`, also while its kind's plugin is away),
+  never unlinked (no Remove or Delete) and never moved (`fixedStays`), for every caller, server code included, also
+  while its workspace is archived; it goes with the workspace, and an archive and a restore of the workspace take and
+  bring it back with it, still fixed. Lists mark it `fixed` (section 14), so a page offers no Remove, Delete or Move on
+  it, and the Link list (`useLinkable`) never offers it; the page shows a lock on its row (What is here, the management
+  listing, Super Admin's tree) and one line under its name in its Settings, worded by its workspace kind:
+  `workspacePage`'s `fixedLine` ("Part of this session: it can't be removed, moved or linked elsewhere."), else the
+  things layer's "Part of this workspace: ...".
 - **Only this way:** `makeThing` and the wire's makes never make a fixed thing. In the target: a session's agent thing,
   Coding's coding tools and subagents, and a project's Defaults (built by [ERNDL-1275 p4: Coding app: the coding and
   project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned, on these fixed
@@ -2266,7 +2268,7 @@ section 2's table.
 | `ThingPart { kind?, workspace, thing, part }` | a kind's own part, embedded: its Settings part or one of its views, as its plugin registered it, holding the thing as the person; the thing's kind found where it sits (`useLocate`), never from the caller; nothing while it loads, for a bare row, or for a part the kind doesn't have. `part` is `"Settings" \| string`, a view id the kind's `thingPage` registers (`<ThingPart kind={NotesKind} part="notes.notes" ... />`); an id it doesn't register renders nothing ([ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404), planned: on main, with `kind`, `part` is typed by the kind's declared views) |
 | `KindMake { workspace, kind, onReady }` *(reference)* | a kind's or workspace kind's make step (its `Make`, given `MakeProps<Input>`), `kind` by name; nothing for a kind without one |
 | `AddThing { workspace, of?, onAdded, onClose }` (`of`: a kind or an interface, as list filters take it) | make (what `makes` offers) or link (what `useLinkable` offers) |
-| `WhatIsHere { workspace, of? }` (`of`: a kind or an interface) | things here and from above (the hidden ones folded for a Hide holder), with Hide switches and the workspace default "Show things from above" (`setShowsThings`); the management listing for Hide, Link and Manage ticks holders, a bare row opening its Share dialog for a Manage ticks holder; a row's name opens it through the view host; Add (the add dialog) with Make or Link; paged with "More", no counts |
+| `WhatIsHere { workspace, of? }` (`of`: a kind or an interface) | things here and from above (the hidden ones folded for a Hide holder), with Hide switches and the workspace default "Show things from above" (`setShowsThings`); the management listing for Hide, Link and Manage ticks holders, a bare row opening its Share dialog for a Manage ticks holder; a fixed thing's row with a lock (section 8, "Fixed things"); a row's name opens it through the view host; Add (the add dialog) with Make or Link, its Link list never offering a fixed thing; paged with "More", no counts |
 | `WhoIsHere { workspace }` | people here and from above (`useWorkspacePeople`), with switches, Take out (never a session's own agent there) and the workspace default "Show people from above" (`setShowsPeople`) for Manage people holders; Invite, Make group, and Add (someone already on this Pi, through the picker, then `putIn`) |
 | `Invite { workspace, onClose }` | the invite dialog: member or guest, one use or several, how long it is valid, an optional group (`usePicker`'s `inviteGroup`); the link to copy (`Workspace.invite`) |
 | `ShareAndTicks { workspace, thing, layout?, ticks?, parties? }` | the Who may table (section 11): a line per party, a column per tick, each cell's look with its reason as a tooltip, a click writing its first `next` value; on a workspace one Make column reading All, Some or None, its grants (`@make:*`, each interface with its kinds, the other kinds) in a popover or a phone sheet; a party added through the picker; `table` or `cards` by the viewport unless `layout` names one |
@@ -3641,7 +3643,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `HarnessSession.moveLocation`, `SessionFacts.moveLocation`, `configureAgent` writing the roster | the agent thing's `setModel`/`moveLocation` behind `configure`, on the server, for people and agents alike, also at spawn; `facts.moveLocation` retired |
 | a session default applied on every submit | applied when a conversation starts |
 | `harness.subagents`; queued subagent messages withdrawn when Use is withheld | `subagents.subagents`; queued messages are delivered whatever happens to the subagents thing; losing Use only stops offering the tool |
-| `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? }) → { thing }` on each host (the wire method `Workspace.makeThing`; a workspace kind's `Workspace.makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `input`, `requires` and `without` |
+| `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? }) → { thing }` on each host (the wire method `Workspace.makeThing`; a workspace kind's `Workspace.makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `requires`, `without`, `showsPeople` and `fixed` |
 | `Made.workspace` (the parent, for a workspace) | `making({ workspace /* the new one */, parent })`, naming the workspace's fixed things, made in its own make commit; no workspace `made`, no seeds |
 | `putParty`/`removeParty`, `createInvite`, `makeGroup` spread over `ThingsStore`, `Workspace` | the page's verbs on `Workspace` and `Group` (`invite` with `role`); the server writes behind them internal to the things plugin |
 | `thingsOfKind`, `WorkspaceChildren`, `WorkspaceContents`, `Roots`, `UsableMachines`, unpaged | `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `useNearest`, `useHere`, `Machines`; paged through the index |

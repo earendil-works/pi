@@ -242,7 +242,7 @@ What the tables leave out, with the target API's section:
 | no code mode in main's harness | code mode, kind tools deferred, `structuredOutputSchema` |
 | the session kind with Read, Send, Stop, Manage | the session workspace kind and the agent thing `sessions.agent`, served on the server, owning the session's data ([ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250), planned) |
 | model and location written on the worker | the agent thing's `setModel` and `moveLocation` behind Configure (`configure`), also at spawn |
-| `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? })` (the wire methods `Workspace.makeThing` and `makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `input`, `requires`, `without` |
+| `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? })` (the wire methods `Workspace.makeThing` and `makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `requires`, `without`, `showsPeople` and `fixed` |
 | `Made.workspace` (the parent) | `making({ workspace, parent })` naming the workspace's fixed things; no workspace `made`, no seeds |
 | `thingsOfKind`, `WorkspaceChildren`, `Roots`, `UsableMachines`, unpaged | the lists of chapters 5 and 12, paged through the index |
 | `SessionRow` per session; pins in the sessions store | World views over session rows; read marks and pins are marks; presence shows activity ([ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned) |
