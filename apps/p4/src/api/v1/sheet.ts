@@ -20,6 +20,8 @@ export type Sheet = {
 	close(): void;
 	/** Whether this hook's sheet `id` is open: what the component renders from. */
 	isOpen(id: string): boolean;
+	/** Whether this hook's sheet `id` was asked to open and isn't shown yet (its entry pushed or about to be). */
+	isOpening(id: string): boolean;
 };
 
 /** One component's sheets on the page's coordinator; they close when the component unmounts. */
@@ -27,12 +29,13 @@ export function useSheet(): Sheet {
 	const owner = useId();
 	const sheets = sheetsOf(window);
 	useSyncExternalStore(sheets.subscribe, sheets.version);
-	// A component gone while its sheet is open or opening takes the sheet's entry with it: no entry outlives its sheet.
-	useEffect(() => () => sheets.close(owner), [sheets, owner]);
+	// A component gone while its sheets are open or opening takes all their entries with it: no entry outlives its sheet.
+	useEffect(() => () => sheets.release(owner), [sheets, owner]);
 	return {
 		open: (id) => sheets.open(`${owner}:${id}`),
 		close: () => sheets.close(owner),
 		isOpen: (id) => sheets.isOpen(`${owner}:${id}`),
+		isOpening: (id) => sheets.isOpening(`${owner}:${id}`),
 	};
 }
 
@@ -45,9 +48,6 @@ type Marker = { readonly key: string; readonly depth: number; readonly base: str
 /** An open sheet: its key and its entry's (the Navigation API's key of that history entry). */
 type Open = { readonly key: string; readonly entry: string };
 
-/** A sheet asked to open and not shown yet: its key and how to cancel its push (set once the push was asked). */
-type Opening = { readonly key: string; cancel: () => boolean };
-
 /**
  * The page's open sheets, bottom first, and their history entries: the entry of the sheet at stack index `i` has
  * depth `i + 1`; the base entry has none (depth 0). One sheet opens at a time: an open asked while one is opening is
@@ -59,7 +59,9 @@ export class SheetCoordinator {
 	#stack: readonly Open[] = [];
 	/** The base entry's key while a sheet is open or opening. */
 	#base = "";
-	#opening: Opening | undefined;
+	/** The sheet asked to open and not shown yet, and how to cancel its push (true when it hadn't run). */
+	#opening: string | undefined;
+	#cancel: (() => boolean) | undefined;
 	#version = 0;
 	readonly #listeners = new Set<() => void>();
 
@@ -94,9 +96,8 @@ export class SheetCoordinator {
 		if (this.#opening !== undefined || this.isOpen(key)) return;
 		const { navigation } = this.#window;
 		// Set first: an idle owner pushes at once, and the landing on its entry must know it as this one's.
-		const opening: Opening = { key, cancel: () => false };
-		this.#opening = opening;
-		opening.cancel = this.#history.pushSheet(
+		this.#setOpening(key);
+		this.#cancel = this.#history.pushSheet(
 			(state) => {
 				if (this.#stack.length === 0) this.#base = navigation.currentEntry!.key;
 				const marker: Marker = { key, depth: this.#stack.length + 1, base: this.#base };
@@ -104,12 +105,12 @@ export class SheetCoordinator {
 			},
 			{
 				painted: () => {
-					if (this.#opening?.key !== key) return;
-					this.#opening = undefined;
+					if (this.#opening !== key) return;
+					this.#setOpening(undefined);
 					this.#set([...this.#stack, { key, entry: navigation.currentEntry!.key }]);
 				},
 				dropped: () => {
-					if (this.#opening?.key === key) this.#opening = undefined;
+					if (this.#opening === key) this.#setOpening(undefined);
 				},
 			},
 		);
@@ -120,18 +121,32 @@ export class SheetCoordinator {
 	 * once, then Back over their entries once that has been painted; none open: nothing.
 	 */
 	close(owner: string): void {
-		const mine = (key: string) => key.startsWith(`${owner}:`);
-		if (this.#opening !== undefined && mine(this.#opening.key)) {
+		if (this.#opening?.startsWith(`${owner}:`)) {
 			this.#close(this.#stack.length);
 			return;
 		}
-		const at = this.#stack.findLastIndex(({ key }) => mine(key));
+		const at = this.#stack.findLastIndex(({ key }) => key.startsWith(`${owner}:`));
 		if (at !== -1) this.#close(at);
+	}
+
+	/**
+	 * Closes all of `owner`'s sheets, from its lowest open one up (with one still opening): its component went. Back
+	 * over all their entries once that has been painted; none: nothing.
+	 */
+	release(owner: string): void {
+		const at = this.#stack.findIndex(({ key }) => key.startsWith(`${owner}:`));
+		if (at !== -1) this.#close(at);
+		else if (this.#opening?.startsWith(`${owner}:`)) this.#close(this.#stack.length);
 	}
 
 	/** Whether the sheet `key` is open. */
 	isOpen(key: string): boolean {
 		return this.#stack.some((open) => open.key === key);
+	}
+
+	/** Whether the sheet `key` was asked to open and isn't shown yet. */
+	isOpening(key: string): boolean {
+		return this.#opening === key;
 	}
 
 	/**
@@ -140,8 +155,9 @@ export class SheetCoordinator {
 	 */
 	#close(to: number): void {
 		const opening = this.#opening;
-		this.#opening = undefined;
-		const pushed = opening !== undefined && !opening.cancel();
+		if (opening !== undefined) this.#setOpening(undefined);
+		// `#cancel` is set whenever a sheet is opening: `pushSheet` answers it before anything can close it.
+		const pushed = opening !== undefined && !this.#cancel!();
 		if (to === this.#stack.length && !pushed) return;
 		const below = to === 0 ? this.#base : this.#stack[to - 1]!.entry;
 		this.#set(this.#stack.slice(0, to));
@@ -160,7 +176,7 @@ export class SheetCoordinator {
 			this.#set([]);
 			return;
 		}
-		if (marker.key === this.#opening?.key) return;
+		if (marker.key === this.#opening) return;
 		const entry = this.#window.navigation.currentEntry!.key;
 		const shown = this.#stack[marker.depth - 1];
 		if (shown?.key === marker.key && shown.entry === entry) {
@@ -172,12 +188,23 @@ export class SheetCoordinator {
 		this.#history.traverse(below === 0 ? marker.base : this.#stack[below - 1]!.entry);
 	}
 
+	/** Sets the sheet opening and tells the subscribers (nothing it shows changed yet). */
+	#setOpening(key: string | undefined): void {
+		this.#opening = key;
+		this.#tell();
+	}
+
 	/** Sets the open sheets, tells the subscribers and the history owner (what the page shows changed). */
 	#set(stack: readonly Open[]): void {
 		if (stack.length === this.#stack.length && stack.every((open, i) => open === this.#stack[i])) return;
 		this.#stack = stack;
-		this.#version += 1;
 		this.#history.changed();
+		this.#tell();
+	}
+
+	/** A change of the open or opening sheets: the subscribers render again. */
+	#tell(): void {
+		this.#version += 1;
 		for (const changed of this.#listeners) changed();
 	}
 }
@@ -195,7 +222,7 @@ export function sheetsOf(window: HistoryWindow): SheetCoordinator {
 	return sheets;
 }
 
-/** The marker in an entry's state, if it is a sheet entry (the history's state is any page code's: a trust boundary). */
+/** The marker in an entry's state, if a sheet entry's (the history's state is any page code's: a trust boundary). */
 function markerOf(state: unknown): Marker | undefined {
 	if (typeof state !== "object" || state === null || !(SHEET_STATE in state)) return undefined;
 	const marker = (state as Record<typeof SHEET_STATE, unknown>)[SHEET_STATE];

@@ -4,18 +4,22 @@
 // sheet entry first (a picker over a confirm choosing B leaves `previous, A, B`); Forward onto a closed sheet's entry
 // goes back to the deepest live entry; a page loaded on a sheet entry (a reload on A+2) goes back to A; ids are their
 // owner's; an open id opened again, or any open while one is opening (a second tap), pushes nothing; an open while a
-// close is pending runs after it; a close while its sheet is still opening leaves no entry; the person's Back during
-// any of these waits leaves nothing shown and nothing moving later; a window's coordinator goes with its window. In a
-// browser, on the base probe (`test/plugins/base-probe/`), at the phone's and the desktop's width: `useSheet` with
-// `SheetFrame` (a modal wide, a full-screen drawer narrow), two components with one id, Back, Forward, the close
-// button, Escape, a reload on a sheet entry and a navigation from a sheet on the real history; an address replaced in
-// place while a sheet is open keeps the sheet's entry, so a reload still returns to its base.
+// close is pending runs after it; a close while its sheet is still opening leaves no entry; `release()` (an owner
+// unmounted) closes all of its sheets, a pending top too, where `close()` closes one; an opening is told to the
+// subscribers (`isOpening`), and its end; the person's Back during any of these waits leaves nothing shown and nothing
+// moving later; a window's coordinator goes with its window. In a browser, on the base probe
+// (`test/plugins/base-probe/`), at the phone's and the desktop's width: `useSheet` with `SheetFrame` (a modal wide, a
+// full-screen drawer narrow), two components with one id, Back, Forward, the close button, Escape, a reload on a sheet
+// entry and a navigation from a sheet on the real history; an address replaced in place while a sheet is open keeps the
+// sheet's entry, so a reload still returns to its base. Frame by frame: two replaces during a close land in the order
+// asked, an owner unmounted with two sheets leaves neither entry, the newest of two pushes during a close wins and a
+// reload in that wait forgets both.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { historyOf } from "../src/api/v1/page-history.ts";
 import { SHEET_STATE, SheetCoordinator, sheetsOf } from "../src/api/v1/sheet.ts";
 import { RecordedWindow, turn } from "./recorded-window.ts";
@@ -183,6 +187,38 @@ describe("sheets in the history", () => {
 		await settled(window, 0);
 		window.paint(4);
 		assert.deepEqual([sheets.stack, window.index], [[], 0]);
+	});
+
+	// Astra, ERNDL-1271 polish round 2: an owner unmounted with two sheets left a dead entry.
+	it("release() closes all of an owner's sheets, from its lowest, a pending top too; close() one", async () => {
+		const { window, sheets } = sheetsOn(["/w/a"]);
+		opened(window, sheets, "p:same");
+		opened(window, sheets, "p:over");
+		sheets.close("p");
+		await settled(window, 1);
+		assert.deepEqual(sheets.stack, ["p:same"], "close(): the topmost only");
+		opened(window, sheets, "p:over");
+		sheets.open("q:top");
+		sheets.release("p");
+		await settled(window, 0);
+		window.paint(4);
+		assert.deepEqual([sheets.stack, window.index], [[], 0]);
+	});
+
+	// Astra, ERNDL-1271 polish round 2: Back before a dialog's first paint left it unable to close or open again.
+	it("tells its subscribers an opening and its end: isOpening, then open, or neither once Back dropped it", async () => {
+		const { window, sheets } = sheetsOn(["/w/a"]);
+		let told = 0;
+		sheets.subscribe(() => {
+			told += 1;
+		});
+		sheets.open("p:add");
+		assert.deepEqual([sheets.isOpening("p:add"), sheets.isOpen("p:add"), told > 0], [true, false, true]);
+		const before = told;
+		window.traverse(-1);
+		assert.deepEqual([sheets.isOpening("p:add"), sheets.isOpen("p:add"), told > before], [false, false, true]);
+		window.paint(4);
+		assert.equal(sheets.isOpen("p:add"), false);
 	});
 
 	// Astra, ERNDL-1271 polish round 1: a second tap queued a second open, which Back then replayed.
@@ -382,5 +418,104 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await page.close(context);
 		}
+	});
+});
+
+/** Holds the page's animation frames until `resumeFrames()`: a step lands inside a wait. */
+const HOLD_FRAMES = `(() => {
+	const native = requestAnimationFrame.bind(window);
+	const held = [];
+	window.requestAnimationFrame = (frame) => held.push(frame);
+	window.resumeFrames = () => {
+		window.requestAnimationFrame = native;
+		for (const frame of held.splice(0)) native(frame);
+	};
+})()`;
+
+/** Four frames from now: whatever a resumed wait asked for has run. */
+const FRAMES =
+	"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))))";
+
+// Astra, ERNDL-1271 polish round 2: steps landing inside the history's waits, at the owner's boundaries.
+describe("sheets on the page, frame by frame", { skip: BROWSER_SKIP }, () => {
+	/** The base probe's sheets page at the phone's width, settled. */
+	const probe = async (fn: (page: OpenedPage) => Promise<void>) => {
+		const page = await openPage(
+			{
+				plugins: ["test/plugins/base-probe"],
+				leaveOut: ["chrome"],
+				as: { kind: "person", id: "anna", name: "Anna" },
+				viewport: PHONE,
+			},
+			context,
+		);
+		try {
+			await page.open("/w/pi?probe=sheets");
+			await page.browser.wait(`document.querySelector("[data-open]") !== null`);
+			await page.browser.evaluate(FRAMES);
+			await fn(page);
+			assert.deepEqual(page.browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	};
+
+	it("two replaces during a close land on the base entry in the order asked", async () => {
+		await probe(async ({ browser }) => {
+			await browser.click(`[data-owner="a"] [data-open]`);
+			await browser.settled("[data-sheet-frame]");
+			await browser.evaluate(HOLD_FRAMES);
+			await browser.click("[data-sheet-close]");
+			await browser.evaluate(`document.querySelector("[data-replace-twice]").click(); window.resumeFrames()`);
+			await browser.wait("history.state?.p4sheet === undefined");
+			await browser.evaluate(FRAMES);
+			assert.equal(await browser.evaluate("location.search"), "?probe=sheets&v=2");
+		});
+	});
+
+	it("an owner unmounted with two sheets open leaves neither entry", async () => {
+		await probe(async ({ browser }) => {
+			const base = (await browser.history()).index;
+			await browser.click(`[data-owner="a"] [data-open]`);
+			await browser.click("[data-open-over]");
+			await browser.wait(
+				`history.state?.p4sheet?.depth === 2 && document.querySelector("[data-sheet-over]") !== null`,
+			);
+			await browser.evaluate(FRAMES);
+			await browser.evaluate(HOLD_FRAMES);
+			await browser.evaluate(`document.querySelector("[data-unmount]").click()`);
+			await browser.wait(`document.querySelector("[data-unmounted]") !== null`);
+			await browser.evaluate("window.resumeFrames()");
+			await browser.wait("history.state?.p4sheet === undefined");
+			await browser.evaluate(FRAMES);
+			assert.deepEqual(
+				[(await browser.history()).index, await browser.evaluate("history.state?.p4sheet?.depth ?? 0")],
+				[base, 0],
+			);
+		});
+	});
+
+	it("the newest of two pushes during a close wins; a reload in the wait forgets both", async () => {
+		await probe(async ({ browser }) => {
+			for (const reload of [false, true]) {
+				await browser.click(`[data-owner="a"] [data-open]`);
+				await browser.settled("[data-sheet-frame]");
+				await browser.evaluate(HOLD_FRAMES);
+				await browser.evaluate(`document.querySelector("[data-push-twice]").click()`);
+				if (reload) {
+					await browser.reload();
+					await browser.wait(
+						`document.querySelector("[data-open]") !== null && history.state?.p4sheet === undefined`,
+					);
+				} else {
+					await browser.evaluate("window.resumeFrames()");
+					await browser.wait(`location.search.endsWith("newest=1")`);
+					await browser.back();
+					await browser.wait(`location.search === "?probe=sheets"`);
+				}
+				await browser.evaluate(FRAMES);
+				assert.equal(await browser.evaluate("location.search"), "?probe=sheets", reload ? "reload" : "Back");
+			}
+		});
 	});
 });
