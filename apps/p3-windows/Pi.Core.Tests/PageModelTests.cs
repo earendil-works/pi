@@ -515,6 +515,30 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
+	public void AnOlderFailureTheRecoveryShowSupersededSendsNothingAcrossADownload() => TestThread.Run(thread =>
+	{
+		// Astra, the fixes' review of round 5: a navigation's free show came before the check, and its failure would have
+		// reloaded the page. The older failures come during a download and after one.
+		SignInAndShow();
+		view.Stamp = () => model.Sending;
+		var first = model.Sending;
+		var second = model.Sending;
+		var third = model.Sending;
+		model.ScriptFailed(new InvalidOperationException("the first change"), first);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		int asked = view.Asked.Count;
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.ScriptFailed(new InvalidOperationException("the second change"), second);
+		model.NavigationCompleted(2, unreachable: false);
+		model.NavigationStarting(3, Link.ToString(), ByPage);
+		model.NavigationCompleted(3, unreachable: false);
+		model.ScriptFailed(new InvalidOperationException("the third change"), third);
+		thread.Drain();
+		Assert.AreEqual(asked, view.Asked.Count, "no show sent");
+		Assert.AreEqual(1, channel.Asked);
+	});
+
+	[TestMethod]
 	public void AFailureAgainBeforeAPageWasShownEndsTheApp() => TestThread.Run(thread =>
 	{
 		// No loop of sign-ins; the app ends through the view (Opus, the Polish re-review: thrown into WebView2's

@@ -24,7 +24,7 @@
 #   tools/vm page-shot [file]   screenshot of the page only (CDP), default /tmp/win11-page.png
 #   tools/vm eval '<js>'        evaluate JavaScript in the page (CDP through an SSH tunnel), print the JSON result
 #   tools/vm input <cmd> ...    real Windows input in the desktop session (tools/input.ps1): hittest, click, drag, key
-#   tools/vm trace [seconds]    CPU trace of the running app (dotnet-trace), copied to /tmp/win11-trace.speedscope.json
+#   tools/vm trace [seconds]    CPU trace of the running Debug build (dotnet-trace), copied to /tmp (the path printed)
 #   tools/vm ps '<command>'     run a PowerShell command in the VM (session 0: no desktop)
 #   tools/vm ssh                interactive shell in the VM
 #
@@ -317,20 +317,27 @@ exit \$LASTEXITCODE"
 # A CPU trace of the Debug build's Pi (dotnet-trace), under the lock (a build in another session would stop it), written
 # under this run's own name and copied only once the collector succeeded: never an earlier run's trace.
 trace() {
-	local seconds=$1 name
+	local seconds=$1 name copy
+	# dotnet-trace takes a zero duration as no stop timer: the lock would be held without end.
 	case "$seconds" in '' | *[!0-9]*) echo "trace: seconds must be a whole number" >&2; exit 2 ;; esac
+	[ "$seconds" -ge 1 ] || { echo "trace: at least 1 second" >&2; exit 2; }
 	hold
 	name=$LOCK_ID
-	rm -f /tmp/win11-trace.speedscope.json
+	# Of this run on the Mac too: a trace on the other VM target writes its own.
+	copy=/tmp/win11-$name.speedscope.json
+	# Its files in the VM go also when the collector failed (a partial capture).
 	ps "$ARCH; \$exe = $EXE
 \$app = @(Get-Process Pi -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq \$exe })
 if (\$app.Count -ne 1) { Write-Error 'trace: the Debug build is not running (tools/vm run)' }
 New-Item -ItemType Directory -Force C:\\dev\\diag | Out-Null
 & \"\$env:USERPROFILE\\.dotnet\\tools\\dotnet-trace.exe\" collect -p \$app[0].Id --duration ([TimeSpan]::FromSeconds($seconds).ToString('dd\\:hh\\:mm\\:ss')) --format Speedscope -o 'C:\\dev\\diag\\$name.nettrace' | Select-Object -Last 1
-exit \$LASTEXITCODE"
-	"${SCP[@]}" "$USER_NAME@$HOST:C:/dev/diag/$name.speedscope.json" /tmp/win11-trace.speedscope.json
+if (\$LASTEXITCODE) { \$code = \$LASTEXITCODE; Remove-Item 'C:\\dev\\diag\\$name.*' -ErrorAction SilentlyContinue; exit \$code }"
+	if ! "${SCP[@]}" "$USER_NAME@$HOST:C:/dev/diag/$name.speedscope.json" "$copy"; then
+		ps "Remove-Item 'C:\\dev\\diag\\$name.*' -ErrorAction SilentlyContinue"
+		exit 1
+	fi
 	ps "Remove-Item 'C:\\dev\\diag\\$name.*' -ErrorAction SilentlyContinue"
-	echo "/tmp/win11-trace.speedscope.json (open in https://www.speedscope.app)"
+	echo "$copy (open in https://www.speedscope.app)"
 }
 
 # The runtimes the app is built for: anything else is refused before anything happens (a runtime is part of a path).

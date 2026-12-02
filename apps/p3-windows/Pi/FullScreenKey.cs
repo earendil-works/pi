@@ -22,6 +22,8 @@ static partial class FullScreenKey
 	public static void Attach(Window window, WindowSubclass messages, Action toggle)
 	{
 		var hwnd = messages.Window;
+		bool registered = false;
+		bool closed = false;
 		messages.Add((message, wParam, _) =>
 		{
 			// A hot key queued just before the window lost the foreground is not for it any more.
@@ -29,10 +31,13 @@ static partial class FullScreenKey
 			// On the dispatcher's next turn, not inside the window procedure: the toggle measures the window and calls
 			// WinRT, and a failure there is logged as WinUI's unhandled ones are (App.xaml.cs) rather than ending the
 			// process from the procedure.
-			window.DispatcherQueue.TryEnqueue(() => toggle());
+			window.DispatcherQueue.TryEnqueue(() =>
+			{
+				// Still this window's key by then: not closed, still in front.
+				if (!closed && GetForegroundWindow() == hwnd) toggle();
+			});
 			return 0;
 		});
-		bool registered = false;
 		window.Activated += (_, args) =>
 		{
 			if (args.WindowActivationState == WindowActivationState.Deactivated)
@@ -44,6 +49,7 @@ static partial class FullScreenKey
 		};
 		window.Closed += (_, _) =>
 		{
+			closed = true;
 			if (registered) UnregisterHotKey(hwnd, HotKey);
 		};
 	}

@@ -325,6 +325,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		}
 		// The document it was for went away meanwhile.
 		if (sent.Generation != generation) return;
+		// Sent before the show that answered an earlier failure of this document: superseded by it (the show carried the
+		// current values, and the page may have answered it since), whatever navigation came between.
+		if (askedAfterFailure is { } asked && asked.Generation == generation && sent.Shows < asked.Show) return;
 		// WebView2 aborts a script when a navigation starts or while one is under way: the commit that comes asks its own
 		// document; a navigation that ends without one leaves this document, which is asked again then, or now if it
 		// ended before the failure came (one under way when the script was sent, or started since). Either way a fresh
@@ -342,11 +345,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// The document there missed values, or the show it was to answer: it gets the current values again with a new
 		// number, whose ready counts for it as the one it missed would have. Once per document; a second failure signs
 		// in again.
-		if (askedAfterFailure is { } asked && asked.Generation == generation)
+		if (askedAfterFailure?.Generation == generation)
 		{
-			// A script sent before that show is superseded by it (the show carried the current values, and the page may
-			// have answered it since); only a later one failing fails the document.
-			if (sent.Shows < asked.Show) return;
 			Failed(error);
 			return;
 		}
