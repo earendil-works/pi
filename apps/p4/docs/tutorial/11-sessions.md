@@ -516,8 +516,9 @@ function LocationChip({ session, value, onMove }: { session: string; value: Loca
 
 ### `environments/worker.ts`: add `location_move`
 
-The agent moves itself the same way, through A. Add this tool to the machine part from chapter 9 (return
-`tools: [locationMove(things, session)]` and a `namespace` beside `prompt` and `env`):
+The agent moves itself the same way, through A. Add this tool to the machine part from chapter 9 (it takes the
+`session` that `thingHarness` hands a part, and returns `tools: [locationMove(things, session)]` and a `namespace`
+beside `prompt` and `env`, while a machine is held):
 
 ```ts
 // excerpt: environments/worker.ts

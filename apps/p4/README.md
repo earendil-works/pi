@@ -4,7 +4,8 @@ One Pi per person: a server on your machine with a worker per session, and the c
 Chord and Durable. p4 is the target API (`docs/target-api.md`) built clean beside p3; this is its base (the server, the
 session workers, the command, the API plugins import) with the runner and control plugins, the things layer
 (`plugins/things`: kinds, the things store and its access index, the workspace family, people and groups, and on the
-page its components, the page host and the view order), the notes kind (`plugins/notes`), the sign-in plugin
+page its components, the page host and the view order), the notes kind (`plugins/notes`), the machines
+(`plugins/environments`: the machine interface, This device, the machine rule and picker), the sign-in plugin
 (`plugins/sign-in`: sign-ins by token, never a cookie, and the owner link), the harness, the pane grid
 (`plugins/layout`) and the page's chrome (`plugins/chrome`). The other built-in kinds and the apps come with their own
 items. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102, Safari 26.2, Firefox 147
@@ -76,13 +77,13 @@ first apply; a release records none, its code changes by an upgrade).
   locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, kinds and principals), and the
   API (`src/api/v1/`).
 - `plugins/`: everything else, one directory per plugin (`runner`; `control`: the command's `apply` and the owner's
-  `control.plugins`; `things`, `notes`, `sign-in`, `layout`: the pane grid; `chrome`: the page's frame; `harness`: the
+  `control.plugins`; `things`, `notes`, `environments`: the machines, `sign-in`, `layout`: the pane grid; `chrome`: the page's frame; `harness`: the
   agent's runtime on a session's worker, Durable with the kinds' parts, `target-api.md` §6).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
   `support.ts`, `until.ts`, `copied.ts`, `mutate.ts`: the mutation check's runner) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its
   `test/` folder.
-- `bench/`: the benches (`skeleton.ts`, `runner.ts`, `apply.ts`, `things.ts`, `harness.ts`), their result format and readings (`bench/support/`),
+- `bench/`: the benches (`skeleton.ts`, `runner.ts`, `apply.ts`, `things.ts`, `environments.ts`, `harness.ts`), their result format and readings (`bench/support/`),
   their plugins (`bench/plugins/`) and `npm run bench:compare`, the A/B of a base ref against this checkout
   (`bench/compare/`); their tests in `bench/test/` (`npm run test:bench`).
 

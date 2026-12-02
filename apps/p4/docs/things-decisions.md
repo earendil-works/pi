@@ -1811,8 +1811,9 @@ builds it.
        (p3's), which a second machine plugin would have to edit.
      - **The picker is whole, over `givesTo`:** `Machines { workspace }` derives its rows from what the workspace gives
        the caller and the Agents party, keeping the things whose kind implements the interface (an uninstalled kind
-       implements nothing, so its things drop out); no query of its own, the page sorting by name. Rejected: a paged
-       picker over an interface-filtered source (`thingsSourceOf`, built by nobody; a workspace has a few machines).
+       implements nothing, so its things drop out); no query of its own, the rows in id order and the page sorting
+       them by name (with `compareNames` once ERNDL-1410 lands). Rejected: a paged picker over an interface-filtered
+       source (`thingsSourceOf`, built by nobody; a workspace has a few machines).
      - **A location's folder is a full path:** `Location`'s schema (the harness's shared name) refuses an empty machine
        and a folder not starting with `/`, so every writer (a move, a session's input, session defaults) gets the rule
        from the wire check. POSIX paths only, as the base.

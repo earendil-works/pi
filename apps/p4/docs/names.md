@@ -33,8 +33,11 @@ meaning from `packages/chord/docs/design.md` §2.
 | tool | one thing the agent can call | |
 | model | a language model | |
 | provider | who offers models (and signs the owner in to them) | |
-| environment | a machine the agent works on: this device, SSH, a sandbox | env, hands |
-| location | where a conversation works: a machine and a folder | place |
+| machine | a thing whose kind implements `environments.machine`: This device, an SSH host; people use it (Use), the agents run commands there (Work) | environment, host |
+| This device | the machine p4's server runs on: the environments plugin's one thing in Pi | local machine, localhost |
+| machine rule | who may use a machine: a person needs Use, an agent Work, server code always may (`machineAvailable`, `checkMachine`) | access check |
+| environment | where the agent's tools run at a location on a machine: Durable's `ExecutionEnv`, each machine kind's from `MachineEnvs` | env, hands |
+| location | where a conversation works: a machine and a full folder path on it | place |
 | org | a company that manages its members' Pis | company |
 | view | one way to look at a target (a thing of a kind, a person, a group): an entry of the things plugin's `Views`; a kind has 0 to n | pane, panel, app |
 | component | a React component a plugin offers others to place (`defineComponent`, `Components`, `useComponent`): the pane layout, the navigator. Its token has no `View` suffix (`PaneLayout`, `Navigator`, `Settings`); `TargetView` is the decided name of the one that draws a target in its view | view |
