@@ -3387,12 +3387,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/picker.test.ts`],
 	},
 	{
-		rule: "the agents' picker reads its walk on before a more",
+		rule: "the agents' page says where the next page reads on",
 		file: `${T}/list-objects.ts`,
-		find: "while (next !== undefined && values.length < count) {",
-		replace: "while (values.length < 0) {",
+		find: "return { rows: page.rows, next: page.next ?? null };",
+		replace: "return { rows: page.rows, next: null };",
 		tests: [`${T}/test/picker.test.ts`],
 	},
+
 	{
 		rule: "a workspace's folded name is written with its rename",
 		file: `${T}/tree.ts`,
@@ -3401,19 +3402,21 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/picker.test.ts`],
 	},
 	{
-		rule: "a search of the linkable list re-points its source",
+		rule: "a search of the linkable list sets its source's input",
 		file: `${T}/list-objects.ts`,
-		find: "\t\t\tentry.current = next;\n",
+		find: "searched.set(wordsOf(query));",
 		replace: "",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
+
 	{
 		rule: "a picker's search reads its rows again at its turn",
 		file: `${T}/list-objects.ts`,
-		find: "\t\t\ttell(sortedPicks(picked.rows), ctx);\n\t\t\treturn null;",
-		replace: "\t\t\treturn null;",
+		find: "typed.set({ query });",
+		replace: "",
 		tests: [`${T}/test/picker.test.ts`],
 	},
+
 	{
 		rule: "a hidden thing's row only for a Hide holder there",
 		file: `${T}/list-rows.ts`,
@@ -3617,6 +3620,20 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "return holds ? this.#w.pathNames(this.state, workspace) : undefined;",
 		replace: "return undefined;",
 		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "the picker's agents append the next page at more (in a browser)",
+		file: `${T}/lists-page.ts`,
+		find: "rows: appended(shown.rows, page.rows)",
+		replace: "rows: page.rows",
+		tests: [`${T}/test/lists-page.test.ts`],
+	},
+	{
+		rule: "the picker's agents read a first page at each query (in a browser)",
+		file: `${T}/lists-page.ts`,
+		find: "\t}, [ref, state, query]);\n\tif (hold.kind === \"refused\")",
+		replace: "\t}, [ref, state]);\n\tif (hold.kind === \"refused\")",
+		tests: [`${T}/test/lists-page.test.ts`],
 	},
 	{
 		rule: "useWorldView sends its since and keep again at a hold live anew (in a browser)",

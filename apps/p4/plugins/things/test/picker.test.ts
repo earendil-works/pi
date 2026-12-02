@@ -28,6 +28,7 @@ import type { Who } from "../access-rules.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { type Caller, type ManagedBy, managedByKey, type Party, partyKey, type Source } from "../contract.ts";
 import { inviteGroupRows } from "../list-rows.ts";
+import type { AgentsAfter } from "../lists.ts";
 import { ACTIVITY_ORDER, NAME_ORDER, type PickCursor } from "../picker.ts";
 import { isNamedParty, seesPeople } from "../rules.ts";
 import type { World as Engine } from "../world.ts";
@@ -75,11 +76,17 @@ const give = (workspace: string, party: Party, ticks: readonly string[], gives =
 type Held = {
 	readonly ref: Reference<typeof PickerList>;
 	rows(): readonly PickerRow[];
+	/** Whether more may follow (a list's `moreAfter`; the agents' pages: a cursor to read on from). */
+	moreAfter(): boolean;
 	all(): Promise<PickerRow[]>;
 	search(query: string): Promise<void>;
 };
 
-/** Runs `fn` as `principal` holding the picker of `workspace` (`purpose`, searched for `query`), its list followed. */
+/**
+ * Runs `fn` as `principal` holding the picker of `workspace` (`purpose`, searched for `query`), its list followed; for
+ * "agents" the people's list object, its pages read by `agents` (each page read now, appended with a repeated key
+ * dropped, as the page does).
+ */
 function picking(
 	principal: P4Principal,
 	{
@@ -91,7 +98,38 @@ function picking(
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
-			const ref = await ctx.get(PickerList, { workspace, view: "screen", purpose }, { readyTimeout: 500 });
+			const agents = purpose === "agents";
+			const ref = await ctx.get(
+				PickerList,
+				{ workspace, view: "screen", purpose: agents ? "people" : purpose },
+				{ readyTimeout: 500 },
+			);
+			if (agents) {
+				let pages: { query: string; rows: PickerRow[]; next: AgentsAfter | null } = {
+					query: "",
+					rows: [],
+					next: null,
+				};
+				const search = async (typed: string) => {
+					const page = await ref.agents({ query: typed }, ctx);
+					pages = { query: typed, rows: page.rows, next: page.next };
+				};
+				const all = async () => {
+					while (pages.next !== null) {
+						const page = await ref.agents({ query: pages.query, after: pages.next }, ctx);
+						const shown = new Set(pages.rows.map(({ key }) => key));
+						pages = {
+							...pages,
+							rows: [...pages.rows, ...page.rows.filter(({ key }) => !shown.has(key))],
+							next: page.next,
+						};
+					}
+					return [...pages.rows];
+				};
+				await search(query);
+				await fn({ ref, rows: () => pages.rows, moreAfter: () => pages.next !== null, all, search }, ctx);
+				return;
+			}
 			(await ref.list.watch(ctx)).start(async () => {});
 			await until(ref.list, (list) => list !== undefined, within("the first page", ctx));
 			const rows = () => ref.list.value.rows;
@@ -102,7 +140,7 @@ function picking(
 			// The search's rows are told before it answers.
 			const search = async (typed: string) => void (await ref.search!(typed, ctx));
 			if (query !== "") await search(query);
-			await fn({ ref, rows, all, search }, ctx);
+			await fn({ ref, rows, moreAfter: () => ref.list.value.moreAfter, all, search }, ctx);
 		},
 		context,
 		{ principal },
@@ -293,7 +331,7 @@ describe("the agents' picker", () => {
 			// The newest first; the session where Ann sees no people not among them.
 			assert.deepEqual(labels(held.rows()).slice(0, 3), ["S59", "S58", "S57"]);
 			assert.equal(held.rows().length, 50);
-			assert.equal(held.ref.list.value.moreAfter, true);
+			assert.equal(held.moreAfter(), true);
 			const all = await held.all();
 			assert.deepEqual(
 				labels(all),
@@ -344,7 +382,7 @@ describe("the agents' picker", () => {
 		});
 	});
 
-	it("reads a page's session lines and one more where every line is offered, and every matching line where none is", async () => {
+	it("reads a page's session lines, about two per offered line where every other is offered, and none where none match", async () => {
 		const team = await plain(pi, "Team");
 		const other = await plain(pi, "Other");
 		const ann = await person("Ann", team);
@@ -353,10 +391,9 @@ describe("the agents' picker", () => {
 		const reads = () => w.count("things.picker.reads");
 		const before = reads();
 		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held) => {
-			// A page shown and one more offered read (`moreAfter`) among the 120 newest first, every other one offered:
-			// about 102 lines read.
-			assert.deepEqual([held.rows().length, held.ref.list.value.moreAfter], [50, true]);
-			assert.ok(reads() - before <= 103, `${reads() - before}`);
+			// A page read now among the 120 newest first, every other one offered: about 100 lines read, a cursor to go on.
+			assert.deepEqual([held.rows().length, held.moreAfter()], [50, true]);
+			assert.ok(reads() - before <= 101, `${reads() - before}`);
 			const searched = reads();
 			await held.search("nothing like it");
 			assert.deepEqual([held.rows().length, reads() - searched], [0, 0]);

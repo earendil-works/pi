@@ -8,10 +8,11 @@
 
 import { BACKGROUND_CONTEXT, type Context, type ParamsOf, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import { useScreenId, useWatch } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
 import {
+	type AgentsAfter,
 	type ChildRow,
 	ChildrenList,
 	LinkableList,
@@ -140,21 +141,25 @@ export function useWorkspacePeople(workspace: string, options: ListScreen = {}):
 }
 
 /**
- * The picker in `workspace` (`PickerList`): the persons and groups the caller may put in or give ticks (`people`),
- * the sessions' agents (`agents`: the newest first, or by name from `query`), or the groups an invite from here may join
- * (`inviteGroup`); one list object, `query` sent as its search (as offered then: not followed). The page debounces
- * `query`.
+ * The picker in `workspace` (`PickerList`): the persons and groups the caller may put in or give ticks (`people`) or
+ * the groups an invite from here may join (`inviteGroup`), one list object with `query` sent as its search (as offered
+ * then: not followed); or the sessions' agents (`agents`: the newest first, or by name from `query`), read a page at a
+ * time by the list object's `agents` (at each query and `more`; a repeated key dropped), never a list. The page
+ * debounces `query`.
  */
 export function usePicker(
 	workspace: string,
 	filter: { readonly query: string; readonly purpose: "people" | "agents" | "inviteGroup" } & ListScreen,
 ): ListHold<PickerRow> {
 	const view = useView(filter);
-	return useSearchedList<PickerRow, typeof PickerList>(
-		PickerList,
-		{ workspace, view, purpose: filter.purpose },
-		filter.query,
-	);
+	const agents = filter.purpose === "agents";
+	// The agents' pages are a method of the people's list object: its list is never read then.
+	const purpose = filter.purpose === "agents" ? "people" : filter.purpose;
+	const hold = useThingHold<typeof PickerList>(PickerList, { workspace, view, purpose });
+	useSearch(hold, agents ? undefined : filter.query);
+	const people = useWatch(agents || hold.kind !== "ready" ? undefined : hold.ref.list);
+	const pages = useAgentPages(hold, agents ? filter.query : undefined);
+	return agents ? pages : listHoldOf<PickerRow>(hold, people);
 }
 
 /**
@@ -278,17 +283,23 @@ function listHoldOf<R>(
 	return { kind: "ready", rows, moreAfter: list.moreAfter, more: (ctx) => ref.more(ctx) };
 }
 
-/**
- * `Type(params)` held as a list of `R` (`useList`), searched for `query`: sent at each new query and again at each hold
- * that goes live after a reload or a reconnect (the server's object keeps no query across a restart); the first live
- * hold's source has none yet, so an empty query is not sent then.
- */
+/** `Type(params)` held as a list of `R` (`useList`), searched for `query` (`useSearch`). */
 function useSearchedList<R, C extends typeof LinkableList | typeof PickerList>(
 	Type: C,
 	params: ParamsOf<C>,
 	query: string,
 ): ListHold<R> {
 	const hold = useThingHold<typeof LinkableList | typeof PickerList>(Type, params);
+	useSearch(hold, query);
+	return listHoldOf<R>(hold, useWatch(hold.kind === "ready" ? hold.ref.list : undefined));
+}
+
+/**
+ * Sends `query` (none: nothing) as the held list's search: at each new query and again at each hold that goes live
+ * after a reload or a reconnect (the server's object keeps no query across a restart); the first live hold's source has
+ * none yet, so an empty query is not sent then.
+ */
+function useSearch(hold: HoldAnswer<typeof LinkableList | typeof PickerList>, query: string | undefined): void {
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
 	// The reference's state as the hold read it (one subscription: a second one to the same state would render the hook
 	// once more at every change of it, for nothing).
@@ -296,7 +307,7 @@ function useSearchedList<R, C extends typeof LinkableList | typeof PickerList>(
 	// What was sent last, and for which hold state: a hold's first live state reads a source that has no query yet.
 	const sent = useRef<{ readonly state: unknown; readonly query: string } | undefined>(undefined);
 	useEffect(() => {
-		if (ref?.search === undefined || state?.kind !== "live") return;
+		if (query === undefined || ref?.search === undefined || state?.kind !== "live") return;
 		const last = sent.current;
 		sent.current = { state, query };
 		if (last === undefined ? query === "" : last.state === state && last.query === query) return;
@@ -306,7 +317,57 @@ function useSearchedList<R, C extends typeof LinkableList | typeof PickerList>(
 		});
 		return () => abort.abort();
 	}, [ref, state, query]);
-	return listHoldOf<R>(hold, useWatch(ref?.list));
+}
+
+/** The agents' pages read so far for one query: their rows (each key once) and where the next page reads on. */
+type AgentPages = { readonly query: string; readonly rows: readonly PickerRow[]; readonly next: AgentsAfter | null };
+
+/**
+ * The agents the picker offers for `query` (none: nothing read), a page at a time through the held list object's
+ * `agents`: its first page at each query and at each hold that goes live, the next at `more`, rows appended with a
+ * repeated key dropped (a session moved across the cursor between pages). The rows of the last query stay shown until
+ * the new query's first page is in.
+ */
+function useAgentPages(hold: HoldAnswer<typeof PickerList>, query: string | undefined): ListHold<PickerRow> {
+	const ref = hold.kind === "ready" ? hold.ref : undefined;
+	const state = hold.kind === "ready" ? hold.state : undefined;
+	const [pages, setPages] = useState<AgentPages | undefined>(undefined);
+	useEffect(() => {
+		if (query === undefined || ref === undefined || state?.kind !== "live") return;
+		const abort = new AbortController();
+		ref.agents({ query }, withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(
+			(page) => {
+				if (!abort.signal.aborted) setPages({ query, rows: page.rows, next: page.next });
+			},
+			(error: unknown) => {
+				if (!abort.signal.aborted) reportError("things: the agents' page failed", error, BACKGROUND_CONTEXT);
+			},
+		);
+		return () => abort.abort();
+	}, [ref, state, query]);
+	if (hold.kind === "refused") return { kind: "failed", error: hold.error };
+	if (hold.kind === "denied") return DENIED;
+	if (ref === undefined || pages === undefined) return LOADING;
+	const shown = pages;
+	return {
+		kind: "ready",
+		rows: shown.rows,
+		moreAfter: shown.next !== null,
+		more: async (ctx) => {
+			if (shown.next === null) return null;
+			const page = await ref.agents({ query: shown.query, after: shown.next }, ctx);
+			setPages((now) =>
+				now === shown ? { ...shown, rows: appended(shown.rows, page.rows), next: page.next } : now,
+			);
+			return null;
+		},
+	};
+}
+
+/** `rows` with `more` after them, a key already shown dropped. */
+function appended(rows: readonly PickerRow[], more: readonly PickerRow[]): PickerRow[] {
+	const shown = new Set(rows.map(({ key }) => key));
+	return [...rows, ...more.filter(({ key }) => !shown.has(key))];
 }
 
 /** A set of workspace kinds as a list's param: their names sorted, joined by `/` (a name never holds `/`). */

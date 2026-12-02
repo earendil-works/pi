@@ -18,6 +18,7 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
 	ordered,
 	remote,
 	type Schema,
@@ -196,20 +197,34 @@ export const PeopleList = remote("things.people-list", {
 	...listMembers(PartyRow),
 });
 
+/** Where the agents' pages read on: the last session line a page read, by the walk's order (`PickerList.agents`). */
+export const AgentsAfter = obj({ workspace: str(), sort: str(), touchedAt: int() });
+
+/** Where the agents' pages read on (see `AgentsAfter`). */
+export type AgentsAfter = Static<typeof AgentsAfter>;
+
+/** One page of the agents the picker offers, read now: its rows, and where the next page reads on (`null`: the end). */
+export const AgentsPage = obj({ rows: arr(PickerRow), next: union([AgentsAfter, nul()]) });
+
 /**
  * The picker (`usePicker`), for a Manage people or Manage ticks holder in `workspace`: the persons and groups they may
- * put in or give ticks (`purpose: "people"`), the sessions' agents (`"agents"`: the newest first, or by name from what
- * is searched, a page at a time), or the groups an invite from here may join (`"inviteGroup"`). Its rows are what was
- * offered when it was held or last searched (`search`: the people's and groups' whose words start with the query's,
- * the agents' whose name starts with it), never followed: a pick no longer offered is refused by the write.
+ * put in or give ticks (`purpose: "people"`) or the groups an invite from here may join (`"inviteGroup"`), as offered
+ * when the list read them or at the last `search` (the people's and groups' whose words start with the query's), never
+ * followed: a pick no longer offered is refused by the write. The sessions' agents are never a list (tens of thousands
+ * in a team): `agents` reads one page now, the newest first or by name from the query (whose name starts with it),
+ * from `after`; nothing is held between pages.
  */
 export const PickerList = remote("things.picker-list", {
 	version: 1,
-	params: { workspace: str(), view: str(), purpose: oneOf("people", "agents", "inviteGroup") },
+	params: { workspace: str(), view: str(), purpose: oneOf("people", "inviteGroup") },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(PickerRow) },
-	methods: { more: method(), search: method(Query) },
+	methods: {
+		more: method(),
+		search: method(Query),
+		agents: method(obj({ query: Query, after: opt(AgentsAfter) }), AgentsPage),
+	},
 });
 
 /**

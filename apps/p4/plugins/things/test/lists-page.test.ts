@@ -184,6 +184,29 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
+	it("usePicker's agents: a page read now, the newest first, the next at `more`, by name from the query", async () => {
+		await probing(async (w) => {
+			const { team } = w;
+			await w.tick(team, "managePeople");
+			for (let i = 0; i < 60; i += 1) {
+				const name = `S${String(i).padStart(2, "0")}`;
+				const session = await w.store((s, ctx) =>
+					s.makeWorkspace({ kind: "lists-probe.session", workspace: team, name, input: {}, by: BY }, ctx),
+				);
+				await w.store((s, ctx) =>
+					s.setFacts({ row: session, kind: "lists-probe.session", touchedAt: 1000 + i }, ctx),
+				);
+			}
+			await w.probe("picker", { purpose: "agents" });
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 50 && a.moreAfter === true`);
+			await shows(w.page, `a.rows[0].label === "S59" && a.rows[1].label === "S58"`);
+			await w.page.browser.click("[data-more]");
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === false`);
+			await w.probe("picker", { purpose: "agents", query: "s0" });
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 10 && a.rows[0].label === "S00"`);
+		});
+	});
+
 	it("useLocate: denied while the thing is none of the reader's, then its place, live", async () => {
 		await probing(async (w) => {
 			const ledger = await w.thing("Ledger", { without: { everyone: "all" } });
