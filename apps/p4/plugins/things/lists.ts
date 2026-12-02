@@ -44,8 +44,8 @@ const Query = str({ max: QUERY_MAX });
  * and `sort` (the name folded: case and accents dropped, so "apple" sorts before "Zebra"), the view it opens with
  * (`null`: none), where it comes from (`Origin`, under the hidden-names rule), whether it is hidden here (only a Hide
  * holder sees such a row), whether its kind's plugin is installed (`available`), whether the caller is let in on it
- * (`letIn`: `false` only in the management listing, a bare row) and whether it is a fixed seed (`fixed`: no Remove,
- * Delete or Move).
+ * (`letIn`: `false` only in the management listing, a bare row) and whether it is a fixed thing of its workspace
+ * (`fixed`: no Remove, Delete or Move; target §8).
  */
 export const ThingListRow = obj(thingRow());
 

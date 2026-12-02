@@ -317,6 +317,11 @@ export type WorkspacePageParts<W extends WorkspaceKind, Rs extends readonly unkn
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly Make?: ComponentType<MakeProps<InputOf<W>>>;
+	/**
+	 * The line a fixed thing's Settings shows under its name, saying why it can't be removed, moved or linked elsewhere
+	 * ("Part of this session: ..."; target §8, "Fixed things"); the things layer's generic line when left out.
+	 */
+	readonly fixedLine?: MessageData;
 } & (ViewIdsOf<W>["length"] extends 0
 	? { readonly views?: WorkspaceKindViews<W, Rs> }
 	: { readonly views: WorkspaceKindViews<W, Rs> });
@@ -332,6 +337,7 @@ export type WorkspacePage = {
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly Make?: ComponentType<MakeProps<unknown>>;
+	readonly fixedLine?: MessageData;
 	readonly views: readonly OwnView[];
 	readonly app: string | undefined;
 };
@@ -343,7 +349,8 @@ export const WorkspacePages = defineRegistry<readonly WorkspacePage[], ReadonlyM
 );
 
 /**
- * Tells the page how to name, make and show workspaces of workspace kind `Kind` (target §8). A kind declaring an app
+ * Tells the page how to name, make and show workspaces of workspace kind `Kind` (target §8), and how its fixed things'
+ * Settings word why they stay (`fixedLine`). A kind declaring an app
  * view must register it here, without a route of its own (an author's error otherwise: it fails the facet's load).
  */
 export function workspacePage<W extends WorkspaceKind, const Rs extends readonly unknown[]>(
@@ -351,7 +358,7 @@ export function workspacePage<W extends WorkspaceKind, const Rs extends readonly
 	Kind: W,
 	parts: WorkspacePageParts<W, Rs>,
 ): void {
-	const { title, Icon, Make } = parts;
+	const { title, Icon, Make, fixedLine } = parts;
 	const given = (parts.views ?? []) as readonly WorkspaceKindView<unknown>[];
 	checkViews(Kind.name, "workspacePage", Kind.info.views ?? [], given);
 	const views = given.map(ownView);
@@ -363,6 +370,7 @@ export function workspacePage<W extends WorkspaceKind, const Rs extends readonly
 		title,
 		Icon,
 		...(Make === undefined ? {} : { Make: Make as ComponentType<MakeProps<unknown>> }),
+		...(fixedLine === undefined ? {} : { fixedLine }),
 		views,
 		app,
 	};

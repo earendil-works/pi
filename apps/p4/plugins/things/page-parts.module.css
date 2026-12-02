@@ -65,6 +65,19 @@
 	color: var(--semantic-color-text-secondary);
 }
 
+/* A fixed thing's lock in a row, and its Settings' line saying why it stays (target §8). */
+.lock {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.fixed {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: center;
+	color: var(--semantic-color-text-secondary);
+}
+
 .error {
 	margin: 0;
 	color: var(--semantic-color-text-negative);

@@ -2,9 +2,10 @@
 // serves, what a runner needs (the worker's control messages, Chord's process locks), the contract the route to session
 // workers holds (`SessionAgent`), the token helpers sign-ins use, and `/v1`'s `checkValue` again and `isJsonValue`
 // (a plugin's own trust boundary).
-// The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `Things`, `People`,
-// `OneThing`, `makeThing`, `callerOf`, `givesTo`, `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`);
-// later items add theirs.
+// The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `workspaceServer` and
+// their hooks' types, a workspace kind's fixed things and requirements among them, `Things`, `People`, `OneThing`,
+// `makeThing`, `callerOf`, `givesTo`, `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`); later items add
+// theirs.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -69,8 +70,16 @@ export {
 	Things,
 } from "../../../plugins/things/contract.server.ts";
 export { AGENTS } from "../../../plugins/things/contract.ts";
+export type {
+	FixedThing,
+	ServerHooks,
+	WorkspaceHooks,
+	WorkspaceMaking,
+	WorkspaceMakingAnswer,
+} from "../../../plugins/things/hooks.ts";
 export { serveMarks } from "../../../plugins/things/my-marks.ts";
 export { admitOwner } from "../../../plugins/things/owner-access.ts";
+export type { Requirement } from "../../../plugins/things/requires.ts";
 export { type InterfaceHolder, thingAs } from "../../../plugins/things/thing-as.ts";
 export { thingInterface } from "../../../plugins/things/thing-interface.ts";
 export {

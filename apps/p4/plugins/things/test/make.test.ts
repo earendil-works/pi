@@ -781,6 +781,7 @@ describe("fixed things", () => {
 		const team = await plain(pi);
 		const leo = await person("Leo", team);
 		const leoKey = `person:${leo.party.kind === "person" ? leo.party.person : ""}`;
+		let secret = "";
 		await w.host.root(
 			async (ctx) => {
 				const list = await ctx.get(ChildrenList, { workspace: team, view: "screen", archived: false, kinds: "" });
@@ -788,7 +789,7 @@ describe("fixed things", () => {
 				(await list.list.watch(ctx)).start(async (call) => {
 					if (call.kind === "value") seen.push(call.value.rows.map(({ name }) => name));
 				});
-				const secret = await room(team, ada, false);
+				secret = await room(team, ada, false);
 				const fixture = String(thingsOf(Fixture.name)[0]?.thing);
 				const [line] = (await store.workspaces.one.page({ workspace: secret }, 1, context)).items;
 				assert.equal(line?.showsPeople, false);
@@ -809,12 +810,7 @@ describe("fixed things", () => {
 			context,
 			{ principal: leo.principal },
 		);
-		await assert.rejects(
-			holding(
-				leo.principal,
-				w.rows("workspaces").find((row) => row.kind === TestRoom.name)!.workspace as string,
-				async () => {},
-			),
-		);
+		// Leo can't hold the private room at all.
+		await assert.rejects(holding(leo.principal, secret, async () => {}));
 	});
 });

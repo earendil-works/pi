@@ -63,8 +63,8 @@ const ROW_FACTS = {
 /**
  * Every thing: its kind (the interface it implements is its kind's, as registered now: target §7), its name, its own
  * default view (`""`: none), who made it and when, its link count (the links it has in every workspace, kept in the
- * commit of every link and unlink by the store, its one writer: decision 176), whether it is a fixed seed (target §8),
- * and its row facts.
+ * commit of every link and unlink by the store, its one writer: decision 176), whether it is a fixed thing (written
+ * in its workspace's make commit, never changed: target §8), and its row facts.
  */
 export const Things = defineTable("things.things", {
 	version: 1,

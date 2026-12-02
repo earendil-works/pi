@@ -3,7 +3,7 @@
 // above" for a Hide holder, and Add (the add dialog) where Make or Link is held. One list per part, the management
 // listing (`useManagedThings`: bare rows for Hide, Link and Manage ticks holders, a non-holder gets the plain rows),
 // paged with "More", no counts. A row's name opens it through the view host; a bare row opens its Share dialog for a
-// Manage ticks holder and nothing for anyone else.
+// Manage ticks holder and nothing for anyone else; a fixed thing's row shows a lock.
 
 import { Button, SelectionControlAndLabel, Switch } from "@earendil-works/elanor-react";
 import { type ManagedRow, withTicks } from "@earendil-works/p4/v1";
@@ -13,6 +13,7 @@ import {
 	DescriptionIcon,
 	FromLabel,
 	type ListOf,
+	LockIcon,
 	ManageDialog,
 	useAction,
 	useManagedThings,
@@ -106,8 +107,9 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 }
 
 /**
- * One thing's row: its kind's icon, its name (opening it, or a bare row's Share dialog for a Manage ticks holder), where
- * it comes from, and its Hide switch where it comes from above and the reader holds Hide.
+ * One thing's row: its kind's icon, its name (opening it, or a bare row's Share dialog for a Manage ticks holder), a
+ * lock on a fixed thing (part of its workspace for good: no Remove, Delete or Move), where it comes from, and its Hide
+ * switch where it comes from above and the reader holds Hide.
  */
 function ThingRow({
 	row,
@@ -151,6 +153,15 @@ function ThingRow({
 					</Button>
 				)}
 			</span>
+			{row.fixed ? (
+				<LockIcon
+					aria-label={t("fixed")}
+					className={styles.lock}
+					data-things-fixed={row.thing}
+					role="img"
+					size={16}
+				/>
+			) : null}
 			{row.letIn ? null : <span className={styles.from}>{t("notLetIn")}</span>}
 			{row.available ? null : <span className={styles.from}>{t("notAvailable")}</span>}
 			{row.from.kind === "here" ? null : <FromLabel origin={row.from} />}

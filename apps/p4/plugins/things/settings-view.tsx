@@ -3,7 +3,8 @@
 // list). A workspace: General (its name with Rename and Opens with where its parent gives them, Archive where the
 // parent gives Link: archived, it is unreadable until restored from its parent's archive), What is here, Who is here,
 // Who may. A thing as seen from the workspace it is linked in or comes down to: its name; linked there, Rename, Opens
-// with and, unless fixed, Remove or Delete by `onlyHere` (with `expect`); from above, its Hide switch and where it
+// with and, unless fixed, Remove or Delete by `onlyHere` (with `expect`), a fixed one a line saying why it has none
+// (worded by its workspace kind); from above, its Hide switch and where it
 // comes from; then its kind's Settings part, then Who may. A bare row shows Who may only (a Manage ticks holder's).
 
 import {
@@ -22,6 +23,7 @@ import { type Context, type WithTicks, type Workspace, withTicks } from "@earend
 import {
 	ChevronRightIcon,
 	FromLabel,
+	LockIcon,
 	type SettingsTarget,
 	ShareAndTicks,
 	SheetFrame,
@@ -32,6 +34,7 @@ import {
 	useMessageText,
 	useNames,
 	useNarrowViewport,
+	useRegistry,
 	useViewChoices,
 	useViewHost,
 	useWatch,
@@ -45,6 +48,7 @@ import { useDialog } from "./dialog.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { messageOf } from "./texts.ts";
+import { WorkspacePages } from "./thing-page.ts";
 
 /** The Settings view of `target`. */
 export function Settings({ target }: { readonly target: SettingsTarget }) {
@@ -107,6 +111,7 @@ function ThingSettings({
 	const located = useLocate({ workspace, thing });
 	const held = useWorkspace(workspace);
 	const ws = held.kind === "ready" ? held.ref : undefined;
+	const info = useWatch(ws?.info);
 	const hide = ws && withTicks(ws, "hide");
 	const action = useAction();
 	if (located.kind !== "ready" || located.placement === "people" || located.placement === "workspace") return null;
@@ -130,7 +135,9 @@ function ThingSettings({
 							target={{ kind: "thing", workspace, thing }}
 							view={row.view}
 						/>
-						{row.fixed ? null : (
+						{row.fixed ? (
+							<FixedLine kind={info?.kind} />
+						) : (
 							<Unlink
 								name={names.thing(row.kind, row.name)}
 								onlyHere={row.onlyHere}
@@ -165,6 +172,23 @@ function ThingSettings({
 			</Section>
 			{whoMay}
 		</>
+	);
+}
+
+/**
+ * Why a fixed thing has no Remove, Delete or Move (target §8, "Fixed things"): one line under its name, worded by the
+ * workspace kind it belongs to (`workspacePage`'s `fixedLine`, of `kind`), else the things layer's generic one.
+ */
+function FixedLine({ kind }: { readonly kind: string | undefined }) {
+	const { t } = useMessages(page);
+	const text = useMessageText();
+	const pages = useRegistry(WorkspacePages);
+	const line = kind === undefined ? undefined : pages?.get(kind)?.value.fixedLine;
+	return (
+		<Text className={styles.fixed} data-things-fixed-line="">
+			<LockIcon size={16} />
+			{line === undefined ? t("fixedLine") : text(line)}
+		</Text>
 	);
 }
 

@@ -140,7 +140,7 @@ type Pending = {
 	/** The sessions whose line was made, gone or back: an agent row may appear or go in any list of parties. */
 	readonly sessions: Set<string>;
 	readonly renamed: Set<string>;
-	/** Things whose fields a list row shows changed (name, view, link count, fixed seed). */
+	/** Things whose fields a list row shows changed (name, view, link count, fixed mark). */
 	readonly shown: Set<string>;
 	readonly persons: Set<string>;
 	readonly parties: Set<string>;

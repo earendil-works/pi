@@ -26,6 +26,9 @@ export const page = defineMessages("things-page", {
 		hidden: "Hidden",
 		shownHere: "Shown here",
 		notLetIn: "Not let in",
+		// A fixed thing's lock (target §8, "Fixed things"), and its Settings' line when its workspace kind words none.
+		fixed: "Part of its workspace",
+		fixedLine: "Part of this workspace: it can't be removed, moved or linked elsewhere.",
 		notAvailable: "Not available",
 		more: "More",
 		add: "Add",
