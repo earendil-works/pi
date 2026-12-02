@@ -202,12 +202,7 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 				value.fill(0);
 			}
 		};
-		/** Runs SQLite maintenance after queued backend work; used only to erase the migration's retired plaintext pages. */
-		const maintainStore = (statements: readonly string[], context: Context) =>
-			runtime.value.store.read(async (database) => {
-				for (const statement of statements) await database.exec(statement);
-			}, context);
-		/** Moves every version-2 plaintext row into the sealed file vault, one independently retryable row at a time. */
+		/** Seals every version-2 plaintext credential with the file vault's key, one independently retryable row at a time. */
 		const migratePlaintext = async (context: Context): Promise<void> => {
 			let pending =
 				(await self.tx((tx) => tx.get(migrations, { name: CREDENTIAL_MIGRATION }), context)) !== undefined;
@@ -220,7 +215,7 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 				}, context);
 				if (rows.length > 0 && !prepared) {
 					// ON, not SQLite's FAST mode: replaced credential cells are overwritten before their pages are retired.
-					await maintainStore(["PRAGMA secure_delete = ON"], context);
+					await runtime.value.store.read((database) => database.exec("PRAGMA secure_delete = ON"), context);
 					prepared = true;
 					if (!pending) {
 						await self.tx(async (tx) => {
@@ -260,8 +255,13 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 				}
 				if (!waiting) {
 					if (pending) {
-						// The old row may still be in the main file or an older WAL frame; compact only this one-time upgrade.
-						await maintainStore(["PRAGMA wal_checkpoint(TRUNCATE)", "VACUUM"], context);
+						const checkpoint = await runtime.value.store.read(async (database) => {
+							await database.exec("VACUUM");
+							return database.get<{ busy: number; log: number }>("PRAGMA main.wal_checkpoint(TRUNCATE)");
+						}, context);
+						// VACUUM can succeed while a reader pins plaintext WAL frames. Keep the marker and let onLive retry.
+						if (checkpoint?.busy !== 0 || checkpoint.log !== 0)
+							throw new Error("providers: could not truncate the WAL after migrating credentials");
 						await self.tx(async (tx) => {
 							tx.delete(migrations, { name: CREDENTIAL_MIGRATION });
 							return null;

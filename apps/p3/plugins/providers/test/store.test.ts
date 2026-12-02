@@ -54,8 +54,8 @@ const valid = (access: string): Extract<Credential, { type: "oauth" }> => ({
 });
 
 /**
- * The things plugin's test host with the providers plugin and `more`; its store, a reload of the providers, and login
- * `thing`'s row as the store's file holds it.
+ * The things plugin's test host with the providers plugin and `more`; its store, a reload of the providers, and the
+ * login and migration rows as the store's file holds them.
  */
 async function served(t: TestContext, more: readonly PluginFacet<P3Principal>[] = []) {
 	const w = await providersWorld(context, more);
@@ -66,6 +66,15 @@ async function served(t: TestContext, more: readonly PluginFacet<P3Principal>[] 
 		store: () => w.host.get(LoginStore, {}, context),
 		catalogs: () => w.host.get(CatalogStore, {}, context),
 		reload: () => w.reload(PROVIDERS, context),
+		migrationPending: () => {
+			const database = new DatabaseSync(w.path, { readOnly: true });
+			try {
+				const select = 'SELECT name FROM "providers.store:providers.migrations" WHERE name = ?';
+				return database.prepare(select).get("credentials.v3") !== undefined;
+			} finally {
+				database.close();
+			}
+		},
 		stored: (thing: string) => {
 			const database = new DatabaseSync(w.path, { readOnly: true });
 			try {
@@ -290,14 +299,12 @@ describe("storing a credential", () => {
 		await host.makePlaintext("t", valid(marker));
 		assert.equal(host.stored("t").secret, null);
 		await host.reload();
-		await new Promise((resolve) => setTimeout(resolve, 50));
-		assert.deepEqual(host.errors, []);
-		const migrated = await eventually(
-			async () => host.stored("t"),
-			(row) => row.credential === "null" && typeof row.secret === "string",
+		await eventually(
+			() => host.stored("t"),
+			(row) => row.credential === "null" && typeof row.secret === "string" && !host.migrationPending(),
 			2_000,
 		);
-		assert.equal(typeof migrated.secret, "string");
+		assert.deepEqual(host.errors, []);
 		assert.equal((await (await host.store()).authorize({ thing: "t" }, context)).auth.apiKey, marker);
 		for (const suffix of ["", "-wal", "-shm"]) {
 			try {
@@ -309,6 +316,45 @@ describe("storing a credential", () => {
 				if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
 			}
 		}
+	});
+
+	it("keeps cleanup pending while a reader pins the plaintext WAL and finishes when the reader closes", async (t) => {
+		const { plugin } = gated();
+		const host = await served(t, [plugin]);
+		const marker = "MIGRATION-BUSY-CHECKPOINT-3f2504e0";
+		await (await host.store()).create({ thing: "t", provider: "gated", credential: valid(marker) }, context);
+		await host.makePlaintext("t", valid(marker));
+		const wal = `${host.path}-wal`;
+		assert.ok(readFileSync(wal).includes(marker));
+
+		const reader = new DatabaseSync(host.path, { readOnly: true });
+		let token: string;
+		try {
+			reader.exec("BEGIN");
+			const select = 'SELECT credential FROM "providers.store:providers.logins" WHERE thing = ?';
+			assert.ok(String(reader.prepare(select).get("t")?.credential).includes(marker));
+			await host.reload();
+			const row = await eventually(
+				() => host.stored("t"),
+				(row) => typeof row.secret === "string" && (host.errors.length > 0 || !host.migrationPending()),
+			);
+			assert.ok(host.migrationPending(), "cleanup finished despite a reader pinning the plaintext WAL");
+			assert.equal(host.errors[0]?.kind, "routine_failed");
+			assert.ok(readFileSync(wal).includes(marker));
+			assert.equal(row.credential, "null");
+			token = String(row.secret);
+		} finally {
+			reader.close();
+		}
+
+		await eventually(
+			() => host.migrationPending(),
+			(pending) => !pending,
+		);
+		assert.equal(host.stored("t").secret, token, "cleanup did not migrate the login a second time");
+		assert.equal((await (await host.store()).authorize({ thing: "t" }, context)).auth.apiKey, marker);
+		assert.ok(!readFileSync(host.path).includes(marker));
+		assert.ok(!readFileSync(wal).includes(marker));
 	});
 });
 
