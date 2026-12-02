@@ -79,7 +79,9 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 					[],
 				);
 				await page.browser.click("[data-sheet-close]");
-				await page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
+				await page.browser.wait(
+					`document.querySelector("[data-sheet-frame]") === null && history.state?.p4sheet === undefined`,
+				);
 				const pat = await writes.person("Pat");
 				await page.open(`/w/${A}/p/${pat}`);
 				await page.browser.wait(`document.querySelector("[data-person='${pat}']") !== null`);
