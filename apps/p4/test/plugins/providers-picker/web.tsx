@@ -1,9 +1,11 @@
 // The model picker's page for its browser tests (test code): a home view with pickers in each state, on fixed rows: one
 // to choose with (its choice shown beside it), one read-only, one loading, one with no models, one whose value is not
-// offered. Its own home view sorts first (`p4-providers-picker`), so the page opens on it.
+// offered. Its own home view sorts first (`p4-providers-picker`), so the page opens on it. With `localStorage`'s
+// `providers-picker.hooks` set (`{ workspace, session }`) it shows instead what the hooks answer: `useNewSessionModels`
+// of the workspace from two components, and `useSessionModels` of the session.
 
 import { defineFacet, defineMessages, type ModelChoice, Translations } from "@earendil-works/p4/v1";
-import { homeView, ModelPicker } from "@earendil-works/p4/v1/web";
+import { homeView, ModelPicker, useNewSessionModels, useSessionModels } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 
 const messages = defineMessages("providers-picker", { en: { home: "Picker" } });
@@ -31,8 +33,49 @@ export default defineFacet((_host, self) => {
 	homeView(self, { view: "providers-picker.home", title: messages.message("home"), View: Pickers });
 });
 
-/** The pickers. */
+/** Where the test names what the hooks are asked for. */
+const HOOKS = "providers-picker.hooks";
+
+/** The pickers, or the hooks' answers when the test asks for them. */
 function Pickers() {
+	// The test sets what the hooks are asked for before it opens the page (the home's address keeps no query).
+	const asked = localStorage.getItem(HOOKS);
+	if (asked !== null) {
+		const { workspace, session } = JSON.parse(asked) as { workspace: string; session: string };
+		return <Hooks session={session} workspace={workspace} />;
+	}
+	return <Choosing />;
+}
+
+/** What the hooks answer: a new session's models in `workspace` (twice, as two components ask), a session's. */
+function Hooks({ workspace, session }: { readonly workspace: string; readonly session: string | undefined }) {
+	return (
+		<div>
+			<NewRows id="one" workspace={workspace} />
+			<NewRows id="two" workspace={workspace} />
+			<SessionRows session={session} />
+		</div>
+	);
+}
+
+/** `useNewSessionModels(workspace)` as JSON (`undefined` while loading or denied). */
+function NewRows({ id, workspace }: { readonly id: string; readonly workspace: string }) {
+	const rows = useNewSessionModels(workspace);
+	return (
+		<pre data-rows={id}>
+			{rows === undefined ? "undefined" : JSON.stringify(rows.map(({ models }) => models.map((model) => model.id)))}
+		</pre>
+	);
+}
+
+/** `useSessionModels(session)` as JSON. */
+function SessionRows({ session }: { readonly session: string | undefined }) {
+	const rows = useSessionModels(session);
+	return <pre data-rows="session">{rows === undefined ? "undefined" : JSON.stringify(rows)}</pre>;
+}
+
+/** The pickers in each state. */
+function Choosing() {
 	const [value, setValue] = useState<ModelChoice | null>(null);
 	return (
 		<div>
