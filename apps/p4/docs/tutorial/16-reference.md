@@ -271,7 +271,7 @@ What the tables leave out, with the target API's section:
    calls gives its own `beforeTool` hook (chapter 14).
 6. **Where the coding app asks for the first login, and what a project's start folder does** ([ERNDL-1275 p4: Coding
    app: the coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275)): both
-   ran in a workspace kind's `made`, which goes (chapters 10, 12).
+   ran in a workspace kind's `made`, which is gone (chapters 10, 12).
 7. **Starter things that aren't fixed, and work after a workspace's make** ([ERNDL-1408 p4: starter things an app's
    workspace comes with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)):
    a new project's Defaults and Project rules are made by people until then (chapter 12).
