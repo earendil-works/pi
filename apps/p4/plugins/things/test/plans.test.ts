@@ -156,9 +156,10 @@ describe("the plans of the things store's queries", () => {
 				},
 			]) {
 				for (const plan of await plansOf(write)) {
-					// A cache's read-back binds its keys as one JSON array (`json_each`, aliased `j`): a scan of that array only.
+					// A cache's read-back binds its keys as one JSON array (`json_each`, aliased `j`): a scan of that array only;
+					// a bloom filter over it is a filter, not a scan.
 					for (const step of plan.filter(
-						(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE)/.test(each),
+						(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE|CREATE BLOOM FILTER)/.test(each),
 					)) {
 						assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
 					}
