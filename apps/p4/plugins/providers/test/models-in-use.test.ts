@@ -195,6 +195,28 @@ describe("the models in use", () => {
 		});
 	});
 
+	it("calls each refresh once per change, also one that listens again as the part is given again", async () => {
+		await withSession(async ({ session, held, models }) => {
+			const inUse = new ModelsInUse(
+				() => choosing(held.thing, models[0]!),
+				() => recordingCode().entry,
+			);
+			let refreshes = 0;
+			// The harness gives the part again at a refresh, and the new give's `again` listens anew.
+			const listen = () =>
+				inUse.listen(() => {
+					refreshes++;
+					listen();
+				});
+			listen();
+			const { context: give, cancel } = withCancel(context);
+			inUse.attach(harnessSession(session), give);
+			await inUse.ready([held], within("the models", context));
+			assert.equal(refreshes, 1);
+			cancel();
+		});
+	});
+
 	it("reports a model the provider doesn't offer and doesn't wait for it", async () => {
 		await withSession(async ({ session, held }) => {
 			const inUse = new ModelsInUse(

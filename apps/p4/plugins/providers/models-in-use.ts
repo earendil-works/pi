@@ -318,7 +318,8 @@ export class ModelsInUse {
 
 	/** The definitions changed: the parts are given again (a new `Models`), the waits wake. */
 	#changed(): void {
-		for (const refresh of this.#listeners) refresh();
+		// The listeners now: a refresh gives the part again, whose `again` adds its own listener during this loop.
+		for (const refresh of [...this.#listeners]) refresh();
 		this.#wake();
 	}
 
