@@ -4,18 +4,19 @@
 // opened, closed and picked from, the View sheet's choice, the corner sheet's own page, the account menu). A browser's
 // back transition (Chrome on Android) shows an entry as it was last painted; that transition itself plays only on a
 // phone and is checked there by hand: headless Chromium plays none. Frame by frame (the page's animation frames held,
-// so a click, a Back or a rotation lands inside a wait): a menu's navigation waits for a painted frame without the menu;
-// reopening the menu or Back in that wait drops it; a navigation whose menu went (a rotation) still goes, with nothing
-// open; an opening sheet whose bar went leaves no entry; a second tap opens nothing more, Back before it shows leaves
-// nothing; a click in a sheet's close wait goes after the close, from the base entry. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// so a click, a Back or a rotation lands inside a wait): a menu's navigation waits for a painted frame without the
+// menu; reopening the menu or Back in that wait drops it; a navigation whose menu went (a rotation) still goes, with
+// nothing open; an opening sheet whose bar went leaves no entry; a second tap opens nothing more, Back before it shows
+// leaves nothing; a click in a sheet's close wait goes after the close, from the base entry; reopening a menu during
+// its closing animation drops its pick; Forward in a pick's wait drops it, a second pick supersedes it; an open menu
+// closes when the person goes Back. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, type Browser, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { at, chromePage, historyMoves, recordHistory } from "./chrome-page.ts";
 
-/** Asserts the page moved its history since the last check, and never with a popup shown; answers how many moves so far. */
+/** Asserts the page moved its history since the last check, never with a popup shown; answers how many moves so far. */
 async function noneWithPopup(page: OpenedPage, since: number, flow: string): Promise<number> {
 	const moves = await historyMoves(page);
 	const these = moves.slice(since);
@@ -36,7 +37,7 @@ describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-view-menu]") !== null`);
 			let seen = (await historyMoves(page)).length;
 			await page.browser.click("[data-account-menu]");
-			await page.browser.click("[data-account-popup] [data-account-me]");
+			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-me]");
 			await at(page, "/me");
 			seen = await noneWithPopup(page, seen, "the account menu's own page");
 			await page.browser.back();
@@ -98,7 +99,7 @@ describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 				await at(page, `/w/${A}?view=test-app.wide`);
 				seen = await noneWithPopup(page, seen, "a choice from the View sheet");
 				await page.browser.click("[data-account-menu]");
-				await page.browser.click("[data-account-popup] [data-account-me]");
+				await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-me]");
 				await at(page, "/me");
 				seen = await noneWithPopup(page, seen, "the account menu's own page");
 				await page.open(`/w/${A}?view=test-app.whole`);
@@ -148,8 +149,8 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 			const { browser } = page;
 			await page.open("/");
 			await browser.click("[data-account-menu]");
-			await browser.settled("[data-account-popup]");
-			await holdFrames(browser, `!document.querySelector("[data-account-popup]")`);
+			await browser.settled(":is([data-account-popup], [data-account-sheet])");
+			await holdFrames(browser, `!document.querySelector(":is([data-account-popup], [data-account-sheet])")`);
 			await browser.click("[data-account-me]");
 			await browser.wait(`${NO_POPUP} && window.framesWaiting.length > 0`);
 			assert.equal(await browser.evaluate("location.pathname"), "/", "not before the closed menu was painted");
@@ -164,13 +165,13 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 			await recordHistory(page);
 			await page.open("/");
 			await browser.click("[data-account-menu]");
-			await browser.settled("[data-account-popup]");
-			await holdFrames(browser, `!document.querySelector("[data-account-popup]")`);
+			await browser.settled(":is([data-account-popup], [data-account-sheet])");
+			await holdFrames(browser, `!document.querySelector(":is([data-account-popup], [data-account-sheet])")`);
 			await browser.click("[data-account-me]");
 			await browser.wait(`${NO_POPUP} && window.framesWaiting.length > 0`);
 			await browser.evaluate("window.passFrames()");
 			await browser.click("[data-account-menu]");
-			await browser.wait(`document.querySelector("[data-account-popup]") !== null`);
+			await browser.wait(`document.querySelector(":is([data-account-popup], [data-account-sheet])") !== null`);
 			await browser.evaluate("window.resumeFrames()");
 			await browser.evaluate(AFTER_FRAMES);
 			assert.deepEqual(
@@ -189,8 +190,8 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 			await browser.click(`[data-switcher-root="${A}"]`);
 			await at(page, `/w/${A}?view=test-app.app`);
 			await browser.click("[data-account-menu]");
-			await browser.settled("[data-account-popup]");
-			await holdFrames(browser, `!document.querySelector("[data-account-popup]")`);
+			await browser.settled(":is([data-account-popup], [data-account-sheet])");
+			await holdFrames(browser, `!document.querySelector(":is([data-account-popup], [data-account-sheet])")`);
 			await browser.click("[data-account-me]");
 			await browser.wait(`${NO_POPUP} && window.framesWaiting.length > 0`);
 			await browser.back();
@@ -210,8 +211,8 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 				const { browser } = page;
 				await page.open("/");
 				await browser.click("[data-account-menu]");
-				await browser.settled("[data-account-popup]");
-				await holdFrames(browser, `!document.querySelector("[data-account-popup]")`);
+				await browser.settled(":is([data-account-popup], [data-account-sheet])");
+				await holdFrames(browser, `!document.querySelector(":is([data-account-popup], [data-account-sheet])")`);
 				await browser.click("[data-account-me]");
 				await browser.wait(`${NO_POPUP} && window.framesWaiting.length > 0`);
 				await browser.size(DESKTOP);
@@ -301,5 +302,95 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 			},
 			{ viewport: PHONE },
 		);
+	});
+	// Astra, ERNDL-1271 polish round 2: the menu reopened while its closing animation still ran kept its pick.
+	it("reopening the menu during its closing animation drops the pick", async () => {
+		await chromePage("anna", async (page) => {
+			const { browser } = page;
+			await page.open("/");
+			await browser.click("[data-account-menu]");
+			await browser.settled(":is([data-account-popup], [data-account-sheet])");
+			// The closing animation held, then finished as usual.
+			await browser.evaluate(
+				`window.closing = document.querySelector(":is([data-account-popup], [data-account-sheet])").animate([{ opacity: 1 }, { opacity: 0.99 }], { duration: 1000 }); window.closing.pause()`,
+			);
+			await browser.click("[data-account-me]");
+			await browser.wait(
+				`document.querySelector("[data-account-menu]").getAttribute("aria-expanded") === "false" && document.querySelector(":is([data-account-popup], [data-account-sheet])") !== null`,
+			);
+			await browser.click("[data-account-menu]");
+			await browser.wait(`document.querySelector("[data-account-menu]").getAttribute("aria-expanded") === "true"`);
+			await browser.evaluate("window.closing.finish()");
+			await browser.escape();
+			await browser.wait(`document.querySelector(":is([data-account-popup], [data-account-sheet])") === null`);
+			await browser.evaluate(AFTER_FRAMES);
+			assert.equal(await browser.evaluate("location.pathname"), "/");
+		});
+	});
+
+	// Astra, ERNDL-1271 polish round 2: an open menu followed the browser's Back onto another page.
+	it("an open menu closes when the person goes Back", async () => {
+		await chromePage("anna", async (page, { A }) => {
+			const { browser } = page;
+			await page.open("/");
+			await browser.click("[data-switcher]");
+			await browser.click(`[data-switcher-root="${A}"]`);
+			await at(page, `/w/${A}?view=test-app.app`);
+			await browser.click("[data-account-menu]");
+			await browser.settled(":is([data-account-popup], [data-account-sheet])");
+			await browser.back();
+			await at(page, "/");
+			await browser.wait(`document.querySelector(":is([data-account-popup], [data-account-sheet])") === null`);
+		});
+	});
+
+	it("Forward in a pick's wait drops the pick; a second pick supersedes the first", async () => {
+		await chromePage("anna", async (page, { A }) => {
+			const { browser } = page;
+			const hold = `(() => {
+				const native = requestAnimationFrame.bind(window);
+				const held = [];
+				window.requestAnimationFrame = (frame) => (document.querySelector(":is([data-account-popup], [data-account-sheet])") ? native(frame) : held.push(frame));
+				window.framesWaiting = held;
+				window.passFrames = () => { window.requestAnimationFrame = native; };
+				window.resumeFrames = () => { window.requestAnimationFrame = native; for (const frame of held.splice(0)) native(frame); };
+			})()`;
+			await page.open("/");
+			await browser.click("[data-switcher]");
+			await browser.click(`[data-switcher-root="${A}"]`);
+			await at(page, `/w/${A}?view=test-app.app`);
+			await browser.back();
+			await at(page, "/");
+			await browser.click("[data-account-menu]");
+			await browser.settled(":is([data-account-popup], [data-account-sheet])");
+			await browser.evaluate(hold);
+			await browser.click("[data-account-me]");
+			await browser.wait(
+				`window.framesWaiting.length > 0 && document.querySelector(":is([data-account-popup], [data-account-sheet])") === null`,
+			);
+			await browser.forward();
+			await at(page, `/w/${A}?view=test-app.app`);
+			await browser.evaluate("window.resumeFrames()");
+			await browser.evaluate(AFTER_FRAMES);
+			await at(page, `/w/${A}?view=test-app.app`);
+			await browser.back();
+			await at(page, "/");
+			const start = (await browser.history()).index;
+			await browser.click("[data-account-menu]");
+			await browser.settled(":is([data-account-popup], [data-account-sheet])");
+			await browser.evaluate(hold);
+			await browser.click("[data-account-me]");
+			await browser.wait(
+				`window.framesWaiting.length > 0 && document.querySelector(":is([data-account-popup], [data-account-sheet])") === null`,
+			);
+			await browser.evaluate("window.passFrames()");
+			await browser.click("[data-switcher]");
+			await browser.click(`[data-switcher-root="${A}"]`);
+			await at(page, `/w/${A}?view=test-app.app`);
+			await browser.evaluate("window.resumeFrames()");
+			await browser.evaluate(AFTER_FRAMES);
+			await at(page, `/w/${A}?view=test-app.app`);
+			assert.equal((await browser.history()).index, start + 1);
+		});
 	});
 });

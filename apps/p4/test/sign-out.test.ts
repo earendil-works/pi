@@ -35,7 +35,9 @@ async function signedIn(fn: (page: OpenedPage) => Promise<void>): Promise<void> 
 function left(page: OpenedPage): Promise<readonly string[]> {
 	return page.server.host.root(
 		async (ctx) =>
-			(await (await ctx.get(SignIns, {})).rows.ofPerson.page({ person: "anna" }, 10, ctx)).items.map(({ id }) => id),
+			(await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: "anna" }, 10, ctx)).items.map(
+				({ id }) => id,
+			),
 		context,
 	);
 }
@@ -61,7 +63,7 @@ function anotherTab(page: OpenedPage): Promise<{ readonly id: string; readonly t
 /** Clicks the account menu's Sign out. */
 async function signOut(page: OpenedPage): Promise<void> {
 	await page.browser.click("[data-account-menu]");
-	await page.browser.click("[data-account-popup] [data-account-sign-out]");
+	await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
 }
 
 describe("signing the page out", { skip: BROWSER_SKIP }, () => {

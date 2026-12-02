@@ -1,10 +1,10 @@
 // The page's history owner (`src/api/v1/page-history.ts`) on a recorded window (`recorded-window.ts`): an idle owner
 // moves at once; a move that leaves an entry waits while a menu is registered and until the page was painted after it
 // changed (two frames, the paint pinned frame by frame); moves run in the order asked, a traversal holding the ones
-// after it until it committed; a replace runs at once, also with a menu open, and after a pending traversal (before a
-// pending push); the newest push wins, a menu opening drops a pending push, the person's traversal drops every pending
-// move; a navigation closes the registered menus and what `onNavigate` registered, before its push; one owner per window,
-// gone with it.
+// after it until it committed; a replace runs at once, also with a menu open, and after a pending or started traversal
+// (in the order asked, before a pending push); the newest push wins, a menu opening drops a pending push, the person's
+// traversal drops every pending move; a navigation closes the registered menus and what `onNavigate` registered, before
+// its push; one owner per window, gone with it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -80,6 +80,51 @@ describe("the page's history moves", () => {
 		assert.deepEqual(window.urls(), ["/a?v=2", "/a?v=1"], "on the entry landed on, before the push");
 		window.paint();
 		assert.deepEqual(window.urls(), ["/a?v=2", "/b"]);
+	});
+
+	// Astra, ERNDL-1271 polish round 2: two replaces during a close landed backwards.
+	it("replaces asked during a traversal run after it in the order asked, pending or started", async () => {
+		for (const started of [false, true]) {
+			const window = new RecordedWindow([{ url: "/a" }, { url: "/a" }]);
+			const history = new PageHistory(window);
+			if (!started) history.changed();
+			history.traverse("e0");
+			history.push("/b", plain);
+			history.replace("/a?v=1", plain);
+			history.replace("/a?v=2", plain);
+			window.paint();
+			await turn();
+			assert.equal(window.entries[0]!.url, "/a?v=2", started ? "started" : "pending");
+			window.paint();
+			assert.deepEqual(window.urls(), ["/a?v=2", "/b"]);
+		}
+	});
+
+	// Astra, ERNDL-1271 polish round 2: a menu reopened during its closing animation kept its pick.
+	it("a menu registered again while still registered drops a pending push; the gate stays shut", () => {
+		const window = new RecordedWindow([{ url: "/a" }]);
+		const history = new PageHistory(window);
+		const release = history.popup(() => undefined);
+		history.push("/me", plain);
+		release();
+		const again = history.popup(() => undefined);
+		window.paint(4);
+		assert.deepEqual(window.urls(), ["/a"], "dropped, and nothing moves while it is registered");
+		again();
+		window.paint();
+		assert.deepEqual(window.urls(), ["/a"]);
+	});
+
+	// Astra, ERNDL-1271 polish round 2: an open menu followed the browser's Back onto another page.
+	it("the person's traversal closes the menus on screen", () => {
+		const window = new RecordedWindow([{ url: "/" }, { url: "/w" }]);
+		const history = new PageHistory(window);
+		let open = true;
+		history.popup(() => {
+			open = false;
+		});
+		window.traverse(-1);
+		assert.equal(open, false);
 	});
 
 	it("the newest push wins; a menu opening drops a pending push", () => {

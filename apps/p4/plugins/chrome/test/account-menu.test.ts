@@ -34,9 +34,9 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			await page.open("/");
 			await page.browser.click("[data-account-menu]");
 			await page.browser.wait(
-				`document.querySelector("[data-account-popup]")?.textContent.includes("Signed in as anna")`,
+				`document.querySelector(":is([data-account-popup], [data-account-sheet])")?.textContent.includes("Signed in as anna")`,
 			);
-			await page.browser.click("[data-account-popup] [data-account-me]");
+			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-me]");
 			await at(page, "/me");
 		});
 	});
@@ -47,7 +47,7 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
 			await page.browser.evaluate(WATCH_ERRORS);
 			await page.browser.click("[data-account-menu]");
-			await page.browser.click("[data-account-popup] [data-account-sign-out]");
+			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
 			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
 			assert.equal(await page.browser.evaluate(TOKEN), null);
 			assert.equal(await page.browser.evaluate(`sessionStorage.getItem("flashed")`), null);
@@ -61,17 +61,19 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
 			await failSignOut(page, 500);
 			await page.browser.click("[data-account-menu]");
-			await page.browser.click("[data-account-popup] [data-account-sign-out]");
+			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
 			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_FAILED)}`);
 			assert.notEqual(await page.browser.evaluate(TOKEN), null);
 			assert.equal(await page.browser.evaluate(`document.querySelector(".p4-signed-out") === null`), true);
 			// The menu stayed open: Sign out is beside the failure, to try again.
 			assert.equal(
-				await page.browser.evaluate(`document.querySelector("[data-account-popup] [data-chrome-error]") !== null`),
+				await page.browser.evaluate(
+					`document.querySelector(":is([data-account-popup], [data-account-sheet]) [data-chrome-error]") !== null`,
+				),
 				true,
 			);
 			await restoreSignOut(page);
-			await page.browser.click("[data-account-popup] [data-account-sign-out]");
+			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
 			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
 			assert.equal(await page.browser.evaluate(TOKEN), null);
 		});
@@ -83,7 +85,7 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
 			await failSignOut(page, 403);
 			await page.browser.click("[data-account-menu]");
-			await page.browser.click("[data-account-popup] [data-account-sign-out]");
+			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
 			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_REFUSED)}`);
 			assert.notEqual(await page.browser.evaluate(TOKEN), null);
 		});
@@ -95,7 +97,7 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
 			await page.server.stop(context);
 			await page.browser.click("[data-account-menu]");
-			await page.browser.click("[data-account-popup] [data-account-sign-out]");
+			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
 			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_FAILED)}`);
 			assert.notEqual(await page.browser.evaluate(TOKEN), null);
 			// The page logs its link's failures while the server is gone.
@@ -122,7 +124,9 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			})`);
 			assert.ok(sizes.end <= sizes.width && sizes.scrollWidth === sizes.width, JSON.stringify(sizes));
 			await page.browser.click("[data-account-menu]");
-			await page.browser.wait(`document.querySelector("[data-account-popup] [data-account-sign-out]") !== null`);
+			await page.browser.wait(
+				`document.querySelector(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]") !== null`,
+			);
 		} finally {
 			await page.close(context);
 		}
@@ -154,9 +158,9 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-connection]")?.textContent === "Connected"`);
 			await failSignOut(page, 403);
 			await page.browser.click("[data-account-menu]");
-			await page.browser.click("[data-account-popup] [data-account-sign-out]");
+			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
 			const READ = `(() => {
-				const line = document.querySelector("[data-account-popup] [data-chrome-error]");
+				const line = document.querySelector(":is([data-account-popup], [data-account-sheet]) [data-chrome-error]");
 				if (line === null) return null;
 				const box = line.getBoundingClientRect();
 				return {
@@ -170,13 +174,13 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(await page.browser.evaluate(READ), { text: SIGN_OUT_REFUSED, whole: true, bar: true });
 			// Closed and reopened, the menu still says why.
 			await page.browser.click("[data-account-menu]");
-			await page.browser.wait(`document.querySelector("[data-account-popup]") === null`);
+			await page.browser.wait(`document.querySelector(":is([data-account-popup], [data-account-sheet])") === null`);
 			await page.browser.click("[data-account-menu]");
 			// The menu places itself again around its new line: within the window, the line whole.
 			await page.browser.wait(`${READ}?.text === ${JSON.stringify(SIGN_OUT_REFUSED)} && ${READ}.whole`);
 			assert.deepEqual(await page.browser.evaluate(READ), { text: SIGN_OUT_REFUSED, whole: true, bar: true });
 			await restoreSignOut(page);
-			await page.browser.click("[data-account-popup] [data-account-sign-out]");
+			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
 			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
 			// The page logs the failed plugin's build.
 			page.browser.errors.splice(0);
