@@ -282,9 +282,9 @@ export type ProcessTree =
  * command also takes it, so it fails with Node's spawn error (ENOENT) instead of an exit code.
  *
  * Processes started by a Store (MSIX) app leave every job: Windows starts them outside the app's package environment.
- * pi-job keeps them in it, and so in the job, when the shell itself is a Store app (the Store's pwsh). A Store app the
- * command starts (for example Store Python) still loses its children; while it runs, `taskkill /T` finds them through
- * it.
+ * pi-job works around this when the shell itself is a Store app (the Store's pwsh, PowerShell/PowerShell#27565) by
+ * keeping them in it, and so in the job. A Store app the command starts still loses its children; while it runs,
+ * `taskkill /T` finds them through it.
  */
 export function spawnProcessTree(command: string, args: string[], options: SpawnOptions): ProcessTree {
 	const helper = process.platform === "win32" ? getUsableWindowsJobHelper() : undefined;
@@ -337,7 +337,8 @@ function jobTree(child: ChildProcess, helper: string, jobName: string): ProcessT
 			// taskkill /T on pi-job reaches the command while pi-job runs, also when pi-job could not put it in
 			// a job, and processes that left the job, through their parents. It runs to its end first: `terminate`
 			// would end those parents and orphan what they started. `terminate` then reaches processes left in
-			// the job after the command exited.
+			// the job after the command exited. Only children of Store apps leave the job, so the ordering can go
+			// once Windows keeps them in their caller's jobs (see spawnProcessTree).
 			if (isRunning(child)) spawnCleanup(getTaskkillPath(), ["/F", "/T", "/PID", String(child.pid)], terminateJob);
 			else terminateJob();
 		},

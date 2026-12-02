@@ -279,7 +279,7 @@ static WCHAR lower(WCHAR c) {
 }
 
 // Store (MSIX) apps such as the Microsoft Store's pwsh live under a WindowsApps directory, as do their execution
-// aliases in %LOCALAPPDATA%\Microsoft\WindowsApps.
+// aliases in %LOCALAPPDATA%\Microsoft\WindowsApps. Only used for the Store workaround in create_command.
 static int is_store_app(const WCHAR* command_line) {
     const WCHAR* end = skip_program(command_line);
     const WCHAR* needle = L"\\windowsapps\\";
@@ -296,12 +296,16 @@ static int is_store_app(const WCHAR* command_line) {
 }
 
 // Starts the command with only `handles` (its standard handles) inherited, in `job` from its first instruction when
-// `job` is not NULL, with `flags` added to the creation flags. Inheriting every inheritable handle would hand background processes copies of pi's output
-// pipes, which they keep open after redirecting their own output, so pi would wait for them (Node's direct spawn
-// passes the standard handles only). Children of a Store app leave every job by default, because Windows starts
-// them outside the app's package environment; DISABLE_PROCESS_TREE keeps them in it, and so in the job. Store
-// PowerShell does not virtualize writes, so its children see the same files and registry. The policy also applies
-// to their descendants, so it is only set for a Store app shell.
+// `job` is not NULL, with `flags` added to the creation flags. Inheriting every inheritable handle would hand
+// background processes copies of pi's output pipes, which they keep open after redirecting their own output, so pi
+// would wait for them (Node's direct spawn passes the standard handles only).
+//
+// Workaround for Store (MSIX) PowerShell (PowerShell/PowerShell#27565): Windows starts the children of a packaged
+// desktop app outside the app's package environment and outside every job of its caller, so pi could not kill them.
+// DISABLE_PROCESS_TREE keeps them in the package environment, and so in the job. They then run with PowerShell's
+// package identity; Store PowerShell does not virtualize writes, so they see the same files and registry. The
+// policy is inherited by their descendants, so it is only set for a Store app shell. Remove it, with is_store_app,
+// once MSIX PowerShell keeps its children in the caller's jobs (or Windows offers a way to ask for that).
 static BOOL create_command(WCHAR* command_line, HANDLE* handles, int handle_count, HANDLE job, DWORD flags,
     STARTUPINFOEXW* startup, PROCESS_INFORMATION* process) {
     SIZE_T attribute_size = 0;
