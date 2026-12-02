@@ -28,9 +28,9 @@
 #   tools/vm ps '<command>'     run a PowerShell command in the VM (session 0: no desktop)
 #   tools/vm ssh                interactive shell in the VM
 #
-# The VM's checkout and published app are shared by every session on this Mac: a publish and a measure hold a lock
-# from before their sync to their last write, and every sync refuses while another holds it (the error names the
-# lock's file, to remove by hand when its holder was killed outright).
+# The VM's checkout and published app are shared by every session on this Mac: a command that syncs holds a lock from
+# its sync to its end, a publish and a measure from before their sync to their last write, and one that finds it held
+# by another refuses (the error names the lock's file, to remove by hand when its holder was killed outright).
 #
 # Settings: PI_WIN_TARGET; PI_WIN_STATE (SSH key and known hosts, default ~/.config/pi-windows);
 # PI_WIN_QEMU_DIR (default ~/Developer/VMs/win11), PI_WIN_QEMU_USER (default: your user name on the Mac);
@@ -210,11 +210,10 @@ exit \$code"
 
 # The app's folder, without build output; what is no longer on the Mac goes in the VM too (the build compiles every file
 # it finds), the build output stays.
+# Under the lock, held from here to the command's end unless this run holds it already.
 sync() {
-	ps "\$held = Get-Content '$LOCK' -ErrorAction SilentlyContinue
-if (\$held -and \$held -ne '$LOCK_ID') {
-Write-Error \"sync: \$held holds the VM's checkout and published app; if it no longer runs, remove $LOCK\" }
-New-Item -ItemType Directory -Force '$REMOTE' | Out-Null
+	[ -n "$LOCK_ID" ] || lock "$cmd"
+	ps "New-Item -ItemType Directory -Force '$REMOTE' | Out-Null
 Get-ChildItem '$REMOTE' -Recurse -File | Where-Object { \$_.FullName -notmatch '\\\\(bin|obj|TestResults)\\\\' } | Remove-Item -Force"
 	COPYFILE_DISABLE=1 tar -czf - -C "$APP" --exclude bin --exclude obj --exclude .vs --exclude TestResults . |
 		"${SSH[@]}" "tar -xzf - -C ${REMOTE//\\//}"
@@ -310,23 +309,21 @@ check_rid() {
 	esac
 }
 
-# The VM's checkout and published app, held by one publish or measure at a time (its id inside, LOCK_ID while this run
-# holds it), from before its sync to its last write.
+# The VM's checkout and published app, held by one run at a time (its id inside, LOCK_ID while this run holds it):
+# a command that syncs, a publish or a measure.
 LOCK="$PUBLISH.lock"
 LOCK_ID=''
 
-# Takes the lock for this run, a $1 (publish or measure), and releases it when bash exits; refused while another holds
-# it.
+# Takes the lock for this run, a $1 (the command), and releases it when bash exits; refused while another holds it.
 lock() {
-	local id
-	id=$1-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')
-	ps "New-Item -ItemType Directory -Force (Split-Path '$LOCK') | Out-Null
-try { New-Item -ItemType File -Path '$LOCK' -Value '$id' -ErrorAction Stop | Out-Null } catch {
-Write-Error \"\$(Get-Content '$LOCK' -ErrorAction SilentlyContinue) holds the VM's checkout and published app; if it no longer runs, remove $LOCK\" }"
-	LOCK_ID=$id
-	# Released only by its holder (global: the trap reads it when bash exits).
+	LOCK_ID=$1-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')
+	# Released only by its holder (global: the trap reads it when bash exits), and armed before the attempt: a lock
+	# taken whose reply SSH lost is released all the same; one refused stays its holder's.
 	UNLOCK="if ((Get-Content '$LOCK' -ErrorAction SilentlyContinue) -eq '$LOCK_ID') { Remove-Item -Force '$LOCK' }"
 	trap 'ps "$UNLOCK"' EXIT
+	ps "New-Item -ItemType Directory -Force (Split-Path '$LOCK') | Out-Null
+try { New-Item -ItemType File -Path '$LOCK' -Value '$LOCK_ID' -ErrorAction Stop | Out-Null } catch {
+Write-Error \"\$(Get-Content '$LOCK' -ErrorAction SilentlyContinue) holds the VM's checkout and published app; if it no longer runs, remove $LOCK\" }"
 }
 
 # Releases the lock; the trap stays armed until the release came back (one again finds the lock not this run's).

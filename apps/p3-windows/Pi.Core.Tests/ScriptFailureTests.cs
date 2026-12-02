@@ -14,26 +14,30 @@ public sealed class ScriptFailureTests
 		// Opus, Astra, review round 3: the model relies on it since it no longer checks itself after a send.
 		var heard = new List<Exception>();
 		var refused = new InvalidOperationException("refused at once");
-		_ = ScriptFailure.ObserveAsync(Task.FromException(refused), heard.Add);
+		var first = ScriptFailure.ObserveAsync(Task.FromException(refused), heard.Add);
 		Assert.AreEqual(0, heard.Count, "not inside the call");
 		thread.Drain();
 		CollectionAssert.AreEqual(new[] { refused }, heard);
+		// Reported, not thrown on: a throw would end the app (Run.Unawaited; Astra, the fixes' re-review).
+		Assert.IsTrue(first.IsCompletedSuccessfully);
 
 		var later = new TaskCompletionSource();
 		var failed = new InvalidOperationException("failed later");
-		_ = ScriptFailure.ObserveAsync(later.Task, heard.Add);
+		var second = ScriptFailure.ObserveAsync(later.Task, heard.Add);
 		Assert.AreEqual(1, heard.Count, "nothing failed yet");
 		later.SetException(failed);
 		thread.Drain();
 		CollectionAssert.AreEqual(new[] { refused, failed }, heard);
+		Assert.IsTrue(second.IsCompletedSuccessfully);
 	});
 
 	[TestMethod]
 	public void AScriptThatRanIsNeverHeardOf() => TestThread.Run(thread =>
 	{
 		var heard = new List<Exception>();
-		_ = ScriptFailure.ObserveAsync(Task.CompletedTask, heard.Add);
+		var ran = ScriptFailure.ObserveAsync(Task.CompletedTask, heard.Add);
 		thread.Drain();
 		Assert.AreEqual(0, heard.Count);
+		Assert.IsTrue(ran.IsCompletedSuccessfully);
 	});
 }
