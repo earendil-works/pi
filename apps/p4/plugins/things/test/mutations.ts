@@ -2698,8 +2698,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a summary change reaches the views whose spec selects its kind, also one that no longer resolved",
 		file: `${T}/world-views.ts`,
-		find: "\t\t\tconst { lines, things } = this.#w.kindsOf(view.spec.of);\n\t\t\treturn kinds.some((kind) => lines.has(kind) || things.has(kind));",
-		replace: '\t\t\treturn kinds.some((kind) => view.selects("line", kind) || view.selects("link", kind));',
+		find: "kinds.some((kind) => this.#w.selects(view.spec.of, kind))",
+		replace: 'kinds.some((kind) => view.selects("line", kind) || view.selects("link", kind))',
 		tests: [`${T}/test/world-views.test.ts`, `${T}/test/row-facts.test.ts`],
 	},
 	{
@@ -2717,10 +2717,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{
-		rule: "a line made or cut forgets the place names at and below it",
+		rule: "a cut forgets the place names at and below it, in its walk",
 		file: `${T}/world-views.ts`,
-		find: "\t\t\t\tthis.#forgetPaths(line.pathText);\n\t\t\t\tthis.#paths.delete(line.workspace);\n",
-		replace: "\t\t\t\tthis.#paths.delete(line.workspace);\n",
+		find: "\t\t\tthis.#paths.delete(at.workspace);\n",
+		replace: "",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{

@@ -192,6 +192,7 @@ export class World {
 				// Only a registered leaf kind is a leaf: a workspace of a kind no plugin registers shows what is in it.
 				isLeaf: (kind) => this.#catalogNow().workspaceKind(kind)?.leaf === true,
 				kindsOf: (of) => this.#kindsOf(of),
+				selects: (of, kind) => selectsKind(of, kind, this.#kinds()),
 				marks,
 				isOwner: (person) => this.c.persons.get({ person })?.owner === 1,
 				partiesOf: (person) => [
@@ -762,11 +763,7 @@ export class World {
 		const things = new Set<string>();
 		const kinds = this.#kinds();
 		for (const kind of this.#catalogNow().kinds) {
-			const selected =
-				of.kind === "all" ||
-				(of.kind === "kinds" && of.kinds.includes(kind.name)) ||
-				(of.kind === "interface" && kind.of === "thing" && kinds.interfaceOf(kind.name) === of.name);
-			if (selected) (kind.of === "workspace" ? lines : things).add(kind.name);
+			if (selectsKind(of, kind.name, kinds)) (kind.of === "workspace" ? lines : things).add(kind.name);
 		}
 		return { lines, things };
 	}
@@ -779,6 +776,18 @@ export class World {
 		if (this.#keeps(id)) this.#make.set(id, rows);
 		return ownHere(entries, kinds, rows);
 	}
+}
+
+/**
+ * Whether `of` selects kind `kind`: every kind, the kinds it names, or those implementing its interface as registered
+ * now (a workspace kind implements none: `interfaceOf` answers `""`).
+ */
+function selectsKind(of: ViewSpec["of"], kind: string, kinds: Kinds): boolean {
+	return (
+		of.kind === "all" ||
+		(of.kind === "kinds" && of.kinds.includes(kind)) ||
+		(of.kind === "interface" && kinds.interfaceOf(kind) === of.name)
+	);
 }
 
 /** Whether a workspace line's change decides access: anything the rules or an own answer read (not `view`, a maker). */

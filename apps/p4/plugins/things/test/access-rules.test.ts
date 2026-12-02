@@ -251,6 +251,8 @@ describe("a checked write at its turn", () => {
 function countCheckReads(t: TestContext, engine: TheWorld): string[] {
 	const reads: string[] = [];
 	for (const [name, cache] of Object.entries(engine.c)) {
+		// Chord's own symbol of a cache's step view (internal, not exported), found by its description: renamed, this
+		// throws below at once rather than counting nothing.
 		const viewAt = Object.getOwnPropertySymbols(Object.getPrototypeOf(cache)).find(
 			(symbol) => symbol.description === "chord.cache.viewAt",
 		)!;

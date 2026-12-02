@@ -7,7 +7,7 @@
 //   `showsPeople` (and its removal, its cut) is also a change of who is present at it, below; a rename changes the
 //   names places are ordered by: a container's, every row's below it (the views ordering by places are built again),
 //   another's, the things linked there (those rows checked again); a move changes every scope (rare: built again); a
-//   line made or cut forgets the names at and below it, and a leaf put back brings the things linked there back;
+//   cut forgets the names at and below it, and a leaf put back brings the things linked there back;
 // - a link or a thing: the thing's row at that link, in the views covering the workspace;
 // - a member or a people switch at W: in the views of the viewers it concerns (by party key; everyone's and the
 //   agents': every viewer), the rows at and under W checked again; a view at or below W, or W a container, is marked
@@ -54,6 +54,8 @@ export type ViewsWorld = Omit<WorldReads, "pathNames" | "knownNames" | "summaryI
 	readonly summaries: SummaryReads;
 	/** The workspace kinds and thing kinds `of` selects now (every one, an interface's, or those named). */
 	kindsOf(of: ViewSpec["of"]): { readonly lines: ReadonlySet<string>; readonly things: ReadonlySet<string> };
+	/** Whether `of` selects kind `kind` now, asked of `of` alone (no walk of the kinds). */
+	selects(of: ViewSpec["of"], kind: string): boolean;
 	/** The declared marks now. */
 	marks(): ReadonlyMap<string, TableItem<Mark>>;
 	/** Whether person `person` is an owner now. */
@@ -197,10 +199,7 @@ export class Views implements WorldReads {
 	 */
 	redeclaredFor(kinds: readonly string[]): void {
 		if (kinds.length === 0) return;
-		const reading = [...this.#views].filter((view) => {
-			const { lines, things } = this.#w.kindsOf(view.spec.of);
-			return kinds.some((kind) => lines.has(kind) || things.has(kind));
-		});
+		const reading = [...this.#views].filter((view) => kinds.some((kind) => this.#w.selects(view.spec.of, kind)));
 		this.#redeclare(reading);
 	}
 
@@ -407,7 +406,9 @@ export class Views implements WorldReads {
 	/**
 	 * A line gone (a cut: its lines below stay cached until the removal's clear sweeps them): every view scoped at it
 	 * or below is built again, and the lines below and the links at it and below leave every view above, in this
-	 * commit. The walk is the subtree's lines and links: what leaves the views.
+	 * commit; the place names at and below it are forgotten (a line put back may come under another name; none is read
+	 * again while it is gone, since no view admits a row below a cut line). The walk is the subtree's lines and links:
+	 * what leaves the views.
 	 */
 	#cut(
 		line: WorkspaceLine,
@@ -417,6 +418,7 @@ export class Views implements WorldReads {
 	): void {
 		const below = [...this.c.workspaces.index("under").get(line.pathText).values()];
 		for (const at of [line, ...below]) {
+			this.#paths.delete(at.workspace);
 			for (const view of this.#here.get(at.workspace) ?? []) rebuild(view);
 			for (const view of this.#deep.get(at.workspace) ?? []) rebuild(view);
 			if (at !== line) {
@@ -475,10 +477,8 @@ export class Views implements WorldReads {
 					} else relinked.push(after.workspace);
 				}
 			} else {
-				// Its names and those of every line below it (cached through a cut, and named after it: a line put
-				// back may come under another name), and its parent's if it was the last below it (its names change
-				// with its role): read anew.
-				this.#forgetPaths(line.pathText);
+				// Its names, and its parent's if it was the last below it (its names change with its role): read anew
+				// (those below a cut line are forgotten by the cut's walk, `#cut`).
 				this.#paths.delete(line.workspace);
 				if (after === undefined && this.c.workspaces.index("children").get(line.parent).size === 0) {
 					this.#paths.delete(line.parent);

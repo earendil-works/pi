@@ -909,6 +909,78 @@ describe("views, fixed cases", () => {
 });
 
 describe("views, counted", () => {
+	for (const [n, held] of [
+		[16, false],
+		[32, false],
+		[32, true],
+	] as const) {
+		it(`${n} lines made at once (place names held: ${held}) walk no subtree for their names`, async (t) => {
+			const { world, caches, put, write } = await setUp(t);
+			if (held) await write((tx) => put.line(tx, "other-session", "p2", { kind: Session.name }));
+			world.views.open("other", {
+				viewer: { kind: "person", person: "owner" },
+				under: "p2",
+				depth: "here",
+				of: { kind: "kinds", kinds: [Session.name] },
+				sort: [],
+				...(held ? { group: "where" as const } : {}),
+			});
+			assert.equal(world.views.held().paths > 0, held);
+			// Every row read through index `under` (a subtree's lines).
+			const under = caches.workspaces.index("under");
+			const get = under.get.bind(under);
+			let visited = 0;
+			t.mock.method(under, "get", (...args: Parameters<typeof get>) => {
+				const rows = get(...args);
+				visited += rows.size;
+				return rows;
+			});
+			// A chain of `n` lines, each below the one before, in one commit (a nested subtree put back).
+			await write((tx) => {
+				let parent = "p1";
+				for (let i = 0; i < n; i++) {
+					put.line(tx, `d${i}`, parent);
+					parent = `d${i}`;
+				}
+			});
+			assert.equal(visited, 0);
+		});
+	}
+
+	it("a summary changed asks each view's spec whether it selects the kind: no walk of the kinds per view", async (t) => {
+		const extras = Array.from({ length: 64 }, (_, i) =>
+			defineWorkspace(`test.extra-${i}`, { leaf: true, makers: "anyone", input: obj({}) }),
+		);
+		const kinds = probeKinds([Session, ...extras], [Pinned, ReadAt]);
+		let visited = 0;
+		const listed = kinds.catalog.kinds;
+		const counted = new Proxy(listed, {
+			get: (target, key) => {
+				if (key !== Symbol.iterator) return Reflect.get(target, key);
+				return function* () {
+					for (const kind of target) {
+						visited++;
+						yield kind;
+					}
+				};
+			},
+		});
+		const { world, summaries } = await setUp(t, { ...kinds, catalog: { ...kinds.catalog, kinds: counted } });
+		for (const [i, kind] of extras.slice(0, 32).entries()) {
+			world.views.open(`v${i}`, {
+				viewer: { kind: "person", person: "owner" },
+				under: "p1",
+				depth: "here",
+				of: { kind: "kinds", kinds: [kind.name] },
+				sort: [],
+			});
+		}
+		visited = 0;
+		const next = defineSummary({ ...Session.info.summary!, version: 2, migrate: () => ({ answeredAt: 0 }) });
+		world.views.redeclaredFor(summaries.notify(new Map([[Session.name, next]]), context));
+		assert.equal(visited, 0);
+	});
+
 	it("a comparison builds no lookup key: things in leaves, grouped by place, read their places by one reused key", async (t) => {
 		const { world, write, put, tables, caches } = await setUp(t);
 		await write((tx) => {
