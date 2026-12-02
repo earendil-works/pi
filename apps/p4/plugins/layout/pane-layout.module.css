@@ -1,4 +1,4 @@
-/* The pane layout's root: fills its host, its form chosen by its own width (container queries for its parts). */
+/* The pane layout's root: fills its host, its form chosen by the viewport (an inline-size container for its parts). */
 .layout {
 	container-type: inline-size;
 	display: flex;

@@ -63,8 +63,9 @@ export type PaneLayoutProps = {
 };
 
 /**
- * The pane layout (target §21): from 48rem of its own width splits the person resizes and tab groups whose tabs they
- * reorder, move and split by dragging; narrower, one pane at a time under a row of chips, a swipe to the neighbour. Both
- * show the same tree. Layouts nest: each takes drops only on its own groups, and a swipe acts on the innermost.
+ * The pane layout (target §21): from 48rem of the viewport splits the person resizes and tab groups whose tabs
+ * they reorder, move and split by dragging; on a phone, one pane at a time under a row of chips, a swipe to the
+ * neighbour. Both show the same tree. Layouts nest: each takes drops only on its own groups, and a swipe acts on the
+ * innermost.
  */
 export const PaneLayout = defineComponent<PaneLayoutProps>("layout.panes");

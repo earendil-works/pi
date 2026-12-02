@@ -6,13 +6,17 @@
 // bar's "+n" menu lists the hidden tabs and shows one picked, both picks moving the history only once their menu is
 // gone. A drag changes the arrangement only: dragging the focused tab or another one to a group's edge adds no history
 // entry and keeps the focus (the address). A bar reads each pane a bounded number of times, however many tabs it has.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Its form is the viewport's: only ever chips on a phone and splits on a desktop, from the first render (every form
+// recorded; light and dark), following the viewport across 48rem. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
+import { attributeValues, LOOKS, recordAttribute } from "../../things/test/page-world.ts";
 import { at, historyMoves, paging, recordHistory } from "../../things/test/test-app-page.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -188,6 +192,42 @@ describe("a drag and the history", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(await page.browser.history(), before, pane);
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-items]").dataset.focused`), "p1");
 			}
+		});
+	});
+});
+
+describe("the layout's form by the viewport", { skip: BROWSER_SKIP }, () => {
+	for (const { viewport, colorScheme } of LOOKS) {
+		const form = viewport.phone ? "chips" : "split";
+		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
+		it(`is only ever ${form} on a ${look}, from its first render`, async () => {
+			await paging(
+				"anna",
+				async (page, { C }) => {
+					await recordAttribute(page, "data-form");
+					await page.open(`/w/${C}/p1?view=test-app.items`);
+					const shown = viewport.phone ? `[data-pane-chip="p1"]` : `[data-pane-tab="p1"]`;
+					await page.browser.wait(`document.querySelector('[data-items] ${shown}') !== null`);
+					assert.deepEqual(await attributeValues(page, "data-form"), [form], "every form the layout took");
+					await page.browser.screenshot(join(SHOTS, `pane-layout-form-${look.replace(", ", "-")}.png`));
+				},
+				{ viewport, colorScheme },
+			);
+		});
+	}
+
+	it("follows the viewport across 48rem: a desktop's splits turn to chips on a phone's width, and back", async () => {
+		await paging("anna", async (page, { C }) => {
+			await page.open(`/w/${C}/p1?view=test-app.items`);
+			await page.browser.wait(`document.querySelector('[data-items] [data-form="split"]') !== null`);
+			await page.browser.size(PHONE);
+			await page.browser.wait(
+				`document.querySelector('[data-items] [data-form="chips"] [data-pane-chip="p1"]') !== null`,
+			);
+			await page.browser.size(DESKTOP);
+			await page.browser.wait(
+				`document.querySelector('[data-items] [data-form="split"] [data-pane-tab="p1"]') !== null`,
+			);
 		});
 	});
 });

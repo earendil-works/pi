@@ -1,4 +1,4 @@
-/* The pane layout below 48rem of its width: Elanor's chips in a row that scrolls sideways, the shown pane's header
+/* The pane layout below 48rem of the viewport: Elanor's chips in a row that scrolls sideways, the shown pane's header
    under them, the shown pane filling the rest. Every element of a pane scrolls up and down and zooms, and leaves the
    sideways swipe to the layout; an element that takes its touches itself sets another touch action. */
 .form {
