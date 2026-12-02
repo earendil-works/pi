@@ -75,8 +75,9 @@ Agents row there, exactly as she withheld Write in chapter 7.
 text in its prompt, a tool in its hands, defaults that apply). Both are ordinary ticks: given, withheld and added up
 the same way, shown in the same Who may table. The difference is only in what the kind's harness part does with them.
 
-Both built-in kinds are declared by the prompt plugin and exported from `@earendil-works/p4/v1`, so an app can seed them
-(make them when a workspace is made, chapter 12):
+Both built-in kinds are declared by the prompt plugin and exported from `@earendil-works/p4/v1`, so an app can make them
+(chapter 12; starter things a new workspace comes with, not fixed, are [ERNDL-1408 p4: starter things an app's
+workspace comes with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)):
 
 ```ts
 // excerpt: prompt/contract.ts

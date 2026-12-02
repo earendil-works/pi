@@ -103,8 +103,8 @@ so your app's own admin pane is built the same way.
     (a guest sees no other members).
 - **Actions** sit in each node's ⋯ menu (a sheet on a long press on a phone) and show only when the reference has the
   member their tick gives, so nothing is offered and then refused: Open, Open to the side, Go to (the target's own
-  address, full page; Back returns), New, Add existing, Rename, Move to, Hide here, Delete or Remove from here, Archive
-  or Restore, Who may, Invite, Copy link.
+  address, full page; Back returns), New, Add existing, Rename (a workspace through `renameWorkspace` on its parent:
+  ERNDL-1379, planned), Move to, Hide here, Delete or Remove from here, Archive or Restore, Who may, Invite, Copy link.
   - **Delete or Remove:** the management row's `onlyHere` says whether this is the thing's only link. The confirm says
     "Delete" then, else "Remove from here", and the page passes what the person confirmed, `unlinkThing({ thing,
     expect })`: if the other link went meanwhile, a confirmed Remove is refused (`last_link`) and the Delete confirm
@@ -113,6 +113,10 @@ so your app's own admin pane is built the same way.
     failure leaves the thing where it was. A kind linked in many workspaces asks Move here or Link here.
   - **Archive** a workspace right below is `archiveThing` on its parent, behind the parent's Link, the tick that also
     deletes it; Restore undoes it, so there is no confirm.
+  On ERNDL-1379's branch archiving changes: archived means unreadable until restored, so the Archived fold lists the
+  archived workspaces right below (read from the store, each with Restore), no child archived from above stays in the
+  list, and a workspace's own methods are `archiveWorkspace` and `removeWorkspace` on its parent, in place of
+  `archiveThing` and `unlinkThing` (moving a workspace stays open); the code and walkthrough below are rewritten there.
 
 ### Tabs in a pane grid
 
@@ -698,7 +702,9 @@ She ✕es Bash in the row for Deploy fix's agent; the next time the harness call
 
 **Anna archives Hello world.** In pi-mono's node she picks Archive on the session: `archiveThing({ thing: hello,
 archived: true })` on pi-mono, which she holds Link in. The row leaves pi-mono's list and appears in its Archived fold,
-live, with no count anywhere; its tab, if open, shows an "Archived" chip. Restore moves it back.
+live, with no count anywhere; its tab, if open, shows an "Archived" chip. Restore moves it back. (On ERNDL-1379's
+branch: `archiveWorkspace({ workspace: hello, archived: true })`, and an open tab shows Hello world not available until
+it is restored.)
 
 **Leo opens `/`.** His tree starts at his topmost workspaces, Family (through Kids) and Coding (by name). In Family,
 `useChildren` lists Kids' corner and Weekly shop but not Birthday: he is hidden there, so he isn't present in it, and a

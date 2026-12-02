@@ -218,7 +218,7 @@ export type Voted = Static<typeof Voted>;
  */
 export const PollsKind = defineThing("polls.poll", {
   version: 1,
-  views: ["polls.poll"],
+  // no view ids: the page's thingPage lists them (ERNDL-1404, planned; main still declares `views`)
   makers: "anyone",
   state: {
     question: str(),

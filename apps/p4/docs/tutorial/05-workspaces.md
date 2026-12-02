@@ -155,9 +155,9 @@ there is decided by their ticks on that thing (chapter 3). The workspace ticks o
 | Workspace tick | Gives (on `Workspace`) | In the Family tree |
 |---|---|---|
 | **Make** (`@make:<kind>`, ...) | entries in `makes`, and `makeThing` (chapter 4) | Anna makes Wish list in Kids' corner, for Leo |
-| **Link** (`link`) | `linkThing`, `unlinkThing`, `moveThing`, `archiveThing` (chapter 13) | Anna links Wish list into Birthday |
+| **Link** (`link`) | `linkThing`, `unlinkThing`, `moveThing`, `archiveThing` (chapter 13; on ERNDL-1379's branch `removeWorkspace` and `archiveWorkspace` for a workspace right below, the other three for things only) | Anna links Wish list into Birthday |
 | **Hide** (`hide`) | `hideThing`, `setShowsThings`; hidden rows in lists | Anna hides Groceries in Kids' corner |
-| **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` for things here and workspaces right below | Anna renames Kids' corner, on Family |
+| **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` for things here and workspaces right below (for a workspace `renameWorkspace({ workspace, name })` and `setWorkspaceView({ workspace, view })`: [ERNDL-1379](https://linear.app/earendil/issue/ERNDL-1379), planned) | Anna renames Kids' corner, on Family |
 | **Manage people** (`managePeople`) | invite, put in, take out, hide people, make groups | chapter 6 |
 | **Manage ticks** (`manageTicks`) | `setTick` on the workspace and every thing here | chapter 7 |
 
@@ -167,8 +167,9 @@ there is decided by their ticks on that thing (chapter 3). The workspace ticks o
 - **The maker of a workspace** is put in and gets every workspace tick that fits them, plus `@make:*` there. Anna made
   Kids' corner, and nobody else holds a workspace tick in it yet, so for now only she may hide things there; chapter 7
   gives Leo Make, Link and Hide in his own place.
-- **Rename acts on the parent:** Kids' corner is a workspace right below Family, so renaming it is
-  `renameThing({ thing: kidsCorner, name })` on Family's `Workspace`.
+- **Rename acts on the parent:** Kids' corner is a workspace right below Family, so renaming it is `renameThing({ thing:
+  kidsCorner, name })` on Family's `Workspace` (`renameWorkspace({ workspace: kidsCorner, name })` with
+  [ERNDL-1379](https://linear.app/earendil/issue/ERNDL-1379), planned: things and workspaces get methods of their own).
 
 *Who gets what in Kids' corner: presence lets Leo in; his ticks on each thing decide what he may do with it; workspace
 ticks manage the workspace.*
@@ -382,12 +383,12 @@ she is let in on there (chapter 6 says which); none of them names Family.
 | API | What it does |
 |---|---|
 | `Workspace`, `things.plain`, `sessions.session` | every workspace's one contract; a workspace kind decides the kind of place ([reference](16-reference.md)) |
-| `useWorkspace(workspace)`, `info` | a workspace's reference as the person (`loading`, `denied` or `ready`); `info` is `{ workspace, name, kind, parent, seeds, archived, app, view, showsThings, showsPeople }` (`archived`: chapter 13; `app`: chapter 12; `view`: its Opens with, `null` for none) |
+| `useWorkspace(workspace)`, `info` | a workspace's reference as the person (`loading`, `denied` or `ready`); `info` is `{ workspace, name, kind, parent, archived, app, view, showsThings, showsPeople }` (`archived`: chapter 13, gone on ERNDL-1379's branch; `app`: chapter 12; `view`: its Opens with, `null` for none) |
 | `useThings(workspace, { from, of })` | things here and from above that the person is let in on, live and paged |
 | `Workspace.linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })`, `moveThing({ thing, from, without? })` | one thing in several workspaces; the last unlink deletes it, the answer says which; a move in one commit (Link) |
 | `useLinkable(workspace, filter)`, `AddThing` | what the person may link here; the add dialog that makes or links |
 | `Workspace.hideThing({ thing, shown })`, `setShowsThings({ shown })`, `showsThings` | take away what comes from above, one thing or by default (Hide) |
-| `Workspace.renameThing({ thing, name })`, `setView` | rename things here and workspaces right below (Rename) |
+| `Workspace.renameThing({ thing, name })`, `setView` | rename things here and workspaces right below (Rename; for a workspace `renameWorkspace`, `setWorkspaceView`: ERNDL-1379, planned) |
 | Make, Link, Hide, Rename, Manage people, Manage ticks | the workspace ticks: they manage a workspace and never come down |
 | `Origin`, `<FromLabel origin />`, `<WhatIsHere workspace />` | where a row comes from, without naming a workspace the reader isn't in |
 

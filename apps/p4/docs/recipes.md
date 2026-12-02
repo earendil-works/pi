@@ -435,7 +435,7 @@ describe("the message of the day", () => {
 });
 ```
 
-See: target [§3](target-api.md#3-things-definething), [§8](target-api.md#seed-things) (its last paragraph).
+See: target [§3](target-api.md#3-things-definething), [§8](target-api.md#fixed-things) (its last paragraph).
 
 ### I want to tell holders something happened: events
 

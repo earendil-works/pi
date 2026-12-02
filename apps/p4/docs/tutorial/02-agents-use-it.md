@@ -194,7 +194,7 @@ export type NotesPage = Static<typeof NotesPage>;
 /** A notebook: a list of notes, newest first. Write adds notes. */
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
-  views: ["notes.notes"],
+  // no view ids: the page's thingPage lists them (ERNDL-1404, planned; main still declares `views`)
   state: {
     list: listOf(Note),
   },

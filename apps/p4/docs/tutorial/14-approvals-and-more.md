@@ -98,8 +98,8 @@ sequenceDiagram
 
 ### The code: a gate on bash
 
-The coding tools' part (the built-in kind Coding seeds, chapter 12), with a gate. The rule shown (every bash call) is
-the API's example; which calls the coding tools gate is the plugin's choice, open in
+The coding tools' part (the built-in kind fixed in Coding, chapter 12), with a gate. The rule shown (every bash call)
+is the API's example; which calls the coding tools gate is the plugin's choice, open in
 [ERNDL-1281 Approvals: gates before a tool runs](https://linear.app/earendil/issue/ERNDL-1281).
 
 ```ts
@@ -309,7 +309,7 @@ export const Theme = definePreference("chrome.theme", {
 | `chrome.theme` | chrome | system, light or dark |
 | language | chrome | the language messages show in |
 | Start in | chrome | where a page load at `/` goes instead of home; inside the page `/` stays home; one the person is no longer present in is ignored |
-| `coding.sidebar` | coding | the rail's arrangement: section order, collapsed groups, time windows, and its pins (`pinned`); fixed defaults until step 5 |
+| `coding.sidebar` | coding | the rail's arrangement: section order, collapsed groups, time windows; fixed defaults until step 5 (its pins are the coding app's mark `coding.pinned`, not a preference: [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned) |
 | `views` | things | per workspace, the view the person chose in the View menu, and at home the home view (chapter 13) |
 
 ### What happens when Leo picks dark

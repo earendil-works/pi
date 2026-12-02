@@ -257,7 +257,7 @@ export type NotesPage = Static<typeof NotesPage>;
 /** A notebook: Read sees its notes and order, Write adds, edits and removes notes and sets the order. */
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
-  views: ["notes.notes"],
+  // no view ids: the page's thingPage lists them (ERNDL-1404, planned; main still declares `views`)
   state: {
     order: NotesOrder,
     list: listOf(Note),

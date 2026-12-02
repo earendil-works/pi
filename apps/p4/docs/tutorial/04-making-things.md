@@ -183,7 +183,7 @@ Add `makers` and `input` to `NotesKind`; everything else stays as in chapter 3:
 // excerpt: notes/contract.ts
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
-  views: ["notes.notes"],
+  // no view ids: the page's thingPage lists them (ERNDL-1404, planned; main still declares `views`)
   makers: "anyone",                                   // new: people and agents, where Make offers it
   state: { order: NotesOrder, list: listOf(Note) },
   methods: {

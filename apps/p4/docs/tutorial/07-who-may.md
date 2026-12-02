@@ -202,6 +202,8 @@ Every form that gives or withholds ticks stands on the same three layers. Use th
    - `look` is `"given" | "withheld" | "inherited" | "empty" | "locked"` (✓, ✕, greyed ✓, empty, an owner's Manage
      ticks);
    - `next` lists the values a click may write, in the cycle's order; `reason` says why a change isn't offered.
+   - On ERNDL-1379's branch a line also has `unnamed` (an agent the reader may not name, last, worded by the page),
+     `effective` counts the ticks a given tick gives, and `reason` also names the route a tick in effect comes by.
    - `set(party, tick, value, ctx)` writes the local cell, as `setTick` does. `toggle(party, tick, on, ctx)` sets the
      local cell so that `effective` becomes `on`: off withholds when another route gives the tick, else clears; on
      gives, or clears a local ✕ when another route gives it. It is what a switch wants.
@@ -267,7 +269,7 @@ The modal holds `<ShareAndTicks workspace thing />`, which any view may also emb
 ### `send-switches.tsx`: "may write to the agent"
 
 **Problem.** A session's ticks on its agents live on one thing, its agent thing (chapter 11). Its full table has five
-ticks (Read, Send, Stop, Configure, Archive) and every party; Anna wants one question per person. **Example.**
+ticks (Read, Send, Stop, Configure, Archive subagents) and every party; Anna wants one question per person. **Example.**
 Everyone here has Send on Weekly shop's agent thing by default, so Leo has it; Kim, a guest, doesn't (the agent thing
 gives guests Read only). Turning Leo off must withhold Leo's own row, not take Everyone's Send from Gran too; turning
 Kim on must give her row Send. **Rule.** A switch is one tick for one kind of party: show `effective`, write with
