@@ -2,15 +2,17 @@
 // kind), This device's registration and its entry (a Node environment in the location's folder: the worker runs on
 // the device the server runs on), and the owner's interface-wide harness part over the held machines of every kind.
 // The part gives the execution environment at a location on a machine the agent holds with Work, from that machine's
-// kind's entry, and a prompt section saying where tools run. It never names a kind: a held machine whose kind has no
-// entry here (an SSH host until its worker side exists) gives no environment, and the prompt says so. A location on a
-// machine not held (deleted, hidden, Work withheld) has none either, and nothing falls back (things-decisions 116).
+// kind's entry (its published grant offers it, its reference decides at the call), and a prompt section saying where
+// tools run: the machine and folder of the request's own environment. It never names a kind: a held machine whose kind
+// has no entry here (an SSH host until its worker side exists) gives no environment, and the prompt says so. A location
+// on a machine not held (deleted, hidden, Work withheld: no tick, not held) has none either, and nothing falls back
+// (things-decisions 116).
 
 import { type ComposeContext, type Context, contribute, defineFacet, type RegistryTable } from "@earendil-works/p4/v1";
 import {
+	type ExecutionEnv,
 	type HarnessLocation,
 	type HarnessPart,
-	type HarnessSession,
 	type InterfaceHeld,
 	NodeExecutionEnv,
 	type PromptSection,
@@ -32,43 +34,55 @@ export default defineFacet((host, self) => {
 	// part comes from a host-lifetime object of its own.
 	contribute(host, "environments.machine-part", (part) => {
 		const envs = part.registry(MachineEnvs);
-		thingHarness(part, MachineV1, (things, session) => machinePart(things, session, envs));
+		// Each environment the part gave, with the name of the machine it is on: the prompt names the machine of the
+		// request's own environment (Durable resolves it before the sections), never a location read again.
+		const given = new WeakMap<ExecutionEnv, string>();
+		thingHarness(part, MachineV1, (things) => machinePart(things, envs, given));
 	});
 });
 
 /**
- * The part over `things`: a held machine works for a location when its grant (as published) has Work and its kind has
- * an entry in `envs` now; both are read at each use (a grant change calls the part again; a call under way finishes).
+ * The part over `things`: the prompt section always (with no machine it says commands cannot run), and with a machine
+ * held, `env`. A held machine works for a location when its grant as published has Work and its kind has an entry in
+ * `envs` now (what the part offers); its reference decides at the call (live, with Work now: a grant taken back since,
+ * or the reference withdrawn, gives none; a call already running finishes).
  */
 function machinePart(
 	things: readonly Machine[],
-	session: HarnessSession,
 	envs: { readonly value: ReadonlyMap<string, MachineEnvironment> },
+	given: WeakMap<ExecutionEnv, string>,
 ): HarnessPart {
-	if (things.length === 0) return {};
+	const prompt = whereSection(given);
+	if (things.length === 0) return { prompt };
 	const working = (machine: string) =>
 		things.find((held) => held.thing === machine && held.granted.has("work") && envs.value.has(held.kind));
 	return {
-		prompt: whereSection(session, working),
+		prompt,
 		env: async (location: HarnessLocation, context: Context) => {
 			const held = working(location.machine);
-			return held === undefined ? undefined : envs.value.get(held.kind)!.env(held.thing, location, context);
+			if (held === undefined || held.ref.state.value.kind !== "live" || !held.ref.granted.has("work"))
+				return undefined;
+			const env = await envs.value.get(held.kind)!.env(held.thing, location, context);
+			given.set(env, held.ref.name.value);
+			return env;
 		},
 	};
 }
 
+/** What the agent reads when no machine gives it an environment. */
+const NO_MACHINE = "No machine is available here: commands cannot run.";
+
 /**
- * The section telling the agent where its tools run, read at each prompt: the machine the calling conversation works
- * on (its location), or that no machine is available.
+ * The section telling the agent where its tools run, read at each request: the machine and folder of the request's
+ * environment when this part gave it, that no machine is available when there is none, nothing for another part's.
  */
-function whereSection(session: HarnessSession, working: (machine: string) => Machine | undefined): PromptSection {
+function whereSection(given: WeakMap<ExecutionEnv, string>): PromptSection {
 	return {
 		key: "machine",
-		render: async ({ conversationId, env }, context) => {
-			if (env === undefined) return "No machine is available here: commands cannot run.";
-			const location = await session.location(conversationId, context);
-			const held = location === undefined ? undefined : working(location.machine);
-			return held === undefined ? undefined : `Tools run on ${held.ref.name.value}, in ${env.cwd}.`;
+		render: ({ env }) => {
+			if (env === undefined) return NO_MACHINE;
+			const machine = given.get(env);
+			return machine === undefined ? undefined : `Tools run on ${machine}, in ${env.cwd}.`;
 		},
 	};
 }

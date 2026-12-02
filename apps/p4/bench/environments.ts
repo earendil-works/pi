@@ -193,14 +193,15 @@ const parts = await until(
 	context,
 );
 const machinePart = parts.get(MachineV1.name)![0]!.value.part;
-// A held This device as the holding gives it: the part reads its thing, kind and grant.
+// A held This device as the holding gives it: the part reads its thing, kind and grant, and its reference's state, grant
+// and name at the call.
 const held1 = {
 	thing: "device",
 	workspace: "s1",
 	depth: 0,
 	kind: ThisDevice.name,
 	implements: MachineV1.name,
-	ref: { name: { value: "This device" } },
+	ref: { name: { value: "This device" }, state: { value: { kind: "live" } }, granted: new Set(["work"]) },
 	granted: new Set(["work"]),
 } as unknown as InterfaceHeld;
 const session: HarnessSession = {

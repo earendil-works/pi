@@ -3,8 +3,9 @@
 // Use: one let in only by a kind's own Edit sees it, not usable) and whether the Agents party has Work there (withheld
 // here, or vetoed above, it hasn't); a machine with no tick for the caller, or hidden in the workspace from a
 // non-holder, is absent; things of other kinds never show; live: a tick, a link, a rename, an unlink and an uninstall
-// reach an open object; for a person or an agent present in the workspace, never anyone else or the server; it runs no
-// query, and a change no row shows sends nothing; a reload of the plugin keeps an open picker.
+// reach an open object; for a person or an agent present in the workspace (a row of the answers: an inherited property
+// is none), never anyone else or the server; it runs no query, and a change no row shows sends nothing; a reload of the
+// plugin keeps an open picker.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -233,6 +234,21 @@ describe("who may hold it", () => {
 		);
 		await refused(
 			picking({ kind: "server" }, family, async () => undefined),
+			"forbidden",
+			"notHere",
+		);
+	});
+
+	// Astra, round 1: `workspace` is the caller's text; a property every object inherits is no workspace's row.
+	it("refuses a workspace that is only an inherited property of the answers (toString, constructor)", async () => {
+		const leo = await n.person("Leo");
+		await refused(
+			picking(leo, "toString", async () => undefined),
+			"forbidden",
+			"notHere",
+		);
+		await refused(
+			picking(leo, "constructor", async () => undefined),
 			"forbidden",
 			"notHere",
 		);

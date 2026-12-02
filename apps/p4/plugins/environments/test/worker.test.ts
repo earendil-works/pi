@@ -3,10 +3,11 @@
 // it registers This device and its `MachineEnvs` entry, and gives one interface-wide part for `environments.machine`.
 // The part's `env` answers a Node environment in the location's folder on This device held with Work (a command runs
 // there), the entry of another machine kind's for its things, and none for a machine whose published grant lacks
-// Work, a machine not held (This device's old id after it was made again among them), or a kind with no entry on this
-// worker; its prompt names the machine the calling conversation works on, not the first held, and says when no
-// machine is available; nothing held gives nothing. `MachineEnvs` keeps the first entry of a kind by plugin name and
-// reports the second.
+// Work, one whose reference lost Work since (the reference decides at the call), a machine not held (This device's old
+// id after it was made again among them), or a kind with no entry on this worker; its prompt names the machine and
+// folder of the request's own environment (a move between resolving it and rendering the prompt mixes nothing), says
+// when no machine is available (also with none held, when the part gives only the prompt), and nothing for another
+// part's environment. `MachineEnvs` keeps the first entry of a kind by plugin name and reports the second.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -111,7 +112,7 @@ async function giving<T>(
 	built: TestedPlugin<P4Principal>,
 	holdings: readonly Holding[],
 	locations: ReadonlyMap<number, { machine: string; folder: string }>,
-	fn: (part: HarnessPart, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly InterfaceHeld<typeof MachineV1>[]) => Promise<T>,
 ): Promise<T> {
 	const part = await machinePartOf(built);
 	return n.host.root(
@@ -140,18 +141,18 @@ async function giving<T>(
 				location: async (conversation) => locations.get(conversation),
 			};
 			// The registry keeps any interface's part; this one is the machine interface's.
-			return fn(part(held as unknown as Parameters<typeof part>[0], session), ctx);
+			return fn(part(held as unknown as Parameters<typeof part>[0], session), ctx, held);
 		},
 		context,
 		{ principal: WORKER },
 	);
 }
 
-/** The prompt section of `part`, rendered for `conversation` with `env`. */
+/** The prompt section of `part`, rendered for a request in `conversation` with `env`. */
 function rendered(part: HarnessPart, conversation: number, env: ExecutionEnv | undefined) {
 	const section = part.prompt as PromptSection;
 	assert.equal(section.key, "machine");
-	// The section reads only the conversation and the environment of Durable's prompt input.
+	// The section reads only the request's environment of Durable's prompt input.
 	return section.render({ conversationId: conversation as ConversationId, env } as never, context);
 }
 
@@ -164,7 +165,8 @@ describe("the worker facet", () => {
 	it("registers This device, its environment, and one part for the machine interface", async () => {
 		const built = await worker();
 		const kinds = (await built.host.registry(ThingHarnessParts, context)).value;
-		assert.equal(kinds.get(ThisDevice.name)?.value.part, undefined);
+		assert.ok(kinds.has(ThisDevice.name), "This device registered on the worker");
+		assert.equal(kinds.get(ThisDevice.name)!.value.part, undefined);
 		const envs = (await built.host.registry(MachineEnvs, context)).value;
 		assert.deepEqual([...envs.keys()], [ThisDevice.name]);
 		assert.equal(typeof (await machinePartOf(built)), "function");
@@ -235,37 +237,104 @@ describe("the environment", () => {
 		});
 	});
 
-	it("is not given at all while nothing is held", async () => {
+	it("is not given while nothing is held: the part gives only the prompt, saying no machine is available", async () => {
 		await giving(await worker(), [], NOWHERE, async (part) => {
-			assert.deepEqual(part, {});
+			assert.deepEqual(Object.keys(part), ["prompt"]);
+			assert.equal(await rendered(part, 1, undefined), "No machine is available here: commands cannot run.");
 		});
+	});
+
+	it("is none once the reference lost Work, though the published grant still has it: the reference decides", async () => {
+		await giving(
+			await worker(),
+			[{ thing: device, Kind: ThisDevice, granted: ["work"] }],
+			NOWHERE,
+			async (part, ctx, held) => {
+				assert.equal((await part.env!(at(device, "/tmp"), ctx))?.cwd, "/tmp");
+				await n.tick(s1, device, { kind: "agent", session: "s1" }, "work", false);
+				await until(held[0]!.ref.state, (state) => state.kind !== "live", within("Work taken back", ctx));
+				assert.equal(await part.env!(at(device, "/tmp"), ctx), undefined, "no environment once Work is taken back");
+			},
+		);
+	});
+
+	// Astra, round 1 (`astra-grant.case.ts`): the current grant was never consulted at the call.
+	it("checks the reference's current Work for every environment it gives", async () => {
+		const part = await machinePartOf(await worker([BOX_ENVS]));
+		let checks = 0;
+		const work = new Set(["work"]);
+		const allowed = {
+			thing: "box",
+			workspace: "s1",
+			depth: 0,
+			kind: TestBox.name,
+			implements: MachineV1.name,
+			granted: work,
+			// A reference counting reads of its current grant.
+			ref: {
+				name: { value: "box" },
+				state: { value: { kind: "live" } },
+				get granted() {
+					checks++;
+					return work;
+				},
+			},
+		};
+		const session: HarnessSession = {
+			session: "s1",
+			workspace: "s1",
+			things: () => [],
+			hold: () => {
+				throw new Error("unused");
+			},
+			location: async () => undefined,
+		};
+		const given = part([allowed] as unknown as Parameters<typeof part>[0], session);
+		checks = 0;
+		assert.equal((await given.env!(at("box", "/allowed"), context))?.cwd, "/allowed");
+		assert.ok(checks > 0, "the reference's current Work read at the call");
 	});
 });
 
 describe("where tools run", () => {
-	it("names the machine the calling conversation works on, not the first held", async () => {
+	it("names the machine and folder of the request's own environment, not the first held", async () => {
 		const buildBox = await n.things.make(
 			{ kind: TestBox.name, name: "build-box", workspace: n.pi, input: {}, by: BY },
 			context,
 		);
-		const locations = new Map([
-			[1, at(device, "/home/leo")],
-			[2, at(buildBox, "/srv")],
-		]);
 		const holdings = [
 			{ thing: device, Kind: ThisDevice },
 			{ thing: buildBox, Kind: TestBox },
 		];
-		await giving(await worker([BOX_ENVS]), holdings, locations, async (part) => {
-			const env = (cwd: string) => ({ cwd }) as ExecutionEnv;
-			assert.equal(await rendered(part, 1, env("/home/leo")), "Tools run on This device, in /home/leo.");
-			assert.equal(await rendered(part, 2, env("/srv")), "Tools run on build-box, in /srv.");
+		await giving(await worker([BOX_ENVS]), holdings, NOWHERE, async (part, ctx) => {
+			const local = await part.env!(at(device, "/home/leo"), ctx);
+			const remote = await part.env!(at(buildBox, "/srv"), ctx);
+			assert.equal(await rendered(part, 1, local), "Tools run on This device, in /home/leo.");
+			assert.equal(await rendered(part, 2, remote), "Tools run on build-box, in /srv.");
 		});
 	});
 
-	it("says no machine is available without an environment, and nothing for a machine it does not give", async () => {
-		const locations = new Map([[1, at("elsewhere", "/x")]]);
-		await giving(await worker(), [{ thing: device, Kind: ThisDevice }], locations, async (part) => {
+	// Astra, round 1 (`astra-prompt-move.case.ts`): a move between the request's environment and its prompt printed
+	// another machine's name with the first folder.
+	it("one request snapshot: a move between resolving the environment and rendering the prompt mixes nothing", async () => {
+		const buildBox = await n.things.make(
+			{ kind: TestBox.name, name: "build-box", workspace: n.pi, input: {}, by: BY },
+			context,
+		);
+		const locations = new Map([[1, at(device, "/local-project")]]);
+		const holdings = [
+			{ thing: device, Kind: ThisDevice },
+			{ thing: buildBox, Kind: TestBox },
+		];
+		await giving(await worker([BOX_ENVS]), holdings, locations, async (part, ctx) => {
+			const requestEnv = await part.env!(locations.get(1)!, ctx);
+			locations.set(1, at(buildBox, "/remote-project"));
+			assert.equal(await rendered(part, 1, requestEnv), "Tools run on This device, in /local-project.");
+		});
+	});
+
+	it("says no machine is available without an environment, and nothing for another part's environment", async () => {
+		await giving(await worker(), [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part) => {
 			assert.equal(await rendered(part, 1, undefined), "No machine is available here: commands cannot run.");
 			assert.equal(await rendered(part, 1, { cwd: "/x" } as ExecutionEnv), undefined);
 		});

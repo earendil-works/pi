@@ -57,7 +57,10 @@ const NOT_HERE: Admission<never> = deny("environments: not present in this works
 /** A present caller's admission: one value, so an unchanged one re-admits nobody. */
 const PRESENT: Admission<Record<string, never>> = allow({});
 
-/** `Machines`' admission: a person or an agent present in the workspace (an answer on its own row), live. */
+/**
+ * `Machines`' admission: a person or an agent present in the workspace (a row of its own in the answers, live; `workspace`
+ * is the caller's text, so an inherited property of the answers object is no row).
+ */
 function admitPresent(
 	{ workspace }: { readonly workspace: string },
 	principal: P4Principal,
@@ -65,5 +68,5 @@ function admitPresent(
 ): Watchable<Admission<Record<string, never>>> {
 	const caller = callerOfPrincipal(principal);
 	const answers = givesTo(self, workspace, caller);
-	return self.derive([answers], ([answers]) => (answers[workspace] === undefined ? NOT_HERE : PRESENT));
+	return self.derive([answers], ([answers]) => (Object.hasOwn(answers, workspace) ? PRESENT : NOT_HERE));
 }
