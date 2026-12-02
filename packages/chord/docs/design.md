@@ -1953,7 +1953,7 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   is the cache's value (immutable by convention once held: the cache first swaps its interned fields' strings for the
   owner's shared ones, in place). A record keeps the key, every column an index or ordered index reads (its columns,
   prefix, `eq`, `where`, order) and every `intern` column under the column's name with the row's value: the indexes
-  mirror table indexes and their SQL reads are the oracle and residency's loads, so they must file what SQL finds; and
+  mirror table indexes and their SQL reads are the oracle, so they must file what SQL finds; and
   an `intern` column renamed or converted would leave its value unshared with nothing said. The types say which fields
   an index may name (a table index column the record has); the values are checked per record against the values
   SQLite returned (decoded for the comparison, never the row `map` was handed: a mapper that changed its argument is
@@ -1981,24 +1981,29 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   point: `str` is code-point order, never `'\uffff'`), any other prefix by equality (no row has it as a `/`-ending
   prefix); an ordered one with `ORDER BY` its order (none when the `by` columns fix the entry to one row). Chord's plan
   tests check `EXPLAIN` uses the mirrored index with no temporary B-tree; the exactness tests use these reads as the
-  oracle; residency loads through them.
+  oracle.
 - **Reads** are synchronous, anywhere on the host, as of the last adopted commit: `get(key)`, `index(name).get(...
   values)` (a `ReadonlyMap` by row key: every row of the entry, never a part), `ordered(name).rows(...values)` (in the
-  order), `size`, and `rows()` (ERNDL-1395: every row it holds, each once, in no stated order, O(rows); an
-  `IterableIterator` of the rows themselves, no copy and no index kept for it, so a directory of every person needs no
-  index over a column of few values). On the owner's handle `rows()` is the rows map's own iterator: per row it
-  allocates only what a `Map`'s `values()` does (counted against one). A step check's view gives the same without its
-  group's overlay; with one, a generator over the adopted rows the overlay did not change (by key), then the overlay's
-  present rows (a row an earlier step deleted or took out of the `where` is skipped, one it put or updated given once,
-  as after), at the generator's result objects, two per row (counted): that path exists only while an earlier step of
-  the check's group changed this very cache. Both entry reads give the live structure, not a copy: the entry's map or
-  array, changed in place at each commit's adoption (never within a synchronous read); an entry of one row is a small
-  one-row map, one that grows to two rows or shrinks to one is a new map, an emptied entry is dropped and a later one is
-  a new map or array, and no entry gives the shared empty one. So read it now and don't keep it across turns: call `get`
-  or `rows` again (`rows()`'s iterator too: one kept past a commit's adoption walks the rows map as it changes). A cache
+  order), `size`, and `rows()` (below). The two entry reads (`index(name).get`, `ordered(name).rows`) give the live
+  structure, not a copy: the entry's map or array, changed in place at each commit's adoption (never within a
+  synchronous read); an entry of one row is a small one-row map, one that grows to two rows or shrinks to one is a new
+  map, an emptied entry is dropped and a later one is a new map or array, and no entry gives the shared empty one. So
+  read it now and don't keep it across turns: call `index(...).get`, `ordered(...).rows` or `rows()` again. A cache
   never shows half a commit; a refused or rolled-back step changes nothing. Its attempt's end takes it out of the
   store's caches and its reads throw the object's error. A step check reads a cache through `read` (`CachedRead`: the
   reads, no feed).
+- **Every row: `rows()`** (ERNDL-1395): every row a cache holds, each once, in no stated order, an `IterableIterator`
+  of the rows themselves (no copy, and no index kept for it: a directory of every person needs no index over a column
+  of few values). It is live as the entry reads are: an iterator kept past a commit's adoption walks the rows map as it
+  changes. On the owner's handle it is the rows map's own iterator, O(rows), allocating per row only what a `Map`'s
+  `values()` does (counted against one); a step check's view without its group's overlay gives the same. Through the
+  overlay (it exists only while an earlier step of the check's group changed this very cache) it is a generator over
+  every adopted key and every key the overlay holds, a key it deleted included: it yields the adopted rows the overlay
+  did not change, then the overlay's present rows (a row an earlier step deleted or took out of the `where` skipped,
+  one it put or updated given once, as after). That walk is O(adopted keys + overlay keys), not O(rows yielded), and
+  allocates one iterator result per key walked and per row yielded (counted: about two per adopted row when the group
+  changed a few rows, three when it updated every row, two when it deleted every row, as after a bulk archive step,
+  yielding none).
 - **The change feed:** `subscribe(listener)` on the owner's handle calls `listener(changes)` once per adopted commit
   that changed the cache, `changes` being that commit's `{ key, before, after }` per row (rows typed as the cache's,
   `undefined`: absent; an array the listener may keep), and returns its removal. It is called inside the commit's

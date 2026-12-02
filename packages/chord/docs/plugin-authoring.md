@@ -285,8 +285,9 @@ host.serve(Store, (_params, self) => {
 - **Every row: `rows()`.** `cache.rows()` iterates every row the cache holds, each once, in no stated order, with no
   copy: a directory of every person needs no index kept only to walk it (`for (const person of persons.rows())`). It
   is live like the entry reads: iterate it now. Inside a step check, `read(cache).rows()` includes the group's earlier
-  steps; when one of them changed this cache, that walk allocates a little per row (a generator's results), so prefer
-  `get` and index reads in a check where they answer.
+  steps, but it walks every row inside the commit step, which holds the store's commit queue (and, when an earlier step
+  changed this cache, every key it changed too, allocating per key): in a check, read by `get` and indexes where they
+  answer, and keep `rows()` for the owner's own reads.
 - **Follow your cache's commits** with `cache.subscribe((changes) => …)`: once per commit that changed it, with each
   row's `{ key, before, after }` typed as the cache's rows (`undefined`: absent), after every cache of the commit
   adopted it (read any of them: they show the whole commit); it returns the removal. It runs inside the commit's

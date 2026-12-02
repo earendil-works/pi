@@ -368,8 +368,8 @@ pattern, no code. Decided cuts are noted where they apply.
 | 10, 5, 6 | a cached table's rows: `rows()` on the owner's handle, a step check's view (through its group's overlay) and a `cached` member's read, every row once, no order stated, no copy | ERNDL-1395 |
 | 10, 5 | cached records: `map` from the rows read back (`columns`) to the owner's records, typed by its result, the key, index and `intern` columns kept with the stored values (checked per record), equal records no change; `schema` exact at every depth for a `cached` member; `intern` columns; one-row index entries as a `OneRow`; `opt` columns and `put` by own presence | ERNDL-1380 |
 | 5, 6 | step checks (`tx.check((read) => …)`, synchronous by type and at runtime, before the commit's writes, through the group's overlay; a throw refuses the commit, the object stays live); `cached(cachedFacts({ name: { row, key, indexes?, ordered? } }))` members (local only, a fingerprint node of their own with the forms, the owner's own caches checked against the facts' rows, key and declared forms, a reference's read handle with no reads of its own resolved at a check's `read`, typed by the facts, moved by the owner's restart, `unavailable` without a live instance) | ERNDL-1354 |
-| 10, 11 | cached tables' units loaded from disk on read (residency), loadable cross-unit indexes, cold ordered ranges | ERNDL-1355 |
-| 11 | queries served from memory (`self.cachedQueries`), tracked reads of caches and memos, a `cached` member read inside them | ERNDL-1356 |
+| 10, 11 | cached tables' units loaded from disk on read (residency), loadable cross-unit indexes, cold ordered ranges: canceled, superseded by the World ([ERNDL-1379 p4: the World: the things layer's in-memory world serving every list](https://linear.app/earendil/issue/ERNDL-1379)) | ERNDL-1355 |
+| 11 | queries served from memory (`self.cachedQueries`), tracked reads of caches and memos, a `cached` member read inside them: canceled, superseded by the World ([ERNDL-1379 p4: the World: the things layer's in-memory world serving every list](https://linear.app/earendil/issue/ERNDL-1379)) | ERNDL-1356 |
 | 6 | admission with a typed value (`admission`, `admit`, the watch table, staging's rehearsal, no jobs in an admitted object) | 14 |
 | 6 | `deny(reason, message?)`: a message as data for the person in the denial's `details.message` | 15 |
 | 3 | a route's admission (`RouteOptions.admit`, one decision per principal and address, the fence after a denial, `createWorkers`' `admit`) | 14 |
@@ -514,16 +514,14 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
 
 ### Cached tables: the access model's next Chord items (ERNDL-1354's design)
 
-- **Canceled, superseded by the World** ([ERNDL-1379 p4: the World: the things layer's in-memory world serving every
-  list](https://linear.app/earendil/issue/ERNDL-1379)).
-  **Residency** ([ERNDL-1355 Chord: cached tables (residency)](https://linear.app/earendil/issue/ERNDL-1355)): a
-  cache's units load from disk on read and may leave memory; a cross-unit index loads by its SQL read (`statement`,
-  built in ERNDL-1354 for that, its plan tested); a read of an index neither loaded nor whole is pending, never short.
-  Until then every cache is resident whole.
-- **Canceled, superseded by the World** ([ERNDL-1379 p4: the World: the things layer's in-memory world serving every
-  list](https://linear.app/earendil/issue/ERNDL-1379)).
-  **Queries served from memory** ([ERNDL-1356 Chord: queries served from
-  memory](https://linear.app/earendil/issue/ERNDL-1356)):
+- **Residency** ([ERNDL-1355 Chord: cached tables (residency)](https://linear.app/earendil/issue/ERNDL-1355)): canceled,
+  superseded by the World ([ERNDL-1379 p4: the World: the things layer's in-memory world serving every
+  list](https://linear.app/earendil/issue/ERNDL-1379)). It was: a cache's units load from disk on read and may leave
+  memory; a cross-unit index loads by its SQL read (`statement`); a read of an index neither loaded nor whole is
+  pending, never short. Every cache stays resident whole.
+- **Queries served from memory** ([ERNDL-1356 Chord: queries served from
+  memory](https://linear.app/earendil/issue/ERNDL-1356)): canceled, superseded by the World ([ERNDL-1379 p4: the World:
+  the things layer's in-memory world serving every list](https://linear.app/earendil/issue/ERNDL-1379)). It was:
   `self.cachedQueries` over cached tables, following the change feed (`TableCache.subscribe`) in the commit's
   publication; reads of a `cached` member inside its functions and memos (today only a step check's `read` reads one).
 
