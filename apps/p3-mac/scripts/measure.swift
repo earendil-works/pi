@@ -227,22 +227,36 @@ final class SavedFrame: @unchecked Sendable {
 		return all.compactMapValues { $0 as? String }.filter { $0.key.hasPrefix("NSWindow Frame pi") }
 	}
 
-	/// Takes the saved frames away.
+	/// Takes the saved frames away; nothing once they were put back. Under the lock `restore` takes: an interrupt's
+	/// restore on another queue never runs between a frame read here and its removal (Astra, review round 26: a removal
+	/// that ended after the restore took the frame away for good).
 	func remove() throws {
-		guard let frames = Self.frames() else { throw Failure(description: "the app's saved window frames could not be read") }
-		for key in frames.keys where run("/usr/bin/defaults", ["delete", Self.domain, key]).status != 0 {
-			throw Failure(description: "the saved window frame \(key) could not be taken away")
+		try lock.withLock {
+			guard !restored else { throw Failure(description: "the saved window frames were put back already") }
+			guard let frames = Self.frames() else {
+				throw Failure(description: "the app's saved window frames could not be read")
+			}
+			for key in frames.keys where run("/usr/bin/defaults", ["delete", Self.domain, key]).status != 0 {
+				throw Failure(description: "the saved window frame \(key) could not be taken away")
+			}
 		}
 	}
 
-	/// Puts the frames saved at the start back, once; whether it could (else it says which it could not).
+	/// Puts the frames saved at the start back, once, and takes away those the measured app saved; whether it could
+	/// (else it says what it could not).
 	@discardableResult func restore() -> Bool {
 		lock.withLock {
 			guard !restored else { return true }
 			restored = true
 			var failed: [String] = []
-			for key in Self.frames()?.keys.sorted() ?? [] where saved[key] == nil {
-				if run("/usr/bin/defaults", ["delete", Self.domain, key]).status != 0 { failed.append(key) }
+			// A failed read leaves the measured app's frames unknown (Opus and Astra, review round 26: it counted as
+			// none); the saved ones go back all the same.
+			if let now = Self.frames() {
+				for key in now.keys.sorted() where saved[key] == nil {
+					if run("/usr/bin/defaults", ["delete", Self.domain, key]).status != 0 { failed.append(key) }
+				}
+			} else {
+				failed.append("the frames the measured app saved (they could not be read)")
 			}
 			for (key, frame) in saved where run("/usr/bin/defaults", ["write", Self.domain, key, frame]).status != 0 {
 				failed.append(key)

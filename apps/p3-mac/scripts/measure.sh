@@ -21,8 +21,8 @@ standin=""
 # (Astra, review round 24: one store went though both were said kept).
 remove_run() {
 	set --
+	# Both Pis started (else the run failed): a directory gone names no store (Astra, review round 26: it was skipped).
 	for directory in "$blank" "$pi"; do
-		[ -d "$directory" ] || continue
 		store=$(pi_store "$directory") || { echo "measure.sh: no store found for $directory" >&2; return 1; }
 		set -- "$@" "$store"
 	done

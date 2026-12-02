@@ -19,12 +19,12 @@
 // show it; a window that hosts the page anew counts nothing free until the page answers, and a closed window's
 // measurement loads no root of the next run, and its drag, forwarder and keyboard are gone with it, a page dialog open
 // on it is answered with cancel and none comes to it any more, as is one whose document another replaced or whose
-// process ended; a window has no tabs; two windows on one Pi are both shown, each signed in on its own; a link to
-// another site opens outside, a script going there opens nothing, and the window stays; the pointer goes to the page,
-// the latest once the one before came, is taken back while a new document loads covered (the window drags as any then),
-// goes to it once it is shown, and again with a new number, also when away (`nil`), to a document restored from the
-// back-forward cache and to a new bridge in it; a bridge that stops (`bye`) has it given again, its free answer
-// counting no more.
+// process ended, and none comes while no document of the signed-in Pi is current (its Pi went away); a window has no
+// tabs; two windows on one Pi are both shown, each signed in on its own; a link to another site opens outside, a script
+// going there opens nothing, and the window stays; the pointer goes to the page, the latest once the one before came,
+// is taken back while a new document loads covered (the window drags as any then), goes to it once it is shown, and
+// again with a new number, also when away (`nil`), to a document restored from the back-forward cache and to a new
+// bridge in it; a bridge that stops (`bye`) has it given again, its free answer counting no more.
 import AppKit
 import Foundation
 import SwiftUI
@@ -325,12 +325,12 @@ import WebKit
 	}
 
 	@Test func aWindowHasNoTabs() async throws {
-		// Opus, review round 25: the window group allowed the system's tabs, whose bar grew the titlebar area.
+		// Opus, review round 25: the window group allowed the system's tabs, whose bar grew the titlebar area. The app
+		// turns automatic tabbing off at launch: the UI tests.
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { _, window in
 			#expect(window.tabbingMode == .disallowed)
-			#expect(!NSWindow.allowsAutomaticWindowTabbing)
 		}
 	}
 
@@ -442,6 +442,32 @@ import WebKit
 			try #require(process > 1 && kill(process, SIGKILL) == 0)
 			try await until("signing in again") { pi.redeemed.count == 2 }
 			#expect(window.sheets.isEmpty)
+		}
+	}
+
+	@Test func aDocumentOfAPiThatWentAwayShowsNoMoreDialogs() async throws {
+		// Astra, review round 26: the document left by a Pi that went away opened a dialog over the waiting cover.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			let window = SheetWindow(
+				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
+				backing: .buffered, defer: false)
+			window.isReleasedWhenClosed = false
+			window.contentView = NSHostingView(rootView: WebView(model.page))
+			defer { window.contentView = nil }
+			held.attach(window)
+			held.run()
+			try await loaded(model, pi)
+			try await ready(model)
+			_ = try await model.page.callJavaScript("alert('the current document'); return true")
+			try #require(window.begun == 1, "the current document's dialog comes to the window")
+			pi.stop()
+			do { for try await _ in model.page.reload() {} } catch {}
+			try await until("the Pi is gone") { model.state == .waitingForPi }
+			_ = try await model.page.callJavaScript("alert('connection lost'); return true")
+			#expect(window.begun == 1, "none over the cover from the document left behind")
 		}
 	}
 

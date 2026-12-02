@@ -89,10 +89,10 @@ final class PiWindowModel {
 		guard self.window !== window else { return }
 		if self.window != nil { detach() }
 		self.window = window
-		dialogs.window = window
 		// No window tabs until the app draws its own (ERNDL-1207): a tab bar grows the bar the titlebar area is measured
-		// from, and its tabs would be the page's to answer for (Opus, review round 25). For every window of the app.
-		NSWindow.allowsAutomaticWindowTabbing = false
+		// from, and its tabs would be the page's to answer for (Opus, review round 25). The app turns automatic tabbing
+		// off before its first window (PiApp.swift: windows tabbed before their model is attached stay so, Opus, review
+		// round 26); this window never joins one either.
 		window.tabbingMode = .disallowed
 		// The window keeps the system's background: one of its own (the page's colour) makes AppKit paint the bar's row
 		// opaque over a full-screen window, also in the transparent mode (measured, 2026-11-28). The cover hides the
@@ -145,8 +145,6 @@ final class PiWindowModel {
 		signingIn = run
 		defer { if signingIn == run { signingIn = nil } }
 		apply(.signInStarted)
-		// The document shown is trusted no more (its process ended, or its Pi went away): nor are its dialogs.
-		dialogs.cancelOpen()
 		cutOff = nil
 		bridge.origin = nil
 		navigation.origin = nil
@@ -277,9 +275,17 @@ final class PiWindowModel {
 
 	/// Follows whether the page is on screen: the window's drag gets the titlebar area while it is, and none while it
 	/// is covered (no page answers about the pointer then, and the window drags as any: from the page's side, the
-	/// pointer left the area); the keyboard is held from a covered page.
+	/// pointer left the area); the keyboard is held from a covered page. The page's dialogs come to the window only
+	/// while a document of the signed-in Pi committed, shown or not (one may ask before it is `ready`); a sign-in drops
+	/// the document before, whose dialogs are answered with cancel and none comes any more (Astra, review rounds 25
+	/// and 26: the document of a Pi that went away opened one over the cover).
 	private func followCover() {
 		drag?.area = state.isShown ? tracker.current?.titlebarArea ?? .zero : .zero
 		keyboard?.follow(shown: state.isShown)
+		switch state {
+		case .shown: dialogs.window = window
+		case .loading(let loading): dialogs.window = loading.document == nil ? nil : window
+		case .signingIn, .waitingForPi, .measuring: dialogs.window = nil
+		}
 	}
 }
