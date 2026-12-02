@@ -434,6 +434,13 @@ export class World {
 		this.#pickers.apply({ lines, members, switches, persons, groups, groupMembers });
 		const marks = commit.changes(c.marks);
 		this.views.apply({ lines, things, links, members, switches, ticks, marks, groups, persons: pending.persons });
+		// The ticks recorded for a kind no plugin registers now (its record's commit landing after its plugin went):
+		// what its things are answered by changed, as a kinds change does.
+		const kinds = this.#kinds();
+		if (
+			commit.changes(c.forms).some(({ after }) => after?.ticks !== undefined && kinds.info(after.kind) === undefined)
+		)
+			this.kindsChanged();
 		this.#context.telemetry.metrics?.histogram("things.world.apply").record(performance.now() - started);
 	}
 

@@ -1,13 +1,13 @@
 // The summary in use of each kind (target §14, "Row facts, summaries and marks"), and the summaries lists read. A
-// kind's declared summary is judged against the form recorded for the kind (`things.summary-forms`: the version and
-// the schema's fingerprint its stored summaries were written in, a cached table), synchronously, when its registry
-// tells it (the store's handlers) or when a fact write of the kind comes first (`setFacts`): no record or the same form
-// follows; a higher version follows and is recorded by one ordinary commit, queued before any write that comes after
-// the judgment; a lower version, or the same version with another shape, is refused and reported, and the one in use
-// before stays (none after a restart: the kind's rows show no summary and take none until a registration that follows
-// the recorded form). A kind gone, or declaring no summary, has none in use; its recorded form stays, the stored rows'
-// history. A fact write's own check (`row-facts.ts`) asks that the declaration it was staged for is still in use and
-// its form recorded, at the write's turn.
+// kind's declared summary is judged against the form recorded for the kind (`things.kind-forms`: the version and the
+// schema's fingerprint its stored summaries were written in, a cached table), synchronously, when its registry tells
+// it (the store's handlers) or when a fact write of the kind comes first (`setFacts`): no record or the same form
+// follows; a higher version follows, and the store records it (`kind-forms.ts`: one ordinary commit, queued before
+// any write that comes after the judgment); a lower version, or the same version with another shape, is refused and
+// reported, and the one in use before stays (none after a restart: the kind's rows show no summary and take none until
+// a registration that follows the recorded form). A kind gone, or declaring no summary, has none in use; its recorded
+// form stays, the stored rows' history. A fact write's own check (`row-facts.ts`) asks that the declaration it was
+// staged for is still in use and its form recorded, at the write's turn.
 //
 // Stored summaries are never migrated by a job: a row keeps the summary and the version it was written at, and
 // `summaryOf` reads it in the shape in use, the kind's `migrate` applied once per record and declaration (a changed
@@ -15,6 +15,7 @@
 // its summary is next written.
 
 import { type CachedRead, type Context, reportError } from "@earendil-works/p4/v1";
+import type { KindForm } from "./kind-forms.ts";
 import { migrationOf } from "./row-facts.ts";
 import { nextSummaryRefusal, type SummaryDeclaration, type SummaryForm, summaryForm } from "./summary.ts";
 
@@ -35,16 +36,9 @@ export type SummaryReads = {
 	summaryOf(row: Summarized, context: Context): Summary | null;
 };
 
-/** A recorded form, as the cache holds it. */
-type FormRow = { readonly kind: string; readonly version: number; readonly fingerprint: string };
-
-/** Records `form` as kind `kind`'s (one commit of the store's). */
-type RecordForm = (kind: string, form: SummaryForm, ctx: Context) => Promise<unknown>;
-
 /** The store's summaries in use (see the file's head). */
 export class Summaries implements SummaryReads {
-	readonly #forms: CachedRead<FormRow, { readonly kind: string }>;
-	readonly #store: RecordForm;
+	readonly #forms: CachedRead<KindForm, { readonly kind: string }>;
 	readonly #inUse = new Map<string, InUse>();
 	/**
 	 * The form this store attempt last followed per kind (kept when the kind goes: one entry per kind judged): what a
@@ -54,10 +48,9 @@ export class Summaries implements SummaryReads {
 	readonly #followed = new Map<string, SummaryForm>();
 	readonly #migrated = new WeakMap<SummaryDeclaration, WeakMap<object, Summary | null>>();
 
-	/** Over the recorded forms `forms` (the cache), recording a followed form through `record`. */
-	constructor(forms: CachedRead<FormRow, { readonly kind: string }>, record: RecordForm) {
+	/** Over the recorded forms `forms` (the cache). */
+	constructor(forms: CachedRead<KindForm, { readonly kind: string }>) {
 		this.#forms = forms;
-		this.#store = record;
 	}
 
 	of(kind: string): SummaryDeclaration | undefined {
@@ -67,6 +60,16 @@ export class Summaries implements SummaryReads {
 	/** Kind `kind`'s summary in use with its form (`undefined`: none). */
 	inUse(kind: string): InUse | undefined {
 		return this.#inUse.get(kind);
+	}
+
+	/** The form this store attempt follows for kind `kind` (what its record must hold), if it judged one. */
+	followed(kind: string): SummaryForm | undefined {
+		return this.#followed.get(kind);
+	}
+
+	/** Every kind this store attempt judged a summary of. */
+	followedKinds(): Iterable<string> {
+		return this.#followed.keys();
 	}
 
 	/**
@@ -83,18 +86,13 @@ export class Summaries implements SummaryReads {
 
 	/**
 	 * Judges kind `kind`'s summary `declaration` now (`undefined`: it declares none) against its recorded form (see the
-	 * file's head); a followed form that differs from the recorded one is recorded under `ctx`. Answers whether the
-	 * summary in use changed.
+	 * file's head); the form it follows is `followed`'s, for the store to record. Answers whether the summary in use
+	 * changed.
 	 */
 	judge(kind: string, declaration: SummaryDeclaration | undefined, ctx: Context): boolean {
 		const used = this.#inUse.get(kind);
 		if (declaration === undefined) return this.#inUse.delete(kind);
-		if (used?.declaration === declaration) {
-			// A registration of the declaration in use: its form recorded, if the cache doesn't hold it (a failed
-			// record).
-			this.#record(kind, used.form, ctx);
-			return false;
-		}
+		if (used?.declaration === declaration) return false;
 		const kept = used === undefined ? "it has none" : "the one before stays";
 		let form: SummaryForm;
 		try {
@@ -103,7 +101,7 @@ export class Summaries implements SummaryReads {
 			reportError(`things: ${kind}'s summary is refused; ${kept}`, error, ctx);
 			return false;
 		}
-		const before = this.#followed.get(kind) ?? this.#forms.get({ kind });
+		const before = this.#followed.get(kind) ?? this.#forms.get({ kind })?.summary;
 		const refused = nextSummaryRefusal(kind, before, form);
 		if (refused !== undefined) {
 			reportError(`things: ${kind}'s summary is refused; ${kept}`, new Error(refused), ctx);
@@ -111,7 +109,6 @@ export class Summaries implements SummaryReads {
 		}
 		this.#inUse.set(kind, { declaration, form });
 		this.#followed.set(kind, form);
-		this.#record(kind, form, ctx);
 		return true;
 	}
 
@@ -145,17 +142,5 @@ export class Summaries implements SummaryReads {
 		}
 		memo.set(row, summary);
 		return summary;
-	}
-
-	/**
-	 * Records `form` as kind `kind`'s when the cache's row differs (one ordinary commit, queued ahead of any write
-	 * after the judgment); a failed record is the store's failure, reported, and the next registration records again.
-	 */
-	#record(kind: string, form: SummaryForm, ctx: Context): void {
-		const recorded = this.#forms.get({ kind });
-		if (recorded?.version === form.version && recorded.fingerprint === form.fingerprint) return;
-		this.#store(kind, form, ctx).catch((error) => {
-			reportError(`things: recording ${kind}'s summary form failed`, error, ctx);
-		});
 	}
 }

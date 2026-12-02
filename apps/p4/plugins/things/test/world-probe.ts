@@ -28,16 +28,17 @@ import {
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { type Caches, openCaches } from "../caches.ts";
 import { THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
-import { type Kinds, lookupOf } from "../lookup.ts";
+import { FormRecorder } from "../kind-forms.ts";
+import { type KindsOver, lookupOf } from "../lookup.ts";
 import { catalogOf, type MakeCatalog } from "../makes.ts";
 import type { Mark } from "../marks.ts";
 import { openPeopleTables } from "../people.ts";
 import { Summaries } from "../summaries.ts";
 import type { SummaryDeclaration } from "../summary.ts";
 import {
+	KindForms,
 	Links,
 	Marks,
-	SummaryForms,
 	Switches,
 	type Tables,
 	Things,
@@ -49,19 +50,26 @@ import { Plain, WORKSPACE_ITEM, type WorkspaceKind } from "../workspace.ts";
 import { World, type WorldSources } from "../world.ts";
 import { BOARD_PLUGIN, Board } from "./kinds.ts";
 
-/** What a probe World reads: its kinds, catalog and marks, and the summaries the kinds declare (judged at its open). */
+/**
+ * What a probe World reads: its kinds (over the ticks the store recorded for those it lacks), catalog and marks, and
+ * the summaries the kinds declare (judged at its open).
+ */
 export type ProbeKinds = {
-	readonly lookup: Kinds;
+	readonly lookup: KindsOver;
 	readonly catalog: MakeCatalog;
 	readonly marks: ReadonlyMap<string, TableItem<Mark>>;
 	/** The summaries the kinds declare, by kind. */
 	readonly declared: ReadonlyMap<string, SummaryDeclaration | undefined>;
 };
 
-/** The World's sources over probe kinds `read` and the probe's summaries in use. */
-function sourcesOf(read: ProbeKinds, summaries: Summaries): WorldSources {
+/**
+ * The World's sources over probe kinds `read` and the probe's summaries in use; a kind the probe doesn't register is
+ * read from its ticks recorded in `caches` (as the store's).
+ */
+function sourcesOf(read: ProbeKinds, summaries: Summaries, caches: Caches): WorldSources {
+	const lookup = read.lookup((kind) => caches.forms.get({ kind })?.ticks);
 	return {
-		kinds: () => read.lookup,
+		kinds: () => lookup,
 		catalog: () => read.catalog,
 		marks: () => read.marks,
 		summaries,
@@ -105,6 +113,7 @@ let probed:
 			readonly caches: Caches;
 			readonly world: World;
 			readonly summaries: Summaries;
+			readonly forms: FormRecorder;
 	  }
 	| undefined;
 
@@ -121,13 +130,19 @@ const probeFacet = defineFacet((host) => {
 			switches: self.table(Switches),
 			ticks: self.table(TickRows),
 			marks: self.table(Marks),
-			summaryForms: self.table(SummaryForms),
+			kindForms: self.table(KindForms),
 			...openPeopleTables(self),
 		};
 		const caches = openCaches(self, t);
 		const read = kinds;
-		const summaries = new Summaries(caches.forms, (kind, form, ctx) =>
-			self.tx(async (tx) => tx.put(t.summaryForms, { kind, ...form }), ctx),
+		const summaries = new Summaries(caches.forms);
+		const forms = new FormRecorder(
+			caches.forms,
+			(kind) => summaries.followed(kind),
+			(rows, ctx) =>
+				self.tx(async (tx) => {
+					for (const row of rows) tx.put(t.kindForms, row);
+				}, ctx),
 		);
 		let opened: World | undefined;
 		self.subscribeCommit((commit) => opened?.apply(commit));
@@ -136,8 +151,9 @@ const probeFacet = defineFacet((host) => {
 				const declared = new Map<string, SummaryDeclaration>();
 				for (const [kind, summary] of read.declared) if (summary !== undefined) declared.set(kind, summary);
 				summaries.notify(declared, ctx);
-				opened = new World(caches, sourcesOf(read, summaries), ctx);
-				probed = { self, t, caches, world: opened, summaries };
+				forms.record(new Map(), summaries.followedKinds(), ctx);
+				opened = new World(caches, sourcesOf(read, summaries, caches), ctx);
+				probed = { self, t, caches, world: opened, summaries, forms };
 				return opened;
 			},
 			(world) => world.close(),
@@ -171,7 +187,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 	const loaded = await host.load([{ name: "test-world-probe", facet: probeFacet }], context);
 	assert.deepEqual(loaded.failed, []);
 	await (await host.get(Probe, {}, context)).ready(context);
-	const { self, t: tables, caches, world, summaries } = probed!;
+	const { self, t: tables, caches, world, summaries, forms } = probed!;
 	const write = (fn: (tx: Tx) => void) => self.tx(async (tx) => fn(tx), context);
 	const by = { kind: "plugin", plugin: "test" } as const;
 	const paths = new Map<string, readonly string[]>();
@@ -239,6 +255,6 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 			.filter((metric) => metric.name === name)
 			.reduce((sum, metric) => sum + metric.value, 0);
 	/** A World over the same caches, built afresh (nothing memoized): close it when done. */
-	const fresh = () => new World(caches, sourcesOf(with_, summaries), context);
-	return { world, self, write, put, tables, caches, count, fresh, file, owner: PROBE_OWNER, summaries };
+	const fresh = () => new World(caches, sourcesOf(with_, summaries, caches), context);
+	return { world, self, write, put, tables, caches, count, fresh, file, owner: PROBE_OWNER, summaries, forms };
 }

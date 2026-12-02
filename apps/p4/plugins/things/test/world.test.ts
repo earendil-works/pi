@@ -11,8 +11,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import {
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
 	type FollowObserver,
 	isChordError,
 	type Reference,
@@ -28,7 +30,7 @@ import type { Answers } from "../world.ts";
 import { BOARD_PLUGIN, Board, Defaults, Login, Seeded, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
 import { answersFrom, type Caller, type KindTicks, kindTicksOf, type MakeKinds, readEverything } from "./reference.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
-import { probe } from "./world-probe.ts";
+import { NO_FACTS, probe } from "./world-probe.ts";
 
 /** The workspace ticks a row may name, as `Workspace` declares them (its internal `make` never), and Make ticks. */
 const WORKSPACE_TICKS = [
@@ -524,6 +526,87 @@ describe("the World against the reference", () => {
 	}
 });
 
+describe("an uninstalled kind's things against the reference", () => {
+	/** The kinds to make while the board's plugin is uninstalled: the board can't be made. */
+	const makeKinds = MAKE_KINDS.filter(({ name }) => name !== Board.name);
+	/** `answers` (the reference's) as they are while the board's plugin is uninstalled: its things at version 0. */
+	const uninstalled = (answers: Answers) =>
+		Object.fromEntries(
+			Object.entries(answers).map(([thing, answer]) => [
+				thing,
+				answer !== undefined && answer.kind === Board.name ? { ...answer, version: 0 } : answer,
+			]),
+		);
+
+	/** The reference's answers at `workspace` for `caller` over the store as it is, the board's plugin uninstalled. */
+	const expectedOf = (w: World) => {
+		const all = readEverything(w.path);
+		return (workspace: string, caller: Caller) =>
+			sorted(uninstalled(answersFrom(all, KINDS, makeKinds, workspace, caller)));
+	};
+
+	/** Once `watcher`'s answers are `expected`'s. */
+	const agreed = (watcher: Watcher, expected: ReturnType<typeof expectedOf>) =>
+		eventually(
+			() => Promise.resolve(sorted(watcher.last)),
+			(last) => isDeepStrictEqual(last, expected(watcher.workspace, watcher.caller)),
+		);
+
+	/** Uninstalls the board's plugin from `w`'s host. */
+	const uninstall = (w: World) =>
+		w.reload(
+			BOARD_PLUGIN,
+			context,
+			defineFacet(() => {}),
+		);
+
+	// The kind's ticks, guests and stacking recorded at its registration answer its things while it is gone.
+	it("keeps the agents' veto: the agent of S keeps Read, not Draw, as the reference says", async (t) => {
+		const w = await world(context);
+		t.after(() => w.close(context));
+		const r = new Run(w, 11);
+		await r.setUp();
+		const vetoed = await watch(w, r.veto.session, { kind: "agent", session: r.veto.session });
+		assert.deepEqual(vetoed.last[r.veto.board]?.ticks, ["read"]);
+		await uninstall(w);
+		await agreed(vetoed, expectedOf(w));
+		assert.deepEqual(vetoed.last[r.veto.board], { ...vetoed.last[r.veto.board], version: 0, ticks: ["read"] });
+		vetoed.stop();
+	});
+
+	it("answers them by the kind's recorded ticks as before it went, at version 0; also after a restart with it still gone", async (t) => {
+		const w = await world(context);
+		t.after(() => w.close(context));
+		const r = new Run(w, 11);
+		await r.setUp();
+		for (let i = 0; i < 200; i++) await r.write();
+		const watchers: Watcher[] = [];
+		for (let i = 0; i < 20; i++) watchers.push(await watch(w, r.pick(r.workspaces), r.someCaller()));
+		await uninstall(w);
+		const expected = expectedOf(w);
+		let boards = 0;
+		let agents = 0;
+		for (const watcher of watchers) {
+			await agreed(watcher, expected);
+			const held = Object.values(watcher.last).filter((answer) => answer?.kind === Board.name).length;
+			boards += held;
+			if (watcher.caller.kind !== "person") agents += held;
+		}
+		assert.ok(boards > 0 && agents > 0, `boards held: ${boards}, to agents: ${agents}`);
+		for (const watcher of watchers) watcher.stop();
+		const questions = r.workspaces.slice(0, 30).map((workspace) => [workspace, r.someCaller()] as const);
+		for (const [workspace, caller] of questions)
+			assert.deepEqual(sorted(await asked(w, workspace, caller)), expected(workspace, caller));
+		// A restart with the kind's plugin still gone: the same answers, from the recorded ticks the store loaded.
+		await w.stop(context);
+		const next = await world(context, [], { at: w.path, without: [BOARD_PLUGIN] });
+		t.after(() => next.close(context));
+		for (const [workspace, caller] of questions)
+			assert.deepEqual(sorted(await asked(next, workspace, caller)), expected(workspace, caller));
+		assert.deepEqual(next.errors, []);
+	});
+});
+
 describe("what a change asks", () => {
 	const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -671,6 +754,56 @@ function told(into: Answers[], ended: string[] = []): FollowObserver<unknown> {
 const ADA = { kind: "person", person: "ada" } as const;
 
 describe("the World's own mechanics, on its caches", () => {
+	// D680: a kind's record landing after its plugin went (the registration's commit behind others) answers its things.
+	it("answers a kind no plugin registers once its recorded ticks land, at version 0", async (t) => {
+		const { world: w, write, put, tables } = await probe(t);
+		const GONE = "test.gone";
+		const by = { kind: "plugin", plugin: "test" } as const;
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.member(tx, "pi", ADA);
+			tx.put(tables.things, {
+				thing: "relic",
+				kind: GONE,
+				name: "relic",
+				view: "",
+				madeBy: by,
+				madeByKey: "plugin/test",
+				madeAt: 0,
+				linkCount: 1,
+				fixed: false,
+				...NO_FACTS,
+			});
+			tx.put(tables.links, { workspace: "pi", thing: "relic", of: GONE });
+			tx.put(tables.ticks, {
+				workspace: "pi",
+				thing: "relic",
+				kind: GONE,
+				partyKey: "everyone",
+				party: { kind: "everyone" },
+				tick: "use",
+				gives: true,
+				version: 3,
+				source: by,
+				sourceKey: "plugin/test",
+			});
+		});
+		const heard: Answers[] = [];
+		const attached = await w.attach("pi", ADA, told(heard));
+		// Never recorded: its rows count for nobody.
+		assert.equal(attached?.value.relic, undefined);
+		await write((tx) =>
+			tx.put(tables.kindForms, {
+				kind: GONE,
+				version: 0,
+				fingerprint: "",
+				ticks: { ticks: [{ name: "use", for: "all", gives: [] }], guests: [], stacking: "all" },
+			}),
+		);
+		assert.deepEqual(heard.at(-1)?.relic, { ...heard.at(-1)?.relic, kind: GONE, version: 0, ticks: ["use"] });
+		attached?.detach();
+	});
+
 	it("a workspace watched before it exists answers nothing; made, its view is told what it gives", async (t) => {
 		const { world: w, write, put } = await probe(t);
 		await write((tx) => {

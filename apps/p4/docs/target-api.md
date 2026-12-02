@@ -868,9 +868,12 @@ throw new PluginError("interface_version",
 
 Its things stay: their rows, ticks and the plugin's store data. Holders wait (`not_served`); `useThingAs` answers
 `unavailable` with `uninstalled`. Its things drop out of interface lists (they can't be used) and stay as unavailable
-rows in plain lists, shown only to callers who may see them. A delete meanwhile waits for the kind's `deleted` hook.
-Reinstalling restores everything. On ERNDL-1379's branch, who may see them is answered as before the kind went: the
-store records each kind's ticks and tick history at every registration and answers its things by that record.
+rows in plain lists, shown only to callers who may see them. Who may see them is answered as before the kind went:
+at each registration the things store records the kind's ticks (whom each is for, the ticks each gives, its guests'
+defaults, how several of its things stack) beside its summary's form, and answers the kind's things by that record
+while no plugin registers the kind, at version 0, also across restarts; a kind never registered on the store has no
+record, and its stored tick rows count for nobody. A delete meanwhile waits for the kind's `deleted` hook.
+Reinstalling restores everything.
 
 | Interface | Kinds | What each kind supplies |
 |---|---|---|

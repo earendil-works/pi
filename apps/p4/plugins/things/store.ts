@@ -58,6 +58,7 @@ import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, refusedRedemption } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
 import type { KindInfo } from "./kind.ts";
+import { FormRecorder } from "./kind-forms.ts";
 import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
 import { type Kinds, kindsLookupOf } from "./lookup.ts";
 import { type MakeStore, make } from "./make.ts";
@@ -84,11 +85,11 @@ import type { SummaryDeclaration } from "./summary.ts";
 import {
 	type Changes,
 	HomeMark,
+	KindForms,
 	Links,
 	Marks,
 	type Retired,
 	type Retiring,
-	SummaryForms,
 	Switches,
 	type Tables,
 	ThingColumns,
@@ -117,7 +118,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			ticks: self.table(TickRows),
 			home: self.table(HomeMark),
 			marks: self.table(Marks),
-			summaryForms: self.table(SummaryForms),
+			kindForms: self.table(KindForms),
 			...openPeopleTables(self),
 		};
 		const kinds = self.registry(ThingKinds);
@@ -144,9 +145,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			installedOwners ??= interfaces.value;
 			return installedOwners;
 		};
+		// An uninstalled kind's ticks as the store recorded them (`kind-forms.ts`), as adopted.
+		const recordedTicks = (kind: string) => caches.forms.get({ kind })?.ticks;
 		// The World reads a workspace's own tick rows as the `Workspace` contract's: its entry beside the kinds.
 		const kindsNow = () => {
-			lookup ??= kindsLookupOf(kindTable(), ownerTable());
+			lookup ??= kindsLookupOf(kindTable(), ownerTable())(recordedTicks);
 			return lookup;
 		};
 		const kindItem = (kind: string): TableItem<KindInfo> | undefined =>
@@ -166,12 +169,20 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const invites = new InviteWrites(t, caches, tree, people);
 		const marksRegistry = self.registry(ThingMarks);
 		const marks = new MarkWrites(t, () => marksRegistry.value);
-		// Each kind's summary in use, judged against the form recorded for the kind (one commit records a new one).
-		const summaries = new Summaries(caches.forms, (kind, form, ctx) =>
-			self.tx(async (tx) => tx.put(t.summaryForms, { kind, ...form }), ctx),
+		// Each kind's summary in use, judged against the form recorded for the kind.
+		const summaries = new Summaries(caches.forms);
+		// Each kind as registered now, recorded where its row differs (one commit: the summary form followed and the
+		// ticks).
+		const forms = new FormRecorder(
+			caches.forms,
+			(kind) => summaries.followed(kind),
+			(rows, ctx) =>
+				self.tx(async (tx) => {
+					for (const row of rows) tx.put(t.kindForms, row);
+				}, ctx),
 		);
-		// Every registered kind's declared summary now, judged; the views reading summaries resolve again if one in use
-		// changed. Answers the kinds whose summary in use changed.
+		// Every registered kind's declared summary now, judged, and every registered kind recorded as it is now (the
+		// views reading summaries resolve again if one in use changed). Answers the kinds whose summary in use changed.
 		const notifySummaries = (ctx: Context): readonly string[] => {
 			const declared = new Map<string, SummaryDeclaration>();
 			for (const [name, { value }] of kinds.value)
@@ -179,7 +190,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			for (const [name, { value }] of workspaceKinds.value) {
 				if (value.summary !== undefined) declared.set(name, value.summary);
 			}
-			return summaries.notify(declared, ctx);
+			const changed = summaries.notify(declared, ctx);
+			forms.record(kinds.value, new Set([...kinds.value.keys(), ...summaries.followedKinds()]), ctx);
+			return changed;
 		};
 		// A kind's summary as its registry declares it now.
 		const declaredKind = (name: string) => kinds.value.get(name)?.value ?? workspaceKinds.value.get(name)?.value;
@@ -511,6 +524,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const declared = declaredKind(args.kind)?.summary;
 				if (args.summary !== undefined && declared !== summaries.of(args.kind)) {
 					if (summaries.judge(args.kind, declared, live!)) world?.views.redeclaredFor([args.kind]);
+					forms.record(kinds.value, [args.kind], live!);
 				}
 				return write((tx) => facts.set(tx, args, declared), ctx);
 			},

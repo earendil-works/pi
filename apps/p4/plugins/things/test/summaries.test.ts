@@ -1,12 +1,15 @@
-// Each kind's summary in use (`summaries.ts`), judged against the form recorded for it (a cached table) at every
-// registration, synchronously: no form or the same follows, a higher version follows and is recorded, a lower one or a
-// changed shape at one version is refused (the one before stays; none after a restart); a kind gone has none.
+// Each kind's summary in use (`summaries.ts`), judged against the form recorded for it (a cached table, recorded by
+// `kind-forms.ts`) at every registration, synchronously: no form or the same follows, a higher version follows and is
+// recorded, a lower one or a changed shape at one version is refused (the one before stays; none after a restart); a
+// kind gone has none; a failed record is made again at the next registration.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineSummary, int, obj, opt, str } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
+import { FormRecorder } from "../kind-forms.ts";
 import { Summaries } from "../summaries.ts";
+import type { SummaryDeclaration } from "../summary.ts";
 import { probe } from "./world-probe.ts";
 
 /** A chat's summary: version `version` of shape `shape` ("turns" or "words"). */
@@ -20,18 +23,34 @@ const chat = (version: number, shape: "turns" | "words" = "turns") =>
 
 const KIND = "test.chat";
 
-/** A probe's summaries (its World's) with the forms it recorded, and a console catching reports. */
+/**
+ * A probe's summaries (its World's) with the forms it recorded, and a console catching reports; `judge` and `notify`
+ * record as the store's registration does after judging.
+ */
 async function judged(t: Parameters<typeof probe>[0]) {
 	const p = await probe(t);
 	const reports = t.mock.method(console, "error", () => {});
-	const recorded = () => p.caches.forms.get({ kind: KIND });
+	const recorded = () => p.caches.forms.get({ kind: KIND })?.summary;
 	/** Once kind `KIND`'s recorded form is at `version`. */
 	const recordedAt = (version: number) =>
 		eventually(
 			() => Promise.resolve(recorded()?.version),
 			(at) => at === version,
 		);
-	return { ...p, reports, recorded, recordedAt };
+	const summaries = {
+		of: (kind: string) => p.summaries.of(kind),
+		judge: (kind: string, declaration: SummaryDeclaration | undefined, ctx: typeof context) => {
+			const changed = p.summaries.judge(kind, declaration, ctx);
+			p.forms.record(new Map(), [kind], ctx);
+			return changed;
+		},
+		notify: (declared: ReadonlyMap<string, SummaryDeclaration>, ctx: typeof context) => {
+			const changed = p.summaries.notify(declared, ctx);
+			p.forms.record(new Map(), p.summaries.followedKinds(), ctx);
+			return changed;
+		},
+	};
+	return { ...p, summaries, reports, recorded, recordedAt };
 }
 
 describe("a kind's summary judged at registration", () => {
@@ -97,35 +116,44 @@ describe("a kind's summary judged at registration", () => {
 	it("a later registration of the declaration in use records its form after a failed record", async (t) => {
 		const { caches, self, tables, reports } = await judged(t);
 		let attempts = 0;
-		const summaries = new Summaries(caches.forms, async (kind, form, ctx) => {
-			attempts++;
-			if (attempts === 1) throw new Error("the store refused the record");
-			await self.tx(async (tx) => tx.put(tables.summaryForms, { kind, ...form }), ctx);
-		});
+		const summaries = new Summaries(caches.forms);
+		const forms = new FormRecorder(
+			caches.forms,
+			(kind) => summaries.followed(kind),
+			async (rows, ctx) => {
+				attempts++;
+				if (attempts === 1) throw new Error("the store refused the record");
+				await self.tx(async (tx) => {
+					for (const row of rows) tx.put(tables.kindForms, row);
+				}, ctx);
+			},
+		);
 		const declared = chat(1);
-		summaries.notify(new Map([[KIND, declared]]), context);
+		const register = () => {
+			summaries.notify(new Map([[KIND, declared]]), context);
+			forms.record(new Map(), summaries.followedKinds(), context);
+		};
+		register();
 		await eventually(
 			() => Promise.resolve(reports.mock.callCount()),
 			(n) => n === 1,
 		);
 		assert.equal(caches.forms.get({ kind: KIND }), undefined);
 		// The same declaration registered again (a registry's next value): its form recorded now.
-		summaries.notify(new Map([[KIND, declared]]), context);
+		register();
 		await eventually(
-			() => Promise.resolve(caches.forms.get({ kind: KIND })?.version),
+			() => Promise.resolve(caches.forms.get({ kind: KIND })?.summary?.version),
 			(version) => version === 1,
 		);
 		assert.equal(attempts, 2);
 	});
 
 	it("after a restart a refused declaration has none in use: the recorded form is the history", async (t) => {
-		const { summaries, caches, self, tables, recordedAt } = await judged(t);
+		const { summaries, caches, recordedAt } = await judged(t);
 		summaries.judge(KIND, chat(2), context);
 		await recordedAt(2);
 		// The next store attempt's summaries over the same recorded forms.
-		const next = new Summaries(caches.forms, (kind, form, ctx) =>
-			self.tx(async (tx) => tx.put(tables.summaryForms, { kind, ...form }), ctx),
-		);
+		const next = new Summaries(caches.forms);
 		assert.equal(next.judge(KIND, chat(1), context), false);
 		assert.equal(next.of(KIND), undefined);
 		assert.equal(next.judge(KIND, chat(2, "words"), context), false);

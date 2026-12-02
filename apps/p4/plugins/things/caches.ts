@@ -16,8 +16,9 @@ import {
 	type TableDefinition,
 } from "@earendil-works/p4/v1";
 import { foldName } from "./fold.ts";
+import { kindFormOf } from "./kind-forms.ts";
 import type { GroupMembers } from "./people.ts";
-import type { Links, Marks, SummaryForms, Switches, Tables, TickRows, WorkspaceMembers } from "./tables.ts";
+import type { Links, Marks, Switches, Tables, TickRows, WorkspaceMembers } from "./tables.ts";
 
 /** A row's facts every list may read (`tables.ts`): cached with the row. */
 const FACTS = ["touchedAt", "attention", "summary", "summaryVersion"] as const;
@@ -79,9 +80,6 @@ const MARKS = {
 // until a cache's rows can be read whole: ERNDL-1395).
 const PERSONS = { columns: ["person", "name", "owner"], indexes: { byOwner: byEq("owner") } } as const;
 
-/** A kind's summary form, as the store recorded it (`summaries.ts`): every row, keyed by kind. */
-const SUMMARY_FORMS = {} as const;
-
 // A workspace's own Guests group by its manager (index `outside_of`); a manager's groups (index `by_manager`); every
 // group, outside or not (index `by_outside`: the owner's picker, which walks both values to read every group until a
 // cache's rows can be read whole: ERNDL-1395, which removes this index).
@@ -118,7 +116,7 @@ export type Caches = {
 	readonly groups: ReturnType<typeof cacheGroups>;
 	readonly groupMembers: CacheOf<typeof GroupMembers, typeof GROUP_MEMBERS>;
 	readonly marks: CacheOf<typeof Marks, typeof MARKS>;
-	readonly forms: CacheOf<typeof SummaryForms, typeof SUMMARY_FORMS>;
+	readonly forms: ReturnType<typeof cacheForms>;
 };
 
 /** A cache's reads (`CachedRead`: its owner's handle, or a step check's view through the step). */
@@ -160,7 +158,7 @@ export function openCaches(self: StoreSelf, t: Tables): Caches {
 		groups: cacheGroups(self, t),
 		groupMembers: self.cache(t.groupMembers, GROUP_MEMBERS),
 		marks: self.cache(t.marks, MARKS),
-		forms: self.cache(t.summaryForms, SUMMARY_FORMS),
+		forms: cacheForms(self, t),
 	};
 }
 
@@ -186,6 +184,11 @@ function cachePersons(self: StoreSelf, t: Tables) {
 
 function cacheGroups(self: StoreSelf, t: Tables) {
 	return self.cache(t.groups, { ...GROUPS, map: withSort });
+}
+
+/** Each kind as the store recorded it (`kind-forms.ts`): every row, keyed by kind, its ticks' JSON held (small). */
+function cacheForms(self: StoreSelf, t: Tables) {
+	return self.cache(t.kindForms, { columns: ["kind", "version", "fingerprint", "ticks"], map: kindFormOf });
 }
 
 /** A cached row of each table, as the World reads it. */

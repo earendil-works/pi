@@ -95,9 +95,15 @@ export type Recording = "recorded" | "none";
 
 /**
  * Where a test host's store lives (`at`: the file of a store an older version wrote, which the caller removes; else a
- * file of its own) and how it records telemetry (`recorded` unless said).
+ * file of its own), how it records telemetry (`recorded` unless said), and the plugins it leaves out (`without`, by
+ * name: a kind's plugin uninstalled across a restart).
  */
-export type WorldOptions = { readonly at?: string; readonly recording?: Recording; readonly http?: boolean };
+export type WorldOptions = {
+	readonly at?: string;
+	readonly recording?: Recording;
+	readonly http?: boolean;
+	readonly without?: readonly string[];
+};
 
 /**
  * A host at `Server()` with the things plugin, the base's runtime (`RUNTIME`, unless `more` brings one), the test kinds
@@ -106,7 +112,7 @@ export type WorldOptions = { readonly at?: string; readonly recording?: Recordin
 export async function world(
 	context: Context,
 	more: readonly PluginFacet<P4Principal>[] = [],
-	{ at, recording = "recorded", http: withHttp = false }: WorldOptions = {},
+	{ at, recording = "recorded", http: withHttp = false, without = [] }: WorldOptions = {},
 ): Promise<World> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-things-"));
 	const path = at ?? join(dir, "store.sqlite");
@@ -128,7 +134,9 @@ export async function world(
 		? createHttp(host, { onError: (error) => console.error("world: http:", error) }, context)
 		: undefined;
 	const core = http === undefined ? [] : [{ name: "chord.http", facet: http.facet }];
-	let facets: readonly PluginFacet<P4Principal>[] = [...core, THINGS, ...base, BOARD, SPACES, ...more];
+	let facets: readonly PluginFacet<P4Principal>[] = [...core, THINGS, ...base, BOARD, SPACES, ...more].filter(
+		({ name }) => !without.includes(name),
+	);
 	let stopped: Promise<void> | undefined;
 	const stop = (ctx: Context) => {
 		stopped ??= (http === undefined ? Promise.resolve() : http.close(ctx))

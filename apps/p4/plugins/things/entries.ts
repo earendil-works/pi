@@ -76,8 +76,9 @@ export function entriesOfRow(row: TickLine, kinds: Kinds, reported: Set<string>,
 
 /**
  * Tick row `row` as the rules read it, each tick at its kind's current version, pushed into `into`. A row at the kind's
- * version, or of a kind no plugin registers (its ticks count for nothing), reads as written; an older one through
- * `tickMapping`. One at a version the history lacks fails closed (decision 177), reported once.
+ * version, or of a kind no plugin registers (its ticks counted by the kind's recorded ones, `lookup.ts`), reads as
+ * written; an older one through `tickMapping`. One at a version the history lacks fails closed (decision 177), reported
+ * once.
  */
 function tickEntries(row: TickLine, kinds: Kinds, reported: Set<string>, into: TickEntry[], context: Context): void {
 	const info = kinds.info(row.kind);

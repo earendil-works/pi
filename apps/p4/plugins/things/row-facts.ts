@@ -82,7 +82,7 @@ export class RowFacts {
 				if (this.#summaries.inUse(kind) !== used || this.#kinds.declared(kind) !== observed) {
 					throw invalid("args", `things: ${kind}'s summary in use changed before this summary was written`);
 				}
-				const recorded = read(this.#c.forms).get({ kind });
+				const recorded = read(this.#c.forms).get({ kind })?.summary;
 				if (recorded?.version !== used.form.version || recorded.fingerprint !== used.form.fingerprint) {
 					throw new ChordError({ code: "unavailable", message: `things: ${kind}'s summary form isn't recorded` });
 				}

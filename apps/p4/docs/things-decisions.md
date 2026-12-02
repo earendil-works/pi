@@ -1335,7 +1335,11 @@ problem and recommendation.
        check defends against a kind changing its interface beyond the hold-time identity check (no real plugin does).
        "Things implementing X here" filters by the kinds implementing X over the kind index.
      - **An uninstalled kind's things** drop out of interface lists (they can't be used) and stay as unavailable rows
-       in plain lists.
+       in plain lists. Their answers stay exact: the store records each kind's ticks with their audiences (and what
+       each gives, the guests' defaults, the stacking) beside its summary's form at every registration and answers an
+       uninstalled kind's things by the last record (rejected: counting every stored given row whatever its tick, which
+       hands agents a people-only tick through Everyone; dropping such things from plain lists, which reverses this
+       decision).
      - 61 amended: the add dialog groups kinds by interface (the owner's heading), then by plugin.
 
 185. Its `resolved?` is superseded by 195.

@@ -12,12 +12,15 @@ import {
 	int,
 	json,
 	nul,
+	obj,
+	oneOf,
+	type Static,
 	str,
 	type TableOf,
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
-import { Item, Party, Source as SourceSchema } from "./contract.ts";
+import { Item, Party, Source as SourceSchema, TickFor } from "./contract.ts";
 import type { RetireArgs } from "./lifecycle.ts";
 import type { PeopleTables } from "./people.ts";
 
@@ -154,13 +157,33 @@ export const Marks = defineTable("things.marks", {
 });
 
 /**
- * The form of each kind's summary in use (target §14, `summaries.ts`): its version and its schema's fingerprint, what
- * the stored summaries of the kind were written in; cached, and checked at every registration of the kind, across
- * restarts.
+ * A kind's ticks as it last registered them (`kind-forms.ts`): each tick the things layer knows, whom it is for and the
+ * known ticks it gives directly; the ticks its guests' defaults name; how several of its things reaching one workspace
+ * combine. What an uninstalled kind's things are answered by.
  */
-export const SummaryForms = defineTable("things.summary-forms", {
+export const RecordedTicks = obj({
+	ticks: arr(obj({ name: str(), for: TickFor, gives: arr(str()) })),
+	guests: arr(str()),
+	stacking: oneOf("all", "nearest"),
+});
+
+/** A kind's ticks as recorded (see `RecordedTicks`). */
+export type RecordedTicks = Static<typeof RecordedTicks>;
+
+/**
+ * Each kind as this store last registered it (target §14, `kind-forms.ts`), cached, across restarts: the form of its
+ * summary in use (`summaries.ts`: the version and its schema's fingerprint, what the stored summaries of the kind were
+ * written in; version 0: none recorded) and a thing kind's ticks (`null`: a workspace kind's, whose ticks are the
+ * `Workspace` contract's).
+ */
+export const KindForms = defineTable("things.kind-forms", {
 	version: 1,
-	columns: { kind: str(), version: int(), fingerprint: str() },
+	columns: {
+		kind: str(),
+		version: int(),
+		fingerprint: str(),
+		ticks: json(union([RecordedTicks, nul()]), { version: 1 }),
+	},
 	key: ["kind"],
 });
 
@@ -244,5 +267,5 @@ export type Tables = PeopleTables & {
 	readonly ticks: TableOf<typeof TickRows>;
 	readonly home: TableOf<typeof HomeMark>;
 	readonly marks: TableOf<typeof Marks>;
-	readonly summaryForms: TableOf<typeof SummaryForms>;
+	readonly kindForms: TableOf<typeof KindForms>;
 };

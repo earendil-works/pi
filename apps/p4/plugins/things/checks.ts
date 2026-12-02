@@ -21,7 +21,7 @@ import { type Caches, readsOf } from "./caches.ts";
 import { type Caller, type Party, partyKey } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
-import { type Kinds, kindsLookupOf } from "./lookup.ts";
+import { type KindsOver, kindsLookupOf } from "./lookup.ts";
 import { catalogOf, type MakeCatalog } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { offers } from "./picker.ts";
@@ -68,7 +68,7 @@ export class Checks {
 	/** The grants a kind cannot read, as checks meet them: reported once each for the store attempt's life. */
 	readonly #reported = new Set<string>();
 	/** The kinds and the Make catalog a check reads, built again when a registry's value changed. */
-	#kinds: { readonly of: readonly unknown[]; readonly kinds: Kinds; readonly catalog: MakeCatalog } | undefined;
+	#kinds: { readonly of: readonly unknown[]; readonly kinds: KindsOver; readonly catalog: MakeCatalog } | undefined;
 
 	constructor(c: Caches, sources: CheckSources) {
 		this.#c = c;
@@ -88,12 +88,14 @@ export class Checks {
 	#rulesOf(read: CheckRead): AccessRules {
 		const reads = readsOf(this.#c, read);
 		const now = this.#kindsNow();
+		// An uninstalled kind's ticks as the step sees them recorded.
+		const kinds = now.kinds((kind) => reads.forms.get({ kind })?.ticks);
 		const context = this.#s.context();
 		return new AccessRules({
 			reads,
-			kinds: () => now.kinds,
+			kinds: () => kinds,
 			catalog: () => now.catalog,
-			accessOf: stepAccess(reads, now.kinds, this.#reported, context),
+			accessOf: stepAccess(reads, kinds, this.#reported, context),
 			reported: this.#reported,
 			context,
 		});
