@@ -102,7 +102,7 @@ const alive = (pid: number) => {
 		return false;
 	}
 };
-const exited = (pid: number) => poll(() => !alive(pid), 10_000, `process ${pid} to exit`);
+const exited = (pid: number) => poll(() => !alive(pid), `process ${pid} to exit`);
 
 test("a crashed server reconnects after the backoff with its tools kept; its stderr is the owner's only", async (t) => {
 	const { instances, placement, pids, id } = supervisor(t);
@@ -129,11 +129,11 @@ test("a crashed server reconnects after the backoff with its tools kept; its std
 test("close and restart end a connect under way", async (t) => {
 	const { instances, placement, pids, id } = supervisor(t, { MCP_FIXTURE_HANG: "1" });
 	instances.reconcile(placement);
-	await poll(() => pids().length === 1, 10_000, "the server to start");
+	await poll(() => pids().length === 1, "the server to start");
 	assert.equal(instances.list()[0]!.status, "starting");
 	instances.restart(id);
 	await exited(pids()[0]!);
-	await poll(() => pids().length === 2, 10_000, "the server to start again");
+	await poll(() => pids().length === 2, "the server to start again");
 	await instances.close();
 	await exited(pids()[1]!);
 	assert.deepEqual(instances.list(), []);

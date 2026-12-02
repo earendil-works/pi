@@ -78,7 +78,7 @@ describe("telemetry off (the default)", () => {
 			const page = fixture.browser();
 			const held = page.hold(PageTelemetry, {}, BACKGROUND_CONTEXT);
 			const started = Date.now();
-			await until(held.state, (state) => state.kind !== "loading", 2000);
+			await until(held.state, (state) => state.kind !== "loading");
 			assert.ok(Date.now() - started < 2000);
 			assert.deepEqual(
 				[held.state.value.kind, (held.state.value as { cause?: { error?: { code?: string } } }).cause?.error?.code],

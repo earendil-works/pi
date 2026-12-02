@@ -172,13 +172,10 @@ describe("session relocation (fake provider)", () => {
 				...CHAT_PARTICIPANT,
 			);
 			try {
-				const settled = await until(
-					view.view,
-					(value) =>
-						(value?.entries ?? []).some((entry) =>
-							entry.model?.some((message) => message.role === "toolResult" && message.toolName === "bash"),
-						),
-					20_000,
+				const settled = await until(view.view, (value) =>
+					(value?.entries ?? []).some((entry) =>
+						entry.model?.some((message) => message.role === "toolResult" && message.toolName === "bash"),
+					),
 				);
 				// The answer's report runs the root once more: idle before the next message, which would steer it.
 				await until(
@@ -519,19 +516,15 @@ describe("session relocation (fake provider)", () => {
 			setTimeout(() => controller.abort(), delay);
 			await call.catch(() => {});
 			// Admitted again within a short time, whatever happened to the move.
-			await poll(
-				async () => {
-					try {
-						await s.answers();
-						return true;
-					} catch (error) {
-						if (error instanceof Error && /Working directory is changing/.test(error.message)) return false;
-						throw error;
-					}
-				},
-				10_000,
-				"an admitted send",
-			);
+			await poll(async () => {
+				try {
+					await s.answers();
+					return true;
+				} catch (error) {
+					if (error instanceof Error && /Working directory is changing/.test(error.message)) return false;
+					throw error;
+				}
+			}, "an admitted send");
 			const expected = await catalogCwd(s.session.id);
 			await until(s.chat.view, (view) => s.cwdOf(view) === expected);
 		}

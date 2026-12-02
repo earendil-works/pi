@@ -196,7 +196,7 @@ test(
 		let browser: Host | undefined;
 		let page: Browser | undefined;
 		try {
-			await poll(() => ports().length === 1, 30_000, "initial server");
+			await poll(() => ports().length === 1, "initial server");
 			const port = ports()[0]!;
 			const ownerOf = localOwners(join(directory, "data"));
 			const local = async (at: number) => ({ Cookie: (await ownerOf(at)).cookie });
@@ -549,7 +549,7 @@ test(
 			const restarted = await cli(["--restart"]);
 			assert.equal(restarted.code, 0, restarted.output);
 			assert.match(restarted.output, /Restarted server/);
-			await poll(() => ports().length === 2, 30_000, "replacement server");
+			await poll(() => ports().length === 2, "replacement server");
 			await poll(async () => (await devState()).message === "Restarted server");
 			assert.equal((await devState()).restartNeeded, false, JSON.stringify((await devState()).restartFiles));
 			await browser.close(BACKGROUND_CONTEXT);
@@ -590,10 +590,10 @@ test(
 			const fromButton = await button({ action: "restart" });
 			assert.equal(fromButton.status, 202, fromButton.body);
 			assert.deepEqual(JSON.parse(fromButton.body), { ok: true, message: "Restarting server" });
-			await poll(() => ports().length === 3, 30_000);
+			await poll(() => ports().length === 3);
 			await poll(async () => (await devState()).message === "Restarted server");
 			child.kill("SIGUSR2");
-			await poll(() => ports().length === 4, 30_000);
+			await poll(() => ports().length === 4);
 			await poll(async () => (await devState()).message === "Restarted server");
 			// Startup refusal reaches the CLI through the supervisor's socket, which survives a failed child.
 			const runtimeFile = join(project, "src/runtime/local-owner.ts");
@@ -608,7 +608,7 @@ test(
 			assert.equal(ports().length, 4, "Fixing source after a failed restart does not retry automatically");
 			const recovered = await cli(["--restart"]);
 			assert.equal(recovered.code, 0, recovered.output);
-			await poll(() => ports().length === 5, 30_000);
+			await poll(() => ports().length === 5);
 		} catch (error) {
 			console.error(log);
 			throw error;
@@ -625,7 +625,7 @@ test(
 	},
 );
 
-test("a forced dev restart reaps locked workers before resuming their stores", { timeout: 60_000 }, async () => {
+test("a forced dev restart reaps locked workers before resuming their stores", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "p2-dev-forced-restart-"));
 	const project = join(directory, "apps/p2");
 	const dataDir = join(directory, "data");
@@ -687,7 +687,7 @@ test("a forced dev restart reaps locked workers before resuming their stores", {
 	let browser: Host | undefined;
 	let oldWorkerPid: number | undefined;
 	try {
-		await poll(() => ports().length === 1, 30_000, "initial server");
+		await poll(() => ports().length === 1, "initial server");
 		const ownerOf = localOwners(dataDir);
 		browser = clientHost(await ownerOf(ports()[0]!));
 		const sessions = await holdWith(browser, Sessions, {}, ...SESSIONS_OWNER);
@@ -720,23 +720,19 @@ test("a forced dev restart reaps locked workers before resuming their stores", {
 
 		await writeFile(join(dataDir, "test-hang-close"), "hang once");
 		child.kill("SIGUSR2");
-		await poll(() => ports().length === 2, 30_000, "replacement server");
+		await poll(() => ports().length === 2, "replacement server");
 		await browser.close(BACKGROUND_CONTEXT);
 		browser = clientHost(await ownerOf(ports()[1]!));
 		const replacement = browser.hold(Probe, { session: session.id }, BACKGROUND_CONTEXT);
 		assert.notEqual(await replacement.pid(BACKGROUND_CONTEXT), oldPid);
-		await poll(
-			() => {
-				try {
-					process.kill(oldPid, 0);
-					return false;
-				} catch {
-					return true;
-				}
-			},
-			5000,
-			"old worker process exit",
-		);
+		await poll(() => {
+			try {
+				process.kill(oldPid, 0);
+				return false;
+			} catch {
+				return true;
+			}
+		}, "old worker process exit");
 		const restored = await holdWith(browser, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
 		const view = await until(restored.view, (value) =>
 			Boolean(value?.entries.some((entry) => JSON.stringify(entry.model).includes("forced-restart-persisted"))),

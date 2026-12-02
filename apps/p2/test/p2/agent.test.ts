@@ -85,7 +85,7 @@ describe("code mode agent (fake provider)", () => {
 
 	it("runs parallel one-shot agents with validated JSON, retries, and no reports", async () => {
 		await chat.send({ text: `codemode ${SCRIPT}`, requestId: "script" }, BACKGROUND_CONTEXT);
-		const view = await until(chat.view, (value) => codemodeResult(value) !== undefined && !live(value)?.run, 40_000);
+		const view = await until(chat.view, (value) => codemodeResult(value) !== undefined && !live(value)?.run);
 		const result = codemodeResult(view)!;
 		callId = result.toolCallId;
 		const text = result.content.map((part) => (part.type === "text" ? part.text : "")).join("");
@@ -197,7 +197,7 @@ describe("code mode off while the agent plugin stays", () => {
 			},
 			BACKGROUND_CONTEXT,
 		);
-		const view = await until(chat.view, (value) => codemodeResult(value) !== undefined && !live(value)?.run, 40_000);
+		const view = await until(chat.view, (value) => codemodeResult(value) !== undefined && !live(value)?.run);
 		assert.equal(codemodeResult(view)?.isError, false);
 		assert.deepEqual(
 			JSON.parse(

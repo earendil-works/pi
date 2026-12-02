@@ -188,54 +188,50 @@ test("the next response replaces the run; close stops it", async (t) => {
 	assert.equal(state.sent.length, 1);
 });
 
-test(
-	"a worker keeps the main conversation's cache warm after its run and counts the refreshes' spend",
-	{ timeout: 90_000 },
-	async (t) => {
-		const scratch = mkdtempSync(join(tmpdir(), "p2-cache-warming-"));
-		const requestLog = join(scratch, "requests.jsonl");
-		writeFileSync(requestLog, "");
-		const fixture = await startFixture({ workerEnv: { P2_FAKE_REQUESTS: requestLog } });
-		t.after(async () => {
-			await fixture.close();
-			rmSync(scratch, { recursive: true, force: true });
-		});
-		// The fake model as a cached, expensive one, before the session's worker reads models.json: an 11-second
-		// lifetime refreshes after one second, and every refresh pays off even for its small prompts.
-		writeFileSync(
-			join(fixture.dataDir, "models.json"),
-			JSON.stringify({
-				providers: {
-					faux: {
-						modelOverrides: {
-							"faux-1": {
-								cost: { input: 4000, output: 20000, cacheRead: 200, cacheWrite: 5000 },
-								promptCache: { short: 11 },
-							},
+test("a worker keeps the main conversation's cache warm after its run and counts the refreshes' spend", async (t) => {
+	const scratch = mkdtempSync(join(tmpdir(), "p2-cache-warming-"));
+	const requestLog = join(scratch, "requests.jsonl");
+	writeFileSync(requestLog, "");
+	const fixture = await startFixture({ workerEnv: { P2_FAKE_REQUESTS: requestLog } });
+	t.after(async () => {
+		await fixture.close();
+		rmSync(scratch, { recursive: true, force: true });
+	});
+	// The fake model as a cached, expensive one, before the session's worker reads models.json: an 11-second
+	// lifetime refreshes after one second, and every refresh pays off even for its small prompts.
+	writeFileSync(
+		join(fixture.dataDir, "models.json"),
+		JSON.stringify({
+			providers: {
+				faux: {
+					modelOverrides: {
+						"faux-1": {
+							cost: { input: 4000, output: 20000, cacheRead: 200, cacheWrite: 5000 },
+							promptCache: { short: 11 },
 						},
 					},
 				},
-			}),
+			},
+		}),
+	);
+	const owner = fixture.browser();
+	const session = (
+		await (
+			await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)
+		).create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)
+	).id;
+	const chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
+	await chat.send({ text: "hello", requestId: "m1" }, BACKGROUND_CONTEXT);
+	const live = (view: ConversationView | null | undefined) => view?.docs["pi.live"] as LiveState | undefined;
+	const tokens = (view: ConversationView | null | undefined) =>
+		Object.values((view?.docs["pi.usage"] as unknown as UsageState | undefined)?.models ?? {}).reduce(
+			(total, model) => total + model.totalTokens,
+			0,
 		);
-		const owner = fixture.browser();
-		const session = (
-			await (
-				await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)
-			).create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)
-		).id;
-		const chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
-		await chat.send({ text: "hello", requestId: "m1" }, BACKGROUND_CONTEXT);
-		const live = (view: ConversationView | null | undefined) => view?.docs["pi.live"] as LiveState | undefined;
-		const tokens = (view: ConversationView | null | undefined) =>
-			Object.values((view?.docs["pi.usage"] as unknown as UsageState | undefined)?.models ?? {}).reduce(
-				(total, model) => total + model.totalTokens,
-				0,
-			);
-		const answered = await until(chat.view, (view) => (view?.entries.length ?? 0) > 1 && !live(view)?.run, 30_000);
-		const requests = () => readFileSync(requestLog, "utf8").split("\n").filter(Boolean);
-		// Idle now: the refreshes repeat the request exactly, and their spend is the conversation's.
-		await until(chat.view, (view) => tokens(view) > tokens(answered) && requests().length >= 3, 20_000);
-		const [sent, ...refreshes] = requests();
-		for (const refresh of refreshes) assert.equal(refresh, sent);
-	},
-);
+	const answered = await until(chat.view, (view) => (view?.entries.length ?? 0) > 1 && !live(view)?.run);
+	const requests = () => readFileSync(requestLog, "utf8").split("\n").filter(Boolean);
+	// Idle now: the refreshes repeat the request exactly, and their spend is the conversation's.
+	await until(chat.view, (view) => tokens(view) > tokens(answered) && requests().length >= 3);
+	const [sent, ...refreshes] = requests();
+	for (const refresh of refreshes) assert.equal(refresh, sent);
+});

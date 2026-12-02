@@ -43,64 +43,56 @@ test("Pi Mobile's settings.json with `codemode` validates", () => {
 	assert.throws(() => validateSettings({ codemode: "yes" }), /Invalid settings/);
 });
 
-test(
-	"the codemode setting installs and uninstalls code mode live; the agent tool stays",
-	{ timeout: 90_000 },
-	async (t) => {
-		const fixture = await startFixture();
-		t.after(() => fixture.close());
-		const owner = fixture.browser();
-		const session = (
-			await (
-				await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)
-			).create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)
-		).id;
-		const chat = expectGranted(
-			await owner.get(Chat, { session, conversation: 1 }, BACKGROUND_CONTEXT),
-			...CHAT_PARTICIPANT,
-		);
-		let sent = 0;
-		/** Sends `message` and waits for the run it starts to end. */
-		const exchange = async (message: string): Promise<ConversationView> => {
-			const before = chat.view.value?.entries.length ?? 0;
-			await chat.send({ text: message, requestId: `m${++sent}` }, BACKGROUND_CONTEXT);
-			const view = await until(
-				chat.view,
-				(value) => (value?.entries.length ?? 0) > before + 1 && !live(value)?.run,
-				30_000,
-			);
-			return view!;
-		};
-		/** Sends until the worker applied the settings file (its observer is asynchronous): `ready(view)` holds. */
-		const settle = async (ready: (view: ConversationView) => boolean) => {
-			for (let attempt = 0; attempt < 20; attempt++) {
-				const view = await exchange(`probe ${attempt}`);
-				if (ready(view)) return view;
-				await new Promise((resolve) => setTimeout(resolve, 200));
-			}
-			throw new Error("the worker never applied the settings change");
-		};
+test("the codemode setting installs and uninstalls code mode live; the agent tool stays", async (t) => {
+	const fixture = await startFixture();
+	t.after(() => fixture.close());
+	const owner = fixture.browser();
+	const session = (
+		await (
+			await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)
+		).create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)
+	).id;
+	const chat = expectGranted(
+		await owner.get(Chat, { session, conversation: 1 }, BACKGROUND_CONTEXT),
+		...CHAT_PARTICIPANT,
+	);
+	let sent = 0;
+	/** Sends `message` and waits for the run it starts to end. */
+	const exchange = async (message: string): Promise<ConversationView> => {
+		const before = chat.view.value?.entries.length ?? 0;
+		await chat.send({ text: message, requestId: `m${++sent}` }, BACKGROUND_CONTEXT);
+		const view = await until(chat.view, (value) => (value?.entries.length ?? 0) > before + 1 && !live(value)?.run);
+		return view!;
+	};
+	/** Sends until the worker applied the settings file (its observer is asynchronous): `ready(view)` holds. */
+	const settle = async (ready: (view: ConversationView) => boolean) => {
+		for (let attempt = 0; attempt < 20; attempt++) {
+			const view = await exchange(`probe ${attempt}`);
+			if (ready(view)) return view;
+			await new Promise((resolve) => setTimeout(resolve, 200));
+		}
+		throw new Error("the worker never applied the settings change");
+	};
 
-		// Default on: scripts run; code mode's section lists the tools scripts call, the agent tool among them.
-		let view = await exchange("codemode");
-		assert.match(text(codemodeResults(view).at(-1)), /^Script completed/);
-		assert.ok(sections(view).codemode?.includes("Run a one-shot subagent in your cwd"));
-		assert.equal(sections(view).agent, undefined);
+	// Default on: scripts run; code mode's section lists the tools scripts call, the agent tool among them.
+	let view = await exchange("codemode");
+	assert.match(text(codemodeResults(view).at(-1)), /^Script completed/);
+	assert.ok(sections(view).codemode?.includes("Run a one-shot subagent in your cwd"));
+	assert.equal(sections(view).agent, undefined);
 
-		// Off: no tool, no listing; the plugin stays loaded and the agent tool installed (only scripts can call it).
-		await writeFile(join(fixture.dataDir, "settings.json"), JSON.stringify({ codemode: false }));
-		view = await settle((value) => sections(value).codemode === undefined);
-		assert.ok(fixture.server.plugins.includes("codemode"));
-		view = await exchange("codemode");
-		const refused = codemodeResults(view).at(-1);
-		assert.equal(refused?.isError, true);
-		assert.match(text(refused), /not available/);
+	// Off: no tool, no listing; the plugin stays loaded and the agent tool installed (only scripts can call it).
+	await writeFile(join(fixture.dataDir, "settings.json"), JSON.stringify({ codemode: false }));
+	view = await settle((value) => sections(value).codemode === undefined);
+	assert.ok(fixture.server.plugins.includes("codemode"));
+	view = await exchange("codemode");
+	const refused = codemodeResults(view).at(-1);
+	assert.equal(refused?.isError, true);
+	assert.match(text(refused), /not available/);
 
-		// On again (an absent setting means on): offered and working, the agent tool listed again.
-		await writeFile(join(fixture.dataDir, "settings.json"), JSON.stringify({}));
-		view = await settle((value) => sections(value).codemode !== undefined);
-		assert.ok(sections(view).codemode?.includes("Run a one-shot subagent in your cwd"));
-		view = await exchange("codemode");
-		assert.match(text(codemodeResults(view).at(-1)), /^Script completed/);
-	},
-);
+	// On again (an absent setting means on): offered and working, the agent tool listed again.
+	await writeFile(join(fixture.dataDir, "settings.json"), JSON.stringify({}));
+	view = await settle((value) => sections(value).codemode !== undefined);
+	assert.ok(sections(view).codemode?.includes("Run a one-shot subagent in your cwd"));
+	view = await exchange("codemode");
+	assert.match(text(codemodeResults(view).at(-1)), /^Script completed/);
+});

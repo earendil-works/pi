@@ -32,7 +32,7 @@ describe("workflow patterns (docs/workflows.md)", () => {
 	const run = async (script: string): Promise<unknown> => {
 		const before = runs++;
 		await chat.send({ text: `codemode ${script}`, requestId: `workflow-${before}` }, BACKGROUND_CONTEXT);
-		const view = await until(chat.view, (value) => results(value).length > before && !live(value)?.run, 60_000);
+		const view = await until(chat.view, (value) => results(value).length > before && !live(value)?.run);
 		const result = results(view)[before]!;
 		assert.equal(result.isError, false, text(result));
 		// Durable's coding-agent layout: a "Script completed" header, then the script's output and returned value.

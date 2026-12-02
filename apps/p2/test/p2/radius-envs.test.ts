@@ -321,10 +321,10 @@ async function onMachine(
 	assert.equal(session.env, "hand");
 	const chat = await holdWith(owner, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
 	await chat.send({ text: "write", requestId: "hand-write" }, BACKGROUND_CONTEXT);
-	await until(chat.view, (view) => results(view, "write").length > 0, 60_000);
+	await until(chat.view, (view) => results(view, "write").length > 0);
 	assert.equal(await readFile(join(cwd, "created.txt"), "utf8"), "before\n");
 	await chat.send({ text: "bash", requestId: "hand-bash" }, BACKGROUND_CONTEXT);
-	const ran = await until(chat.view, (view) => results(view, "bash").length > 0, 60_000);
+	const ran = await until(chat.view, (view) => results(view, "bash").length > 0);
 	assert.equal(text(results(ran, "bash")[0]).trim(), await realpath(cwd));
 	const workspace = owner.hold(Workspace, { session: session.id, conversation: 1 }, BACKGROUND_CONTEXT);
 	const file = await workspace.query({ kind: "file", path: "created.txt" }, BACKGROUND_CONTEXT);
@@ -338,7 +338,6 @@ async function onMachine(
 				(instance) =>
 					instance.server === "files" && instance.location?.env === "hand" && instance.status === "connected",
 			) ?? false,
-		60_000,
 	);
 	assert.deepEqual(instances.find((instance) => instance.location?.env === "hand")?.runsOn, { env: "hand" });
 	mcp.release();
@@ -365,12 +364,12 @@ async function onMachine(
 			socket.once("error", reject);
 		});
 		await terminals.open({ cols: 60, rows: 12, conversation: 1 }, BACKGROUND_CONTEXT);
-		await poll(() => events.some((event) => event.type === "attached" || event.type === "error"), 30_000);
+		await poll(() => events.some((event) => event.type === "attached" || event.type === "error"));
 		const attached = events.find((event) => event.type === "attached");
 		assert(attached?.type === "attached", JSON.stringify(events));
 		assert.equal(attached.terminal.env, "hand");
 		socket.send(Buffer.from("printf 'HAND_TERMINAL_%s\\n' sentinel\r"));
-		await poll(() => Buffer.concat(output).toString("utf8").includes("HAND_TERMINAL_sentinel"), 30_000);
+		await poll(() => Buffer.concat(output).toString("utf8").includes("HAND_TERMINAL_sentinel"));
 		await terminals.close({ force: true }, BACKGROUND_CONTEXT);
 	} finally {
 		socket.close();
@@ -382,13 +381,13 @@ async function onMachine(
 	const status = await holdWith(owner, SessionStatus, {}, "statuses");
 	let serial = 0;
 	const call = async (query: object) => {
-		await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0, 60_000);
+		await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0);
 		const count = results(chat.view.value, "ports").length;
 		await chat.send(
 			{ text: `ports ${JSON.stringify(query)}`, requestId: `hand-ports-${++serial}` },
 			BACKGROUND_CONTEXT,
 		);
-		return results(await until(chat.view, (view) => results(view, "ports").length > count, 60_000), "ports").at(-1)!;
+		return results(await until(chat.view, (view) => results(view, "ports").length > count), "ports").at(-1)!;
 	};
 	const opened = await call({ action: "open", port: webPort, name: "web" });
 	assert.equal(opened.isError, false, text(opened));
@@ -447,12 +446,12 @@ async function onMachine(
 	// Archiving the session closes its forwards on the machine.
 	chat.release();
 	await sessions.archive({ id: session.id }, BACKGROUND_CONTEXT);
-	await poll(async () => (await kept()).length === 0, 30_000);
+	await poll(async () => (await kept()).length === 0);
 	status.release();
 
 	// The machine going offline fails what needs it, and never runs anything here instead.
 	machine.close();
-	await poll(async () => !(await envs.test({ name: "hand" }, BACKGROUND_CONTEXT)).ok, 30_000);
+	await poll(async () => !(await envs.test({ name: "hand" }, BACKGROUND_CONTEXT)).ok);
 	const offline = await envs.test({ name: "hand" }, BACKGROUND_CONTEXT);
 	assert(!offline.ok);
 	assert.match(offline.error, /Machine "hand" is not connected to Radius/);

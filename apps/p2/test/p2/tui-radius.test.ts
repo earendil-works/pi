@@ -11,7 +11,7 @@ import { radiusFixture as fixture } from "./radius-fixture.ts";
 
 test(
 	"the TUI through Radius loads the server's bundle and opens its chord link",
-	{ skip: Number(process.versions.node.split(".")[0]) < 26, timeout: 60_000 },
+	{ skip: Number(process.versions.node.split(".")[0]) < 26 },
 	async (t) => {
 		const f = await fixture(t, undefined, { channels: true });
 		const transport = radiusTransport(
@@ -29,7 +29,7 @@ test(
 		});
 		t.after(() => client.close());
 		const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
-		await poll(async () => (await screen()).includes("New session"), 20_000, "sessions over the chord link");
+		await poll(async () => (await screen()).includes("New session"), "sessions over the chord link");
 		assert.equal(client.connected, true);
 		assert.deepEqual(failures, []);
 	},

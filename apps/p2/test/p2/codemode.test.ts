@@ -134,7 +134,7 @@ describe("code mode (fake provider)", () => {
 		chat.release();
 		// Opening the session again starts a worker; Durable resumes the replay-safe codemode call from its journal.
 		chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
-		const view = await until(chat.view, (value) => codemodeResults(value).length === 2 && !live(value)?.run, 30_000);
+		const view = await until(chat.view, (value) => codemodeResults(value).length === 2 && !live(value)?.run);
 		const result = codemodeResults(view)[1]!;
 		assert.equal(result.isError, false, text(result));
 		assert.match(scriptOutput(text(result)), /^one \| two failed: .+ \| three$/);
@@ -175,11 +175,7 @@ describe("code mode (fake provider)", () => {
 		const client = clientHost(await localOwner(restarted));
 		try {
 			const again = await holdWith(client, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
-			const view = await until(
-				again.view,
-				(value) => codemodeResults(value).length === 3 && !live(value)?.run,
-				30_000,
-			);
+			const view = await until(again.view, (value) => codemodeResults(value).length === 3 && !live(value)?.run);
 			const result = codemodeResults(view)[2]!;
 			assert.equal(result.isError, false, text(result));
 			assert.match(scriptOutput(text(result)), /^one \| two failed: .+ \| three$/);

@@ -159,14 +159,14 @@ describe("subagents (fake provider)", () => {
 		await until(status.statuses, (value) => value?.[session]?.busy.includes(child.conversationId) === true);
 		await chat.stop(BACKGROUND_CONTEXT);
 		await fixture.server.reload(["subagents"]);
-		await until(sub.view, (value) => texts(value).some((text) => text.startsWith("Echo: slow child")), 30_000);
+		await until(sub.view, (value) => texts(value).some((text) => text.startsWith("Echo: slow child")));
 		sub.release();
 	});
 
 	it("retains sidebar children without keeping a worker alive, then reopens Durable history", async () => {
 		chat.release();
 		// The released Chats linger 30 s on the worker, which keeps it alive (Chord's activity counts lingering objects).
-		await until(status.statuses, (value) => value?.[session]?.running === false, 60_000);
+		await until(status.statuses, (value) => value?.[session]?.running === false);
 		const listed = await until(children.children, (value) => value?.[session]?.[0]?.lastEntryId !== undefined);
 		assert.equal(listed?.[session]?.[0]?.name, "helper");
 		chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
@@ -264,11 +264,7 @@ describe("a subagent spawned with its own cwd (fake provider)", () => {
 
 		// A relative cwd resolves against the caller's.
 		await spawn({ action: "spawn", name: "wt", message: "bash", cwd: "worktree", tools: ["bash"] }, "spawn");
-		const view = await until(
-			chat.view,
-			(value) => texts(value).includes('<sender kind="subagent" name="wt"/>'),
-			20_000,
-		);
+		const view = await until(chat.view, (value) => texts(value).includes('<sender kind="subagent" name="wt"/>'));
 		assert.equal((result(view, "spawn")?.details as { cwd?: string }).cwd, join(project, "worktree"));
 		const listed = await until(children.children, (value) => Boolean(value?.[session]?.length));
 		const agent = listed?.[session]?.[0];

@@ -82,7 +82,7 @@ function output(page: Browser, text: string): Promise<unknown> {
 
 test(
 	"touch terminal: a long press on a blank spot is a native paste target; clipboard key, denial, scrolling",
-	{ timeout: 60000, skip: !browserTests ? "no Chromium" : unavailable },
+	{ skip: !browserTests ? "no Chromium" : unavailable },
 	() =>
 		withTerminal(async (page, origin) => {
 			await page.wait("document.querySelector('button[aria-label=\"Paste into terminal\"]')");
@@ -220,7 +220,7 @@ test(
 
 test(
 	"touch terminal: a long press on output stays native, the selection survives output, Copy joins wrapped rows",
-	{ timeout: 60000, skip: !browserTests ? "no Chromium" : unavailable },
+	{ skip: !browserTests ? "no Chromium" : unavailable },
 	() =>
 		withTerminal(async (page) => {
 			// Every touch event and contextmenu after the page's own listeners ran: none may be cancelled.
