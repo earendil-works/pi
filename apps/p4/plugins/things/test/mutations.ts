@@ -179,7 +179,7 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: a hold stays ready while it loads again after it was live",
 		file: `${T}/thing-page.ts`,
-		find: 'if (live !== undefined) return { kind: "ready", ref };',
+		find: 'if (live !== undefined) return { kind: "ready", ref, state };',
 		replace: "",
 		tests: [HOOKS.page],
 		fails: "the view stayed up while it loaded again",

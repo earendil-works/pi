@@ -76,6 +76,15 @@ describe("Who may on the page", { skip: BROWSER_SKIP }, () => {
 				true,
 				"locked: nothing offered",
 			);
+			// A management tick on the Agents row: only ✕ is offered (given goes to a person, a group or one session's
+			// agent), its button writing that.
+			const agentsManage = `[data-things-line="agents"] [data-things-cell="manageTicks"] button`;
+			assert.deepEqual(
+				await w.page.browser.evaluate(
+					`[document.querySelector('${agentsManage}').dataset.thingsNext, document.querySelector('${agentsManage}').disabled]`,
+				),
+				["withheld", false],
+			);
 			// Everyone here's Manage ticks: the click gives it, the store has the manual row.
 			await w.page.browser.click(`[data-things-line="everyone"] [data-things-cell="manageTicks"] button`);
 			const written = await eventually(

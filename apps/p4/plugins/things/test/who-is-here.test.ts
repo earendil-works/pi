@@ -1,13 +1,14 @@
 // Who is here (`who-is-here.tsx`) and the invite dialog (`invite-dialog.tsx`) in a browser, on the real store with the
 // people list the World serves: a Manage people holder gets the rows' switches (from above), Take out (put in here;
 // never a session's own agent there), the default "Show people from above", Make group (made through the real store),
-// Add (the picker; a put-in the store refuses at its turn shows its message), Invite (the link answered); a reader
+// Add (the picker; a put-in the store refuses at its turn shows its message), Invite (the link answered; a name typed
+// at once after it opens kept, at both widths); a reader
 // without Manage people gets the rows only, an agent they may not name as "an agent"; a guest sees only their own row.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { BY } from "./hooks-world.ts";
 import { gatedFrames, gateFrames, onEveryPage, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
 
@@ -75,7 +76,8 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			);
 			// Invite: the link answered.
 			await w.page.browser.click("[data-things-invite-open]");
-			// Typed into once its sheet is settled (a field typed into while the sheet mounts loses its text).
+			// Clicked once the sheet stopped moving in: the driver's click aims at where the field is when it reads it (a
+			// focus taken while it opens is kept: the cases below).
 			await w.page.browser.settled("[data-sheet-frame]");
 			await w.page.browser.type("[data-things-invite-name]", "Kim");
 			await w.page.browser.click(`[data-things-invite-role="guest"]`);
@@ -111,6 +113,38 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+});
+
+// A field focused the moment the Invite sheet appears keeps the focus and its keys as the sheet opens (a tap while it
+// opens; the driver's click waits for it to stop moving, the case above).
+describe("the Invite sheet as it opens", { skip: BROWSER_SKIP }, () => {
+	for (const [form, viewport] of [
+		["phone", PHONE],
+		["desktop", DESKTOP],
+	] as const) {
+		it(`keeps a name typed at once after it opens (${form})`, async () => {
+			const w = await pageWorld({ ticks: ["managePeople"], viewport });
+			try {
+				await w.probe("who");
+				await w.shows("[data-things-invite-open]");
+				// The field takes the focus the moment it appears, as a tap while the sheet opens does: before the
+				// frame's own focus move, which must leave it there.
+				await w.page.browser.evaluate(`void new MutationObserver((_, observer) => {
+					const field = document.querySelector("[data-things-invite-name]");
+					if (field === null) return;
+					field.focus();
+					observer.disconnect();
+				}).observe(document.body, { childList: true, subtree: true })`);
+				await w.page.browser.click("[data-things-invite-open]");
+				await w.page.browser.settled("[data-sheet-frame]");
+				await w.page.browser.call("Input.insertText", { text: "Kim" });
+				await w.page.browser.wait(`document.querySelector("[data-things-invite-name]").value === "Kim"`);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
 });
 
 describe("Who is here on every page", { skip: BROWSER_SKIP }, () => {

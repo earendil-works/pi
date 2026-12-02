@@ -316,7 +316,7 @@ exist yet. `/v1/testing` brings the driver, so every plugin's page tests stand a
 ```ts
 // a plugin's page test: its own server, a browser signed in as Anna, one page at the phone's viewport
 const page = await openPage(
-	{ plugins: ["test/plugins/things-fixtures"], as: ANNA, viewport: PHONE, colorScheme: "dark" },
+	{ plugins: ["test/plugins/things-probe"], as: ANNA, viewport: PHONE, colorScheme: "dark" },
 	context,
 );
 try {
@@ -344,13 +344,14 @@ try {
   leaves the chrome out (`leaveOut: ["chrome"]`, on `openPage` as on `testServer`: built-in plugins left out by their
   directory's name, also from a `builtIn` root of the test's own; a name that is no directory discovery finds a plugin
   in is refused), since the page has one page root; the chrome's own tests load it.
-- **Lists in a page test:** until the things layer's World serves the lists ([ERNDL-1379 p4: the World: the things
-  layer's in-memory world serving every list](https://linear.app/earendil/issue/ERNDL-1379)), the test plugin
-  `test/plugins/things-fixtures/` serves every list object of `/v1` (`ThingsList`, ..., `PickerList`), `Locate` and
-  `WhoMay` from what a test writes through its `Fixtures` object (`server.host.root`), per list, params (`view` left
-  out) and caller (`callerKey`): `admit` (denied while unset), `rows` (sorted in the list's declared order, a change
-  spliced live), `locate`, `ticks`. The list hooks' own test, `plugins/things/test/lists-page.test.ts`, shows the
-  pattern.
+- **Lists in a page test:** a page test writes real data through the real things store and reads the lists, `Locate`
+  and `WhoMay` the things layer's World serves for them, as a Pi does: the shared page worlds build it
+  (`plugins/things/test/page-world.ts`'s `StoreWrites`: `thing`, `person`, `group`, `workspace`, `putIn`, `takeOut`,
+  `hide`, `tick`, `rename`; `test-app-page.ts` plants the test app's tree and its persons; `hooks-world.ts` for the
+  hooks probe), never per test and never a stand-in of a list. The test plugin `test/plugins/things-fixtures/` serves
+  only what the World doesn't serve yet (`ChildrenList`, `RootsList`), from what a test writes through its `Fixtures`
+  object (`admit`, `rows`, per list, params and caller). The list hooks' own test,
+  `plugins/things/test/lists-page.test.ts`, shows the pattern.
 - **A plugin applied while the page is open** (a kind's page facet loading, a facet removed and restored): the test
   writes it into the server's user root (`server.userRoot`), waits until `server.plugins` marks it, then `apply`s,
   as `p4 apply` does. A user-root plugin imports nothing outside itself, so a directory plugin is copied there from

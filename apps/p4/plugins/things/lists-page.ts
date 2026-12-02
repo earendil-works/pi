@@ -238,7 +238,9 @@ function useSearchedList<R, C extends typeof LinkableList | typeof PickerList>(
 ): ListHold<R> {
 	const hold = useThingHold<typeof LinkableList | typeof PickerList>(Type, params);
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
-	const state = useWatch(ref?.state);
+	// The reference's state as the hold read it (one subscription: a second one to the same state, re-rendering in its
+	// own update, remounted an opening sheet's content and lost what was typed into it).
+	const state = hold.kind === "ready" ? hold.state : undefined;
 	// What was sent last, and for which hold state: a hold's first live state reads a source that has no query yet.
 	const sent = useRef<{ readonly state: unknown; readonly query: string } | undefined>(undefined);
 	useEffect(() => {
