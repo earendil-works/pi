@@ -81,9 +81,30 @@ async function bump(doc: SingletonHandle<{ n: number }>, ctx: Context): Promise<
 	return null;
 }
 
-/** Waits one macrotask and a little: a call after a busy one waits for one (`settling`). */
-function settled(): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, 5));
+/**
+ * A routine's calls, kept in a list a test waits on: `reached(count)` resolves once it holds `count` (a call after a
+ * busy one comes a macrotask later, `settling`; a fixed wait for it lost the race on a loaded machine, ERNDL-1412).
+ */
+function recorded<T>(): T[] & { reached(count: number): Promise<void> } {
+	const waiting: { readonly count: number; readonly resolve: () => void }[] = [];
+	const list: T[] = [];
+	const push = (...items: T[]): number => {
+		const length = Array.prototype.push.apply(list, items);
+		for (const each of waiting.splice(0)) {
+			if (length >= each.count) each.resolve();
+			else waiting.push(each);
+		}
+		return length;
+	};
+	const reached = (count: number): Promise<void> => {
+		if (list.length >= count) return Promise.resolve();
+		const { promise, resolve } = Promise.withResolvers<void>();
+		waiting.push({ count, resolve });
+		return promise;
+	};
+	// Not enumerable: `toEqual` compares the calls alone.
+	Object.defineProperties(list, { push: { value: push }, reached: { value: reached } });
+	return list as T[] & { reached(count: number): Promise<void> };
 }
 
 /** The routine reports among `errors`, as `kind #position: message`. */
@@ -169,7 +190,7 @@ describe("on", () => {
 
 	it("never overlaps calls: changes during a call fold into the next, which is not aborted by them", async () => {
 		const gate = Promise.withResolvers<void>();
-		const calls: [unknown, readonly Op[]][] = [];
+		const calls = recorded<[unknown, readonly Op[]]>();
 		let running = 0;
 		let overlapped = false;
 		let aborted = false;
@@ -189,7 +210,7 @@ describe("on", () => {
 		await ref.bump(context);
 		await ref.bump(context);
 		gate.resolve();
-		await settled();
+		await calls.reached(3);
 		expect(calls.map(([value]) => value)).toEqual([{ n: 0 }, { n: 1 }, { n: 3 }]);
 		expect(calls[2]![1]).toEqual([["s", ["n"], 3]]);
 		expect({ overlapped, aborted }).toEqual({ overlapped: false, aborted: false });
@@ -434,7 +455,7 @@ describe("on", () => {
 
 	it("folds every change made during the first call into one next call: [0, 3], not [0, 1, 3]", async () => {
 		const gate = Promise.withResolvers<void>();
-		const calls: [unknown, readonly Op[]][] = [];
+		const calls = recorded<[unknown, readonly Op[]]>();
 		const { ref } = await store((doc, self) => {
 			self.on(doc, async ({ value, ops }) => {
 				calls.push([value, ops]);
@@ -445,7 +466,7 @@ describe("on", () => {
 		for (let i = 0; i < 3; i++) await ref.bump(context);
 		await flushed();
 		gate.resolve();
-		await settled();
+		await calls.reached(2);
 		expect(calls).toEqual([
 			[{ n: 0 }, [["r", { n: 0 }]]],
 			[{ n: 3 }, [["s", ["n"], 3]]],
@@ -470,7 +491,7 @@ describe("on", () => {
 	it("reports a retirement as retired, folded with the changes around it into one call, and goes on", async () => {
 		const gate = Promise.withResolvers<void>();
 		const { source, advance } = jsonSource({ n: 0 });
-		const calls: WatchValueCall<{ n: number }>[] = [];
+		const calls = recorded<WatchValueCall<{ n: number }>>();
 		await store((_, self) => {
 			self.on(source, async (call) => {
 				calls.push(call);
@@ -482,9 +503,9 @@ describe("on", () => {
 		advance({ kind: "value", value: { n: 0 }, ops: [], retired: true });
 		advance({ kind: "value", value: { n: 5 }, ops: [["r", { n: 5 }]], retired: false });
 		gate.resolve();
-		await settled();
+		await calls.reached(2);
 		advance({ kind: "value", value: { n: 6 }, ops: [["s", ["n"], 6]], retired: false });
-		await flushed();
+		await calls.reached(3);
 		expect(calls).toEqual([
 			{ kind: "value", value: { n: 0 }, ops: [["r", { n: 0 }]], retired: false },
 			{ kind: "value", value: { n: 5 }, ops: [["r", { n: 5 }]], retired: true },
@@ -495,7 +516,7 @@ describe("on", () => {
 	it("folds a native source to its newest value after a busy call", async () => {
 		const gate = Promise.withResolvers<void>();
 		const { source } = writable("a");
-		const calls: unknown[] = [];
+		const calls = recorded<unknown>();
 		await store((_, self) => {
 			self.on(source, async ({ value }: { value: string }) => {
 				calls.push(value);
@@ -507,24 +528,24 @@ describe("on", () => {
 		source.set("c");
 		await flushed();
 		gate.resolve();
-		await settled();
+		await calls.reached(2);
 		expect(calls).toEqual(["a", "c"]);
 	});
 
 	it("takes every value a busy call left buffered before calling again: [0, 20], also when it set them itself", async () => {
 		const { source } = writable(0);
-		const calls: unknown[] = [];
+		const calls = recorded<unknown>();
 		await store((_, self) => {
 			self.on(source, async ({ value }: { value: number }) => {
 				calls.push(value);
 				if (value === 0) for (let n = 1; n <= 20; n++) source.set(n);
 			});
 		});
-		await settled();
+		await calls.reached(2);
 		expect(calls).toEqual([0, 20]);
 		const gate = Promise.withResolvers<void>();
 		const later = writable(0);
-		const seen: unknown[] = [];
+		const seen = recorded<unknown>();
 		await store((_, self) => {
 			self.on(later.source, async ({ value }: { value: number }) => {
 				seen.push(value);
@@ -535,7 +556,7 @@ describe("on", () => {
 		for (let n = 1; n <= 20; n++) later.source.set(n);
 		// No flush in between: the watch still holds the values when the call ends.
 		gate.resolve();
-		await settled();
+		await seen.reached(2);
 		expect(seen).toEqual([0, 20]);
 	});
 
@@ -618,7 +639,7 @@ describe("on", () => {
 	});
 
 	it("drops a value queued behind a busy call when a failure follows it; the next call is the healed value", async () => {
-		const calls: unknown[] = [];
+		const calls = recorded<unknown>();
 		const gate = Promise.withResolvers<void>();
 		const entered = Promise.withResolvers<void>();
 		let set: ((n: number) => Promise<unknown>) | undefined;
@@ -646,10 +667,10 @@ describe("on", () => {
 		await set!(2);
 		await set!(-1);
 		gate.resolve();
-		await settled();
 		expect(calls).toEqual([0, 1]);
+		// The dropped 2 would come before 3.
 		await set!(3);
-		await settled();
+		await calls.reached(3);
 		expect(calls).toEqual([0, 1, 3]);
 		expect(reports(errors)).toEqual([]);
 	});
@@ -657,7 +678,7 @@ describe("on", () => {
 	it("starts on a source failed now: no call and no report until its first good value (a reference member)", async () => {
 		const Failing = local("app.failing", { version: 1, params: {}, members: { t: int(), set: method(int()) } });
 		const Viewer = local("app.on-viewer", { version: 1, params: { id: int() }, members: { m: method() } });
-		const calls: unknown[] = [];
+		const calls = recorded<unknown>();
 		const { host, errors } = await loaded((h) => {
 			h.serve(Failing, (_, self) => {
 				const doc = self.document(Doc);
@@ -682,10 +703,10 @@ describe("on", () => {
 		const failing = await host.get(Failing, {}, context);
 		await failing.set(1, context);
 		const viewer = await host.get(Viewer, { id: 1 }, context);
-		await settled();
 		expect(calls).toEqual([]);
+		// A call for the failed value would come before the good one.
 		await failing.set(2, context);
-		await settled();
+		await calls.reached(1);
 		expect(calls).toEqual([[2, [["r", 2]]]]);
 		expect(errors.map(({ kind }) => kind)).toEqual(["derive_failed"]);
 		viewer.release();
@@ -736,14 +757,14 @@ describe("on", () => {
 
 	it("follows a native source: one call per new value, without ops; ends with it", async () => {
 		const { source, watches } = writable("a");
-		const calls: unknown[] = [];
+		const calls = recorded<unknown>();
 		const { errors } = await store((_, self) => {
 			self.on(source, async (call) => void calls.push(call));
 		});
 		await flushed();
 		source.set("b");
 		source.set("c");
-		await settled();
+		await calls.reached(3);
 		expect(calls).toEqual([
 			{ kind: "value", value: "a" },
 			{ kind: "value", value: "b" },
@@ -952,7 +973,7 @@ describe("onLive", () => {
 
 describe("routines and the end", () => {
 	it("start in the turn their object went live, next to a method call admitted in that turn", async () => {
-		const order: string[] = [];
+		const order = recorded<string>();
 		const { host } = await loaded((h) =>
 			h.serve(Item, (_, self) => {
 				const doc = self.document(Doc);
@@ -973,7 +994,7 @@ describe("routines and the end", () => {
 		// the call's commit may land while `on 0` runs, and a call after a busy one waits for the settling turn.
 		await item.state.watch(context).then((watch) => watch.stop());
 		await bumped;
-		await settled();
+		await order.reached(4);
 		expect(order).toEqual(["bump", "onLive", "on 0", "on 1"]);
 	});
 
@@ -1156,7 +1177,7 @@ describe("routines and the end", () => {
 describe("routine spans (slice 9)", () => {
 	it("traces each routine call as a root, its commits events of it, a throw `routine_failed`", async () => {
 		const telemetry = new InMemoryTelemetryContext();
-		const seen: number[] = [];
+		const seen = recorded<number>();
 		const { ref } = await store(
 			(doc, self) => {
 				self.on(doc, async ({ value }) => {
@@ -1169,8 +1190,9 @@ describe("routine spans (slice 9)", () => {
 			},
 			{ telemetry },
 		);
+		// The call of 1 threw; its span ends in the turn it threw.
+		await seen.reached(2);
 		await flushed();
-		await settled();
 		expect(seen).toContain(1);
 		const routines = telemetry.getSpans().filter(({ name }) => name === "chord.routine");
 		const live = routines.find(({ attributes }) => attributes.routine === "onLive")!;
@@ -1203,11 +1225,13 @@ describe("routine spans (slice 9)", () => {
 
 	it("links a call to the method span whose commit changed its source (review L7)", async () => {
 		const telemetry = new InMemoryTelemetryContext();
-		const { ref } = await store((doc, self) => self.on(doc, async () => {}), { telemetry });
+		const ran = recorded<null>();
+		const { ref } = await store((doc, self) => self.on(doc, async () => void ran.push(null)), { telemetry });
 		await flushed();
 		await telemetry.startSpan({ name: "request" }, (span) => ref.bump(withTelemetry(span, context)));
+		// The second call's span ends in the turn it returned.
+		await ran.reached(2);
 		await flushed();
-		await settled();
 		const spans = telemetry.getSpans();
 		const bumped = spans.find(({ name, attributes }) => name === "chord.method" && attributes.member === "bump")!;
 		const calls = spans.filter(({ name }) => name === "chord.routine");
