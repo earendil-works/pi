@@ -327,7 +327,7 @@ describe("the pre-move report", () => {
 		assert.deepEqual(report.things, [{ id: seen, kind: Board.name, name: "Seen" }]);
 		assert.equal(report.unseenThings, 1);
 		assert.deepEqual(
-			report.parties.map(({ key }) => key),
+			report.parties.map(({ id }) => id),
 			[`person/${bob}`],
 		);
 		assert.deepEqual(report.groupUses, { members: 1, ticks: 0, invites: 0 });

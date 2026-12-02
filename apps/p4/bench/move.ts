@@ -7,7 +7,7 @@
 // part of its commit (`World.apply`, timed around it), a report queued behind it; the pre-move report (the lost set
 // from the World, then the stored choices naming those things through a stand-in index keyed by the thing, or the
 // subtree's sessions by key: the cheaper of the two is what a plugin would read); and, with lists open, what they see:
-// a member's children list of the project, a member's World view of every session under the Org grouped by where
+// a member's children list of the project, a member's Selection of every session under the Org grouped by where
 // (its first row shows the new place once the move is told), and 50 people's small views elsewhere, which a moved line
 // rebuilds today (world-views.ts: every view). The stand-in index is plain node:sqlite in a file of its own (a
 // sessions plugin's store would read it through Chord's named query: a few µs a page more). Run from apps/p4 with Node
@@ -20,17 +20,17 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 import {
-	ChildrenList,
 	type CommitChanges,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineWorldView,
+	defineSelection,
 	type P4Principal,
 	type PluginFacet,
+	SelectionList,
 	until,
-	ViewList,
+	Workspace,
 } from "@earendil-works/p4/v1";
-import { serveWorldViews } from "@earendil-works/p4/v1/server";
+import { serveSelections } from "@earendil-works/p4/v1/server";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 import type { Source } from "../plugins/things/contract.ts";
 import { moveLosses } from "../plugins/things/move-report.ts";
@@ -48,21 +48,21 @@ const GROUP_SESSIONS = Math.min(100, SESSIONS);
 const BY: Source = { kind: "plugin", plugin: "bench" };
 
 /** Every session under a workspace grouped by where it is, by name: a sidebar's view across projects. */
-const ByPlace = defineWorldView("bench.by-place", {
-	of: { kind: "kinds", kinds: [TestLeaf.name] },
+const ByPlace = defineSelection("bench.by-place", {
+	kinds: [TestLeaf],
 	depth: "below",
 	group: "where",
 	sort: [{ by: "name", dir: "asc" }],
 });
 /** The sessions right in a workspace, newest first. */
-const Newest = defineWorldView("bench.newest", {
-	of: { kind: "kinds", kinds: [TestLeaf.name] },
+const Newest = defineSelection("bench.newest", {
+	kinds: [TestLeaf],
 	depth: "here",
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });
 const VIEWS: PluginFacet<P4Principal> = {
 	name: "p4-bench-move-views",
-	facet: defineFacet((host) => serveWorldViews(host, [ByPlace, Newest])),
+	facet: defineFacet((host) => serveSelections(host, [ByPlace, Newest])),
 };
 
 // The World's part of each commit, timed around `World.apply`; the World itself kept for the report.
@@ -266,7 +266,12 @@ const allReady = new Promise<void>((resolve) => {
 const held = unrelated.map(({ person: id, workspace }) =>
 	w.host.root(
 		async (ctx) => {
-			const list = await ctx.get(ViewList, { view: "screen", worldView: Newest.name, scope: workspace });
+			const list = await ctx.get(SelectionList, {
+				view: "screen",
+				selection: Newest.name,
+				scope: workspace,
+				since: 0,
+			});
 			(await list.list.watch(ctx)).start(async () => {});
 			await until(list.list, (value) => value !== undefined, ctx);
 			await new Promise<void>((release) => {
@@ -282,10 +287,10 @@ if (unrelated.length > 0) await allReady;
 const principal: P4Principal = { kind: "person", id: member, name: "Member" };
 await w.host.root(
 	async (ctx) => {
-		const children = await ctx.get(ChildrenList, { view: "kids", workspace: project, kinds: "", archived: false });
-		(await children.list.watch(ctx)).start(async () => {});
-		await until(children.list, (list) => list !== undefined && list.rows.length > 0, ctx);
-		const byPlace = await ctx.get(ViewList, { view: "rail", worldView: ByPlace.name, scope: org });
+		const children = await ctx.get(Workspace, { workspace: project });
+		(await children.children.watch(ctx)).start(async () => {});
+		await until(children.children, (list) => list !== undefined && list.rows.length > 0, ctx);
+		const byPlace = await ctx.get(SelectionList, { view: "rail", selection: ByPlace.name, scope: org, since: 0 });
 		(await byPlace.list.watch(ctx)).start(async () => {});
 		await until(byPlace.list, (list) => list !== undefined && list.rows.length > 0, ctx);
 		for (let i = 0; i < ROUNDS; i++, round++) {
