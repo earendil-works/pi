@@ -1,7 +1,8 @@
 // A commit's changes to all of an object's caches, in one call (ERNDL-1389): `self.subscribeCommit(listener)` in the
 // factory calls `listener` once per commit that changed any of the object's caches, after every one of them adopted
 // it, with each cache's changes (`commit.changes(cache)`). An owner whose memos read several tables updates them once
-// per commit, never between one table's change and another's of the same commit.
+// per commit, never between one table's change and another's of the same commit: here who may do what, as Ann joins
+// Family and Work and then leaves Family, which takes her Family ticks with her and keeps her Work one.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/93-commit-changes.ts
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";

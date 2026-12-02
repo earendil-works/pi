@@ -1978,9 +1978,11 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   commit of a group, in queue order; a host data operation that changes several objects' caches calls each object's
   listeners once. A refused or rolled-back step calls nothing. As for the per-table feed, a `self.tx` inside it
   rejects `invalid/reentrant`, and one that throws is removed and reported (`listener_error`), the commit standing.
-  Several listeners are told in declaration order; they end with the attempt (a successor declares its own), and a
-  reload's staging, which loads no cache, declares them inert. An object with no commit listener pays nothing for
-  the feed.
+  Several listeners are told in declaration order, before or after the caches they read are declared; owners in the
+  order of their first changed cache. They end with the attempt, also in a factory that declared no cache (a successor
+  declares its own), and a reload's staging, which loads no cache, declares them inert. A commit no listening owner
+  hears allocates nothing for the feed (the dispatch walks its changed caches once, and makes its owners' buckets only
+  on meeting one that listens).
   ```ts
   const members = self.cache(t.members, {});
   const ticks = self.cache(t.ticks, { indexes: { of: byEq("workspace", "person") } });

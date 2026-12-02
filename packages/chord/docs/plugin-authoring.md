@@ -270,8 +270,8 @@ host.serve(Store, (_params, self) => {
 - **Follow a whole commit** with `self.subscribeCommit((commit) => …)` in the factory when your memos read several of
   your caches: once per commit that changed any of them, after all of them adopted it and their per-table listeners
   ran, with `commit.changes(cache)` for each of your caches (empty when the commit left it unchanged). Update a memo
-  there, not in a per-table listener, which runs while a later table of the same commit is still to be told. The same
-  rules hold: read, don't write; a throw removes it; it ends with the attempt.
+  there, not in a per-table listener, which runs while a later table of the same commit is still to be told. Declare it
+  before or after the caches. The same rules hold: read, don't write; a throw removes it; it ends with the attempt.
   ```ts
   const members = self.cache(t.members, {});
   const ticks = self.cache(t.ticks, { indexes: { of: byEq("workspace", "person") } });
