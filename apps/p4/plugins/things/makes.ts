@@ -57,7 +57,7 @@ export function mayMake(makes: Makes, Kind: { readonly name: string }): boolean 
 }
 
 /** Who makes, for the ceiling: a person (the owner too) or a session's agent. */
-type Maker = "person" | "agent";
+export type Maker = "person" | "agent";
 
 /** A workspace kind's data the make rules and `info.app` read. */
 export type CatalogWorkspaceKind = {

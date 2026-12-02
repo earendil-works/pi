@@ -6,7 +6,7 @@
 // here is `offers`, the check a put-in and an added member run at their write's turn (`tx.check`, over the caches
 // through the step: `access-rules.ts`), which never reads the list.
 
-import type { Asks } from "./access-rules.ts";
+import { type Asks, partyKeysOf } from "./access-rules.ts";
 import type { Reads } from "./caches.ts";
 import { type Caller, managedByKey, type Party, partyKey } from "./contract.ts";
 import { isNamedParty } from "./rules.ts";
@@ -36,26 +36,11 @@ export function offers(
 	const key = partyKey(party);
 	if (!isNamedParty(key)) return false;
 	if (workspace !== undefined && party.kind === "group" && managesGroup(reads, workspace, party.group)) return true;
-	const meets = asks.meetings(keysOf(reads, caller), key);
+	const meets = asks.meetings(partyKeysOf(asks.who(caller)), key);
 	return meets.size > 0 && asks.offered(meets, caller).has(key);
 }
 
 /** Whether `workspace` manages group `group` (one of its own groups, its Guests group among them). */
 export function managesGroup(reads: Reads, workspace: string, group: string): boolean {
 	return reads.groups.get({ group })?.managedByKey === managedByKey({ kind: "workspace", workspace });
-}
-
-/** The party keys `caller` counts as where they are put in: their person and groups, or their agent. */
-function keysOf(reads: Reads, caller: Caller): string[] {
-	switch (caller.kind) {
-		case "person": {
-			const groups = new Set<string>();
-			for (const { group } of reads.groupMembers.index("byPerson").get(caller.person).values()) groups.add(group);
-			return [partyKey(caller), ...[...groups].map((group) => partyKey({ kind: "group", group }))];
-		}
-		case "agent":
-			return [partyKey(caller)];
-		case "server":
-			return [];
-	}
 }

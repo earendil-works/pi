@@ -7,7 +7,7 @@
 // in its commit; a commit recomputes only the lists of the workspaces it reaches.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import {
 	type Contract,
 	type Ctx,
@@ -19,21 +19,25 @@ import {
 	type Reference,
 	ThingsList,
 	until,
+	WhoMay,
 } from "@earendil-works/p4/v1";
 import { within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
+import { locatedOf } from "../located.ts";
+import type { World as Engine } from "../world.ts";
 import { Board } from "./kinds.ts";
-import { type World, world } from "./world.ts";
+import { type World, worldWithEngine } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
 let w: World;
+let engine: Engine;
 let store: Reference<typeof ThingsStore>;
 let pi: string;
 
 beforeEach(async () => {
-	w = await world(context);
+	({ w, engine } = await worldWithEngine(context));
 	store = await w.host.get(ThingsStore, {}, context);
 	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 });
@@ -52,7 +56,7 @@ async function person(name: string, workspace?: string) {
 	const party: Party = { kind: "person", person: id };
 	if (workspace !== undefined) await store.putParty({ workspace, party, source: BY }, context);
 	const principal: P4Principal = { kind: "person", id, name };
-	return { principal, party, id };
+	return { principal, party, id, caller: { kind: "person", person: id } as const };
 }
 
 /** Gives `party` the workspace ticks `ticks` at `workspace` itself. */
@@ -298,5 +302,116 @@ describe("a computed list's upkeep", () => {
 			await until(held.ref.list, (list) => list.rows.length === 1, within("the board", context));
 			assert.deepEqual([unrelated, w.count("things.world.lists") - before], [0, 1]);
 		});
+	});
+
+	it("re-rows only the renamed thing: no other thing of the list is read", async (t: TestContext) => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const boards: string[] = [];
+		for (let i = 0; i < 32; i++) boards.push(await board(team, `b${String(i).padStart(2, "0")}`));
+		await holding<{ name: string }>(
+			ann.principal,
+			ThingsList,
+			{ workspace: team, of: "", from: "" },
+			async (held) => {
+				const others = new Set(boards.slice(1));
+				const get = engine.c.things.get.bind(engine.c.things);
+				let read = 0;
+				t.mock.method(engine.c.things, "get", (key: { readonly thing: string }) => {
+					if (others.has(key.thing)) read++;
+					return get(key);
+				});
+				const lists = w.count("things.world.lists");
+				await store.rename({ thing: boards[0]!, name: "zz" }, context);
+				assert.equal(names(held.rows()).at(-1), "zz");
+				// Astra, round 5: the source was computed whole, reading the 31 other boards.
+				assert.deepEqual([read, w.count("things.world.lists") - lists], [0, 0]);
+			},
+		);
+	});
+
+	it("names a session's agent as the caller comes to be present in that session, wherever the list is", async () => {
+		const team = await plain(pi, "Team");
+		const area = await plain(pi, "Area");
+		const lab = await plain(area, "Lab");
+		const ann = await person("Ann", team);
+		await give(team, ann.party, ["manageTicks"]);
+		const agent: Party = { kind: "agent", session: lab };
+		await store.putParty({ workspace: team, party: agent, source: BY }, context);
+		const key = `agent/${lab}`;
+		await holding<{ key: string; label: string }>(ann.principal, PeopleList, { workspace: team }, async (people) => {
+			await w.host.root(
+				async (ctx) => {
+					const table = await ctx.get(
+						WhoMay,
+						{ workspace: team, thing: team, view: "screen", persons: true, groups: true, agents: true },
+						{ readyTimeout: 500 },
+					);
+					(await table.lines.watch(ctx)).start(async () => {});
+					await until(table.lines, (list) => list !== undefined, within("the table", ctx));
+					const labels = () => [
+						people.rows().find((row) => row.key === key)?.label,
+						table.lines.value.rows.find((line) => line.key === key)?.label,
+					];
+					assert.deepEqual(labels(), ["", ""]);
+					// Astra, round 5: a presence change in the session (beside Team) never reached Team's lists.
+					await store.putParty({ workspace: lab, party: ann.party, source: BY }, context);
+					assert.deepEqual(labels(), ["Lab", "Lab"]);
+					await store.removeParty({ workspace: lab, party: ann.party }, context);
+					assert.deepEqual(labels(), ["", ""]);
+					// Above the session: put into Area, Ann is present in Lab below it.
+					await store.putParty({ workspace: area, party: ann.party, source: BY }, context);
+					assert.deepEqual(labels(), ["Lab", "Lab"]);
+					await store.removeParty({ workspace: area, party: ann.party }, context);
+					assert.deepEqual(labels(), ["", ""]);
+				},
+				context,
+				{ principal: ann.principal },
+			);
+		});
+	});
+});
+
+describe("a hidden thing's row", () => {
+	it("carries the answer the thing would give here if shown, with what is withheld here", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		await give(team, ann.party, ["hide"]);
+		const sample = await board(pi, "sample");
+		await store.setTicks(
+			{ source: BY, ticks: [{ workspace: team, thing: sample, party: ann.party, tick: "read", gives: false }] },
+			context,
+		);
+		await holding<{ thing: string; hidden: boolean; letIn: boolean }>(
+			ann.principal,
+			ManagedThingsList,
+			{ workspace: team, of: "", from: "" },
+			async (held) => {
+				const shape = () => {
+					const row = held.rows().find(({ thing }) => thing === sample)!;
+					return [row.hidden, row.letIn];
+				};
+				// Locate finds it by the same rule: its management row as the listing has it.
+				const located = () => {
+					const source = { workspace: team, asker: ann.caller, thing: sample, person: "", group: "", under: "" };
+					const answer = locatedOf(engine.listReads(), source);
+					return answer.kind === "ready" && answer.placement !== "people" && answer.placement !== "workspace"
+						? [answer.placement === "hidden", answer.row.letIn]
+						: undefined;
+				};
+				const states = [shape()];
+				for (const shown of [false, true]) {
+					await store.setSwitch({ workspace: team, item: { kind: "thing", thing: sample }, shown }, context);
+					states.push(shape());
+					assert.deepEqual(located(), shape());
+				}
+				// Astra, round 5: hiding it let Ann in (the Read withheld here from her was not applied).
+				assert.deepEqual(states, [
+					[false, false],
+					[true, false],
+					[false, false],
+				]);
+			},
+		);
 	});
 });

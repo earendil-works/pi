@@ -61,6 +61,7 @@ export const messages = defineMessages("things", {
 		whoMayAgents: "Given to all agents.",
 		whoMayGroup: (group: string) => `Given to ${group}.`,
 		whoMayTick: (tick: string) => `Given by ${tick}.`,
+		makeRetired: "Nothing installed makes this any more: its grant can only be removed.",
 		close: "Close",
 	},
 });

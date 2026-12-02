@@ -1,4 +1,4 @@
-// `Locate` (`locate.ts`, served by the World: `list-rows.ts`'s `locatedOf`; target §14): its answer is tagged by
+// `Locate` (`locate.ts`, served by the World: `located.ts`'s `locatedOf`; target §14): its answer is tagged by
 // `placement`, a thing's carrying its management row, `people` a party row, `workspace` the workspace's own child row
 // (a row of another form refused); the path is the unbroken chain of workspaces the caller is present in (a presence
 // gap starts it), from `under` when given; a hidden thing shows to a Hide holder, a bare row to a Link holder; a person

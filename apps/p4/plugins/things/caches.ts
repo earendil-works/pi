@@ -75,14 +75,16 @@ const MARKS = {
 	indexes: { byRow: byEq("row"), mine: byEq("person", "mark") },
 } as const;
 
-// Every person, an owner or not (index `by_owner`: the owner's picker).
+// Every person, an owner or not (index `by_owner`: the owner's picker, which walks both values to read every person
+// until a cache's rows can be read whole: ERNDL-1395).
 const PERSONS = { columns: ["person", "name", "owner"], indexes: { byOwner: byEq("owner") } } as const;
 
 /** A kind's summary form, as the store recorded it (`summaries.ts`): every row, keyed by kind. */
 const SUMMARY_FORMS = {} as const;
 
 // A workspace's own Guests group by its manager (index `outside_of`); a manager's groups (index `by_manager`); every
-// group, outside or not (index `by_outside`: the owner's picker).
+// group, outside or not (index `by_outside`: the owner's picker, which walks both values to read every group until a
+// cache's rows can be read whole: ERNDL-1395, which removes this index).
 const GROUPS = {
 	columns: ["group", "name", "managedBy", "managedByKey", "outside"],
 	indexes: {
@@ -162,25 +164,28 @@ export function openCaches(self: StoreSelf, t: Tables): Caches {
 	};
 }
 
-/*
- * The named rows are kept with their name folded (`sort`, `fold.ts`): what lists order by and a comparison reads with
- * no allocation (the name itself when folding changes nothing).
+/**
+ * A named row kept with its name folded (`sort`, `fold.ts`): what lists order by and a comparison reads with no
+ * allocation (the name itself when folding changes nothing).
  */
+function withSort<R extends { readonly name: string }>(row: R): R & { readonly sort: string } {
+	return { ...row, sort: foldName(row.name) };
+}
 
 function cacheThings(self: StoreSelf, t: Tables) {
-	return self.cache(t.things, { ...THINGS, map: (row) => ({ ...row, sort: foldName(row.name) }) });
+	return self.cache(t.things, { ...THINGS, map: withSort });
 }
 
 function cacheWorkspaces(self: StoreSelf, t: Tables) {
-	return self.cache(t.workspaces, { ...WORKSPACES, map: (row) => ({ ...row, sort: foldName(row.name) }) });
+	return self.cache(t.workspaces, { ...WORKSPACES, map: withSort });
 }
 
 function cachePersons(self: StoreSelf, t: Tables) {
-	return self.cache(t.persons, { ...PERSONS, map: (row) => ({ ...row, sort: foldName(row.name) }) });
+	return self.cache(t.persons, { ...PERSONS, map: withSort });
 }
 
 function cacheGroups(self: StoreSelf, t: Tables) {
-	return self.cache(t.groups, { ...GROUPS, map: (row) => ({ ...row, sort: foldName(row.name) }) });
+	return self.cache(t.groups, { ...GROUPS, map: withSort });
 }
 
 /** A cached row of each table, as the World reads it. */

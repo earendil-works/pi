@@ -40,14 +40,13 @@ import {
 	ThingRowOrder,
 	ThingsList,
 	union,
-	until,
 	type Watchable,
 	WhoMay,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import { askerOfKey, callerOfKey } from "./callers.ts";
-import { AccessHandles, Gives } from "./contract.server.ts";
+import { AccessHandles, attachToWorld, Gives } from "./contract.server.ts";
 import { wordsOf } from "./fold.ts";
 import type { ListSource } from "./list-rows.ts";
 
@@ -102,7 +101,7 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 				self,
 				list === "things"
 					? { list, workspace, asker, of, from }
-					: { list, workspace, asker, of, words: wordsOfQuery(query) },
+					: { list, workspace, asker, of, words: wordsOf(query) },
 			),
 		};
 	});
@@ -113,7 +112,7 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 		rows: rowsOf(self, { list: "people", workspace, asker: askerOfKey(caller) }),
 	}));
 	host.serve(PickerRows, ({ workspace, caller, purpose, query }, self) => {
-		const words = wordsOfQuery(query);
+		const words = wordsOf(query);
 		return {
 			rows: rowsOf(
 				self,
@@ -197,14 +196,15 @@ function serveLocate(host: FacetHost<P4Principal>): void {
 		self.retryOn(handles);
 		const source = { of: "locate", ...target, asker: askerOfKey(caller) } as const;
 		return {
-			located: self.follow<LocateAnswer>(async (observer, ctx) => {
-				for (;;) {
-					const handle = await until(handles, (found) => found?.open === true, ctx);
-					const attached = await handle!.value(source, observer, ctx);
-					// The World answers a `locate` source with `locatedOf`'s value.
-					if (attached !== undefined) return attached as FollowAttachment<LocateAnswer>;
-				}
-			}) as Watchable<LocateAnswer>,
+			located: self.follow<LocateAnswer>(
+				// The World answers a `locate` source with `locatedOf`'s value (`attachValue` holds any keyed value).
+				(observer, ctx) =>
+					attachToWorld(
+						handles,
+						async (handle) => (await handle.value(source, observer, ctx)) as FollowAttachment<LocateAnswer>,
+						ctx,
+					),
+			) as Watchable<LocateAnswer>,
 		};
 	});
 	host.serve(
@@ -246,14 +246,18 @@ function serveWhoMay(host: FacetHost<P4Principal>): void {
 		self.retryOn(handles);
 		const asker = askerOfKey(caller);
 		return {
-			head: self.follow<Static<typeof WhoMayHead>>(async (observer, ctx) => {
-				for (;;) {
-					const handle = await until(handles, (found) => found?.open === true, ctx);
-					const attached = await handle!.value({ of: "whoMay", ...table, asker }, observer, ctx);
-					// The World answers a `whoMay` source with `whoMayHead`'s value.
-					if (attached !== undefined) return attached as FollowAttachment<Static<typeof WhoMayHead>>;
-				}
-			}) as Watchable<Static<typeof WhoMayHead>>,
+			head: self.follow<Static<typeof WhoMayHead>>(
+				// The World answers a `whoMay` source with `whoMayHead`'s value (`attachValue` holds any keyed value).
+				(observer, ctx) =>
+					attachToWorld(
+						handles,
+						async (handle) =>
+							(await handle.value({ of: "whoMay", ...table, asker }, observer, ctx)) as FollowAttachment<
+								Static<typeof WhoMayHead>
+							>,
+						ctx,
+					),
+			) as Watchable<Static<typeof WhoMayHead>>,
 			lines: rowsOf(self, { list: "whoMay", ...table, asker }),
 		};
 	});
@@ -283,11 +287,6 @@ function serveWhoMay(host: FacetHost<P4Principal>): void {
 
 const NO_COLUMNS: Static<typeof Column>[] = [];
 
-/** A source param's words: its folded words joined by one space (`""`: none). */
-function wordsOfQuery(query: string): readonly string[] {
-	return query === "" ? [] : query.split(" ");
-}
-
 /**
  * A source's rows: the World's list `source` names, followed through the store's handle; a store that ended (its next
  * attempt's handle not yet there) is waited for, never attached to.
@@ -296,13 +295,14 @@ function rowsOf<T extends JsonValue>(self: Self, source: ListSource): OrderedRow
 	const handles = self.registry(AccessHandles);
 	// A store object that ended (it failed) ends this source's attachment: the next store's handle attaches again.
 	self.retryOn(handles);
-	return self.ordered<T>(async (observer, ctx) => {
-		for (;;) {
-			const handle = await until(handles, (found) => found?.open === true, ctx);
-			const attached = await handle!.rows(source, observer, ctx);
-			if (attached !== undefined) return attached as FollowAttachment<T[]>;
-		}
-	});
+	return self.ordered<T>((observer, ctx) =>
+		attachToWorld(
+			handles,
+			// The World's rows of `source` are of the list it names (`rowsSpecOf`): the rows of `T`.
+			async (handle) => (await handle.rows(source, observer, ctx)) as FollowAttachment<T[]> | undefined,
+			ctx,
+		),
+	);
 }
 
 /** A list object's admission: the caller present in its workspace (their answer on its own thing, through `Gives`). */

@@ -39,9 +39,10 @@ import {
 import { AccessRules, computeAccess, type MakesBasis, type Who } from "./access-rules.ts";
 import type { Caches, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
-import { type Caller, partyKey } from "./contract.ts";
+import { type Caller, partyKey, partyOf } from "./contract.ts";
 import { entriesOfRow, personOf } from "./entries.ts";
-import { type KeyedSource, type ListReads, type ListSource, locatedOf, rowsSpecOf } from "./list-rows.ts";
+import { type KeyedSource, type ListReads, type ListSource, rowsSpecOf } from "./list-rows.ts";
+import { locatedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRows, sameCatalog, sameMakeRows } from "./makes.ts";
 import type { Mark } from "./marks.ts";
@@ -64,7 +65,7 @@ import {
 } from "./rules.ts";
 import type { SummaryReads } from "./summaries.ts";
 import { whoMayHead } from "./who-may-lines.ts";
-import { type AskedSource, RowsSource, type RowsSpec, ValueSource } from "./world-rows.ts";
+import { type AskedSource, RowsSource, type RowsSpec, type Shows, ValueSource } from "./world-rows.ts";
 import type { ViewerState } from "./world-view.ts";
 import type { ViewSpec } from "./world-view-spec.ts";
 import { Views } from "./world-views.ts";
@@ -125,6 +126,8 @@ type Op = Extract<Parameters<FollowObserver<unknown>["advance"]>[0], { readonly 
 type Pending = {
 	readonly workspaces: Set<string>;
 	readonly refiled: Set<string>;
+	/** The sessions whose agents' labels a list shows and whose line or an ancestor's was made or moved. */
+	readonly relabelled: Set<string>;
 	readonly renamed: Set<string>;
 	/** Things whose fields a list row shows changed (name, view, link count, fixed seed). */
 	readonly shown: Set<string>;
@@ -133,7 +136,10 @@ type Pending = {
 	/** The workspaces whose own groups were made, renamed or removed; whether owners' (`people`'s) were. */
 	readonly groupsOf: Set<string>;
 	peopleGroups: boolean;
-	/** The parties whose label or groups changed: the lists showing them are asked again (by key). */
+	/**
+	 * The parties whose row a list shows may change with no access changing where it is shown: their label, or (a
+	 * person) the groups their Who may line's routes pass. The lists showing them are patched (by key).
+	 */
 	readonly labels: Set<string>;
 };
 
@@ -183,14 +189,18 @@ export class World {
 	/** The computed lists showing each party (by its key), and the keys each shows: a label routed by key. */
 	readonly #showing = new Map<string, Set<AskedSource>>();
 	readonly #shown = new Map<AskedSource, ReadonlySet<string>>();
+	/**
+	 * The sessions whose agent a computed list shows, filed under their ancestors: a session's agent is named only for
+	 * a reader present in that session, so a change there or above patches its label in the lists showing it.
+	 */
+	readonly #labelled = new FiledBelow();
 	/** The people pickers' offers and sources (`picker-offers.ts`), kept by count commit by commit. */
 	readonly #pickers: PickerOffers;
 	/**
-	 * The watched workspaces (a view at them, or a group view looking at them) by each of their ancestors: what a
-	 * change at a workspace reaches below it, by key; and the ancestors each was filed under.
+	 * The watched workspaces (a view at them, a group view looking at them, a computed source at them) filed under their
+	 * ancestors: what a change at a workspace reaches below it, by key.
 	 */
-	readonly #watchedBelow = new Map<string, Set<string>>();
-	readonly #ancestorsOf = new Map<string, readonly string[]>();
+	readonly #watchedBelow = new FiledBelow();
 	/** The open views (`world-views.ts`), kept current by every commit. */
 	readonly views: Views;
 	/** The access rules over the caches as adopted, with the memos (`access-rules.ts`). */
@@ -337,7 +347,7 @@ export class World {
 		return {
 			memos: this.#memos.size,
 			views: this.#views.size + this.#groupViews.size + this.#lists.size,
-			watched: this.#ancestorsOf.size,
+			watched: this.#watchedBelow.size,
 			offers: this.#pickers.size,
 		};
 	}
@@ -356,6 +366,7 @@ export class World {
 		this.#listsOf.clear();
 		this.#showing.clear();
 		this.#shown.clear();
+		this.#labelled.clear();
 		this.#views.clear();
 		this.#viewsAt.clear();
 		this.#viewsOf.clear();
@@ -363,7 +374,6 @@ export class World {
 		this.#groupViewsAt.clear();
 		this.#groupViewsOf.clear();
 		this.#watchedBelow.clear();
-		this.#ancestorsOf.clear();
 		this.#memos.clear();
 		this.#memoKids.clear();
 		for (const observer of observers) observer.end({ kind: "failed", error });
@@ -418,7 +428,6 @@ export class World {
 		for (const { before, after } of [...persons, ...groupMembers]) {
 			const { person } = (after ?? before)!;
 			pending.persons.add(person);
-			// A person's label, or the groups their line's routes pass.
 			pending.labels.add(partyKey({ kind: "person", person }));
 		}
 		this.#askGives(pending);
@@ -431,6 +440,7 @@ export class World {
 	/** `apply`'s part for `Gives` and group views: asks those what the commit changed (`pending`) reaches. */
 	#askGives(pending: Pending): void {
 		for (const workspace of pending.refiled) if (this.#watched(workspace)) this.#fileWatched(workspace);
+		for (const session of pending.relabelled) if (this.#labelled.has(session)) this.#labelled.file(session, this.c);
 		const watched = this.#watchedUnder(pending.workspaces);
 		const asked = new Set<View>();
 		for (const at of watched) for (const view of this.#viewsAt.get(at) ?? []) asked.add(view);
@@ -443,24 +453,46 @@ export class World {
 
 	/**
 	 * Asks again the computed lists `pending` reaches: those at a watched workspace a change reached (`watched`), those
-	 * of a person it touched, those at and below a workspace linking a thing whose shown fields changed, and those
-	 * reading groups at and below a workspace whose own groups changed (every one for owners' groups).
+	 * of a person it touched, and those reading groups at and below a workspace whose own groups changed (every one for
+	 * owners' groups); then patches by key, in those not asked, what only changed what a row shows: a thing whose shown
+	 * fields changed in the lists of things at and below the workspaces linking it, a party's label in the lists
+	 * showing it, and an agent's label in those showing it where the reader's presence in its session or above may have
+	 * changed (a change at or above the session).
 	 */
 	#askLists(pending: Pending, watched: ReadonlySet<string>): void {
 		const asked = new Set<AskedSource>();
 		for (const at of watched) for (const list of this.#listsAt.get(at) ?? []) asked.add(list);
 		for (const person of pending.persons) for (const list of this.#listsOf.get(person) ?? []) asked.add(list);
-		for (const thing of pending.shown) {
-			const linking = new Set<string>();
-			for (const { workspace } of this.c.links.index("byThing").get(thing).values()) linking.add(workspace);
-			for (const at of this.#watchedUnder(linking)) for (const list of this.#listsAt.get(at) ?? []) asked.add(list);
-		}
-		for (const key of pending.labels) for (const list of this.#showing.get(key) ?? []) asked.add(list);
 		if (pending.peopleGroups) for (const list of this.#lists) if (list.spec.groups) asked.add(list);
 		for (const at of this.#watchedUnder(pending.groupsOf)) {
 			for (const list of this.#listsAt.get(at) ?? []) if (list.spec.groups) asked.add(list);
 		}
 		for (const list of asked) this.#askList(list);
+		const patches = new Map<AskedSource, Set<string>>();
+		const patch = (list: AskedSource, shows: Shows, key: string) => {
+			if (list.shows !== shows || asked.has(list)) return;
+			const keys = patches.get(list);
+			if (keys === undefined) patches.set(list, new Set([key]));
+			else keys.add(key);
+		};
+		for (const thing of pending.shown) {
+			const linking = new Set<string>();
+			for (const { workspace } of this.c.links.index("byThing").get(thing).values()) linking.add(workspace);
+			for (const at of this.#watchedUnder(linking)) {
+				for (const list of this.#listsAt.get(at) ?? []) patch(list, "things", thing);
+			}
+		}
+		const label = (key: string) => {
+			for (const list of this.#showing.get(key) ?? []) patch(list, "parties", key);
+		};
+		for (const key of pending.labels) label(key);
+		if (this.#labelled.size > 0) {
+			for (const workspace of pending.workspaces) {
+				if (this.#labelled.has(workspace)) label(partyKey({ kind: "agent", session: workspace }));
+				for (const session of this.#labelled.under(workspace)) label(partyKey({ kind: "agent", session }));
+			}
+		}
+		for (const [list, keys] of patches) this.#patchList(list, keys);
 	}
 
 	/** Asks `list` again (counted: `things.world.lists`), filing the parties it shows anew. */
@@ -470,14 +502,41 @@ export class World {
 		this.#show(list);
 	}
 
-	/** Files the parties `list` shows now under their keys (`#showing`): what a label's change asks by key. */
+	/** Patches `keys` in `list` (counted: `things.world.patches`), filing the parties it shows anew. */
+	#patchList(list: AskedSource, keys: ReadonlySet<string>): void {
+		this.#context.telemetry.metrics?.counter("things.world.patches").add(1);
+		list.patch(keys, this.#context);
+		this.#show(list);
+	}
+
+	/**
+	 * Files the parties `list` shows now under their keys (`#showing`): what a label's change patches by key; a session
+	 * whose agent a list shows first is filed under its ancestors (`#labelled`), and taken out with the last.
+	 */
 	#show(list: AskedSource): void {
-		const keys = list.partyKeys();
-		if (keys === undefined) return;
+		const shown = list.partyKeys();
+		if (shown === undefined) return;
+		const keys = new Set(shown);
 		const before = this.#shown.get(list);
-		for (const key of before ?? []) if (!keys.has(key)) removeFrom(this.#showing, key, list);
-		for (const key of keys) if (before?.has(key) !== true) addTo(this.#showing, key, list);
+		for (const key of before ?? []) {
+			if (keys.has(key)) continue;
+			removeFrom(this.#showing, key, list);
+			if (!this.#showing.has(key)) this.#labelledGone(key);
+		}
+		for (const key of keys) {
+			if (before?.has(key) === true) continue;
+			const first = !this.#showing.has(key);
+			addTo(this.#showing, key, list);
+			const party = first ? partyOf(key) : undefined;
+			if (party?.kind === "agent") this.#labelled.file(party.session, this.c);
+		}
 		this.#shown.set(list, keys);
+	}
+
+	/** No list shows party `key` any more: a session's agent's session is no longer filed (`#labelled`). */
+	#labelledGone(key: string): void {
+		const party = partyOf(key);
+		if (party.kind === "agent") this.#labelled.unfile(party.session);
 	}
 
 	/**
@@ -520,9 +579,14 @@ export class World {
 		if (!this.open) return undefined;
 		const reads = this.listReads();
 		const { workspace, asker } = source;
-		const compute = (): JsonValue => (source.of === "locate" ? locatedOf(reads, source) : whoMayHead(reads, source));
-		const value = this.#fileList(new ValueSource({ workspace, asker, groups: false, compute }, observer));
-		return { value: value.start(), detach: () => this.#detachList(value) };
+		const spec =
+			source.of === "locate"
+				? { compute: (): JsonValue => locatedOf(reads, source), ...targetOf(source) }
+				: { compute: (): JsonValue => whoMayHead(reads, source), shows: undefined, keys: [] };
+		const value = this.#fileList(new ValueSource({ workspace, asker, groups: false, ...spec }, observer));
+		const answer = value.start();
+		this.#show(value);
+		return { value: answer, detach: () => this.#detachList(value) };
 	}
 
 	/**
@@ -542,7 +606,10 @@ export class World {
 	/** Stops `list`; its workspace's memo goes with the last watcher unless workspaces below keep it. */
 	#detachList(list: AskedSource): void {
 		if (!this.#lists.delete(list)) return;
-		for (const key of this.#shown.get(list) ?? []) removeFrom(this.#showing, key, list);
+		for (const key of this.#shown.get(list) ?? []) {
+			removeFrom(this.#showing, key, list);
+			if (!this.#showing.has(key)) this.#labelledGone(key);
+		}
 		this.#shown.delete(list);
 		const { workspace, asker } = list.spec;
 		removeFrom(this.#listsAt, workspace, list);
@@ -565,7 +632,9 @@ export class World {
 		const moved = before === undefined || after === undefined || before.pathText !== after.pathText;
 		if (moved) {
 			if (this.#watched(workspace)) pending.refiled.add(workspace);
-			for (const below of this.#watchedBelow.get(workspace) ?? []) pending.refiled.add(below);
+			for (const below of this.#watchedBelow.under(workspace)) pending.refiled.add(below);
+			if (this.#labelled.has(workspace)) pending.relabelled.add(workspace);
+			for (const below of this.#labelled.under(workspace)) pending.relabelled.add(below);
 		}
 		const left = before?.parent;
 		if (left !== undefined && left !== after?.parent && !this.#keeps(left)) this.#forget(left);
@@ -606,23 +675,14 @@ export class World {
 		return this.#viewsAt.has(workspace) || this.#groupViewsAt.has(workspace) || this.#listsAt.has(workspace);
 	}
 
-	/**
-	 * Files watched `workspace` under its ancestors (again: its line made, moved or gone), from its line's path text: a
-	 * workspace without a line under none.
-	 */
+	/** Files watched `workspace` under its ancestors (again: its line made, moved or gone). */
 	#fileWatched(workspace: string): void {
-		this.#unfileWatched(workspace);
-		const line = this.c.workspaces.get({ workspace });
-		// A path text is the ids from the root down, each with a `/`: itself last, its last part empty.
-		const ancestors = line === undefined ? [] : line.pathText.split("/").slice(0, -2);
-		for (const at of ancestors) addTo(this.#watchedBelow, at, workspace);
-		this.#ancestorsOf.set(workspace, ancestors);
+		this.#watchedBelow.file(workspace, this.c);
 	}
 
 	/** Takes `workspace` out of its ancestors' files (no longer watched). */
 	#unfileWatched(workspace: string): void {
-		for (const at of this.#ancestorsOf.get(workspace) ?? []) removeFrom(this.#watchedBelow, at, workspace);
-		this.#ancestorsOf.delete(workspace);
+		this.#watchedBelow.unfile(workspace);
 	}
 
 	/** The watched workspaces at and below each of `changed`, by key. */
@@ -631,7 +691,7 @@ export class World {
 		const watched = new Set<string>();
 		for (const workspace of changed) {
 			if (this.#watched(workspace)) watched.add(workspace);
-			for (const below of this.#watchedBelow.get(workspace) ?? []) watched.add(below);
+			for (const below of this.#watchedBelow.under(workspace)) watched.add(below);
 		}
 		return watched;
 	}
@@ -955,7 +1015,64 @@ export class World {
 	}
 }
 
-/** Whether a thing's change changes what a list row shows of it: its name, view, link count or fixed mark. */
+/**
+ * Workspace ids filed under each of their ancestors, from their lines' path texts: what a change at a workspace reaches
+ * below it, by key. One whose line is made, moved or gone is filed again (one without a line under none).
+ */
+class FiledBelow {
+	readonly #below = new Map<string, Set<string>>();
+	readonly #ancestors = new Map<string, readonly string[]>();
+
+	/** How many are filed. */
+	get size(): number {
+		return this.#ancestors.size;
+	}
+
+	/** Whether `id` is filed. */
+	has(id: string): boolean {
+		return this.#ancestors.has(id);
+	}
+
+	/** The ids filed below `workspace`. */
+	under(workspace: string): ReadonlySet<string> {
+		return this.#below.get(workspace) ?? NO_STRINGS;
+	}
+
+	/** Files `id` under its line's ancestors in `c` (again, if filed before). */
+	file(id: string, c: Caches): void {
+		this.unfile(id);
+		const line = c.workspaces.get({ workspace: id });
+		// A path text is the ids from the root down, each with a `/`: itself last, its last part empty.
+		const ancestors = line === undefined ? [] : line.pathText.split("/").slice(0, -2);
+		for (const at of ancestors) addTo(this.#below, at, id);
+		this.#ancestors.set(id, ancestors);
+	}
+
+	/** Takes `id` out of its ancestors' files. */
+	unfile(id: string): void {
+		for (const at of this.#ancestors.get(id) ?? []) removeFrom(this.#below, at, id);
+		this.#ancestors.delete(id);
+	}
+
+	/** Files nothing. */
+	clear(): void {
+		this.#below.clear();
+		this.#ancestors.clear();
+	}
+}
+
+/** What a `Locate` source shows a patch by: its thing, or its person or group (a party's key), else nothing. */
+function targetOf(source: KeyedSource & { readonly of: "locate" }): {
+	readonly shows: Shows | undefined;
+	readonly keys: readonly string[];
+} {
+	if (source.thing !== "") return { shows: "things", keys: [source.thing] };
+	if (source.person !== "") return { shows: "parties", keys: [partyKey({ kind: "person", person: source.person })] };
+	if (source.group !== "") return { shows: "parties", keys: [partyKey({ kind: "group", group: source.group })] };
+	return { shows: undefined, keys: [] };
+}
+
+/** Whether a thing's change changes what a list row shows: its name, view, link count or fixed mark. */
 function showsOtherwise(before: ThingLine, after: ThingLine): boolean {
 	return (
 		before.name !== after.name ||
@@ -994,6 +1111,7 @@ function emptyPending(): Pending {
 	return {
 		workspaces: new Set(),
 		refiled: new Set(),
+		relabelled: new Set(),
 		renamed: new Set(),
 		shown: new Set(),
 		persons: new Set(),

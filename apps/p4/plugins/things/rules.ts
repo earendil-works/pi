@@ -120,6 +120,8 @@ export type KindsLookup = {
 	ticksOf(kind: string): readonly string[];
 	/** Its ticks for people (`people` or `all`), sorted: what an owner gets. */
 	peopleTicksOf(kind: string): readonly string[];
+	/** The ticks of the kind that `tick` gives, directly or through another (Chord's ticks giving ticks). */
+	givenBy(kind: string, tick: string): ReadonlySet<string>;
 	versionOf(kind: string): number;
 	/** The ticks a workspace's Guests group gets of its kind where the Everyone row gives them (its guests defaults). */
 	guestsOf(kind: string): readonly string[];
@@ -588,6 +590,26 @@ function ownerTicks(kind: string, kinds: KindsLookup): string[] {
 	// Never changed, as every value handed to Chord; the schema's static type is mutable only because its builders
 	// write it.
 	return kinds.peopleTicksOf(kind) as string[];
+}
+
+/**
+ * The ticks `ticks` of a thing of `kind` come to with every tick each gives, directly or through another (Chord's
+ * ticks giving ticks): what a party holding them may do (Who may's `effective`).
+ */
+export function effectiveTicks(kind: string, ticks: Iterable<string>, kinds: KindsLookup): ReadonlySet<string> {
+	const effective = new Set(ticks);
+	for (const tick of [...effective]) for (const given of kinds.givenBy(kind, tick)) effective.add(given);
+	return effective;
+}
+
+/**
+ * The Agents party's answer (target §9): the answer with every tick its ticks give. No principal is the Agents party,
+ * so no admission hands its ticks to Chord, which would give the rest; what it reads is what every session's agents
+ * may do there, as Who may's Agents line shows it.
+ */
+export function agentsAnswer(answer: Answer, kinds: KindsLookup): Answer {
+	const ticks = effectiveTicks(answer.kind, answer.ticks, kinds);
+	return ticks.size === answer.ticks.length ? answer : { ...answer, ticks: [...ticks].sort() };
 }
 
 /** Whether two answers say the same: field by field. */

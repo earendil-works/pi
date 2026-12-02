@@ -1675,13 +1675,18 @@ Two footguns, both documented in `thing-practices.md`:
    tick for it; the form offers parties through the picker.
 2. **Headless:** `useWhoMay(workspace, thing, { ticks?, parties? })` answers `{ kind: "loading" }`,
    `{ kind: "denied" }` or `{ kind: "ready", ticks, lines, moreAfter, more, set, toggle }` (`ticks` the columns, only
-   those named; `lines` only the party kinds named, paged). A line is `{ party, key, rank, label, sort, cells }`
-   (`key` its `partyKey`, `rank` 0 for Everyone here, 1 for Agents, 2 for the others: the order is `rank`, `sort`,
-   `key`), `cells` a map by column name; a cell `{ local, effective, others, look, next, canTurn: { on, off },
-   reason? }`. `local` is the cell's own value; `others` whether another route gives the tick; `look` is
-   `"given" | "withheld" | "inherited" | "empty" | "locked"` (✓, ✕, greyed ✓, empty, the owner's Manage ticks); `next`
-   lists the values a click may write, in the cycle's order (none → given → withheld); `reason` says why a change
-   isn't offered.
+   those named; `lines` only the party kinds named, paged). A line is
+   `{ party, key, rank, label, unnamed, sort, cells }` (`key` its `partyKey`, `rank` 0 for Everyone here, 1 for
+   Agents, 2 for the others; `label` `""` for the fixed lines, and for an agent the reader may not name, `unnamed`
+   true, which the page words "an agent"; `sort` the label folded: the order is `rank`, `unnamed`, `sort`, `key`, so
+   unnamed agents come after the named parties), `cells` a map by column name; a cell `{ local, effective, others,
+   look, next, canTurn: { on, off }, reason? }`. `local` is the cell's own value; `effective` whether the party has
+   the tick after every route, with every tick its ticks give (Moderate giving Publish puts Publish in effect);
+   `others` whether another route gives the tick; `look` is `"given" | "withheld" | "inherited" | "empty" | "locked"`
+   (✓, ✕, greyed ✓, empty, the owner's Manage ticks); `next` lists the values a click may write, in the cycle's order
+   (none → given → withheld); `canTurn` whether a switch may turn the effect on or off: only where the value it
+   writes changes the effect (a tick another tick gives stays in effect withheld here); `reason` says why a change
+   isn't offered, or by which route a tick in effect comes ("given by Moderate").
 3. **Components:** `<ShareAndTicks workspace thing layout?="table" | "cards" ticks? parties? />`, the Who may table
    (section 18), in the Share modal too; the layout by the viewport (cards on a phone) unless `layout` names one.
 
@@ -1884,23 +1889,13 @@ Server code asks only the few questions it has (a caller's things of a kind or i
   Archiving changes no presence, link or tick; workspace kinds and apps decide what it means (the session workspace
   kind stops its worker). A page showing a workspace that gets archived meanwhile keeps showing it, marked
   (section 21); nothing navigates away.
-  On ERNDL-1379's branch: archived means unreadable until restored (section 8), so the archived fold lists the archived
-  workspaces right below a live one that the caller would be present in, read from the store while the fold is open,
-  each with Restore for a Link holder there; nothing archived from above stays in a list, and a page showing a
-  workspace that gets archived shows it not available.
-- **People here:** `useWorkspacePeople(workspace)` answers paged rows (`PartyRow`) `{ party, key, label, sort, from:
-  Origin, hidden }` (`key` its `partyKey`, `sort` the label folded) for
-  persons, groups and agent parties put in here or coming down, under section 10's rules (a guest sees no other
-  members; hidden rows only for Manage people holders), labels under the hidden-names rule. `WhoIsHere` and Super
-  Admin's People group read it.
-- On ERNDL-1379's branch: `PartyRow` and the picker's `PickerRow` gain `unnamed` (an agent the reader may not name);
-  the searched lists (`LinkableList`, `PickerList`) take the query as a `search(query)` call, one list object per open
-  list; the picker is no followed list (`purpose: "people" | "agents" | "inviteGroup"`, its rows read at each search,
-  the agents a page read now with `PickerList.agents({ query, after? })`); and a subsection "World views" adds the
-  lists across a subtree that a plugin registers by name on the server (`defineWorldView`, `serveWorldViews`) and a page
-  reads with `useWorldView`, with a subsection "Row facts, summaries and marks" before it: every row's `touchedAt` and
-  `attention`, a kind's summary (`defineSummary`, published with `setRowFacts` after the kind's commit), and a person's
-  own marks on rows (`defineMark`, `serveMarks`, `MyMarks`).
+- **People here:** `useWorkspacePeople(workspace)` answers paged rows (`PartyRow`) `{ party, key, label, unnamed,
+  sort, from: Origin, hidden }` (`key` its `partyKey`, `sort` the label folded) for persons, groups and agent parties
+  put in here or coming down, under section 10's rules (a guest sees no other members, only their own row; hidden
+  rows only for Manage people holders), labels under the hidden-names rule: an agent the reader may not name has
+  `label: ""` and `unnamed: true`, worded by the page. The order is `hidden`, `unnamed`, `sort`, `key`: hidden rows
+  last, unnamed agents after the named parties. `WhoIsHere` and Super Admin's People group read it. The picker's rows
+  (`PickerRow`, `usePicker`) are `{ party, key, label, unnamed, sort }`, in the order `unnamed`, `sort`, `key`.
 - **Locating a target by id.** Problem: a deep-linked or restored tab knows only ids, and paging through lists to
   find where it sits is unbounded. Rule: `useLocate({ workspace, thing?, person?, group?, under? })` (at most one of
   `thing`, `person`, `group`) is a keyed, live read as the caller, never a list scan and never a worker start. It
@@ -1940,8 +1935,9 @@ Pickers use actor projections, not raw rows:
   `{ login, provider, providerName, models: { id, name, reasoning, contextWindow }[] }` (main's `LoginModels`), and
   `complete`. `<ModelPicker models value onChange? />` draws it; `useSessionModels(session)` and
   `useNewSessionModels(workspace)` answer the `models` array, `undefined` while loading or denied. A defaults screen
-  asks `NewSessionModels { workspace }`: what a new session's agents there would get (the Agents party; no session yet).
-  Making the session checks again (`requires`, section 9).
+  asks `NewSessionModels { workspace }`: what a new session's agents there would get (the Agents party; no session yet:
+  its answers name every tick their ticks give, as Who may's Agents line shows them, since no admission hands them to
+  Chord). Making the session checks again (`requires`, section 9).
 - **Machine picker:** `Machines { workspace }`: the machines the person may use there, as rows
   `{ machine, name, usable, agentsWork }` (`useMachines(workspace)`); machines they may only edit show as not usable.
   **The machine rule** (`machineAvailable`, `checkMachine`) is the same in the picker, Files (streamed transfers

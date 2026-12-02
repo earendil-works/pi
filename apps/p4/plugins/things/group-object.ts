@@ -15,12 +15,11 @@ import {
 	type P4Principal,
 	type Static,
 	type TickName,
-	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
-import { AccessHandles, GroupAccess, ThingsStore } from "./contract.server.ts";
+import { AccessHandles, attachToWorld, GroupAccess, ThingsStore } from "./contract.server.ts";
 import { Group, type GroupInfo } from "./group.ts";
 import { messages } from "./messages.ts";
 import type { GroupAccess as Access } from "./world.ts";
@@ -64,13 +63,9 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 		// A store object that ended ends this one's watchers: the next store's handle attaches again.
 		self.retryOn(handles);
 		return {
-			access: self.follow<Access>(async (observer, ctx) => {
-				for (;;) {
-					const handle = await until(handles, (found) => found?.open === true, ctx);
-					const attached = await handle!.group(group, callerOfKey(caller), observer, ctx);
-					if (attached !== undefined) return attached;
-				}
-			}) as Watchable<Access>,
+			access: self.follow<Access>((observer, ctx) =>
+				attachToWorld(handles, (handle) => handle.group(group, callerOfKey(caller), observer, ctx), ctx),
+			) as Watchable<Access>,
 		};
 	});
 }

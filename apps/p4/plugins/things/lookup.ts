@@ -18,10 +18,18 @@ export type Kinds = KindsLookup & {
 	readonly interfaces: readonly string[];
 };
 
-/** One kind's ticks as the rules read them: all, and those for people (sorted: an owner's answer). */
-type KindTicks = { readonly all: readonly string[]; readonly people: readonly string[] };
+/**
+ * One kind's ticks as the rules read them: all, those for people (sorted: an owner's answer), and each with the ticks
+ * it gives, directly or through another.
+ */
+type KindTicks = {
+	readonly all: readonly string[];
+	readonly people: readonly string[];
+	readonly gives: ReadonlyMap<string, ReadonlySet<string>>;
+};
 
-const NO_TICKS: KindTicks = { all: [], people: [] };
+const NO_TICKS: KindTicks = { all: [], people: [], gives: new Map() };
+const GIVES_NONE: ReadonlySet<string> = new Set();
 
 /**
  * The kinds of `table` (the `ThingKinds` registry's value, one generation) as `Kinds`, with the interfaces' owners
@@ -36,7 +44,7 @@ export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>, owners
 				.map(({ name }) => name)
 				.filter((tick) => tickFor(value, tick) !== undefined);
 			const people = all.filter((tick) => tickFor(value, tick) !== "agents").sort();
-			return [kind, { all, people }];
+			return [kind, { all, people, gives: givesOf(value) }];
 		}),
 	);
 	return {
@@ -46,6 +54,7 @@ export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>, owners
 		},
 		ticksOf: (kind) => (ticks.get(kind) ?? NO_TICKS).all,
 		peopleTicksOf: (kind) => (ticks.get(kind) ?? NO_TICKS).people,
+		givenBy: (kind, tick) => (ticks.get(kind) ?? NO_TICKS).gives.get(tick) ?? GIVES_NONE,
 		versionOf: (kind) => table.get(kind)?.value.contract.version ?? 0,
 		guestsOf: (kind) => table.get(kind)?.value.defaultTicks.guests ?? NO_GUESTS,
 		stackingOf: (kind) => table.get(kind)?.value.stacking ?? "all",
@@ -53,6 +62,31 @@ export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>, owners
 		info: (kind) => table.get(kind)?.value,
 		interfaces: [...owners.keys()].sort(),
 	};
+}
+
+/**
+ * Each tick of `info`'s contract with every tick it gives, directly or through another (Chord's ticks giving ticks):
+ * the members a tick gives that are ticks the things layer knows (those with a `for`).
+ */
+function givesOf(info: KindInfo): ReadonlyMap<string, ReadonlySet<string>> {
+	const ticks = ticksOf(info.contract);
+	const direct = new Map(
+		ticks.map(({ name, gives }) => [name, gives.filter((member) => tickFor(info, member) !== undefined)]),
+	);
+	const closure = new Map<string, ReadonlySet<string>>();
+	for (const { name } of ticks) {
+		const reached = new Set<string>();
+		const walk = (tick: string) => {
+			for (const next of direct.get(tick) ?? []) {
+				if (reached.has(next)) continue;
+				reached.add(next);
+				walk(next);
+			}
+		};
+		walk(name);
+		if (reached.size > 0) closure.set(name, reached);
+	}
+	return closure;
 }
 
 /** The kinds `table` and the `Workspace` contract beside them (a workspace's own rows are of it), with `owners`. */

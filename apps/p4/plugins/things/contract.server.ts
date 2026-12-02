@@ -589,6 +589,25 @@ export type AccessHandle = {
 export const AccessHandles = defineRegistry<AccessHandle, AccessHandle | undefined>("things.access", { version: 1 });
 
 /**
+ * Attaches to the World through the store's handle in `handles` (`self.registry(AccessHandles)`) with `attach`: waits
+ * for an open handle (loading meanwhile, so admissions keep their decisions) and, when the handle it found ended
+ * before it attached (a reload: the store's next object contributes its handle after this one's next attempt may
+ * start), for the next one; never attaches to a World that ended. The caller's object retries on `handles`
+ * (`self.retryOn`), so a store object that ends ends the attachment and this attaches again.
+ */
+export async function attachToWorld<A>(
+	handles: NativeWatchable<AccessHandle | undefined>,
+	attach: (handle: AccessHandle) => Promise<A | undefined>,
+	context: Context,
+): Promise<A> {
+	for (;;) {
+		const handle = await until(handles, (found) => found?.open === true, context);
+		const attached = await attach(handle!);
+		if (attached !== undefined) return attached;
+	}
+}
+
+/**
  * A version of a kind the server binds (target §7): its contract's version and fingerprint, and the interface version it
  * implemented (none for a kind implementing none). A holder through an interface binds one of these (`thing-as.ts`).
  */

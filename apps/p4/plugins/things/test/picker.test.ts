@@ -22,10 +22,13 @@ import { within } from "../../../test/until.ts";
 import type { Who } from "../access-rules.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { type Caller, type ManagedBy, managedByKey, type Party, partyKey, type Source } from "../contract.ts";
+import { inviteGroupRows } from "../list-rows.ts";
 import { isNamedParty, seesPeople } from "../rules.ts";
 import type { World as Engine } from "../world.ts";
 import { refused } from "./kind-server.ts";
+import { Board } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
+import { probe } from "./world-probe.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -309,7 +312,145 @@ describe("what an offer costs", () => {
 		// Pi's and Team's results only (each computed once, kept: workspaces below them ask for them).
 		assert.equal(w.count("things.world.computes") - before, 2);
 	});
+
+	it("reads no caller's entries for a commit that reaches no offer: a rename, a workspace made elsewhere", async (t: TestContext) => {
+		const team = await plain(pi, "Team");
+		const other = await plain(pi, "Other");
+		const board = await store.make({ kind: Board.name, name: "b", workspace: other, input: {}, by: BY }, context);
+		const callers = new Set<string>();
+		const held: { detach(): void }[] = [];
+		for (let i = 0; i < 12; i++) {
+			const p = await person(`P${i}`, team);
+			callers.add(p.id);
+			held.push(
+				(await engine.attachList({ list: "picker", workspace: team, caller: p.caller, words: [] }, SILENT))!,
+			);
+		}
+		const read = countPersons(t, callers);
+		await store.rename({ thing: board, name: "renamed" }, context);
+		await plain(other, "Elsewhere");
+		for (const each of held) each.detach();
+		// Astra, round 5: every one of the 12 callers was read for a rename no offer shows.
+		assert.equal(read(), 0);
+	});
+
+	it("re-rows nothing for a party made that it offers no one, nor for 64 sessions made with 8 pickers open", async () => {
+		const team = await plain(pi, "Team");
+		const callers = [];
+		for (let i = 0; i < 8; i++) callers.push(await person(`Q${i}`, team));
+		for (let i = 0; i < 32; i++) await person(`P${i}`, team);
+		const pickers: { frames: number; detach(): void }[] = [];
+		for (const { caller } of callers) {
+			const frames = { frames: 0, detach: () => {} };
+			const observer = { advance: () => void frames.frames++, end: () => {} };
+			const source = { list: "picker", workspace: team, caller, words: [] } as const;
+			frames.detach = (await engine.attachList(source, observer))!.detach;
+			pickers.push(frames);
+		}
+		const offers = w.count("things.world.offers");
+		await person("Outside");
+		for (let i = 0; i < 64; i++) await plain(team, `s${i}`);
+		for (const picker of pickers) picker.detach();
+		// Astra and Opus, round 5: each unrelated party and each session re-filtered every open picker's rows.
+		assert.deepEqual(
+			[pickers.map(({ frames }) => frames), w.count("things.world.offers") - offers],
+			[pickers.map(() => 0), 0],
+		);
+	});
+
+	it("finds the topmost of its roots in one pass: disjoint roots cost linear", async (t: TestContext) => {
+		const samples: number[] = [];
+		for (const n of [16, 32]) {
+			const caller = await person(`Root${n}`);
+			const paths = new Set<string>();
+			for (let i = 0; i < n; i++) {
+				const root = await plain(pi, `r${n}-${i}`);
+				await store.putParty({ workspace: root, party: caller.party, source: BY }, context);
+				paths.add(engine.c.workspaces.get({ workspace: root })!.pathText);
+			}
+			const startsWith = String.prototype.startsWith;
+			let pairs = 0;
+			t.mock.method(String.prototype, "startsWith", function (this: string, prefix: string, at?: number) {
+				if (paths.has(String(this)) && paths.has(prefix)) pairs++;
+				return startsWith.call(this, prefix, at);
+			});
+			const source = { list: "picker", workspace: pi, caller: caller.caller, words: [] } as const;
+			const attached = (await engine.attachList(source, SILENT))!;
+			t.mock.restoreAll();
+			attached.detach();
+			samples.push(pairs);
+		}
+		// Astra, round 5: 240 and 992 root pairs compared (every root against every other).
+		assert.ok(samples[1]! <= 2.5 * Math.max(samples[0]!, 1), `${samples}`);
+	});
 });
+
+describe("the picker over a line cut and back", () => {
+	it("counts the member rows of a line back in when it appears again, as a fresh offer has them", async (t: TestContext) => {
+		const { world, fresh, tables, write, put } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "p1", "pi");
+			for (const person of ["bo", "cy"]) {
+				tx.put(tables.persons, {
+					person,
+					name: person,
+					owner: 0,
+					madeBy: { kind: "plugin", plugin: "test" },
+					madeByKey: "plugin/test",
+				});
+			}
+			put.member(tx, "pi", { kind: "person", person: "cy" });
+			put.member(tx, "p1", { kind: "person", person: "bo" });
+		});
+		const source = { list: "picker", workspace: "pi", caller: { kind: "person", person: "cy" }, words: [] } as const;
+		let live: readonly PickerRow[] = [];
+		const held = (await world.attachList(source, {
+			advance: (change) => {
+				// A picker's source tells its rows whole with each change (a plain ordered source).
+				live = (change as { value: readonly PickerRow[] }).value;
+			},
+			end: () => {},
+		}))!;
+		live = held.value as readonly PickerRow[];
+		const offered = (rows: readonly PickerRow[]) => rows.some(({ key }) => key === "person/bo");
+		const both = async () => {
+			const clean = fresh();
+			const built = (await clean.attachList(source, SILENT))!;
+			const pair = [offered(live), offered(built.value as readonly PickerRow[])];
+			built.detach();
+			clean.close();
+			return pair;
+		};
+		const states = [await both()];
+		const line = await tables.workspaces.get({ workspace: "p1" }, context);
+		await write((tx) => tx.delete(tables.workspaces, { workspace: "p1" }));
+		states.push(await both());
+		await write((tx) => tx.put(tables.workspaces, line!));
+		states.push(await both());
+		held.detach();
+		// Astra, round 5: the line back with its member rows was never counted in again (held false, fresh true).
+		assert.deepEqual(states, [
+			[true, true],
+			[false, false],
+			[true, true],
+		]);
+	});
+});
+
+/** An observer that ignores what it is told. */
+const SILENT = { advance: () => {}, end: () => {} };
+
+/** Counts the keyed reads of the persons `ids` from the World's cache, from now on. */
+function countPersons(t: TestContext, ids: ReadonlySet<string>): () => number {
+	const get = engine.c.persons.get.bind(engine.c.persons);
+	let read = 0;
+	t.mock.method(engine.c.persons, "get", (key: { readonly person: string }) => {
+		if (ids.has(key.person)) read++;
+		return get(key);
+	});
+	return () => read;
+}
 
 describe("the groups an invite may join", () => {
 	it("offers those managed at or above where the caller passes the manager check, an owner also people's, live", async () => {
@@ -338,6 +479,28 @@ describe("the groups an invite may join", () => {
 		await picking(principal, { workspace: deploy, purpose: "inviteGroup", query: "of p" }, async (held) => {
 			assert.deepEqual(labels(held.rows()), ["of people"]);
 		});
+	});
+
+	it("checks the managers on its path by key: O(depth) workspace reads", async (t: TestContext) => {
+		const owner: Caller = { kind: "person", person: (await store.machineOwner({}, context)).person };
+		const places = [pi];
+		for (let i = 1; i < 32; i++) places.push(await plain(places.at(-1)!, `w${i}`));
+		const reads = engine.listReads();
+		engine.rules.accessOf(places.at(-1)!);
+		const get = engine.c.workspaces.get.bind(engine.c.workspaces);
+		let read = 0;
+		t.mock.method(engine.c.workspaces, "get", (key: { readonly workspace: string }) => {
+			read++;
+			return get(key);
+		});
+		const samples: number[] = [];
+		for (const depth of [8, 16, 32]) {
+			read = 0;
+			inviteGroupRows(reads, places[depth - 1]!, owner, []);
+			samples.push(read);
+		}
+		// Astra, round 5: 44, 152 and 561 reads (each manager check walked the path above it again).
+		assert.ok(samples[2]! <= 2.2 * samples[1]! && samples[1]! <= 2.2 * samples[0]!, `${samples}`);
 	});
 });
 

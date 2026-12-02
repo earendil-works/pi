@@ -196,6 +196,23 @@ export const Tools = defineThing("test.tools", {
 	defaultTicks: { agents: ["run"] },
 });
 
+/** A kind whose tick gives another tick (Chord's ticks giving ticks): Moderate gives Publish. No default ticks. */
+export const Chained = defineThing("test.chained", {
+	version: 1,
+	makers: "anyone",
+	methods: { doPublish: method() },
+	ticks: {
+		publish: { label: label("publish"), gives: ["doPublish"] },
+		moderate: { label: label("moderate"), gives: ["publish"] },
+	},
+});
+
+/** The chained kind's plugin as a host loads it (`world`'s `more`). */
+export const CHAINED_FACET: PluginFacet<P4Principal> = {
+	name: "p4-test-chained",
+	facet: defineFacet((host) => thingServer(host, Chained, { implement: () => ({ doPublish: async () => null }) })),
+};
+
 /** The plugin of the workspace tests' kinds. */
 export const SPACES_PLUGIN = "p4-test-spaces";
 

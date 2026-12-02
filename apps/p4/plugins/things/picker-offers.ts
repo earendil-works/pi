@@ -10,15 +10,17 @@
 // what each root ends up with (its present parties less those hidden there) plus the member rows of the region's
 // workspaces (no member is hidden where it is put in), one walk of each topmost root's subtree. Each offered party
 // keeps a count of the roots and member rows giving it: a member row put in or taken out at X counts or uncounts
-// (X's region checked now; only a counted row is uncounted), a change at or above a root recomputes what that root
-// gives, and only a change of the caller's own presence (their parties' member rows and switches, their person or
-// groups, a line moved, cut or switching its people default at, above or below where their parties are put in)
-// computes the offer whole. An owner (and the server) is offered every person and group: the cached directory, kept
-// by its persons and groups made and removed.
+// (X's region checked now; only a counted row is uncounted), a line appearing below where their parties are put in
+// (made, or back after a cut) counts the member rows of its subtree in, a change at or above a root recomputes what
+// that root gives, and only a change of the caller's own presence (their parties' member rows and switches, their
+// person or groups, a line appearing at or above where their parties are put in or with one of their member rows, a
+// line moved, cut or switching its people default at, above or below where they are put in) computes the offer whole.
+// The caller is read only once a commit's change reaches their offer. An owner (and the server) is offered every
+// person and group: the cached directory, kept by its persons and groups made and removed.
 //
-// A source re-rows only the parties a commit changed (offered or not, renamed, a session's agent's label), splicing
-// them where they fall; its labels follow the hidden-names rule (`labelOf`: a session's agent by name only for a
-// caller present in that session).
+// A source re-rows only the parties a commit changed (offered or not, renamed, a session's agent's label) that it
+// shows or offers, splicing them where they fall (its rows copied only when one moves); its labels follow the
+// hidden-names rule (`labelOf`: a session's agent by name only for a caller present in that session).
 
 import {
 	type CachedChange,
@@ -40,7 +42,7 @@ import type {
 } from "./caches.ts";
 import { type Caller, callerKeyOf, managedByKey, partyKey, partyOf } from "./contract.ts";
 import { matches } from "./fold.ts";
-import { labelOf } from "./list-rows.ts";
+import { labelOf } from "./labels.ts";
 import { type PickerRow, PickerRowOrder } from "./lists.ts";
 import { managesGroup } from "./picker.ts";
 import { GONE, isNamedParty } from "./rules.ts";
@@ -99,7 +101,7 @@ export class PickerOffers {
 			this.#offers.set(key, offer);
 		}
 		const rows = new OfferRows(source, offer, observer);
-		rows.rows = this.#rowsOf(rows, this.#r.rules.who(source.caller));
+		rows.set(this.#rowsOf(rows, this.#r.rules.who(source.caller)));
 		offer.sources.add(rows);
 		return { value: rows.rows, detach: () => this.#detach(rows) };
 	}
@@ -113,17 +115,20 @@ export class PickerOffers {
 		if (this.#offers.size === 0) return;
 		const labels = labelsChanged(commit);
 		for (const offer of this.#offers.values()) {
-			const who = this.#r.rules.who(offer.caller);
-			const changed = this.#change(offer, commit, who);
+			// Who the caller is, read only once a change reaches their offer.
+			let who: Who | undefined;
+			const whoNow = () => {
+				who ??= this.#r.rules.who(offer.caller);
+				return who;
+			};
+			const changed = this.#change(offer, commit, whoNow);
 			if (changed === WHOLE) {
-				this.#build(offer, who);
-				for (const rows of offer.sources) this.#tell(rows, this.#rowsOf(rows, who));
+				this.#build(offer, whoNow());
+				for (const rows of offer.sources) this.#tell(rows, this.#rowsOf(rows, whoNow()));
 				continue;
 			}
-			// A group made, renamed or removed is among the labels: a source re-rows it as its workspace's own too.
-			for (const key of labels) changed.add(key);
-			if (changed.size === 0) continue;
-			for (const rows of offer.sources) this.#update(rows, changed, who);
+			if (changed.size === 0 && labels.size === 0) continue;
+			for (const rows of offer.sources) this.#update(rows, changed, labels, whoNow);
 		}
 	}
 
@@ -153,6 +158,8 @@ export class PickerOffers {
 		if (who.everything) {
 			offer.keys = NONE;
 			offer.places = [];
+			// Every person and group, through an index over both values of a column: a cache's rows can't be read
+			// whole yet (ERNDL-1395, Chord: a cached table's rows iterable).
 			for (const owner of [0, 1]) {
 				for (const { person } of c.persons.index("byOwner").get(owner).values()) {
 					count(offer, partyKey({ kind: "person", person }));
@@ -181,32 +188,37 @@ export class PickerOffers {
 			offer.roots.set(line.workspace, { pathText: line.pathText, gives });
 			for (const key of gives) count(offer, key);
 		}
-		const roots = [...offer.roots.values()];
-		for (const root of roots) {
-			// A root below another is walked with the subtree of the one above it.
-			if (roots.some((other) => other !== root && root.pathText.startsWith(other.pathText))) continue;
-			for (const { workspace } of c.workspaces.index("under").get(root.pathText).values()) {
-				this.#countRows(offer, workspace, who);
+		// The topmost roots, each walked with its subtree (a root below another is in the one above's): in path order a
+		// subtree's paths follow its own, so one pass over the sorted paths finds them.
+		let top: string | undefined;
+		for (const pathText of [...offer.roots.values()].map((root) => root.pathText).sort()) {
+			if (top !== undefined && pathText.startsWith(top)) continue;
+			top = pathText;
+			for (const { workspace } of c.workspaces.index("under").get(pathText).values()) {
+				this.#countRows(offer, workspace, () => who);
 			}
 		}
 	}
 
-	/** Counts the named parties put in at `workspace`, when `who` sees people there (a region workspace). */
-	#countRows(offer: Offer, workspace: string, who: Who): void {
+	/**
+	 * Counts the named parties put in at `workspace`, when `who` sees people there (a region workspace), each new key
+	 * offered noted in `changed`; a workspace counted already is not counted again.
+	 */
+	#countRows(offer: Offer, workspace: string, who: () => Who, changed?: Set<string>): void {
 		const members = this.#r.c.members.index("here").get(workspace);
-		if (members.size === 0 || !this.#sees(workspace, who)) return;
+		if (members.size === 0 || offer.rows.has(workspace) || !this.#sees(workspace, who())) return;
 		const counted = new Set<string>();
 		for (const { partyKey: key } of members.values()) if (isNamedParty(key)) counted.add(key);
 		if (counted.size === 0) return;
 		offer.rows.set(workspace, counted);
-		for (const key of counted) count(offer, key);
+		for (const key of counted) count(offer, key, changed);
 	}
 
 	/**
 	 * What `commit` changes of `offer`: `WHOLE` for a change of its caller's own presence (see the file's head), else
 	 * the keys of the parties offered or no longer offered, counted anew.
 	 */
-	#change(offer: Offer, commit: OfferCommit, who: Who): Set<string> | typeof WHOLE {
+	#change(offer: Offer, commit: OfferCommit, who: () => Who): Set<string> | typeof WHOLE {
 		const person = offer.caller.kind === "person" ? offer.caller.person : undefined;
 		for (const { before, after } of commit.persons) {
 			if ((after ?? before)!.person === person && before?.owner !== after?.owner) return WHOLE;
@@ -215,22 +227,48 @@ export class PickerOffers {
 		for (const { before, after } of commit.groupMembers) if ((after ?? before)!.person === person) return WHOLE;
 		for (const { before, after } of commit.members) if (offer.keys.has((after ?? before)!.partyKey)) return WHOLE;
 		for (const { before, after } of commit.switches) if (offer.keys.has((after ?? before)!.itemKey)) return WHOLE;
+		const appeared: WorkspaceLine[] = [];
 		for (const { before, after } of commit.lines) {
-			if (before === undefined) continue;
+			if (before === undefined) {
+				const line = after!;
+				if (this.#placeAppears(offer, line)) return WHOLE;
+				if (offer.places.some((at) => line.pathText.startsWith(at))) appeared.push(line);
+				continue;
+			}
 			const same =
 				after !== undefined && after.showsPeople === before.showsPeople && after.pathText === before.pathText;
 			if (!same && offer.places.some((at) => at.startsWith(before.pathText) || before.pathText.startsWith(at))) {
 				return WHOLE;
 			}
 		}
-		return this.#counted(offer, commit, who);
+		const changed = this.#counted(offer, commit, who);
+		// A line that appears below where the caller's parties are put in (made, or back after a cut with the member
+		// rows it kept) brings its subtree's member rows into the region: counted where the caller sees people.
+		for (const line of appeared) {
+			for (const { workspace } of this.#r.c.workspaces.index("under").get(line.pathText).values()) {
+				this.#countRows(offer, workspace, who, changed);
+			}
+		}
+		return changed;
+	}
+
+	/**
+	 * Whether line `line`, appearing (made, or back after a cut), changes where `offer`'s caller is present: it is at or
+	 * above where their parties are put in, or one of their parties' member rows is at it (a place of theirs back).
+	 */
+	#placeAppears(offer: Offer, line: WorkspaceLine): boolean {
+		if (offer.places.some((at) => at.startsWith(line.pathText))) return true;
+		const { members } = this.#r.c;
+		for (const key of offer.keys)
+			if (members.get({ workspace: line.workspace, partyKey: key }) !== undefined) return true;
+		return false;
 	}
 
 	/**
 	 * `commit`'s member rows counted in or out of `offer` (a put-in at a region workspace counts, a taken-out row
 	 * uncounts only if it was counted), and what each root at or below a changed member or people switch gives anew.
 	 */
-	#counted(offer: Offer, commit: OfferCommit, who: Who): Set<string> {
+	#counted(offer: Offer, commit: OfferCommit, who: () => Who): Set<string> {
 		const changed = new Set<string>();
 		const roots = new Set<string>();
 		for (const { before, after } of commit.members) {
@@ -238,7 +276,7 @@ export class PickerOffers {
 			this.#rootsAt(offer, workspace, roots);
 			if (!isNamedParty(key) || (before === undefined) === (after === undefined)) continue;
 			if (after !== undefined) {
-				if (!this.#sees(workspace, who)) continue;
+				if (!this.#sees(workspace, who())) continue;
 				const into = offer.rows.get(workspace) ?? new Set<string>();
 				offer.rows.set(workspace, into);
 				if (into.has(key)) continue;
@@ -303,26 +341,29 @@ export class PickerOffers {
 		return found.sort((a, b) => PickerRowOrder.compare(a, b));
 	}
 
-	/** Re-rows `keys` in `rows` (each offered or not, labelled anew), splicing them where they fall. */
-	#update(rows: OfferRows, keys: ReadonlySet<string>, who: Who): void {
+	/**
+	 * Re-rows in `rows` the keys whose count changed (`counted`) and those whose label may have (`labels`), each only
+	 * when it is or may be in it: shown there now, or offered (by the caller's offer, or as the workspace's own group).
+	 * A key neither shows nor offers costs nothing; the rows are copied only when one of them moves.
+	 */
+	#update(rows: OfferRows, counted: ReadonlySet<string>, labels: ReadonlySet<string>, who: () => Who): void {
 		const { workspace, words } = rows.source;
-		const kept = rows.rows.filter(({ key }) => !keys.has(key));
-		const added: PickerRow[] = [];
-		for (const key of keys) {
+		let after: PickerRow[] | undefined;
+		const reRow = (key: string) => {
+			const before = rows.byKey.get(key);
+			const party = partyOf(key);
 			const offered =
-				rows.offer.counts.has(key) ||
-				(key.startsWith(GROUP) && managesGroup(this.#r.c, workspace, key.slice(GROUP.length)));
-			const row = offered ? this.#rowOf(key, words, who) : undefined;
-			if (row !== undefined) added.push(row);
-		}
-		if (added.length === 0 && kept.length === rows.rows.length) return;
-		this.#tell(
-			rows,
-			merged(
-				kept,
-				added.sort((a, b) => PickerRowOrder.compare(a, b)),
-			),
-		);
+				rows.offer.counts.has(key) || (party.kind === "group" && managesGroup(this.#r.c, workspace, party.group));
+			if (before === undefined && !offered) return;
+			const now = offered ? this.#rowOf(key, words, who()) : undefined;
+			if (before === undefined && now === undefined) return;
+			after ??= [...rows.rows];
+			if (before !== undefined) after.splice(lowerBound(after, before), 1);
+			if (now !== undefined) after.splice(lowerBound(after, now), 0, now);
+		};
+		for (const key of counted) reRow(key);
+		for (const key of labels) if (!counted.has(key)) reRow(key);
+		if (after !== undefined) this.#tell(rows, after);
 	}
 
 	/** Party `key`'s row for `who` when its label has every one of `words` starting a word of it (a gone party none). */
@@ -337,7 +378,7 @@ export class PickerOffers {
 	#tell(rows: OfferRows, after: PickerRow[]): void {
 		const ops = sortedSplices(rows.rows, after, PickerRowOrder);
 		if (ops.length === 0) return;
-		rows.rows = after;
+		rows.set(after);
 		try {
 			rows.observer.advance({ kind: "value", value: after, ops, retired: false }, this.#context);
 		} catch (error) {
@@ -378,16 +419,22 @@ class OfferRows {
 	readonly offer: Offer;
 	readonly observer: FollowObserver<unknown>;
 	rows: readonly PickerRow[] = [];
+	/** The rows told last by key: what a change of a key finds its row by. */
+	readonly byKey = new Map<string, PickerRow>();
 
 	constructor(source: PickerSource, offer: Offer, observer: FollowObserver<unknown>) {
 		this.source = source;
 		this.offer = offer;
 		this.observer = observer;
 	}
-}
 
-/** A group's party keys start so. */
-const GROUP = "group/";
+	/** Keeps `rows` as the rows told, by key too. */
+	set(rows: readonly PickerRow[]): void {
+		this.rows = rows;
+		this.byKey.clear();
+		for (const row of rows) this.byKey.set(row.key, row);
+	}
+}
 
 /** A change of an offer's caller's own presence: the offer is computed whole. */
 const WHOLE = Symbol("whole");
@@ -446,13 +493,14 @@ function labelsChanged(commit: OfferCommit): Set<string> {
 	return keys;
 }
 
-/** Two arrays in the picker's order merged into one. */
-function merged(a: readonly PickerRow[], b: readonly PickerRow[]): PickerRow[] {
-	const out: PickerRow[] = [];
-	let i = 0;
-	let j = 0;
-	while (i < a.length && j < b.length) out.push(PickerRowOrder.compare(a[i]!, b[j]!) <= 0 ? a[i++]! : b[j++]!);
-	while (i < a.length) out.push(a[i++]!);
-	while (j < b.length) out.push(b[j++]!);
-	return out;
+/** Where `row` is or would go in `rows` (in the picker's order, its key the last field): the first not before it. */
+function lowerBound(rows: readonly PickerRow[], row: PickerRow): number {
+	let low = 0;
+	let high = rows.length;
+	while (low < high) {
+		const mid = (low + high) >>> 1;
+		if (PickerRowOrder.compare(rows[mid]!, row) < 0) low = mid + 1;
+		else high = mid;
+	}
+	return low;
 }

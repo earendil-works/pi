@@ -399,6 +399,7 @@ describe("the rules alone", () => {
 		tickFor,
 		ticksOf: () => names,
 		peopleTicksOf: () => names.filter((tick) => tickFor("board", tick) !== "agents").sort(),
+		givenBy: () => new Set(),
 		versionOf: () => 1,
 		guestsOf: () => [],
 		stackingOf: () => "all",

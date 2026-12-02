@@ -18,6 +18,7 @@ import {
 	type Answer,
 	accessHere,
 	agentCounts,
+	agentsAnswer,
 	answerOf,
 	type Counted,
 	countsAt,
@@ -46,6 +47,8 @@ import type { AppInfo } from "./workspace.ts";
  */
 export type Asks = {
 	readonly reads: Reads;
+	/** Who `asker` is for one question (see `Who`). */
+	who(asker: Asker): Who;
 	answer(workspace: string, thing: string, caller: Caller): Answer | undefined;
 	available(workspace: string, thing: string): boolean;
 	offered: Offered;
@@ -250,12 +253,15 @@ export class AccessRules implements Asks {
 	manages(managedBy: ManagedBy, who: Who, looked: Set<string>): boolean {
 		switch (managedBy.kind) {
 			case "workspace": {
-				looked.add(managedBy.workspace);
-				const access = this.accessOf(managedBy.workspace);
+				const { workspace } = managedBy;
+				looked.add(workspace);
+				const access = this.accessOf(workspace);
+				if (access.own === undefined) return false;
+				const line = this.reads.workspaces.get({ workspace })!;
 				const counted = who.everything ? NOBODY : this.counted(access, who);
-				const own =
-					access.own === undefined ? undefined : this.ownAnswer(managedBy.workspace, access, who, counted);
-				return own?.ticks.includes("managePeople") === true;
+				// The ticks alone, keyed: a check at each workspace of a path stays O(depth) (no walk above it).
+				const guests = this.#s.catalog().workspaceKind(line.kind)?.guests ?? NO_GUESTS;
+				return this.#ownTicks(access.own, line, who, counted, guests)?.ticks.includes("managePeople") === true;
 			}
 			case "people":
 				return who.entries?.owner === true;
@@ -305,7 +311,10 @@ export class AccessRules implements Asks {
 		const row = this.reads.things.get({ thing });
 		// A link's thing is there in the same commit (the store writes both); a thing gone is answered for by nobody.
 		if (row === undefined) return undefined;
-		if (!who.everything) return answerOf(given, counted, kinds, depth, row);
+		if (!who.everything) {
+			const answer = answerOf(given, counted, kinds, depth, row);
+			return answer !== undefined && who.asker.kind === "agents" ? agentsAnswer(answer, kinds) : answer;
+		}
 		const taken = who.personKey === undefined ? undefined : given.takenFromNamed.get(who.personKey);
 		return ownerAnswer(given.kind, kinds, depth, row, taken);
 	}
@@ -337,14 +346,10 @@ export class AccessRules implements Asks {
 		memo?: MakesMemo,
 	): Answer | undefined {
 		const own = access.own!;
-		const kinds = this.#s.kinds();
 		const line = this.reads.workspaces.get({ workspace })!;
 		const catalog = this.#s.catalog();
 		const guests = catalog.workspaceKind(line.kind)?.guests ?? NO_GUESTS;
-		const taken = who.personKey === undefined ? undefined : own.takenFromNamed.get(who.personKey);
-		const answer = who.everything
-			? ownerOwnAnswer(own.kind, kinds, line, taken)
-			: ownAnswerOf(own, counted, kinds, guests, line);
+		const answer = this.#ownTicks(own, line, who, counted, guests);
 		if (answer === undefined) return undefined;
 		const makes = who.everything
 			? ownerMakesOf(
@@ -363,6 +368,28 @@ export class AccessRules implements Asks {
 			at = up.parent;
 		}
 		return { ...answer, above, makes, archived: access.archived, app: appOf(path, catalog) };
+	}
+
+	/**
+	 * The ticks `who` (counted as `counted`) holds on a workspace's own thing `own` (its line `line`), with nothing
+	 * around them (no workspaces above, no makes, no app): an owner's and the server's every workspace tick but
+	 * their withheld ones (Manage ticks always), anyone else's as their parties give them (`guests` the workspace
+	 * kind's guests defaults), the Agents party's with what they give.
+	 */
+	#ownTicks(
+		own: OwnHere,
+		line: WorkspaceLine,
+		who: Who,
+		counted: Counted,
+		guests: readonly string[],
+	): Answer | undefined {
+		const kinds = this.#s.kinds();
+		if (who.everything) {
+			const taken = who.personKey === undefined ? undefined : own.takenFromNamed.get(who.personKey);
+			return ownerOwnAnswer(own.kind, kinds, line, taken);
+		}
+		const answer = ownAnswerOf(own, counted, kinds, guests, line);
+		return answer !== undefined && who.asker.kind === "agents" ? agentsAnswer(answer, kinds) : answer;
 	}
 
 	/**

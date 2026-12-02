@@ -8,11 +8,12 @@
 // (a revoke denies, Manage ticks lost turn `next` empty); a session's rename re-labels its agent's line by key.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import {
 	type Cell,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
 	type Line,
 	type P4Principal,
 	type Reference,
@@ -22,20 +23,32 @@ import {
 import { within } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
-import { Board } from "./kinds.ts";
-import { type World, world } from "./world.ts";
+import { whoMayLines } from "../who-may-lines.ts";
+import type { World as Engine } from "../world.ts";
+import { BOARD_PLUGIN, Board, CHAINED_FACET, Chained } from "./kinds.ts";
+import { type World, worldWithEngine } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
 let w: World;
+let engine: Engine;
 let store: Reference<typeof ThingsStore>;
 let pi: string;
 
-beforeEach(async () => {
-	w = await world(context);
+beforeEach(() => open());
+
+/** Opens the case's world (with the chained kind for the cases of a tick giving a tick). */
+async function open(chained = false): Promise<void> {
+	({ w, engine } = await worldWithEngine(context, chained ? [CHAINED_FACET] : []));
 	store = await w.host.get(ThingsStore, {}, context);
 	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
-});
+}
+
+/** The case's world again, with the chained kind (`Chained`: Moderate gives Publish) loaded. */
+async function withChained(): Promise<void> {
+	await w.close(context);
+	await open(true);
+}
 
 afterEach(() => w.close(context));
 
@@ -49,7 +62,12 @@ async function person(name: string, ...workspaces: string[]) {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
 	for (const workspace of workspaces) await store.putParty({ workspace, party, source: BY }, context);
-	return { id, party, principal: { kind: "person", id, name } as P4Principal };
+	return {
+		id,
+		party,
+		principal: { kind: "person", id, name } as P4Principal,
+		caller: { kind: "person", person: id } as const,
+	};
 }
 
 /** Gives (or withholds) `party` `ticks` on `thing` at `workspace`, as source `BY`. */
@@ -317,14 +335,177 @@ describe("a table kept live", () => {
 		await holding(ann.principal, other, elsewhere, async (unrelated) => {
 			await holding(ann.principal, team, note, async (held) => {
 				assert.equal(held.line(`agent/${session}`)!.label, "Fix");
-				const [lists, computes] = [w.count("things.world.lists"), w.count("things.world.computes")];
+				const counts = () => ["lists", "patches", "computes"].map((name) => w.count(`things.world.${name}`));
+				const before = counts();
 				await store.rename({ thing: session, name: "Deploy" }, context);
 				assert.equal(held.line(`agent/${session}`)!.label, "Deploy");
-				// The rename decides access at the session only: the table at Team is asked by key; Other's not at all.
-				assert.equal(w.count("things.world.lists") - lists, 1);
-				assert.equal(w.count("things.world.computes") - computes, 0);
+				// The rename decides access at the session only: the table at Team is patched by key (no list asked
+				// whole), Other's not at all, no workspace computed.
+				assert.deepEqual(
+					counts().map((count, i) => count - before[i]!),
+					[0, 1, 0],
+				);
 				assert.ok(unrelated.lines().length > 0);
 			});
 		});
 	});
 });
+
+describe("a line kept by key", () => {
+	it("re-rows a person's line when their groups change: a route through a group they join", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const bob = await person("Bob", team);
+		await rows(team, team, ann.party, ["manageTicks"]);
+		const note = await board(team, "note");
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
+		await store.putParty({ workspace: team, party: { kind: "group", group: kids }, source: BY }, context);
+		await rows(team, note, { kind: "group", group: kids }, ["write"]);
+		await holding(ann.principal, team, note, async (held) => {
+			const write = () => held.line(`person/${bob.id}`)!.cells.write!;
+			assert.deepEqual([write().look, write().effective], ["empty", false]);
+			await store.addToGroup({ group: kids, person: bob.id, source: BY }, context);
+			// Nothing changed at Team: Bob's line is patched by his key, his new group a route of his cells.
+			assert.deepEqual([write().look, write().effective, write().reason?.key], ["inherited", true, "whoMayGroup"]);
+		});
+	});
+});
+
+describe("a tick that gives another tick", () => {
+	it("is in effect through the tick that gives it, on the Agents line as Gives(AGENTS) answers", async () => {
+		await withChained();
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		await rows(team, team, ann.party, ["manageTicks"]);
+		const thing = await store.make({ kind: Chained.name, workspace: team, name: "Post", input: {}, by: BY }, context);
+		await rows(team, thing, { kind: "agents" }, ["moderate"]);
+		const gives = await w.host.get(Gives, { workspace: team, caller: "agents" }, context);
+		const answered = [...(gives.answers.value[thing]?.ticks ?? [])].sort();
+		gives.release();
+		// Astra, round 5: the Agents line said Publish, Gives(AGENTS) only Moderate.
+		assert.deepEqual(answered, ["moderate", "publish"]);
+		await holding(ann.principal, team, thing, async (held) => {
+			const cells = held.line("agents")!.cells;
+			const effective = Object.keys(cells).filter((tick) => cells[tick]!.effective);
+			assert.deepEqual(effective.sort(), answered);
+			assert.equal(cells.publish!.reason?.key, "whoMayTick");
+		});
+	});
+
+	it("stays in effect withheld here while the tick giving it stands: no switch turns it off, the reason says by what", async () => {
+		await withChained();
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const bob = await person("Bob", team);
+		await rows(team, team, ann.party, ["manageTicks"]);
+		const thing = await store.make({ kind: Chained.name, workspace: team, name: "Post", input: {}, by: BY }, context);
+		await rows(team, thing, { kind: "everyone" }, ["moderate"]);
+		await holding(ann.principal, team, thing, async (held) => {
+			const publish = () => held.line(`person/${bob.id}`)!.cells.publish!;
+			// Astra, round 5: `canTurn.off` promised a change the write could not make.
+			assert.deepEqual(
+				[publish().look, publish().effective, publish().canTurn, publish().reason?.key],
+				["inherited", true, { on: false, off: false }, "whoMayTick"],
+			);
+			await cell(team, thing, bob.party, "publish", false);
+			await until(held.ref.lines, () => publish().local === "withheld", within("the withholding", context));
+			assert.deepEqual(
+				[publish().look, publish().effective, publish().reason?.key, publish().reason?.params],
+				["withheld", true, "whoMayTick", ["moderate"]],
+			);
+			// Moderate itself turns off: its write takes Publish with it.
+			assert.equal(held.line(`person/${bob.id}`)!.cells.moderate!.canTurn.off, true);
+		});
+	});
+});
+
+describe("a retired Make grant", () => {
+	it("keeps its column, offering only the removal the store accepts", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const bob = await person("Bob", team);
+		await rows(team, team, ann.party, ["manageTicks"]);
+		const tick = `@make:${Board.name}`;
+		await cell(team, team, bob.party, tick, true);
+		await w.reload(
+			BOARD_PLUGIN,
+			context,
+			defineFacet(() => {}),
+		);
+		await holding(ann.principal, team, team, async (held) => {
+			const grant = held.line(`person/${bob.id}`)!.cells[tick]!;
+			// Astra, round 5: it offered withheld, which `setTick` refuses for a kind nobody registers.
+			assert.deepEqual([grant.local, grant.next, grant.reason?.key], ["given", ["none"], "makeRetired"]);
+			await cell(team, team, bob.party, tick);
+			await until(
+				held.ref.lines,
+				() => held.line(`person/${bob.id}`)?.cells[tick] === undefined,
+				within("the column gone with its row", context),
+			);
+		});
+	});
+});
+
+describe("what a table costs", () => {
+	it("computes its lines linear in the cells: a manual row per person read once per computation", async (t: TestContext) => {
+		const inspected = countRows(t);
+		const samples: number[] = [];
+		for (const n of [16, 32]) {
+			const team = await plain(pi, `Team ${n}`);
+			const ann = await person("Ann", team);
+			await rows(team, team, ann.party, ["manageTicks"]);
+			const note = await board(team, "note");
+			for (let i = 0; i < n; i++) await cell(team, note, (await person(`P${i}`, team)).party, "write", true);
+			const source = { workspace: team, thing: note, asker: ann.caller, persons: true, groups: true, agents: true };
+			inspected.reset();
+			const lines = whoMayLines(engine.listReads(), source);
+			assert.equal(lines.length, n + 3);
+			samples.push(inspected.count());
+		}
+		// Astra, round 5: 2,205 and 7,701 inspections, each cell searching every row (quadratic).
+		assert.ok(samples[1]! <= 2.2 * samples[0]!, `${samples}`);
+	});
+
+	it("re-labels one agent among many persons reading none of them", async (t: TestContext) => {
+		const team = await plain(pi, "Team");
+		const session = await plain(team, "Session");
+		const ann = await person("Ann", team, session);
+		await rows(team, team, ann.party, ["manageTicks"]);
+		const others = new Set<string>();
+		for (let i = 0; i < 24; i++) others.add((await person(`P${i}`, team)).id);
+		await store.putParty({ workspace: team, party: { kind: "agent", session }, source: BY }, context);
+		await holding(ann.principal, team, team, async (held) => {
+			const get = engine.c.persons.get.bind(engine.c.persons);
+			let read = 0;
+			t.mock.method(engine.c.persons, "get", (key: { readonly person: string }) => {
+				if (others.has(key.person)) read++;
+				return get(key);
+			});
+			await store.rename({ thing: session, name: "After" }, context);
+			assert.equal(held.line(`agent/${session}`)!.label, "After");
+			// Astra, round 5: the 24 other persons were read 72 times (the table computed again whole).
+			assert.equal(read, 0);
+		});
+	});
+});
+
+/** Counts the tick rows a Who may computation inspects (each read of an entry of the rows `ticksAt` answers). */
+function countRows(t: TestContext): { reset(): void; count(): number } {
+	const ticksAt = engine.rules.ticksAt.bind(engine.rules);
+	let inspected = 0;
+	t.mock.method(engine.rules, "ticksAt", (workspace: string, thing: string) => {
+		const rows = ticksAt(workspace, thing);
+		return new Proxy(rows, {
+			get(target, key, receiver) {
+				if (typeof key === "string" && /^\d+$/.test(key)) inspected++;
+				return Reflect.get(target, key, receiver);
+			},
+		});
+	});
+	return {
+		reset: () => {
+			inspected = 0;
+		},
+		count: () => inspected,
+	};
+}

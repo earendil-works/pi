@@ -14,12 +14,11 @@ import {
 	type P4Principal,
 	type Static,
 	ticksOf,
-	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { askerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
-import { AccessHandles, Gives, type ThingRow, ThingsStore } from "./contract.server.ts";
+import { AccessHandles, attachToWorld, Gives, type ThingRow, ThingsStore } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { Answer } from "./rules.ts";
@@ -118,16 +117,9 @@ export function serveGives(host: FacetHost<P4Principal>): void {
 		// A store object that ended (it failed) ends this one's watchers: the next store's handle attaches again.
 		self.retryOn(handles);
 		return {
-			answers: self.follow<Answers>(async (observer, ctx) => {
-				// During a reload the store's next object contributes its index after this one's next attempt may
-				// start: it waits (loading, so admissions keep their decisions), never attaching to an index that
-				// ended.
-				for (;;) {
-					const handle = await until(handles, (found) => found?.open === true, ctx);
-					const attached = await handle!.attach(workspace, askerOfKey(caller), observer, ctx);
-					if (attached !== undefined) return attached;
-				}
-			}) as Watchable<Answers>,
+			answers: self.follow<Answers>((observer, ctx) =>
+				attachToWorld(handles, (handle) => handle.attach(workspace, askerOfKey(caller), observer, ctx), ctx),
+			) as Watchable<Answers>,
 		};
 	});
 }
