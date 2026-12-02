@@ -630,9 +630,9 @@ const RESHAPED: Mutation[] = [
 	},
 
 	{
-		rule: "the things list nearest first: here, then up the path",
+		rule: "the things list nearest last: the farthest above first, here last",
 		file: `${T}/list-rows.ts`,
-		find: "return x === y ? ThingRowOrder.compare(a, b) : x > y ? -1 : 1;",
+		find: "return x === y ? ThingRowOrder.compare(a, b) : x < y ? -1 : 1;",
 		replace: "return ThingRowOrder.compare(a, b);",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},

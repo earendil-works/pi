@@ -401,7 +401,7 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 		case "things":
 			return {
 				...base,
-				order: nearestFirst(r),
+				order: nearestLast(r),
 				compute: () => thingsList(r, workspace, asker, source),
 				keyed: { of: "things", keyOf: thingKey },
 			};
@@ -444,12 +444,12 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 }
 
 /**
- * The things list's order, nearest first (`ThingsList`): the things linked in its workspace
- * (`from` null), then by where they come from, the deepest ancestor first (every `from` is on the list's own path, so
- * the longer path text is the nearer), the key breaking ties. A whole list's order: it has no end, so no window
- * compares by it; the World keeps its rows in it.
+ * The things list's order, nearest last (`ThingsList`), the direction of the harness's held things: the things coming
+ * down from the farthest workspace above first, then down the path (every `from` is on the list's own path, so the
+ * shorter path text is the farther), those linked in its workspace (`from` null) last, the key breaking ties. A whole
+ * list's order: it has no end, so no window compares by it; the World keeps its rows in it.
  */
-function nearestFirst(r: ListReads): typeof ThingRowOrder {
+function nearestLast(r: ListReads): typeof ThingRowOrder {
 	const depthOf = (row: ThingListRow) =>
 		row.from === null
 			? Number.POSITIVE_INFINITY
@@ -459,7 +459,7 @@ function nearestFirst(r: ListReads): typeof ThingRowOrder {
 		compare: (a, b) => {
 			const x = depthOf(a);
 			const y = depthOf(b);
-			return x === y ? ThingRowOrder.compare(a, b) : x > y ? -1 : 1;
+			return x === y ? ThingRowOrder.compare(a, b) : x < y ? -1 : 1;
 		},
 	};
 }

@@ -75,8 +75,9 @@ export type ListFrom = "here" | "above";
 export type ListScreen = { readonly screen?: string };
 
 /**
- * Things linked in `workspace` or coming down to it, that the caller is let in on (`ThingsList`), whole, nearest first
- * (those linked here, then up the path, ties by key; a page sorts them by name to show them).
+ * Things linked in `workspace` or coming down to it, that the caller is let in on (`ThingsList`), whole, nearest last
+ * (the farthest above first, down the path, those linked here last, ties by key; a page sorts them by name to show
+ * them).
  */
 export function useThings(
 	workspace: string,

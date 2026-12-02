@@ -158,8 +158,9 @@ const From = oneOf("", "here", "above");
 
 /**
  * Things linked in `workspace` or coming down to it, that the caller is let in on (target §14, `useThings`), nearest
- * first as the World keeps them: those linked here, then those coming down from the workspace right above, and so on
- * up the path, ties by key (the page sorts them by name to show them).
+ * last as the World keeps them (the direction of the harness's held things): those coming down from the farthest
+ * workspace above first, then down the path, those linked here last, ties by key (the page sorts them by name to show
+ * them).
  */
 export const ThingsList = remote("things.things-list", {
 	version: 1,

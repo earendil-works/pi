@@ -241,11 +241,11 @@ describe("hidden things, the management listing, what may be linked", () => {
 	});
 });
 
-describe("a workspace's things, nearest first", () => {
+describe("a workspace's things, nearest last", () => {
 	/** The ids of `held`'s rows in the order the World keeps them (not the page's by name). */
 	const kept = (held: Held<{ id: string }>) => held.ref.list.value.rows.map(({ id }) => id);
 
-	it("lists the things linked here first, then each workspace above, nearer before farther, ties by key", async () => {
+	it("lists the farthest above first, then down the path, the things linked here last, ties by key", async () => {
 		const team = await plain(pi, "Team");
 		const deploy = await plain(team, "Deploy");
 		const ann = await person("Ann", pi);
@@ -258,12 +258,12 @@ describe("a workspace's things, nearest first", () => {
 			ThingsList,
 			{ workspace: deploy, of: "", from: "" },
 			async (held) => {
-				assert.deepEqual(kept(held), [here, ...[near, nearToo].sort(), far]);
+				assert.deepEqual(kept(held), [far, ...[near, nearToo].sort(), here]);
 			},
 		);
 	});
 
-	it("moves a thing nearer, live, when it is linked nearer", async () => {
+	it("moves a thing to the end, live, when it is linked here, nearer than where it came from", async () => {
 		const team = await plain(pi, "Team");
 		const deploy = await plain(team, "Deploy");
 		const ann = await person("Ann", pi);
@@ -274,10 +274,10 @@ describe("a workspace's things, nearest first", () => {
 			ThingsList,
 			{ workspace: deploy, of: "", from: "" },
 			async (held, ctx) => {
-				assert.deepEqual(kept(held), [near, far]);
-				await store.link({ workspace: deploy, thing: far }, context);
-				await until(held.ref.list, (list) => list.rows[0]?.id === far, within("linked here", ctx));
 				assert.deepEqual(kept(held), [far, near]);
+				await store.link({ workspace: deploy, thing: far }, context);
+				await until(held.ref.list, (list) => list.rows.at(-1)?.id === far, within("linked here", ctx));
+				assert.deepEqual(kept(held), [near, far]);
 			},
 		);
 	});

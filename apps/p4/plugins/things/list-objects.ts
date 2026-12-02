@@ -64,7 +64,7 @@ const PAGE = 50;
 /** Where things come from, as a list's param says it (`""`: both). */
 const From = oneOf("", "here", "above");
 
-/** The things a caller sees in a workspace (`ThingsList`), nearest first, one source per caller and filter. */
+/** The things a caller sees in a workspace (`ThingsList`), nearest last, one source per caller and filter. */
 const ThingRows = local("things.thing-rows", {
 	version: 1,
 	params: { workspace: str(), caller: str(), of: str(), from: From },
