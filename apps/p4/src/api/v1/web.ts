@@ -227,7 +227,7 @@ export {
 	type ViewRoute,
 } from "./route.ts";
 export { type Sheet, useSheet } from "./sheet.ts";
-export { signOut } from "./sign-out.ts";
+export { pageSignIn, signOut } from "./sign-out.ts";
 export { useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
 
 /**

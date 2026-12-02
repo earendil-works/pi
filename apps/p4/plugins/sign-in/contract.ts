@@ -1,7 +1,7 @@
 // The sign-in plugin's promised page object (`/v1`, target §10): `MySignIns`, the caller's own sign-ins as `/me` shows
 // them (each with its provider and how it reads, its label and times, never its token or hash), and ending one of them;
-// `signInIdOf`, the sign-in a page's token is on. Server code uses `SignIns` (`contract.server.ts`); a page signs
-// itself out at `SIGN_OUT_PATH`.
+// `signInOf`, the sign-in a token names (the server's parse; a page asks `pageSignIn`, `/v1/web`). Server code uses
+// `SignIns` (`contract.server.ts`); a page signs itself out at `SIGN_OUT_PATH`.
 
 import {
 	bool,
@@ -39,7 +39,7 @@ export type MySignIn = Static<typeof MySignIn>;
 /**
  * A person's own sign-ins, for themselves: `list`, all of them, the latest used first (pages of it loaded with
  * `more`); `revoke({ id })` ends one of them (its links close). One object per person, whichever device holds it, so
- * it says nothing of the device's own: a page knows its sign-in by its token (`signInIdOf`). A person's only: a worker
+ * it says nothing of the device's own: a page knows its sign-in by its token (`pageSignIn`). A person's only: a worker
  * or the server is refused.
  */
 export const MySignIns = remote("sign-in.mine", {
@@ -55,10 +55,8 @@ export const MySignIns = remote("sign-in.mine", {
 	},
 });
 
-/**
- * The id of the sign-in `token` is on: a sign-in's token is `<id>.<secret>` (`SignIns.issue`), so a page tells its own
- * row among `MySignIns.list` without the server.
- */
-export function signInIdOf(token: string): string {
-	return token.slice(0, token.indexOf("."));
+/** The id of the sign-in a token `<id>.<secret>` names (`SignIns.issue`), or `undefined` for a text that is no token. */
+export function signInOf(token: string): string | undefined {
+	const dot = token.indexOf(".");
+	return dot > 0 ? token.slice(0, dot) : undefined;
 }

@@ -38,6 +38,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { SignOuts } from "../things/contract.server.ts";
 import { SignIns } from "./contract.server.ts";
+import { signInOf } from "./contract.ts";
 
 /** How long a sign-in lives unused: 400 days. */
 const SIGN_IN_IDLE_MS = 400 * 24 * 60 * 60_000;
@@ -330,12 +331,6 @@ function useOf(token: string, id: string, row: SignInRow | undefined, now: numbe
 /** The id of the sign-in a token names (`signInOf`), none without a token. */
 function idOf(token: string | undefined): string | undefined {
 	return token === undefined ? undefined : signInOf(token);
-}
-
-/** The id of the sign-in a token `<id>.<secret>` names, or `undefined` for a text that is no token. */
-function signInOf(token: string): string | undefined {
-	const dot = token.indexOf(".");
-	return dot > 0 ? token.slice(0, dot) : undefined;
 }
 
 /** The token `request` carries: its bearer token, else its link's token subprotocol (no cookie). */

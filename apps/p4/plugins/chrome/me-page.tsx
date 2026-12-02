@@ -6,9 +6,10 @@
 // with the people pages and the preferences.
 
 import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
-import { type MySignIn, MySignIns, PAGE_SIGN_IN_STORAGE, type Reference, signInIdOf } from "@earendil-works/p4/v1";
+import { type MySignIn, MySignIns, type Reference } from "@earendil-works/p4/v1";
 import {
 	type LiveRef,
+	pageSignIn,
 	useAction,
 	useHeld,
 	useLive,
@@ -30,10 +31,7 @@ export function MePage() {
 	const mine = useLive(useHeld(MySignIns, {}) as (Reference<typeof MySignIns> & LiveRef) | undefined);
 	const list = useWatch(mine?.list);
 	// This page's own sign-in, by the token it started with: the object is the person's, held by all their devices.
-	const [own] = useState(() => {
-		const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);
-		return token === null ? undefined : signInIdOf(token);
-	});
+	const [own] = useState(pageSignIn);
 	const action = useAction();
 	return (
 		<div className={styles.me} data-me="">

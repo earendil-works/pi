@@ -3,8 +3,9 @@
 // now: another tab may have kept a new token since, or forgotten it. The sign-in ends on the server first, at
 // `SIGN_OUT_PATH` over HTTP (ending it closes the page's link, so an answer over that link would be lost); then the
 // page forgets its token, only while it is still the one kept, and loads again. A sign-in the server no longer knows
-// (401) is as good as ended. Browser only.
+// (401) is as good as ended. `pageSignIn` answers that sign-in's id. Browser only.
 
+import { signInOf } from "../../../plugins/sign-in/contract.ts";
 import { PAGE_SIGN_IN_STORAGE } from "../../app.ts";
 import { type Context, forbidden, SIGN_IN_STORAGE, SIGN_OUT_PATH } from "./index.ts";
 
@@ -27,4 +28,13 @@ export async function signOut(context: Context): Promise<void> {
 		if (localStorage.getItem(SIGN_IN_STORAGE) === token) localStorage.removeItem(SIGN_IN_STORAGE);
 	}
 	location.reload();
+}
+
+/**
+ * The id of the sign-in this page started with (its token kept in this tab's `PAGE_SIGN_IN_STORAGE`), `undefined`
+ * signed out: how the page tells its own among a person's sign-ins (`/me`).
+ */
+export function pageSignIn(): string | undefined {
+	const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);
+	return token === null ? undefined : signInOf(token);
 }

@@ -63,7 +63,7 @@ export {
 	ModelChoice,
 	ThinkingLevel,
 } from "../../../plugins/harness/contract.ts";
-export { MySignIn, MySignIns, signInIdOf } from "../../../plugins/sign-in/contract.ts";
+export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";
 // The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
 // one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins
 // import only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last (below).
@@ -105,7 +105,6 @@ export { defineWorkspace, Pi, Plain, Workspace, type WorkspaceKind } from "../..
 export {
 	LINK_PROTOCOL,
 	P4Principal,
-	PAGE_SIGN_IN_STORAGE,
 	SIGN_IN_STORAGE,
 	SIGN_OUT_PATH,
 	TOKEN_PROTOCOL,
