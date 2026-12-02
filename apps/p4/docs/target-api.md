@@ -2401,7 +2401,7 @@ only where it pulls a control out of that kind's form (the model chip in the ses
 
 Which view a workspace opens in, the address every view owns a piece of, Back, home and its views, the View menu, the
 pane grid, and Super Admin: a home view, Pi's view and the developer's view (decision 175; home's several views:
-decision 188).
+decision 189).
 
 ### Views
 
