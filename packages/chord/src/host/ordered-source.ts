@@ -422,7 +422,8 @@ export class OrderedSource implements Dependent {
 				attaching = this.#attachNow(OrderedSource.#observer(pending));
 			} catch (error) {
 				// An attach that throws at its call fails as one that rejects (follow-over's run: one path for both),
-				// fenced by its token as a rejection is: one let go of meanwhile (its input moved inside it) counts nothing.
+				// fenced by its token as a rejection is: one let go of meanwhile (its input moved inside it) counts
+				// nothing.
 				if (pending.source === this) this.#rejected(error);
 				return;
 			}

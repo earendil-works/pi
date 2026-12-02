@@ -4,7 +4,8 @@
 // again after follow-over's backoff; a runtime's end; the attempt's end; a change's ops read once as splices; neither a
 // pending settlement nor a kept observer holds a source let go of. A source over the owner's values (`project`,
 // ERNDL-1381) applies every call at once, read against the array and the projections as they are at that call. A
-// source over a changing input (ERNDL-1399) attaches for the value its writable holds, and starts again at each new one.
+// source over a changing input (ERNDL-1399) attaches for the value its writable holds, and starts again at each new
+// one.
 
 import { describe, expect, it, vi } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";

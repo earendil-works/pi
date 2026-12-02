@@ -19,6 +19,7 @@ import {
 	type FollowObserver,
 	type Host,
 	type HostError,
+	type OrderedValueObserver,
 } from "../../src/host/index.ts";
 import { ListRequests, type OrderedRead } from "../../src/host/list-requests.ts";
 import { OrderedList } from "../../src/host/ordered-list.ts";
@@ -909,6 +910,52 @@ describe("over a changing input (ERNDL-1399)", () => {
 		requests.ended();
 		vi.useRealTimers();
 		await expectCollected(ref);
+	});
+
+	it("restarts a source of the owner's values over a changing input at a first page of the new input's projections", async () => {
+		type Record = { readonly id: string; readonly name: string };
+		const records = (names: string): Record[] => [...names].map((name) => ({ id: name, name }));
+		const byInput: { [input: string]: Record[] } = { "": records("abcdef"), x: records("wxyz") };
+		const { telemetry, counts } = await metered();
+		const host: Host = createHost({ telemetry, onError: () => {} });
+		const provider = {
+			name: "@test/searched",
+			facet: defineFacet((h) =>
+				h.serve(Searched, (_params, self) => {
+					const words = self.writable("");
+					// Typed by its values: the attach's observer takes calls of records, `project` makes each one's row.
+					const rows = self.ordered(
+						words,
+						async (input: string, _observer: OrderedValueObserver<Record>) => ({
+							value: byInput[input]!,
+							detach: () => {},
+						}),
+						{ project: (record: Record) => ({ id: record.id, name: record.name, hidden: false }) },
+					);
+					return {
+						rows,
+						search: async (input) => {
+							words.set(input);
+							return null;
+						},
+					};
+				}),
+			),
+		};
+		await host.load([provider, searchScreenPlugin(2)], context);
+		const screen = await following(await host.get(SearchScreen, { view: "v", group: "g" }, context), "list");
+		await screen.more(context);
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["abcd", true]);
+		const projected = counts()["chord.ordered.projected"] ?? 0;
+		await screen.search("x", context);
+		await vi.advanceTimersByTimeAsync(0);
+		// A first page of the new input: its two records projected as they enter the window, none of the input before.
+		expect([
+			idsOf(screen.list.value),
+			screen.list.value.moreAfter,
+			(counts()["chord.ordered.projected"] ?? 0) - projected,
+		]).toEqual(["wx", true, 2]);
+		await host.close(context);
 	});
 
 	it("refuses an input that is no writable at activation and in a reload's staging, keeping the old code", async () => {

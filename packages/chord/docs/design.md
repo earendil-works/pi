@@ -792,13 +792,13 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   providers to sort with. The member's node in the normal form is `{ ordered: { item, key, order, direction } }`
   (contracts without one keep their fingerprints); `evolve` carries it over unchanged (its edits and `accepts` mappings
   are deferred with the `queries` members', [ERNDL-1318 Chord: evolve and accepts edits for ordered and queries
-  members](https://linear.app/earendil/issue/ERNDL-1318), D232 6b). The provider returns what `self.ordered(attach)`
+  members](https://linear.app/earendil/issue/ERNDL-1318)). The provider returns what `self.ordered(attach)`
   gave, or `self.ordered(over, attach)` over a changing input (section 11, "Lists over an ordered source"); a consumer
   on the same host reads it only with `self.list(name, ref.rows, { first })`: the reference's member is a handle, no
-  watchable. **Limits** (D232 6a, 6c): an ordered member
-  is what the factory's own `self.ordered` returned, so a facade re-exposing a reference's ordered member is refused at
-  the member check; and a list reads an ordered member through a reference, so `self.list` over the object's own
-  `self.ordered` source is refused (both also in a reload's staging). **`cached` members** (ERNDL-1354; `local`
+  watchable. **Limits** (decided with ordered members, ERNDL-1317): an ordered member is what the factory's own
+  `self.ordered` returned, so a facade re-exposing a reference's ordered member is refused at the member check; and a
+  list reads an ordered member through a reference, so `self.list` over the object's own `self.ordered` source is
+  refused (both also in a reload's staging). **`cached` members** (ERNDL-1354; `local`
   contracts only, refused in a remote one's state and events): `AccessFacts = cachedFacts({ lines: { row: LineRow, key:
   ["workspace"], indexes: { under: byPrefix("pathText") }, ordered: { … } }, members: { … } })` declares a record of
   named caches: each cache's row schema (a snapshot), its key, the rows it keeps (`where?`, ERNDL-1390: names and scalar
@@ -2572,11 +2572,11 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   **Failure** (its source's, or a `project` that threw for one of its rows): the list fails with its last rows; a `more`
   on it with an end rejects with the failure and its page is read at the value that heals it, one without an end (or
   without a window: its path failed) rejects at once and asks nothing, as the SQL list's; a paused list's `more` answers
-  `null` (D3). **The kept end:** `ChordObject.listMemory` keeps `{ read, end }` by the list's name (a tagged `KeptEnd`);
-  the list's object's successor, and the list reading a provider's successor, open through it exactly; another provider,
-  member, order or input opens a first page; a paused list drops it (D96 Q6). A provider's successor attaches when the
-  lists move to it, once it is live (no object-level pre-attach): the lists show their rows meanwhile and switch in one
-  frame.
+  `null` (a list nobody follows has no window). **The kept end:** `ChordObject.listMemory` keeps `{ read, end }` by the
+  list's name (a tagged `KeptEnd`); the list's object's successor, and the list reading a provider's successor, open
+  through it exactly; another provider, member, order or input opens a first page; a paused list drops it (nothing
+  follows it, so it keeps nothing of what it read). A provider's successor attaches when the lists move to it, once it
+  is live (no object-level pre-attach): the lists show their rows meanwhile and switch in one frame.
 - **Cost:** per change one pass over its ops at the source, and one slice of the new rows per run several ops brought
   (made once the change read as splices: a change that falls back to whole rows copies none; shared by every window);
   per list, the splices that reach its window and at most two more, one at its length and the first past it (a
