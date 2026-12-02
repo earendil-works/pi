@@ -42,6 +42,11 @@ function cli(args: string[], input = ""): Promise<{ code: number; stdout: string
 			stderr += chunk.toString("utf8");
 		});
 		child.on("close", (code) => done({ code: code ?? -1, stdout, stderr }));
+		// A command may exit before reading its input (`status` never does): the pipe then breaks, and what the command
+		// did is in its exit code and output, which the test checks. Any other error of the pipe fails the run.
+		child.stdin.on("error", (error: NodeJS.ErrnoException) => {
+			if (error.code !== "EPIPE") done({ code: -1, stdout, stderr: `${stderr}${error.message}` });
+		});
 		child.stdin.end(input);
 	});
 }
