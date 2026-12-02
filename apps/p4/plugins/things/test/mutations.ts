@@ -1095,8 +1095,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a74: making's { view } is the thing's Opens with",
 		file: `${T}/make.ts`,
-		find: 'const view = answer?.view ?? "";',
-		replace: 'const view = "";',
+		find: 'const view = answer?.view ?? "";\n\tif (target.of',
+		replace: 'const view = "";\n\tif (target.of',
 		tests: [`${T}/test/thing-server.test.ts`, `${T}/test/make.test.ts`],
 	},
 	{
@@ -1981,8 +1981,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a78: `making`'s `showsThings` is written in the commit",
 		file: `${T}/make.ts`,
-		find: "showsThings: answer.showsThings,",
-		replace: "showsThings: undefined,",
+		find: "\t\t\tshowsThings: answer.showsThings,",
+		replace: "\t\t\tshowsThings: undefined,",
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
@@ -2244,7 +2244,7 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "an archive waits for a `made` whose hook runs in its subtree, wherever the made thing is linked",
 		file: `${T}/pending-makes.ts`,
 		find: "(things.has(run.args.thing) || workspaces.has(run.args.workspace))",
-		replace: "workspaces.has(run.args.workspace)",
+		replace: "things.has(run.args.thing)",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
@@ -3886,8 +3886,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249: `making`'s `showsPeople` is written in the commit",
 		file: `${T}/make.ts`,
-		find: "showsPeople: answer.showsPeople,",
-		replace: "showsPeople: undefined,",
+		find: "\t\t\tshowsPeople: answer.showsPeople,",
+		replace: "\t\t\tshowsPeople: undefined,",
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{

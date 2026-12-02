@@ -43,7 +43,6 @@ import {
 	Defaults,
 	FIXED,
 	FIXED_FACET,
-	FIXED_PLUGIN,
 	Fixture,
 	MADE,
 	resetFixed,
@@ -610,8 +609,9 @@ describe("the jobs of a make", () => {
 		assert.deepEqual(await jobsOf(workspaceInPi(Plain.name)), [0, 0]);
 		// The leaf has a `making` only.
 		assert.deepEqual(await jobsOf(workspaceInPi(TestLeaf.name)), [1, 0]);
-		// The seeded kind has both.
+		// The seeded kind has both; the board a `making` only.
 		assert.deepEqual(await jobsOf(inPi(Seeded.name)), [1, 1]);
+		assert.deepEqual(await jobsOf(inPi(Board.name)), [1, 0]);
 		// A kind with a `made` only.
 		const Later = defineThing("test.later", {
 			version: 1,
@@ -742,23 +742,26 @@ describe("fixed things", () => {
 
 	it("a fixed thing's kind's plugin reloaded during its `making` refuses the make; nothing is retried", async () => {
 		const ada = await fixedWorld();
-		const before = hooks!.value.get(Fixture.name)?.value;
+		// The fixed thing's kind of another plugin than the room's: only its registration changes.
+		FIXED.fixed = [{ kind: Seeded, name: "Seed", input: {} }];
+		const before = hooks!.value.get(Seeded.name)?.value;
 		const gate = Promise.withResolvers<void>();
-		FIXED.fixtureGate = gate.promise;
+		MADE.gate = gate.promise;
 		const made = refusal(room(pi, ada));
 		await eventually(
-			() => FIXED.making.length,
-			(n) => n === 2,
+			() => MADE.making.length,
+			(n) => n === 1,
 		);
-		await w.reload(FIXED_PLUGIN, context);
-		await until(hooks!, (table) => table.get(Fixture.name)?.value !== before, context);
+		await w.reload(SPACES_PLUGIN, context);
+		await until(hooks!, (table) => table.get(Seeded.name)?.value !== before, context);
 		gate.resolve();
 		assert.equal(await made, "invalid makeRefused");
+		// Both started parts' `deleted`: the room's, and the seeded thing's.
 		await eventually(
-			() => FIXED.deleted.length,
-			(n) => n === 2,
+			() => [FIXED.deleted.length, MADE.deleted.length],
+			(counts) => counts.join() === "1,1",
 		);
-		assert.deepEqual([thingsOf(Fixture.name), store.madePending.value], [[], []]);
+		assert.deepEqual([thingsOf(Seeded.name), store.madePending.value], [[], []]);
 	});
 
 	it("only a workspace kind's `making` names them: the wire's makes take no `fixed`", async () => {

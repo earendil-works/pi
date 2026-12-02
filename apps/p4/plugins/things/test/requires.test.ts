@@ -1,7 +1,8 @@
 // A workspace kind's requirements (`requires.ts`, target §8): checked in the make's commit for every caller; an `answer`
 // requirement lost while `making` awaited refuses the make (`forbidden`, `requirementLost`) and runs the parts'
-// `deleted` (the fixed thing's too), with and without `tick`; `"agents"` asks for the Agents party's answer: given,
-// withheld where the thing is linked, and vetoed below on the Agents row.
+// `deleted` (the fixed thing's too), with and without `tick`; with `tick`, an answer without it refuses too;
+// `"agents"` asks for the Agents party's answer: given, withheld where the thing is linked, and vetoed below on the
+// Agents row.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -10,7 +11,7 @@ import { eventually } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import type { Requirement } from "../requires.ts";
-import { FIXED, FIXED_FACET, Fixture, resetFixed, Seeded, TestRoom } from "./kinds.ts";
+import { Board, FIXED, FIXED_FACET, Fixture, resetFixed, Seeded, TestRoom } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -95,6 +96,18 @@ describe("an `answer` requirement", () => {
 		const rooms = w.rows("workspaces").filter((line) => line.kind === TestRoom.name);
 		const fixtures = w.rows("things").filter((row) => row.kind === Fixture.name);
 		assert.deepEqual([rooms.length, fixtures.length], [2, 2]);
+	});
+
+	it("with `tick` holds only when the answer has it: an answer without it refuses", async () => {
+		const board = await store.make({ kind: Board.name, name: "Board", workspace: team, input: {}, by: BY }, context);
+		const caller = { kind: "person", person: ada.person } as const;
+		// Ada's answer on the board is Read (its default for everyone): an answer, without Moderate.
+		FIXED.requires = [{ kind: "answer", workspace: team, thing: board, caller, tick: "read" }];
+		assert.equal(await outcome(room()), "made");
+		FIXED.requires = [{ kind: "answer", workspace: team, thing: board, caller }];
+		assert.equal(await outcome(room()), "made");
+		FIXED.requires = [{ kind: "answer", workspace: team, thing: board, caller, tick: "moderate" }];
+		assert.equal(await outcome(room()), "forbidden requirementLost");
 	});
 
 	it("of the Agents party: given passes; withheld where the thing is linked, or vetoed below on its row, refuses", async () => {
