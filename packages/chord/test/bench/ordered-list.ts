@@ -10,7 +10,7 @@
 // - `inside`: a row added in front of every window and taken out again (from the change to the last screen's frame),
 //   per affected screen;
 // - `outside`: a row added behind every window and taken out again (from the change until the host is idle again; in
-//   the whole modes the row joins every list: until the last screen's frame, in total);
+//   the whole modes a row named after the last row, which joins every list: until the last screen's frame, in total);
 // - the heap one more list object adds (over `screens - 5` after a warm-up of 5; six GCs 20 ms apart before a reading).
 // Medians (min and max) of 200 rounds after 20 warm ones. Without telemetry. Run through heavy.sh bench, both modes in
 // one run, alternating. Run by hand from packages/chord (not in CI):
@@ -196,7 +196,8 @@ let outsideFrames = 0;
 for (let round = -20; round < 200; round++) {
 	// In front of every window: name between rows 20 and 21.
 	const front = { id: `front${round}`, name: `n000020.${round}` };
-	const back = { id: `back${round}`, name: `n${String(rowCount - 10).padStart(6, "0")}.${round}` };
+	// Behind every window: near the back (paged), after the last row (whole: every list takes it).
+	const back = { id: `back${round}`, name: `n${String(whole ? rowCount : rowCount - 10).padStart(6, "0")}.${round}` };
 	const a = await timed(() => add(front), true);
 	const b = await timed(() => drop(front), true);
 	const counted = frames;

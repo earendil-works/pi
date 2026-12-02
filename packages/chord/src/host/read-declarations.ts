@@ -93,12 +93,10 @@ export function namedBuilders(label: string, builders: unknown): NamedBuilder[] 
 }
 
 /** The page size `{ first: n }` of a live query: a positive integer (a bound is required). */
-export function firstOf(label: string, declaration: string, options: unknown): number {
-	const first: unknown = (options as { readonly first?: unknown } | undefined)?.first;
-	if (!Number.isSafeInteger(first) || (first as number) < 1) {
-		throw new Error(`${label}: self.${declaration}: { first: n } is required, a positive integer`);
-	}
-	return first as number;
+export function firstOf(label: string, options: unknown): number {
+	const first = positiveFirst(options);
+	if (first === undefined) throw new Error(`${label}: self.liveQuery: { first: n } is required, a positive integer`);
+	return first;
 }
 
 /** A whole list's pages: one, every row. */
@@ -110,12 +108,20 @@ const WHOLE: WindowPages = { kind: "whole" };
  */
 export function pagesOf(label: string, options: unknown): WindowPages {
 	if (options === undefined) return WHOLE;
-	// Plugin code is bundled without type checks: `null` and other values are refused below too.
-	const first: unknown = (options as { readonly first?: unknown } | null)?.first;
-	if (!Number.isSafeInteger(first) || (first as number) < 1) {
+	const first = positiveFirst(options);
+	if (first === undefined) {
 		throw new Error(`${label}: self.list: { first: n } is a positive integer; omit the options for a whole list`);
 	}
-	return { kind: "pages", first: first as number };
+	return { kind: "pages", first };
+}
+
+/**
+ * `options.first` when it is a positive integer, else `undefined`: plugin code is bundled without type checks, so
+ * `options` may be anything (`null` included).
+ */
+function positiveFirst(options: unknown): number | undefined {
+	const first: unknown = (options as { readonly first?: unknown } | null | undefined)?.first;
+	return Number.isSafeInteger(first) && (first as number) >= 1 ? (first as number) : undefined;
 }
 
 /** Checks a list's name (non-empty, once per object: its end is kept by it) and remembers it in `listed`. */
@@ -251,7 +257,7 @@ export function rowsReader(
 	args: unknown,
 	range: unknown,
 ): { readonly reader: Reader; readonly source: LiveQuery } {
-	const shape = { kind: "rows", range: { limit: firstOf(at.label, "liveQuery", range) }, present } as const;
+	const shape = { kind: "rows", range: { limit: firstOf(at.label, range) }, present } as const;
 	return liveReader(at, "liveQuery", query, args, shape);
 }
 

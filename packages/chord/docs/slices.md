@@ -282,7 +282,8 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `WindowPages` (`store/window.ts`: a whole window's first run reads every row and sets no end, `runWindow`,
   `loadBehind`), made by `pagesOf` (`host/read-declarations.ts`, also in `host/staging.ts`), carried by
   `ListLifecycle.pages` (`host/list-lifecycle.ts`), `ListWindow` and `OrderedWindow` (`pageRows`: every row of the
-  source); `host/list.ts` and `host/ordered-list.ts` open it whole, never through a kept end; tests in
+  source); its object keeps no end for it (`ListLifecycle.keptFor`, `keep`): it opens whole, a paged successor a first
+  page; tests in
   `test/host/ordered-list.test.ts` and `list.test.ts` (the describes "a whole list ..."), `ordered-window.test.ts`,
   `read-declarations.test.ts`, `staging.test.ts`, `attempt.test.ts`, `test/store/window.test.ts`;
   `test/bench/ordered-list.ts`'s modes `whole` and `whole-sql`; example 99.

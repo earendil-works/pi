@@ -2350,14 +2350,16 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
   integer: `{}` is refused naming both forms (`{ first: n } is a positive integer; omit the options for a whole list`),
   in a reload's staging too. Everything else is a list's: its value is a `listOf` member's, it backs only a followed
   member, runs only while followed, follows each commit by the rows it wrote, keeps its rows through a failure and
-  heals, and moves across restarts. It keeps no end, and it always opens whole: an end kept by paged code before it (a
-  reload from `{ first }` to whole) is ignored, since opening through it would show the rows through that end only.
+  heals, and moves across restarts. Its object keeps no end for it, both ways: it always opens whole (an end kept by
+  paged code before it, a reload from `{ first }` to whole, is forgotten, since opening through it would show the rows
+  through that end only), and a paged successor (a reload to `{ first }`) opens a first page, not every row through
+  "no end": a page size asked for is shown.
   **Its cost over a named query** is a paged list's after `more` loaded every row, a state any list may reach: its first
   run reads every matching row (`LIMIT -1`, as a run through an end does); a commit follows its written rows by key (one
   keyed statement per written row, never the list's length); a bulk write or more written rows than the follow takes
   run it whole, as they run any window through its end. Its memory is every row it holds (stored, keyed and decoded):
-  about 0.5 KiB a row of two or three columns read (`benchmarks.md`: 479.5 KiB a list at 1,000 rows in "Lists through
-  one end", 106.8 KiB at 150 rows in "Lists over an ordered source"), more for wider rows; its named query has a plan
+  about 0.5 KiB a row of two or three columns read (`benchmarks.md`, "Lists over an ordered source": 479.5 KiB a list
+  at 1,000 rows, 106.8 KiB at 150 rows), more for wider rows; its named query has a plan
   test as every named query does (section 10). Over an ordered member it holds references to the provider's rows (or,
   with `project`, its own projections). A live query keeps its required `first`: it runs again whole on every commit
   that can change it, and the bound is what keeps that cheap.
@@ -2463,12 +2465,13 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
   and windows shared by readers of the same target (ERNDL-1176) are carry-over
   (`slices.md`).
 
-**Lists over an ordered source** (ERNDL-1317; D231, D232; `host/ordered-source.ts`, `ordered-member.ts`,
-`ordered-window.ts`, `ordered-list.ts`, `sorted-splices.ts`; read whole: ERNDL-1411). Problem: rows that live in memory
-(the things layer's access index: who sees what, computed there) cannot be a named query, and paging them by SQL over
-the index's ids restarts every window at each change of the visible set (x-lists' bench: 150 loaded rows back to 50
-after one Read granted; 30 SQL restarts for 30 screens), while a second implementation of lists in the index would copy
-every rule below. So Chord lists read an ordered member (paged, or whole: `self.list("things", rows)`):
+**Lists over an ordered source** (ERNDL-1317; decisions.md "Lists over an ordered source"; `host/ordered-source.ts`,
+`ordered-member.ts`, `ordered-window.ts`, `ordered-list.ts`, `sorted-splices.ts`; read whole: ERNDL-1411). Problem:
+rows that live in memory (the things layer's access index: who sees what, computed there) cannot be a named query, and
+paging them by SQL over the index's ids restarts every window at each change of the visible set (x-lists' bench: 150
+loaded rows back to 50 after one Read granted; 30 SQL restarts for 30 screens), while a second implementation of lists
+in the index would copy every rule below. So Chord lists read an ordered member (paged, or whole:
+`self.list("things", rows)`):
 
 ```ts
 export const ThingRows = ordered(ThingRow, { key: ["thing"], order: ["hidden", "name"] });
@@ -2659,8 +2662,8 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   run or a change wholly behind the window; per `more` one copy of the window's rows and a slice of the source's; per
   open list its window's rows (references to the source's rows, shared with the provider; over the owner's values, the
   projections of its rows, its own) and its end. A whole list's window holds every row of the source, and every change
-  reaches it: one flat copy of its rows per change of the source's rows (D70's one O(n) term, about 3 to 4.5 µs per
-  1,000 rows). With `project`, a projection per value entering a window, per
+  reaches it: one flat copy of its rows per change of the source's rows (the one O(n) term, "Lists" above, about 3 to
+  4.5 µs per 1,000 rows). With `project`, a projection per value entering a window, per
   comparison with an end (the first past it at a splice reaching past the window's last row) and per probe of a search
   through a kept end. No store, no SQL, no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
 

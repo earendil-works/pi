@@ -1652,6 +1652,36 @@ describe("a whole list (ERNDL-1411)", () => {
 		await w.host.close(context);
 	});
 
+	// Round 1 (Opus S1, Astra): the whole list's object kept "no end", and a paged successor opened through it with
+	// every row.
+	it("keeps no end: its object's successor reading pages opens a first page", async () => {
+		const w = await wholeWorld(rowsOf("abcdefgh"));
+		const screen = await w.screen("v");
+		expect(screen.list.value).toEqual({ rows: rowsOf("abcdefgh"), moreAfter: false });
+		expect(
+			(await w.host.reload([sourcePlugin(w.runtimes, w.counts), screenPlugin(2, w.counts)], context)).failed,
+		).toEqual([]);
+		await flushed();
+		expect(screen.list.value).toEqual({ rows: rowsOf("ab"), moreAfter: true });
+		await screen.more(context);
+		expect(screen.list.value).toEqual({ rows: rowsOf("abcd"), moreAfter: true });
+		await w.host.close(context);
+	});
+
+	it("forgets an end paged code kept before it: pages, whole, then pages again is a first page", async () => {
+		const w = await world("abcdefgh", 2);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("abcd");
+		await w.host.reload([w.plugins.source, wholePlugin()], context);
+		await flushed();
+		expect(idsOf(screen.list.value)).toBe("abcdefgh");
+		await w.host.reload([w.plugins.source, screenPlugin(2, w.counts)], context);
+		await flushed();
+		expect(screen.list.value).toEqual({ rows: rowsOf("ab"), moreAfter: true });
+		await w.host.close(context);
+	});
+
 	it("keeps its rows while its source failed; the next value heals it whole", async () => {
 		const w = await wholeWorld(rowsOf("abcd"));
 		const screen = await w.screen("v");

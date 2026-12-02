@@ -2340,7 +2340,7 @@ but over every row of the source.
 **`test/bench/ordered-list.ts whole 10000 30`** and **`whole-sql 10000 30`**: 10,000 rows by name, 30 lists (one
 object each) read whole, each watched by a listener that takes every frame, on one host. Measured: each screen's first
 value (from `host.get` to its watch's value), a row put in and taken out in front of every list per affected screen
-(frame delivered), a row put in and taken out behind the last row (every list takes it: until the last screen's frame,
+(frame delivered), a row put in and taken out after the last row (every list takes it: until the last screen's frame,
 all 30), and the heap one more list object adds. Run from `packages/chord` through `heavy.sh bench`:
 `node --conditions=source --experimental-strip-types --expose-gc test/bench/ordered-list.ts whole 10000 30` (and
 `whole-sql`); its times come from the first daily run on main.

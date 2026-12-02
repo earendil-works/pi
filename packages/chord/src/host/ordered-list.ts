@@ -1,12 +1,12 @@
-// Lists over an ordered source (ERNDL-1317, D231, D232; design §11 "Lists over an ordered source"):
-// `self.list(name, ref.rows, { first })`, a reference's ordered member a screen loads more of. Its value is
-// `{ rows, moreAfter }`: the source's rows from the start of its order through the list's end, or all of them while it
-// has none (`ordered-window.ts`); `moreAfter` is exact. A loaded row leaves only when it left the source or moved behind
-// the end; `more` reads the source's current rows at its call. The object keeps the end across its attempts, and a
-// provider's restart opens its successor's source through it. A source's new input (`self.ordered(over, attach)`,
-// ERNDL-1399) is another read: the window starts again from a first page, the requests asked of the input before
-// dropped, and the list shows its rows until the new input's first value, then switches in one frame. Its lifecycle
-// is every list's (`ListLifecycle`).
+// Lists over an ordered source (ERNDL-1317; design §11 "Lists over an ordered source"): `self.list(name, ref.rows,
+// { first })`, a reference's ordered member a screen loads more of, or `self.list(name, ref.rows)`, read whole
+// (ERNDL-1411: no end, no `more`). Its value is `{ rows, moreAfter }`: the source's rows from the start of its order
+// through the list's end, or all of them while it has none (`ordered-window.ts`); `moreAfter` is exact. A loaded row
+// leaves only when it left the source or moved behind the end; `more` reads the source's current rows at its call. The
+// object keeps a paged list's end across its attempts, and a provider's restart opens its successor's source through
+// it. A source's new input (`self.ordered(over, attach)`, ERNDL-1399) is another read: the window starts again from a
+// first page, the requests asked of the input before dropped, and the list shows its rows until the new input's first
+// value, then switches in one frame. Its lifecycle is every list's (`ListLifecycle`).
 
 import type { Context } from "../context/index.ts";
 import type { Batch, FramedOwner } from "../state/internal.ts";
@@ -49,8 +49,7 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 		this.#settle();
 		const read = this.#readOf(source);
 		const asked = this.requests.reading(read);
-		// A whole list always opens whole: an end kept by paged code before it (a reload) would cut it there.
-		const kept = this.pages.kind === "whole" ? undefined : this.keptFor(read);
+		const kept = this.keptFor(read);
 		const from = kept?.kind === "ordered" ? ({ kind: "end", end: kept.end } as const) : ({ kind: "first" } as const);
 		const window = new OrderedWindow(source, read, this.pages, from, asked, this, context);
 		this.#next = window;

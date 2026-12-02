@@ -1,6 +1,7 @@
 // A list's window (decision "A list is its query's rows through one end", ERNDL-1177; D61, D70): the rows of a query's
 // order from its start through one end position, or all of them while it has none, and its progress (the `more`
-// requests asked and taken, where its last good run left it). Its first run reads a first page; a later run the rows
+// requests asked and taken, where its last good run left it). Its first run reads a first page (a whole list's: every
+// row, no end, ERNDL-1411); a later run the rows
 // through the end (no limit: every row a commit brought into the range is in), and `first` rows behind it per `more`
 // asked since. A commit follows its written rows instead of running: the query's own statement restricted to the rows
 // each written row pairs with, applied to the rows the window has as splices (`window-rows.ts`). A read of this kind

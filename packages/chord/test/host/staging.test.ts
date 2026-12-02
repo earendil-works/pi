@@ -283,6 +283,51 @@ describe("staging: a list's options (ERNDL-1411)", () => {
 		expect((await host.reload([source, screens()], context)).failed).toEqual([]);
 		await host.close(context);
 	});
+
+	// Round 1 (Astra must): staging's handle was a proxy with no enumerable `value`, so a spread handle lost it, the
+	// list rule saw no list, the reload applied, and the working object was replaced by one that broke.
+	it("records a spread handle's value: a plain member reaching it is refused, the old code kept", async () => {
+		const Counts = local("app.counts", { version: 1, params: {}, members: { count: int() } });
+		const runtimes = new Map([["g", new Runtime(rowsOf("abc"))]]);
+		const source = sourcePlugin(runtimes, { sources: 0, screens: 0 });
+		const counting = (spread: boolean): PluginFacet => ({
+			name: "@test/counts",
+			facet: defineFacet((h) =>
+				h.serve(Counts, (_params, self) => {
+					if (!spread) return { count: constant(7) };
+					const rows = self.get(Source, { group: "g" }).rows;
+					const list = { ...self.list("all", rows), more: async () => null };
+					return { count: self.derive([list.value], ([{ rows }]) => rows.length) };
+				}),
+			),
+		});
+		const handles: string[][] = [];
+		const shapes = (): PluginFacet => ({
+			name: "@test/shapes",
+			facet: defineFacet((h) =>
+				h.serve(Screen, ({ group }, self) => {
+					const rows = self.get(Source, { group }).rows;
+					const [whole, paged] = [self.list("whole", rows), self.list("paged", rows, { first: 2 })];
+					handles.push(Object.keys(whole), Object.keys(paged));
+					return { list: whole.value, more: async () => null };
+				}),
+			),
+		});
+		const host = createHost({ onError: () => {} });
+		await host.load([source, counting(false), shapes()], context);
+		const counts = await host.get(Counts, {}, context);
+		await host.get(Screen, { view: "v", group: "g" }, context);
+		const error = await failedReload(host, [source, counting(true), shapes()]);
+		expect(error.message).toContain('state member "count" reaches list "all"');
+		await flushed();
+		expect([counts.state.value.kind, counts.count.value]).toEqual(["live", 7]);
+		// Staging's handles have the attempt's keys (the activation's, staging's rehearsals and the successor's).
+		expect([handles.length > 2, [...new Set(handles.map((keys) => keys.join()))]]).toEqual([
+			true,
+			["value", "value,more"],
+		]);
+		await host.close(context);
+	});
 });
 
 describe("staging per plugin (slice 7c §4)", () => {

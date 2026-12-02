@@ -603,6 +603,47 @@ describe("a whole list over a named query (ERNDL-1411)", () => {
 		await close();
 	});
 
+	// Round 1 (Astra): an eighth of the rows is followed by key in one step; one written row more runs it whole.
+	it("follows up to an eighth of its rows by key in one step, and runs whole past that", async () => {
+		const { rows, screen, store, close } = await hosted("whole", 128);
+		const counts = counted(store);
+		const written = (count: number, touched: number) =>
+			Array.from({ length: count }, (_, at) => ({ put: { id: at + 1, group: "a", touched: touched + at } }));
+		await rows.write(written(16, 200), context);
+		expect(counts).toEqual({ limits: [], paired: 16 });
+		await rows.write(written(17, 400), context);
+		expect(counts).toEqual({ limits: [-1], paired: 32 });
+		const touchedLast = Array.from({ length: 17 }, (_, at) => 17 - at);
+		const rest = Array.from({ length: 111 }, (_, at) => 128 - at);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[...touchedLast, ...rest], false]);
+		await close();
+	});
+
+	// Round 1 (Opus S1, Astra): the whole list's object kept "no end", and a paged successor read every row through it.
+	it("keeps no end: its object's successor reading pages opens a first page", async () => {
+		const { screen, host, plugins, close } = await hosted("whole", 10);
+		expect(ids(screen.list.value)).toHaveLength(10);
+		await host.reload([plugins.store, screenPlugin(3)], context);
+		await flushed();
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[10, 9, 8], true]);
+		await screen.more(context);
+		expect(ids(screen.list.value)).toEqual([10, 9, 8, 7, 6, 5]);
+		await close();
+	});
+
+	it("forgets an end paged code kept before it: pages, whole, then pages again is a first page", async () => {
+		const { screen, host, plugins, close } = await hosted(3, 10);
+		await screen.more(context);
+		expect(ids(screen.list.value)).toEqual([10, 9, 8, 7, 6, 5]);
+		await host.reload([plugins.store, screenPlugin("whole")], context);
+		await flushed();
+		expect(ids(screen.list.value)).toHaveLength(10);
+		await host.reload([plugins.store, screenPlugin(3)], context);
+		await flushed();
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[10, 9, 8], true]);
+		await close();
+	});
+
 	it("reads every row when its object's successor reads it whole after pages: the kept end is ignored", async () => {
 		const { screen, host, plugins, close } = await hosted(3, 10);
 		await screen.more(context);

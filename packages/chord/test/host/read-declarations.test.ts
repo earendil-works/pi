@@ -89,7 +89,7 @@ describe("a list's pages (ERNDL-1411)", () => {
 	});
 
 	it("keeps a live query's bound required", () => {
-		expect(() => firstOf("app.screen", "liveQuery", undefined)).toThrow(
+		expect(() => firstOf("app.screen", undefined)).toThrow(
 			"app.screen: self.liveQuery: { first: n } is required, a positive integer",
 		);
 	});

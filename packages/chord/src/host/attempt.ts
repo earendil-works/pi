@@ -243,6 +243,16 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	 */
 	count<T, A>(query: NamedQuery<T, A>, args: A | Watchable<A>): Watchable<number>;
 	/**
+	 * A list read whole (ERNDL-1411): every row of a named query from its first value, with no end, so there is
+	 * no `more` (`moreAfter` stays false); otherwise a list as the paged one below: it backs a followed member, runs
+	 * only while followed, follows each commit by the rows it wrote, and keeps through failures and restarts. The
+	 * whole forms come first: the paged forms stay last, so `Parameters<Self["list"]>` and `ReturnType<Self["list"]>`
+	 * keep reflecting them.
+	 */
+	list<T, A>(name: string, sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[]): WholeList<T>;
+	/** A list over a reference's ordered member read whole: every row of the member, no end, no `more`. */
+	list<T>(name: string, rows: OrderedRows<T>): WholeList<T>;
+	/**
 	 * A list a screen loads more of (slice 14 §4): the rows of a named query from the start of its order through the
 	 * list's end, `options.first` rows at first and that many more per `more`, all of them once none follows. Loaded
 	 * rows stay live, rows that arrive in front of the end join, and a list that shows everything takes every row that
@@ -266,14 +276,6 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	 * it reads an ordered member through a reference.
 	 */
 	list<T>(name: string, rows: OrderedRows<T>, options: ListOptions): ListHandle<T>;
-	/**
-	 * A list read whole (ERNDL-1411): every row of a named query from its first value, with no end, so there is
-	 * no `more` (`moreAfter` stays false); otherwise a list as above: it backs a followed member, runs only while
-	 * followed, follows each commit by the rows it wrote, and keeps through failures and restarts.
-	 */
-	list<T, A>(name: string, sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[]): WholeList<T>;
-	/** A list over a reference's ordered member read whole: every row of the member, no end, no `more`. */
-	list<T>(name: string, rows: OrderedRows<T>): WholeList<T>;
 	/**
 	 * An ordered member's implementation over a changing input (ERNDL-1399): `attach` runs for the value `over` (a
 	 * writable of this attempt's) holds, as `self.ordered(attach)`'s attach does; each new value (by identity) is
@@ -841,14 +843,14 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		return source as unknown as Watchable<number>;
 	}
 
+	list<T, A>(name: string, sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[]): WholeList<T>;
+	list<T>(name: string, rows: OrderedRows<T>): WholeList<T>;
 	list<T, A>(
 		name: string,
 		sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[],
 		options: ListOptions,
 	): ListHandle<T>;
 	list<T>(name: string, rows: OrderedRows<T>, options: ListOptions): ListHandle<T>;
-	list<T, A>(name: string, sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[]): WholeList<T>;
-	list<T>(name: string, rows: OrderedRows<T>): WholeList<T>;
 	list<T, A>(
 		name: string,
 		sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[] | OrderedRows<T>,

@@ -518,6 +518,13 @@ describe("declarations", () => {
 		expectTypeOf<WholeList<Row>>().not.toHaveProperty("more");
 	});
 
+	// Round 1 (Astra): TypeScript reflects the last overload; the whole forms listed last made `Parameters` and
+	// `ReturnType` of `Self["list"]` give the whole form and broke helpers typed by them.
+	it("keep the paged forms last: helpers typed by Self['list'] see the options and more", () => {
+		expectTypeOf<Parameters<Self["list"]>[2]>().toEqualTypeOf<{ readonly first: number }>();
+		expectTypeOf<ReturnType<Self["list"]>>().toEqualTypeOf<ListHandle<unknown>>();
+	});
+
 	it("refuse a document definition declared twice", async () => {
 		const Twice = local("app.twice", { version: 1, params: { n: int() }, members: {} });
 		const { host } = await loaded((h) =>

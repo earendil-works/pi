@@ -459,7 +459,7 @@ class RecordingSelf {
 	liveQuery(query: unknown, args: unknown, range: unknown): never {
 		this.#assertDeclaring("liveQuery");
 		const { label } = this.#object;
-		firstOf(label, "liveQuery", range);
+		firstOf(label, range);
 		this.#checkNamed(query, "liveQuery");
 		return this.#recorded({ kind: "reads", sources: [args] });
 	}
@@ -473,15 +473,15 @@ class RecordingSelf {
 	list(name: unknown, sources: unknown, options?: unknown): never {
 		this.#assertDeclaring("list");
 		const { label } = this.#object;
-		pagesOf(label, options);
+		const pages = pagesOf(label, options);
 		if (this.#ownOrdered !== undefined && sources === this.#ownOrdered) throw ownOrderedRefused(label);
 		const query = sources === INERT_ORDERED ? undefined : oneSource(label, sources)[0];
 		const listed = listName(label, name, this.#listed);
 		if (query !== undefined) this.#checkNamed(query, `list "${listed}"`);
 		const value = this.#recorded(listNode(listed, NO_ITEMS));
-		// `{ value, more }` (or a whole list's `{ value }`): its `value` the recorded list, as are its other properties
-		// (nothing reads them).
-		return inert(() => value);
+		// The attempt's handle as it is, a whole list's `{ value }` or a paged one's `{ value, more }`: spread or read,
+		// its `value` stays the recorded list (`more` runs only in a method, never in staging).
+		return (pages.kind === "whole" ? { value } : { value, more: INERT }) as never;
 	}
 
 	/** A fresh inert handle that the list rule knows as `node`. */
