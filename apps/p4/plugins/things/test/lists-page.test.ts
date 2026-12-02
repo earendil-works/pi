@@ -1,10 +1,12 @@
 // The list hooks (`lists-page.ts`) and the screen id (`useScreenId`), in a browser on the lists probe
-// (`test/plugins/lists-probe/`), over the real things store and its World: each hook's shape (denied while not
-// admitted, ready with its rows, `more` with `moreAfter`, a live change of the rows, denied after a revoke); the params
-// each hook sends (`of` a kind's name, `from`, `kinds` sorted and joined, `query`, `purpose`); `useLocate` denied and
-// ready, live; a page-wide list (`screen`) kept across navigations with no new hold; the screen id the same on Back to
-// an entry and apart across entries, the first entry's its own, kept by a replace and a reload, so two cold pages of
-// one person page their lists apart. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// (`test/plugins/lists-probe/`), over the real things store and its World: a whole list's shape (denied while not
+// admitted, ready with every row at once, a live change, denied after a revoke), one object for every screen asking
+// it; a workspace's hold with its `info` and `children`; a paged list's (`more` with `moreAfter`); the params each hook
+// sends (`of` a kind's name, `from`, `purpose`, the agents' `query`); `useLocate` denied and ready, live; `useSelection`
+// sending `since` again at each hold live anew; a page-wide paged list (`screen`) kept across navigations with no new
+// hold; the screen id the same on Back to an entry and apart across entries, the first entry's its own, kept by a
+// replace and a reload, so two cold pages of one person page their lists apart. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -39,7 +41,7 @@ async function probing(fn: (w: PageWorld) => Promise<void>) {
 }
 
 /** A row the probe shows, as far as finding one goes. */
-type Shown = { readonly thing?: string; readonly key?: string; readonly workspace?: string; readonly name?: string };
+type Shown = { readonly id?: string; readonly name?: string };
 
 /** What the probe shows as its hook's answer. */
 async function answer(page: OpenedPage): Promise<{
@@ -49,6 +51,9 @@ async function answer(page: OpenedPage): Promise<{
 	placement?: string;
 	path?: Shown[];
 	row?: Shown;
+	children?: Shown[];
+	info?: Readonly<Record<string, unknown>>;
+	makes?: string;
 }> {
 	return JSON.parse(await page.browser.text("[data-answer]"));
 }
@@ -61,12 +66,11 @@ async function shows(page: OpenedPage, done: string): Promise<void> {
 }
 
 /** A notes row of the things lists, as a reader let in on it sees it. */
-const noteRow = (thing: string, name: string, from: unknown = { kind: "here" }) => ({
-	thing,
+const noteRow = (id: string, name: string, from: string | null = null) => ({
+	id,
 	kind: NotesKind.name,
 	implements: "",
 	name,
-	sort: name.toLowerCase(),
 	view: null,
 	from,
 	hidden: false,
@@ -76,16 +80,10 @@ const noteRow = (thing: string, name: string, from: unknown = { kind: "here" }) 
 });
 
 /** A party's row in the people list and the picker. */
-const partyRow = (party: Party, label: string) => ({
-	party,
-	key: partyKey(party),
-	label,
-	unnamed: false,
-	sort: label.toLowerCase(),
-});
+const partyRow = (party: Party, name: string) => ({ id: partyKey(party), party, name, unnamed: false });
 
 describe("the list hooks", { skip: BROWSER_SKIP }, () => {
-	it("useThings: denied until admitted, then its rows, `more`, a live change, denied after a revoke; `of` and `from` sent", async () => {
+	it("useThings: denied until admitted, then every row at once, a live change, denied after a revoke; `of` and `from` sent", async () => {
 		await probing(async (w) => {
 			const other = await w.workspace("Other", w.pi);
 			for (let i = 0; i < 60; i += 1) await w.thing(`Note ${String(i).padStart(2, "0")}`, { workspace: w.pi });
@@ -95,22 +93,39 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await w.probe("things", { w: other, of: "notes", from: "above" });
 			await shows(w.page, `a.kind === "denied"`);
 			await w.putIn(w.party, other);
-			await shows(w.page, `a.kind === "ready" && a.rows.length === 50 && a.moreAfter === true`);
-			await w.page.browser.click("[data-more]");
-			await shows(w.page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === false`);
-			const names = (await answer(w.page)).rows!.map(({ name }) => name);
+			// Whole: every row, no window.
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === undefined`);
+			const names = (await answer(w.page)).rows!.map(({ name }) => name).sort();
 			assert.deepEqual(
 				names,
 				Array.from({ length: 60 }, (_, i) => `Note ${String(i).padStart(2, "0")}`),
 			);
 			await w.thing("Apple", { workspace: w.pi });
-			await shows(w.page, `a.kind === "ready" && a.rows[0].name === "Apple"`);
+			await shows(w.page, `a.kind === "ready" && a.rows.some((row) => row.name === "Apple")`);
 			await w.takeOut(w.party, other);
 			await shows(w.page, `a.kind === "denied"`);
 		});
 	});
 
-	it("each other hook holds its own list object with its params", async () => {
+	it("a whole list is one object for every screen asking it: a new entry holds nothing anew", async () => {
+		await probing(async (w) => {
+			await w.thing("A note");
+			const made = async () =>
+				(await sentHolds(w.page)).filter(({ contract }) => contract === "things.things-list").length;
+			await recordFrames(w.page);
+			await w.probe("things");
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 1`);
+			assert.equal(await made(), 1);
+			// A new entry (another screen) asking the same list: the page's one reference, no screen id in its params.
+			await w.page.browser.click("[data-navigate]");
+			await w.page.browser.wait(`document.querySelector("[data-answer]") === null`);
+			await w.page.browser.back();
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 1`);
+			assert.equal(await made(), 1);
+		});
+	});
+
+	it("each other hook holds its own list object with its params; a workspace's hold its info and children", async () => {
 		await probing(async (w) => {
 			const { team } = w;
 			const sub = await w.workspace("Sub", team);
@@ -118,29 +133,20 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await w.tick(sub, "link", { workspace: sub });
 			await w.tick(team, "managePeople");
 			const m = await w.thing("M");
-			// Linkable into Sub from Team with the query: the wish list; not the plans.
+			// Linkable into Sub from Team: the wish list (whole: the page filters it).
 			const wish = await w.thing("Wish list");
-			await w.thing("Plans");
 			const leo = await w.person("Leo");
 			const lemurs = await w.store((s, ctx) =>
 				s.makeWorkspaceGroup({ workspace: team, name: "Lemurs", source: BY }, ctx),
 			);
-			// An archived child of Team of one of the kinds the probe sends (Alpha), and one of another kind (plain).
 			const archived = await w.store(async (s, ctx) => {
-				const alpha = await s.makeWorkspace(
-					{ kind: "lists-probe.alpha", workspace: team, name: "C", input: {}, by: BY },
+				const gone = await s.makeWorkspace(
+					{ kind: "things.plain", workspace: team, name: "C", input: {}, by: BY },
 					ctx,
 				);
-				const plain = await s.makeWorkspace(
-					{ kind: "things.plain", workspace: team, name: "D", input: {}, by: BY },
-					ctx,
-				);
-				for (const thing of [alpha, plain]) await s.setArchived({ parent: team, thing, archived: true }, ctx);
-				return alpha;
+				await s.setArchived({ parent: team, thing: gone, archived: true }, ctx);
+				return gone;
 			});
-			const child = { workspace: archived, kind: "lists-probe.alpha", name: "C", sort: "c" };
-			// Anna's one root: Team (she is put in there, not in Pi).
-			const root = { workspace: team, kind: "things.plain", name: "Team", sort: "team" };
 			const leoParty = { kind: "person", person: leo } as const;
 			// `alone`: the case's row is its list's only one (a filter not sent would show more).
 			const cases: {
@@ -150,41 +156,53 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				row: Shown & Readonly<Record<string, unknown>>;
 			}[] = [
 				{ probe: "managed", params: {}, alone: false, row: { ...noteRow(m, "M"), onlyHere: true } },
+				{ probe: "linkable", params: { w: sub }, alone: false, row: noteRow(wish, "Wish list", team) },
 				{
-					probe: "linkable",
-					params: { w: sub, query: "Wish" },
+					probe: "archived",
+					params: {},
 					alone: true,
-					row: noteRow(wish, "Wish list", { kind: "above", workspace: team, name: "Team" }),
+					row: { id: archived, kind: "things.plain", name: "C", sort: "c" },
 				},
-				{ probe: "children", params: { kinds: "1", archived: "1" }, alone: true, row: child },
-				{ probe: "roots", params: {}, alone: true, row: root },
 				{
 					probe: "people",
 					params: {},
 					alone: false,
-					row: { ...partyRow(leoParty, "Leo"), from: { kind: "here" }, hidden: false },
+					row: { ...partyRow(leoParty, "Leo"), from: null, hidden: false },
 				},
 				{
 					probe: "picker",
-					params: { query: "le", purpose: "inviteGroup" },
+					params: { purpose: "inviteGroup" },
 					alone: true,
 					row: { ...partyRow({ kind: "group", group: lemurs }, "Lemurs"), rank: 0 },
 				},
 			];
 			for (const { probe, params, alone, row } of cases) {
 				await w.probe(probe, params);
-				// A searched list's rows are its search's once it answered: the case's row alone.
 				await shows(w.page, `a.kind === "ready" && a.rows.length ${alone ? "=== 1" : "> 0"}`);
 				const rows = (await answer(w.page)).rows!;
 				if (alone) assert.equal(rows.length, 1, probe);
-				const same = (shown: Shown) =>
-					shown.thing === row.thing && shown.key === row.key && shown.workspace === row.workspace;
-				assert.deepEqual(rows.find(same), row, probe);
+				assert.deepEqual(
+					rows.find((shown) => shown.id === row.id),
+					row,
+					probe,
+				);
 			}
+			// Team's hold: present, its info's parent Pi's id, Sub among its children, `makes` given.
+			await w.probe("children");
+			await shows(w.page, `a.kind === "ready" && a.children?.length === 1`);
+			const held = await answer(w.page);
+			assert.deepEqual(
+				[held.info?.present, held.info?.id, held.info?.parent, held.makes],
+				[true, team, w.pi, "given"],
+			);
+			assert.deepEqual(
+				held.children!.map(({ id, name }) => [id, name]),
+				[[sub, "Sub"]],
+			);
 		});
 	});
 
-	it("usePicker's agents: a page read now, the newest first, the next at `more`, by name from the query", async () => {
+	it("useAgentsPicker: a page read now, the newest first, the next at `more`, by name from the query", async () => {
 		await probing(async (w) => {
 			const { team } = w;
 			await w.tick(team, "managePeople");
@@ -197,13 +215,13 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 					s.setFacts({ row: session, kind: "lists-probe.session", touchedAt: 1000 + i }, ctx),
 				);
 			}
-			await w.probe("picker", { purpose: "agents" });
+			await w.probe("agents");
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 50 && a.moreAfter === true`);
-			await shows(w.page, `a.rows[0].label === "S59" && a.rows[1].label === "S58"`);
+			await shows(w.page, `a.rows[0].name === "S59" && a.rows[1].name === "S58"`);
 			await w.page.browser.click("[data-more]");
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === false`);
-			await w.probe("picker", { purpose: "agents", query: "s0" });
-			await shows(w.page, `a.kind === "ready" && a.rows.length === 10 && a.rows[0].label === "S00"`);
+			await w.probe("agents", { query: "s0" });
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 10 && a.rows[0].name === "S00"`);
 		});
 	});
 
@@ -216,40 +234,43 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await shows(w.page, `a.kind === "ready" && a.placement === "here"`);
 			const located = await answer(w.page);
 			assert.deepEqual(
-				located.path!.map(({ workspace }) => workspace),
+				located.path!.map(({ id }) => id),
 				[w.team],
 			);
-			assert.equal(located.row!.thing, ledger);
+			assert.equal(located.row!.id, ledger);
 		});
 	});
 
-	it("useSelection: its registered view's rows, `since` and `keep` sent, and sent again when the hold is live anew", async () => {
+	it("useSelection: its registered Selection's rows, `since` sent, and sent again when the hold is live anew", async () => {
 		await probing(async (w) => {
 			const ids: string[] = [];
-			for (let i = 0; i < 60; i += 1) ids.push(await w.workspace(`W${String(i).padStart(2, "0")}`, w.team));
-			// Since far ahead: only the kept ones, the end of the first page's 50 moved on by `more`.
-			const kept = ids.filter((_, i) => i % 2 === 0);
+			for (let i = 0; i < 60; i += 1) {
+				const id = await w.workspace(`W${String(i).padStart(2, "0")}`, w.team);
+				await w.store((s, ctx) => s.setFacts({ row: id, kind: "things.plain", touchedAt: 1000 + i }, ctx));
+				ids.push(id);
+			}
+			// Since 1029: the 30 touched after it.
 			await w.recordFrames();
-			await w.probe("world", { since: String(9_000_000_000_000), keep: kept.join(",") });
+			await w.probe("selection", { since: "1029" });
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 30 && a.moreAfter === false`);
 			assert.deepEqual(
 				(await answer(w.page)).rows!.map(({ name }) => name),
-				Array.from({ length: 30 }, (_, i) => `W${String(2 * i).padStart(2, "0")}`),
+				Array.from({ length: 30 }, (_, i) => `W${String(30 + i).padStart(2, "0")}`),
 			);
-			// Without `since` and `keep` every one (a page of 50): what a hold's source has until they are sent.
-			await w.probe("world");
+			// Without `since` every one (a page of 50): what a hold's source has until it is sent.
+			await w.probe("selection");
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 50 && a.moreAfter === true`);
-			await w.probe("world", { since: String(9_000_000_000_000), keep: kept.join(",") });
+			await w.probe("selection", { since: "1029" });
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 30`);
-			// A reload (the recorder starts over with the new document): its hold sends both again, two calls after it.
+			// A reload (the recorder starts over with the new document): its hold sends `since` again, a call after it.
 			await w.page.browser.reload();
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 30`);
 			const after = await sentFrames(w.page);
 			const held = after.findIndex((frame) => frame.kind === "hold" && frame.contract === "things.selection-list");
 			assert.ok(held >= 0);
-			assert.ok(after.slice(held).filter((frame) => frame.kind === "call").length >= 2);
+			assert.ok(after.slice(held).some((frame) => frame.kind === "call"));
 			// The page's links dropped (as a revoke does), the same document: its list object and source end on the
-			// server (no linger), and the hold live anew sends `since` and `keep` again to the new source.
+			// server (no linger), and the hold live anew sends `since` again to the new source.
 			const person = w.party.kind === "person" ? w.party.person : "";
 			const signIn = await w.page.server.host.root(
 				async (ctx) =>
@@ -258,8 +279,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			);
 			const dropped = (await sentFrames(w.page)).length;
 			(await w.page.server.host.registry(ServerRuntime, context)).value.closeLinks(signIn);
-			// The hold made anew, then its two calls after it.
-			const since = await eventually(
+			const calls = await eventually(
 				async () => {
 					const frames = (await sentFrames(w.page)).slice(dropped);
 					const at = frames.findIndex(
@@ -267,39 +287,39 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 					);
 					return at < 0 ? -1 : frames.slice(at).filter((frame) => frame.kind === "call").length;
 				},
-				(calls) => calls >= 2,
+				(count) => count >= 1,
 			);
-			assert.ok(since >= 2);
-			// Only the kept ones, through the end the list kept (its first source's page of 50), then the rest by `more`.
-			const odd = JSON.stringify(ids.filter((_, i) => i % 2 === 1));
-			await shows(w.page, `a.kind === "ready" && a.rows.every((row) => !${odd}.includes(row.id))`);
+			assert.ok(calls >= 1);
+			// Only those since, through the end the list kept (its first source's page of 50), then the rest by `more`.
+			const older = JSON.stringify(ids.slice(0, 30));
+			await shows(w.page, `a.kind === "ready" && a.rows.every((row) => !${older}.includes(row.id))`);
 			if ((await answer(w.page)).moreAfter === true) await w.page.browser.click("[data-more]");
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 30 && a.moreAfter === false`);
 		});
 	});
 
-	it("a page-wide list (`screen`) survives a navigation with no new hold; an entry's list is held anew", async () => {
+	it("a page-wide paged list (`screen`) survives a navigation with no new hold; an entry's list is held anew", async () => {
 		await probing(async (w) => {
 			const { browser } = w.page;
-			// The roots list objects the page held (a hold frame each).
+			// The archived fold's list objects the page held (a hold frame each).
 			const made = async () =>
-				(await sentHolds(w.page)).filter(({ contract }) => contract === "things.roots-list").length;
+				(await sentHolds(w.page)).filter(({ contract }) => contract === "things.archived-list").length;
 			await recordFrames(w.page);
-			await w.probe("roots", { screen: "p4.page" });
+			await w.probe("archived", { screen: "p4.page" });
 			await shows(w.page, `a.kind === "ready"`);
 			assert.equal(await made(), 1);
 			await browser.click("[data-navigate]");
 			await browser.wait(`document.querySelector("[data-answer]") === null`);
-			await browser.click("[data-go-roots-page]");
+			await browser.click("[data-go-archived-page]");
 			await shows(w.page, `a.kind === "ready"`);
 			assert.equal(await made(), 1, "the page's one list, held through useHeld's linger");
 			// The same list on an entry's screen: a new entry is a new screen, its list a new object.
-			await w.probe("roots");
+			await w.probe("archived");
 			await shows(w.page, `a.kind === "ready"`);
 			const before = await made();
 			await browser.click("[data-navigate]");
 			await browser.wait(`document.querySelector("[data-answer]") === null`);
-			await browser.click("[data-go-roots]");
+			await browser.click("[data-go-archived]");
 			await shows(w.page, `a.kind === "ready"`);
 			assert.equal(await made(), before + 1);
 		});
@@ -339,16 +359,17 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("a search the host refuses (a query past the wire bound) is reported once; its list stays as it was", async () => {
+	it("an agents' query the host refuses (past the wire bound) is reported once; the page goes on", async () => {
 		await probing(async (w) => {
-			await w.probe("linkable", { query: "x".repeat(QUERY_MAX + 1) });
+			await w.tick(w.team, "managePeople");
+			await w.probe("agents", { query: "x".repeat(QUERY_MAX + 1) });
 			const reported = await eventually(
 				() => w.page.browser.errors.slice(),
 				(errors) => errors.length > 0,
 			);
 			assert.equal(reported.length, 1);
-			assert.match(reported[0]!, /a list's search failed/);
-			await shows(w.page, `a.kind === "ready"`);
+			assert.match(reported[0]!, /the agents' page failed/);
+			assert.equal(await w.page.browser.evaluate(`document.querySelector("[data-lists-probe]") !== null`), true);
 			w.page.browser.errors.splice(0);
 		});
 	});
@@ -371,12 +392,15 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// Astra's round-1 probe.
-	it("two cold pages of one person page the same list apart", async () => {
+	it("two cold pages of one person page the same paged list apart", async () => {
 		await probing(async (w) => {
 			const { page } = w;
-			for (let i = 0; i < 51; i += 1) await w.thing(`t${String(i).padStart(2, "0")}`);
+			for (let i = 0; i < 51; i += 1) {
+				const id = await w.workspace(`w${String(i).padStart(2, "0")}`, w.team);
+				await w.store((s, ctx) => s.setArchived({ parent: w.team, thing: id, archived: true }, ctx));
+			}
 			await recordFrames(page);
-			await w.probe("things");
+			await w.probe("archived");
 			await shows(page, `a.rows?.length === 50`);
 			// A second browser, signed in with the first one's token, opening the same address cold.
 			const other = await Browser.start();
@@ -387,13 +411,13 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				await other.open(`${page.origin}/_p4/signed-in`);
 				await other.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
 				await recordFrames({ browser: other });
-				await other.open(`${page.origin}/w/${w.team}?probe=things&w=${w.team}`);
+				await other.open(`${page.origin}/w/${w.team}?probe=archived&w=${w.team}`);
 				await other.wait(
 					`JSON.parse(document.querySelector("[data-answer]")?.textContent || "null")?.rows?.length === 50`,
 				);
 				// A list object each: one hold of the things list from each page, with params (screens) apart.
 				const lists = async (paged: { readonly browser: Browser }) =>
-					(await sentHolds(paged)).filter(({ contract }) => contract === "things.things-list");
+					(await sentHolds(paged)).filter(({ contract }) => contract === "things.archived-list");
 				const mine = await lists(page);
 				const theirs = await lists({ browser: other });
 				assert.deepEqual([mine.length, theirs.length], [1, 1], "a list each");
