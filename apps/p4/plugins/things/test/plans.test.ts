@@ -184,8 +184,9 @@ describe("the plans of the things store's queries", () => {
 				await things.setArchived({ parent: other, thing: session, archived: false }, context);
 			});
 			for (const plan of archivePlans) {
+				// A list filtering a searched read (the archives a restore involves) may get a Bloom filter: no scan.
 				for (const step of plan.filter(
-					(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE)/.test(each),
+					(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE|CREATE BLOOM FILTER)/.test(each),
 				)) {
 					assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
 					assert.ok(!/:live \(archivedAt=\?\)$/.test(step), plan.join(" | "));

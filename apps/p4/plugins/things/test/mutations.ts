@@ -2121,8 +2121,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a restore gives a row staying out the stamp of a workspace it names that stays archived",
 		file: `${T}/archive.ts`,
-		find: '\t\t\t\t\tstays.push({ rows: rows.name, workspace, key, holder: liveAfter(workspace) ? "" : workspace });\n',
-		replace: '\t\t\t\t\tstays.push({ rows: rows.name, workspace, key, holder: "" });\n',
+		find: '\t\t\t\tstays.push({ rows: rows.name, workspace, key, holder: liveAfter(workspace) ? "" : workspace });\n',
+		replace: '\t\t\t\tstays.push({ rows: rows.name, workspace, key, holder: "" });\n',
 		tests: [`${T}/test/archive.test.ts`],
 	},
 	{
@@ -2203,6 +2203,20 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/world-views.ts`,
 		find: '\t\t\tif (sort.dir === "desc")\n',
 		replace: "\t\t\tif (false)\n",
+		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "a restore's reads name the involved archives and the workspaces coming back once each, never their product",
+		file: `${T}/archive.ts`,
+		find: "rows.agentsIn(tx, values, coming)",
+		replace: "rows.agentsIn(tx, values, values.flatMap(() => coming))",
+		tests: [`${T}/test/archive.test.ts`],
+	},
+	{
+		rule: "a summary field declared as any of several texts is a text",
+		file: `${T}/world-views.ts`,
+		find: "\tif (members !== undefined) return members.flatMap(typesOf);\n",
+		replace: "",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{

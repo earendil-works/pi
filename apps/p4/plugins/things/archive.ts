@@ -190,9 +190,12 @@ export class ArchiveWrites {
 	 * and the rows naming parties that do not simply come back with their workspace, each with the workspace whose stamp
 	 * it takes (none: back). A row of an involved archive comes back iff every workspace it names is live after the
 	 * restore: the one it sits in, and for a row naming a session's agent that session. One that stays out takes the
-	 * stamp of a workspace it names that stays archived, whose restore brings it back. Reads: the rows in the workspaces
-	 * coming back that name an agent (index `live`), the rows elsewhere naming their agents (`archived_party`,
-	 * `archived_item`), then a line per workspace holding rows out; O(the rows restored and those they name).
+	 * stamp of a workspace it names that stays archived, whose restore brings it back. Reads, each one statement naming
+	 * the involved archives and the workspaces or agents whole (a row of one archive may sit in a workspace of another:
+	 * one an archive below took while it was live), so the values bound grow with the workspaces coming back and the
+	 * archives, never their product: the rows in the workspaces coming back that name an agent (index `live`), the rows
+	 * elsewhere naming their agents (`archived_party`, `archived_item`), then a line per workspace holding rows out;
+	 * O(the rows restored and those they name).
 	 */
 	async #restorePlan(tx: Tx, found: Restore): Promise<RestorePlan> {
 		const t = this.#t;
@@ -207,22 +210,20 @@ export class ArchiveWrites {
 		const liveAfter = (workspace: string) =>
 			back.has(workspace) || this.#c.workspaces.get({ workspace }) !== undefined;
 		const things = new Set<string>();
-		for (const value of values) {
-			const links = query(Links).where((l) => and(eq(l.archivedAt, value), inArray(l.workspace, coming)));
-			for await (const link of tx.rows(t.links, links)) things.add(link.thing);
-		}
+		const links = query(Links)
+			.where((l) => and(inArray(l.archivedAt, values), inArray(l.workspace, coming)))
+			.orderBy((l) => l.archivedAt, "asc");
+		for await (const link of tx.rows(t.links, links)) things.add(link.thing);
 		const agents = agentsOf(coming);
 		const stays: Stay[] = [];
 		for (const rows of partyRows(t)) {
-			for (const value of values) {
-				for await (const { workspace, key } of rows.agentsIn(tx, value, coming)) {
-					const session = sessionOf(key);
-					if (!liveAfter(session)) stays.push({ rows: rows.name, workspace, key, holder: session });
-				}
-				for await (const { workspace, key } of rows.naming(tx, value, agents)) {
-					if (back.has(workspace)) continue;
-					stays.push({ rows: rows.name, workspace, key, holder: liveAfter(workspace) ? "" : workspace });
-				}
+			for await (const { workspace, key } of rows.agentsIn(tx, values, coming)) {
+				const session = sessionOf(key);
+				if (!liveAfter(session)) stays.push({ rows: rows.name, workspace, key, holder: session });
+			}
+			for await (const { workspace, key } of rows.naming(tx, values, agents)) {
+				if (back.has(workspace)) continue;
+				stays.push({ rows: rows.name, workspace, key, holder: liveAfter(workspace) ? "" : workspace });
 			}
 		}
 		const stamps = new Map<string, number | undefined>([["", 0]]);
@@ -396,10 +397,10 @@ type PartyMove = {
 /** A table naming parties, read and written by a restore. */
 type PartyRows = {
 	readonly name: PartyRowsName;
-	/** Its rows in `workspaces` of archive `value` naming an agent (index `live`). */
-	agentsIn(tx: Tx, value: number, workspaces: readonly string[]): AsyncIterable<PartyRow>;
-	/** Its rows of archive `value` naming one of `agents` (index `archived_party`, a switch's `archived_item`). */
-	naming(tx: Tx, value: number, agents: readonly string[]): AsyncIterable<PartyRow>;
+	/** Its rows in `workspaces` of the archives `values` naming an agent (index `live`). */
+	agentsIn(tx: Tx, values: readonly number[], workspaces: readonly string[]): AsyncIterable<PartyRow>;
+	/** Its rows of the archives `values` naming one of `agents` (index `archived_party`, a switch's `archived_item`). */
+	naming(tx: Tx, values: readonly number[], agents: readonly string[]): AsyncIterable<PartyRow>;
 	/** Moves the rows `which` picks to stamp `to`. */
 	move(tx: Tx, which: PartyMove, to: number): void;
 };
@@ -409,23 +410,24 @@ function partyRows(t: Tables): readonly PartyRows[] {
 	return [
 		{
 			name: "members",
-			agentsIn: (tx, value, workspaces) =>
+			agentsIn: (tx, values, workspaces) =>
 				keyed(
 					tx.rows(
 						t.workspaceMembers,
 						query(WorkspaceMembers).where((m) =>
-							and(eq(m.archivedAt, value), inArray(m.workspace, workspaces), prefix(m.partyKey, AGENT)),
+							and(inArray(m.archivedAt, values), inArray(m.workspace, workspaces), prefix(m.partyKey, AGENT)),
 						),
 					),
 					(row) => row.partyKey,
 				),
-			naming: (tx, value, agents) =>
+			naming: (tx, values, agents) =>
 				keyed(
 					tx.rows(
 						t.workspaceMembers,
 						query(WorkspaceMembers)
-							.where((m) => and(inArray(m.partyKey, agents), eq(m.archivedAt, value)))
-							.orderBy((m) => m.partyKey, "asc"),
+							.where((m) => and(inArray(m.partyKey, agents), inArray(m.archivedAt, values)))
+							.orderBy((m) => m.partyKey, "asc")
+							.orderBy((m) => m.archivedAt, "asc"),
 					),
 					(row) => row.partyKey,
 				),
@@ -436,23 +438,24 @@ function partyRows(t: Tables): readonly PartyRows[] {
 		},
 		{
 			name: "ticks",
-			agentsIn: (tx, value, workspaces) =>
+			agentsIn: (tx, values, workspaces) =>
 				keyed(
 					tx.rows(
 						t.ticks,
 						query(TickRows).where((g) =>
-							and(eq(g.archivedAt, value), inArray(g.workspace, workspaces), prefix(g.partyKey, AGENT)),
+							and(inArray(g.archivedAt, values), inArray(g.workspace, workspaces), prefix(g.partyKey, AGENT)),
 						),
 					),
 					(row) => row.partyKey,
 				),
-			naming: (tx, value, agents) =>
+			naming: (tx, values, agents) =>
 				keyed(
 					tx.rows(
 						t.ticks,
 						query(TickRows)
-							.where((g) => and(inArray(g.partyKey, agents), eq(g.archivedAt, value)))
-							.orderBy((g) => g.partyKey, "asc"),
+							.where((g) => and(inArray(g.partyKey, agents), inArray(g.archivedAt, values)))
+							.orderBy((g) => g.partyKey, "asc")
+							.orderBy((g) => g.archivedAt, "asc"),
 					),
 					(row) => row.partyKey,
 				),
@@ -461,23 +464,24 @@ function partyRows(t: Tables): readonly PartyRows[] {
 		},
 		{
 			name: "switches",
-			agentsIn: (tx, value, workspaces) =>
+			agentsIn: (tx, values, workspaces) =>
 				keyed(
 					tx.rows(
 						t.switches,
 						query(Switches).where((s) =>
-							and(eq(s.archivedAt, value), inArray(s.workspace, workspaces), prefix(s.itemKey, AGENT)),
+							and(inArray(s.archivedAt, values), inArray(s.workspace, workspaces), prefix(s.itemKey, AGENT)),
 						),
 					),
 					(row) => row.itemKey,
 				),
-			naming: (tx, value, agents) =>
+			naming: (tx, values, agents) =>
 				keyed(
 					tx.rows(
 						t.switches,
 						query(Switches)
-							.where((s) => and(inArray(s.itemKey, agents), eq(s.archivedAt, value)))
-							.orderBy((s) => s.itemKey, "asc"),
+							.where((s) => and(inArray(s.itemKey, agents), inArray(s.archivedAt, values)))
+							.orderBy((s) => s.itemKey, "asc")
+							.orderBy((s) => s.archivedAt, "asc"),
 					),
 					(row) => row.itemKey,
 				),

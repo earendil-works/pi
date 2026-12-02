@@ -522,4 +522,41 @@ describe("a restore is one computation: a row of an archive it involves comes ba
 		assert.ok(samples[0]! > 0, `${samples}`);
 		assert.ok(samples[1]! <= 2.5 * samples[0]!, `${samples}`);
 	});
+	// Astra, round 10: n workspaces archived one by one from the deepest, the deepest restored through Pi: every read
+	// names the n archives and the n workspaces once, never each archive with every workspace.
+	it("reads a restore through n archives with a number of keys bound linear in n", async (t) => {
+		const samples: number[] = [];
+		for (const n of [8, 16]) {
+			const chain = [pi];
+			for (let i = 0; i < n; i++) chain.push(await workspace(chain.at(-1)!, `W${n}.${i}`));
+			await drained();
+			for (let i = n; i > 0; i--) await archive(chain[i - 1]!, chain[i]!);
+			const ids = new Set(chain.slice(1));
+			const db = new DatabaseSync(":memory:");
+			const statement = Object.getPrototypeOf(db.prepare("select 1"));
+			let keys = 0;
+			const mocks = ["get", "all", "iterate"].map((method) => {
+				const original = statement[method];
+				return t.mock.method(statement, method, function (this: { sourceSQL: string }, ...params: unknown[]) {
+					for (const value of params) {
+						if (typeof value !== "string" || !value.startsWith("[")) continue;
+						const listed: unknown = JSON.parse(value);
+						if (!Array.isArray(listed)) continue;
+						for (const id of listed) if (typeof id === "string" && ids.has(id.replace(/^agent\//, ""))) keys++;
+					}
+					return original.apply(this, params);
+				});
+			});
+			try {
+				await archive(pi, chain.at(-1)!, false);
+			} finally {
+				for (const mocked of mocks) mocked.mock.restore();
+				db.close();
+			}
+			assert.deepEqual(chain.slice(1).map(lineValue), Array(n).fill(0));
+			samples.push(keys);
+		}
+		assert.ok(samples[0]! > 0, `${samples}`);
+		assert.ok(samples[1]! <= 2.5 * samples[0]!, `${samples}`);
+	});
 });

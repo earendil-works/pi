@@ -504,20 +504,21 @@ export class Views implements WorldReads {
 
 	/**
 	 * Whether summary field `field` holds texts in every one of `kinds` (their summaries in use: a field is declared a
-	 * number or a text, `SummaryField`), or numbers; a text in one and a number in another sorts no list.
+	 * number or a text, `SummaryField`, in any form its schema allows: `str()`, a `lit` or `oneOf` of texts), or numbers;
+	 * a field holding both, in one kind or across them, sorts no list.
 	 */
 	#textField(field: string, kinds: readonly string[]): boolean {
-		const types = new Set<unknown>();
+		const types = new Set<FieldType>();
 		for (const kind of kinds) {
-			// A summary's schema is an object (`defineSummary`), a JSON Schema whose properties carry their type.
+			// A summary's schema is an object (`defineSummary`), a JSON Schema whose properties carry their types.
 			const schema = this.#w.summaries.of(kind)?.schema as
-				| { readonly properties?: Readonly<Record<string, { readonly type?: unknown }>> }
+				| { readonly properties?: Readonly<Record<string, FieldSchema>> }
 				| undefined;
-			types.add(schema?.properties?.[field]?.type === "string");
+			const property = schema?.properties?.[field];
+			if (property !== undefined) for (const type of typesOf(property)) types.add(type);
 		}
-		if (types.size > 1)
-			throw invalid("args", `things: summary field ${field} is a text in one kind, a number in another`);
-		return types.has(true);
+		if (types.size > 1) throw invalid("args", `things: summary field ${field} holds texts and numbers`);
+		return types.has("text");
 	}
 
 	/** The viewer state of `viewer`, made once while a view of it is open. */
@@ -943,3 +944,20 @@ type Named = { readonly name: string; registered: ViewShape | undefined; readonl
 
 /** What a view that does not resolve resolves to: nothing. */
 const UNRESOLVED: Resolved = { lineKinds: new Set(), thingKinds: new Set(), marks: new Map(), texts: new Set() };
+
+/** What a summary field's values are, by its schema (`SummaryField`: numbers or texts). */
+type FieldType = "text" | "number";
+
+/** The parts of a JSON Schema a summary field's type is read from (Chord's schemas: a type, or any of several). */
+type FieldSchema = {
+	readonly type?: unknown;
+	readonly anyOf?: readonly FieldSchema[];
+	readonly oneOf?: readonly FieldSchema[];
+};
+
+/** The types of the values `schema` accepts: its own `type` (a `lit` carries one beside its `const`), or its members'. */
+function typesOf(schema: FieldSchema): FieldType[] {
+	const members = schema.anyOf ?? schema.oneOf;
+	if (members !== undefined) return members.flatMap(typesOf);
+	return schema.type === "string" ? ["text"] : ["number"];
+}

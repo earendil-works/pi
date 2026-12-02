@@ -23,6 +23,7 @@ import {
 	int,
 	isChordError,
 	obj,
+	oneOf,
 	opt,
 	str,
 	type Tx,
@@ -810,6 +811,34 @@ describe("views, fixed cases", () => {
 		assert.ok(await collected([old]), "a replaced summary is held by its folded text");
 	});
 
+	// Astra, round 10: a field of texts in any form the schema allows (`oneOf`, `lit`) is a text.
+	it("sorts by a summary field declared as a `oneOf` of texts by its text", async (t) => {
+		const Titled = defineWorkspace("test.titled", {
+			leaf: true,
+			makers: "anyone",
+			input: obj({}),
+			summary: defineSummary({ version: 1, schema: obj({ title: oneOf("Zebra", "Apple") }), fields: ["title"] }),
+		});
+		const { world, write, tables, put } = await setUp(t, probeKinds([Titled]));
+		await write((tx) => {
+			for (const [id, title] of [
+				["a", "Zebra"],
+				["b", "Apple"],
+			] as const) {
+				put.line(tx, id, "coding", { kind: Titled.name });
+				tx.update(tables.workspaces, { workspace: id }, { summaryVersion: 1, summary: { title } });
+			}
+		});
+		const view = world.views.open("title", {
+			viewer: { kind: "person", person: "owner" },
+			under: "coding",
+			of: { kind: "kinds", kinds: [Titled.name] },
+			depth: "here",
+			sort: [{ by: "summary", field: "title", dir: "asc" }],
+		});
+		assert.deepEqual(view.rows.map(keyOfRef), ["b", "a"]);
+	});
+
 	it("refuses a descending sort by a summary's text field, and a field that is a text in one kind and a number in another", async (t) => {
 		const Titled = defineWorkspace("test.titled", {
 			leaf: true,
@@ -833,7 +862,7 @@ describe("views, fixed cases", () => {
 				sort: [{ by: "summary", field: "title", dir }],
 			});
 		assert.throws(() => open([Titled.name], "desc"), /is a text: it sorts ascending/);
-		assert.throws(() => open([Titled.name, Numbered.name], "asc"), /a text in one kind, a number in another/);
+		assert.throws(() => open([Titled.name, Numbered.name], "asc"), /holds texts and numbers/);
 		assert.equal(open([Numbered.name], "desc").rows.length, 0);
 	});
 
