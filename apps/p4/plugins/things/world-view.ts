@@ -1,13 +1,13 @@
 // One open view of the World (target §14, "Views"; as the World page proved it): its rows are
 // the cached records themselves, held by reference in one sorted array (8 bytes a slot): a workspace's line, or a link
-// (a thing at one of its links). Its order is computed from the record (a link's: from its thing's), its summary (only
-// at its kind's summary in use) and its viewer's marks, never stored; what a page shows is made only for the rows a
+// (a thing at one of its links). Its order is computed from the record (a link's: from its thing's), its summary (read in
+// its kind's summary in use) and its viewer's marks, never stored; what a page shows is made only for the rows a
 // window holds (`project`).
 //
 // Built on open: its candidates (a plan over the cache's indexes when `where` gives one, else every candidate under its
 // scope), admitted for its viewer by the World's rules (a line: the owner, or counted there; a link: an owner viewer
 // whose route there keeps a tick), kept by `where`, sorted once. After a commit the World touches the candidates a
-// change can concern, or marks the view stale (built again after the commit, off its path).
+// change can concern, or marks the view stale (built again at the end of that flush).
 //
 // A settle applies the touched rows one of two ways, by the cost of each. One by one: each found where it was by a
 // binary search with the order it had before the commit (the commit's rows and marks before, `Befores`), then the same
@@ -24,6 +24,7 @@
 import type { Caches, LinkLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Attention } from "./contract.ts";
 import type { Mark, MarkValue } from "./marks.ts";
+import type { Summary } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 import type { Condition, Sort, ViewRow, ViewSpec, Where } from "./world-view-spec.ts";
 
@@ -60,7 +61,9 @@ export type WorldReads = {
 	/** The memoized names of `workspace` (a container's), else `undefined`. */
 	knownNames(workspace: string): string | undefined;
 	/** Kind `kind`'s summary in use (a thing kind's or a workspace kind's). */
-	summaryOf(kind: string): SummaryDeclaration | undefined;
+	summaryIn(kind: string): SummaryDeclaration | undefined;
+	/** `row`'s summary in the shape of its kind's summary in use (`summaries.ts`), or none. */
+	summaryOf(row: WorkspaceLine | ThingLine): Summary | null;
 	/** Whether workspace kind `kind` is a leaf (it holds no workspaces: a session). */
 	isLeaf(kind: string): boolean;
 };
@@ -175,7 +178,7 @@ export class View {
 	rows: Ref[] = [];
 	/** Told the first place that changed after each settle or rebuild. */
 	readonly observers = new Set<(changed: number) => void>();
-	/** Marked stale: its touches are dropped, and it is built again (the World does, after the commit). */
+	/** Marked stale in a flush: its touches are dropped, and the flush builds it again at its end. */
 	stale = false;
 	/** The touched lines by id, the touched links by thing and workspace. */
 	readonly #lines = new Map<string, Touch>();
@@ -732,11 +735,9 @@ export class View {
 		return typeof value === "number" ? value : undefined;
 	}
 
-	/** `row`'s summary as lists show it: written at its kind's summary in use, else none (not migrated, or none). */
-	summaryOf(row: WorkspaceLine | ThingLine): Readonly<Record<string, unknown>> | null {
-		const declared = this.#w.summaryOf(row.kind);
-		if (declared === undefined || row.summaryVersion !== declared.version) return null;
-		return row.summary as Readonly<Record<string, unknown>>;
+	/** `row`'s summary as lists show it: in its kind's summary in use, read in that shape (`summaries.ts`), or none. */
+	summaryOf(row: WorkspaceLine | ThingLine): Summary | null {
+		return this.#w.summaryOf(row);
 	}
 
 	/**

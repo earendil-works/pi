@@ -321,6 +321,9 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 		const database = new DatabaseSync(w.path);
 		database.prepare(`DELETE FROM "things.store:things.groups" WHERE "group" = ?`).run(team);
 		database.close();
+		// The store reloaded: its caches read the edited table.
+		await w.reload(THINGS.name, context);
+		store = await w.host.get(ThingsStore, {}, context);
 		const persons = w.rows("persons").length;
 		assert.deepEqual(await store.redeemInvite({ link }, context), { kind: "refused" });
 		assert.equal(w.rows("persons").length, persons);
@@ -338,6 +341,8 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 			.prepare(`UPDATE "things.store:things.groups" SET managedBy = ?, managedByKey = ? WHERE "group" = ?`)
 			.run(JSON.stringify(managedBy), `workspace/${club}`, team);
 		database.close();
+		await w.reload(THINGS.name, context);
+		store = await w.host.get(ThingsStore, {}, context);
 		const persons = w.rows("persons").length;
 		assert.deepEqual(await store.redeemInvite({ link }, context), { kind: "refused" });
 		assert.equal(w.rows("persons").length, persons);

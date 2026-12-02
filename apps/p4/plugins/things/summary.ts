@@ -2,9 +2,9 @@
 // last answer, its running subagents, its title), declared by the kind, published by its plugin after the commit of the
 // change it reflects (`row-facts.ts`), and shown to anyone who sees the row, so it holds nothing a tick guards. Lists
 // may filter and sort by its declared `fields` only (numbers and texts at its top level). A kind's next version may
-// declare a new summary at a higher `version` with a pure `migrate` from the one before; when it registers, the store
-// migrates the stored summaries of the kind in batches (`row-facts.ts`), and until a row is migrated it shows no
-// summary.
+// declare a new summary at a higher `version` with a pure `migrate` from the one before; stored summaries are read
+// through it (`summaries.ts`), never migrated by a job, and a row is stored in the new shape when its summary is next
+// written.
 
 import { type Schema, type Static, schemaFingerprint } from "@earendil-works/p4/v1";
 
@@ -62,7 +62,7 @@ export function summaryForm(kind: string, declared: SummaryDeclaration): Summary
 /**
  * Why kind `kind`'s summary of form `next` can't follow the one of form `before` (`undefined`: it can): its version
  * goes down, or its shape changed (another fingerprint) at the same version. A higher version follows: its `migrate`
- * moves the stored summaries to it.
+ * reads the stored summaries in its shape.
  */
 export function nextSummaryRefusal(
 	kind: string,

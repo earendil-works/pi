@@ -2,7 +2,7 @@
 // admitted by `GroupAccess` (the World's group view): `change` grants the tick `change` (`addMember`,
 // `removeMember`), `see` its info and members only, `none` denies with `notGiven`. Its info is what the admission read
 // (a group's name and manager never change, and a gone group's row denies before anything reads it); its members are
-// read live from the things store; an added member is checked against the picker in the write's operation.
+// read live from the things store; an added member is checked against the picker at the write's turn.
 // `GroupAccess` follows the index through the handle the store contributes, as `Gives` does.
 
 import {

@@ -21,6 +21,7 @@ import {
 	type TableOf,
 	type Tx,
 } from "@earendil-works/p4/v1";
+import type { Reads } from "./caches.ts";
 import { THINGS } from "./callers.ts";
 import { ManagedBy, managedByKey, type Source, Source as SourceSchema, sourceKey } from "./contract.ts";
 
@@ -174,12 +175,8 @@ export class PeopleWrites {
 	}
 
 	/** Puts `person` into `group` as `source` did (a second source: a second row). */
-	async addToGroup(
-		tx: Tx,
-		{ group, person, source }: { group: string; person: string; source: Source },
-	): Promise<null> {
-		await this.#mustBeGroup(tx, group);
-		await this.#mustBePerson(tx, person);
+	addToGroup(tx: Tx, { group, person, source }: { group: string; person: string; source: Source }): null {
+		// Decided by the write's check (`addToGroupRefusal`): both exist.
 		tx.put(this.#t.groupMembers, { group, person, source, sourceKey: sourceKey(source) });
 		return null;
 	}
@@ -253,9 +250,13 @@ export class PeopleWrites {
 		if ((await tx.get(this.#t.persons, { person })) === undefined)
 			throw invalid("args", `things: no person ${person}`);
 	}
+}
 
-	/** Throws (`invalid`) unless group `group` exists. */
-	async #mustBeGroup(tx: Tx, group: string): Promise<void> {
-		if ((await tx.get(this.#t.groups, { group })) === undefined) throw invalid("args", `things: no group ${group}`);
-	}
+/** Throws unless group `group` and person `person` exist in `c` (`PeopleWrites.addToGroup`'s check). */
+export function addToGroupRefusal(
+	c: Pick<Reads, "groups" | "persons">,
+	{ group, person }: { readonly group: string; readonly person: string },
+): void {
+	if (c.groups.get({ group }) === undefined) throw invalid("args", `things: no group ${group}`);
+	if (c.persons.get({ person }) === undefined) throw invalid("args", `things: no person ${person}`);
 }

@@ -256,21 +256,33 @@ describe("one registration from the input check to the hook and the commit (Astr
 			{ source: BY, ticks: [{ workspace: root, thing: root, party, tick: makeTick(Old), gives: true }] },
 			context,
 		);
-		// The make's checked write, asked once its offer was read, waits until the kind's plugin was reloaded with
-		// another input and a `making`.
-		const entered = Promise.withResolvers<void>();
+		// Another write holds the store's line (paused in its body), so the make's write, asked once its offer was read,
+		// waits for its turn until the kind's plugin was reloaded with another input and a `making`.
+		const holding = Promise.withResolvers<void>();
 		const resume = Promise.withResolvers<void>();
-		const commitIf = World.prototype.commitIf;
-		t.mock.method(World.prototype, "commitIf", async function (this: World, ...args: Parameters<typeof commitIf>) {
-			entered.resolve();
-			await resume.promise;
-			return commitIf.apply(this, args);
+		const setView = TreeWrites.prototype.setView;
+		t.mock.method(
+			TreeWrites.prototype,
+			"setView",
+			async function (this: TreeWrites, ...args: Parameters<typeof setView>) {
+				holding.resolve();
+				await resume.promise;
+				return setView.apply(this, args);
+			},
+		);
+		const held = things.setView({ thing: root, view: "" }, context);
+		await holding.promise;
+		const offered = Promise.withResolvers<void>();
+		const answerNow = World.prototype.answerNow;
+		t.mock.method(World.prototype, "answerNow", function (this: World, ...args: Parameters<typeof answerNow>) {
+			offered.resolve();
+			return answerNow.apply(this, args);
 		});
 		const making = things.makeWorkspace(
 			{ workspace: root, kind: Old.name, name: "Child", input: { old: "yes" }, by: party, caller: party },
 			context,
 		);
-		await entered.promise;
+		await offered.promise;
 		try {
 			await at.reload(
 				plugin,
@@ -287,6 +299,7 @@ describe("one registration from the input check to the hook and the commit (Astr
 		} finally {
 			resume.resolve();
 		}
+		await held;
 		await assert.rejects(making, /test.changing changed while it was made/);
 		assert.equal(observed, undefined);
 	});

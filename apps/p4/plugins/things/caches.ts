@@ -2,18 +2,31 @@
 // whole in the store's factory, with the indexes its rules and lists read. Each index mirrors a table index
 // (`tables.ts`, `people.ts`). The `json` columns a rule, a list or a Who may line shows are listed (a tick row's party
 // and source, a member's source, an archived mark's author, a row's summary, a mark's value); the rest stay on disk (a
-// path, a maker).
+// path, a maker). The summary forms the store recorded are cached too: a fact write's check reads its kind's.
 
 import {
 	byEq,
 	byPrefix,
+	type CachedRead,
+	type CachedTable,
 	type CachedTableOf,
 	type CacheSpec,
+	type CheckRead,
 	type StoreSelf,
 	type TableDefinition,
 } from "@earendil-works/p4/v1";
 import type { GroupMembers, Groups, Persons } from "./people.ts";
-import type { Links, Marks, Switches, Tables, Things, TickRows, WorkspaceMembers, Workspaces } from "./tables.ts";
+import type {
+	Links,
+	Marks,
+	SummaryForms,
+	Switches,
+	Tables,
+	Things,
+	TickRows,
+	WorkspaceMembers,
+	Workspaces,
+} from "./tables.ts";
 
 /** A row's facts every list may read (`tables.ts`): cached with the row. */
 const FACTS = ["touchedAt", "attention", "summary", "summaryVersion"] as const;
@@ -47,7 +60,10 @@ const WORKSPACES = {
 	ordered: { recent: { by: byEq("parent"), order: ["touchedAt"], direction: "desc" } },
 } as const;
 
-const LINKS = { indexes: { here: byEq("workspace"), byThing: byEq("thing") } } as const;
+// A workspace's links of one kind: the one-here rule (index `by_kind`).
+const LINKS = {
+	indexes: { here: byEq("workspace"), byThing: byEq("thing"), ofKind: byEq("workspace", "of") },
+} as const;
 
 const MEMBERS = {
 	columns: ["workspace", "partyKey", "source", "sourceKey"],
@@ -68,7 +84,14 @@ const MARKS = {
 
 const PERSONS = { columns: ["person", "name", "owner"] } as const;
 
-const GROUPS = { columns: ["group", "name", "managedBy", "managedByKey", "outside"] } as const;
+/** A kind's summary form, as the store recorded it (`summaries.ts`): every row, keyed by kind. */
+const SUMMARY_FORMS = {} as const;
+
+// A workspace's own Guests group by its manager (index `outside_of`).
+const GROUPS = {
+	columns: ["group", "name", "managedBy", "managedByKey", "outside"],
+	indexes: { outsideOf: byEq("managedByKey", "outside") },
+} as const;
 
 const GROUP_MEMBERS = {
 	columns: ["group", "person", "sourceKey"],
@@ -94,7 +117,34 @@ export type Caches = {
 	readonly groups: CacheOf<typeof Groups, typeof GROUPS>;
 	readonly groupMembers: CacheOf<typeof GroupMembers, typeof GROUP_MEMBERS>;
 	readonly marks: CacheOf<typeof Marks, typeof MARKS>;
+	readonly forms: CacheOf<typeof SummaryForms, typeof SUMMARY_FORMS>;
 };
+
+/** A cache's reads (`CachedRead`: its owner's handle, or a step check's view through the step). */
+type ReadOf<T> = T extends CachedTable<infer R, infer K, infer I, infer O> ? CachedRead<R, K, I, O> : never;
+
+/**
+ * What the rules read: every cache's reads. The World reads the caches themselves (as adopted); a write's step check
+ * reads them through its step (`readsOf`), its group's earlier steps laid over them.
+ */
+export type Reads = { readonly [N in keyof Caches]: ReadOf<Caches[N]> };
+
+/** The caches `c` as step check `read` sees them (a view per cache: a few small objects a check). */
+export function readsOf(c: Caches, read: CheckRead): Reads {
+	return {
+		things: read(c.things),
+		workspaces: read(c.workspaces),
+		links: read(c.links),
+		members: read(c.members),
+		switches: read(c.switches),
+		ticks: read(c.ticks),
+		persons: read(c.persons),
+		groups: read(c.groups),
+		groupMembers: read(c.groupMembers),
+		marks: read(c.marks),
+		forms: read(c.forms),
+	};
+}
 
 /** Every cached table of the things store, opened in its factory over its tables `t`. */
 export function openCaches(self: StoreSelf, t: Tables): Caches {
@@ -109,6 +159,7 @@ export function openCaches(self: StoreSelf, t: Tables): Caches {
 		groups: self.cache(t.groups, GROUPS),
 		groupMembers: self.cache(t.groupMembers, GROUP_MEMBERS),
 		marks: self.cache(t.marks, MARKS),
+		forms: self.cache(t.summaryForms, SUMMARY_FORMS),
 	};
 }
 

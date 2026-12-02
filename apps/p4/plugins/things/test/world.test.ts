@@ -679,7 +679,7 @@ describe("the World's own mechanics, on its caches", () => {
 			put.board(tx, "sketch", "pi");
 		});
 		const heard: Answers[] = [];
-		const attached = await w.attach("later", ADA, told(heard), context);
+		const attached = await w.attach("later", ADA, told(heard));
 		assert.deepEqual(attached?.value, {});
 		await write((tx) => {
 			put.line(tx, "later", "pi");
@@ -689,49 +689,6 @@ describe("the World's own mechanics, on its caches", () => {
 		assert.deepEqual(heard.at(-1)?.sketch?.ticks, ["read"]);
 		// Present in it, Ada is let in on its own thing with no tick (item 88).
 		assert.deepEqual(heard.at(-1)?.later?.ticks, []);
-	});
-
-	it("a checked write and its check run in one turn: a write asked meanwhile runs after it (Astra)", async (t) => {
-		const { world: w, write, put, tables } = await probe(t);
-		await write((tx) => {
-			put.line(tx, "pi");
-			put.line(tx, "w", "pi");
-			put.board(tx, "sketch", "pi");
-		});
-		const checked = Promise.withResolvers<void>();
-		const go = Promise.withResolvers<void>();
-		const order: string[] = [];
-		const link = () =>
-			w.commitIf(
-				async ({ available }) => {
-					const yes = await available("w", "sketch", context);
-					checked.resolve();
-					await go.promise;
-					return yes;
-				},
-				async () => void order.push("linked"),
-				() => {
-					throw new Error("hidden");
-				},
-			);
-		const linked = link();
-		await checked.promise;
-		const hidden = write((tx) => {
-			tx.put(tables.switches, {
-				workspace: "w",
-				itemKey: "thing/sketch",
-				item: { kind: "thing", thing: "sketch" },
-				shown: false,
-			});
-			order.push("hidden");
-		});
-		// The write asked meanwhile waits behind the check, however many turns pass.
-		for (let turn = 0; turn < 10; turn++) await settle();
-		assert.deepEqual(order, []);
-		go.resolve();
-		await Promise.all([linked, hidden]);
-		assert.deepEqual(order, ["linked", "hidden"]);
-		await assert.rejects(link(), /hidden/);
 	});
 
 	it("a watcher detached by another's advance is not told; one that throws keeps no other from being told", async (t) => {
@@ -749,9 +706,9 @@ describe("the World's own mechanics, on its caches", () => {
 			},
 			end() {},
 		};
-		await w.attach("pi", ADA, bad, context);
-		const attached = await w.attach("pi", ADA, { advance: () => void second++, end() {} }, context);
-		await w.attach("pi", ADA, { advance: () => void third++, end() {} }, context);
+		await w.attach("pi", ADA, bad);
+		const attached = await w.attach("pi", ADA, { advance: () => void second++, end() {} });
+		await w.attach("pi", ADA, { advance: () => void third++, end() {} });
 		detachSecond = attached!.detach;
 		const reported = t.mock.method(console, "error", () => {});
 		await write((tx) => put.board(tx, "sketch", "pi"));
@@ -768,7 +725,7 @@ describe("the World's own mechanics, on its caches", () => {
 			put.board(tx, "sketch", "pi");
 			for (let i = 0; i < 64; i++) put.line(tx, `w${i}`, "pi");
 		});
-		for (let i = 0; i < 64; i++) await w.attach(`w${i}`, ADA, told([]), context);
+		for (let i = 0; i < 64; i++) await w.attach(`w${i}`, ADA, told([]));
 		const asks = count("things.world.asks");
 		// Every memo is a Map entry: a walk would visit them.
 		const iterate = Map.prototype[Symbol.iterator];
@@ -793,7 +750,7 @@ describe("the World's own mechanics, on its caches", () => {
 			put.member(tx, "pi", { kind: "person", person: "ada" });
 			for (let i = 0; i < 50; i++) put.line(tx, `w${i}`, "pi");
 		});
-		for (let i = 0; i < 50; i++) await w.attach(`w${i}`, ADA, told([]), context);
+		for (let i = 0; i < 50; i++) await w.attach(`w${i}`, ADA, told([]));
 		const asks = count("things.world.asks");
 		await write((tx) => put.board(tx, "sketch", "w17"));
 		assert.equal(count("things.world.asks") - asks, 1);
@@ -806,8 +763,7 @@ describe("the World's own mechanics, on its caches", () => {
 			for (let i = 0; i < 256; i++) put.line(tx, `s${i}`, "pi");
 		});
 		const held = [];
-		for (let i = 0; i < 256; i++)
-			held.push(await w.attach(`s${i}`, { kind: "person", person: `p${i}` }, told([]), context));
+		for (let i = 0; i < 256; i++) held.push(await w.attach(`s${i}`, { kind: "person", person: `p${i}` }, told([])));
 		assert.equal(w.held().memos, 257);
 		for (const attached of held) attached?.detach();
 		assert.deepEqual(w.held(), { memos: 1, views: 0, watched: 0 });
@@ -828,12 +784,10 @@ describe("the World's own mechanics, on its caches", () => {
 			});
 		});
 		const heard: string[] = [];
-		const attached = await w.attachGroup(
-			"kids",
-			ADA,
-			{ advance: (call) => void (call.kind === "value" && heard.push(call.value as string)), end() {} },
-			context,
-		);
+		const attached = await w.attachGroup("kids", ADA, {
+			advance: (call) => void (call.kind === "value" && heard.push(call.value as string)),
+			end() {},
+		});
 		// Kids is put in nowhere: nothing is where Ada and Kids meet.
 		assert.equal(attached?.value, "none");
 		await write((tx) => put.member(tx, "team", { kind: "group", group: "kids" }));
@@ -855,8 +809,8 @@ describe("the World's own mechanics, on its caches", () => {
 		});
 		let detachSecond = () => {};
 		let second = 0;
-		await w.attachGroup("kids", ADA, { advance: () => detachSecond(), end() {} }, context);
-		const attached = await w.attachGroup("kids", ADA, { advance: () => void second++, end() {} }, context);
+		await w.attachGroup("kids", ADA, { advance: () => detachSecond(), end() {} });
+		const attached = await w.attachGroup("kids", ADA, { advance: () => void second++, end() {} });
 		detachSecond = attached!.detach;
 		await write((tx) => put.member(tx, "pi", { kind: "group", group: "kids" }));
 		assert.equal(second, 0);
@@ -866,11 +820,11 @@ describe("the World's own mechanics, on its caches", () => {
 		const { world: w, write, put } = await probe(t);
 		await write((tx) => put.line(tx, "pi"));
 		const ended: string[] = [];
-		await w.attach("pi", { kind: "agent", session: "s" }, told([], ended), context);
+		await w.attach("pi", { kind: "agent", session: "s" }, told([], ended));
 		w.close();
 		assert.deepEqual(ended, ["failed"]);
 		assert.equal(w.open, false);
-		assert.equal(await w.attach("pi", { kind: "agent", session: "s" }, told([]), context), undefined);
+		assert.equal(await w.attach("pi", { kind: "agent", session: "s" }, told([])), undefined);
 	});
 });
 
@@ -920,7 +874,7 @@ describe("the World's counted work (Astra's round 1)", () => {
 			const at = await plain(pi, "group-home");
 			looked.add(at);
 			const group = await store.makeWorkspaceGroup({ workspace: at, name: "group", source: by }, context);
-			held.push(await engine.attachGroup(group, { kind: "person", person: owner }, quiet, context));
+			held.push(await engine.attachGroup(group, { kind: "person", person: owner }, quiet));
 		}
 		const b = await board(pi, "board");
 		const get = t.mock.method(engine.c.workspaces, "get");
@@ -939,7 +893,7 @@ describe("the World's counted work (Astra's round 1)", () => {
 		for (let i = 0; i < 16; i++) {
 			const p = await plain(pi, "other");
 			others.add(engine.c.workspaces.get({ workspace: p })!.pathText);
-			held.push(await engine.attach(p, { kind: "server" }, quiet, context));
+			held.push(await engine.attach(p, { kind: "server" }, quiet));
 		}
 		const targets = [];
 		for (let i = 0; i < 20; i++) targets.push(await board(a, `b${i}`));
@@ -980,9 +934,9 @@ describe("the World's counted work (Astra's round 1)", () => {
 		for (let i = 0; i < 8; i++) {
 			const p = await store.createPerson({ name: `P${i}`, madeBy: by }, context);
 			await store.putParty({ workspace: leaf, party: { kind: "person", person: p }, source: by }, context);
-			held.push(await engine.attachGroup(g, { kind: "person", person: p }, quiet, context));
+			held.push(await engine.attachGroup(g, { kind: "person", person: p }, quiet));
 		}
-		const meetings = t.mock.method(engine, "meetings");
+		const meetings = t.mock.method(engine.judge, "meetings");
 		await store.setDefaults({ workspace: leaf, showsPeople: false }, context);
 		for (const attached of held) attached?.detach();
 		assert.equal(meetings.mock.callCount(), 0);
@@ -992,7 +946,7 @@ describe("the World's counted work (Astra's round 1)", () => {
 		const { store, engine, pi, board } = await counted(t);
 		const targets = [];
 		for (let i = 0; i < 32; i++) targets.push(await board(pi, `B${i}`));
-		const held = await engine.attach(pi, { kind: "server" }, quiet, context);
+		const held = await engine.attach(pi, { kind: "server" }, quiet);
 		const get = t.mock.method(engine.c.things, "get");
 		await store.rename({ thing: targets[0]!, name: "updated" }, context);
 		held?.detach();
@@ -1000,28 +954,18 @@ describe("the World's counted work (Astra's round 1)", () => {
 		assert.equal(get.mock.calls.filter(({ arguments: [key] }) => others.has(key.thing)).length, 0);
 	});
 
-	it("a write's views are told after its transaction resolved, inside the World's timed flush", async (t) => {
+	it("a write's views are told before the write answers", async (t) => {
 		const { store, engine, pi, board } = await counted(t);
 		const b = await board(pi, "old");
-		let resolved = false;
-		const told: boolean[] = [];
-		const commit = engine.commit;
-		t.mock.method(engine, "commit", function (this: TheWorld, transaction: () => Promise<unknown>) {
-			return commit.call(this, async () => {
-				const result = await transaction();
-				resolved = true;
-				return result;
-			});
-		});
+		const told: string[] = [];
 		const held = await engine.attach(
 			pi,
 			{ kind: "server" },
-			{ advance: () => void told.push(resolved), end() {} },
-			context,
+			{ advance: (call) => void (call.kind === "value" && told.push((call.value as Answers)[b]!.name)), end() {} },
 		);
 		await store.rename({ thing: b, name: "new" }, context);
+		assert.deepEqual(told, ["new"]);
 		held?.detach();
-		assert.deepEqual(told, [true]);
 	});
 });
 
@@ -1168,7 +1112,7 @@ describe("the World's counted work (round 3)", () => {
 			for (const id of ["s", "t"]) put.line(tx, id, "team");
 		});
 		const seen: Record<string, Answers[]> = { s: [], t: [] };
-		for (const leaf of ["s", "t"] as const) await w.attach(leaf, ADA, told(seen[leaf]!), context);
+		for (const leaf of ["s", "t"] as const) await w.attach(leaf, ADA, told(seen[leaf]!));
 		const get = w.c.workspaces.get.bind(w.c.workspaces);
 		let leafReads = 0;
 		// A bound, not a timer: a refiling that loops throws here, and the feed reports it.
@@ -1208,7 +1152,7 @@ describe("the World's counted work (round 3)", () => {
 			for (let i = 0; i < 16; i++) put.line(tx, `gone-${i}`, "parent");
 		});
 		const seen: Answers[] = [];
-		for (let i = 0; i < 16; i++) await w.attach(`gone-${i}`, ADA, told(seen), context);
+		for (let i = 0; i < 16; i++) await w.attach(`gone-${i}`, ADA, told(seen));
 		await write((tx) => {
 			for (let i = 0; i < 16; i++) tx.delete(tables.workspaces, { workspace: `gone-${i}` });
 		});
@@ -1241,7 +1185,7 @@ describe("the World's counted work (round 3)", () => {
 		for (let i = 0; i < n; i++) {
 			const into: Answers[] = [];
 			seen.push(into);
-			await w.attach(`w${i}`, ADA, told(into), context);
+			await w.attach(`w${i}`, ADA, told(into));
 		}
 		const read = t.mock.method(w.c.things, "get");
 		await write((tx) => {
@@ -1253,24 +1197,21 @@ describe("the World's counted work (round 3)", () => {
 
 	it("a read between two publications of one write memoizes nothing the second leaves stale", async (t) => {
 		const { world: w, self, put, tables } = await probe(t);
-		await w.commit(() =>
-			self.tx(async (tx) => {
-				put.line(tx, "pi");
-				put.line(tx, "team", "pi");
-				put.board(tx, "b", "team");
-			}, context),
-		);
+		await self.tx(async (tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "team", "pi");
+			put.board(tx, "b", "team");
+		}, context);
 		const seen: Answers[] = [];
-		await w.attach("team", ADA, told(seen), context);
-		await w.commit(async () => {
-			await self.tx(async (tx) => put.member(tx, "team", ADA), context);
-			assert.ok(w.answerNow("team", "b", ADA, context) !== undefined);
-			await self.tx(
-				async (tx) => tx.delete(tables.workspaceMembers, { workspace: "team", partyKey: partyKey(ADA) }),
-				context,
-			);
-		});
-		assert.equal(w.answerNow("team", "b", ADA, context), undefined);
+		await w.attach("team", ADA, told(seen));
+		// A read between two commits: its memo must not outlive the second.
+		await self.tx(async (tx) => put.member(tx, "team", ADA), context);
+		assert.ok(w.answerNow("team", "b", ADA) !== undefined);
+		await self.tx(
+			async (tx) => tx.delete(tables.workspaceMembers, { workspace: "team", partyKey: partyKey(ADA) }),
+			context,
+		);
+		assert.equal(w.answerNow("team", "b", ADA), undefined);
 		assert.deepEqual(seen.at(-1) ?? {}, {});
 	});
 
@@ -1281,7 +1222,7 @@ describe("the World's counted work (round 3)", () => {
 		await store.putParty({ workspace: pi, party: { kind: "group", group }, source: by }, context);
 		await store.addToGroup({ group, person, source: by }, context);
 		const get = t.mock.method(engine.c.groupMembers.index("byPerson"), "get");
-		const attached = await engine.attachGroup(group, { kind: "person", person }, quiet, context);
+		const attached = await engine.attachGroup(group, { kind: "person", person }, quiet);
 		const reads = get.mock.calls.filter(({ arguments: [key] }) => key === person).length;
 		attached?.detach();
 		assert.equal(reads, 1);

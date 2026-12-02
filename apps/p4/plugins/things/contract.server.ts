@@ -353,7 +353,7 @@ export const ThingsStore = local("things.store", {
 		/**
 		 * One cell (item 112, target §11): the manual row of `party`'s `tick` on `thing` written in `workspace`, given or
 		 * withheld (`gives`), or gone (`gives` left out); every other source's rows of the cell stay. With `caller` (a
-		 * person's or an agent's `Workspace.setTick`), checked in the write's operation: `thing` is the workspace or
+		 * person's or an agent's `Workspace.setTick`), checked at the write's turn: `thing` is the workspace or
 		 * available there.
 		 */
 		setTick: method(
@@ -361,7 +361,7 @@ export const ThingsStore = local("things.store", {
 		),
 		/**
 		 * Puts a person, a group or one session's agent into a workspace. With `caller` (a person's or an agent's
-		 * `Workspace.putIn`), checked in the write's operation: the picker offers them the party there.
+		 * `Workspace.putIn`), checked at the write's turn: the picker offers them the party there.
 		 */
 		putParty: method(obj({ workspace: str(), party: Party, source: Source, caller: opt(Caller) })),
 		/** Takes a party put into a workspace out of it. */
@@ -391,7 +391,7 @@ export const ThingsStore = local("things.store", {
 		/**
 		 * Writes an invite link into `workspace` (target §10; see `Workspace.invite`) made by `by` (a person or an agent,
 		 * kept to check again at redemption; or an automated source); answers `<invite>.<secret>`. With `caller` (a
-		 * person's or an agent's `Workspace.invite`), the group's manager check is asked in the write's operation.
+		 * person's or an agent's `Workspace.invite`), the group's manager check is asked at the write's turn.
 		 */
 		createInvite: method(
 			obj({
@@ -408,7 +408,7 @@ export const ThingsStore = local("things.store", {
 		),
 		/**
 		 * Redeems invite link `link` (`<invite>.<secret>`) for signed-in person `person`, or for a new person: rechecked
-		 * in the write's operation (its maker's Manage people there, its group's manager check), then put in as it says.
+		 * at the write's turn (its maker's Manage people there, its group's manager check), then put in as it says.
 		 * Answers `refused`, `joined` (the signed-in person), or `made` (the new person; for a one-use link the same one
 		 * again until `spendInvite`).
 		 */

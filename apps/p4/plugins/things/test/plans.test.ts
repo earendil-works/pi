@@ -164,14 +164,14 @@ describe("the plans of the things store's queries", () => {
 					}
 				}
 			}
-			// A guest's redemption finds the Guests group by both its manager and `outside` (index `outside_of`), never
-			// through the workspace's other groups.
+			// A guest's redemption finds the Guests group in the groups cache by its manager and `outside` (index
+			// `outsideOf`, mirroring `outside_of`): no read of the groups table by manager.
 			const guestPlans = await plansOf(async () => {
 				const link = await things.createInvite({ workspace: other, name: "z", role: "guest", by }, context);
 				await things.redeemInvite({ link }, context);
 			});
 			assert.ok(
-				guestPlans.some((plan) => plan.some((step) => step.includes("outside_of (managedByKey=? AND outside=?)"))),
+				!guestPlans.some((plan) => plan.some((step) => /by_manager|outside_of/.test(step))),
 				guestPlans.map((plan) => plan.join(" | ")).join("\n"),
 			);
 			// Of everything read since the start, no table of the store is read whole.

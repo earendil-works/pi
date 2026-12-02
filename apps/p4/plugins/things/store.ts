@@ -1,8 +1,10 @@
 // The things store (`ThingsStore`): the only writer of the things plugin's tables (data model F: on disk only what
 // people set), their named queries, every write, and the World (`world.ts`): the tables in memory (`caches.ts`) with
 // the rules and views over them, which its object owns and hands admissions through `AccessHandles`. Every write is one
-// transaction, run one at a time, and followed by the World before the write answers, so a caller's next admission sees
-// it; the World and the writes see the kinds as one snapshot, installed in the World's queue. Effects come after the
+// transaction; one a rule allows is decided in its commit step (`tx.check`: the rules over the caches through the
+// step, `judge.ts`), and the World follows every commit before the write answers, so a caller's next admission sees
+// it. The World sees the kinds as the snapshot the store installs at each registry change; a check reads the
+// registries now. Each kind's summary in use is judged synchronously (`summaries.ts`). Effects come after the
 // commit: the `deleted` hooks of what it removed (`lifecycle.ts`), the sign-ins of the persons it removed
 // (`sign-outs.ts`), a kind's one thing made again (`one.ts`). Pi and the machine owner's person are made at the first
 // start. The writes themselves are the tree's (`tree.ts`), the tick rows' (`ticks.ts`), the people's (`people.ts`), the
@@ -10,6 +12,7 @@
 
 import {
 	and,
+	type CheckRead,
 	type Context,
 	type Ctx,
 	eq,
@@ -20,14 +23,13 @@ import {
 	type P4Principal,
 	prefix,
 	query,
-	reportError,
 	type Schema,
 	type StoreSelf,
 	type TableItem,
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { type Caches, openCaches } from "./caches.ts";
+import { openCaches, readsOf } from "./caches.ts";
 import { callerOfKey } from "./callers.ts";
 import { Cleanup } from "./cleanup.ts";
 import {
@@ -44,18 +46,20 @@ import {
 } from "./contract.server.ts";
 import { type Caller, type Party, partyKey, WORKSPACE_KIND } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
-import { InviteWrites, makeCheck, redeemCheck } from "./invites.ts";
+import { InviteWrites, inviteRefusal, makeCheck } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
+import { type Asks, Judge, stepAccess } from "./judge.ts";
 import type { KindInfo } from "./kind.ts";
 import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
 import { type Kinds, lookupOf } from "./lookup.ts";
 import { type MakeStore, make } from "./make.ts";
-import { catalogOf } from "./makes.ts";
+import { catalogOf, type MakeCatalog } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { MarkWrites } from "./my-marks.ts";
 import { OneSeeding } from "./one.ts";
 import { type MadeNow, PendingMakesRun } from "./pending-makes.ts";
 import {
+	addToGroupRefusal,
 	GroupColumns,
 	GroupMembers,
 	Groups,
@@ -64,12 +68,12 @@ import {
 	PersonColumns,
 	Persons,
 } from "./people.ts";
-import { namesOf, offeredTo, offers, type PickerReads } from "./picker.ts";
+import { namesOf, offeredTo, offers } from "./picker.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
-import { type FactsKind, RowFacts } from "./row-facts.ts";
+import { RowFacts } from "./row-facts.ts";
 import { serveSignOuts } from "./sign-outs.ts";
-import { SummariesInUse } from "./summaries-in-use.ts";
+import { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 import {
 	type Changes,
@@ -88,12 +92,36 @@ import {
 	Workspaces,
 } from "./tables.ts";
 import { type MakeTarget, TickWrites } from "./ticks.ts";
-import { TreeWrites } from "./tree.ts";
+import { archivedRefusal, linkRefusal, moveRefusal, putPartyRefusal, type TreeKinds, TreeWrites } from "./tree.ts";
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
-import { type Asks, World } from "./world.ts";
+import { World } from "./world.ts";
 
-/** A write checked first, in the same turn of the World's queue: whether it may run, and what it answers if not. */
-export type Checked<R> = { allowed(asks: Asks): Promise<boolean>; refused(): R };
+/**
+ * A caller's permission for a write: whether it may (asked over the caches through the write's step), and what the
+ * write answers if not (or throws).
+ */
+export type Permission<R> = { allowed(asks: Asks): boolean; refused(): R };
+
+/**
+ * A write's check, decided at its turn in its commit step (`tx.check`): the caller's permission first (none for
+ * server code), then the write's structure (`structure` throws why it may not run: a missing or wrong target, ...),
+ * so a caller the permission refuses learns nothing of the targets. Such a write's body only stages. A write only
+ * server code or the store makes has no check: it refuses in its body, which holds the store's line through its commit
+ * step, so its refusal is decided at its turn too.
+ */
+export type Checked<R> = { readonly permission?: Permission<R>; readonly structure?: (asks: Asks) => void };
+
+/** Puts a check into the running write (`checkIn`): a write that reads what its check needs first (an invite's row). */
+export type CheckIn = <R>(checked: Checked<R>) => void;
+
+/** A check's refusal, thrown in the commit step: the write answers what the check's `refused` gives. */
+class Refused {
+	readonly refused: () => unknown;
+
+	constructor(refused: () => unknown) {
+		this.refused = refused;
+	}
+}
 
 /** The key of the install's default home view's one row (`things.home`). */
 const HOME = "home";
@@ -123,8 +151,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const q = namedQueries(self, t);
 		const caches = openCaches(self, t);
 		const people = new PeopleWrites(t);
-		// The kinds as the World and the writes see them: one snapshot, installed inside the World's queue when the
-		// registry changes (`kindsChanged`), so an operation never mixes two generations of a kind.
+		// The kinds as the World sees them: one snapshot, installed at each registry change (`kindsChanged`), so a
+		// question of the World never mixes two generations of a kind.
 		let installed: ReadonlyMap<string, TableItem<KindInfo>> | undefined;
 		// The interfaces' owners installed with them: what a kind is listed as implementing follows its owner.
 		let installedOwners: OwnerHistories | undefined;
@@ -142,52 +170,95 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			lookup ??= lookupOf(new Map([...kindTable(), [WORKSPACE_KIND, WORKSPACE_ITEM]]), ownerTable());
 			return lookup;
 		};
+		const kindItem = (kind: string): TableItem<KindInfo> | undefined =>
+			kind === WORKSPACE_KIND ? WORKSPACE_ITEM : kindTable().get(kind);
 		const kindOf = (kind: string): TableItem<KindInfo> => {
-			const item = kind === WORKSPACE_KIND ? WORKSPACE_ITEM : kindTable().get(kind);
+			const item = kindItem(kind);
 			if (item === undefined) throw invalid("args", `things: no kind ${kind}`);
 			return item;
 		};
 		const workspaceKind = (kind: string) => workspaceKinds.value.get(kind)?.value;
 		const cleanup = new Cleanup(t);
-		const grants = new TickWrites(t, kindOf, (name) =>
+		const grants = new TickWrites(t, caches, kindItem, (name) =>
 			makeTargetOf(kindTable(), workspaceKinds.value, interfaces.value, name),
 		);
-		const tree = new TreeWrites(t, { kind: kindOf, workspaceKind }, grants, cleanup);
-		const invites = new InviteWrites(t, tree, people);
+		const treeKinds: TreeKinds = { kind: kindOf, workspaceKind };
+		const tree = new TreeWrites(t, caches, treeKinds, grants, cleanup);
+		const invites = new InviteWrites(t, caches, tree, people);
 		const marksRegistry = self.registry(ThingMarks);
 		const marks = new MarkWrites(t, () => marksRegistry.value);
-		// Each kind's summary in use, judged against the form recorded for the kind; told every registry change at once.
-		const summaries = new SummariesInUse(
-			t,
-			(fn, ctx) => self.tx(fn, ctx),
-			() => {
-				// A summary in use changed: the stored rows migrate, and the views reading summaries read anew.
-				migrate();
-				world?.views.redeclared();
-			},
+		// Each kind's summary in use, judged against the form recorded for the kind (one commit records a new one).
+		const summaries = new Summaries(caches.forms, (kind, form, ctx) =>
+			self.tx(async (tx) => tx.put(t.summaryForms, { kind, ...form }), ctx),
 		);
-		const notifySummaries = () => {
-			if (live === undefined) return;
-			const declared: [string, SummaryDeclaration][] = [];
+		// Every registered kind's declared summary now, judged; the views reading summaries resolve again if one in use
+		// changed. Answers whether one did.
+		const notifySummaries = (ctx: Context): boolean => {
+			const declared = new Map<string, SummaryDeclaration>();
 			for (const [name, { value }] of kinds.value)
-				if (value.summary !== undefined) declared.push([name, value.summary]);
+				if (value.summary !== undefined) declared.set(name, value.summary);
 			for (const [name, { value }] of workspaceKinds.value) {
-				if (value.summary !== undefined) declared.push([name, value.summary]);
+				if (value.summary !== undefined) declared.set(name, value.summary);
 			}
-			summaries.notify(declared, live);
+			return summaries.notify(declared, ctx);
 		};
-		// A kind's rows and summary as the facts' writes and the summaries' migration read them: the registries' now.
+		// A kind's summary as its registry declares it now.
 		const declaredKind = (name: string) => kinds.value.get(name)?.value ?? workspaceKinds.value.get(name)?.value;
-		const factsKind = (name: string): FactsKind | undefined => {
-			const declared = declaredKind(name);
-			if (declared === undefined) return undefined;
-			const summary = declared.summary === undefined ? undefined : summaries.of(name);
-			return { of: kinds.value.has(name) ? "thing" : "workspace", summary };
+		const facts = new RowFacts(
+			t,
+			caches,
+			(name) => (kinds.value.has(name) ? "thing" : workspaceKinds.value.has(name) ? "workspace" : undefined),
+			summaries,
+		);
+		// What a step check reads the kinds and the Make catalog as: the registries now, built again when one changed.
+		let checkKinds:
+			| { readonly of: readonly unknown[]; readonly kinds: Kinds; readonly catalog: MakeCatalog }
+			| undefined;
+		const kindsForChecks = () => {
+			const of = [kinds.value, workspaceKinds.value, interfaces.value];
+			if (checkKinds === undefined || of.some((value, i) => value !== checkKinds!.of[i])) {
+				checkKinds = {
+					of,
+					kinds: lookupOf(new Map([...kinds.value, [WORKSPACE_KIND, WORKSPACE_ITEM]]), interfaces.value),
+					catalog: catalogOf(kinds.value, workspaceKinds.value, interfaces.value),
+				};
+			}
+			return checkKinds;
 		};
-		const facts = new RowFacts(t, {
-			kind: factsKind,
-			names: () => [...kinds.value.keys(), ...workspaceKinds.value.keys()],
-		});
+		// The grants a kind cannot read, as checks meet them: reported once each for the store attempt's life.
+		const checkReported = new Set<string>();
+		/** The rules over the caches through a step check's `read` (a memo for that one check). */
+		const judgeOf = (read: CheckRead): Judge => {
+			const reads = readsOf(caches, read);
+			const now = kindsForChecks();
+			// A check runs in a write's commit, so once the store is live.
+			const context = live!;
+			return new Judge({
+				reads,
+				kinds: () => now.kinds,
+				catalog: () => now.catalog,
+				accessOf: stepAccess(reads, now.kinds, checkReported, context),
+				reported: checkReported,
+				context,
+			});
+		};
+		/** Puts `checked` into `tx`: decided at the write's turn, a refused permission answering what its `refused` gives. */
+		const checkIn = <R>(tx: Tx, { permission, structure }: Checked<R>): void => {
+			tx.check((read) => {
+				const asks = judgeOf(read);
+				if (permission !== undefined && !permission.allowed(asks)) throw new Refused(permission.refused);
+				structure?.(asks);
+			});
+		};
+		/** `permission` for a caller over the wire (none for server code), then `structure`. */
+		const guarded = <R>(
+			caller: Caller | undefined,
+			permission: (caller: Caller) => Permission<R>,
+			structure: (asks: Asks) => void,
+		): Checked<R> =>
+			caller === undefined || caller.kind === "server"
+				? { structure }
+				: { permission: permission(caller), structure };
 		// Set by `open`, before the store goes live: its own members (writes, the picker, `answerOf`) run only once
 		// live, so they read it set (`world!`); the handles other objects call may come before, so they ask
 		// (`world?.`).
@@ -204,7 +275,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						kinds: kindsNow,
 						catalog,
 						marks: () => marksRegistry.value,
-						summaries: (kind) => factsKind(kind)?.summary,
+						summaries,
 					},
 					ctx,
 				);
@@ -222,15 +293,15 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			get open() {
 				return world?.open === true;
 			},
-			attach: async (workspace, caller, observer, ctx) => world?.attach(workspace, caller, observer, ctx),
-			answer: async (workspace, thing, caller, ctx) => world?.answerNow(workspace, thing, caller, ctx),
-			group: async (group, caller, observer, ctx) => world?.attachGroup(group, caller, observer, ctx),
+			attach: async (workspace, caller, observer) => world?.attach(workspace, caller, observer),
+			answer: async (workspace, thing, caller) => world?.answerNow(workspace, thing, caller),
+			group: async (group, caller, observer) => world?.attachGroup(group, caller, observer),
 		});
 		// The store's own context while it is live: what effects after a commit and a kind's one thing run under.
 		let live: Ctx<P4Principal> | undefined;
 		/**
-		 * One write: its transaction under `ctx`, one at a time (`World.commit`), which the World follows before the
-		 * write answers; then its effects (the file's head).
+		 * One write: its transaction under `ctx`, its check (when given) decided in its commit step, the World following
+		 * the commit before the write answers; then its effects (the file's head).
 		 */
 		const write = async <R>(
 			fn: (tx: Tx, changes: Changes) => Promise<R>,
@@ -239,8 +310,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		): Promise<R> => {
 			const retired: Retired[] = [];
 			const signedOut: string[] = [];
-			const transaction = () =>
-				self.tx(async (tx) => {
+			let result: R;
+			try {
+				result = await self.tx(async (tx) => {
+					if (checked !== undefined) checkIn(tx, checked);
 					const retiring: Retiring = {
 						sources: new Set(),
 						things: new Set(),
@@ -259,11 +332,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					if (signedOut.length > 0) signOuts.endIn(tx, signedOut);
 					return result;
 				}, ctx);
-			// The store is live while it writes, so its World opened. A checked write is asked in the same turn.
-			const result =
-				checked === undefined
-					? await world!.commit(transaction)
-					: await world!.commitIf(checked.allowed, transaction, checked.refused);
+			} catch (error) {
+				// Its check refused it: what the check answers is the write's (`Checked<R>`, or one `checkIn` put in).
+				if (error instanceof Refused) return error.refused() as R;
+				throw error;
+			}
 			// The `made` still pending for what the write removed: aborted, once for all of them.
 			if (retired.length > 0 && live !== undefined) {
 				pendingRun.removed(new Set(retired.map((row) => row.thing)), live);
@@ -316,7 +389,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			workspaceKinds: () => workspaceKinds.value,
 			hooks: () => hooks.value,
 			write: (fn, ctx, checked) => write(fn, ctx, checked),
-			makes: async (workspace, caller, ctx) => world!.answerNow(workspace, workspace, caller, ctx)?.makes ?? [],
+			makes: async (workspace, caller) => world!.answerNow(workspace, workspace, caller)?.makes ?? [],
 			tree,
 			pending: pendingRun,
 		};
@@ -326,70 +399,44 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			make: makeStore,
 		});
 		const signOuts = serveSignOuts(self, { signOuts: signOutsRegistry, incarnation });
-		// The summaries' migration, one run at a time, again when a registration changed while one ran.
-		let migrating: Promise<void> | undefined;
-		let again = false;
-		const migrate = () => {
-			if (live === undefined) return;
-			if (migrating !== undefined) {
-				again = true;
-				return;
-			}
-			const ctx = live;
-			migrating = (async () => {
-				do {
-					again = false;
-					await facts.migrate((fn, c) => write(fn, c), ctx);
-				} while (again);
-			})()
-				.catch((error) => {
-					// The store attempt ended meanwhile (a reload, a stop): its next attempt migrates what is left.
-					if (ctx.abortSignal?.aborted !== true)
-						reportError("things: the summaries' migration failed", error, ctx);
-				})
-				.finally(() => {
-					migrating = undefined;
-				});
-		};
 		self.onLive(async (ctx) => {
 			live = ctx;
-			notifySummaries();
-			migrate();
+			if (notifySummaries(ctx)) world?.views.redeclared();
 			await seeding.all(ctx);
 		});
-		// The kinds and the interfaces' owners now, installed in the World's queue (one generation per write).
-		const installKinds = async () => {
+		// The kinds and the interfaces' owners now, installed as the World's snapshot; answers whether they changed
+		// (the World then asked every view and resolved its views again).
+		const installKinds = (): boolean => {
 			const snapshot = kinds.value;
 			const owners = interfaces.value;
 			// The registries tell their value as the store goes live too: the snapshot in use changes nothing.
-			if (snapshot === kindTable() && owners === ownerTable()) return;
-			const install = () => {
-				installed = snapshot;
-				installedOwners = owners;
-				lookup = undefined;
-			};
-			if (world === undefined) install();
-			else await world.kindsChanged(install);
+			if (snapshot === kindTable() && owners === ownerTable()) return false;
+			installed = snapshot;
+			installedOwners = owners;
+			lookup = undefined;
+			world?.kindsChanged();
+			return true;
 		};
-		// A plugin loaded, reloaded or removed: the new kinds are installed in the World's queue, ticks read anew, every
-		// view asked again; a kind's one thing made (a delete waiting for the kind wakes on the registries
-		// itself, in its job).
-		self.on(kinds, async () => {
-			notifySummaries();
-			await installKinds();
-			migrate();
+		// A plugin loaded, reloaded or removed: the summaries judged, the new kinds installed (ticks read anew, every
+		// view asked again, the World's views resolved again); a kind's one thing made (a delete waiting for the kind
+		// wakes on the registries itself, in its job).
+		self.on(kinds, async (_kinds, ctx) => {
+			const summariesChanged = notifySummaries(ctx);
+			if (!installKinds() && summariesChanged) world?.views.redeclared();
 			if (live !== undefined) await seeding.all(live);
 		});
 		// An interface's owner registered, gone or replaced: what each kind is listed as implementing (answers, the
 		// interfaces' Make offers) follows it, installed as the kinds are.
-		self.on(interfaces, () => installKinds());
+		self.on(interfaces, () => {
+			installKinds();
+		});
 		// A mark declared or gone: the views naming marks resolve again.
 		self.on(marksRegistry, () => world?.views.redeclared());
-		// A workspace kind registered or gone: the World's catalog follows it.
-		self.on(workspaceKinds, async () => {
-			notifySummaries();
-			await world?.catalogChanged();
-			migrate();
+		// A workspace kind registered or gone: its summary judged, the World's catalog follows it (and resolves its views
+		// again).
+		self.on(workspaceKinds, (_kinds, ctx) => {
+			notifySummaries(ctx);
+			world?.catalogChanged();
 		});
 		return {
 			...q,
@@ -399,20 +446,32 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				write(
 					(tx) => tree.link(tx, args),
 					ctx,
-					caller === undefined || caller.kind === "server" ? undefined : linkCheck(caches, args, caller, ctx),
+					guarded(
+						caller,
+						(c) => linkCheck(args, c),
+						(asks) => linkRefusal(asks.reads, treeKinds, args),
+					),
 				),
 			unlink: (args, ctx) => write((tx, changes) => tree.unlink(tx, changes, args), ctx),
 			move: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => tree.move(tx, args),
 					ctx,
-					caller === undefined || caller.kind === "server" ? undefined : moveCheck(caches, args, caller, ctx),
+					guarded(
+						caller,
+						(c) => moveCheck(args, c),
+						(asks) => moveRefusal(asks.reads, treeKinds, args),
+					),
 				),
 			setArchived: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => tree.setArchived(tx, args),
 					ctx,
-					caller === undefined || caller.kind === "server" ? undefined : linkHere(args.parent, caller, ctx),
+					guarded(
+						caller,
+						(c) => linkHere(args.parent, c),
+						(asks) => archivedRefusal(asks.reads, args),
+					),
 				),
 			archivedOf: ({ workspaces }, ctx) => archivedOf(q, workspaces, ctx),
 			madePending: pendingRun.madePending(self),
@@ -432,56 +491,69 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			setTicks: ({ source, ticks: rows }, ctx) => write((tx) => grants.setTicks(tx, source, rows), ctx),
 			setTick: ({ caller, ...args }, ctx) =>
 				write(
-					(tx) => grants.setTick(tx, args),
+					(tx) => grants.setTick(tx, args, grants.cellOf(caches, args)),
 					ctx,
-					caller === undefined || caller.kind === "server" || args.thing === args.workspace
-						? undefined
-						: hereCheck(args, ctx),
+					// A workspace's own cell is given by Manage ticks there (the method's tick): nothing to see first.
+					guarded(
+						args.thing === args.workspace ? undefined : caller,
+						() => hereCheck(args),
+						(asks) => {
+							const cell = grants.cellOf(asks.reads, args);
+							if (cell.kind === "refused") throw cell.error;
+						},
+					),
 				),
 			putParty: ({ caller, ...args }, ctx) =>
 				write(
-					(tx) => tree.putParty(tx, args),
+					async (tx) => tree.putIn(tx, args),
 					ctx,
-					caller === undefined || caller.kind === "server"
-						? undefined
-						: offered(pickerReads(world!, q), { workspace: args.workspace, caller, party: args.party }, ctx),
+					guarded(
+						caller,
+						(c) => offered({ workspace: args.workspace, caller: c, party: args.party }),
+						(asks) => putPartyRefusal(asks.reads, args),
+					),
 				),
 			removeParty: (args, ctx) => write(async (tx) => tree.removeParty(tx, args), ctx),
 			createPerson: (args, ctx) => write((tx) => people.createPerson(tx, args), ctx),
 			makeGroup: (args, ctx) => write((tx) => people.makeGroup(tx, args), ctx),
 			makeWorkspaceGroup: ({ workspace, name, source }, ctx) =>
 				write(async (tx) => {
-					await tree.mustBeWorkspace(tx, workspace);
+					tree.mustBeWorkspace(workspace);
 					const group = await people.makeGroup(tx, {
 						name,
 						managedBy: { kind: "workspace", workspace },
 						outside: false,
 					});
-					await tree.putParty(tx, { workspace, party: { kind: "group", group }, source });
+					tree.putParty(tx, { workspace, party: { kind: "group", group }, source });
 					return group;
 				}, ctx),
 			addToGroup: ({ caller, ...args }, ctx) =>
 				write(
-					(tx) => people.addToGroup(tx, args),
+					async (tx) => people.addToGroup(tx, args),
 					ctx,
-					caller === undefined || caller.kind === "server"
-						? undefined
-						: offered(pickerReads(world!, q), { caller, party: { kind: "person", person: args.person } }, ctx),
+					guarded(
+						caller,
+						(c) => offered({ caller: c, party: { kind: "person", person: args.person } }),
+						(asks) => addToGroupRefusal(asks.reads, args),
+					),
 				),
 			picker: async ({ workspace, caller, query: text }, ctx) => {
-				const w = world!;
-				const reads = pickerReads(w, q);
-				const keys = await offeredTo(reads, (...args) => w.offered(...args), { workspace, caller }, ctx);
-				return namesOf(reads, keys, text);
+				const judge = world!.judge;
+				const keys = await offeredTo(judge, q, { workspace, caller }, ctx);
+				return namesOf(judge.reads, keys, text);
 			},
 			createInvite: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => invites.create(tx, args),
 					ctx,
-					caller === undefined || caller.kind === "server" ? undefined : makeCheck(args.group, caller, ctx),
+					guarded(
+						caller,
+						(c) => makeCheck(args.group, c),
+						(asks) => inviteRefusal(asks.reads, args),
+					),
 				),
 			redeemInvite: ({ link, person }, ctx) =>
-				write((tx) => invites.redeem(tx, link, person), ctx, redeemCheck(t, link, ctx)),
+				write((tx) => invites.redeem(tx, link, person, (checked) => checkIn(tx, checked)), ctx),
 			spendInvite: ({ link, person }, ctx) => write((tx) => invites.spend(tx, link, person), ctx),
 			setProviderGroups: (args, ctx) => write((tx) => people.setProviderGroups(tx, args), ctx),
 			removeFromGroup: (args, ctx) => write((tx) => people.removeFromGroup(tx, args), ctx),
@@ -494,36 +566,39 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			deleteEverythingFrom: ({ source }, ctx) =>
 				write((tx, changes) => cleanup.deleteEverythingFrom(tx, changes, source), ctx),
-			answerOf: async ({ workspace, thing, caller }, ctx) =>
-				world!.answerNow(workspace, thing, callerOfKey(caller), ctx) ?? null,
+			answerOf: async ({ workspace, thing, caller }) =>
+				world!.answerNow(workspace, thing, callerOfKey(caller)) ?? null,
 			setFacts: async (args, ctx) => {
-				// A summary is checked against its kind's summary in use: the one it declares now, judged first.
+				// A summary is written at its kind's summary in use: the one its registry declares now, judged first when a
+				// plugin's start publishes before the store's registry handler ran (its record committed first, queued
+				// ahead of this write).
 				const declared = args.summary === undefined ? undefined : declaredKind(args.kind)?.summary;
-				if (declared !== undefined) await summaries.ready(args.kind, declared, live ?? ctx);
+				if (declared !== undefined && declared !== summaries.of(args.kind)) {
+					if (summaries.judge(args.kind, declared, live ?? ctx)) world?.views.redeclared();
+				}
 				return write((tx) => facts.set(tx, args), ctx);
 			},
 			setMark: ({ person, workspace, ...args }, ctx) =>
-				write(
-					async (tx) => marks.set(tx, { person, ...args }),
-					ctx,
-					letIn(workspace, args.row, { kind: "person", person }, ctx),
-				),
+				write(async (tx) => marks.set(tx, { person, ...args }), ctx, {
+					permission: letIn(workspace, args.row, { kind: "person", person }),
+					structure: () => marks.refusal(args),
+				}),
 		};
 	});
 }
 
-/**
- * The picker's check, asked in the write's operation: the picker offers `caller` the party there; refused with
- * `notOffered`.
- */
-function offered(
-	q: PickerReads,
-	{ workspace, caller, party }: { readonly workspace?: string; readonly caller: Caller; readonly party: Party },
-	ctx: Context,
-): Checked<null> {
+/** The picker's check, at the write's turn: the picker offers `caller` the party there; refused with `notOffered`. */
+function offered({
+	workspace,
+	caller,
+	party,
+}: {
+	readonly workspace?: string;
+	readonly caller: Caller;
+	readonly party: Party;
+}): Permission<null> {
 	return {
-		allowed: (asks) =>
-			offers(q, asks.offered, { ...(workspace === undefined ? {} : { workspace }), caller, party }, ctx),
+		allowed: (asks) => offers(asks, { ...(workspace === undefined ? {} : { workspace }), caller, party }),
 		refused: () => {
 			throw invalid("args", `things: ${partyKey(party)} is not offered to the caller here`, {
 				message: messages.message("notOffered"),
@@ -533,15 +608,12 @@ function offered(
 }
 
 /**
- * A cell's check (`Workspace.setTick`, target §8: Manage ticks sets ticks on every thing here), asked in the write's
- * operation: `thing` is available in `workspace` (linked here, or coming down and not hidden). Refused with `notHere`.
+ * A cell's check (`Workspace.setTick`, target §8: Manage ticks sets ticks on every thing here), at the write's turn:
+ * `thing` is available in `workspace` (linked here, or coming down and not hidden). Refused with `notHere`.
  */
-function hereCheck(
-	{ workspace, thing }: { readonly workspace: string; readonly thing: string },
-	ctx: Context,
-): Checked<null> {
+function hereCheck({ workspace, thing }: { readonly workspace: string; readonly thing: string }): Permission<null> {
 	return {
-		allowed: async (asks) => asks.available(workspace, thing, ctx),
+		allowed: (asks) => asks.available(workspace, thing),
 		refused: () => {
 			throw invalid("args", `things: ${thing} is not available in ${workspace}`, {
 				message: messages.message("notHere"),
@@ -551,26 +623,24 @@ function hereCheck(
 }
 
 /**
- * Linking's check (target §8, §14 "Linkable"), asked in the write's operation: `thing` linked in a workspace above
- * `workspace` (its path) where `caller` has Link and is let in on the thing, and available in `workspace` (not hidden
- * on its way down); `Workspace.linkThing` is given only with Link here. Refused with `mayNotLink`. Only the workspaces
- * above are asked, one keyed read of the link each (the line's depth), never the thing's other links.
+ * Linking's check (target §8, §14 "Linkable"), at the write's turn: `thing` linked in a workspace above `workspace` (its
+ * path) where `caller` has Link and is let in on the thing, and available in `workspace` (not hidden on its way down);
+ * `Workspace.linkThing` is given only with Link here. Refused with `mayNotLink`. Only the workspaces above are asked,
+ * one keyed read of the link each (the line's depth), never the thing's other links.
  */
 function linkCheck(
-	c: Caches,
 	{ workspace, thing }: { readonly workspace: string; readonly thing: string },
 	caller: Caller,
-	ctx: Context,
-): Checked<null> {
+): Permission<null> {
 	return {
-		allowed: async (asks) => {
-			const line = c.workspaces.get({ workspace });
-			if (line === undefined || !asks.available(workspace, thing, ctx)) return false;
-			for (let at = line.parent; at !== ""; at = c.workspaces.get({ workspace: at })?.parent ?? "") {
-				if (c.links.get({ workspace: at, thing }) === undefined) continue;
-				const there = asks.answer(at, at, caller, ctx);
-				if (there?.ticks.includes("link") === true && asks.answer(at, thing, caller, ctx) !== undefined)
-					return true;
+		allowed: (asks) => {
+			const { workspaces, links } = asks.reads;
+			const line = workspaces.get({ workspace });
+			if (line === undefined || !asks.available(workspace, thing)) return false;
+			for (let at = line.parent; at !== ""; at = workspaces.get({ workspace: at })?.parent ?? "") {
+				if (links.get({ workspace: at, thing }) === undefined) continue;
+				const there = asks.answer(at, at, caller);
+				if (there?.ticks.includes("link") === true && asks.answer(at, thing, caller) !== undefined) return true;
 			}
 			return false;
 		},
@@ -583,26 +653,24 @@ function linkCheck(
 }
 
 /**
- * Moving's check (target §8, `moveThing`), asked in the write's operation: Link in `workspace` and in `from`, the
- * caller let in on `thing` at `from`, and, when `from` is above `workspace` (on its path, keyed: O(depth)), the thing
- * available in `workspace` (not hidden on its way down). Refused with `mayNotMove`.
+ * Moving's check (target §8, `moveThing`), at the write's turn: Link in `workspace` and in `from`, the caller let in on
+ * `thing` at `from`, and, when `from` is above `workspace` (on its path, keyed: O(depth)), the thing available in
+ * `workspace` (not hidden on its way down). Refused with `mayNotMove`.
  */
 function moveCheck(
-	c: Caches,
 	{ workspace, from, thing }: { readonly workspace: string; readonly from: string; readonly thing: string },
 	caller: Caller,
-	ctx: Context,
-): Checked<null> {
+): Permission<null> {
 	return {
-		allowed: async (asks) => {
-			const link = async (at: string) => asks.answer(at, at, caller, ctx)?.ticks.includes("link") === true;
-			if (!(await link(workspace)) || !(await link(from))) return false;
-			if (asks.answer(from, thing, caller, ctx) === undefined) return false;
-			const line = c.workspaces.get({ workspace });
-			const above = c.workspaces.get({ workspace: from });
+		allowed: (asks) => {
+			const link = (at: string) => asks.answer(at, at, caller)?.ticks.includes("link") === true;
+			if (!link(workspace) || !link(from)) return false;
+			if (asks.answer(from, thing, caller) === undefined) return false;
+			const line = asks.reads.workspaces.get({ workspace });
+			const above = asks.reads.workspaces.get({ workspace: from });
 			if (line === undefined) return false;
 			const below = above !== undefined && line.pathText.startsWith(above.pathText);
-			return !below || asks.available(workspace, thing, ctx);
+			return !below || asks.available(workspace, thing);
 		},
 		refused: () => {
 			throw invalid("args", `things: no Link where ${thing} is and here`, {
@@ -613,23 +681,22 @@ function moveCheck(
 }
 
 /**
- * `caller` let in on `thing` in `workspace` (a workspace's own: `thing` is it), asked in the write's operation (a
- * person's mark on a row they see there); refused with `notGiven` alike for a row they don't see and one that doesn't
- * exist.
+ * `caller` let in on `thing` in `workspace` (a workspace's own: `thing` is it), at the write's turn (a person's mark on
+ * a row they see there); refused with `notGiven` alike for a row they don't see and one that doesn't exist.
  */
-function letIn<R>(workspace: string, thing: string, caller: Caller, ctx: Context): Checked<R> {
+function letIn<R>(workspace: string, thing: string, caller: Caller): Permission<R> {
 	return {
-		allowed: async (asks) => asks.answer(workspace, thing, caller, ctx) !== undefined,
+		allowed: (asks) => asks.answer(workspace, thing, caller) !== undefined,
 		refused: () => {
 			throw forbidden(`things: ${thing} is not given in ${workspace}`, { message: messages.message("notGiven") });
 		},
 	};
 }
 
-/** Link in `workspace` for `caller`, asked in the write's operation (archiving a workspace right below, target §8). */
-function linkHere<R>(workspace: string, caller: Caller, ctx: Context): Checked<R> {
+/** Link in `workspace` for `caller`, at the write's turn (archiving a workspace right below, target §8). */
+function linkHere<R>(workspace: string, caller: Caller): Permission<R> {
 	return {
-		allowed: async (asks) => asks.answer(workspace, workspace, caller, ctx)?.ticks.includes("link") === true,
+		allowed: (asks) => asks.answer(workspace, workspace, caller)?.ticks.includes("link") === true,
 		refused: () => {
 			throw forbidden(`things: no Link in ${workspace}`, { message: messages.message("notGiven") });
 		},
@@ -681,7 +748,7 @@ function madeOf(
 ): MadeNow {
 	const own = hooks.get(make.kind)?.value;
 	const schema =
-		make.of === "thing" ? kinds.get(make.kind)?.value.input : readsOf(workspaceKinds.get(make.kind)?.value);
+		make.of === "thing" ? kinds.get(make.kind)?.value.input : madeReadsOf(workspaceKinds.get(make.kind)?.value);
 	if (own === undefined || schema === undefined) return ABSENT;
 	const reason = checkValue(schema, make.input);
 	if (reason !== undefined) return { kind: "unfit", reason };
@@ -689,7 +756,7 @@ function madeOf(
 }
 
 /** What a workspace kind's `made` reads: its resolved input, else its input. */
-function readsOf(info: WorkspaceKindInfo | undefined): Schema | undefined {
+function madeReadsOf(info: WorkspaceKindInfo | undefined): Schema | undefined {
 	return info === undefined ? undefined : (info.resolved ?? info.input);
 }
 
@@ -731,11 +798,6 @@ function makeTargetOf(
 
 /** An interface's Make tick's target (see `makeTargetOf`). */
 const INTERFACE_TARGET: MakeTarget = { kind: "interface" };
-
-/** What the picker reads (`picker.ts`): the World's caches and meetings, and the store's directory. */
-function pickerReads(world: World, q: ReturnType<typeof namedQueries>): PickerReads {
-	return { c: world.c, meetings: (keys, party) => world.meetings(keys, party), q };
-}
 
 /** Every named query of the store, each with the index its condition and order search. */
 function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {

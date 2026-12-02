@@ -1,0 +1,432 @@
+// The questions the things layer's rules answer about one state of the tables (`rules.ts` over `entries.ts`): what a
+// caller gets for a thing in a workspace, whether a thing is available there at all, whom the picker offers, where a
+// caller and a party meet, and whether a caller passes a group's manager check. One rule set, two readers: the World
+// asks it over the caches as adopted, with its memos (`world.ts`); a write's step check asks it over the caches through
+// its step (`tx.check`'s `read`: the group's earlier steps laid over them), with a memo that lives for that one check
+// (`stepAccess`), never the World's (they follow adopted commits only). A check computes the target's path (each
+// ancestor's links, members, switches and tick rows) and the caller's parties, never what is below.
+
+import type { Context } from "@earendil-works/p4/v1";
+import type { Reads, WorkspaceLine } from "./caches.ts";
+import type { Asker } from "./callers.ts";
+import { AGENTS, type Caller, type ManagedBy, partyKey } from "./contract.ts";
+import { entriesOf, personOf } from "./entries.ts";
+import type { Kinds } from "./lookup.ts";
+import { type MakeCatalog, type MakeRows, type Makes, makesOf, NO_GUESTS, ownerMakesOf } from "./makes.ts";
+import {
+	ABOVE_THE_ROOT,
+	type Answer,
+	accessHere,
+	agentCounts,
+	answerOf,
+	type Counted,
+	GONE,
+	type KindsLookup,
+	NOBODY,
+	type OwnHere,
+	ownAnswerOf,
+	ownerAnswer,
+	ownerOwnAnswer,
+	ownHere,
+	type PersonEntries,
+	personCounts,
+	type ThingHere,
+	type WorkspaceAccess,
+	type WorkspaceEntries,
+} from "./rules.ts";
+import type { AppInfo } from "./workspace.ts";
+
+/**
+ * What a check inside a write's commit asks (`tx.check`, through a `Judge` over the step's reads): the answer a caller
+ * gets for a thing now, whether a thing is available in a workspace at all (not hidden on its way there), what the
+ * picker offers, the group manager check; and the reads themselves.
+ */
+export type Asks = {
+	readonly reads: Reads;
+	answer(workspace: string, thing: string, caller: Caller): Answer | undefined;
+	available(workspace: string, thing: string): boolean;
+	offered: Offered;
+	meetings(keys: readonly string[], party: string): ReadonlySet<string>;
+	/**
+	 * Whether `caller` passes group `group`'s manager check now (target §10; the group view's `change`, not live): the
+	 * server always; Manage people at the managing workspace itself for a workspace-managed group; an owner for one
+	 * `people` manage; nobody here for a share's, a provider's or a plugin's. False for a group that doesn't exist.
+	 */
+	mayChange(group: string, caller: Caller): boolean;
+};
+
+/**
+ * What the picker offers `caller` (decision 106): the party keys present in `workspace` (if any) and in each of
+ * `candidates` where the caller counts as present, persons hidden there left out.
+ */
+export type Offered = (
+	workspace: string | undefined,
+	candidates: Iterable<string>,
+	caller: Caller,
+) => ReadonlySet<string>;
+
+/**
+ * Who asks, as the rules read them once per question: the asker, a person's entries (two keyed reads per group, made
+ * once per question), whether they get everything (an owner, the server), and a person's party key (whose withheld
+ * rows take an owner's route too).
+ */
+export type Who = {
+	readonly asker: Asker;
+	readonly entries: PersonEntries | undefined;
+	readonly everything: boolean;
+	readonly personKey: string | undefined;
+};
+
+/**
+ * What an asker's `makes` in a workspace were computed from: its own Make rows, the asker's counted parties there and
+ * the catalog. While all three stand (by identity, the parties name by name) the `makes` are reused (a `Gives` view's).
+ */
+export type MakesBasis = {
+	readonly make: MakeRows;
+	readonly counted: Counted;
+	readonly catalog: MakeCatalog;
+	readonly makes: Makes;
+};
+
+/** Where a caller's `makes` are kept between questions (a `Gives` view's), or none for a one-shot question. */
+export type MakesMemo = { makes: MakesBasis | undefined };
+
+/** What a judge reads: the tables, the kinds and the Make catalog now, and what a workspace ends up with. */
+export type JudgeSources = {
+	readonly reads: Reads;
+	readonly kinds: () => Kinds;
+	readonly catalog: () => MakeCatalog;
+	readonly accessOf: (workspace: string) => WorkspaceAccess;
+	/** The grants a kind cannot read, reported once each (`entries.ts`). */
+	readonly reported: Set<string>;
+	/** What its own work (reports, counters) runs under. */
+	readonly context: Context;
+};
+
+/** The Agents party as the rules count it everywhere (target §11): itself, no named party, under the Agents veto. */
+const THE_AGENTS: Counted = { parties: [AGENTS], named: undefined, guests: false, agent: true };
+
+/** The rules' questions over one read of the tables (see the file's head). */
+export class Judge implements Asks {
+	readonly reads: Reads;
+	readonly #s: JudgeSources;
+
+	constructor(sources: JudgeSources) {
+		this.reads = sources.reads;
+		this.#s = sources;
+	}
+
+	/** What workspace `workspace` ends up with (rules 1 to 3). */
+	accessOf(workspace: string): WorkspaceAccess {
+		return this.#s.accessOf(workspace);
+	}
+
+	/** The answer `caller` gets for `thing` in `workspace` now (`undefined`: nothing). */
+	answer(workspace: string, thing: string, caller: Asker): Answer | undefined {
+		const access = this.accessOf(workspace);
+		const who = this.who(caller);
+		const counted = who.everything ? NOBODY : this.counted(access, who);
+		if (access.own?.id === thing) return this.ownAnswer(workspace, access, who, counted);
+		const given = access.things.get(thing);
+		if (given === undefined) return undefined;
+		return this.thingAnswer(thing, given, this.depths(workspace), who, counted, this.#s.kinds());
+	}
+
+	/** Whether `thing` is available in `workspace` at all (linked here or coming down, not hidden on its way). */
+	available(workspace: string, thing: string): boolean {
+		return this.accessOf(workspace).things.has(thing);
+	}
+
+	/** What the picker offers `caller` (`Offered`). */
+	offered(workspace: string | undefined, candidates: Iterable<string>, caller: Caller): ReadonlySet<string> {
+		const who = this.who(caller);
+		const parties = new Set<string>();
+		const add = (access: WorkspaceAccess) => {
+			for (const party of access.present) if (!access.hidden.has(party)) parties.add(party);
+		};
+		if (workspace !== undefined) add(this.accessOf(workspace));
+		for (const at of candidates) {
+			const access = this.accessOf(at);
+			if (this.counted(access, who) !== NOBODY) add(access);
+		}
+		return parties;
+	}
+
+	mayChange(group: string, caller: Caller): boolean {
+		if (caller.kind === "server") return true;
+		const managedBy = this.reads.groups.get({ group })?.managedBy;
+		return managedBy !== undefined && this.manages(managedBy, this.who(caller), new Set());
+	}
+
+	/**
+	 * Where the party with key `party` can be present for a caller whose parties have keys `keys`: for each workspace a
+	 * party of the caller's is put in and each the party is put in, on one line, the deeper of the two. A party is
+	 * present below where it is put in only where it is present all the way down, and so is the caller; so if they meet
+	 * anywhere below that workspace, they meet there too. Keyed reads of their member rows and lines.
+	 */
+	meetings(keys: readonly string[], party: string): ReadonlySet<string> {
+		const roots = this.#linesOf(keys);
+		const entries = this.#linesOf([party]);
+		const meets = new Set<string>();
+		for (const root of roots) {
+			for (const entry of entries) {
+				if (entry.pathText.startsWith(root.pathText)) meets.add(entry.workspace);
+				else if (root.pathText.startsWith(entry.pathText)) meets.add(root.workspace);
+			}
+		}
+		return meets;
+	}
+
+	/**
+	 * The manager check (target §10): for a workspace-managed group, Manage people at the managing workspace itself;
+	 * for one `people` manage, an owner; for a share's, a provider's or a plugin's, nobody here. Notes where it looked.
+	 */
+	manages(managedBy: ManagedBy, who: Who, looked: Set<string>): boolean {
+		switch (managedBy.kind) {
+			case "workspace": {
+				looked.add(managedBy.workspace);
+				const access = this.accessOf(managedBy.workspace);
+				const counted = who.everything ? NOBODY : this.counted(access, who);
+				const own =
+					access.own === undefined ? undefined : this.ownAnswer(managedBy.workspace, access, who, counted);
+				return own?.ticks.includes("managePeople") === true;
+			}
+			case "people":
+				return who.entries?.owner === true;
+			default:
+				return false;
+		}
+	}
+
+	/** Who `asker` is for one question: a person's entries read once; an owner and the server get everything. */
+	who(asker: Asker): Who {
+		if (asker.kind !== "person") {
+			return { asker, entries: undefined, everything: asker.kind === "server", personKey: undefined };
+		}
+		const entries = personOf(this.reads, asker.person);
+		return { asker, entries, everything: entries.owner, personKey: partyKey(asker) };
+	}
+
+	/** Rule 4: whom `who` counts as in a workspace with `access` (the Agents party everywhere: itself). */
+	counted(access: WorkspaceAccess, who: Who): Counted {
+		const { asker } = who;
+		switch (asker.kind) {
+			case "person":
+				return personCounts(access, who.personKey!, who.entries!);
+			case "agent":
+				return agentCounts(access, partyKey(asker));
+			case "agents":
+				return THE_AGENTS;
+			case "server":
+				return NOBODY;
+		}
+	}
+
+	/**
+	 * The answer for `thing`, available as `given` in a workspace whose ancestors are at `depths`: an owner's (and the
+	 * server's) every tick for people, less what is withheld from the owner's person, anyone else's what `counted`
+	 * gives; its name from the cache.
+	 */
+	thingAnswer(
+		thing: string,
+		given: ThingHere,
+		depths: ReadonlyMap<string, number>,
+		who: Who,
+		counted: Counted,
+		kinds: KindsLookup,
+	): Answer | undefined {
+		const depth = depths.get(given.at) ?? 0;
+		const row = this.reads.things.get({ thing });
+		// A link's thing is there in the same commit (the store writes both); a thing gone is answered for by nobody.
+		if (row === undefined) return undefined;
+		if (!who.everything) return answerOf(given, counted, kinds, depth, row);
+		const taken = who.personKey === undefined ? undefined : given.takenFromNamed.get(who.personKey);
+		return ownerAnswer(given.kind, kinds, depth, row, taken);
+	}
+
+	/** How far above `workspace` each of its ancestors is: itself 0, its parent 1, ... */
+	depths(workspace: string): ReadonlyMap<string, number> {
+		const depths = new Map<string, number>();
+		for (
+			let at = workspace, depth = 0;
+			at !== "";
+			at = this.reads.workspaces.get({ workspace: at })?.parent ?? "", depth++
+		) {
+			depths.set(at, depth);
+		}
+		return depths;
+	}
+
+	/**
+	 * The answer `who` gets on workspace `workspace`'s own thing (its `access`'s), `counted` there: an owner's and the
+	 * server's every workspace tick (less the owner's withheld ones but Manage ticks), anyone else's as their parties
+	 * give it, present or not let in; with the workspaces above it they are present in (item 96), what they may make
+	 * there (reused from `memo` while its basis stands), whether it is archived, and the app it inherits.
+	 */
+	ownAnswer(
+		workspace: string,
+		access: WorkspaceAccess,
+		who: Who,
+		counted: Counted,
+		memo?: MakesMemo,
+	): Answer | undefined {
+		const own = access.own!;
+		const kinds = this.#s.kinds();
+		const line = this.reads.workspaces.get({ workspace })!;
+		const catalog = this.#s.catalog();
+		const guests = catalog.workspaceKind(line.kind)?.guests ?? NO_GUESTS;
+		const taken = who.personKey === undefined ? undefined : own.takenFromNamed.get(who.personKey);
+		const answer = who.everything
+			? ownerOwnAnswer(own.kind, kinds, line, taken)
+			: ownAnswerOf(own, counted, kinds, guests, line);
+		if (answer === undefined) return undefined;
+		const makes = who.everything
+			? ownerMakesOf(
+					catalog,
+					line.kind,
+					who.personKey === undefined ? undefined : own.make.withheld.get(who.personKey),
+				)
+			: this.#makes(own, who, counted, line.kind, catalog, guests, memo);
+		const above: string[] = [];
+		const path: PathStep[] = [{ id: workspace, kind: line.kind, present: true }];
+		for (let at = line.parent; at !== ""; ) {
+			const up = this.reads.workspaces.get({ workspace: at })!;
+			const present = who.everything || this.counted(this.accessOf(at), who).parties.length > 0;
+			if (present) above.push(at);
+			path.push({ id: at, kind: up.kind, present });
+			at = up.parent;
+		}
+		return { ...answer, above, makes, archived: access.archived, app: appOf(path, catalog) };
+	}
+
+	/**
+	 * What `who`, counted as `counted` in a workspace of workspace kind `here` with own thing `own`, may make there:
+	 * `memo`'s while its basis (its own Make rows, those parties, that catalog) stands, else computed and kept there.
+	 */
+	#makes(
+		own: OwnHere,
+		who: Who,
+		counted: Counted,
+		here: string,
+		catalog: MakeCatalog,
+		guests: readonly string[],
+		memo: MakesMemo | undefined,
+	): Makes {
+		const basis = memo?.makes;
+		if (
+			basis !== undefined &&
+			basis.make === own.make &&
+			basis.catalog === catalog &&
+			sameCounted(basis.counted, counted)
+		) {
+			return basis.makes;
+		}
+		const maker = who.asker.kind === "agent" || who.asker.kind === "agents" ? "agent" : "person";
+		const makes = makesOf(own.make, counted, maker, here, catalog, guests);
+		if (memo !== undefined) memo.makes = { make: own.make, counted, catalog, makes };
+		this.#s.context.telemetry.metrics?.counter("things.world.makes").add(1);
+		return makes;
+	}
+
+	/** The lines of the workspaces the parties with keys `keys` are put in (gone ones left out). */
+	#linesOf(keys: readonly string[]): WorkspaceLine[] {
+		const lines: WorkspaceLine[] = [];
+		for (const key of keys) {
+			for (const { workspace } of this.reads.members.index("byParty").get(key).values()) {
+				const line = this.reads.workspaces.get({ workspace });
+				if (line !== undefined) lines.push(line);
+			}
+		}
+		return lines;
+	}
+}
+
+/**
+ * What workspace `id` ends up with, computed from its entries and its parent's result (`accessOf`), its own thing made
+ * by `ownOf`; `undefined` when it does not exist. The one computation the World memoizes and a check runs anew.
+ */
+export function computeAccess(
+	reads: Reads,
+	id: string,
+	kinds: Kinds,
+	accessOf: (workspace: string) => WorkspaceAccess,
+	ownOf: (entries: WorkspaceEntries) => OwnHere,
+	reported: Set<string>,
+	context: Context,
+): { readonly access: WorkspaceAccess; readonly parent: string } | undefined {
+	const entries = entriesOf(reads, id, kinds, reported, context);
+	if (entries === undefined) return undefined;
+	const above = entries.parent === "" ? ABOVE_THE_ROOT : accessOf(entries.parent);
+	return { access: accessHere(above, entries, kinds, ownOf(entries)), parent: entries.parent };
+}
+
+/**
+ * A step check's `accessOf` over `reads`: each workspace on the paths it asks about computed once, kept for that one
+ * check (a workspace that does not exist, or whose line above is cut, gives nothing).
+ */
+export function stepAccess(
+	reads: Reads,
+	kinds: Kinds,
+	reported: Set<string>,
+	context: Context,
+): (workspace: string) => WorkspaceAccess {
+	const known = new Map<string, WorkspaceAccess>();
+	const accessOf = (id: string): WorkspaceAccess => {
+		const kept = known.get(id);
+		if (kept !== undefined) return kept;
+		const computed = computeAccess(
+			reads,
+			id,
+			kinds,
+			accessOf,
+			(entries) => ownHere(entries, kinds),
+			reported,
+			context,
+		);
+		const access = computed?.access ?? GONE;
+		known.set(id, access);
+		return access;
+	};
+	return accessOf;
+}
+
+/** One workspace on the way up from a workspace's own answer: its id, workspace kind, whether the caller is present. */
+type PathStep = { readonly id: string; readonly kind: string; readonly present: boolean };
+
+/**
+ * The app a workspace inherits (target §8), from `path`, the workspace then each ancestor up to the root: the nearest
+ * whose workspace kind declares an app view (itself included), the highest from there down the caller is present in,
+ * the workspace kinds strictly between; `null` for none.
+ */
+function appOf(path: readonly PathStep[], catalog: MakeCatalog): AppInfo | null {
+	for (let at = 0; at < path.length; at++) {
+		const step = path[at]!;
+		const view = catalog.workspaceKind(step.kind)?.app;
+		if (view === undefined) continue;
+		// The workspace itself is present (its answer exists), so one is found.
+		let highest = 0;
+		for (let i = at; i >= 0; i--) {
+			if (path[i]!.present) {
+				highest = i;
+				break;
+			}
+		}
+		const between: string[] = [];
+		for (let i = at - 1; i > 0; i--) between.push(path[i]!.kind);
+		return { view, kind: step.kind, workspace: step.id, highest: path[highest]!.id, between };
+	}
+	return null;
+}
+
+/**
+ * Whether two countings name the same parties (in order: `counted` lists them so) and the same named party. Their
+ * `guests` and `agent` follow from the parties and the asker (a group's Guests flag never changes), so they need no
+ * comparing.
+ */
+function sameCounted(a: Counted, b: Counted): boolean {
+	return (
+		a.named === b.named &&
+		a.parties.length === b.parties.length &&
+		a.parties.every((party, i) => party === b.parties[i])
+	);
+}

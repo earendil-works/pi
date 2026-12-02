@@ -32,6 +32,7 @@ import { type Kinds, lookupOf } from "../lookup.ts";
 import { catalogOf, type MakeCatalog } from "../makes.ts";
 import type { Mark } from "../marks.ts";
 import { openPeopleTables } from "../people.ts";
+import { Summaries } from "../summaries.ts";
 import type { SummaryDeclaration } from "../summary.ts";
 import {
 	Links,
@@ -48,26 +49,22 @@ import { Plain, WORKSPACE_ITEM, type WorkspaceKind } from "../workspace.ts";
 import { World, type WorldSources } from "../world.ts";
 import { BOARD_PLUGIN, Board } from "./kinds.ts";
 
-/**
- * What a probe World reads: its kinds, catalog and marks, and each kind's summary in use (`inUse`: as the store would
- * have judged them; the declared one when left out).
- */
+/** What a probe World reads: its kinds, catalog and marks, and the summaries the kinds declare (judged at its open). */
 export type ProbeKinds = {
 	readonly lookup: Kinds;
 	readonly catalog: MakeCatalog;
 	readonly marks: ReadonlyMap<string, TableItem<Mark>>;
 	/** The summaries the kinds declare, by kind. */
 	readonly declared: ReadonlyMap<string, SummaryDeclaration | undefined>;
-	readonly inUse?: Map<string, SummaryDeclaration | undefined>;
 };
 
-/** The World's sources over probe kinds `read`. */
-function sourcesOf(read: ProbeKinds): WorldSources {
+/** The World's sources over probe kinds `read` and the probe's summaries in use. */
+function sourcesOf(read: ProbeKinds, summaries: Summaries): WorldSources {
 	return {
 		kinds: () => read.lookup,
 		catalog: () => read.catalog,
 		marks: () => read.marks,
-		summaries: (kind) => (read.inUse?.has(kind) === true ? read.inUse.get(kind) : read.declared.get(kind)),
+		summaries,
 	};
 }
 
@@ -102,7 +99,13 @@ const Probe = local(PROBE_OWNER, { version: 1, params: {}, members: { ready: met
 
 /** What the probe opened (one probe host at a time). */
 let probed:
-	| { readonly self: StoreSelf<P4Principal>; readonly t: Tables; readonly caches: Caches; readonly world: World }
+	| {
+			readonly self: StoreSelf<P4Principal>;
+			readonly t: Tables;
+			readonly caches: Caches;
+			readonly world: World;
+			readonly summaries: Summaries;
+	  }
 	| undefined;
 
 /** The kinds the next probe's World reads. */
@@ -123,10 +126,16 @@ const probeFacet = defineFacet((host) => {
 		};
 		const caches = openCaches(self, t);
 		const read = kinds;
+		const summaries = new Summaries(caches.forms, (kind, form, ctx) =>
+			self.tx(async (tx) => tx.put(t.summaryForms, { kind, ...form }), ctx),
+		);
 		self.open(
 			async (ctx) => {
-				const opened = new World(caches, sourcesOf(read), ctx);
-				probed = { self, t, caches, world: opened };
+				const declared = new Map<string, SummaryDeclaration>();
+				for (const [kind, summary] of read.declared) if (summary !== undefined) declared.set(kind, summary);
+				summaries.notify(declared, ctx);
+				const opened = new World(caches, sourcesOf(read, summaries), ctx);
+				probed = { self, t, caches, world: opened, summaries };
 				return opened;
 			},
 			(opened) => opened.close(),
@@ -160,8 +169,8 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 	const loaded = await host.load([{ name: "test-world-probe", facet: probeFacet }], context);
 	assert.deepEqual(loaded.failed, []);
 	await (await host.get(Probe, {}, context)).ready(context);
-	const { self, t: tables, caches, world } = probed!;
-	const write = (fn: (tx: Tx) => void) => world.commit(() => self.tx(async (tx) => fn(tx), context));
+	const { self, t: tables, caches, world, summaries } = probed!;
+	const write = (fn: (tx: Tx) => void) => self.tx(async (tx) => fn(tx), context);
 	const by = { kind: "plugin", plugin: "test" } as const;
 	const paths = new Map<string, readonly string[]>();
 	const put = {
@@ -227,6 +236,6 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 			.filter((metric) => metric.name === name)
 			.reduce((sum, metric) => sum + metric.value, 0);
 	/** A World over the same caches, built afresh (nothing memoized): close it when done. */
-	const fresh = () => new World(caches, sourcesOf(with_), context);
-	return { world, self, write, put, tables, caches, count, fresh, file, owner: PROBE_OWNER };
+	const fresh = () => new World(caches, sourcesOf(with_, summaries), context);
+	return { world, self, write, put, tables, caches, count, fresh, file, owner: PROBE_OWNER, summaries };
 }

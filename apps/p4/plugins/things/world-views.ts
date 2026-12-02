@@ -10,12 +10,14 @@
 // - a link or a thing: the thing's row at that link, in the views covering the workspace;
 // - a member or a people switch at W: in the views of the viewers it concerns (by party key; everyone's and the
 //   agents': every viewer), the rows at and under W checked again; a view at or below W, or W a container, is marked
-//   stale and built again after the commit, off its path;
+//   stale and built again at the end of the flush;
 // - a tick row on a thing at its link: that row in the owners' views (what an owner keeps there);
 // - a group membership, a group, a person: that viewer's parties read again, their views stale;
 // - a mark: its person's own copy (what comparisons read), and that row in their views that read the mark.
-// The caches' listeners only buffer; `flush` (once a commit resolved) maps the rows and settles each touched view once,
-// with the rows and marks as they were before (`Befores`: where a view finds them).
+// The World's listeners hand each table's changes to `feed`, which only buffers; `flush` (the World's) maps the rows and
+// settles each touched view once, with the rows and marks as they were before (`Befores`: where a view finds them),
+// and builds the views marked stale again at its end. A change of what a spec means (`redeclared`) builds every view
+// again at once.
 
 import { type CachedChange, type Context, invalid, reportError, type TableItem } from "@earendil-works/p4/v1";
 import type {
@@ -30,6 +32,7 @@ import type {
 	WorkspaceLine,
 } from "./caches.ts";
 import type { Mark, MarkValue } from "./marks.ts";
+import type { SummaryReads } from "./summaries.ts";
 import {
 	type Befores,
 	type Candidate,
@@ -42,8 +45,10 @@ import {
 } from "./world-view.ts";
 import type { ViewSpec } from "./world-view-spec.ts";
 
-/** What the views read of the World besides `WorldReads`: the kinds a spec selects, the declared marks. */
-export type ViewsWorld = Omit<WorldReads, "pathNames" | "knownNames"> & {
+/** What the views read of the World besides `WorldReads`: the kinds a spec selects, the declared marks, summaries. */
+export type ViewsWorld = Omit<WorldReads, "pathNames" | "knownNames" | "summaryIn" | "summaryOf"> & {
+	/** The summaries in use, and rows' summaries read in their shape. */
+	readonly summaries: SummaryReads;
 	/** The workspace kinds and thing kinds `of` selects now (every one, an interface's, or those named). */
 	kindsOf(of: ViewSpec["of"]): { readonly lines: ReadonlySet<string>; readonly things: ReadonlySet<string> };
 	/** The declared marks now. */
@@ -52,6 +57,20 @@ export type ViewsWorld = Omit<WorldReads, "pathNames" | "knownNames"> & {
 	isOwner(person: string): boolean;
 	/** The party keys of person `person` now (their person, their groups). */
 	partiesOf(person: string): readonly string[];
+};
+
+/** What the World hands the views of a commit, table by table (`Views.feed`). */
+export type ViewsFeed = {
+	readonly lines: (changes: readonly CachedChange<WorkspaceLine>[]) => void;
+	readonly things: (changes: readonly CachedChange<ThingLine>[]) => void;
+	readonly links: (changes: readonly CachedChange<LinkLine>[]) => void;
+	readonly members: (changes: readonly CachedChange<MemberLine>[]) => void;
+	readonly switches: (changes: readonly CachedChange<SwitchLine>[]) => void;
+	readonly ticks: (changes: readonly CachedChange<TickLine>[]) => void;
+	readonly marks: (changes: readonly CachedChange<MarkLine>[]) => void;
+	readonly groups: (changes: readonly CachedChange<GroupLine>[]) => void;
+	readonly persons: (changes: readonly CachedChange<{ readonly person: string }>[]) => void;
+	readonly groupMembers: (changes: readonly CachedChange<{ readonly person: string }>[]) => void;
 };
 
 /** The buffered changes since the last flush, per table, by row key (first before, last after). */
@@ -83,16 +102,13 @@ export class Views implements WorldReads {
 	readonly #viewersOf = new Map<string, Set<ViewerState>>();
 	/** The path names of workspaces holding others (a leaf's are its parent's and its own name, not kept). */
 	readonly #paths = new Map<string, string>();
-	readonly #stale = new Set<View>();
 	/** The views ordering by places (`group` or a text sort `where`): a container's rename builds them again. */
 	readonly #placeReaders = new Set<View>();
-	#draining = false;
-	readonly #idle: (() => void)[] = [];
 	#buffer: Buffer = emptyBuffer();
 	/** The key its line reads take, reused (a cached table's `get` reads its key and keeps nothing). */
 	readonly #lineKey = { workspace: "" };
-	/** The caches' feeds it listens to, released when the World closes. */
-	readonly #unsubscribe: (() => void)[] = [];
+	/** Where the World hands it each commit's changes, table by table: buffered until the flush. */
+	readonly feed: ViewsFeed;
 
 	constructor(c: Caches, world: ViewsWorld, context: Context) {
 		this.c = c;
@@ -111,22 +127,22 @@ export class Views implements WorldReads {
 					else buffered.set(change.key, { ...change, before: earlier.before });
 				}
 			};
-		this.#unsubscribe.push(
-			c.workspaces.subscribe(into((b) => b.lines)),
-			c.things.subscribe(into((b) => b.things)),
-			c.links.subscribe(into((b) => b.links)),
-			c.members.subscribe(into((b) => b.members)),
-			c.switches.subscribe(into((b) => b.switches)),
-			c.ticks.subscribe(into((b) => b.ticks)),
-			c.marks.subscribe(into((b) => b.marks)),
-			c.groups.subscribe(into((b) => b.groups)),
-			c.persons.subscribe((changes) => {
-				for (const { before, after } of changes) this.#buffer.persons.add((after ?? before)!.person);
-			}),
-			c.groupMembers.subscribe((changes) => {
-				for (const { before, after } of changes) this.#buffer.persons.add((after ?? before)!.person);
-			}),
-		);
+		const persons = (changes: readonly CachedChange<{ readonly person: string }>[]) => {
+			if (this.#views.size === 0) return;
+			for (const { before, after } of changes) this.#buffer.persons.add((after ?? before)!.person);
+		};
+		this.feed = {
+			lines: into((b) => b.lines),
+			things: into((b) => b.things),
+			links: into((b) => b.links),
+			members: into((b) => b.members),
+			switches: into((b) => b.switches),
+			ticks: into((b) => b.ticks),
+			marks: into((b) => b.marks),
+			groups: into((b) => b.groups),
+			persons,
+			groupMembers: persons,
+		};
 	}
 
 	seesLine(state: ViewerState, line: WorkspaceLine): boolean {
@@ -137,8 +153,12 @@ export class Views implements WorldReads {
 		return this.#w.ownerSeesLink(state, row, workspace);
 	}
 
-	summaryOf(kind: string) {
-		return this.#w.summaryOf(kind);
+	summaryIn(kind: string) {
+		return this.#w.summaries.of(kind);
+	}
+
+	summaryOf(row: WorkspaceLine | ThingLine) {
+		return this.#w.summaries.summaryOf(row, this.#context);
 	}
 
 	isLeaf(kind: string): boolean {
@@ -186,7 +206,6 @@ export class Views implements WorldReads {
 	close(view: View): void {
 		if (!this.#views.delete(view)) return;
 		this.#byId.delete(view.id);
-		this.#stale.delete(view);
 		this.#placeReaders.delete(view);
 		removeFrom(view.spec.depth === "here" ? this.#here : this.#deep, view.spec.under, view);
 		removeFrom(this.#byViewer, view.state.key, view);
@@ -206,16 +225,15 @@ export class Views implements WorldReads {
 		}
 	}
 
-	/** Closes every view and stops listening to the caches (the World closed with its store attempt). */
+	/** Closes every view (the World closed with its store attempt). */
 	closeAll(): void {
 		for (const view of [...this.#views]) this.close(view);
-		for (const unsubscribe of this.#unsubscribe.splice(0)) unsubscribe();
 	}
 
 	/**
 	 * What a spec means changed (kinds, workspace kinds, interfaces' owners, declared marks, the summaries in use): every
-	 * view resolved again (one a spec no longer resolves holds nothing, its observers told) and built again after the
-	 * commit, off its path; until then its touches are dropped (`stale`).
+	 * view resolved again (one a spec no longer resolves holds nothing, reported) and built again now, its observers
+	 * told.
 	 */
 	redeclared(): void {
 		for (const view of this.#views) {
@@ -227,12 +245,8 @@ export class Views implements WorldReads {
 			}
 			view.redeclare(resolved);
 			for (const name of view.resolved.marks.keys()) this.#readMarks(view.state, name);
-			if (!view.stale) {
-				view.stale = true;
-				this.#stale.add(view);
-			}
+			this.#rebuild(view);
 		}
-		if (this.#stale.size > 0) this.#drain();
 	}
 
 	/** How many views are open, and the viewers, their parties' files, marks and path names kept for them. */
@@ -262,12 +276,6 @@ export class Views implements WorldReads {
 	/** Replaces `view`'s `keep` (its screen's open rows), its observers told. */
 	keepOpen(view: View, keep: readonly string[]): void {
 		tell(view, view.setKeep(keep), this.#context);
-	}
-
-	/** When every stale view is built again (at once when none is). */
-	idle(): Promise<void> {
-		if (!this.#draining && this.#stale.size === 0) return Promise.resolve();
-		return new Promise((resolve) => this.#idle.push(resolve));
 	}
 
 	/** Every spec rule the types can't state, checked at open: the marks it names exist, its sort keys fit, its kinds. */
@@ -305,7 +313,7 @@ export class Views implements WorldReads {
 			const name = field.slice("summary.".length);
 			// Every selected kind's summary in use declares it (a kind with none declares no field).
 			for (const kind of [...lines, ...things]) {
-				const fieldsOf: readonly string[] = this.#w.summaryOf(kind)?.fields ?? [];
+				const fieldsOf: readonly string[] = this.#w.summaries.of(kind)?.fields ?? [];
 				if (!fieldsOf.includes(name)) throw invalid("args", `things: ${kind}'s summary declares no field ${name}`);
 			}
 		}
@@ -347,16 +355,14 @@ export class Views implements WorldReads {
 
 	/**
 	 * Takes what the commits since the last flush changed into the views and settles every touched view once (its
-	 * observers told where it changed); views marked stale are built again after it.
+	 * observers told where it changed); the views a change reaches whole (marked stale) are built again at its end.
 	 */
 	flush(): void {
 		const b = this.#buffer;
 		this.#buffer = emptyBuffer();
 		if (this.#views.size === 0) return;
-		// A view stale before this flush is built at its end, whatever its rebuild turn: commits chained on microtasks (no
-		// event between them) postpone a rebuild to the next flush, never past it. Until then its touches are dropped.
-		const due = this.#stale.size === 0 ? undefined : [...this.#stale];
 		const touched = new Set<View>();
+		const stale = new Set<View>();
 		const touch = (view: View, candidate: Candidate, swap = false) => {
 			if (view.stale) return;
 			view.touch(candidate, swap);
@@ -365,7 +371,7 @@ export class Views implements WorldReads {
 		const rebuild = (view: View) => {
 			if (view.stale) return;
 			view.stale = true;
-			this.#stale.add(view);
+			stale.add(view);
 		};
 		const gone = new Map<string, WorkspaceLine>();
 		for (const { before, after } of b.lines.values()) if (after === undefined) gone.set(before!.workspace, before!);
@@ -408,39 +414,14 @@ export class Views implements WorldReads {
 		this.#marks(b, touch);
 		const befores = beforesOf(b);
 		for (const view of touched) if (!view.stale) tell(view, view.settle(befores), this.#context);
-		for (const view of due ?? []) if (this.#stale.has(view)) this.#rebuild(view);
-		if (this.#stale.size > 0) this.#drain();
+		for (const view of stale) this.#rebuild(view);
 	}
 
-	/** `view` current: built now if it is stale (what a reader of its rows asks first). */
-	current(view: View): View {
-		if (view.stale) this.#rebuild(view);
-		return view;
-	}
-
-	/** Builds stale `view` again; its observers look again from the start (what a row shows may change, order kept). */
+	/** Builds `view` again; its observers look again from the start (what a row shows may change, order kept). */
 	#rebuild(view: View): void {
-		this.#stale.delete(view);
 		if (!this.#views.has(view)) return;
 		view.build();
 		tell(view, 0, this.#context);
-	}
-
-	/** Builds the stale views again after the commit, one a turn of the event loop, so commits run between them. */
-	#drain(): void {
-		if (this.#draining) return;
-		this.#draining = true;
-		const next = () => {
-			const [view] = this.#stale;
-			if (view === undefined) {
-				this.#draining = false;
-				for (const resolve of this.#idle.splice(0)) resolve();
-				return;
-			}
-			this.#rebuild(view);
-			setImmediate(next);
-		};
-		setImmediate(next);
 	}
 
 	/** A viewer's groups or owner flag changed (or a group's): their parties read again, their views built again. */

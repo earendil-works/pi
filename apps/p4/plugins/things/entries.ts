@@ -7,7 +7,7 @@
 // every tick of the kind from its party; each such row is reported once.
 
 import { type Context, reportError, tickMapping } from "@earendil-works/p4/v1";
-import type { Caches, TickLine } from "./caches.ts";
+import type { Reads, TickLine } from "./caches.ts";
 import { partyKey } from "./contract.ts";
 import type { Kinds } from "./lookup.ts";
 import { isMakeTick } from "./makes.ts";
@@ -15,7 +15,7 @@ import { audienceOf, type PersonEntries, type TickEntry, type WorkspaceEntries }
 
 /** Workspace `id`'s entries from the caches now (`undefined`: it does not exist). */
 export function entriesOf(
-	c: Caches,
+	c: Reads,
 	id: string,
 	kinds: Kinds,
 	reported: Set<string>,
@@ -54,7 +54,7 @@ export function entriesOf(
  * Person `person`'s entries from the caches now: the owner flag, and their groups with whether each is outside and
  * whether it is a workspace's own Guests group.
  */
-export function personOf(c: Caches, person: string): PersonEntries {
+export function personOf(c: Reads, person: string): PersonEntries {
 	const groups = new Map<string, PersonEntries["groups"][number]>();
 	for (const { group } of c.groupMembers.index("byPerson").get(person).values()) {
 		const row = c.groups.get({ group });

@@ -397,7 +397,6 @@ describe("the views against a fresh build and the reference", () => {
 				const which = Math.floor(random() * commits.length);
 				made.push(which);
 				await commits[which]!();
-				await world.views.idle();
 				const other = fresh();
 				try {
 					const all = readEverything(file, owner);
@@ -565,14 +564,17 @@ describe("what a view's upkeep costs", () => {
 		assert.ok(view.counts.compared - compared <= n, `${view.counts.compared - compared} comparisons`);
 	});
 
-	it("a row not migrated to its kind's summary in use shows none and sorts as missing until it is", async (t) => {
-		const inUse = new Map<string, ReturnType<typeof defineSummary> | undefined>();
-		const { world, write, put, tables } = await setUp(t, { ...KINDS, inUse });
+	it("a row written below its kind's summary in use is read in that shape, migrated once per record", async (t) => {
+		const { world, write, put, tables, summaries } = await setUp(t);
+		let migrations = 0;
 		const NextSummary = defineSummary({
 			version: 2,
 			schema: obj({ answeredAt: opt(int()) }),
 			fields: ["answeredAt"],
-			migrate: (old) => old as never,
+			migrate: (old) => {
+				migrations++;
+				return { answeredAt: (old as { answeredAt: number }).answeredAt * 10 };
+			},
 		});
 		await write((tx) => {
 			for (const [id, answeredAt] of [
@@ -588,7 +590,7 @@ describe("what a view's upkeep costs", () => {
 				);
 			}
 		});
-		inUse.set(Session.name, NextSummary);
+		summaries.judge(Session.name, NextSummary, context);
 		const view = world.views.open("answered", {
 			viewer: { kind: "person", person: "ada" },
 			of: { kind: "kinds", kinds: [Session.name] },
@@ -596,13 +598,49 @@ describe("what a view's upkeep costs", () => {
 			depth: "here",
 			sort: [{ by: "summary", field: "answeredAt", dir: "desc" }],
 		});
-		assert.deepEqual(view.rows.map(keyOfRef), ["new", "old"]);
+		// "old" (50 at version 1) reads as 500 at version 2.
+		assert.deepEqual(view.rows.map(keyOfRef), ["old", "new"]);
 		assert.deepEqual(
 			view.rows.map((ref) => view.project(ref).summary),
-			[{ answeredAt: 10 }, null],
+			[{ answeredAt: 500 }, { answeredAt: 10 }],
 		);
-		await write((tx) => tx.update(tables.workspaces, { workspace: "old" }, { summaryVersion: 2 }));
-		assert.deepEqual(view.rows.map(keyOfRef), ["old", "new"]);
+		const once = migrations;
+		view.project(view.rows[0]!);
+		assert.equal(migrations, once);
+		// Written again in the shape in use, it is read as written.
+		await write((tx) =>
+			tx.update(tables.workspaces, { workspace: "old" }, { summary: { answeredAt: 5 }, summaryVersion: 2 }),
+		);
+		assert.deepEqual(view.rows.map(keyOfRef), ["new", "old"]);
+	});
+
+	it("a migrated summary is held per record and declaration: a changed row and a new declaration let it go", async (t) => {
+		const { write, put, tables, summaries, caches } = await setUp(t);
+		const NextSummary = () =>
+			defineSummary({
+				version: 2,
+				schema: obj({ answeredAt: opt(int()) }),
+				fields: ["answeredAt"],
+				migrate: (old) => old as never,
+			});
+		await write((tx) => {
+			put.line(tx, "s", "p1", { kind: Session.name });
+			tx.update(tables.workspaces, { workspace: "s" }, { summary: { answeredAt: 1 }, summaryVersion: 1 });
+		});
+		const declared = (() => {
+			const next = NextSummary();
+			summaries.judge(Session.name, next, context);
+			return new WeakRef(next);
+		})();
+		const record = (() => {
+			const line = caches.workspaces.get({ workspace: "s" })!;
+			assert.deepEqual(summaries.summaryOf(line, context), { answeredAt: 1 });
+			return new WeakRef(line);
+		})();
+		await write((tx) => tx.update(tables.workspaces, { workspace: "s" }, { name: "renamed" }));
+		// Another declaration of the same shape (a reloaded plugin's): the one before goes.
+		summaries.judge(Session.name, NextSummary(), context);
+		assert.ok(await collected([record, declared]));
 	});
 
 	it("views opened and closed leave nothing held: no viewer, party file, mark copy or path name, the views collected", async (t) => {
@@ -693,8 +731,7 @@ describe("views, fixed cases", () => {
 	});
 
 	it("a summary's meaning changing re-resolves and rebuilds the views reading it", async (t) => {
-		const inUse = new Map<string, ReturnType<typeof defineSummary> | undefined>();
-		const { world, write, put, tables } = await setUp(t, { ...KINDS, inUse });
+		const { world, write, put, tables, summaries } = await setUp(t);
 		await write((tx) => {
 			sessionsIn(put, tx, "p1", ["aa", "bb", "cc"]);
 			for (const id of ["aa", "bb", "cc"])
@@ -711,18 +748,18 @@ describe("views, fixed cases", () => {
 		};
 		const view = world.views.open("answered", answered);
 		assert.deepEqual(view.rows.map(keyOfRef), ["aa", "bb", "cc"]);
-		// The kind's next summary judged: no row is at it yet.
-		inUse.set(
+		// The kind's next summary judged: every row reads migrated (answeredAt 5 becomes 0), the view built again at once.
+		summaries.judge(
 			Session.name,
 			defineSummary({
 				version: 2,
 				schema: obj({ answeredAt: opt(int()) }),
 				fields: ["answeredAt"],
-				migrate: (o) => o as never,
+				migrate: () => ({ answeredAt: 0 }),
 			}),
+			context,
 		);
 		world.views.redeclared();
-		await world.views.idle();
 		assert.deepEqual(view.rows.map(keyOfRef), []);
 		await write((tx) =>
 			tx.update(tables.workspaces, { workspace: "aa" }, { summary: { answeredAt: 9 }, summaryVersion: 2 }),
@@ -757,10 +794,11 @@ describe("views, fixed cases", () => {
 	it("a row made and removed again before a flush is no change", async (t) => {
 		const { world, self, put, tables } = await setUp(t);
 		world.views.open("project-ada", relevant("ada", "p1", 0, []));
-		await world.commit(async () => {
-			await self.tx(async (tx) => put.line(tx, "short-lived", "p1", { kind: Session.name }), context);
-			await self.tx(async (tx) => tx.delete(tables.workspaces, { workspace: "short-lived" }), context);
-		});
+		// Two commits asked in one turn: their feeds may meet in one flush.
+		await Promise.all([
+			self.tx(async (tx) => put.line(tx, "short-lived", "p1", { kind: Session.name }), context),
+			self.tx(async (tx) => tx.delete(tables.workspaces, { workspace: "short-lived" }), context),
+		]);
 	});
 
 	it("`keep` reaches a thing at each of its links", async (t) => {

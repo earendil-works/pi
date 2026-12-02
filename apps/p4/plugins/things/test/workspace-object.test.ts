@@ -294,16 +294,21 @@ describe("what linking costs", () => {
 		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
 		for (let i = 0; i < 60; i++)
 			await store.link({ workspace: await plain(pi, `elsewhere ${i}`), thing: plan }, context);
-		// The check runs in the World's `commitIf`: every read of where the plan is linked, counted there.
+		// The check runs in the link's commit step over the store's links cache (its step view reads the cache's own
+		// indexes): every read of where the plan is linked, counted there, from the hold's attach on.
 		let everyLink = 0;
-		const commitIf = TheWorld.prototype.commitIf;
-		t.mock.method(TheWorld.prototype, "commitIf", function (this: TheWorld, ...args: Parameters<typeof commitIf>) {
-			const index = this.c.links.index.bind(this.c.links);
-			t.mock.method(this.c.links, "index", (name: "here" | "byThing") => {
-				if (name === "byThing") everyLink++;
-				return index(name);
-			});
-			return commitIf.apply(this, args);
+		let counting = false;
+		const attach = TheWorld.prototype.attach;
+		t.mock.method(TheWorld.prototype, "attach", function (this: TheWorld, ...args: Parameters<typeof attach>) {
+			if (!counting) {
+				counting = true;
+				const index = this.c.links.index.bind(this.c.links);
+				t.mock.method(this.c.links, "index", (name: "here" | "byThing") => {
+					if (name === "byThing") everyLink++;
+					return index(name);
+				});
+			}
+			return attach.apply(this, args);
 		});
 		await holding(ada.principal, team, async (ref, ctx) => {
 			await until(ref.state, () => ref.linkThing !== undefined, within("Link in Team", ctx));

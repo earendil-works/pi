@@ -55,6 +55,10 @@ export function serveMyMarks(host: FacetHost<P4Principal>): void {
 }
 
 /** One mark's write inside the store's transactions (who may set it is the caller's check, `store.ts`). */
+/** A mark set: whose, on which row, which mark, its value. */
+type MarkArgs = { readonly person: string; readonly row: string; readonly mark: string; readonly value: unknown };
+
+/** The marks' writes inside the store's transactions. */
 export class MarkWrites {
 	readonly #t: Tables;
 	readonly #marks: () => ReadonlyMap<string, TableItem<Mark>>;
@@ -65,16 +69,22 @@ export class MarkWrites {
 	}
 
 	/**
-	 * Person `person`'s mark `mark` on row `row` set to `value`: refused for a mark nobody declares now and a value its
-	 * schema refuses (the wire's); its fallback deletes the stored row.
+	 * Person `person`'s mark `mark` on row `row` set to `value`, decided by the write's check (`refusal`): its fallback
+	 * deletes the stored row.
 	 */
-	set(tx: Tx, { person, row, mark, value }: { person: string; row: string; mark: string; value: unknown }): null {
+	set(tx: Tx, { person, row, mark, value }: MarkArgs): null {
+		const declared = this.#marks().get(mark)?.value;
+		if (declared === undefined) return null;
+		if (value === declared.fallback) tx.delete(this.#t.marks, { person, row, mark });
+		else tx.put(this.#t.marks, { person, row, mark, value });
+		return null;
+	}
+
+	/** Throws why mark `mark` can't be set to `value`: nobody declares it now, or its schema refuses the value. */
+	refusal({ mark, value }: Pick<MarkArgs, "mark" | "value">): void {
 		const declared = this.#marks().get(mark)?.value;
 		if (declared === undefined) throw invalid("args", `things: no mark ${mark}`);
 		const reason = checkValue(declared.schema, value);
 		if (reason !== undefined) throw invalid("args", `things: mark ${mark}: ${reason}`);
-		if (value === declared.fallback) tx.delete(this.#t.marks, { person, row, mark });
-		else tx.put(this.#t.marks, { person, row, mark, value });
-		return null;
 	}
 }

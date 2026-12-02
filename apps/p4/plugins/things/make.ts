@@ -27,21 +27,23 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
+import type { Reads } from "./caches.ts";
 import type { KindHook } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
 import type { Making, WorkspaceMakingAnswer } from "./hooks.ts";
+import type { Asks } from "./judge.ts";
 import type { KindInfo } from "./kind.ts";
 import { type Makes, mayMake } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { hookArgsOf, type PendingMake, type PendingMakesRun } from "./pending-makes.ts";
-import type { Checked } from "./store.ts";
+import type { Checked, Permission } from "./store.ts";
 import type { Changes } from "./tables.ts";
-import type { Made, TreeWrites } from "./tree.ts";
+import { type Made, makeRefusal, makeWorkspaceRefusal, type TreeWrites } from "./tree.ts";
 import type { Without, WorkspaceKindInfo } from "./workspace.ts";
 
 /**
- * What the make path needs of the store: the registries now, one write (checked first in the same operation of the
- * index, when given), the tree's writes and the pending makes.
+ * What the make path needs of the store: the registries now, one write (its check, when given, at the write's turn in
+ * its commit), the tree's writes and the pending makes.
  */
 export type MakeStore = {
 	kinds(): ReadonlyMap<string, TableItem<KindInfo>>;
@@ -85,15 +87,26 @@ export type MakeTarget =
 	  };
 
 /**
- * Makes what `request` asks for (the file's head); `commit` writes it (the tree's `make`/`makeWorkspace`, or the one
- * thing's `makeOne`) and answers the id that stands. Answers it.
+ * How a make is written: `commit` writes it and answers the id that stands; `structure` throws why it may not, in the
+ * write's check after the caller's permission (`undefined`: the commit decides it in its body, a store write).
+ */
+export type MakeWrite = {
+	readonly commit: (tx: Tx, made: Made, target: MakeTarget) => Promise<string>;
+	readonly structure: ((reads: Reads, made: Made, target: MakeTarget) => void) | undefined;
+};
+
+/**
+ * Makes what `request` asks for (the file's head), written by `write` (the tree's `make`/`makeWorkspace` decided by the
+ * write's check, by default; the one thing's `makeOne`, which decides in its body). Answers the id that stands.
  */
 export async function make(
 	store: MakeStore,
 	request: MakeRequest,
 	ctx: Ctx<P4Principal>,
-	commit: (tx: Tx, made: Made, target: MakeTarget) => Promise<string> = (tx, made, target) =>
-		committed(store.tree, tx, made, target),
+	write: MakeWrite = {
+		commit: (tx, made, target) => committed(store.tree, tx, made, target),
+		structure: (reads, made, target) => refusalOf(store, reads, made, target),
+	},
 ): Promise<string> {
 	// The kind as its plugin registered it, read before the first wait: its data (`target`) and its hooks contribution,
 	// the registration the make keeps to (a kind's data and hooks come from one contributor, so a reload or an
@@ -147,12 +160,17 @@ export async function make(
 		const stands = await store.write(
 			async (tx) => {
 				unchanged();
-				const id = await commit(tx, made, target);
+				const id = await write.commit(tx, made, target);
 				if (id === thing && hooks?.made !== undefined) store.pending.commit(tx, pending, answer.input, request.by);
 				return id;
 			},
 			ctx,
-			wire === undefined ? undefined : offered(request, wire, ctx),
+			{
+				...(wire === undefined ? {} : { permission: offered(request, wire) }),
+				...(write.structure === undefined
+					? {}
+					: { structure: (asks: Asks) => write.structure!(asks.reads, made, target) }),
+			},
 		);
 		// Another one thing won meanwhile: what `making` prepared for this id is cleared.
 		if (stands !== thing) await undo();
@@ -196,19 +214,25 @@ function mayNotMake(request: MakeRequest): Error {
 }
 
 /**
- * The commit's check for a caller over the wire (target §8): `makes` offers them the kind in the workspace now, asked
- * in the same operation as the write; refused with `mayNotMake`.
+ * The commit's check for a caller over the wire (target §8): `makes` offers them the kind in the workspace, at the
+ * write's turn; refused with `mayNotMake`.
  */
-function offered(request: MakeRequest, caller: Caller, ctx: Ctx<P4Principal>): Checked<string> {
+function offered(request: MakeRequest, caller: Caller): Permission<string> {
 	return {
-		allowed: async (asks) => {
-			const makes = asks.answer(request.workspace, request.workspace, caller, ctx)?.makes ?? [];
+		allowed: (asks) => {
+			const makes = asks.answer(request.workspace, request.workspace, caller)?.makes ?? [];
 			return mayMake(makes, { name: request.kind });
 		},
 		refused: () => {
 			throw mayNotMake(request);
 		},
 	};
+}
+
+/** Why `made` may not be made now, read through the write's step (`tree.ts`'s refusals): its target's rules. */
+function refusalOf(store: MakeStore, reads: Reads, made: Made, target: MakeTarget): void {
+	if (target.of === "thing") makeRefusal(reads, made, target.info);
+	else makeWorkspaceRefusal(reads, (kind) => store.workspaceKinds().get(kind)?.value, made, target.info);
 }
 
 /** The tree's write of `made`: a workspace kind's line, or a thing kind's thing and link. */

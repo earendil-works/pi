@@ -40,7 +40,8 @@ export const ThingColumns = defineColumns("things.thing-columns", {
  * workspaces alike: when it was last active (`touchedAt`, ms; its making at first), what it asks of its viewers
  * (`attention`, one of `ATTENTION`), and its kind's summary (`summary`, `null` for none) with the summary's version it
  * was written at (`summaryVersion`, 0 for none): published by the kind's plugin after its own commit
- * (`Things.setFacts`).
+ * (`Things.setFacts`); a summary of a version below the kind's in use is read in its shape (`summaries.ts`), never
+ * rewritten by a job.
  */
 const ROW_FACTS = {
 	touchedAt: int(),
@@ -68,9 +69,8 @@ export const Things = defineTable("things.things", {
 		...ROW_FACTS,
 	},
 	key: ["thing"],
-	// A plugin's one thing of a kind (`one.ts`), and the cleanup's "made by a source"; a kind's summaries below a
-	// version (their migration, `row-facts.ts`).
-	indexes: { by_maker: ["madeByKey", "kind"], by_summary: ["kind", "summaryVersion"] },
+	// A plugin's one thing of a kind (`one.ts`), and the cleanup's "made by a source".
+	indexes: { by_maker: ["madeByKey", "kind"] },
 	exposes: ThingColumns,
 });
 
@@ -102,7 +102,7 @@ export const Workspaces = defineTable("things.workspaces", {
 	},
 	key: ["workspace"],
 	// Children by parent (and kind); a subtree by the path text's prefix (and kind); a scope's lines by activity and by
-	// attention (the views' plans); a kind's summaries below a version (their migration).
+	// attention (the views' plans).
 	indexes: {
 		children: ["parent", "workspace"],
 		children_of: ["parent", "kind"],
@@ -110,7 +110,6 @@ export const Workspaces = defineTable("things.workspaces", {
 		under_of: ["kind", "pathText"],
 		recent: ["parent", "touchedAt", "workspace"],
 		attentive: ["parent", "attention"],
-		by_summary: ["kind", "summaryVersion"],
 	},
 });
 
@@ -153,8 +152,9 @@ export const Marks = defineTable("things.marks", {
 });
 
 /**
- * The form of each kind's summary in use (target §14, `summaries-in-use.ts`): its version and its schema's fingerprint,
- * what the stored summaries of the kind were written in; checked at every registration of the kind, across restarts.
+ * The form of each kind's summary in use (target §14, `summaries.ts`): its version and its schema's fingerprint, what
+ * the stored summaries of the kind were written in; cached, and checked at every registration of the kind, across
+ * restarts.
  */
 export const SummaryForms = defineTable("things.summary-forms", {
 	version: 1,
