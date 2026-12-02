@@ -1,8 +1,9 @@
 // Iterates a cached table's rows (`rows()`: on the owner's handle, on a step check's view without a group's overlay,
-// and on one through an overlay) for cache.test.ts's cost guard: interpreted only (`--max-opt=0`, so what ran is what
-// is counted), after warming, V8's sampling heap profiler (every allocation sampled, collected ones included) records
-// iterations over 1,000 and 4,000 rows, and the worker prints the bytes allocated under each, beside a plain `Map`'s
-// own `values()` (the iterator protocol's results, V8's) and a control that copies the rows first.
+// and on views through an overlay) for cache.test.ts's cost guard: interpreted only (`--max-opt=0`, so what ran is
+// what is counted), after warming, V8's sampling heap profiler (every allocation sampled, collected ones included)
+// records iterations over 1,000 and 4,000 rows, and the worker prints the bytes allocated under each, beside a plain
+// `Map`'s own `values()` (the iterator protocol's results, V8's) and a control that copies the rows first. The
+// overlays: one row changed (sparse), every row updated, every row deleted (as after a bulk archive step).
 
 import { Session } from "node:inspector/promises";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -25,12 +26,22 @@ function filled(count: number) {
 		rows.map((row) => ({ key: row.id, before: undefined, after: row })),
 		context,
 	);
-	const view = new CacheView(cache, undefined, { open: true });
-	// A group's earlier step changed one row: the view walks the adopted rows by key, then the overlay's.
-	const overlay = new Overlay({} as SqliteExecutor);
-	overlay.record({ key: "r0", before: rows[0], after: { id: "r0", n: -1 } }, cache.filings);
-	const patched = new CacheView(cache, overlay, { open: true });
-	return { cache, view, patched, map: new Map<string, CachedRow>(rows.map((row) => [row.id, row])) };
+	/** A view through an overlay of a group whose earlier steps changed `changed` rows to `after` of each. */
+	const through = (changed: readonly CachedRow[], after: (row: CachedRow) => CachedRow | undefined) => {
+		const overlay = new Overlay({} as SqliteExecutor);
+		for (const row of changed)
+			overlay.record({ key: row.id as string, before: row, after: after(row) }, cache.filings);
+		return new CacheView(cache, overlay, { open: true });
+	};
+	const updated = (row: CachedRow) => ({ ...row, n: -1 });
+	return {
+		cache,
+		view: new CacheView(cache, undefined, { open: true }),
+		sparse: through(rows.slice(0, 1), updated),
+		updated: through(rows, updated),
+		deleted: through(rows, () => undefined),
+		map: new Map<string, CachedRow>(rows.map((row) => [row.id, row])),
+	};
 }
 
 const small = filled(1000);
@@ -57,11 +68,23 @@ const walks = [
 	function viewBig() {
 		return sum(big.view.rows());
 	},
-	function patchedSmall() {
-		return sum(small.patched.rows());
+	function sparseSmall() {
+		return sum(small.sparse.rows());
 	},
-	function patchedBig() {
-		return sum(big.patched.rows());
+	function sparseBig() {
+		return sum(big.sparse.rows());
+	},
+	function updatedSmall() {
+		return sum(small.updated.rows());
+	},
+	function updatedBig() {
+		return sum(big.updated.rows());
+	},
+	function deletedSmall() {
+		return sum(small.deleted.rows());
+	},
+	function deletedBig() {
+		return sum(big.deleted.rows());
 	},
 	function mapSmall() {
 		return sum(small.map.values());

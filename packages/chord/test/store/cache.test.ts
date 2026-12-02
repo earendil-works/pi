@@ -1,13 +1,13 @@
-// Tests of a cached table (ERNDL-1354, design §10 "Cached tables"): it loads every row in key order a page at a time
-// in one turn of the commit queue; reads are synchronous and exact; row keys of several columns are short texts of
+// Tests of a cached table (ERNDL-1354, design §10 "Cached tables"): it loads every row in key order a page at a time in
+// one turn of the commit queue; reads are synchronous and exact; row keys of several columns are short texts of
 // interned numbers, a changed row's key of one column its interned value (ERNDL-1382); `rows()` gives every row once
-// (ERNDL-1395), allocating per row only the iterator protocol's results (counted, also through a step check's
-// overlay); an ended cache's reads throw; `map` (ERNDL-1380) loads every row through it once, refuses a record that
-// does not keep the key's, an index's or an intern field's value, interns the listed columns and holds less than the
-// row; the change feed tells each adopted commit once, inside its publication, with its rows before and after; a
-// `where` (ERNDL-1390) keeps only the rows holding it, loaded through the table index it mirrors, a column of it
-// cached or not, `map` never seeing another row; and distinct ids written and deleted leave no interned value, entry
-// or heap behind.
+// (ERNDL-1395), allocating per row only the iterator protocol's results (counted; through a step check's overlay, one
+// per key walked and row yielded); an ended cache's reads throw; `map` (ERNDL-1380) loads every row through it once,
+// refuses a record that does not keep the key's, an index's or an intern field's value, interns the listed columns and
+// holds less than the row; the change feed tells each adopted commit once, inside its publication, with its rows before
+// and after; a `where` (ERNDL-1390) keeps only the rows holding it, loaded through the table index it mirrors, a column
+// of it cached or not, `map` never seeing another row; and distinct ids written and deleted leave no interned value,
+// entry or heap behind.
 
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -148,10 +148,10 @@ describe("reads", () => {
 		expect([...cache.rows()].map((row) => row.thing).sort()).toEqual(["b", "c"]);
 	});
 
-	it("rows() allocates per row only what a Map's own values() does; through a group's overlay, a generator's results", () => {
+	it("rows() allocates per row only what a Map's own values() does; through an overlay, a result per key walked and row yielded", () => {
 		// The worker samples every allocation of warmed walks over 1,000 and 4,000 rows, interpreted only
 		// (`--max-opt=0`, so what ran is what is counted), on the owner's handle, on a step check's view without a
-		// group's overlay and on one through it, beside a plain Map's `values()` (the iterator protocol's result per
+		// group's overlay and on views through one, beside a plain Map's `values()` (the iterator protocol's result per
 		// row, V8's) and a copy.
 		const worker = fileURLToPath(new URL("./cache.worker.ts", import.meta.url));
 		const run = spawnSync(process.execPath, ["--max-opt=0", "--conditions=source", worker], {
@@ -160,12 +160,15 @@ describe("reads", () => {
 		});
 		expect(run.status, run.stderr).toBe(0);
 		const bytes = JSON.parse(run.stdout) as { readonly [walk: string]: number };
-		const perRows = (walk: string) => bytes[`${walk}Big`]! - bytes[`${walk}Small`]!;
+		// The bytes the 3,000 more rows of the bigger walk cost, as multiples of a Map iterator's result per row.
+		const perMapRow = bytes.mapBig! - bytes.mapSmall!;
+		const perRows = (walk: string) => (bytes[`${walk}Big`]! - bytes[`${walk}Small`]!) / perMapRow;
 		// The control shows the sampler sees a per-row cost beyond the protocol's; rows() has none.
-		expect(perRows("copy")).toBeGreaterThan(perRows("map"));
-		expect([perRows("own"), perRows("view")]).toEqual([perRows("map"), perRows("map")]);
-		// Through an overlay: the adopted keys' results and the generator's own, two per row, no entry pair or copy.
-		expect(perRows("patched")).toBe(2 * perRows("map"));
+		expect(perRows("copy")).toBeGreaterThan(1);
+		expect([perRows("own"), perRows("view")]).toEqual([1, 1]);
+		// Through an overlay, one result per adopted key, per key the overlay holds and per row yielded, no entry pair
+		// or copy: one row changed, every row updated, every row deleted (nothing yielded).
+		expect([perRows("sparse"), perRows("updated"), perRows("deleted")]).toEqual([2, 3, 2]);
 	});
 });
 

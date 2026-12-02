@@ -169,8 +169,9 @@ export interface CachedRead<R, K, I extends ValuesByName = ValuesByName, O exten
 	/** How many rows it holds. */
 	readonly size: number;
 	/**
-	 * Every row it holds, each once, in no stated order: O(rows), the rows as they are (no copy). Read it now, don't keep
-	 * it across turns: call `rows` again.
+	 * Every row it holds, each once, in no stated order, the rows as they are (no copy): O(rows); through a step check's
+	 * group overlay, O(adopted rows + the rows the group changed). Read it now, don't keep it across turns: call `rows`
+	 * again.
 	 */
 	rows(): IterableIterator<R>;
 }
