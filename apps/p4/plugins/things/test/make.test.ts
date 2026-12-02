@@ -674,7 +674,8 @@ describe("fixed things", () => {
 		});
 		const made = await room(pi, ada);
 		const fixture = String(thingsOf(Fixture.name)[0]?.thing);
-		// One commit: the room's line, its fixed thing and the thing's one link; no World value holds one without the other.
+		// One commit: the room's line, its fixed thing and the thing's one link; no World value holds one without the
+		// other.
 		assert.deepEqual(
 			commits.filter(({ lines, things }) => lines.length > 0 || things.length > 0),
 			[{ lines: [made], things: [fixture], links: [`${made} ${fixture}`] }],

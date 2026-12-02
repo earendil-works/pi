@@ -59,7 +59,10 @@ const MakingJob = defineJob("things.making", {
 /** A committed make's `made` hooks, rerun after a crash (the file's head). */
 const MadeJob = defineJob("things.made", {
 	version: 1,
-	/** The input `made` gets (as the kind's `input` checked it: never a secret, target §15), who made it, the chained run's crash. */
+	/**
+	 * The input `made` gets (as the kind's `input` checked it: never a secret, target §15), who made it, and the chained
+	 * run's crash.
+	 */
 	args: obj({ ...MAKE_FIELDS, input: unknown(), by: SourceSchema, ...CHAINED }),
 	result: obj({}),
 	state: RetryState,

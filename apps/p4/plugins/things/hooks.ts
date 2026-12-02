@@ -20,7 +20,10 @@ export type Making<I> = {
 	readonly by: Source;
 };
 
-/** What a workspace kind's `making` gets (target §8): `workspace` is the new workspace itself (its id, the same as `thing`), made under `parent`. */
+/**
+ * What a workspace kind's `making` gets (target §8): `workspace` is the new workspace itself (its id, the same as
+ * `thing`), made under `parent`.
+ */
 export type WorkspaceMaking<I> = Making<I> & { readonly parent: string };
 
 /** What `making` may answer: the thing's own default view (its Opens with, written in the make's commit; target §4). */
@@ -79,10 +82,16 @@ export type ServerHooks<I> = {
  * `made`: what a workspace starts with is answered by `making` and written in its own commit.
  */
 export type WorkspaceHooks<I> = {
-	/** Prepares the new workspace before the commit that makes it, and answers what that commit writes: a throw makes nothing. */
+	/**
+	 * Prepares the new workspace before the commit that makes it, and answers what that commit writes: a throw makes
+	 * nothing.
+	 */
 	// biome-ignore lint/suspicious/noConfusingVoidType: a hook may answer nothing (`async () => { ... }`).
 	readonly making?: (made: WorkspaceMaking<I>, ctx: Ctx<P4Principal>) => Promise<WorkspaceMakingAnswer | void>;
-	/** Clears what is in a workspace that went (also one whose commit was refused after `making`); safe to repeat, retried. */
+	/**
+	 * Clears what is in a workspace that went (also one whose commit was refused after `making`); safe to repeat,
+	 * retried.
+	 */
 	readonly deleted?: (workspace: string, ctx: Ctx<P4Principal>) => Promise<void>;
 	/** Clears what the kind keeps for a workspace that is gone; safe to repeat, retried. */
 	readonly workspaceGone?: (workspace: string, ctx: Ctx<P4Principal>) => Promise<void>;

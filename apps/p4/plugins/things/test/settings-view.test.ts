@@ -5,9 +5,9 @@
 // only its Hide switch and where it comes from, a bare row with Who may only; sections collapsible, by the viewport:
 // all open on a desktop, only General on a phone, from the first render (every section ever opened recorded), a closed
 // one holding nothing (counted from the frames the page sends: no list held, and one object per section shown),
-// following the viewport across 48rem; every role at both widths, light and dark; a fixed thing (made in its workspace's
-// own commit) with Rename and no Remove or Delete though linked only there, the line under its name worded by its
-// workspace kind (or the things layer's), the lock on its row, at both widths, light and dark. Skipped without
+// following the viewport across 48rem; every role at both widths, light and dark; a fixed thing (made in its
+// workspace's own commit) with Rename and no Remove or Delete though linked only there, the line under its name worded
+// by its workspace kind (or the things layer's), the lock on its row, at both widths, light and dark. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -198,7 +198,7 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 		it(`has Rename and no Remove or Delete though linked only here, its line worded by its workspace kind, a lock on its row (${look})`, async () => {
 			const w = await pageWorld({ plugins: [...THINGS_PROBE, "test/plugins/fixed-probe"], viewport, colorScheme });
 			try {
-				/** A workspace of `kind` in Pi with the page's person in it, holding Rename, Link and Hide; and its badge. */
+				/** A workspace of `kind` in Pi, the page's person in it holding Rename, Link and Hide; and its badge. */
 				const made = (kind: string, name: string) =>
 					w.store(async (store, ctx) => {
 						const workspace = await store.makeWorkspace({ kind, workspace: w.pi, name, input: {}, by: BY }, ctx);

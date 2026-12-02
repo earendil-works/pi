@@ -1,10 +1,10 @@
 // The tree's writes (`tree.ts`): Pi, the one root, from the first start; a plain workspace made by server code (its
-// line with its kind, name and path, no thing row; its maker put in with every workspace tick that fits them, its kind's default ticks at
-// itself; a leaf parent refused); a thing made with its link, the default ticks and the maker's rows; a thing goes
-// with its last link (its grants and switches everywhere, then its `deleted` hooks); `linkCount` kept in the same
-// commit by a make, a link, an unlink and a workspace's clear; a kind of one workspace is linked once. A fixed thing
-// (target §8) is refused a link elsewhere (also while its kind's plugin is away), an unlink and a move, for every caller
-// (server code and over the wire), and goes with its workspace.
+// line with its kind, name and path, no thing row; its maker put in with every workspace tick that fits them, its
+// kind's default ticks at itself; a leaf parent refused); a thing made with its link, the default ticks and the maker's
+// rows; a thing goes with its last link (its grants and switches everywhere, then its `deleted` hooks); `linkCount`
+// kept in the same commit by a make, a link, an unlink and a workspace's clear; a kind of one workspace is linked once.
+// A fixed thing (target §8) is refused a link elsewhere (also while its kind's plugin is away), an unlink and a move,
+// for every caller (server code and over the wire), and goes with its workspace.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

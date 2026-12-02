@@ -24,7 +24,10 @@ export type Requirement = {
 	readonly tick?: string;
 };
 
-/** Throws (`forbidden`, `requirementLost`) at the first of `requires` that doesn't hold in `asks` (the commit's step). */
+/**
+ * Throws (`forbidden`, `requirementLost`) at the first of `requires` that doesn't hold in `asks` (the commit's
+ * step).
+ */
 export function checkRequirements(asks: Asks, requires: readonly Requirement[]): void {
 	for (const requirement of requires) {
 		switch (requirement.kind) {
