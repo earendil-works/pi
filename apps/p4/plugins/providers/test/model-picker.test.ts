@@ -1,8 +1,9 @@
 // The model picker in a browser (`model-picker.tsx`; target §18), at both widths, light and dark, on a page of
 // pickers in every state (`test/plugins/providers-picker`): a popover on a wide viewport, a sheet on a phone that Back
-// closes first; a search by model and provider name; a model without reasoning chosen at once, a reasoning one after
-// its thinking level; a read-only chip without `onChange`; "Loading models" while there are no rows yet; the no-models
-// line; a value no longer offered marked. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// closes first; the nearest model provider's group on top (the rows come nearest last); a search by model and provider
+// name; a model without reasoning chosen at once, a reasoning one after its thinking level; a read-only chip without
+// `onChange`; "Loading models" while there are no rows yet; the no-models line; a value no longer offered marked.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -55,6 +56,13 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 						await page.browser.evaluate(`document.querySelector('[data-sheet-frame="drawer"]') !== null`),
 						true,
 					);
+				// The rows come nearest last; the nearest group shows on top.
+				assert.deepEqual(
+					await page.browser.evaluate(
+						`[...document.querySelectorAll("[data-providers-group]")].map((group) => group.dataset.providersGroup)`,
+					),
+					["b", "a"],
+				);
 				await page.browser.type(BODY, "openai");
 				await page.browser.wait(`document.querySelectorAll("[data-providers-model]").length === 1`);
 				await page.browser.click(`[data-providers-model="gpt"]`);

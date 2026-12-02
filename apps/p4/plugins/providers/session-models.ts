@@ -3,7 +3,7 @@
 // get (the Agents party's Use there). Each is one computation for every holder (`SessionModelSet`,
 // `NewSessionModelSet`, p3's `SessionHolding`): it follows the agents' answers (`givesTo`, as the server: answers carry
 // the closure of their ticks, so a Use another tick gives counts), holds each listed model provider's
-// `ModelProviderModels` as the server while it is listed, and publishes the list nearest first, complete only once
+// `ModelProviderModels` as the server while it is listed, and publishes the list nearest last, complete only once
 // every listed provider's rows are in; while not, only providers listed before stay listed, so a provider is never
 // listed before its models, and what takes away applies at once. `SessionModels` gives the session's own worker and the
 // server one model's definition and the merged rows filtered by a search.
@@ -45,7 +45,7 @@ type Answers = Readonly<
 	>
 >;
 
-/** What a provider set publishes: whether it is complete, the providers nearest first, their rows and kinds. */
+/** What a provider set publishes: whether it is complete, the providers nearest last, their rows and kinds. */
 type Published = {
 	readonly complete: boolean;
 	readonly providers: string[];
@@ -142,7 +142,7 @@ class ProviderHolding {
 	readonly #host: Host<P4Principal>;
 	readonly #out: Writable<Published>;
 	readonly #context: Context;
-	/** The providers the agents may Use, nearest first, and each one's kind. */
+	/** The providers the agents may Use, nearest last, and each one's kind. */
 	#providers: readonly string[] = [];
 	#kinds: Record<string, string> = {};
 	#synced = false;
@@ -155,13 +155,13 @@ class ProviderHolding {
 		this.#context = context;
 	}
 
-	/** Holds what `answers` give: the model providers with Use, nearest first (by depth, then id). */
+	/** Holds what `answers` give: the model providers with Use, nearest last (the farthest first, ties by id). */
 	sync(answers: Answers): void {
 		if (this.#ended) return;
 		this.#synced = true;
 		this.#providers = Object.entries(answers)
 			.filter(([, answer]) => answer.implements === ModelProviderV1.name && answer.ticks.includes("use"))
-			.sort(([a, one], [b, other]) => one.depth - other.depth || (a < b ? -1 : a > b ? 1 : 0))
+			.sort(([a, one], [b, other]) => other.depth - one.depth || (a < b ? -1 : a > b ? 1 : 0))
 			.map(([thing]) => thing);
 		this.#kinds = Object.fromEntries(this.#providers.map((thing) => [thing, answers[thing]!.kind]));
 		const wanted = new Set(this.#providers);

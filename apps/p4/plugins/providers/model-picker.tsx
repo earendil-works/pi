@@ -120,7 +120,8 @@ function PickerBody({
 	const [reasoning, setReasoning] = useState<{ readonly provider: string; readonly model: string } | undefined>(
 		undefined,
 	);
-	const shown = filtered(models, query);
+	// The rows come nearest last (one direction for lists by nearness); the picker shows the nearest group on top.
+	const shown = filtered(models, query).reverse();
 	const pick = (provider: string, model: ModelInfo) => {
 		if (!model.reasoning) return onChoose({ provider, model: model.id, thinking: "off" });
 		setReasoning({ provider, model: model.id });

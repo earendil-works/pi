@@ -591,7 +591,7 @@ export async function askForFirstLogin(coding: string, by: Source, ctx: Ctx): Pr
 | harness `ready(ctx)` | resolves once the part's gifts are complete (the session's models, the models in use defined); asked again for changed settings |
 | `session.hold(Contract, params, ctx)` | a session-scoped object held as the session's worker while `ctx` lasts |
 | `RequestOutcome` | a request's answer: made (with the thing) or declined (with why) |
-| `SessionModels { session }` | the model providers the session's agent may Use, nearest first, and `complete`; for the session's worker, one model's `definition` and the merged `list` |
+| `SessionModels { session }` | the model providers the session's agent may Use, nearest last, and `complete`; for the session's worker, one model's `definition` and the merged `list` |
 | `ModelProviderModels { provider }`, `NewSessionModels { workspace }` | one model provider's rows, shared by every holder; the model providers a new session's agents there would get |
 | `CredentialFlows`, `CredentialSignIns { person }`, `CredentialSignIn` | the sign-in flows (one per kind), a person's attempts, the page's sign-in (server and page) |
 | `ModelProviderCode`, `ModelDefinitions` | a kind's request code on the worker, its models' definitions on the server, keyed by kind |

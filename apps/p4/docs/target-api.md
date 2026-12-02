@@ -2224,14 +2224,14 @@ Pickers use actor projections, not raw rows:
     session and page, followed only while watched. Any signed-in person, session workers and the server are admitted:
     its rows carry no secret and no workspace or thing name (`providerName` is the provider's, "Anthropic").
   - `SessionModels { session }`, small: `providers` (the model provider things the session's agent may Use, nearest
-    first) and `complete` (the answers are in and every listed provider's rows arrived; a provider is never listed
-    before its rows), for a caller `SessionAgent` lets in on the agent thing. Its `worker` tick (the session's own
-    worker and the server) gives `definition({ provider, model })`, one pi-ai `Model` fetched when a conversation is
-    configured with it (the worker keeps only the models in use; the thing's kind defines it through the server
-    registry `ModelDefinitions`, keyed by kind; a model the provider doesn't offer is refused with its own code,
-    `NOT_OFFERED`, which the worker tells from a failure to answer, tried again), and `list({ query? })`, the merged
-    rows filtered on the server (the agent's `models_list`; each word of the query a prefix of a word of the folded
-    provider or model name, as names fold).
+    last, as every list ordered by nearness) and `complete` (the answers are in and every listed provider's rows
+    arrived; a provider is never listed before its rows), for a caller `SessionAgent` lets in on the agent thing. Its
+    `worker` tick (the session's own worker and the server) gives `definition({ provider, model })`, one pi-ai `Model`
+    fetched when a conversation is configured with it (the worker keeps only the models in use; the thing's kind defines
+    it through the server registry `ModelDefinitions`, keyed by kind; a model the provider doesn't offer is refused with
+    its own code, `NOT_OFFERED`, which the worker tells from a failure to answer, tried again), and `list({ query? })`,
+    the merged rows filtered on the server (the agent's `models_list`; each word of the query a prefix of a word of the
+    folded provider or model name, as names fold).
   - `NewSessionModels { workspace }`: the same `providers` and `complete` over the Agents party's answers there, what a
     new session's agents would get (no session yet: its answers name every tick their ticks give, as every answer does
     and Who may's Agents line shows them), for the new-session form and a defaults screen.
@@ -2239,8 +2239,8 @@ Pickers use actor projections, not raw rows:
     `ModelProviderModels` through `useHeld` (one hold per provider for the page, shared across sessions) and answer
     `ProviderRows[]` (`{ id, providerName, models }`, `id` the model provider's thing id, a `ModelChoice`'s
     `provider`) in the session's order, `undefined` while loading, not complete or denied (`useHeldAll`, `/v1/web`:
-    the page's held objects for a list of params that changes). `<ModelPicker models value onChange? />` draws them
-    and filters on the page by the same word rule. Making the session checks
+    the page's held objects for a list of params that changes). `<ModelPicker models value onChange? />` draws them,
+    the nearest model provider's group on top, and filters on the page by the same word rule. Making the session checks
     again (`requires`, section 9).
 - **Machine picker:** `Machines { workspace }`: the machines the person may use there, as rows
   `MachineRow { id, name, usable, agentsWork }` (`id` the machine thing's; `useMachines(workspace)`); machines they may

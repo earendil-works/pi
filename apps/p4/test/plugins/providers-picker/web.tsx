@@ -10,7 +10,7 @@ import { useState } from "react";
 
 const messages = defineMessages("providers-picker", { en: { home: "Picker" } });
 
-/** Two model providers' rows: two Anthropic models (one reasoning), one OpenAI model. */
+/** Two model providers' rows, nearest last: Anthropic's two models (one reasoning), then the nearer OpenAI's one. */
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const ROWS = [
 	{

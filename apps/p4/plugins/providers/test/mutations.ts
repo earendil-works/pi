@@ -38,10 +38,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${P}/test/model-provider-store.test.ts`],
 	},
 	{
-		rule: "nearest first",
+		rule: "nearest last",
 		file: `${P}/session-models.ts`,
-		find: ".sort(([a, one], [b, other]) => one.depth - other.depth ||",
-		replace: ".sort(([a, one], [b, other]) => other.depth - one.depth ||",
+		find: ".sort(([a, one], [b, other]) => other.depth - one.depth ||",
+		replace: ".sort(([a, one], [b, other]) => one.depth - other.depth ||",
 		tests: [`${P}/test/session-models.test.ts`],
 	},
 	{

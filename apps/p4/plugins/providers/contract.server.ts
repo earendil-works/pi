@@ -199,7 +199,7 @@ export const ModelProviderAccount = local("providers.model-provider-account", {
 });
 
 /**
- * Which model providers reach agents, nearest first, whether the list is complete (each listed one's rows in), the
+ * Which model providers reach agents, nearest last, whether the list is complete (each listed one's rows in), the
  * listed ones' rows in that order and their kinds by thing (what `SessionModels.list` and `definition` read).
  */
 const ProviderSet = { complete: bool(), providers: arr(str()), rows: arr(ProviderRows), kinds: map(str()) };

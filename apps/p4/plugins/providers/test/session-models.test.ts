@@ -1,5 +1,5 @@
 // Which model providers reach agents (`session-models.ts`): `SessionModels { session }` lists the
-// model providers the session's agent may Use, nearest first, complete only once each listed one's rows are in; it
+// model providers the session's agent may Use, nearest last, complete only once each listed one's rows are in; it
 // follows a withhold live; everyone the session's agent thing lets in (`SessionAgent`) reads the list, the session's
 // own worker and the server also get one model's definition (refused for a provider not listed or a model it doesn't
 // offer) and the merged rows filtered by a search; `NewSessionModels { workspace }` lists what a new session's agents
@@ -60,13 +60,13 @@ const completed = async (ref: Reference<typeof SessionModels> | Reference<typeof
 const worker = (session: string): P4Principal => ({ kind: "worker", session });
 
 describe("SessionModels", () => {
-	it("lists the model providers the session's agent may Use, nearest first, once their rows are in", async () => {
+	it("lists the model providers the session's agent may Use, nearest last, once their rows are in", async () => {
 		const ann = await s.person("Ann");
 		const s1 = await s.workspace("s1");
 		const far = await s.make(ann, s.pi, OpenAI.name, "Far");
 		const near = await s.make(ann, s1, Anthropic.name, "Near");
 		await holding(worker(s1), SessionModels, { session: s1 }, async (ref) => {
-			assert.deepEqual(await completed(ref, "the list"), [near, far]);
+			assert.deepEqual(await completed(ref, "the list"), [far, near]);
 		});
 	});
 

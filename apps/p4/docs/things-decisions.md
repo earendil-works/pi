@@ -1766,7 +1766,7 @@ builds it.
        cancel ends a flow without waiting for it (a flow that ignores its abort holds up no later sign-in).
      - **The models split per provider:** `ModelProviderModels { provider }`, one object per model provider shared by
        every holder, admitted to every signed-in principal (its rows name the provider, never the thing); a small
-       `SessionModels { session }` (the providers the agent may Use, nearest first, complete only once each one's rows
+       `SessionModels { session }` (the providers the agent may Use, nearest last, complete only once each one's rows
        are in) and `NewSessionModels { workspace }` (the Agents party's). The worker gets one model's full definition on
        demand (`definition`, through `ModelDefinitions` by kind), never the catalog.
      - **The worker's models in use as one reconciliation:** the models the session's settings name (read from the

@@ -145,7 +145,7 @@ export const ModelProviderModels = remote("providers.model-provider-models", {
 });
 
 /**
- * The model providers session `session`'s agent may Use, nearest first, for everyone the session's agent thing lets in
+ * The model providers session `session`'s agent may Use, nearest last, for everyone the session's agent thing lets in
  * (`SessionAgent`). `complete` once the agent's answers are in and every listed provider has its rows; while not, only
  * providers listed before stay listed (a provider is never listed before its models; what takes away applies at
  * once). The session's own worker and the server (`worker`) also get one model's definition (pi-ai's `Model`) as its
@@ -173,7 +173,7 @@ export const SessionModels = remote("providers.session-models", {
 export const NOT_OFFERED = "providers.notOffered";
 
 /**
- * The model providers a new session's agents in `workspace` would get (the Agents party's Use there), nearest first,
+ * The model providers a new session's agents in `workspace` would get (the Agents party's Use there), nearest last,
  * for everyone present in `workspace`; `complete` as in `SessionModels`.
  */
 export const NewSessionModels = remote("providers.new-session-models", {
