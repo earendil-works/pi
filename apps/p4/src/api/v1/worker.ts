@@ -42,7 +42,6 @@ export {
 	type Provider,
 } from "@earendil-works/pi-ai";
 export { CodemodeSandbox, type CodemodeSandboxBase } from "@earendil-works/pi-codemode";
-export { loadProvider } from "./providers.ts";
 export {
 	type Agent,
 	type AgentChange,
@@ -119,6 +118,7 @@ export {
 	thingHarness,
 } from "../../../plugins/things/contract.worker.ts";
 export { chord, withChordHost } from "./chord-scope.ts";
+export { loadProvider } from "./providers.ts";
 
 /** A session worker's process values, for plugins: what only the base has. */
 export type WorkerRuntime = {

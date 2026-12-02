@@ -37,11 +37,6 @@ import type { Session } from "./index.ts";
 export * from "@earendil-works/chord/http";
 // Whether a value is strict JSON (finite numbers, plain objects and arrays, no cycles): stored by a JSON column as is.
 export { isJsonValue } from "@earendil-works/chord/json";
-// pi-ai's models and its built-in providers, for the providers plugin's server facet: a model provider's request auth
-// (`createModels` over its own credential, `ModelsError` naming a failure by its code) and the providers its built-in
-// kinds sign in with.
-export { createModels, ModelsError } from "@earendil-works/pi-ai";
-export { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 export type { PluginScript, RolloutHost, RolloutResult, RolloutStep } from "@earendil-works/chord/plugins";
 // Chord's sync layer, for the backup plugin's server facet: targets and the relay.
 export {
@@ -58,6 +53,11 @@ export {
 	/** Takes the lock of a name (a session's), owned by the kernel for the holder's life; waits while another holds it. */
 	processLock,
 } from "@earendil-works/chord/workers/child";
+// pi-ai's models and its built-in providers, for the providers plugin's server facet: a model provider's request auth
+// (`createModels` over its own credential, `ModelsError` naming a failure by its code) and the providers its built-in
+// kinds sign in with.
+export { createModels, ModelsError } from "@earendil-works/pi-ai";
+export { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 export {
 	SignInFlow,
 	type SignInProvider,

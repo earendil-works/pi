@@ -210,8 +210,7 @@ class ProviderHolding {
 			providers.push(thing);
 			rows.push(this.#rowsOf(thing));
 		}
-		const same =
-			before.complete === !pending && sameList(before.providers, providers) && sameList(before.rows, rows);
+		const same = before.complete === !pending && sameList(before.providers, providers) && sameList(before.rows, rows);
 		if (!same) this.#out.set({ complete: !pending, providers, rows });
 	}
 
@@ -294,7 +293,10 @@ function admitPresent(
 	self: AdmitSelf,
 ): Watchable<Admission<object>> {
 	if (principal.kind === "server") return constant(PRESENT);
-	const caller = principal.kind === "person" ? { kind: "person" as const, person: principal.id } : { kind: "agent" as const, session: principal.session };
+	const caller =
+		principal.kind === "person"
+			? { kind: "person" as const, person: principal.id }
+			: { kind: "agent" as const, session: principal.session };
 	const answers = givesTo(self, workspace, caller);
 	return self.derive([answers], ([now]) => (now[workspace] === undefined ? NOT_PRESENT : PRESENT));
 }

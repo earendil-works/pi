@@ -109,7 +109,11 @@ export type CredentialMethod = { readonly method: string; readonly label: Messag
 export type CredentialFlow = {
 	readonly flow: string;
 	readonly methods: readonly CredentialMethod[];
-	run(interaction: CredentialInteraction, options: { readonly method: string }, ctx: Ctx<P4Principal>): Promise<JsonValue>;
+	run(
+		interaction: CredentialInteraction,
+		options: { readonly method: string },
+		ctx: Ctx<P4Principal>,
+	): Promise<JsonValue>;
 };
 
 /** The sign-in flows, by flow name: one entry per flow; the first by plugin name wins, a duplicate is reported. */

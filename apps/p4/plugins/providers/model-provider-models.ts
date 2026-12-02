@@ -18,7 +18,7 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingAs } from "@earendil-works/p4/v1/server";
-import { ModelProviderModels, type ModelProviderInfo, ModelProviderV1 } from "./contract.ts";
+import { type ModelProviderInfo, ModelProviderModels, ModelProviderV1 } from "./contract.ts";
 
 /** Serves `ModelProviderModels` on `host`. */
 export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
@@ -32,18 +32,17 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 				const { context: lifetime, cancel } = withCancel(BACKGROUND_CONTEXT);
 				const held = Promise.withResolvers<Watchable<ModelProviderInfo>>();
 				// The server sees every thing wherever it is linked: no workspace narrows its hold.
-				const root = runtime.value.host.root(
-					async (ctx) => {
-						held.resolve((await asProvider({ workspace: "", thing: provider }, ctx)).info);
-						await untilAborted(lifetime);
-					},
-					lifetime,
-				);
+				const root = runtime.value.host.root(async (ctx) => {
+					held.resolve((await asProvider({ workspace: "", thing: provider }, ctx)).info);
+					await untilAborted(lifetime);
+				}, lifetime);
 				root.catch((error: unknown) => held.reject(error));
 				try {
 					const watch = await (await held.promise).watch(lifetime);
 					watch.start(async (call) => observer.advance(call, context));
-					void watch.closed.then((end) => (lifetime.abortSignal?.aborted === true ? undefined : observer.end(end)));
+					void watch.closed.then((end) =>
+						lifetime.abortSignal?.aborted === true ? undefined : observer.end(end),
+					);
 					return { value: watch.value, detach: cancel };
 				} catch (error) {
 					cancel();
@@ -66,4 +65,3 @@ const ADMITTED: Admission<Record<never, never>> = allow({});
 function admitSignedIn(_params: object, _principal: P4Principal, _self: AdmitSelf): Watchable<Admission<object>> {
 	return constant(ADMITTED);
 }
-

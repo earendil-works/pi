@@ -160,7 +160,12 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			}
 		};
 		/** Model provider `thing`'s credential as pi-ai's store (one provider: its own), read fresh at every use. */
-		const credentialsOf = (thing: string, provider: Provider, refresh: Refresh, context: Context): CredentialStore => ({
+		const credentialsOf = (
+			thing: string,
+			provider: Provider,
+			refresh: Refresh,
+			context: Context,
+		): CredentialStore => ({
 			// Only this store writes the column, always one of pi-ai's credentials.
 			read: async () => (await read(thing, context))?.credential as Credential | undefined,
 			list: async () => {
@@ -205,7 +210,13 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			},
 		});
 		/** Stores model provider `thing`'s credential: `create` a new one, else replace one of the same provider. */
-		const store = async (kind: "create" | "replace", thing: string, id: string, credential: unknown, ctx: Context) => {
+		const store = async (
+			kind: "create" | "replace",
+			thing: string,
+			id: string,
+			credential: unknown,
+			ctx: Context,
+		) => {
 			// Only this plugin's server code stores credentials, pi-ai's.
 			const saved = credential as Credential;
 			const models = modelsOf(providerOf(id), saved);
@@ -336,7 +347,14 @@ function needsSignIn(thing: string): PluginError {
 }
 
 /** pi-ai's `ModelsError` codes: fixed texts, the only part of a thrown value that is logged. */
-const CODES: ReadonlySet<unknown> = new Set(["model_source", "model_validation", "provider", "stream", "auth", "oauth"]);
+const CODES: ReadonlySet<unknown> = new Set([
+	"model_source",
+	"model_validation",
+	"provider",
+	"stream",
+	"auth",
+	"oauth",
+]);
 
 /**
  * A thrown value as the log may name it: pi-ai's `ModelsError` by its code, anything else as an error. A provider's

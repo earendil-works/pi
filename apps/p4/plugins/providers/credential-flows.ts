@@ -5,12 +5,7 @@
 // sign-ins add theirs later.
 
 import type { Credential, FacetHost, JsonValue, P4Principal, Provider } from "@earendil-works/p4/v1";
-import {
-	type CredentialFlow,
-	CredentialFlows,
-	type CredentialMethod,
-	ModelProviderStore,
-} from "./contract.server.ts";
+import { type CredentialFlow, CredentialFlows, type CredentialMethod, ModelProviderStore } from "./contract.server.ts";
 import { messages } from "./messages.ts";
 import { firstByKey } from "./registries.ts";
 
