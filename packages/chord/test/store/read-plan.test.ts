@@ -19,6 +19,7 @@ import {
 	gt,
 	inArray,
 	isNull,
+	ne,
 	not,
 	or,
 	prefix,
@@ -818,6 +819,62 @@ describe("a plan's statement texts (hot-path review)", () => {
 		const statement = read.select({ after: ["a", "x"], limit: 10 });
 		expect(statement.sql).toMatch(/^WITH l0/);
 		expect(await readOf(statement)).toEqual(["a/z", "c/z"]);
+	});
+
+	// Round 3: the lead's term object may stand twice, the first time inside an `or`; each term reads its own values.
+	it("reads a list term object that stands twice, inside an or before the lead and as the lead", async () => {
+		const PairColumns = defineColumns("pairs.columns", {
+			columns: { a: str(), b: str(), k: str() },
+			key: ["a", "b", "k"],
+		});
+		const Pairs = defineTable("pairs", {
+			version: 1,
+			columns: { ...PairColumns.columns },
+			key: ["a", "b", "k"],
+			exposes: PairColumns,
+		});
+		const rows = ["p", "q", "r"].flatMap((a) => ["p", "q"].flatMap((b) => ["1", "2"].map((k) => ({ a, b, k }))));
+		const { plan } = await counting(Pairs, rows);
+		const lead = { inArray: ["a", ["p", "r"]] };
+		const node = { and: [{ or: [lead, { eq: ["b", "q"] }] }, { inArray: ["k", ["2"]] }, lead] };
+		const read = plan(query(Pairs).whereNode(PairColumns, node));
+		const statement = read.select({ after: ["p", "p", "2"], limit: 10 });
+		expect(statement.sql).toMatch(/^WITH l0/);
+		expect(await readOf(statement)).toEqual(["p/q/2", "r/p/2", "r/q/2"]);
+	});
+
+	// Round 3 (Astra): finding the lead's list walked the condition again per earlier filter (n × (n - 1) / 2 node reads
+	// for n chained filters before it); the render notes it now, one walk whatever the lead's place.
+	it("finds the lead's list in one walk of the condition, however many filters come before it", async () => {
+		const Docs = defineTable("docs", { version: 1, columns: { ws: int(), k: int(), tag: int() }, key: ["ws", "k"] });
+		const { plan } = await counting(Docs, [{ ws: 1, k: 1, tag: 1 }]);
+		const reads: Record<string, number> = {};
+		for (const place of ["first", "last"] as const) {
+			let q = query(Docs);
+			const leads = (each: typeof q) => each.where((d) => inArray(d.ws, [1, 2]));
+			if (place === "first") q = leads(q);
+			for (let at = 0; at < 128; at++) q = q.where((d) => ne(d.tag, at + 10));
+			if (place === "last") q = leads(q);
+			let read = 0;
+			const watch = (node: WhereNode): void => {
+				if (!("and" in node)) return;
+				const children = node.and;
+				for (const child of children) watch(child);
+				Object.defineProperty(node, "and", {
+					get: () => {
+						read++;
+						return children;
+					},
+				});
+			};
+			watch(q.condition!);
+			const docs = plan(q);
+			reads[place] = read;
+			expect([place, await readOf(docs.select({ after: [1, 0], limit: 20 }))]).toEqual([place, ["1/1/1"]]);
+		}
+		// About eight reads of each conjunction's terms per plan, the same with the lead first or last.
+		expect(reads.last).toBe(reads.first);
+		expect(reads.first).toBeLessThanOrEqual(8 * 129);
 	});
 
 	// Round 2 (Astra M1): a count's shape has no bounds layout; a rows plan of the same query took it and could not write

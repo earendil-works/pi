@@ -282,20 +282,23 @@ const COMPARISONS = { eq: "=", ne: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=" 
 
 /**
  * How a condition's parts that depend on where it runs are rendered: a column's name, an `exists`, and an `inArray`
- * (`column` rendered already) with its list.
+ * (`column` rendered already) with its term, one object per term of the condition.
  */
 export type ConditionSql = {
 	column(name: string): string;
 	exists(node: ExistsNode, params: SqliteValue[]): string;
-	list(column: string, values: readonly Scalar[], params: SqliteValue[]): string;
+	list(column: string, term: ListTerm, params: SqliteValue[]): string;
 };
+
+/** An `inArray`'s term: its column and its list. */
+export type ListTerm = readonly [string, readonly Scalar[]];
 
 /**
  * An `inArray` as one bound JSON array (`inArray` binds its values so: one text whatever the count, and no adapter's
  * limit on bound variables applies); `json_each` parses it at every run of the statement.
  */
-export function inlineList(column: string, values: readonly Scalar[], params: SqliteValue[]): string {
-	params.push(listJson(values));
+export function inlineList(column: string, term: ListTerm, params: SqliteValue[]): string {
+	params.push(listJson(term[1]));
 	return `${column} IN (${LIST_VALUES})`;
 }
 
@@ -337,7 +340,7 @@ export function whereSql(node: WhereNode, params: SqliteValue[], render: Conditi
 	if ("not" in node) return `(NOT ${whereSql(node.not, params, render)})`;
 	if ("exists" in node) return render.exists(node.exists, params);
 	if ("isNull" in node) return `${name(node.isNull)} IS NULL`;
-	if ("inArray" in node) return render.list(name(node.inArray[0]), node.inArray[1], params);
+	if ("inArray" in node) return render.list(name(node.inArray[0]), node.inArray, params);
 	if ("prefix" in node) {
 		const [column, prefix] = node.prefix;
 		const upper = prefixUpperBound(prefix);

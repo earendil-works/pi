@@ -254,7 +254,7 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   columns the condition fixes to the bound's value (the first 30 positions; past them a bound is written whole), come
   before the condition, and a `select` continuing within a listed lead column reads in arms, every list of the
   condition in a materialized CTE read once (`store/read-plan.ts`: `ReadPlan.#written`, `#arms`, `#armsParams`,
-  `armsOf`, `PlanShape.filter`, `armsText`, the shape's `fixedIn`, `lead`, `rest`, `lists`; `store/sql.ts`:
+  `BoundsLayout`, `PlanShape.filter`, `armsText`, the shape's `fixedIn`, `lead`, `rest`, `lists`; `store/sql.ts`:
   `ConditionSql.list`, `inlineList`, `listJson`, `listValue`); counted through a SQLite facade (`visitCounting` in
   `test/sqlite/helpers.ts`, tested in `test/sqlite/helpers.test.ts`) in `test/store/read-plan.test.ts` (every range,
   a joined read's too with its probes and keyed lookups, against the rows in order; an order of 32 columns; a lone

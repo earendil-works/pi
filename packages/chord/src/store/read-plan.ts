@@ -24,6 +24,7 @@ import {
 	type ConditionSql,
 	inlineList,
 	LIST_VALUES,
+	type ListTerm,
 	listJson,
 	listValue,
 	type Order,
@@ -209,32 +210,13 @@ export class ReadPlan {
 		const select = selectList(query, uses, reads, partnerReads, counted ? NO_COLUMNS : order.columns, sides);
 		const from = fromClause(table, joined, partner);
 		const params: SqliteValue[] = [];
-		// A count has no bounds: nothing of them is made. A rows plan's bounds: the order columns the condition fixes,
-		// and its listed lead (`leadOf`), known before the condition renders.
-		const fixedIn = counted ? NO_FIXED : order.columns.map((name) => this.equalities.findIndex(([n]) => n === name));
-		const lead = counted ? -1 : leadOf(fixedIn, this.equalities);
-		// With a lead, each list's JSON in render order, made once: the arms bind the same values.
-		const lists: SqliteValue[] = [];
-		const list: ConditionSql["list"] =
-			lead < 0
-				? inlineList
-				: (column, values, into) => {
-						const json = listJson(values);
-						lists.push(json);
-						into.push(json);
-						return `${column} IN (${LIST_VALUES})`;
-					};
-		const render = conditionSql(sides, bindings, list);
-		const where = condition === undefined ? undefined : whereSql(condition, params, render);
+		const layout = new BoundsLayout(counted, condition, order.columns, this.equalities, sides);
+		const where =
+			condition === undefined ? undefined : whereSql(condition, params, conditionSql(sides, bindings, layout.list));
 		// A list of exactly its parameters (the one they were pushed to has room for 16 more).
 		this.#params = params.length === 0 ? NO_PARAMS : params.slice();
-		let seek: Seek = { fixedIn, lead, rest: undefined, lists: 0 };
-		if (lead >= 0) {
-			// A lead is a list of the condition's: it has one.
-			const arms = armsOf(condition!, order.columns[lead]!, sides, bindings, lists);
-			this.#armsBinding = arms.binding;
-			seek = { fixedIn, lead, rest: arms.rest, lists: arms.binding.lists.length };
-		}
+		const { seek, binding } = layout.arms(condition, sides, bindings);
+		this.#armsBinding = binding;
 		const made = new PlanShape(table, order, uses, sides, joined?.set.name, select, from, where, seek);
 		// Every check above passed: only now may the query's last shape be taken, or this one become it.
 		const last = slot?.last?.deref();
@@ -481,7 +463,7 @@ class PlanShape {
 	 * a bound continuing within it reads in arms. -1 for none.
 	 */
 	readonly lead: number;
-	/** With a `lead`, the condition's text without its list term, each list term read from its CTE (`armsOf`). */
+	/** With a `lead`, the condition's text without its list term, each list term read from its CTE (`BoundsLayout.arms`). */
 	readonly rest: string | undefined;
 	/** With a `lead`, how many list CTEs the arms declare: one per list term, the lead's (`l0`), then the rest's. */
 	readonly lists: number;
@@ -985,52 +967,71 @@ function leadOf(
 }
 
 /**
- * What the arms of a plan whose order leads with listed `column` read, made once: the condition without the list term,
- * one CTE per list term in render order (`l0` the lead's list, `l1`… the rest's as they render), and what they bind:
- * the condition's own list JSONs (`lists`, in render order), the lead's first. Only the condition's structure decides
- * the text and the layout, never which values a list holds or whether two terms share one array.
+ * A plan's bounds layout, made while its condition renders (`ReadPlan`'s constructor): the `equalities` entry fixing
+ * each order column, the listed lead (`leadOf`), and with a lead the `list` hook keeping each list term's JSON, made
+ * once: the arms bind the same values (`arms`). A count has none.
  */
-function armsOf(
-	condition: WhereNode,
-	column: string,
-	sides: Sides,
-	bindings: Bindings,
-	lists: readonly SqliteValue[],
-): { readonly rest: string | undefined; readonly binding: ArmsBinding } {
-	const term = firstEquality(condition, column, sides)!;
-	const at = listsBefore(condition, term)!;
-	const ordered = [lists[at]!, ...lists.slice(0, at), ...lists.slice(at + 1)];
-	const without = withoutTerm(condition, term);
-	let next = 1;
-	const rest: SqliteValue[] = [];
-	const render = conditionSql(sides, bindings, (name) => `${name} IN (SELECT value FROM l${next++})`);
-	const text = without === undefined ? undefined : whereSql(without, rest, render);
-	return { rest: text, binding: { lists: ordered, rest: rest.length === 0 ? NO_PARAMS : rest } };
-}
+class BoundsLayout {
+	readonly fixedIn: readonly number[];
+	readonly lead: number;
+	/** How the condition renders its lists: plainly, or keeping their JSON for the arms. */
+	readonly list: ConditionSql["list"];
+	/** With a lead, its term (`firstEquality`, an `inArray`: several values fix the column) and its list. */
+	readonly #term: { readonly node: WhereNode; readonly list: ListTerm } | undefined;
+	/** With a lead, each list term's JSON as the condition rendered it (a term object binds the same values anywhere). */
+	readonly #encoded = new Map<ListTerm, SqliteValue>();
 
-/**
- * How many list terms `whereSql` renders before `term`, one of `node`'s top-level `and` terms (`undefined`: not
- * there): every `inArray` in tree order, inside `or`, `not` and `exists` too.
- */
-function listsBefore(node: WhereNode, term: WhereNode): number | undefined {
-	if (node === term) return 0;
-	if (!("and" in node)) return undefined;
-	let before = 0;
-	for (const each of node.and) {
-		const within = listsBefore(each, term);
-		if (within !== undefined) return before + within;
-		before += listsIn(each);
+	constructor(
+		counted: boolean,
+		condition: WhereNode | undefined,
+		columns: readonly string[],
+		equalities: readonly (readonly [string, readonly SqliteValue[]])[],
+		sides: Sides,
+	) {
+		this.fixedIn = counted ? NO_FIXED : columns.map((name) => equalities.findIndex(([column]) => column === name));
+		this.lead = counted ? -1 : leadOf(this.fixedIn, equalities);
+		// A lead is a list of the condition's: it has one.
+		const node = this.lead < 0 ? undefined : firstEquality(condition!, columns[this.lead]!, sides);
+		// A stored format (`WhereNode`): told apart by its operator's key.
+		this.#term = node !== undefined && "inArray" in node ? { node, list: node.inArray } : undefined;
+		this.list =
+			this.#term === undefined
+				? inlineList
+				: (column, term, params) => {
+						const json = listJson(term[1]);
+						this.#encoded.set(term, json);
+						params.push(json);
+						return `${column} IN (${LIST_VALUES})`;
+					};
 	}
-	return undefined;
-}
 
-/** How many list terms `node` renders. */
-function listsIn(node: WhereNode): number {
-	if ("and" in node) return node.and.reduce((sum, each) => sum + listsIn(each), 0);
-	if ("or" in node) return node.or.reduce((sum, each) => sum + listsIn(each), 0);
-	if ("not" in node) return listsIn(node.not);
-	if ("exists" in node) return node.exists[2] === null ? 0 : listsIn(node.exists[2]);
-	return "inArray" in node ? 1 : 0;
+	/**
+	 * Once the condition rendered: the shape's `Seek` and, with a lead, what the arms read and bind. The condition
+	 * without the lead's term, one CTE per list term in render order (`l0` the lead's, `l1`… the rest's as they render),
+	 * each bound by its term's JSON. Only the condition's structure decides the text and the layout, never which values
+	 * a list holds or whether two terms share one array.
+	 */
+	arms(
+		condition: WhereNode | undefined,
+		sides: Sides,
+		bindings: Bindings,
+	): { readonly seek: Seek; readonly binding: ArmsBinding | undefined } {
+		const { fixedIn, lead } = this;
+		const term = this.#term;
+		if (term === undefined) return { seek: { fixedIn, lead, rest: undefined, lists: 0 }, binding: undefined };
+		const lists = [this.#encoded.get(term.list)!];
+		const render = conditionSql(sides, bindings, (name, each) => {
+			lists.push(this.#encoded.get(each)!);
+			return `${name} IN (SELECT value FROM l${lists.length - 1})`;
+		});
+		const params: SqliteValue[] = [];
+		const without = withoutTerm(condition!, term.node);
+		const rest = without === undefined ? undefined : whereSql(without, params, render);
+		return {
+			seek: { fixedIn, lead, rest, lists: lists.length },
+			binding: { lists, rest: params.length === 0 ? NO_PARAMS : params },
+		};
+	}
 }
 
 /** The own `eq` or `inArray` term of `node`'s top-level `and` that `collectEqualities` counts for `column`. */
