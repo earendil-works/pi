@@ -1736,6 +1736,17 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
   benches run has the same plan as with its limit as a literal (`benchmarks.md`, "A bound limit, compiled once"). A
   limit that is a constant of its statement (a probe's `LIMIT 1`, a window's keyed lookup's `PAIRED_ROWS`) is a
   literal in its text.
+- **A read naming a list pages by the list (ERNDL-1403):** a statement binds an `inArray`'s values as one JSON array,
+  and SQLite parses it and builds and sorts its `IN` list at every run, so each page of a paged read binds the whole
+  list again: n keys over p pages cost n × p (1,000 keys of 3 rows in pages of 100: 30 pages, 30,000 values; 4,000
+  keys: 480,000). `rows()` (a table handle's and `tx.rows`) therefore reads pages of `max(100, listed)` rows, `listed`
+  being the values its condition binds in its lists (every `inArray`, inside `exists` too): the list is bound at most
+  ⌈rows / n⌉ times, at least once, n × p ≤ n + rows. Each page's statement costs O(n) to bind already, so a page of n
+  rows keeps one statement's pause at that order, and holds no more rows than the list has values (100 for a shorter
+  list). A caller hands the whole list to one read (chunks of it would give up the query's order). `page(q, limit)` and
+  a named query's `page` read the limit their caller chose and bind the list per call: a caller paging a long list with
+  a small limit pays n per page. Separately, a page continuing within a key its condition fixes (`eq` or `inArray` on
+  the order's leading column) re-reads that key's rows before the cursor (ERNDL-1406).
 - **The outbox (owner, 2026-10-26):** optional, `openStore(backend, ctx, { outbox: true })` (an omitted option keeps the
   persisted setting; switching needs an explicit `true` or `false`), persisted in the store's
   metadata (turning it on starts sync from an archive at the current `lastSeq`); a table in the store's backend,

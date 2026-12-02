@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { DurableObjectSqliteStorage } from "../../src/sqlite/cloudflare.ts";
 import type { SqliteExecutor } from "../../src/sqlite/index.ts";
 import { NodeSqliteDatabase } from "../../src/sqlite/node.ts";
@@ -121,4 +121,35 @@ export function compileCounting(): { readonly db: NodeSqliteDatabase; compiles()
 		return SQLITE_OK;
 	});
 	return { db: new NodeSqliteDatabase(database), compiles: () => compiles };
+}
+
+/**
+ * A Node SQLite facade on `:memory:` counting the list values the `SELECT`s over `json_each(?)` bind: every element of
+ * each JSON array bound to one, per run, what SQLite parses (and an `IN` list sorts) at every run of the statement.
+ */
+export function listCounting(): { readonly db: NodeSqliteDatabase; listed(): number } {
+	const database = new DatabaseSync(":memory:");
+	let listed = 0;
+	const prepare = database.prepare.bind(database);
+	const count = (params: unknown[]): void => {
+		for (const param of params)
+			if (typeof param === "string" && param.startsWith("[")) listed += JSON.parse(param).length;
+	};
+	// The facade binds positional values only (`NodeSqliteExecutor`): the wrappers take the overloads' positional form.
+	database.prepare = ((sql: string) => {
+		const statement = prepare(sql);
+		if (!sql.startsWith("SELECT") || !sql.includes("json_each(?)")) return statement;
+		const all = statement.all.bind(statement);
+		const get = statement.get.bind(statement);
+		statement.all = ((...params: SQLInputValue[]) => {
+			count(params);
+			return all(...params);
+		}) as typeof statement.all;
+		statement.get = ((...params: SQLInputValue[]) => {
+			count(params);
+			return get(...params);
+		}) as typeof statement.get;
+		return statement;
+	}) as typeof database.prepare;
+	return { db: new NodeSqliteDatabase(database), listed: () => listed };
 }

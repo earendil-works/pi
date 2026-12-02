@@ -7,6 +7,7 @@ import { ChordError } from "../data/index.ts";
 import { invalid } from "../data/internal.ts";
 import type { SqliteValue } from "../sqlite/index.ts";
 import type { Columns, RowOf } from "./columns.ts";
+import { listedValues } from "./expression.ts";
 import { readPage } from "./page.ts";
 import type { Query } from "./query.ts";
 import { ReadPlan } from "./read-plan.ts";
@@ -27,7 +28,7 @@ export type PageOptions = {
 export interface Table<C extends Columns, K extends readonly string[]> {
 	/** Up to `limit` rows of `q` (after `options.after`), and the cursor of the next page when there is one. */
 	page(q: Query<C, K>, limit: number, context: Context, options?: PageOptions): Promise<Page<RowOf<C>>>;
-	/** Every row of `q`, read a page of 100 at a time. */
+	/** Every row of `q`, read a page at a time (`rowsPage`: 100 rows, or as many as its condition's lists name). */
 	rows(q: Query<C, K>, context: Context): AsyncIterable<RowOf<C>>;
 	/** The row with `key`, `undefined` when absent. */
 	get(key: KeyOf<C, K>, context: Context): Promise<RowOf<C> | undefined>;
@@ -51,8 +52,18 @@ export type TableOwner = {
 	fail(error: ChordError): void;
 };
 
-/** The rows `rows()` reads per page (rule 17). */
-export const ROWS_PAGE = 100;
+/** The rows `rows()` reads per page at least (rule 17). */
+const ROWS_PAGE = 100;
+
+/**
+ * The rows a page of `rows()` over `q` reads: `ROWS_PAGE`, or the values its condition binds in its lists when they are
+ * more. Every page binds the whole list again (SQLite parses and sorts it per statement), so pages of at least its
+ * length bind it at most once per that many rows: n listed values over all pages cost at most n + rows, not n per 100
+ * rows; a page then holds no more rows than the list has values (100 for a shorter list).
+ */
+export function rowsPage(q: Pick<Query, "condition">): number {
+	return q.condition === undefined ? ROWS_PAGE : Math.max(ROWS_PAGE, listedValues(q.condition));
+}
 
 /** A table handle: the definition the attempt declared, the table's SQL name and statements, the store. */
 export class TableHandle implements Table<Columns, readonly string[]> {
@@ -75,9 +86,10 @@ export class TableHandle implements Table<Columns, readonly string[]> {
 	}
 
 	async *rows(q: Query, context: Context): AsyncIterable<RowOf<Columns>> {
+		const limit = rowsPage(q);
 		let after: string | undefined;
 		do {
-			const page = await this.page(q, ROWS_PAGE, context, after === undefined ? {} : { after });
+			const page = await this.page(q, limit, context, after === undefined ? {} : { after });
 			yield* page.items;
 			after = page.next;
 		} while (after !== undefined);

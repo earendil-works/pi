@@ -2272,3 +2272,28 @@ first line naming the commit and Node; `test/bench/cache.ts 200000 1000 archive`
 - An earlier run without the ordered index (rw-1390 `1f5b88462`, `/tmp/rework/1390/bench/rw-1390-1f5b88462.log`:
   0.67-0.74 s) is superseded: the World's workspaces have that index.
 - Chord's part only: the World's own apply on top of the commit is ERNDL-1379's to measure.
+
+## A read naming many keys (2026-12-02; ERNDL-1403)
+
+Each page of a paged read binds its condition's `inArray` lists again: SQLite parses the JSON array and builds and
+sorts its `IN` list at every run of the statement. `rows()` now reads pages of `max(100, listed)` rows (design §10), so
+a list of n values is bound at most ⌈rows / n⌉ times. Counted with a SQLite facade that adds up the elements of every
+JSON array a `SELECT` over `json_each(?)` binds (`test/sqlite/helpers.ts`' `listCounting`; the tests in
+`test/store/table-handle.test.ts` and `test/documents/transaction.test.ts`), `inArray` over the table's leading key
+column, 3 rows a key:
+
+| Read | Pages before → after | Values bound before (n × p) → after |
+| --- | --- | --- |
+| 1,000 keys, 3,000 rows, `rows()` | 30 → 3 | 30,000 → 3,000 |
+| 2,000 keys, 6,000 rows, `rows()` | 60 → 3 | 120,000 → 6,000 |
+| 4,000 keys, 12,000 rows, `rows()` | 120 → 3 | 480,000 → 12,000 |
+| 1,500 keys of one row each, `tx.rows` | 15 → 1 | 22,500 → 1,500 |
+| 10 keys of 30 rows (a short list: pages of 100, unchanged) | 3 → 3 | 30 → 30 |
+
+**`test/bench/store.ts`**, (e) other costs: a list of 10,000 keys of 3 rows each read through `rows()` (3 pages, 30,000
+values bound) against the same read in pages of 100 (300 pages, 3 million values bound); its times come from the first
+daily run on main.
+
+The same probe found a second cost, not about binding: a page continuing within a key its condition fixes re-reads the
+key's rows before the cursor (one key of 3,000 rows in pages of 100: 49,500 rows visited for 3,000 read; a cursor SQLite
+seeks: 3,030). That is [ERNDL-1406](https://linear.app/earendil/issue/ERNDL-1406).

@@ -6,6 +6,7 @@ import { defineDocument, type KeyedHandle, type SingletonHandle, type Tx } from 
 import type { Staged, Transaction } from "../../src/documents/internal.ts";
 import type { Self } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
+import { inArray } from "../../src/store/expression.ts";
 import { query } from "../../src/store/query.ts";
 import type { StagedWrite as StoreStaged } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
@@ -15,6 +16,7 @@ import {
 	delivered,
 	framesOf,
 	instancesOf,
+	listCountingStore,
 	loaded,
 	memoryStore,
 	metered,
@@ -320,8 +322,8 @@ describe("tables in a transaction", () => {
 	type EditsTable = TableOf<typeof Edits>;
 
 	/** A store object with `N` and `Edits`, on a store with an outbox; its handles by attempt. */
-	async function stored(telemetry?: Awaited<ReturnType<typeof metered>>["telemetry"]) {
-		const store: ChordStore = await memoryStore({ outbox: true });
+	async function stored(telemetry?: Awaited<ReturnType<typeof metered>>["telemetry"], on?: ChordStore) {
+		const store: ChordStore = on ?? (await memoryStore({ outbox: true }));
 		const handles: { n: SingletonHandle<{ n: number }>; edits: EditsTable }[] = [];
 		const object = await storeRestartable(
 			instances,
@@ -382,6 +384,29 @@ describe("tables in a transaction", () => {
 			expect(await tx.get(edits, { id: "e2" })).toEqual({ id: "e2", at: 2 });
 		}, context);
 		expect(await edits.count(query(Edits), context)).toBe(2);
+		await host.close(context);
+		await store.close(context);
+	});
+
+	// ERNDL-1403: on main every page of 100 bound the whole list (1,500 keys: 15 pages, 22,500 values).
+	it("read the rows of a list of keys with tx.rows in pages of the list, binding it once per that many rows", async () => {
+		const counting = await listCountingStore();
+		const { self, edits, store, host } = await stored(undefined, counting.store);
+		const ids = Array.from({ length: 1_500 }, (_, at) => `e${String(at).padStart(4, "0")}`);
+		await self.tx((tx) => {
+			for (const [at, id] of ids.entries()) tx.put(edits, { id, at });
+		}, context);
+		const before = counting.listed();
+		const read = await self.tx(async (tx) => {
+			const all: string[] = [];
+			for await (const row of tx.rows(
+				edits,
+				query(Edits).where((e) => inArray(e.id, ids)),
+			))
+				all.push(row.id);
+			return all;
+		}, context);
+		expect([read, counting.listed() - before]).toEqual([ids, 1_500]);
 		await host.close(context);
 		await store.close(context);
 	});

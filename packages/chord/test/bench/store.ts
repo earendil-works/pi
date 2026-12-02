@@ -3,8 +3,8 @@
 // (c) 1,000 whole transactions back to back (a host's `change` against a Durable Session's `commit`), with and without
 // a watched document, and (d) transactions of one in-memory document only (no store); as bursts (median and p95 per
 // commit over several runs) and the heap after GC; the outbox's extra cost apart. Then (e) the other costs: queue wait
-// against step time, query pages, a 10k-row `updateWhere`'s step, long text per row, and migration chunks (the first
-// and the late ones).
+// against step time, query pages, a read naming 10,000 keys, a 10k-row `updateWhere`'s step, long text per row, and
+// migration chunks (the first and the late ones).
 // Run by hand from packages/chord (not in CI):
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/store.ts
 import { mkdtemp, rm } from "node:fs/promises";
@@ -22,12 +22,12 @@ import { createHost, defineFacet } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { sqliteBackend } from "../../src/store/backend.ts";
 import { changeDocument, createDocument } from "../../src/store/engine.ts";
-import { lt } from "../../src/store/expression.ts";
+import { inArray, lt } from "../../src/store/expression.ts";
 import { query } from "../../src/store/query.ts";
 import { TableSql, tableSqlName } from "../../src/store/sql.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import { openStore } from "../../src/store/store.ts";
-import { defineTable } from "../../src/store/table.ts";
+import { defineTable, type TableDefinition } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
 import { TableHandle } from "../../src/store/table-handle.ts";
@@ -141,6 +141,13 @@ const IndexedEdits = defineTable("edits", {
 	columns: EDIT_COLUMNS,
 	key: ["id"],
 	indexes: { by_at: ["at"] },
+});
+
+/** Links of workspaces, for a read naming many keys of several rows each. */
+const KeyLinks = defineTable("links", {
+	version: 1,
+	columns: { workspace: str(), thing: str() },
+	key: ["workspace", "thing"],
 });
 
 /** Chord's store: one table created, then one `put` per commit (the row checked and encoded in the commit). */
@@ -326,11 +333,11 @@ console.log(`  Chord host:            ${format(memory)}`);
 console.log(`  Chord host, watched:   ${format(memoryWatched)}`);
 console.log(`heap after GC: ${heap() - before} KiB above the start`);
 
-/** A file store with `count` rows of `Edits` at version 1 (one commit), as a table handle. */
-async function filledEdits(count: number, body = VALUE.body, definition: typeof Edits = Edits) {
+/** A file store with `definition` created, as a table handle. */
+async function fileTable(definition: TableDefinition) {
 	const { path, remove } = await file();
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const table = tableSqlName("bench.store", Edits.name);
+	const table = tableSqlName("bench.store", definition.name);
 	const fence = { admit: () => true, adopt: () => {} };
 	await prepareTables([{ definition, table }], store, fence, "bench", context);
 	const handle = new TableHandle(definition, table, store, {
@@ -339,11 +346,6 @@ async function filledEdits(count: number, body = VALUE.body, definition: typeof 
 		assertLive: () => {},
 		fail: () => {},
 	});
-	const staged: StagedWrite[] = [];
-	const changes = new TableChanges(handle, staged);
-	for (let i = 0; i < count; i++)
-		changes.put({ id: `e${String(i).padStart(6, "0")}`, path: `src/f${i % 50}.ts`, at: i, body });
-	await store.commit(staged, fence, context);
 	return {
 		store,
 		table,
@@ -354,6 +356,17 @@ async function filledEdits(count: number, body = VALUE.body, definition: typeof 
 			await remove();
 		},
 	};
+}
+
+/** A file store with `count` rows of `Edits` at version 1 (one commit), as a table handle. */
+async function filledEdits(count: number, body = VALUE.body, definition: typeof Edits = Edits) {
+	const created = await fileTable(definition);
+	const staged: StagedWrite[] = [];
+	const changes = new TableChanges(created.handle, staged);
+	for (let i = 0; i < count; i++)
+		changes.put({ id: `e${String(i).padStart(6, "0")}`, path: `src/f${i % 50}.ts`, at: i, body });
+	await created.store.commit(staged, created.fence, context);
+	return created;
 }
 
 /** The median of `values`. */
@@ -403,6 +416,34 @@ console.log("(e) other costs:");
 	}
 	console.log(
 		`  query pages: 100 rows in an index's order, ${((performance.now() - started) * 10).toFixed(0)} µs per page`,
+	);
+	await close();
+}
+{
+	// A read naming 10,000 keys of 3 rows each (ERNDL-1403): `rows()` pages by the list (3 pages, 30,000 values bound
+	// in all), against pages of 100 (what `rows()` read before: 300 pages, each binding all 10,000 keys, 3 million).
+	const { store, handle, fence, close } = await fileTable(KeyLinks);
+	const staged: StagedWrite[] = [];
+	const changes = new TableChanges(handle, staged);
+	const keys = Array.from({ length: 10_000 }, (_, index) => `w${String(index).padStart(5, "0")}`);
+	for (const workspace of keys) for (const thing of ["a", "b", "c"]) changes.put({ workspace, thing });
+	await store.commit(staged, fence, context);
+	const q = query(KeyLinks).where((l) => inArray(l.workspace, keys));
+	const listed: number[] = [];
+	const by100: number[] = [];
+	for (let run = 0; run < 5; run++) {
+		let started = performance.now();
+		for await (const _ of handle.rows(q, context));
+		listed.push(performance.now() - started);
+		started = performance.now();
+		let after: string | undefined;
+		do after = (await handle.page(q, 100, context, after === undefined ? {} : { after })).next;
+		while (after !== undefined);
+		by100.push(performance.now() - started);
+	}
+	console.log(
+		`  a list of 10,000 keys, 30,000 rows: rows() ${median(listed).toFixed(1)} ms (3 pages), ` +
+			`pages of 100 ${median(by100).toFixed(0)} ms (300 pages), medians of 5`,
 	);
 	await close();
 }

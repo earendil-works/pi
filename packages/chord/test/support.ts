@@ -86,7 +86,7 @@ import { evolveTable } from "../src/store/table-evolve.ts";
 import { TableHandle, type TableOwner } from "../src/store/table-handle.ts";
 import { prepareTables } from "../src/store/table-migration.ts";
 import type { NativeWatchHandle, Watchable, WatchCall, WatchHandle } from "../src/watch.ts";
-import { compileCounting } from "./sqlite/helpers.ts";
+import { compileCounting, listCounting } from "./sqlite/helpers.ts";
 
 /** Counts of the `chord.data.*` counters. */
 export type Counts = { walks: number; validations: number; compilations: number };
@@ -299,6 +299,15 @@ export async function compileCountingStore(options?: {
 }): Promise<{ readonly store: ChordStore; compiles(): number }> {
 	const { db, compiles } = compileCounting();
 	return { store: await openStore(sqliteBackend(db), BACKGROUND_CONTEXT, options), compiles };
+}
+
+/**
+ * A store on a `:memory:` facade counting the list values its reads bind (`sqlite/helpers.ts`' `listCounting`): a read
+ * naming n values binds n at every page.
+ */
+export async function listCountingStore(): Promise<{ readonly store: ChordStore; listed(): number }> {
+	const { db, listed } = listCounting();
+	return { store: await openStore(sqliteBackend(db), BACKGROUND_CONTEXT), listed };
 }
 
 /** A statement of the Node facade's transactions a test can make fail. */

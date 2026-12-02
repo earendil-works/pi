@@ -243,6 +243,11 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   input (`host/ordered-list.ts`, a `more` reconciling the input first; `OrderedRead.input` in `host/list-requests.ts`,
   dropped by a paused list); tests in `test/host/ordered-source.test.ts`, `ordered-window.test.ts` and
   `ordered-list.test.ts` (each's describe of the new input); example 96.
+- **A read naming a list pages by the list** (built 2026-12-02, no slice of its own; ERNDL-1403): `rows()` (a table
+  handle's and `tx.rows`) reads pages of `max(100, listed)` rows (`rowsPage` in `store/table-handle.ts`, `listedValues`
+  in `store/expression.ts`), so a list of n values is bound at most once per n rows; counted through a SQLite facade
+  (`listCounting` in `test/sqlite/helpers.ts`) in `test/store/table-handle.test.ts` and
+  `test/documents/transaction.test.ts`; `test/bench/store.ts`'s case of 10,000 keys; example 97.
 - **A message of any namespace, formatters per options, preferences by the host's key** (built 2026-11-30, no slice of
   its own; ERNDL-1320, D280, D281, D282, D286): `renderMessage` over the bound `t.render` and the declaration
   `defineMessages` puts on its first entry (`MessagesSource`, `surfaces/messages.ts`), kept per namespace in the index
