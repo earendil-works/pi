@@ -48,6 +48,11 @@ const standIn = defineFacet((host) => {
 	host.serve(SessionBackup, (_params, _principal, self) => ({
 		enabled: self.get(Value, {}).enabled,
 		report: async () => null,
+		// Uploads come with the worker's uploader: nothing here sends one.
+		begin: async () => assert.fail("no upload in these tests"),
+		append: async () => assert.fail("no upload in these tests"),
+		finish: async () => assert.fail("no upload in these tests"),
+		abort: async () => null,
 	}));
 });
 

@@ -12,6 +12,8 @@
 
 import {
 	bool,
+	bytes,
+	int,
 	listOf,
 	lit,
 	method,
@@ -135,17 +137,55 @@ export const BackupsList = remote("backup.list", {
 	methods: { more: method() },
 });
 
+/** At most this much of a slot's body crosses in one `append`. */
+export const CHUNK_BYTES = 1024 * 1024;
+
+/** What creating a slot answered (Chord's `PutBatchResult`). */
+export const PutResult = union([
+	obj({ type: lit("created") }),
+	obj({ type: lit("exists"), to: int(), device: str() }),
+	obj({ type: lit("not_head"), head: int() }),
+	obj({ type: lit("refused"), reason: oneOf("content_mismatch", "next_id_regression", "protocol_too_old") }),
+]);
+
+/** `begin`'s answer: an upload to send the body to, or the slot's result when the target wants no body. */
+export const Begun = union([
+	obj({ kind: lit("upload"), upload: str() }),
+	obj({ kind: lit("result"), result: PutResult }),
+]);
+
+/** `begin`'s answer. */
+export type Begun = Static<typeof Begun>;
+
+/**
+ * Why an upload did not begin, as a `PluginError`'s code (its details hold `{ message }`, what the owner reads): no
+ * target chosen; the target not reachable now (retried by itself); the target unusable until the owner changes it.
+ */
+export const NO_TARGET = "backup.noTarget";
+export const UNREACHABLE = "backup.unreachable";
+export const INVALID_TARGET = "backup.invalidTarget";
+
 /**
  * For a session's worker, about its own session (the session comes from the worker's identity, not from params).
  * `enabled` says whether to back up the store: the session's own choice, else the default. The worker turns the store's
  * outbox on or off to match. `report` tells the server where the backup stands.
+ *
+ * Uploads (version 2): a slot's body streams through the server to the target as it arrives. `begin` opens the target
+ * (checked again at every upload) and asks for the slot: the result when the target wants no body, else an upload;
+ * refused with `NO_TARGET`, `UNREACHABLE` or `INVALID_TARGET`. `append` sends the body's chunks in order, each taken by
+ * the target before it answers; `finish` ends the body and answers the result; `abort` drops the upload. One upload at
+ * a time per session; one a worker stops sending to is dropped.
  */
 export const SessionBackup = remote("backup.session", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	state: { enabled: bool() },
 	methods: {
 		report: method(obj({ status: BackupStatus })),
+		begin: method(obj({ after: int(), to: int(), archive: opt(bool()) }), Begun),
+		append: method(obj({ upload: str(), bytes: bytes({ max: CHUNK_BYTES }) })),
+		finish: method(obj({ upload: str() }), PutResult),
+		abort: method(obj({ upload: str() })),
 	},
 });
