@@ -127,12 +127,12 @@ export async function make(
 	if (hooks?.making !== undefined) await store.pending.begin(pending, ctx);
 	// Whether its `making` started: only then did it prepare anything to clear.
 	let started = false;
-	// A registration that changed since the input was checked (its data or its hooks, by identity) refuses the make:
-	// right before `making` starts (nothing to clear: no `deleted`), and in the commit's check, at its turn, whoever
-	// makes it (what `making` prepared is cleared).
+	// A registration that changed since the input was checked (its hooks contribution, by identity: a kind's data and
+	// hooks come from one contributor, so a reload or an uninstall replaces it) refuses the make: right before `making`
+	// starts (nothing to clear: no `deleted`), and in the commit's check, at its turn, whoever makes it (what `making`
+	// prepared is cleared).
 	const unchanged = () => {
-		const data = request.of === "thing" ? store.kinds().get(request.kind) : store.workspaceKinds().get(request.kind);
-		if (data?.value !== target.info || store.hooks().get(request.kind)?.value !== hooks) {
+		if (store.hooks().get(request.kind)?.value !== hooks) {
 			throw invalid("args", `things: ${request.kind} changed while it was made`, {
 				message: messages.message("makeRefused"),
 			});

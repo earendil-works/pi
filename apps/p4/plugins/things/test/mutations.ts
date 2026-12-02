@@ -1967,7 +1967,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r2: a kind's make whose plugin reloaded its hooks is refused",
 		file: `${T}/make.ts`,
-		find: "if (data?.value !== target.info || store.hooks().get(request.kind)?.value !== hooks) {",
+		find: "\t\tif (store.hooks().get(request.kind)?.value !== hooks) {",
 		replace: "if (false) {",
 		tests: [`${T}/test/make.test.ts`],
 	},
@@ -2622,13 +2622,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (declared !== summaries.of(args.kind) && summaries.judge(args.kind, declared, live!)) {",
 		replace: "if (false) {",
 		tests: [`${T}/test/row-facts.test.ts`],
-	},
-	{
-		rule: "a make's check fences the kind's registration it was staged from, its data too",
-		file: `${T}/make.ts`,
-		find: "if (data?.value !== target.info || store.hooks().get(request.kind)?.value !== hooks) {",
-		replace: "if (store.hooks().get(request.kind)?.value !== hooks) {",
-		tests: [`${T}/test/make.test.ts`],
 	},
 	{
 		rule: "a mark set is refused when its mark was declared anew since it was staged",
