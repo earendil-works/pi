@@ -1,9 +1,10 @@
 // The first values' document-created script (FirstValuesInstaller.cs): one installer puts the latest values in place,
 // skipping values a later change replaced while an add was under way, and removes the script before it after each add,
 // so one script stays registered through a sustained resize; the owner link waits for it, but not for a failed add of
-// values replaced since; signed out the script in place stays, and a sign-in to another origin replaces it; a failed
-// add fails the wait, and the next wait or change tries again; a removal that failed stays owed until a later run
-// removes it. What the installer goes on with after an add runs on the test's own thread (TestThread).
+// values or an origin replaced since, which goes on to the current ones; signed out the script in place stays, and a
+// sign-in to another origin replaces it; a failed add fails the wait, and the next wait or change tries again; a
+// removal that failed stays owed until a later run removes it. What the installer goes on with after an add runs on the
+// test's own thread (TestThread).
 using Pi.Core;
 
 namespace Pi.Core.Tests;

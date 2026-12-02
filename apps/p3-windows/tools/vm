@@ -30,8 +30,8 @@
 #
 # The VM's checkout and published app are shared by every session on this Mac: a command that syncs or stops the Debug
 # build's Pi holds a lock from then to its end, a publish and a measure from before their sync to their last write, and
-# one that finds it held by another refuses (the error names the lock's file, to remove by hand when its holder was
-# killed outright).
+# `ui-test` hands it to its tests, which hold it until they end, also when the command was cut off; one that finds it
+# held by another refuses (the error names the lock's file, to remove by hand when its holder was killed outright).
 #
 # Settings: PI_WIN_TARGET; PI_WIN_STATE (SSH key and known hosts, default ~/.config/pi-windows);
 # PI_WIN_QEMU_DIR (default ~/Developer/VMs/win11), PI_WIN_QEMU_USER (default: your user name on the Mac);
