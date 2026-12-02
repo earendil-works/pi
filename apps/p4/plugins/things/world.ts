@@ -16,16 +16,16 @@
 // a changed answer, as a new object, and an unchanged thing's answer keeps its object (Chord compares by identity
 // first).
 //
-// The World follows every commit of the store: the caches' listeners drop memos at once (inside the commit's
-// publication: a read between the adoption and the flush finds no stale memo) and the views are asked at the flush, on
-// the microtask after the commit's feeds, before the write that made it answers. A write's own checks are no question
-// of the World's: they run in the write's commit step over the caches through the step (`judge.ts`), so nothing here
-// is a queue. The Agents party (`AGENTS`)
+// The World follows every commit of the store once, with all of the caches it changed (`apply`, the store's
+// `self.subscribeCommit`), inside the commit's publication: memos dropped, views asked and told, all in that commit,
+// before the write that made it answers. A write's own checks are no question of the World's: they run in the write's
+// commit step over the caches through the step (`judge.ts`), so nothing here is a queue. The Agents party (`AGENTS`)
 // is an asker too: what every session's agents get in a workspace.
 
 import {
 	type CachedChange,
 	ChordError,
+	type CommitChanges,
 	type Context,
 	type FollowObserver,
 	reportError,
@@ -109,7 +109,7 @@ type GroupView = {
 type Op = Extract<Parameters<FollowObserver<unknown>["advance"]>[0], { readonly kind: "value" }>["ops"][number];
 
 /**
- * What the commits since the last flush changed that decides access: workspaces, things renamed, persons, parties; and
+ * What a commit changed that decides access (or a registry change: `all`): workspaces, things renamed, persons, parties; and
  * the watched workspaces whose line or an ancestor's was made or moved (filed again once, from their final path).
  */
 type Pending = {
@@ -164,13 +164,11 @@ export class World {
 	readonly #watchedBelow = new Map<string, Set<string>>();
 	readonly #ancestorsOf = new Map<string, readonly string[]>();
 	#pending: Pending = emptyPending();
-	#flushing = false;
-	/** The open views (`world-views.ts`), kept current by every flush. */
+	/** The open views (`world-views.ts`), kept current by every commit. */
 	readonly views: Views;
 	/** The rules' questions over the caches as adopted, with the memos (`judge.ts`). */
 	readonly judge: Judge;
 	#closed = false;
-	readonly #unsubscribe: (() => void)[] = [];
 
 	/** The World over caches `c`, reading what `reads` gives, its own work under `context` (the store attempt's). */
 	constructor(c: Caches, { kinds, catalog, marks, summaries }: WorldSources, context: Context) {
@@ -204,64 +202,6 @@ export class World {
 				],
 			},
 			context,
-		);
-		this.#unsubscribe.push(
-			c.workspaces.subscribe((changes) => {
-				this.views.feed.lines(changes);
-				for (const { before, after } of changes) this.#line(before, after);
-				// The views follow a fact no access reads (an activity report) too.
-				this.#schedule();
-			}),
-			c.things.subscribe((changes) => {
-				this.views.feed.things(changes);
-				for (const { before, after } of changes) {
-					// A thing's name is the one fact an answer carries that no access row does.
-					if (before !== undefined && after !== undefined && before.name !== after.name) {
-						this.#pending.renamed.add(after.thing);
-					}
-				}
-				this.#schedule();
-			}),
-			c.links.subscribe((changes) => {
-				this.views.feed.links(changes);
-				this.#rows(changes);
-			}),
-			c.members.subscribe((changes) => {
-				this.views.feed.members(changes);
-				// A new line of a party (or one gone): where it may be present changed, which its group views follow.
-				for (const { before, after } of changes) this.#pending.parties.add((after ?? before)!.partyKey);
-				this.#rows(changes);
-			}),
-			c.switches.subscribe((changes) => {
-				this.views.feed.switches(changes);
-				this.#rows(changes);
-			}),
-			c.ticks.subscribe((changes) => {
-				this.views.feed.ticks(changes);
-				this.#rows(changes);
-			}),
-			c.marks.subscribe((changes) => {
-				this.views.feed.marks(changes);
-				this.#schedule();
-			}),
-			c.persons.subscribe((changes) => {
-				this.views.feed.persons(changes);
-				for (const { before, after } of changes) this.#pending.persons.add((after ?? before)!.person);
-				this.#schedule();
-			}),
-			c.groups.subscribe((changes) => {
-				this.views.feed.groups(changes);
-				// A group made or gone; its members' own rows tell their persons (the groupMembers feed).
-				for (const { before, after } of changes) {
-					this.#pending.parties.add(partyKey({ kind: "group", group: (after ?? before)!.group }));
-				}
-				this.#schedule();
-			}),
-			c.groupMembers.subscribe((changes) => {
-				this.views.feed.groupMembers(changes);
-				for (const { before, after } of changes) this.#pending.persons.add((after ?? before)!.person);
-				this.#schedule();
-			}),
 		);
 	}
 
@@ -297,7 +237,7 @@ export class World {
 	kindsChanged(): void {
 		this.#catalog = undefined;
 		this.#pending.all = true;
-		this.flush();
+		this.#flushGives();
 		this.views.redeclared();
 	}
 
@@ -360,7 +300,6 @@ export class World {
 	 */
 	close(): void {
 		this.#closed = true;
-		for (const unsubscribe of this.#unsubscribe) unsubscribe();
 		const error = new ChordError({ code: "unavailable", message: "things: the World closed" });
 		const observers = [...this.#views, ...this.#groupViews].map(({ observer }) => observer);
 		this.#views.clear();
@@ -378,18 +317,48 @@ export class World {
 	}
 
 	/**
-	 * Asks the views the changes since the last flush concern, each told only a changed value; nothing when nothing
-	 * that decides access changed. Called on the microtask after a commit's feeds, timed as the World's own work
-	 * (`things.world.flush`).
+	 * Follows adopted commit `commit` (the store's `self.subscribeCommit`: once per commit, with every cache it changed,
+	 * inside the commit's publication, before its transaction resolves): drops the memos its rows invalidate, asks the
+	 * `Gives` and group views they reach (each told only a changed value) and settles the World views, so every frame
+	 * it causes is the commit's. Timed as the World's own work (`things.world.apply`).
 	 */
-	flush(): void {
+	apply(commit: CommitChanges): void {
+		if (this.#closed) return;
 		const started = performance.now();
+		const { c } = this;
+		const lines = commit.changes(c.workspaces);
+		for (const { before, after } of lines) this.#line(before, after);
+		const things = commit.changes(c.things);
+		for (const { before, after } of things) {
+			// A thing's name is the one fact an answer carries that no access row does.
+			if (before !== undefined && after !== undefined && before.name !== after.name) {
+				this.#pending.renamed.add(after.thing);
+			}
+		}
+		const links = commit.changes(c.links);
+		const members = commit.changes(c.members);
+		const switches = commit.changes(c.switches);
+		const ticks = commit.changes(c.ticks);
+		// A new line of a party (or one gone): where it may be present changed, which its group views follow.
+		for (const { before, after } of members) this.#pending.parties.add((after ?? before)!.partyKey);
+		for (const changes of [links, members, switches, ticks]) this.#rows(changes);
+		const groups = commit.changes(c.groups);
+		// A group made or gone; its members' own rows tell their persons.
+		for (const { before, after } of groups) {
+			this.#pending.parties.add(partyKey({ kind: "group", group: (after ?? before)!.group }));
+		}
+		for (const { before, after } of commit.changes(c.persons)) this.#pending.persons.add((after ?? before)!.person);
+		for (const { before, after } of commit.changes(c.groupMembers)) {
+			this.#pending.persons.add((after ?? before)!.person);
+		}
+		const persons = this.#pending.persons;
 		this.#flushGives();
-		this.views.flush();
-		this.#context.telemetry.metrics?.histogram("things.world.flush").record(performance.now() - started);
+		const marks = commit.changes(c.marks);
+		this.views.apply({ lines, things, links, members, switches, ticks, marks, groups, persons });
+		this.#context.telemetry.metrics?.histogram("things.world.apply").record(performance.now() - started);
 	}
 
-	/** `flush`'s part for `Gives` and group views. */
+	/** `apply`'s part for `Gives` and group views: asks what `#pending` reaches, then starts it anew. */
 	#flushGives(): void {
 		const pending = this.#pending;
 		this.#pending = emptyPending();
@@ -413,7 +382,7 @@ export class World {
 
 	/**
 	 * A changed workspace line: a change of what decides access drops the memos at and below it; a line made, moved or
-	 * gone marks the watched workspaces at and below it to be filed under their ancestors again at the flush (once each,
+	 * gone marks the watched workspaces at and below it to be filed under their ancestors again in `apply` (once each,
 	 * from their final path, however many of their lines a commit restores; a gone one under none, its watch kept for
 	 * its return); a parent left without workspaces below it and unwatched forgets its memo.
 	 */
@@ -436,15 +405,10 @@ export class World {
 		for (const { before, after } of changes) this.#changedAt((after ?? before)!.workspace);
 	}
 
-	/**
-	 * Something that decides access changed at `workspace`: its memo and the memos below it dropped (through the memo
-	 * tree, by key), at every change: a read between two publications before the flush (a write's own check between its
-	 * transactions) memoizes it again.
-	 */
+	/** Something that decides access changed at `workspace`: its memo and the memos below it dropped (the memo tree). */
 	#changedAt(workspace: string): void {
 		this.#pending.workspaces.add(workspace);
 		this.#dropMemo(workspace);
-		this.#schedule();
 	}
 
 	/** Drops `workspace`'s memo and every memo below it (the memo tree). */
@@ -464,16 +428,6 @@ export class World {
 	#forget(workspace: string): void {
 		this.#dropMemo(workspace);
 		this.#make.delete(workspace);
-	}
-
-	/** A flush on the next microtask, unless one is due. */
-	#schedule(): void {
-		if (this.#flushing) return;
-		this.#flushing = true;
-		queueMicrotask(() => {
-			this.#flushing = false;
-			this.flush();
-		});
 	}
 
 	/** Whether `workspace` is watched: a view at it, or a group view looking at it. */

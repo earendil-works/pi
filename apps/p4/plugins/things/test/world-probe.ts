@@ -129,16 +129,18 @@ const probeFacet = defineFacet((host) => {
 		const summaries = new Summaries(caches.forms, (kind, form, ctx) =>
 			self.tx(async (tx) => tx.put(t.summaryForms, { kind, ...form }), ctx),
 		);
+		let opened: World | undefined;
+		self.subscribeCommit((commit) => opened?.apply(commit));
 		self.open(
 			async (ctx) => {
 				const declared = new Map<string, SummaryDeclaration>();
 				for (const [kind, summary] of read.declared) if (summary !== undefined) declared.set(kind, summary);
 				summaries.notify(declared, ctx);
-				const opened = new World(caches, sourcesOf(read, summaries), ctx);
+				opened = new World(caches, sourcesOf(read, summaries), ctx);
 				probed = { self, t, caches, world: opened, summaries };
 				return opened;
 			},
-			(opened) => opened.close(),
+			(world) => world.close(),
 		);
 		return { ready: async () => null };
 	});

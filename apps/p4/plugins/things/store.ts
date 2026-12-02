@@ -259,6 +259,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			caller === undefined || caller.kind === "server"
 				? { structure }
 				: { permission: permission(caller), structure };
+		// The World follows every commit that changed its caches, inside it (once `open` made it; the load is no commit).
+		self.subscribeCommit((commit) => world?.apply(commit));
 		// Set by `open`, before the store goes live: its own members (writes, the picker, `answerOf`) run only once
 		// live, so they read it set (`world!`); the handles other objects call may come before, so they ask
 		// (`world?.`).
@@ -283,7 +285,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					await people.ensureOwner(tx, runtime.value.machine.user);
 					return tree.ensurePi(tx);
 				}, ctx);
-				world.flush();
 				return world;
 			},
 			(opened) => opened.close(),

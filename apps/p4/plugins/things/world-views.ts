@@ -14,10 +14,10 @@
 // - a tick row on a thing at its link: that row in the owners' views (what an owner keeps there);
 // - a group membership, a group, a person: that viewer's parties read again, their views stale;
 // - a mark: its person's own copy (what comparisons read), and that row in their views that read the mark.
-// The World's listeners hand each table's changes to `feed`, which only buffers; `flush` (the World's) maps the rows and
-// settles each touched view once, with the rows and marks as they were before (`Befores`: where a view finds them),
-// and builds the views marked stale again at its end. A change of what a spec means (`redeclared`) builds every view
-// again at once.
+// The World hands each adopted commit to `apply`, inside the commit (`self.subscribeCommit`): it maps the commit's rows,
+// settles each touched view once with the rows and marks as they were before (`Befores`: where a view finds them),
+// tells their observers in the commit, and builds the views marked stale again at its end. A change of what a spec
+// means (`redeclared`) builds every view again at once.
 
 import { type CachedChange, type Context, invalid, reportError, type TableItem } from "@earendil-works/p4/v1";
 import type {
@@ -59,31 +59,18 @@ export type ViewsWorld = Omit<WorldReads, "pathNames" | "knownNames" | "summaryI
 	partiesOf(person: string): readonly string[];
 };
 
-/** What the World hands the views of a commit, table by table (`Views.feed`). */
-export type ViewsFeed = {
-	readonly lines: (changes: readonly CachedChange<WorkspaceLine>[]) => void;
-	readonly things: (changes: readonly CachedChange<ThingLine>[]) => void;
-	readonly links: (changes: readonly CachedChange<LinkLine>[]) => void;
-	readonly members: (changes: readonly CachedChange<MemberLine>[]) => void;
-	readonly switches: (changes: readonly CachedChange<SwitchLine>[]) => void;
-	readonly ticks: (changes: readonly CachedChange<TickLine>[]) => void;
-	readonly marks: (changes: readonly CachedChange<MarkLine>[]) => void;
-	readonly groups: (changes: readonly CachedChange<GroupLine>[]) => void;
-	readonly persons: (changes: readonly CachedChange<{ readonly person: string }>[]) => void;
-	readonly groupMembers: (changes: readonly CachedChange<{ readonly person: string }>[]) => void;
-};
-
-/** The buffered changes since the last flush, per table, by row key (first before, last after). */
-type Buffer = {
-	readonly lines: Map<string | number, CachedChange<WorkspaceLine>>;
-	readonly things: Map<string | number, CachedChange<ThingLine>>;
-	readonly links: Map<string | number, CachedChange<LinkLine>>;
-	readonly members: Map<string | number, CachedChange<MemberLine>>;
-	readonly switches: Map<string | number, CachedChange<SwitchLine>>;
-	readonly ticks: Map<string | number, CachedChange<TickLine>>;
-	readonly marks: Map<string | number, CachedChange<MarkLine>>;
-	readonly persons: Set<string>;
-	readonly groups: Map<string | number, CachedChange<GroupLine>>;
+/** One adopted commit's changes to the tables the views read (each a cache's `commit.changes`). */
+export type ViewsCommit = {
+	readonly lines: readonly CachedChange<WorkspaceLine>[];
+	readonly things: readonly CachedChange<ThingLine>[];
+	readonly links: readonly CachedChange<LinkLine>[];
+	readonly members: readonly CachedChange<MemberLine>[];
+	readonly switches: readonly CachedChange<SwitchLine>[];
+	readonly ticks: readonly CachedChange<TickLine>[];
+	readonly marks: readonly CachedChange<MarkLine>[];
+	readonly groups: readonly CachedChange<GroupLine>[];
+	/** The persons whose row or group memberships changed. */
+	readonly persons: ReadonlySet<string>;
 };
 
 /** The open views of one World. */
@@ -104,45 +91,14 @@ export class Views implements WorldReads {
 	readonly #paths = new Map<string, string>();
 	/** The views ordering by places (`group` or a text sort `where`): a container's rename builds them again. */
 	readonly #placeReaders = new Set<View>();
-	#buffer: Buffer = emptyBuffer();
+
 	/** The key its line reads take, reused (a cached table's `get` reads its key and keeps nothing). */
 	readonly #lineKey = { workspace: "" };
-	/** Where the World hands it each commit's changes, table by table: buffered until the flush. */
-	readonly feed: ViewsFeed;
 
 	constructor(c: Caches, world: ViewsWorld, context: Context) {
 		this.c = c;
 		this.#w = world;
 		this.#context = context;
-		const into =
-			<R>(map: (b: Buffer) => Map<string | number, CachedChange<R>>) =>
-			(changes: readonly CachedChange<R>[]) => {
-				if (this.#views.size === 0) return;
-				const buffered = map(this.#buffer);
-				for (const change of changes) {
-					const earlier = buffered.get(change.key);
-					if (earlier === undefined) buffered.set(change.key, change);
-					// Made and gone again before a flush: no change at all.
-					else if (earlier.before === undefined && change.after === undefined) buffered.delete(change.key);
-					else buffered.set(change.key, { ...change, before: earlier.before });
-				}
-			};
-		const persons = (changes: readonly CachedChange<{ readonly person: string }>[]) => {
-			if (this.#views.size === 0) return;
-			for (const { before, after } of changes) this.#buffer.persons.add((after ?? before)!.person);
-		};
-		this.feed = {
-			lines: into((b) => b.lines),
-			things: into((b) => b.things),
-			links: into((b) => b.links),
-			members: into((b) => b.members),
-			switches: into((b) => b.switches),
-			ticks: into((b) => b.ticks),
-			marks: into((b) => b.marks),
-			groups: into((b) => b.groups),
-			persons,
-			groupMembers: persons,
-		};
 	}
 
 	seesLine(state: ViewerState, line: WorkspaceLine): boolean {
@@ -219,10 +175,7 @@ export class Views implements WorldReads {
 			for (const name of [...state.marks.keys()])
 				if (![...left].some((other) => other.readsMark(name))) state.marks.delete(name);
 		}
-		if (this.#views.size === 0) {
-			this.#paths.clear();
-			this.#buffer = emptyBuffer();
-		}
+		if (this.#views.size === 0) this.#paths.clear();
 	}
 
 	/** Closes every view (the World closed with its store attempt). */
@@ -354,12 +307,10 @@ export class Views implements WorldReads {
 	}
 
 	/**
-	 * Takes what the commits since the last flush changed into the views and settles every touched view once (its
-	 * observers told where it changed); the views a change reaches whole (marked stale) are built again at its end.
+	 * Takes what adopted commit `b` changed into the views and settles every touched view once (its observers told where
+	 * it changed, in the commit); the views a change reaches whole (marked stale) are built again at its end.
 	 */
-	flush(): void {
-		const b = this.#buffer;
-		this.#buffer = emptyBuffer();
+	apply(b: ViewsCommit): void {
 		if (this.#views.size === 0) return;
 		const touched = new Set<View>();
 		const stale = new Set<View>();
@@ -425,7 +376,7 @@ export class Views implements WorldReads {
 	}
 
 	/** A viewer's groups or owner flag changed (or a group's): their parties read again, their views built again. */
-	#viewersChanged(b: Buffer, rebuild: (view: View) => void): void {
+	#viewersChanged(b: ViewsCommit, rebuild: (view: View) => void): void {
 		const keys = new Set<string>();
 		for (const person of b.persons) keys.add(`person/${person}`);
 		for (const { before, after } of b.groups.values()) {
@@ -447,7 +398,7 @@ export class Views implements WorldReads {
 	 * holding no others into `renamed` (the things linked there are in a place of another name).
 	 */
 	#lines(
-		b: Buffer,
+		b: ViewsCommit,
 		touch: (view: View, candidate: Candidate, swap?: boolean) => void,
 		rebuild: (view: View) => void,
 		renamed: string[],
@@ -542,7 +493,7 @@ export class Views implements WorldReads {
 	}
 
 	/** Marks: its person's own map (when a view reads it), and the row in their views that read the mark. */
-	#marks(b: Buffer, touch: (view: View, candidate: Candidate) => void): void {
+	#marks(b: ViewsCommit, touch: (view: View, candidate: Candidate) => void): void {
 		for (const { before, after } of b.marks.values()) {
 			const row = (after ?? before)!;
 			const state = this.#viewers.get(`person/${row.person}`);
@@ -611,7 +562,7 @@ function sameShown(before: WorkspaceLine, after: WorkspaceLine): boolean {
 }
 
 /** The rows and marks of buffer `b` as they were before its commits. */
-function beforesOf(b: Buffer): Befores {
+function beforesOf(b: ViewsCommit): Befores {
 	const lines = new Map<string, WorkspaceLine | undefined>();
 	for (const { before, after } of b.lines.values()) lines.set((before ?? after)!.workspace, before);
 	const links = new Map<string, Map<string, LinkLine | undefined>>();
@@ -645,20 +596,6 @@ function nested<V>(maps: Map<string, Map<string, V>>, key: string): Map<string, 
 		maps.set(key, map);
 	}
 	return map;
-}
-
-function emptyBuffer(): Buffer {
-	return {
-		lines: new Map(),
-		things: new Map(),
-		links: new Map(),
-		members: new Map(),
-		switches: new Map(),
-		ticks: new Map(),
-		marks: new Map(),
-		persons: new Set(),
-		groups: new Map(),
-	};
 }
 
 function addTo<T>(sets: Map<string, Set<T>>, key: string, value: T): void {

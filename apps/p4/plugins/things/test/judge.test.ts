@@ -20,8 +20,8 @@ let engine: TheWorld;
 let pi: string;
 
 beforeEach(async () => {
-	// The store's World, as it opens (its first flush): its caches are what the checks read through their step.
-	const flush = mock.method(TheWorld.prototype, "flush");
+	// The store's World, as it opens (its first commit): its caches are what the checks read through their step.
+	const flush = mock.method(TheWorld.prototype, "apply");
 	w = await world(context);
 	engine = flush.mock.calls[0]!.this as TheWorld;
 	flush.mock.restore();

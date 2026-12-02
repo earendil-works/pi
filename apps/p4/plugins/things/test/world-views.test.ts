@@ -490,7 +490,7 @@ describe("what a view's upkeep costs", () => {
 		assert.equal(world.views.held().views, views.length);
 	});
 
-	it("commits chained with no event between them leave no view stale past the next flush", async (t) => {
+	it("a view a commit reaches whole is built again inside that commit, however commits chain", async (t) => {
 		const { world, write, put, tables } = await setUp(t);
 		const view = world.views.open("sidebar-ada", relevant("ada", "coding", 0, []));
 		await write((tx) => {
@@ -791,14 +791,20 @@ describe("views, fixed cases", () => {
 		assert.ok(world.views.held().paths <= paths, `${world.views.held().paths} names kept, ${paths} before`);
 	});
 
-	it("a row made and removed again before a flush is no change", async (t) => {
-		const { world, self, put, tables } = await setUp(t);
-		world.views.open("project-ada", relevant("ada", "p1", 0, []));
-		// Two commits asked in one turn: their feeds may meet in one flush.
-		await Promise.all([
-			self.tx(async (tx) => put.line(tx, "short-lived", "p1", { kind: Session.name }), context),
-			self.tx(async (tx) => tx.delete(tables.workspaces, { workspace: "short-lived" }), context),
-		]);
+	it("a commit's tables are applied together, once: a session made and its person put in reach the view in it", async (t) => {
+		const { world, write, put, tables } = await setUp(t);
+		const view = world.views.open("project-ada", relevant("ada", "p1", 0, []));
+		let told = 0;
+		view.observers.add(() => told++);
+		const apply = t.mock.method(world, "apply");
+		await write((tx) => {
+			put.line(tx, "s-new", "p1", { kind: Session.name });
+			put.member(tx, "s-new", { kind: "person", person: "ada" });
+			tx.update(tables.workspaces, { workspace: "s-new" }, { touchedAt: 10 });
+		});
+		assert.equal(apply.mock.callCount(), 1);
+		assert.equal(told, 1);
+		assert.ok(view.rows.map(keyOfRef).includes("s-new"));
 	});
 
 	it("`keep` reaches a thing at each of its links", async (t) => {

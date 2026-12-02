@@ -828,9 +828,9 @@ describe("the World's own mechanics, on its caches", () => {
 	});
 });
 
-/** A things host with its World caught at its first flush (counted work reads the World's own indexes). */
+/** A things host with its World caught at its first commit (counted work reads the World's own indexes). */
 async function counted(t: TestContext) {
-	const flush = t.mock.method(TheWorld.prototype, "flush");
+	const flush = t.mock.method(TheWorld.prototype, "apply");
 	const w = await world(context);
 	t.after(() => w.close(context));
 	const store = await w.host.get(ThingsStore, {}, context);

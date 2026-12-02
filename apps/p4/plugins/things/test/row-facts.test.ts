@@ -90,8 +90,8 @@ let pi: string;
 let engine: TheWorld;
 
 beforeEach(async () => {
-	// The store's World, as it opens (its first flush): what lists read summaries through.
-	const flush = mock.method(TheWorld.prototype, "flush");
+	// The store's World, as it opens (its first commit): what lists read summaries through.
+	const flush = mock.method(TheWorld.prototype, "apply");
 	w = await world(context, [{ name: PLUGIN, facet: notedFacet(Noted) }]);
 	engine = flush.mock.calls[0]!.this as TheWorld;
 	flush.mock.restore();
@@ -401,7 +401,7 @@ describe("a fact write and the summary in use", () => {
 
 describe("facts and the World", () => {
 	it("a fact published asks no view and computes nothing, a group view and watched workspaces below too", async (t) => {
-		const flush = t.mock.method(TheWorld.prototype, "flush");
+		const flush = t.mock.method(TheWorld.prototype, "apply");
 		const fresh = await world(context, [{ name: PLUGIN, facet: notedFacet(Noted) }]);
 		t.after(() => fresh.close(context));
 		const s = await fresh.host.get(ThingsStore, {}, context);
