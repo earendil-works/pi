@@ -22,6 +22,7 @@ import {
 	type P4Principal,
 	prefix,
 	query,
+	reportError,
 	type StoreSelf,
 	type TableItem,
 	type Tx,
@@ -71,6 +72,8 @@ import { type Kinds, kindsLookupOf } from "./lookup.ts";
 import { type MakeStore, make } from "./make.ts";
 import { catalogOf } from "./makes.ts";
 import { modelOffered } from "./model-offered.ts";
+import { moveLosses, reportedLosses } from "./move-report.ts";
+import type { MoveReport } from "./moves.ts";
 import { MarkWrites } from "./my-marks.ts";
 import { OneSeeding } from "./one.ts";
 import { type MadeAs, type MadeNow, PendingMakesRun } from "./pending-makes.ts";
@@ -110,6 +113,7 @@ import {
 	WorkspaceMembers,
 	Workspaces,
 } from "./tables.ts";
+import { subtreeOf, ThingReferencesRegistry } from "./thing-references.ts";
 import { type MakeTarget, TickWrites } from "./ticks.ts";
 import {
 	linkRefusal,
@@ -119,12 +123,27 @@ import {
 	putPartyRefusal,
 	type TreeKinds,
 	TreeWrites,
+	usesCount,
 } from "./tree.ts";
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 import { World } from "./world.ts";
 
 /** The key of the install's default app's one row (`things.home`). */
 const HOME = "home";
+
+/** Server code asking, as the rules name it (a report asked with no caller). */
+const SERVER_CALLER = { kind: "server" } as const;
+
+/** A move to where it is already takes nothing. */
+const EMPTY_REPORT: MoveReport = {
+	things: [],
+	unseenThings: 0,
+	parties: [],
+	unseenParties: 0,
+	groupUses: { members: 0, ticks: 0, invites: 0 },
+	choices: [],
+	archivedLeftOut: false,
+};
 
 /** Serves `ThingsStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
@@ -194,6 +213,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const invites = new InviteWrites(t, caches, tree, people);
 		const marksRegistry = self.registry(ThingMarks);
 		const selectionsRegistry = self.registry(Selections);
+		const referencesRegistry = self.registry(ThingReferencesRegistry);
 		const marks = new MarkWrites(t, caches, () => marksRegistry.value);
 		// Each kind's summary in use, judged against the form recorded for the kind.
 		const summaries = new Summaries(caches.forms);
@@ -510,6 +530,34 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					);
 					return tree.moveWorkspace(tx, args, found);
 				}, ctx),
+			moveReport: async ({ caller, ...args }, ctx) => {
+				const read = await self.tx(async (tx) => {
+					const found = await tree.moving(tx, args);
+					// Decided as the move's check decides at its turn (the transaction holds the store's line): the
+					// permission first, then the structure, so a report reveals nothing the move wouldn't.
+					const reads = world!.listReads();
+					const permission = permitted(caller, (c) => moveWorkspaceCheck(args, c));
+					if (permission !== undefined && !permission.allowed(reads.rules)) throw permission.refusal();
+					moveWorkspaceRefusal(caches, workspaceKind, args, found);
+					if (found.kind !== "move") return undefined;
+					const losses = moveLosses(reads, args);
+					const asker = caller ?? SERVER_CALLER;
+					const reported = reportedLosses(reads, args.parent, asker, losses, usesCount(found.uses));
+					return { losses, reported, from: found.from, archived: await tree.archivedBelow(tx, found.from) };
+				}, ctx);
+				if (read === undefined) return EMPTY_REPORT;
+				// The stored choices, from each plugin that keeps them, in the subtree found at the report's turn.
+				const under = subtreeOf(caches, read.from);
+				const counts = await Promise.all(
+					referencesRegistry.value.map((references) =>
+						references.references(read.losses.things, under, ctx).catch((error: unknown) => {
+							reportError(`things: ${references.name}'s references for a move's report failed`, error, ctx);
+							return [];
+						}),
+					),
+				);
+				return { ...read.reported, choices: counts.flat(), archivedLeftOut: read.archived };
+			},
 			archivedOf: ({ workspaces }, ctx) => archivedOf(q, workspaces, ctx),
 			hasWorkspaceOfKind: ({ kind }, ctx) => hasWorkspaceOfKind(q, kind, ctx),
 			madePending: pendingRun.madePending(self),

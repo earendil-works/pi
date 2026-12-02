@@ -63,6 +63,7 @@ import type { ComputedSource, KeyedSource } from "./list-rows.ts";
 import type { ArchivedRow } from "./lists.ts";
 import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
+import { MovedUses, MoveReport } from "./moves.ts";
 import { PersonGroup } from "./person.ts";
 import type { AgentsSource, PickCursor, Picked } from "./picker.ts";
 import type { PathAsker } from "./presence-paths.ts";
@@ -407,10 +408,13 @@ export const ThingsStore = local("things.store", {
 		 * its kind's `madeIn` names, not it nor below it; with `caller` (`Workspace.moveWorkspace`'s, not the server) Link
 		 * in `parent` and in `to`. Answers how many group uses it removed.
 		 */
-		moveWorkspace: method(
-			obj({ parent: str(), workspace: str(), to: str(), caller: opt(Caller) }),
-			obj({ members: int(), ticks: int(), invites: int() }),
-		),
+		moveWorkspace: method(obj({ parent: str(), workspace: str(), to: str(), caller: opt(Caller) }), MovedUses),
+		/**
+		 * What moving `workspace` to right below `to` would take from it (`moves.ts`'s `MoveReport`), read at the store's
+		 * turn under the move's own check (refused exactly as the move would be), with every `ThingReferences`
+		 * contribution's counts; nothing written. A move to where it is already reports nothing.
+		 */
+		moveReport: method(obj({ parent: str(), workspace: str(), to: str(), caller: opt(Caller) }), MoveReport),
 		/** Whether each of `workspaces` is archived now (see `Things.archivedOf`). */
 		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
 		/** Whether a workspace of workspace kind `kind` exists, not removed (see `Things.hasWorkspaceOfKind`). */

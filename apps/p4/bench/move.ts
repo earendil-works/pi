@@ -208,7 +208,7 @@ let lost = 0;
 let named = 0;
 for (let i = 0; i < ROUNDS; i++) {
 	const started = performance.now();
-	const found = moveLosses(theWorld.rules, theWorld.c, { workspace: project, to: codingB });
+	const found = moveLosses(theWorld.listReads(), { parent: codingA, workspace: project, to: codingB });
 	losses.push(performance.now() - started);
 	lost = found.things.length;
 	const from = theWorld.c.workspaces.get({ workspace: project })!.pathText;

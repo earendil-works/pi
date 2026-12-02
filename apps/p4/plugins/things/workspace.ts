@@ -40,6 +40,7 @@ import { type KindInfo, kindOf, type Makers } from "./kind.ts";
 import { ChildRow } from "./lists.ts";
 import { isMakeTick, Makes, type MakeTick } from "./makes.ts";
 import { messages } from "./messages.ts";
+import { MovedUses, MoveReport } from "./moves.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 
 /**
@@ -161,10 +162,12 @@ export const Workspace = remote("things.workspace", {
 		 * §8): Link here and in `to`; `to` live, holding workspaces, one its kind's `madeIn` names, not it nor below it.
 		 * The uses of groups managed by a workspace it leaves, at or below it, go with the move; answers how many.
 		 */
-		moveWorkspace: method(
-			obj({ workspace: str(), to: str() }),
-			obj({ members: int(), ticks: int(), invites: int() }),
-		),
+		moveWorkspace: method(obj({ workspace: str(), to: str() }), MovedUses),
+		/**
+		 * What moving `workspace`, right below, to right below `to` would take from it (`MoveReport`), under the same
+		 * check as `moveWorkspace`; nothing written.
+		 */
+		moveReport: method(obj({ workspace: str(), to: str() }), MoveReport),
 		/** Shows or hides `thing`, which comes from above, here and below. */
 		hideThing: method(obj({ thing: str(), shown: bool() })),
 		/** The default for things from above here: shown or hidden until switched. */
@@ -216,7 +219,15 @@ export const Workspace = remote("things.workspace", {
 		make: { label: messages.message("tickMake"), gives: ["makeThing", "makeWorkspace"] },
 		link: {
 			label: messages.message("tickLink"),
-			gives: ["linkThing", "unlinkThing", "moveThing", "archiveWorkspace", "removeWorkspace", "moveWorkspace"],
+			gives: [
+				"linkThing",
+				"unlinkThing",
+				"moveThing",
+				"archiveWorkspace",
+				"removeWorkspace",
+				"moveWorkspace",
+				"moveReport",
+			],
 		},
 		hide: { label: messages.message("tickHide"), gives: ["hideThing", "setShowsThings"] },
 		rename: {

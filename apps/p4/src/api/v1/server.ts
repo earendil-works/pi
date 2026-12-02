@@ -131,6 +131,11 @@ export { serveSelections } from "../../../plugins/things/selection-list.ts";
 export { type InterfaceHolder, thingAs } from "../../../plugins/things/thing-as.ts";
 export { thingInterface } from "../../../plugins/things/thing-interface.ts";
 export {
+	type SubtreeSessions,
+	serveThingReferences,
+	type ThingReferences,
+} from "../../../plugins/things/thing-references.ts";
+export {
 	type ThingAccepts,
 	type ThingImplementArgs,
 	type ThingImplementation,

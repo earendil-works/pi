@@ -24,6 +24,7 @@ import { foldName } from "./fold.ts";
 import type { KindInfo } from "./kind.ts";
 import { MAKE_ANY } from "./makes.ts";
 import { messages } from "./messages.ts";
+import type { MovedUses } from "./moves.ts";
 import { Invites } from "./people.ts";
 import { placeParty } from "./placement.ts";
 import {
@@ -279,6 +280,15 @@ export class TreeWrites {
 	}
 
 	/**
+	 * Whether an archived line lies below the workspace with path text `pathText` (a move's report leaves archived
+	 * sessions out of its counts and says so): one row of index `archived_under`, read at the transaction's turn.
+	 */
+	async archivedBelow(tx: Tx, pathText: string): Promise<boolean> {
+		const archived = query(Workspaces).where((w) => and(gt(w.archivedAt, 0), prefix(w.pathText, pathText)));
+		return (await tx.page(this.#t.workspaces, archived, 1)).items.length > 0;
+	}
+
+	/**
 	 * Moves the workspace `found` names (`moving`, decided by the write's check: `moveWorkspaceRefusal`) to right below
 	 * `to` in one commit: the uses `found` names removed, its line's parent set, and the path text of its line and of
 	 * every line below it, archived ones included, rewritten by one statement (the cache's `where` narrows only which
@@ -301,7 +311,7 @@ export class TreeWrites {
 			(w) => prefix(w.pathText, from),
 			(w) => ({ pathText: replacePrefix(w.pathText, from, into) }),
 		);
-		return { members: uses.members.length, ticks: uses.ticks.length, invites: uses.invites.length };
+		return usesCount(uses);
 	}
 
 	/**
@@ -922,10 +932,12 @@ export type Moving =
 
 const NO_MOVE: Moving = { kind: "none" };
 
-/** A move's answer: how many group uses it removed. */
-export type MovedUses = { readonly members: number; readonly ticks: number; readonly invites: number };
-
 const NO_USES: MovedUses = { members: 0, ticks: 0, invites: 0 };
+
+/** The counts of the group uses `uses` names (what a move answers and its report shows). */
+export function usesCount(uses: GroupUses): MovedUses {
+	return { members: uses.members.length, ticks: uses.ticks.length, invites: uses.invites.length };
+}
 
 /** What a link asks for. */
 type LinkArgs = { readonly workspace: string; readonly thing: string };

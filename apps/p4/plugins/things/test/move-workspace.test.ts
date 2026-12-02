@@ -4,11 +4,21 @@
 // and, for a caller, without Link at both ends; it removes the uses of groups managed by a workspace it leaves; who is
 // present only through the old parent loses it in the commit; a restore after it finds the archived lines at the new
 // place; a removal under way below it still sweeps everything (by parent); a racing archive and move end in one of
-// the two orders, never in between.
+// the two orders, never in between. Its report, read under the same check, names what is lost where the caller may see
+// it, counts the rest, counts the group uses and every contribution's stored choices, and says when archived sessions
+// are left out.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, isChordError, type Reference } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	isChordError,
+	type P4Principal,
+	type PluginFacet,
+	type Reference,
+} from "@earendil-works/p4/v1";
+import { type SubtreeSessions, serveThingReferences } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
@@ -21,8 +31,36 @@ let w: World;
 let store: Reference<typeof ThingsStore>;
 let pi: string;
 
+/** What the test contribution was asked last, and the choices it keeps: session → the thing its location names. */
+const ASKED: { things: readonly string[]; under: SubtreeSessions | undefined } = { things: [], under: undefined };
+const CHOICES = new Map<string, string>();
+
+/** A plugin storing one choice per session (a location naming a thing), counted by the thing for a move's report. */
+const REFERENCES: PluginFacet<P4Principal> = {
+	name: "p4-test-references",
+	facet: defineFacet((host) =>
+		serveThingReferences(host, {
+			name: "test.choices",
+			references: async (things, under) => {
+				ASKED.things = things;
+				ASKED.under = under;
+				const counts = new Map<string, number>();
+				for (const [session, thing] of CHOICES) {
+					if (things.includes(thing) && under.has(session)) counts.set(thing, (counts.get(thing) ?? 0) + 1);
+				}
+				return [...counts].map(([thing, count]) => ({
+					thing,
+					what: { namespace: "test", key: "location", params: [] },
+					count,
+				}));
+			},
+		}),
+	),
+};
+
 beforeEach(async () => {
-	w = await world(context);
+	CHOICES.clear();
+	w = await world(context, [REFERENCES]);
 	store = await w.host.get(ThingsStore, {}, context);
 	pi = (await store.workspaces.children.page({ parent: "" }, 10, context)).items[0]!.workspace;
 });
@@ -180,6 +218,61 @@ describe("moving a workspace", () => {
 		assert.equal(lines().get(w1)!.parent, b);
 	});
 
+	it("races an archive of its destination, a cycle, a make below it, a group use and a ✕ of Link, one order each", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const caller = { kind: "person", person: ada } as const;
+		const top = await make(pi, "Top");
+		const a = await make(top, "A");
+		const b = await make(top, "B");
+		const w1 = await make(a, "W");
+		// The destination archived meanwhile: the move is refused or the archive takes the moved subtree with it.
+		const [moved, archived] = await Promise.allSettled([
+			store.moveWorkspace({ parent: a, workspace: w1, to: b }, context),
+			store.setArchived({ parent: top, thing: b, archived: true }, context),
+		]);
+		assert.equal(archived.status, "fulfilled");
+		const after = lines();
+		if (moved.status === "fulfilled") assert.ok(after.get(w1)!.archivedAt > 0);
+		else assert.equal(after.get(w1)!.parent, a);
+		await store.setArchived({ parent: top, thing: b, archived: false }, context);
+		if (moved.status === "fulfilled") await store.moveWorkspace({ parent: b, workspace: w1, to: a }, context);
+		// Two moves making a cycle: one of them is refused.
+		const x = await make(a, "X");
+		const y = await make(a, "Y");
+		const cycle = await Promise.allSettled([
+			store.moveWorkspace({ parent: a, workspace: x, to: y }, context),
+			store.moveWorkspace({ parent: a, workspace: y, to: x }, context),
+		]);
+		assert.deepEqual(cycle.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
+		// A make below it: its line under the path at its own turn.
+		const [made] = await Promise.all([
+			make(w1, "made", TestLeaf.name),
+			store.moveWorkspace({ parent: a, workspace: w1, to: b }, context),
+		]);
+		assert.equal(lines().get(made)!.pathText, `${lines().get(w1)!.pathText}${made}/`);
+		// A use of a group B manages, put in below it, racing its move back to A: removed by the move, or refused after it.
+		const group = await store.makeWorkspaceGroup({ workspace: b, name: "B's", source: BY }, context);
+		const party = { kind: "group", group } as const;
+		await Promise.allSettled([
+			store.putParty({ workspace: made, party, source: BY }, context),
+			store.moveWorkspace({ parent: b, workspace: w1, to: a }, context),
+		]);
+		assert.equal(lines().get(w1)!.parent, a);
+		assert.ok(
+			!w.rows("workspace-members").some((row) => row.workspace === made && String(row.partyKey).includes(group)),
+		);
+		// A ✕ of Link at the destination racing a caller's move: either the move went first, or it is refused.
+		for (const at of [a, b]) {
+			await store.putParty({ workspace: at, party: caller, source: BY }, context);
+			await store.setTick({ workspace: at, thing: at, party: caller, tick: "link", gives: true }, context);
+		}
+		const [linked] = await Promise.allSettled([
+			store.moveWorkspace({ parent: a, workspace: w1, to: b, caller }, context),
+			store.setTick({ workspace: b, thing: b, party: caller, tick: "link", gives: false }, context),
+		]);
+		assert.equal(lines().get(w1)!.parent, linked.status === "fulfilled" ? b : a);
+	});
+
 	it("races an archive of itself in one order or the other, never in between", async () => {
 		const a = await make(pi, "A");
 		const b = await make(pi, "B");
@@ -201,5 +294,73 @@ describe("moving a workspace", () => {
 			assert.equal(after.get(w1)!.parent, a);
 			assert.ok(after.get(s1)!.archivedAt > 0);
 		}
+	});
+});
+
+describe("the pre-move report", () => {
+	it("names what is lost where the caller may see it, counts the rest, the group uses and the stored choices", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const bob = await store.createPerson({ name: "Bob", madeBy: BY }, context);
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const w1 = await make(a, "W");
+		const s1 = await make(w1, "s1", TestLeaf.name);
+		const s2 = await make(w1, "s2", TestLeaf.name);
+		const caller = { kind: "person", person: ada } as const;
+		for (const at of [a, b]) {
+			await store.putParty({ workspace: at, party: caller, source: BY }, context);
+			await store.setTick({ workspace: at, thing: at, party: caller, tick: "link", gives: true }, context);
+		}
+		await store.putParty({ workspace: a, party: { kind: "person", person: bob }, source: BY }, context);
+		const seen = await store.make({ kind: Board.name, workspace: a, name: "Seen", input: {}, by: BY }, context);
+		const hidden = await store.make(
+			{ kind: Board.name, workspace: a, name: "Hidden", input: {}, by: BY, without: { everyone: "all" } },
+			context,
+		);
+		await store.make({ kind: Board.name, workspace: b, name: "Kept", input: {}, by: BY }, context);
+		const group = await store.makeWorkspaceGroup({ workspace: a, name: "A's", source: BY }, context);
+		await store.putParty({ workspace: w1, party: { kind: "group", group }, source: BY }, context);
+		CHOICES.set(s1, seen);
+		CHOICES.set(s2, hidden);
+		CHOICES.set("elsewhere", seen);
+		const report = await store.moveReport({ parent: a, workspace: w1, to: b, caller }, context);
+		assert.deepEqual(report.things, [{ id: seen, kind: Board.name, name: "Seen" }]);
+		assert.equal(report.unseenThings, 1);
+		assert.deepEqual(
+			report.parties.map(({ key }) => key),
+			[`person/${bob}`],
+		);
+		assert.deepEqual(report.groupUses, { members: 1, ticks: 0, invites: 0 });
+		assert.deepEqual(
+			new Map(report.choices.map(({ thing, count }) => [thing, count])),
+			new Map([
+				[seen, 1],
+				[hidden, 1],
+			]),
+		);
+		assert.deepEqual([...ASKED.things].sort(), [seen, hidden].sort());
+		assert.equal(ASKED.under!.size, 3);
+		assert.equal(report.archivedLeftOut, false);
+		// Nothing written: the group's use stays.
+		assert.ok(
+			w.rows("workspace-members").some((row) => row.workspace === w1 && String(row.partyKey).includes(group)),
+		);
+	});
+
+	it("is refused exactly as the move, and says when archived sessions are left out", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const w1 = await make(a, "W");
+		const s1 = await make(w1, "s1", TestLeaf.name);
+		const caller = { kind: "person", person: ada } as const;
+		await store.putParty({ workspace: a, party: caller, source: BY }, context);
+		await store.putParty({ workspace: b, party: caller, source: BY }, context);
+		await store.setTick({ workspace: a, thing: a, party: caller, tick: "link", gives: true }, context);
+		await refused(store.moveReport({ parent: a, workspace: w1, to: b, caller }, context), "forbidden");
+		await refused(store.moveReport({ parent: a, workspace: w1, to: w1 }, context), "invalid");
+		await store.setArchived({ parent: w1, thing: s1, archived: true }, context);
+		assert.equal((await store.moveReport({ parent: a, workspace: w1, to: b }, context)).archivedLeftOut, true);
+		assert.deepEqual((await store.moveReport({ parent: a, workspace: w1, to: a }, context)).things, []);
 	});
 });

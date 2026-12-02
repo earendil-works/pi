@@ -1,27 +1,29 @@
-// What moving a workspace takes from it (target §8, "Moving a workspace"; ERNDL-1343's pre-move report): the things
-// its sessions' agents get from above at its parent now and would not get at its new parent (the lost set: usually a
-// handful, a Coding's logins, machines, tools and Defaults), and the parties present at its parent that are not at the
-// new one and have no entry of their own at it (they lose it). Two answers of the World over its caches, memoized at
-// containers: O(things and parties available at the two parents), never the subtree. The choices that name a lost
-// thing (a session's location, model, Defaults) live in their plugins' stores, each found there by an index keyed by
-// the thing it names (the prototype's bench stands one in).
+// What moving a workspace takes from it (target §8, "Moving a workspace"; `moves.ts`'s `MoveReport`), as the World has
+// it at the report's turn: the things its sessions' agents get from above at its parent now and would not get at its
+// new parent (the lost set: usually a handful, a Coding's logins, machines, tools and Defaults), and the parties
+// present at its parent that are not at the new one and have no entry of their own at it (they lose it). Two answers
+// of the World over its caches, memoized at containers: O(things and parties available at the two parents), never the
+// subtree. Under the hidden-names rule a lost thing is named only where the caller is let in on it at the parent, a
+// party only where the caller's people list there shows it; the rest are counted. The stored choices naming a lost
+// thing are their plugins' (`thing-references.ts`).
 
-import type { AccessRules } from "./access-rules.ts";
-import type { Caches } from "./caches.ts";
+import type { Asker } from "./callers.ts";
+import { hereOf, type ListReads, peopleOf } from "./list-rows.ts";
+import type { PartyRow } from "./lists.ts";
+import type { LostThing, MovedUses } from "./moves.ts";
 
-/** What a move takes from a workspace (see the file's head). */
+/** What a move takes from a workspace, found in the World (see the file's head). */
 export type MoveLosses = { readonly things: readonly string[]; readonly parties: readonly string[] };
 
 /** The Agents party, as an asker of the rules. */
-const AGENTS = { kind: "agents" } as const;
+const AGENTS: Asker = { kind: "agents" };
 
-/** What moving `workspace` (live) to right below `to` takes from it (see the file's head), as the World has it now. */
+/** What moving `workspace` (live, right below `parent`) to right below `to` takes from it, as the World has it now. */
 export function moveLosses(
-	rules: AccessRules,
-	c: Pick<Caches, "workspaces" | "members">,
-	{ workspace, to }: { readonly workspace: string; readonly to: string },
+	r: Pick<ListReads, "rules" | "c">,
+	{ parent, workspace, to }: { readonly parent: string; readonly workspace: string; readonly to: string },
 ): MoveLosses {
-	const parent = c.workspaces.get({ workspace })!.parent;
+	const { rules, c } = r;
 	const before = rules.accessOf(parent);
 	const after = rules.accessOf(to);
 	const things: string[] = [];
@@ -35,4 +37,43 @@ export function moveLosses(
 		if (c.members.get({ workspace, partyKey: party }) === undefined) parties.push(party);
 	}
 	return { things, parties };
+}
+
+/** The part of a move's report the World answers: `losses` named or counted for `caller` at `parent`, and the uses. */
+export type ReportedLosses = {
+	readonly things: LostThing[];
+	readonly unseenThings: number;
+	readonly parties: PartyRow[];
+	readonly unseenParties: number;
+	readonly groupUses: MovedUses;
+};
+
+/**
+ * `losses` as `caller` may read them at `parent` (see the file's head): each lost thing named when its answer there
+ * is the caller's, each party when the caller's people list there has its row; the rest counted.
+ */
+export function reportedLosses(
+	r: ListReads,
+	parent: string,
+	caller: Asker,
+	losses: MoveLosses,
+	groupUses: MovedUses,
+): ReportedLosses {
+	const things: LostThing[] = [];
+	let unseenThings = 0;
+	for (const thing of losses.things) {
+		const row = r.c.things.get({ thing });
+		if (row === undefined || r.rules.answer(parent, thing, caller) === undefined) unseenThings++;
+		else things.push({ id: thing, kind: row.kind, name: row.name });
+	}
+	const here = hereOf(r, parent, caller);
+	const people = here === undefined ? undefined : peopleOf(r, here);
+	const parties: PartyRow[] = [];
+	let unseenParties = 0;
+	for (const key of losses.parties) {
+		const row = people?.rowOf(key);
+		if (row === undefined) unseenParties++;
+		else parties.push(row);
+	}
+	return { things, unseenThings, parties, unseenParties, groupUses };
 }
