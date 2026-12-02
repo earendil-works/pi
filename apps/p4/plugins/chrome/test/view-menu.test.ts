@@ -14,7 +14,7 @@ import { BACKGROUND_CONTEXT as context, NotesKind } from "@earendil-works/p4/v1"
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { recordFrames, releaseFrames } from "../../things/test/page-world.ts";
-import { at, chromePage, locate, ownerPage, press } from "./chrome-page.ts";
+import { at, chromePage, locate, ownerPage, PAINTED, press } from "./chrome-page.ts";
 
 /** The chrome's thing fixtures: a card kind of two views implementing a shape, whose interface view is its outline. */
 const KINDS = "test/plugins/chrome-kinds";
@@ -196,9 +196,7 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 				});
 				await page.open("/");
 				await page.browser.wait(`window.gate.held.length > 0 && document.querySelector("[data-top-bar]") !== null`);
-				await page.browser.evaluate(
-					"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))",
-				);
+				await page.browser.evaluate(PAINTED);
 				assert.deepEqual(
 					await page.browser.evaluate(
 						`[document.querySelector("[data-frame]").dataset.frame, document.querySelector("[data-view-menu]") === null]`,

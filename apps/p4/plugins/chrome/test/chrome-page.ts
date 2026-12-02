@@ -1,13 +1,14 @@
 // The chrome's page tests' world (`plugins/chrome/test/*.test.ts`): the test app's tree and people (the things
 // plugin's `test-app-page.ts`: the app A, its child C, a child it doesn't show O, a nested app N with a child M; Anna
 // in A, Kim only in C, Lea only in O) on a page whose root is the chrome, with the things fixtures behind the lists:
-// a person's roots and where each workspace sits (`Locate`) as the people rules would answer them; and a page signed
-// in as the machine's owner with the plugins a test names (`ownerPage`).
+// a person's roots and where each workspace sits (`Locate`) as the people rules would answer them; a page signed in as
+// the machine's owner with the plugins a test names (`ownerPage`); and the frame helpers the chrome's tests share
+// (`holdFrames`, `PAINTED`, `press`).
 
 import assert from "node:assert/strict";
 import { type ChildRow, BACKGROUND_CONTEXT as context, type LocateAnswer } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import { type OpenedPage, openPage, type PagePerson, type Viewport } from "@earendil-works/p4/v1/testing";
+import { type Browser, type OpenedPage, openPage, type PagePerson, type Viewport } from "@earendil-works/p4/v1/testing";
 import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import {
@@ -81,6 +82,29 @@ export async function ownerPage(
 export function press(page: OpenedPage, selector: string): Promise<void> {
 	return page.browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
 }
+
+/**
+ * Holds the page's animation frames while `when` (a script) holds: a frame asked then waits until `resumeFrames()`;
+ * the browser's own frames (layout, media queries) still run.
+ */
+export async function holdFrames(browser: Browser, when = "true"): Promise<void> {
+	await browser.evaluate(`(() => {
+		window.framesWaiting = [];
+		window.nativeFrame = requestAnimationFrame.bind(window);
+		window.requestAnimationFrame = (frame) => ((${when}) ? window.framesWaiting.push(frame) : window.nativeFrame(frame));
+		// New frames run again, the held ones still wait.
+		window.passFrames = () => {
+			window.requestAnimationFrame = window.nativeFrame;
+		};
+		window.resumeFrames = () => {
+			window.requestAnimationFrame = window.nativeFrame;
+			for (const frame of window.framesWaiting.splice(0)) window.nativeFrame(frame);
+		};
+	})()`);
+}
+
+/** Resolves once the page has painted its next frame. */
+export const PAINTED = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";
 
 /** What the chrome says when signing out failed, and when the server refused to end the sign-in. */
 export const SIGN_OUT_FAILED = "Signing out didn't work. Check the connection and try again.";

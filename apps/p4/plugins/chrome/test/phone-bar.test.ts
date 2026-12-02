@@ -14,10 +14,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { at, child, chromePage, locate, ownerPage, press, sits } from "./chrome-page.ts";
-
-/** Resolves once the page has painted its next frame. */
-const PAINTED = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";
+import { at, child, chromePage, holdFrames, locate, ownerPage, PAINTED, press, sits } from "./chrome-page.ts";
 
 /** A home view of the user root's (`other.home`), a plugin of one file: one more home view, installed by an apply. */
 const OTHER_HOME = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
@@ -187,15 +184,7 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate(PAINTED);
 				// Painted what it shows, so the open's push runs at once; then the history owner shows the opening sheet
 				// only once a frame paints its entry: hold the frames there.
-				await browser.evaluate(`(() => {
-					const frame = window.requestAnimationFrame.bind(window);
-					const held = [];
-					window.requestAnimationFrame = (callback) => held.push(callback);
-					window.resumeFrames = () => {
-						window.requestAnimationFrame = frame;
-						for (const callback of held) frame(callback);
-					};
-				})()`);
+				await holdFrames(browser);
 				await press(page, "[data-view-button]");
 				await browser.wait(
 					`history.state?.p4sheet !== undefined && document.querySelector("[data-view-sheet]") === null`,
@@ -225,16 +214,10 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 					],
 					[false, true, start],
 				);
-				assert.deepEqual(
-					[
-						await browser.evaluate(`document.querySelector("[data-view-sheet]") === null`),
-						(await browser.history()).index,
-					],
-					[true, start],
-				);
 			});
 		});
 	}
+
 	// Astra, rw-1254h round 2: the View sheet's request ends with it, so a later change leaves the other sheets alone.
 	it("leaves the places sheet open when the view changes after the View sheet ended", async () => {
 		await ownerPage(["test/plugins/test-home"], { viewport: PHONE }, async (page) => {

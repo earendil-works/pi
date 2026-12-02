@@ -13,8 +13,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, type Browser, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { at, chromePage, historyMoves, recordHistory } from "./chrome-page.ts";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { at, chromePage, historyMoves, holdFrames, recordHistory } from "./chrome-page.ts";
 
 /** Asserts the page moved its history since the last check, never with a popup shown; answers how many moves so far. */
 async function noneWithPopup(page: OpenedPage, since: number, flow: string): Promise<number> {
@@ -114,26 +114,6 @@ describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 });
-
-/**
- * Holds the page's animation frames while `when` (a script) holds: a frame asked then waits until `resumeFrames()`;
- * the browser's own frames (layout, media queries) still run.
- */
-async function holdFrames(browser: Browser, when = "true"): Promise<void> {
-	await browser.evaluate(`(() => {
-		window.framesWaiting = [];
-		window.nativeFrame = requestAnimationFrame.bind(window);
-		window.requestAnimationFrame = (frame) => ((${when}) ? window.framesWaiting.push(frame) : window.nativeFrame(frame));
-		// New frames run again, the held ones still wait.
-		window.passFrames = () => {
-			window.requestAnimationFrame = window.nativeFrame;
-		};
-		window.resumeFrames = () => {
-			window.requestAnimationFrame = window.nativeFrame;
-			for (const frame of window.framesWaiting.splice(0)) window.nativeFrame(frame);
-		};
-	})()`);
-}
 
 /** Three frames from now: whatever a resumed wait asked for has run. */
 const AFTER_FRAMES =
