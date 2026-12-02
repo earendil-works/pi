@@ -20,7 +20,17 @@ import {
 } from "./expression.ts";
 import type { Joined, Query } from "./query.ts";
 import { type Scalar, versionColumn } from "./rows.ts";
-import { type ConditionSql, inlineList, listValue, type Order, quote, type Statement, whereSql } from "./sql.ts";
+import {
+	type ConditionSql,
+	inlineList,
+	LIST_VALUES,
+	listJson,
+	listValue,
+	type Order,
+	quote,
+	type Statement,
+	whereSql,
+} from "./sql.ts";
 import type { TableDefinition } from "./table.ts";
 
 /** The table a column set is bound to: its SQL name and the definition its owner declared. */
@@ -128,11 +138,8 @@ type Seek = {
 /** What a list-led plan's arms bind: each list's JSON, once (`l0` the lead's), and the rest of the condition's values. */
 type ArmsBinding = { readonly lists: readonly SqliteValue[]; readonly rest: readonly SqliteValue[] };
 
-/** A plan that reads no arms: no lead, nothing kept for them. */
-const NO_SEEK: Seek = { fixedIn: [], lead: -1, rest: undefined, lists: 0 };
-
-/** A plan whose statements have no bounds (a count). */
-const NO_BOUNDS: { readonly seek: Seek; readonly binding: undefined } = { seek: NO_SEEK, binding: undefined };
+/** A count's bounds layout: it has none. */
+const NO_FIXED: readonly number[] = [];
 
 /**
  * The last shape the plans of one named query shared (one slot per `OwnQuery`): two reads of the query whose
@@ -202,21 +209,32 @@ export class ReadPlan {
 		const select = selectList(query, uses, reads, partnerReads, counted ? NO_COLUMNS : order.columns, sides);
 		const from = fromClause(table, joined, partner);
 		const params: SqliteValue[] = [];
-		// Each list's JSON, made once: the arms bind the same values.
-		const encoded = new Map<readonly Scalar[], SqliteValue>();
-		const render = conditionSql(sides, bindings, (column, values, into) => {
-			const text = inlineList(column, values, into);
-			encoded.set(values, into.at(-1)!);
-			return text;
-		});
+		// A count has no bounds: nothing of them is made. A rows plan's bounds: the order columns the condition fixes,
+		// and its listed lead (`leadOf`), known before the condition renders.
+		const fixedIn = counted ? NO_FIXED : order.columns.map((name) => this.equalities.findIndex(([n]) => n === name));
+		const lead = counted ? -1 : leadOf(fixedIn, this.equalities);
+		// With a lead, each list's JSON in render order, made once: the arms bind the same values.
+		const lists: SqliteValue[] = [];
+		const list: ConditionSql["list"] =
+			lead < 0
+				? inlineList
+				: (column, values, into) => {
+						const json = listJson(values);
+						lists.push(json);
+						into.push(json);
+						return `${column} IN (${LIST_VALUES})`;
+					};
+		const render = conditionSql(sides, bindings, list);
 		const where = condition === undefined ? undefined : whereSql(condition, params, render);
 		// A list of exactly its parameters (the one they were pushed to has room for 16 more).
 		this.#params = params.length === 0 ? NO_PARAMS : params.slice();
-		// A count has no bounds: nothing of them is made.
-		const { seek, binding } = counted
-			? NO_BOUNDS
-			: seekOf(condition, order.columns, this.equalities, sides, bindings, encoded);
-		this.#armsBinding = binding;
+		let seek: Seek = { fixedIn, lead, rest: undefined, lists: 0 };
+		if (lead >= 0) {
+			// A lead is a list of the condition's: it has one.
+			const arms = armsOf(condition!, order.columns[lead]!, sides, bindings, lists);
+			this.#armsBinding = arms.binding;
+			seek = { fixedIn, lead, rest: arms.rest, lists: arms.binding.lists.length };
+		}
 		const made = new PlanShape(table, order, uses, sides, joined?.set.name, select, from, where, seek);
 		// Every check above passed: only now may the query's last shape be taken, or this one become it.
 		const last = slot?.last?.deref();
@@ -341,7 +359,7 @@ export class ReadPlan {
 		if (lead < 0) return NO_ARMS;
 		const fromAfter = after !== ABSENT;
 		// A `through` keeping nothing takes every row: no bound to continue within.
-		const toThrough = through !== ABSENT && firstKept(through) >= 0;
+		const toThrough = limits(through);
 		// An `after` keeping nothing matches nothing: a plain statement says so.
 		if (!(fromAfter || toThrough) || (fromAfter && firstKept(after) !== lead)) return NO_ARMS;
 		if (toThrough && firstKept(through) !== lead) return NO_ARMS;
@@ -369,7 +387,7 @@ export class ReadPlan {
 		const params = [...lists];
 		const p = range.after?.[lead];
 		const q = range.through?.[lead];
-		const toThrough = through !== ABSENT && firstKept(through) >= 0;
+		const toThrough = limits(through);
 		if (arms & SAME_KEY) {
 			params.push(p!);
 			pushKept(params, range.after, after, lead + 1);
@@ -407,6 +425,11 @@ function boundText(value: SqliteValue): SqliteValue {
 function pushKept(params: SqliteValue[], position: Position | undefined, written: Written, from: number): void {
 	if (position === undefined) return;
 	for (let at = from; at < position.length; at++) if (keeps(written, at)) params.push(position[at]!);
+}
+
+/** Whether `written` is a bound keeping a column: one that limits the rows (a `through` keeping none takes all). */
+function limits(written: Written): boolean {
+	return written !== ABSENT && firstKept(written) >= 0;
 }
 
 /** Whether `written` keeps position `at`. */
@@ -458,9 +481,9 @@ class PlanShape {
 	 * a bound continuing within it reads in arms. -1 for none.
 	 */
 	readonly lead: number;
-	/** With a `lead`, the condition's text without its list term, its lists read from the arms' CTEs. */
+	/** With a `lead`, the condition's text without its list term, each list term read from its CTE (`armsOf`). */
 	readonly rest: string | undefined;
-	/** With a `lead`, how many lists the arms' CTEs hold: the lead's (`l0`), then the rest's. */
+	/** With a `lead`, how many list CTEs the arms declare: one per list term, the lead's (`l0`), then the rest's. */
 	readonly lists: number;
 	/** The statement rendered first (a read's one `select`, mostly), and the others, by what they were rendered for. */
 	#first: Rendered | undefined;
@@ -494,9 +517,9 @@ class PlanShape {
 	}
 
 	/**
-	 * Whether `other` renders the same statements and gives the same skip test: every product equal, field by field
-	 * (the texts by value, the uses in order). `fixedIn` follows from the condition's text and the order, `rest` and
-	 * `lists` from those and `lead`; `lead` itself does not: lists of one value and of several have one text.
+	 * Whether `other` renders the same statements and gives the same skip test: every product it renders from equal,
+	 * field by field (the texts by value, the uses in order): the condition's text, the bounds' layout (`fixedIn`: a
+	 * count has none), the listed lead (lists of one value and of several have one text), the arms' rest and lists.
 	 */
 	sameAs(other: PlanShape): boolean {
 		return (
@@ -506,6 +529,10 @@ class PlanShape {
 			this.select === other.select &&
 			this.where === other.where &&
 			this.lead === other.lead &&
+			this.rest === other.rest &&
+			this.lists === other.lists &&
+			this.fixedIn.length === other.fixedIn.length &&
+			this.fixedIn.every((entry, at) => entry === other.fixedIn[at]) &&
 			this.order.direction === other.order.direction &&
 			sameList(this.order.columns, other.order.columns) &&
 			this.uses.length === other.uses.length &&
@@ -558,7 +585,7 @@ class PlanShape {
 		// An `after` keeping nothing lies past every row of the result (it ends within fixed columns); a `through`
 		// keeping nothing takes all of them.
 		if (after !== ABSENT) conditions.push(firstKept(after) < 0 ? "0" : this.#rowValue(after, asc ? ">" : "<", 0));
-		if (through !== ABSENT && firstKept(through) >= 0) conditions.push(this.#rowValue(through, asc ? "<=" : ">=", 0));
+		if (limits(through)) conditions.push(this.#rowValue(through, asc ? "<=" : ">=", 0));
 		if (this.where !== undefined) conditions.push(this.where);
 		return conditions.length === 0 ? "" : ` WHERE ${conditions.join(" AND ")}`;
 	}
@@ -575,7 +602,7 @@ class PlanShape {
 	armsText(after: Written, through: Written, arms: ArmsCode): string {
 		const asc = this.order.direction === "asc";
 		const column = this.sides.sql(this.order.columns[this.lead]!);
-		const toThrough = through !== ABSENT && firstKept(through) >= 0;
+		const toThrough = limits(through);
 		const from = this.lead + 1;
 		const key = (bounds: readonly (readonly [Written, string])[]): string[] => [
 			`${column} = ?`,
@@ -600,7 +627,7 @@ class PlanShape {
 		const selects = parts.map(
 			(terms) => `SELECT ${this.select} FROM ${this.from} WHERE ${terms.join(" AND ")}${rest}`,
 		);
-		const lists = Array.from({ length: this.lists }, (_, at) => `l${at}(value) AS MATERIALIZED (${LIST_SOURCE})`);
+		const lists = Array.from({ length: this.lists }, (_, at) => `l${at}(value) AS MATERIALIZED (${LIST_VALUES})`);
 		const direction = asc ? "ASC" : "DESC";
 		// Over the arms' columns by the names the select list gives them (an order column's own name).
 		const sorting = this.order.columns.map((name) => `${quote(name)} ${direction}`).join(", ");
@@ -616,9 +643,6 @@ class PlanShape {
 		return `(${columns.join(", ")}) ${op} (${columns.map(() => "?").join(", ")})`;
 	}
 }
-
-/** What an arms CTE reads: one bound list. */
-const LIST_SOURCE = "SELECT value FROM json_each(?)";
 
 /**
  * A statement's text with what it was rendered for: its kind, how its bounds are written, its arms, a probe's columns.
@@ -961,55 +985,52 @@ function leadOf(
 }
 
 /**
- * How a rows plan's bounds are written (`Seek`): the `equalities` entry fixing each order column, and with a listed
- * lead what its arms read and bind (`armsOf`).
- */
-function seekOf(
-	condition: WhereNode | undefined,
-	columns: readonly string[],
-	equalities: readonly (readonly [string, readonly SqliteValue[]])[],
-	sides: Sides,
-	bindings: Bindings,
-	encoded: ReadonlyMap<readonly Scalar[], SqliteValue>,
-): { readonly seek: Seek; readonly binding: ArmsBinding | undefined } {
-	const fixedIn = columns.map((name) => equalities.findIndex(([column]) => column === name));
-	const lead = leadOf(fixedIn, equalities);
-	if (lead < 0) return { seek: { ...NO_SEEK, fixedIn }, binding: undefined };
-	// A lead is a list of the condition's: it has one.
-	const arms = armsOf(condition!, columns[lead]!, sides, bindings, encoded);
-	return { seek: { fixedIn, lead, rest: arms.rest, lists: arms.params.lists.length }, binding: arms.params };
-}
-
-/**
- * What the arms of a plan whose order leads with listed `column` read, made once: the condition without the list
- * term, its lists named as CTEs (`l0` the lead's list, then the rest's in order), and the parameters they bind, each
- * list's JSON as the condition made it (`encoded`), not encoded again.
+ * What the arms of a plan whose order leads with listed `column` read, made once: the condition without the list term,
+ * one CTE per list term in render order (`l0` the lead's list, `l1`… the rest's as they render), and what they bind:
+ * the condition's own list JSONs (`lists`, in render order), the lead's first. Only the condition's structure decides
+ * the text and the layout, never which values a list holds or whether two terms share one array.
  */
 function armsOf(
 	condition: WhereNode,
 	column: string,
 	sides: Sides,
 	bindings: Bindings,
-	encoded: ReadonlyMap<readonly Scalar[], SqliteValue>,
-): { readonly rest: string | undefined; readonly params: ArmsBinding } {
+	lists: readonly SqliteValue[],
+): { readonly rest: string | undefined; readonly binding: ArmsBinding } {
 	const term = firstEquality(condition, column, sides)!;
-	const lists: SqliteValue[] = [];
-	const names = new Map<readonly Scalar[], string>();
-	const named = (values: readonly Scalar[]): string => {
-		let name = names.get(values);
-		if (name === undefined) {
-			name = `l${names.size}`;
-			names.set(values, name);
-			lists.push(encoded.get(values)!);
-		}
-		return name;
-	};
-	named(equalityTerm(term)!.values);
+	const at = listsBefore(condition, term)!;
+	const ordered = [lists[at]!, ...lists.slice(0, at), ...lists.slice(at + 1)];
 	const without = withoutTerm(condition, term);
+	let next = 1;
 	const rest: SqliteValue[] = [];
-	const render = conditionSql(sides, bindings, (name, values) => `${name} IN (SELECT value FROM ${named(values)})`);
+	const render = conditionSql(sides, bindings, (name) => `${name} IN (SELECT value FROM l${next++})`);
 	const text = without === undefined ? undefined : whereSql(without, rest, render);
-	return { rest: text, params: { lists, rest: rest.length === 0 ? NO_PARAMS : rest } };
+	return { rest: text, binding: { lists: ordered, rest: rest.length === 0 ? NO_PARAMS : rest } };
+}
+
+/**
+ * How many list terms `whereSql` renders before `term`, one of `node`'s top-level `and` terms (`undefined`: not
+ * there): every `inArray` in tree order, inside `or`, `not` and `exists` too.
+ */
+function listsBefore(node: WhereNode, term: WhereNode): number | undefined {
+	if (node === term) return 0;
+	if (!("and" in node)) return undefined;
+	let before = 0;
+	for (const each of node.and) {
+		const within = listsBefore(each, term);
+		if (within !== undefined) return before + within;
+		before += listsIn(each);
+	}
+	return undefined;
+}
+
+/** How many list terms `node` renders. */
+function listsIn(node: WhereNode): number {
+	if ("and" in node) return node.and.reduce((sum, each) => sum + listsIn(each), 0);
+	if ("or" in node) return node.or.reduce((sum, each) => sum + listsIn(each), 0);
+	if ("not" in node) return listsIn(node.not);
+	if ("exists" in node) return node.exists[2] === null ? 0 : listsIn(node.exists[2]);
+	return "inArray" in node ? 1 : 0;
 }
 
 /** The own `eq` or `inArray` term of `node`'s top-level `and` that `collectEqualities` counts for `column`. */
@@ -1025,12 +1046,22 @@ function firstEquality(node: WhereNode, column: string, sides: Sides): WhereNode
 	return name === column && !sides.isPartner(name) ? node : undefined;
 }
 
-/** `node` without `term` (one of its top-level `and` terms); `undefined` when nothing is left. */
+/**
+ * `node` without `term`, one of its top-level `and` terms, at its first place in render order (a node may stand twice);
+ * `undefined` when nothing is left.
+ */
 function withoutTerm(node: WhereNode, term: WhereNode): WhereNode | undefined {
-	if (node === term) return undefined;
-	if (!("and" in node)) return node;
-	const kept = node.and.flatMap((each) => withoutTerm(each, term) ?? []);
-	return kept.length === 0 ? undefined : { and: kept };
+	let removed = false;
+	const without = (each: WhereNode): WhereNode | undefined => {
+		if (!removed && each === term) {
+			removed = true;
+			return undefined;
+		}
+		if (removed || !("and" in each)) return each;
+		const kept = each.and.flatMap((child) => without(child) ?? []);
+		return kept.length === 0 ? undefined : { and: kept };
+	};
+	return without(node);
 }
 
 /**

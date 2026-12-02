@@ -296,8 +296,11 @@ export type ConditionSql = {
  */
 export function inlineList(column: string, values: readonly Scalar[], params: SqliteValue[]): string {
 	params.push(listJson(values));
-	return `${column} IN (SELECT value FROM json_each(?))`;
+	return `${column} IN (${LIST_VALUES})`;
 }
+
+/** The values of one bound list (`listJson`): what an `inArray` reads, and a read's list CTE. */
+export const LIST_VALUES = "SELECT value FROM json_each(?)";
 
 /**
  * A list's values as the JSON array its statement binds, each as `listValue` has it: `json_each` reads a JSON escape's

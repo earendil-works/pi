@@ -16,6 +16,7 @@ import {
 	eq,
 	exists,
 	existsNode,
+	gt,
 	inArray,
 	isNull,
 	not,
@@ -735,6 +736,104 @@ describe("a plan's statement texts (hot-path review)", () => {
 		expect(rows.map((row) => row.session)).toEqual(["gone", "s0", "s1"]);
 	});
 
+	// Round 2 (Opus M1): a CTE per distinct array made two conditions of one text differ in their arms; now one CTE per
+	// list term in render order, whatever arrays the terms hold.
+	it("shares a shape between plans whose list terms share one array or hold equal ones, reading each right", async () => {
+		const PairColumns = defineColumns("pairs.columns", {
+			columns: { a: str(), b: str(), k: str() },
+			key: ["a", "b", "k"],
+		});
+		const Pairs = defineTable("pairs", {
+			version: 1,
+			columns: { ...PairColumns.columns },
+			key: ["a", "b", "k"],
+			exposes: PairColumns,
+		});
+		const rows = ["p", "q"].flatMap((a) => ["p", "q"].flatMap((b) => ["1", "2"].map((k) => ({ a, b, k }))));
+		const { plan } = await counting(Pairs, rows);
+		const shared = ["p", "q"];
+		const sharing = { and: [{ inArray: ["a", shared] }, { inArray: ["b", shared] }] };
+		const equal = { and: [{ inArray: ["a", ["p", "q"]] }, { inArray: ["b", ["p", "q"]] }] };
+		const after = { after: ["p", "p", "1"], limit: 100 };
+		const expected = ["pp2", "pq1", "pq2", "qp1", "qp2", "qq1", "qq2"];
+		for (const order of [
+			[sharing, equal],
+			[equal, sharing],
+		]) {
+			const slot: ShapeSlot = { last: undefined };
+			const texts: string[] = [];
+			for (const node of order) {
+				const read = plan(query(Pairs).whereNode(PairColumns, node), "rows", slot);
+				const statement = read.select(after);
+				texts.push(statement.sql);
+				expect((await readOf(statement)).map((row) => row.replaceAll("/", ""))).toEqual(expected);
+			}
+			expect(texts[0]).toBe(texts[1]);
+		}
+	});
+
+	// Round 2 (Astra M2): with a CTE per distinct array, a later plan of the same text bound its lists under another
+	// plan's names and read a row outside its filter.
+	it("reads a list term from its own CTE when another plan of the shape repeated an array elsewhere", async () => {
+		const Columns = defineColumns("probe.cols", {
+			columns: { ws: int(), tag: int(), audience: int(), id: int() },
+			key: ["ws", "id"],
+		});
+		const Docs = defineTable("docs", {
+			version: 1,
+			columns: { ...Columns.columns },
+			key: ["ws", "id"],
+			exposes: Columns,
+		});
+		const { plan } = await counting(Docs, [
+			{ ws: 1, tag: 9, audience: 9, id: 1 },
+			{ ws: 1, tag: 9, audience: 1, id: 2 },
+		]);
+		const [a, b] = [[1, 2], [9]];
+		const q = (last: number[]) =>
+			query(Docs).whereNode(Columns, {
+				and: [{ inArray: ["ws", a] }, { inArray: ["tag", b] }, { inArray: ["audience", last] }],
+			});
+		const slot: ShapeSlot = { last: undefined };
+		const after = { after: [1, 0], limit: 10 };
+		const ids = async (read: ReadPlan) => (await readOf(read.select(after))).map((row) => row.split("/")[3]);
+		expect(await ids(plan(q(a), "rows", slot))).toEqual(["2"]);
+		expect(await ids(plan(q(b), "rows", slot))).toEqual(["1"]);
+		expect(await ids(plan(q(b)))).toEqual(["1"]);
+	});
+
+	// Round 2 (mutation): the lead's list is the arms' `l0` wherever the condition renders it.
+	it("binds the lead's list as the arms' first whatever its place among the condition's lists", async () => {
+		const rows = ["a", "b", "c"].flatMap((workspace) => ["x", "y", "z"].map((thing) => ({ workspace, thing })));
+		const { plan } = await counting(Links, rows);
+		const read = plan(
+			query(Links).where((l) =>
+				and(
+					inArray(l.thing, ["x", "z"]),
+					or(eq(l.thing, "q"), inArray(l.thing, ["y", "z"])),
+					inArray(l.workspace, ["a", "c"]),
+				),
+			),
+		);
+		const statement = read.select({ after: ["a", "x"], limit: 10 });
+		expect(statement.sql).toMatch(/^WITH l0/);
+		expect(await readOf(statement)).toEqual(["a/z", "c/z"]);
+	});
+
+	// Round 2 (Astra M1): a count's shape has no bounds layout; a rows plan of the same query took it and could not write
+	// its cursor.
+	it("keeps a count's shape apart from a rows plan's: a list window after a count continues from its cursor", async () => {
+		const Ids = defineTable("ids", { version: 1, columns: { id: int() }, key: ["id"] });
+		const { plan } = await counting(Ids, [{ id: 1 }, { id: 2 }]);
+		const q = query(Ids).where((i) => gt(i.id, 0));
+		const slot: ShapeSlot = { last: undefined };
+		const count = plan(q, "count", slot).count();
+		expect(await readOf(count)).toEqual(["2"]);
+		const rows = plan(q, "rows", slot);
+		expect(await readOf(rows.select({ limit: 1 }))).toEqual(["1"]);
+		expect(await readOf(rows.select({ after: [1], limit: 1 }))).toEqual(["2"]);
+	});
+
 	it("finds a probe's text about as fast among thousands of shapes as among a few", () => {
 		// astra2, ccd99ec5c: every probe scanned every text rendered so far (4,960 three-column probe shapes: 15 times
 		// slower). Past a few the texts are found in a map; the guard is a ratio of two timings in one process.
@@ -791,7 +890,8 @@ async function counting(definition: TableDefinition, rows: readonly { readonly [
 	for (const row of rows) changes.put(row as never);
 	await store.commit(staged, FENCE, context);
 	return {
-		plan: (q: Query) => new ReadPlan(q, handle.sql.table, {}, "rows", store.reads),
+		plan: (q: Query, shape: "rows" | "count" = "rows", slot?: ShapeSlot) =>
+			new ReadPlan(q, handle.sql.table, {}, shape, store.reads, slot),
 		visits: counted.visits,
 	};
 }
@@ -1020,7 +1120,7 @@ describe("bounds SQLite seeks to (ERNDL-1406)", () => {
 	});
 
 	// Round 1 (Astra): a list-led plan encoded its list twice, a count plan too, though a count reads no arms.
-	it("encodes a list once per plan, and a count plan makes nothing for arms", async () => {
+	it("encodes a list once per plan, a count's too", async () => {
 		const { plan } = await counting(Links, []);
 		const many = Array.from({ length: 10_000 }, (_, at) => keyOf("w", at));
 		const q = query(Links).where((l) => inArray(l.workspace, many));

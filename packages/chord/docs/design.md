@@ -1771,9 +1771,12 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
      (… UNION ALL …) ORDER BY … LIMIT +?`: the cursor's key past the cursor (`c = ? AND (rest) > (…)`, only when the
      list names the key), the listed keys strictly between the bounds (`c IN (SELECT value FROM l0 WHERE value > ?)`),
      and the end's key up to the end; each arm keeps to the other bound and carries the condition without its list
-     term. Every list of the condition is bound and parsed once a statement, in a materialized CTE the arms read
-     (ERNDL-1403's count holds: n + rows values at most). SQLite reads the arms as the limit takes rows (a list of
-     1,000 keys of 3 rows beside one key of 3,000, 6,000 rows: 183,059 visits before, 6,087 after).
+     term. Every list of the condition is bound and parsed once a statement, in a materialized CTE the arms read, one
+     per list term in render order whatever arrays the terms hold (ERNDL-1403's count holds: n + rows values at most).
+     Plans of one named query share their statement texts only where they render alike: the condition's text, the
+     bounds' layout (a count has none), the listed lead, and the arms' rest and lists. SQLite reads the arms as the
+     limit takes rows (a list of 1,000 keys of 3 rows beside one key of 3,000, 6,000 rows: 183,059 visits before,
+     6,087 after).
   Probes and a window's keyed lookups take 1 and 2 (they search by the written row's columns: no arms); counts have
   no bound. A list's text values compare as stored text does: a lone surrogate is U+FFFD in its JSON (`json_each`
   reads an escape's code unit as it stands), as in a bound `eq` value and in the store. A plugin's index still decides
