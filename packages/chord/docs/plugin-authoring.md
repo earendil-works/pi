@@ -267,10 +267,12 @@ host.serve(Store, (_params, self) => {
   });
   ```
   A write that sets the flag (one bulk `updateWhere` for a whole project) takes its rows out: the feeds see each as a
-  deletion, its memory goes; setting it back brings them in as inserts. `map` never sees a row outside the `where`. A
-  `cached(...)` member's facts declare the same `where`.
+  deletion, its memory goes; setting it back brings them in as inserts. Other bulk writes read back only the kept
+  rows, so the archive costs them nothing. `map` never sees a row outside the `where`. A `cached(...)` member's facts
+  declare the same `where`. A `where` on a leading part of the key needs no index of its own: the primary key serves.
 - **Nothing to report.** Write as always; the commit step reads every changed row back and the cache adopts it after
-  `COMMIT`, a bulk `updateWhere` or `deleteWhere` included. An `update` of uncached columns costs the cache nothing.
+  `COMMIT`, a bulk `updateWhere` or `deleteWhere` included. An `update` of columns the cache neither caches nor names
+  in its `where` costs it nothing.
 - **Indexes are declarations** over the row's own cached columns: `byEq(...columns, { where? })`, `byPrefix(column, {
   eq?, where? })` (paths: a row under every `/`-ending prefix, its own included; with `eq`, within equal values of
   those columns, read `get(prefix, ...values)`), ordered `{ by: byEq(...), order }`. No functions, no other table's
