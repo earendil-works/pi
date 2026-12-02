@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { OAuthCredential } from "@earendil-works/pi-ai";
-import { radiusCredentials } from "../../src/runtime/radius-client.ts";
+import { radiusClientChannel, radiusCredentials } from "../../src/runtime/radius-client.ts";
+import { secureRadiusGateway } from "../../src/runtime/radius-config.ts";
 import { fakeRadius } from "./radius-fixture.ts";
 
 test("an expiring credential is refreshed once for concurrent callers, then saved or kept in memory", async (t) => {
@@ -40,4 +41,17 @@ test("an expiring credential is refreshed once for concurrent callers, then save
 	read = { ...file, credential: { ...file.credential, access: "fresh", expires: Date.now() + 3_600_000 } };
 	assert.equal((await memory())?.credential.access, "fresh");
 	assert.equal(await radiusCredentials(async () => undefined)(), undefined);
+});
+
+test("a gateway is https, or plain HTTP on this machine only: tokens never go over the network in clear", () => {
+	for (const gateway of ["https://radius.pi.dev", "http://127.0.0.1:8080", "http://localhost:3000", "http://[::1]:9"])
+		assert.equal(secureRadiusGateway(gateway), gateway);
+	for (const gateway of [
+		"http://radius.pi.dev",
+		"http://10.0.0.5",
+		"http://127.0.0.1.example.com",
+		"ws://radius.pi.dev",
+	])
+		assert.throws(() => secureRadiusGateway(gateway), /not https/);
+	assert.throws(() => radiusClientChannel("http://radius.example.com", "s", "t"), /not https/);
 });

@@ -4,7 +4,7 @@
 import type { OAuthCredential } from "@earendil-works/pi-ai";
 import { radiusProvider } from "@earendil-works/pi-ai/providers/radius";
 import { WebSocket } from "ws";
-import { readRadiusConfig } from "./radius-config.ts";
+import { readRadiusConfig, secureRadiusGateway } from "./radius-config.ts";
 
 /** A signed-in Radius user: the gateway and a current access token. */
 export type RadiusClient = {
@@ -26,7 +26,7 @@ const CLIENT_SUBPROTOCOL = "pi-server.client.v2";
  * the server is not connected.
  */
 export function radiusClientChannel(gateway: string, serverId: string, token: string): WebSocket {
-	const url = new URL(`/v1/servers/${encodeURIComponent(serverId)}/connect`, gateway);
+	const url = new URL(`/v1/servers/${encodeURIComponent(serverId)}/connect`, secureRadiusGateway(gateway));
 	url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 	return new WebSocket(url, CLIENT_SUBPROTOCOL, {
 		headers: { authorization: `Bearer ${token}` },

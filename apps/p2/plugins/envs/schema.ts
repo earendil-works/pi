@@ -1,5 +1,5 @@
 import { arr, bool, int, obj, opt, type Static, str, union } from "@earendil-works/pi-schema";
-import { literal, record } from "@p2/app/v1";
+import { LOCAL, literal, record } from "@p2/app/v1";
 
 /** Browser-safe configuration shape. No credentials are kept in envs.json. */
 export const ENV_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -68,7 +68,8 @@ export type EnvsConfig = Record<string, EnvConfig>;
 
 /**
  * The environment name of a machine Radius names `name`: lowercase letters, digits, - and _ (at most 32), with `-2`,
- * `-3`, ... when `taken` holds it already.
+ * `-3`, ... when `taken` holds it already. Never `local`: an environment of that name would take `local:` paths, which
+ * otherwise mean this device, and anyone with an enrollment code chooses the machine's name.
  */
 export function machineEnvName(name: string | undefined, taken: (name: string) => boolean): string {
 	const slug = (name ?? "")
@@ -79,7 +80,7 @@ export function machineEnvName(name: string | undefined, taken: (name: string) =
 		.replace(/[-_]+$/, "");
 	const base = ENV_NAME.test(slug) ? slug : "machine";
 	let candidate = base;
-	for (let suffix = 2; taken(candidate); suffix++)
+	for (let suffix = 2; candidate === LOCAL || taken(candidate); suffix++)
 		candidate = `${base.slice(0, 31 - String(suffix).length)}-${suffix}`;
 	return candidate;
 }

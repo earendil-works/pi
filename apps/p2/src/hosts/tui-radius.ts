@@ -12,6 +12,7 @@ import type { OAuthCredential } from "@earendil-works/pi-ai";
 import { DEFAULT_RADIUS_GATEWAY, normalizeRadiusGatewayUrl } from "@earendil-works/pi-ai/providers/radius-config";
 import { WebSocket } from "ws";
 import { type RadiusClient, radiusClientChannel, radiusCredentials, radiusOAuth } from "../runtime/radius-client.ts";
+import { secureRadiusGateway } from "../runtime/radius-config.ts";
 import { configDirectory } from "./tui-config.ts";
 import type { TuiRequestInit, TuiSocket, TuiSocketEvents, TuiTransport } from "./tui-transport.ts";
 
@@ -37,7 +38,9 @@ export async function radiusClient(
 	const path = join(directory, "radius.json");
 	let login = readLogin(path);
 	if (!login) {
-		const gateway = normalizeRadiusGatewayUrl(process.env.PI_RADIUS_GATEWAY ?? DEFAULT_RADIUS_GATEWAY);
+		const gateway = secureRadiusGateway(
+			normalizeRadiusGatewayUrl(process.env.PI_RADIUS_GATEWAY ?? DEFAULT_RADIUS_GATEWAY),
+		);
 		print(`Signing in to Radius at ${gateway}`);
 		const credential = await radiusOAuth(gateway).login({
 			signal,

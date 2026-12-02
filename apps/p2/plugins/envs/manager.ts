@@ -48,6 +48,7 @@ import type {
 	SandboxStatus,
 	SandboxSupport,
 } from "./contract.ts";
+import { installedServer, recordInstall } from "./installs.ts";
 import { enrollMachine, INSTALL_TIMEOUT_MS, installAgent, listMachines, removeMachine } from "./radius-machines.ts";
 import { envConnection, type RemoteSession, remoteSession, sandboxHost, sshOptions } from "./remote-env.ts";
 import { launcherCommand, sandboxArgument, sandboxKey, sandboxRevision } from "./sandbox-host.ts";
@@ -197,6 +198,7 @@ export class EnvManager {
 			await removeMachine(this.radius, config.server);
 		}
 		await saveEnv(this.directory, name, undefined);
+		await recordInstall(this.directory, name, undefined);
 		this.release(name);
 		if (config?.type === "radius") await this.refreshMachines();
 		await deleteSecret(this.directory, name);
@@ -403,16 +405,20 @@ export class EnvManager {
 
 	/**
 	 * Installs `pi-env agent` as a service on SSH environment `name`, enrolled with Radius under that name, and returns
-	 * the machine's server ID. The environment stays an SSH environment until the owner saves it as a Radius machine.
+	 * the machine's server ID. The environment stays an SSH environment until the owner saves it as a Radius machine. The
+	 * install is recorded with the host it reached (`installs.ts`): installing on that host again re-enrolls the same
+	 * machine.
 	 */
 	async install(name: string): Promise<Installed> {
 		if (this.installing.has(name)) throw new Error(`pi-env agent is being installed on "${name}" already`);
 		this.installing.add(name);
 		try {
-			const options = sshOptions(this.directory, name, await this.sshConfig(name));
+			const config = await this.sshConfig(name);
+			const options = sshOptions(this.directory, name, config);
+			const target = `${config.user ?? ""}@${config.host}:${config.port ?? 22}`;
 			const remote = await detectPlatform(options);
 			const file = await deployDaemon(options, remote, packagedDaemon(remote));
-			return await installAgent(
+			const installed = await installAgent(
 				this.radius,
 				(args, stdin) =>
 					runDaemon(options, remote, file, args, {
@@ -420,7 +426,10 @@ export class EnvManager {
 						timeoutMs: INSTALL_TIMEOUT_MS,
 					}),
 				name,
+				await installedServer(this.directory, name, target),
 			);
+			await recordInstall(this.directory, name, { target, server: installed.server });
+			return installed;
 		} finally {
 			this.installing.delete(name);
 		}

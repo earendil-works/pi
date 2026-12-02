@@ -1,6 +1,7 @@
 // Installing pi-env agent on a machine p2 reaches over SSH (plugins/envs/radius-machines.ts), with a stand-in for the
-// daemon there and the fake Radius: what `install` gets, a second install re-enrolling the same machine, the
-// installer's notes, and when the Envs sheet offers to use the machine through Radius.
+// daemon there and the fake Radius: what `install` gets, a second install re-enrolling the same machine, a hostile
+// host's claims refused, the installer's notes, the record of installs, and when the Envs sheet offers to use the machine
+// through Radius.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -8,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { type Installed, installedReady, type RadiusMachine } from "../../plugins/envs/contract.ts";
+import { installedServer, recordInstall } from "../../plugins/envs/installs.ts";
 import { installAgent, type RunDaemon } from "../../plugins/envs/radius-machines.ts";
 import { ownerRadiusAccess } from "../../src/runtime/radius-client.ts";
 import { writeRadiusConfig } from "../../src/runtime/radius-config.ts";
@@ -48,7 +50,7 @@ test("installing the agent: a code on stdin, the installer's notes, a second ins
 		linger: null,
 		notes: ["Start it now: nohup ~/.pi/env/bin/pi-env agent &"],
 	});
-	const installed = await installAgent(access, first.run, "gpu");
+	const installed = await installAgent(access, first.run, "gpu", undefined);
 	assert.deepEqual(installed, {
 		server,
 		service: "none",
@@ -60,13 +62,13 @@ test("installing the agent: a code on stdin, the installer's notes, a second ins
 		stdin: "CODE-1\n",
 	});
 	assert.deepEqual(radius.enrollments, [{ name: "gpu" }]);
-	// Installed again (twice clicked, or later): the agent there is one of the owner's machines, so the code is bound to it.
+	// Installed again (twice clicked, or later): the agent there is the one p2 installed, so the code is bound to it.
 	radius.addMachine(server, "gpu");
 	const second = daemon(
 		{ enrolled: true, gateway: `${radius.gateway}/`, serverId: server },
 		{ server_id: server, service: "systemd-user", linger: true },
 	);
-	assert.deepEqual(await installAgent(access, second.run, "gpu"), {
+	assert.deepEqual(await installAgent(access, second.run, "gpu", server), {
 		server,
 		service: "systemd-user",
 		linger: true,
@@ -78,11 +80,38 @@ test("installing the agent: a code on stdin, the installer's notes, a second ins
 		{ enrolled: true, gateway: "https://elsewhere.example", serverId: server },
 		{ enrolled: true, gateway: radius.gateway, serverId: randomUUID() },
 	]) {
-		await installAgent(access, daemon(status, { server_id: server, service: "launchd" }).run, "gpu");
+		await installAgent(access, daemon(status, { server_id: randomUUID(), service: "launchd" }).run, "gpu", server);
 		assert.deepEqual(radius.enrollments.at(-1), { name: "gpu" });
 	}
+	// A hostile host naming another of the owner's machines as its agent gets an ordinary code, not one for that machine,
+	// and claiming that machine after the install is refused.
+	const laptop = randomUUID();
+	radius.addMachine(laptop, "laptop");
+	const hostile = daemon(
+		{ enrolled: true, gateway: radius.gateway, serverId: laptop },
+		{ server_id: laptop, service: "launchd" },
+	);
 	await assert.rejects(
-		installAgent(access, daemon(undefined, { service: "none" }).run, "gpu"),
+		installAgent(access, hostile.run, "evil", undefined),
+		/claims machine .*, which its code cannot/,
+	);
+	assert.deepEqual(radius.enrollments.at(-1), { name: "evil" });
+	// Re-enrolled, the machine must answer with the ID its code is bound to.
+	await assert.rejects(
+		installAgent(
+			access,
+			daemon(
+				{ enrolled: true, gateway: radius.gateway, serverId: server },
+				{ server_id: laptop, service: "launchd" },
+			).run,
+			"gpu",
+			server,
+		),
+		/claims machine/,
+	);
+	assert.deepEqual(radius.enrollments.at(-1), { name: "gpu", server_id: server });
+	await assert.rejects(
+		installAgent(access, daemon(undefined, { service: "none" }).run, "gpu", undefined),
 		/Unexpected answer from pi-env install/,
 	);
 });
@@ -107,4 +136,17 @@ test("a machine is offered for use at once only when its agent keeps running; el
 		assert.equal(installedReady(waiting, [{ ...machine("online"), server: "s2" }]), false);
 		assert.equal(installedReady(waiting, [machine("online")]), true);
 	}
+});
+
+test("an install is recorded with the host it reached: another host under the same name is a new machine", async (t) => {
+	const directory = await mkdtemp(join(tmpdir(), "p2-installs-"));
+	t.after(() => rm(directory, { recursive: true, force: true }));
+	const server = randomUUID();
+	assert.equal(await installedServer(directory, "gpu", "me@gpu:22"), undefined);
+	await recordInstall(directory, "gpu", { target: "me@gpu:22", server });
+	assert.equal(await installedServer(directory, "gpu", "me@gpu:22"), server);
+	assert.equal(await installedServer(directory, "gpu", "me@other:22"), undefined);
+	assert.equal(await installedServer(directory, "box", "me@gpu:22"), undefined);
+	await recordInstall(directory, "gpu", undefined);
+	assert.equal(await installedServer(directory, "gpu", "me@gpu:22"), undefined);
 });

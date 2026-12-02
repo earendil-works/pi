@@ -37,11 +37,25 @@ export async function readRadiusConfig(directory: string): Promise<RadiusBrainCo
 	const value = JSON.parse(text) as Partial<RadiusBrainConfig>;
 	if (typeof value.gateway !== "string" || typeof value.serverId !== "string" || value.credential?.type !== "oauth")
 		throw new Error("Invalid radius.json");
+	secureRadiusGateway(value.gateway);
 	return value as RadiusBrainConfig;
 }
 
 export async function writeRadiusConfig(directory: string, config: RadiusBrainConfig): Promise<void> {
+	secureRadiusGateway(config.gateway);
 	const path = radiusConfigPath(directory);
 	await writeFile(`${path}.tmp`, `${JSON.stringify(config, null, "\t")}\n`, { mode: 0o600 });
 	await rename(`${path}.tmp`, path);
+}
+
+/**
+ * `gateway`, refused unless it is `https:` or a loopback address (local development and tests): the owner's bearer and
+ * refresh token go to it, so plain HTTP to another host would hand them to anyone on the network.
+ */
+export function secureRadiusGateway(gateway: string): string {
+	const url = new URL(gateway);
+	const loopback =
+		url.hostname === "localhost" || url.hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(url.hostname);
+	if (url.protocol === "https:" || (url.protocol === "http:" && loopback)) return gateway;
+	throw new Error(`Radius gateway ${url.origin} is not https: plain HTTP is allowed for this machine (loopback) only`);
 }

@@ -75,6 +75,8 @@ test("a machine's environment name: Radius's name as an environment name, unique
 	assert.equal(machineEnvName("Mario's Laptop", none), "mario-s-laptop");
 	assert.equal(machineEnvName(undefined, none), "machine");
 	assert.equal(machineEnvName("---", none), "machine");
+	// `local:` paths mean this device: a machine never takes that name.
+	assert.equal(machineEnvName("Local", none), "local-2");
 	const taken = new Set(["desk", "desk-2", "a".repeat(32)]);
 	assert.equal(
 		machineEnvName("Desk", (name) => taken.has(name)),

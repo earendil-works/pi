@@ -8,6 +8,7 @@ import {
 	radiusCredentials,
 	radiusOAuth,
 	readRadiusConfig,
+	secureRadiusGateway,
 	writeRadiusConfig,
 } from "@p2/app/v1/node";
 import { WebSocket } from "ws";
@@ -276,7 +277,7 @@ export function currentShellPage(saved: string): string {
 
 /** Gateway for new logins: `PI_RADIUS_GATEWAY`, as in the coding agent, else production. */
 export function radiusGatewayFromEnv(): string {
-	return normalizeRadiusGatewayUrl(process.env.PI_RADIUS_GATEWAY ?? DEFAULT_RADIUS_GATEWAY);
+	return secureRadiusGateway(normalizeRadiusGatewayUrl(process.env.PI_RADIUS_GATEWAY ?? DEFAULT_RADIUS_GATEWAY));
 }
 
 export function newServerId(): string {

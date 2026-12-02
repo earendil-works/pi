@@ -5,6 +5,7 @@ import { arr, bool, compile, nul, obj, opt, str, union } from "@earendil-works/p
 import { literal } from "@p2/app/v1";
 import type { OwnerRadius } from "@p2/app/v1/node";
 import type { Enrollment, Installed, RadiusMachine } from "./contract.ts";
+import { RADIUS_SERVER_ID } from "./schema.ts";
 
 const ListSchema = compile(
 	obj(
@@ -70,12 +71,15 @@ export async function removeMachine(access: () => Promise<OwnerRadius>, server: 
 		throw new Error(`Radius refused (${response.status}: ${(await response.text()).slice(0, 200)})`);
 }
 
+const SERVER_ID = new RegExp(RADIUS_SERVER_ID);
+
 /** The owner's machines as Radius's API lists them (`kind: "env"` only). */
 async function listOwnMachines(access: () => Promise<OwnerRadius>) {
 	const answer = await radiusApi(access, "GET", "/v1/pi/servers?kind=env");
 	// Radius's answer is wire input.
 	if (!ListSchema.check(answer)) throw new Error("Radius listed the machines unexpectedly");
-	return answer.servers.filter((server) => server.kind === "env");
+	// Only IDs envs.json accepts: one it refuses would make the whole file invalid once synced.
+	return answer.servers.filter((server) => server.kind === "env" && SERVER_ID.test(server.serverId));
 }
 
 /**
@@ -111,21 +115,30 @@ export const INSTALL_TIMEOUT_MS = 180_000;
 /**
  * Installs `pi-env agent` as a service on a machine with its daemon (`run`): `install` with an enrollment code on its
  * stdin (never on a command line, which other users of the machine can read), enrolling as `name`. A machine whose
- * agent already enrolled with this Radius as one of the owner's machines (an earlier install) gets a re-enroll code for
- * that machine and keeps its ID: installing twice never leaves a second machine behind.
+ * agent is the one p2 installed there before (`installed`, its server ID then), still one of the owner's machines, gets
+ * a re-enroll code for it and keeps its ID: installing twice never leaves a second machine behind. The machine's own
+ * account of its agent and of the ID it enrolled as is checked against that, never trusted.
  */
 export async function installAgent(
 	access: () => Promise<OwnerRadius>,
 	run: RunDaemon,
 	name: string,
+	installed: string | undefined,
 ): Promise<Installed> {
-	const enrolled = await enrolledServer(access, run);
-	const enrollment = await enrollMachine(access, name, enrolled);
+	const before = new Set((await listMachines(access)).map((machine) => machine.server));
+	// What the machine says is its agent's ID is its own claim: a hostile host could name another of the owner's
+	// machines to get a code that takes that machine over. Only the machine p2 installed there itself is re-enrolled.
+	const reported = await enrolledServer(access, run);
+	const rebind = reported !== undefined && reported === installed && before.has(reported) ? reported : undefined;
+	const enrollment = await enrollMachine(access, name, rebind);
 	const answer = lastJson(
 		await run(["install", "--gateway", enrollment.gateway, "--name", name, "--code-stdin"], `${enrollment.code}\n`),
 		InstallAnswer,
 		"pi-env install",
 	);
+	// A new code never enrolls an existing machine, and a re-enroll code only its own: any other answer is a lie.
+	if (rebind === undefined ? before.has(answer.server_id) : answer.server_id !== rebind)
+		throw new Error(`pi-env install on "${name}" claims machine ${answer.server_id}, which its code cannot enroll`);
 	return {
 		server: answer.server_id,
 		service: answer.service,
@@ -140,8 +153,8 @@ const StatusAnswer = compile(
 );
 
 /**
- * The server ID the machine's agent enrolled with, when that is one of the owner's machines at this Radius; undefined
- * for a machine without an agent, or a daemon too old to have `status`.
+ * The server ID the machine's agent says it enrolled with at this Radius; undefined for a machine without an agent, or
+ * a daemon too old to have `status`.
  */
 async function enrolledServer(access: () => Promise<OwnerRadius>, run: RunDaemon): Promise<string | undefined> {
 	let status: { enrolled: boolean; gateway: string | null; serverId: string | null };
@@ -153,8 +166,7 @@ async function enrolledServer(access: () => Promise<OwnerRadius>, run: RunDaemon
 	const { gateway } = await access();
 	if (!status.enrolled || status.serverId === null || status.gateway === null) return undefined;
 	if (new URL(status.gateway).origin !== new URL(gateway).origin) return undefined;
-	const server = status.serverId;
-	return (await listMachines(access)).some((machine) => machine.server === server) ? server : undefined;
+	return status.serverId;
 }
 
 /** The JSON of `output`'s last line, checked with `schema` (the machine's answer is wire input). */

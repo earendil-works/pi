@@ -129,7 +129,8 @@ in `envs.json` names the server:
 - **Every machine is an environment.** The server lists the owner's machines at Radius (`GET /v1/pi/servers?kind=env`
   with this p2's owner credential) when it starts, every five minutes, when the Envs sheet opens and every ten seconds
   while it shows an enrollment code (`Envs.refreshMachines`), and makes envs.json follow (`syncMachineEnvs`): a listed
-  machine without an entry gets one, named after its Radius name (lowercased, `-2`, `-3`, ... when the name is taken);
+  machine without an entry gets one, named after its Radius name (lowercased, `-2`, `-3`, ... when the name is taken,
+  never `local`: whoever holds an enrollment code picks the name, and `local:` paths mean this device);
   the entry of a machine Radius no longer lists goes, unless a session (archived too) or a subagent works there, and
   then stays with "Removed from Radius" on its row. There is no separate list of machines and no step to use one. The
   name is kept when the machine is renamed at Radius: sessions refer to it. A failed listing changes nothing; signed
@@ -144,8 +145,11 @@ in `envs.json` names the server:
   becomes `{ "type": "radius", "server": … }` under the same name, keeping its shell settings, and replaces the entry
   the listing may have made for the machine meanwhile (refused while sessions work in that one). Without a service, or
   on systemd without lingering, the switch is offered once Radius lists the machine online (**Check connection**).
-  An agent already enrolled there as one of the owner's machines (an earlier install) gets a re-enroll code bound to
-  it (`POST /v1/pi/servers/enrollments {server_id}`) and keeps its ID: installing twice never makes a second machine.
+  p2 records each install with the host it reached (`<data>/radius-installs.json`). Installing on that host again
+  re-enrolls the recorded machine (`POST /v1/pi/servers/enrollments {server_id}`), which keeps its ID: installing twice
+  never makes a second machine. What the host says about its agent is never trusted: it gets a code for its own
+  recorded machine only (not for another of the owner's machines it names), and an install answering with an ID its
+  code cannot have enrolled is refused.
   An SSH environment hosting sandboxes stays one (sandboxes need SSH).
 - **Connection.** Every connection (worker, server, terminal host, MCP) opens a Radius client channel
   (`wss://<gateway>/v1/servers/<server>/connect`, `pi-server.client.v2`, the owner's bearer from `radius.json`,
