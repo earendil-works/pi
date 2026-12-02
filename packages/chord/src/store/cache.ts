@@ -367,7 +367,10 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	readonly #ordered: ReadonlyMap<string, OrderedIndex>;
 	/** The cached columns' physical names: the columns and each `json(...)` one's version. */
 	readonly #physical: readonly string[];
-	/** What the load and the read-back select: the physical columns and the `where`'s uncached columns (for the check). */
+	/**
+	 * What the load and the read-back select: the physical columns and the `where`'s uncached columns (for the
+	 * check).
+	 */
 	readonly #selected: readonly string[];
 	/** The read-back of the rows of a commit's changed keys, bound as one JSON array, in the commit step. */
 	readonly readBack: string;
