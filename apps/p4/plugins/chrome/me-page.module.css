@@ -30,3 +30,8 @@
 	text-align: end;
 	white-space: nowrap;
 }
+
+/* One part of a sign-in's details (how it signed in, since, last used), kept whole on its line. */
+.part {
+	white-space: nowrap;
+}

@@ -15,6 +15,7 @@ import {
 	useMessageText,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
+import { Fragment } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./me-page.module.css";
 import { messages } from "./messages.ts";
@@ -63,7 +64,13 @@ export function MePage() {
 													...(row.via === undefined ? [] : [text(row.via)]),
 													t("since", row.created),
 													t("lastUsedAt", row.lastUsed),
-												].join(" · ")}
+												].map((part, index) => (
+													// Each part whole on its line: the details wrap at the spaces between them.
+													<Fragment key={part}>
+														{index === 0 ? null : " · "}
+														<span className={styles.part}>{part}</span>
+													</Fragment>
+												))}
 											</Table.CellSecondary>
 										</Table.Cell>
 										<Table.Cell className={styles.action}>
