@@ -1,5 +1,5 @@
 // `Settings` (target §18): the generic Settings view of a workspace or a thing, its sections stacked and each
-// collapsible (all open on a wide container, the first on a narrow one; a collapsed section renders nothing, so
+// collapsible (all open on a wide viewport, the first on a phone's; a collapsed section renders nothing, so
 // it holds no list). A workspace: General (its name with Rename and Opens with where its parent gives them, its
 // archived state with Archive or Restore where the parent gives Link), What is here, Who is here, Who may. A thing as
 // seen from the workspace it is linked in or comes down to: its name; linked there, Rename, Opens with and,
@@ -31,6 +31,7 @@ import {
 	useMessages,
 	useMessageText,
 	useNames,
+	useNarrowViewport,
 	useViewChoices,
 	useViewHost,
 	useWatch,
@@ -44,13 +45,12 @@ import { useDialog } from "./dialog.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { messageOf } from "./texts.ts";
-import { useNarrow } from "./use-narrow.ts";
 
 /** The Settings view of `target`. */
 export function Settings({ target }: { readonly target: SettingsTarget }) {
-	const [narrow, box] = useNarrow();
+	const narrow = useNarrowViewport();
 	return (
-		<div className={styles.part} data-narrow={narrow ? "" : undefined} data-things-settings={target.kind} ref={box}>
+		<div className={styles.part} data-narrow={narrow ? "" : undefined} data-things-settings={target.kind}>
 			{target.kind === "workspace" ? (
 				<WorkspaceSettings narrow={narrow} workspace={target.workspace} />
 			) : (
@@ -176,7 +176,7 @@ function ThingSettings({
 }
 
 /**
- * One collapsible section: open at first on a wide container, only the first on a narrow one; its open state is page
+ * One collapsible section: open at first on a wide viewport, only the first on a phone's; its open state is page
  * state only. A closed section renders nothing inside, so it holds nothing.
  */
 function Section({
@@ -200,7 +200,13 @@ function Section({
 				<ChevronRightIcon />
 				<Heading level={3}>{title}</Heading>
 			</Collapsible.Trigger>
-			<Collapsible.Panel>{open ? <div className={styles.fields}>{children}</div> : null}</Collapsible.Panel>
+			<Collapsible.Panel>
+				{open ? (
+					<div className={styles.fields} data-things-section-fields={marker}>
+						{children}
+					</div>
+				) : null}
+			</Collapsible.Panel>
 		</Collapsible.Root>
 	);
 }

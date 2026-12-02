@@ -5,8 +5,8 @@
 // server computed; nothing offered: no click). On a workspace the Make grants fold into one Make column whose
 // cell reads All, Some or None and opens a popover (a sheet on a phone) with a row per `@make:*`, each interface with
 // its kinds, and the other kinds, each cycling as any cell. A party is added through the picker: its line shows until
-// a cell is set for it. Two layouts, `table` and `cards` (one card per party), by the component's own width unless
-// `layout` names one. The warnings of target §11 are ERNDL-1250's.
+// a cell is set for it. Two layouts, `table` and `cards` (one card per party), by the viewport (cards on a phone's)
+// unless `layout` names one. The warnings of target §11 are ERNDL-1250's.
 
 import { Button, Card, Heading, Popover, Stack, Table, Tooltip } from "@earendil-works/elanor-react";
 import type { Cell, CellValue, Column, Context, Line, MessageData, Party } from "@earendil-works/p4/v1";
@@ -20,6 +20,7 @@ import {
 	useHeld,
 	useMessages,
 	useMessageText,
+	useNarrowViewport,
 	useRegistry,
 	useSheet,
 	useWatch,
@@ -34,7 +35,6 @@ import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { PartyPicker } from "./party-picker.tsx";
 import { ThingPages, WorkspacePages } from "./thing-page.ts";
-import { useNarrow } from "./use-narrow.ts";
 
 /** A line as the table draws it: the server's, or one the picker added that has no cell set yet. */
 type Shown = { readonly party: Party; readonly key: string; readonly label: string; readonly cells: Line["cells"] };
@@ -55,12 +55,12 @@ export function ShareAndTicks({
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
-	const [narrow, box] = useNarrow();
+	const narrow = useNarrowViewport();
 	const form = useWhoMay(workspace, thing, { ticks, parties });
 	const action = useAction();
 	const [added, setAdded] = useState<readonly Shown[]>([]);
 	const [adding, setAdding] = useState(false);
-	if (form.kind !== "ready") return <div ref={box} />;
+	if (form.kind !== "ready") return <div />;
 	const tickColumns = form.ticks.filter((column) => column.kind === "tick");
 	const makeColumns = form.ticks.filter((column) => column.kind === "make");
 	const present = new Set(form.lines.map((line) => line.key));
@@ -89,7 +89,7 @@ export function ShareAndTicks({
 		);
 	const cards = (layout ?? (narrow ? "cards" : "table")) === "cards";
 	return (
-		<div className={styles.part} data-things-who-may={cards ? "cards" : "table"} ref={box}>
+		<div className={styles.part} data-things-who-may={cards ? "cards" : "table"}>
 			<ActionError text={action.error} />
 			{cards ? (
 				<Stack gap="small">
@@ -272,7 +272,7 @@ function Reason({
 
 /**
  * A line's one Make cell: All (`@make:*` in effect), Some (any other Make grant in effect) or None; it opens the
- * Make grants, each a cell: in a popover on a wide container, in a sheet on a narrow one.
+ * Make grants, each a cell: in a popover on a wide viewport, in a sheet on a phone's.
  */
 function MakeCell({
 	line,

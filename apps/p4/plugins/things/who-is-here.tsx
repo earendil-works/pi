@@ -13,6 +13,7 @@ import {
 	SheetFrame,
 	useAction,
 	useMessages,
+	useNarrowViewport,
 	useWatch,
 	useWorkspace,
 	useWorkspacePeople,
@@ -24,12 +25,11 @@ import { FoldedRows } from "./folded-rows.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { PartyPicker } from "./party-picker.tsx";
-import { useNarrow } from "./use-narrow.ts";
 
 /** Who is here in `workspace`. */
 export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 	const { t } = useMessages(page);
-	const [narrow, box] = useNarrow();
+	const narrow = useNarrowViewport();
 	const held = useWorkspace(workspace);
 	const ws = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ws?.info);
@@ -72,7 +72,6 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 			// Set once the workspace's reference is in: what the people controls are offered from.
 			data-things-held={info === undefined ? undefined : ""}
 			data-things-who-is-here={workspace}
-			ref={box}
 		>
 			{manage === undefined ? null : (
 				<div className={styles.head}>

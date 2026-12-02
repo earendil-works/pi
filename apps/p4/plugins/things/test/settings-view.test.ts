@@ -3,17 +3,27 @@
 // its own mark and "Archived above" for an inherited one, Archive or Restore with Link in the parent; a thing linked
 // here with Rename, Opens with and Delete by `onlyHere` (the confirm ends on the workspace's Settings), a fixed one
 // without Remove or Delete, one from above with only its Hide switch and where it comes from, a bare row with Who may
-// only; sections collapsible, all open on a desktop, the first on a phone, a closed one holding nothing (counted from
-// the frames the page sends: no list held, and one object per section shown); every role at both widths, light and
+// only; sections collapsible, by the viewport: all open on a desktop, only General on a phone, from the first render
+// (every section ever opened recorded), a closed one holding nothing (counted from the frames the page sends: no list
+// held, and one object per section shown), following the viewport across 48rem; every role at both widths, light and
 // dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
-import { onEveryPage, type PageWorld, pageWorld, thingRow } from "./page-world.ts";
+import {
+	attributeValues,
+	LOOKS,
+	onEveryPage,
+	type PageWorld,
+	pageWorld,
+	recordAttribute,
+	thingRow,
+} from "./page-world.ts";
 import { paging } from "./test-app-page.ts";
 
 const BY = { kind: "plugin", plugin: "test" } as const;
@@ -223,6 +233,49 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 				(contracts) => contracts.length === 2,
 			);
 			assert.deepEqual(opened, ["things.managed-things-list", "things.managed-things-list"]);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("the Settings view's sections by the viewport", { skip: BROWSER_SKIP }, () => {
+	for (const { viewport, colorScheme } of LOOKS) {
+		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
+		const opened = viewport.phone ? ["general"] : ["general", "what", "who", "who-may"];
+		it(`opens ${viewport.phone ? "only General, holding no list" : "every section"}, from its first render (${look})`, async () => {
+			const w = await pageWorld({ ticks: ["hide"], viewport, colorScheme });
+			try {
+				await recordAttribute(w.page, "data-things-section-fields");
+				await w.recordFrames();
+				await w.probe("settings");
+				await w.shows(`[data-things-section-fields="general"] [data-things-general]`);
+				const sections = [...(await attributeValues(w.page, "data-things-section-fields"))].sort();
+				assert.deepEqual(sections, [...opened].sort(), "every section opened, however briefly");
+				if (viewport.phone) {
+					const lists = (await w.holds()).filter(
+						({ contract }) => contract.endsWith("-list") || contract === "things.who-may",
+					);
+					assert.deepEqual(lists, [], "a phone's closed sections: no list held");
+				}
+				await w.page.browser.screenshot(join(SHOTS, `settings-sections-${look.replace(", ", "-")}.png`));
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	it("follows the viewport across 48rem: a desktop's sections not chosen close on a phone's width, and open again", async () => {
+		const w = await pageWorld({ ticks: ["hide"] });
+		try {
+			await w.probe("settings");
+			await w.shows(`[data-things-section-fields="what"] [data-things-what-is-here]`);
+			await w.page.browser.size(PHONE);
+			await w.page.browser.wait(`document.querySelector('[data-things-section-fields="what"]') === null`);
+			await w.shows(`[data-things-section-fields="general"]`);
+			await w.page.browser.size(DESKTOP);
+			await w.shows(`[data-things-section-fields="what"] [data-things-what-is-here]`);
 		} finally {
 			await w.close();
 		}

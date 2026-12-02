@@ -333,6 +333,66 @@ const MOVED_IN: readonly Mutation[] = [
 	},
 ];
 
+/** The components' browser tests of their phone or desktop form: run with `P4_BROWSER_TESTS=1`. */
+const FORM = {
+	settings: `${T}/test/settings-view.test.ts`,
+	whoMay: `${T}/test/share-and-ticks.test.ts`,
+	what: `${T}/test/what-is-here.test.ts`,
+	who: `${T}/test/who-is-here.test.ts`,
+};
+
+/** The components' phone or desktop form, taken from the viewport (ERNDL-1311's polish), each rule undone. */
+const BY_VIEWPORT: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1311 polish: the Settings view opens every section on a desktop, only the first on a phone",
+		file: `${T}/settings-view.tsx`,
+		find: "const open = chosen ?? (first === true || !narrow);",
+		replace: "const open = chosen ?? (first === true || narrow);",
+		tests: [FORM.settings],
+		fails: "every section opened, however briefly",
+	},
+	{
+		rule: "ERNDL-1311 polish: Who may draws cards on a phone, the table on a desktop",
+		file: `${T}/share-and-ticks.tsx`,
+		find: '(layout ?? (narrow ? "cards" : "table"))',
+		replace: '(layout ?? "table")',
+		tests: [FORM.whoMay],
+		fails: '[data-things-who-may=\\"cards\\"] [data-things-line=\\"everyone\\"]',
+	},
+	{
+		rule: "ERNDL-1311 polish: Who may's Make grants open in a sheet on a phone",
+		file: `${T}/share-and-ticks.tsx`,
+		find: "\tif (narrow)\n\t\treturn (",
+		replace: "\tif (false)\n\t\treturn (",
+		tests: [FORM.whoMay],
+		fails: '[data-sheet-frame=\\"drawer\\"] [data-things-make-grant=\\"@make:*\\"]',
+	},
+	{
+		rule: "ERNDL-1311 polish: a sheet is a full-screen drawer on a phone, by the viewport",
+		file: `${T}/sheet-frame.tsx`,
+		find: "const narrow = useNarrowViewport();",
+		replace: "const narrow = false;",
+		tests: [FORM.whoMay],
+		fails: '[data-sheet-frame=\\"drawer\\"]',
+	},
+	{
+		rule: "ERNDL-1311 polish: What is here's rows take the phone's look on a phone",
+		file: `${T}/what-is-here.tsx`,
+		find: "const narrow = useNarrowViewport();",
+		replace: "const narrow = false;",
+		tests: [FORM.what],
+		fails: '[data-things-row=\\"a\\"][data-narrow]',
+	},
+	{
+		rule: "ERNDL-1311 polish: Who is here's rows take the phone's look on a phone",
+		file: `${T}/who-is-here.tsx`,
+		find: "const narrow = useNarrowViewport();",
+		replace: "const narrow = false;",
+		tests: [FORM.who],
+		fails: '[data-things-party=\\"group/kids\\"][data-narrow]',
+	},
+];
+
 /** The mutations, one per rule or fix the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
@@ -1995,6 +2055,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/thing-as.test.ts`],
 	},
 	...MOVED_IN,
+	...BY_VIEWPORT,
 ];
 
 await mutate(MUTATIONS);

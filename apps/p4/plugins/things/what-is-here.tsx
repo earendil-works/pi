@@ -18,6 +18,7 @@ import {
 	useManagedThings,
 	useMessages,
 	useNames,
+	useNarrowViewport,
 	useRegistry,
 	useViewHost,
 	useWatch,
@@ -29,12 +30,11 @@ import { FoldedRows } from "./folded-rows.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { ThingPages } from "./thing-page.ts";
-import { useNarrow } from "./use-narrow.ts";
 
 /** What is here in `workspace`, narrowed to `of` when given. */
 export function WhatIsHere({ workspace, of }: { readonly workspace: string; readonly of?: ListOf }) {
 	const { t } = useMessages(page);
-	const [narrow, box] = useNarrow();
+	const narrow = useNarrowViewport();
 	const held = useWorkspace(workspace);
 	const ws = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ws?.info);
@@ -69,7 +69,6 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 			// Set once the workspace's reference and its `makes` are in: what the switches and Add are offered from.
 			data-things-held={info === undefined || makes === undefined ? undefined : ""}
 			data-things-what-is-here={workspace}
-			ref={box}
 		>
 			<div className={styles.head}>
 				{hide !== undefined && info !== undefined ? (

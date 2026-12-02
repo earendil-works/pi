@@ -344,3 +344,54 @@ export function onEveryPage(
 			});
 		}
 }
+
+/**
+ * Records every value attribute `name` takes on the page's elements from its next document on (`attributeValues` reads
+ * them), however briefly: on an element inserted with it (or inside what was inserted, or removed), and each value it
+ * is set to, so a form a component renders and replaces before the browser paints is seen too. Call before the probe.
+ */
+export async function recordAttribute(page: OpenedPage, name: string): Promise<void> {
+	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: recordAttributeScript(name) });
+}
+
+/**
+ * The values attribute `name` took since `recordAttribute`'s document: each distinct value once, in no defined order
+ * (an inserted subtree is read as it is when its records are read, so values set in one task can come in another
+ * order).
+ */
+export function attributeValues(page: OpenedPage, name: string): Promise<readonly string[]> {
+	return page.browser.evaluate(`window.attributeValues?.[${JSON.stringify(name)}] ?? []`);
+}
+
+/**
+ * What the page runs before its own scripts for `recordAttribute`: a `MutationObserver` on the whole document from its
+ * start. A node inserted and removed again before its records are read is in both lists, its subtree whole, and an
+ * attribute's earlier value is its record's `oldValue`, so nothing the page rendered between two records is missed.
+ */
+function recordAttributeScript(name: string): string {
+	return `(() => {
+	const name = ${JSON.stringify(name)};
+	const seen = ((window.attributeValues ??= {})[name] = []);
+	const note = (value) => {
+		if (value !== null && !seen.includes(value)) seen.push(value);
+	};
+	const within = (node) => {
+		if (node.nodeType !== Node.ELEMENT_NODE) return;
+		note(node.getAttribute(name));
+		for (const element of node.querySelectorAll("[" + name + "]")) note(element.getAttribute(name));
+	};
+	new MutationObserver((records) => {
+		for (const record of records)
+			if (record.type === "attributes") {
+				note(record.oldValue);
+				note(record.target.getAttribute(name));
+			} else for (const node of [...record.addedNodes, ...record.removedNodes]) within(node);
+	}).observe(document, {
+		subtree: true,
+		childList: true,
+		attributes: true,
+		attributeFilter: [name],
+		attributeOldValue: true,
+	});
+})();`;
+}

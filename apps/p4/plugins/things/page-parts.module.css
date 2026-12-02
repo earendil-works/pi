@@ -1,7 +1,7 @@
 /*
  * The things plugin's page components (Settings, What is here, Who is here, the add dialog, Invite, Who may): parts and
  * their heads, rows with a name, where it comes from and its controls, the folded groups. Elanor's tokens only; each
- * inline part takes its phone form below 48rem of its own container (`[data-narrow]`).
+ * inline part takes its phone form below 48rem of the viewport (`[data-narrow]`).
  */
 
 .part {
