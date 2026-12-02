@@ -119,7 +119,9 @@ test(
 		);
 		terminal.resize(80, 24);
 		terminal.sendInput("\x15");
-		for (const char of "slow stream") terminal.sendInput(char);
+		// A run that streams until Escape stops it: the queue and its restore below happen while it runs, however long
+		// a loaded machine takes (ERNDL-1412: the 4 s "slow" stream ended first and sent the queued text).
+		for (const char of "endless stream") terminal.sendInput(char);
 		terminal.sendInput("\r");
 		// pi's working indicator in the editor border.
 		await poll(async () => (await screen()).includes("Working..."));
