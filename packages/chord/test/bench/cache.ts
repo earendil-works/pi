@@ -25,7 +25,8 @@
 //   `rows` a multiple of `batch` (whole workspaces) and at least 9 workspaces (3 variants of 2 warm rounds and 1).
 // - `archive` (ERNDL-1390): the World's tables' shapes (workspaces, things, links, members, ticks, switches), each with
 //   an `archivedAt` (0 while live), its index `live` and a cache keeping only the live rows (`where: { archivedAt: 0
-//   }`, the flag not cached). The proof's largest project, 10,188 sessions of 12 rows each (122,256 rows) beside as
+//   }`, the flag not cached); the workspaces' cache has the World's ordered index `recent` (a project's sessions newest
+//   first, distinct times). The proof's largest project, 10,188 sessions of 12 rows each (122,256 rows) beside as
 //   many live rows of another project, is archived in one commit (a bulk `updateWhere` per table) and unarchived in
 //   another, 3 rounds: each commit's time, the wait of a keyed write queued behind it (how long the store's queue is
 //   held), and the heap and interned values before and after (the memory released, and taken back). Its geometry is
@@ -552,7 +553,7 @@ const ArchiveWorkspaces = defineTable("bench.archive.workspaces", {
 	version: 1,
 	columns: { workspace: str(), kind: str(), parent: str(), pathText: str(), touchedAt: int(), archivedAt: int() },
 	key: ["workspace"],
-	indexes: { ...LIVE, children: ["parent"], under: ["pathText"] },
+	indexes: { ...LIVE, children: ["parent"], under: ["pathText"], recent: ["parent", "touchedAt"] },
 });
 const ArchiveThings = defineTable("bench.archive.things", {
 	version: 1,
@@ -623,6 +624,8 @@ const archiveFacet = defineFacet((h) => {
 				columns: ["workspace", "kind", "parent", "pathText", "touchedAt"],
 				where,
 				indexes: { children: byEq("parent"), under: byPrefix("pathText") },
+				// The World's: a project's sessions newest first, every session's own time.
+				ordered: { recent: { by: byEq("parent"), order: ["touchedAt"], direction: "desc" } },
 			}),
 			self.cache(things, { columns: ["thing", "kind", "madeBy"], where, indexes: { byMaker: byEq("madeBy") } }),
 			self.cache(links, { columns: ["workspace", "thing", "of"], where, indexes: { byThing: byEq("thing") } }),
@@ -646,14 +649,16 @@ const archiveFacet = defineFacet((h) => {
 			// A project's sessions from `from`: per session its line, a thing, 2 links, 3 members, 4 ticks, 1 switch.
 			fill: async ({ project, from, count }, ctx) => {
 				await self.tx(async (tx) => {
-					for (const session of sessionsOf(project, from, count)) {
+					for (const [at, session] of sessionsOf(project, from, count).entries()) {
 						const thing = `${session}-t`;
+						// Distinct times in no order of the sessions' ids: the ordered index's entry is a real permutation.
+						const touchedAt = ((from + at) * 7919) % 100_003;
 						tx.put(workspaces, {
 							workspace: session,
 							kind: "session",
 							parent: project,
 							pathText: `pi/${project}/${session}/`,
-							touchedAt: 1,
+							touchedAt,
 							archivedAt: 0,
 						});
 						tx.put(things, { thing, kind: "notes.notes", madeBy: "person/ann", archivedAt: 0 });
@@ -717,7 +722,9 @@ const archiveFacet = defineFacet((h) => {
 
 if (extra.has("archive")) {
 	const archiveStore = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
-	const archiving = createHost({ store: archiveStore, onError: console.error });
+	const archiveMeter = new InMemoryTelemetryContext();
+	const archiveMetered = withTelemetry(await archiveMeter.startSpan({ name: "archive" }, (span) => span), context);
+	const archiving = createHost({ store: archiveStore, telemetry: archiveMeter, onError: console.error });
 	await archiving.load([{ name: "bench", facet: archiveFacet }], context);
 	const archive = await archiving.get(ArchiveStore, {}, context);
 	const toucher = await archiving.get(Toucher, {}, context);
@@ -735,23 +742,30 @@ if (extra.has("archive")) {
 	const timedArchive = async (at: number) => {
 		const before = { heap: await heap(), ...(await archive.held(context)) };
 		const started = performance.now();
-		const committed = archive.archive({ project: "archived", at }, context).then(() => performance.now() - started);
+		const [splices, moved] = [counted(archiveMeter, "chord.cache.splices"), bytesMoved(archiveMeter)];
+		const committed = archive
+			.archive({ project: "archived", at }, archiveMetered)
+			.then(() => performance.now() - started);
 		// Queued right after: it waits for the archive's commit, then commits on its own.
 		const queued = performance.now();
 		const waited = toucher.touch(at, context).then(() => performance.now() - queued);
 		const [commitMs, waitMs] = await Promise.all([committed, waited]);
 		const after = { heap: await heap(), ...(await archive.held(context)) };
-		return { commitMs, waitMs, before, after };
+		const ordered = {
+			splices: counted(archiveMeter, "chord.cache.splices") - splices,
+			moved: bytesMoved(archiveMeter) - moved,
+		};
+		return { commitMs, waitMs, before, after, ordered };
 	};
 	const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
 	for (let round = 1; round <= ARCHIVE_ROUNDS; round++) {
 		const out = await timedArchive(round);
 		console.log(
-			`  round ${round} archive: commit ${out.commitMs.toFixed(0)} ms, a keyed write behind it waited ${out.waitMs.toFixed(0)} ms; rows held ${out.before.rows} -> ${out.after.rows}, interned ${out.before.interned} -> ${out.after.interned}, heap ${mb(out.before.heap)} -> ${mb(out.after.heap)} MB (released ${mb(out.before.heap - out.after.heap)} MB)`,
+			`  round ${round} archive: commit ${out.commitMs.toFixed(0)} ms, a keyed write behind it waited ${out.waitMs.toFixed(0)} ms; rows held ${out.before.rows} -> ${out.after.rows}, interned ${out.before.interned} -> ${out.after.interned}, heap ${mb(out.before.heap)} -> ${mb(out.after.heap)} MB (released ${mb(out.before.heap - out.after.heap)} MB); ordered: ${out.ordered.splices} splices, ${mb(out.ordered.moved)} MB moved`,
 		);
 		const back = await timedArchive(0);
 		console.log(
-			`  round ${round} unarchive: commit ${back.commitMs.toFixed(0)} ms, a keyed write behind it waited ${back.waitMs.toFixed(0)} ms; rows held ${back.before.rows} -> ${back.after.rows}, interned ${back.before.interned} -> ${back.after.interned}, heap ${mb(back.before.heap)} -> ${mb(back.after.heap)} MB`,
+			`  round ${round} unarchive: commit ${back.commitMs.toFixed(0)} ms, a keyed write behind it waited ${back.waitMs.toFixed(0)} ms; rows held ${back.before.rows} -> ${back.after.rows}, interned ${back.before.interned} -> ${back.after.interned}, heap ${mb(back.before.heap)} -> ${mb(back.after.heap)} MB; ordered: ${back.ordered.splices} splices, ${mb(back.ordered.moved)} MB moved`,
 		);
 	}
 	await archiving.close(context);
@@ -760,7 +774,12 @@ if (extra.has("archive")) {
 
 /** The bytes the ordered indexes moved so far, as the meter's `chord.cache.bytes_moved` counts them. */
 function bytesMoved(meter: InMemoryTelemetryContext): number {
-	let bytes = 0;
-	for (const { name, value } of meter.getMetrics()) if (name === "chord.cache.bytes_moved") bytes += value;
-	return bytes;
+	return counted(meter, "chord.cache.bytes_moved");
+}
+
+/** The meter's counter `counter` so far. */
+function counted(meter: InMemoryTelemetryContext, counter: string): number {
+	let total = 0;
+	for (const { name, value } of meter.getMetrics()) if (name === counter) total += value;
+	return total;
 }
