@@ -340,7 +340,7 @@ Recorded as relayed by that session; to be folded into the docs. All PROPOSED un
     message in the error's details, 32 combinations per indexed read, and the rest of `slice-15.md`), except flag
     labels (65, 69).
 78. DECIDED: the owner sees everything (the owner flag skips presence and grants; availability still applies).
-79. OPEN, later: moving a workspace ([ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343)).
+79. SUPERSEDED by 202: moving a workspace ([ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343)).
 
 
 # Recommendations of 2026-11-26 afternoon (RECOMMENDED, to confirm by Mario; items 80 to 87)
@@ -1308,8 +1308,8 @@ problem and recommendation.
        family member.
      - **`moveThing`** is one commit on the destination's `Workspace`: Link at both ends, the caller let in on the thing
        at `from`, the thing not hidden on the way when `from` is above (a sideways move has no way down to hide it on),
-       not linked here already, the nearest-stacking rule; a workspace is never moved (79). Rejected: refusing sideways
-       moves.
+       not linked here already, the nearest-stacking rule; a workspace is moved by its own method (202). Rejected:
+       refusing sideways moves.
      - **`session.make`** is `makeAsAgent` over the session's `Workspace` held as its worker, answering once the
        published held list has the new thing; `HarnessSession.makes` and `make`, and notes' `notes_create` built on
        them, come with the holding (ERNDL-1250), which publishes them.
@@ -1714,3 +1714,32 @@ builds it.
      question (item 194's rule), an `order` option, nearest first (two directions for one idea), and the page walking
      its path rows to sort them. Known limit: a nearer thing the reader isn't let in on doesn't show, so "set nearer by
      someone else" can't be shown; the server's own resolution is unaffected.
+
+## Moving a workspace (ERNDL-1343, 2026-12-02)
+
+202. DECIDED (Mario, 2026-12-02: "we need to be able to move workspaces", with the answers to the plan's questions;
+     built with [ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343), planned; supersedes
+     79): **a workspace moves, with its subtree, in one commit.** `moveWorkspace({ workspace, to })` on the parent's
+     `Workspace`, given by Link there and checked at `to` too, sets the line's parent and rewrites the path text of its
+     line and every line below it, archived ones included, by one statement; the line's `path` column goes (the path is
+     read from its path text), and a removal's run finds what is left below a cut workspace by parent, so no other row
+     stores a path. The commit's check decides every race (`to` neither it nor below it, holding workspaces, `madeIn`;
+     anything archived or removed first refuses it as for none). The uses of groups managed by a workspace it leaves
+     (put-ins, tick rows, invites below it) are removed in the same commit and counted. Stored choices naming a thing
+     that no longer comes down are left as they are and read as unavailable until re-picked; a pre-move report
+     (`moveReport`, under the same check) says what the move takes: the lost things (named where the caller is let in on
+     them), who loses the workspace (named where the caller sees people), the group uses, and the stored choices naming
+     a lost thing in its live sessions, counted by each plugin's own index (`ThingReferences`); archived sessions are
+     left out of the counts and the report says so. On the page, `MoveDialog`, one drop rule (`useMoveDrop`: a move that
+     takes nothing and no option is on for moves at once with an Undo), a drag helper (`useWorkspaceDrag`) and a kind's
+     options (`moveOption`, data with an `offer`, so the drop rule knows the default without rendering); a page that
+     showed a target at a path follows its new path in place (`?app=` kept only while its root kind is on the new path
+     or the app is global), Back too, for the document's life; cold links to an old path stay not available. The views a
+     move reaches are only those at, above or below its old and new places, and a paged window it leaves with no row
+     asks its next page itself. Measured on the proof's largest project (10,188 sessions): about 0.4 s for the commit.
+     Rejected: keeping the refusal (remaking a subtree changes every id, transcript and tick); deriving paths by walking
+     parents (the cost moves to every subtree read); a move in background commits (a half-moved tree the index must
+     answer by parent); export and import (nothing keeps its id); refusing moves that strand a choice or restricting
+     where a workspace may go (every useful move strands one); refusing a move over managed groups' uses (the person
+     would clean up by hand what the move can do); rewriting old links (no address is rewritten by id, as decided for
+     apps by the address).
