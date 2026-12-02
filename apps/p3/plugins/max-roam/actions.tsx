@@ -4,11 +4,18 @@
 // choice is the session's (`SessionObject.setModel`, the Manage tick), the figures from the transcript's last
 // assistant usage and the conversation's `pi.usage` ledger.
 
-import { Meter } from "@earendil-works/elanor-react";
+import {
+	announce,
+	Composer,
+	type DropdownRootChangeEventReason,
+	Meter,
+	type SearchableDropdownRootChangeEventReason,
+} from "@earendil-works/elanor-react";
 import type { Usage } from "@earendil-works/pi-ai";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import styles from "./chat/chat.module.css";
 import { CacheDetail, ContextDetail, CostDetail, Figure } from "./chat/figures.tsx";
+import { useCoarsePointer } from "./chat/media.ts";
 import { cacheHitRate } from "./model/index.ts";
 import type { ModelFacts } from "./model-facts.ts";
 import { groupedModels, providerOrder, recentProviders, searchedModels, usedProvider } from "./model-list.ts";
@@ -18,7 +25,10 @@ import { useLoading } from "./ui/skeleton/use-loading.ts";
 /** What a pick asks for: a model (its picker value) or a thinking level. */
 export type Choice = { readonly value?: string; readonly thinkingLevel?: string };
 
-/** The model and thinking level, below the composer; only who may Manage the session chooses. */
+/**
+ * The model and thinking level, in the composer's footer; only who may Manage the session chooses. Must sit inside
+ * `Composer.Root`: a pick or a close puts the focus back in its text.
+ */
 export function ModelPickers({
 	facts,
 	disabled,
@@ -47,6 +57,8 @@ export function ModelPickers({
 	const found = useMemo(() => searchedModels(listed, query, order), [listed, query, order]);
 	const shown = query.trim() ? found : groups.flatMap((group) => group.models);
 	const ids = useMemo(() => shown.map((each) => each.id), [shown]);
+	const modelFocus = useBackToText();
+	const thinkingFocus = useBackToText();
 	return (
 		<>
 			<SearchableDropdown.Root
@@ -56,16 +68,26 @@ export function ModelPickers({
 				value={facts.value}
 				disabled={disabled || loading}
 				open={picking}
-				onOpenChange={setPicking}
+				onOpenChange={(open, details) => {
+					setPicking(open);
+					if (!open) modelFocus.closed(details.reason);
+				}}
 				onValueChange={(next) => {
-					if (typeof next !== "string") return;
+					if (next === null) return;
 					const entry = byId.get(next);
 					if (entry === undefined) return;
 					usedProvider(entry.providerName);
 					onChoose({ value: next });
+					modelFocus.picked(`Model: ${entry.model.name} (${entry.providerName})`);
 				}}
 			>
-				<SearchableDropdown.Trigger variant="ghost" density="compact" aria-label="Model" className={styles.model}>
+				<SearchableDropdown.Trigger
+					variant="ghost"
+					density="compact"
+					aria-label="Model"
+					className={styles.model}
+					ref={modelFocus.trigger}
+				>
 					<span className={styles.modelLabel}>
 						{loading ? (
 							<Skeleton fit="text" loading>
@@ -85,7 +107,11 @@ export function ModelPickers({
 				</SearchableDropdown.Trigger>
 				<SearchableDropdown.Portal>
 					<SearchableDropdown.Positioner>
-						<SearchableDropdown.Popup aria-label="Choose a model">
+						<SearchableDropdown.Popup
+							aria-label="Choose a model"
+							ref={modelFocus.popup}
+							finalFocus={modelFocus.finalFocus}
+						>
 							<SearchableDropdown.InputGroup>
 								<SearchableDropdown.Input aria-label="Search models" placeholder="Search models" />
 							</SearchableDropdown.InputGroup>
@@ -119,8 +145,13 @@ export function ModelPickers({
 				<Dropdown.Root
 					value={facts.thinkingLevel ?? null}
 					disabled={disabled || loading || facts.value === null}
+					onOpenChange={(open, details) => {
+						if (!open) thinkingFocus.closed(details.reason);
+					}}
 					onValueChange={(next) => {
-						if (typeof next === "string") onChoose({ thinkingLevel: next });
+						if (next === null) return;
+						onChoose({ thinkingLevel: next });
+						thinkingFocus.picked(`Thinking level: ${next}`);
 					}}
 				>
 					<Dropdown.Trigger
@@ -128,6 +159,7 @@ export function ModelPickers({
 						density="compact"
 						aria-label="Thinking level"
 						className={styles.thinking}
+						ref={thinkingFocus.trigger}
 					>
 						{loading ? (
 							<span>
@@ -141,7 +173,7 @@ export function ModelPickers({
 					</Dropdown.Trigger>
 					<Dropdown.Portal>
 						<Dropdown.Positioner>
-							<Dropdown.Popup>
+							<Dropdown.Popup ref={thinkingFocus.popup} finalFocus={thinkingFocus.finalFocus}>
 								<Dropdown.List>
 									{facts.thinkingLevels.map((level) => (
 										<Dropdown.Item key={level} value={level}>
@@ -157,6 +189,45 @@ export function ModelPickers({
 			)}
 		</>
 	);
+}
+
+/**
+ * Sends one picker's focus back on close, picked or not, to the composer's text at its caret (Max's Composer spec,
+ * "Model and thinking level"). On a touch screen Base UI's default (the trigger) stays: focusing the text raises the
+ * keyboard.
+ * `trigger` and `popup` are the refs of its trigger and popup; the Root's `onOpenChange` calls `closed`, its
+ * `onValueChange` calls `picked`.
+ */
+function useBackToText() {
+	const actions = Composer.useActions();
+	const touch = useCoarsePointer();
+	const trigger = useRef<HTMLButtonElement>(null);
+	const popup = useRef<HTMLDivElement>(null);
+	// Moved at once, not in `finalFocus`: that runs only when the popup unmounts after its exit animation, and a key
+	// typed meanwhile lands in the closing search and reopens the picker. A microtask, because Select focuses the
+	// pressed item after `onOpenChange` returns.
+	const closed = (reason: SearchableDropdownRootChangeEventReason | DropdownRootChangeEventReason): void => {
+		if (!touch && (reason === "item-press" || reason === "escape-key" || reason === "trigger-press"))
+			queueMicrotask(() => actions.focus({ at: "caret" }));
+	};
+	// Base UI calls this on unmount, also after Tab or a press on another control moved the focus on: only a focus on
+	// nothing (a press outside, unless it selected text there) or still in the popup goes back. Returns false because
+	// the composer's `focus` moves it and restores the caret. The guard keeps a focus on any other control, the trigger
+	// too, so `closed` handles `trigger-press`.
+	const finalFocus = (): false => {
+		const focused = document.activeElement;
+		const onNothing = (focused === null || focused === document.body) && getSelection()?.isCollapsed !== false;
+		if (onNothing || popup.current?.contains(focused)) actions.focus({ at: "caret" });
+		return false;
+	};
+	// With the focus in the text, a screen reader does not hear the trigger's new value; on touch the focus is back on
+	// the trigger, which reads it.
+	const picked = (text: string): void => {
+		if (!touch && trigger.current !== null) announce(text, trigger.current);
+	};
+	// Touch is told apart by the media query, not by Base UI's `closeType` inside `finalFocus`: given any function, Base
+	// UI skips its check that the focus moved on, so a tap on the text with a picker open would pull the focus back.
+	return { trigger, popup, closed, picked, finalFocus: touch ? undefined : finalFocus };
 }
 
 /** A count in few characters: "850", "8.7K", "128K", "1M", "1.05M". */
