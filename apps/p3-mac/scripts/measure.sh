@@ -9,6 +9,7 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/node.sh"
+. "$here/pi-store.sh"
 bin="$(cd "$here/../../p3" && pwd)/src/bin.ts"
 p3() { "$node" --conditions=source --disable-warning=ExperimentalWarning "$bin" "$@"; }
 
@@ -16,12 +17,6 @@ work=$(mktemp -d /tmp/pi-measure-XXXXXX)
 blank="$work/blank"
 pi="$work/p3"
 standin=""
-# The app's WebKit data store of the Pi in directory $1: its identifier as PiDataStore.swift makes it (the first 16
-# bytes of SHA-256 of `p3:` and the resolved path, as a UUID).
-store() {
-	digest=$(printf 'p3:%s' "$(cd "$1" && pwd -P)" | shasum -a 256 | cut -c1-32)
-	echo "$HOME/Library/WebKit/com.earendil.pi.dev/WebsiteDataStore/$(echo "$digest" | sed -E 's/^(.{8})(.{4})(.{4})(.{4})(.{12})$/\1-\2-\3-\4-\5/')"
-}
 cleanup() {
 	status=$?
 	if [ -n "$standin" ]; then
@@ -36,8 +31,16 @@ cleanup() {
 	# Pis stopped; no other store (Astra, review round 22: each run left two). Kept after a failure, for its logs.
 	if [ "$status" -eq 0 ]; then
 		for directory in "$blank" "$pi"; do
-			if [ -d "$directory" ]; then rm -rf "$(store "$directory")"; fi
+			[ -d "$directory" ] || continue
+			if store=$(pi_store "$directory"); then
+				rm -rf "$store"
+			else
+				echo "measure.sh: no store found for $directory" >&2
+				status=1
+			fi
 		done
+	fi
+	if [ "$status" -eq 0 ]; then
 		rm -rf "$work"
 	else
 		echo "measure.sh: kept $work (the Pis' logs) and the Pis' stores in the app's WebKit data" >&2

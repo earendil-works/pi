@@ -11,7 +11,8 @@
 // also when the pointer is back by then, and no point is the page's while any menu tracks; an answer taken while
 // another window covers the point ends the visit; moves below the bar, also another window's, ask the window server
 // nothing and read the pointer once; a resize or a move of the window ends the visit of a pointer at rest; a menu
-// tracking makes the window movable until it ends, a key while it is dispatched (the Window menu's shortcuts).
+// tracking makes the window movable until it ends, so does a sheet on the window (no point the page's meanwhile), a key
+// while it is dispatched (the Window menu's shortcuts).
 import AppKit
 import CoreGraphics
 import Testing
@@ -251,6 +252,28 @@ import Testing
 			NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
 			#expect(!window.isMovable)
 		}
+	}
+
+	@Test func noPointIsThePagesWhileASheetIsOnTheWindowWhichIsMovableThen() throws {
+		// Opus, review round 23: a page dialog's sheet holds the page's script; the pointer it was given meanwhile
+		// went unanswered, and the window did not drag from its bar until the dialog ended.
+		var now: CGPoint? = point
+		try eventDrag({ drag, window, sent in
+			drag.area = area
+			drag.take(PointerAnswer(ask: sent().count, control: CGRect(x: 290, y: 4, width: 40, height: 24)))
+			#expect(!window.isMovable)
+			NotificationCenter.default.post(name: NSWindow.willBeginSheetNotification, object: window)
+			#expect(sent().last == .some(nil))
+			#expect(window.isMovable, "as under a browser's dialog")
+			let at = CGPoint(x: point.x + 10, y: 400 - point.y)
+			now = CGPoint(x: point.x + 10, y: point.y)
+			try send(.mouseMoved, at: at, to: window, through: drag)
+			#expect(sent().last == .some(nil), "no point the page's meanwhile")
+			#expect(window.isMovable)
+			NotificationCenter.default.post(name: NSWindow.didEndSheetNotification, object: window)
+			#expect(sent().last == now, "given again once it ended")
+			#expect(!window.isMovable, "not answered yet")
+		}, now: { now })
 	}
 
 	@Test func aDragUnderAnotherWindowEndsTheVisitAlsoWhenThePointerIsBackThere() throws {

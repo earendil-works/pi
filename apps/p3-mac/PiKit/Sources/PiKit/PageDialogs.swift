@@ -1,12 +1,19 @@
 // The page's dialogs (alert, confirm, prompt, the file picker) as the app's own sheets on the page's window, where a
-// browser would draw its own.
+// browser would draw its own. The page's script waits for the answer: a dialog still open when the page leaves its
+// window (the window closed) is answered with cancel (Astra, review round 23: else the page waited for good).
 import AppKit
 import WebKit
 
 @MainActor
 final class PageDialogs: WebPage.DialogPresenting {
-	/// The page's window; a page loads only after it is set.
-	weak var window: NSWindow?
+	/// The page's window; a page loads only after it is set. A dialog open on the window before is answered with
+	/// cancel.
+	weak var window: NSWindow? {
+		didSet { if window !== oldValue { cancelOpen() } }
+	}
+
+	/// The page's dialog open now, a sheet on `parent`; the page shows one at a time (its script waits for it).
+	private var open: (sheet: NSWindow, parent: NSWindow)?
 
 	func handleJavaScriptAlert(message: String, initiatedBy frame: WebPage.FrameInfo) async {
 		_ = await sheet(alert(message, buttons: [String(localized: "OK", bundle: .module)]))
@@ -37,7 +44,8 @@ final class PageDialogs: WebPage.DialogPresenting {
 		panel.allowsMultipleSelection = parameters.allowsMultipleSelection
 		panel.canChooseDirectories = parameters.allowsDirectories
 		panel.canChooseFiles = true
-		return await panel.beginSheetModal(for: window) == .OK ? .selected(panel.urls) : .cancel
+		let response = await opened(panel, on: window) { await panel.beginSheetModal(for: window) }
+		return response == .OK ? .selected(panel.urls) : .cancel
 	}
 
 	private func alert(_ message: String, buttons: [String]) -> NSAlert {
@@ -50,6 +58,22 @@ final class PageDialogs: WebPage.DialogPresenting {
 	/// Shows `alert` as a sheet on the page's window and gives the button pressed (none once the window went).
 	private func sheet(_ alert: NSAlert) async -> NSApplication.ModalResponse {
 		guard let window else { return .cancel }
-		return await alert.beginSheetModal(for: window)
+		return await opened(alert.window, on: window) { await alert.beginSheetModal(for: window) }
+	}
+
+	/// The answer of `sheet` on `parent`, which `begin` shows; open until then.
+	private func opened(
+		_ sheet: NSWindow, on parent: NSWindow, _ begin: () async -> NSApplication.ModalResponse
+	) async -> NSApplication.ModalResponse {
+		open = (sheet, parent)
+		defer { if open?.sheet === sheet { open = nil } }
+		return await begin()
+	}
+
+	/// Answers the dialog open now with cancel.
+	private func cancelOpen() {
+		guard let open else { return }
+		self.open = nil
+		open.parent.endSheet(open.sheet, returnCode: .cancel)
 	}
 }

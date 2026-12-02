@@ -148,6 +148,8 @@ func family(of app: pid_t) -> [pid_t: String] {
 func footprint(_ processes: [pid_t]) -> [pid_t: (total: Double, categories: [String: Double])]? {
 	let file = FileManager.default.temporaryDirectory.appending(path: "pi-measure-\(getpid()).json").path(percentEncoded: false)
 	try? FileManager.default.removeItem(atPath: file)
+	// Read once, then gone (Astra, review round 23: each run left its last one behind).
+	defer { try? FileManager.default.removeItem(atPath: file) }
 	guard run("/usr/bin/footprint", ["-f", "bytes", "-j", file] + processes.flatMap { ["-p", String($0)] }).status == 0,
 		let data = FileManager.default.contents(atPath: file),
 		let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

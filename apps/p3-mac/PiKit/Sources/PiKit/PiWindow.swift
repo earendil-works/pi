@@ -11,12 +11,16 @@ import AppKit
 import SwiftUI
 import WebKit
 
-/// The window's content.
+/// The window's content: the page of the Pi in `dataDirectory`, or of the one the app shows by default (one Pi per
+/// window; several windows may show one Pi, each signed in on its own: owner, 2026-12-02).
 public struct PiWindow: View {
+	private let dataDirectory: URL?
 	/// Made once for the window, in its task: a value made in `init` would be made again with each new `PiWindow`.
 	@State private var model: PiWindowModel?
 
-	public init() {}
+	public init(dataDirectory: URL? = nil) {
+		self.dataDirectory = dataDirectory
+	}
 
 	public var body: some View {
 		ZStack {
@@ -36,7 +40,7 @@ public struct PiWindow: View {
 		.toolbar(removing: .title)
 		.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
 		.task {
-			let model = self.model ?? PiWindowModel()
+			let model = self.model ?? PiWindowModel(dataDirectory: dataDirectory ?? PiWindowModel.dataDirectory)
 			self.model = model
 			await model.run()
 		}

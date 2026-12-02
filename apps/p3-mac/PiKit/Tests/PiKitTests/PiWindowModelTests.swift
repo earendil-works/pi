@@ -13,15 +13,17 @@
 // that one ends without a commit too; a document cut off mid-load signs in again, and so does a page whose process
 // ended; a load the Pi answered but that ended without a document (a redirect loop) ends only that navigation, and one
 // the Pi garbled after its commit does not sign in again; a run given up changes nothing in the next run's window, and
-// a load of its failing while the next run signs in starts no second sign-in; a Pi that went away is asked for again,
-// and the document it showed is trusted no more, also once the app signed in again on the same origin: its `ready` does
-// not show it; a window that hosts the page anew counts nothing free until the page answers, and a closed window's
-// measurement loads no root of the next run, and its drag, forwarder and keyboard are gone with it and the page's
-// dialogs come to it no more; a link to another site opens outside, a script going there opens nothing, and the window
-// stays; the pointer goes to the page, the latest once the one before came, is taken back while a new document loads
-// covered (the window drags as any then), goes to it once it is shown, and again with a new number, also when away
-// (`nil`), to a document restored from the back-forward cache and to a new bridge in it; a bridge that stops (`bye`)
-// has it given again, its free answer counting no more.
+// a load of its failing while the next run signs in starts no second sign-in; a Pi that went away is asked for again
+// (after a pause when the page it signed in to never came: its page unreachable though its channel answers), and the
+// document it showed is trusted no more, also once the app signed in again on the same origin: its `ready` does not
+// show it; a window that hosts the page anew counts nothing free until the page answers, and a closed window's
+// measurement loads no root of the next run, and its drag, forwarder and keyboard are gone with it, a page dialog open
+// on it is answered with cancel and none comes to it any more; two windows on one Pi are both shown, each signed in on
+// its own; a link to another site opens outside, a script going there opens nothing, and the window stays; the pointer
+// goes to the page, the latest once the one before came, is taken back while a new document loads covered (the window
+// drags as any then), goes to it once it is shown, and again with a new number, also when away (`nil`), to a document
+// restored from the back-forward cache and to a new bridge in it; a bridge that stops (`bye`) has it given again, its
+// free answer counting no more.
 import AppKit
 import Foundation
 import SwiftUI
@@ -30,7 +32,8 @@ import WebKit
 @testable import PiKit
 
 @Suite(.serialized) @MainActor struct PiWindowModelTests {
-	/// A model for `pi`, given to `body` with what holds it (`Held`). Its runs and windows end with `body`, also after
+	/// A model for `pi`, given to `body` with what holds it (`Held`; another window's model of the same Pi too). Their
+	/// runs and windows end with `body`, also after
 	/// a failure (Astra, review round 18): its loads stopped first (a held or slow load would keep the store in use past
 	/// its removal: Astra, review round 21), every run cancelled and awaited, every window closed. Then the Pi's data
 	/// store, persistent and made for this test (each TestPi has a new directory), is removed and `body`'s failure
@@ -45,12 +48,12 @@ import WebKit
 		do {
 			let held = Held(PiWindowModel(dataDirectory: pi.dataDirectory, open: open))
 			do { try await body(held) } catch { failure = error }
-			held.model.page.stopLoading()
-			for run in held.runs {
-				run.cancel()
-				await run.value
-			}
-			for window in held.windows {
+			let all = [held] + held.others
+			for held in all { held.model.page.stopLoading() }
+			// Every run cancelled before any is awaited: meanwhile another would start a load (Astra, review round 23).
+			for run in all.flatMap(\.runs) { run.cancel() }
+			for run in all.flatMap(\.runs) { await run.value }
+			for window in all.flatMap(\.windows) {
 				NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
 			}
 		}
@@ -63,9 +66,18 @@ import WebKit
 		let model: PiWindowModel
 		private(set) var runs: [Task<Void, Never>] = []
 		private(set) var windows: [NSWindow] = []
+		/// The models of other windows on the same Pi.
+		private(set) var others: [Held] = []
 
 		init(_ model: PiWindowModel) {
 			self.model = model
+		}
+
+		/// Another window's model of the same Pi, ended with this one.
+		func another(_ pi: TestPi) -> Held {
+			let other = Held(PiWindowModel(dataDirectory: pi.dataDirectory, open: { Issue.record("opened \($0)") }))
+			others.append(other)
+			return other
 		}
 
 		/// Starts a run of the model.
@@ -172,6 +184,27 @@ import WebKit
 			let token = try #require(pi.redeemed.first)
 			#expect(pi.pages.map(\.path) == ["/"])
 			#expect(pi.pages.map(\.cookies) == [[pi.cookieName: token]], "the page was asked for with this sign-in's cookie")
+		}
+	}
+
+	@Test func twoWindowsOnOnePiAreBothShownEachSignedInOnItsOwn() async throws {
+		// Owner, 2026-12-02: Pi is a multi-window app; windows may show one Pi, each with a web view of its own on the
+		// Pi's one data store.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let other = held.another(pi)
+			for window in [held, other] {
+				window.attach(testWindow())
+				window.run()
+			}
+			for model in [held.model, other.model] {
+				try await loaded(model, pi)
+				try await ready(model)
+			}
+			#expect(held.model.state.isShown && other.model.state.isShown)
+			#expect(Set(pi.redeemed).count == 2, "an owner link of its own for each window")
+			#expect(held.model.page !== other.model.page)
 		}
 	}
 
@@ -305,6 +338,43 @@ import WebKit
 		}
 	}
 
+	@Test func aDialogOpenAsTheWindowClosesIsAnsweredWithCancel() async throws {
+		// Astra, review round 23: the closed window kept the sheet, and the page's script waited for good.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			let window = testWindow()
+			window.isReleasedWhenClosed = false
+			let view = NSHostingView(rootView: WebView(model.page))
+			window.contentView = view
+			defer { window.contentView = nil }
+			held.attach(window)
+			window.orderBack(nil)
+			held.run()
+			try await loaded(model, pi)
+			try await ready(model)
+			// A `hello` in another version after the alert: the page went on past it.
+			let script = Task {
+				try await model.page.callJavaScript(
+					"alert('open'); window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 2 }); return true;"
+				) as? Bool
+			}
+			try await until("the dialog open") { window.attachedSheet != nil }
+			let sheet = try #require(window.attachedSheet)
+			defer { if window.attachedSheet === sheet { window.endSheet(sheet, returnCode: .cancel) } }
+			window.close()
+			// The page hosted anew, as SwiftUI does: its script runs in a window again.
+			let replacement = testWindow()
+			replacement.contentView = view
+			defer { replacement.contentView = nil }
+			held.attach(replacement)
+			try await until("the page went on past its dialog") { !model.state.isShown }
+			#expect(window.attachedSheet == nil)
+			#expect(try await script.value == true)
+		}
+	}
+
 	@Test func aClosedWindowGetsNoMorePageDialogs() async throws {
 		// Astra, review round 22: a fetch's `alert` after the window closed began a sheet on it.
 		let pi = try TestPi()
@@ -334,6 +404,41 @@ import WebKit
 				try await model.page.callJavaScript("return window.answered === true") as? Bool == true
 			}
 			#expect(window.begun == 1, "none on the closed window")
+		}
+	}
+
+	@Test func aFailedStepsCleanupLetsNoRunStartALoad() async throws {
+		// Astra, review round 23: while the cleanup awaited the first run, the second signed in and asked for the root.
+		struct Failed: Error {}
+		let pi = try TestPi()
+		defer { pi.close() }
+		pi.hold(true)
+		defer { pi.hold(false) }
+		await #expect(throws: Failed.self) {
+			try await runGivenUp(pi, window: testWindow()) { _, _ in throw Failed() }
+		}
+		#expect(pi.pages.isEmpty)
+	}
+
+	@Test func aPiWhosePageNeverCameIsSignedInToAgainOnlyAfterAPauseOneGoneAfterItsPageAtOnce() async throws {
+		// The Windows app's review round 3: each unreachable root signed in again at once, an owner link a try.
+		let pi = try TestPi()
+		defer { pi.close() }
+		pi.resetPages(true)
+		try await running(pi) { model, _ in
+			try await until("the first root asked for") { !pi.pages.isEmpty }
+			try await Task.sleep(for: .seconds(2.5))
+			#expect(pi.redeemed.count <= 4, "\(pi.redeemed.count) sign-ins in 2.5 s")
+			pi.resetPages(false)
+			try await loaded(model, pi)
+			try await ready(model)
+			// Gone once its page showed: asked again at once.
+			let signIns = pi.redeemed.count
+			let gone = ContinuousClock.now
+			pi.resetPages(true)
+			_ = model.page.load(pi.origin)
+			try await until("signed in again") { pi.redeemed.count > signIns }
+			#expect(ContinuousClock.now - gone < .milliseconds(800))
 		}
 	}
 

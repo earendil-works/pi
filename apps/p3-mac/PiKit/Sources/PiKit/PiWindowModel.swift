@@ -33,6 +33,8 @@ final class PiWindowModel {
 	/// The run whose sign-in is under way, if any: a load failing meanwhile (one a run given up started, say) starts no
 	/// second sign-in in that run; the one under way loads the root.
 	@ObservationIgnored private var signingIn: Int?
+	/// The run whose last sign-in has shown no page yet.
+	@ObservationIgnored private var unshown: Int?
 
 	let page: WebPage
 	/// The Pi's own data store, and its cookies.
@@ -142,6 +144,14 @@ final class PiWindowModel {
 		cutOff = nil
 		bridge.origin = nil
 		navigation.origin = nil
+		// The Pi answered the last sign-in but its page never came (unreachable though the channel answers): asked
+		// again after a pause, as a Pi that does not answer; at once, each try would spend an owner link (the Windows
+		// app's review round 3).
+		if unshown == run {
+			apply(.noPi)
+			try? await Task.sleep(for: .seconds(1))
+			guard !Task.isCancelled, run == runs else { return }
+		}
 		var refused = false
 		while !Task.isCancelled {
 			do {
@@ -151,6 +161,7 @@ final class PiWindowModel {
 				guard !Task.isCancelled, run == runs else { return }
 				bridge.origin = found.origin
 				navigation.origin = found.origin
+				unshown = run
 				apply(.signedIn(root: found.origin, measured: tracker.current != nil))
 				return
 			} catch OwnerSignInError.refused where !refused {
@@ -180,6 +191,7 @@ final class PiWindowModel {
 		// whoever develops the app reads (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
 		if next != state { Self.log.info("window: \(next.description, privacy: .public)") }
 		state = next
+		if state.isShown { unshown = nil }
 		followCover()
 		for effect in effects {
 			switch effect {

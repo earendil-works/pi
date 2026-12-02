@@ -1,9 +1,9 @@
 # Pi for macOS (p3)
 
-The macOS app of Pi Roam (p3): a native window that shows the page of the p3 running on this Mac, signed in as its
-owner, with the window buttons floating over the page and the page told where they are (its safe areas). The plan and
-the decisions are in ERNDL-1084 ("macOS app: skeleton"). SwiftUI with SwiftUI's `WebView`, macOS 26 or newer, Apple
-Silicon only.
+The macOS app of Pi Roam (p3): native windows that show the page of the p3 running on this Mac, each signed in as its
+owner, with the window buttons floating over the page and the page told where they are (its safe areas); File > New Pi
+Window opens another. The plan and the decisions are in ERNDL-1084 ("macOS app: skeleton"). SwiftUI with SwiftUI's
+`WebView`, macOS 26 or newer, Apple Silicon only.
 
 ## Build and run
 
