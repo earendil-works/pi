@@ -409,6 +409,31 @@ describe("the models in use across changes (Astra's transitions, Opus's probe)",
 		}
 	});
 
+	it("lets a stale definition change nothing of the fetch that replaced it: one fetch per rows", async () => {
+		const gates: PromiseWithResolvers<unknown>[] = [];
+		const t = transitions(() => {
+			const gate = Promise.withResolvers<unknown>();
+			gates.push(gate);
+			return gate.promise;
+		});
+		try {
+			await turn();
+			// The rows change (a new frame, the model still offered) while the first fetch runs: a second one starts.
+			await t.offer(["m"]);
+			await turn();
+			assert.equal(gates.length, 2);
+			gates[0]!.resolve(defined("m", 1));
+			await turn();
+			assert.equal(gates.length, 2, "the stale answer started no third fetch");
+			gates[1]!.resolve(defined("m", 2));
+			await turn();
+			assert.equal((t.inUse.models("P")[0] as unknown as { maxTokens: number }).maxTokens, 2);
+		} finally {
+			for (const gate of gates) gate.resolve(defined("m"));
+			t.effect.cancel();
+		}
+	});
+
 	it("follows the rows again under a new effect's hold", async () => {
 		const t = transitions(async (id) => defined(id));
 		try {

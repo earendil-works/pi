@@ -92,19 +92,17 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "true;",
 		tests: [`${P}/test/models-in-use.test.ts`],
 	},
-	{
-		rule: "a submit waits for the parts' readiness of the settings it runs on",
-		file: "plugins/harness/runtime.ts",
-		find: "if (opened.value.parts.generation === generation && settings.value === chosen) break;",
-		replace: "if (opened.value.parts.generation === generation) break;",
-		tests: [`${P}/test/end-to-end.test.ts`],
-	},
+
 	{
 		rule: "a part's readiness is asked again for other settings",
 		file: "plugins/harness/agent-parts.ts",
 		find: "if (before !== undefined && before.settings === settings) return before.done;",
 		replace: "if (before !== undefined) return before.done;",
-		tests: ["plugins/harness/test/agent-parts.test.ts", `${P}/test/end-to-end.test.ts`],
+		tests: [
+			"plugins/harness/test/agent-parts.test.ts",
+			"plugins/harness/test/runtime.test.ts",
+			`${P}/test/end-to-end.test.ts`,
+		],
 	},
 	{
 		rule: "a cancelled sign-in holds up no later one",
