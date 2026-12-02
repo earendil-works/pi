@@ -10,24 +10,25 @@
 //   Chord's own" is measured against;
 // - `p3` (`--app p3`, recording the same names where it has the measure): main's things plugin
 //   (`support/things-p3-side.ts`), driven, not edited.
-// Heap and times run with no-op telemetry (the in-memory recorder keeps a record per add, a false leak); counted
-// work (reads, the write's wait, commit and adopt) runs once more per side with the recorder, apart. After the seed the
+// Heap and times run with no-op telemetry (the in-memory recorder keeps a record per add, a false leak); counted work
+// (reads, the write's wait, commit and adopt) runs once more per side with the recorder, apart. After the seed the
 // things plugin is reloaded, so the holds start cold. Measured: the heap per held thing; the holds' start and the
 // index's reads for them; one worker's holds starting (its first question cold); a change at the root reaching the last
 // of its agent holders, and one at a leaf; a plain workspace made by server code; a removal's first commit; a source's
-// cleanup with 50 persons it made; on p4 also a rename reaching 1,000 holders (reads and time), a link elsewhere
-// (the linked workspace read again, its join bringing the new `linkCount`: no keyed read, only that workspace's views
-// asked); the picker of a person in Pi holding Manage people there and the owner's (on p4 its list held and read
-// to its end: the offer computed whole), a leaf commit while that person holds 15 groups (their views asked by it), and a leaf commit asking 30 group views that all look at it; and on
-// p4 a kind implementing an interface (ERNDL-1346): the heap per holder of a remote device (1,000 session agents
-// holding one) beside the same holds of a plain kind with the device's merged members and ticks
-// (`bench.device-twin`), and the remote device's plugin uninstalled and reinstalled with 100 holders of a remote
-// device and 100 of the local one (another kind of the interface): the time to the last holder, the re-admissions (100
-// and none each way), and the heap over 100 such rounds (after 100 to warm up) beside 100 pairs of plain reloads of the
-// plugin (installed throughout); and on p4 the workspace kinds' rows (ERNDL-1246, ERNDL-1346, ERNDL-1249): a new
-// session with its fixed board and one without fixed things, each to its commit, a team with 400 sessions below archived and restored with 100 `Workspace` holders below,
-// `Things.archivedOf` over the 2,000 sessions, the own answer per call at each depth, a workspace kind installed and
-// removed with those 100 holders offered it.
+// cleanup with 50 persons it made; on p4 also a rename reaching 1,000 holders (reads and time), a link elsewhere (the
+// linked workspace read again, its join bringing the new `linkCount`: no keyed read, only that workspace's views
+// asked); the picker of a person in Pi holding Manage people there and the owner's (on p4 its list held and read to its
+// end: the offer computed whole), a leaf commit while that person holds 15 groups (their views asked by it), and a leaf
+// commit asking 30 group views that all look at it; and on p4 a kind implementing an interface (ERNDL-1346): the heap
+// per holder of a remote device (1,000 session agents holding one) beside the same holds of a plain kind with the
+// device's merged members and ticks (`bench.device-twin`), and the remote device's plugin uninstalled and reinstalled
+// with 100 holders of a remote device and 100 of the local one (another kind of the interface): the time to the last
+// holder, the re-admissions (100 and none each way), and the heap over 100 such rounds (after 100 to warm up) beside
+// 100 pairs of plain reloads of the plugin (installed throughout); and on p4 the workspace kinds' rows (ERNDL-1246,
+// ERNDL-1346, ERNDL-1249): a new session with its fixed board and one without fixed things, each to its commit, a team
+// with 400 sessions below archived and restored with 100 `Workspace` holders below, `Things.archivedOf` over the 2,000
+// sessions, the own answer per call at each depth, a workspace kind installed and removed with those 100 holders
+// offered it.
 // Every number is recorded in the result format (`support/result.ts`, performance.md "A bench and the result format"):
 // a run's samples (a measure repeated within a run) and each run's single readings make a metric's samples; counted
 // work comes from the one recorded run. Run from apps/p4 with Node 26, through heavy.sh bench (or `bench:compare`):
@@ -424,7 +425,10 @@ const BenchSession = defineWorkspace("bench.session", {
 	input: obj({}),
 });
 
-/** The same shape without fixed things: what the fixed board adds to the commit is the difference. */
+/**
+ * The same shape, its `making` naming no fixed thing: both sides pay the workspace's `making` and its job, so what the
+ * fixed board adds to the commit is the difference.
+ */
 const BenchBareSession = defineWorkspace("bench.bare-session", {
 	leaf: true,
 	agent: true,
@@ -439,12 +443,12 @@ const BenchArea = defineWorkspace("bench.area", {
 	input: obj({}),
 });
 
-/** The session kinds' server side: a session's `making` names its fixed board; the bare one has no hooks. */
+/** The session kinds' server side: a session's `making` names its fixed board; the bare one's names none. */
 const sessionFacet = defineFacet((host) => {
 	workspaceServer(host, BenchSession, {
 		making: async () => ({ fixed: [{ kind: Board, name: "seed", input: {} }] }),
 	});
-	workspaceServer(host, BenchBareSession, {});
+	workspaceServer(host, BenchBareSession, { making: async () => ({ fixed: [] }) });
 });
 
 /** The further workspace kind's plugin (`installed: false`: as after its removal). */
@@ -1060,12 +1064,12 @@ async function implementingHolds(
 
 /**
  * The workspace kinds' rows (p4, ERNDL-1246, ERNDL-1249), medians: a new session (a leaf kind with its agent party)
- * with its fixed board and one without fixed things, each to its commit; a team with 400 sessions below archived and restored, to the
- * commit and to the last of 100 session workers' `Workspace` holds denied (archived: no workspace of anyone's) or let
- * in again (restored), with the objects built meanwhile (the holders' again at each restore); `Things.archivedOf` over
- * the 2,000 sessions, cold and warm;
- * the own answer (with `info.app`'s walk up) per call at each depth; a workspace kind installed and removed with
- * those 100 holders offered it: to the last holder's `makes`, the views asked and the objects built.
+ * with its fixed board and one without fixed things, each to its commit; a team with 400 sessions below archived and
+ * restored, to the commit and to the last of 100 session workers' `Workspace` holds denied (archived: no workspace of
+ * anyone's) or let in again (restored), with the objects built meanwhile (the holders' again at each restore);
+ * `Things.archivedOf` over the 2,000 sessions, cold and warm; the own answer (with `info.app`'s walk up) per call at
+ * each depth; a workspace kind installed and removed with those 100 holders offered it: to the last holder's `makes`,
+ * the views asked and the objects built.
  */
 async function workspaceRows(
 	side: BenchSide,

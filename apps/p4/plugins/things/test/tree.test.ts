@@ -3,20 +3,21 @@
 // itself; a leaf parent refused); a thing made with its link, the default ticks and the maker's rows; a thing goes
 // with its last link (its grants and switches everywhere, then its `deleted` hooks); `linkCount` kept in the same
 // commit by a make, a link, an unlink and a workspace's clear; a kind of one workspace is linked once. A fixed thing
-// (target §8) is refused a link elsewhere, an unlink and a move, for every caller (server code and over the wire), and
-// goes with its workspace.
+// (target §8) is refused a link elsewhere (also while its kind's plugin is away), an unlink and a move, for every caller
+// (server code and over the wire), and goes with its workspace.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
 	isChordError,
 	type P4Principal,
 	type Reference,
 	until,
 } from "@earendil-works/p4/v1";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
+import { ThingKinds, ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { Workspace } from "../workspace.ts";
 import {
@@ -28,6 +29,9 @@ import {
 	HOOKS,
 	LEAF,
 	resetFixed,
+	Seeded,
+	SPACES_PLUGIN,
+	TestCrew,
 	TestLeaf,
 	TestRoom,
 } from "./kinds.ts";
@@ -314,6 +318,51 @@ describe("a fixed thing", () => {
 			{ principal },
 		);
 		assert.deepEqual(linkedIn(fixture), [room]);
+		// Link here of a fixed thing coming down from above (a crew's board, in a workspace below the crew): Ada has Link
+		// at both ends and is let in, so only its being fixed refuses it.
+		const by: Source = { kind: "person", person: principal.kind === "person" ? principal.id : "" };
+		const crew = await store.makeWorkspace(
+			{ kind: TestCrew.name, name: "Crew", workspace: team, input: {}, by },
+			context,
+		);
+		const below = await store.makeWorkspace(
+			{ kind: "things.plain", name: "Below", workspace: crew, input: {}, by },
+			context,
+		);
+		const board = String(w.rows("links").find((link) => link.workspace === crew)?.thing);
+		await w.host.root(
+			async (ctx) => {
+				const inBelow = await ctx.get(Workspace, { workspace: below }, { readyTimeout: 500 });
+				await until(inBelow.state, () => inBelow.linkThing !== undefined, within("Link below", ctx));
+				assert.equal(await refusal(inBelow.linkThing!({ thing: board }, ctx)), "invalid fixedHereOnly");
+			},
+			context,
+			{ principal },
+		);
+		assert.deepEqual(linkedIn(board), [crew]);
+	});
+
+	it("linking elsewhere gives the fixed refusal even when the kind is not currently served", async () => {
+		const { team, room } = await fixedWorld();
+		// A room whose fixed thing is of the seeded kind, whose plugin then goes.
+		FIXED.fixed = [{ kind: Seeded, name: "Seed", input: {} }];
+		const seededRoom = await store.makeWorkspace(
+			{ kind: TestRoom.name, name: "Seeded room", workspace: team, input: {}, by: BY },
+			context,
+		);
+		const fixed = String(w.rows("things").find((row) => row.kind === Seeded.name)?.thing);
+		await until(store.madePending, (pending) => pending.length === 0, context);
+		const kinds = await w.host.registry(ThingKinds, context);
+		await w.reload(
+			SPACES_PLUGIN,
+			context,
+			defineFacet(() => {}),
+		);
+		await until(kinds, (table) => !table.has(Seeded.name), context);
+		for (const to of [team, room]) {
+			assert.equal(await refusal(store.link({ workspace: to, thing: fixed }, context)), "invalid fixedHereOnly");
+		}
+		assert.deepEqual(linkedIn(fixed), [seededRoom]);
 	});
 
 	it("goes with its workspace: the room's removal removes it and runs its `deleted`", async () => {

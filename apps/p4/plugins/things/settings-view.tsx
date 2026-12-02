@@ -4,8 +4,8 @@
 // parent gives Link: archived, it is unreadable until restored from its parent's archive), What is here, Who is here,
 // Who may. A thing as seen from the workspace it is linked in or comes down to: its name; linked there, Rename, Opens
 // with and, unless fixed, Remove or Delete by `onlyHere` (with `expect`), a fixed one a line saying why it has none
-// (worded by its workspace kind); from above, its Hide switch and where it
-// comes from; then its kind's Settings part, then Who may. A bare row shows Who may only (a Manage ticks holder's).
+// (worded by its workspace kind); from above, its Hide switch and where it comes from; then its kind's Settings part,
+// then Who may. A bare row shows Who may only (a Manage ticks holder's).
 
 import {
 	Button,
@@ -111,7 +111,6 @@ function ThingSettings({
 	const located = useLocate({ workspace, thing });
 	const held = useWorkspace(workspace);
 	const ws = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ws?.info);
 	const hide = ws && withTicks(ws, "hide");
 	const action = useAction();
 	if (located.kind !== "ready" || located.placement === "people" || located.placement === "workspace") return null;
@@ -136,7 +135,7 @@ function ThingSettings({
 							view={row.view}
 						/>
 						{row.fixed ? (
-							<FixedLine kind={info?.kind} />
+							<FixedLine workspace={workspace} />
 						) : (
 							<Unlink
 								name={names.thing(row.kind, row.name)}
@@ -177,15 +176,19 @@ function ThingSettings({
 
 /**
  * Why a fixed thing has no Remove, Delete or Move (target §8, "Fixed things"): one line under its name, worded by the
- * workspace kind it belongs to (`workspacePage`'s `fixedLine`, of `kind`), else the things layer's generic one.
+ * kind of `workspace`, the workspace it belongs to (`workspacePage`'s `fixedLine`), else the things layer's generic
+ * one; nothing until that kind is known, so the line never changes its words.
  */
-function FixedLine({ kind }: { readonly kind: string | undefined }) {
+function FixedLine({ workspace }: { readonly workspace: string }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const pages = useRegistry(WorkspacePages);
-	const line = kind === undefined ? undefined : pages?.get(kind)?.value.fixedLine;
+	const held = useWorkspace(workspace);
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	if (info === undefined || pages === undefined) return null;
+	const line = pages.get(info.kind)?.value.fixedLine;
 	return (
-		<Text className={styles.fixed} data-things-fixed-line="">
+		<Text className={styles.fixed} data-things-fixed-line={info.kind}>
 			<LockIcon size={16} />
 			{line === undefined ? t("fixedLine") : text(line)}
 		</Text>

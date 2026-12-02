@@ -214,14 +214,20 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 						const [link] = (await store.links.here.page({ workspace }, 1, ctx)).items;
 						return { workspace, badge: link!.thing };
 					});
-				const lineOf = () =>
-					w.page.browser.evaluate<string>(`document.querySelector("[data-things-fixed-line]").textContent`);
+				/** Waits until the fixed line reads `text` (it shows once its workspace kind is known). */
+				const lineReads = (text: string) =>
+					w.page.browser.wait(
+						`document.querySelector("[data-things-fixed-line]")?.textContent === ${JSON.stringify(text)}`,
+					);
 				const crew = await made("fixed-probe.crew", "Crew");
+				// Every value the line's marker takes, from the document's start: the line shows only once its workspace
+				// kind is known, never first with the generic words.
+				await recordAttribute(w.page, "data-things-fixed-line");
 				await w.probe("settings-thing", { w: crew.workspace, t: crew.badge });
 				await w.shows("[data-things-rename-input]");
-				await w.shows("[data-things-fixed-line]");
+				await lineReads("Part of this crew: it can't be removed, moved or linked elsewhere.");
+				assert.deepEqual(await attributeValues(w.page, "data-things-fixed-line"), ["fixed-probe.crew"]);
 				assert.ok(await w.gone("[data-things-unlink]"));
-				assert.equal(await lineOf(), "Part of this crew: it can't be removed, moved or linked elsewhere.");
 				await w.page.browser.screenshot(join(SHOTS, `settings-fixed-${look.replace(", ", "-")}.png`));
 				// Its row in What is here carries the lock, named.
 				await w.probe("what", { w: crew.workspace });
@@ -229,8 +235,7 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 				// A workspace kind that words no line: the things layer's.
 				const bare = await made("fixed-probe.bare", "Bare");
 				await w.probe("settings-thing", { w: bare.workspace, t: bare.badge });
-				await w.shows("[data-things-fixed-line]");
-				assert.equal(await lineOf(), "Part of this workspace: it can't be removed, moved or linked elsewhere.");
+				await lineReads("Part of this workspace: it can't be removed, moved or linked elsewhere.");
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {

@@ -138,8 +138,9 @@ export function managedRow(r: ListReads, here: Here, at: ThingAt): ManagedRow | 
 
 /**
  * The things `asker` may link into `workspace` (`LinkableList`): with Link here, the things coming down from a
- * workspace above where they have Link and are let in on the thing (not hidden on the way: available here), whose
- * folded name has each of `words` starting a word of it. A thing's row by key over the same `here` and Link answers.
+ * workspace above where they have Link and are let in on the thing (not hidden on the way: available here), not fixed
+ * there (target §8), whose folded name has each of `words` starting a word of it. A thing's row by key over the same
+ * `here` and Link answers.
  */
 export function linkableList(
 	r: ListReads,
@@ -182,7 +183,8 @@ function linkableRow(
 	}
 	if (!link || r.rules.answer(given.at, thing, asker) === undefined) return undefined;
 	const row = r.c.things.get({ thing });
-	if (row === undefined || !matches(row.sort, words)) return undefined;
+	// A fixed thing is linked in its workspace only: never offered to link anywhere else.
+	if (row === undefined || row.fixed || !matches(row.sort, words)) return undefined;
 	return thingRow(r, here, { row, at: given.at, hidden: false, answer: undefined }, true);
 }
 

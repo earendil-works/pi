@@ -147,10 +147,10 @@ export class AccessRules implements Asks {
 		return this.#s.accessOf(workspace);
 	}
 
-	/** The answer `caller` gets for `thing` in `workspace` now (`undefined`: nothing). */
-	answer(workspace: string, thing: string, caller: Asker): Answer | undefined {
+	/** The answer `asker` gets for `thing` in `workspace` now (`undefined`: nothing). */
+	answer(workspace: string, thing: string, asker: Asker): Answer | undefined {
 		const access = this.accessOf(workspace);
-		const who = this.who(caller);
+		const who = this.who(asker);
 		const counted = who.everything ? NOBODY : this.counted(access, who);
 		if (access.own?.id === thing) return this.ownAnswer(workspace, access, who, counted);
 		const given = access.things.get(thing);

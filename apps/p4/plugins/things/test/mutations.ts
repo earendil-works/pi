@@ -3120,8 +3120,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a link's check refuses a missing thing",
 		file: `${T}/tree.ts`,
-		find: `\tif (row === undefined) throw invalid("args", \`things: no thing \${thing}\`);\n\tconst item = kinds.kind(row.kind);`,
-		replace: "\tif (row === undefined) return;\n\tconst item = kinds.kind(row.kind);",
+		find: `\tif (row === undefined) throw invalid("args", \`things: no thing \${thing}\`);\n\tmustBeLive(c, workspace);\n\tif (c.links`,
+		replace: "\tif (row === undefined) return;\n\tmustBeLive(c, workspace);\n\tif (c.links",
 		tests: [`${T}/test/access-rules.test.ts`],
 	},
 	{
@@ -3844,7 +3844,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249: a fixed thing's kind's `making` runs before the commit",
 		file: `${T}/make.ts`,
-		find: "const answer = await prepare(store, part, { thing, workspace, input, by }, ctx);",
+		find: "const answer = await prepare(store, part, { thing: made.thing, workspace, input, by }, ctx);",
 		replace: "const answer = undefined as WorkspaceMakingAnswer;",
 		tests: [`${T}/test/make.test.ts`],
 	},
@@ -3879,7 +3879,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249: a refused commit runs every started part's `deleted`, a fixed thing's too",
 		file: `${T}/make.ts`,
-		find: "\t\tparts.push(part);\n",
+		find: "\tparts.push(...resolved.map(({ part }) => part));\n",
 		replace: "",
 		tests: [`${T}/test/make.test.ts`, `${T}/test/requires.test.ts`],
 	},
@@ -3935,7 +3935,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249: a fixed thing is refused an unlink, whatever `expect` says",
 		file: `${T}/tree.ts`,
-		find: "\t\tunlinkRefusal(this.#c, { thing });\n",
+		find: "\t\tif ((await tx.get(this.#t.things, { thing }))!.fixed) throw fixedStays(thing);\n",
 		replace: "",
 		tests: [`${T}/test/tree.test.ts`, `${T}/test/archive.test.ts`],
 	},
@@ -3949,7 +3949,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249: a fixed thing's Settings line is worded by its workspace kind (in a browser)",
 		file: `${T}/settings-view.tsx`,
-		find: "const line = kind === undefined ? undefined : pages?.get(kind)?.value.fixedLine;",
+		find: "const line = pages.get(info.kind)?.value.fixedLine;",
 		replace: "const line = undefined;",
 		tests: [`${T}/test/settings-view.test.ts`],
 	},
@@ -3958,6 +3958,52 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/thing-page.ts`,
 		find: "\t\t...(fixedLine === undefined ? {} : { fixedLine }),\n",
 		replace: "",
+		tests: [`${T}/test/settings-view.test.ts`],
+	},
+	{
+		rule: "ERNDL-1249 r1: the requested kind's registration is read with its input's check, before its offer is asked",
+		file: `${T}/make.ts`,
+		find: "\t\tthrow mayNotMake(request);\n\t}\n\tconst parts = [own];",
+		replace:
+			"\t\tthrow mayNotMake(request);\n\t}\n\town.hooks = store.hooks().get(request.kind)?.value;\n\tconst parts = [own];",
+		tests: [`${T}/test/make.test.ts`],
+	},
+	{
+		rule: "ERNDL-1249 r1: every fixed kind's registration is read with its input's check, before the first `making`",
+		file: `${T}/make.ts`,
+		find: "\tfor (const { part, made, input } of resolved) {\n",
+		replace:
+			"\tfor (const { part, made, input } of resolved) {\n\t\tpart.hooks = store.hooks().get(part.make.kind)?.value;\n",
+		tests: [`${T}/test/make.test.ts`],
+	},
+	{
+		rule: "ERNDL-1249 r1: a fixed thing's `making` is written down as its own `things.making` job",
+		file: `${T}/make.ts`,
+		find: "const answer = await prepare(store, part, { thing: made.thing, workspace, input, by }, ctx);",
+		replace:
+			"part.started = true;\n\t\tconst answer = (await part.hooks?.making?.({ thing: made.thing, workspace, input, by }, ctx)) ?? undefined;",
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
+	{
+		rule: "ERNDL-1249 r1: the Link list never offers a fixed thing",
+		file: `${T}/list-rows.ts`,
+		find: "if (row === undefined || row.fixed || !matches(row.sort, words)) return undefined;",
+		replace: "if (row === undefined || !matches(row.sort, words)) return undefined;",
+		tests: [`${T}/test/list-objects.test.ts`],
+	},
+	{
+		rule: "ERNDL-1249 r1: a fixed thing's link refusal needs no served kind",
+		file: `${T}/tree.ts`,
+		find: "\tmustBeLive(c, workspace);\n\tif (c.links.get({ workspace, thing }) !== undefined) return;\n\t// Being fixed",
+		replace:
+			"\tkinds.kind(row.kind);\n\tmustBeLive(c, workspace);\n\tif (c.links.get({ workspace, thing }) !== undefined) return;\n\t// Being fixed",
+		tests: [`${T}/test/tree.test.ts`],
+	},
+	{
+		rule: "ERNDL-1249 r1: Settings' fixed line waits for its workspace kind (in a browser)",
+		file: `${T}/settings-view.tsx`,
+		find: "\tif (info === undefined || pages === undefined) return null;\n\tconst line = pages.get(info.kind)?.value.fixedLine;",
+		replace: "\tconst line = info === undefined ? undefined : pages?.get(info.kind)?.value.fixedLine;",
 		tests: [`${T}/test/settings-view.test.ts`],
 	},
 	...MOVED_IN,

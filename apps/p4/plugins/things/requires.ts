@@ -8,7 +8,7 @@
 
 import { forbidden } from "@earendil-works/p4/v1";
 import type { Asks } from "./access-rules.ts";
-import type { Asker } from "./callers.ts";
+import { THE_AGENTS } from "./callers.ts";
 import type { Caller } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -23,9 +23,6 @@ export type Requirement = {
 	readonly caller: Caller | "agents";
 	readonly tick?: string;
 };
-
-/** The Agents party as the access rules ask for it. */
-const THE_AGENTS: Asker = { kind: "agents" };
 
 /** Throws (`forbidden`, `requirementLost`) at the first of `requires` that doesn't hold in `asks` (the commit's step). */
 export function checkRequirements(asks: Asks, requires: readonly Requirement[]): void {

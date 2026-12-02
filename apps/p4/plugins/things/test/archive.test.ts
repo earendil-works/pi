@@ -577,6 +577,12 @@ describe("a fixed thing archived with its workspace", () => {
 			context,
 		);
 		const fixture = String(w.rows("things").find((row) => row.kind === Fixture.name)?.thing);
+		/** What `promise` ends in: `made`, or its rejection's text. */
+		const refused = (promise: Promise<unknown>) =>
+			promise.then(
+				() => "made",
+				(error: Error) => error.message,
+			);
 		/** The fixture's row on disk: its fixed mark and archive value; and where it is linked. */
 		const onDisk = () => {
 			const row = w.rows("things").find((one) => one.thing === fixture);
@@ -589,15 +595,16 @@ describe("a fixed thing archived with its workspace", () => {
 		// Out of the caches with its room, kept on disk with its mark.
 		assert.equal(caches().things.get({ thing: fixture }), undefined);
 		assert.deepEqual(onDisk(), [1, true, [room]]);
+		// The archived fixed member still gives the fixed refusal, not lastLink: its own row is read, not the caches.
+		for (const expect of [undefined, "remove", "delete"] as const) {
+			const asked = { workspace: room, thing: fixture, ...(expect === undefined ? {} : { expect }) };
+			assert.match(await refused(store.unlink(asked, context)), /fixed in its workspace/, String(expect));
+		}
+		assert.deepEqual(onDisk(), [1, true, [room]]);
 		await archive(team, room, false);
 		assert.equal(caches().things.get({ thing: fixture })?.fixed, true);
 		assert.deepEqual(onDisk(), [1, false, [room]]);
 		// Still fixed for good: no link elsewhere, no unlink, no move.
-		const refused = async (promise: Promise<unknown>) =>
-			await promise.then(
-				() => "made",
-				(error: Error) => error.message,
-			);
 		assert.match(await refused(store.link({ workspace: team, thing: fixture }, context)), /fixed/);
 		assert.match(await refused(store.unlink({ workspace: room, thing: fixture }, context)), /fixed/);
 		assert.match(await refused(store.move({ workspace: team, from: room, thing: fixture }, context)), /fixed/);

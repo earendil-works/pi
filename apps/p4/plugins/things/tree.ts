@@ -293,8 +293,8 @@ export class TreeWrites {
 	): Promise<Unlinked> {
 		const link = await tx.get(this.#t.links, { workspace, thing });
 		if (link === undefined) return REMOVED;
-		// Decided here, over the caches as of its turn: a fixed mark never changes once its thing is made.
-		unlinkRefusal(this.#c, { thing });
+		// Its own row, read where its link is: the caches leave out a thing an archive holds, its mark with it.
+		if ((await tx.get(this.#t.things, { thing }))!.fixed) throw fixedStays(thing);
 		const last = await this.#linkedOnlyIn(tx, workspace, thing);
 		if (last && expect === "remove") throw lastLink(thing);
 		const archived = last ? undefined : await this.#archivedOnlyElsewhere(tx, workspace, thing);
@@ -681,14 +681,15 @@ export function liveBelowRefusal(c: Reads, parent: string, workspace: string): v
 export function linkRefusal(c: Reads, kinds: TreeKinds, { workspace, thing }: LinkArgs): void {
 	const row = c.things.get({ thing });
 	if (row === undefined) throw invalid("args", `things: no thing ${thing}`);
-	const item = kinds.kind(row.kind);
 	mustBeLive(c, workspace);
 	if (c.links.get({ workspace, thing }) !== undefined) return;
+	// Being fixed is the thing's own, whether its kind is served now or not.
 	if (row.fixed) {
 		throw invalid("args", `things: ${thing} is fixed in its workspace`, {
 			message: messages.message("fixedHereOnly"),
 		});
 	}
+	const item = kinds.kind(row.kind);
 	if (item.value.workspaces === "one" && row.linkCount > 0) {
 		throw invalid("args", `things: a ${row.kind} is linked in one workspace only`);
 	}
@@ -724,14 +725,6 @@ export function putPartyRefusal(c: Reads, { workspace, party }: { readonly works
 	}
 	mustBeLive(c, workspace);
 	placeParty(c, workspace, party);
-}
-
-/**
- * Throws why `thing` may not be unlinked (`TreeWrites.unlink`, for every caller): a fixed thing stays in its workspace
- * until the workspace goes (`fixedStays`).
- */
-function unlinkRefusal(c: Reads, { thing }: { readonly thing: string }): void {
-	if (c.things.get({ thing })?.fixed === true) throw fixedStays(thing);
 }
 
 /** The refusal of an unlink or a move of a fixed thing (target §8, "Fixed things"). */

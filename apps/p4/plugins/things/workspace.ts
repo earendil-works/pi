@@ -300,9 +300,9 @@ export type WorkspaceKind<I = unknown, W extends readonly string[] = readonly st
 
 /**
  * Declares workspace kind `name` (`<plugin>.<name>`, target §8): whether it is a leaf (a session), has a session's
- * agents, who makes it and where (`madeIn`), its make input, its default ticks (the
- * workspace's ticks and Make ticks), whether people and things from above show at first, its app view and its own
- * views' ids. Data only; its hooks come with `workspaceServer`, its look with `workspacePage`.
+ * agents, who makes it and where (`madeIn`), its make input, its default ticks (the workspace's ticks and Make ticks),
+ * whether people and things from above show at first, its app view and its own views' ids. Data only; its hooks come
+ * with `workspaceServer`, its look with `workspacePage`.
  */
 export function defineWorkspace<const I extends Schema, const W extends readonly string[] = readonly []>(
 	name: string,

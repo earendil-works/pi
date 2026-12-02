@@ -16,7 +16,7 @@ export const SERVER: Caller = { kind: "server" };
 export type Asker = Caller | { readonly kind: "agents" };
 
 /** The Agents party as an asker. */
-const THE_AGENTS: Asker = { kind: "agents" };
+export const THE_AGENTS: Asker = { kind: "agents" };
 
 /** The asker of a `Gives` caller key: a caller key's caller (`callerOfKey`), or the Agents party for `agents`. */
 export function askerOfKey(key: string): Asker {

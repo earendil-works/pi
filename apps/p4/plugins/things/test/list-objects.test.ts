@@ -626,6 +626,36 @@ describe("a hidden thing's row", () => {
 });
 
 describe("a fixed thing's rows", () => {
+	it("the link picker contains only things that can be linked; a fixed thing inherited from above is not one", async () => {
+		await w.close(context);
+		({ w, engine } = await worldWithEngine(context, [FIXED_FACET]));
+		store = await w.host.get(ThingsStore, {}, context);
+		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestCrew.name), context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const anna = await person("Anna");
+		// A crew Anna made (its fixed board), a workspace below it, a plain board in the crew: Link above and below.
+		const crew = await store.makeWorkspace(
+			{ kind: TestCrew.name, name: "Crew", workspace: pi, input: {}, by: anna.caller },
+			context,
+		);
+		const below = await store.makeWorkspace(
+			{ kind: "things.plain", name: "Below", workspace: crew, input: {}, by: anna.caller },
+			context,
+		);
+		await board(crew, "Movable");
+		await holding<{ name: string; fixed: boolean }>(
+			anna.principal,
+			LinkableList,
+			{ workspace: below, of: "" },
+			async (held) => {
+				assert.deepEqual(
+					held.rows().map(({ name, fixed }) => [name, fixed]),
+					[["Movable", false]],
+				);
+			},
+		);
+	});
+
 	it("are marked `fixed` in the things list and the management listing; a plain thing's are not", async () => {
 		await w.close(context);
 		({ w, engine } = await worldWithEngine(context, [FIXED_FACET]));

@@ -350,8 +350,8 @@ export const WorkspacePages = defineRegistry<readonly WorkspacePage[], ReadonlyM
 
 /**
  * Tells the page how to name, make and show workspaces of workspace kind `Kind` (target §8), and how its fixed things'
- * Settings word why they stay (`fixedLine`). A kind declaring an app
- * view must register it here, without a route of its own (an author's error otherwise: it fails the facet's load).
+ * Settings word why they stay (`fixedLine`). A kind declaring an app view must register it here, without a route of its
+ * own (an author's error otherwise: it fails the facet's load).
  */
 export function workspacePage<W extends WorkspaceKind, const Rs extends readonly unknown[]>(
 	self: FacetSelf,
