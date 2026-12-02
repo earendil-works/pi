@@ -8,7 +8,6 @@
 // fingerprint, an unrehearsed factory's error at its activation, a decision change while its old attempt drains or its
 // successor opens a native).
 
-import { performance } from "node:perf_hooks";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, NOOP_TELEMETRY_METRICS } from "@earendil-works/pi-telemetry";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -725,7 +724,7 @@ describe("what a decision compares a read with", () => {
 	});
 });
 
-// The third review of the hot-path pass (Astra, 2026-11-26): 30 to 33 names; 31 names compare as fast as 30; a changed
+// The third review of the hot-path pass (Astra, 2026-11-26): 30 to 33 names; 31 names compare as 30 do, without expanding again; a changed
 // read walks the listed names, not every grant of the contract.
 describe("the order of a read", () => {
 	/** A decision over `version`, read with an allow of `value` under `under`. */
@@ -986,38 +985,56 @@ describe("the order of a read", () => {
 		expect([Object.getPrototypeOf(admitted), Object.hasOwn(admitted, "__proto__")]).toEqual([Object.prototype, true]);
 	});
 
-	/** A decision over a contract of `n` ticks granting the first `listed`, read `runs` times: its time. */
-	function flags(n: number, listed: number, change: boolean) {
+	/**
+	 * A contract of `n` ticks whose reads are counted (ERNDL-1412: these cases were timing ratios that failed under
+	 * the gates' load): `touched` counts the ticks read out of the version's lists, `expanded` the closures read.
+	 */
+	function countedFlags(n: number) {
 		const codes = Array.from({ length: n }, (_, index) => `f${String(index).padStart(4, "0")}`);
-		const read = reader(versionOf(codes));
-		const granted = codes.slice(0, listed);
-		const values = [0, 1].map((role) => ({ granted, role: change ? role : 0 }));
-		return (runs: number): number => {
-			let sum = 0;
-			const start = performance.now();
-			for (let run = 0; run < runs; run++) sum += (read(values[run % 2]).value as { role: number }).role;
-			const duration = performance.now() - start;
-			expect(sum).toBe(change ? runs / 2 : 0);
-			return duration;
-		};
+		const version = versionOf(codes);
+		const counts = { touched: 0, expanded: 0 };
+		for (const tick of version.ticks) {
+			const { closure } = tick;
+			Object.defineProperty(tick, "closure", {
+				get: () => {
+					counts.expanded++;
+					return closure;
+				},
+			});
+		}
+		const counted = <T>(list: readonly T[]): readonly T[] =>
+			new Proxy(list, {
+				get: (target, key, receiver) => {
+					if (typeof key === "string" && /^\d+$/.test(key)) counts.touched++;
+					return Reflect.get(target, key, receiver);
+				},
+			});
+		Object.defineProperty(version, "ticks", { value: counted(version.ticks) });
+		Object.defineProperty(version, "tickNames", { value: counted(version.tickNames) });
+		return { codes, counts, read: reader(version) };
 	}
 
-	const median = (list: number[]) => list.sort((a, b) => a - b)[Math.floor(list.length / 2)]!;
-
 	it("a changed role granting the first of 4,096 flags walks the listed names, not every flag", () => {
-		const [small, big] = [flags(1, 1, true), flags(4096, 1, true)];
-		small(2000);
-		big(2000);
-		const ratios = Array.from({ length: 7 }, () => big(6000) / small(6000));
-		expect(median(ratios)).toBeLessThan(4);
+		const { codes, counts, read } = countedFlags(4096);
+		const granted = codes.slice(0, 1);
+		read({ granted, role: 1 });
+		counts.touched = 0;
+		for (let role = 0; role < 100; role++) {
+			expect((read({ granted, role }).value as { role: number }).role).toBe(role);
+		}
+		expect(counts).toEqual({ touched: 0, expanded: 1 });
 	});
 
-	it("31 kept names of 2,048 flags compare as fast as 30", () => {
-		const [thirty, thirtyOne] = [flags(2048, 30, false), flags(2048, 31, false)];
-		thirty(100);
-		thirtyOne(100);
-		const ratios = Array.from({ length: 7 }, () => thirtyOne(400) / thirty(400));
-		expect(median(ratios)).toBeLessThan(3);
+	it("30, 31 and 32 kept names of 2,048 flags compare without expanding again", () => {
+		for (const listed of [30, 31, 32]) {
+			const { codes, counts, read } = countedFlags(2048);
+			const granted = codes.slice(0, listed);
+			const first = read({ granted, role: 0 });
+			const expanded = counts.expanded;
+			counts.touched = 0;
+			for (let run = 0; run < 100; run++) expect(read({ granted: [...granted], role: 0 })).toBe(first);
+			expect([listed, counts.touched, counts.expanded]).toEqual([listed, 0, expanded]);
+		}
 	});
 });
 
@@ -2530,8 +2547,10 @@ describe("what a decision keeps (hold memory)", () => {
 	});
 
 	// Found by the review of the hot-path pass (astra2, 2026-11-26): a hash of index bits modulo 31 put the 4,096 roles
-	// of a contract with 43 flags, 31 of them granted to all, into one bucket.
-	it("re-acquiring a known set of names costs as much among 4,096 cached roles as among 256 (ratio guard)", async () => {
+	// of a contract with 43 flags, 31 of them granted to all, into one bucket. Counted, not timed (a ratio of timings
+	// failed under the gates' load, ERNDL-1412): a lookup compares the sets of its bucket, each one `deref` of its weak
+	// reference; the host derefs nothing else per hold that grows with the roles.
+	it("re-acquiring a known set of names compares as many sets among 4,096 cached roles as among 256", async () => {
 		const names = Array.from({ length: 43 }, (_, index) => `g${String(index).padStart(2, "0")}`);
 		const Roles = remote("heap.roles", {
 			version: 1,
@@ -2553,7 +2572,9 @@ describe("what a decision keeps (hold memory)", () => {
 		await h.load([{ name: "@test/roles", facet }], context);
 		const kept: ReadonlySet<string>[] = [];
 		let id = 0;
-		const median: number[] = [];
+		const derefs: number[] = [];
+		const deref = WeakRef.prototype.deref;
+		let counted = 0;
 		try {
 			for (const size of [256, 4096]) {
 				for (let mask = kept.length; mask < size; mask++) {
@@ -2562,25 +2583,25 @@ describe("what a decision keeps (hold memory)", () => {
 					held.release();
 				}
 				const hot = size - (1 << Math.floor(Math.log2(size) / 2));
-				const times: number[] = [];
-				for (let round = 0; round < 6; round++) {
-					const start = performance.now();
-					for (let call = 0; call < 200; call++) {
-						const held = await h.get(Roles, { id: id++, mask: hot }, context);
-						expect(held.granted).toBe(kept[hot]);
-						held.release();
-					}
-					times.push(performance.now() - start);
+				counted = 0;
+				WeakRef.prototype.deref = function (this: WeakRef<WeakKey>) {
+					counted++;
+					return deref.call(this);
+				};
+				for (let call = 0; call < 200; call++) {
+					const held = await h.get(Roles, { id: id++, mask: hot }, context);
+					expect(held.granted).toBe(kept[hot]);
+					held.release();
 				}
-				median.push(times.slice(1).sort((a, b) => a - b)[2]!);
+				WeakRef.prototype.deref = deref;
+				derefs.push(counted);
 			}
 		} finally {
+			WeakRef.prototype.deref = deref;
 			await h.close(context);
 		}
-		// Measured 0.8 on the base of the pass, 4.75 with the saturated hash. It failed once at 2.12 under a gate's load
-		// (ERNDL-1304 round 4; three reruns clean): if it fails again, change what it measures (the bucket comparisons,
-		// or the ratio of the minima), not the limit.
-		expect(median[1]! / median[0]!).toBeLessThan(2);
+		// With the saturated hash a lookup among 4,096 compared thousands of sets.
+		expect(derefs[1]).toBe(derefs[0]);
 	}, 60_000);
 
 	it("an admitted object held over a link, its admission reading one reference: under 14 KiB at both ends", async () => {
