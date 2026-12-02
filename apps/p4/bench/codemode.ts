@@ -7,7 +7,8 @@
 //   nested call, each settled while they run (a worker thread with its VM each: no parking); another conversation's
 //   answer while three scripts compute, against one while none does; settled once they ended.
 // - In this process, Durable with code mode (`plugins/harness/codemode.ts`) on SQLite: a script that made 10 or 100
-//   calls, cut off by a close in its next call, from the reopen until it runs live again (the journal replayed).
+//   calls, cut off by a close in its next call (not safe to replay: it answers `interrupted`), from the reopen until
+//   the script makes its next call live (the journal replayed).
 // The worker rows carry the 55 MiB budget in a release run (`--release`; from source a worker reads near twice a
 // release's: no budget), and such a run exits non-zero when a worker passed it.
 // A quick run (`P4_BENCH_QUICK=1`) starts 3 workers instead of 10 and times fewer scripts and replays.
@@ -89,6 +90,8 @@ async function workers(): Promise<void> {
 			results.time("a script, send to settled, every worker at once (the first: the wasm compiled)", later, {
 				cold: first,
 			});
+			// The first makes the other conversation: not timed.
+			await benchCommand(fleet.dataDir, "cmbench.ping");
 			const idlePing = await benchCommand(fleet.dataDir, "cmbench.ping");
 			const phases = Date.now();
 			for (const [name, command] of [
@@ -116,7 +119,7 @@ async function workers(): Promise<void> {
 
 /**
  * A script that made `calls` calls and was cut off in its next one by a close, reopened `REPLAYS` times: from the
- * reopen until its next call runs again, live (the journal replayed), ms.
+ * reopen until it makes its next call live (the journal replayed), ms.
  */
 async function replays(calls: number): Promise<number[]> {
 	const times: number[] = [];
@@ -131,10 +134,11 @@ async function replays(calls: number): Promise<number[]> {
 	return times;
 }
 
-/** One replay of a script with `calls` journaled calls, on `file`: from the reopen until its next call runs again. */
+/** One replay of a script with `calls` journaled calls, on `file`: from the reopen until its next live call. */
 async function replay(file: string, calls: number): Promise<number> {
 	const faux = fauxProvider({ provider: "faux", models: [{ id: "m1" }] });
-	let blocked = Promise.withResolvers<void>();
+	const blocked = Promise.withResolvers<void>();
+	const live = Promise.withResolvers<void>();
 	const tools = defineExtension({
 		name: "bench.tools",
 		tools: [
@@ -146,21 +150,35 @@ async function replay(file: string, calls: number): Promise<number> {
 				replay: "safe",
 				execute: async () => ({ output: [{ type: "text", text: "ok" }], structuredOutput: "ok" }),
 			}),
+			// Not safe to replay: cut off by the close, it answers `interrupted` after the reopen, and the script goes on.
 			defineTool({
 				name: "block",
 				description: "Waits until the harness closes.",
 				parameters: obj({}),
 				structuredOutputSchema: str(),
-				replay: "safe",
 				execute: async (_args, _api, ctx: Context) => {
 					blocked.resolve();
 					await untilAborted(ctx);
 					throw new Error("closed");
 				},
 			}),
+			defineTool({
+				name: "mark",
+				description: "Marks that the script runs live.",
+				parameters: obj({}),
+				structuredOutputSchema: str(),
+				execute: async () => {
+					live.resolve();
+					return { output: [{ type: "text", text: "ok" }], structuredOutput: "ok" };
+				},
+			}),
 		],
 	});
-	const code = `for (let i = 0; i < ${calls}; i++) await tools.quick({});\nreturn await tools.block({});`;
+	const code = [
+		`for (let i = 0; i < ${calls}; i++) await tools.quick({});`,
+		"try { await tools.block({}); } catch {}",
+		"return await tools.mark({});",
+	].join("\n");
 	faux.setResponses([fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" })]);
 	const open = async () => {
 		const registry = createRegistry();
@@ -177,11 +195,10 @@ async function replay(file: string, calls: number): Promise<number> {
 	await root.submit({ type: "input", content: "go" }, context);
 	await blocked.promise;
 	await first.close(context);
-	blocked = Promise.withResolvers<void>();
 	faux.setResponses([fauxAssistantMessage([fauxText("done")])]);
 	const reopening = performance.now();
 	const second = await open();
-	await blocked.promise;
+	await live.promise;
 	const took = performance.now() - reopening;
 	await second.close(context);
 	return took;

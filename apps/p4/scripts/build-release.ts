@@ -264,8 +264,8 @@ const EAGER_INPUTS = [/\/node_modules\/ws\//];
  * Fails when the build of `output` (`worker.js`, `codemode-worker.js`, `supervisor.js`) imports or holds the server's
  * code anywhere, the chunks it loads lazily included (esbuild's JS API, Chord's HTTP component, the server side of its
  * workers or its plugin builds), or loads at its start (the entry and the chunks it imports statically) Node's HTTP or
- * `ws`: every session worker would load them for nothing. A chunk loaded lazily may hold them (a provider SDK's, loaded on the
- * first request to its provider).
+ * `ws`: every session worker would load them for nothing. A chunk loaded lazily may hold them (a provider SDK's,
+ * loaded on the first request to its provider).
  */
 export function checkLean(metafile: Pick<Metafile, "outputs">, output: string): void {
 	const entry = Object.keys(metafile.outputs).find((path) => path.endsWith(`/${output}`));

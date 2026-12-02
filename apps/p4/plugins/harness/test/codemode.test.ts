@@ -3,10 +3,10 @@
 // also while nothing is held; a direct tool is offered and callable from scripts; values reach scripts as values, a
 // text-only tool's as a string, its failure as a rejection; no `models.*`; each script runs in a worker thread of its
 // own, none before the first script, gone once it ended; a tick taken back mid-script refuses the next call and changes
-// no offered tool or system entry; a script survives a reload of the harness by replay (finished calls not run again, a
-// safe one cut off run again, an unsafe one `interrupted`), also while it waits on a parked nested call, which holds its
-// invocation; a computing script blocks no other conversation, Stop ends it at once, `timeout_ms` at its deadline, the
-// heap cap with an out-of-memory error; a changed heap cap ends an interrupted script ("the sandbox changed"); the
+// no offered tool or system entry; a script survives a reload of the harness by replay (finished calls not run again,
+// a safe one cut off run again, an unsafe one `interrupted`), also while it waits on a parked nested call, which holds
+// its invocation; a computing script blocks no other conversation, Stop ends it at once, `timeout_ms` at its deadline,
+// the heap cap with an out-of-memory error; a changed heap cap ends an interrupted script ("the sandbox changed"); the
 // sandbox and the harness are collected after close. Tutorial chapter 02 runs through code mode on the notes plugin's
 // real part (`kindServer`: real references, held as the session's worker) installed as the harness installs it.
 

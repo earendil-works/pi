@@ -1,6 +1,7 @@
-// How the harness installs a kind part's tool (`installed-tool.ts`, target §6, decision 149): a tool without `direct` is
-// installed deferred and for scripts only, everything else as the part gave it; a direct tool as it is; a `main` tool
-// refuses a call in a subagent's conversation, model-issued or nested in a script there, and runs in a top-level one.
+// How the harness installs a kind part's tool (`installed-tool.ts`, target §6, decision 149): a tool without `direct`
+// is installed deferred and for scripts only, everything else as the part gave it; a direct tool as it is; a `main`
+// tool refuses a call in a subagent's conversation, model-issued or nested in a script there, and runs in a top-level
+// one.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

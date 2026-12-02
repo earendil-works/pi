@@ -4,9 +4,10 @@
 // (`HarnessPlugins`). At open the harness's own extensions and the always-installed ones are installed (code mode, the
 // `HarnessPlugins` ones, image fitting); each kind's part is called with every held thing of its kind (also none) and
 // its extension is installed under the kind's name (`installs.ts`: one owner per name, departures before arrivals,
-// never reordered), its tools behind code mode unless direct (`installed-tool.ts`). A part is another plugin's code: every call into it is guarded per kind. An effect runs once per
-// kind and part function, after the extension that holds the part's new tasks back is installed; once it ran, those
-// tasks are installed. Providers of the installed kinds compose into a new `Models` when they change.
+// never reordered), its tools behind code mode unless direct (`installed-tool.ts`). A part is another plugin's code:
+// every call into it is guarded per kind. An effect runs once per kind and part function, after the extension that
+// holds the part's new tasks back is installed; once it ran, those tasks are installed. Providers of the installed
+// kinds compose into a new `Models` when they change.
 
 import { BACKGROUND_CONTEXT, type Context, reportError, type TableItem, withCancel } from "@earendil-works/p4/v1";
 import {

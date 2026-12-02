@@ -30,8 +30,8 @@ export const workerSandbox: SandboxFactory = ({ worker }) =>
 	});
 
 /**
- * The harness's code mode, the extension it installs first: Durable's, without `models.*` (models come only through the
- * session's logins), its sandbox made by `make` from `codemode` at the first script.
+ * The harness's code mode, the extension it installs first: Durable's, without `models.*` (models come only through
+ * the session's logins), its sandbox made by `make` from `codemode` at the first script.
  */
 export function sessionCodemode(codemode: WorkerRuntime["codemode"], make: SandboxFactory): Extension {
 	let sandbox: CodemodeSandboxBase | undefined;
