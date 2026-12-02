@@ -638,10 +638,13 @@ export default defineFacet(() => {
 		await letIn(t.host, "s1", owner, context);
 		const runtime = (await t.host.registry(ServerRuntime, context)).value;
 		const delivered = runtime.workerReported;
-		// A wrap's channel holding the session's exits only.
+		// A wrap's channel holding the session's exits from the stop on. An exit before it is delivered: a worker started
+		// before the probe's hold reached it may idle out first (300 ms here), and its exit is no part of this case
+		// (ERNDL-1412: held, it was delivered as the stopped worker's).
 		const held: WorkerPluginsReport[] = [];
+		let holding = false;
 		runtime.workerReported = (session, report) => {
-			if (session === "s1" && report.kind === "exited") held.push(report);
+			if (holding && session === "s1" && report.kind === "exited") held.push(report);
 			else delivered(session, report);
 		};
 		const probe = await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
@@ -655,6 +658,7 @@ export default defineFacet(() => {
 		const attached = await runtime.plugins.failures(observer, context);
 		try {
 			const runner = (await t.host.registry(WorkerRunners, context)).value!;
+			holding = true;
 			await runner.stop("s1");
 			runner.retry("s1");
 			// The probe answers from the next worker once it is ready: its `ready` was delivered.
