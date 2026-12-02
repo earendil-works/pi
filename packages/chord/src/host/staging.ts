@@ -44,6 +44,7 @@ import {
 	namedQueryExpected,
 	oneSource,
 	ownOrderedRefused,
+	pagesOf,
 	tableExpected,
 	undeclaredTable,
 } from "./read-declarations.ts";
@@ -469,16 +470,17 @@ class RecordingSelf {
 		return this.#recorded({ kind: "reads", sources: [args] });
 	}
 
-	list(name: unknown, sources: unknown, options: unknown): never {
+	list(name: unknown, sources: unknown, options?: unknown): never {
 		this.#assertDeclaring("list");
 		const { label } = this.#object;
-		firstOf(label, "list", options);
+		pagesOf(label, options);
 		if (this.#ownOrdered !== undefined && sources === this.#ownOrdered) throw ownOrderedRefused(label);
 		const query = sources === INERT_ORDERED ? undefined : oneSource(label, sources)[0];
 		const listed = listName(label, name, this.#listed);
 		if (query !== undefined) this.#checkNamed(query, `list "${listed}"`);
 		const value = this.#recorded(listNode(listed, NO_ITEMS));
-		// `{ value, more }`: its `value` the recorded list, as are its other properties (nothing reads them).
+		// `{ value, more }` (or a whole list's `{ value }`): its `value` the recorded list, as are its other properties
+		// (nothing reads them).
 		return inert(() => value);
 	}
 

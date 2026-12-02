@@ -5,6 +5,7 @@
 // is driven here by a stub source; the list over a real one: `ordered-list.test.ts`. Over a source of the owner's
 // values (ERNDL-1381) it projects only the values it shows, the first past its end and a search's probes, each counted
 // as it is made, and keeps no other projection. Its source's new input (ERNDL-1399) starts it again as a first page.
+// A whole list's window (ERNDL-1411) is every row from its first value, with no end.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -71,8 +72,11 @@ class StubSource {
 	}
 }
 
-/** A window of pages of `first` over `source`, its list's value kept by the changes it is told (checked by its ops). */
-async function windowOn(source: StubSource, first: number, from: OrderedFrom = { kind: "first" }, asked = 0) {
+/**
+ * A window of pages of `first` (or of the whole list) over `source`, its list's value kept by the changes it is told
+ * (checked by its ops).
+ */
+async function windowOn(source: StubSource, first: number | "whole", from: OrderedFrom = { kind: "first" }, asked = 0) {
 	const { context, counts } = await metered();
 	const told: OrderedChange[] = [];
 	let value: { rows: Row[]; moreAfter: boolean } | undefined;
@@ -81,7 +85,7 @@ async function windowOn(source: StubSource, first: number, from: OrderedFrom = {
 	const window: OrderedWindow = new OrderedWindow(
 		source as unknown as OrderedSource,
 		{ kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data, input: undefined },
-		first,
+		first === "whole" ? { kind: "whole" } : { kind: "pages", first },
 		from,
 		asked,
 		{
@@ -398,6 +402,34 @@ describe("a change of the source", () => {
 	});
 });
 
+describe("a whole list's window (ERNDL-1411)", () => {
+	it("is every row from its first value, with no end, whatever pages were asked", async () => {
+		const w = await windowOn(new StubSource(rowsOf("abcdefg")), "whole");
+		expect([w.value, w.window.end]).toEqual([{ rows: rowsOf("abcdefg"), moreAfter: false }, undefined]);
+		const asked = await windowOn(new StubSource(rowsOf("abcdefg")), "whole", { kind: "first" }, 2);
+		expect([asked.value, asked.window.end]).toEqual([{ rows: rowsOf("abcdefg"), moreAfter: false }, undefined]);
+	});
+
+	it("takes every row a change brings, in front, between and behind, and a row taken out anywhere", async () => {
+		const source = new StubSource(rowsOf("bdf"));
+		const w = await windowOn(source, "whole");
+		source.set([...source.rows, row("a"), row("c"), row("z")]);
+		expect(w.value).toEqual({ rows: rowsOf("abcdfz"), moreAfter: false });
+		source.set(source.rows.filter((each) => each.id !== "z"));
+		expect(w.value).toEqual({ rows: rowsOf("abcdf"), moreAfter: false });
+		expect(w.window.end).toBeUndefined();
+	});
+
+	it("takes every row of the value after a failure", async () => {
+		const source = new StubSource(rowsOf("ab"));
+		const w = await windowOn(source, "whole");
+		w.window.sourceFailed("down");
+		expect(w.failures).toEqual(["down"]);
+		source.set(rowsOf("abcdefgh"));
+		expect(w.value).toEqual({ rows: rowsOf("abcdefgh"), moreAfter: false });
+	});
+});
+
 describe("more", () => {
 	it("reads the next page from the source's rows now, the end moved or gone", async () => {
 		const source = new StubSource(rowsOf("abcdefg"));
@@ -562,7 +594,7 @@ describe("cost: the splices a window visits, of a change a real source read", ()
 			const window = new OrderedWindow(
 				counting as unknown as OrderedSource,
 				{ kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data, input: undefined },
-				2,
+				{ kind: "pages", first: 2 },
 				{ kind: "first" },
 				0,
 				{ shown: () => {}, failed: () => {}, retired: () => {}, restarted: () => {} },
@@ -755,7 +787,7 @@ describe("projections of a source over the owner's values (ERNDL-1381)", () => {
 		const window = new OrderedWindow(
 			source,
 			read,
-			2,
+			{ kind: "pages", first: 2 },
 			{ kind: "first" },
 			0,
 			{ shown() {}, failed, retired() {}, restarted() {} },

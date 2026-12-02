@@ -8,6 +8,7 @@ import type { OrderedEnd } from "../contracts/internal.ts";
 import type { JsonValue } from "../json.ts";
 import { type Batch, type FramedOwner, FramedSource } from "../state/internal.ts";
 import type { Position } from "../store/read-plan.ts";
+import type { WindowPages } from "../store/window.ts";
 import {
 	type KeptEnd,
 	ListRequests,
@@ -30,12 +31,12 @@ export type ListOptions = {
 export type ListMemory = { readonly kind: "none" } | KeptEnd;
 
 /**
- * What a list is told of itself besides its read: its name, its page size, what its object keeps of it, and whether its
- * attempt still serves.
+ * What a list is told of itself besides its read: its name, its pages (`first` rows each, or the whole list), what its
+ * object keeps of it, and whether its attempt still serves.
  */
 export type ListKeeping = {
 	readonly name: string;
-	readonly first: number;
+	readonly pages: WindowPages;
 	readonly memory: { memory: ListMemory };
 	readonly serving: () => boolean;
 };
@@ -52,8 +53,8 @@ const NO_MEMORY: ListMemory = { kind: "none" };
 export abstract class ListLifecycle extends FramedSource {
 	/** Its name in its object (`self.list(name, …)`). */
 	readonly name: string;
-	/** The rows of a page. */
-	protected readonly first: number;
+	/** Its pages: `first` rows each, or the whole list at once (no end, no `more`). */
+	protected readonly pages: WindowPages;
 	/** Its `more` requests: what they were asked of, and what its windows took. */
 	protected readonly requests = new ListRequests();
 	/**
@@ -69,7 +70,7 @@ export abstract class ListLifecycle extends FramedSource {
 	constructor(batch: Batch, owner: FramedOwner, kept: ListKeeping) {
 		super(batch, owner);
 		this.name = kept.name;
-		this.first = kept.first;
+		this.pages = kept.pages;
 		this.#kept = kept.memory;
 		this.#serving = kept.serving;
 	}

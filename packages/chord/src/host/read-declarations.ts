@@ -13,6 +13,7 @@ import { LiveQuery } from "../store/live-query.ts";
 import type { ReadSite } from "../store/open-query.ts";
 import type { LiveShape } from "../store/shared-read.ts";
 import type { ChordStore } from "../store/store.ts";
+import type { WindowPages } from "../store/window.ts";
 import { type Blocked, type Parking, waitingOn } from "./dependencies.ts";
 import type { AnyHost } from "./host.ts";
 import { List } from "./list.ts";
@@ -91,13 +92,30 @@ export function namedBuilders(label: string, builders: unknown): NamedBuilder[] 
 	});
 }
 
-/** The page size `{ first: n }` of a live query or a list: a positive integer (a bound is required). */
+/** The page size `{ first: n }` of a live query: a positive integer (a bound is required). */
 export function firstOf(label: string, declaration: string, options: unknown): number {
 	const first: unknown = (options as { readonly first?: unknown } | undefined)?.first;
 	if (!Number.isSafeInteger(first) || (first as number) < 1) {
 		throw new Error(`${label}: self.${declaration}: { first: n } is required, a positive integer`);
 	}
 	return first as number;
+}
+
+/** A whole list's pages: one, every row. */
+const WHOLE: WindowPages = { kind: "whole" };
+
+/**
+ * A list's pages: none given, the whole list (no end, no `more`); else `{ first: n }`, a positive integer.
+ * Options given without it are refused naming both forms.
+ */
+export function pagesOf(label: string, options: unknown): WindowPages {
+	if (options === undefined) return WHOLE;
+	// Plugin code is bundled without type checks: `null` and other values are refused below too.
+	const first: unknown = (options as { readonly first?: unknown } | null)?.first;
+	if (!Number.isSafeInteger(first) || (first as number) < 1) {
+		throw new Error(`${label}: self.list: { first: n } is a positive integer; omit the options for a whole list`);
+	}
+	return { kind: "pages", first: first as number };
 }
 
 /** Checks a list's name (non-empty, once per object: its end is kept by it) and remembers it in `listed`. */
@@ -263,12 +281,12 @@ export function listReader(
 	at: ReaderSite,
 	name: string,
 	source: readonly [unknown, unknown],
-	first: number,
+	pages: WindowPages,
 	memory: { memory: ListMemory },
 	serving: () => boolean,
 ): { readonly reader: Reader; readonly list: List } {
 	const given = givenQuery(at, `list "${name}"`, source[0], source[1]);
-	const kept = { name, first, memory, serving };
+	const kept = { name, pages, memory, serving };
 	const list = new List(at.site, new ReaderOwner(at, given), given.handle, kept);
 	return { reader: new Reader(given, list, at.wake), list };
 }
@@ -281,11 +299,11 @@ export function orderedListReader(
 	at: OrderedSite,
 	name: string,
 	member: ReferenceOrdered,
-	first: number,
+	pages: WindowPages,
 	memory: { memory: ListMemory },
 	serving: () => boolean,
 ): { readonly reader: Reader<OrderedSource>; readonly list: OrderedList } {
-	const kept = { name, first, memory, serving };
+	const kept = { name, pages, memory, serving };
 	const list = new OrderedList(at.batch, new OrderedListOwner(at, member), member, kept);
 	return { reader: new Reader(new GivenOrdered(member), list, at.wake), list };
 }

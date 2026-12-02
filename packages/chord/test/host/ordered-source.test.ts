@@ -1013,7 +1013,7 @@ async function projectedOn(values: string[], first: number) {
 	const window = new OrderedWindow(
 		source,
 		read,
-		first,
+		{ kind: "pages", first },
 		{ kind: "first" },
 		0,
 		{ shown() {}, failed() {}, retired() {}, restarted() {} },
@@ -1127,7 +1127,7 @@ describe("a source over the owner's values (ERNDL-1381)", () => {
 		const plainWindow = new OrderedWindow(
 			plainSource,
 			read,
-			5,
+			{ kind: "pages", first: 5 },
 			{ kind: "first" },
 			0,
 			{ shown() {}, failed() {}, retired() {}, restarted() {} },

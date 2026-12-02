@@ -23,6 +23,7 @@ import {
 } from "../contracts/internal.ts";
 import type { Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
+import type { WindowPages } from "../store/window.ts";
 import { spliced } from "../store/window-rows.ts";
 import { chordMetrics } from "../telemetry.ts";
 import { type SpliceKeys, spliceOps } from "./list-ops.ts";
@@ -68,7 +69,7 @@ export class OrderedWindow implements RowsListener {
 	readonly source: OrderedSource;
 	/** The context its list reads under: its work is counted there. */
 	readonly context: Context;
-	readonly #first: number;
+	readonly #pages: WindowPages;
 	readonly #owner: OrderedWindowOwner;
 	/** The member's order and key. */
 	readonly #data: OrderedData;
@@ -95,7 +96,7 @@ export class OrderedWindow implements RowsListener {
 	constructor(
 		source: OrderedSource,
 		read: OrderedRead,
-		first: number,
+		pages: WindowPages,
 		from: OrderedFrom,
 		asked: number,
 		owner: OrderedWindowOwner,
@@ -103,7 +104,7 @@ export class OrderedWindow implements RowsListener {
 	) {
 		this.source = source;
 		this.#read = read;
-		this.#first = first;
+		this.#pages = pages;
 		this.#firstPage = from.kind === "first";
 		this.#end = from.kind === "end" ? from.end : undefined;
 		this.#asked = asked;
@@ -271,12 +272,12 @@ export class OrderedWindow implements RowsListener {
 		// follows; a kept end with no page asked stays.
 		let moves: boolean;
 		if (this.#firstPage) {
-			count = Math.min(this.#first * (1 + asked), rows.length);
+			count = pageRows(this.#pages, 1 + asked, rows.length);
 			moves = true;
 		} else {
 			count = this.#through(rows);
 			moves = asked > 0 && this.#end !== undefined;
-			if (moves) count = Math.min(count + asked * this.#first, rows.length);
+			if (moves) count = Math.min(count + pageRows(this.#pages, asked, rows.length), rows.length);
 		}
 		// Projected before anything changes: a `project` that throws leaves the window as it was.
 		const shown = this.#rowsOf(rows, 0, count);
@@ -390,7 +391,7 @@ export class OrderedWindow implements RowsListener {
 		const rows = this.source.rows!;
 		const before = this.#rows!;
 		if (this.#end === undefined) return [];
-		const count = Math.min(before.length + this.#first, rows.length);
+		const count = Math.min(before.length + pageRows(this.#pages, 1, rows.length), rows.length);
 		const behind = this.#rowsOf(rows, before.length, count);
 		// With rows behind the new end, `first` rows came: the last of them is the end.
 		this.#end = count < rows.length ? endOf(this.#data, fields(behind[behind.length - 1])) : undefined;
@@ -501,4 +502,9 @@ class RowKeys implements SpliceKeys<WindowSplice> {
 	sameKey(splice: WindowSplice): boolean {
 		return sameKey(this.#data, fields(splice.before[splice.at]), fields(splice.inserted[0]));
 	}
+}
+
+/** The rows `count` pages take of a source of `total` rows: every row for a whole list. */
+function pageRows(pages: WindowPages, count: number, total: number): number {
+	return pages.kind === "whole" ? total : Math.min(pages.first * count, total);
 }

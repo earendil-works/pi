@@ -49,9 +49,10 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 		this.#settle();
 		const read = this.#readOf(source);
 		const asked = this.requests.reading(read);
-		const kept = this.keptFor(read);
+		// A whole list always opens whole: an end kept by paged code before it (a reload) would cut it there.
+		const kept = this.pages.kind === "whole" ? undefined : this.keptFor(read);
 		const from = kept?.kind === "ordered" ? ({ kind: "end", end: kept.end } as const) : ({ kind: "first" } as const);
-		const window = new OrderedWindow(source, read, this.first, from, asked, this, context);
+		const window = new OrderedWindow(source, read, this.pages, from, asked, this, context);
 		this.#next = window;
 		const settled = Promise.withResolvers<void>();
 		this.#settled = settled;

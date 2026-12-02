@@ -277,6 +277,15 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `host/adapted.ts`, a reference's last values in `host/reference.ts`); tests in `test/host/adapted.test.ts` (the
   describe "a replacement of a removed method gets the object's current members"), `test/contracts/accepts.test.ts`,
   `contract.test.ts`, `test/data/args.test.ts`, `test/remote/remote-object.test.ts`; example 89.
+- **A list read whole** (built 2026-12-02, no slice of its own; ERNDL-1411): `self.list(name, source)` without options
+  over a named query or an ordered member, `WholeList<T>` (`host/attempt.ts`, exported by `host/index.ts`); its pages
+  `WindowPages` (`store/window.ts`: a whole window's first run reads every row and sets no end, `runWindow`,
+  `loadBehind`), made by `pagesOf` (`host/read-declarations.ts`, also in `host/staging.ts`), carried by
+  `ListLifecycle.pages` (`host/list-lifecycle.ts`), `ListWindow` and `OrderedWindow` (`pageRows`: every row of the
+  source); `host/list.ts` and `host/ordered-list.ts` open it whole, never through a kept end; tests in
+  `test/host/ordered-list.test.ts` and `list.test.ts` (the describes "a whole list ..."), `ordered-window.test.ts`,
+  `read-declarations.test.ts`, `staging.test.ts`, `attempt.test.ts`, `test/store/window.test.ts`;
+  `test/bench/ordered-list.ts`'s modes `whole` and `whole-sql`; example 99.
 
 ## The slices
 

@@ -163,6 +163,11 @@ await store.sessions.visible.page(args, 100, ctx, { after })    // not live: for
   remote object per screen, with the screen's own id in its params (a fresh id is a fresh list). Never chain
   `liveQuery` calls or page methods to build a list, and never read "the first n" with a growing n: a row that moves
   would leave a gap. `moreAfter` may be stale after a delete: a `more` that loads nothing turns it false.
+- **A list a screen shows whole is `self.list` without options.** `self.list("notes", [[store.notes.of, { notebook
+  }]])` returns `{ value }`: every row from the first value, `moreAfter` always false, no `more`. It is a list in
+  everything else (followed only while watched, each change as row diffs). Each open one holds every row it shows (a
+  SQL list stores, keys and decodes each one), so read whole what a screen shows whole (a tree's level, a notebook's
+  notes), and page what can grow without bound. Never write "whole" as a huge `first`.
 - **A source of access fails closed.** A read that decides what someone may see throws when it has `more` rows
   than it read.
 
@@ -170,7 +175,8 @@ await store.sessions.visible.page(args, 100, ctx, { after })    // not live: for
 
 When another runtime keeps the rows of a list in memory, in order (an access index, a view of cached records), it
 offers them as an ordered member: `rows: ordered(Row, { key: ["id"], order: ["hidden", "name"] })` in a `local`
-contract, implemented by `self.ordered(attach)`, and screens list it with `self.list("rows", ref.rows, { first })`.
+contract, implemented by `self.ordered(attach)`, and screens list it with `self.list("rows", ref.rows, { first })`,
+or whole with `self.list("rows", ref.rows)`.
 
 ```ts
 rows: self.ordered(async (observer) => {

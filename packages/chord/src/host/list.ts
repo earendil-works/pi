@@ -61,10 +61,11 @@ export class List extends ListLifecycle implements Reading<NamedTarget> {
 		};
 		// Which query it reads now: its provider is live (a target was built).
 		const read = readKeyOf(target, this.#handle.identity());
-		const window: ListWindow = new ListWindow(this.#site, target, read, this.first, owner, context);
+		const window: ListWindow = new ListWindow(this.#site, target, read, this.pages, owner, context);
 		this.#next = window;
 		const asked = this.requests.reading(read);
-		const kept = this.keptFor(read);
+		// A whole list always opens whole: an end kept by paged code before it (a reload) would cut it there.
+		const kept = this.pages.kind === "whole" ? undefined : this.keptFor(read);
 		return window.open(kept?.kind === "query" ? { kind: "end", end: kept.end, asked } : { kind: "first", asked });
 	}
 

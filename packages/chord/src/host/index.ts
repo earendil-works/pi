@@ -12,6 +12,7 @@ export type {
 	QueryBuilders,
 	Self,
 	StoreSelf,
+	WholeList,
 } from "./attempt.ts";
 export type { Ctx } from "./ctx.ts";
 export { defineFacet, type Facet, type FacetHost, type FacetSelf, type ServeOptions } from "./facet.ts";

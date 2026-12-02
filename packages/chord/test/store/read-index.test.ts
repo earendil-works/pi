@@ -672,7 +672,12 @@ describe("a list window's keys (D61)", () => {
 			.where((i) => eq(i.kind, "a"))
 			.orderBy((i) => i.at, "desc");
 		const plan = new ReadPlan(q, table, {}, "rows", store.reads);
-		const read = new Read(plan, { kind: "window", first: 10, from: { kind: "first", asked: 0 } }, { adopt() {} }, 0);
+		const read = new Read(
+			plan,
+			{ kind: "window", pages: { kind: "pages", first: 10 }, from: { kind: "first", asked: 0 } },
+			{ adopt() {} },
+			0,
+		);
 		const index = new ReadIndex();
 		index.add(read);
 		/** A reader whose runs return `rows`. */
@@ -834,7 +839,7 @@ describe("a list window's keys (D61)", () => {
 			await keeper.read({ kind: "rows", range: { limit: 10 } }, { adopt: () => {} }).load(BACKGROUND_CONTEXT);
 			const query = opened("a");
 			const window = query.read(
-				{ kind: "window", first: 10, from: { kind: "first", asked: 0 } },
+				{ kind: "window", pages: { kind: "pages", first: 10 }, from: { kind: "first", asked: 0 } },
 				{ adopt: () => {} },
 			);
 			await window.load(BACKGROUND_CONTEXT);
@@ -865,7 +870,9 @@ describe("a list window's keys (D61)", () => {
 				if (run.kind === "window") shown = run.rows.map((row) => row.id);
 			},
 		};
-		await query.read({ kind: "window", first: 10, from: { kind: "first", asked: 0 } }, sink).load(BACKGROUND_CONTEXT);
+		await query
+			.read({ kind: "window", pages: { kind: "pages", first: 10 }, from: { kind: "first", asked: 0 } }, sink)
+			.load(BACKGROUND_CONTEXT);
 		await grouped(
 			(c) => c.put({ id: 10, kind: "a", at: 10 }),
 			(c) => c.put({ id: 11, kind: "a", at: 11 }),
