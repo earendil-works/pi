@@ -1293,11 +1293,15 @@ problem and recommendation.
        above, brings back exactly what that archive took, and each archived workspace between with what is at it (not
        their other children); one commit each, no job and no half state. The archived children and roots lists read the
        store: a source of the visible archived children, recomputed by three statements and judged by the same access
-       rules, while the fold is open. `Things.archivedOf` answers a boolean by two keyed reads and has no bound of its
-       own (server code only; a wire caller is bounded at its own method). Rejected: archived readable as before through
-       a second access path over archived rows (a second residency, ERNDL-1355's, rejected before); the earlier mark
-       that decided no access (it kept every archived row in memory for good); a tick on the workspace itself; a per-row
-       mark from the session family member.
+       rules, while the fold is open, read again only after an archive, a restore or the removal of an archived
+       workspace that changes it (the only writes of archived rows a caller makes, so the caches never need to tell one)
+       and when who is present above it changes. A row's stamp is the archive that holds it out: a row about a session's
+       agent sits in a workspace too, and restoring one of the two while the other stays archived gives it the other's
+       value. Marks follow their row, also a thing's archived with its last live links. `Things.archivedOf` answers a
+       boolean by two keyed reads and has no bound of its own (server code only; a wire caller is bounded at its own
+       method). Rejected: archived readable as before through a second access path over archived rows (a second
+       residency, ERNDL-1355's, rejected before); the earlier mark that decided no access (it kept every archived row in
+       memory for good); a tick on the workspace itself; a per-row mark from the session family member.
      - **`moveThing`** is one commit on the destination's `Workspace`: Link at both ends, the caller let in on the thing
        at `from`, the thing not hidden on the way when `from` is above (a sideways move has no way down to hide it on),
        not linked here already, the nearest-stacking rule; a workspace is never moved (79). Rejected: refusing sideways

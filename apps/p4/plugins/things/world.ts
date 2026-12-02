@@ -46,7 +46,7 @@ import { entriesOfRow, personOf } from "./entries.ts";
 import { FiledBelow } from "./filed-below.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import { type ComputedSource, type KeyedSource, type ListReads, rootRows, rowsSpecOf } from "./list-rows.ts";
-import { ListWatches } from "./list-watches.ts";
+import { ListWatches, placed } from "./list-watches.ts";
 import { type ChildRow, ChildRowOrder } from "./lists.ts";
 import { locatedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
@@ -407,6 +407,7 @@ export class World {
 		this.#roots.add(list);
 		const unwatch = this.#watches.roots({
 			person,
+			archived: false,
 			parties: this.#partiesOf(person),
 			shows: (workspace) => list.rows.some((row) => row.workspace === workspace),
 			ask: () => this.#askList(list),
@@ -435,7 +436,13 @@ export class World {
 		const ask = () => queueMicrotask(() => void this.#reread(list));
 		const unwatch =
 			source.of === "roots"
-				? this.#watches.roots({ person: source.person, parties: this.#partiesOf(source.person), shows: NONE, ask })
+				? this.#watches.roots({
+						person: source.person,
+						archived: true,
+						parties: this.#partiesOf(source.person),
+						shows: NONE,
+						ask,
+					})
 				: this.#watches.children({ workspace: source.workspace, person: source.person, ask });
 		this.#archived.add(list);
 		const detach = () => {
@@ -632,18 +639,37 @@ export class World {
 		pending: Pending,
 	): void {
 		const parties = new Set<string>();
-		for (const { before, after } of members) parties.add((after ?? before)!.partyKey);
-		for (const { before, after } of switches) parties.add((after ?? before)!.itemKey);
+		const presence = new Set<string>();
+		for (const { before, after } of members) {
+			const row = (after ?? before)!;
+			parties.add(row.partyKey);
+			presence.add(row.workspace);
+		}
+		for (const { before, after } of switches) {
+			const row = (after ?? before)!;
+			parties.add(row.itemKey);
+			presence.add(row.workspace);
+		}
+		for (const { before, after } of lines)
+			if (before !== undefined && after !== undefined && placed(before, after)) presence.add(after.workspace);
 		this.#watches.apply(
-			{ parties, persons: pending.persons, lines },
+			{ parties, persons: pending.persons, lines, presence },
 			(person) => this.#partiesOf(person),
-			(workspace) => {
-				for (let at = workspace; at !== ""; at = this.c.workspaces.get({ workspace: at })?.parent ?? "") {
-					if (pending.workspaces.has(at)) return true;
-				}
-				return false;
-			},
+			(workspace) => this.#pathOf(workspace),
 		);
+	}
+
+	/** Workspace `workspace` and those above it, live (the line cache's parents). */
+	*#pathOf(workspace: string): Generator<string> {
+		for (let at = workspace; at !== ""; at = this.c.workspaces.get({ workspace: at })?.parent ?? "") yield at;
+	}
+
+	/**
+	 * An archive, a restore or the removal of an archived workspace committed (the store's write, after its commit):
+	 * the archived children lists of `under` and every archived roots list read again (`list-watches.ts`).
+	 */
+	archivedChanged(under: ReadonlySet<string>): void {
+		if (!this.#closed) this.#watches.archived(under);
 	}
 
 	/** The party keys person `person`'s lists are filed by: their own and their groups'. */

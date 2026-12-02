@@ -297,6 +297,12 @@ export type Changes = {
 	readonly cut: { readonly workspace: string; readonly pathText: string; readonly kind: string }[];
 	/** The workspaces the write cleared: their kinds are told they are gone after it. */
 	readonly cleared: string[];
+	/**
+	 * The live workspaces whose archived children the write changed (an archive, a restore, the removal of an archived
+	 * workspace: the only writes of archived rows a caller makes): their archived folds, and every archived roots list,
+	 * are asked after it (the caches tell nothing of an archived row).
+	 */
+	readonly archivedUnder: Set<string>;
 	readonly retiring: Retiring;
 };
 

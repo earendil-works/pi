@@ -18,12 +18,13 @@ import {
 	RootsList,
 	until,
 } from "@earendil-works/p4/v1";
-import { within } from "../../../test/until.ts";
+import { collected, within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
+import { Workspace } from "../workspace.ts";
 import { refused } from "./kind-server.ts";
-import { TestLeaf } from "./kinds.ts";
-import { type World, world } from "./world.ts";
+import { Board, TestLeaf } from "./kinds.ts";
+import { type World, world, worldWithEngine } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -323,11 +324,31 @@ describe("what the tree's lists cost", () => {
 			await store.putParty({ workspace: away, party: ann.party, source: BY }, context);
 			await store.rename({ thing: other, name: "Elsewhere" }, context);
 			assert.equal(w.count("things.world.archived"), reads);
-			// Right below Team: read again once.
-			const more = await workspace(team, "More");
-			await store.setArchived({ parent: team, thing: more, archived: true }, context);
-			await shows(held, ["Kids", "More"], ctx);
-			assert.equal(w.count("things.world.archived"), reads + 2);
+			// At Team and right below it, what decides no one's presence: a live child made, renamed and reporting its
+			// facts, a thing linked at Team and a tick there, a person put in at a live sibling (Opus, round 8).
+			const live = await workspace(team, "Live");
+			await store.rename({ thing: live, name: "Lively" }, context);
+			for (let i = 0; i < 3; i++)
+				await store.setFacts({ row: live, kind: "things.plain", touchedAt: 100 + i }, context);
+			const plan = await store.make(
+				{ kind: Board.name, name: "Plan", workspace: other, input: {}, by: BY },
+				context,
+			);
+			await store.link({ workspace: team, thing: plan }, context);
+			await store.setTicks(
+				{
+					source: BY,
+					ticks: [{ workspace: team, thing: team, party: ann.party, tick: "managePeople", gives: true }],
+				},
+				context,
+			);
+			const bo = await person("Bo");
+			await store.putParty({ workspace: live, party: bo.party, source: BY }, context);
+			assert.equal(w.count("things.world.archived"), reads);
+			// A child archived right below Team: read again once, after the archive's commit.
+			await store.setArchived({ parent: team, thing: live, archived: true }, context);
+			await shows(held, ["Kids", "Lively"], ctx);
+			assert.equal(w.count("things.world.archived"), reads + 1);
 		});
 	});
 
@@ -345,5 +366,78 @@ describe("what the tree's lists cost", () => {
 			await shows(held, ["Away", "Team"], ctx);
 			assert.equal(w.count("things.world.lists"), asked + 1);
 		});
+	});
+});
+
+describe("the archived folds, told by the writes that change them (Astra, round 8)", () => {
+	it("an archived workspace deleted from its parent's open fold leaves it", async () => {
+		const team = await workspace(pi, "Team");
+		const b = await workspace(team, "B");
+		const owner = (await store.machineOwner({}, context)).person;
+		const principal: P4Principal = { kind: "person", id: owner, name: "Owner" };
+		await store.setArchived({ parent: team, thing: b, archived: true }, context);
+		await holding(principal, ChildrenList, { workspace: team, kinds: "", archived: true }, async (held, ctx) => {
+			assert.deepEqual(names(held.rows()), ["B"]);
+			const parent = await ctx.get(Workspace, { workspace: team });
+			await parent.removeWorkspace!({ workspace: b }, ctx);
+			await shows(held, [], ctx);
+		});
+	});
+
+	it("an archived root appears when restoring its sibling makes their parent live", async () => {
+		const team = await workspace(pi, "Team");
+		const a = await workspace(team, "A");
+		const b = await workspace(team, "B");
+		const ann = await person("Ann", b);
+		await store.setArchived({ parent: pi, thing: team, archived: true }, context);
+		await holding(ann.principal, RootsList, { archived: true }, async (held, ctx) => {
+			assert.deepEqual(names(held.rows()), []);
+			// Team comes back with A; B stays archived right below a live Team, Ann put in there and not at Team.
+			await store.setArchived({ parent: pi, thing: a, archived: false }, context);
+			await shows(held, ["B"], ctx);
+		});
+	});
+
+	it("a live child's activity reports don't read its parent's archived fold again", async () => {
+		const team = await workspace(pi, "Team");
+		const live = await workspace(team, "Live");
+		const gone = await workspace(team, "Gone");
+		const ann = await person("Ann", team);
+		await store.setArchived({ parent: team, thing: gone, archived: true }, context);
+		await holding(ann.principal, ChildrenList, { workspace: team, kinds: "", archived: true }, async (held) => {
+			assert.deepEqual(names(held.rows()), ["Gone"]);
+			const reads = w.count("things.world.archived");
+			for (let i = 0; i < 8; i++)
+				await store.setFacts({ row: live, kind: "things.plain", touchedAt: 123 + i }, context);
+			assert.equal(w.count("things.world.archived"), reads);
+		});
+	});
+
+	it("roots and archived folds detached let go of their observers while the World lives", async () => {
+		const { w: other, engine } = await worldWithEngine(context);
+		try {
+			const things = await other.host.get(ThingsStore, {}, context);
+			const root = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+			const team = await things.makeWorkspace(
+				{ kind: "things.plain", workspace: root, name: "Team", input: {}, by: BY },
+				context,
+			);
+			const ann = await things.createPerson({ name: "Ann", madeBy: BY }, context);
+			await things.putParty({ workspace: team, party: { kind: "person", person: ann }, source: BY }, context);
+			const weak = await (async () => {
+				const observer = { advance() {}, end() {} };
+				const roots = await engine.attachRoots(ann, observer);
+				const fold = await engine.attachArchived(
+					{ of: "children", workspace: team, kinds: [], person: ann },
+					observer,
+				);
+				roots!.detach();
+				fold!.detach();
+				return new WeakRef(observer);
+			})();
+			assert.ok(await collected([weak]));
+		} finally {
+			await other.close(context);
+		}
 	});
 });

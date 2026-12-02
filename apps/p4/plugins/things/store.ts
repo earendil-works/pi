@@ -286,6 +286,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		): Promise<R> => {
 			const retired: Retired[] = [];
 			const signedOut: string[] = [];
+			const archivedUnder = new Set<string>();
 			const result = await self.tx(async (tx) => {
 				if (checked !== undefined) checks.put(tx, checked);
 				const retiring: Retiring = {
@@ -294,7 +295,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					groups: new Set(),
 					workspaces: new Set(),
 				};
-				const changes: Changes = { retired, signedOut, cut: [], cleared: [], retiring };
+				const changes: Changes = {
+					retired,
+					signedOut,
+					cut: [],
+					cleared: [],
+					archivedUnder,
+					retiring,
+				};
 				const result = await fn(tx, changes);
 				// The cleanup's last step, once all the write retires is known: the persons its sources made.
 				await cleanup.settle(tx, changes);
@@ -306,6 +314,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				if (signedOut.length > 0) signOuts.endIn(tx, signedOut);
 				return result;
 			}, ctx);
+			// The archived lists the write changed, which no cache tells: asked now, after its commit.
+			if (archivedUnder.size > 0) world?.archivedChanged(archivedUnder);
 			// The `made` still pending for what the write removed: aborted, once for all of them.
 			if (retired.length > 0 && live !== undefined) {
 				pendingRun.removed(new Set(retired.map((row) => row.thing)), live);
@@ -437,10 +447,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const permission = permitted(caller, (c) => linkHereCheck(args.parent, c));
 				const check = (tx: Tx) => (checked: Checked) => checks.put(tx, checked);
 				return write(
-					(tx) =>
+					(tx, changes) =>
 						archived
-							? archive.archive(tx, args, permission, check(tx))
-							: archive.restore(tx, args, permission, check(tx)),
+							? archive.archive(tx, args, permission, check(tx), changes)
+							: archive.restore(tx, args, permission, check(tx), changes),
 					ctx,
 				);
 			},

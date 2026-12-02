@@ -304,14 +304,18 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 	// The store's archive writes over the probe's tables: no make runs here, and a test names live targets (no check).
 	const archives = new ArchiveWrites(tables, caches, () => false);
 	/** Archives (`archived`) or restores workspace `thing` through `parent` as the store does, in one commit. */
-	const archive = (parent: string, thing: string, archived: boolean) =>
-		self.tx(
+	const archive = async (parent: string, thing: string, archived: boolean) => {
+		const changes = { archivedUnder: new Set<string>() };
+		const after = await self.tx(
 			(tx) =>
 				archived
-					? archives.archive(tx, { parent, thing }, undefined, () => {})
-					: archives.restore(tx, { parent, thing }, undefined, () => {}),
+					? archives.archive(tx, { parent, thing }, undefined, () => {}, changes)
+					: archives.restore(tx, { parent, thing }, undefined, () => {}, changes),
 			context,
 		);
+		world.archivedChanged(changes.archivedUnder);
+		return after;
+	};
 	return {
 		world,
 		self,

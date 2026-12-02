@@ -1026,9 +1026,17 @@ its `made` yet ("still being set up"), since its hook would make things in a wor
   archived. One restored inside an archived workspace brings each archived workspace between back with what is at it
   (its line, links, members, switches, ticks, marks), not their other children: a live workspace's ancestors are live.
   Archiving such a workspace again takes only what is live in it.
+- **A row's stamp is the archive that holds it out.** A row has the workspace it sits in, and a row about a session's
+  agent also that session: archiving either takes it, and it comes back only when both are live. Restoring one of the
+  two while the other stays archived gives the row the other's value, so that one's restore brings it back exactly.
+  Example: Deploy fix's agent put into Ops; Deploy fix archived, then Ops; Deploy fix restored: the agent's row in Ops
+  stays out with Ops, and comes back with it.
 - **Removal:** a workspace's removal clears its archived descendants as the live ones; `removeWorkspace` removes an
-  archived workspace right below as a live one. A thing whose last live link goes while archived links keep it is
-  archived with them; restoring one of them brings it back.
+  archived workspace right below as a live one (Delete in its parent's Archived fold). A thing whose last live link
+  goes while archived links keep it is archived with them, everyone's marks on it too; restoring one of them brings it
+  back.
+- **Only archive, restore and removal write archived rows** of the calls a person or agent makes (renaming or opening
+  an archived workspace is refused as for none): they ask the archived folds they change after their commit.
 - **Server code** reads it for many workspaces at once with `Things.archivedOf({ workspaces })` (`[{ workspace,
   archived: boolean }]`): two keyed reads (the lines, then their ancestors), never the World; ids of no workspace, and
   workspaces below a removed one, are left out. A session's archived is its workspace's (section 9).
@@ -1902,17 +1910,19 @@ Server code asks only the few questions it has (a caller's things of a kind or i
   page offers no Remove, Delete or Move on it whatever its kind. **Child row** (`ChildRow`): `{ workspace, kind, name,
   sort }`; whether it is archived is the list's (a workspace anyone holds is live). `useLocate`'s path rows are child
   rows.
-- **Archived workspaces fold:** `useChildren(workspace, { archived: true })` lists the archived workspaces right below
-  a live one that the caller would be present in, each with Restore for a Link holder there (section 8); `{ archived:
-  false }` (the default) the live ones. `useRoots({ archived: true })` lists the archived workspaces the caller would
-  have as roots (put in there, not present at the live parent). Archived rows are no rows of the World's: the fold's
-  source holds the visible archived children, recomputed from the store by three statements (the archived child lines
-  of the workspace, the caller's parties' member rows at them, their switches) and judged by the same access rules
-  over the workspace's live access, when the fold opens and whenever a change reaches the workspace; a closed fold
-  reads nothing. Each is paged with its own `more` and has **no count** (a count would read every child, and count
-  what the caller may not open). An archived workspace deeper down is reached by restoring the one above it, or by id
-  through the nearest live workspace above. A page showing a workspace that gets archived meanwhile shows it not
-  available (section 21); nothing navigates away.
+- **Archived workspaces fold:** `useChildren(workspace, { archived: true })` lists the archived workspaces right below a
+  live one that the caller would be present in, each with Restore and Delete for a Link holder there (section 8); `{
+  archived: false }` (the default) the live ones. `useRoots({ archived: true })` lists the archived workspaces the
+  caller would have as roots (put in there, not present at the live parent). Archived rows are no rows of the World's:
+  the fold's source holds the visible archived children, recomputed from the store by three statements (the archived
+  child lines of the workspace, the caller's parties' member rows at them, their switches) and judged by the same access
+  rules over the workspace's live access, when the fold opens, after each archive, restore or removal of an archived
+  workspace that changes what is archived right below it (the only writes of archived rows a caller makes; they ask
+  every archived roots list too), and when who is present at or above it or the caller's groups change; a closed fold
+  reads nothing. A row's facts, a rename, a link or a tick never read it again. Each is paged with its own `more` and
+  has **no count** (a count would read every child, and count what the caller may not open). An archived workspace
+  deeper down is reached by restoring the one above it, or by id through the nearest live workspace above. A page
+  showing a workspace that gets archived meanwhile shows it not available (section 21); nothing navigates away.
 - **People here:** `useWorkspacePeople(workspace)` answers paged rows (`PartyRow`) `{ party, key, label, unnamed,
   sort, from: Origin, hidden }` (`key` its `partyKey`, `sort` the label folded) for persons, groups and agent parties
   put in here or coming down, under section 10's rules (a guest sees no other members, only their own row; hidden
@@ -2992,8 +3002,9 @@ it. Opened on a workspace W (`/w/<W>?view=things.admin`) the tree starts at W; a
   count. An open workspace lists:
   - the workspaces right below the caller is present in (`useChildren(ws, { archived: false })`);
   - **Archived**, a fold: the archived workspaces right below the caller would be present in (`useChildren(ws, {
-    archived: true })`; at home `useRoots({ archived: true })`), each with Restore for a Link holder in ws; a closed
-    fold runs nothing;
+    archived: true })`; at home `useRoots({ archived: true })`), each with Restore and Delete for a Link holder in ws
+    (deleting what was archived needs no restore first); a row opens nothing (archived is unreadable until restored);
+    a closed fold runs nothing;
   - the things linked here (`useThings`; for Hide, Link and Manage ticks holders the management listing, bare rows
     marked);
   - **From above** with **Hidden** folded inside (Hide holders only), one paged list: the management listing from above
@@ -3074,7 +3085,7 @@ Super Admin's actions:
 | Move to | a thing linked here, not fixed, not a bare row | let in on it; Link here and at the destination | `moveThing` on the destination; Move here or Link here for a `workspaces: "many"` kind; also by drag and drop |
 | Hide here / Show | a thing, person or group from above | Hide; Manage people | `hideThing`; `hideParty` |
 | Delete, or Remove from here | a thing linked here, not fixed | Link here | Delete when `onlyHere`, else Remove; `unlinkThing({ thing, expect })` |
-| Delete | a workspace right below | Link in its parent | `removeWorkspace({ workspace })` on the parent |
+| Delete | a workspace right below, live or a row of an Archived fold | Link in its parent | `removeWorkspace({ workspace })` on the parent |
 | Archive | a workspace right below | Link in its parent | `archiveWorkspace({ workspace, archived: true })` on the parent; no confirm |
 | Restore | a row of an Archived fold | Link in the fold's workspace | `archiveWorkspace({ workspace, archived: false })` there |
 | Who may | any thing, the workspace itself | Manage ticks (others let in: read-only; a bare row: Manage ticks only) | `ShareAndTicks` |

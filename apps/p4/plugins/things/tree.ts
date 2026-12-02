@@ -183,6 +183,8 @@ export class TreeWrites {
 		if (line.parent === "") throw invalid("args", "things: Pi is never removed");
 		tx.delete(this.#t.workspaces, { workspace });
 		changes.cut.push({ workspace, pathText: line.pathText, kind: line.kind });
+		// An archived one leaves its parent's archived children.
+		if (line.archivedAt !== 0) changes.archivedUnder.add(line.parent);
 		return null;
 	}
 
@@ -214,7 +216,7 @@ export class TreeWrites {
 			}
 		}
 		for (const thing of staying) await this.#countLinks(tx, thing, -1);
-		for (const [thing, value] of archived) tx.update(t.things, { thing }, { archivedAt: value });
+		for (const [thing, value] of archived) this.#archiveThing(tx, thing, value);
 		// Its own groups; the cleanup's last step counts what is written here as gone.
 		await this.#cleanup.retireWorkspace(tx, changes, workspace);
 		for (const thing of going) await this.removeThing(tx, changes, thing);
@@ -293,11 +295,20 @@ export class TreeWrites {
 		if (!last) {
 			await this.#countLinks(tx, thing, -1);
 			// Its last live link gone, its archived ones keep it: archived with them (an archive's restore brings it back).
-			if (archived !== undefined) tx.update(this.#t.things, { thing }, { archivedAt: archived });
+			if (archived !== undefined) this.#archiveThing(tx, thing, archived);
 			return REMOVED;
 		}
 		await this.removeThing(tx, changes, thing);
 		return DELETED;
+	}
+
+	/**
+	 * Archives `thing` with `value`, the archive holding its last links: its row and everyone's marks on it (marks follow
+	 * their row out of memory, as an archive's own do: `archive.ts`).
+	 */
+	#archiveThing(tx: Tx, thing: string, value: number): void {
+		tx.update(this.#t.things, { thing }, { archivedAt: value });
+		tx.updateWhere(this.#t.marks, (m) => and(eq(m.row, thing), eq(m.archivedAt, 0)), { archivedAt: value });
 	}
 
 	/**

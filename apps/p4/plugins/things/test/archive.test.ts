@@ -336,3 +336,66 @@ describe("around an archive", () => {
 		assert.notEqual(caches().things.get({ thing: notes }), undefined);
 	});
 });
+
+describe("a row's stamp is the archive that holds it out (Astra, round 8)", () => {
+	it("a thing archived by its last live link going takes everyone's marks on it out with it", async () => {
+		const a = await workspace(pi, "A");
+		const b = await workspace(pi, "B");
+		const plan = await board(a, "Plan");
+		const ann = await person("Ann", b);
+		await store.link({ workspace: b, thing: plan }, context);
+		await store.setMark({ person: ann.person, workspace: b, row: plan, mark: Pinned.name, value: true }, context);
+		await archive(pi, a);
+		await store.unlink({ workspace: b, thing: plan }, context);
+		const value = lineValue(a)!;
+		assert.deepEqual(
+			valuesOf("things", (row) => row.thing === plan),
+			[value],
+		);
+		assert.deepEqual(
+			valuesOf("marks", (row) => row.row === plan),
+			[value],
+		);
+		assert.equal(caches().marks.index("byRow").get(plan).size, 0);
+		// Its archive's restore brings the thing and its mark back.
+		await archive(pi, a, false);
+		assert.deepEqual(
+			valuesOf("marks", (row) => row.row === plan),
+			[0],
+		);
+	});
+
+	it("restoring one of two archives leaves out a row the other still holds: a session's agent put in a sibling", async () => {
+		const a = await workspace(pi, "A", TestLeaf.name);
+		const b = await workspace(pi, "B");
+		const agent: Party = { kind: "agent", session: a };
+		const inB = (row: Record<string, unknown>) => row.workspace === b && row.partyKey === partyKey(agent);
+		await store.putParty({ workspace: b, party: agent, source: BY }, context);
+		await archive(pi, a);
+		await archive(pi, b);
+		await archive(pi, a, false);
+		// B still holds it out: B's stamp, out of the caches.
+		assert.deepEqual(valuesOf("workspace-members", inB), [lineValue(b)]);
+		assert.equal(caches().members.index("here").get(b).size, 0);
+		await archive(pi, b, false);
+		assert.deepEqual(valuesOf("workspace-members", inB), [0]);
+	});
+
+	it("restoring the sibling first leaves out the row its archived session holds, and the session's restore brings it", async () => {
+		const a = await workspace(pi, "A", TestLeaf.name);
+		const b = await workspace(pi, "B");
+		const agent: Party = { kind: "agent", session: a };
+		const inB = (row: Record<string, unknown>) => row.workspace === b && row.partyKey === partyKey(agent);
+		await store.putParty({ workspace: b, party: agent, source: BY }, context);
+		await archive(pi, b);
+		await archive(pi, a);
+		await archive(pi, b, false);
+		assert.deepEqual(valuesOf("workspace-members", inB), [lineValue(a)]);
+		assert.equal(
+			[...caches().members.index("here").get(b).values()].some((row) => row.partyKey === partyKey(agent)),
+			false,
+		);
+		await archive(pi, a, false);
+		assert.deepEqual(valuesOf("workspace-members", inB), [0]);
+	});
+});
