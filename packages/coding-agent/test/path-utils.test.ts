@@ -76,6 +76,15 @@ describe("path-utils", () => {
 				expect(resolveToCwd("@README.md", cwd)).toBe(join(cwd, "README.md"));
 				expect(resolveToCwd("@/etc/hosts", cwd)).toBe(resolve("/etc/hosts"));
 			});
+
+			it("keeps the @ before a path's next segment only for a directory", () => {
+				writeFileSync(join(cwd, "@src"), "");
+				mkdirSync(join(cwd, "src"));
+
+				expect(resolveToCwd("@src/a.ts", cwd)).toBe(join(cwd, "src", "a.ts"));
+				// The @ of a file named by the whole path is still kept.
+				expect(resolveToCwd("@src", cwd)).toBe(join(cwd, "@src"));
+			});
 		});
 	});
 

@@ -1,4 +1,4 @@
-import { accessSync, constants } from "node:fs";
+import { accessSync, constants, statSync } from "node:fs";
 import { access } from "node:fs/promises";
 import { normalizePath, resolvePath } from "../../utils/paths.ts";
 
@@ -53,11 +53,24 @@ export function resolveToCwd(filePath: string, cwd: string): string {
 	});
 }
 
-/** Whether the path's first segment is an existing entry whose name starts with @, such as `@types`. */
+/**
+ * Whether the path starts with an existing entry whose name starts with @, such as `@types`. When more
+ * segments follow, the entry must be a directory: a file named `@src` must not hide `src/a.ts`.
+ */
 function startsWithAtEntry(filePath: string, cwd: string): boolean {
 	const normalized = normalizePath(filePath, { normalizeUnicodeSpaces: true, expandTilde: false });
 	const firstSegment = normalized.split(/[\\/]/, 1)[0];
-	return firstSegment.length > 1 && firstSegment.startsWith("@") && fileExists(resolvePath(firstSegment, cwd));
+	if (firstSegment.length < 2 || !firstSegment.startsWith("@")) return false;
+	const entry = resolvePath(firstSegment, cwd);
+	return normalized.length > firstSegment.length ? isDirectory(entry) : fileExists(entry);
+}
+
+function isDirectory(filePath: string): boolean {
+	try {
+		return statSync(filePath).isDirectory();
+	} catch {
+		return false;
+	}
 }
 
 export function resolveReadPath(filePath: string, cwd: string): string {
