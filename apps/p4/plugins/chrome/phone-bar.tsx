@@ -4,9 +4,9 @@
 // mounted `TopBarSlot`, "This workspace" when the page has a View menu); the owner's Plugins chip as its icon; the
 // connection only while not connected, with its word; the account button, which opens the account sheet (the person's
 // own page, Sign out). The place and the buttons are touch targets of 48 px (Elanor's x-large size). Phone Back is the
-// browser's history: the sheets are entries of it (`useSheet`), nothing is kept besides. An open View sheet closes
-// through `useSheet` when the page's view changes in place (a home view uninstalled while it showed), so no empty sheet
-// or stranded entry stays.
+// browser's history: the sheets are entries of it (`useSheet`), nothing is kept besides. A View sheet asked for closes
+// through `useSheet` when the page's view changes in place (a home view uninstalled while it showed), open or still
+// opening, so no empty sheet or stranded entry stays.
 
 import { Button, IconButton, Layout, TopNavigation } from "@earendil-works/elanor-react";
 import { AppsIcon, KeyboardArrowDownIcon, PersonIcon, useMe, useMessages, useSheet } from "@earendil-works/p4/v1/web";
@@ -35,17 +35,22 @@ export function PhoneBar(
 	const sheet = useSheet();
 	const me = useMe();
 	const place = (crumbs === undefined ? undefined : ownerName(crumbs)) ?? (home ? t("home") : t("workspaces"));
-	const offers = props.slot || menu !== undefined;
-	// The View sheet is the shown view's: one shown in its place (a home view uninstalled, another picked in place)
-	// closes it, so neither an empty sheet nor its entry stays. A navigation closes it anyway.
-	const viewOpen = sheet.isOpen("view");
+	// The View sheet is the view's it was asked for on: another shown in its place (a home view uninstalled) closes it,
+	// still opening (its entry pushed, the sheet not shown yet: `close` cancels that too) or open, so neither an empty
+	// sheet nor its entry stays. Asked for until its sheet ends; a navigation ends it anyway.
+	const askedOn = useRef<{ readonly view: string | undefined } | undefined>(undefined);
 	const { close } = sheet;
-	const opened = useRef(props.view);
 	useEffect(() => {
-		const changed = opened.current !== props.view;
-		opened.current = props.view;
-		if (changed && viewOpen) close();
-	}, [props.view, viewOpen, close]);
+		if (askedOn.current !== undefined && askedOn.current.view !== props.view) close();
+	}, [props.view, close]);
+	const openView = () => {
+		askedOn.current = { view: props.view };
+		sheet.open("view", {
+			ended: () => {
+				askedOn.current = undefined;
+			},
+		});
+	};
 	return (
 		<>
 			<Layout.Header data-top-bar="phone" render={<TopNavigation.Root className={styles.bar} />}>
@@ -62,13 +67,8 @@ export function PhoneBar(
 					</Button>
 				</TopNavigation.Identity>
 				<TopNavigation.Actions className={styles.actions}>
-					{offers ? (
-						<IconButton
-							aria-label={t("view")}
-							className={styles.touch}
-							data-view-button=""
-							onClick={() => sheet.open("view")}
-						>
+					{props.slot || menu !== undefined ? (
+						<IconButton aria-label={t("view")} className={styles.touch} data-view-button="" onClick={openView}>
 							<AppsIcon />
 						</IconButton>
 					) : null}
