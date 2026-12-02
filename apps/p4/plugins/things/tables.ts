@@ -90,9 +90,10 @@ export const Things = defineTable("things.things", {
 
 /**
  * The tree: each workspace's own line (a workspace is no thing, target §8): its workspace kind, name, own default view
- * (`""`: none), who made it and when; its parent (`""`: Pi, the root), its two defaults, its path from the root (itself
- * last), also as text (each id and a `/`): children by parent, a subtree by the text's prefix (decision 107); its
- * row facts (a session's activity and summary); and its archive (see the file's head).
+ * (`""`: none), who made it and when; its parent (`""`: Pi, the root), its two defaults, its path from the root as text
+ * (each id and a `/`, itself last; `pathOf` reads it as ids): children by parent, a subtree by the text's prefix
+ * (decision 107), one statement rewriting a moved subtree's (`replacePrefix`); its row facts (a session's activity and
+ * summary); and its archive (see the file's head).
  */
 export const Workspaces = defineTable("things.workspaces", {
 	version: 1,
@@ -112,7 +113,6 @@ export const Workspaces = defineTable("things.workspaces", {
 		parent: str(),
 		showsThings: bool(),
 		showsPeople: bool(),
-		path: json(arr(str()), { version: 1 }),
 		pathText: str(),
 		...ROW_FACTS,
 		...ARCHIVED_AT,
@@ -136,6 +136,11 @@ export const Workspaces = defineTable("things.workspaces", {
 		attentive: ["parent", "attention"],
 	},
 });
+
+/** The ids of path text `pathText`, from the root down (each id is followed by a `/`). */
+export function pathOf(pathText: string): string[] {
+	return pathText.split("/").slice(0, -1);
+}
 
 /**
  * A thing linked into a workspace, with its kind (no second read for it). By thing: where it is linked; by kind: a
@@ -305,8 +310,8 @@ export const HomeMark = defineTable("things.home", {
 export type Changes = {
 	readonly retired: Retired[];
 	readonly signedOut: string[];
-	/** The workspaces whose lines the write cut, with their path texts: their subtrees are cleared after it. */
-	readonly cut: { readonly workspace: string; readonly pathText: string; readonly kind: string }[];
+	/** The workspaces whose lines the write cut: their subtrees are cleared after it. */
+	readonly cut: { readonly workspace: string; readonly kind: string }[];
 	/** The workspaces the write cleared: their kinds are told they are gone after it. */
 	readonly cleared: string[];
 	/**

@@ -120,6 +120,8 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					await store.removeWorkspace({ workspace: below }, ctx);
 					return null;
 				},
+				moveWorkspace: ({ workspace: below, to }, ctx) =>
+					store.moveWorkspace({ parent: workspace, workspace: below, to, caller }, ctx),
 				hideThing: async ({ thing, shown }, ctx) => {
 					if (await isLinked(store, workspace, thing, ctx)) {
 						throw invalid("args", `things: ${thing} is linked in ${workspace}, not from above`, {

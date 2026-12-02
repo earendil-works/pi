@@ -40,6 +40,7 @@ import {
 	linkCheck,
 	linkHereCheck,
 	moveCheck,
+	moveWorkspaceCheck,
 	offerCheck,
 	permitted,
 } from "./checks.ts";
@@ -97,6 +98,7 @@ import {
 	KindForms,
 	Links,
 	Marks,
+	pathOf,
 	type Retired,
 	type Retiring,
 	Secrets,
@@ -109,7 +111,15 @@ import {
 	Workspaces,
 } from "./tables.ts";
 import { type MakeTarget, TickWrites } from "./ticks.ts";
-import { linkRefusal, liveBelowRefusal, moveRefusal, putPartyRefusal, type TreeKinds, TreeWrites } from "./tree.ts";
+import {
+	linkRefusal,
+	liveBelowRefusal,
+	moveRefusal,
+	moveWorkspaceRefusal,
+	putPartyRefusal,
+	type TreeKinds,
+	TreeWrites,
+} from "./tree.ts";
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 import { World } from "./world.ts";
 
@@ -347,7 +357,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// A job's finish runs on the live store (`live` set as it went live): the incarnation it chains with.
 		const incarnation = () => incarnationOf(live!);
 		const removal = serveRemoval(self, {
-			under: async (pathPrefix, ctx) => (await q.workspaces.under.page({ pathPrefix }, 1, ctx)).items[0]?.workspace,
+			below: async (workspace, ctx) => {
+				let deepest: string | undefined;
+				for (let at = workspace; ; ) {
+					const child = (await q.workspaces.children.page({ parent: at }, 1, ctx)).items[0]?.workspace;
+					if (child === undefined) return deepest;
+					deepest = at = child;
+				}
+			},
 			clear: async (workspace, kind, ctx) => {
 				await write(async (tx, changes) => {
 					await tree.clear(tx, changes, workspace, kind);
@@ -478,6 +495,21 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ctx,
 				);
 			},
+			moveWorkspace: ({ caller, ...args }, ctx) =>
+				write(async (tx) => {
+					// Read at its turn, decided by its check at the commit step (Link at both ends, then the structure over
+					// the caches through the step and what the reads found), as an archive is.
+					const found = await tree.moving(tx, args);
+					checks.put(
+						tx,
+						guarded(
+							caller,
+							(c) => moveWorkspaceCheck(args, c),
+							(asks) => moveWorkspaceRefusal(asks.reads, workspaceKind, args, found),
+						),
+					);
+					return tree.moveWorkspace(tx, args, found);
+				}, ctx),
 			archivedOf: ({ workspaces }, ctx) => archivedOf(q, workspaces, ctx),
 			hasWorkspaceOfKind: ({ kind }, ctx) => hasWorkspaceOfKind(q, kind, ctx),
 			madePending: pendingRun.madePending(self),
@@ -784,7 +816,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			t.workspaces,
 			{
 				// A workspace's own line: its kind and name are its own (a workspace is no thing).
-				map: ({ workspace, kind, name, view, parent, showsThings, showsPeople, path, pathText, archivedAt }) => ({
+				map: ({ workspace, kind, name, view, parent, showsThings, showsPeople, pathText, archivedAt }) => ({
 					workspace,
 					kind,
 					name,
@@ -792,7 +824,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					parent,
 					showsThings,
 					showsPeople,
-					path,
+					path: pathOf(pathText),
 					pathText,
 					archivedAt,
 				}),

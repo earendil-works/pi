@@ -246,7 +246,6 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 				parent,
 				showsThings: true,
 				showsPeople: more.showsPeople ?? true,
-				path,
 				archivedAt: 0,
 				pathText: path.map((id) => `${id}/`).join(""),
 				...NO_FACTS,

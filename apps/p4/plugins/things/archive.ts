@@ -36,7 +36,16 @@ import type { Caches, Reads } from "./caches.ts";
 import { type CheckIn, notWorkspaceBelow, type Permission } from "./checks.ts";
 import { partyKey } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type Changes, Links, Switches, type Tables, TickRows, WorkspaceMembers, Workspaces } from "./tables.ts";
+import {
+	type Changes,
+	Links,
+	pathOf,
+	Switches,
+	type Tables,
+	TickRows,
+	WorkspaceMembers,
+	Workspaces,
+} from "./tables.ts";
 
 /** What an archive or a restore names: the workspace it acts on, and the live workspace it is asked through. */
 export type ArchiveArgs = { readonly parent: string; readonly thing: string };
@@ -309,11 +318,12 @@ export class ArchiveWrites {
 		const t = this.#t;
 		const line = await tx.get(t.workspaces, { workspace: thing });
 		if (line === undefined) return NONE;
-		if (line.archivedAt === 0) return { kind: "live", path: line.path };
-		const at = line.path.indexOf(parent);
-		if (at === -1 || at === line.path.length - 1) return NONE;
+		const path = pathOf(line.pathText);
+		if (line.archivedAt === 0) return { kind: "live", path };
+		const at = path.indexOf(parent);
+		if (at === -1 || at === path.length - 1) return NONE;
 		const between: { workspace: string; value: number }[] = [];
-		for (const workspace of line.path.slice(at + 1, -1)) {
+		for (const workspace of path.slice(at + 1, -1)) {
 			const above = await tx.get(t.workspaces, { workspace });
 			if (above === undefined) return NONE;
 			between.push({ workspace, value: above.archivedAt });
