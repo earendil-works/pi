@@ -232,8 +232,9 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   a quiet commit allocates nothing for it (an allocation-sampled test); example 93.
 - **A cached table's rows** (built 2026-12-02, no slice of its own; ERNDL-1395): `rows()` on `CachedRead`, every row a
   cache holds, each once, in no stated order: the owner's handle its rows map's own iterator (`store/cache.ts`), a step
-  check's view the adopted rows with its group's overlay laid over them (`store/cache-overlay.ts`); a per-row
-  allocation test against a `Map`'s `values()` (`test/store/cache.worker.ts`); example 95.
+  check's view the adopted rows with its group's overlay laid over them (`store/cache-overlay.ts`); an allocation test
+  against a `Map`'s `values()`, through an overlay one result per key walked and row yielded
+  (`test/store/cache.worker.ts`); example 95.
 - **A message of any namespace, formatters per options, preferences by the host's key** (built 2026-11-30, no slice of
   its own; ERNDL-1320, D280, D281, D282, D286): `renderMessage` over the bound `t.render` and the declaration
   `defineMessages` puts on its first entry (`MessagesSource`, `surfaces/messages.ts`), kept per namespace in the index

@@ -1872,6 +1872,7 @@ const links = self.cache(t.links, {                        // in the table owner
 links.get({ workspace: "family", thing: "groceries" });     // the row, or undefined; synchronous
 links.index("here").get("family");                          // every link in Family: a ReadonlyMap by row key, complete
 links.ordered("inOrder").rows("family");                    // in the order (the live array: read it now)
+for (const link of links.rows()) count(link);               // every link, each once, in no stated order
 self.tx(async (tx) => tx.put(t.links, { workspace: "shop", thing: "groceries", path: "pi/shop/", sort: 1 }), ctx);
 // after the commit: links.index("here").get("shop") holds the new row; nothing else was told by hand
 
@@ -1947,31 +1948,31 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   });
   ws.get({ workspace: id });                        // the record, typed by map's result; the feed carries records
   ```
-  `map` gets each row read back (`columns`, every scalar column by default, typed and read-only: `columns` and `map`
-  are separate type parameters, so the row's type comes from the listed columns) and returns a fresh plain object
-  whose top-level fields are writable; it is pure and synchronous, called once per loaded and read-back row; the record
-  is the cache's value (immutable by convention once held: the cache first swaps its interned fields' strings for the
-  owner's shared ones, in place). A record keeps the key, every column an index or ordered index reads (its columns,
-  prefix, `eq`, `where`, order) and every `intern` column under the column's name with the row's value: the indexes
-  mirror table indexes and their SQL reads are the oracle, so they must file what SQL finds; and
-  an `intern` column renamed or converted would leave its value unshared with nothing said. The types say which fields
-  an index may name (a table index column the record has); the values are checked per record against the values
-  SQLite returned (decoded for the comparison, never the row `map` was handed: a mapper that changed its argument is
-  caught too), a few comparisons, and a record that breaks the rule throws naming the field (at the load the
-  activation fails `broken`, in a read-back the commit is refused, as for a cell the code cannot read). So does a
-  record whose fields cannot be written (a frozen one), the interning it began undone. Every other field is the owner's
-  to rename, convert or drop. A record holds plain data: no other record (a record is a new object at every change of
-  its row, so a reference would go stale, and keeping it current would rerun the owner's code for its dependents in
-  the commit path); an id, interned, costs the same pointer and a keyed `get` follows it. It may share immutable
-  constants (one empty summary for all). A change its record leaves equal as JSON (`sameJson`: its own fields, a field
-  holding `undefined` other than a missing one) is no change. A `schema` beside `map` is what a `cached` member's facts
-  are checked against; the types hold the record to exactly the schema's fields, of its types, at every depth
-  (`FitsExactly`: the record is inferred from `map`; each member of a union record fits some member of the schema,
-  nested objects and array elements likewise; a field the record may hold that the schema lacks is refused, and so is
-  a field the schema requires that the record may lack; an optional schema field the record never holds is fine, and
-  a field the record only ever holds as `undefined` holds nothing), and Chord does not check each record against it.
-  It is a static check of `map`'s inferred type: a mapper typed `any`, or a value changed through a mutable alias of
-  a narrower type, is outside it, and there is no runtime validation.
+  `map` gets each row read back (`columns`, every scalar column by default, typed and read-only: `columns` and `map` are
+  separate type parameters, so the row's type comes from the listed columns) and returns a fresh plain object whose
+  top-level fields are writable; it is pure and synchronous, called once per loaded and read-back row; the record is the
+  cache's value (immutable by convention once held: the cache first swaps its interned fields' strings for the owner's
+  shared ones, in place). A record keeps the key, every column an index or ordered index reads (its columns, prefix,
+  `eq`, `where`, order) and every `intern` column under the column's name with the row's value: the indexes mirror table
+  indexes and their SQL reads are the oracle, so they must file what SQL finds; and an `intern` column renamed or
+  converted would leave its value unshared with nothing said. The types say which fields an index may name (a table
+  index column the record has); the values are checked per record against the values SQLite returned (decoded for the
+  comparison, never the row `map` was handed: a mapper that changed its argument is caught too), a few comparisons, and
+  a record that breaks the rule throws naming the field (at the load the activation fails `broken`, in a read-back the
+  commit is refused, as for a cell the code cannot read). So does a record whose fields cannot be written (a frozen
+  one), the interning it began undone. Every other field is the owner's to rename, convert or drop. A record holds plain
+  data: no other record (a record is a new object at every change of its row, so a reference would go stale, and keeping
+  it current would rerun the owner's code for its dependents in the commit path); an id, interned, costs the same
+  pointer and a keyed `get` follows it. It may share immutable constants (one empty summary for all). A change its
+  record leaves equal as JSON (`sameJson`: its own fields, a field holding `undefined` other than a missing one) is no
+  change. A `schema` beside `map` is what a `cached` member's facts are checked against; the types hold the record to
+  exactly the schema's fields, of its types, at every depth (`FitsExactly`: the record is inferred from `map`; each
+  member of a union record fits some member of the schema, nested objects and array elements likewise; a field the
+  record may hold that the schema lacks is refused, and so is a field the schema requires that the record may lack; an
+  optional schema field the record never holds is fine, and a field the record only ever holds as `undefined` holds
+  nothing), and Chord does not check each record against it. It is a static check of `map`'s inferred type: a mapper
+  typed `any`, or a value changed through a mutable alias of a narrower type, is outside it, and there is no runtime
+  validation.
 - **Each index mirrors a table index** (`mirroredIndex`, refused without one): the primary key or a declared index whose
   leading columns are the `byEq` columns (any order), or a `byPrefix`'s `eq` columns (any order) and then its column;
   for an ordered index, the `by` columns, then the order and the key in sequence. Each index has its SQL read

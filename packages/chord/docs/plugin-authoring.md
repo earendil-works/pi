@@ -281,7 +281,7 @@ host.serve(Store, (_params, self) => {
 - **Entry reads are live:** `index(...).get(...)` gives the entry's own map and `ordered(...).rows(...)` its own
   array, changed in place at each commit (an entry growing from one row to two, or back, is a new map; an emptied entry
   is dropped, a later one is new; no entry gives a shared empty one). Read them now and don't keep them across turns:
-  call `get` or `rows` again.
+  call `index(...).get` or `ordered(...).rows` again.
 - **Every row: `rows()`.** `cache.rows()` iterates every row the cache holds, each once, in no stated order, with no
   copy: a directory of every person needs no index kept only to walk it (`for (const person of persons.rows())`). It
   is live like the entry reads: iterate it now. Inside a step check, `read(cache).rows()` includes the group's earlier
