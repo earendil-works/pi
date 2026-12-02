@@ -5,10 +5,10 @@
 // provider for the page, shared across sessions and components, D384), and answer the rows in the list's order,
 // `undefined` while loading or denied.
 
-import type { ModelChoice, Reference, Watchable } from "@earendil-works/p4/v1";
+import type { Context, ModelChoice, Reference, Watchable } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT, withCancel } from "@earendil-works/p4/v1";
 import { defineComponent, useHeld, useHeldAll, useWatch } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { type ModelInfo, ModelProviderModels, NewSessionModels, type ProviderRows, SessionModels } from "./contract.ts";
 
 /** What the picker takes: the model providers' rows (`undefined` while loading), the choice, and how to change it. */
@@ -60,40 +60,70 @@ function useRows(
 	}, [complete, providers, refs, followed]);
 }
 
+/** A provider's `ModelProviderModels` as the page holds it. */
+type Ref = Reference<typeof ModelProviderModels>;
+
+/** No reference followed. */
+const NOTHING_FOLLOWED: ReadonlyMap<Ref, Followed> = new Map();
+
 /**
  * Each of `refs`' provider name and rows, followed while the component shows them (its rows are computed and sent only
- * while followed); a new map at each frame.
+ * while followed): a reference that stays keeps its watches, one that leaves is let go with what it showed, so the map
+ * holds the current references only; a new map at each frame.
  */
-function useFollowed(
-	refs: readonly (Reference<typeof ModelProviderModels> | undefined)[],
-): ReadonlyMap<Reference<typeof ModelProviderModels>, Followed> {
-	const [followed, setFollowed] = useState<ReadonlyMap<Reference<typeof ModelProviderModels>, Followed>>(new Map());
+function useFollowed(refs: readonly (Ref | undefined)[]): ReadonlyMap<Ref, Followed> {
+	const [followed, setFollowed] = useState(NOTHING_FOLLOWED);
+	// Each followed reference's watches' stop, across renders.
+	const watches = useRef(new Map<Ref, () => void>());
 	useEffect(() => {
-		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-		const set = (ref: Reference<typeof ModelProviderModels>, change: Partial<Followed>) =>
+		const current = new Set(refs.filter((ref) => ref !== undefined));
+		for (const [ref, stop] of watches.current) {
+			if (current.has(ref)) continue;
+			stop();
+			watches.current.delete(ref);
+		}
+		const set = (ref: Ref, change: Partial<Followed>) =>
 			setFollowed((before) => {
+				// A frame of a reference let go meanwhile shows nothing.
+				if (!watches.current.has(ref)) return before;
 				const next = new Map(before);
 				next.set(ref, { ...(before.get(ref) ?? { name: undefined, models: undefined }), ...change });
 				return next;
 			});
-		const follow = <T>(member: Watchable<T>, seen: (value: T) => void) =>
-			member.watch(context).then(
-				(handle) => {
-					// A watch made as the effect ended is stopped already.
-					if (context.abortSignal?.aborted === true) return;
-					seen(handle.value);
-					handle.start(async (call) => {
-						if (call.kind === "value") seen(call.value);
-					});
-				},
-				() => undefined,
-			);
-		for (const ref of refs) {
-			if (ref === undefined) continue;
-			void follow(ref.providerName, (name) => set(ref, { name }));
-			void follow(ref.models, (models) => set(ref, { models }));
+		for (const ref of current) {
+			if (watches.current.has(ref)) continue;
+			const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
+			watches.current.set(ref, cancel);
+			follow(ref.providerName, context, (name) => set(ref, { name }));
+			follow(ref.models, context, (models) => set(ref, { models }));
 		}
-		return cancel;
+		setFollowed((before) => {
+			if ([...before.keys()].every((ref) => current.has(ref))) return before;
+			return new Map([...before].filter(([ref]) => current.has(ref)));
+		});
 	}, [refs]);
+	// Every watch ends with the component.
+	useEffect(
+		() => () => {
+			for (const stop of watches.current.values()) stop();
+			watches.current.clear();
+		},
+		[],
+	);
 	return followed;
+}
+
+/** Follows `member` until `context` ends, each value told to `seen`. */
+function follow<T>(member: Watchable<T>, context: Context, seen: (value: T) => void): void {
+	void member.watch(context).then(
+		(handle) => {
+			// A watch made as its reference was let go is stopped already.
+			if (context.abortSignal?.aborted === true) return;
+			seen(handle.value);
+			handle.start(async (call) => {
+				if (call.kind === "value") seen(call.value);
+			});
+		},
+		() => undefined,
+	);
 }

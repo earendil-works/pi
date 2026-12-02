@@ -1,6 +1,6 @@
 // The installed release: p4 as `npm run release:p4:local` built, packed and installed it outside the repository.
 // `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
-// It checks what the package holds, the command, a session's worker forked from the release's own bundle (fitting an
+// It checks what the package holds (the test model provider `/v1/testing` names among it), the command, a session's worker forked from the release's own bundle (fitting an
 // image with the installed pi-images and collecting after it, and running a code-mode script in a thread of the shipped
 // `codemode-worker.js` on the installed quickjs-wasi; both also under a nested install, where npm hoists nothing), the
 // page's base bundle built in the install by an apply (a launched server has no sign-in to fetch the page with; one
@@ -66,6 +66,17 @@ describe("the installed release", () => {
 			"plugins ship as source only, no tests",
 		);
 		for (const plugin of ["control", "harness", "runner"]) assert.ok(plugins.includes(plugin), plugin);
+		// The test model provider `/v1/testing` names ships with it, as source, where the installed module finds it.
+		const found = await run(
+			process.execPath,
+			[
+				"--input-type=module",
+				"-e",
+				'import { TEST_MODEL_PROVIDER } from "@earendil-works/p4/v1/testing"; import { readdirSync } from "node:fs"; console.log(readdirSync(TEST_MODEL_PROVIDER).sort().join(" "));',
+			],
+			{ cwd: P4_RELEASE },
+		);
+		assert.equal(found.stdout.trim(), "contract.ts package.json server.ts worker.ts");
 	});
 
 	it("starts in the background, says it runs with an owner link, and stops", async () => {

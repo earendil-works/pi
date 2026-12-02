@@ -35,7 +35,7 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
-import fauxWorker from "../../../test/plugins/model-provider/worker.ts";
+import fauxWorker from "../../../src/api/v1/faux-model-provider/worker.ts";
 import { HARNESS } from "../../harness/test/world.ts";
 import thingsWorker from "../../things/worker.ts";
 import providersWorker from "../worker.ts";

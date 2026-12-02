@@ -18,9 +18,9 @@ import {
 	type SessionSettings,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker";
-import { FAUX_MODELS, FauxModelProvider } from "../../../test/plugins/model-provider/contract.ts";
-import fauxServer from "../../../test/plugins/model-provider/server.ts";
-import { scripted } from "../../../test/plugins/model-provider/worker.ts";
+import { FAUX_MODELS, FauxModelProvider } from "../../../src/api/v1/faux-model-provider/contract.ts";
+import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
+import { scripted } from "../../../src/api/v1/faux-model-provider/worker.ts";
 import { within } from "../../../test/until.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 import { type WorkerWorld, workerWorld } from "./worker-world.ts";

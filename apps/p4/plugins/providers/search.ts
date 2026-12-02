@@ -1,5 +1,5 @@
 // Searching models by name (`SessionModels.list` on the server, the model picker and the Settings part on the page):
-// each word of the query a prefix of a word of the provider's name, the model's name or its id, case-insensitive.
+// each word of the query a prefix of a word of the provider's name, the model's name or its id, folded as names are.
 // Plain functions: every host imports them.
 
 import type { ModelInfo, ProviderRows } from "./contract.ts";
@@ -35,7 +35,16 @@ function matches(words: readonly string[], provider: readonly string[], model: M
 	return words.every((word) => own.some((candidate) => candidate.startsWith(word)));
 }
 
-/** The words of `text`, lowercased: runs of letters and digits. */
+/**
+ * The words of `text`, folded as the things layer folds names (`things/fold.ts`: decomposed, marks dropped,
+ * lowercased, so "elan" finds "Élan" and "fine" finds "ﬁne"): runs of letters and digits.
+ */
 function wordsOf(text: string): string[] {
-	return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+	return (
+		text
+			.normalize("NFKD")
+			.replace(/\p{M}/gu, "")
+			.toLowerCase()
+			.match(/[\p{L}\p{N}]+/gu) ?? []
+	);
 }

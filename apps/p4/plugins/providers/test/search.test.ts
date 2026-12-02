@@ -31,4 +31,26 @@ describe("search", () => {
 			["claude-haiku"],
 		);
 	});
+
+	it("folds as the things layer folds names: marks and compatibility forms", () => {
+		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+		const rows = [
+			{
+				id: "m",
+				providerName: "Mistral",
+				models: [
+					{ id: "pixtral", name: "Pixtral Élan", reasoning: false, contextWindow: 1, cost },
+					{ id: "tuned", name: "ﬁne tuned", reasoning: false, contextWindow: 1, cost },
+				],
+			},
+		];
+		assert.deepEqual(
+			filtered(rows, "elan").flatMap(({ models }) => models.map(({ id }) => id)),
+			["pixtral"],
+		);
+		assert.deepEqual(
+			filtered(rows, "fine").flatMap(({ models }) => models.map(({ id }) => id)),
+			["tuned"],
+		);
+	});
 });
