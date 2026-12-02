@@ -37,8 +37,12 @@ const P4 = [join(PACKAGE, "dist", "p4.js")];
 /** The repository's TypeScript: a plugin author's own would do the same. */
 const TSC = fileURLToPath(new URL("../../../../node_modules/typescript/bin/tsc", import.meta.url));
 
-/** A temporary directory of the run's, removed afterwards. */
-const root = await mkdtemp(join(tmpdir(), "p4-release-test-"));
+/**
+ * A temporary directory of the run's, removed afterwards, as a real path: the compiler prints a file through a linked
+ * `TMPDIR` (macOS's `/var` is `/private/var`) by a path the web facet's check does not expect (Astra, ERNDL-1391 round
+ * 2: a `TMPDIR` through a link failed a good install).
+ */
+const root = await realpath(await mkdtemp(join(tmpdir(), "p4-release-test-")));
 after(() => rm(root, { recursive: true, force: true }));
 
 describe("the installed release", () => {
