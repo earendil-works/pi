@@ -135,8 +135,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a kind's environment contributed twice keeps the first and is reported",
 		file: `${E}/worker.ts`,
-		find: 'report({ message: `the environment of "${entry.kind}" is contributed twice`, plugins: [owner, plugin] });\n\t\t\t\tcontinue;',
-		replace: "",
+		find: "continue;\n\t\t\t}\n\t\t\towners.set(entry.kind, plugin);",
+		replace: "}\n\t\t\towners.set(entry.kind, plugin);",
 		tests: WORKER,
 	},
 	{
