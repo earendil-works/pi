@@ -43,7 +43,7 @@ import {
 import type { ArchivedSource } from "./archived-lists.ts";
 import type { Asker } from "./callers.ts";
 import { AGENTS, ATTENTION, Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
-import type { ServerHooks } from "./hooks.ts";
+import type { RegisteredHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
 import type { ComputedSource, KeyedSource } from "./list-rows.ts";
@@ -705,7 +705,7 @@ export const WorkspaceKinds = defineRegistry<WorkspaceKindInfo, ReadonlyMap<stri
 );
 
 /** A kind's or workspace kind's hooks on the server, by its name (`thingServer`'s, `workspaceServer`'s). */
-export type KindHook = ServerHooks<unknown> & { readonly kind: string };
+export type KindHook = RegisteredHooks & { readonly kind: string };
 
 /** The kinds' and workspace kinds' hooks, by name (one name space: one plugin serves a name). */
 export const KindHooks = defineRegistry<KindHook, ReadonlyMap<string, TableItem<KindHook>>>("things.kind-hooks", {

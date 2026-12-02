@@ -3,7 +3,7 @@
 // plugin meanwhile does the same, and the make makes nothing. A crash after the commit leaves its `made` job: the next
 // start runs `made` again. A failing `made` is tried again with backoff, its attempts and last error kept in its state
 // (`madePending`); it waits while its kind's plugin is gone and runs once it is back, and waits too, reported, while
-// the kind's code can't read its stored (resolved) input, until code that can is back; a removal of the thing before
+// the kind's code can't read its stored input, until code that can is back; a removal of the thing before
 // its `made` succeeded aborts it, and its hook never starts after the thing went. A making job whose start is refused
 // leaves nothing behind.
 
@@ -17,10 +17,10 @@ import { BACKGROUND_CONTEXT as context, defineFacet, obj, type Reference, str } 
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
+import { defineThing } from "../kind.ts";
 import { PendingMakesRun } from "../pending-makes.ts";
-import { workspaceServer } from "../thing-server.ts";
-import { defineWorkspace } from "../workspace.ts";
-import { MADE, Seeded, SPACES_PLUGIN, spacesFacet, spacesFacetOf, TestSession } from "./kinds.ts";
+import { thingServer } from "../thing-server.ts";
+import { MADE, Seeded, SPACES_PLUGIN, spacesFacet } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -277,17 +277,18 @@ describe("`made`", () => {
 
 	it("waits while its kind's plugin is gone, and runs once it is back", async () => {
 		MADE.madeFails = 1;
-		const session = await store.makeWorkspace(
-			{ kind: TestSession.name, name: "S", workspace: pi, input: {}, by: BY },
-			context,
-		);
+		const thing = await seeded();
 		await eventually(
 			() => MADE.calls,
 			(n) => n === 1,
 		);
 		// Gone: its next try waits for it, and runs no hook.
 		const waits = w.count("things.made.waits");
-		await w.reload(SPACES_PLUGIN, context, spacesFacetOf({ session: false }));
+		await w.reload(
+			SPACES_PLUGIN,
+			context,
+			defineFacet(() => {}),
+		);
 		await eventually(
 			() => w.count("things.made.waits"),
 			(n) => n > waits,
@@ -298,7 +299,7 @@ describe("`made`", () => {
 		await w.reload(SPACES_PLUGIN, context, spacesFacet);
 		await eventually(
 			() => MADE.made,
-			(made) => made.join() === `${session} true`,
+			(made) => made.join() === `${thing} `,
 		);
 		await eventually(
 			() => store.madePending.value.length,
@@ -340,23 +341,24 @@ describe("`made`", () => {
 
 	it("waiting for its plugin, ends when the thing is removed", async () => {
 		MADE.madeFails = 1;
-		const session = await store.makeWorkspace(
-			{ kind: TestSession.name, name: "S", workspace: pi, input: {}, by: BY },
-			context,
-		);
+		const thing = await seeded();
 		await eventually(
 			() => MADE.calls,
 			(n) => n === 1,
 		);
 		const waits = w.count("things.made.waits");
-		await w.reload(SPACES_PLUGIN, context, spacesFacetOf({ session: false }));
+		await w.reload(
+			SPACES_PLUGIN,
+			context,
+			defineFacet(() => {}),
+		);
 		await eventually(
 			() => w.count("things.made.waits"),
 			(n) => n > waits,
 			10_000,
 		);
 		// Its removal aborts the waiting `made`: nothing pending is left behind, waiting for a plugin forever.
-		await store.removeWorkspace({ workspace: session }, context);
+		await store.unlink({ workspace: pi, thing }, context);
 		await eventually(
 			() => store.madePending.value.length,
 			(n) => n === 0,
@@ -409,21 +411,21 @@ describe("`made`", () => {
 
 describe("`made` and the code that reads its stored input", () => {
 	it("waits, reported, while the kind's new code can't read its stored input; runs when code that can is back", async () => {
-		const declared = (resolved: typeof Path | typeof Folder) =>
-			defineWorkspace("test.upgraded", {
-				leaf: true,
-				makers: "people",
-				input: obj({}),
-				resolved,
-			});
 		const Path = obj({ path: str() });
 		const Folder = obj({ folder: str() });
+		const declared = (input: typeof Path | typeof Folder) =>
+			defineThing("test.upgraded", {
+				version: 1,
+				makers: "people",
+				input,
+				ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
+			});
 		const seen: string[] = [];
 		let fail = true;
 		const facetOf = (version: 1 | 2) =>
 			defineFacet((host) =>
-				workspaceServer(host, declared(version === 1 ? Path : Folder), {
-					making: async () => ({ input: version === 1 ? { path: "/p" } : { folder: "/f" } }),
+				thingServer(host, declared(version === 1 ? Path : Folder), {
+					implement: () => ({}),
 					made: async ({ input }) => {
 						if (fail) throw new Error("not yet");
 						seen.push(JSON.stringify(input));
@@ -432,8 +434,8 @@ describe("`made` and the code that reads its stored input", () => {
 			);
 		await w.close(context);
 		await open(await world(context, [{ name: "test-upgraded", facet: facetOf(1) }]));
-		const made = await store.makeWorkspace(
-			{ kind: "test.upgraded", name: "u", workspace: pi, input: {}, by: BY },
+		const made = await store.make(
+			{ kind: "test.upgraded", name: "u", workspace: pi, input: { path: "/p" }, by: BY },
 			context,
 		);
 		await eventually(
@@ -441,7 +443,7 @@ describe("`made` and the code that reads its stored input", () => {
 			(attempts) => attempts[0] === 1,
 		);
 		fail = false;
-		// Version 2 resolves to `{ folder }`: the pending `{ path }` is no input of its; it waits, and is reported.
+		// Version 2's input is `{ folder }`: the pending `{ path }` is no input of its; it waits, and is reported.
 		const waits = w.count("things.made.waits");
 		await w.reload("test-upgraded", context, facetOf(2));
 		await eventually(

@@ -47,7 +47,8 @@ export type Asks = {
 	readonly reads: Reads;
 	/** Who `asker` is for one question (see `Who`). */
 	who(asker: Asker): Who;
-	answer(workspace: string, thing: string, caller: Caller): Answer | undefined;
+	/** The answer `asker` (a caller, or the Agents party) gets for `thing` in `workspace` now (`undefined`: nothing). */
+	answer(workspace: string, thing: string, asker: Asker): Answer | undefined;
 	available(workspace: string, thing: string): boolean;
 	offering(who: Who): Offering;
 	offers(offering: Offering, key: string): boolean;

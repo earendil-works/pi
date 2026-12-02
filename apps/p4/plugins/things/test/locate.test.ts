@@ -3,7 +3,7 @@
 // (a row of another form refused); the path is the unbroken chain of workspaces the caller is present in (a presence
 // gap starts it), from `under` when given; a hidden thing shows to a Hide holder, a bare row to a Link holder; a person
 // or group as Who is here shows them; one identical `denied` for not present, not let in, hidden, gone, not under
-// `under`; it follows live (a rename, a revoke) and reads by key, O(depth).
+// `under`; it follows live (a rename, a revoke) and reads by key, O(depth); a fixed thing's row is marked `fixed`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,9 +18,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
 import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../contract.server.ts";
+import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
-import { Board } from "./kinds.ts";
+import { Board, FIXED_FACET, Fixture, TestRoom } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -258,5 +258,34 @@ describe("Locate, served by the World", () => {
 		assert.deepEqual(pathOf(answer), [team, sessions[7]]);
 		// Pi's, Team's and the session's own results, each once (then kept while followed): none of its siblings'.
 		assert.equal(w.count("things.world.computes") - before, 3);
+	});
+});
+
+describe("Locate of a fixed thing", () => {
+	it("answers its row marked `fixed`; a plain thing's is not", async (t) => {
+		const w = await world(context, [FIXED_FACET]);
+		t.after(() => w.close(context));
+		const store = await w.host.get(ThingsStore, {}, context);
+		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
+		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const id = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const principal: P4Principal = { kind: "person", id, name: "Ada" };
+		const room = await store.makeWorkspace(
+			{ kind: TestRoom.name, name: "Room", workspace: pi, input: {}, by: { kind: "person", person: id } },
+			context,
+		);
+		const fixture = String(w.rows("things").find((row) => row.kind === Fixture.name)?.thing);
+		const plain = await store.make({ kind: Board.name, workspace: room, name: "Plain", input: {}, by: BY }, context);
+		const fixedOf = (thing: string) =>
+			w.host.root(
+				async (ctx) => {
+					const ref = await ctx.get(Locate, { workspace: room, thing, person: "", group: "", under: "" });
+					const answer = await until(ref.located, (located) => located.kind === "ready", within("ready", ctx));
+					return answer.kind === "ready" && answer.placement === "here" ? answer.row.fixed : undefined;
+				},
+				context,
+				{ principal },
+			);
+		assert.deepEqual([await fixedOf(fixture), await fixedOf(plain)], [true, false]);
 	});
 });

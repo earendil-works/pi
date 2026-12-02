@@ -24,7 +24,7 @@ import { admitThing, type ThingAdmitted } from "./admission.ts";
 import { KindHooks, type RegisteredKind, ThingKinds, WorkspaceKinds } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import type { LooseVersion } from "./declaration.ts";
-import type { ServerHooks, WorkspaceMaking } from "./hooks.ts";
+import type { RegisteredHooks, ServerHooks, WorkspaceHooks } from "./hooks.ts";
 import type { ThingInterface } from "./interface.ts";
 import { kindAccepts, type OwnAccepts, servedOf } from "./interface-accepts.ts";
 import type { ThingKind } from "./kind.ts";
@@ -90,7 +90,7 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	contribute(host, `${Kind.name}.kind`, (self) => {
 		self.contribute(ThingKinds, registered);
 		// The store hands `making` an input checked against `Kind.info.input`: the registry's hooks take any.
-		self.contribute(KindHooks, { kind: Kind.name, ...(hooks as ServerHooks<unknown>) });
+		self.contribute(KindHooks, { kind: Kind.name, ...(hooks as RegisteredHooks) });
 	});
 	const factory = (
 		{ workspace, thing }: ThingParams,
@@ -106,17 +106,18 @@ export function thingServer<C extends Contract, I, F = undefined>(
 
 /**
  * Serves workspace kind `Kind` on `host` (target §8): its data in `WorkspaceKinds` and its hooks in `KindHooks`, from
- * an object of its own, `<kind>.kind` (one plugin serves a name); its `making` gets the new workspace and its parent.
+ * an object of its own, `<kind>.kind` (one plugin serves a name); its `making` gets the new workspace and its parent,
+ * and may answer its fixed things, private creation and requirements. It has no `made`.
  */
-export function workspaceServer<I, R>(
+export function workspaceServer<I>(
 	host: FacetHost<P4Principal>,
-	Kind: WorkspaceKind<I, R>,
-	hooks: ServerHooks<I, WorkspaceMaking<I, R>>,
+	Kind: WorkspaceKind<I>,
+	hooks: WorkspaceHooks<I>,
 ): void {
 	contribute(host, `${Kind.name}.kind`, (self) => {
 		self.contribute(WorkspaceKinds, Kind.info);
 		// The store hands `making` an input checked against the kind's `input`: the registry's hooks take any.
-		self.contribute(KindHooks, { kind: Kind.name, ...(hooks as ServerHooks<unknown>) });
+		self.contribute(KindHooks, { kind: Kind.name, ...(hooks as RegisteredHooks) });
 	});
 }
 

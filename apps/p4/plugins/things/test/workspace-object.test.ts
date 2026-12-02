@@ -78,16 +78,17 @@ const ExtraApp = defineWorkspace("test.extra-app", {
 });
 
 /**
- * The plugin that installs `Extra` and `ExtraApp` (or, `installed: false`, nothing: as after its removal); `withMade`
- * gives `Extra` a `made` hook (a new registration whose data, what the make catalog reads, stays the same).
+ * The plugin that installs `Extra` and `ExtraApp` (or, `installed: false`, nothing: as after its removal);
+ * `withMaking` gives `Extra` a `making` hook (a new registration whose data, what the make catalog reads, stays the
+ * same).
  */
 const EXTRA_PLUGIN = "p4-test-extra";
 
 /** `Extra`'s plugin's server facet. */
-const extraFacetOf = (installed: boolean, withMade = false) =>
+const extraFacetOf = (installed: boolean, withMaking = false) =>
 	defineFacet((host) => {
 		if (!installed) return;
-		workspaceServer(host, Extra, withMade ? { made: async () => {} } : {});
+		workspaceServer(host, Extra, withMaking ? { making: async () => {} } : {});
 		workspaceServer(host, ExtraApp, {});
 	});
 

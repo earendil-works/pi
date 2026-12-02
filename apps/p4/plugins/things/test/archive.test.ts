@@ -6,7 +6,7 @@
 // what is at it, not its other children; archiving that workspace again takes only what is live; a write racing an
 // archive is refused at its turn; the values stay unique when the clock goes back; a removal clears archived
 // descendants; a thing whose last live link goes while archived links keep it is archived with them, its link's
-// restore bringing it back.
+// restore bringing it back; a fixed thing archived and restored with its workspace stays fixed, linked only there.
 
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -19,13 +19,14 @@ import {
 	defineWorkspace,
 	obj,
 	type Reference,
+	until,
 } from "@earendil-works/p4/v1";
 import { serveMarks, workspaceServer } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../contract.server.ts";
+import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import { type Party, partyKey, type Source } from "../contract.ts";
 import type { World as TheWorld } from "../world.ts";
-import { Board, TestLeaf, TestSession } from "./kinds.ts";
+import { Board, FIXED_FACET, Fixture, resetFixed, TestLeaf, TestRoom, TestSession } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -558,5 +559,48 @@ describe("a restore is one computation: a row of an archive it involves comes ba
 		}
 		assert.ok(samples[0]! > 0, `${samples}`);
 		assert.ok(samples[1]! <= 2.5 * samples[0]!, `${samples}`);
+	});
+});
+
+describe("a fixed thing archived with its workspace", () => {
+	it("a room archived and restored keeps its fixed thing fixed, linked only there, its refusals holding", async () => {
+		await w.close(context);
+		({ w, engine } = await worldWithEngine(context, [MARKS, COHORT, FIXED_FACET]));
+		store = await w.host.get(ThingsStore, {}, context);
+		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		resetFixed();
+		const team = await workspace(pi, "Team");
+		const ada = await person("Ada", team);
+		const room = await store.makeWorkspace(
+			{ kind: TestRoom.name, name: "Room", workspace: team, input: {}, by: ada },
+			context,
+		);
+		const fixture = String(w.rows("things").find((row) => row.kind === Fixture.name)?.thing);
+		/** The fixture's row on disk: its fixed mark and archive value; and where it is linked. */
+		const onDisk = () => {
+			const row = w.rows("things").find((one) => one.thing === fixture);
+			const links = w.rows("links").filter((link) => link.thing === fixture);
+			return [row?.fixed, Number(row?.archivedAt) !== 0, links.map((link) => link.workspace)];
+		};
+		// The fixed thing's `made` runs first: an archive waits for it (still being set up).
+		await until(store.madePending, (pending) => pending.length === 0, context);
+		await archive(team, room);
+		// Out of the caches with its room, kept on disk with its mark.
+		assert.equal(caches().things.get({ thing: fixture }), undefined);
+		assert.deepEqual(onDisk(), [1, true, [room]]);
+		await archive(team, room, false);
+		assert.equal(caches().things.get({ thing: fixture })?.fixed, true);
+		assert.deepEqual(onDisk(), [1, false, [room]]);
+		// Still fixed for good: no link elsewhere, no unlink, no move.
+		const refused = async (promise: Promise<unknown>) =>
+			await promise.then(
+				() => "made",
+				(error: Error) => error.message,
+			);
+		assert.match(await refused(store.link({ workspace: team, thing: fixture }, context)), /fixed/);
+		assert.match(await refused(store.unlink({ workspace: room, thing: fixture }, context)), /fixed/);
+		assert.match(await refused(store.move({ workspace: team, from: room, thing: fixture }, context)), /fixed/);
+		assert.deepEqual(onDisk(), [1, false, [room]]);
 	});
 });

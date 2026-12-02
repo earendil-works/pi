@@ -17,8 +17,10 @@ import {
 	str,
 	untilAborted,
 } from "@earendil-works/p4/v1";
+import type { FixedThing } from "../hooks.ts";
 import { defineThing, type ThingKind } from "../kind.ts";
 import { catalogOf, MAKE_ANY } from "../makes.ts";
+import type { Requirement } from "../requires.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
 import { defineWorkspace } from "../workspace.ts";
 
@@ -152,15 +154,14 @@ export const MADE = {
 };
 
 /**
- * A session's shape (target §9): a leaf whose named agent party is put in at the make (`agent`), its input resolved
- * by `making` (`resolved`: what `made` gets), whose agents may make anything there by default.
+ * A session's shape (target §9): a leaf whose named agent party is put in at the make (`agent`), whose agents may make
+ * anything there by default; its `making` answers its switches and view (no fixed things: `FIXED_FACET`'s kinds).
  */
 export const TestSession = defineWorkspace("test.session", {
 	leaf: true,
 	agent: true,
 	makers: "anyone",
 	input: obj({ shared: opt(bool()) }),
-	resolved: obj({ shared: bool() }),
 	defaultTicks: { agents: [MAKE_ANY] },
 });
 
@@ -236,18 +237,10 @@ export function spacesFacetOf({ session }: { readonly session: boolean }) {
 		workspaceServer(host, TestArea, {});
 		if (session)
 			workspaceServer(host, TestSession, {
-				making: async ({ workspace, input }) => {
+				making: async ({ workspace }) => {
 					MADE.making.push(workspace);
 					await MADE.gate;
-					return { input: { shared: input.shared ?? true }, showsThings: false, view: "test.view" };
-				},
-				made: async ({ workspace, input }) => {
-					MADE.calls++;
-					if (MADE.madeFails > 0) {
-						MADE.madeFails--;
-						throw new Error("the session's seeds could not be made");
-					}
-					MADE.made.push(`${workspace} ${input.shared}`);
+					return { showsThings: false, view: "test.view" };
 				},
 				deleted: async (workspace) => void MADE.deleted.push(workspace),
 			});
@@ -284,3 +277,108 @@ export const SPACES: PluginFacet<P4Principal> = { name: SPACES_PLUGIN, facet: sp
 
 /** No kinds and no workspace kinds: the make catalog of an index tested without kinds' data (`makes` empty). */
 export const NO_CATALOG = () => catalogOf(new Map(), new Map(), new Map());
+
+/**
+ * What the fixed things' fixtures record and how a test steers them (`FIXED_FACET`): each hook's calls (`making` and
+ * `deleted` by id, `made` as `<thing> <workspace>`), what the room's `making` and the fixture's wait for, the room's
+ * requirements, and the fixed things it answers in place of its own (`undefined`: its agent-shaped fixture).
+ */
+export const FIXED = {
+	making: [] as string[],
+	made: [] as string[],
+	deleted: [] as string[],
+	gate: undefined as Promise<void> | undefined,
+	fixtureGate: undefined as Promise<void> | undefined,
+	requires: [] as Requirement[],
+	fixed: undefined as readonly FixedThing[] | undefined,
+};
+
+/** Resets `FIXED` between cases. */
+export function resetFixed(): void {
+	FIXED.making.length = 0;
+	FIXED.made.length = 0;
+	FIXED.deleted.length = 0;
+	FIXED.gate = undefined;
+	FIXED.fixtureGate = undefined;
+	FIXED.requires = [];
+	FIXED.fixed = undefined;
+}
+
+/** A fixed thing's kind, only a plugin makes it (an agent thing's shape): Use, for everyone and the agents. */
+export const Fixture = defineThing("test.fixture", {
+	version: 1,
+	makers: "plugin",
+	ticks: { use: { label: label("use") } },
+	defaultTicks: { everyone: ["use"], agents: ["use"] },
+	input: obj({ text: opt(str()) }),
+});
+
+/** A second fixed thing's kind, without hooks: Use, for everyone. */
+export const Badge = defineThing("test.badge", {
+	version: 1,
+	makers: "plugin",
+	ticks: { use: { label: label("use") } },
+	defaultTicks: { everyone: ["use"] },
+});
+
+/**
+ * A session's shape with its agent-shaped fixed thing (target §8, §9): a leaf with its named agent party; `shared:
+ * false` makes it privately (people from above hidden, Everyone's defaults left out, its fixture's too).
+ */
+export const TestRoom = defineWorkspace("test.room", {
+	leaf: true,
+	agent: true,
+	makers: "anyone",
+	input: obj({ shared: opt(bool()) }),
+	defaultTicks: { everyone: ["link"], agents: [MAKE_ANY] },
+});
+
+/** A workspace that holds workspaces, made with a fixed board-shaped fixture (a team's or Coding's shape). */
+export const TestCrew = defineWorkspace("test.crew", {
+	leaf: false,
+	makers: "people",
+	input: obj({}),
+});
+
+/** The fixed things' fixtures' plugin. */
+export const FIXED_PLUGIN = "p4-test-fixed";
+
+/** The fixed things' fixtures served: the room, the crew, the fixture with hooks that record, the badge. */
+export const fixedFacet = defineFacet((host) => {
+	workspaceServer(host, TestRoom, {
+		making: async ({ workspace, input }) => {
+			FIXED.making.push(workspace);
+			await FIXED.gate;
+			const shared = input.shared ?? true;
+			return {
+				...(shared ? {} : { showsPeople: false, without: { everyone: "all" as const } }),
+				requires: FIXED.requires,
+				fixed: FIXED.fixed ?? [
+					{
+						kind: Fixture,
+						name: "Agent",
+						input: { text: "a" },
+						...(shared ? {} : { without: { everyone: "all" } }),
+					},
+				],
+			};
+		},
+		deleted: async (workspace) => void FIXED.deleted.push(workspace),
+	});
+	workspaceServer(host, TestCrew, {
+		making: async () => ({ fixed: [{ kind: Fixture, name: "Board", input: {} }] }),
+	});
+	thingServer(host, Fixture, {
+		implement: () => ({}),
+		making: async ({ thing }) => {
+			FIXED.making.push(thing);
+			await FIXED.fixtureGate;
+		},
+		made: async ({ thing, workspace }) => void FIXED.made.push(`${thing} ${workspace}`),
+		deleted: async (thing) => void FIXED.deleted.push(thing),
+	});
+	thingServer(host, Badge, { implement: () => ({}) });
+});
+
+/** The fixed things' fixtures' plugin as a host loads it. */
+export const FIXED_FACET: PluginFacet<P4Principal> = { name: FIXED_PLUGIN, facet: fixedFacet };

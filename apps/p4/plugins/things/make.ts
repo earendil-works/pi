@@ -4,18 +4,23 @@
 // checked against the registered kind's `input`, a trust boundary; for a caller over the wire, the kind it asks for is
 // checked against its `makes` before anything is written; a new id; the make is written down (`pending-makes.ts`, phase
 // `making`) when the kind has a `making` hook; `making` runs if the registration is still the one the input was checked
-// by (a throw makes nothing; a workspace kind's gets the new workspace and its parent, and may answer its resolved
-// input, `showsThings` and its view; a workspace kind that declares a resolved input and gets none from `making` is
-// refused unless the input fits it; an answer's `view` becomes the thing's Opens with); then one commit writes the
-// thing or the workspace's line, its link, the default ticks but those `without` names, the maker's rows (decision 90),
-// and the pending make as committed. The commit is checked first: for a caller over the wire, that `makes` still offers
-// the kind there (so presence and Make still hold); for every caller, that the kind's registration is still that one
-// (an uninstall, a reinstall or a reload of its plugin refuses it; another plugin's reload doesn't), and the tree's
-// rules (the parent and every workspace above it there, a leaf holds no workspaces, `madeIn`, one nearest-stacking
-// thing per workspace). When `making` throws or the commit is refused, the kind's `deleted` runs as the lifecycle's
-// `things.retire` job (started under the store's own context, so a cancelled call still clears what it prepared); a
-// make refused before `making` started clears nothing. After the commit `made` runs, retried until it succeeds
-// (`pending-makes.ts`).
+// by (a throw makes nothing). A thing kind's `making` may answer its view. A workspace kind's gets the new workspace and
+// its parent and resolves its one input inside itself; it may answer whether things and people from above show, its
+// view, the default ticks it leaves out (beside the request's `without`: both only subtract), its fixed things and its
+// requirements. Each fixed thing (target §8, "Fixed things": a thing kind registered now, one per kind) gets a new id,
+// its input checked against its kind's, and its kind's `making` run in turn, each part written down as the workspace
+// was. Then one commit writes the thing (or the workspace's line), its link, the default ticks but those `without`
+// names, the maker's rows (decision 90), every fixed thing (marked `fixed`, its one link in the new workspace, its
+// kind's default ticks but its `without`, the maker's rows), and the `made` job of every thing whose kind has a `made`
+// (a workspace kind has none and stores no input). The commit is checked first: for a caller over the wire, that
+// `makes` still offers the kind there (so presence and Make still hold); for every caller, that every part's
+// registration is still that one (an uninstall, a reinstall or a reload of its plugin refuses it; another plugin's
+// reload doesn't), the tree's rules (the parent and every workspace above it there, a leaf holds no workspaces,
+// `madeIn`, one nearest-stacking thing per workspace) and the workspace kind's requirements (`requires.ts`). When a
+// `making` throws or the commit is refused, every part whose `making` started has its kind's `deleted` run as the
+// lifecycle's `things.retire` job (started under the store's own context, so a cancelled call still clears what it
+// prepared); a part whose `making` never started clears nothing. Nothing is retried: no hook runs after the commit to
+// make a fixed thing.
 
 import {
 	type Ctx,
@@ -32,11 +37,12 @@ import type { Reads } from "./caches.ts";
 import type { Checked, Permission } from "./checks.ts";
 import type { KindHook } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
-import type { Making, WorkspaceMakingAnswer } from "./hooks.ts";
+import type { FixedThing, Making, WorkspaceMakingAnswer } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
 import { type Makes, mayMake } from "./makes.ts";
 import { messages } from "./messages.ts";
-import { hookArgsOf, type PendingMake, type PendingMakesRun } from "./pending-makes.ts";
+import type { PendingMake, PendingMakesRun } from "./pending-makes.ts";
+import { checkRequirements, type Requirement } from "./requires.ts";
 import type { Changes } from "./tables.ts";
 import { type Made, makeRefusal, makeWorkspaceRefusal, type TreeWrites } from "./tree.ts";
 import type { Without, WorkspaceKindInfo } from "./workspace.ts";
@@ -59,7 +65,8 @@ export type MakeStore = {
 /**
  * What a make is asked for (target §8's `makeThing` and `makeWorkspace`, with names): a thing of a thing kind, or a
  * workspace of a workspace kind (`of`); `caller` when it comes over the wire (`Workspace.makeThing`,
- * `Workspace.makeWorkspace`): only a kind the caller's `makes` offers there at the commit is made.
+ * `Workspace.makeWorkspace`): only a kind the caller's `makes` offers there at the commit is made. No request names a
+ * fixed thing: only a workspace kind's `making` does.
  */
 export type MakeRequest = {
 	readonly of: "thing" | "workspace";
@@ -72,19 +79,10 @@ export type MakeRequest = {
 	readonly caller?: Caller;
 };
 
-/**
- * The kind a make is of, as the make path resolves it: a thing kind's data, or a workspace kind's (with the schema of
- * the input its `making` resolves), its registration (its registry entry: compared at the commit) and its plugin.
- */
+/** The kind a make is of, as the make path resolves it: a thing kind's data or a workspace kind's, and its plugin. */
 export type MakeTarget =
-	| { readonly of: "thing"; readonly info: KindInfo; readonly input: Schema; readonly plugin: string }
-	| {
-			readonly of: "workspace";
-			readonly info: WorkspaceKindInfo;
-			readonly input: Schema;
-			readonly resolved: Schema | undefined;
-			readonly plugin: string;
-	  };
+	| { readonly of: "thing"; readonly info: KindInfo; readonly plugin: string }
+	| { readonly of: "workspace"; readonly info: WorkspaceKindInfo; readonly plugin: string };
 
 /**
  * How a make is written: `commit` writes it and answers the id that stands; `structure` throws why it may not, in the
@@ -94,6 +92,16 @@ export type MakeWrite = {
 	readonly commit: (tx: Tx, made: Made, target: MakeTarget) => Promise<string>;
 	readonly structure: ((reads: Reads, made: Made, target: MakeTarget) => void) | undefined;
 };
+
+/**
+ * One part of a make (the thing or workspace asked for, or one of the workspace's fixed things): what its jobs know of
+ * it, its kind's hooks as registered when the make read them, and whether its `making` started (only then did it
+ * prepare anything to clear).
+ */
+type Part = { readonly make: PendingMake; readonly hooks: KindHook | undefined; started: boolean };
+
+/** A fixed thing prepared for the commit: its part, what the tree writes, its input as checked. */
+type FixedMade = { readonly part: Part; readonly made: Made; readonly input: unknown };
 
 /**
  * Makes what `request` asks for (the file's head), written by `write` (the tree's `make`/`makeWorkspace` decided by the
@@ -112,100 +120,203 @@ export async function make(
 	// the registration the make keeps to (a kind's data and hooks come from one contributor, so a reload or an
 	// uninstall replaces the contribution; another plugin's reload leaves it, as `one.ts` keys).
 	const target = targetOf(store, request);
-	const hooks = store.hooks().get(request.kind)?.value;
-	// A trust boundary of the kind's: its input is checked against the schema it declared.
-	const failed = checkValue(target.input, request.input);
-	if (failed !== undefined) throw invalid("args", `things: input of ${request.kind}: ${failed}`);
+	checkInput(target.info.input, request.input, request.kind);
 	const wire = request.caller === undefined || request.caller.kind === "server" ? undefined : request.caller;
 	// The kind is checked before anything is written or prepared, and again in the commit (target §8).
 	if (wire !== undefined && !mayMake(await store.makes(request.workspace, wire, ctx), { name: request.kind })) {
 		throw mayNotMake(request);
 	}
 	const thing = crypto.randomUUID();
-	const pending: PendingMake = { thing, workspace: request.workspace, kind: request.kind, of: request.of };
-	// The jobs a make needs, only where the kind has the hook: a crash's cleanup, and the `made` after the commit.
-	if (hooks?.making !== undefined) await store.pending.begin(pending, ctx);
-	// Whether its `making` started: only then did it prepare anything to clear.
-	let started = false;
-	// A registration that changed since the input was checked (its hooks contribution, by identity: a kind's data and
-	// hooks come from one contributor, so a reload or an uninstall replaces it) refuses the make: right before `making`
-	// starts (nothing to clear: no `deleted`), and in the commit's check, at its turn, whoever makes it (what `making`
-	// prepared is cleared).
-	const unchanged = () => {
-		if (store.hooks().get(request.kind)?.value !== hooks) {
-			throw invalid("args", `things: ${request.kind} changed while it was made`, {
-				message: messages.message("makeRefused"),
-			});
-		}
+	const own: Part = {
+		make: { thing, workspace: request.workspace, kind: request.kind },
+		hooks: store.hooks().get(request.kind)?.value,
+		started: false,
 	};
-	const undo = () =>
-		started ? store.pending.undo({ thing, kind: request.kind }) : Promise.resolve(store.pending.settled(thing));
+	const parts = [own];
 	try {
-		let answered: WorkspaceMakingAnswer<unknown> | undefined;
-		if (hooks?.making !== undefined) {
-			unchanged();
-			started = true;
-			// The registry keeps a kind's hooks without its type: a workspace kind's `making` answers the wider
-			// `WorkspaceMakingAnswer`, any other the `MakingAnswer` it contains.
-			const args = hookArgsOf(pending, request.input, request.by) as Making<unknown>;
-			answered = (await hooks.making(args, ctx)) ?? undefined;
-		}
-		const answer = prepared(answered, target, request.input);
+		const args =
+			target.of === "workspace"
+				? { thing, workspace: thing, parent: request.workspace, input: request.input, by: request.by }
+				: { thing, workspace: request.workspace, input: request.input, by: request.by };
+		const answer = answerOf(target, await prepare(store, own, args, ctx));
+		const fixed = await prepareFixed(store, thing, answer.fixed, request.by, parts, ctx);
 		const made: Made = {
 			...request,
 			thing,
-			without: request.without,
+			without: subtracted(request.without, answer.without),
 			view: answer.view,
 			showsThings: answer.showsThings,
+			showsPeople: answer.showsPeople,
+			fixed: false,
 			plugin: target.plugin,
 		};
 		const stands = await store.write(
 			async (tx) => {
 				const id = await write.commit(tx, made, target);
-				if (id === thing && hooks?.made !== undefined) store.pending.commit(tx, pending, answer.input, request.by);
+				if (id !== thing) return id;
+				if (target.of === "thing" && own.hooks?.made !== undefined) {
+					store.pending.commit(tx, own.make, request.input, request.by);
+				}
+				for (const one of fixed) {
+					await store.tree.make(tx, one.made);
+					if (one.part.hooks?.made !== undefined) store.pending.commit(tx, one.part.make, one.input, request.by);
+				}
 				return id;
 			},
 			ctx,
 			{
 				...(wire === undefined ? {} : { permission: offered(request, wire) }),
 				structure: (asks: Asks) => {
-					unchanged();
+					for (const part of parts) unchanged(store, part);
 					write.structure?.(asks.reads, made, target);
+					checkRequirements(asks, answer.requires);
 				},
 			},
 		);
 		// Another one thing won meanwhile: what `making` prepared for this id is cleared.
-		if (stands !== thing) await undo();
-		else store.pending.settled(thing);
+		if (stands !== thing) await undo(store, parts);
+		else for (const part of parts) store.pending.settled(part.make.thing);
 		return stands;
 	} catch (error) {
-		await undo();
+		await undo(store, parts);
 		throw error;
 	}
 }
 
-/** What `making` answered: the resolved input, the view and whether things from above show. */
-type Prepared = { readonly input: unknown; readonly view: string; readonly showsThings: boolean | undefined };
+/** What `making` answered (none: no `making`, or it answered nothing), as the commit takes it. */
+type Prepared = {
+	readonly view: string;
+	readonly showsThings: boolean | undefined;
+	readonly showsPeople: boolean | undefined;
+	readonly without: Without | undefined;
+	readonly fixed: readonly FixedThing[];
+	readonly requires: readonly Requirement[];
+};
 
 /**
- * `making`'s `answer` (none: no `making`, or it answered nothing) as the commit takes it, for `target` made with
- * `input` (as checked). A workspace kind that declares a `resolved` input gets the input as checked only if it fits
- * that schema (`making` answered none): `made` must get what the declaration says (target §8). A resolution of `null`
- * stands as `null`.
+ * `answer` as the commit takes it for `target`: a thing kind's view only; a workspace kind's view, switches, `without`,
+ * fixed things and requirements (target §8).
  */
-function prepared(answer: WorkspaceMakingAnswer<unknown>, target: MakeTarget, input: unknown): Prepared {
-	const resolved = answer?.input;
-	if (resolved === undefined && target.of === "workspace" && target.resolved !== undefined) {
-		const unresolved = checkValue(target.resolved, input);
-		if (unresolved !== undefined) {
-			throw invalid("args", `things: ${target.info.name}'s making resolved no input: ${unresolved}`);
-		}
+function answerOf(target: MakeTarget, answer: WorkspaceMakingAnswer): Prepared {
+	const view = answer?.view ?? "";
+	if (target.of === "thing" || answer === undefined) {
+		return { view, showsThings: undefined, showsPeople: undefined, without: undefined, fixed: [], requires: [] };
 	}
 	return {
-		input: resolved === undefined ? input : resolved,
-		view: answer?.view ?? "",
-		showsThings: answer?.showsThings,
+		view,
+		showsThings: answer.showsThings,
+		showsPeople: answer.showsPeople,
+		without: answer.without,
+		fixed: answer.fixed ?? [],
+		requires: answer.requires ?? [],
 	};
+}
+
+/**
+ * Runs `part`'s `making` with `args`, written down first (its `things.making` job) and only while its registration is
+ * the one the make read (a changed one refuses the make before anything was prepared: no `deleted`). Answers what it
+ * answered.
+ */
+async function prepare(
+	store: MakeStore,
+	part: Part,
+	args: Making<unknown> & { readonly parent?: string },
+	ctx: Ctx<P4Principal>,
+): Promise<WorkspaceMakingAnswer> {
+	const making = part.hooks?.making;
+	if (making === undefined) return undefined;
+	await store.pending.begin(part.make, ctx);
+	unchanged(store, part);
+	part.started = true;
+	return await making(args, ctx);
+}
+
+/**
+ * The fixed things `fixed` of new workspace `workspace` made by `by` (target §8), each prepared in turn (a new id, its
+ * kind's `making`), added to `parts` as they start. Refused before any of their `making` starts (`invalid`): a kind no
+ * plugin registers now, two of one kind, an input its kind's schema refuses.
+ */
+async function prepareFixed(
+	store: MakeStore,
+	workspace: string,
+	fixed: readonly FixedThing[],
+	by: Source,
+	parts: Part[],
+	ctx: Ctx<P4Principal>,
+): Promise<readonly FixedMade[]> {
+	const kinds = new Map<string, TableItem<KindInfo>>();
+	for (const { kind, input } of fixed) {
+		if (kinds.has(kind.name)) throw invalid("args", `things: two fixed things of ${kind.name}`);
+		const registered = store.kinds().get(kind.name);
+		if (registered === undefined) throw invalid("args", `things: no kind ${kind.name} for a fixed thing`);
+		checkInput(registered.value.input, input, kind.name);
+		kinds.set(kind.name, registered);
+	}
+	const prepared: FixedMade[] = [];
+	for (const { kind, name, input, without } of fixed) {
+		const thing = crypto.randomUUID();
+		const part: Part = {
+			make: { thing, workspace, kind: kind.name },
+			hooks: store.hooks().get(kind.name)?.value,
+			started: false,
+		};
+		parts.push(part);
+		const answer = await prepare(store, part, { thing, workspace, input, by }, ctx);
+		const plugin = kinds.get(kind.name)!.plugin;
+		const view = answer?.view ?? "";
+		prepared.push({
+			part,
+			input,
+			made: { thing, kind: kind.name, name, workspace, by, without, view, fixed: true, plugin },
+		});
+	}
+	return prepared;
+}
+
+/**
+ * Throws (`invalid`, `makeRefused`) unless `part`'s kind's registration (its hooks contribution, by identity: a kind's
+ * data and hooks come from one contributor, so a reload or an uninstall replaces it) is still the one the make read:
+ * checked right before its `making` starts and in the commit's check, at its turn, whoever makes it.
+ */
+function unchanged(store: MakeStore, part: Part): void {
+	if (store.hooks().get(part.make.kind)?.value === part.hooks) return;
+	throw invalid("args", `things: ${part.make.kind} changed while it was made`, {
+		message: messages.message("makeRefused"),
+	});
+}
+
+/**
+ * The make does not stand (a `making` threw, its commit was refused, another one thing won): each part whose `making`
+ * started has its kind's `deleted` written down; every part's `making` job settles.
+ */
+async function undo(store: MakeStore, parts: readonly Part[]): Promise<void> {
+	for (const { make, started } of parts) {
+		if (started) await store.pending.undo({ thing: make.thing, kind: make.kind });
+		else store.pending.settled(make.thing);
+	}
+}
+
+/** Throws (`invalid`) unless `input` fits `schema`, kind `kind`'s input: a trust boundary of the kind's. */
+function checkInput(schema: Schema, input: unknown, kind: string): void {
+	const failed = checkValue(schema, input);
+	if (failed !== undefined) throw invalid("args", `things: input of ${kind}: ${failed}`);
+}
+
+/** The default ticks both `a` and `b` leave out (target §8: both only subtract), per party; `"all"` wins. */
+function subtracted(a: Without | undefined, b: Without | undefined): Without | undefined {
+	if (a === undefined) return b;
+	if (b === undefined) return a;
+	const everyone = bothOf(a.everyone, b.everyone);
+	const agents = bothOf(a.agents, b.agents);
+	return { ...(everyone === undefined ? {} : { everyone }), ...(agents === undefined ? {} : { agents }) };
+}
+
+/** The ticks two `without` entries of one party leave out together. */
+function bothOf(a: Without["everyone"], b: Without["everyone"]): Without["everyone"] {
+	if (a === "all" || b === "all") return "all";
+	if (a === undefined) return b;
+	if (b === undefined) return a;
+	return [...new Set([...a, ...b])];
 }
 
 /** The refusal of a make `makes` doesn't offer (target §8): `forbidden`, `mayNotMake`. */
@@ -250,10 +361,9 @@ function targetOf(store: MakeStore, request: MakeRequest): MakeTarget {
 	if (request.of === "thing") {
 		const registered = store.kinds().get(request.kind);
 		if (registered === undefined) throw invalid("args", `things: no kind ${request.kind}`);
-		return { of: "thing", info: registered.value, input: registered.value.input, plugin: registered.plugin };
+		return { of: "thing", info: registered.value, plugin: registered.plugin };
 	}
 	const registered = store.workspaceKinds().get(request.kind);
 	if (registered === undefined) throw invalid("args", `things: no workspace kind ${request.kind}`);
-	const { value, plugin } = registered;
-	return { of: "workspace", info: value, input: value.input, resolved: value.resolved, plugin };
+	return { of: "workspace", info: registered.value, plugin: registered.plugin };
 }

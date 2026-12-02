@@ -1,23 +1,23 @@
 // Pending makes (target §4, §8): a make is two persisted jobs of the things store (Chord's jobs, design §15), so a
 // crash at any point is cleaned up or finished by Chord's own resume.
-// - `things.making`, started in a commit of its own before the first `making` runs, settles when the make commits or
-//   is undone. Cut off by a crash or a stop of the store (a reload of the things plugin past its drain) it is abandoned
-//   (`resume: "abandon"`), and its `finish` cleans up a make that did not commit: in its own transaction it starts the
-//   lifecycle's `things.retire` job for its kind (it started only for a kind with a `making` hook; a `deleted` is safe
-//   to repeat, also where `making` prepared nothing).
-// - `things.made`, started in the make's commit, runs the kind's `made` hook and is rerun after a crash (`resume:
-//   "rerun"`: the hook is safe to repeat). It waits until the kind's hooks are registered and its code reads the stored
-//   input (as a delete waits); before the call it reads the thing and the hooks again (the thing gone: it is over, so no
-//   hook starts after the thing's `deleted`); a hook that throws is tried again with backoff, its attempts and last
-//   error in the run's state (what `info.seeds` reads); a removal of the thing aborts its run. A run cut off by five crashes in a row starts again carrying the incarnation it crashed
-//   in, and in that incarnation first waits for new code (`jobs.ts`).
+// - `things.making`, one per part with a `making` hook (a workspace and each of its fixed things), started in a commit
+//   of its own before that part's `making` runs, settles when the make commits or is undone. Cut off by a crash or a
+//   stop of the store (a reload of the things plugin past its drain) it is abandoned (`resume: "abandon"`), and its
+//   `finish` cleans up a make that did not commit: in its own transaction it starts the lifecycle's `things.retire`
+//   job for its kind (a `deleted` is safe to repeat, also where `making` prepared nothing).
+// - `things.made`, started in the commit of a thing kind's make (a workspace kind has no `made`, target §8; a fixed
+//   thing's kind has its own), runs the kind's `made` hook and is rerun after a crash (`resume: "rerun"`: the hook is
+//   safe to repeat). It waits until the kind's hooks are registered and its code reads the stored input (as a delete
+//   waits); before the call it reads the thing and the hooks again (the thing gone: it is over, so no hook starts after
+//   the thing's `deleted`); a hook that throws is tried again with backoff, its attempts and last error in the run's
+//   state (what `madePending` reads); a removal of the thing aborts its run. A run cut off by five crashes in a row
+//   starts again carrying the incarnation it crashed in, and in that incarnation first waits for new code (`jobs.ts`).
 
 import {
 	type Ctx,
 	defineJob,
 	type JobHandle,
 	obj,
-	oneOf,
 	type P4Principal,
 	reportError,
 	type Static,
@@ -30,7 +30,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { MadePending as MadePendingSchema } from "./contract.server.ts";
 import { type Source, Source as SourceSchema } from "./contract.ts";
-import type { ServerHooks } from "./hooks.ts";
+import type { RegisteredHooks } from "./hooks.ts";
 import {
 	CHAINED,
 	type Chained,
@@ -44,9 +44,9 @@ import type { RetireArgs } from "./lifecycle.ts";
 
 /**
  * What a make's two jobs know of it: the new thing (or workspace), the workspace it is made in (a workspace's: its
- * parent), its kind, and whether it is a thing or a workspace (what its hooks get differs, target §8).
+ * parent; a fixed thing's: its new workspace), and its kind.
  */
-const MAKE_FIELDS = { thing: str(), workspace: str(), kind: str(), of: oneOf("thing", "workspace") };
+const MAKE_FIELDS = { thing: str(), workspace: str(), kind: str() };
 
 /** A make between its first write and its commit: abandoned after a crash, its `finish` cleans up (the file's head). */
 const MakingJob = defineJob("things.making", {
@@ -59,7 +59,7 @@ const MakingJob = defineJob("things.making", {
 /** A committed make's `made` hooks, rerun after a crash (the file's head). */
 const MadeJob = defineJob("things.made", {
 	version: 1,
-	/** The input `made` gets (the resolved one: never a secret, target §15), who made it, and the chained run's crash. */
+	/** The input `made` gets (as the kind's `input` checked it: never a secret, target §15), who made it, the chained run's crash. */
 	args: obj({ ...MAKE_FIELDS, input: unknown(), by: SourceSchema, ...CHAINED }),
 	result: obj({}),
 	state: RetryState,
@@ -71,42 +71,21 @@ export type PendingMake = {
 	readonly thing: string;
 	readonly workspace: string;
 	readonly kind: string;
-	readonly of: "thing" | "workspace";
 };
 
 /** A committed make: the input `made` gets and who made it. */
 type Committed = PendingMake & Chained & { readonly input: unknown; readonly by: Source };
 
-/** What `making` and `made` get (target §4, §8): a workspace kind's with the new workspace and its parent. */
-type HookArgs = {
-	readonly thing: string;
-	readonly workspace: string;
-	readonly parent?: string;
-	readonly input: unknown;
-	readonly by: Source;
-};
-
-/**
- * What a make's hooks get for `make` with `input` by `by`: a workspace kind's names the new workspace itself and its
- * parent (target §8), a thing kind's the workspace it is made in.
- */
-export function hookArgsOf(make: PendingMake, input: unknown, by: Source): HookArgs {
-	const { thing, workspace } = make;
-	return make.of === "workspace"
-		? { thing, workspace: thing, parent: workspace, input, by }
-		: { thing, workspace, input, by };
-}
-
 /** A committed make whose `made` has not succeeded yet (see `ThingsStore.madePending`). */
 type MadePending = Static<typeof MadePendingSchema>;
 
 /** A kind's `made` hook. */
-type Made = NonNullable<ServerHooks<unknown>["made"]>;
+type Made = NonNullable<RegisteredHooks["made"]>;
 
 /**
  * Whether the `made` hook of a pending make can run now: `ready` with its kind's hook as registered (none: the kind
  * declares no `made`); `absent` while no plugin registers the kind; `unfit` while the code registered can't read its
- * stored input (an upgrade changed `resolved`: target §4, it waits for code that can).
+ * stored input (an upgrade changed its `input`: target §4, it waits for code that can).
  */
 export type MadeNow =
 	| { readonly kind: "ready"; readonly made: Made | undefined }
@@ -223,7 +202,7 @@ export class PendingMakesRun {
 		}
 	}
 
-	/** In the make's commit: its `made` starts once it commits, with the resolved input `input`. */
+	/** In the make's commit: its `made` starts once it commits, with the input `input` as checked. */
 	commit(tx: Tx, make: PendingMake, input: unknown, by: Source): void {
 		tx.start(this.#made, { ...make, input, by }, { key: make.thing });
 	}
@@ -261,15 +240,12 @@ export class PendingMakesRun {
 
 	/**
 	 * Whether a committed make whose `made` has not run yet acts in `workspaces` or on one of `things`: its hook runs in
-	 * one of the workspaces (a workspace kind's in the new workspace, a thing kind's where it was made, wherever the
-	 * thing is linked now), or it made one of the things.
+	 * one of the workspaces (where the thing was made: a fixed thing's new workspace), or it made one of the things
+	 * (wherever it is linked now).
 	 */
 	makingIn(workspaces: ReadonlySet<string>, things: ReadonlySet<string>): boolean {
 		return this.#made.running.value.some(
-			(run) =>
-				run.phase !== "blocked" &&
-				(things.has(run.args.thing) ||
-					workspaces.has(run.args.of === "workspace" ? run.args.thing : run.args.workspace)),
+			(run) => run.phase !== "blocked" && (things.has(run.args.thing) || workspaces.has(run.args.workspace)),
 		);
 	}
 
@@ -310,7 +286,8 @@ export class PendingMakesRun {
 			if (!(await this.#self.tx((tx) => this.#store.exists(tx, make.thing), ctx))) return;
 			const now = this.#store.madeNow(make);
 			if (now.kind === "ready") {
-				if (now.made !== undefined) await now.made(hookArgsOf(make, make.input, make.by), ctx);
+				const { thing, workspace, input, by } = make;
+				if (now.made !== undefined) await now.made({ thing, workspace, input, by }, ctx);
 				return;
 			}
 			if (now.kind === "unfit") {

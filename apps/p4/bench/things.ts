@@ -24,8 +24,8 @@
 // (`bench.device-twin`), and the remote device's plugin uninstalled and reinstalled with 100 holders of a remote
 // device and 100 of the local one (another kind of the interface): the time to the last holder, the re-admissions (100
 // and none each way), and the heap over 100 such rounds (after 100 to warm up) beside 100 pairs of plain reloads of the
-// plugin (installed throughout); and on p4 the workspace kinds' rows (ERNDL-1246, ERNDL-1346): a new session to its
-// commit and to `made` done, a team with 400 sessions below archived and restored with 100 `Workspace` holders below,
+// plugin (installed throughout); and on p4 the workspace kinds' rows (ERNDL-1246, ERNDL-1346, ERNDL-1249): a new
+// session with its fixed board and one without fixed things, each to its commit, a team with 400 sessions below archived and restored with 100 `Workspace` holders below,
 // `Things.archivedOf` over the 2,000 sessions, the own answer per call at each depth, a workspace kind installed and
 // removed with those 100 holders offered it.
 // Every number is recorded in the result format (`support/result.ts`, performance.md "A bench and the result format"):
@@ -248,8 +248,8 @@ const METRICS: readonly MetricOf[] = [
 	},
 	{ key: "kindRoundHeapKiB", name: "heap per uninstall and reinstall round", unit: "KiB", threshold: PER_ROUND },
 	{ key: "kindTwoReloadsHeapKiB", name: "heap per two plain reloads", unit: "KiB", threshold: PER_ROUND },
-	{ key: "newSessionCommitMs", name: "a new session: to its commit", unit: "ms" },
-	{ key: "newSessionMadeMs", name: "a new session: to its made", unit: "ms" },
+	{ key: "newSessionCommitMs", name: "a new session with its fixed board: to its commit", unit: "ms" },
+	{ key: "newBareSessionCommitMs", name: "a new session without fixed things: to its commit", unit: "ms" },
 	{ key: "archiveCommitMs", name: "a team archived or restored: the commit", unit: "ms" },
 	{ key: "archiveLastMs", name: "a team archived or restored: to its last Workspace holder", unit: "ms" },
 	{ key: "archiveAttempts", name: "a team archived or restored: objects built", unit: "count", recorded: true },
@@ -413,8 +413,19 @@ const TWIN = {
 	),
 };
 
-/** A session's shape (target §9, ERNDL-1246): a leaf with its named agent party, whose `made` makes one board in it. */
+/**
+ * A session's shape (target §8, §9): a leaf with its named agent party, made with one fixed board (as a session with
+ * its agent thing), in its own commit.
+ */
 const BenchSession = defineWorkspace("bench.session", {
+	leaf: true,
+	agent: true,
+	makers: "anyone",
+	input: obj({}),
+});
+
+/** The same shape without fixed things: what the fixed board adds to the commit is the difference. */
+const BenchBareSession = defineWorkspace("bench.bare-session", {
 	leaf: true,
 	agent: true,
 	makers: "anyone",
@@ -428,27 +439,12 @@ const BenchArea = defineWorkspace("bench.area", {
 	input: obj({}),
 });
 
-/** Each made session's `made` done, by its id (made by whichever side asks first: the make or its `made`). */
-const sessionsMade = new Map<string, PromiseWithResolvers<void>>();
-
-/** The promise of session `id`'s `made` (see `sessionsMade`). */
-function sessionMade(id: string): PromiseWithResolvers<void> {
-	let made = sessionsMade.get(id);
-	if (made === undefined) {
-		made = Promise.withResolvers<void>();
-		sessionsMade.set(id, made);
-	}
-	return made;
-}
-
-/** The session kind's server side: its `made` makes one board in the new session. */
+/** The session kinds' server side: a session's `making` names its fixed board; the bare one has no hooks. */
 const sessionFacet = defineFacet((host) => {
 	workspaceServer(host, BenchSession, {
-		made: async ({ workspace, by }, ctx) => {
-			await (await ctx.get(Things, {})).make({ kind: Board.name, name: "seed", workspace, input: {}, by }, ctx);
-			sessionMade(workspace).resolve();
-		},
+		making: async () => ({ fixed: [{ kind: Board, name: "seed", input: {} }] }),
 	});
+	workspaceServer(host, BenchBareSession, {});
 });
 
 /** The further workspace kind's plugin (`installed: false`: as after its removal). */
@@ -1063,8 +1059,8 @@ async function implementingHolds(
 }
 
 /**
- * The workspace kinds' rows (p4, ERNDL-1246), medians: a new session (a leaf kind with its agent party whose `made`
- * makes one board) to its commit and to `made` done; a team with 400 sessions below archived and restored, to the
+ * The workspace kinds' rows (p4, ERNDL-1246, ERNDL-1249), medians: a new session (a leaf kind with its agent party)
+ * with its fixed board and one without fixed things, each to its commit; a team with 400 sessions below archived and restored, to the
  * commit and to the last of 100 session workers' `Workspace` holds denied (archived: no workspace of anyone's) or let
  * in again (restored), with the objects built meanwhile (the holders' again at each restore); `Things.archivedOf` over
  * the 2,000 sessions, cold and warm;
@@ -1084,18 +1080,20 @@ async function workspaceRows(
 	const org = await side.parentOf(team);
 	const by: Source = { kind: "person", person: persons[0]! };
 	const commits: number[] = [];
-	const mades: number[] = [];
+	const bares: number[] = [];
 	for (let round = 0; round < 20; round++) {
-		const t0 = performance.now();
-		const id = await store.makeWorkspace(
-			{ kind: BenchSession.name, workspace: project, name: "s", input: {}, by },
-			context,
-		);
-		commits.push(performance.now() - t0);
-		await sessionMade(id).promise;
-		mades.push(performance.now() - t0);
-		sessionsMade.delete(id);
-		await side.removeWorkspace(id);
+		for (const [kind, times] of [
+			[BenchSession, commits],
+			[BenchBareSession, bares],
+		] as const) {
+			const t0 = performance.now();
+			const id = await store.makeWorkspace(
+				{ kind: kind.name, workspace: project, name: "s", input: {}, by },
+				context,
+			);
+			times.push(performance.now() - t0);
+			await side.removeWorkspace(id);
+		}
 	}
 	// 100 of the team's 400 sessions held by their workers, as `Workspace`, until released.
 	const release = Promise.withResolvers<void>();
@@ -1179,7 +1177,7 @@ async function workspaceRows(
 	store.release();
 	return {
 		newSessionCommitMs: commits,
-		newSessionMadeMs: mades,
+		newBareSessionCommitMs: bares,
 		archiveHolders: spaces.length,
 		archiveCommitMs: archiveCommits,
 		archiveLastMs: archiveLasts,

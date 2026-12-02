@@ -4,7 +4,8 @@
 // Link and Manage ticks holders, `onlyHere` for a Link holder), what they may link there (Link above and here, searched
 // by word starts) and its people (a guest's own row only; hidden ones for a Manage people holder; an agent named only
 // for a caller present in its session); a caller not present is denied; a grant or a rename changes a held list live,
-// in its commit; a commit recomputes only the lists of the workspaces it reaches.
+// in its commit; a commit recomputes only the lists of the workspaces it reaches; a fixed thing's rows are marked
+// `fixed`, a plain thing's not.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -22,11 +23,11 @@ import {
 	WhoMay,
 } from "@earendil-works/p4/v1";
 import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../contract.server.ts";
+import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { locatedOf } from "../located.ts";
 import type { World as Engine } from "../world.ts";
-import { Board } from "./kinds.ts";
+import { Board, FIXED_FACET, TestCrew, TestRoom } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
@@ -621,5 +622,32 @@ describe("a hidden thing's row", () => {
 				]);
 			},
 		);
+	});
+});
+
+describe("a fixed thing's rows", () => {
+	it("are marked `fixed` in the things list and the management listing; a plain thing's are not", async () => {
+		await w.close(context);
+		({ w, engine } = await worldWithEngine(context, [FIXED_FACET]));
+		store = await w.host.get(ThingsStore, {}, context);
+		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestCrew.name), context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const ada = await person("Ada");
+		// A session's shape (its agent-shaped fixed thing) and a crew (a fixed thing in a workspace that holds others).
+		for (const kind of [TestRoom.name, TestCrew.name]) {
+			const made = await store.makeWorkspace({ kind, name: "W", workspace: pi, input: {}, by: ada.caller }, context);
+			await board(made, "Plain");
+			for (const List of [ThingsList, ManagedThingsList]) {
+				await holding<{ name: string; fixed: boolean }>(
+					ada.principal,
+					List,
+					{ workspace: made, of: "", from: "here" },
+					async (held) => {
+						const marks = held.rows().map(({ name, fixed }) => `${name} ${fixed}`);
+						assert.deepEqual(marks, [kind === TestRoom.name ? "Agent true" : "Board true", "Plain false"], kind);
+					},
+				);
+			}
+		}
 	});
 });

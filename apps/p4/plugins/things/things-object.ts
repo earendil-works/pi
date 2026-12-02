@@ -51,9 +51,9 @@ export async function makeThing<C extends Contract, I, F>(
  * Makes a workspace of workspace kind `Kind` as trusted server code (target §8): right below `workspace`, named `name`,
  * with `input` typed by the kind, made by `by`, its default ticks but those `without` names. Answers its id.
  */
-export async function makeWorkspace<I, R>(
+export async function makeWorkspace<I>(
 	things: Reference<typeof Things>,
-	Kind: WorkspaceKind<I, R>,
+	Kind: WorkspaceKind<I>,
 	args: MakeArgs<NoInfer<I>>,
 	ctx: Context,
 ): Promise<{ readonly workspace: string }> {
