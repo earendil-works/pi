@@ -1,7 +1,6 @@
 # Runs the UI tests in the desktop session for `tools/vm ui-test` (through desktop-run.ps1, with PI_APP set) and then
-# releases the VM's lock that run holds, also when the `tools/vm` command that started them was cut off: its own exit
-# leaves the lock while this runs (tools/vm, `lock`), since the tests go on driving the Debug build's Pi and the desktop
-# settings until they end.
+# releases the VM's lock, which that command handed to them before it queued them, also when it was cut off since: the
+# tests go on driving the Debug build's Pi and the desktop settings until they end.
 #   ui-test.ps1 -DotNet <dotnet.exe> -Arguments '<dotnet test arguments>' -Lock <lock file> -LockId <id>
 param(
   [Parameter(Mandatory)] [string]$DotNet, [Parameter(Mandatory)] [string]$Arguments,

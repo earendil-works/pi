@@ -65,12 +65,20 @@ public sealed partial class FlashTests
 		// which can take seconds on a busy app, never stop the readings.
 		var points = BlankPoints(window);
 		long shownTicks = 0;
+		// When the last look began that saw the cover still up: a reading done before it was of the covered window.
+		long coverUpTicks = 0;
 		var watching = Task.Run(() =>
 		{
 			var app = PiApp.Attach(process, data);
 			try
 			{
-				PiApp.Until(() => "the page shown", () => app.Shown);
+				PiApp.Until(() => "the page shown", () =>
+				{
+					long looked = clock.Elapsed.Ticks;
+					if (app.CoverUp != true) return app.Shown;
+					Interlocked.Exchange(ref coverUpTicks, looked);
+					return false;
+				});
 			}
 			catch
 			{
@@ -104,7 +112,9 @@ public sealed partial class FlashTests
 				// Another app's window in front there (the VM's desktop is shared) shows that window, not this one.
 				var at = new PiApp.Win32Point { X = points[point].X, Y = points[point].Y };
 				if (GetAncestor(WindowFromPoint(at), GA_ROOT) != window) continue;
-				readings.Add((clock.Elapsed - onScreen, point, Read(screen, points[point])));
+				// Timed once read: a reading counts as before a moment only when it was done by then.
+				var color = Read(screen, points[point]);
+				readings.Add((clock.Elapsed - onScreen, point, color));
 				if (shownAt is null && Interlocked.Read(ref shownTicks) is > 0 and var ticks)
 					shownAt = TimeSpan.FromTicks(ticks);
 			}
@@ -125,11 +135,12 @@ public sealed partial class FlashTests
 		Assert.IsTrue(first >= 0, "the page's background never showed");
 		Assert.IsTrue(readings.Count >= 20, $"only {readings.Count} readings: another window covered this one");
 		// The start itself read: a window that covered this one until the page was shown leaves only the finished page's
-		// readings, a run that missed what it tests (Astra, review round 4).
-		var shownAfter = shownAt - onScreen;
+		// readings, a run that missed what it tests (Astra, review round 4). A reading done before UI Automation then saw
+		// the cover still up was of the covered window; when UI Automation saw the page shown is no such proof.
+		var coverSeenUp = TimeSpan.FromTicks(Interlocked.Read(ref coverUpTicks)) - onScreen;
 		Assert.IsTrue(
-			readings.Skip(first).Any(reading => reading.At < shownAfter),
-			"a missed run: no reading of the window before the page was shown (another window covered it then)");
+			readings.Skip(first).Any(reading => reading.At < coverSeenUp),
+			"a missed run: no reading of the window that the cover was seen up after (another window covered it then)");
 		Assert.IsTrue(early.All(reading => Near(reading.Color, behind[reading.Point])),
 			$"before the window's background showed, a reading that is not what was behind it: " +
 				$"{early.FirstOrDefault(reading => !Near(reading.Color, behind[reading.Point]))}");

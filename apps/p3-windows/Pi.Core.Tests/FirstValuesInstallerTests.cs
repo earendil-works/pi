@@ -150,6 +150,26 @@ public sealed class FirstValuesInstallerTests
 	});
 
 	[TestMethod]
+	public void AFailedAddForAnOriginReplacedSinceGoesOnToTheCurrentOne() => TestThread.Run(thread =>
+	{
+		// The values the same, the origin changed meanwhile (Astra, the fixes' review of round 4).
+		var other = new Uri("https://other.example");
+		var third = new Uri("https://third.example");
+		installer.Trust(Pi);
+		installer.Update(Width(1000));
+		Finish(thread, 0, "one");
+		installer.Trust(other);
+		var waiting = installer.InstalledAsync();
+		installer.Trust(third);
+		adds[1].Done.SetException(new InvalidOperationException("failed"));
+		thread.Drain();
+		StringAssert.Contains(adds[2].Source, "third.example");
+		Finish(thread, 2, "three");
+		Assert.IsTrue(waiting.IsCompletedSuccessfully);
+		Assert.IsTrue(installer.Serves(third));
+	});
+
+	[TestMethod]
 	public void AScriptWhoseRemovalFailedStaysOwedAndIsRemovedByTheNextRun() => TestThread.Run(thread =>
 	{
 		refuseRemoval = true;
