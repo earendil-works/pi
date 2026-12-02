@@ -6,9 +6,17 @@
 import { type ChildRow, BACKGROUND_CONTEXT as context, type LocateAnswer } from "@earendil-works/p4/v1";
 import type { OpenedPage, Viewport } from "@earendil-works/p4/v1/testing";
 import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
-import { at, locate, paging, type Tree, type Who } from "../../things/test/test-app-page.ts";
+import {
+	at,
+	historyMoves,
+	locate,
+	paging,
+	recordHistory,
+	type Tree,
+	type Who,
+} from "../../things/test/test-app-page.ts";
 
-export { at, locate, type Tree, type Who };
+export { at, historyMoves, locate, recordHistory, type Tree, type Who };
 
 /** A page signed in as `who`, its root the chrome, the fixtures answering as below; closed however `fn` ends. */
 export function chromePage(

@@ -2,10 +2,10 @@
 // dragged to reorder, move or split (its drag begins here), closed by its × (Elanor's icon button), a middle click or
 // its context menu (Close, Close others, Close to the right, Close all: the group's tabs), and a bar wider than its
 // group scrolls, with "+n" listing the tabs out of sight (Elanor's menu) to show one. Closing asks the host
-// (`onClose`), which closes them and moves the history.
+// (`onClose`), which closes them and moves the history; from a menu, once the closed menu has been painted.
 
 import { Button, ContextMenu, IconButton, Menu, Tabs } from "@earendil-works/elanor-react";
-import { CloseIcon, ExpandMoreIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { CloseIcon, ExpandMoreIcon, useMenuPick, useMessages } from "@earendil-works/p4/v1/web";
 import { Fragment, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import type { Pane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -25,7 +25,6 @@ export type TabBarProps = {
 
 /** A group's tab bar (see the file's head). */
 export function TabBar({ group, panes, insertAt, onShow, onClose, onDrag }: TabBarProps) {
-	const { t } = useMessages(messages);
 	const scroller = useRef<HTMLDivElement>(null);
 	const hidden = useHiddenTabs(scroller, group.tabs);
 	const shown = group.tabs.filter((id) => panes.has(id));
@@ -35,108 +34,125 @@ export function TabBar({ group, panes, insertAt, onShow, onClose, onDrag }: TabB
 			<Tabs.Root value={group.active} onValueChange={(value) => onShow(String(value))}>
 				<div className={styles.scroller} ref={scroller}>
 					<Tabs.List className={styles.list} data-pane-tabs="">
-						{shown.map((id, index) => {
-							const pane = panes.get(id)!;
-							const after = shown.slice(index + 1);
-							return (
-								<Fragment key={id}>
-									{insertAt === index ? insert : null}
-									<ContextMenu.Root>
-										<ContextMenu.Trigger
-											render={
-												<span
-													className={styles.tab}
-													data-active={id === group.active ? "" : undefined}
-													data-pane-tab={id}
-												/>
-											}
-										>
-											<Tabs.Tab
-												value={id}
-												onAuxClick={(event) => {
-													if (event.button === MIDDLE && pane.closable) onClose([id]);
-												}}
-												onPointerDown={(event) => onDrag(id, event)}
-											>
-												{pane.title}
-											</Tabs.Tab>
-											{pane.closable ? (
-												<IconButton
-													aria-label={t("close", pane.title)}
-													data-pane-close={id}
-													onClick={() => onClose([id])}
-												>
-													<CloseIcon />
-												</IconButton>
-											) : null}
-										</ContextMenu.Trigger>
-										<ContextMenu.Portal>
-											<ContextMenu.Positioner>
-												<ContextMenu.Popup data-pane-menu={id}>
-													<ContextMenu.Item disabled={!pane.closable} onClick={() => onClose([id])}>
-														{t("closeTab")}
-													</ContextMenu.Item>
-													<ContextMenu.Item
-														onClick={() =>
-															onClose(
-																closable(
-																	panes,
-																	shown.filter((other) => other !== id),
-																),
-															)
-														}
-													>
-														{t("closeOthers")}
-													</ContextMenu.Item>
-													<ContextMenu.Item
-														disabled={after.length === 0}
-														onClick={() => onClose(closable(panes, after))}
-													>
-														{t("closeRight")}
-													</ContextMenu.Item>
-													<ContextMenu.Item onClick={() => onClose(closable(panes, shown))}>
-														{t("closeAll")}
-													</ContextMenu.Item>
-												</ContextMenu.Popup>
-											</ContextMenu.Positioner>
-										</ContextMenu.Portal>
-									</ContextMenu.Root>
-								</Fragment>
-							);
-						})}
+						{shown.map((id, index) => (
+							<Fragment key={id}>
+								{insertAt === index ? insert : null}
+								<PaneTab
+									id={id}
+									pane={panes.get(id)!}
+									active={id === group.active}
+									others={closable(
+										panes,
+										shown.filter((other) => other !== id),
+									)}
+									after={closable(panes, shown.slice(index + 1))}
+									all={closable(panes, shown)}
+									onClose={onClose}
+									onDrag={onDrag}
+								/>
+							</Fragment>
+						))}
 						{insertAt !== undefined && insertAt >= shown.length ? insert : null}
 					</Tabs.List>
 				</div>
 			</Tabs.Root>
-			{hidden.length === 0 ? null : (
-				<Menu.Root>
-					<Menu.Trigger
-						render={
-							<Button
-								hierarchy="tertiary"
-								density="compact"
-								iconEnd={<ExpandMoreIcon aria-hidden />}
-								data-pane-more=""
-								aria-label={t("hiddenTabs", hidden.length)}
-							/>
-						}
-					>
-						+{hidden.length}
-					</Menu.Trigger>
-					<Menu.Portal>
-						<Menu.Positioner align="end" sideOffset={4}>
-							<Menu.Popup>
-								{hidden.map((id) => (
-									<Menu.Item key={id} data-pane-hidden={id} onClick={() => onShow(id)}>
-										{panes.get(id)?.title ?? id}
-									</Menu.Item>
-								))}
-							</Menu.Popup>
-						</Menu.Positioner>
-					</Menu.Portal>
-				</Menu.Root>
-			)}
+			{hidden.length === 0 ? null : <HiddenTabs hidden={hidden} panes={panes} onShow={onShow} />}
 		</div>
+	);
+}
+
+/**
+ * One tab with its context menu (Close, Close others, Close to the right, Close all, of the closable panes given): a
+ * close from the menu runs once the closed menu has been painted (`useMenuPick`), since it moves the history.
+ */
+function PaneTab(props: {
+	readonly id: string;
+	readonly pane: Pane;
+	readonly active: boolean;
+	readonly others: readonly string[];
+	readonly after: readonly string[];
+	readonly all: readonly string[];
+	readonly onClose: (panes: readonly string[]) => void;
+	readonly onDrag: (pane: string, event: ReactPointerEvent) => void;
+}) {
+	const { t } = useMessages(messages);
+	const menu = useMenuPick();
+	const { id, pane, onClose } = props;
+	const close = (ids: readonly string[]) => menu.pick(() => onClose(ids));
+	return (
+		<ContextMenu.Root {...menu.root}>
+			<ContextMenu.Trigger
+				render={<span className={styles.tab} data-active={props.active ? "" : undefined} data-pane-tab={id} />}
+			>
+				<Tabs.Tab
+					value={id}
+					onAuxClick={(event) => {
+						if (event.button === MIDDLE && pane.closable) onClose([id]);
+					}}
+					onPointerDown={(event) => props.onDrag(id, event)}
+				>
+					{pane.title}
+				</Tabs.Tab>
+				{pane.closable ? (
+					<IconButton aria-label={t("close", pane.title)} data-pane-close={id} onClick={() => onClose([id])}>
+						<CloseIcon />
+					</IconButton>
+				) : null}
+			</ContextMenu.Trigger>
+			<ContextMenu.Portal>
+				<ContextMenu.Positioner>
+					<ContextMenu.Popup data-pane-menu={id}>
+						<ContextMenu.Item disabled={!pane.closable} onClick={() => close([id])}>
+							{t("closeTab")}
+						</ContextMenu.Item>
+						<ContextMenu.Item onClick={() => close(props.others)}>{t("closeOthers")}</ContextMenu.Item>
+						<ContextMenu.Item disabled={props.after.length === 0} onClick={() => close(props.after)}>
+							{t("closeRight")}
+						</ContextMenu.Item>
+						<ContextMenu.Item onClick={() => close(props.all)}>{t("closeAll")}</ContextMenu.Item>
+					</ContextMenu.Popup>
+				</ContextMenu.Positioner>
+			</ContextMenu.Portal>
+		</ContextMenu.Root>
+	);
+}
+
+/** "+n": the tabs out of sight, one shown on a pick once the closed menu has been painted (it moves the history). */
+function HiddenTabs(props: {
+	readonly hidden: readonly string[];
+	readonly panes: ReadonlyMap<string, Pane>;
+	readonly onShow: (pane: string) => void;
+}) {
+	const { t } = useMessages(messages);
+	const menu = useMenuPick();
+	const { hidden, panes } = props;
+	return (
+		<Menu.Root {...menu.root}>
+			<Menu.Trigger
+				render={
+					<Button
+						hierarchy="tertiary"
+						density="compact"
+						iconEnd={<ExpandMoreIcon aria-hidden />}
+						data-pane-more=""
+						aria-label={t("hiddenTabs", hidden.length)}
+					/>
+				}
+			>
+				+{hidden.length}
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={4}>
+					<Menu.Popup>
+						{hidden.map((id) => (
+							<Menu.Item key={id} data-pane-hidden={id} onClick={() => menu.pick(() => props.onShow(id))}>
+								{panes.get(id)?.title ?? id}
+							</Menu.Item>
+						))}
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
 	);
 }
 

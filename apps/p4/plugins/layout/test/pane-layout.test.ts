@@ -3,7 +3,7 @@
 // dragged to a group's edge splits that group, in its own layout only; a tab dragged out over the outer layout
 // changes neither; a drag from outside a layout is taken where the host accepts outside drops; the close menu's
 // "Close others" and a middle click close through the host; an overflowing tab bar's "+n" menu lists the hidden tabs and
-// shows one picked. A drag changes the arrangement only: dragging the focused
+// shows one picked, both picks moving the history only once their menu is gone. A drag changes the arrangement only: dragging the focused
 // tab or another one to a group's edge adds no history entry and keeps the focus (the address). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -12,7 +12,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { at, paging } from "../../things/test/test-app-page.ts";
+import { at, historyMoves, paging, recordHistory } from "../../things/test/test-app-page.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -39,6 +39,7 @@ async function nested(fn: (page: OpenedPage, ids: { readonly A: string; readonly
 			await store.putParty({ workspace: A, party: { kind: "person", person: "anna" }, source: BY }, ctx);
 			return { A, C, D };
 		}, context);
+		await recordHistory(page);
 		await page.open(`/w/${ids.A}/${ids.C}~test-app.items?view=test-app.tabs`);
 		await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p2']") !== null`);
 		await fn(page, ids);
@@ -108,6 +109,11 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click(`[data-pane-hidden="${hidden}"]`);
 			await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${A}/${hidden}~test-app.wide`)}`);
 			await page.browser.wait(`document.querySelector('[data-pane-tab="${hidden}"][data-active]') !== null`);
+			// Mario on his phone, ERNDL-1271 (D593): a pick moves the history once the menu is gone from the page.
+			assert.deepEqual(
+				(await historyMoves(page)).filter((move) => move.popup),
+				[],
+			);
 		});
 	});
 
@@ -121,6 +127,10 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 				`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close others").click()`,
 			);
 			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p2']") === null`);
+			assert.deepEqual(
+				(await historyMoves(page)).filter((move) => move.popup),
+				[],
+			);
 			await page.browser.evaluate(
 				`document.querySelector("[data-items] [data-pane-tab='p1'] [role='tab']").dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 }))`,
 			);

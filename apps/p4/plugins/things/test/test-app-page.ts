@@ -89,6 +89,39 @@ export async function paging(
 	}
 }
 
+/** A history move the page made: which call, and whether a popup (a menu, a sheet) was shown or hit-testable then. */
+export type HistoryMove = { readonly call: "pushState" | "replaceState" | "go"; readonly popup: boolean };
+
+/** What a popup is on the page: a sheet's frame, a menu (Elanor's and the chrome's, by their roles and markers). */
+const POPUPS = `[data-sheet-frame], [role="menu"], [data-places-sheet], [data-view-sheet]`;
+
+/** What the page runs before its own scripts: each history call, with whether a popup was shown then. */
+const RECORD_HISTORY = `window.historyMoves = []; (() => {
+	const shown = () => [...document.querySelectorAll(${JSON.stringify(POPUPS)})].some((e) => {
+		const box = e.getBoundingClientRect();
+		if (box.width === 0 || box.height === 0) return false;
+		const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+		return e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || (hit !== null && e.contains(hit));
+	});
+	for (const call of ["pushState", "replaceState", "go"]) {
+		const real = history[call].bind(history);
+		history[call] = (...args) => { window.historyMoves.push({ call, popup: shown() }); return real(...args); };
+	}
+})();`;
+
+/**
+ * Records every history move from the page's next document on (`historyMoves` reads them): a browser's back
+ * transition shows an entry as it was last painted, so no move may leave one with a popup on it.
+ */
+export async function recordHistory(page: OpenedPage): Promise<void> {
+	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_HISTORY });
+}
+
+/** The history moves the page made since `recordHistory`'s document, in order. */
+export function historyMoves(page: OpenedPage): Promise<readonly HistoryMove[]> {
+	return page.browser.evaluate("window.historyMoves ?? []");
+}
+
 /** Waits until the page's address is `path`. */
 export async function at(page: OpenedPage, path: string): Promise<void> {
 	await page.browser.wait(`location.pathname + location.search === ${JSON.stringify(path)}`);

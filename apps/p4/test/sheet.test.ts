@@ -51,6 +51,19 @@ class RecordedWindow implements SheetWindow {
 		this.#listeners.push(listener);
 	}
 
+	/** The frames asked for and not yet run: `paint` runs them, one frame at a time. */
+	#frames: (() => void)[] = [];
+
+	requestAnimationFrame(callback: () => void): number {
+		this.#frames.push(callback);
+		return this.#frames.length;
+	}
+
+	/** Paints `count` frames: each runs the callbacks asked for before it (one asked during a frame runs in the next). */
+	paint(count = 2): void {
+		for (let frame = 0; frame < count; frame++) for (const callback of this.#frames.splice(0)) callback();
+	}
+
 	/** The person's Back, Forward, or a `go`: the entry `delta` away, then popstate. */
 	traverse(delta: number): void {
 		this.index = Math.max(0, Math.min(this.entries.length - 1, this.index + delta));
@@ -88,6 +101,7 @@ describe("sheets in the history", () => {
 		const sheets = new SheetCoordinator(window);
 		sheets.open("p:add");
 		sheets.open("q:confirm");
+		window.paint(4);
 		assert.deepEqual(sheets.stack, ["p:add", "q:confirm"]);
 		assert.deepEqual(
 			window.entries.map(({ url }) => url),
@@ -104,8 +118,11 @@ describe("sheets in the history", () => {
 		const sheets = new SheetCoordinator(window);
 		sheets.open("p:add");
 		sheets.open("q:confirm");
+		window.paint(4);
 		sheets.close("p");
 		sheets.close("q");
+		assert.equal(window.gos, 0, "hidden first, the go after that was painted");
+		window.paint();
 		assert.equal(window.gos, 1);
 		await settled(window, 0);
 		assert.deepEqual(sheets.stack, []);
@@ -113,17 +130,45 @@ describe("sheets in the history", () => {
 		assert.equal(window.gos, 1, "nothing open: nothing to close");
 	});
 
+	// Mario on his phone, ERNDL-1271 (D593): a back transition shows an entry as it was last painted.
+	it("moves the history only from a painted state without the sheet: an open pushes, then shows; a close hides, then goes", async () => {
+		const window = new RecordedWindow([{ url: "/w/a" }]);
+		const sheets = new SheetCoordinator(window);
+		sheets.open("p:add");
+		assert.equal(window.entries.length, 2, "the entry is pushed at once");
+		assert.deepEqual(sheets.stack, [], "the sheet is not shown before the page left was painted without it");
+		window.paint(1);
+		assert.deepEqual(sheets.stack, []);
+		window.paint(1);
+		assert.deepEqual(sheets.stack, ["p:add"]);
+		sheets.close("p");
+		assert.deepEqual(sheets.stack, [], "hidden at once");
+		window.paint(1);
+		assert.equal(window.gos, 0, "not before the hidden state was painted");
+		window.paint(1);
+		assert.equal(window.gos, 1);
+		await settled(window, 0);
+		// A quick Back before an open's sheet shows: it never shows.
+		sheets.open("p:add");
+		window.traverse(-1);
+		window.paint();
+		assert.deepEqual(sheets.stack, []);
+	});
+
 	it("finish pops every sheet entry before its navigation: a picker over a confirm choosing B leaves previous, A, B", async () => {
 		const window = new RecordedWindow([{ url: "/w/previous" }, { url: "/w/a" }]);
 		const sheets = new SheetCoordinator(window);
 		sheets.open("p:confirm");
 		sheets.open("q:picker");
+		window.paint(4);
 		let ran = 0;
 		sheets.finish(() => {
 			ran += 1;
 			window.navigate("/w/b");
 		});
 		sheets.finish(() => assert.fail("a second finish while one is pending is ignored"));
+		assert.deepEqual(sheets.stack, [], "hidden at once");
+		window.paint();
 		assert.equal(ran, 0, "not before the popstate");
 		await eventually(
 			() => ran,
@@ -146,6 +191,7 @@ describe("sheets in the history", () => {
 		const sheets = new SheetCoordinator(window);
 		sheets.open("p:add");
 		sheets.open("q:confirm");
+		window.paint(4);
 		window.traverse(-1);
 		assert.deepEqual(sheets.stack, ["p:add"]);
 		window.traverse(1);
@@ -177,6 +223,7 @@ describe("sheets in the history", () => {
 		const sheets = new SheetCoordinator(window);
 		sheets.open("r1:new-session");
 		sheets.open("r1:new-session");
+		window.paint(4);
 		assert.equal(window.entries.length, 2);
 		assert.equal(sheets.isOpen("r1:new-session"), true);
 		assert.equal(sheets.isOpen("r2:new-session"), false);
@@ -187,15 +234,19 @@ describe("sheets in the history", () => {
 		const window = new RecordedWindow([{ url: "/w/a" }]);
 		const sheets = new SheetCoordinator(window);
 		sheets.open("p:add");
+		window.paint();
 		sheets.close("p");
 		sheets.open("q:invite");
-		assert.deepEqual(sheets.stack, ["p:add"]);
-		await settled(window, 1);
+		assert.deepEqual(sheets.stack, []);
+		window.paint();
+		// The go lands (a later task), then the queued open pushes its entry.
 		await eventually(
-			() => sheets.stack,
-			(stack) => stack.length === 1 && stack[0] === "q:invite",
+			() => (window.history.state as { [SHEET_STATE]?: { key: string } } | null)?.[SHEET_STATE]?.key,
+			(key) => key === "q:invite",
 			2000,
 		);
+		window.paint();
+		assert.deepEqual(sheets.stack, ["q:invite"]);
 		assert.equal(window.entries.length, 2, "the closed sheet's entry was replaced");
 	});
 });

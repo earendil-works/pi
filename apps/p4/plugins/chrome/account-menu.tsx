@@ -9,10 +9,12 @@ import {
 	type Action,
 	KeyboardArrowDownIcon,
 	LogoutIcon,
+	type MenuPick,
 	navigate,
 	PersonIcon,
 	useAction,
 	useMe,
+	useMenuPick,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
 import styles from "./account-menu.module.css";
@@ -25,9 +27,10 @@ export function AccountMenu({ narrow }: { readonly narrow: boolean }) {
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const action = useAction();
+	const menu = useMenuPick();
 	if (me?.kind !== "person") return null;
 	return (
-		<Menu.Root>
+		<Menu.Root {...menu.root}>
 			<Menu.Trigger
 				data-account-menu=""
 				render={
@@ -51,7 +54,7 @@ export function AccountMenu({ narrow }: { readonly narrow: boolean }) {
 						<Menu.Group>
 							<Menu.GroupLabel>{t("signedInAs", me.name)}</Menu.GroupLabel>
 						</Menu.Group>
-						<AccountItems action={action} />
+						<AccountItems action={action} pick={menu.pick} />
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>
@@ -64,11 +67,11 @@ export function AccountMenu({ narrow }: { readonly narrow: boolean }) {
  * (a success loads the page anew), so its failure shows under it, whole, with Sign out beside it to try again;
  * reopened, the menu still shows it.
  */
-export function AccountItems({ action }: { readonly action: Action }) {
+export function AccountItems({ action, pick }: { readonly action: Action; readonly pick: MenuPick["pick"] }) {
 	const { t } = useMessages(messages);
 	return (
 		<>
-			<Menu.Item data-account-me="" icon={<PersonIcon />} onClick={() => navigate("/me")}>
+			<Menu.Item data-account-me="" icon={<PersonIcon />} onClick={() => pick(() => navigate("/me"))}>
 				{t("me")}
 			</Menu.Item>
 			<Menu.Item
