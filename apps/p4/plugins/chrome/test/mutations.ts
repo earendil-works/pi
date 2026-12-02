@@ -561,6 +561,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/layout/test/pane-layout.test.ts"],
 		fails: `document.querySelector('[data-items] [data-form="chips"] [data-pane-chip="p1"]') !== null`,
 	},
+	{
+		rule: "ERNDL-1311 polish: the page has one viewport media query, made at its first use",
+		file: "src/api/v1/viewport.ts",
+		find: "\tnarrow ??= matchMedia(NARROW);\n\treturn narrow;",
+		replace: "\treturn matchMedia(NARROW);",
+		tests: ["test/viewport.test.ts"],
+		fails: "one query, made once",
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -5,8 +5,9 @@
 // default and with a provider), `held` (two components holding one `Counter` through `useHeld`, unmounted and mounted
 // again), `hosts` (one reader moved from one Chord host to another: each render's host and value kept in
 // `window.heldReads`), `refused` (two readers of one hold the host refuses, its params outside the schema; hidden and
-// one shown again), `open` (`useOpenWorkspace` leaving for workspace `w2`'s own address). Test code: plain elements
-// where Elanor's would add nothing to what is tested.
+// one shown again), `open` (`useOpenWorkspace` leaving for workspace `w2`'s own address), `viewport` (a reader of
+// `useNarrowViewport`, rendering again on a click, and unmounted). Test code: plain elements where Elanor's would add
+// nothing to what is tested.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -30,6 +31,7 @@ import {
 	SheetFrame,
 	useHeld,
 	useHeldOutcome,
+	useNarrowViewport,
 	useOpenWorkspace,
 	useRefState,
 	useRoute,
@@ -66,6 +68,7 @@ function BaseProbe() {
 			{probe === "hosts" && <HostsProbe />}
 			{probe === "refused" && <RefusedProbe />}
 			{probe === "open" && <OpenProbe />}
+			{probe === "viewport" && <ViewportProbe />}
 		</main>
 	);
 }
@@ -176,6 +179,38 @@ function OpenProbe() {
 	return (
 		<button type="button" data-open-workspace onClick={() => open("w2")}>
 			w2
+		</button>
+	);
+}
+
+/**
+ * `useNarrowViewport`'s reader, mounted until `[data-viewport-unmount]` is clicked: its form (`data-viewport`) and a
+ * count it renders again for at each click on it, nothing to do with the viewport.
+ */
+function ViewportProbe() {
+	const [shown, setShown] = useState(true);
+	return (
+		<>
+			<button type="button" data-viewport-unmount onClick={() => setShown(false)}>
+				unmount
+			</button>
+			{shown ? <ViewportReader /> : null}
+		</>
+	);
+}
+
+/** Its form and a count of its renders by click. */
+function ViewportReader() {
+	const narrow = useNarrowViewport();
+	const [count, setCount] = useState(0);
+	return (
+		<button
+			type="button"
+			data-viewport={narrow ? "phone" : "wide"}
+			data-count={count}
+			onClick={() => setCount(count + 1)}
+		>
+			{count}
 		</button>
 	);
 }
