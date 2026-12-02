@@ -42,6 +42,8 @@ export async function paging(
 		readonly chrome?: boolean;
 		/** The person's name as the page shows it; `who` by default. */
 		readonly name?: string;
+		/** The system's colour scheme the page sees; the browser's default (light) without it. */
+		readonly colorScheme?: "light" | "dark";
 	} = {},
 ): Promise<void> {
 	const plugins = [
@@ -57,6 +59,7 @@ export async function paging(
 			leaveOut: options.chrome === true ? [] : ["chrome"],
 			as: { kind: "person", id: who, name: options.name ?? who },
 			viewport,
+			colorScheme: options.colorScheme,
 		},
 		context,
 	);
