@@ -11,6 +11,7 @@ export const messages = defineMessages("sessions", {
 		agentTitle: "Agent",
 		defaultsTitle: "Session defaults",
 		sessionTitle: "Session",
+		fixedLine: "Part of this session: it can't be removed, moved or linked elsewhere.",
 		tickRead: "Read",
 		tickSend: "Send",
 		tickStop: "Stop",
