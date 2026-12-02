@@ -90,8 +90,29 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "MySignIns names the sign-in the caller is on",
 		file: "plugins/sign-in/mine.ts",
-		find: 'current: constant(principal.signIn ?? ""),',
-		replace: 'current: constant(""),',
+		find: "const current = principal.signIn;",
+		replace: 'const current = principal.signIn === undefined ? undefined : "another";',
+		tests: ["plugins/sign-in/test/mine.test.ts"],
+	},
+	{
+		rule: "MySignIns lists the others by their last use",
+		file: "plugins/sign-in/mine.ts",
+		find: "[[signIns.rows.ofPersonByLastUse, { person }]]",
+		replace: "[[signIns.rows.ofPerson, { person }]]",
+		tests: ["plugins/sign-in/test/mine.test.ts", `${C}/test/me-page.test.ts`],
+	},
+	{
+		rule: "MySignIns lists the current sign-in as `current` only",
+		file: "plugins/sign-in/mine.ts",
+		find: "rows.filter(({ id }) => id !== current).map(",
+		replace: "rows.map(",
+		tests: ["plugins/sign-in/test/mine.test.ts", `${C}/test/me-page.test.ts`],
+	},
+	{
+		rule: "the last-use order: the latest first",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: '.orderBy((r) => r.lastUsed, "desc")',
+		replace: '.orderBy((r) => r.lastUsed, "asc")',
 		tests: ["plugins/sign-in/test/mine.test.ts"],
 	},
 	{

@@ -1,9 +1,10 @@
 // The plans of the sign-in plugin's reads (testing.md rule 5), as SQLite runs them: the start reads the earliest
 // sign-in by `by_last_used` (the idle routine's live query) and nothing whole; a request's token is one read, a search
-// of the key; `rows.ofPerson` searches `by_person` (in its order: created, then id), `rows.ofIdentity` searches
-// `by_identity`, `rows.all` walks the key in its order, none sorts in a temporary B-tree; the writes that look rows up
-// (a revoke, a person's revokes, a completion's identity) search the key or an index. Only `rows.all` reads the
-// sign-ins whole (nothing of the table is kept in memory, things-decisions 178).
+// of the key; `rows.ofPerson` searches `by_person` (in its order: created, then id), `rows.ofPersonByLastUse`
+// `by_person_last_used` (backwards: the latest used first), `rows.one` the key, `rows.ofIdentity` `by_identity`,
+// `rows.all` walks the key in its order, none sorts in a temporary B-tree; the writes that look rows up (a revoke, a
+// person's revokes, a completion's identity) search the key or an index. Only `rows.all` reads the sign-ins whole
+// (nothing of the table is kept in memory, things-decisions 178).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
@@ -19,7 +20,7 @@ import { callerKey, createHttp } from "@earendil-works/p4/v1/server";
 import { serverCoreFacet } from "../../../src/server.ts";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { assertPlans, pages, recorded } from "../../things/test/plans.ts";
+import { assertPlans, first as firstPage, pages, recorded } from "../../things/test/plans.ts";
 import { THINGS } from "../../things/test/world.ts";
 import { SignInFlow, SignIns } from "../contract.server.ts";
 import { runtime, SIGN_IN } from "./support.ts";
@@ -104,6 +105,12 @@ describe("the plans of the sign-in plugin's reads", () => {
 			);
 			await assertPlans(recording, [
 				["rows.ofPerson", pages(signIns.rows.ofPerson, { person: ann }), `${S}:by_person`],
+				[
+					"rows.ofPersonByLastUse",
+					pages(signIns.rows.ofPersonByLastUse, { person: ann }),
+					`${S}:by_person_last_used`,
+				],
+				["rows.one", firstPage(signIns.rows.one, { id: first.id }), undefined],
 				["rows.ofIdentity", pages(signIns.rows.ofIdentity, { provider: "test", subject: ann }), `${S}:by_identity`],
 			]);
 			// Every sign-in, in the key's order: a walk of the key from the bookmark on, never a sort.

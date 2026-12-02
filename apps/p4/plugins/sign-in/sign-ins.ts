@@ -53,7 +53,8 @@ export const URL_TOKEN_PARAM = "p4-token";
 
 /**
  * One row per sign-in: its secret's hash, provider, label, kind and principal (with its `signIn`), when it was made and
- * last used, and the person it signs in, by which `rows.ofPerson` finds it in one order (created, then id).
+ * last used, and the person it signs in, by which `rows.ofPerson` finds it in one order (created, then id) and
+ * `rows.ofPersonByLastUse` in another (last used, latest first, then id).
  */
 export const SignInsTable = defineTable("sign-in.sign-ins", {
 	version: 1,
@@ -72,6 +73,7 @@ export const SignInsTable = defineTable("sign-in.sign-ins", {
 	key: ["id"],
 	indexes: {
 		by_person: ["person", "created", "id"],
+		by_person_last_used: ["person", "lastUsed", "id"],
 		by_identity: ["provider", "subject", "id"],
 		by_last_used: ["lastUsed", "id"],
 	},
@@ -223,6 +225,15 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 							.where((r) => eq(r.person, person))
 							.orderBy((r) => r.created, "asc")
 							.orderBy((r) => r.id, "asc"),
+					// Index `by_person_last_used`, walked backwards: one person's, the latest used first, then by id
+					// (descending, so one walk serves both). `lastUsed` is written at most once a minute.
+					ofPersonByLastUse: ({ person }: { person: string }) =>
+						query(SignInsTable)
+							.where((r) => eq(r.person, person))
+							.orderBy((r) => r.lastUsed, "desc")
+							.orderBy((r) => r.id, "desc"),
+					// The key: one sign-in.
+					one: ({ id }: { id: string }) => query(SignInsTable).where((r) => eq(r.id, id)),
 					// Index `by_identity`: one identity's.
 					ofIdentity: ({ provider, subject }: { provider: string; subject: string }) =>
 						query(SignInsTable)

@@ -153,6 +153,8 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 							all: (_args: Record<never, never>) => query(SignInsTable),
 							ofIdentity: (_args: { provider: string; subject: string }) => query(SignInsTable),
 							ofPerson: (_args: { person: string }) => query(SignInsTable),
+							ofPersonByLastUse: (_args: { person: string }) => query(SignInsTable),
+							one: (_args: { id: string }) => query(SignInsTable),
 						},
 					),
 					issue: async ({ person }) => {

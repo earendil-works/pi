@@ -1,12 +1,14 @@
 // The sign-in plugin's promised page object (`/v1`, target §10): `MySignIns`, the caller's own sign-ins as `/me` shows
 // them (each with its provider and how it reads, its label and times, never its token or hash), the sign-in the caller
-// is on now, and ending one of them. Server code uses `SignIns` (`contract.server.ts`); a page signs itself out at `SIGN_OUT_PATH`.
+// is on now, and ending one of them. Server code uses `SignIns` (`contract.server.ts`); a page signs itself out at
+// `SIGN_OUT_PATH`.
 
 import {
 	bool,
 	listOf,
 	MessageSchema,
 	method,
+	nul,
 	num,
 	obj,
 	oneOf,
@@ -15,6 +17,7 @@ import {
 	Server,
 	type Static,
 	str,
+	union,
 } from "@earendil-works/p4/v1";
 
 /**
@@ -36,15 +39,15 @@ export const MySignIn = obj({
 export type MySignIn = Static<typeof MySignIn>;
 
 /**
- * A person's own sign-ins, for themselves: `list`, by the time they were made (pages of it loaded with `more`);
- * `current`, the sign-in this caller is on; `revoke({ id })` ends one of them (its links close). A person's only: a
- * worker or the server is refused.
+ * A person's own sign-ins, for themselves: `current`, the sign-in this caller is on (`null` once it ended, or for a
+ * principal on none); `list`, the others, the latest used first (pages of it loaded with `more`); `revoke({ id })` ends
+ * one of them (its links close). A person's only: a worker or the server is refused.
  */
 export const MySignIns = remote("sign-in.mine", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	state: { list: listOf(MySignIn), current: str() },
+	state: { current: union([MySignIn, nul()]), list: listOf(MySignIn) },
 	methods: {
 		/** Loads the next page of `list`. */
 		more: method(),

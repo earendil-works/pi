@@ -1409,11 +1409,12 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   no one: a redemption whose sign-in failed leaves its person without a sign-in, and a retry is a new redemption, a new
   person (several uses make distinct people by design). A several-use link can't be revoked before it expires (at most
   90 days). A person sees and ends their own sign-ins on `/me` through `MySignIns` (`/v1`, the page's object beside the
-  server's `SignIns`: their own rows as a list, each with its label, its provider and that provider's title as people
-  read it (`via`, from the providers there now), `current`, the sign-in they are on, and `revoke({ id })`, which ends
-  one of theirs and closes its links). A browser's sign-in is labelled at the sign-in by its browser and system, read
-  from the request's `User-Agent` as product names ("Chrome · Android"; "A browser" when it names neither). `/me` lists
-  them one item each: this browser's first and marked, with Sign out, then the others by their last use, with End. **Signing out** is `signOut(ctx)` (`/v1/web`): a `POST` to `SIGN_OUT_PATH`
+  server's `SignIns`: `current`, the sign-in they are on, read by its key; `list`, their others, the latest used first
+  (index per person on last use, then id; paged by `more`); each with its label, its provider and that provider's
+  title as people read it (`via`, from the providers there now); and `revoke({ id })`, which ends one of theirs and
+  closes its links). A browser's sign-in is labelled at the sign-in by its browser and system, read from the request's
+  `User-Agent` as product names ("Chrome · Android"; "A browser" when it names neither). `/me` lists them one item
+  each, in the server's order: `current` first and marked, with Sign out, then `list`, with End. **Signing out** is `signOut(ctx)` (`/v1/web`): a `POST` to `SIGN_OUT_PATH`
   (`/_p4/sign-out`), authenticated as every route that needs a principal is (Chord's 401 without one), ends the sign-in
   it is authenticated as and answers 204 (also when a request just before ended it); then the page forgets its token,
   only while it is still the one stored, and loads again: signed out, or, when another tab stored another sign-in
