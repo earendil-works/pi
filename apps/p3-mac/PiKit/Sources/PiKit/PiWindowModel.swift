@@ -43,9 +43,9 @@ final class PiWindowModel {
 	@ObservationIgnored private let navigation: PageNavigation
 	@ObservationIgnored private let dialogs = PageDialogs()
 	@ObservationIgnored private let tracker = ChromeTracker()
-	@ObservationIgnored private var forwarder: FullScreenClickForwarder?
+	@ObservationIgnored private(set) var forwarder: FullScreenClickForwarder?
 	@ObservationIgnored private(set) var drag: TitlebarDrag?
-	@ObservationIgnored private var keyboard: PageKeyboard?
+	@ObservationIgnored private(set) var keyboard: PageKeyboard?
 	@ObservationIgnored private weak var window: NSWindow?
 	@ObservationIgnored private var closing: NSObjectProtocol?
 
@@ -108,10 +108,12 @@ final class PiWindowModel {
 		drag?.stop()
 		keyboard?.stop()
 		// Dropped, not only stopped: an answer or a state change coming before the run ends reaches none of them
-		// (Opus, review round 21).
+		// (Opus, review round 21), nor does a page's dialog come to the closed window (Astra, review round 22: a
+		// fetch's `alert` after the close began a sheet on it).
 		forwarder = nil
 		drag = nil
 		keyboard = nil
+		dialogs.window = nil
 		tracker.detach()
 		if let closing { NotificationCenter.default.removeObserver(closing) }
 		closing = nil

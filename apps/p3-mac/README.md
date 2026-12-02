@@ -44,7 +44,8 @@ budget) and on p3's page from this checkout, as ERNDL-1084 decided ("How it is m
 and the WebKit processes it started, once settled; the page processes' memory by category; and the time from the
 process's start to the window's log line "window: shown". Each page's first launch is printed apart and counts for no
 median: the blank page's is a cold start when the run follows a restart (p3's page comes after it, warm). The Mac
-should be otherwise idle.
+should be otherwise idle. A run that succeeded removes its two Pis and their data stores in the app's WebKit data; a
+failed one keeps them for their logs and says where.
 
 ## Known limits
 
