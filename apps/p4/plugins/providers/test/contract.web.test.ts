@@ -40,7 +40,10 @@ function driver() {
 		useState: (initial: unknown) => {
 			const i = at.state++;
 			if (!(i in hooks.state)) hooks.state[i] = initial;
-			return [hooks.state[i], (next: (before: unknown) => unknown) => (hooks.state[i] = next(hooks.state[i]))];
+			const set = (next: (before: unknown) => unknown) => {
+				hooks.state[i] = next(hooks.state[i]);
+			};
+			return [hooks.state[i], set];
 		},
 		useRef: (initial: unknown) => {
 			const i = at.ref++;
