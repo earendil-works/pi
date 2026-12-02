@@ -73,6 +73,8 @@ export type Topology = {
 		| { readonly kind: "load_failed"; readonly failed: LoadReport["failed"] }
 	)[];
 	readonly closed: readonly string[];
+	/** The Chord incarnation of session `session`'s current worker as the server records it (`ServerRuntime`'s). */
+	currentWorker(session: string): string | undefined;
 	/** The sum of the server's metric `name` so far (`chord.query.runs`, `chord.query.probes`, ...). */
 	count(name: string): number;
 	/** A client host connected to the server as `principal`, loaded with no plugins. */
@@ -173,6 +175,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 		workers,
 		errors,
 		closed,
+		currentWorker: (session) => current.of(session),
 		count: (name) =>
 			telemetry
 				.getMetrics()

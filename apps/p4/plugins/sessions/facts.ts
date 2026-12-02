@@ -92,7 +92,9 @@ export async function publishFacts(
 	try {
 		await setRowFacts(things, SessionWorkspace, { row: session, ...facts }, context);
 	} catch (error) {
-		reportError(`sessions: ${session}'s facts were not published`, error, context);
+		// Ending with the caller (a reload, the server's close) is no failure: the next start's pass publishes them.
+		if (context.abortSignal?.aborted !== true)
+			reportError(`sessions: ${session}'s facts were not published`, error, context);
 	}
 }
 

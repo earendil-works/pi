@@ -226,6 +226,45 @@ export const SessionWorkspace = defineWorkspace("sessions.session", {
 	summary: SessionSummary,
 });
 
+/**
+ * What a new session starts with where nothing else is chosen: its model, its location (`null`: a folder of its own),
+ * whether it is shared (people from above see it), the view it opens with (`null`: its kind's first).
+ */
+export const SessionDefaults = obj({
+	model: ModelChoiceOrNull,
+	location: LocationOrNull,
+	shared: bool(),
+	opensWith: ViewOrNull,
+});
+
+/** What a new session starts with (see `SessionDefaults`). */
+export type SessionDefaults = Static<typeof SessionDefaults>;
+
+/** The defaults a Pi's one "Defaults" thing starts with. */
+const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
+
+/**
+ * Session defaults (target §20, "Session defaults"): the nearest at or above a workspace gives what a new session made
+ * there starts with. Read sees them, Use lets the agents read them, Edit includes Read and sets them. A Pi has its one
+ * "Defaults" thing; people make more in their workspaces.
+ */
+export const SessionDefaultsKind = defineThing("sessions.defaults", {
+	version: 1,
+	makers: "people",
+	stacking: "nearest",
+	state: { defaults: SessionDefaults },
+	methods: { set: method(obj({ defaults: SessionDefaults })) },
+	ticks: {
+		read: { label: messages.message("tickRead"), for: "people", gives: ["defaults"] },
+		use: { label: messages.message("tickUse"), for: "agents", gives: ["defaults"] },
+		// An editing tick gives the reading one (target §3).
+		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "set"] },
+	},
+	defaultTicks: { everyone: ["read"], agents: ["use"] },
+	input: obj({ defaults: SessionDefaults }),
+	one: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
+});
+
 /** One conversation as a report names it (see `AgentInfo`). */
 export const AgentReport = AgentInfo;
 

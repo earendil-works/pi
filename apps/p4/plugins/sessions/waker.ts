@@ -123,7 +123,12 @@ async function workingRows(store: Reference<typeof AgentStore>, context: Context
 	const rows: AgentRow[] = [];
 	let cursor: string | undefined;
 	do {
-		const page = await store.agents.working.page({}, PASS_PAGE, context, cursor === undefined ? {} : { after: cursor });
+		const page = await store.agents.working.page(
+			{},
+			PASS_PAGE,
+			context,
+			cursor === undefined ? {} : { after: cursor },
+		);
 		rows.push(...page.items);
 		cursor = page.next;
 	} while (cursor !== undefined);

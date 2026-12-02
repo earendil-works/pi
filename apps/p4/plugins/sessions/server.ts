@@ -3,12 +3,13 @@
 // start pass, and the waker with its sweep.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
-import { Things, workspaceServer } from "@earendil-works/p4/v1/server";
+import { Things } from "@earendil-works/p4/v1/server";
 import { serveAgentThing } from "./agent-thing.ts";
 import { serveAgentThings } from "./agent-things.ts";
-import { SessionWorkspace } from "./contract.ts";
+import { serveDefaults } from "./defaults.ts";
 import { healFacts } from "./facts.ts";
 import { serveOwnAgent } from "./own-agent.ts";
+import { serveSessionWorkspace } from "./session.ts";
 import { serveSessionAgent } from "./session-agent.ts";
 import { AgentStore, serveStore } from "./store.ts";
 import { serveWaker } from "./waker.ts";
@@ -16,7 +17,8 @@ import { serveWaker } from "./waker.ts";
 export default defineFacet((host) => {
 	serveStore(host);
 	serveAgentThing(host);
-	workspaceServer(host, SessionWorkspace, {});
+	serveSessionWorkspace(host);
+	serveDefaults(host);
 	serveSessionAgent(host);
 	serveOwnAgent(host);
 	serveAgentThings(host);
