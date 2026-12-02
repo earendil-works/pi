@@ -1418,3 +1418,17 @@ problem and recommendation.
      `Workspace`); setting it in Pi's Settings or on `/me` (home's View menu is where home views are chosen); closing
      only a View sheet left empty (whether a view fills its This tab is known only a commit or more after it shows: a
      newly mounted component token renders nothing until its registry read answers).
+
+## An editing tick gives the reading one (ERNDL-1401, 2026-12-02)
+
+190. DECIDED (Mario, 2026-12-02: "read/write ticks, bit weird that i can have write without read ... shouldn't [write
+     give read]?"): **an editing tick gives the reading one.** A kind with a reading and an editing tick lists the
+     reading tick in the editing one's `gives`, so nobody changes what they can't see: notes'
+     `write: { gives: ["read", "add", "edit", "remove", "setOrder"] }`; instructions', skills' and session defaults'
+     Edit give their Read; the agent thing's Send and Stop give Read. Writing without reading (a drop box) is a tick of
+     its own (`drop: { gives: ["add"] }`), never Write with Read withheld: a ✕ withholds a tick on its own row only, so
+     with Write given, ✕ on Read leaves Read in effect ("given by Write"). Defaults keep the reading tick beside the
+     editing one where withholding the editing tick should leave a reader. Ticks that change plain state or manage (the
+     agent thing's Model & location and Archive) are not editing ticks of what Read shows and give no Read: the agents'
+     default Model & location must not open every session's transcripts to them. Rejected: listing Read's members again
+     under Write (two lists that drift); leaving Write without Read possible (a writer adding notes they can't see).

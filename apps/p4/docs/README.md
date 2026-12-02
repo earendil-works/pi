@@ -35,7 +35,7 @@ guides an agent needs while building. p3's history (its decisions, slice briefs 
 6. `names.md`: one name per thing; use these words in code, contracts and text.
 
 Then the target API: `target-api.md` (what plugins and apps are written against, section by section),
-`things-decisions.md` (the decisions behind it, items 1 to 189, newest last) and `tutorial/` (the target API taught
+`things-decisions.md` (the decisions behind it, items 1 to 190, newest last) and `tutorial/` (the target API taught
 chapter by chapter, one story; `tutorial/README.md`), kept true to the build with `target-api.md`. `recipes.md` is the
 shortcut between them: task-first recipes ("I want a workspace kind"), each with its code, the rules that bite and a
 test, type-checked and run against main.
@@ -53,13 +53,13 @@ API) until p4 has a plugin that shows them.
 | Topic | The place | The example |
 | --- | --- | --- |
 | a plugin's files and their names | `target-api.md` §2; `kind-pattern.md` §1; `names.md`, "Names inside a plugin" | `notes/` |
-| declaring a kind: members, ticks, default ticks | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/contract.ts:58-94` |
+| declaring a kind: members, ticks, default ticks | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/contract.ts:60-97` |
 | serving it: `implement` and the hooks | `target-api.md` §4; `kind-pattern.md` §4 | `notes/server.ts:33-62` |
 | the store, its tables and migrations | `target-api.md` §4, §23; `kind-pattern.md` §5; the rules: `chord-practices.md`, "Data" | `notes/store.ts:56-140`; a migration: `canvas/store.ts:63-81` |
 | lists and reads | `target-api.md` §14; `kind-pattern.md` §6; the rules: `chord-practices.md`, "Lists" | `notes/server.ts:72-143` |
 | the harness part and its tools | `target-api.md` §6; `kind-pattern.md` §8 | `notes/worker.ts:27-40` and the tools below it; a flag kind: `tools/worker.ts:17-25` |
-| the web facet in React: views, components, hooks, `data-*`, phone and desktop | `target-api.md` §5, §18; `kind-pattern.md` §9 | `notes/notes-view.tsx:24-179` (on Elanor, with `notes/notes.module.css`); components: `canvas/board-view.tsx` with `canvas/toolbar.tsx` |
-| messages and their test | `kind-pattern.md` §10 | `notes/messages.ts:11-37` |
+| the web facet in React: views, components, hooks, `data-*`, phone and desktop | `target-api.md` §5, §18; `kind-pattern.md` §9 | `notes/notes-view.tsx:24-178` (on Elanor, with `notes/notes.module.css`); components: `canvas/board-view.tsx` with `canvas/toolbar.tsx` |
+| messages and their test | `kind-pattern.md` §10 | `notes/messages.ts:11-36` |
 | errors and refusals | `kind-pattern.md` §11 | `notes/store.ts:142-145`; `files/places.ts` |
 | HTTP routes | `kind-pattern.md` §12 | `files/transfers.ts:54-67` (`serveTransfers`) |
 | tests, tier by tier | `testing.md`; for a kind: "A kind's tests" | p4's base: `apps/p4/test/`; a kind: `notes/test/`; a view in a browser: `canvas/test/view.test.ts` |

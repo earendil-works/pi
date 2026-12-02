@@ -209,7 +209,7 @@ export const NotesKind = defineThing("notes.notes", {
   },
   ticks: {
     read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"] },
-    write: { label: messages.message("tickWrite"), gives: ["add", "edit", "remove", "setOrder"] },
+    write: { label: messages.message("tickWrite"), gives: ["read", "add", "edit", "remove", "setOrder"] },   // Write includes Read
   },
   defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
   input: obj({ text: opt(NoteText) }),
@@ -286,6 +286,12 @@ Rules:
   Moderate grants Export too (Chord takes the closure; a cycle is refused at declaration). A ✕ withholds a tick on its
   own row, not what another given tick gives: with Moderate given, ✕ on Export leaves Export in effect, and the form
   notes "still given by Moderate".
+- **An editing tick gives the reading one.** Problem: a party given Write but not Read could change notes it can't
+  see. Rule: a kind's editing tick lists its reading tick in `gives` (notes' `write: { gives: ["read", "add", ...] }`),
+  never Read's members again (one list, no drift). Writing without reading (a drop box) is a tick of its own
+  (`drop: { label, gives: ["add"] }`), never a withheld Read: with Write given, ✕ on Read leaves Read in effect ("given
+  by Write"). Default both (`everyone: ["read", "write"]`) when withholding the editing tick should leave a reader: with
+  Write alone as the default, ✕ on someone's Write takes their Read with it.
 - **Names are unique.** A name is one member or one tick, never both, over the kind's whole history (a tick is never
   named like a member ever declared, and the reverse), because one `granted` set holds both. Ticks are verbs; a
   method that would collide takes another name (skills' `readSkill`, polls' `castVote`, the workspace's `linkThing`,
@@ -361,7 +367,8 @@ thingServer(host, NotesKind, {
   `"refuse"`, version stability and old-version holds are documented here once.
 - **Context last:** required arguments, then `ctx`, then optional ones; several values go in one object.
 - **Members a tick gives are built only for granted callers.** Such a state member is a builder, run only if a
-  granted tick gives it, so its reads are declared only then: a write-only caller opens no read.
+  granted tick gives it, so its reads are declared only then: a caller granted only ticks that don't give it (a drop
+  box's Drop) opens no read.
 - **A `listOf` member is followed only while watched,** with every read declared in its builder (`whileFollowed`,
   step 0). A member beside the list that reads the same sources (notes' `order`) is either an ordinary live member, as
   here, or marked `whileFollowed` so it sleeps with the list (decision 138): a notebook held but not shown reads only
@@ -443,7 +450,7 @@ view always has a held reference: nothing while it loads, the denial's message (
 - **Narrow by tick, separately:** `withTicks(ref, "read", "write")` returns the reference typed with every member those
   ticks give if all are granted, else `undefined`; an unknown tick or a member's name is refused in the types, and a
   tick chosen at runtime (`withTicks(ref, selected)`, a union) guarantees only what every tick it may be gives.
-  Narrowing Read and Write apart gives a write-only caller an add box and no list.
+  Narrowing Read and Write apart gives a reader the list and no add box.
 - **Ticks:** `ref.granted.has("send")` (a tick that gives no member is read this way; any granted tick is in `granted`).
 - **Events:** `useEvents(ref.voted, ({ value, at }) => ...)` calls the latest listener for each event while the
   component is mounted; it re-renders nothing by itself, and an `undefined` member (not granted) does nothing.
@@ -1139,8 +1146,8 @@ export const AgentKind = defineThing("harness.agent", {
   },
   ticks: {
     read: { label: m("tickRead"), for: "all" },                                     // see the transcripts (gives no member)
-    send: { label: m("tickSend"), for: "people" },                                  // write to the agents (gives no member)
-    stop: { label: m("tickStop"), for: "people" },                                  // stop a run (gives no member)
+    send: { label: m("tickSend"), for: "people", gives: ["read"] },                 // write to the agents; includes Read
+    stop: { label: m("tickStop"), for: "people", gives: ["read"] },                 // stop a run; includes Read
     steer: { label: m("tickModelLocation"), for: "all", gives: ["setModel", "moveLocation"] },
     archive: { label: m("tickArchive"), for: "people", gives: ["setArchived"] },
   },
@@ -1313,9 +1320,10 @@ implement: ({ workspace, caller, self }) => {
   (`things/answer.ts:mayAsk`): a person asks only about themselves, worker S only about subjects in S, the server about
   the routed subject.
 - **The worker's objects stay on the worker,** as on main: `Transcript { session, conversation }` and the conversation
-  objects check their caller's ticks on A (`read`, `send`, `stop`) through `SessionAgent`, method by method (Send works
-  without Read when given apart). The worker follows its settings through the sessions plugin's `SessionSettings`,
-  contributed from `SessionFacts`, its own session row (above).
+  objects check their caller's ticks on A (`read`, `send`, `stop`) through `SessionAgent`, method by method (Send and
+  Stop include Read: nobody writes to or stops agents whose transcripts they can't see; section 3). The worker follows
+  its settings through the sessions plugin's `SessionSettings`, contributed from `SessionFacts`, its own session row
+  (above).
 - **Routes are checked before any wake:** a page caller needs an answer on A, so a visitor who sees only S's shell
   can't wake an archived worker. The server's own paths (the waker, inbox deliveries) are separate. A route from one
   session's worker to another's is refused.
@@ -2334,7 +2342,7 @@ export const SessionDefaultsKind = defineThing("sessions.defaults", {
   ticks: {
     read: { label: m("tickRead"), for: "people", gives: ["defaults"] },
     use: { label: m("tickUse"), for: "agents", gives: ["defaults"] },    // the agent reads them (a coordinator making sessions)
-    edit: { label: m("tickEdit"), for: "people", gives: ["defaults", "set"] },
+    edit: { label: m("tickEdit"), for: "people", gives: ["read", "set"] },   // Edit includes Read
   },
   defaultTicks: { everyone: ["read"], agents: ["use"] },          // edit: the maker and the owner only
   // A new session's start values are read as the server, whatever the Agents row says.

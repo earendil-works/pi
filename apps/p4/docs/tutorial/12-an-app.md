@@ -310,7 +310,7 @@ export const SessionDefaultsKind = defineThing("sessions.defaults", {
   ticks: {
     read: { label: m("tickRead"), for: "people", gives: ["defaults"] },
     use: { label: m("tickUse"), for: "agents", gives: ["defaults"] },
-    edit: { label: m("tickEdit"), for: "people", gives: ["defaults", "set"] },
+    edit: { label: m("tickEdit"), for: "people", gives: ["read", "set"] },   // Edit includes Read
   },
   defaultTicks: { everyone: ["read"], agents: ["use"] },          // edit: the maker and the owner only
   input: obj({ defaults: SessionDefaults }),

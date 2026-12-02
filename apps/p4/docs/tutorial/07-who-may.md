@@ -134,12 +134,13 @@ would keep Write from Everyone here.
 
 **Rule.** No precedence: a party's ticks are the union of every route it counts as. The routes:
 - Everyone here, the person's groups, rows written above (for a thing linked above), being the maker, being an owner,
-  and other ticks that give this one (a tick may give another tick: chapter 13b's Moderate gives Export, a tick that
-  gives no member, only a yes the kind checks with `granted.has("export")`).
+  and other ticks that give this one (a tick may give another tick: notes' Write gives Read, chapter 3; chapter 13b's
+  Moderate gives Export, a tick that gives no member, only a yes the kind checks with `granted.has("export")`).
 
 Withholding:
 - **✕ on a person's own row withholds the tick by every route** for that person, here and below, the owner route
-  included.
+  included, but not where another tick they hold gives it: with Write in effect, a ✕ on Leo's Read leaves Read, and
+  the cell says "given by Write".
 - **✕ on Everyone here or a group** takes away only that route.
 - **✕ on the Agents row vetoes every agent route** here and below: the session agent rows, an agent maker's rows, all of
   them. A local ✓ under such a veto draws ✓ with "withheld for agents".

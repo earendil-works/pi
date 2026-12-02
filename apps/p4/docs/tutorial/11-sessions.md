@@ -96,8 +96,8 @@ Read without Send on A.
 | Tick on A | For | Gives |
 |---|---|---|
 | Read (`read`) | people and agents | see the transcripts (gives no member) |
-| Send (`send`) | people | write to the agents (gives no member) |
-| Stop (`stop`) | people | stop a run (gives no member) |
+| Send (`send`) | people | write to the agents; includes Read |
+| Stop (`stop`) | people | stop a run; includes Read |
 | Model & location (`steer`) | people and agents | `setModel`, `moveLocation` |
 | Archive (`archive`) | people | `setArchived` |
 
@@ -112,7 +112,8 @@ safe to retry: a retry finds the existing A instead of making a second.
 workers, opening the coding app would start dozens. So the harness plugin serves A with `thingServer` like any kind,
 its state coming from the sessions plugin's `SessionConfig` and the worker's reports. Reading A never starts a worker.
 The worker's own objects (the transcript, the conversations) stay on the worker and check their caller's ticks on A,
-method by method: Send works without Read when given apart.
+method by method. Send and Stop include Read, as an editing tick includes the reading one (chapter 3): nobody writes to
+or stops agents whose transcripts they can't see.
 
 *Who holds what: S and A on the server, the conversations on the worker, which checks every caller's ticks on A.*
 
@@ -251,8 +252,8 @@ export const AgentKind = defineThing("harness.agent", {
   },
   ticks: {
     read: { label: m("tickRead"), for: "all" },
-    send: { label: m("tickSend"), for: "people" },
-    stop: { label: m("tickStop"), for: "people" },
+    send: { label: m("tickSend"), for: "people", gives: ["read"] },   // Send includes Read
+    stop: { label: m("tickStop"), for: "people", gives: ["read"] },   // Stop includes Read
     steer: { label: m("tickModelLocation"), for: "all", gives: ["setModel", "moveLocation"] },
     archive: { label: m("tickArchive"), for: "people", gives: ["setArchived"] },
   },
