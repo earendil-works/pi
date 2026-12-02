@@ -978,8 +978,8 @@ Its `messages.ts` holds `active: "Active sessions"` and `more: "More"`.
 - **A all-workspace view gets `WorkspaceViewProps`,** `{ workspace, route }`, like a workspace kind's views. Its
   `route` follows the `RouteShape` it registered: `parse` reads its own segments (a malformed piece falls back to the
   start with a replace), `format` writes them, and `route.go` makes a history entry through whatever hosts the view:
-  the page full page, or a Super Admin tab (`/w.<coding>~v.acme.active/<deploy-fix>`). The view never writes the address
-  itself.
+  the page full page, or a Super Admin tab (at home `/w.<coding>~v.acme.active/<deploy-fix>?view=things.admin`). The
+  view never writes the address itself.
 - **The same rows as the rail:** `rows` are sessions whose agent thing the reader is let in on, with their
   `run` state (`busy`, `waiting` for approval, `failed`, `stopped`, `idle`), `parent` as an `Origin`, `unread`,
   `model` and `location`. `shells` are sessions the reader may only know the name of; this view leaves them out.
@@ -1018,7 +1018,8 @@ renders the session entry's `Pane` with the rest of the piece, empty: the transc
 it; the session view reports its focused pane through `onPiece`, and the address becomes
 `/w/<coding>/<deploy-fix>/<checklist>?view=coding.app`. Back focuses the transcript again, then returns to the app's
 start. In a Super Admin tab the same clicks write the tab's address instead
-(`/w.<coding>~v.coding.app/<deploy-fix>/...`, chapter 13): the app doesn't know which host it has.
+(`/w.<coding>~v.coding.app/<deploy-fix>/...?view=things.admin` at home, chapter 13): the app doesn't know which host
+it has.
 
 **Anna lets pi-mono follow Coding, then overrides it again.** pi-mono's Defaults came from its own seed, so its row read
 "set here" and edits called `set`. "Use inherited" unlinks them (Anna has Link in pi-mono); the seed key remembers the

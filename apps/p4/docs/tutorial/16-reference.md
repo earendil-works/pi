@@ -133,7 +133,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `thingPage(self, Kind, { title, Icon, views, Settings, Make })`, `ThingViewProps<K>`, `MakeProps<I>` | a kind's look, views, Settings part, make step | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [13b](13b-polls.md) |
 | `pluginTitle(self, { title, Icon })` | the add dialog's heading | [4](04-making-things.md) |
 | `workspacePage(self, WorkspaceKind, { title, Icon, Make?, views? })`, `WorkspaceViewProps` (`{ workspace, route }`); `interfaceHeading(self, Interface, { title, Icon })`, `interfaceViews(self, Interface, views)` | a workspace kind's look and views (an app view's `shows` names the app's registry); an interface's group heading (the owner's) and views for every thing implementing it | [9](09-interfaces-machines.md), [12](12-an-app.md) |
-| `workspaceView(self, { view, title, View, route?, nests?, area? })`, `homeView(self, { View, route })` | a view on every workspace; the view `/` shows (Super Admin) | [12](12-an-app.md), [13](13-super-admin.md) |
+| `workspaceView(self, { view, title, View, route?, nests?, area? })`, `homeView(self, { view, title, View, route? })` | a view on every workspace; a view `/` shows, by home's order (Super Admin) | [12](12-an-app.md), [13](13-super-admin.md) |
 | `ViewRoute` (`value`, `inner`, `go`, `replace`), `RouteShape` (`parse`, `format`, `opens?`), `OnPiece`, `HostedView { target, view, piece, onPiece }`, `useHostedRoute`, `useHostedView`\*, `InHostedView`\*, `useViewHost` (`openTarget`), `ViewHostProvider`, `useInheritedApp`\* | a view's piece of the address through its host; hosting a view; asking the host to show another target | [12](12-an-app.md), [13](13-super-admin.md) |
 | `useSheet`, `SheetFrame`, `usePopup`\*, `TopBarSlot`\*, `pageHold`\*, `signOut`\*, `pageSignIn`\*, `AppEntry`, `AppRegistry`, `composeAppEntries` | sheets in the history (Back closes them first); a menu whose items navigate, registered with the page's history; a top view's own controls in the top bar; a hold for the page's life; signing the page out and the sign-in it started with; an app's registry of the workspaces it shows, and the compose its app serves it with | [12](12-an-app.md), [13](13-super-admin.md) |
 | `useNarrowViewport`\* | whether the viewport is a phone's (below 48rem), following it: the page's phone and desktop forms (§18) | – |
@@ -250,7 +250,7 @@ What the tables leave out, with the target API's section:
 | queued subagent messages withdrawn on a withhold | delivered for now; losing Use only stops offering the tool |
 | relative imports into other plugins | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |
 | no requests, approvals, vault, preferences | chapters 10 and 14 |
-| the navigator; `/` opening the first topmost workspace | home: Super Admin over the person's topmost workspaces, a tree and a nested pane grid; Start in only on a page load at `/` |
+| the navigator; `/` opening the first topmost workspace | home: a home view over the person's topmost workspaces by home's order (`?view=`, the remembered choice, the owner's default, the first by plugin name), Super Admin's tree and nested pane grid among them; Start in only on a page load at `/` |
 | a view reading the route's `rest` and calling `navigate` | each view's piece of the address through its host, every address naming its view; an app view declared as data (`app`, `info.app`, `shows`) |
 
 ## Open points
@@ -354,7 +354,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | harness part | a kind's function (`thingHarness`) that turns the held things of the kind into tools, prompt sections and more | [2](02-agents-use-it.md) |
 | held thing | a thing a session's agent is let in on where the session is, with its live reference | [2](02-agents-use-it.md) |
 | hidden-names rule | a person never sees the name of a workspace they aren't present in (`Origin`); ids aren't hidden | [5](05-workspaces.md) |
-| home | what `/` shows: Super Admin over the person's topmost workspaces | [13](13-super-admin.md) |
+| home | what `/` shows: a home view (Super Admin, or another one registered with `homeView`) over the person's topmost workspaces | [13](13-super-admin.md) |
 | host | where code runs: the server, a page (one person's browser tab), a worker (one session); also, of a view: the page or view that shows it and keeps its piece (`HostedView`, `useViewHost`) | [1](01-hello-thing.md), [12](12-an-app.md) |
 | hosted view | a view shown inside another (a Super Admin tab, an app's main area) with its piece of the address; the outer view is its host | [12](12-an-app.md), [13](13-super-admin.md) |
 | inbox | where requests and approvals reach the people who may answer them | [10](10-logins-and-secrets.md) |
@@ -393,7 +393,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | source | who caused a change: a thing, a sign-in provider or a plugin (automated: taken back when it goes), `manual` (a person's or an agent's act by hand: no one's to take back), and as `madeBy` the person or agent who made something | [4](04-making-things.md), [6](06-people.md) |
 | stacking | whether every thing of a kind that reaches a workspace applies (`all`) or only the nearest (`nearest`) | [8](08-contributions.md) |
 | store object | a plugin's own `local` that owns its tables and does its writes; server only | [1](01-hello-thing.md) |
-| Super Admin | home and Pi's view: the tree of every workspace the reader is present in, and what they open in a pane grid | [13](13-super-admin.md) |
+| Super Admin | a home view and Pi's view: the tree of every workspace the reader is present in, and what they open in a pane grid | [13](13-super-admin.md) |
 | thing | anything people and agents use: a notebook, a login, a machine, a workspace | [1](01-hello-thing.md) |
 | tick | one thing a kind gives a party in a workspace: members and other ticks, or no member at all (a yes the kind checks with `granted.has`); a permission or a contribution | [1](01-hello-thing.md), [3](03-read-and-write.md) |
 | tool card | how a tool call shows in the transcript (`toolCard`) | [11](11-sessions.md) |

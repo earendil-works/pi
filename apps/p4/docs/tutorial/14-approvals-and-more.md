@@ -310,7 +310,7 @@ export const Theme = definePreference("chrome.theme", {
 | language | chrome | the language messages show in |
 | Start in | chrome | where a page load at `/` goes instead of home; inside the page `/` stays home; one the person is no longer present in is ignored |
 | `coding.sidebar` | coding | the rail's arrangement: section order, collapsed groups, time windows, and its pins (`pinned`); fixed defaults until step 5 |
-| `views` | things | per workspace, the view the person chose in the View menu (chapter 13) |
+| `views` | things | per workspace, the view the person chose in the View menu, and at home the home view (chapter 13) |
 
 ### What happens when Leo picks dark
 
