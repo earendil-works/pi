@@ -1,5 +1,6 @@
 // How the harness installs a tool (`installed-tool.ts`, target §6, decision 149): a tool without `direct` is installed
-// deferred and for scripts only, everything else as it was given; a direct tool as it is; a `main` tool, a kind part's
+// deferred and for scripts only, everything else as it was given; a direct tool as it is, less any `deferred` or
+// `callers` it was given (a plain literal, outside `defineTool`'s type), so it is offered; a `main` tool, a kind part's
 // or an always-installed extension's, refuses a call in a subagent's conversation, model-issued or nested in a script
 // there, and runs in a top-level one.
 
@@ -64,7 +65,28 @@ describe("installing a part's tool", () => {
 			direct: true,
 			execute: async () => ({ output: [] }),
 		});
-		assert.equal(installedTool(direct), direct);
+		assert.deepEqual(installedTool(direct), direct);
+	});
+
+	it("offers a direct tool given `deferred` or `callers`: the harness owns both", () => {
+		// A plain literal, as an always-installed extension may give one: `defineTool`'s type refuses both fields.
+		const execute = async () => ({ output: [] });
+		const given = {
+			name: "peek",
+			description: "Peeks.",
+			parameters: obj({}),
+			direct: true,
+			deferred: true,
+			callers: ["tools"],
+			execute,
+		} as const;
+		assert.deepEqual(installedTool(given), {
+			name: "peek",
+			description: "Peeks.",
+			parameters: given.parameters,
+			direct: true,
+			execute,
+		});
 	});
 });
 

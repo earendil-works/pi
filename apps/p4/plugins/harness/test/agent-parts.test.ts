@@ -766,7 +766,7 @@ describe("one owner per name, departures before arrivals", () => {
 		const installed = registry.snapshot().extension("p")!;
 		const [hidden, offered] = installed.tools!;
 		assert.deepEqual([hidden!.deferred, hidden!.callers], [true, ["tools"]]);
-		assert.equal(offered, direct);
+		assert.deepEqual(offered, direct);
 		// The same contribution again: the same installed object, nothing published (Installs compares by identity).
 		publications = 0;
 		parts.plugins(pluginsOf(plugin));

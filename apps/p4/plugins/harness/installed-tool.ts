@@ -2,7 +2,9 @@
 // code mode unless it says `direct` (Durable's `deferred` and `callers: ["tools"]`: not in the model's tool list, nor
 // declared in the `codemode` section, callable from scripts), and with `scope: "main"` refused in a subagent's
 // conversation, whoever calls it (the model, or a script there: a nested call runs in its caller's conversation). The
-// rest stays as it was given (`replay`, `structuredOutputSchema`, `parameters`, `cancel`).
+// harness owns `deferred` and `callers` for every tool, so a direct tool given either (one made without `defineTool`)
+// loses it and is offered to the model. The rest stays as it was given (`replay`, `structuredOutputSchema`,
+// `parameters`, `cancel`).
 
 import { forbidden } from "@earendil-works/p4/v1";
 import type { Extension } from "@earendil-works/p4/v1/worker";
@@ -18,8 +20,8 @@ type Given = Installed & { readonly direct?: true; readonly scope?: "main" };
 
 /** `tool` as the harness installs it. */
 export function installedTool(tool: Given): Installed {
-	const scoped = tool.scope === "main" ? mainOnly(tool) : tool;
-	return tool.direct === true ? scoped : { ...scoped, deferred: true, callers: ["tools"] };
+	const { deferred: _deferred, callers: _callers, ...given } = tool.scope === "main" ? mainOnly(tool) : tool;
+	return tool.direct === true ? given : { ...given, deferred: true, callers: ["tools"] };
 }
 
 /** `tool`, refusing a call in a conversation a task owns (a subagent's). */
