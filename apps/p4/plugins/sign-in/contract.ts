@@ -1,14 +1,13 @@
 // The sign-in plugin's promised page object (`/v1`, target §10): `MySignIns`, the caller's own sign-ins as `/me` shows
-// them (each with its provider and how it reads, its label and times, never its token or hash), the sign-in the caller
-// is on now, and ending one of them. Server code uses `SignIns` (`contract.server.ts`); a page signs itself out at
-// `SIGN_OUT_PATH`.
+// them (each with its provider and how it reads, its label and times, never its token or hash), and ending one of them;
+// `signInIdOf`, the sign-in a page's token is on. Server code uses `SignIns` (`contract.server.ts`); a page signs
+// itself out at `SIGN_OUT_PATH`.
 
 import {
 	bool,
 	listOf,
 	MessageSchema,
 	method,
-	nul,
 	num,
 	obj,
 	oneOf,
@@ -17,7 +16,6 @@ import {
 	Server,
 	type Static,
 	str,
-	union,
 } from "@earendil-works/p4/v1";
 
 /**
@@ -39,15 +37,16 @@ export const MySignIn = obj({
 export type MySignIn = Static<typeof MySignIn>;
 
 /**
- * A person's own sign-ins, for themselves: `current`, the sign-in this caller is on (`null` once it ended, or for a
- * principal on none); `list`, the others, the latest used first (pages of it loaded with `more`); `revoke({ id })` ends
- * one of them (its links close). A person's only: a worker or the server is refused.
+ * A person's own sign-ins, for themselves: `list`, all of them, the latest used first (pages of it loaded with
+ * `more`); `revoke({ id })` ends one of them (its links close). One object per person, whichever device holds it, so
+ * it says nothing of the device's own: a page knows its sign-in by its token (`signInIdOf`). A person's only: a worker
+ * or the server is refused.
  */
 export const MySignIns = remote("sign-in.mine", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	state: { current: union([MySignIn, nul()]), list: listOf(MySignIn) },
+	state: { list: listOf(MySignIn) },
 	methods: {
 		/** Loads the next page of `list`. */
 		more: method(),
@@ -55,3 +54,11 @@ export const MySignIns = remote("sign-in.mine", {
 		revoke: method(obj({ id: str() }), bool()),
 	},
 });
+
+/**
+ * The id of the sign-in `token` is on: a sign-in's token is `<id>.<secret>` (`SignIns.issue`), so a page tells its own
+ * row among `MySignIns.list` without the server.
+ */
+export function signInIdOf(token: string): string {
+	return token.slice(0, token.indexOf("."));
+}

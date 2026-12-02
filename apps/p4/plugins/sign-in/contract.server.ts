@@ -52,15 +52,11 @@ export const SignIns = local("sign-in.sign-ins", {
 	params: {},
 	members: {
 		/**
-		 * The sign-ins' rows: `ofPerson`, one person's, by the time they were made, then by id (one order, also for two
-		 * made in one millisecond: index `by_person`); `ofPersonByLastUse`, one person's, the latest used first, then by
-		 * id (index `by_person_last_used`); `one`, sign-in `id` (the key); `ofIdentity`, one identity's (index
-		 * `by_identity`); `all`, every one, by id.
+		 * The sign-ins' rows: `ofPersonByLastUse`, one person's, the latest used first, then by id (index
+		 * `by_person_last_used`); `ofIdentity`, one identity's (index `by_identity`); `all`, every one, by id.
 		 */
 		rows: queries(SignInRow, {
-			ofPerson: obj({ person: PersonId }),
 			ofPersonByLastUse: obj({ person: PersonId }),
-			one: obj({ id: str() }),
 			ofIdentity: obj({ provider: str(), subject: str() }),
 			all: obj({}),
 		}),

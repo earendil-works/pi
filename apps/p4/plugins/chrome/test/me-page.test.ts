@@ -1,13 +1,14 @@
 // The person's own page (`me-page.tsx`) in a browser, at the phone's and the desktop's widths, light and dark: their
-// name and their sign-ins only, one item each: this browser's first and marked, with Sign out, then the others as the
-// server orders them, the latest used first (made in another order), each with its browser's name ("A browser" for
-// one named neither), how it signed in (its provider's title) and its times, with End (its row goes live); nothing
-// wider than the window. A Sign out clicked twice while its answer is on its way sends one request, and its failure
-// shows in the chrome's words. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// name and their sign-ins only, one item each, as the server orders them, the latest used first (made in another
+// order): this browser's marked with Sign out wherever it falls (another device of the person marks its own), the
+// others with End, each with its browser's name ("A browser" for one named neither), how it signed in (its provider's
+// title) and its times, with End (its row goes live); nothing wider than the window. A Sign out clicked twice while its
+// answer is on its way sends one request, and its failure shows in the chrome's words. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { chromePage, ERROR_TEXT, SIGN_OUT_FAILED } from "./chrome-page.ts";
@@ -36,7 +37,7 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 					"anna",
 					async (page) => {
 						// Made in one order, last used in another: the page lists them as the server orders them.
-						const phone = await page.server.host.root(async (ctx) => {
+						const { chrome: phone, safari } = await page.server.host.root(async (ctx) => {
 							const signIns = await ctx.get(SignIns, {});
 							const now = Date.now;
 							const start = now();
@@ -56,10 +57,10 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 								await issue(anna, "");
 								const chrome = await issue(anna, "Chrome · Android");
 								const firefox = await issue(anna, "Firefox · Linux");
-								await issue(anna, "Safari · iOS");
+								const safari = await issue(anna, "Safari · iOS");
 								Date.now = () => start + 5 * 60_000;
 								await signIns.verify(firefox.token, ctx);
-								return chrome;
+								return { chrome, safari };
 							} finally {
 								Date.now = now;
 							}
@@ -74,21 +75,36 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 						assert.deepEqual(
 							items.map(({ name, current, action, fits }) => ({ name, current, action, fits })),
 							[
-								{ name: "browser test", current: true, action: "Sign out", fits: true },
 								{ name: "Firefox · Linux", current: false, action: "End", fits: true },
 								{ name: "Safari · iOS", current: false, action: "End", fits: true },
 								{ name: "Chrome · Android", current: false, action: "End", fits: true },
 								{ name: "A browser", current: false, action: "End", fits: true },
+								// This page's own, used before the others here: marked where it falls.
+								{ name: "browser test", current: true, action: "Sign out", fits: true },
 							],
 						);
-						assert.match(items[0]!.details, /^since .+ · last used .+$/);
-						assert.match(items[1]!.details, /^Owner link · since .+ · last used .+$/);
+						assert.match(items[0]!.details, /^Owner link · since .+ · last used .+$/);
+						assert.match(items[4]!.details, /^since .+ · last used .+$/);
 						assert.equal(
 							await page.browser.evaluate("document.documentElement.scrollWidth === innerWidth"),
 							true,
 						);
 						await page.browser.click(`[data-sign-in-end="${phone.id}"]`);
 						await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 4`);
+						// Astra, ERNDL-1271 polish round 2: another device of the person marks its own row, not the first's.
+						await page.browser.evaluate(
+							`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(safari.token)})`,
+						);
+						await page.browser.reload();
+						await page.browser.wait(
+							`document.querySelector("[data-this-browser]")?.closest("[data-sign-in]")?.dataset.signIn === ${JSON.stringify(safari.id)}`,
+						);
+						assert.equal(
+							await page.browser.evaluate(
+								`document.querySelectorAll("[data-this-browser]").length === 1 && document.querySelector('[data-sign-in="${safari.id}"] [data-sign-in-out]') !== null`,
+							),
+							true,
+						);
 					},
 					{ viewport, colorScheme },
 				);

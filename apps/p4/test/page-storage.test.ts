@@ -175,7 +175,9 @@ window.fetch = async (input, init) => {
 async function signIns(page: OpenedPage): Promise<readonly string[]> {
 	return page.server.host.root(
 		async (ctx) =>
-			(await (await ctx.get(SignIns, {})).rows.ofPerson.page({ person: "anna" }, 10, ctx)).items.map(({ id }) => id),
+			(await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: "anna" }, 10, ctx)).items.map(
+				({ id }) => id,
+			),
 		context,
 	);
 }

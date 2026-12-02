@@ -222,7 +222,7 @@ export async function hooksWorld(
 		dropLinks: async () => {
 			const signIn = await page.server.host.root(
 				async (ctx) =>
-					(await (await ctx.get(SignIns, {})).rows.ofPerson.page({ person: anna }, 10, ctx)).items[0]!.id,
+					(await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: anna }, 10, ctx)).items[0]!.id,
 				context,
 			);
 			(await page.server.host.registry(ServerRuntime, context)).value.closeLinks(signIn);

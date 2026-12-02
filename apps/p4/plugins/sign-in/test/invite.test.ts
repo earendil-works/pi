@@ -100,7 +100,7 @@ describe("redeeming through the provider", () => {
 		assert.equal(answer.status, 200);
 		assert.deepEqual(await answer.json(), { open: `/w/${family}` });
 		assert.ok(putIn().includes(`person/${leo}`));
-		assert.equal((await signIns.rows.ofPerson.page({ person: leo }, 10, context)).items.length, 1);
+		assert.equal((await signIns.rows.ofPersonByLastUse.page({ person: leo }, 10, context)).items.length, 1);
 		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1, "no second Leo");
 	});
 
@@ -123,7 +123,7 @@ describe("redeeming through the provider", () => {
 		const person = String(w.rows("persons").find((row) => row.name === "Leo")!.person);
 		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
 		const signIns = await w.host.get(SignIns, {}, context);
-		assert.equal((await signIns.rows.ofPerson.page({ person }, 10, context)).items.length, 1);
+		assert.equal((await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length, 1);
 		assert.equal(w.rows("invites").length, 0);
 	});
 
@@ -175,7 +175,7 @@ describe("redeeming through the provider", () => {
 		assert.equal(w.rows("invites").length, 1, "still marked: a retry signs the same person in");
 		const person = String(w.rows("persons").find((row) => row.name === "Leo")!.person);
 		const signIns = await w.host.get(SignIns, {}, context);
-		assert.equal((await signIns.rows.ofPerson.page({ person }, 10, context)).items.length, 0);
+		assert.equal((await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length, 0);
 	});
 
 	it("a several-use link's failed sign-in leaves a person with none; a retry is a new person (accepted)", async () => {

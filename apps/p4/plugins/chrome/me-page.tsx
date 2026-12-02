@@ -1,11 +1,12 @@
 // The person's own page, `/me` (target §10): their name and their sign-ins (`MySignIns`), one item each, the same at
 // any width: the browser or device it was made on ("A browser" in the reader's language when it named neither), then
-// how it signed in (the provider's title), since when and when last used; this browser's first (`current`), marked,
-// with Sign out, then the others as the server orders them (the latest used first) with End (that sign-in's links
-// close). Only they see it. Their rename, groups and preferences come with the people pages and the preferences.
+// how it signed in (the provider's title), since when and when last used; in the server's order (the latest used
+// first). This browser's (the sign-in of the token the page started with, wherever it falls) is marked and has Sign
+// out; the others have End (that sign-in's links close). Only they see it. Their rename, groups and preferences come
+// with the people pages and the preferences.
 
 import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
-import { type MySignIn, MySignIns, type Reference } from "@earendil-works/p4/v1";
+import { type MySignIn, MySignIns, PAGE_SIGN_IN_STORAGE, type Reference, signInIdOf } from "@earendil-works/p4/v1";
 import {
 	type LiveRef,
 	useAction,
@@ -16,7 +17,7 @@ import {
 	useMessageText,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./me-page.module.css";
 import { messages } from "./messages.ts";
@@ -28,7 +29,11 @@ export function MePage() {
 	const me = useMe();
 	const mine = useLive(useHeld(MySignIns, {}) as (Reference<typeof MySignIns> & LiveRef) | undefined);
 	const list = useWatch(mine?.list);
-	const current = useWatch(mine?.current);
+	// This page's own sign-in, by the token it started with: the object is the person's, held by all their devices.
+	const [own] = useState(() => {
+		const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);
+		return token === null ? undefined : signInIdOf(token);
+	});
 	const action = useAction();
 	return (
 		<div className={styles.me} data-me="">
@@ -46,34 +51,43 @@ export function MePage() {
 					<PageHeader.Description>{t("signInsHint")}</PageHeader.Description>
 				</PageHeader.Root>
 				<ErrorLine text={action.error} />
-				{list === undefined || current === undefined || mine === undefined ? null : (
+				{list === undefined || mine === undefined ? null : (
 					<Table.Container>
 						<Table.Root data-sign-in-list="">
 							<Table.Body>
-								{current === null ? null : (
-									<SignInItem row={current} current>
-										<Button
-											data-sign-in-out=""
-											disabled={action.pending}
-											hierarchy="secondary"
-											onClick={() => action.run(signingOut)}
+								{list.rows.map((row) =>
+									row.id === own ? (
+										<SignInItem
+											key={row.id}
+											row={row}
+											mark={
+												<Chip.Root data-this-browser="" density="compact" variant="soft">
+													<Chip.Label>{t("thisBrowser")}</Chip.Label>
+												</Chip.Root>
+											}
 										>
-											{t("signOut")}
-										</Button>
-									</SignInItem>
+											<Button
+												data-sign-in-out=""
+												disabled={action.pending}
+												hierarchy="secondary"
+												onClick={() => action.run(signingOut)}
+											>
+												{t("signOut")}
+											</Button>
+										</SignInItem>
+									) : (
+										<SignInItem key={row.id} row={row} mark={null}>
+											<Button
+												data-sign-in-end={row.id}
+												disabled={action.pending}
+												hierarchy="secondary"
+												onClick={() => action.run((ctx) => mine.revoke({ id: row.id }, ctx))}
+											>
+												{t("end")}
+											</Button>
+										</SignInItem>
+									),
 								)}
-								{list.rows.map((row) => (
-									<SignInItem key={row.id} row={row} current={false}>
-										<Button
-											data-sign-in-end={row.id}
-											disabled={action.pending}
-											hierarchy="secondary"
-											onClick={() => action.run((ctx) => mine.revoke({ id: row.id }, ctx))}
-										>
-											{t("end")}
-										</Button>
-									</SignInItem>
-								))}
 							</Table.Body>
 						</Table.Root>
 					</Table.Container>
@@ -88,8 +102,8 @@ export function MePage() {
 	);
 }
 
-/** One sign-in's item: its label (this browser's marked), how and when, and its action (`children`). */
-function SignInItem(props: { readonly row: MySignIn; readonly current: boolean; readonly children: ReactNode }) {
+/** One sign-in's item: its label with `mark` beside it (this browser's chip), how and when, its action (`children`). */
+function SignInItem(props: { readonly row: MySignIn; readonly mark: ReactNode; readonly children: ReactNode }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const { row } = props;
@@ -99,11 +113,7 @@ function SignInItem(props: { readonly row: MySignIn; readonly current: boolean; 
 				<Table.CellPrimary>
 					<span className={styles.name}>
 						{row.label === "" ? t("aBrowser") : row.label}
-						{props.current ? (
-							<Chip.Root data-this-browser="" density="compact" variant="soft">
-								<Chip.Label>{t("thisBrowser")}</Chip.Label>
-							</Chip.Root>
-						) : null}
+						{props.mark}
 					</span>
 				</Table.CellPrimary>
 				<Table.CellSecondary className={styles.details}>

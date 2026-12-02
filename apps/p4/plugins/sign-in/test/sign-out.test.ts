@@ -59,7 +59,7 @@ async function ada(w: SignInWorld) {
 /** Ada's sign-ins left, by id. */
 async function left(w: SignInWorld, person: string): Promise<readonly string[]> {
 	const signIns = await w.host.get(SignIns, {}, context);
-	return (await signIns.rows.ofPerson.page({ person }, 10, context)).items.map(({ id }) => id);
+	return (await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items.map(({ id }) => id);
 }
 
 /** Signs out with `token` on `w`: the answer's status. */
