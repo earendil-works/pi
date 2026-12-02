@@ -140,6 +140,19 @@ describe("making a link (`Workspace.invite`, Manage people)", () => {
 });
 
 describe("redeeming a link", () => {
+	it("an expired link used is cleared, also when its maker no longer holds Manage people: no one brought in", async (t) => {
+		const { ws, anna } = await family();
+		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>
+			ref.invite!({ name: "late", role: "member", expires: 60_000 }, ctx),
+		);
+		await give(ws, anna.party, ["managePeople"], false);
+		const later = Date.now() + 60_001;
+		t.mock.method(Date, "now", () => later);
+		const persons = w.rows("persons").length;
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(url) }, context), { kind: "refused" });
+		assert.deepEqual([w.rows("invites").length, w.rows("persons").length - persons], [0, 0]);
+	});
+
 	it("as a member: a new person put in by name, by hand; a one-use link answers them again until spent", async () => {
 		const { ws, anna } = await family();
 		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>
@@ -321,6 +334,9 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 		const database = new DatabaseSync(w.path);
 		database.prepare(`DELETE FROM "things.store:things.groups" WHERE "group" = ?`).run(team);
 		database.close();
+		// The store reloaded: its caches read the edited table.
+		await w.reload(THINGS.name, context);
+		store = await w.host.get(ThingsStore, {}, context);
 		const persons = w.rows("persons").length;
 		assert.deepEqual(await store.redeemInvite({ link }, context), { kind: "refused" });
 		assert.equal(w.rows("persons").length, persons);
@@ -338,6 +354,8 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 			.prepare(`UPDATE "things.store:things.groups" SET managedBy = ?, managedByKey = ? WHERE "group" = ?`)
 			.run(JSON.stringify(managedBy), `workspace/${club}`, team);
 		database.close();
+		await w.reload(THINGS.name, context);
+		store = await w.host.get(ThingsStore, {}, context);
 		const persons = w.rows("persons").length;
 		assert.deepEqual(await store.redeemInvite({ link }, context), { kind: "refused" });
 		assert.equal(w.rows("persons").length, persons);

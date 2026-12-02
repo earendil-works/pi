@@ -192,7 +192,8 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 
 Names leak too, so the server filters every people list (the picker, Who is here, a group's members, chapter 7's
 Who may) before it searches, sorts or sends anything:
-- **The picker** offers only parties present where the caller is present (the owner: anyone).
+- **The picker** offers only parties present where the caller is present as more than a guest (the owner: anyone),
+  and for a put-in into a workspace the groups that workspace manages, also when they are put in nowhere.
 - **Guests** see no other members of a workspace and no group's members: Kim's Who is here in Weekly shop lists no
   one but her.
 - **A group's members** show to its managers and to members present where it is put in.
@@ -219,8 +220,8 @@ Until now notebooks gave guests nothing. One line in the notes kind changes that
 - **It applies at once, to every notebook.** Unlike `everyone` and `agents`, which are written as rows when a thing is
   linked, `guests` is read live for the Guests group. Groceries and Picnic, linked long before, are readable
   for Kim the moment this version is installed.
-- **Capped by Everyone here:** had Anna withheld Read from Everyone here on a notebook, the guests' Read would not count
-  on it either.
+- **Capped by Everyone here:** had Anna withheld Read and Write from Everyone here on a notebook (Write gives Read, so
+  withholding Read alone leaves it in effect), the guests' Read would not count on it either.
 
 ### `invite-guest.tsx`: "Invite to watch" on a session
 

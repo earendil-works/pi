@@ -4,6 +4,8 @@
 // starting a word of the folded title); and the kind's default ticks per party, in words, with what an unticked party
 // sends (`without: { <party>: "all" }`). Pure: the dialog hands it titles already in the reader's language.
 
+import { foldName, matches, wordsOf } from "./fold.ts";
+
 /**
  * One kind offered: a thing kind or a workspace kind (`of`, as the server's kinds view says: what the make calls), its
  * name, plugin, the interface it implements (`""`: none) and its title.
@@ -51,7 +53,7 @@ function byPlugin(offers: readonly Offer[]): PluginOffers[] {
 			plugin,
 			heading: own.length > 1,
 			// `own` is this call's array: sorted in place, once.
-			offers: own.sort((a, b) => compare(fold(a.title), fold(b.title))),
+			offers: own.sort((a, b) => compare(foldName(a.title), foldName(b.title))),
 		}));
 }
 
@@ -60,23 +62,6 @@ function appended(groups: Map<string, Offer[]>, key: string, offer: Offer): void
 	const group = groups.get(key);
 	if (group === undefined) groups.set(key, [offer]);
 	else group.push(offer);
-}
-
-/** Whether every word of the query starts a word of `title` (both folded); no words: every title. */
-export function matches(title: string, words: readonly string[]): boolean {
-	if (words.length === 0) return true;
-	const own = wordsOf(title);
-	return words.every((word) => own.some((each) => each.startsWith(word)));
-}
-
-/** The folded words of `text`: runs of letters and digits, case and accents dropped (as the server's lists fold). */
-export function wordsOf(text: string): string[] {
-	return fold(text).match(/[\p{L}\p{N}]+/gu) ?? [];
-}
-
-/** `text` folded: decomposed, its marks dropped, lower case. */
-function fold(text: string): string {
-	return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
 /** Code-unit order (names). */

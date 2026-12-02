@@ -20,7 +20,6 @@ export const messages = defineMessages("notes", {
 		order: "Order",
 		loading: "Loading…",
 		empty: "No notes yet.",
-		writeOnly: "You may add notes here, but not read them.",
 		more: "More notes",
 		newNote: "A new note",
 		add: "Add",

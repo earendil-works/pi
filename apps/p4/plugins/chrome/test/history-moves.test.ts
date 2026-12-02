@@ -1,311 +1,330 @@
-// The chrome's history moves in a browser: every flow that opens, closes or navigates from a menu or a sheet moves the
-// history only while no popup is shown or hit-testable, at the desktop's width (the account menu's own page, a View
-// choice, the switcher's root and Home, the corner's crumb, choice and own page) and at the phone's (the places sheet
-// opened, closed and picked from, the View sheet's choice, the corner sheet's own page, the account menu). A browser's
-// back transition (Chrome on Android) shows an entry as it was last painted; that transition itself plays only on a
-// phone and is checked there by hand: headless Chromium plays none. Frame by frame (the page's animation frames held,
-// so a click, a Back or a rotation lands inside a wait): a menu's navigation waits for a painted frame without the
-// menu; reopening the menu or Back in that wait drops it; a navigation whose menu went (a rotation) still goes, with
-// nothing open; an opening sheet whose bar went leaves no entry; a second tap opens nothing more, Back before it shows
-// leaves nothing; a click in a sheet's close wait goes after the close, from the base entry; reopening a menu during
-// its closing animation drops its pick; Forward in a pick's wait drops it, a second pick supersedes it; an open menu
-// closes when the person goes Back. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The chrome's history moves in a browser, made when asked (target §21 "Back, reload, links"). Each flow makes exactly
+// its calls, and no entry is left behind it: at the desktop's width a menu's pick is one push (the account menu's own
+// page, a View choice, the switcher's root and Home, the corner's View choice, crumb and own page; a bare address (a
+// workspace's, home's) then resolves its view in place, a replace); at the phone's a sheet's open is one push, its
+// close one traversal back, and a pick from it replaces the sheet's entry with the new page (the places sheet's crumb,
+// the View sheet's choice, the account sheet's own page, the corner sheet's own page). End to end at both widths: from
+// Home or a workspace, a sheet or a menu, a pick, Back, Back leaves the page's entries (the account sheet's or menu's
+// own page, the places sheet's or the switcher's root, the View sheet's or menu's choice). Forward onto a closed
+// sheet's entry after a reload at a width that mounts no sheet goes back to its base, and with an address typed while a
+// sheet was open, Back then Forward reaches the typed page. Nothing waits for a paint or a closed menu: with the page's
+// animation frames held, a pick navigates and a sheet's entry is pushed in the task of the click, and the sheet is
+// drawn with no frame painted. An open menu closes when the person goes Back. A browser's back transition (Chrome on
+// Android) may show an entry as it was last painted, a menu or sheet in it; that is accepted, and it plays only on a
+// phone (checked there by hand). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import type { HistoryMove } from "../../things/test/test-app-page.ts";
 import { at, chromePage, historyMoves, holdFrames, recordHistory } from "./chrome-page.ts";
 
-/** Asserts the page moved its history since the last check, never with a popup shown; answers how many moves so far. */
-async function noneWithPopup(page: OpenedPage, since: number, flow: string): Promise<number> {
+/** Asserts the page's history calls since `since` are `calls`; answers how many there are so far. */
+async function moved(page: OpenedPage, since: number, calls: readonly HistoryMove[], flow: string): Promise<number> {
 	const moves = await historyMoves(page);
-	const these = moves.slice(since);
-	assert.ok(these.length > 0, `${flow}: no history move`);
-	assert.deepEqual(
-		these.filter((move) => move.popup),
-		[],
-		`${flow}: ${JSON.stringify(these)}`,
-	);
+	assert.deepEqual(moves.slice(since), calls, flow);
 	return moves.length;
 }
 
+/** The account menu's or sheet's own-page entry. */
+const ACCOUNT_ME = ":is([data-account-popup], [data-account-sheet]) [data-account-me]";
+
 describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
-	it("leave no menu shown on a wide viewport: the account menu, the View menu, the switcher, the corner", async () => {
+	it("a menu's pick is one push on a wide viewport: the account menu, the View menu, the switcher, the corner", async () => {
 		await chromePage("anna", async (page, { A, C }) => {
+			const { browser } = page;
 			await recordHistory(page);
 			await page.open(`/w/${A}/${C}?view=test-app.app`);
-			await page.browser.wait(`document.querySelector("[data-view-menu]") !== null`);
+			await browser.wait(`document.querySelector("[data-view-menu]") !== null`);
 			let seen = (await historyMoves(page)).length;
-			await page.browser.click("[data-account-menu]");
-			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-me]");
+			await browser.click("[data-account-menu]");
+			await browser.click(ACCOUNT_ME);
 			await at(page, "/me");
-			seen = await noneWithPopup(page, seen, "the account menu's own page");
-			await page.browser.back();
+			seen = await moved(page, seen, ["pushState"], "the account menu's own page");
+			await browser.back();
 			await at(page, `/w/${A}/${C}?view=test-app.app`);
-			await page.browser.click("[data-view-menu]");
-			await page.browser.click(`[data-view-popup] [data-view-choice="view:test-app.wide"]`);
+			await browser.click("[data-view-menu]");
+			await browser.click(`[data-view-popup] [data-view-choice="view:test-app.wide"]`);
 			await at(page, `/w/${C}?view=test-app.wide`);
-			seen = await noneWithPopup(page, seen, "a View choice");
-			await page.browser.click("[data-switcher]");
-			await page.browser.click(`[data-switcher-root="${A}"]`);
+			seen = await moved(page, seen, ["pushState"], "a View choice");
+			await browser.click("[data-switcher]");
+			await browser.click(`[data-switcher-root="${A}"]`);
 			await at(page, `/w/${A}?view=test-app.app`);
-			seen = await noneWithPopup(page, seen, "the switcher's root");
-			await page.browser.click("[data-switcher]");
-			await page.browser.click("[data-switcher-home]");
+			seen = await moved(page, seen, ["pushState", "replaceState"], "the switcher's root");
+			await browser.click("[data-switcher]");
+			await browser.click("[data-switcher-home]");
 			await at(page, "/?view=test-app.home");
-			seen = await noneWithPopup(page, seen, "the switcher's Home");
+			seen = await moved(page, seen, ["pushState", "replaceState"], "the switcher's Home");
 			await page.open(`/w/${A}?view=test-app.whole`);
-			await page.browser.wait(`document.querySelector("[data-corner-button]") !== null`);
+			await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 			seen = (await historyMoves(page)).length;
-			await page.browser.click("[data-corner-button]");
-			await page.browser.click(`[data-corner-popup] [data-view-choice="view:test-app.wide"]`);
+			await browser.click("[data-corner-button]");
+			await browser.click(`[data-corner-popup] [data-view-choice="view:test-app.wide"]`);
 			await at(page, `/w/${A}?view=test-app.wide`);
-			seen = await noneWithPopup(page, seen, "the corner's View choice");
-			await page.browser.back();
-			await page.browser.wait(`document.querySelector("[data-corner-button]") !== null`);
-			await page.browser.click("[data-corner-button]");
-			await page.browser.click(`[data-corner-popup] [data-crumb="${A}"]`);
+			seen = await moved(page, seen, ["pushState"], "the corner's View choice");
+			await browser.back();
+			await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
+			await browser.click("[data-corner-button]");
+			await browser.click(`[data-corner-popup] [data-crumb="${A}"]`);
 			await at(page, `/w/${A}?view=test-app.app`);
-			seen = await noneWithPopup(page, seen, "the corner's crumb");
-			await page.browser.back();
-			await page.browser.wait(`document.querySelector("[data-corner-button]") !== null`);
-			await page.browser.click("[data-corner-button]");
-			await page.browser.click("[data-corner-popup] [data-account-me]");
+			seen = await moved(page, seen, ["pushState", "replaceState"], "the corner's crumb");
+			await browser.back();
+			await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
+			await browser.click("[data-corner-button]");
+			await browser.click("[data-corner-popup] [data-account-me]");
 			await at(page, "/me");
-			await noneWithPopup(page, seen, "the corner's own page");
+			await moved(page, seen, ["pushState"], "the corner's own page");
 		});
 	});
 
-	it("leave no sheet or menu shown on a phone: the places sheet, the View sheet, the corner sheet, the account menu", async () => {
+	it("a sheet's open is a push, its close a traversal, a pick from it a replace, on a phone", async () => {
 		await chromePage(
 			"anna",
 			async (page, { A, C }) => {
+				const { browser } = page;
 				await recordHistory(page);
 				await page.open(`/w/${A}/${C}?view=test-app.app`);
-				await page.browser.wait(`document.querySelector("[data-place]") !== null`);
+				await browser.wait(`document.querySelector("[data-place]") !== null`);
 				let seen = (await historyMoves(page)).length;
-				await page.browser.click("[data-place]");
-				await page.browser.wait(`document.querySelector("[data-places-sheet]") !== null`);
-				seen = await noneWithPopup(page, seen, "the places sheet opened");
-				await page.browser.click("[data-sheet-close]");
-				await page.browser.wait(`history.state?.p4sheet === undefined`);
-				seen = await noneWithPopup(page, seen, "the places sheet closed");
-				await page.browser.click("[data-place]");
-				await page.browser.click(`[data-places-sheet] [data-crumb="${A}"]`);
+				await browser.click("[data-place]");
+				await browser.wait(`document.querySelector("[data-places-sheet]") !== null`);
+				seen = await moved(page, seen, ["pushState"], "the places sheet opened");
+				await browser.click("[data-sheet-close]");
+				await browser.wait(`history.state?.p4sheet === undefined`);
+				seen = await moved(page, seen, ["traverseTo"], "the places sheet closed");
+				await browser.click("[data-place]");
+				await browser.click(`[data-places-sheet] [data-crumb="${A}"]`);
 				await at(page, `/w/${A}?view=test-app.app`);
-				seen = await noneWithPopup(page, seen, "a crumb from the places sheet");
-				await page.browser.click("[data-view-button]");
-				await page.browser.click(`[data-view-sheet-workspace] [data-view-choice="view:test-app.wide"]`);
+				seen = await moved(
+					page,
+					seen,
+					["pushState", "replaceState", "replaceState"],
+					"a crumb from the places sheet",
+				);
+				await browser.click("[data-view-button]");
+				await browser.click(`[data-view-sheet-workspace] [data-view-choice="view:test-app.wide"]`);
 				await at(page, `/w/${A}?view=test-app.wide`);
-				seen = await noneWithPopup(page, seen, "a choice from the View sheet");
-				await page.browser.click("[data-account-menu]");
-				await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-me]");
+				seen = await moved(page, seen, ["pushState", "replaceState"], "a choice from the View sheet");
+				await browser.click("[data-account-menu]");
+				await browser.click(ACCOUNT_ME);
 				await at(page, "/me");
-				seen = await noneWithPopup(page, seen, "the account menu's own page");
+				seen = await moved(page, seen, ["pushState", "replaceState"], "the account sheet's own page");
 				await page.open(`/w/${A}?view=test-app.whole`);
-				await page.browser.wait(`document.querySelector("[data-corner-button]") !== null`);
+				await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 				seen = (await historyMoves(page)).length;
-				await page.browser.click("[data-corner-button]");
-				await page.browser.click("[data-places-sheet] [data-account-me]");
+				await browser.click("[data-corner-button]");
+				await browser.click("[data-places-sheet] [data-account-me]");
 				await at(page, "/me");
-				await noneWithPopup(page, seen, "the corner sheet's own page");
+				await moved(page, seen, ["pushState", "replaceState"], "the corner sheet's own page");
 			},
 			{ viewport: PHONE },
 		);
 	});
 });
 
-/** Three frames from now: whatever a resumed wait asked for has run. */
-const AFTER_FRAMES =
-	"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))";
+/**
+ * One flow end to end: from `start` (waiting for `ready`), `open` (a sheet or a menu) and `pick` land on `to` with one
+ * entry more than before; Back is `start` with no sheet on it; Back again leaves the page's entries (the entry the
+ * test's sign-in left before them).
+ */
+async function roundTrip(
+	page: OpenedPage,
+	flow: {
+		readonly start: string;
+		readonly ready: string;
+		readonly open: string;
+		readonly pick: string;
+		readonly to: string;
+	},
+): Promise<void> {
+	const { browser } = page;
+	await page.open(flow.start);
+	await browser.wait(`document.querySelector(${JSON.stringify(flow.ready)}) !== null`);
+	const before = await browser.history();
+	await browser.click(flow.open);
+	await browser.click(flow.pick);
+	await at(page, flow.to);
+	const after = await browser.history();
+	assert.deepEqual(
+		[after.index, after.urls.length, after.urls.slice(0, before.index + 1)],
+		[before.index + 1, before.index + 2, before.urls.slice(0, before.index + 1)],
+		`${flow.pick}: one entry more`,
+	);
+	await browser.back();
+	await at(page, flow.start);
+	assert.deepEqual(
+		[(await browser.history()).index, await browser.evaluate("history.state?.p4sheet ?? null")],
+		[before.index, null],
+		`${flow.pick}: Back`,
+	);
+	await browser.back();
+	await browser.wait(`location.pathname === "/_p4/signed-in"`);
+	assert.equal((await browser.history()).index, before.index - 1, `${flow.pick}: Back again leaves`);
+}
 
-/** Whether a menu or sheet is on the page. */
-const NO_POPUP = `document.querySelector('[role="menu"], [data-sheet-frame]') === null`;
-
-// Astra, ERNDL-1271 polish round 1: the cases a review found, each landing inside a wait.
-describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, () => {
-	it("a menu's navigation waits for a painted frame without the menu", async () => {
-		await chromePage("anna", async (page) => {
-			const { browser } = page;
-			await page.open("/?view=test-app.home");
-			await browser.click("[data-account-menu]");
-			await browser.settled(":is([data-account-popup], [data-account-sheet])");
-			await holdFrames(browser, `!document.querySelector(":is([data-account-popup], [data-account-sheet])")`);
-			await browser.click("[data-account-me]");
-			await browser.wait(`${NO_POPUP} && window.framesWaiting.length > 0`);
-			assert.equal(await browser.evaluate("location.pathname"), "/", "not before the closed menu was painted");
-			await browser.evaluate("window.resumeFrames()");
-			await at(page, "/me");
-		});
-	});
-
-	it("reopening the menu in that wait drops the navigation: nothing moves with the menu on screen", async () => {
-		await chromePage("anna", async (page) => {
-			const { browser } = page;
-			await recordHistory(page);
-			await page.open("/?view=test-app.home");
-			await browser.click("[data-account-menu]");
-			await browser.settled(":is([data-account-popup], [data-account-sheet])");
-			await holdFrames(browser, `!document.querySelector(":is([data-account-popup], [data-account-sheet])")`);
-			await browser.click("[data-account-me]");
-			await browser.wait(`${NO_POPUP} && window.framesWaiting.length > 0`);
-			await browser.evaluate("window.passFrames()");
-			await browser.click("[data-account-menu]");
-			await browser.wait(`document.querySelector(":is([data-account-popup], [data-account-sheet])") !== null`);
-			await browser.evaluate("window.resumeFrames()");
-			await browser.evaluate(AFTER_FRAMES);
-			assert.deepEqual(
-				(await historyMoves(page)).filter((move) => move.popup),
-				[],
+// Mario on his phone, ERNDL-1271: Home, the account sheet, Your page, Back, Back showed Home twice.
+describe("the chrome's history, end to end", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [PHONE, DESKTOP]) {
+		const width = viewport.phone ? "a phone" : "a wide viewport";
+		it(`Home, the account's own page, Back, Back leaves the page on ${width}`, async () => {
+			await chromePage(
+				"anna",
+				(page) =>
+					roundTrip(page, {
+						start: "/?view=test-app.home",
+						ready: "[data-account-menu]",
+						open: "[data-account-menu]",
+						pick: ACCOUNT_ME,
+						to: "/me",
+					}),
+				{ viewport },
 			);
-			assert.equal(await browser.evaluate("location.pathname"), "/");
 		});
-	});
 
-	it("Back in that wait drops the navigation: the page stays where Back took it, Forward kept", async () => {
-		await chromePage("anna", async (page, { A }) => {
-			const { browser } = page;
-			await page.open("/?view=test-app.home");
-			await browser.click("[data-switcher]");
-			await browser.click(`[data-switcher-root="${A}"]`);
-			await at(page, `/w/${A}?view=test-app.app`);
-			await browser.click("[data-account-menu]");
-			await browser.settled(":is([data-account-popup], [data-account-sheet])");
-			await holdFrames(browser, `!document.querySelector(":is([data-account-popup], [data-account-sheet])")`);
-			await browser.click("[data-account-me]");
-			await browser.wait(`${NO_POPUP} && window.framesWaiting.length > 0`);
-			await browser.back();
-			await at(page, "/?view=test-app.home");
-			await browser.evaluate("window.resumeFrames()");
-			await browser.evaluate(AFTER_FRAMES);
-			assert.equal(await browser.evaluate("location.pathname"), "/");
-			await browser.forward();
-			await at(page, `/w/${A}?view=test-app.app`);
+		it(`Home, a workspace from the ${viewport.phone ? "places sheet" : "switcher"}, Back, Back leaves the page on ${width}`, async () => {
+			await chromePage(
+				"anna",
+				(page, { A }) =>
+					roundTrip(page, {
+						start: "/?view=test-app.home",
+						ready: viewport.phone ? "[data-place]" : "[data-switcher]",
+						open: viewport.phone ? "[data-place]" : "[data-switcher]",
+						pick: viewport.phone
+							? `[data-places-sheet] [data-switcher-root="${A}"]`
+							: `[data-switcher-root="${A}"]`,
+						to: `/w/${A}?view=test-app.app`,
+					}),
+				{ viewport },
+			);
 		});
-	});
 
-	it("a navigation whose menu went in that wait (a rotation) still goes, with nothing open", async () => {
+		it(`a workspace, a choice from the ${viewport.phone ? "View sheet" : "View menu"}, Back, Back leaves the page on ${width}`, async () => {
+			await chromePage(
+				"anna",
+				(page, { A, C }) =>
+					roundTrip(page, {
+						start: `/w/${A}/${C}?view=test-app.app`,
+						ready: viewport.phone ? "[data-view-button]" : "[data-view-menu]",
+						open: viewport.phone ? "[data-view-button]" : "[data-view-menu]",
+						pick: `${viewport.phone ? "[data-view-sheet-workspace]" : "[data-view-popup]"} [data-view-choice="view:test-app.wide"]`,
+						to: `/w/${C}?view=test-app.wide`,
+					}),
+				{ viewport },
+			);
+		});
+	}
+});
+
+// Astra, ERNDL-1271 follow-up round 1: a reload at a width that mounts no sheet had no coordinator to repair Forward.
+describe("the chrome's history after a reload", { skip: BROWSER_SKIP }, () => {
+	it("Forward onto a closed account sheet's entry, after a reload at the desktop's width, goes back to its base", async () => {
 		await chromePage(
 			"anna",
 			async (page) => {
 				const { browser } = page;
-				await page.open("/?view=test-app.home");
+				await page.open("/me");
+				await browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+				const base = (await browser.history()).index;
 				await browser.click("[data-account-menu]");
-				await browser.settled(":is([data-account-popup], [data-account-sheet])");
-				await holdFrames(browser, `!document.querySelector(":is([data-account-popup], [data-account-sheet])")`);
-				await browser.click("[data-account-me]");
-				await browser.wait(`${NO_POPUP} && window.framesWaiting.length > 0`);
+				await browser.settled("[data-account-sheet]");
 				await browser.size(DESKTOP);
-				await browser.wait(`document.querySelector('[data-top-bar="desktop"]') !== null`);
-				await browser.evaluate("window.resumeFrames()");
-				await at(page, "/me");
-				assert.equal(await browser.evaluate(NO_POPUP), true);
-			},
-			{ viewport: PHONE },
-		);
-	});
-
-	it("an opening sheet whose bar went (a rotation) leaves no entry", async () => {
-		await chromePage(
-			"anna",
-			async (page) => {
-				const { browser } = page;
-				await page.open("/?view=test-app.home");
-				await browser.wait(`document.querySelector("[data-place]") !== null`);
-				const start = (await browser.history()).index;
-				await holdFrames(browser);
-				await browser.click("[data-place]");
 				await browser.wait(
-					`history.state?.p4sheet !== undefined && document.querySelector("[data-places-sheet]") === null`,
+					`document.querySelector('[data-top-bar="desktop"]') !== null && !history.state?.p4sheet`,
 				);
-				await browser.size(DESKTOP);
-				await browser.wait(`document.querySelector('[data-top-bar="desktop"]') !== null`);
-				await browser.evaluate("window.resumeFrames()");
-				await browser.wait(`history.state?.p4sheet === undefined`);
-				await browser.evaluate(AFTER_FRAMES);
-				assert.deepEqual([(await browser.history()).index, await browser.evaluate(NO_POPUP)], [start, true]);
+				assert.equal((await browser.history()).index, base);
+				await browser.reload();
+				await browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+				await browser.evaluate(
+					`window.landings = 0; navigation.addEventListener("currententrychange", () => { window.landings += 1; })`,
+				);
+				await browser.forward();
+				// Two landings: Forward's on the closed sheet's entry, then the repair's on its base.
+				await browser.wait("window.landings === 2 && history.state?.p4sheet === undefined");
+				assert.equal((await browser.history()).index, base, "back on the base entry");
 			},
 			{ viewport: PHONE },
 		);
 	});
+});
 
-	it("a second tap opens nothing more; Back before the sheet shows leaves nothing", async () => {
-		await chromePage(
-			"anna",
-			async (page) => {
-				const { browser } = page;
-				await page.open("/?view=test-app.home");
-				await browser.wait(`document.querySelector("[data-place]") !== null`);
-				const start = (await browser.history()).index;
-				await holdFrames(browser);
-				await browser.click("[data-place]");
-				await browser.click("[data-place]");
-				await browser.back();
-				await browser.wait(`history.state?.p4sheet === undefined`);
-				await browser.evaluate("window.resumeFrames()");
-				await browser.evaluate(AFTER_FRAMES);
-				assert.deepEqual(
-					[
-						(await browser.history()).index,
-						await browser.evaluate(NO_POPUP),
-						await browser.evaluate("history.state?.p4sheet?.depth ?? 0"),
-					],
-					[start, true, 0],
-				);
-			},
-			{ viewport: PHONE },
-		);
-	});
+// Astra, ERNDL-1271 follow-up round 5: an address typed while a sheet was open; Forward from Home was sent back.
+describe("the chrome's history, an address typed", { skip: BROWSER_SKIP }, () => {
+	for (const sheet of [false, true])
+		it(`Home${sheet ? " with the account sheet open" : ""}, /me typed, Back, Forward reaches /me`, async () => {
+			await chromePage(
+				"anna",
+				async (page) => {
+					const { browser } = page;
+					await page.open("/?view=test-app.home");
+					await browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+					const base = await browser.evaluate<string>("navigation.currentEntry.key");
+					if (sheet) {
+						await browser.click("[data-account-menu]");
+						await browser.settled("[data-account-sheet]");
+					}
+					await browser.open(`${page.origin}/me`);
+					await browser.wait(
+						`location.pathname === "/me" && document.querySelector("[data-account-menu]") !== null`,
+					);
+					await browser.back();
+					await browser.wait(
+						`location.pathname === "/" && document.querySelector("[data-account-menu]") !== null`,
+					);
+					// A document restored from the back-forward cache still shows its sheet: its close goes back.
+					if (await browser.evaluate(`document.querySelector("[data-account-sheet]") !== null`))
+						await browser.click("[data-sheet-close]");
+					await browser.wait(`navigation.currentEntry.key === ${JSON.stringify(base)}`);
+					await browser.forward();
+					await browser.wait(`location.pathname === "/me"`);
+				},
+				{ viewport: PHONE },
+			);
+		});
+});
 
-	it("a click in a sheet's close wait goes after the close, from the base entry: no dead entry behind it", async () => {
-		await chromePage(
-			"anna",
-			async (page, { A, C }) => {
-				const { browser } = page;
-				await page.open(`/w/${A}?view=test-app.tabs`);
-				await browser.type("[data-tab-target]", `${C}~test-app.wide`);
-				const start = (await browser.history()).index;
-				await browser.click("[data-place]");
-				await browser.settled("[data-sheet-frame]");
-				await holdFrames(browser);
-				await browser.click("[data-sheet-close]");
-				await browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
-				await browser.click("[data-tab-open]");
-				await browser.evaluate("window.resumeFrames()");
-				await browser.wait(`location.pathname === ${JSON.stringify(`/w/${A}/${C}~test-app.wide`)}`);
-				await browser.evaluate(AFTER_FRAMES);
-				const after = await browser.history();
-				assert.deepEqual(
-					[await browser.evaluate("location.pathname"), after.index, after.urls.length],
-					[`/w/${A}/${C}~test-app.wide`, start + 1, start + 2],
-				);
-			},
-			{ viewport: PHONE },
-		);
-	});
-	// Astra, ERNDL-1271 polish round 2: the menu reopened while its closing animation still ran kept its pick.
-	it("reopening the menu during its closing animation drops the pick", async () => {
+describe("the chrome's history moves, made when asked", { skip: BROWSER_SKIP }, () => {
+	it("a menu's pick navigates in the task of its click, with no frame painted", async () => {
 		await chromePage("anna", async (page) => {
 			const { browser } = page;
 			await page.open("/?view=test-app.home");
 			await browser.click("[data-account-menu]");
-			await browser.settled(":is([data-account-popup], [data-account-sheet])");
-			// The closing animation held, then finished as usual.
-			await browser.evaluate(
-				`window.closing = document.querySelector(":is([data-account-popup], [data-account-sheet])").animate([{ opacity: 1 }, { opacity: 0.99 }], { duration: 1000 }); window.closing.pause()`,
+			await browser.settled("[data-account-popup]");
+			await holdFrames(browser);
+			assert.equal(
+				await browser.evaluate(
+					`(() => { document.querySelector("[data-account-me]").click(); return location.pathname; })()`,
+				),
+				"/me",
 			);
-			await browser.click("[data-account-me]");
-			await browser.wait(
-				`document.querySelector("[data-account-menu]").getAttribute("aria-expanded") === "false" && document.querySelector(":is([data-account-popup], [data-account-sheet])") !== null`,
-			);
-			await browser.click("[data-account-menu]");
-			await browser.wait(`document.querySelector("[data-account-menu]").getAttribute("aria-expanded") === "true"`);
-			await browser.evaluate("window.closing.finish()");
-			await browser.escape();
-			await browser.wait(`document.querySelector(":is([data-account-popup], [data-account-sheet])") === null`);
-			await browser.evaluate(AFTER_FRAMES);
-			assert.equal(await browser.evaluate("location.pathname"), "/");
 		});
+	});
+
+	it("a sheet's entry is pushed in the task of its click, its sheet drawn with no frame painted, and a pick from it navigates in its click", async () => {
+		await chromePage(
+			"anna",
+			async (page) => {
+				const { browser } = page;
+				await page.open("/?view=test-app.home");
+				await browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+				await holdFrames(browser);
+				assert.equal(
+					await browser.evaluate(
+						`(() => { document.querySelector("[data-account-menu]").click(); return history.state?.p4sheet !== undefined; })()`,
+					),
+					true,
+					"the sheet's entry pushed in the click's task",
+				);
+				// The frames still held: the sheet is drawn with none painted.
+				await browser.wait(`document.querySelector("[data-account-sheet]") !== null`);
+				assert.equal(
+					await browser.evaluate(
+						`(() => { document.querySelector("[data-account-sheet] [data-account-me]").click(); return location.pathname; })()`,
+					),
+					"/me",
+				);
+			},
+			{ viewport: PHONE },
+		);
 	});
 
 	// Astra, ERNDL-1271 polish round 2: an open menu followed the browser's Back onto another page.
@@ -317,60 +336,10 @@ describe("the chrome's history moves, frame by frame", { skip: BROWSER_SKIP }, (
 			await browser.click(`[data-switcher-root="${A}"]`);
 			await at(page, `/w/${A}?view=test-app.app`);
 			await browser.click("[data-account-menu]");
-			await browser.settled(":is([data-account-popup], [data-account-sheet])");
+			await browser.settled("[data-account-popup]");
 			await browser.back();
 			await at(page, "/?view=test-app.home");
-			await browser.wait(`document.querySelector(":is([data-account-popup], [data-account-sheet])") === null`);
-		});
-	});
-
-	it("Forward in a pick's wait drops the pick; a second pick supersedes the first", async () => {
-		await chromePage("anna", async (page, { A }) => {
-			const { browser } = page;
-			const hold = `(() => {
-				const native = requestAnimationFrame.bind(window);
-				const held = [];
-				window.requestAnimationFrame = (frame) => (document.querySelector(":is([data-account-popup], [data-account-sheet])") ? native(frame) : held.push(frame));
-				window.framesWaiting = held;
-				window.passFrames = () => { window.requestAnimationFrame = native; };
-				window.resumeFrames = () => { window.requestAnimationFrame = native; for (const frame of held.splice(0)) native(frame); };
-			})()`;
-			await page.open("/?view=test-app.home");
-			await browser.click("[data-switcher]");
-			await browser.click(`[data-switcher-root="${A}"]`);
-			await at(page, `/w/${A}?view=test-app.app`);
-			await browser.back();
-			await at(page, "/?view=test-app.home");
-			await browser.click("[data-account-menu]");
-			await browser.settled(":is([data-account-popup], [data-account-sheet])");
-			await browser.evaluate(hold);
-			await browser.click("[data-account-me]");
-			await browser.wait(
-				`window.framesWaiting.length > 0 && document.querySelector(":is([data-account-popup], [data-account-sheet])") === null`,
-			);
-			await browser.forward();
-			await at(page, `/w/${A}?view=test-app.app`);
-			await browser.evaluate("window.resumeFrames()");
-			await browser.evaluate(AFTER_FRAMES);
-			await at(page, `/w/${A}?view=test-app.app`);
-			await browser.back();
-			await at(page, "/?view=test-app.home");
-			const start = (await browser.history()).index;
-			await browser.click("[data-account-menu]");
-			await browser.settled(":is([data-account-popup], [data-account-sheet])");
-			await browser.evaluate(hold);
-			await browser.click("[data-account-me]");
-			await browser.wait(
-				`window.framesWaiting.length > 0 && document.querySelector(":is([data-account-popup], [data-account-sheet])") === null`,
-			);
-			await browser.evaluate("window.passFrames()");
-			await browser.click("[data-switcher]");
-			await browser.click(`[data-switcher-root="${A}"]`);
-			await at(page, `/w/${A}?view=test-app.app`);
-			await browser.evaluate("window.resumeFrames()");
-			await browser.evaluate(AFTER_FRAMES);
-			await at(page, `/w/${A}?view=test-app.app`);
-			assert.equal((await browser.history()).index, start + 1);
+			await browser.wait(`document.querySelector("[data-account-popup]") === null`);
 		});
 	});
 });

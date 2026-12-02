@@ -1,10 +1,11 @@
 // A browser's window as the page's history owner sees it (`src/api/v1/page-history.ts`), recorded for the tests of the
 // owner and the sheets: entries with a URL, a state and a key; `pushState` and `replaceState` as the History API makes
 // them (a `navigate` event, then `currententrychange`, both at once); `navigation.traverseTo` in a later task, as a
-// browser traverses, aborted by the person's own traversal (`back`, `forward`, `traverse`); animation frames run by
-// `paint`, one frame at a time.
+// browser traverses, aborted by the person's own traversal (`back`, `forward`, `traverse`); other page code's
+// `navigation.updateCurrentEntry` (`updateNavigationState`: `currententrychange` alone, of no navigation type); the
+// navigation that loaded the document (`navigation.activation`), as the test gives it.
 
-import type { HistoryNavigation, HistoryWindow, NavigationEvent } from "../src/api/v1/page-history.ts";
+import type { EntryChange, HistoryNavigation, HistoryWindow, NavigationEvent } from "../src/api/v1/page-history.ts";
 
 /** One history entry. */
 export type Entry = { url: string; state: unknown; readonly key: string };
@@ -21,18 +22,18 @@ export class RecordedWindow implements HistoryWindow {
 	#keys = 0;
 	#traversal: Traversal | undefined;
 	readonly #navigate: ((event: NavigationEvent) => void)[] = [];
-	readonly #changed: (() => void)[] = [];
-	#frames: (() => void)[] = [];
+	readonly #changed: ((event: EntryChange) => void)[] = [];
 
 	readonly history = {
 		state: null as unknown,
 		pushState: (state: unknown, _unused: string, url?: string | null) => {
 			this.calls.push("pushState");
 			this.#fire({ navigationType: "push", info: undefined });
+			const from = this.index;
 			this.entries.splice(this.index + 1);
 			this.entries.push({ url: url ?? this.url, state, key: this.#key() });
 			this.index += 1;
-			this.#land();
+			this.#land("push", from);
 		},
 		replaceState: (state: unknown, _unused: string, url?: string | null) => {
 			this.calls.push("replaceState");
@@ -40,12 +41,14 @@ export class RecordedWindow implements HistoryWindow {
 			const entry = this.entries[this.index]!;
 			entry.state = state;
 			entry.url = url ?? entry.url;
-			this.#land();
+			this.#land("replace", this.index);
 		},
 	};
 
 	readonly navigation = {
-		currentEntry: null as { readonly key: string } | null,
+		currentEntry: null as { readonly key: string; readonly index: number } | null,
+		entries: () => this.entries.map(({ key }) => ({ key })),
+		activation: null as HistoryNavigation["activation"],
 		traverseTo: (key: string, { info }: { readonly info: unknown }) => {
 			this.calls.push(`traverseTo ${key}`);
 			let settle: { resolve: () => void; reject: (error: Error) => void } | undefined;
@@ -60,22 +63,30 @@ export class RecordedWindow implements HistoryWindow {
 					return;
 				}
 				this.#fire({ navigationType: "traverse", info });
+				const from = this.index;
 				this.index = to;
-				this.#land();
+				this.#land("traverse", from);
 				settle!.resolve();
 			}, 0);
 			this.#traversal = { timer, abort: () => settle!.reject(new Error("AbortError")) };
 			return { committed, finished: committed };
 		},
-		addEventListener: (type: string, listener: (event: NavigationEvent) => void) => {
-			if (type === "navigate") this.#navigate.push(listener);
-			else this.#changed.push(() => listener({ navigationType: "", info: undefined }));
+		// One listener type per event name (the declaration's overloads), told apart by `type`.
+		addEventListener: (type: string, listener: (event: never) => void) => {
+			if (type === "navigate") this.#navigate.push(listener as (event: NavigationEvent) => void);
+			else this.#changed.push(listener as (event: EntryChange) => void);
 		},
 	} satisfies HistoryNavigation;
 
-	constructor(entries: readonly { readonly url: string; readonly state?: unknown }[], index = entries.length - 1) {
+	/** A document loaded on `entries[index]`, by the navigation `activation` names (by default none: a fresh load). */
+	constructor(
+		entries: readonly { readonly url: string; readonly state?: unknown }[],
+		index = entries.length - 1,
+		activation: HistoryNavigation["activation"] = null,
+	) {
 		this.entries = entries.map(({ url, state }) => ({ url, state: state ?? null, key: this.#key() }));
 		this.index = index;
+		this.navigation.activation = activation;
 		this.#sync();
 	}
 
@@ -89,16 +100,6 @@ export class RecordedWindow implements HistoryWindow {
 		return this.entries.map(({ url }) => url);
 	}
 
-	requestAnimationFrame(callback: () => void): number {
-		this.#frames.push(callback);
-		return this.#frames.length;
-	}
-
-	/** Paints `count` frames: each runs the callbacks asked for before it (one asked during a frame runs in the next). */
-	paint(count = 2): void {
-		for (let frame = 0; frame < count; frame++) for (const callback of this.#frames.splice(0)) callback();
-	}
-
 	/** The person's Back, Forward, or a step `delta` away: it aborts a traversal of the owner's on its way. */
 	traverse(delta: number): void {
 		const own = this.#traversal;
@@ -108,14 +109,23 @@ export class RecordedWindow implements HistoryWindow {
 			own.abort();
 		}
 		this.#fire({ navigationType: "traverse", info: undefined });
+		const from = this.index;
 		this.index = Math.max(0, Math.min(this.entries.length - 1, this.index + delta));
-		this.#land();
+		this.#land("traverse", from);
 	}
 
-	/** The depth of the entry shown (0: the base entry), from its sheet marker. */
-	depth(): number {
-		const state = this.history.state as { p4sheet?: { depth: number } } | null;
-		return state?.p4sheet?.depth ?? 0;
+	/** Whether the current entry is a stack of sheets' entry (its state has the marker). */
+	onStack(): boolean {
+		const state = this.history.state as { p4sheet?: unknown } | null;
+		return state?.p4sheet !== undefined;
+	}
+
+	/**
+	 * Other page code's `navigation.updateCurrentEntry`: the Navigation API's own state of the entry changes (not
+	 * `history.state`), with a `currententrychange` of no navigation type and no `navigate` event.
+	 */
+	updateNavigationState(): void {
+		this.#land(null, this.index);
 	}
 
 	#key(): string {
@@ -127,15 +137,15 @@ export class RecordedWindow implements HistoryWindow {
 		for (const listener of this.#navigate) listener(event);
 	}
 
-	#land(): void {
+	#land(navigationType: EntryChange["navigationType"], from: number): void {
 		this.#sync();
-		for (const listener of this.#changed) listener();
+		for (const listener of this.#changed) listener({ navigationType, from: { index: from } });
 	}
 
 	#sync(): void {
 		const entry = this.entries[this.index]!;
 		this.history.state = entry.state;
-		this.navigation.currentEntry = { key: entry.key };
+		this.navigation.currentEntry = { key: entry.key, index: this.index };
 	}
 }
 

@@ -20,7 +20,6 @@ function info(workspace: string, kind: string, app: AppInfo | null): InfoRead {
 		name: workspace,
 		kind,
 		parent: null,
-		archived: { kind: "no" },
 		app,
 		showsThings: true,
 		showsPeople: true,

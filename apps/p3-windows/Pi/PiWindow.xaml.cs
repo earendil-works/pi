@@ -31,8 +31,8 @@ public sealed partial class PiWindow : Window
 	/// <summary>The text scale's source, kept for its change event.</summary>
 	readonly UISettings settings = new();
 	/// <summary>
-	/// The channel to the Pi: the stand-in until p3 runs on Windows (ERNDL-1059), then p3's command channel. The only
-	/// place that names it: the web view gets it as a channel and what it prepares.
+	/// The channel to the Pi: the stand-in until the channel to a remote Pi takes its place (ERNDL-1227). The only place
+	/// that names it: the web view gets it as a channel and what it prepares.
 	/// </summary>
 	readonly StandInChannel channel = new();
 	readonly TitlebarLayout layout;
@@ -85,7 +85,7 @@ public sealed partial class PiWindow : Window
 		Root.Loaded -= OnLoaded;
 		root = Root.XamlRoot;
 		root.Changed += OnRootChanged;
-		Run.Unawaited(StartPageAsync());
+		Unawaited.Run(StartPageAsync(), App.End);
 	}
 
 	void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Measure();
@@ -100,7 +100,7 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>The text scale changed (on a thread of its own): measured on the UI thread.</summary>
-	void OnTextScaleChanged(UISettings sender, object args) => DispatcherQueue.TryEnqueue(Measure);
+	void OnTextScaleChanged(UISettings sender, object args) => Queued.Run(DispatcherQueue, Measure);
 
 	/// <summary>
 	/// The window closed: everything it follows is let go (the settings would keep it alive otherwise), and the web view
@@ -155,7 +155,7 @@ public sealed partial class PiWindow : Window
 	{
 		// Replaced from the dispatcher's next turn, not inside the old web view's own event.
 		var events = new PageEvents(
-			Show, OnControls, (gone, reason) => DispatcherQueue.TryEnqueue(() => ReplacePage(gone, reason)));
+			Show, OnControls, (gone, reason) => Queued.Run(DispatcherQueue, () => ReplacePage(gone, reason)));
 		var started = new PageHost(Background(), channel, channel.Prepare, events, budget);
 		page = started;
 		// After the cover among the root's children, under it by the cover's z-index: UI Automation stops at the web
@@ -177,7 +177,7 @@ public sealed partial class PiWindow : Window
 		if (closed || page != gone) return;
 		if (reason == WebViewEnd.BrowserEnded) environment = CreateEnvironment();
 		OnControls([]);
-		Run.Unawaited(ReplaceAsync(gone));
+		Unawaited.Run(ReplaceAsync(gone), App.End);
 	}
 
 	/// <summary>

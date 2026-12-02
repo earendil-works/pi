@@ -33,6 +33,7 @@ import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
+import { usePartyLabel } from "./party-label.ts";
 import { PartyPicker } from "./party-picker.tsx";
 import { ThingPages, WorkspacePages } from "./thing-page.ts";
 
@@ -60,14 +61,19 @@ export function ShareAndTicks({
 	const action = useAction();
 	const [added, setAdded] = useState<readonly Shown[]>([]);
 	const [adding, setAdding] = useState(false);
+	const partyLabel = usePartyLabel();
 	if (form.kind !== "ready") return null;
 	const tickColumns = form.ticks.filter((column) => column.kind === "tick");
 	const makeColumns = form.ticks.filter((column) => column.kind === "make");
 	const present = new Set(form.lines.map((line) => line.key));
 	const pending = added.filter((line) => !present.has(line.key));
-	const lines: readonly Shown[] = [...form.lines, ...pending];
+	// Each line labelled in the reader's words where the server sends no label (the fixed lines, an unnamed agent).
+	const lines: readonly Shown[] = [...form.lines, ...pending].map((line) => ({
+		...line,
+		label: partyLabel(line.party, line.label),
+	}));
 	const cellAt = (line: Shown, tick: string): Cell | undefined =>
-		line.cells[tick] ?? (pending.includes(line) ? PENDING : undefined);
+		line.cells[tick] ?? (present.has(line.key) ? undefined : PENDING);
 	const write = (party: Party, tick: string, value: CellValue) =>
 		action.run((ctx: Context) => form.set(party, tick, value, ctx));
 	const cellOf = (line: Shown, column: Column): ReactNode => (
@@ -412,7 +418,7 @@ function AddParty({
 						onPick(row.party, row.key, row.label);
 						sheet.close();
 					}}
-					purpose="party"
+					purpose="people"
 					workspace={workspace}
 				/>
 			</div>

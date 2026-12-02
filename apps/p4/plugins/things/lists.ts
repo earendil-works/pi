@@ -2,19 +2,23 @@
 // (`view`: the screen's id, `useScreenId`), admitted for the caller present in its workspace (`RootsList`: any person;
 // `PickerList`: Manage people or Manage ticks there), its rows a Chord list (`listOf`) a screen loads more of. Filters
 // are flat params: a kind's or interface's name (`of`, `""`: any), where things come from (`from`), the workspace
-// kinds (`kinds`, their sorted names joined by `/`). The server side (who sees what) is the things layer's World
+// kinds (`kinds`, their sorted names joined by `/`). A registered World view is one list object per screen too
+// (`ViewList`, named by the view's registered name). The server side (who sees what) is the things layer's World
 // (ERNDL-1379); the page side is `lists-page.ts`.
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 
 import {
+	arr,
 	bool,
+	int,
 	listOf,
-	lit,
 	method,
 	nul,
+	num,
 	obj,
 	oneOf,
+	opt,
 	ordered,
 	remote,
 	type Schema,
@@ -24,6 +28,7 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import { Origin, Party } from "./contract.ts";
+import { ViewRow } from "./world-view-spec.ts";
 
 /**
  * A search query's wire bound: a name is at most 200 characters, so a query saying something about one is never
@@ -74,43 +79,53 @@ export const ManagedRow = obj({ ...thingRow(), onlyHere: bool() });
 /** A row of the management listing (see `ManagedRow`). */
 export type ManagedRow = Static<typeof ManagedRow>;
 
-/** Whether a workspace is archived, as a list shows it: by its own mark (`here`), from above (`above`), or not. */
-export const ArchivedMark = union([obj({ kind: lit("no") }), obj({ kind: lit("here") }), obj({ kind: lit("above") })]);
-
 /**
- * A workspace right below, as a list shows it: its id, workspace kind, name, `sort` (its name folded) and whether it
- * is archived (its `info.archived` without when and by whom, so a list needs no people check per row).
+ * A workspace right below, as a list shows it: its id, workspace kind, name and `sort` (its name folded). Whether it is
+ * archived is the list's (`ChildrenList`'s and `RootsList`'s `archived`): a workspace anyone holds is live.
  */
-export const ChildRow = obj({ workspace: str(), kind: str(), name: str(), sort: str(), archived: ArchivedMark });
+export const ChildRow = obj({ workspace: str(), kind: str(), name: str(), sort: str() });
 
 /** A workspace right below (see `ChildRow`). */
 export type ChildRow = Static<typeof ChildRow>;
 
 /**
  * A party present in a workspace, as Who is here shows it: the party, its key (`partyKey`), its label under the
- * hidden-names rule, `sort` (the label folded), where it was put in (nearest at or above) and whether it is hidden
+ * hidden-names rule (`""` for an agent the caller may not name: `unnamed`, the page says "an agent"; such rows come
+ * after the named ones), `sort` (the label folded), where it was put in (nearest at or above) and whether it is hidden
  * here (only a Manage people holder sees such a row; hidden rows come last).
  */
-export const PartyRow = obj({ party: Party, key: str(), label: str(), sort: str(), from: Origin, hidden: bool() });
+export const PartyRow = obj({
+	party: Party,
+	key: str(),
+	label: str(),
+	unnamed: bool(),
+	sort: str(),
+	from: Origin,
+	hidden: bool(),
+});
 
 /** A party present in a workspace (see `PartyRow`). */
 export type PartyRow = Static<typeof PartyRow>;
 
-/** A party the picker offers: the party, its key (`partyKey`), its label and `sort` (the label folded). */
-export const PickerRow = obj({ party: Party, key: str(), label: str(), sort: str() });
+/**
+ * A party the picker offers: the party, its key (`partyKey`), its label (`""` and `unnamed` for an agent the caller may
+ * not name, after the named ones), `sort` (the label folded) and `rank`, what orders the rows before them: 0, but for
+ * the agents' newest first (an empty search), where it is the session's activity negated.
+ */
+export const PickerRow = obj({ party: Party, key: str(), label: str(), unnamed: bool(), sort: str(), rank: num() });
 
 /** A party the picker offers (see `PickerRow`). */
 export type PickerRow = Static<typeof PickerRow>;
 
 /**
- * The lists' orders, as their sources keep their rows (the World's, a test's fixtures): hidden rows last, then by the
- * folded name or label, the id breaking ties.
+ * The lists' orders, as their sources keep their rows (the World's): hidden rows last, unnamed
+ * agents after the named parties, then by the folded name or label, the id breaking ties.
  */
 export const ThingRowOrder = ordered(ThingListRow, { key: ["thing"], order: ["hidden", "sort", "thing"] });
 export const ManagedRowOrder = ordered(ManagedRow, { key: ["thing"], order: ["hidden", "sort", "thing"] });
 export const ChildRowOrder = ordered(ChildRow, { key: ["workspace"], order: ["sort", "workspace"] });
-export const PartyRowOrder = ordered(PartyRow, { key: ["key"], order: ["hidden", "sort", "key"] });
-export const PickerRowOrder = ordered(PickerRow, { key: ["key"], order: ["sort", "key"] });
+export const PartyRowOrder = ordered(PartyRow, { key: ["key"], order: ["hidden", "unnamed", "sort", "key"] });
+export const PickerRowOrder = ordered(PickerRow, { key: ["key"], order: ["rank", "unnamed", "sort", "key"] });
 
 /** Where things in a list come from: here, above, or both (`""`). */
 const From = oneOf("", "here", "above");
@@ -143,14 +158,16 @@ export const ManagedThingsList = remote("things.managed-things-list", {
 
 /**
  * Things the caller may link into `workspace`: let in where they are linked now, with Link there and here, not hidden
- * on the way; with `query`, those whose name's words start with its words (`useLinkable`).
+ * on the way; once searched (`search`), those whose name's words start with the query's (`useLinkable`). One object
+ * per open list: a search is a call, never another object.
  */
 export const LinkableList = remote("things.linkable-list", {
 	version: 1,
-	params: { workspace: str(), view: str(), of: str(), query: Query },
+	params: { workspace: str(), view: str(), of: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	...listMembers(ThingListRow),
+	state: { list: listOf(ThingListRow) },
+	methods: { more: method(), search: method(Query) },
 });
 
 /** The workspaces right below `workspace` the caller is present in, archived or not, of `kinds` (`""`: any). */
@@ -180,15 +197,59 @@ export const PeopleList = remote("things.people-list", {
 	...listMembers(PartyRow),
 });
 
+/** Where the agents' pages read on: the last session line a page read, by the walk's order (`PickerList.agents`). */
+export const AgentsAfter = obj({ workspace: str(), sort: str(), touchedAt: int() });
+
+/** Where the agents' pages read on (see `AgentsAfter`). */
+export type AgentsAfter = Static<typeof AgentsAfter>;
+
+/** One page of the agents the picker offers, read now: its rows, and where the next page reads on (`null`: the end). */
+export const AgentsPage = obj({ rows: arr(PickerRow), next: union([AgentsAfter, nul()]) });
+
 /**
- * The picker (`usePicker`), for a Manage people or Manage ticks holder in `workspace`: the parties they may put in or
- * give ticks (`purpose: "party"`), or the groups an invite from here may join (`"inviteGroup"`), whose label's words
- * start with `query`'s.
+ * The picker (`usePicker`), for a Manage people or Manage ticks holder in `workspace`: the persons and groups they may
+ * put in or give ticks (`purpose: "people"`) or the groups an invite from here may join (`"inviteGroup"`), as offered
+ * when the list read them or at the last `search` (the people's and groups' whose words start with the query's), never
+ * followed: a pick no longer offered is refused by the write. The sessions' agents are never a list (tens of thousands
+ * in a team): `agents` reads one page now, the newest first or by name from the query (whose name starts with it),
+ * from `after`; nothing is held between pages.
  */
 export const PickerList = remote("things.picker-list", {
 	version: 1,
-	params: { workspace: str(), view: str(), query: Query, purpose: oneOf("party", "inviteGroup") },
+	params: { workspace: str(), view: str(), purpose: oneOf("people", "inviteGroup") },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	...listMembers(PickerRow),
+	state: { list: listOf(PickerRow) },
+	methods: {
+		more: method(),
+		search: method(Query),
+		agents: method(obj({ query: Query, after: opt(AgentsAfter) }), AgentsPage),
+	},
+});
+
+/**
+ * A page's id set's wire bound (things-decisions 167): the rows one screen keeps whatever its view's `where` says (its
+ * open sessions, a tab per target until closed). The ids are kept by one screen's view and each costs a touch when
+ * it changes; a screen holds far fewer.
+ */
+export const KEEP_MAX = 10_000;
+
+/**
+ * One screen's list of a registered World view (`useWorldView`; target §14, "World views"): `worldView` its registered
+ * name, `scope` the workspace it is under, the viewer the caller (a person present in `scope`; a view selecting thing
+ * kinds an owner's only; an unknown name denied). Its `since` and `keep` are the screen's, sent as calls (an array is
+ * no param) and kept by its source until the next: `since` the time its `since` conditions compare with, `keep` the
+ * ids it keeps whatever `where` says.
+ */
+export const ViewList = remote("things.view-list", {
+	version: 1,
+	params: { view: str(), worldView: str(), scope: str() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(ViewRow) },
+	methods: {
+		more: method(),
+		since: method(int({ min: 0 })),
+		keep: method(arr(str({ max: 100 }), { max: KEEP_MAX })),
+	},
 });

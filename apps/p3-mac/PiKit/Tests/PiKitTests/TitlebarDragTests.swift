@@ -11,7 +11,9 @@
 // also when the pointer is back by then, and no point is the page's while any menu tracks; an answer taken while
 // another window covers the point ends the visit; moves below the bar, also another window's, ask the window server
 // nothing and read the pointer once; a resize or a move of the window ends the visit of a pointer at rest; a menu
-// tracking makes the window movable until it ends, a key while it is dispatched (the Window menu's shortcuts).
+// tracking makes the window movable until it ends, so does a sheet on the window, also one there as the drag starts and
+// one left under a critical one that ended (no point the page's meanwhile), a key while it is dispatched (the Window
+// menu's shortcuts).
 import AppKit
 import CoreGraphics
 import Testing
@@ -251,6 +253,86 @@ import Testing
 			NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
 			#expect(!window.isMovable)
 		}
+	}
+
+	@Test func noPointIsThePagesWhileASheetIsOnTheWindowWhichIsMovableThen() throws {
+		// Opus, review round 23: a page dialog's sheet holds the page's script; the pointer it was given meanwhile
+		// went unanswered, and the window did not drag from its bar until the dialog ended.
+		var now: CGPoint? = point
+		try eventDrag({ drag, window, sent in
+			drag.area = area
+			drag.take(PointerAnswer(ask: sent().count, control: CGRect(x: 290, y: 4, width: 40, height: 24)))
+			#expect(!window.isMovable)
+			NotificationCenter.default.post(name: NSWindow.willBeginSheetNotification, object: window)
+			#expect(sent().last == .some(nil))
+			#expect(window.isMovable, "as under a browser's dialog")
+			let at = CGPoint(x: point.x + 10, y: 400 - point.y)
+			now = CGPoint(x: point.x + 10, y: point.y)
+			try send(.mouseMoved, at: at, to: window, through: drag)
+			#expect(sent().last == .some(nil), "no point the page's meanwhile")
+			#expect(window.isMovable)
+			NotificationCenter.default.post(name: NSWindow.didEndSheetNotification, object: window)
+			#expect(sent().last == now, "given again once it ended")
+			#expect(!window.isMovable, "not answered yet")
+		}, now: { now })
+	}
+
+	@Test func aSheetAlreadyOnTheWindowAsTheDragStartsCountsToo() async throws {
+		// Astra, review round 24: the drag saw no begin of it, gave the page the point and made the window not movable.
+		_ = NSApplication.shared
+		let window = NSWindow(
+			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
+			backing: .buffered, defer: false)
+		let sheet = NSWindow(
+			contentRect: CGRect(x: 0, y: 0, width: 100, height: 90), styleMask: [.titled], backing: .buffered, defer: false)
+		window.orderBack(nil)
+		defer { window.orderOut(nil) }
+		window.beginSheet(sheet) { _ in }
+		defer { if window.attachedSheet === sheet { window.endSheet(sheet) } }
+		try await until("the sheet on the window") { window.attachedSheet === sheet }
+		var sent: [CGPoint?] = []
+		let drag = TitlebarDrag(window: window) { sent.append($0); return sent.count }
+		defer { drag.stop() }
+		drag.pointerNow = { [point] in point }
+		drag.topmost = { [window] _ in window.windowNumber }
+		drag.area = area
+		#expect(sent.allSatisfy { $0 == nil })
+		#expect(window.isMovable)
+		window.endSheet(sheet)
+		try await until("the point given once the sheet ended") { sent.last == point }
+	}
+
+	@Test func aSheetLeftUnderACriticalOneThatEndedStillCounts() async throws {
+		// Astra, review round 25: AppKit shows a critical sheet over another, not after it; the count took the two for
+		// one, and the end of the critical one gave the page the point.
+		_ = NSApplication.shared
+		let window = NSWindow(
+			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
+			backing: .buffered, defer: false)
+		let first = NSWindow(
+			contentRect: CGRect(x: 0, y: 0, width: 100, height: 90), styleMask: .titled, backing: .buffered, defer: false)
+		let critical = NSWindow(
+			contentRect: CGRect(x: 0, y: 0, width: 95, height: 85), styleMask: .titled, backing: .buffered, defer: false)
+		window.orderBack(nil)
+		defer { window.orderOut(nil) }
+		window.beginSheet(first) { _ in }
+		defer { if window.sheets.contains(first) { window.endSheet(first) } }
+		try await until("the first sheet on") { window.attachedSheet === first }
+		window.beginCriticalSheet(critical) { _ in }
+		defer { if window.sheets.contains(critical) { window.endSheet(critical) } }
+		try await until("the critical one over it") { window.attachedSheet === critical }
+		var sent: [CGPoint?] = []
+		let drag = TitlebarDrag(window: window) { sent.append($0); return sent.count }
+		defer { drag.stop() }
+		drag.pointerNow = { [point] in point }
+		drag.topmost = { [window] _ in window.windowNumber }
+		drag.area = area
+		window.endSheet(critical)
+		try await until("the first sheet left") { window.attachedSheet === first }
+		#expect(sent.allSatisfy { $0 == nil })
+		#expect(window.isMovable)
+		window.endSheet(first)
+		try await until("the point given once the last ended") { sent.last == point }
 	}
 
 	@Test func aDragUnderAnotherWindowEndsTheVisitAlsoWhenThePointerIsBackThere() throws {

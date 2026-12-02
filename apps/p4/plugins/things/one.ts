@@ -88,12 +88,10 @@ export class OneSeeding {
 				// A plugin reloaded during the reads: asked again of the new registrations, so the maker, the input and
 				// the schema `make` reads (at once, before its first wait) are one generation's.
 				if (!unchanged()) continue;
-				return await make(
-					store,
-					{ of: "thing", kind, workspace, name: one.name, input: one.input, by },
-					ctx,
-					(tx, changes, made) => store.tree.makeOne(tx, changes, made),
-				);
+				return await make(store, { of: "thing", kind, workspace, name: one.name, input: one.input, by }, ctx, {
+					commit: (tx, made) => store.tree.makeOne(tx, made),
+					structure: undefined,
+				});
 			} catch (error) {
 				if (!unchanged()) continue;
 				// Reported here only, once per registration whose attempt failed; every waiter (a seeding pass, the

@@ -291,7 +291,7 @@ export type Note = Static<typeof Note>;
 /** A notebook: a list of notes, newest first. Write adds notes. */
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
-  views: ["notes.notes"],      // its views' ids, in order: its thingPage registers exactly these
+  // no view ids here: thingPage's registration is the kind's one list (ERNDL-1404, planned; main still wants `views`)
   state: {
     list: listOf(Note),          // the pages this caller loaded: { rows, moreAfter }, live while watched
   },
@@ -517,8 +517,10 @@ export default defineFacet((_host, self) => {
 });
 ```
 
-- **`views`:** one entry per id the kind declares in `defineThing`'s `views`, in that order (another list is a type
-  error, and the facet fails to load naming both). `area: "main"` draws the view beside the navigation (`"page"` would
+- **`views`:** the kind's views, in order: this registration is its one list of them, and `defineThing` declares no
+  view ids ([ERNDL-1404 p4: kinds declare no view ids; the page's registration is the one
+  list](https://linear.app/earendil/issue/ERNDL-1404), planned; on main the kind still declares `views:
+  ["notes.notes"]` and this list must match it). `area: "main"` draws the view beside the navigation (`"page"` would
   take the whole page). The first view is the default.
 - **`thingPage` draws loading and denied itself:** the view always gets a held reference, so it never handles "not
   yet" or "not allowed" for the notebook as a whole.
@@ -639,7 +641,7 @@ sequenceDiagram
 
 | API | What it does |
 |---|---|
-| `defineThing(name, { version, views, state, methods, ticks, defaultTicks })` | declares a kind as data ([reference](16-reference.md)) |
+| `defineThing(name, { version, state, methods, ticks, defaultTicks })` | declares a kind as data ([reference](16-reference.md)) |
 | `listOf(Row)`, `method(args?, result?)` | a list member followed while watched; a method |
 | tick `{ label, gives }` | one thing a kind gives a party; Write gives `add` |
 | `defaultTicks: { everyone }` | what a new link starts with |

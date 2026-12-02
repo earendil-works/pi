@@ -1,15 +1,16 @@
 // The installed release: p4 as `npm run release:p4:local` built, packed and installed it outside the repository.
 // `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
 // It checks what the package holds, the command, a session's worker forked from the release's own bundle (fitting an
-// image with the installed pi-images and collecting after it, and running a code-mode script in a thread of the
-// shipped `codemode-worker.js` on the installed quickjs-wasi; both also under a nested install, where npm hoists
-// nothing), the page's base bundle built in the install by an apply (a launched server has no sign-in to fetch the page
-// with) and the fonts it links served from the installed packages, an apply that compares no base (a release's shipped
-// files are not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing
-// but the installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, and end to
-// end: the installed server with its workers forked from the release's bundle), loaded from the Pi's user root, and
-// asked over the data directory's socket; and a third party's web facet (JSX, the page's host packages, `/v1/web`'s
-// icons) type-checked against the install's declarations alone, an icon outside the set refused.
+// image with the installed pi-images and collecting after it, and running a code-mode script in a thread of the shipped
+// `codemode-worker.js` on the installed quickjs-wasi; both also under a nested install, where npm hoists nothing), the
+// page's base bundle built in the install by an apply (a launched server has no sign-in to fetch the page with; one
+// copy of the history's and the sheets' modules in it) and the fonts it links served from the installed packages, an
+// apply that compares no base (a release's shipped files are not scanned: one broken after the start stays unnoticed),
+// and a third-party plugin written against nothing but the installed API: type-checked, its own tests run on the
+// installed `/v1/testing` (the plugin tier, and end to end: the installed server with its workers forked from the
+// release's bundle), loaded from the Pi's user root, and asked over the data directory's socket; and a third party's
+// web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's declarations alone,
+// an icon outside the set refused.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -180,6 +181,18 @@ describe("the installed release", () => {
 			assert.equal(base.status, 200);
 			const hash: unknown = await base.json();
 			assert.ok(typeof hash === "string" && hash.length > 0, JSON.stringify(hash));
+			// One history owner and one sheets' coordinator in the installed page (ERNDL-1271 follow-up): the page's
+			// entry, built from source beside the compiled web API, starts them through `/v1/web` (`startPageHistory`) and
+			// imports no copy of their modules by path.
+			const page = await (await fetch(`http://127.0.0.1:${server.port}/`)).text();
+			const scripts = [...page.matchAll(/<script defer src="([^"]+)"/g)].map(([, src]) => src!);
+			const copies = { history: 0, sheets: 0 };
+			for (const src of scripts) {
+				const code = await (await fetch(`http://127.0.0.1:${server.port}${src}`)).text();
+				copies.history += code.match(/["']p4\.history["']/g)?.length ?? 0;
+				copies.sheets += code.match(/["']p4sheet["']/g)?.length ?? 0;
+			}
+			assert.deepEqual(copies, { history: 1, sheets: 1 }, `each module once in ${scripts.join(", ")}`);
 			// The fonts the page links, read from the installed packages at the start (Opus, ERNDL-1271 polish round 2:
 			// Inter's package is a dependency of the release).
 			for (const path of [

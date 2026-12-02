@@ -1,17 +1,19 @@
 // Measures the app as ERNDL-1084 decided ("How it is measured", owner 2026-11-28): one idle window's memory and the
-// time from start to the page on screen, on two pages under the same conditions: a blank page (a stand-in Pi, the
-// app's own budget) and p3's page (p3's budget is its total minus the blank run's). Memory is phys_footprint (what
-// Xcode's gauge and Activity Monitor show), summed over the app's process and the WebKit processes it started (found by
-// their responsible process), read with `footprint` once settled: at least 30 s after launch and every process within
-// 0.25 MiB of its sample 4 s before. The page processes' footprint categories explain the difference between the
-// pages. The time is from the process's start to the app's log line "window: shown" (PiWindowModel.swift). Each page:
-// a first launch, whose time is printed apart and counts for no median, then `runs` launches; medians and ranges. The
-// blank page's first launch is a cold start when the run follows a restart; p3's page comes after it, with WebKit's
-// processes and the app's files in memory already. The window has its default size: the saved frame is removed before
+// time from start to the page on screen, on two pages under the same conditions: a blank page (a stand-in Pi, the app's
+// own budget) and p3's page (p3's budget is its total minus the blank run's). Memory is phys_footprint (what Xcode's
+// gauge and Activity Monitor show), summed over the app's process and the WebKit processes it started (found by their
+// responsible process), read with `footprint` once settled: at least 30 s after launch and every process within 0.25
+// MiB of its sample 4 s before. The page processes' footprint categories explain the difference between the pages. The
+// time is from the process's start to the app's log line "window: shown" (PiWindowModel.swift). Each page: a first
+// launch, whose time is printed apart and counts for no median, then `runs` launches; medians and ranges. The blank
+// page's first launch is a cold start when the run follows a restart; p3's page comes after it, with WebKit's processes
+// and the app's files in memory already. The window has its default size, checked: the saved frames are removed before
 // each launch and put back at the end. Release build, windowed. Run by scripts/measure.sh, which starts the two Pis; a
 // run that goes wrong (the app gone, memory never settled) stops the measurement.
 //
 //   swift scripts/measure.swift <Pi.app> <blank Pi's data directory> <p3's data directory> [runs]
+import AppKit
+import CoreGraphics
 import Darwin
 import Foundation
 
@@ -26,9 +28,12 @@ guard arguments.count == 4 || arguments.count == 5, let runs, runs > 0 else {
 }
 let app = URL(filePath: arguments[1])
 let pages = [("blank page", arguments[2]), ("p3's page", arguments[3])]
-let binary = app.appending(path: "Contents/MacOS/Pi").resolvingSymlinksInPath().path(percentEncoded: false)
 let mib = 1024.0 * 1024.0
-let savedFrame = SavedFrame()
+// Nothing changed in the app's preferences until its frames are read (Astra, review round 25).
+guard let savedFrame = SavedFrame() else {
+	FileHandle.standardError.write(Data("measurement stopped: the app's saved window frames could not be read\n".utf8))
+	exit(1)
+}
 let launched = Launched()
 
 // Ctrl-C or a kill quits the app it launched and puts the saved frame back.
@@ -37,7 +42,11 @@ signal(SIGTERM, SIG_IGN)
 let interrupts = [SIGINT, SIGTERM].map { signalNumber in
 	let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .global())
 	source.setEventHandler {
-		if let pid = launched.pid { kill(pid, SIGTERM) }
+		// No launch from now on; one under way is waited for (Astra, review rounds 27 and 28: else it stayed).
+		if let pid = launched.interrupt() {
+			kill(pid, SIGTERM)
+			_ = try? waitFor("the app gone", seconds: 20) { kill(pid, 0) != 0 ? true : nil }
+		}
 		savedFrame.restore()
 		exit(130)
 	}
@@ -80,7 +89,7 @@ do {
 	FileHandle.standardError.write(Data("measurement stopped: \(error)\n".utf8))
 	exit(1)
 }
-savedFrame.restore()
+guard savedFrame.restore() else { exit(1) }
 report(results)
 
 /// Launches the app on the Pi in `directory`, waits for the page on screen, then (when `settle`) for settled memory;
@@ -88,18 +97,20 @@ report(results)
 func launchAndMeasure(_ directory: String, settle: Bool) throws -> Run {
 	let log = try LogLines()
 	defer { log.stop() }
-	let before = Set(pids().filter { path(of: $0) == binary })
-	savedFrame.remove()
-	run("/usr/bin/open", ["-n", app.path(percentEncoded: false), "--args", "-PiDataDirectory", directory, "-ApplePersistenceIgnoreState", "YES"])
-	let pid = try waitFor("the app's process", seconds: 20) { pids().first { path(of: $0) == binary && !before.contains($0) } }
-	launched.pid = pid
-	let started = try startTime(of: pid)
+	try savedFrame.remove()
+	let pid = try launched.launch { try openInstance(on: directory) }
 	defer { quit(pid) }
+	let started = try startTime(of: pid)
 	let shown = try waitFor("window: shown", seconds: 60) { () -> Double? in
 		if kill(pid, 0) != 0 { return .nan }
 		return log.time(of: "window: shown", in: pid)
 	}
 	guard !shown.isNaN else { throw Failure(description: "the app ended before its page was on screen") }
+	// The default size, as the issue measures it: a frame saved under a key not taken away would change it.
+	let size = windowSize(of: pid)
+	guard size == CGSize(width: 1100, height: 720) else {
+		throw Failure(description: "the window is \(size.map { "\($0.width) × \($0.height)" } ?? "not on screen"), not 1100 × 720")
+	}
 	let ready = shown - started
 	guard settle else { return Run(ready: ready, kinds: [:], categories: [:]) }
 	var previous: [pid_t: Double] = [:]
@@ -148,6 +159,8 @@ func family(of app: pid_t) -> [pid_t: String] {
 func footprint(_ processes: [pid_t]) -> [pid_t: (total: Double, categories: [String: Double])]? {
 	let file = FileManager.default.temporaryDirectory.appending(path: "pi-measure-\(getpid()).json").path(percentEncoded: false)
 	try? FileManager.default.removeItem(atPath: file)
+	// Read once, then gone (Astra, review round 23: each run left its last one behind).
+	defer { try? FileManager.default.removeItem(atPath: file) }
 	guard run("/usr/bin/footprint", ["-f", "bytes", "-j", file] + processes.flatMap { ["-p", String($0)] }).status == 0,
 		let data = FileManager.default.contents(atPath: file),
 		let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -175,44 +188,154 @@ func quit(_ pid: pid_t) {
 		savedFrame.restore()
 		exit(1)
 	}
-	launched.pid = nil
+	launched.ended()
 	Thread.sleep(forTimeInterval: 2)
 }
 
-/// The app instance launched last, for an interruption to quit.
-final class Launched: @unchecked Sendable {
-	private let lock = NSLock()
-	private var current: pid_t?
+/// Opens a new instance of the app on the Pi in `directory`; its process, as Launch Services gives it (Astra, review
+/// round 28: a new process of the app's executable may be another's instance).
+func openInstance(on directory: String) throws -> pid_t {
+	let configuration = NSWorkspace.OpenConfiguration()
+	configuration.createsNewApplicationInstance = true
+	configuration.arguments = ["-PiDataDirectory", directory, "-ApplePersistenceIgnoreState", "YES"]
+	let opened = Opened()
+	NSWorkspace.shared.openApplication(at: app, configuration: configuration) { running, error in
+		opened.answer(running.map { .success($0.processIdentifier) } ?? .failure(error ?? Failure(description: "no instance")))
+	}
+	return try opened.result(within: 20)
+}
 
-	var pid: pid_t? {
-		get { lock.withLock { current } }
-		set { lock.withLock { current = newValue } }
+/// The answer of Launch Services to an open, which comes on another queue.
+final class Opened: @unchecked Sendable {
+	private let done = DispatchSemaphore(value: 0)
+	private var answered: Result<pid_t, any Error>?
+
+	func answer(_ result: Result<pid_t, any Error>) {
+		answered = result
+		done.signal()
+	}
+
+	func result(within seconds: Double) throws -> pid_t {
+		guard done.wait(timeout: .now() + seconds) == .success, let answered else {
+			throw Failure(description: "the app did not open within \(Int(seconds)) s")
+		}
+		return try answered.get()
 	}
 }
 
-/// The window frame the developer's app saved, taken away for each launch (the default size) and put back once.
-final class SavedFrame: @unchecked Sendable {
-	private let key = "NSWindow Frame pi"
-	private let lock = NSLock()
-	private let saved: String?
-	private var restored = false
+/// The app instance launched last, for an interrupt to quit. An interrupt admits no launch after it, and waits for one
+/// under way (Astra, review round 28: one that began after an interrupt's look stayed running).
+final class Launched: @unchecked Sendable {
+	private let condition = NSCondition()
+	private var launching = false
+	private var interrupted = false
+	private var pid: pid_t?
 
-	init() {
-		let read = run("/usr/bin/defaults", ["read", "com.earendil.pi.dev", key])
-		saved = read.status == 0 ? read.output : nil
+	/// The instance `open` launches, unless the measurement was interrupted.
+	func launch(_ open: () throws -> pid_t) throws -> pid_t {
+		try condition.withLock {
+			guard !interrupted else { throw Failure(description: "interrupted") }
+			launching = true
+		}
+		let opened = Result { try open() }
+		condition.withLock {
+			launching = false
+			pid = try? opened.get()
+			condition.broadcast()
+		}
+		return try opened.get()
 	}
 
-	func remove() {
-		run("/usr/bin/defaults", ["delete", "com.earendil.pi.dev", key])
+	/// The instance quit.
+	func ended() {
+		condition.withLock { pid = nil }
 	}
 
-	func restore() {
-		lock.withLock {
-			guard !restored else { return }
-			restored = true
-			if let saved { run("/usr/bin/defaults", ["write", "com.earendil.pi.dev", key, saved]) } else { remove() }
+	/// Admits no launch from now on; the instance running, also one whose launch was under way.
+	func interrupt() -> pid_t? {
+		condition.withLock {
+			interrupted = true
+			while launching { condition.wait() }
+			return pid
 		}
 	}
+}
+
+/// The window frames the developer's app saved, taken away for each launch (the default size) and put back once:
+/// every window's of the app's window group (`NSWindow Frame pi-AppWindow-<n>`) and the single window's of before
+/// (`NSWindow Frame pi`; Opus and Astra, review round 24: only that one was, and the first window opened at its saved
+/// size). None when they cannot be read: then nothing is taken away (Astra, review round 25: a failed read counted as
+/// none saved, and the frames were taken away for good).
+final class SavedFrame: @unchecked Sendable {
+	private static let domain = "com.earendil.pi.dev"
+	private let lock = NSLock()
+	private let saved: [String: String]
+	private var restored = false
+
+	init?() {
+		guard let saved = Self.frames() else { return nil }
+		self.saved = saved
+	}
+
+	/// The saved frames now, by key (none saved: empty); `nil` when the preferences cannot be read.
+	private static func frames() -> [String: String]? {
+		let export = run("/usr/bin/defaults", ["export", domain, "-"])
+		guard export.status == 0,
+			let all = try? PropertyListSerialization.propertyList(from: Data(export.output.utf8), format: nil) as? [String: Any]
+		else { return nil }
+		return all.compactMapValues { $0 as? String }.filter { $0.key.hasPrefix("NSWindow Frame pi") }
+	}
+
+	/// Takes the saved frames away; nothing once they were put back. Under the lock `restore` takes: an interrupt's
+	/// restore on another queue never runs between a frame read here and its removal (Astra, review round 26: a removal
+	/// that ended after the restore took the frame away for good).
+	func remove() throws {
+		try lock.withLock {
+			guard !restored else { throw Failure(description: "the saved window frames were put back already") }
+			guard let frames = Self.frames() else {
+				throw Failure(description: "the app's saved window frames could not be read")
+			}
+			for key in frames.keys where run("/usr/bin/defaults", ["delete", Self.domain, key]).status != 0 {
+				throw Failure(description: "the saved window frame \(key) could not be taken away")
+			}
+		}
+	}
+
+	/// Puts the frames saved at the start back, once, and takes away those the measured app saved; whether it could
+	/// (else it says what it could not).
+	@discardableResult func restore() -> Bool {
+		lock.withLock {
+			guard !restored else { return true }
+			restored = true
+			var failed: [String] = []
+			// A failed read leaves the measured app's frames unknown (Opus and Astra, review round 26: it counted as
+			// none); the saved ones go back all the same.
+			if let now = Self.frames() {
+				for key in now.keys.sorted() where saved[key] == nil {
+					if run("/usr/bin/defaults", ["delete", Self.domain, key]).status != 0 { failed.append(key) }
+				}
+			} else {
+				failed.append("the frames the measured app saved (they could not be read)")
+			}
+			for (key, frame) in saved where run("/usr/bin/defaults", ["write", Self.domain, key, frame]).status != 0 {
+				failed.append(key)
+			}
+			guard failed.isEmpty else {
+				let keys = failed.joined(separator: ", ")
+				FileHandle.standardError.write(Data("the saved window frames could not be put back: \(keys)\n".utf8))
+				return false
+			}
+			return true
+		}
+	}
+}
+
+/// The size of `pid`'s window on screen, if it has one.
+func windowSize(of pid: pid_t) -> CGSize? {
+	let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+	let window = windows.first { ($0[kCGWindowOwnerPID as String] as? Int) == Int(pid) && ($0[kCGWindowLayer as String] as? Int) == 0 }
+	guard let bounds = window?[kCGWindowBounds as String] as? NSDictionary else { return nil }
+	return CGRect(dictionaryRepresentation: bounds as CFDictionary)?.size
 }
 
 /// The system log's lines of the app's window, read while it runs.

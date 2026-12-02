@@ -39,13 +39,19 @@ import {
  *   uploads only those. `no_target`: the owner has not chosen where backups go.
  * - `stopped`: uploads stopped and need the owner. `diverged`: another Pi continued the session first. `behind`: the
  *   store lost commits that were already uploaded. `refused`: the target refused an upload for good. `invalid_target`:
- *   the target cannot work until the owner changes it (a file where the folder was, no access).
+ *   the target cannot work until the owner changes it (a file where the folder was, no access). `catch_up_failed`: the
+ *   server could not catch the session up for 7 days (`catch-up.ts`): its worker did not start, settle or upload;
+ *   opening the session tries again.
  */
 export const BackupState = union([
 	obj({ kind: lit("synced") }),
 	obj({ kind: lit("retrying"), error: str() }),
 	obj({ kind: lit("paused"), reason: oneOf("off", "no_target") }),
-	obj({ kind: lit("stopped"), reason: oneOf("diverged", "behind", "refused", "invalid_target"), error: str() }),
+	obj({
+		kind: lit("stopped"),
+		reason: oneOf("diverged", "behind", "refused", "invalid_target", "catch_up_failed"),
+		error: str(),
+	}),
 ]);
 
 /** Where a store's backup stands. */
@@ -141,7 +147,8 @@ export const Backups = remote("backup.backups", {
  * `more` loads the next page. The owner's only.
  */
 export const BackupsList = remote("backup.list", {
-	version: 1,
+	// Version 2: `stopped`'s `catch_up_failed`.
+	version: 2,
 	params: { view: str(), state: StateKind },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -199,7 +206,8 @@ export const INVALID_TARGET = "backup.invalidTarget";
  * `enabled` says whether to back up the store: the session's own choice, else the default. The worker turns the store's
  * outbox on or off to match. `device` is this Pi server's device id, the one its slots carry (`device.ts`); `target` the
  * chosen target's id, `null` while none is chosen: the worker keeps its upload bookmark per target id. `report` tells
- * the server where the backup stands.
+ * the server where the backup stands, with the target an uploader's status is for (missing when none uploads): a
+ * session `synced` with the current target is caught up (`catch-up.ts`).
  *
  * Uploads (version 2): a slot's body streams through the server to the target as it arrives. `begin` opens the target
  * (checked again at every upload) and asks for the slot: the result when the target wants no body, else an upload;
@@ -212,12 +220,13 @@ export const INVALID_TARGET = "backup.invalidTarget";
  */
 export const SessionBackup = remote("backup.session", {
 	// Version 3: `device` and `target`, what the worker's uploader names its slots and bookmarks by. Version 4: copies.
-	version: 4,
+	// Version 5: `report`'s `target`; `stopped`'s `catch_up_failed`.
+	version: 5,
 	params: {},
 	hostAddress: () => Server(),
 	state: { enabled: bool(), device: str(), target: union([str(), nul()]) },
 	methods: {
-		report: method(obj({ status: BackupStatus })),
+		report: method(obj({ status: BackupStatus, target: opt(str()) })),
 		begin: method(obj({ after: int(), to: int(), archive: opt(bool()), copy: opt(CopyId) }), Begun),
 		describe: method(obj({ copy: CopyId, at: str() })),
 		append: method(obj({ upload: str(), bytes: bytes({ max: CHUNK_BYTES }) })),

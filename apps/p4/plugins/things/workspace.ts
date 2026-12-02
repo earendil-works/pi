@@ -31,11 +31,12 @@ import {
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
-import { Origin, Party, Source, THINGS_PLUGIN, WORKSPACE_KIND } from "./contract.ts";
+import { Origin, Party, THINGS_PLUGIN, WORKSPACE_KIND } from "./contract.ts";
 import { checkDefaults, checkName } from "./declaration.ts";
 import { type KindInfo, kindOf, type Makers } from "./kind.ts";
 import { isMakeTick, Makes, type MakeTick } from "./makes.ts";
 import { messages } from "./messages.ts";
+import type { SummaryDeclaration } from "./summary.ts";
 
 /**
  * What a new link of a thing leaves out of its kind's default ticks (target §8: `without` only subtracts): per party
@@ -48,19 +49,6 @@ export const Without = obj({
 
 /** What a new link leaves out of the default ticks (see `Without`). */
 export type Without = Static<typeof Without>;
-
-/**
- * Whether a workspace is archived (target §8, "Archived workspaces"): no; here, by its own mark (when and by whom); or
- * above, below a workspace archived by its own mark (never named: the hidden-names rule).
- */
-export const ArchivedInfo = union([
-	obj({ kind: lit("no") }),
-	obj({ kind: lit("here"), at: int(), by: Source }),
-	obj({ kind: lit("above") }),
-]);
-
-/** Whether a workspace is archived (see `ArchivedInfo`). */
-export type ArchivedInfo = Static<typeof ArchivedInfo>;
 
 /**
  * The app a workspace inherits (target §8, "The inherited app"): the nearest workspace at or above it (itself included)
@@ -82,7 +70,7 @@ export type AppInfo = Static<typeof AppInfo>;
 /**
  * A workspace as everyone present sees it: its id, name and workspace kind; its parent under the hidden-names rule
  * (decision 96): `above` with its name where the caller is present, `aboveUnnamed` where not, `null` for a root;
- * whether it is archived; the app it inherits; the view it opens with ("Opens with", `setView` on its parent; `null`:
+ * the app it inherits; the view it opens with ("Opens with", `setView` on its parent; `null`:
  * none); and whether things and people from above show here by default.
  */
 export const WorkspaceInfo = obj({
@@ -90,7 +78,6 @@ export const WorkspaceInfo = obj({
 	name: str(),
 	kind: str(),
 	parent: union([Origin, nul()]),
-	archived: ArchivedInfo,
 	app: union([AppInfo, nul()]),
 	view: union([str(), nul()]),
 	showsThings: bool(),
@@ -117,9 +104,11 @@ const MakeArgs = obj({
 /**
  * A workspace, held by anyone present there (target §8): its info and what the caller may make here, and every change
  * one of its ticks gives. Method names differ from tick names (decision 173): Link gives `linkThing`, `unlinkThing`,
- * `moveThing` and `archiveThing`; Hide `hideThing`/`setShowsThings`; Rename `renameThing`/`setView`; Manage people the
- * people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `picker`, `invite`); Manage ticks
- * `setTick`; the internal tick `make` gives `makeThing` and `makeWorkspace`.
+ * `moveThing` (things only), `archiveWorkspace` and `removeWorkspace` (a workspace right below); Hide
+ * `hideThing`/`setShowsThings`; Rename `renameThing`/`setView` (things) and `renameWorkspace`/`setWorkspaceView` (a
+ * live workspace right below); Manage people the people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`,
+ * `makeGroup`, `invite`; whom to put in is `PickerList`'s); Manage ticks `setTick`; the internal tick `make` gives
+ * `makeThing` and `makeWorkspace`.
  */
 export const Workspace = remote("things.workspace", {
 	version: 1,
@@ -146,9 +135,10 @@ export const Workspace = remote("things.workspace", {
 		 */
 		linkThing: method(obj({ thing: str(), without: opt(Without) })),
 		/**
-		 * Unlinks `thing` here (its link's tick rows go; the last link deletes it); a workspace right below is removed.
-		 * `expect` is what a person confirmed, compared in the commit: `remove` on what has become the thing's last link
-		 * is refused (`last_link`); `delete` when another link appeared only removes this one. Answers which happened.
+		 * Unlinks thing `thing` here (its link's tick rows go; the last link deletes it). `expect` is what a person
+		 * confirmed, compared in the commit: `remove` on what has become the thing's last link is refused (`last_link`);
+		 * `delete` when another link appeared only removes this one. Answers which happened. A workspace is no thing:
+		 * `removeWorkspace`.
 		 */
 		unlinkThing: method(
 			obj({ thing: str(), expect: opt(oneOf("remove", "delete")) }),
@@ -160,16 +150,25 @@ export const Workspace = remote("things.workspace", {
 		 * commit: Link here and at `from`, the caller let in on the thing at `from`, not linked here, not a workspace.
 		 */
 		moveThing: method(obj({ thing: str(), from: str(), without: opt(Without) })),
-		/** Archives or restores `thing`, a workspace right below (target §8, "Archived workspaces"). */
-		archiveThing: method(obj({ thing: str(), archived: bool() }), obj({ archived: bool() })),
+		/**
+		 * Archives `workspace`, right below, with everything in it (it is unreadable until restored), or restores
+		 * `workspace`, archived below with every workspace between it and here (target §8, "Archived workspaces").
+		 */
+		archiveWorkspace: method(obj({ workspace: str(), archived: bool() }), obj({ archived: bool() })),
+		/** Removes `workspace`, right below (archived or not), with everything in it (target §8). */
+		removeWorkspace: method(obj({ workspace: str() })),
 		/** Shows or hides `thing`, which comes from above, here and below. */
 		hideThing: method(obj({ thing: str(), shown: bool() })),
 		/** The default for things from above here: shown or hidden until switched. */
 		setShowsThings: method(obj({ shown: bool() })),
-		/** Renames `thing`, linked here or a workspace right below. */
+		/** Renames `thing`, linked here. */
 		renameThing: method(obj({ thing: str(), name: str({ min: 1, max: 200 }) })),
-		/** Sets the view `thing` (linked here or a workspace right below) opens with ("Opens with"); `""` clears it. */
+		/** Sets the view `thing`, linked here, opens with ("Opens with"); `""` clears it. */
 		setView: method(obj({ thing: str(), view: str({ max: 200 }) })),
+		/** Renames `workspace`, a live workspace right below. */
+		renameWorkspace: method(obj({ workspace: str(), name: str({ min: 1, max: 200 }) })),
+		/** Sets the view `workspace`, a live workspace right below, opens with ("Opens with"); `""` clears it. */
+		setWorkspaceView: method(obj({ workspace: str(), view: str({ max: 200 }) })),
 		/** Puts a person, a group or one session's agent in here: one the picker offers the caller. */
 		putIn: method(obj({ party: Party })),
 		/** Takes a party put in here out. */
@@ -180,8 +179,6 @@ export const Workspace = remote("things.workspace", {
 		setShowsPeople: method(obj({ shown: bool() })),
 		/** Makes a group this workspace manages, put in here; answers its id. */
 		makeGroup: method(obj({ name: str({ min: 1, max: 200 }) }), str()),
-		/** The parties the caller may put in here whose name has `query` in it, by name. */
-		picker: method(obj({ query: str({ max: 200 }) }), arr(obj({ party: Party, name: str() }))),
 		/**
 		 * An invite link into here (target §10): `member` puts its redeemer in by name, `guest` into this workspace's
 		 * Guests group; for one use (the default) or several, valid `expires` ms (7 days when left out), joining `group`
@@ -210,13 +207,16 @@ export const Workspace = remote("things.workspace", {
 		make: { label: messages.message("tickMake"), gives: ["makeThing", "makeWorkspace"] },
 		link: {
 			label: messages.message("tickLink"),
-			gives: ["linkThing", "unlinkThing", "moveThing", "archiveThing"],
+			gives: ["linkThing", "unlinkThing", "moveThing", "archiveWorkspace", "removeWorkspace"],
 		},
 		hide: { label: messages.message("tickHide"), gives: ["hideThing", "setShowsThings"] },
-		rename: { label: messages.message("tickRename"), gives: ["renameThing", "setView"] },
+		rename: {
+			label: messages.message("tickRename"),
+			gives: ["renameThing", "setView", "renameWorkspace", "setWorkspaceView"],
+		},
 		managePeople: {
 			label: messages.message("tickManagePeople"),
-			gives: ["putIn", "takeOut", "hideParty", "setShowsPeople", "makeGroup", "picker", "invite"],
+			gives: ["putIn", "takeOut", "hideParty", "setShowsPeople", "makeGroup", "invite"],
 		},
 		manageTicks: { label: messages.message("tickManageTicks"), gives: ["setTick"] },
 	},
@@ -286,6 +286,8 @@ export type WorkspaceDeclaration<
 	 * what its `workspacePage` registers, exactly (target §8). None when left out.
 	 */
 	readonly views?: W;
+	/** Its rows' summary (`defineSummary`, target §14): a session's, shown to anyone who sees it. */
+	readonly summary?: SummaryDeclaration;
 };
 
 /** A workspace kind as the things layer reads it from the plugin that registered it: its name and declaration. */
@@ -347,7 +349,7 @@ function checkWorkspaceKind(
 }
 
 /**
- * The `Workspace` contract as a kind of the things layer (`things.workspace`): what the access index reads of a
+ * The `Workspace` contract as a kind of the things layer (`things.workspace`): what the World reads of a
  * workspace's own tick rows (their version, whom each tick is for). Its ticks are for all (a setup agent may hold them,
  * decision 81). No thing is of it, and nobody makes one: workspaces are made by their workspace kinds.
  */
@@ -368,6 +370,7 @@ const WORKSPACE_INFO: KindInfo = {
 	one: undefined,
 	views: [],
 	interface: undefined,
+	summary: undefined,
 	versions: [{ contract: Workspace, implements: undefined, changes: new Set() }],
 };
 
@@ -375,7 +378,7 @@ const WORKSPACE_INFO: KindInfo = {
 export const WorkspaceContractKind = kindOf<typeof Workspace, Record<never, never>>(Workspace, WORKSPACE_INFO);
 
 /**
- * The `Workspace` contract's entry where the access index and the tick writes look kinds up (`store.ts`): beside the
+ * The `Workspace` contract's entry where the World and the tick writes look kinds up (`store.ts`): beside the
  * registered kinds, never in `ThingKinds` (a workspace is no thing; nobody makes one of it), the things plugin's.
  */
 export const WORKSPACE_ITEM: TableItem<KindInfo> = { value: WorkspaceContractKind.info, plugin: THINGS_PLUGIN };

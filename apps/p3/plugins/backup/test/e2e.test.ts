@@ -1,7 +1,8 @@
 // The backup plugin end to end, on p3's real server: the default and where backups go are stored, so they survive a
 // restart and a reload of the plugin while the owner holds `Backups`; after the reload a folder target still opens. A
 // session's worker (a process) backs it up: a person's message reaches the chosen folder through the server, the
-// owner's list shows the session synced, and a restore from the folder holds what the session committed.
+// owner's list shows the session synced, and a restore from the folder holds what the session committed. The catch-up
+// uploads sessions nobody opens once backup is on, and goes on after a restart in the middle.
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -132,6 +133,51 @@ describe("a session's backup", () => {
 				assert.equal(restored.store.lastSeq, head);
 			} finally {
 				await restored.store.close(context);
+			}
+		} finally {
+			await t.close(context);
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("the catch-up", () => {
+	it("uploads sessions nobody opens once backup is on, going on after a restart in the middle", async () => {
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "p3-backup-catch-up-")));
+		const first = await testServer({ plugins: [FAUX] }, context);
+		let t = first;
+		try {
+			const sessions: string[] = [];
+			for (const name of ["one", "two", "three"]) {
+				const client = await t.client(context);
+				const session = await newSession(client, name, context);
+				await scriptFaux(t.host, session, [{ when: "hello", reply: [{ kind: "text", text: "hi" }] }], context);
+				await client.root(async (ctx) => {
+					const transcript = withGranted(await ctx.get(Transcript, { session }), "send")!;
+					await transcript.send({ text: "hello", requestId: "hello" }, ctx);
+				}, context);
+				sessions.push(session);
+			}
+			// A restart: no worker runs, as for sessions nobody opened since.
+			t = await first.restart(context);
+			const target = join(dir, "target");
+			const backups = async () => (await t.client(context)).get(Backups, {}, context);
+			await (await backups()).setTarget(await folderTarget(t, target), context);
+			await (await backups()).setDefault(true, context);
+			// Finished slots only: one being written is a `.tmp` file until it is complete.
+			const slotsOf = async (session: string) =>
+				(await readdir(join(target, session, "slots")).catch(() => [] as string[])).filter((name) =>
+					name.endsWith(".json"),
+				);
+			const caughtUp = async () => (await Promise.all(sessions.map(slotsOf))).filter((slots) => slots.length > 0);
+			await eventually(caughtUp, (done) => done.length > 0, 30_000);
+			const before = await Promise.all(sessions.map(slotsOf));
+			// Another restart, the catch-up under way: it goes on with the sessions left.
+			t = await t.restart(context);
+			await eventually(caughtUp, (done) => done.length === sessions.length, 60_000);
+			// A session caught up before the restart got nothing more: no commit since.
+			for (const [i, slots] of before.entries()) {
+				if (slots.length > 0) assert.deepEqual((await slotsOf(sessions[i]!)).sort(), [...slots].sort());
 			}
 		} finally {
 			await t.close(context);

@@ -4767,3 +4767,27 @@ Everything else from earlier lists is decided (see the entries above and `packag
   callback's return type admits no promise, and a promise from untyped code refuses the commit `invalid/args`.
 - **The feed after every cache adopted:** a commit changing two cached tables adopts both, then tells both, inside its
   batch: a subscriber reading the other table sees the commit whole.
+
+## A list read whole (ERNDL-1411, 2026-12-02; the main session's decision for the owner)
+
+- **The problem:** a screen that shows every row (a tree's level, a notebook's notes, a picker filtered on the page)
+  is a list with no end, a state every window already has ("all rows while it has none"), but the declaration could
+  only say it as a number, `{ first: Number.MAX_SAFE_INTEGER }`: a page size meaning "no page", and for a SQL window
+  page arithmetic past the safe integers.
+- **Taken: `self.list(name, source)` without options reads the whole list**, returning `WholeList<T>`, `{ value }`.
+  The member stays `listOf(Row)`, every list rule stays. Rejected: the number behind a named constant (a number
+  standing in for a rule); a new member form or reader (a followed array over the source: a second mechanism with its
+  own demand, failure and restart rules for the same rows).
+- **SQL named queries take it.** Its first run reads every matching row; a commit follows its written rows by key and
+  a bulk write runs it whole, as for any window. That is the cost of a paged list after `more` loaded every row, a
+  state allowed already; its memory (every row stored, keyed and decoded) is stated in design §11. Rejected: refusing
+  it over SQL (one API split by source for no saving: a huge `first` gives the same window).
+- **No `more`.** The handle has none, so nothing can ask a page of a list that has nothing behind it. Rejected: a
+  `ListHandle<T>` whose `more` resolves at once (a method that never does anything).
+- **No kept end, both ways.** A whole list always opens whole (an end kept by paged code before it would cut it), and
+  its object keeps no end for it from its declaration (also when it never shows a value: never followed, a failed first
+  read), so a paged successor opens a first page. Rejected: keeping "no end", which a paged successor would open
+  through, showing every row with a page size asked for; forgetting a paged end only once the whole list shows a value
+  (one that never does left that end to the next paged successor).
+- **Live queries keep their required `first`:** a live query runs again whole on every commit that can change it, and
+  the bound is what keeps that cheap.

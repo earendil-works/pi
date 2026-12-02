@@ -1,5 +1,5 @@
-// The notes kind's view (target §5, §24): a notebook's notes for a reader, an add box for a writer, both for a caller
-// with Read and Write, each narrowed by its own tick (`withTicks`), so a write-only caller gets an add box and no list.
+// The notes kind's view (target §5, §24): a notebook's notes for every caller (each holds Read, which Write includes),
+// and for a writer an add box and each note's Edit and Delete, narrowed by tick (`withTicks`).
 // Authors show by name: a person's comes with the note, a session's agent is named under the hidden-names rule
 // (`useAgentName`, where an agent wrote it). A row renders again only when its note or the writer changes: the server
 // keeps an unchanged note's object, so a note added renders one row.
@@ -20,9 +20,10 @@ import type { Author, Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./notes.module.css";
 
-/** The notebook: its notes for a reader, an add box for a writer, both for a caller with Read and Write. */
+/** The notebook: its notes for a reader, with an add box and each note's Edit and Delete for a writer. */
 export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
-	// `undefined` without Read, and without Write.
+	// `read` is `undefined` without Read, `write` without Write (`withTicks` answers so, and while the hold fails). A
+	// caller let in holds a tick and Write gives Read, so a drawn view has `read`: the list needs no branch of its own.
 	const read = withTicks(ref, "read");
 	const write = withTicks(ref, "write");
 	// Watching starts the list read on the server.
@@ -39,9 +40,7 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 	return (
 		<section className={styles.part}>
 			{write && <AddNote onAdd={(text) => action.run((ctx) => write.add({ text }, ctx))} />}
-			{read === undefined ? (
-				<Text className={styles.faded}>{t("writeOnly")}</Text>
-			) : list === undefined ? (
+			{list === undefined ? (
 				<Text className={styles.faded}>{t("loading")}</Text>
 			) : list.rows.length === 0 ? (
 				<Text className={styles.faded}>{t("empty")}</Text>

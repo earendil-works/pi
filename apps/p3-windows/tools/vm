@@ -24,9 +24,15 @@
 #   tools/vm page-shot [file]   screenshot of the page only (CDP), default /tmp/win11-page.png
 #   tools/vm eval '<js>'        evaluate JavaScript in the page (CDP through an SSH tunnel), print the JSON result
 #   tools/vm input <cmd> ...    real Windows input in the desktop session (tools/input.ps1): hittest, click, drag, key
-#   tools/vm trace [seconds]    CPU trace of the running app (dotnet-trace), copied to /tmp/win11-trace.speedscope.json
+#   tools/vm trace [seconds]    CPU trace of the running Debug build's Pi (dotnet-trace), copied to /tmp (path printed)
 #   tools/vm ps '<command>'     run a PowerShell command in the VM (session 0: no desktop)
 #   tools/vm ssh                interactive shell in the VM
+#
+# The VM's checkout and published app are shared by every session on this Mac: a command that syncs, stops or traces the
+# Debug build's Pi holds a lock from then to its end, a publish and a measure from before their sync to their last
+# write, and `ui-test` hands it to its tests, which hold it until they end, also when the command was cut off; one that
+# finds it held by another refuses (the error names the lock's file, to remove by hand when its holder was killed
+# outright).
 #
 # Settings: PI_WIN_TARGET; PI_WIN_STATE (SSH key and known hosts, default ~/.config/pi-windows);
 # PI_WIN_QEMU_DIR (default ~/Developer/VMs/win11), PI_WIN_QEMU_USER (default: your user name on the Mac);
@@ -175,7 +181,8 @@ status() {
 'desktop session: ' + \$(if (\$u) { \$u } else { 'none: sign in to Windows' })
 'dotnet: ' + \$(if (Test-Path C:\\Tools\\dotnet\\dotnet.exe) { (& C:\\Tools\\dotnet\\dotnet.exe --version) } else { 'missing: tools/vm setup' })
 'desktop-run: ' + (Test-Path C:\\Tools\\desktop-run.ps1)
-'app: ' + \$(if (Get-Process Pi -ErrorAction SilentlyContinue) { 'running' } else { 'not running' })"
+$ARCH; \$exe = $EXE
+'app (Debug build): ' + \$(if (Get-Process Pi -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq \$exe }) { 'running' } else { 'not running' })"
 }
 
 # ——— The loop ———
@@ -195,7 +202,8 @@ $1"
 \$f = Join-Path \$env:TEMP ('vm-' + [guid]::NewGuid().ToString('n') + '.ps1')
 [IO.File]::WriteAllBytes(\$f, [byte[]](0xEF, 0xBB, 0xBF) + [Convert]::FromBase64String('$b64'))
 try {
-  \$p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', \$f -NoNewWindow -PassThru
+  # Quoted: Start-Process joins the arguments into one command line, and the temporary folder may hold a space.
+  \$p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ('\"' + \$f + '\"') -NoNewWindow -PassThru
   \$null = \$p.Handle  # without it, ExitCode stays empty
   \$p.WaitForExit(); \$code = \$p.ExitCode
 } finally { Remove-Item \$f }
@@ -206,7 +214,9 @@ exit \$code"
 
 # The app's folder, without build output; what is no longer on the Mac goes in the VM too (the build compiles every file
 # it finds), the build output stays.
+# Under the lock, held from here to the command's end unless this run holds it already.
 sync() {
+	hold
 	ps "New-Item -ItemType Directory -Force '$REMOTE' | Out-Null
 Get-ChildItem '$REMOTE' -Recurse -File | Where-Object { \$_.FullName -notmatch '\\\\(bin|obj|TestResults)\\\\' } | Remove-Item -Force"
 	COPYFILE_DISABLE=1 tar -czf - -C "$APP" --exclude bin --exclude obj --exclude .vs --exclude TestResults . |
@@ -252,6 +262,8 @@ foreach (\$f in \$files) {
 
 # The Debug build's Pi only ($EXE): the published app a measure runs, and any other Pi, are left as they are.
 stop() {
+	# Under the lock: the Debug build's Pi is the app another session's UI tests may be running.
+	hold
 	ps "$ARCH; \$exe = $EXE
 Get-Process Pi -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq \$exe } | Stop-Process -Force
 Start-Sleep -Milliseconds 300"
@@ -282,17 +294,52 @@ Start-Sleep 2; Get-Process Pi | Select-Object Id, SessionId | Format-Table -Auto
 }
 
 # The UI tests launch the app themselves (PI_APP), in the desktop session, where windows and input exist.
+# The lock is handed to the tests: from the call that queues them on, this command no longer releases it (its trap is
+# disarmed before that call), and the tests release it at their own end (tools/ui-test.ps1). The handoff is taken only
+# from this run's own lock; a call cut off on the way leaves the lock held, to remove by hand.
 ui_test() {
 	build
 	ps "Set-Location '$REMOTE'; $ARCH
 & '$DOTNET' build Pi.UITests\\Pi.UITests.csproj -c Debug -p:Platform=\$platform -v:minimal -nologo
-if (\$LASTEXITCODE) { exit \$LASTEXITCODE }
+if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
+	trap - EXIT
+	ps "Set-Location '$REMOTE'; $ARCH
+if ((Get-Content '$LOCK' -ErrorAction SilentlyContinue) -ne '$LOCK_ID') { Write-Error 'ui-test: the lock is no longer this run''s' }
+Set-Content -NoNewline -Path '$LOCK' -Value '$LOCK_ID-tests'
 \$exe = $EXE
 \$filter = '${1:-}'
 \$arguments = 'test Pi.UITests\\Pi.UITests.csproj --no-build -p:Platform=' + \$platform + ' -v:minimal -nologo --logger console;verbosity=normal'
 if (\$filter) { \$arguments += ' --filter ' + \$filter }
-C:\\Tools\\desktop-run.ps1 -Exe '$DOTNET' -Arguments \$arguments -WorkingDirectory '$REMOTE' -Env ('PI_APP=' + \$exe) -Wait -TimeoutSec 900
+\$run = '-NoProfile -ExecutionPolicy Bypass -File \"$REMOTE\\tools\\ui-test.ps1\" -DotNet \"$DOTNET\" -Lock \"$LOCK\" -LockId $LOCK_ID-tests -Arguments \"' + \$arguments + '\"'
+C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments \$run -WorkingDirectory '$REMOTE' -Env ('PI_APP=' + \$exe) -Wait -TimeoutSec 900
 exit \$LASTEXITCODE"
+}
+
+# A CPU trace of the Debug build's Pi (dotnet-trace), under the lock (a build in another session would stop it), written
+# under this run's own name and copied only once the collector succeeded: never an earlier run's trace.
+trace() {
+	local seconds=$1 name copy
+	# dotnet-trace takes a zero duration as no stop timer: the lock would be held without end.
+	case "$seconds" in '' | *[!0-9]*) echo "trace: seconds must be a whole number" >&2; exit 2 ;; esac
+	[ "$seconds" -ge 1 ] || { echo "trace: at least 1 second" >&2; exit 2; }
+	hold
+	name=$LOCK_ID
+	# Of this run on the Mac too: a trace on the other VM target writes its own.
+	copy=/tmp/win11-$name.speedscope.json
+	# Its files in the VM go also when the collector failed (a partial capture).
+	ps "$ARCH; \$exe = $EXE
+\$app = @(Get-Process Pi -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq \$exe })
+if (\$app.Count -ne 1) { Write-Error 'trace: the Debug build is not running (tools/vm run)' }
+New-Item -ItemType Directory -Force C:\\dev\\diag | Out-Null
+& \"\$env:USERPROFILE\\.dotnet\\tools\\dotnet-trace.exe\" collect -p \$app[0].Id --duration ([TimeSpan]::FromSeconds($seconds).ToString('dd\\:hh\\:mm\\:ss')) --format Speedscope -o 'C:\\dev\\diag\\$name.nettrace' | Select-Object -Last 1
+if (\$LASTEXITCODE) { \$code = \$LASTEXITCODE; Remove-Item 'C:\\dev\\diag\\$name.*' -ErrorAction SilentlyContinue; exit \$code }"
+	if ! "${SCP[@]}" "$USER_NAME@$HOST:C:/dev/diag/$name.speedscope.json" "$copy"; then
+		rm -f "$copy"
+		ps "Remove-Item 'C:\\dev\\diag\\$name.*' -ErrorAction SilentlyContinue"
+		exit 1
+	fi
+	ps "Remove-Item 'C:\\dev\\diag\\$name.*' -ErrorAction SilentlyContinue"
+	echo "$copy (open in https://www.speedscope.app)"
 }
 
 # The runtimes the app is built for: anything else is refused before anything happens (a runtime is part of a path).
@@ -303,8 +350,38 @@ check_rid() {
 	esac
 }
 
+# The VM's checkout and published app, held by one run at a time (its id inside, LOCK_ID while this run holds it): a
+# command that syncs, stops or traces the Debug build's Pi (run, stop and trace too), a publish or a measure.
+LOCK="$PUBLISH.lock"
+LOCK_ID=''
+
+# Takes the lock for this run, a $1 (the command), and releases it when bash exits; refused while another holds it.
+lock() {
+	LOCK_ID=$1-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')
+	# Released only by its holder (global: the trap reads it when bash exits), and armed before the attempt: a lock
+	# taken whose reply SSH lost is released all the same; one refused stays its holder's, and one handed to the UI tests
+	# theirs (ui_test).
+	UNLOCK="if ((Get-Content '$LOCK' -ErrorAction SilentlyContinue) -eq '$LOCK_ID') { Remove-Item -Force '$LOCK' }"
+	trap 'ps "$UNLOCK"' EXIT
+	ps "New-Item -ItemType Directory -Force (Split-Path '$LOCK') | Out-Null
+try { New-Item -ItemType File -Path '$LOCK' -Value '$LOCK_ID' -ErrorAction Stop | Out-Null } catch {
+Write-Error \"\$(Get-Content '$LOCK' -ErrorAction SilentlyContinue) holds the VM's checkout and published app; if it no longer runs, remove $LOCK\" }"
+}
+
+# Takes the lock for the command under way unless this run holds it already; held to the command's end.
+hold() {
+	[ -n "$LOCK_ID" ] || lock "$cmd"
+}
+
+# Releases the lock; the trap stays armed until the release came back (one again finds the lock not this run's).
+unlock() {
+	ps "$UNLOCK"
+	trap - EXIT
+	LOCK_ID=''
+}
+
 # The published app in the folder it replaces is stopped first (its files are in use); a Pi running from anywhere else
-# (the Debug build, a developer's) is left as it is.
+# (the Debug build, a developer's) is left as it is. Run while this run holds the lock.
 publish() {
 	check_rid "${1:-}"
 	sync
@@ -329,12 +406,14 @@ MEASURE_DATA='$env:LOCALAPPDATA\pi-measure\WebView2'
 
 measure() {
 	local rid=${1:-} runs=${2:-5} dir exe page
-	# This measure's own: its stop marker and its scheduled tasks are told by it.
-	MEASURE_ID=measure-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')
 	case "$runs" in '' | *[!0-9]*) echo "measure: runs must be a whole number" >&2; exit 2 ;; esac
 	[ "$runs" -ge 1 ] || { echo "measure: at least 1 run after the first launch" >&2; exit 2; }
 	check_rid "$rid"
 	[ -n "$rid" ] || rid=$(ps "$ARCH; \$rid" | tr -d '\r')
+	# Another measure or a publish would stop this one's app, share its data folder and take its page's backup away.
+	lock measure
+	# This measure's own: its stop marker and its scheduled tasks are told by it.
+	MEASURE_ID=$LOCK_ID
 	publish "$rid"
 	dir="$PUBLISH\\$rid"
 	exe="$dir\\Pi.exe"
@@ -347,26 +426,28 @@ measure() {
 try { & '$REMOTE\\tools\\measure.ps1' stop '$exe' \"$MEASURE_DATA\" } finally {
 if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }
 # This measure's scheduled task, left registered when the SSH command that waited for it was cut off: told by the id
-# in its command (encoded in its arguments), never another session's; one still
-# running is given 30 s to see the stop and end first.
+# in its command (encoded in its arguments), never another session's; one still running is given 30 s to see the stop
+# and end first.
 \$ours = { @(Get-ScheduledTask -TaskName 'desktop-run-*' | Where-Object {
 [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String((\$_.Actions[0].Arguments -split ' ')[-1])) -match '$MEASURE_ID' }) }
 \$deadline = (Get-Date).AddSeconds(30)
 while (@(& \$ours | Where-Object State -eq 'Running').Count -gt 0 -and (Get-Date) -lt \$deadline) { Start-Sleep 1 }
 if (@(& \$ours | Where-Object State -eq 'Running').Count -gt 0) {
-# Still running: its marker stays for it to see.
-Write-Warning 'measure: its task still runs after 30 s; its stop marker stays, the task stays registered'
+# Still running: its marker stays for it to see, and the lock stays its.
+Write-Warning 'measure: its task still runs after 30 s; its stop marker and the lock stay, the task stays registered'
 } else {
 & \$ours | Unregister-ScheduledTask -Confirm:\$false
 # Last: no task of this measure is left to start and miss it (the markers piled up).
-Remove-Item -Force \"$MEASURE_DATA.$MEASURE_ID.stop\" -ErrorAction SilentlyContinue } }"
+Remove-Item -Force \"$MEASURE_DATA.$MEASURE_ID.stop\" -ErrorAction SilentlyContinue
+$UNLOCK } }"
 	trap 'ps "$cleanup"' EXIT
 	measure_page "$exe" "the stand-in's page" "$runs"
 	ps "Copy-Item -Force '$page' '$page.measured'; Copy-Item -Force '$REMOTE\\tools\\blank.html' '$page'"
 	measure_page "$exe" "a blank page" "$runs"
-	# Put back before the cleanup is disarmed.
+	# Put back while the lock is held and the cleanup armed; then only the release is left to do.
 	ps "if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }"
-	trap - EXIT
+	trap 'ps "$UNLOCK"' EXIT
+	unlock
 }
 
 measure_page() {
@@ -390,7 +471,7 @@ tunnel() {
 cmd=${1:-}
 shift || true
 case "$cmd" in
-	""|help|-h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	""|help|-h|--help) sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	format) [ $# -eq 0 ] || [ "$*" = "--check" ] || { echo "usage: tools/vm format [--check]" >&2; exit 2; } ;;
 esac
 resolve_target
@@ -405,16 +486,14 @@ case "$cmd" in
 	run) run ;;
 	dev) build; run ;;
 	stop) stop ;;
-	publish) publish "${1:-}" ;;
+	publish) check_rid "${1:-}"; lock publish; publish "${1:-}"; unlock ;;
 	measure) measure "${1:-}" "${2:-}" ;;
 	shot) shot "${1:-}" ;;
 	page-shot) tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_PORT" screenshot "${1:-/tmp/win11-page.png}" ;;
 	eval) [ -n "${1:-}" ] || { echo "usage: tools/vm eval '<js>'" >&2; exit 2; }; tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_PORT" eval "$1" ;;
-	input) sync; ps "C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments '-NoProfile -ExecutionPolicy Bypass -File $REMOTE\\tools\\input.ps1 $*' -Wait -TimeoutSec 60; exit \$LASTEXITCODE" ;;
-	trace)
-		ps "New-Item -ItemType Directory -Force C:\\dev\\diag | Out-Null; & \"\$env:USERPROFILE\\.dotnet\\tools\\dotnet-trace.exe\" collect -p (Get-Process Pi).Id --duration ([TimeSpan]::FromSeconds(${1:-10}).ToString('dd\\:hh\\:mm\\:ss')) --format Speedscope -o 'C:\\dev\\diag\\trace.nettrace' | Select-Object -Last 1"
-		"${SCP[@]}" "$USER_NAME@$HOST:C:/dev/diag/trace.speedscope.json" /tmp/win11-trace.speedscope.json
-		echo "/tmp/win11-trace.speedscope.json (open in https://www.speedscope.app)" ;;
+	input) sync; ps "$ARCH; \$exe = $EXE
+C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments '-NoProfile -ExecutionPolicy Bypass -File $REMOTE\\tools\\input.ps1 $*' -Env ('PI_APP=' + \$exe) -Wait -TimeoutSec 60; exit \$LASTEXITCODE" ;;
+	trace) trace "${1:-10}" ;;
 	ps) ps "$1" ;;
 	ssh) exec "${SSH[@]}" ;;
 	*) echo "unknown command: $cmd (tools/vm help)" >&2; exit 2 ;;

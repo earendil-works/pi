@@ -157,9 +157,11 @@ and restarts nothing. Never edit the checkout's own base files in a test.
 6. **Counted work:** Chord counts its work as metrics (`chord.query.runs`, `chord.query.probes`, `chord.link.*`);
    assert them per common action through the in-memory telemetry adapter (the topology's `count`). Model
    (`test/topology.test.ts`): what a hold of a session's worker costs; p3's `apps/p3/test/topology.test.ts` has more
-   ("a rename runs only the reads that show the renamed session"). The things layer's access index counts its reads
-   (`things.access.reads`, pages) and their rows (`things.access.rows`): a cost that grows with the tree, not with the
-   change, shows in rows (`plugins/things/test/group-object.test.ts`, "what a group view costs").
+   ("a rename runs only the reads that show the renamed session"). The things layer's World counts its work: the views
+   it asks (`things.world.asks`), the answers and lists it computes (`things.world.computes`, `things.world.lists`), the
+   facts it patches by key (`things.world.patches`), the archived folds it reads (`things.world.archived`) and the
+   picker's reads (`things.picker.reads`): a cost that grows with the tree, not with the change, shows there
+   (`plugins/things/test/group-object.test.ts`, "what a group view costs").
 7. **GC:** every cache is a `WeakMap`, and nothing holds what it was keyed by; drop its owner, collect, assert the
    entry is gone (`collected` of `test/until.ts`):
 
@@ -248,21 +250,21 @@ it("follows the grants live, on the same hold: Write withheld leaves a reader, r
 | What is tested (guide §8) | How | The notes plugin's case |
 | --- | --- | --- |
 | the kind (8.4) | registered by its plugin; named by its thing, a rename followed; a make's first note; its content gone with its last link, only its own; `deleted` run again | `plugins/notes/test/server.test.ts:67-127` |
-| who gets what (8.1) | a person put in, the agent, each tick alone, the owner, nobody outside: assert the granted names and the members. Guests: with shares | `plugins/notes/test/server.test.ts:130-185` |
-| a grant changed while held (8.2) | the same hold loses or gains the member, live; removed from the workspace: denied | `plugins/notes/test/server.test.ts:186-202` |
-| hidden (8.3) | hidden in a workspace: denied there, live, still there where shown | `plugins/notes/test/server.test.ts:204-219` |
-| refusals | the code and the message's key; values outside the schema | `plugins/notes/test/server.test.ts:307-321` |
-| lists | each caller's pages; no gap and no duplicate as rows move; a page read now | `plugins/notes/test/server.test.ts:324-416` |
-| a setting | state plus a method behind a tick (target §3: no settings): its default, the method reaching every holder, a value outside the schema refused, gone with the thing | `plugins/notes/test/server.test.ts:418-478` |
+| who gets what (8.1) | a person put in, the agent, each tick alone, the owner, nobody outside: assert the granted names and the members. Guests: with shares | `plugins/notes/test/server.test.ts:130-197` |
+| a grant changed while held (8.2) | the same hold loses or gains the member, live; removed from the workspace: denied | `plugins/notes/test/server.test.ts:198-214` |
+| hidden (8.3) | hidden in a workspace: denied there, live, still there where shown | `plugins/notes/test/server.test.ts:216-231` |
+| refusals | the code and the message's key; values outside the schema | `plugins/notes/test/server.test.ts:319-333` |
+| lists | each caller's pages; no gap and no duplicate as rows move; a page read now | `plugins/notes/test/server.test.ts:336-428` |
+| a setting | state plus a method behind a tick (target §3: no settings): its default, the method reaching every holder, a value outside the schema refused, gone with the thing | `plugins/notes/test/server.test.ts:430-490` |
 | making a thing | `n.thingIn` makes one through the things store as server code; a kind with an `input` tests it through the make path (`making` gets it, an input outside the schema is refused) | `plugins/notes/test/server.test.ts:83-99` |
-| reload (8.6) | plugin tier: `n.reload()` while held, pages and holds kept. End to end: `kindE2E`'s `reload`, both holders rebind, nothing reported | `plugins/notes/test/server.test.ts:379-397`; `plugins/notes/test/e2e.test.ts:31-71` |
-| counted work | `n.count("chord.query.runs")` per common action, the number pinned: a shared live query runs once however many hold it, a list once per holder, nothing for what did not change; a change rebuilds only what it changed (every other row keeps its object) | `plugins/notes/test/server.test.ts:480-510`, `:289-306`; the page's rows: `plugins/notes/test/notes-view.test.ts` (the props `memo` compares, and in a browser each row's renders, counted by the test's copy of the plugin) |
-| GC (8.7) | every hold released: `assert.ok(await collected([ref]))`; a shared read is released with its last holder | `plugins/notes/test/server.test.ts:512-522` |
+| reload (8.6) | plugin tier: `n.reload()` while held, pages and holds kept. End to end: `kindE2E`'s `reload`, both holders rebind, nothing reported | `plugins/notes/test/server.test.ts:391-409`; `plugins/notes/test/e2e.test.ts:31-71` |
+| counted work | `n.count("chord.query.runs")` per common action, the number pinned: a shared live query runs once however many hold it, a list once per holder, nothing for what did not change; a change rebuilds only what it changed (every other row keeps its object) | `plugins/notes/test/server.test.ts:492-522`, `:301-318`; the page's rows: `plugins/notes/test/notes-view.test.ts` (the props `memo` compares, and in a browser each row's renders, counted by the test's copy of the plugin) |
+| GC (8.7) | every hold released: `assert.ok(await collected([ref]))`; a shared read is released with its last holder | `plugins/notes/test/server.test.ts:524-534` |
 | the store alone | order, uniqueness, bounds, what a clock gone back does (a mocked clock, never a sleep) | `plugins/notes/test/store.test.ts:18-57` |
 | a migration (decision 125) | a store the old version wrote is opened by the new one: every old row reads as the new shape | `apps/p3/plugins/canvas/test/store.test.ts:135-205` |
 | plans (8.5) | every named query's statement searches the index its comment names, with no temporary B-tree: add the kind's queries to the plans test (`pages` for a query of many rows, `first` for a keyed one) | `plugins/things/test/plans.test.ts` |
 | messages (8.9) | `checkCatalog(messages)`; a message that takes a time renders it in the reader's language | `plugins/notes/test/messages.test.ts:14-29` |
-| the harness part | through `giving`: the part is the facet's one part; the tools offered with one and two things and as ticks go; list, read, change; refused where the tick is not given, also when taken back after offering; an unknown id | `plugins/notes/test/worker.test.ts:47-175` |
+| the harness part | through `giving`: the part is the facet's one part; the tools offered with one and two things and as ticks go; list, read, change; refused where the tick is not given, also when taken back after offering; an unknown id | `plugins/notes/test/worker.test.ts:47-185` |
 | a tick withheld, a thing let go of | the next request has no tool; a coding tool already running on the machine finishes (`apps/p3/plugins/harness/test/worker.test.ts:158-168`). A method call under way on a thing whose grant changes can fail `unavailable` today (Chord seals the admitted object on a regrant; `apps/p3/plugins/sessions/test/holding.test.ts:565-568`): a tool reports that refusal, it does not retry | – |
 | routes | the handler called as the HTTP component calls it (plugin tier), and end to end with a signed-in request (a bearer token; a single-use URL token for a navigation, `SignIns.urlToken`) | `apps/p3/plugins/files/test/server.test.ts:355-356` (and the cases below it, signed in by p3's cookie); `apps/p3/plugins/files/test/transfers.test.ts:84-145` |
 | the view (8.10) | in Chromium through `openPage` ("UI tests"): each mode of the view (with and without the tick), live changes, a refusal said as its message, an apply of the web facet keeping page state; at `PHONE` and `DESKTOP`, light and dark. Each case sets up for itself. Runs only with `P4_BROWSER_TESTS=1` | `test/browser.test.ts` (the driver's own cases); p3's model: `apps/p3/plugins/canvas/test/view.test.ts:30-47` |
@@ -303,7 +305,8 @@ names here the test files that cover it:
 | `plugins/chrome/contract.web.ts`, `web.tsx` | every chrome test (`chrome-page.ts`); `messages.ts`: `messages.test.ts` |
 | `plugins/sign-in/contract.ts` | `plugins/sign-in/test/mine.test.ts`, `sign-out.test.ts` |
 | `plugins/sign-in/web.ts` | `plugins/chrome/test/me-page.test.ts` (the providers' titles on `/me`, in the reader's language) |
-| `src/api/v1/page-history.ts` | `test/page-history.test.ts` (the owner) and `test/sheet.test.ts`; `usePopup`: `plugins/chrome/test/history-moves.test.ts` (every chrome menu, frame by frame), `plugins/layout/test/pane-layout.test.ts` (the tab bar's menus) |
+| `src/api/v1/page-history.ts`, `route.ts`'s `startPageHistory` | `test/page-history.test.ts` (the owner) and `test/sheet.test.ts` (the stack of sheets in one entry); `sheet.test.ts`'s `startHistoryOf` case (the page's start keying the entry it settles on); in a browser `plugins/chrome/test/history-moves.test.ts` (every chrome flow's calls, end to end, made when asked); `test/release/release.test.ts` (one copy of the history's and the sheets' modules in the installed page) |
+| `src/api/v1/popup.ts` | `plugins/chrome/test/history-moves.test.ts` (an open menu closes at Back), `plugins/layout/test/pane-layout.test.ts` (the tab bar's menus) |
 | `src/api/v1/open-page.ts` | `test/browser.test.ts` and every page test |
 | `src/web/messages.ts`, `too-old.tsx` | `test/signed-out.test.ts` |
 
@@ -315,7 +318,7 @@ exist yet. `/v1/testing` brings the driver, so every plugin's page tests stand a
 ```ts
 // a plugin's page test: its own server, a browser signed in as Anna, one page at the phone's viewport
 const page = await openPage(
-	{ plugins: ["test/plugins/things-fixtures"], as: ANNA, viewport: PHONE, colorScheme: "dark" },
+	{ plugins: ["test/plugins/things-probe"], as: ANNA, viewport: PHONE, colorScheme: "dark" },
 	context,
 );
 try {
@@ -343,13 +346,12 @@ try {
   leaves the chrome out (`leaveOut: ["chrome"]`, on `openPage` as on `testServer`: built-in plugins left out by their
   directory's name, also from a `builtIn` root of the test's own; a name that is no directory discovery finds a plugin
   in is refused), since the page has one page root; the chrome's own tests load it.
-- **Lists in a page test:** until the things layer's World serves the lists ([ERNDL-1379 p4: the World: the things
-  layer's in-memory world serving every list](https://linear.app/earendil/issue/ERNDL-1379)), the test plugin
-  `test/plugins/things-fixtures/` serves every list object of `/v1` (`ThingsList`, ..., `PickerList`), `Locate` and
-  `WhoMay` from what a test writes through its `Fixtures` object (`server.host.root`), per list, params (`view` left
-  out) and caller (`callerKey`): `admit` (denied while unset), `rows` (sorted in the list's declared order, a change
-  spliced live), `locate`, `ticks`. The list hooks' own test, `plugins/things/test/lists-page.test.ts`, shows the
-  pattern.
+- **Lists in a page test:** a page test writes real data through the real things store and reads the lists, `Locate`
+  and `WhoMay` the things layer's World serves for them, as a Pi does: the shared page worlds build it
+  (`plugins/things/test/page-world.ts`'s `StoreWrites`: `thing`, `person`, `group`, `workspace`, `putIn`, `takeOut`,
+  `hide`, `tick`, `rename`; `test-app-page.ts` plants the test app's tree and its persons; `hooks-world.ts` for the
+  hooks probe), never per test and never a stand-in of a list: every list (the children and roots too, archived ones
+  included) is the World's. The list hooks' own test, `plugins/things/test/lists-page.test.ts`, shows the pattern.
 - **A plugin applied while the page is open** (a kind's page facet loading, a facet removed and restored): the test
   writes it into the server's user root (`server.userRoot`), waits until `server.plugins` marks it, then `apply`s,
   as `p4 apply` does. A user-root plugin imports nothing outside itself, so a directory plugin is copied there from
@@ -372,19 +374,25 @@ try {
   desktop's Who may only ever the table (`settings-view.test.ts`, `share-and-ticks.test.ts`,
   `plugins/layout/test/pane-layout.test.ts`; the tool's own case `page-world.test.ts`).
 - **The page's history moves:** `recordHistory(page)` (`plugins/things/test/test-app-page.ts`) records every
-  `pushState`, `replaceState`, `go` and `navigation.traverseTo` from the page's next document on, each with whether a
-  menu or sheet was shown or hit-testable then (`historyMoves` reads them): no move may leave an entry with a popup on
-  it. A case that lands a click, a Back or a rotation inside one of the history owner's waits holds the page's
-  animation frames (`requestAnimationFrame` replaced until the case lets them go: `holdFrames`, with `PAINTED` for a
-  painted frame, in `plugins/chrome/test/chrome-page.ts`); the owner's own rules are pinned
-  frame by frame on a recorded window (`test/recorded-window.ts`: entries with keys, `navigate` and
-  `currententrychange` events, traversals in a later task, frames run by `paint`).
+  `pushState`, `replaceState`, `go` and `navigation.traverseTo` from the page's next document on, in order
+  (`historyMoves` reads them): a flow asserts exactly the calls it makes and, with the driver's `history`, that it
+  leaves no entry behind. Moves are made when asked; a case pins that by holding the page's animation frames
+  (`holdFrames` in `plugins/chrome/test/chrome-page.ts`: `requestAnimationFrame` replaced) and reading the address in
+  the task of the click. A step that must land inside a close's traversal is asked in the same task as the close (one
+  `evaluate` clicking both), or the page's traversals are held (`HOLD_TRAVERSALS` of `test/held-traversals.ts`:
+  `navigation.traverseTo` wrapped until the case releases them; it delays a traversal, it never cancels one: only the
+  history owner touches navigation, target §21, so no case constructs a cancelled or refused move beyond the one that
+  pins "reported, nothing more"). What can still follow a step is a traversal's commit, never a frame: a case that
+  proves nothing more moved waits for the page's traversals to settle (`TRACK_TRAVERSALS`, then `TRAVERSALS_SETTLED`),
+  or for the final state, never a count of frames. The owner's own rules are pinned on a recorded window
+  (`test/recorded-window.ts`: entries with keys, `navigate` and `currententrychange` events, traversals in a later
+  task).
 - **The chrome as the owner:** `ownerPage(plugins, look, fn)` (`plugins/chrome/test/chrome-page.ts`) opens the chrome
   with the plugins a case names, signed in as the machine's owner; `press` clicks one of the owner's bar buttons by
   element, since the owner's Plugins chip arrives with its hold and moves the bar under a click at a measured point.
 - **A page hook's world:** `hooksWorld()` (`plugins/things/test/hooks-world.ts`) opens a page on the hooks probe
   (`test/plugins/hooks-probe/`: a kind with a state, a method and an event, and one hook per `?probe=`) with the
-  things fixtures and the recorder; it drops the page's links as a revoke would (`dropLinks`), so a reference loads
+  frames recorder; it drops the page's links as a revoke would (`dropLinks`), so a reference loads
   again after it was live, and with `scheduleLongTimers` holds the page's timers of 10 s and more for the test to see
   and fire (a lingering reference's release: its delay and the moment it is armed, never a wait of its length).
 - **Every case** looks at the phone's viewport (`PHONE`, 390x844, touch emulated) and the desktop's (`DESKTOP`,

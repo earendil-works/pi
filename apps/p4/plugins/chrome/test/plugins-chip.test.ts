@@ -23,14 +23,11 @@ const CHIP = `document.querySelector("[data-plugins-chip]")`;
 const heldPlugins = async (page: OpenedPage) =>
 	(await sentHolds(page)).some(({ contract }) => contract === "control.plugins");
 
-/** The lists' fixtures: the switcher's roots list is served (the World serves it in a Pi). */
-const FIXTURES = "test/plugins/things-fixtures";
-
 describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 	it("shows the owner what changed and what failed, and goes once applied", async () => {
 		const page = await openPage(
 			{
-				plugins: [FIXTURES],
+				plugins: [],
 				as: async (server, ctx) => {
 					const owner = await server.host.root(
 						async (rctx) => (await rctx.get(ThingsStore, {})).machineOwner({}, rctx),
@@ -76,7 +73,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 
 	it("is not shown to a person who isn't an owner, who never holds control.plugins", async () => {
 		const page = await openPage(
-			{ plugins: [FIXTURES], as: { kind: "person", id: "kim", name: "kim" }, viewport: DESKTOP },
+			{ plugins: [], as: { kind: "person", id: "kim", name: "kim" }, viewport: DESKTOP },
 			context,
 		);
 		try {

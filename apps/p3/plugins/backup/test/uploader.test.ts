@@ -8,32 +8,13 @@ import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
-import {
-	BACKGROUND_CONTEXT as context,
-	createHost,
-	defineFacet,
-	defineTable,
-	int,
-	local,
-	method,
-	openStore,
-	type P3Principal,
-	PluginError,
-	Server,
-	sqliteBackend,
-} from "@earendil-works/p3/v1";
+import { BACKGROUND_CONTEXT as context, PluginError } from "@earendil-works/p3/v1";
 import { FileSystemSyncRemote, NodeExecutionEnv } from "@earendil-works/p3/v1/server";
 import type { SessionSyncUploader } from "@earendil-works/p3/v1/worker";
 import { eventually } from "../../../test/until.ts";
 import { type BackupStatus, INVALID_TARGET, NO_TARGET } from "../contract.ts";
 import { BackupUploader } from "../uploader.ts";
-
-/** A table the test writes: one row per commit. */
-const Rows = defineTable("uploader-test.rows", { version: 1, columns: { n: int() }, key: ["n"] });
-
-/** The object owning `Rows`: `add` commits one row. */
-const Writer = local("uploader-test.writer", { version: 1, params: {}, members: { add: method(int()) } });
+import { storeWithWriter } from "./store-with-writer.ts";
 
 /** A remote and how many slots were asked of it. */
 type Counted = { readonly remote: SessionSyncUploader; readonly calls: () => number };
@@ -50,42 +31,6 @@ type World = {
 	/** An uploader of the store to `remote`, with short delays. */
 	uploader(remote: SessionSyncUploader): BackupUploader;
 };
-
-/** A store with its outbox on and a writer of `Rows`: `add` commits one row; `close` closes both. */
-async function storeWithWriter() {
-	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context, { outbox: true });
-	const host = createHost<P3Principal>({
-		address: Server(),
-		principal: { kind: "server" },
-		store,
-		onError: (error) => assert.fail(error.kind),
-	});
-	const writer = defineFacet((h) =>
-		h.serve(Writer, (_params, self) => {
-			const rows = self.table(Rows);
-			return {
-				add: async (n, ctx) =>
-					self.tx(async (tx) => {
-						tx.put(rows, { n });
-						return null;
-					}, ctx),
-			};
-		}),
-	);
-	await host.load([{ name: "uploader-test", facet: writer }], context);
-	const rows = await host.get(Writer, {}, context);
-	return {
-		store,
-		add: async (n: number) => {
-			await rows.add(n, context);
-			return store.lastSeq;
-		},
-		close: async () => {
-			await host.close(context);
-			await store.close(context);
-		},
-	};
-}
 
 /** Runs `test` on a store of its own and a folder of its own, both removed after. */
 async function withStore(test: (world: World) => Promise<void>): Promise<void> {

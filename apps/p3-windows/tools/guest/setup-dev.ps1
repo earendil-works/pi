@@ -26,6 +26,7 @@ Add-MachinePath $tools
 [Environment]::SetEnvironmentVariable('DOTNET_NOLOGO', '1', 'Machine')
 
 & "$tools\dotnet\dotnet.exe" tool update -g dotnet-trace
+if ($LASTEXITCODE) { throw "dotnet-trace was not installed: $LASTEXITCODE" }
 
 if ($NativeAot) {
   $bootstrapper = "$tools\vs_BuildTools.exe"

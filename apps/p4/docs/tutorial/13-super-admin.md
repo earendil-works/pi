@@ -92,8 +92,9 @@ so your app's own admin pane is built the same way.
 - **Each open node** holds its own lists; a closed node holds none. Every list pages with its own "more" and shows no
   count, so nothing tells a reader how much there is that they can't open. An open workspace lists:
   - the workspaces right below the caller is present in (`useChildren(ws, { archived: false })`);
-  - **Archived**, a fold: those archived by their own mark (`useChildren(ws, { archived: true })`); a child archived
-    from above stays in the list, greyed, marked "archived", never naming the workspace above;
+  - **Archived**, a fold: the archived workspaces right below the caller would be present in (`useChildren(ws, {
+    archived: true })`), each with Restore for a Link holder here. An archived workspace is unreadable until restored:
+    its node doesn't open;
   - its things: `useThings` for whoever is let in, the management listing `useManagedThings` for Hide, Link and Manage
     ticks holders (chapter 12), with bare rows (`letIn: false`) for things they aren't let in on. That is how Anna
     reaches the coding tools' Who may;
@@ -103,16 +104,17 @@ so your app's own admin pane is built the same way.
     (a guest sees no other members).
 - **Actions** sit in each node's ⋯ menu (a sheet on a long press on a phone) and show only when the reference has the
   member their tick gives, so nothing is offered and then refused: Open, Open to the side, Go to (the target's own
-  address, full page; Back returns), New, Add existing, Rename, Move to, Hide here, Delete or Remove from here, Archive
-  or Restore, Who may, Invite, Copy link.
+  address, full page; Back returns), New, Add existing, Rename (a workspace through `renameWorkspace` on its parent),
+  Move to, Hide here, Delete or Remove from here, Archive or Restore, Who may, Invite, Copy link.
   - **Delete or Remove:** the management row's `onlyHere` says whether this is the thing's only link. The confirm says
     "Delete" then, else "Remove from here", and the page passes what the person confirmed, `unlinkThing({ thing,
     expect })`: if the other link went meanwhile, a confirmed Remove is refused (`last_link`) and the Delete confirm
     asks again. A `fixed` row (a session's agent thing) offers neither, nor Move.
   - **Move to** is one commit, `moveThing({ thing, from })` on the destination, never an unlink then a link, so a
     failure leaves the thing where it was. A kind linked in many workspaces asks Move here or Link here.
-  - **Archive** a workspace right below is `archiveThing` on its parent, behind the parent's Link, the tick that also
-    deletes it; Restore undoes it, so there is no confirm.
+  - **Archive** a workspace right below is `archiveWorkspace` on its parent, behind the parent's Link, the tick that also
+    deletes it: one commit takes it and everything in it out of everyone's reach; Restore in the Archived fold brings
+    back exactly that, so there is no confirm.
 
 ### Tabs in a pane grid
 
@@ -372,10 +374,10 @@ export function OpenNode({ workspace, onOpen }: { workspace: string; onOpen: Ope
   return (
     <ul>
       {children.kind === "ready" && children.rows.map((row) => (
-        <WorkspaceNode key={row.workspace} workspace={row.workspace} name={row.name} archived={row.archived.kind === "above"} onOpen={onOpen} />
+        <WorkspaceNode key={row.workspace} workspace={row.workspace} name={row.name} onOpen={onOpen} />
       ))}
       {children.kind === "ready" && <More list={children} />}
-      <Fold title={t("archived")}><ArchivedChildren workspace={workspace} onOpen={onOpen} /></Fold>
+      <Fold title={t("archived")}><ArchivedChildren workspace={workspace} /></Fold>
       {ws !== undefined && (manager
         ? <ManagedThings workspace={workspace} manageTicks={manageTicks} onOpen={onOpen} />
         : <PlainThings workspace={workspace} onOpen={onOpen} />)}
@@ -430,13 +432,22 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
   return <li><button onClick={() => setOpen(!open)}>{open ? "▾" : "▸"} {title}</button>{open && children}</li>;
 }
 
-/** The workspaces right below archived by their own mark, paged, no count. */
-function ArchivedChildren({ workspace, onOpen }: { workspace: string; onOpen: Open }) {
+/** The archived workspaces right below, paged, no count: unreadable until restored, so a name and Restore (Link here). */
+function ArchivedChildren({ workspace }: { workspace: string }) {
+  const { t } = useMessages(messages);
+  const held = useWorkspace(workspace);
+  const link = held.kind === "ready" ? withTicks(held.ref, "link") : undefined;
+  const action = useAction();
   const archived = useChildren(workspace, { archived: true });
   if (archived.kind !== "ready") return null;
   return (
     <ul>
-      {archived.rows.map((row) => <WorkspaceNode key={row.workspace} workspace={row.workspace} name={row.name} archived onOpen={onOpen} />)}
+      {archived.rows.map((row) => (
+        <li key={row.workspace} className="archived">
+          {row.name}
+          {link && <button onClick={() => action.run((ctx) => link.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx))}>{t("restore")}</button>}
+        </li>
+      ))}
       <More list={archived} />
     </ul>
   );
@@ -460,11 +471,11 @@ function People({ workspace, onOpen }: { workspace: string; onOpen: Open }) {
   );
 }
 
-/** A workspace in the tree: closed, it holds no list; open, its groups. Greyed when archived. */
-function WorkspaceNode({ workspace, name, archived, onOpen }: { workspace: string; name: string; archived: boolean; onOpen: Open }) {
+/** A workspace in the tree: closed, it holds no list; open, its groups. */
+function WorkspaceNode({ workspace, name, onOpen }: { workspace: string; name: string; onOpen: Open }) {
   const [open, setOpen] = useState(false);
   return (
-    <li className={archived ? "archived" : undefined}>
+    <li>
       <button onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button>
       <button onClick={() => onOpen({ kind: "workspace", workspace })}>{name}</button>
       {open && <OpenNode workspace={workspace} onOpen={onOpen} />}
@@ -696,9 +707,10 @@ the node's `useManagedThings` is ready and carries the coding tools as a bare ro
 She ✕es Bash in the row for Deploy fix's agent; the next time the harness calls the coding tools' part for Deploy fix,
 `bash` is no longer offered.
 
-**Anna archives Hello world.** In pi-mono's node she picks Archive on the session: `archiveThing({ thing: hello,
+**Anna archives Hello world.** In pi-mono's node she picks Archive on the session: `archiveWorkspace({ workspace: hello,
 archived: true })` on pi-mono, which she holds Link in. The row leaves pi-mono's list and appears in its Archived fold,
-live, with no count anywhere; its tab, if open, shows an "Archived" chip. Restore moves it back.
+live, with no count anywhere; its tab, if open, shows it "Not available" (archived is unreadable until restored), and
+Leo, who had it open, sees the same. Restore in the fold brings it back, and both tabs show it again.
 
 **Leo opens `/`.** His tree starts at his topmost workspaces, Family (through Kids) and Coding (by name). In Family,
 `useChildren` lists Kids' corner and Weekly shop but not Birthday: he is hidden there, so he isn't present in it, and a
@@ -727,7 +739,7 @@ gone straight through to `ticks_set`, and the warning in the Who may table would
 | `useLocate({ workspace, thing?, person?, group?, under? })` | where a deep-linked target sits, or one `denied` |
 | `PaneLayout`, `HostedView`, `ViewHostProvider` | the pane grid; a tab hosting its view with its piece; a view host's `openTarget` |
 | `RouteShape { parse, format }` | a view's piece of the address (Super Admin's: the focused tab's key and view) |
-| `moveThing`, `unlinkThing({ thing, expect })`, `archiveThing` | Move to, Delete or Remove from here, Archive and Restore |
+| `moveThing`, `unlinkThing({ thing, expect })`, `removeWorkspace`, `archiveWorkspace` | Move to, Delete or Remove from here (a thing), Delete (a workspace), Archive, and Restore in the Archived fold |
 | `control.plugins`, `failingPlugins`, `pluginState` | the owner's Plugins tab and chip, and the one rule of a plugin's state |
 | `Settings`, `ShareAndTicks` | a target's Settings face, a thing's Who may table |
 | `people_manage`, `ticks_set` | the things layer's agent tools for an agent holding Manage people or Manage ticks |

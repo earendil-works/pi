@@ -6,8 +6,9 @@
 // the page's controls in the top row reach the page, windowed and in full screen, in both full-screen bar modes chosen
 // in the Debug menu (in the transparent one in the bar's row, also while the menu bar is shown; below the bar in the
 // opaque one, also with the menu bar away); the empty part of the top bar drags the window, a drag from the page's
-// control there does not; the Edit menu is there; with no Pi the window shows the cover and says it waits for one. Run
-// with ⌘U or `xcodebuild test -scheme Pi` (it takes the screen; the Mac must be unlocked and in automation mode).
+// control there does not; the Edit menu is there; File > New Pi Window opens another window showing the Pi, a window of
+// its own also with tabs preferred; with no Pi the window shows the cover and says it waits for one. Run with ⌘U or
+// `xcodebuild test -scheme Pi` (it takes the screen; the Mac must be unlocked and in automation mode).
 import XCTest
 
 @MainActor
@@ -24,10 +25,10 @@ final class PiUITests: XCTestCase {
 		launch(showing: dataDirectory)
 	}
 
-	/// Launches the app showing the Pi in `dataDirectory`.
-	private func launch(showing dataDirectory: String) {
+	/// Launches the app showing the Pi in `dataDirectory`, with `settings` (user defaults as arguments) too.
+	private func launch(showing dataDirectory: String, settings: [String] = []) {
 		app = XCUIApplication()
-		app.launchArguments = ["-PiDataDirectory", dataDirectory, "-ApplePersistenceIgnoreState", "YES"]
+		app.launchArguments = ["-PiDataDirectory", dataDirectory, "-ApplePersistenceIgnoreState", "YES"] + settings
 		app.launch()
 	}
 
@@ -138,6 +139,34 @@ final class PiUITests: XCTestCase {
 		edit.click()
 		for item in ["Cut", "Copy", "Paste", "Select All"] { XCTAssertTrue(app.menuBars.menuItems[item].exists, item) }
 		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	func testFileNewWindowOpensAnotherWindowShowingThePi() throws {
+		// Owner, 2026-12-02: Pi is a multi-window app; it had one window and no File menu.
+		pageShown()
+		app.menuBars.menuBarItems["File"].click()
+		// SwiftUI names the item after the window group.
+		app.menuBars.menuItems["New Pi Window"].click()
+		XCTAssertTrue(app.windows.element(boundBy: 1).waitForExistence(timeout: 10), "no second window")
+		for index in 0..<2 {
+			let window = app.windows.element(boundBy: index)
+			XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "window \(index) never showed the page")
+			XCTAssertTrue(window.webViews.firstMatch.staticTexts["Pi"].waitForExistence(timeout: 10), "window \(index)'s top bar")
+		}
+	}
+
+	func testWithTabsPreferredANewWindowIsAWindowOfItsOwn() throws {
+		// Opus, review rounds 25 and 26: windows were tabbed together, and the tab bar grew the page's titlebar area. The
+		// window's own setting is enough for a new one; the app's, off at launch, is for windows restored together.
+		app.terminate()
+		// System Settings' "Prefer tabs when opening documents: Always".
+		launch(showing: try XCTUnwrap(ProcessInfo.processInfo.environment["P3_DATA_DIR"]), settings: ["-AppleWindowTabbingMode", "always"])
+		pageShown()
+		app.menuBars.menuBarItems["File"].click()
+		app.menuBars.menuItems["New Pi Window"].click()
+		XCTAssertTrue(app.windows.element(boundBy: 1).waitForExistence(timeout: 10), "a window of its own, not a tab")
+		// Tabbed, the two would be one window to accessibility (measured with tabbing left on).
+		XCTAssertEqual(app.windows.count, 2)
 	}
 
 	func testFullScreenTransparentBarPassesClicksInItsRowToThePage() throws {

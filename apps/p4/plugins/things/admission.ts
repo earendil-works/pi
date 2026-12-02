@@ -1,5 +1,5 @@
 // The one admission of every kind (`admitThing`, decision 6) and what it derives from: `Gives`, one local object per
-// workspace and caller that follows the store's access index through the handle the store contributes
+// workspace and caller that follows the store's World through the handle the store contributes
 // (`AccessHandles`, decision 84). A held thing's admission runs no query of its own for a person or an agent: it
 // reads its caller's answer for the thing from `Gives` and grants the answer's ticks (Chord takes their closure and
 // adds the members they give, decision 172), with the thing's name, or denies with a message the person sees.
@@ -14,16 +14,15 @@ import {
 	type P4Principal,
 	type Static,
 	ticksOf,
-	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import type { Answers } from "./access.ts";
-import { callerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
-import { AccessHandles, Gives, type ThingRow, ThingsStore } from "./contract.server.ts";
+import { askerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
+import { AccessHandles, attachToWorld, Gives, type ThingRow, ThingsStore } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { Answer } from "./rules.ts";
+import type { Answers } from "./world.ts";
 
 /** What a thing's object is admitted with: its kind's ticks granted, who calls, and the thing's name. */
 export type ThingAdmitted = { readonly granted: string[]; readonly caller: Caller; readonly name: string };
@@ -111,23 +110,16 @@ const CATCHING_UP: Admission<never> = deny(
 	messages.message("catchingUp"),
 );
 
-/** Serves `Gives` on `host`: what a workspace gives one caller, following the access index the store contributes. */
+/** Serves `Gives` on `host`: what a workspace gives one caller, following the World the store contributes. */
 export function serveGives(host: FacetHost<P4Principal>): void {
 	host.serve(Gives, ({ workspace, caller }, self) => {
 		const handles = self.registry(AccessHandles);
 		// A store object that ended (it failed) ends this one's watchers: the next store's handle attaches again.
 		self.retryOn(handles);
 		return {
-			answers: self.follow<Answers>(async (observer, ctx) => {
-				// During a reload the store's next object contributes its index after this one's next attempt may
-				// start: it waits (loading, so admissions keep their decisions), never attaching to an index that
-				// ended.
-				for (;;) {
-					const handle = await until(handles, (found) => found?.open === true, ctx);
-					const attached = await handle!.attach(workspace, callerOfKey(caller), observer, ctx);
-					if (attached !== undefined) return attached;
-				}
-			}) as Watchable<Answers>,
+			answers: self.follow<Answers>((observer, ctx) =>
+				attachToWorld(handles, (handle) => handle.attach(workspace, askerOfKey(caller), observer, ctx), ctx),
+			) as Watchable<Answers>,
 		};
 	});
 }

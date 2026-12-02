@@ -13,6 +13,7 @@ import {
 	type MessageData,
 	type ParamsOf,
 	type Reference,
+	type RefState,
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import {
@@ -199,13 +200,14 @@ export function useWorkspace(workspace: string): ThingHold<typeof Workspace> {
 /**
  * One hold as the things layer's hooks read it: loading; denied (no access there, or gone), with why; refused (the
  * host refused the hold itself: params its schema refuses, a contract it doesn't know; reported once, never a throw);
- * or ready with its live reference.
+ * or ready with its live reference and the reference's state now (live, or loading again after it was: a hook that
+ * sends the object something it keeps, as a searched list its query, sends it again at each live state).
  */
 export type HoldAnswer<C extends Contract> =
 	| { readonly kind: "loading" }
 	| { readonly kind: "denied"; readonly error: unknown }
 	| { readonly kind: "refused"; readonly error: unknown }
-	| { readonly kind: "ready"; readonly ref: Reference<C> };
+	| { readonly kind: "ready"; readonly ref: Reference<C>; readonly state: RefState };
 
 /** `held` as a hook that shows no error answers it: a refusal is a denial there (it was reported). */
 export function thingHoldOf<C extends Contract>(held: HoldAnswer<C>): ThingHold<C> {
@@ -229,7 +231,7 @@ export function useThingHold<C extends Contract>(Type: C, params: ParamsOf<C> | 
 	const live = useLive(ref as LiveRef | undefined);
 	if (outcome.kind === "refused") return { kind: "refused", error: outcome.error };
 	if (ref === undefined || state === undefined) return LOADING;
-	if (live !== undefined) return { kind: "ready", ref };
+	if (live !== undefined) return { kind: "ready", ref, state };
 	switch (state.kind) {
 		case "loading":
 			return LOADING;
@@ -241,7 +243,7 @@ export function useThingHold<C extends Contract>(Type: C, params: ParamsOf<C> | 
 		case "ended":
 			return { kind: "denied", error: state.error };
 		case "live":
-			return { kind: "ready", ref };
+			return { kind: "ready", ref, state };
 	}
 }
 

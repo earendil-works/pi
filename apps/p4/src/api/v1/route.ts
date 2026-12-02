@@ -3,12 +3,13 @@
 // the view shown there. A view never writes the address: its host hands it a `ViewRoute` over its piece and receives
 // each change (`OnPiece`), and the view declares its piece's shape (`RouteShape`). Here: the address as a `Route`, the
 // one formatter (`targetPath`, `homePath`), the history steps hosts make (`navigate`, `redirect`, through the page's
-// history owner, `page-history.ts`) and the screen's id (`useScreenId`: the history entry's key). Browser only, but
-// `routeOf` and the formatters are pure.
+// history owner, `page-history.ts`), the page's start of its history (`startPageHistory`: one owner per page) and the
+// screen's id (`useScreenId`: the history entry's key). Browser only, but `routeOf` and the formatters are pure.
 
 import { useMemo, useSyncExternalStore } from "react";
 import { VIEW_ID_PATTERN } from "./index.ts";
-import { historyOf } from "./page-history.ts";
+import { type HistoryWindow, historyOf } from "./page-history.ts";
+import { sheetsOf } from "./sheet.ts";
 
 /**
  * What is displayed (decision 70): a workspace, or a thing, a person or a group as seen from a workspace (a thing's
@@ -105,8 +106,8 @@ export function homePath(piece: readonly string[], view?: string): string {
 }
 
 /**
- * Goes to `path` without reloading the page: a new history entry, with a key of its own (`useScreenId`). What is open
- * on the page (a menu, sheets) closes first; the entry is pushed once that has been painted (`page-history.ts`).
+ * Goes to `path` without reloading the page: a new history entry, with a key of its own (`useScreenId`). With sheets
+ * open, the new page takes the entry of their stack, which closes (`sheet.ts`).
  */
 export function navigate(path: string): void {
 	historyOf(window).push(path, () => ({ [ENTRY]: crypto.randomUUID() }));
@@ -123,13 +124,23 @@ export function redirect(path: string): void {
 }
 
 /**
- * Gives the entry the document loaded on a key of its own (`useScreenId`) where it has none, in place (no history
- * step), keeping what its state holds: a reload or Back to it keeps the key, and two documents (two browser tabs, a
- * link opened cold) are two screens. The page's entry calls it once, before it renders.
+ * Starts the page's history, once, from the page's entry before it renders (base-internal: no plugin calls it). Through
+ * `/v1/web`, so the page has one history owner and one sheets' coordinator, the plugins' (in a release the entry is
+ * built from source beside the compiled API: a path import would be a second copy). The coordinator starts first, so a
+ * page loaded on a stack of sheets' entry asks its way back to the entry under it; then the entry the document loaded
+ * on, or the one the way back reaches, gets a key of its own (`useScreenId`) where it has none, in place, keeping what
+ * its state holds: a reload or Back to it keeps the key, and two documents (two browser tabs, a link opened cold) are
+ * two screens. The keying waits behind the way back and reads that entry when it is made, so an entry with its key
+ * gets no write.
  */
-export function keyEntry(): void {
-	if (currentEntry() !== "") return;
-	historyOf(window).replace(undefined, keyed);
+export function startPageHistory(): void {
+	startHistoryOf(window);
+}
+
+/** `startPageHistory`'s work on `window` (its tests give it a recorded one). */
+export function startHistoryOf(window: HistoryWindow): void {
+	sheetsOf(window);
+	historyOf(window).replace(undefined, (state) => (keyOf(state) === "" ? keyed(state) : undefined));
 }
 
 /**
@@ -137,9 +148,9 @@ export function keyEntry(): void {
  * history entry's key. Back to an entry gives its lists the id they had there, so `useHeld` holds them again within
  * its linger with no fetch, and two entries of one address are two screens with their own ends. Components of one
  * screen asking for the same list with the same filters share it (one object, one window: a page more shows in both).
- * A sheet's entry keeps its screen's key (`useSheet`), so a sheet opening changes no list. Every entry has a key:
- * `navigate` gives a new one, `redirect` keeps the entry's, and the page's entry gives the one the document loaded on
- * its own (`keyEntry`), so two documents of one person are two screens.
+ * The open sheets' entry keeps its screen's key (`useSheet`), so a sheet opening changes no list. Every entry has a
+ * key: `navigate` gives a new one, `redirect` keeps the entry's, and the page's entry gives the one the document loaded
+ * on its own (`startPageHistory`), so two documents of one person are two screens.
  */
 export function useScreenId(): string {
 	return useSyncExternalStore(subscribe, currentEntry);
@@ -204,7 +215,7 @@ function pathOf(segments: readonly string[]): string {
 /** The field of `history.state` holding the entry's key. */
 const ENTRY = "p4entry";
 
-/** The current entry's key, `""` when it has none (before `keyEntry`, or a state other page code wrote). */
+/** The current entry's key, `""` when it has none (before `startPageHistory`, or a state other page code wrote). */
 function currentEntry(): string {
 	return keyOf(history.state);
 }

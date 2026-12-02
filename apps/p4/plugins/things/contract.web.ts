@@ -37,6 +37,7 @@ export {
 	useRoots,
 	useThings,
 	useWorkspacePeople,
+	useWorldView,
 } from "./lists-page.ts";
 export { type Names, useAgentName, useNames } from "./names.ts";
 export { useOpenWorkspace } from "./open-workspace.ts";

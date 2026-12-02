@@ -6,7 +6,9 @@
 // before a source's rows of one party on one thing change, its older rows there are written back at the current
 // version, read through Chord's `tickMapping` as the index reads them (decision 172), so an edit names the ticks as
 // they read now. A row at a version the history lacks stays as it is (it fails closed where it is read, decision
-// 177). None checks a caller: server code.
+// 177). Whether a row may be written (`cellOf`) is decided over the caches: in a server write's body (`setTicks`: it
+// holds the store's line, so the caches are as of its turn), and for a caller's cell in its write's step check
+// (`Workspace.setTick`: the caller's Manage ticks first, then this; its body only stages). None checks a caller here.
 
 import {
 	and,
@@ -19,7 +21,7 @@ import {
 	tickMapping,
 	ticksOf,
 } from "@earendil-works/p4/v1";
-import type { Touched } from "./access.ts";
+import type { Reads } from "./caches.ts";
 import { MANUAL } from "./callers.ts";
 import type { TickInput } from "./contract.server.ts";
 import { type Party, partyKey, type Source, sourceKey, type TickFor, WORKSPACE_KIND } from "./contract.ts";
@@ -28,18 +30,21 @@ import { covers } from "./declaration.ts";
 import { type KindInfo, type Makers, tickFor } from "./kind.ts";
 import { isMakeTick, type MakeTick, makeTickTarget } from "./makes.ts";
 import { messages } from "./messages.ts";
-import { checkTickRow, type PlacementTables } from "./placement.ts";
+import { tickRowRefusal } from "./placement.ts";
 import { audienceOf } from "./rules.ts";
-import { type Links, type Things, TickRows, type Workspaces } from "./tables.ts";
+import { type Things, TickRows } from "./tables.ts";
 import type { Without } from "./workspace.ts";
 
-/** The tables grants are written in, and the kinds as the write sees them. */
-export type TickTables = PlacementTables & {
+/** The tables grants are written in. */
+export type TickTables = {
 	readonly ticks: TableOf<typeof TickRows>;
-	readonly links: TableOf<typeof Links>;
 	readonly things: TableOf<typeof Things>;
-	readonly workspaces: TableOf<typeof Workspaces>;
 };
+
+/** One row's cell as `cellOf` decides it: its thing's kind and that kind's data, or why it may not be written. */
+export type Cell =
+	| { readonly kind: "cell"; readonly of: string; readonly info: KindInfo }
+	| { readonly kind: "refused"; readonly error: Error };
 
 /**
  * Whom a Make tick's name names, as the store resolves it now: a kind's or workspace kind's `makers`, or an interface
@@ -47,7 +52,14 @@ export type TickTables = PlacementTables & {
  */
 export type MakeTarget = { readonly kind: "makers"; readonly makers: Makers } | { readonly kind: "interface" };
 
-/** A party that makes things (decision 90): a person, or one session's agent; none for a thing, a provider, a plugin. */
+/** A refused cell. */
+function refused(error: Error): Cell {
+	return { kind: "refused", error };
+}
+
+/**
+ * A party that makes things (decision 90): a person, or one session's agent; none for a thing, a provider, a plugin.
+ */
 export function makerParty(by: Source): Party | undefined {
 	switch (by.kind) {
 		case "person":
@@ -62,79 +74,104 @@ export function makerParty(by: Source): Party | undefined {
 /** The grant writes of one store object. */
 export class TickWrites {
 	readonly #t: TickTables;
-	readonly #kind: (kind: string) => TableItem<KindInfo>;
+	readonly #c: Reads;
+	readonly #kind: (kind: string) => TableItem<KindInfo> | undefined;
 	readonly #makeTarget: (name: string) => MakeTarget | undefined;
 
 	/**
-	 * Writes in `t`; `kind` answers a registered kind (`invalid` for one no plugin registers), `makeTarget` whom a Make
-	 * tick's name names now (`undefined`: nobody registers it).
+	 * Writes in `t`, deciding a server write's rows over the store's caches `c`; `kind` answers a registered kind
+	 * (`undefined` for one no plugin registers), `makeTarget` whom a Make tick's name names now (`undefined`: nobody
+	 * registers it).
 	 */
 	constructor(
 		t: TickTables,
-		kind: (kind: string) => TableItem<KindInfo>,
+		c: Reads,
+		kind: (kind: string) => TableItem<KindInfo> | undefined,
 		makeTarget: (name: string) => MakeTarget | undefined,
 	) {
 		this.#t = t;
+		this.#c = c;
 		this.#kind = kind;
 		this.#makeTarget = makeTarget;
 	}
 
 	/**
 	 * Writes `source`'s rows `grants`, each at its kind's current version; one without `gives` is removed, whatever its
-	 * tick. A written row's tick is one its kind has (on a workspace's own line: a stored workspace tick, or a Make tick
-	 * naming a registered kind, workspace kind or interface, `makes.ts`); a giving one only where the thing is linked (or
-	 * at a workspace itself, item 88), given only to whom it is for (a Make tick's: whom its makers admit); a written one
-	 * only where its party may be named (`checkTickRow`). Removing a row is always allowed.
+	 * tick. A written row's tick is one its kind has (on a workspace's own line: a stored workspace tick, or a Make
+	 * tick naming a registered kind, workspace kind or interface, `makes.ts`); a giving one only where the thing is
+	 * linked (or at a workspace itself, item 88), given only to whom it is for (a Make tick's: whom its makers admit);
+	 * a written one only where its party may be named (`tickRowRefusal`). Removing a row is always allowed.
 	 */
-	async setTicks(tx: Tx, touched: Touched, source: Source, grants: readonly TickInput[]): Promise<null> {
+	async setTicks(tx: Tx, source: Source, grants: readonly TickInput[]): Promise<null> {
 		const upgraded = new Set<string>();
-		for (const { workspace, thing, party, tick, gives } of grants) {
-			const own = thing === workspace;
-			const link = own ? undefined : await tx.get(this.#t.links, { workspace, thing });
-			if (gives === true && link === undefined && !own) {
-				throw invalid("args", `things: ${thing} is not linked in ${workspace}: ticks are given where it is`, {
-					message: messages.message("belowLink"),
-				});
-			}
-			// A workspace's own rows are of the `Workspace` contract (a workspace is no thing: its line, not a row).
-			const kind = own
-				? await this.#workspaceOwn(tx, workspace)
-				: (link?.of ?? (await tx.get(this.#t.things, { thing }))?.kind);
-			if (kind === undefined) throw invalid("args", `things: no thing ${thing}`);
-			const info = this.#kind(kind).value;
-			const forWhom =
-				isMakeTick(tick) && own && kind === WORKSPACE_KIND ? this.#makeTickFor(tick) : tickFor(info, tick);
-			if (gives !== undefined && forWhom === undefined) throw invalid("args", `things: ${kind} has no tick ${tick}`);
-			if (gives === true && !covers(forWhom!, audienceOf(party.kind))) {
-				throw invalid("args", `things: ${tick} of ${kind} cannot be given to ${partyKey(party)}`, {
-					message: messages.message("tickNotFor", tick, partyKey(party)),
-				});
-			}
-			if (gives !== undefined) await checkTickRow(tx, this.#t, { workspace, thing, party, tick, gives });
-			const key = { workspace, thing, partyKey: partyKey(party), tick, sourceKey: sourceKey(source) };
-			// The source's older rows of the party there, written back at the current version first, so the edit names
-			// the ticks as they read now; once per thing and party in one write (a Map key, built once).
-			const at = `${workspace}\n${thing}\n${key.partyKey}`;
-			if (!upgraded.has(at)) {
-				upgraded.add(at);
-				await this.#upgrade(tx, key, info);
-			}
-			if (gives === undefined) tx.delete(this.#t.ticks, key);
-			else this.grant(tx, { workspace, thing, party, source, tick, gives, info });
-			touched.workspaces.add(workspace);
+		for (const input of grants) {
+			const cell = this.cellOf(this.#c, input);
+			if (cell.kind === "refused") throw cell.error;
+			await this.#write(tx, source, input, cell, upgraded);
 		}
 		return null;
 	}
 
-	/** `WORKSPACE_KIND` when `workspace` has its line (its own rows' kind), else `undefined` (no such workspace). */
-	async #workspaceOwn(tx: Tx, workspace: string): Promise<string | undefined> {
-		return (await tx.get(this.#t.workspaces, { workspace })) === undefined ? undefined : WORKSPACE_KIND;
+	/**
+	 * Whether row `input` may be written (see `setTicks`), over the caches `c` as of the write's turn: its cell, or the
+	 * refusal (an unregistered kind's too). A step check reads it through `read`; a server write over the store's
+	 * caches.
+	 */
+	cellOf(c: Reads, { workspace, thing, party, tick, gives }: TickInput): Cell {
+		const own = thing === workspace;
+		const link = own ? undefined : c.links.get({ workspace, thing });
+		if (gives === true && link === undefined && !own) {
+			return refused(
+				invalid("args", `things: ${thing} is not linked in ${workspace}: ticks are given where it is`, {
+					message: messages.message("belowLink"),
+				}),
+			);
+		}
+		// A workspace's own rows are of the `Workspace` contract (a workspace is no thing: its line, not a row).
+		const kind = own
+			? c.workspaces.get({ workspace }) === undefined
+				? undefined
+				: WORKSPACE_KIND
+			: (link?.of ?? c.things.get({ thing })?.kind);
+		if (kind === undefined) return refused(invalid("args", `things: no thing ${thing}`));
+		const info = this.#kind(kind)?.value;
+		if (info === undefined) return refused(invalid("args", `things: no kind ${kind}`));
+		const forWhom =
+			isMakeTick(tick) && own && kind === WORKSPACE_KIND ? this.#makeTickFor(tick) : tickFor(info, tick);
+		if (gives !== undefined && forWhom === undefined) {
+			return refused(invalid("args", `things: ${kind} has no tick ${tick}`));
+		}
+		if (gives === true && !covers(forWhom!, audienceOf(party.kind))) {
+			return refused(
+				invalid("args", `things: ${tick} of ${kind} cannot be given to ${partyKey(party)}`, {
+					message: messages.message("tickNotFor", tick, partyKey(party)),
+				}),
+			);
+		}
+		const placed = gives === undefined ? undefined : tickRowRefusal(c, { workspace, thing, party, tick, gives });
+		if (placed !== undefined) return refused(placed);
+		return { kind: "cell", of: kind, info };
+	}
+
+	/** Writes row `input` of `source` in its decided `cell` (its source's older rows there upgraded first, once). */
+	async #write(tx: Tx, source: Source, input: TickInput, cell: Cell & { kind: "cell" }, upgraded: Set<string>) {
+		const { workspace, thing, party, tick, gives } = input;
+		const key = { workspace, thing, partyKey: partyKey(party), tick, sourceKey: sourceKey(source) };
+		// The source's older rows of the party there, written back at the current version first, so the edit names the
+		// ticks as they read now; once per thing and party in one write (a Map key, built once).
+		const at = `${workspace}\n${thing}\n${key.partyKey}`;
+		if (!upgraded.has(at)) {
+			upgraded.add(at);
+			await this.#upgrade(tx, key, cell.info);
+		}
+		if (gives === undefined) tx.delete(this.#t.ticks, key);
+		else this.grant(tx, { workspace, thing, party, source, tick, gives, info: cell.info });
 	}
 
 	/**
 	 * Whom Make tick `tick` can be given (decision 114): `@make:*` all; a kind's or workspace kind's whom its `makers`
-	 * admit (`anyone`: all, `people`: people), `undefined` for one only its plugin makes; an interface's all (each kind of
-	 * it capped by its own `makers` where it is offered); `undefined` for a name nobody registers.
+	 * admit (`anyone`: all, `people`: people), `undefined` for one only its plugin makes; an interface's all (each kind
+	 * of it capped by its own `makers` where it is offered); `undefined` for a name nobody registers.
 	 */
 	#makeTickFor(tick: MakeTick): TickFor | undefined {
 		const target = makeTickTarget(tick);
@@ -147,15 +184,14 @@ export class TickWrites {
 	/**
 	 * One cell (item 112, target §11): `party`'s `tick` on `thing` written in `workspace`, its manual row (`MANUAL`: a
 	 * person's or an agent's act by hand, no one's to take back) given or withheld (`gives`), or gone (`gives` left
-	 * out), as `setTicks` writes a row of that source. Every other source's rows of the cell stay (the maker's, a kind's
-	 * defaults: routes like any other).
+	 * out), as `setTicks` writes a row of that source. Every other source's rows of the cell stay (the maker's, a
+	 * kind's defaults: routes like any other). `cell` is what `cellOf` gave over the store's caches as of the write's
+	 * turn: nothing is staged for a refused one, which the write's step check refuses (after the caller's Manage
+	 * ticks).
 	 */
-	setTick(
-		tx: Tx,
-		touched: Touched,
-		args: { workspace: string; thing: string; party: Party; tick: string; gives?: boolean },
-	): Promise<null> {
-		return this.setTicks(tx, touched, MANUAL, [args]);
+	async setTick(tx: Tx, args: TickInput, cell: Cell): Promise<null> {
+		if (cell.kind === "cell") await this.#write(tx, MANUAL, args, cell, new Set());
+		return null;
 	}
 
 	/**

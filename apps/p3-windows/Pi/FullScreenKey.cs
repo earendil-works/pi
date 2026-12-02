@@ -15,20 +15,28 @@ static partial class FullScreenKey
 	const int HotKey = 1;
 
 	/// <summary>
-	/// F11 runs <paramref name="toggle"/> (on the UI thread) while <paramref name="window"/> is active, until it closes;
+	/// F11 runs <paramref name="toggle"/> (on the UI thread, from the dispatcher's next turn) while
+	/// <paramref name="window"/> is active, until it closes;
 	/// the hot key arrives through <paramref name="messages"/>.
 	/// </summary>
 	public static void Attach(Window window, WindowSubclass messages, Action toggle)
 	{
 		var hwnd = messages.Window;
+		bool registered = false;
+		bool closed = false;
 		messages.Add((message, wParam, _) =>
 		{
 			// A hot key queued just before the window lost the foreground is not for it any more.
 			if (message != WM_HOTKEY || wParam != HotKey || GetForegroundWindow() != hwnd) return null;
-			toggle();
+			// On the dispatcher's next turn, not inside the window procedure: the toggle measures the window and calls
+			// WinRT, and a failure there ends the app with its line logged (Queued).
+			Queued.Run(window.DispatcherQueue, () =>
+			{
+				// Still this window's key by then: not closed, still in front.
+				if (!closed && GetForegroundWindow() == hwnd) toggle();
+			});
 			return 0;
 		});
-		bool registered = false;
 		window.Activated += (_, args) =>
 		{
 			if (args.WindowActivationState == WindowActivationState.Deactivated)
@@ -40,6 +48,7 @@ static partial class FullScreenKey
 		};
 		window.Closed += (_, _) =>
 		{
+			closed = true;
 			if (registered) UnregisterHotKey(hwnd, HotKey);
 		};
 	}

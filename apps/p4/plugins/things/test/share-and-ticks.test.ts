@@ -1,78 +1,38 @@
-// Who may (`share-and-ticks.tsx`, `who-may-page.ts`) in a browser over the things fixtures: each cell's look (✓, ✕, a
-// greyed ✓, empty, locked), a click writing the cell's first `next` value through the real `Workspace.setTick` (the
-// manual row lands in the store), a cell with nothing offered not clickable; by the viewport the table on a desktop and
-// cards on a phone, also in the Share dialog, from the first render (every layout drawn recorded, both widths, light
-// and dark), following the viewport across 48rem; the Make column reading All, Some or None and opening its grants (a
-// sheet on a phone, one opened staying shown across a rotation where cards are chosen, one Back closing it); a party
-// added through the picker gets a line. `toggle`'s value from a cell (`toggled`). Browser
+// Who may (`share-and-ticks.tsx`, `who-may-page.ts`) in a browser on the real store, the table the World serves: each
+// cell's look (✓, ✕, a greyed ✓, empty, locked), a click writing the cell's first `next` value through the real
+// `Workspace.setTick` (the manual row lands in the store), a cell with nothing offered not clickable; by the viewport
+// the table on a desktop and cards on a phone, also in the Share dialog, from the first render (every layout drawn
+// recorded, both widths, light and dark), following the viewport across 48rem; the Make column reading All, Some or
+// None and opening its grants (a sheet on a phone, one opened staying shown across a rotation where cards are chosen,
+// one Back closing it); a party added through the picker gets a line. `toggle`'s value from a cell (`toggled`). Browser
 // cases skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import type { Cell, Column, Line } from "@earendil-works/p4/v1";
+import type { Party } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { toggled } from "../who-may-page.ts";
+import { eventually } from "../../../test/until.ts";
+import { toggled } from "../who-may.ts";
+import { BY } from "./hooks-world.ts";
 import { attributeValues, LOOKS, onEveryPage, type PageWorld, pageWorld, recordAttribute } from "./page-world.ts";
 
-const cell = (look: Cell["look"], next: Cell["next"], fields: Partial<Cell> = {}): Cell => ({
-	local: look === "given" ? "given" : look === "withheld" ? "withheld" : "none",
-	effective: look === "given" || look === "inherited" || look === "locked",
-	others: look === "inherited",
-	look,
-	next,
-	canTurn: { on: next.includes("given"), off: next.includes("withheld") || next.includes("none") },
-	...fields,
-});
-
-const TICKS: Column[] = [
-	{ kind: "tick", name: "link", label: { namespace: "things", key: "tickLink", params: [] }, for: "all" },
-	{
-		kind: "tick",
-		name: "manageTicks",
-		label: { namespace: "things", key: "tickManageTicks", params: [] },
-		for: "all",
-	},
-	{ kind: "make", name: "@make:*", of: "" },
-	{ kind: "make", name: "@make:notes.notes", of: "notes.notes" },
-];
-
-/** Who may of Team itself: Everyone here (Link given, Make some), Agents (Link greyed, none to make), the owner. */
-async function whoMay(w: PageWorld): Promise<void> {
-	const params = { workspace: w.team, thing: w.team, persons: true, groups: true, agents: true };
-	const lines: Line[] = [
-		{
-			party: { kind: "everyone" },
-			key: "everyone",
-			rank: 0,
-			label: "Everyone here",
-			sort: "everyone here",
-			cells: {
-				link: cell("given", ["withheld"]),
-				manageTicks: cell("empty", ["given"]),
-				"@make:*": cell("empty", ["given"]),
-				"@make:notes.notes": cell("given", ["withheld"]),
-			},
-		},
-		{
-			party: { kind: "agents" },
-			key: "agents",
-			rank: 1,
-			label: "Agents",
-			sort: "agents",
-			cells: { link: cell("inherited", ["given", "withheld"]), "@make:*": cell("empty", []) },
-		},
-		{
-			party: w.party,
-			key: `person/${w.page.as.id}`,
-			rank: 2,
-			label: "Anna",
-			sort: "anna",
-			cells: { link: cell("withheld", ["none"]), manageTicks: cell("locked", []) },
-		},
-	];
-	await w.fixtures(async (f, ctx) => f.ticks({ list: "things.who-may", params, caller: w.caller, ticks: TICKS }, ctx));
-	await w.list("things.who-may", params, lines);
+/**
+ * Who may of Team itself, its cells written as the page writes them (the manual rows, `setTick`): Everyone here given
+ * Link and Make for notes (Make: Some), Agents withheld Link (Make: None), so the page's person's Link comes from
+ * Everyone here (inherited); Leo put into Team's child Sub (the picker offers him; no line of his own in Team).
+ * Answers Leo's id.
+ */
+async function whoMay(w: PageWorld): Promise<string> {
+	const cell = (party: Party, tick: string, gives: boolean) =>
+		w.store((store, ctx) => store.setTick({ workspace: w.team, thing: w.team, party, tick, gives }, ctx));
+	await cell({ kind: "everyone" }, "link", true);
+	await cell({ kind: "everyone" }, "@make:notes.notes", true);
+	await cell({ kind: "agents" }, "link", false);
+	const sub = await w.store((store, ctx) =>
+		store.makeWorkspace({ kind: "things.plain", workspace: w.team, name: "Sub", input: {}, by: BY }, ctx),
+	);
+	return w.person("Leo", sub);
 }
 
 describe("toggle's value", () => {
@@ -90,8 +50,11 @@ describe("Who may on the page", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld({ ticks: ["manageTicks"] });
 		try {
 			await whoMay(w);
+			// The owner put into Team gets a line: their Manage ticks there is locked.
+			const owner = await w.store(async (store, ctx) => (await store.machineOwner({}, ctx)).person);
+			await w.putIn({ kind: "person", person: owner }, w.team);
 			await w.probe("settings");
-			await w.shows(`[data-things-who-may="table"] [data-things-line="agents"]`);
+			await w.shows(`[data-things-who-may="table"] [data-things-line="person/${owner}"]`);
 			const look = (line: string, tick: string) =>
 				w.page.browser.evaluate(
 					`document.querySelector('[data-things-line="${line}"] [data-things-cell="${tick}"] [data-look]')?.dataset.look`,
@@ -99,33 +62,39 @@ describe("Who may on the page", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(
 				[
 					await look("everyone", "link"),
-					await look("agents", "link"),
 					await look(`person/${w.page.as.id}`, "link"),
-					await look(`person/${w.page.as.id}`, "manageTicks"),
+					await look("agents", "link"),
 					await look("everyone", "manageTicks"),
+					await look(`person/${owner}`, "manageTicks"),
 				],
-				["given", "inherited", "withheld", "locked", "empty"],
+				["given", "inherited", "withheld", "empty", "locked"],
 			);
 			assert.equal(
 				await w.page.browser.evaluate(
-					`document.querySelector('[data-things-line="person/${w.page.as.id}"] [data-things-cell="manageTicks"] button').disabled`,
+					`document.querySelector('[data-things-line="person/${owner}"] [data-things-cell="manageTicks"] button').disabled`,
 				),
 				true,
 				"locked: nothing offered",
 			);
+			// A management tick on the Agents row: only ✕ is offered (given goes to a person, a group or one session's
+			// agent), its button writing that.
+			const agentsManage = `[data-things-line="agents"] [data-things-cell="manageTicks"] button`;
+			assert.deepEqual(
+				await w.page.browser.evaluate(
+					`[document.querySelector('${agentsManage}').dataset.thingsNext, document.querySelector('${agentsManage}').disabled]`,
+				),
+				["withheld", false],
+			);
 			// Everyone here's Manage ticks: the click gives it, the store has the manual row.
 			await w.page.browser.click(`[data-things-line="everyone"] [data-things-cell="manageTicks"] button`);
-			const answer = await w.store(async (store, ctx) => {
-				for (;;) {
-					const rows = await store.ticks.here.page({ workspace: w.team }, 100, ctx);
-					const found = rows.items.find(
+			const written = await eventually(
+				() => w.store(async (store, ctx) => (await store.ticks.here.page({ workspace: w.team }, 100, ctx)).items),
+				(rows) =>
+					rows.some(
 						(row) => row.tick === "manageTicks" && row.party.kind === "everyone" && row.source.kind === "manual",
-					);
-					if (found !== undefined) return found;
-					await new Promise((resolve) => setTimeout(resolve, 20));
-				}
-			});
-			assert.equal(answer.gives, true);
+					),
+			);
+			assert.equal(written.find((row) => row.tick === "manageTicks" && row.party.kind === "everyone")?.gives, true);
 			assert.ok(await w.gone("[data-things-error]"));
 			// The Make column: Everyone here may make some, Agents none; its grants open in a popover.
 			assert.equal(await w.page.browser.text(`[data-things-make="everyone"]`), "Some");
@@ -141,10 +110,7 @@ describe("Who may on the page", { skip: BROWSER_SKIP }, () => {
 	it("cards on a phone, one per party; the Make grants in a sheet; a picked party gets a line", async () => {
 		const w = await pageWorld({ ticks: ["manageTicks"], viewport: PHONE });
 		try {
-			await whoMay(w);
-			await w.list("things.picker-list", { workspace: w.team, query: "", purpose: "party" }, [
-				{ party: { kind: "person", person: "leo" }, key: "person/leo", label: "Leo", sort: "leo" },
-			]);
+			const leo = await whoMay(w);
 			await w.probe("settings");
 			// On a phone only the first section is open.
 			await w.page.browser.click(`[data-things-section-toggle="who-may"]`);
@@ -154,8 +120,8 @@ describe("Who may on the page", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.back();
 			await w.page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
 			await w.page.browser.click("[data-things-add-party]");
-			await w.page.browser.click(`[data-things-pick="person/leo"]`);
-			await w.shows(`[data-things-line="person/leo"]`);
+			await w.page.browser.click(`[data-things-pick="person/${leo}"]`);
+			await w.shows(`[data-things-line="person/${leo}"]`);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
@@ -165,17 +131,14 @@ describe("Who may on the page", { skip: BROWSER_SKIP }, () => {
 	it("in the Share dialog, a party picked gets its line and the dialog stays (the picker's sheet alone closes)", async () => {
 		const w = await pageWorld({ ticks: ["manageTicks"] });
 		try {
-			await whoMay(w);
-			await w.list("things.picker-list", { workspace: w.team, query: "", purpose: "party" }, [
-				{ party: { kind: "person", person: "leo" }, key: "person/leo", label: "Leo", sort: "leo" },
-			]);
+			const leo = await whoMay(w);
 			await w.probe("manage-share", { t: w.team });
 			// A click lands once the Share dialog has finished appearing (a click on its opening frame can miss).
 			await w.page.browser.settled("[data-sheet-frame]");
 			await w.page.browser.click("[data-things-add-party]");
-			await w.page.browser.click(`[data-things-pick="person/leo"]`);
+			await w.page.browser.click(`[data-things-pick="person/${leo}"]`);
 			await w.page.browser.wait(`document.querySelector("[data-things-add-party-sheet]") === null`);
-			await w.shows(`[data-things-manage="share"] [data-things-line="person/leo"]`);
+			await w.shows(`[data-things-manage="share"] [data-things-line="person/${leo}"]`);
 			assert.ok(await w.gone("[data-closed]"), "the Share dialog stays open");
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {

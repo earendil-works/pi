@@ -11,8 +11,8 @@ the view and the agent's tools draw only what each caller may use.
 ## What you'll learn
 
 - **Ticks as permissions:** a kind declares several ticks, and each **gives** members (Read gives the notes, Write the
-  changes). The two rules: at least one tick lets a party in; its reference has what its ticks give plus every member
-  no tick gives.
+  changes) and other ticks (Write gives Read: an editing tick includes the reading one). The two rules: at least one
+  tick lets a party in; its reference has what its ticks give plus every member no tick gives.
 - **Default ticks** for several parties, and why Leo still gets Read when Anna withholds his Write.
 - **`withTicks`:** narrowing a reference by tick, on the page and in a tool.
 - **The Settings part:** a setting is state plus a method behind a tick (`order`, `setOrder`), shown with
@@ -59,8 +59,8 @@ comes from Everyone here, the row for every person in Family (greyed ✓).*
 disappears for him: he can't read the list either.
 
 **Example.** Give the notebook two ticks. **Read** gives what reading needs: `list`, `more`, `page`, and the new
-`order`. **Write** gives every change: `add`, `edit`, `remove` and the new `setOrder`. Everyone here gets both by
-default. Anna puts ✕ on Write in Leo's row; Leo keeps Read from Everyone here. He is let in (one tick), and his
+`order`. **Write** gives Read and every change: `add`, `edit`, `remove` and the new `setOrder`. Everyone here gets both
+by default. Anna puts ✕ on Write in Leo's row; Leo keeps Read from Everyone here. He is let in (one tick), and his
 reference has Read's members only.
 
 **Rule.** These are the two rules every thing follows:
@@ -86,6 +86,7 @@ flowchart TB
   end
   R -- "gives" --> RM
   W -- "gives" --> WM
+  W -- "gives" --> R
   RM == "Leo holds Read" ==> L
 classDef focus fill:#fff4e5,stroke:#d9822b,stroke-width:2px,color:#1d2126;
 classDef plugin fill:#ffffff,stroke:#5b6472,color:#1d2126;
@@ -94,9 +95,11 @@ classDef store fill:#f1f3f6,stroke:#9aa3ad,color:#1d2126;
 classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 ```
 
-- **Read and Write are separate on purpose,** both ways round: a reader who may not write (Leo), and a writer who may
-  not read, a drop box where someone adds notes they can't see. Neither is Leo's case, but the view below handles all
-  four combinations.
+- **An editing tick gives the reading one.** Write lists `read` in its `gives`, so whoever may write may read: nobody
+  adds notes they can't see, and Read's members are listed once. A ✕ withholds a tick on its own row only, so with
+  Write given, a ✕ on Read leaves Read in effect (the Share modal says "given by Write"). Writing without reading, a
+  drop box where someone adds notes they can't see, would be a tick of its own (`drop: { label, gives: ["add"] }`),
+  never Write with Read withheld.
 - **A setting is state plus a method behind a tick.** The order is plain state behind Read: seeing it is part of
   reading. Changing it changes what every reader sees, so `setOrder` sits under Write with the other changes. p4 has no
   separate "settings" concept.
@@ -107,16 +110,19 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 
 **Example.** Notebooks start with `everyone: ["read", "write"]` and `agents: ["read", "write"]`. Leo counts as
 "Everyone here" in Family, so he gets both. Anna's ✕ on Leo's own Write row withholds Write from Leo by every route;
-Read still comes from Everyone here.
+Read still comes from Everyone here. That is why Read is in the defaults although Write gives it: Read needs a route of
+its own, or withholding Write would take it too.
 
 **Rule.** A party's ticks are the union of every route it reaches the thing by (its own row, its groups, Everyone here,
-the agents' row for an agent). A ✕ on a person's own row takes that tick away by every route. Default ticks are where
-the routes start; chapter 7 covers the full rules of the Who may table.
+the agents' row for an agent). A ✕ on a person's own row takes that tick away by every route, but not where another
+tick they hold gives it (Write gives Read). Default ticks are where the routes start; chapter 7 covers the full rules
+of the Who may table.
 
 **Groceries was linked before Read existed.** Default ticks are written when a thing is linked; a new tick in the
-declaration writes nothing on links that already exist. So before narrowing Leo, Anna ticks Read for Everyone here and
-for the agents on Groceries (two cells in its Share modal). Had she withheld Leo's Write first, Leo would hold no tick
-at all and Groceries would disappear for him.
+declaration writes nothing on links that already exist. Everyone still reads Groceries, because its Write rows give
+Read, but Read has no route of its own there. So before narrowing Leo, Anna ticks Read for Everyone here and for the
+agents on Groceries (two cells in its Share modal). Had she withheld Leo's Write first, Leo would hold no tick at all
+and Groceries would disappear for him.
 
 ## The Settings part
 
@@ -143,9 +149,9 @@ as text, no picker, because he has Read but not Write.
 
 ## Narrowing by tick: `withTicks`
 
-**Problem.** The view serves a reader, a writer, both, and a write-only caller, and their ticks can change while it is
-open. Checking member by member (`ref.add`, `ref.edit`, `ref.remove`) gets long, and TypeScript can't tell they come
-and go together.
+**Problem.** The view serves a reader and a writer (who reads too), and their ticks can change while it is open.
+Checking member by member (`ref.add`, `ref.edit`, `ref.remove`) gets long, and TypeScript can't tell they come and go
+together.
 
 **Example.** Anna withholds Write from Leo while he has Groceries open. His add box and every Edit and Delete button
 must go at once.
@@ -200,7 +206,6 @@ export const messages = defineMessages("notes", {
     order: "Order",
     loading: "Loading…",
     empty: "No notes yet.",
-    writeOnly: "You may add notes here, but not read them.",
     more: "More notes",
     newNote: "A new note",
     add: "Add",
@@ -252,7 +257,7 @@ export type NotesPage = Static<typeof NotesPage>;
 /** A notebook: Read sees its notes and order, Write adds, edits and removes notes and sets the order. */
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
-  views: ["notes.notes"],
+  // no view ids: the page's thingPage lists them (ERNDL-1404, planned; main still declares `views`)
   state: {
     order: NotesOrder,
     list: listOf(Note),
@@ -267,13 +272,15 @@ export const NotesKind = defineThing("notes.notes", {
   },
   ticks: {
     read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"] },
-    write: { label: messages.message("tickWrite"), gives: ["add", "edit", "remove", "setOrder"] },
+    write: { label: messages.message("tickWrite"), gives: ["read", "add", "edit", "remove", "setOrder"] },   // Write includes Read
   },
   defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"] },
 });
 ```
 
 - **Every member is under a tick now.** Nothing is left open to "everyone let in" by accident.
+- **Write gives `read`,** a tick, not Read's members again: one list, so the two can't drift apart. Chord takes the
+  closure, so a writer's `granted` holds `read`, `list`, `more`, `page` and `order` too.
 - **`version` stays 1** although the contract changed: until p4's first lasting deploy (the team's own p4; the test
   instance p4.mariozechner.at is wiped whenever that is simpler) stored data may be wiped and contracts change in place
   at version 1. From then on this change could not be a next version: `list`, `more` and `page` were members no tick
@@ -282,7 +289,8 @@ export const NotesKind = defineThing("notes.notes", {
   in version 1.
 - **`NotesPage` names its order,** because a page is a position in one order (the cursor below).
 - **New notebooks start with both ticks** for everyone and the agents. Groceries, linked since chapter 1, keeps its
-  rows: Write for Everyone here and the agents. Read is a new tick, so nobody holds it there yet (next section).
+  rows: Write for Everyone here and the agents. Read is a new tick: no row gives it there, though Write does (next
+  section).
 
 ### `store.ts`
 
@@ -503,7 +511,8 @@ function named(notes: readonly StoredNote[], persons: readonly { person: string;
 
 - **Members a tick gives are built only for granted callers.** `order: () => ...` and `list: () => ...` are builders:
   Chord (the layer under p4 that runs every object and its live reads) runs one only for a caller granted that member,
-  so its reads are declared only then. A write-only caller declares no read at all; a reader has no `add` to call.
+  so its reads are declared only then. A caller granted no tick that gives `list` (a drop box's Drop) declares no
+  read at all; a reader has no `add` to call.
   `implement` itself never checks a tick.
 - **`order` stays live** for a caller with Read even while the list sleeps (the Settings part watches only `order`).
   The list derives its arguments from the order, so `setOrder` restarts every open list at its first page.
@@ -544,9 +553,9 @@ import { memo, useMemo, useState } from "react";
 import type { Author, Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** The notebook: its notes for a reader, an add box for a writer, both for a caller with Read and Write. */
+/** The notebook: its notes for a reader, with an add box and each note's Edit and Delete for a writer. */
 export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
-  const read = withTicks(ref, "read");                         // undefined without Read
+  const read = withTicks(ref, "read");                         // typed | undefined; every drawn caller has Read
   const write = withTicks(ref, "write");                        // undefined without Write
   const list = useWatch(read?.list);                             // watching starts the list read on the server
   const action = useAction();
@@ -558,9 +567,7 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
   return (
     <section>
       {write && <AddNote onAdd={(text) => action.run((ctx) => write.add({ text }, ctx))} />}
-      {read === undefined ? (
-        <p>{t("writeOnly")}</p>
-      ) : list === undefined ? (
+      {list === undefined ? (
         <p>{t("loading")}</p>
       ) : list.rows.length === 0 ? (
         <p>{t("empty")}</p>
@@ -628,11 +635,12 @@ function AddNote({ onAdd }: { onAdd: (text: string) => void }) {
 }
 ```
 
-- **Four callers, one view:** Read and Write (Anna) get the list, the add box, Edit and Delete; Read only (Leo) gets
-  the list; Write only gets the add box and a line saying why there is no list; no tick means no view at all
-  (`thingPage` draws "denied").
-- **`useWatch(read?.list)`:** `useWatch(undefined)` is `undefined`, so a caller without Read watches nothing and the
-  server opens no list read for them.
+- **Two callers, one view:** Write (Anna, who reads through it) gets the list, the add box, Edit and Delete; Read only
+  (Leo) gets the list; no tick means no view at all (`thingPage` draws "denied"). Every caller the view is drawn for
+  holds Read, so the list needs no other branch.
+- **`useWatch(read?.list)`:** `withTicks` is typed `| undefined` (and answers `undefined` while the hold fails), and
+  `useWatch(undefined)` is `undefined`, so the view needs no branch for it: nothing is watched and the server opens no
+  list read.
 - **`withTicks(ref, "read")?.order`** in the Settings part: the same narrowing, for the one member it shows.
 - **A note added draws one row:** the server keeps every other note's object, `useAction().run` stays one function, and
   the handlers take the note's id, so each other row gets the props it had and `memo` skips it.
@@ -790,8 +798,8 @@ function find(things: readonly Notebook[], id: string, may: "read" | "write"): N
   members they give, so `granted.has("add")` would answer the same as `granted.has("write")`.
 - **One write tool with a tagged change** keeps the namespace at one tool per verb; each branch is a method Write
   gives, so one `withTicks(ref, "write")` covers them all.
-- **An agent with Write but not Read** gets `notes_list` and `notes_write` only: it may add to a drop box it can't
-  read.
+- **An agent with Write gets `notes_read` too:** Write includes Read, so `writable` is always within `readable`, and a
+  ✕ on the agent's Read alone takes no tool away.
 
 ## What happens when Anna withholds Leo's Write
 
@@ -804,14 +812,19 @@ function find(things: readonly Notebook[], id: string, may: "read" | "write"): N
 5. If Leo had an old tab that still drew an Edit button, its call would be refused: his object on the server has no
    `edit`, and the refusal shows as `action.error`.
 
-**And if Anna had withheld Read too.** Leo would hold no tick on Groceries. By rule 1 it would no longer exist for
-him: it leaves Family's list on his phone, and his open view shows "denied".
+**And if Anna had withheld Read instead.** With Write still given, Leo would keep Read: Write gives it, and a ✕
+withholds a tick on its own row only. His Read cell would show her ✕, still in effect, with "given by Write"; a greyed
+✓ means no row of his own, which is what clearing the ✕ gives back.
+
+**And if Anna had withheld both.** Leo would hold no tick on Groceries. By rule 1 it would no longer exist for him: it
+leaves Family's list on his phone, and his open view shows "denied".
 
 ## Recap
 
 | API | What it does |
 |---|---|
-| tick `{ label, for?, gives }` | one permission; `gives` names the members it grants ([reference](16-reference.md)) |
+| tick `{ label, for?, gives }` | one permission; `gives` names the members and ticks it grants ([reference](16-reference.md)) |
+| `write: { gives: ["read", ...] }` | an editing tick includes the reading one; writing without reading is a tick of its own (`drop`) |
 | the two rules | at least one tick lets a party in; its reference has what its ticks give plus every member no tick gives |
 | `defaultTicks: { everyone, agents }` with several ticks | where every route starts; a ✕ on a person's row takes a tick from them alone |
 | `withTicks(ref, ...ticks)` | the reference with the members those ticks give if all are granted, else `undefined`; on the page and in tools |

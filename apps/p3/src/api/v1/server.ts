@@ -48,6 +48,8 @@ export { Connection as DaemonConnection, openTerminal, RemoteError } from "@eare
 export { parse as parseYaml } from "yaml";
 export * from "../../../plugins/environments/contract.server.ts";
 export * from "../../../plugins/sessions/contract.server.ts";
+// A session's worker as the server starts it: the sessions plugin's waker, and the backup's catch-up.
+export { SessionStart } from "../../../plugins/sessions/contract.ts";
 // The things plugin's store and what a kind's server side needs; the index's handles stay out.
 export {
 	type CreateAnswer,

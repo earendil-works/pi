@@ -3,8 +3,9 @@
 // deletes, bulk writes, group commits) the list's value is a gapless, duplicate-free prefix of the true order, and the
 // whole order when `moreAfter` is false. `more` adds only inserts; a row moving to the top is one move; a list that
 // shows everything takes every row; a bulk write is in its commit's frame; other arguments switch in one frame to a
-// first page; a reload keeps the end; a failed run and a `more` beside a commit lose no loaded row. The model and the
-// earlier bugs: `list-model.test.ts`.
+// first page; a reload keeps the end; a failed run and a `more` beside a commit lose no loaded row. A whole list
+// (ERNDL-1411, no options) reads every row with no limit and follows commits as any window. The model and the earlier
+// bugs: `list-model.test.ts`.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -43,6 +44,7 @@ import { eq, exists } from "../../src/store/expression.ts";
 import { host } from "../../src/store/host-column.ts";
 import { query } from "../../src/store/query.ts";
 import { Read } from "../../src/store/read.ts";
+import { ReadPlan } from "../../src/store/read-plan.ts";
 import { ReadRefresh } from "../../src/store/reads.ts";
 import type { KeyedChange } from "../../src/store/skip.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
@@ -218,7 +220,10 @@ function serveStore(h: FacetHost, direction: "asc" | "desc" = "desc", probe: Sto
 /** The named query a screen lists. */
 type Listed = "ofGroup" | "ofOther" | "other.ofGroup" | "rows/of.Group" | "rows.of/Group";
 
-function serveScreen(h: FacetHost, first: number, probe: Probe, listed: Listed): void {
+/** A screen's pages: `first` rows each, or the whole list (`self.list` without options). */
+type Pages = number | "whole";
+
+function serveScreen(h: FacetHost, first: Pages, probe: Probe, listed: Listed): void {
 	h.serve(Screen, (_params, self) => {
 		probe.factories++;
 		const shown = self.writable("a");
@@ -233,7 +238,11 @@ function serveScreen(h: FacetHost, first: number, probe: Probe, listed: Listed):
 					: listed === "rows.of/Group"
 						? store["rows.of"].Group
 						: store.rows[listed];
-		const list = self.list("rows", [[named, args]], { first });
+		// A whole list has no `more`: the screen's answers `null`.
+		const list =
+			first === "whole"
+				? { ...self.list("rows", [[named, args]]), more: async () => null }
+				: self.list("rows", [[named, args]], { first });
 		return {
 			list: list.value,
 			more: (ctx) => list.more(ctx),
@@ -250,16 +259,16 @@ const storePlugin = (direction?: "asc" | "desc", probe?: StoreProbe): Plugin => 
 	name: "@test/store",
 	facet: defineFacet((h) => serveStore(h, direction, probe)),
 });
-const screenPlugin = (first: number, probe: Probe = { factories: 0 }, listed: Listed = "ofGroup"): Plugin => ({
+const screenPlugin = (first: Pages, probe: Probe = { factories: 0 }, listed: Listed = "ofGroup"): Plugin => ({
 	name: "@test/screen",
 	facet: defineFacet((h) => serveScreen(h, first, probe, listed)),
 });
 
 /**
- * A host with the store and a screen of pages of `first` rows listing `listed`; `seed` rows of group "a" touched at
- * their id.
+ * A host with the store and a screen of pages of `first` rows (or whole) listing `listed`; `seed` rows of group "a"
+ * touched at their id.
  */
-async function hosted(first: number, seed: number, probe?: Probe, storeProbe?: StoreProbe, listed?: Listed) {
+async function hosted(first: Pages, seed: number, probe?: Probe, storeProbe?: StoreProbe, listed?: Listed) {
 	const store: ChordStore = await memoryStore();
 	const host: Host = createHost({ store, onError: () => {} });
 	const plugins = { store: storePlugin(undefined, storeProbe), screen: screenPlugin(first, probe, listed) };
@@ -529,6 +538,140 @@ describe("pages", () => {
 	});
 });
 
+describe("a whole list over a named query (ERNDL-1411)", () => {
+	/** The limits of the selects and the number of keyed statements `read`'s plan makes from now on. */
+	function counted(store: ChordStore): { readonly limits: number[]; paired: number } {
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const plan = read!.plan;
+		const counts = { limits: [] as number[], paired: 0 };
+		const select = plan.select.bind(plan);
+		plan.select = (range) => {
+			counts.limits.push(range.limit);
+			return select(range);
+		};
+		const paired = plan.paired.bind(plan);
+		plan.paired = (...args) => {
+			counts.paired++;
+			return paired(...args);
+		};
+		return counts;
+	}
+
+	it("reads every row in its first run, with no limit: no end, moreAfter false", async () => {
+		const limits: number[] = [];
+		const select = ReadPlan.prototype.select;
+		ReadPlan.prototype.select = function (range) {
+			limits.push(range.limit);
+			return select.call(this, range);
+		};
+		try {
+			const { screen, close } = await hosted("whole", 60);
+			const all = Array.from({ length: 60 }, (_, at) => 60 - at);
+			expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([all, false]);
+			expect(limits).toEqual([-1]);
+			await close();
+		} finally {
+			ReadPlan.prototype.select = select;
+		}
+	});
+
+	it("follows a keyed write by its rows: one keyed statement, no run", async () => {
+		const { rows, screen, store, close } = await hosted("whole", 60);
+		const counts = counted(store);
+		await rows.touch({ id: 5, at: 500 }, context);
+		await rows.write([{ put: { id: 61, group: "a", touched: 30 } }], context);
+		expect(counts).toEqual({ limits: [], paired: 2 });
+		const all = Array.from({ length: 60 }, (_, at) => 60 - at).filter((id) => id !== 5);
+		all.splice(all.indexOf(30), 0, 61);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[5, ...all], false]);
+		await close();
+	});
+
+	it("runs whole, with no limit, for a write that names no row and for many written rows", async () => {
+		const { rows, screen, store, close } = await hosted("whole", 10);
+		await rows.write([{ put: { id: 50, group: "b", touched: 50 } }], context);
+		const counts = counted(store);
+		const bulk = Array.from({ length: 20 }, (_, at) => ({ put: { id: 100 + at, group: "a", touched: 1000 + at } }));
+		await rows.write(bulk, context);
+		const expected = [...bulk.map(({ put }) => put.id).reverse(), 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([expected, false]);
+		await rows.clear("a", context);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[], false]);
+		// The twenty: eight followed by key, the ninth past `max(8, rows / 8)` runs it; the bulk delete runs it
+		// at once.
+		expect(counts).toEqual({ limits: [-1, -1], paired: 8 });
+		await close();
+	});
+
+	// Round 1 (Astra): an eighth of the rows is followed by key in one step; one written row more runs it whole.
+	it("follows up to an eighth of its rows by key in one step, and runs whole past that", async () => {
+		const { rows, screen, store, close } = await hosted("whole", 128);
+		const counts = counted(store);
+		const written = (count: number, touched: number) =>
+			Array.from({ length: count }, (_, at) => ({ put: { id: at + 1, group: "a", touched: touched + at } }));
+		await rows.write(written(16, 200), context);
+		expect(counts).toEqual({ limits: [], paired: 16 });
+		await rows.write(written(17, 400), context);
+		expect(counts).toEqual({ limits: [-1], paired: 32 });
+		const touchedLast = Array.from({ length: 17 }, (_, at) => 17 - at);
+		const rest = Array.from({ length: 111 }, (_, at) => 128 - at);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[...touchedLast, ...rest], false]);
+		await close();
+	});
+
+	// Round 1 (Opus S1, Astra): the whole list's object kept "no end", and a paged successor read every row through it.
+	it("keeps no end: its object's successor reading pages opens a first page", async () => {
+		const { screen, host, plugins, close } = await hosted("whole", 10);
+		expect(ids(screen.list.value)).toHaveLength(10);
+		await host.reload([plugins.store, screenPlugin(3)], context);
+		await flushed();
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[10, 9, 8], true]);
+		await screen.more(context);
+		expect(ids(screen.list.value)).toEqual([10, 9, 8, 7, 6, 5]);
+		await close();
+	});
+
+	// Round 2 (Astra must): the end paged code kept was forgotten only once the whole list published a value; one whose
+	// first read failed left it to the next paged successor.
+	it("forgets an end paged code kept from its declaration, also when its first read fails", async () => {
+		// Row 1 sorts last: neither the two pages nor a first page reads it; the whole list's first run does, and
+		// fails.
+		const { screen, host, plugins, close } = await hosted(2, 10, undefined, { unmapped: 1 });
+		await screen.more(context);
+		expect(ids(screen.list.value)).toEqual([10, 9, 8, 7]);
+		expect((await host.reload([plugins.store, screenPlugin("whole")], context)).failed).toEqual([]);
+		await flushed();
+		expect(screen.state.value.kind).toBe("failed");
+		expect((await host.reload([plugins.store, screenPlugin(2)], context)).failed).toEqual([]);
+		await flushed();
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[10, 9], true]);
+		await close();
+	});
+
+	it("forgets an end paged code kept before it: pages, whole, then pages again is a first page", async () => {
+		const { screen, host, plugins, close } = await hosted(3, 10);
+		await screen.more(context);
+		expect(ids(screen.list.value)).toEqual([10, 9, 8, 7, 6, 5]);
+		await host.reload([plugins.store, screenPlugin("whole")], context);
+		await flushed();
+		expect(ids(screen.list.value)).toHaveLength(10);
+		await host.reload([plugins.store, screenPlugin(3)], context);
+		await flushed();
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[10, 9, 8], true]);
+		await close();
+	});
+
+	it("reads every row when its object's successor reads it whole after pages: the kept end is ignored", async () => {
+		const { screen, host, plugins, close } = await hosted(3, 10);
+		await screen.more(context);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[10, 9, 8, 7, 6, 5], true]);
+		await host.reload([plugins.store, screenPlugin("whole")], context);
+		await flushed();
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[10, 9, 8, 7, 6, 5, 4, 3, 2, 1], false]);
+		await close();
+	});
+});
+
 describe("arguments that follow a value", () => {
 	// Round 3 (Astra 3): a switch's first load was dropped for a commit's run waiting for adoption; the commit was
 	// refused, and the list stayed on the old arguments.
@@ -692,7 +835,7 @@ describe("reload", () => {
 });
 
 describe("declaration and memory", () => {
-	it("refuses a list without a name, a second list of a name, no page size, and several sources", async () => {
+	it("refuses a list without a name, a second list of a name, options without a page size, and several sources", async () => {
 		const store = await memoryStore();
 		const host = createHost({ store, onError: () => {} });
 		const thrown: string[] = [];
@@ -721,7 +864,7 @@ describe("declaration and memory", () => {
 		await host.get(Bad, {}, context);
 		expect(thrown).toEqual([
 			"app.bad: self.list: a list has a name",
-			"app.bad: self.list: { first: n } is required, a positive integer",
+			"app.bad: self.list: { first: n } is a positive integer; omit the options for a whole list",
 			"app.bad: self.list: a reference's ordered member, or one source, [[namedQuery, args]]",
 			'app.bad: list "a" is declared twice',
 		]);

@@ -10,14 +10,17 @@ import {
 	local,
 	method,
 	obj,
+	opt,
 	remote,
 	type Schema,
+	schemaFingerprint,
 	str,
 	union,
 	whileFollowed,
 } from "../../src/contracts/index.ts";
 import { NORMAL_FORM_VERSION } from "../../src/contracts/internal.ts";
 import type { Params } from "../../src/contracts/params.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { tickLabel } from "../support.ts";
 
 const Server = hostKind("server");
@@ -99,6 +102,35 @@ describe("fingerprints", () => {
 		const a = remote("a", { version: 1, params: {}, hostAddress: () => Server() });
 		const b = remote("b", { version: 7, params: {}, hostAddress: () => Server() });
 		expect(a.fingerprint).toBe(b.fingerprint);
+	});
+});
+
+describe("schemaFingerprint", () => {
+	it("gives a schema built anew with the same shape the same fingerprint, a changed shape another", () => {
+		const summary = () => obj({ turns: int(), title: str({ max: 80 }) });
+		expect(schemaFingerprint(summary(), "s")).toBe(schemaFingerprint(summary(), "s"));
+		expect(schemaFingerprint(obj({ turns: int(), title: str() }), "s")).not.toBe(schemaFingerprint(summary(), "s"));
+		expect(schemaFingerprint(obj({ turns: int(), words: str({ max: 80 }) }), "s")).not.toBe(
+			schemaFingerprint(summary(), "s"),
+		);
+	});
+
+	it("is a document's fingerprint", () => {
+		const schema = obj({ turns: int(), title: opt(str()) });
+		const Notes = defineDocument("notes", { schema, version: 1, initial: () => ({ turns: 0 }) });
+		expect(schemaFingerprint(schema, "notes")).toBe(Notes.fingerprint);
+	});
+
+	it("tells an optional field from a required one", () => {
+		expect(schemaFingerprint(obj({ turns: opt(int()) }), "s")).not.toBe(
+			schemaFingerprint(obj({ turns: int() }), "s"),
+		);
+	});
+
+	it("throws for a schema outside the vocabulary, naming it", () => {
+		expect(() =>
+			schemaFingerprint({ type: "object", if: { type: "string" } } as unknown as Schema, "test.chat"),
+		).toThrow(/test\.chat/);
 	});
 });
 

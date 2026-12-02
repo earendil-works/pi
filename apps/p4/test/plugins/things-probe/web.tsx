@@ -1,9 +1,9 @@
-// The things components' probe page (`plugins/things/test/*-view tests`): the page's one slot showing one component
-// as written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `what`, `who`, `add`, `add-and-open`
-// (its `onAdded` navigating to the thing made), `manage-what`, `manage-share`, `who-may-cards` (Who may of `t` with
-// `layout="cards"`, in a slot 300 px wide), `from`, `button`) on workspace `w` (thing `t`, `of=notes` where it
-// narrows); a dialog's close and add are shown (`[data-closed]`, `[data-added]`). Test code: plain elements around the
-// components.
+// The things components' probe page (`plugins/things/test/*-view tests`): the page's one slot showing one component as
+// written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `what`, `who`, `add`, `add-and-open` (its
+// `onAdded` navigating to the thing made), `manage-what`, `manage-share`, `two-dialogs` (What is here's Manage and Add,
+// each behind its own button), `who-may-cards` (Who may of `t` with `layout="cards"`, in a slot 300 px wide), `from`,
+// `button`) on workspace `w` (thing `t`, `of=notes` where it narrows); a dialog's close and add are shown
+// (`[data-closed]`, `[data-added]`). Test code: plain elements around the components.
 
 import { defineFacet, NotesKind, type Origin } from "@earendil-works/p4/v1";
 import {
@@ -19,7 +19,7 @@ import {
 	WhatIsHere,
 	WhoIsHere,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, ThingsProbe);
@@ -83,6 +83,21 @@ function Probe({
 			);
 		case "manage-what":
 			return <Dialog render={(close) => <ManageDialog onClose={close} part="what" workspace={w} />} />;
+		case "two-dialogs":
+			return (
+				<>
+					<Dialog
+						closed
+						name="manage"
+						render={(close) => <ManageDialog onClose={close} part="what" workspace={w} />}
+					/>
+					<Dialog
+						closed
+						name="add"
+						render={(close, added) => <AddThing onAdded={added} onClose={close} workspace={w} />}
+					/>
+				</>
+			);
 		case "manage-share":
 			return <Dialog render={(close) => <ManageDialog onClose={close} part="share" thing={t} workspace={w} />} />;
 		case "who-may-cards":
@@ -100,16 +115,25 @@ function Probe({
 	}
 }
 
-/** A dialog, open until it closes (`[data-closed]`); what it added is shown (`[data-added]`). */
+/**
+ * A dialog, open until it closes (`[data-closed]`), a button opening it again (`[data-open-dialog]`); what it added is
+ * shown (`[data-added]`); `[data-dialog-effects]` counts the commits whose effects ran, the dialog's own first (React
+ * runs a sibling's effects after those of the one before it), so a test waits for a dialog's open to have been asked.
+ * `name` tells two apart (the attributes' value); `closed` starts it closed.
+ */
 function Dialog({
 	render,
+	name = "",
+	closed = false,
 }: {
 	readonly render: (close: () => void, added: (thing: string) => void) => React.ReactNode;
+	readonly name?: string;
+	readonly closed?: boolean;
 }) {
-	const [state, setState] = useState<{ open: boolean; added: string }>({ open: true, added: "" });
+	const [state, setState] = useState<{ open: boolean; added: string }>({ open: !closed, added: "" });
 	return (
 		<>
-			<button type="button" data-open-dialog onClick={() => setState({ ...state, open: true })}>
+			<button type="button" data-open-dialog={name} onClick={() => setState({ ...state, open: true })}>
 				open
 			</button>
 			{state.open ? (
@@ -118,9 +142,20 @@ function Dialog({
 					(added) => setState({ open: false, added }),
 				)
 			) : (
-				<p data-closed />
+				<p data-closed={name} />
 			)}
-			<p data-added>{state.added}</p>
+			<p data-added={name}>{state.added}</p>
+			<EffectsRan name={name} />
 		</>
 	);
+}
+
+/** Counts its commits on `[data-dialog-effects]` once their effects ran (see `Dialog`). */
+function EffectsRan({ name }: { readonly name: string }) {
+	const marker = useRef<HTMLParagraphElement>(null);
+	useEffect(() => {
+		const element = marker.current!;
+		element.dataset.dialogEffects = String(Number(element.dataset.dialogEffects ?? "0") + 1);
+	});
+	return <p data-dialog-effects-of={name} hidden ref={marker} />;
 }

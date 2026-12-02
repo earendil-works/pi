@@ -15,6 +15,9 @@ export const messages = defineMessages("things", {
 		// A denied target names nothing: no name, kind or icon of it reaches the page (the hidden-names rule).
 		notAvailable: "Not available",
 		noView: "Nothing here shows this yet.",
+		// A screen names a World view no plugin registers now (its plugin uninstalled, or not yet loaded).
+		worldViewUnknown: "This list isn't available.",
+		worldViewOwners: "Only an owner may see this list.",
 		catchingUp: "This was just updated. Try again in a moment.",
 		tickNotFor: (tick: string, party: string) => `${tick} cannot be given to ${party}.`,
 		// No workspace named: the person may not be present where the thing is linked (decision 96).
@@ -37,7 +40,9 @@ export const messages = defineMessages("things", {
 		notMadeHere: "This kind of workspace can't be made here.",
 		oneHere: "There is one here already.",
 		lastLink: "This is its last place now: removing it here deletes it.",
-		notWorkspaceBelow: "This is not a workspace right below.",
+		notWorkspaceBelow: "This is not a workspace below this one.",
+		stillMaking: "This is still being set up. Try again in a moment.",
+		restoreFromNearest: "Restore this from the nearest workspace above it that isn't archived.",
 		mayNotMove: "To move this you need Link here and where it is now.",
 		makeRefused: "This could not be made: something changed meanwhile. Try again.",
 		aThing: "A thing",
@@ -51,6 +56,17 @@ export const messages = defineMessages("things", {
 			"Managing people and ticks goes to a person, a group or one session's agent, not to all agents.",
 		ownerManageTicks: "An owner's Manage ticks can't be taken away.",
 		notHere: "This is not here.",
+		whoMayNeedsManage: "Changing this needs Manage ticks here.",
+		whoMayVetoed: "Withheld for agents.",
+		whoMayMaker: "Given as maker.",
+		whoMayDefault: "Kind default.",
+		whoMayOther: "Given by another source.",
+		whoMayOwner: "Given to owners.",
+		whoMayEveryone: "Given to Everyone here.",
+		whoMayAgents: "Given to all agents.",
+		whoMayGroup: (group: string) => `Given to ${group}.`,
+		whoMayTick: (tick: string) => `Given by ${tick}.`,
+		makeRetired: "Nothing installed makes this any more: its grant can only be removed.",
 		close: "Close",
 	},
 });

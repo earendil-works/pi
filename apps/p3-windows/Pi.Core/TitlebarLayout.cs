@@ -31,7 +31,7 @@ public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<Physic
 	public SafeAreas? Areas { get; private set; }
 
 	/// <summary>The caption given last.</summary>
-	public PhysicalRect[] Caption { get; private set; } = [];
+	PhysicalRect[] caption = [];
 
 	/// <summary>Takes what the window measured: the safe areas and the caption again, if it changed.</summary>
 	public void Measure(WindowMeasure next)
@@ -73,8 +73,8 @@ public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<Physic
 	{
 		if (Areas is null) return;
 		var rects = CaptionRegions.Physical(CaptionRegions.Of(Areas.TitlebarArea, controls), pixels);
-		if (rects.SequenceEqual(Caption)) return;
-		Caption = rects;
+		if (rects.SequenceEqual(caption)) return;
+		caption = rects;
 		captionChanged(rects);
 	}
 }

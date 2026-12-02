@@ -123,7 +123,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 | admission | `SeAccessCheck` at handle open | the granted rights recorded with the reference |
 | held reference | a handle | opened at `{ workspace, thing }` |
 | session | a process, with its directory | one id: the directory, the process, the token's SID, the data folder |
-| the agent thing (Read, Send, Stop, Model & location, Archive) | the process object and its rights (`PROCESS_QUERY_INFORMATION`, `PROCESS_TERMINATE`, ...) | was "session ticks" on the session itself; now a fixed thing in the session, served on the server |
+| the agent thing (Read, Send, Stop, Configure, Archive subagents) | the process object and its rights (`PROCESS_QUERY_INFORMATION`, `PROCESS_TERMINATE`, ...) | was "session ticks" on the session itself; now a fixed thing in the session, served on the server |
 | worker | the process's address space and runtime, DLLs mapped in | every plugin's worker facet in every worker, state private to each |
 | harness, harness part | the user-mode runtime; a type's DLL | turns handles into tools |
 | code mode | a script interpreter inside the process | its calls use the process's handles and token |

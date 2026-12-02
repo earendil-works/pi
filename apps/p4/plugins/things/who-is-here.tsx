@@ -24,6 +24,7 @@ import { useDialog } from "./dialog.ts";
 import { FoldedRows } from "./folded-rows.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
+import { usePartyLabel } from "./party-label.ts";
 import { PartyPicker } from "./party-picker.tsx";
 
 /** Who is here in `workspace`. */
@@ -35,11 +36,12 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 	const info = useWatch(ws?.info);
 	const manage = ws && withTicks(ws, "managePeople");
 	const people = useWorkspacePeople(workspace);
+	const label = usePartyLabel();
 	const action = useAction();
 	const [dialog, setDialog] = useState<"add" | "group" | "invite" | undefined>(undefined);
 	const row = (party: PartyRow) => (
 		<li className={styles.row} data-narrow={narrow ? "" : undefined} data-things-party={party.key} key={party.key}>
-			<span className={styles.name}>{party.label}</span>
+			<span className={styles.name}>{label(party.party, party.label)}</span>
 			{party.from.kind === "here" ? null : <FromLabel origin={party.from} />}
 			{manage === undefined ? null : party.from.kind === "here" ? (
 				// A session's own agent stays in its session.
@@ -155,7 +157,7 @@ function AddPerson({
 							sheet.close();
 						})
 					}
-					purpose="party"
+					purpose="people"
 					workspace={workspace}
 				/>
 				<ActionError text={action.error} />

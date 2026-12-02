@@ -1,7 +1,7 @@
 // The safe areas the app gives the page: where the window's caption buttons cover it, and how the window's title bar
 // becomes them. The shape is the host bridge's (`apps/p3/plugins/host-bridge/bridge.ts`, `SafeAreas`): the insets, the
 // Window Controls Overlay's titlebar area and each control's rectangle by id. Every length is in the page's CSS pixels
-// (the web view fills the window; a CSS pixel is a DIP times the text scale: `Pi/PiWindow.xaml.cs`, "Lengths"). The
+// (the web view fills the window; a CSS pixel is a DIP times the text scale: `TitlebarLayout.cs`, "Lengths"). The
 // page applies them; the app only measures and sends them.
 using System.Text;
 using System.Text.Json;

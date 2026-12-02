@@ -52,7 +52,7 @@ describe("the things plugin on the server", () => {
 					["look", "people", ["doLook"]],
 					["moderate", "all", ["doModerate", "notes"]],
 					["read", "all", ["doRead"]],
-					["write", "all", ["doWrite"]],
+					["write", "all", ["doWrite", "read"]],
 				],
 			);
 			assert.deepEqual(board.ticks[0]?.label, { namespace: "test", key: "bash", params: [] });

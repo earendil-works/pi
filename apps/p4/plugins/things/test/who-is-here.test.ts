@@ -1,63 +1,47 @@
 // Who is here (`who-is-here.tsx`) and the invite dialog (`invite-dialog.tsx`) in a browser, on the real store with the
-// people list from the things fixtures: a Manage people holder gets the rows' switches (from above), Take out (put in
-// here; never a session's own agent there), the default "Show people from above", Make group (made through the real
-// store), Add (the picker; a put-in the store refuses shows its message), Invite (the link answered); a reader without
-// Manage people gets the rows only. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// people list the World serves: a Manage people holder gets the rows' switches (from above), Take out (put in here;
+// never a session's own agent there), the default "Show people from above", Make group (made through the real store),
+// Add (the picker; a put-in the store refuses at its turn shows its message), Invite (the link answered; a name typed
+// at once after it opens kept, at both widths); a reader
+// without Manage people gets the rows only, an agent they may not name as "an agent"; a guest sees only their own row.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
-import { onEveryPage, type PageWorld, pageWorld } from "./page-world.ts";
+import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BY } from "./hooks-world.ts";
+import { gatedFrames, gateFrames, onEveryPage, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
 
-/** Team's people: Anna put in here, Leo from above (hidden), Kids a group from above. */
-const people = (w: PageWorld) =>
-	w.list("things.people-list", { workspace: w.team }, [
-		{
-			party: { kind: "agent", session: w.team },
-			key: `agent/${w.team}`,
-			label: "Team's agent",
-			sort: "team's agent",
-			from: { kind: "here" },
-			hidden: false,
-		},
-		{
-			party: w.party,
-			key: `person/${w.page.as.id}`,
-			label: "Anna",
-			sort: "anna",
-			from: { kind: "here" },
-			hidden: false,
-		},
-		{
-			party: { kind: "group", group: "kids" },
-			key: "group/kids",
-			label: "Kids",
-			sort: "kids",
-			from: { kind: "aboveUnnamed" },
-			hidden: false,
-		},
-		{
-			party: { kind: "person", person: "leo" },
-			key: "person/leo",
-			label: "Leo",
-			sort: "leo",
-			from: { kind: "aboveUnnamed" },
-			hidden: true,
-		},
-	]);
+/**
+ * Team's people, put in through the store: Team's own agent and Anna here; from Pi the group Kids, Leo (hidden in
+ * Team) and the agent of Elsewhere, a session Anna isn't in (no name for her: "an agent"). Answers their keys.
+ */
+async function people(w: PageWorld): Promise<{ kids: string; leo: string; elsewhere: string }> {
+	const team = { kind: "agent", session: w.team } as const;
+	await w.putIn(team, w.team);
+	const kids = await w.group("Kids", w.pi);
+	const leo = await w.person("Leo", w.pi);
+	await w.hide({ kind: "party", party: { kind: "person", person: leo } });
+	const elsewhere = await w.store((store, ctx) =>
+		store.makeWorkspace({ kind: "things.plain", workspace: w.pi, name: "Elsewhere", input: {}, by: BY }, ctx),
+	);
+	await w.putIn({ kind: "agent", session: elsewhere }, w.pi);
+	return { kids: `group/${kids}`, leo: `person/${leo}`, elsewhere: `agent/${elsewhere}` };
+}
 
 describe("Who is here", { skip: BROWSER_SKIP }, () => {
 	it("a Manage people holder's switches, Take out, default, Make group, Add and Invite", async () => {
 		const w = await pageWorld({ ticks: ["managePeople"] });
 		try {
-			await people(w);
+			const { kids, leo } = await people(w);
+			await w.recordFrames();
 			await w.probe("who");
-			await w.shows(`[data-things-party="group/kids"] [data-things-hide-party="group/kids"]`);
+			await w.shows(`[data-things-party="${kids}"] [data-things-hide-party="${kids}"]`);
 			await w.shows(`[data-things-party="person/${w.page.as.id}"] [data-things-take-out]`);
 			assert.ok(await w.gone(`[data-things-party="agent/${w.team}"] [data-things-take-out]`), "its own agent stays");
-			assert.ok(await w.gone(`[data-things-party="person/leo"]`), "hidden: folded");
+			assert.ok(await w.gone(`[data-things-party="${leo}"]`), "hidden: folded");
 			await w.page.browser.click(`[data-things-hidden-fold="people"]`);
-			await w.shows(`[data-things-party="person/leo"]`);
+			await w.shows(`[data-things-party="${leo}"]`);
 			await w.shows("[data-things-shows-people]");
 			// Make group: through the real store, then the sheet closes.
 			await w.page.browser.click("[data-things-make-group]");
@@ -68,17 +52,33 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 				(await store.groups.all.page({}, 100, ctx)).items.map((row) => row.name),
 			);
 			assert.ok(groups.includes("Kids club"));
-			// Add: the picker's party; the store refuses one it doesn't offer, and the sheet says why.
-			await w.list("things.picker-list", { workspace: w.team, query: "", purpose: "party" }, [
-				{ party: { kind: "person", person: "nobody" }, key: "person/nobody", label: "Nobody", sort: "nobody" },
-			]);
+			// Add: the picker's party (Nobody, in Team's child Sub); taken out of Sub while the put-in is on its way, it
+			// is no longer offered: the store refuses the put-in at its turn, and the sheet says why.
+			const sub = await w.store((store, ctx) =>
+				store.makeWorkspace({ kind: "things.plain", workspace: w.team, name: "Sub", input: {}, by: BY }, ctx),
+			);
+			const nobody = await w.person("Nobody", sub);
 			await w.page.browser.click("[data-things-add-person]");
-			await w.page.browser.click(`[data-things-pick="person/nobody"]`);
+			await w.shows(`[data-things-pick="person/${nobody}"]`);
+			// The put-in call is the first frame naming Nobody (calls name their method by number).
+			await gateFrames(w.page, nobody);
+			await w.page.browser.click(`[data-things-pick="person/${nobody}"]`);
+			await gatedFrames(w.page);
+			await w.store((store, ctx) =>
+				store.removeParty({ workspace: sub, party: { kind: "person", person: nobody } }, ctx),
+			);
+			await releaseFrames(w.page);
 			await w.shows("[data-things-add-person-sheet] [data-things-error]");
 			await w.page.browser.back();
+			// The sheet's entry gone before the next opens (an open asked during the traversal back is made after it).
+			await w.page.browser.wait(
+				`document.querySelector("[data-sheet-frame]") === null && history.state?.p4sheet === undefined`,
+			);
 			// Invite: the link answered.
-			await w.list("things.picker-list", { workspace: w.team, query: "", purpose: "inviteGroup" }, []);
 			await w.page.browser.click("[data-things-invite-open]");
+			// Clicked once the sheet stopped moving in: the driver's click aims at where the field is when it reads it (a
+			// focus taken while it opens is kept: the cases below).
+			await w.page.browser.settled("[data-sheet-frame]");
 			await w.page.browser.type("[data-things-invite-name]", "Kim");
 			await w.page.browser.click(`[data-things-invite-role="guest"]`);
 			await w.page.browser.click("[data-things-invite-go]");
@@ -94,9 +94,12 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 	it("a reader without Manage people: the rows only (on a phone)", async () => {
 		const w = await pageWorld({ viewport: PHONE });
 		try {
-			await people(w);
+			const { kids, elsewhere } = await people(w);
 			await w.probe("who");
-			await w.shows(`[data-things-who-is-here][data-things-held] [data-things-party="group/kids"][data-narrow]`);
+			await w.shows(`[data-things-who-is-here][data-things-held] [data-things-party="${kids}"][data-narrow]`);
+			await w.page.browser.wait(
+				`document.querySelector('[data-things-party="${elsewhere}"]')?.textContent.includes("an agent")`,
+			);
 			for (const control of [
 				"[data-things-hide-party]",
 				"[data-things-take-out]",
@@ -112,36 +115,52 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
+// A field focused the moment the Invite sheet appears keeps the focus and its keys as the sheet opens (a tap while it
+// opens; the driver's click waits for it to stop moving, the case above).
+describe("the Invite sheet as it opens", { skip: BROWSER_SKIP }, () => {
+	for (const [form, viewport] of [
+		["phone", PHONE],
+		["desktop", DESKTOP],
+	] as const) {
+		it(`keeps a name typed at once after it opens (${form})`, async () => {
+			const w = await pageWorld({ ticks: ["managePeople"], viewport });
+			try {
+				await w.probe("who");
+				await w.shows("[data-things-invite-open]");
+				// The field takes the focus the moment it appears, as a tap while the sheet opens does: before the
+				// frame's own focus move, which must leave it there.
+				await w.page.browser.evaluate(`void new MutationObserver((_, observer) => {
+					const field = document.querySelector("[data-things-invite-name]");
+					if (field === null) return;
+					field.focus();
+					observer.disconnect();
+				}).observe(document.body, { childList: true, subtree: true })`);
+				await w.page.browser.click("[data-things-invite-open]");
+				await w.page.browser.settled("[data-sheet-frame]");
+				await w.page.browser.call("Input.insertText", { text: "Kim" });
+				await w.page.browser.wait(`document.querySelector("[data-things-invite-name]").value === "Kim"`);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+});
+
 describe("Who is here on every page", { skip: BROWSER_SKIP }, () => {
 	onEveryPage("who-is-here", async (w, role) => {
-		const me = {
-			party: w.party,
-			key: `person/${w.page.as.id}`,
-			label: "Me",
-			sort: "me",
-			from: { kind: "here" },
-			hidden: false,
-		} as const;
-		const leo = {
-			party: { kind: "person", person: "leo" },
-			key: "person/leo",
-			label: "Leo",
-			sort: "leo",
-			from: { kind: "here" },
-			hidden: false,
-		} as const;
-		// As the World answers: a guest sees no other members, only their own row.
-		await w.list("things.people-list", { workspace: w.team }, role === "guest" ? [me] : [me, leo]);
+		const me = `person/${w.page.as.id}`;
+		const leo = `person/${await w.person("Leo")}`;
 		await w.probe("who");
 		// Absence is read only once the workspace's reference is in (the controls come from it); the rows are one list's.
-		await w.shows(`[data-things-who-is-here][data-things-held] [data-things-party="${me.key}"]`);
-		assert.equal(await w.gone(`[data-things-party="person/leo"]`), role === "guest");
+		// The owner isn't put into Team: the member's own row, and a guest's (no one else's: they see no other members).
+		await w.shows(`[data-things-who-is-here][data-things-held] [data-things-party="${role === "owner" ? leo : me}"]`);
+		assert.equal(await w.gone(`[data-things-party="${leo}"]`), role === "guest");
 		if (role !== "owner") {
 			assert.ok(await w.gone("[data-things-invite-open]"));
 			return;
 		}
 		await w.shows("[data-things-invite-open]");
-		await w.list("things.picker-list", { workspace: w.team, query: "", purpose: "inviteGroup" }, []);
 		await w.page.browser.click("[data-things-invite-open]");
 		await w.page.browser.type("[data-things-invite-name]", "Kim");
 		await w.page.browser.click("[data-things-invite-go]");

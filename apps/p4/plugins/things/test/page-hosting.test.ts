@@ -6,18 +6,19 @@
 // "Not available", naming nothing, for a target not let in, a view that never nests and a view not registered; closing
 // a tab replaces the history entry; a target denied to the reader is denied in its Settings face as in its view (both
 // deep links); on a phone a chip switch pushes and a swipe acts on the innermost grid only; sheets through the page
-// host (nested Back, a pick finishing them, a reload and Forward never reopening one); person, group and thing targets
-// render from `Locate`'s row (the things fixtures), a revoke turning them "Not available" live, a bare row giving a
-// Manage ticks holder its Settings face and others nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// host (the open sheets one entry: an inner close closes only it, Back both; a pick takes their entry; a reload and
+// Forward never reopening one); person, group and thing targets render from `Locate`'s row (the World's, over the real
+// store), taking them out or withholding Hide turning them "Not available" live, a bare row giving a Manage ticks holder
+// its Settings face and others nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, NotesKind, type ThingListRow, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
-import { at, BY, locate, paging } from "./test-app-page.ts";
+import { at, BY, paging, personOf } from "./test-app-page.ts";
 
 const NOT_AVAILABLE = `document.querySelector("[data-things-not-available]") !== null`;
 
@@ -132,17 +133,11 @@ WebSocket.prototype.send = function (data) {
 	});
 
 	it("a guest taken out of the opened workspace is denied, live", async () => {
-		await paging("kim", async (page, { A, C }) => {
+		await paging("kim", async (page, tree, writes) => {
+			const { A, C } = tree;
 			await page.open(`/w/${A}/${C}?view=test-app.app`);
 			await shows(page, `[data-child-pane="${C}"]`);
-			await page.server.host.root(
-				async (ctx) =>
-					(await ctx.get(ThingsStore, {})).removeParty(
-						{ workspace: C, party: { kind: "person", person: "kim" } },
-						ctx,
-					),
-				context,
-			);
+			await writes.takeOut(personOf(tree, "kim"), C);
 			await page.browser.wait(NOT_AVAILABLE);
 		});
 	});
@@ -239,7 +234,7 @@ describe("HostedView in the tabs host", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("sheets through the page host", { skip: BROWSER_SKIP }, () => {
-	it("Back closes the topmost; a pick pops both, then navigates; a reload or Forward never reopens one", async () => {
+	it("the open sheets are one entry: an inner close closes only it, Back both; a pick takes their entry; a reload or Forward never reopens one", async () => {
 		await paging("anna", async (page, { A }) => {
 			const base = `/w/${A}?view=test-app.sheets`;
 			await page.open(base);
@@ -252,12 +247,15 @@ describe("sheets through the page host", { skip: BROWSER_SKIP }, () => {
 			const gone = (id: string) => page.browser.wait(`document.querySelector('[data-sheet="${id}"]') === null`);
 			await open("a");
 			await open("b");
-			assert.equal((await page.browser.history()).urls.length, length + 2);
+			assert.equal((await page.browser.history()).urls.length, length + 1, "one entry for both");
 			await at(page, base);
-			await page.browser.back();
+			await page.browser.click("[data-sheet-close]");
 			await gone("b");
 			await shows(page, `[data-sheet="a"]`);
+			assert.equal((await page.browser.history()).urls.length, length + 1, "the inner close moves nothing");
+			await open("b");
 			await page.browser.back();
+			await gone("b");
 			await gone("a");
 			await open("a");
 			await open("b");
@@ -284,99 +282,46 @@ describe("sheets through the page host", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
-	const party = (key: string, label: string) => ({
-		key,
-		label,
-		sort: label,
-		from: { kind: "here" as const },
-		hidden: false,
-	});
-	const row = (letIn: boolean, hidden = false): ThingListRow & { onlyHere: boolean } => ({
-		thing: "t1",
-		kind: NotesKind.name,
-		implements: "",
-		name: "Plans",
-		sort: "plans",
-		view: null,
-		from: { kind: "here" },
-		hidden,
-		available: true,
-		letIn,
-		fixed: false,
-		onlyHere: false,
-	});
-
-	it("a person and a group render from Locate's row, with their view written in; a revoke makes them unavailable live", async () => {
-		await paging(
-			"anna",
-			async (page, { A }) => {
-				await locate(
-					page,
-					A,
-					{ person: "kim" },
-					{
-						kind: "ready",
-						placement: "people",
-						path: [],
-						row: { party: { kind: "person", person: "kim" }, ...party("person:kim", "Kim") },
-					},
-				);
-				await page.open(`/w/${A}/p/kim`);
-				await at(page, `/w/${A}/p/kim?view=test-app.person`);
-				await shows(page, `[data-person="kim"]`);
-				await locate(page, A, { person: "kim" }, { kind: "denied" });
-				await page.browser.wait(NOT_AVAILABLE);
-				await locate(
-					page,
-					A,
-					{ group: "g1" },
-					{
-						kind: "ready",
-						placement: "people",
-						path: [],
-						row: { party: { kind: "group", group: "g1" }, ...party("group:g1", "Ops") },
-					},
-				);
-				await page.open(`/w/${A}/g/g1`);
-				await at(page, `/w/${A}/g/g1?view=test-app.group`);
-				await shows(page, `[data-group="g1"]`);
-				await locate(page, A, { group: "g1" }, { kind: "denied" });
-				await page.browser.wait(NOT_AVAILABLE);
-			},
-			{ fixtures: true },
-		);
+	it("a person and a group render from Locate's row, with their view written in; taken out, they are unavailable live", async () => {
+		await paging("anna", async (page, { A }, writes) => {
+			const pat = await writes.person("Pat");
+			await page.open(`/w/${A}/p/${pat}`);
+			await at(page, `/w/${A}/p/${pat}?view=test-app.person`);
+			await shows(page, `[data-person="${pat}"]`);
+			await writes.takeOut({ kind: "person", person: pat }, A);
+			await page.browser.wait(NOT_AVAILABLE);
+			const ops = await writes.group("Ops");
+			await page.open(`/w/${A}/g/${ops}`);
+			await at(page, `/w/${A}/g/${ops}?view=test-app.group`);
+			await shows(page, `[data-group="${ops}"]`);
+			await writes.takeOut({ kind: "group", group: ops }, A);
+			await page.browser.wait(NOT_AVAILABLE);
+		});
 	});
 
 	it("a thing renders from Locate's row (hidden for a Hide holder too); a bare row gives only a Manage ticks holder its Settings", async () => {
-		await paging(
-			"anna",
-			async (page, { A }) => {
-				await locate(
-					page,
-					A,
-					{ thing: "t1" },
-					{ kind: "ready", placement: "hidden", path: [], row: row(true, true) },
-				);
-				await page.open(`/w/${A}/t/t1`);
-				await at(page, `/w/${A}/t/t1?view=notes.notes`);
-				await locate(page, A, { thing: "t1" }, { kind: "denied" });
-				await page.browser.wait(NOT_AVAILABLE);
-				await locate(page, A, { thing: "t1" }, { kind: "ready", placement: "here", path: [], row: row(false) });
-				await page.open(`/w/${A}/t/t1`);
-				await page.browser.wait(NOT_AVAILABLE);
-				// The bare row's Settings face as a deep link: denied alike (Astra).
-				await page.open(`/w/${A}/t/t1/settings`);
-				await denied(page);
-				await page.server.host.root(async (ctx) => {
-					const party = { kind: "person", person: "anna" } as const;
-					const tick = { workspace: A, thing: A, party, tick: "manageTicks", gives: true };
-					await (await ctx.get(ThingsStore, {})).setTicks({ source: BY, ticks: [tick] }, ctx);
-				}, context);
-				await page.open(`/w/${A}/t/t1`);
-				await at(page, `/w/${A}/t/t1/settings`);
-				await shows(page, `[data-frame="target"]`);
-			},
-			{ fixtures: true },
-		);
+		await paging("anna", async (page, { A, pi }, writes) => {
+			// Plans of Pi, hidden in A, where Anna holds Hide: located `hidden`, let in as if it were shown.
+			const plans = await writes.thing("Plans", { workspace: pi });
+			await writes.tick(A, "hide");
+			await writes.hide({ kind: "thing", thing: plans });
+			await page.open(`/w/${A}/t/${plans}`);
+			await at(page, `/w/${A}/t/${plans}?view=notes.notes`);
+			// Hide withheld from her: the hidden row is gone, and with it the thing, live.
+			await writes.tick(A, "hide", { gives: false });
+			await page.browser.wait(NOT_AVAILABLE);
+			// A thing of A only the owner is let in on; Link gives Anna its bare row: no view, no Settings.
+			const ledger = await writes.thing("Ledger", { without: { everyone: "all" } });
+			await writes.tick(A, "link");
+			await page.open(`/w/${A}/t/${ledger}`);
+			await page.browser.wait(NOT_AVAILABLE);
+			// The bare row's Settings face as a deep link: denied alike (Astra).
+			await page.open(`/w/${A}/t/${ledger}/settings`);
+			await denied(page);
+			await writes.tick(A, "manageTicks");
+			await page.open(`/w/${A}/t/${ledger}`);
+			await at(page, `/w/${A}/t/${ledger}/settings`);
+			await shows(page, `[data-frame="target"]`);
+		});
 	});
 });

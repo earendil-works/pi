@@ -1,9 +1,9 @@
 // The notes plugin on a session's worker (target §6, §24): the notes kind's harness part, what the notebooks the agent
 // holds give it, in the code-mode namespace `notes`. `notes_list` (each notebook's id, name, and whether the agent may
-// read and write it) while it holds one; `notes_read` (a page via `page`) while one gives Read; `notes_write` (a tagged
-// change: add, edit, remove, order) while one gives Write. The tools take a notebook's id from `notes_list`, so their
-// descriptions stay fixed text. Each checks its tick on the held reference at the call: a tick taken back after the
-// tools were offered refuses it. `notes_create` comes with the session's `make` (ERNDL-1246).
+// read and write it) while it holds one; `notes_read` (a page via `page`) while one gives Read, which Write includes;
+// `notes_write` (a tagged change: add, edit, remove, order) while one gives Write. The tools take a notebook's id from
+// `notes_list`, so their descriptions stay fixed text. Each checks its tick on the held reference at the call: a tick
+// taken back after the tools were offered refuses it. `notes_create` comes with the session's `make` (ERNDL-1246).
 
 import {
 	arr,

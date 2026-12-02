@@ -2,7 +2,7 @@
 // every write; trusted server code private to the things plugin, it checks no caller), the promised server objects
 // (`Things`: making and answers for server code of any plugin; `People`: persons' names, a facade over the store,
 // ERNDL-1290; `OneThing`: a kind's one thing), `Gives` (what a workspace gives one caller, what every thing's admission
-// derives from), the registry the store hands its access index to admissions through (`AccessHandles`, decision 84),
+// derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
 // the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
 // owner registrations (`ThingInterfaces`), the sign-ins of removed persons (`SignOuts`), whether a caller is an owner
 // (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or streams name another thing what a workspace gives
@@ -15,6 +15,7 @@ import {
 	type Contract,
 	constant,
 	defineRegistry,
+	type FollowAttachment,
 	type FollowObserver,
 	int,
 	lit,
@@ -24,6 +25,7 @@ import {
 	type NativeWatchable,
 	nul,
 	num,
+	type OrderedValueObserver,
 	obj,
 	oneOf,
 	opt,
@@ -38,13 +40,22 @@ import {
 	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import type { Attachment, GroupAttachment } from "./access.ts";
-import { Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
+import type { ArchivedSource } from "./archived-lists.ts";
+import type { Asker } from "./callers.ts";
+import { AGENTS, ATTENTION, Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
+import type { ComputedSource, KeyedSource } from "./list-rows.ts";
+import type { ChildRow } from "./lists.ts";
 import { Makes } from "./makes.ts";
+import type { Mark } from "./marks.ts";
+import type { PickCursor, Picked, PickSource } from "./picker.ts";
 import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
+import type { Attachment, ChildrenSource, GroupAttachment, ViewSource } from "./world.ts";
+import type { Ref } from "./world-view.ts";
+import type { WorldView } from "./world-view-spec.ts";
+import type { ViewHold } from "./world-views.ts";
 
 /**
  * What redeeming an invite link did (`InviteWrites.redeem`): refused (nothing written); a person signed in already put
@@ -98,16 +109,16 @@ export const WorkspaceRow = obj({
 	showsPeople: bool(),
 	path: arr(str()),
 	pathText: str(),
+	/** 0 while live, else the value of the archive that took it (target §8, `archive.ts`). */
 	archivedAt: int(),
-	archivedBy: union([Source, nul()]),
 });
 
 /** A workspace (see `WorkspaceRow`). */
 export type WorkspaceRow = Static<typeof WorkspaceRow>;
 
 /**
- * A thing linked into a workspace, with its kind (the link's own), and its facts that decide no access (the facts map's,
- * decision 176): its name and link count.
+ * A thing linked into a workspace, with its kind (the link's own), and its facts that decide no access: its name and
+ * link count.
  */
 export const LinkRow = obj({
 	workspace: str(),
@@ -171,18 +182,12 @@ const GroupMemberNamed = obj({ person: str(), name: str(), source: Source });
 /** A person in a group, as one source put them there, with whether the group is outside. */
 export const GroupMemberRow = obj({ group: str(), person: str(), source: Source, outside: bool() });
 
-/** Whether a workspace is archived (target §8): by its own mark (`here`), below one marked (`above`), or not. */
-export const Archived = oneOf("no", "here", "above");
-
-/** Whether a workspace is archived (see `Archived`). */
-export type Archived = Static<typeof Archived>;
-
 /**
  * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
  * they were read at, how far above it is linked, its name, the interface its kind implements (`""`: none; a workspace's
  * own: none, its kind is `things.workspace`'s contract, target §7, §8); on a workspace's own thing also the workspaces
- * above it the caller is present in (item 96), what they may make there (`makes`), whether it is archived (by its own
- * mark or from above) and the app it inherits (target §8).
+ * above it the caller is present in (item 96), what they may make there (`makes`) and the app it inherits (target
+ * §8). An archived workspace gives nobody anything: it is no workspace of the World's until restored.
  */
 export const Answer = obj({
 	kind: str(),
@@ -193,7 +198,6 @@ export const Answer = obj({
 	implements: str(),
 	above: opt(arr(str())),
 	makes: opt(Makes),
-	archived: opt(Archived),
 	app: opt(union([AppInfo, nul()])),
 });
 
@@ -217,10 +221,19 @@ export const MadePending = obj({ thing: str(), attempts: int(), error: opt(str()
 export const HomeRow = obj({ view: str() });
 
 /** Whether one workspace is archived now (`Things.archivedOf`'s answer, per workspace). */
-export const ArchivedOf = obj({ workspace: str(), archived: Archived });
+export const ArchivedOf = obj({ workspace: str(), archived: bool() });
 
 /** Whether one workspace is archived now (see `ArchivedOf`). */
 export type ArchivedOf = Static<typeof ArchivedOf>;
+
+/** A row's facts as its kind's plugin sets them (see `Things.setFacts`); a field left out stays as it is. */
+export const RowFactsArgs = obj({
+	row: str(),
+	kind: str(),
+	touchedAt: opt(int()),
+	attention: opt(oneOf(...ATTENTION)),
+	summary: opt(unknown()),
+});
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = local("things.store", {
@@ -304,12 +317,14 @@ export const ThingsStore = local("things.store", {
 		 */
 		move: method(obj({ workspace: str(), from: str(), thing: str(), without: opt(Without), caller: opt(Caller) })),
 		/**
-		 * Archives (`archived`) or restores workspace `thing`, right below `parent`, marked by `by` (target §8). With
-		 * `caller` (`Workspace.archiveThing`'s, not the server), Link in `parent` checked in the same operation as the
-		 * write. Answers the mark after it.
+		 * Archives workspace `thing`, a live one right below `parent`, with everything live below it (`archived`), or
+		 * restores `thing`, archived below `parent`, the nearest live workspace above it: what its archive took, and each
+		 * archived workspace between with what is at it (target §8, `archive.ts`). One commit either way; an archived
+		 * one archived again, or a live one restored, changes nothing. With `caller` (`Workspace.archiveWorkspace`'s, not
+		 * the server), Link in `parent` checked in the same operation as the write. Answers whether it is archived after.
 		 */
 		setArchived: method(
-			obj({ parent: str(), thing: str(), archived: bool(), by: Source, caller: opt(Caller) }),
+			obj({ parent: str(), thing: str(), archived: bool(), caller: opt(Caller) }),
 			obj({ archived: bool() }),
 		),
 		/** Whether each of `workspaces` is archived now (see `Things.archivedOf`). */
@@ -319,10 +334,17 @@ export const ThingsStore = local("things.store", {
 		 * the last error (what `info.seeds` shows as failed).
 		 */
 		madePending: arr(MadePending),
-		/** Renames a thing (a workspace too). */
+		/** Renames a thing (server code: a workspace too). */
 		rename: method(obj({ thing: str(), name: str({ min: 1, max: 200 }) })),
-		/** Sets the view a thing (a workspace too) opens with (`""`: its kind's first). */
+		/** Sets the view a thing (server code: a workspace too) opens with (`""`: its kind's first). */
 		setView: method(obj({ thing: str(), view: str({ max: 200 }) })),
+		/**
+		 * Renames `workspace`, a live workspace right below `parent` (`Workspace.renameWorkspace`), checked at the write's
+		 * turn over the live lines: an archived one is refused as for none (archived is unreadable until restored).
+		 */
+		renameWorkspace: method(obj({ parent: str(), workspace: str(), name: str({ min: 1, max: 200 }) })),
+		/** Sets the view `workspace`, a live workspace right below `parent`, opens with (`Workspace.setWorkspaceView`). */
+		setWorkspaceView: method(obj({ parent: str(), workspace: str(), view: str({ max: 200 }) })),
 		/**
 		 * Removes workspace `workspace` and everything below it: its line goes in one commit (the subtree gives nothing
 		 * from then on), the rest in background commits, one workspace each; each workspace's kinds are told
@@ -342,7 +364,7 @@ export const ThingsStore = local("things.store", {
 		/**
 		 * One cell (item 112, target §11): the manual row of `party`'s `tick` on `thing` written in `workspace`, given or
 		 * withheld (`gives`), or gone (`gives` left out); every other source's rows of the cell stay. With `caller` (a
-		 * person's or an agent's `Workspace.setTick`), checked in the write's operation: `thing` is the workspace or
+		 * person's or an agent's `Workspace.setTick`), checked at the write's turn: `thing` is the workspace or
 		 * available there.
 		 */
 		setTick: method(
@@ -350,7 +372,7 @@ export const ThingsStore = local("things.store", {
 		),
 		/**
 		 * Puts a person, a group or one session's agent into a workspace. With `caller` (a person's or an agent's
-		 * `Workspace.putIn`), checked in the write's operation: the picker offers them the party there.
+		 * `Workspace.putIn`), checked at the write's turn: the picker offers them the party there.
 		 */
 		putParty: method(obj({ workspace: str(), party: Party, source: Source, caller: opt(Caller) })),
 		/** Takes a party put into a workspace out of it. */
@@ -363,11 +385,6 @@ export const ThingsStore = local("things.store", {
 		makeWorkspaceGroup: method(obj({ workspace: str(), name: str({ min: 1, max: 200 }), source: Source }), str()),
 		/** Puts a person into a group as `source` did (a second source: a second row). */
 		addToGroup: method(obj({ group: str(), person: str(), source: Source, caller: opt(Caller) })),
-		/** The parties `caller` may put into `workspace` whose name has `query` in it, by name (`Workspace.picker`). */
-		picker: method(
-			obj({ workspace: str(), caller: Caller, query: str({ max: 200 }) }),
-			arr(obj({ party: Party, name: str() })),
-		),
 		/**
 		 * Replaces the groups sign-in provider `provider` put `person` in with `groups` (names; a group of the provider
 		 * of that name is made when missing): only `SignInFlow` calls it, so provider groups change only through it.
@@ -380,7 +397,7 @@ export const ThingsStore = local("things.store", {
 		/**
 		 * Writes an invite link into `workspace` (target §10; see `Workspace.invite`) made by `by` (a person or an agent,
 		 * kept to check again at redemption; or an automated source); answers `<invite>.<secret>`. With `caller` (a
-		 * person's or an agent's `Workspace.invite`), the group's manager check is asked in the write's operation.
+		 * person's or an agent's `Workspace.invite`), the group's manager check is asked at the write's turn.
 		 */
 		createInvite: method(
 			obj({
@@ -397,7 +414,7 @@ export const ThingsStore = local("things.store", {
 		),
 		/**
 		 * Redeems invite link `link` (`<invite>.<secret>`) for signed-in person `person`, or for a new person: rechecked
-		 * in the write's operation (its maker's Manage people there, its group's manager check), then put in as it says.
+		 * at the write's turn (its maker's Manage people there, its group's manager check), then put in as it says.
 		 * Answers `refused`, `joined` (the signed-in person), or `made` (the new person; for a one-use link the same one
 		 * again until `spendInvite`).
 		 */
@@ -420,6 +437,13 @@ export const ThingsStore = local("things.store", {
 		 * nothing). Not live.
 		 */
 		answerOf: method(obj({ workspace: str(), thing: str(), caller: str() }), union([Answer, nul()])),
+		/** Sets row `row`'s facts (see `Things.setFacts`). */
+		setFacts: method(RowFactsArgs),
+		/**
+		 * Sets person `person`'s mark `mark` on row `row` to `value` (its fallback deletes it): checked against the
+		 * declared mark (`ThingMarks`), refused unless the person is let in on the row in `workspace` (`MyMarks.set`).
+		 */
+		setMark: method(obj({ person: str(), workspace: str(), row: str(), mark: str(), value: unknown() })),
 	},
 });
 
@@ -438,12 +462,20 @@ export const Things = local("things.things", {
 		/** The answer caller `caller` (`callerKey` of its principal) gets for `thing` in `workspace` now; `null`: none. */
 		answerOf: method(obj({ workspace: str(), thing: str(), caller: str() }), union([Answer, nul()])),
 		/**
-		 * Whether each of `workspaces` is archived now (not live; the sessions waker's check, target §8): by its own mark,
-		 * below one marked, or not; ids of no workspace are left out. Read by key from the lines and their paths'
-		 * ancestors (two keyed reads), never through the access index. Server code only: it has no bound of its own; a
-		 * caller over the wire is bounded at its own method.
+		 * Whether each of `workspaces` is archived now (the sessions waker's check, target §8): its line on disk taken by
+		 * an archive (a live line's ancestors are live, so none is archived from above); ids of no workspace, and of one
+		 * below a removed workspace, are left out. Read by key from the lines and their paths' ancestors (two keyed
+		 * reads), never through the World. Server code only: it has no bound of its own; a caller over the wire is
+		 * bounded at its own method.
 		 */
 		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
+		/**
+		 * Sets the facts of row `row` (a thing or a workspace) of kind `kind` (target §14, "Row facts, summaries and
+		 * marks"): when it was last active, what it asks of its viewers, its summary (checked against the kind's
+		 * summary in use: strict JSON of its schema). Written by the kind's plugin, in its server code: a row of another
+		 * kind is refused. One commit; every list showing the row follows.
+		 */
+		setFacts: method(RowFactsArgs),
 	},
 });
 
@@ -456,7 +488,7 @@ export const People = local("things.people", {
 
 /**
  * What a workspace gives one caller (`callerKey` of their principal): each thing they get anything for, by id. One
- * per caller and workspace, following the store's access index; no live query. Server code only: nobody outside
+ * per caller and workspace, following the store's World; no live query. Server code only: nobody outside
  * names a caller.
  */
 export const Gives = local("things.gives", {
@@ -467,13 +499,15 @@ export const Gives = local("things.gives", {
 
 /**
  * What `workspace` gives `caller`, live, for a kind's object whose calls name another thing (Files and Terminals: a
- * machine). The server (trusted code) is no party anywhere: nothing.
+ * machine); or, for `AGENTS`, what the Agents party gets there (every session's agents before any session's own row:
+ * a new session's models and machines, target §11). The server (trusted code) is no party anywhere: nothing.
  */
 export function givesTo(
 	self: Self,
 	workspace: string,
-	caller: Caller,
+	caller: Caller | typeof AGENTS,
 ): Watchable<Readonly<Record<string, Static<typeof Answer>>>> {
+	if (caller === AGENTS) return self.get(Gives, { workspace, caller: AGENTS }).answers;
 	if (caller.kind === "server") return constant({});
 	return self.get(Gives, { workspace, caller: callerKeyOf(caller) }).answers;
 }
@@ -519,7 +553,7 @@ export type AccessHandle = {
 	readonly open: boolean;
 	attach(
 		workspace: string,
-		caller: Caller,
+		asker: Asker,
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<Attachment | undefined>;
@@ -530,6 +564,63 @@ export type AccessHandle = {
 		caller: Caller,
 		context: Context,
 	): Promise<Static<typeof Answer> | undefined>;
+	/**
+	 * Attaches to a computed list's rows (`source`: which list, where, for whom; the list objects' sources follow it),
+	 * its rows in the list's order; `undefined` once ended.
+	 */
+	rows(
+		source: ComputedSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<readonly unknown[]> | undefined>;
+	/**
+	 * A picker's rows now (`source`: its purpose, where, for whom, what was searched), not live: every one for people
+	 * and invite groups, at most `count` of the agents' walk from `after`, with where it stopped; `undefined` once ended.
+	 */
+	pick(
+		source: PickSource,
+		after: PickCursor | undefined,
+		count: number,
+		context: Context,
+	): Promise<Picked | undefined>;
+	/**
+	 * Attaches to a keyed value for a caller (`source`: where one target sits, `Locate`; a Who may table's head), live;
+	 * `undefined` once ended.
+	 */
+	value(
+		source: KeyedSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<unknown> | undefined>;
+	/**
+	 * Attaches one screen to the World view `source` names (its source object follows it, `world-view-list.ts`): the
+	 * view's rows (cached records, projected by the hold's `project`), re-pointed by `point`; `undefined` once ended.
+	 */
+	view(source: ViewSource, observer: OrderedValueObserver<Ref>, context: Context): Promise<ViewHold | undefined>;
+	/**
+	 * Attaches one screen to the live children list `source` names (`ChildrenList`): the World view the World builds
+	 * for it, its rows the workspaces' cached lines; `undefined` once ended.
+	 */
+	children(
+		source: ChildrenSource,
+		observer: OrderedValueObserver<Ref>,
+		context: Context,
+	): Promise<ViewHold | undefined>;
+	/** Attaches to person `person`'s live roots (`RootsList`), its rows in `ChildRowOrder`; `undefined` once ended. */
+	roots(
+		person: string,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<readonly ChildRow[]> | undefined>;
+	/**
+	 * Attaches to an archived children or roots list (`ChildrenList`, `RootsList` with `archived`), read from the
+	 * store, its rows in `ChildRowOrder`; `undefined` once ended.
+	 */
+	archived(
+		source: ArchivedSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<readonly ChildRow[]> | undefined>;
 	/** Attaches to what `caller` may do with `group` (`GroupAccess` follows it); `undefined` once ended. */
 	group(
 		group: string,
@@ -545,6 +636,25 @@ export type AccessHandle = {
  * contribution.
  */
 export const AccessHandles = defineRegistry<AccessHandle, AccessHandle | undefined>("things.access", { version: 1 });
+
+/**
+ * Attaches to the World through the store's handle in `handles` (`self.registry(AccessHandles)`) with `attach`: waits
+ * for an open handle (loading meanwhile, so admissions keep their decisions) and, when the handle it found ended
+ * before it attached (a reload: the store's next object contributes its handle after this one's next attempt may
+ * start), for the next one; never attaches to a World that ended. The caller's object retries on `handles`
+ * (`self.retryOn`), so a store object that ends ends the attachment and this attaches again.
+ */
+export async function attachToWorld<A>(
+	handles: NativeWatchable<AccessHandle | undefined>,
+	attach: (handle: AccessHandle) => Promise<A | undefined>,
+	context: Context,
+): Promise<A> {
+	for (;;) {
+		const handle = await until(handles, (found) => found?.open === true, context);
+		const attached = await attach(handle!);
+		if (attached !== undefined) return attached;
+	}
+}
 
 /**
  * A version of a kind the server binds (target §7): its contract's version and fingerprint, and the interface version it
@@ -602,6 +712,17 @@ export const KindHooks = defineRegistry<KindHook, ReadonlyMap<string, TableItem<
 	version: 1,
 });
 
+/** Every declared mark, by name, each with its plugin (`serveMarks`: the first by plugin name wins a name). */
+export const ThingMarks = defineRegistry<Mark, ReadonlyMap<string, TableItem<Mark>>>("things.marks", { version: 1 });
+
+/**
+ * Every registered World view, by name, each with its plugin (`serveWorldViews`: the first by plugin name wins a
+ * name): what a screen's `ViewList` names.
+ */
+export const WorldViews = defineRegistry<WorldView, ReadonlyMap<string, TableItem<WorldView>>>("things.world-views", {
+	version: 1,
+});
+
 /**
  * Ends every sign-in of the persons a commit removed (the cleanup of a source): the sign-in plugin contributes it; the
  * commit starts the store's `things.sign-out` job, whose run calls it (and tries again until it succeeds).
@@ -624,7 +745,7 @@ export const OwnerAccess = local("things.owner-access", {
 /**
  * What caller `caller` (a caller key) may do with group `group` (target §10): `change` its members (the manager check),
  * `see` it (a manager, an owner, a member, or one it is present for: the group presence), or `none`; followed live
- * through the access index's group views. What `Group`'s admission derives from. Server code only.
+ * through the World's group views. What `Group`'s admission derives from. Server code only.
  */
 export const GroupAccess = local("things.group-access", {
 	version: 1,

@@ -1,5 +1,5 @@
-// Window dragging from the parts of the titlebar area the page leaves empty; a double click there does what a double
-// click on a title bar does. Everywhere else the clicks go to the page.
+// Window dragging from the parts of the titlebar area the page marks for dragging (`--app-region: drag`) and answers
+// free; a double click there does what a double click on a title bar does. Everywhere else the clicks go to the page.
 //
 // WebKit has no CSS `app-region`. In the title bar's row of a full-size content view macOS gives a click to the web
 // view, but drags the window itself when the pointer moves, wherever it started, the page's controls included (measured
@@ -10,17 +10,18 @@
 // Which point is free is the page's to say (owner, 2026-12-01; PagePointer.swift): the pointer's point in the area goes
 // to the page as it moves over the window, key or not (owner, 2026-12-01, review round 7: else a press with a slight
 // move on a page's control in a background window moved the window), as AppKit has it (`nil` once it left the area or
-// the window, is on one of the window's buttons or under another window, a menu tracks, or the area went, as while the
-// page is covered; given as it enters, also with no move after; where it is now once the window moved or resized under
-// it or a menu closed), and again to each new document and each new bridge in one (`giveAgain`). A visit ends where it
-// left: a drag or a release under another window ends it, so does another window's event away from it (a drag it
-// captured), and the pointer back at the same point is a new visit, asked anew. A mouse-down in the area at a point the
-// page answered with no control for starts the window's drag and never reaches the page; any other is the page's, also
-// when it moves: the window is not movable while the pointer is in the area at such a point (`isMovable`, set as the
-// pointer moves, drags or is released and as the area or the answer change: macOS decides before the app sees the
-// mouse-down; only then, since a window that is not movable also ignores Window › Center and the tiling commands, so it
-// is movable again while a menu tracks and while a key, which may be such a command's shortcut, is dispatched). A press
-// on a window button is AppKit's, also while the buttons fade and the area reaches under them
+// the window, is on one of the window's buttons or under another window, a menu tracks, a sheet is on the window (a
+// page dialog's holds the page's script, which answers nothing meanwhile: Opus, review round 23), or the area went, as
+// while the page is covered; given as it enters, also with no move after; where it is now once the window moved or
+// resized under it or a menu closed), and again to each new document and each new bridge in one (`giveAgain`). A visit
+// ends where it left: a drag or a release under another window ends it, so does another window's event away from it (a
+// drag it captured), and the pointer back at the same point is a new visit, asked anew. A mouse-down in the area at a
+// point the page answered with no control for starts the window's drag and never reaches the page; any other is the
+// page's, also when it moves: the window is not movable while the pointer is in the area at such a point (`isMovable`,
+// set as the pointer moves, drags or is released and as the area or the answer change: macOS decides before the app
+// sees the mouse-down; only then, since a window that is not movable also ignores Window › Center and the tiling
+// commands, so it is movable again while a menu tracks and while a key, which may be such a command's shortcut, is
+// dispatched). A press on a window button is AppKit's, also while the buttons fade and the area reaches under them
 // (`NSWindow.windowButton(at:)`). A point the page has not answered for yet counts as a control: a click there is never
 // lost to a drag, at most a drag waits for the answer. What the page answered is a frame and the answer's way old at
 // most: a control painted in that time can lose a press to a drag. In full screen, where a window does not move, every
@@ -70,6 +71,8 @@ final class TitlebarDrag {
 			return window.pagePoint(ofScreen: NSEvent.mouseLocation)
 		}
 		window.acceptsMouseMovedEvents = true
+		// A sheet already on the window posted its begin before (Astra, review round 24).
+		hasSheet = window.attachedSheet != nil
 		monitor = EventMonitor(Self.events) { [weak self] event in
 			guard let self else { return event }
 			return self.handle(event)
@@ -94,11 +97,24 @@ final class TitlebarDrag {
 			drag.menus = max(0, drag.menus - 1)
 			drag.followPointer()
 		}
+		// The sheet is not attached yet as it begins (measured); as one ends, the one left under it is (Astra, review
+		// round 25: a count missed one already there under a critical one).
+		observers.observe(NSWindow.willBeginSheetNotification, object: window) { drag in
+			drag.hasSheet = true
+			drag.followPointer()
+		}
+		observers.observe(NSWindow.didEndSheetNotification, object: window) { drag in
+			drag.hasSheet = drag.window?.attachedSheet != nil
+			drag.followPointer()
+		}
 	}
 
 	/// Menus tracking now: while one does, no point is the page's (the menu takes the pointer's moves), and the window
 	/// is movable (a Window menu command may move it).
 	private var menus = 0
+	/// Whether a sheet is on the window: while one is, no point is the page's and the window is movable, as under a
+	/// browser's dialog (a page dialog's sheet holds the page's script, which answers nothing until it ends).
+	private var hasSheet = false
 
 	/// Stops dragging the window.
 	func stop() {
@@ -137,7 +153,8 @@ final class TitlebarDrag {
 			Task { @MainActor [weak self] in self?.followPointer() }
 			return event
 		}
-		guard let window, menus == 0, event.window === window, !window.styleMask.contains(.fullScreen) else {
+		guard let window, menus == 0, !hasSheet, event.window === window, !window.styleMask.contains(.fullScreen)
+		else {
 			followElsewhere(event)
 			return event
 		}
@@ -172,9 +189,10 @@ final class TitlebarDrag {
 		return nil
 	}
 
-	/// Follows the pointer for an event elsewhere (another window's), in full screen, or while a menu tracks. Another
-	/// window's event away from the pointer's point now (a drag it captured, dispatched after the pointer came back)
-	/// tells the pointer was elsewhere meanwhile: the visit at that point ended (Astra, review round 12).
+	/// Follows the pointer for an event elsewhere (another window's), in full screen, or while a menu tracks or a sheet
+	/// is on the window. Another window's event away from the pointer's point now (a drag it captured, dispatched after
+	/// the pointer came back) tells the pointer was elsewhere meanwhile: the visit at that point ended (Astra, review
+	/// round 12).
 	private func followElsewhere(_ event: NSEvent) {
 		let point = pointerOnPage()
 		if let point, let window, let source = event.window, source !== window,
@@ -200,11 +218,11 @@ final class TitlebarDrag {
 	}
 
 	/// The pointer's point now if it is the page's: none while a menu tracks (it takes the pointer's moves: Opus and
-	/// Astra, review round 11), without reading it (Astra, review round 13); else read once, decided by the area first,
-	/// the window server asked only for a point in it (Astra, review round 10).
+	/// Astra, review round 11) or a sheet is on the window, without reading it (Astra, review round 13); else read
+	/// once, decided by the area first, the window server asked only for a point in it (Astra, review round 10).
 	private func pointerOnPage() -> CGPoint? {
-		guard menus == 0, let window, let now = pointerNow(), isPage(now), let screen = window.screenPoint(ofPage: now),
-			topmost(screen) == window.windowNumber
+		guard menus == 0, !hasSheet, let window, let now = pointerNow(), isPage(now),
+			let screen = window.screenPoint(ofPage: now), topmost(screen) == window.windowNumber
 		else { return nil }
 		return now
 	}

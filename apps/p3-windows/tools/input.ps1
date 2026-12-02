@@ -1,5 +1,5 @@
-# Checks and drives the app's window (Pi.exe) with real Windows input, by hand from the Mac (`tools/vm input`; the UI tests
-# do the same in C#). Runs in the desktop session (tools/vm runs it through
+# Checks and drives the app's window (the Debug build's Pi.exe, PI_APP) with real Windows input, by hand from the Mac
+# (`tools/vm input`; the UI tests do the same in C#). Runs in the desktop session (tools/vm runs it through
 # desktop-run.ps1): SendMessage and SendInput cannot reach a window in another session.
 # Points are client coordinates in DIPs (the page's CSS pixels at the default text size).
 #   input.ps1 hittest 100,20 300,20 ...   what Windows answers to WM_NCHITTEST there (caption = drags the window)
@@ -27,8 +27,10 @@ public static class U {
 "@
 # Physical pixels everywhere: a DPI-unaware process gets scaled (virtualized) window and cursor coordinates.
 [void][U]::SetProcessDpiAwarenessContext([IntPtr](-4))
-$hwnd = (Get-Process Pi | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
-if (-not $hwnd) { throw 'Pi has no window' }
+# The Debug build's window only (PI_APP, which tools/vm sets): a published app a measure runs is another Pi.
+$hwnd = (Get-Process Pi -ErrorAction SilentlyContinue |
+  Where-Object { $_.Path -eq $env:PI_APP -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
+if (-not $hwnd) { throw "the Debug build's Pi has no window (tools/vm run)" }
 $scale = [U]::GetDpiForWindow($hwnd) / 96.0
 
 function Screen([string]$point) {

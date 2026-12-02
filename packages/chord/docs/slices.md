@@ -235,6 +235,31 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   check's view the adopted rows with its group's overlay laid over them (`store/cache-overlay.ts`); an allocation test
   against a `Map`'s `values()`, through an overlay one result per key walked and row yielded
   (`test/store/cache.worker.ts`); example 95.
+- **An ordered member over a changing input** (built 2026-12-02, no slice of its own; ERNDL-1399):
+  `self.ordered(over, attach)` and `self.ordered(over, attach, { project })` over a writable (`orderedOver`, also in
+  staging), the source a dependent of it that restarts for each new value (`host/ordered-source.ts`: `OrderedAttaching`,
+  `#movedOn`, `#restart`, `reconcile`, a token per input `inputKey`), its windows started again as a first page
+  (`host/ordered-window.ts`: `sourceRestarted`, `restart`, `opening`) and moved by their list to the read of the new
+  input (`host/ordered-list.ts`, a `more` reconciling the input first; `OrderedRead.input` in `host/list-requests.ts`,
+  dropped by a paused list); tests in `test/host/ordered-source.test.ts`, `ordered-window.test.ts` and
+  `ordered-list.test.ts` (each's describe of the new input); example 96.
+- **A read naming a list pages by the list** (built 2026-12-02, no slice of its own; ERNDL-1403): `rows()` (a table
+  handle's and `tx.rows`, one generator `pagedRows`) reads pages of `max(100, listed)` rows (`rowsPage` in
+  `store/table-handle.ts`, `listedValues` in `store/expression.ts`), so a list of n values is bound at most once per n
+  rows, at most n + rows values, a page prefetching up to `max(100, n) + 1` rows; counted through a SQLite facade
+  (`listCounting` in `test/sqlite/helpers.ts`, tested in `test/sqlite/helpers.test.ts`) in
+  `test/store/table-handle.test.ts` and `test/documents/transaction.test.ts`; `test/bench/store.ts`'s case of 10,000
+  keys; example 97.
+- **A bound SQLite seeks to** (built 2026-12-02, no slice of its own; ERNDL-1406): a range's bounds leave the order
+  columns the condition fixes to the bound's value (the first 30 positions; past them a bound is written whole), come
+  before the condition, and a `select` continuing within a listed lead column reads in arms, every list of the
+  condition in a materialized CTE read once (`store/read-plan.ts`: `ReadPlan.#written`, `#arms`, `#armsParams`,
+  `BoundsLayout`, `PlanShape.filter`, `armsText`, the shape's `fixedIn`, `lead`, `rest`, `lists`; `store/sql.ts`:
+  `ConditionSql.list`, `inlineList`, `listJson`, `listValue`); counted through a SQLite facade (`visitCounting` in
+  `test/sqlite/helpers.ts`, tested in `test/sqlite/helpers.test.ts`) in `test/store/read-plan.test.ts` (every range,
+  a joined read's too with its probes and keyed lookups, against the rows in order; an order of 32 columns; a lone
+  surrogate in a list), `test/store/table-handle.test.ts` and `test/store/window.test.ts`; `test/bench/store.ts`'s
+  case of one key's 10,000 rows; example 98.
 - **A message of any namespace, formatters per options, preferences by the host's key** (built 2026-11-30, no slice of
   its own; ERNDL-1320, D280, D281, D282, D286): `renderMessage` over the bound `t.render` and the declaration
   `defineMessages` puts on its first entry (`MessagesSource`, `surfaces/messages.ts`), kept per namespace in the index
@@ -252,6 +277,16 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `host/adapted.ts`, a reference's last values in `host/reference.ts`); tests in `test/host/adapted.test.ts` (the
   describe "a replacement of a removed method gets the object's current members"), `test/contracts/accepts.test.ts`,
   `contract.test.ts`, `test/data/args.test.ts`, `test/remote/remote-object.test.ts`; example 89.
+- **A list read whole** (built 2026-12-02, no slice of its own; ERNDL-1411): `self.list(name, source)` without options
+  over a named query or an ordered member, `WholeList<T>` (`host/attempt.ts`, exported by `host/index.ts`); its pages
+  `WindowPages` (`store/window.ts`: a whole window's first run reads every row and sets no end, `runWindow`,
+  `loadBehind`), made by `pagesOf` (`host/read-declarations.ts`, also in `host/staging.ts`), carried by
+  `ListLifecycle.pages` (`host/list-lifecycle.ts`), `ListWindow` and `OrderedWindow` (`pageRows`: every row of the
+  source); its object keeps no end for it from its declaration (the `ListLifecycle` constructor, `keptFor`, `keep`): it
+  opens whole, a paged successor a first page; tests in `test/host/ordered-list.test.ts` and `list.test.ts` (the
+  describes "a whole list ..."), `ordered-window.test.ts`, `read-declarations.test.ts`, `staging.test.ts`,
+  `attempt.test.ts`, `test/store/window.test.ts`; `test/bench/ordered-list.ts`'s modes `whole` and `whole-sql`; example
+  99.
 
 ## The slices
 
@@ -345,6 +380,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 9 | `persist`, `checkpointWhen` (required for persisted documents), persisted only in local empty-params objects (P3), eviction | 6a |
 | 9 | keyed watches (`handle.watch(key, ctx)`), `handle.at(key)`, retirement as a flag (decision "One retirement mechanism") | 6a |
 | 9 | versions, `migrate`, schema fingerprints on records | 6a (in-memory migrate on reload: 7b) |
+| 9 | `schemaFingerprint(schema, name)`: a schema's normal-form fingerprint, exported for an app's own stored shapes | ERNDL-1379 |
 | 9 | ~~facet documents, a served object's transaction spanning its facet's documents~~ (removed: C16 accepted, owner, 2026-10-26) | 1, removed in 6a |
 | 9 | rules across owners, reconciling routines | doc (5) |
 | 10 | the store: backends, tables, query runner, writes, commit queue, outbox, migrations, export/import | 6a |
@@ -365,6 +401,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 5, 11 | ordered members (`ordered(Row, { key, order, direction })`, local only, a fingerprint node of their own), `self.ordered` (attached while a list reads it, shared by the screens of one provider object, failures reported once and attached again after follow-over's backoff), lists over a reference's ordered member (a window through one end, ascending top-level splices clipped to it and their rows of a key sending their own diff, anything else whole, `more` at its call, `moreAfter` exact, the kept end across both objects' restarts), `sortedSplices`; a facade re-exposing one and a list over the own source refused | ERNDL-1317 |
 | 10 | `bool` index columns (tables, column sets, `evolveTable`'s `index`) | ERNDL-1317 |
 | 11 | ordered sources over the owner's values: `self.ordered(attach, { project })`, any values in the order of their projections, typed calls of them, every call applied at once (the array spliced in place or handed anew), projections only for window rows, the first past an end and a search's probes (`chord.ordered.projected`), a throwing `project` failing its lists as a mapping, failures reported on a microtask once the failing call is applied | ERNDL-1381 |
+| 11 | an ordered member over a changing input: `self.ordered(over, attach)` over a writable (refused otherwise, also in staging), each new value letting go of the attachment (its calls and late settlement counted no more, detached before the next attach), every list's window started again as a first page of the new input within the same list (requests of the input before dropped, a `more` meanwhile a page of the new rows, one frame), the kept end a position of its input (a token per input: a provider's restart opens a first page, a paused list keeps no read), a `more` reconciling the input first | ERNDL-1399 |
 | 10 | cached tables: `self.cache(table, { columns?, indexes?, ordered? })`, `byEq`/`byPrefix` (with `where`, a prefix within `eq` columns) over the row's own cached columns, ordered `byEq` indexes, each mirroring a table index (its SQL read, plan-tested), the load in one queue turn fenced by its attempt's end with ordered entries sorted once, the commit step's key naming, bulk key selection, read-back by key (released on a failure midway), the group's overlay, adoption commit by commit with rows replaced in place when their routing is unchanged, the change feed after every cache of the commit adopted, interning per owner and release, the counters | ERNDL-1354 |
 | 10, 5, 6 | a cached table's rows: `rows()` on the owner's handle, a step check's view (through its group's overlay) and a `cached` member's read, every row once, no order stated, no copy | ERNDL-1395 |
 | 10, 5 | cached records: `map` from the rows read back (`columns`) to the owner's records, typed by its result, the key, index and `intern` columns kept with the stored values (checked per record), equal records no change; `schema` exact at every depth for a `cached` member; `intern` columns; one-row index entries as a `OneRow`; `opt` columns and `put` by own presence | ERNDL-1380 |

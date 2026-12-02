@@ -1,6 +1,9 @@
-// The app's side of the host bridge, as far as the skeleton needs it (ERNDL-1085; the page's side and the wire format:
-// `apps/p3/plugins/host-bridge/bridge.ts`; the whole bridge: ERNDL-1106). What WebView2 runs and receives, without
-// WebView2 (`Pi/WebViewBridge.cs` does the calls and numbers the values):
+// The app's side of the host bridge, as far as the skeleton needs it (ERNDL-1085; the whole bridge: ERNDL-1106). The
+// wire format is the page's side's, `apps/p3/plugins/host-bridge/bridge.ts`, in the form of `c8eb96f89`: the page
+// reports its controls (`controls`). p3's bridge has since moved to the app's pointer and the page's answer for it
+// (`pointer`, `bye`); this app speaks the earlier form, with its own stand-in page (`Pi/StandIn/bridge.js`), until its
+// switch, a change of its own. What WebView2 runs and receives, without WebView2 (`Pi/WebViewBridge.cs` does the calls
+// and numbers the values):
 //
 // - The app numbers the values it sends (`sequence`): it grows with each, and never starts again for one web view, also
 //   not at a sign-in, so a number of the document before never counts for the next.
@@ -53,7 +56,8 @@ public abstract record PageMessage
 	public const long MaxSequence = (1L << 53) - 1;
 
 	/// <summary>
-	/// Most controls a message may name: the bridge's <c>MAX_CONTROLS</c> (a page with more sends its whole area).
+	/// Most controls a message may name: the app's own bound (the bridge's <c>MAX_CONTROLS</c> in the form this app
+	/// speaks; a page with more sends its whole area).
 	/// </summary>
 	public const int MaxControls = 200;
 

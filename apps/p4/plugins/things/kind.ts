@@ -62,6 +62,7 @@ import {
 	type StepChanges,
 	type ThingInterface,
 } from "./interface.ts";
+import { checkNextSummary, type SummaryDeclaration } from "./summary.ts";
 
 /**
  * A tick as a kind declares it: its label (required here, optional in Chord), whom it is for (`all` when left out),
@@ -111,6 +112,8 @@ export type KindInfo = {
 	readonly views: readonly string[];
 	/** The interface it implements at its current version (`undefined`: none, for its whole history). */
 	readonly interface: ThingInterface | undefined;
+	/** Its rows' summary (target §14; `undefined`: none). */
+	readonly summary: SummaryDeclaration | undefined;
 	/**
 	 * Its versions from its first: each its real Chord contract handle (what a reference of that version holds) and the
 	 * interface identity it implemented (none for a kind that implements none).
@@ -141,6 +144,8 @@ export type KindData<T extends string = string, I extends Schema = Schema> = {
 	readonly stacking?: Stacking;
 	readonly input?: I;
 	readonly one?: OneThingDeclaration;
+	/** A new summary: a higher version with `migrate` (`summary.ts`), or the one before. */
+	readonly summary?: SummaryDeclaration;
 };
 
 /** The members of contract `C`'s current version. */
@@ -438,6 +443,8 @@ export type Declaration<
 	readonly stacking?: Stacking;
 	readonly input?: I;
 	readonly one?: OneThingDeclaration<Static<I>>;
+	/** Its rows' summary (`defineSummary`, target §14), shown to anyone who sees a row of it. */
+	readonly summary?: SummaryDeclaration;
 	/** Its view ids, in order (the first is its default): its `thingPage` registers exactly these. None by default. */
 	readonly views?: W;
 };
@@ -520,6 +527,7 @@ export function defineThing<
 		one: declaration.one,
 		views: declaration.views ?? NO_VIEWS,
 		interface: face,
+		summary: declaration.summary,
 		versions: [{ contract, implements: face?.identity, changes: NO_CHANGES }],
 	});
 }
@@ -662,6 +670,7 @@ function nextVersion(
 	const steps = target === undefined ? [] : stepsTo(info, target);
 	const face = target ?? from;
 	if (face !== undefined) checkOwnTickData(info.name, face.data, rest);
+	if (rest.summary !== undefined) checkNextSummary(info.name, info.summary, rest.summary);
 	// Every edit of the version, recorded: what it changed decides the mappings an older version needs.
 	const ops: EditOp[] = steps.flat();
 	const next = evolve(contract, (editor: object) => {

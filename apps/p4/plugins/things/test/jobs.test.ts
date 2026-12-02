@@ -429,7 +429,7 @@ describe("the sign-outs of removed persons (`things.sign-out`)", () => {
 });
 
 describe("a reload of the things plugin while a store job runs", () => {
-	it("a question asked meanwhile loads one index, and a thing held across it stays live", async () => {
+	it("a question asked meanwhile is answered by the next World alone, and a thing held across it stays live", async () => {
 		const w = await open();
 		const store = await w.host.get(ThingsStore, {}, context);
 		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
@@ -450,15 +450,15 @@ describe("a reload of the things plugin while a store job runs", () => {
 		await removed(w);
 		await called(1);
 		await w.reload("@earendil-works/p4-things", context);
-		// The delete still runs: asked now, the question loads the next store's index alone (27 reads at depth 5).
-		const reads = w.count("things.access.reads");
+		// The delete still runs: asked now, the question is the next store's World's alone (5 computes at depth 5).
+		const computes = w.count("things.world.computes");
 		const asked = await w.host.get(Gives, { workspace: at, caller: `person:${ada}` }, context);
 		await eventually(
 			() => w.runs("things.retire"),
 			(count) => count === 0,
 		);
 		await until(held.state, (state) => state.kind === "live", context);
-		assert.equal(w.count("things.access.reads") - reads, 27);
+		assert.equal(w.count("things.world.computes") - computes, 5);
 		assert.ok(!states.includes("failed"), states.join(","));
 		asked.release();
 		held.release();

@@ -5,11 +5,11 @@ over the page and the page told where they are (its safe areas). The plan and th
 app: skeleton"); it parallels the macOS app (`apps/p3-mac`, ERNDL-1084). C# with WinUI 3 (Windows App SDK 2.7) and
 WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release builds with Native AOT.
 
-**For now the Pi is a stand-in.** p3 refuses to start on Windows until its command channel is safe there (ERNDL-1059),
-so the app shows the stand-in page it carries (`Pi/StandIn/index.html`), answered by `Pi/StandInChannel.cs` in place of
-p3's command channel. The page speaks the host bridge as p3's page does and shows what it got. Once p3 runs on Windows,
-a named-pipe client takes the stand-in's place as the window's channel (`IPiChannel`: the model of the page knows no
-other).
+**For now the Pi is a stand-in.** The app shows the stand-in page it carries (`Pi/StandIn/index.html`), answered by
+`Pi/StandInChannel.cs`. The page speaks the host bridge as p3's page does and shows what it got. Remote Pis come first
+(owner, 2026-12-01): the channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088, its
+Windows part ERNDL-1227; `IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p3's command
+channel to be safe on Windows (ERNDL-1059).
 
 ## Build, run and test from a Mac
 
@@ -91,8 +91,11 @@ check` does not cover C#.
 - **By hand, at sign-off,** with a GPU: Snap Layouts on hover; F11 in and out; light and dark, the caption glyphs
   included; no flash and no jump while loading; 100, 150 and 200 % scaling and moving between screens; the text size
   changed while the app runs; copy and paste, F5, DevTools (F12) in a Release build; x64 on a PC.
-- **The page's side** of the bridge is p3's (`apps/p3/plugins/host-bridge/test/`), in Chromium, WebView2's channel
-  included.
+- **The page's side** of the bridge, in the form this app speaks (controls reported by the page, p3's `c8eb96f89`), is
+  the stand-in's `Pi/StandIn/bridge.js`, exercised by the UI tests; p3's own tests (`apps/p3/plugins/host-bridge/test/`)
+  now cover its pointer form, which this app takes on with its switch.
+- **Not tested:** which failed loads mean the Pi is gone (`PageHost.Unreachable`, over WebView2's own error status,
+  which Pi.Core cannot name): the stand-in is never unreachable. A real channel comes with ERNDL-1088.
 
 ## Known limits
 
@@ -112,6 +115,8 @@ check` does not cover C#.
   a script throw, which WebView2 reports as a script that ran (its result is `null`, as for a document on another
   origin), so the app cannot tell. Such a page misses the values or the `show` and stays covered, as one without the
   bridge does.
+- Downloads, permission prompts and script dialogs (`alert`, `beforeunload`) are WebView2's own, also while the cover
+  is up: the host bridge's downloads are ERNDL-1204, the permissions ERNDL-1225.
 - A page's `requestFullscreen` is not handled: WebView2 fills the window with the element but the window stays as it
   is (its caption buttons over the page, no full screen). The app's answer to it, as the macOS app's, is ERNDL-1211
   and ERNDL-1204.
@@ -119,39 +124,41 @@ check` does not cover C#.
 ## How it is built
 
 - `Pi.Core/`: what the app decides without Windows (no Windows dependency): the safe areas (`SafeAreas.cs`), the host
-  bridge's app side (`HostBridge.cs`; its wire format is `apps/p3/plugins/host-bridge/bridge.ts`), the window's caption
-  (`CaptionRegions.cs`) and its titlebar as measured (`TitlebarLayout.cs`), what the window shows, as one state machine
-  (`WindowState.cs`, with `NavigationIds.cs`), the model of the page that drives it with the web view's events, the
-  sign-in and the failures of calls into the web view (`PageModel.cs`), the window's recoveries before a page is shown
-  again (`RecoveryBudget.cs`), the first values' script (`FirstValuesInstaller.cs`), where a link goes
+  bridge's app side (`HostBridge.cs`; its wire format is `apps/p3/plugins/host-bridge/bridge.ts` as of `c8eb96f89`), the
+  window's caption (`CaptionRegions.cs`) and its titlebar as measured (`TitlebarLayout.cs`), what the window shows, as
+  one state machine (`WindowState.cs`, with `NavigationIds.cs`), the model of the page that drives it with the web
+  view's events, the sign-in and the failures of calls into the web view (`PageModel.cs`), the window's recoveries
+  before a page is shown again (`RecoveryBudget.cs`), a script's failure heard on a later turn (`ScriptFailure.cs`),
+  work nobody awaits (`Unawaited.cs`), the first values' script (`FirstValuesInstaller.cs`), where a link goes
   (`PageNavigation.cs`), the channel to the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name
   (`PiProfile.cs`), the page's background colour (`PageBackground.cs`).
-- `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and
-  the keyboard while it is up, the theme, full screen. `PageHost.cs` is one web view: it tells the model of the page
+- `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and the
+  keyboard while it is up, the theme, full screen. `PageHost.cs` is one web view: it tells the model of the page
   WebView2's events and does what the model asks. `WebViewBridge.cs` makes the host bridge's calls into WebView2,
   `PiWebView.cs` the web view's options (the Pi's profile), `WindowSubclass.cs` the app's hook into the window's
   procedure, `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame, `FullScreenKey.cs` is F11,
-  `PageCoverView.cs` the cover UI Automation sees, `Run.cs` the rule for work nobody awaits (a failure ends the app,
-  logged: `App.End`), `PiDataDirectory.cs` a Pi's data directory by its real path (its
-  profile's key until the Pi's id is readable), `StandInChannel.cs` and `StandIn/` the stand-in Pi (`bridge.js`, the
-  bridge's page side its pages speak), `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's
-  data folder.
+  `PageCoverView.cs` the cover UI Automation sees, `App.xaml.cs` ends the app with one line logged (`App.End`, also for
+  work nobody awaits: `Unawaited` in Pi.Core, and work queued on the dispatcher: `Queued.cs`), `PiDataDirectory.cs` a
+  Pi's data directory by its real path (the key of a Pi on this PC's profile, the stand-in's for now),
+  `StandInChannel.cs` and `StandIn/` the stand-in Pi (`bridge.js`, the bridge's page side its pages speak),
+  `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's data folder.
 - The icon is p3-mac's logo:
   `magick -background none -density 300 ../p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.
 - `Pi.UITests/`: the UI tests, their driver (`PiApp.cs`) and their DevTools client (`DevTools.cs`).
-- `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), Windows input by hand (`input.ps1`; the
-  UI tests do the same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`: the time to the
-  page shown through UI Automation, the memory once settled, as the macOS app's; and `blank.html`, the blank page
-  `measure` puts in place of the stand-in's page in the published folder).
-- The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.Pi.Dev\`: a development
-  build never shares an installed app's (`Earendil.Pi`). In it each Pi has a WebView2 profile of its own (owner,
-  2026-11-28), named from SHA-256 of `p3:<key>`, the key its data directory's real path in upper case until its id is
-  readable (ERNDL-1088), so no Pi receives another's cookies; as the macOS app's website data store per Pi. A directory
-  moved, or first seen through a link or a short name before it existed, gets a new profile (the page's local storage
-  starts empty, the old profile stays on disk); so does every Pi once, when the key becomes its id, and the stand-in
-  once, after a build from before the key was upper case. Two Pis in a case-sensitive directory (as WSL marks them)
-  whose names differ only in case share a profile. A build from before
+- `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), the UI tests' run in the desktop session,
+  which releases the VM's lock when they end (`ui-test.ps1`), Windows input by hand (`input.ps1`; the UI tests do the
+  same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`: the time to the page shown through
+  UI Automation, the memory once settled, as the macOS app's; and `blank.html`, the blank page `measure` puts in place
+  of the stand-in's page in the published folder).
+- The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.Pi.Dev\`: a development build
+  never shares an installed app's (`Earendil.Pi`). In it each Pi has a WebView2 profile of its own (owner, 2026-11-28),
+  named from SHA-256 of `p3:<key>`, the key a remote Pi's id (ERNDL-1088), a Pi on this PC's data directory's real path
+  in upper case until its id is readable (the stand-in's folder for now), so no Pi receives another's cookies; as the
+  macOS app's website data store per Pi. A directory moved, or first seen through a link or a short name before it
+  existed, gets a new profile (the page's local storage starts empty, the old profile stays on disk); so does every Pi
+  once, when the key becomes its id, and the stand-in once, after a build from before the key was upper case. Two Pis in
+  a case-sensitive directory (as WSL marks them) whose names differ only in case share a profile. A build from before
   this kept the stand-in's browser data in WebView2's default profile, which stays on disk unused.
 - Building needs two project settings found in the spike: `EnableMsixTooling` (without it a published app lacks its
   resources and crashes at start) and `WindowsSdkPackageVersion` 10.0.26100.87 (the default gives trimming warnings).

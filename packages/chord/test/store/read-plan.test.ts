@@ -1,6 +1,7 @@
 // Read plans (slice 14 §3.3, §5, §6): `exists`, `existsNode`, the one-to-one join and conditions as data, compiled
 // against the store's bindings and run on SQLite; what a plan refuses before any SQL; the uses it lists for the skip
-// test; and the query plans: a joined read is driven from its own table, a probe is a keyed lookup.
+// test; the query plans: a joined read is driven from its own table, a probe is a keyed lookup; and how a range's
+// bounds are written so SQLite seeks to them (ERNDL-1406).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -15,8 +16,10 @@ import {
 	eq,
 	exists,
 	existsNode,
+	gt,
 	inArray,
 	isNull,
+	ne,
 	not,
 	or,
 	prefix,
@@ -24,6 +27,7 @@ import {
 } from "../../src/store/expression.ts";
 import { host } from "../../src/store/host-column.ts";
 import { OpenQuery } from "../../src/store/open-query.ts";
+import { readPage } from "../../src/store/page.ts";
 import { type Query, query } from "../../src/store/query.ts";
 import type { ReadRun } from "../../src/store/read.ts";
 import { PAIRED_ROWS, type Range, ReadPlan, type ShapeSlot, type StoredRead } from "../../src/store/read-plan.ts";
@@ -33,7 +37,7 @@ import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable, type TableDefinition } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import type { TableHandle } from "../../src/store/table-handle.ts";
-import { expectCollected, memoryStore, metered, tableIn } from "../support.ts";
+import { expectCollected, memoryStore, metered, tableIn, visitCountingStore } from "../support.ts";
 
 const SessionColumns = defineColumns("sessions.columns", {
 	columns: { id: str(), app: str(), private: bool(), lastTouch: int(), archivedAt: opt(int()) },
@@ -381,7 +385,8 @@ describe("uses and the probe", () => {
 		const paired = plan.paired({ through: [10, "s1"] }, ["id"], ["s1"]);
 		expect(paired.sql).toMatch(new RegExp(`t\\."id" = \\? LIMIT ${PAIRED_ROWS}$`));
 		expect(paired.sql).not.toMatch(/ORDER BY/);
-		expect(paired.params).toEqual(["club", 10, "s1", "s1"]);
+		// The bound first (so SQLite takes it as its range before the condition's own), then the condition.
+		expect(paired.params).toEqual([10, "s1", "club", "s1"]);
 		expect(await explained(paired)).toMatch(/^SEARCH t USING PRIMARY KEY \(id=\?\)/);
 	});
 
@@ -401,7 +406,7 @@ describe("uses and the probe", () => {
 		]);
 		const behind = plan.select({ after: [10, "s1"], limit: 3 });
 		expect(behind.sql.endsWith(` ${BOUND_LIMIT}`)).toBe(true);
-		expect(behind.params).toEqual(["club", 10, "s1", 3]);
+		expect(behind.params).toEqual([10, "s1", "club", 3]);
 	});
 
 	it("probes with `LIMIT 1` in the text: no limit parameter", async () => {
@@ -415,7 +420,7 @@ describe("uses and the probe", () => {
 			["s1"],
 		);
 		expect(probe.sql).toMatch(/t\."id" = \? LIMIT 1$/);
-		expect(probe.params).toEqual(["club", 10, "s1", "s1"]);
+		expect(probe.params).toEqual([10, "s1", "club", "s1"]);
 	});
 
 	it("has no keyed probe where the own table has no index for the match", async () => {
@@ -702,6 +707,190 @@ describe("a named query's shape, shared (hot-path pass)", () => {
 });
 
 describe("a plan's statement texts (hot-path review)", () => {
+	// Round 1 (Opus S1): lists of one value and of two have one condition text; only `lead` tells their shapes apart.
+	it("gives plans of one named query whose lists differ in length their own shapes: a one-value list reads plainly", async () => {
+		const tables = await seeded();
+		const slot: ShapeSlot = { last: undefined };
+		const two = new ReadPlan(
+			query(Teams).where((t) => inArray(t.team, ["u12", "u14"])),
+			tables.get(Teams)!,
+			{},
+			"rows",
+			store.reads,
+			slot,
+		);
+		expect(two.select({ after: ["u12", "s0"], limit: 10 }).sql).toMatch(/^WITH /);
+		const one = new ReadPlan(
+			query(Teams).where((t) => inArray(t.team, ["u12"])),
+			tables.get(Teams)!,
+			{},
+			"rows",
+			store.reads,
+			slot,
+		);
+		const foreign = one.select({ after: ["u10", "x"], limit: 10 });
+		expect(foreign.sql).not.toMatch(/^WITH /);
+		const rows = await store.read(
+			(executor) => executor.all<StoredRead>(foreign.sql, ...(foreign.params as never[])),
+			context,
+		);
+		expect(rows.map((row) => row.session)).toEqual(["gone", "s0", "s1"]);
+	});
+
+	// Round 2 (Opus M1): a CTE per distinct array made two conditions of one text differ in their arms; now one CTE per
+	// list term in render order, whatever arrays the terms hold.
+	it("shares a shape between plans whose list terms share one array or hold equal ones, reading each right", async () => {
+		const PairColumns = defineColumns("pairs.columns", {
+			columns: { a: str(), b: str(), k: str() },
+			key: ["a", "b", "k"],
+		});
+		const Pairs = defineTable("pairs", {
+			version: 1,
+			columns: { ...PairColumns.columns },
+			key: ["a", "b", "k"],
+			exposes: PairColumns,
+		});
+		const rows = ["p", "q"].flatMap((a) => ["p", "q"].flatMap((b) => ["1", "2"].map((k) => ({ a, b, k }))));
+		const { plan } = await counting(Pairs, rows);
+		const shared = ["p", "q"];
+		const sharing = { and: [{ inArray: ["a", shared] }, { inArray: ["b", shared] }] };
+		const equal = { and: [{ inArray: ["a", ["p", "q"]] }, { inArray: ["b", ["p", "q"]] }] };
+		const after = { after: ["p", "p", "1"], limit: 100 };
+		const expected = ["pp2", "pq1", "pq2", "qp1", "qp2", "qq1", "qq2"];
+		for (const order of [
+			[sharing, equal],
+			[equal, sharing],
+		]) {
+			const slot: ShapeSlot = { last: undefined };
+			const texts: string[] = [];
+			for (const node of order) {
+				const read = plan(query(Pairs).whereNode(PairColumns, node), "rows", slot);
+				const statement = read.select(after);
+				texts.push(statement.sql);
+				expect((await readOf(statement)).map((row) => row.replaceAll("/", ""))).toEqual(expected);
+			}
+			expect(texts[0]).toBe(texts[1]);
+		}
+	});
+
+	// Round 2 (Astra M2): with a CTE per distinct array, a later plan of the same text bound its lists under another
+	// plan's names and read a row outside its filter.
+	it("reads a list term from its own CTE when another plan of the shape repeated an array elsewhere", async () => {
+		const Columns = defineColumns("probe.cols", {
+			columns: { ws: int(), tag: int(), audience: int(), id: int() },
+			key: ["ws", "id"],
+		});
+		const Docs = defineTable("docs", {
+			version: 1,
+			columns: { ...Columns.columns },
+			key: ["ws", "id"],
+			exposes: Columns,
+		});
+		const { plan } = await counting(Docs, [
+			{ ws: 1, tag: 9, audience: 9, id: 1 },
+			{ ws: 1, tag: 9, audience: 1, id: 2 },
+		]);
+		const [a, b] = [[1, 2], [9]];
+		const q = (last: number[]) =>
+			query(Docs).whereNode(Columns, {
+				and: [{ inArray: ["ws", a] }, { inArray: ["tag", b] }, { inArray: ["audience", last] }],
+			});
+		const slot: ShapeSlot = { last: undefined };
+		const after = { after: [1, 0], limit: 10 };
+		const ids = async (read: ReadPlan) => (await readOf(read.select(after))).map((row) => row.split("/")[3]);
+		expect(await ids(plan(q(a), "rows", slot))).toEqual(["2"]);
+		expect(await ids(plan(q(b), "rows", slot))).toEqual(["1"]);
+		expect(await ids(plan(q(b)))).toEqual(["1"]);
+	});
+
+	// Round 2 (mutation): the lead's list is the arms' `l0` wherever the condition renders it.
+	it("binds the lead's list as the arms' first whatever its place among the condition's lists", async () => {
+		const rows = ["a", "b", "c"].flatMap((workspace) => ["x", "y", "z"].map((thing) => ({ workspace, thing })));
+		const { plan } = await counting(Links, rows);
+		const read = plan(
+			query(Links).where((l) =>
+				and(
+					inArray(l.thing, ["x", "z"]),
+					or(eq(l.thing, "q"), inArray(l.thing, ["y", "z"])),
+					inArray(l.workspace, ["a", "c"]),
+				),
+			),
+		);
+		const statement = read.select({ after: ["a", "x"], limit: 10 });
+		expect(statement.sql).toMatch(/^WITH l0/);
+		expect(await readOf(statement)).toEqual(["a/z", "c/z"]);
+	});
+
+	// Round 3: the lead's term object may stand twice, the first time inside an `or`; each term reads its own values.
+	it("reads a list term object that stands twice, inside an or before the lead and as the lead", async () => {
+		const PairColumns = defineColumns("pairs.columns", {
+			columns: { a: str(), b: str(), k: str() },
+			key: ["a", "b", "k"],
+		});
+		const Pairs = defineTable("pairs", {
+			version: 1,
+			columns: { ...PairColumns.columns },
+			key: ["a", "b", "k"],
+			exposes: PairColumns,
+		});
+		const rows = ["p", "q", "r"].flatMap((a) => ["p", "q"].flatMap((b) => ["1", "2"].map((k) => ({ a, b, k }))));
+		const { plan } = await counting(Pairs, rows);
+		const lead = { inArray: ["a", ["p", "r"]] };
+		const node = { and: [{ or: [lead, { eq: ["b", "q"] }] }, { inArray: ["k", ["2"]] }, lead] };
+		const read = plan(query(Pairs).whereNode(PairColumns, node));
+		const statement = read.select({ after: ["p", "p", "2"], limit: 10 });
+		expect(statement.sql).toMatch(/^WITH l0/);
+		expect(await readOf(statement)).toEqual(["p/q/2", "r/p/2", "r/q/2"]);
+	});
+
+	// Round 3 (Astra): finding the lead's list walked the condition again per earlier filter (n × (n - 1) / 2 node
+	// reads for n chained filters before it); the render notes it now, one walk whatever the lead's place.
+	it("finds the lead's list in one walk of the condition, however many filters come before it", async () => {
+		const Docs = defineTable("docs", { version: 1, columns: { ws: int(), k: int(), tag: int() }, key: ["ws", "k"] });
+		const { plan } = await counting(Docs, [{ ws: 1, k: 1, tag: 1 }]);
+		const reads: Record<string, number> = {};
+		for (const place of ["first", "last"] as const) {
+			let q = query(Docs);
+			const leads = (each: typeof q) => each.where((d) => inArray(d.ws, [1, 2]));
+			if (place === "first") q = leads(q);
+			for (let at = 0; at < 128; at++) q = q.where((d) => ne(d.tag, at + 10));
+			if (place === "last") q = leads(q);
+			let read = 0;
+			const watch = (node: WhereNode): void => {
+				if (!("and" in node)) return;
+				const children = node.and;
+				for (const child of children) watch(child);
+				Object.defineProperty(node, "and", {
+					get: () => {
+						read++;
+						return children;
+					},
+				});
+			};
+			watch(q.condition!);
+			const docs = plan(q);
+			reads[place] = read;
+			expect([place, await readOf(docs.select({ after: [1, 0], limit: 20 }))]).toEqual([place, ["1/1/1"]]);
+		}
+		// About eight reads of each conjunction's terms per plan, the same with the lead first or last.
+		expect(reads.last).toBe(reads.first);
+		expect(reads.first).toBeLessThanOrEqual(8 * 129);
+	});
+
+	// Round 2 (Astra M1): a count's shape has no bounds layout; a rows plan of the same query took it and could not
+	// write its cursor.
+	it("keeps a count's shape apart from a rows plan's: a list window after a count continues from its cursor", async () => {
+		const Ids = defineTable("ids", { version: 1, columns: { id: int() }, key: ["id"] });
+		const { plan } = await counting(Ids, [{ id: 1 }, { id: 2 }]);
+		const q = query(Ids).where((i) => gt(i.id, 0));
+		const slot: ShapeSlot = { last: undefined };
+		const count = plan(q, "count", slot).count();
+		expect(await readOf(count)).toEqual(["2"]);
+		const rows = plan(q, "rows", slot);
+		expect(await readOf(rows.select({ limit: 1 }))).toEqual(["1"]);
+		expect(await readOf(rows.select({ after: [1], limit: 1 }))).toEqual(["2"]);
+	});
+
 	it("finds a probe's text about as fast among thousands of shapes as among a few", () => {
 		// astra2, ccd99ec5c: every probe scanned every text rendered so far (4,960 three-column probe shapes: 15 times
 		// slower). Past a few the texts are found in a map; the guard is a ratio of two timings in one process.
@@ -730,5 +919,398 @@ describe("a plan's statement texts (hot-path review)", () => {
 		const few = timed(triples.slice(0, 4));
 		const many = timed(triples);
 		expect(many / few).toBeLessThan(5);
+	});
+});
+
+const Links = defineTable("links", {
+	version: 1,
+	columns: { workspace: str(), thing: str() },
+	key: ["workspace", "thing"],
+});
+const Lines = defineTable("lines", {
+	version: 1,
+	columns: { workspace: str(), archivedAt: int(), pathText: str() },
+	key: ["workspace"],
+	indexes: { archived_under: ["archivedAt", "pathText"] },
+});
+
+/** `prefix` and the index `i`, padded to sort as numbers do. */
+const keyOf = (prefix: string, i: number): string => `${prefix}${String(i).padStart(5, "0")}`;
+
+/** A visit-counting store with `rows` of `definition` (one commit); the table's plan of `q` and the visit counter. */
+async function counting(definition: TableDefinition, rows: readonly { readonly [column: string]: unknown }[]) {
+	const counted = await visitCountingStore();
+	store = counted.store;
+	const handle = await tableIn(store, definition);
+	const staged: StagedWrite[] = [];
+	const changes = new TableChanges(handle, staged);
+	for (const row of rows) changes.put(row as never);
+	await store.commit(staged, FENCE, context);
+	return {
+		plan: (q: Query, shape: "rows" | "count" = "rows", slot?: ShapeSlot) =>
+			new ReadPlan(q, handle.sql.table, {}, shape, store.reads, slot),
+		visits: counted.visits,
+	};
+}
+
+/** Links: `big` with 3,000 rows, `w00000`… with 3 rows each (`keys` of them), `u00000`… with one each. */
+function links(keys: number): { workspace: string; thing: string }[] {
+	const rows = Array.from({ length: 3_000 }, (_, i) => ({ workspace: "big", thing: keyOf("t", i) }));
+	for (let i = 0; i < keys; i++) for (const thing of ["a", "b", "c"]) rows.push({ workspace: keyOf("w", i), thing });
+	for (let i = 0; i < 1_000; i++) rows.push({ workspace: keyOf("u", i), thing: "a" });
+	return rows;
+}
+
+/** Every row of `plan` read in pages of `limit` (`readPage`, as `rows()` reads), the pages, and the rows visited. */
+async function paged(plan: ReadPlan, limit: number, visits: () => number) {
+	const before = visits();
+	const rows: string[] = [];
+	let pages = 0;
+	let after: string | undefined;
+	do {
+		const page = await readPage(store, plan, limit, after, context);
+		pages++;
+		for (const row of page.stored) rows.push(Object.values(row).join("/"));
+		after = page.next;
+	} while (after !== undefined);
+	return { rows, pages, visited: visits() - before };
+}
+
+/** The rows a statement reads, each as its values joined. */
+async function readOf(statement: { readonly sql: string; readonly params: readonly unknown[] }): Promise<string[]> {
+	const rows = await store.read(
+		(executor) => executor.all<StoredRead>(statement.sql, ...(statement.params as never[])),
+		context,
+	);
+	return rows.map((row) => Object.values(row).join("/"));
+}
+
+describe("bounds SQLite seeks to (ERNDL-1406)", () => {
+	// Before: `(workspace, thing) > (?, ?)` beside `workspace = ?` made SQLite look the key up and test the cursor row
+	// by row: one key's 3,000 rows in pages of 100 visited 46,529 rows.
+	it("leaves a column the condition fixes out of the bound: a page within one key seeks to its cursor", async () => {
+		const { plan, visits } = await counting(Links, links(0));
+		const ascending = plan(query(Links).where((l) => eq(l.workspace, "big")));
+		const read = await paged(ascending, 100, visits);
+		expect([read.rows.length, read.pages, read.rows[0], read.rows.at(-1)]).toEqual([
+			3_000,
+			30,
+			"big/t00000",
+			"big/t02999",
+		]);
+		expect(read.visited).toBeLessThanOrEqual(3_000 + read.pages);
+		const descending = plan(
+			query(Links)
+				.where((l) => eq(l.workspace, "big"))
+				.orderBy((l) => l.thing, "desc"),
+		);
+		const down = await paged(descending, 100, visits);
+		expect([down.rows.length, down.rows[0]]).toEqual([3_000, "big/t02999"]);
+		expect(down.visited).toBeLessThanOrEqual(3_000 + down.pages);
+		const next = ascending.select({ after: ["big", "t00099"], limit: 100 });
+		expect(next.params).toEqual(["t00099", "big", 100]);
+		expect(await explained(next)).toMatch(/^SEARCH t USING PRIMARY KEY \(workspace=\? AND thing>\?\)/);
+	});
+
+	// Before: a window's run through its end over one key read the key's every row (3,000 visits for 50 rows).
+	it("ends a window's run within one key at its end", async () => {
+		const { plan, visits } = await counting(Links, links(0));
+		const window = plan(query(Links).where((l) => eq(l.workspace, "big")));
+		const before = visits();
+		const run = window.select({ through: ["big", "t00049"], limit: -1 });
+		expect(await readOf(run)).toHaveLength(50);
+		expect(visits() - before).toBeLessThanOrEqual(51);
+		expect(await explained(run)).toMatch(/^SEARCH t USING PRIMARY KEY \(workspace=\? AND thing<\?\)/);
+	});
+
+	// Before: SQLite took the prefix as its index range and tested the cursor row by row (3,000 rows: 49,500 visits).
+	it("writes the bound before the condition: the cursor wins over the condition's own range on its column", async () => {
+		const rows = Array.from({ length: 3_000 }, (_, i) => ({
+			workspace: keyOf("s", i),
+			archivedAt: 7,
+			pathText: `p/${keyOf("s", i)}/`,
+		}));
+		for (let i = 0; i < 1_000; i++)
+			rows.push({ workspace: keyOf("l", i), archivedAt: 0, pathText: `p/${keyOf("l", i)}/` });
+		const { plan, visits } = await counting(Lines, rows);
+		const restored = plan(
+			query(Lines)
+				.where((l) => and(eq(l.archivedAt, 7), prefix(l.pathText, "p/")))
+				.orderBy((l) => l.pathText),
+		);
+		const read = await paged(restored, 100, visits);
+		expect(read.rows).toHaveLength(3_000);
+		// SQLite seeks a row value by its first column and tests the rest: the cursor's own row is reached again.
+		expect(read.visited).toBeLessThanOrEqual(3_000 + 2 * read.pages);
+		const next = restored.select({ after: ["p/s00099/", "s00099"], limit: 100 });
+		expect(await explained(next)).toMatch(
+			/^SEARCH t USING COVERING INDEX \S*:archived_under \(archivedAt=\? AND \(pathText,workspace\)>\(\?,\?\) AND pathText<\?\)/,
+		);
+	});
+
+	// Before: SQLite looked every listed key up from the first and tested the cursor row by row (1,000 keys × 3 rows
+	// beside one key of 3,000 rows: 738,000 visits for 12,000 rows in pages of 100, in the probe on main).
+	it("reads a list's page in arms: the cursor's key past it, the listed keys after it", async () => {
+		const { plan, visits } = await counting(Links, links(1_000));
+		const listed = [...Array.from({ length: 1_000 }, (_, i) => keyOf("w", i)), "big"];
+		for (const direction of ["asc", "desc"] as const) {
+			const q = query(Links)
+				.where((l) => inArray(l.workspace, listed))
+				.orderBy((l) => l.workspace, direction);
+			const read = await paged(plan(q), 100, visits);
+			expect(read.rows).toHaveLength(6_000);
+			expect(read.rows[direction === "asc" ? 0 : 5_999]).toBe("big/t00000");
+			expect(read.visited).toBeLessThanOrEqual(6_000 + 2 * read.pages);
+		}
+		const next = plan(query(Links).where((l) => inArray(l.workspace, listed))).select({
+			after: ["big", "t00099"],
+			limit: 100,
+		});
+		expect(next.sql).toMatch(/UNION ALL/);
+		expect(await explained(next)).toMatch(/SEARCH t USING PRIMARY KEY \(workspace=\? AND thing>\?\)/);
+	});
+
+	it("reads what the bound's row value says, for every range: kept, dropped, armed, or from another where", async () => {
+		const rows = ["a", "b", "c", "d"].flatMap((workspace, at) =>
+			Array.from({ length: at + 1 }, (_, i) => ({ workspace, thing: `x${i}` })),
+		);
+		const { plan } = await counting(Links, rows);
+		const compare = (a: readonly string[], b: readonly string[]): number => {
+			for (let at = 0; at < Math.min(a.length, b.length); at++) if (a[at] !== b[at]) return a[at]! < b[at]! ? -1 : 1;
+			return 0;
+		};
+		const positions = [
+			["a"],
+			["b"],
+			["c"],
+			["e"],
+			["a", "x0"],
+			["b", "x0"],
+			["b", "x1"],
+			["c", "x1"],
+			["c", "x9"],
+			["d", "x2"],
+			["", ""],
+		];
+		const queries = [
+			query(Links).where((l) => eq(l.workspace, "b")),
+			query(Links).where((l) => eq(l.workspace, "c")),
+			query(Links).where((l) => inArray(l.workspace, ["a", "b", "d"])),
+			query(Links).where((l) => and(inArray(l.workspace, ["b", "d"]), eq(l.thing, "x1"))),
+			query(Links).where((l) => inArray(l.workspace, ["b"])),
+		];
+		for (const base of queries) {
+			for (const direction of ["asc", "desc"] as const) {
+				const read = plan(base.orderBy((l) => l.workspace, direction));
+				const sign = direction === "asc" ? 1 : -1;
+				const all = (await readOf(read.select({ limit: -1 }))).map((row) => row.split("/"));
+				for (const after of [undefined, ...positions]) {
+					for (const through of [undefined, ...positions]) {
+						if (after === undefined && through === undefined) continue;
+						const expected = all
+							.filter((row) => after === undefined || sign * compare(row, after) > 0)
+							.filter((row) => through === undefined || sign * compare(row, through) <= 0)
+							.map((row) => row.join("/"));
+						const range = {
+							...(after === undefined ? {} : { after }),
+							...(through === undefined ? {} : { through }),
+						};
+						expect([after, through, await readOf(read.select({ ...range, limit: -1 }))]).toEqual([
+							after,
+							through,
+							expected,
+						]);
+					}
+				}
+			}
+		}
+	});
+
+	// Round 1 (Astra): with every one of 32 positions kept the mask read as "no bound", and the first page repeated.
+	it("pages an order of any width: from 30 columns on the bound is written whole", async () => {
+		const names = Array.from({ length: 32 }, (_, at) => `c${at}`);
+		const Wide = defineTable("wide", {
+			version: 1,
+			columns: Object.fromEntries(names.map((name) => [name, int()])),
+			key: ["c31"],
+		});
+		let q = query(Wide);
+		for (const name of names.slice(0, -1)) q = q.orderBy((w) => w[name as keyof typeof w] as never);
+		const tie = (key: number) => Object.fromEntries(names.map((name, at) => [name, at === 31 ? key : 0]));
+		const { plan } = await counting(Wide, [tie(1), tie(2), tie(3)]);
+		const wide = plan(q);
+		const keys: unknown[] = [];
+		let after: string | undefined;
+		for (let page = 0; page < 3; page++) {
+			const read = await readPage(store, wide, 1, after, context);
+			keys.push(...read.stored.map((row) => row.c31));
+			after = read.next;
+		}
+		expect([keys, after]).toEqual([[1, 2, 3], undefined]);
+		const second = Object.values(tie(2)) as number[];
+		expect((await readOf(wide.select({ through: second, limit: -1 }))).map((row) => row.split("/")[31])).toEqual([
+			"1",
+			"2",
+		]);
+		expect(await readOf(wide.select({ after: second, through: second, limit: -1 }))).toEqual([]);
+	});
+
+	// Round 1 (Astra): the membership test normalized a lone surrogate the list's JSON kept, so an arm read a key the
+	// condition never matched.
+	it("compares a list as the store keeps text: a lone surrogate is U+FFFD in the list, its arms and its result", async () => {
+		const Keys = defineColumns("probe.keys", { columns: { ws: str(), k: int() }, key: ["ws", "k"] });
+		const Raw = defineTable("raw", { version: 1, columns: { ...Keys.columns }, key: ["ws", "k"], exposes: Keys });
+		const rows = ["ok", "\ufffd", "zz"].flatMap((ws) => [0, 1].map((k) => ({ ws, k })));
+		const { plan } = await counting(Raw, rows);
+		const raw = plan(query(Raw).whereNode(Keys, { inArray: ["ws", ["ok", "\udfff"]] }));
+		const all = await readOf(raw.select({ limit: -1 }));
+		expect(all).toEqual(["ok/0", "ok/1", "\ufffd/0", "\ufffd/1"]);
+		for (const after of [["ok"], ["ok", 0], ["\ufffd"], ["\ufffd", 0], ["\udfff", 0], ["zz", 0]]) {
+			const expected = all.filter((row) => {
+				const [ws, k] = row.split("/") as [string, string];
+				const [aw, ak] = after as [string, number?];
+				const at = aw.toWellFormed();
+				return ws > at || (ws === at && ak !== undefined && Number(k) > ak);
+			});
+			expect([after, await readOf(raw.select({ after, limit: -1 }))]).toEqual([after, expected]);
+		}
+	});
+
+	// Round 1 (Astra): a list-led plan encoded its list twice, a count plan too, though a count reads no arms.
+	it("encodes a list once per plan, a count's too", async () => {
+		const { plan } = await counting(Links, []);
+		const many = Array.from({ length: 10_000 }, (_, at) => keyOf("w", at));
+		const q = query(Links).where((l) => inArray(l.workspace, many));
+		const table = plan(q).table;
+		for (const shape of ["rows", "count"] as const) {
+			const encode = vi.spyOn(JSON, "stringify");
+			try {
+				new ReadPlan(q, table, {}, shape, store.reads);
+				expect([
+					shape,
+					encode.mock.calls.filter(
+						([value]) => value === many || (Array.isArray(value) && value.length === 10_000),
+					).length,
+				]).toEqual([shape, 1]);
+			} finally {
+				encode.mockRestore();
+			}
+		}
+		const listed = plan(q).select({ after: ["w00001", "a"], limit: 10 });
+		expect(listed.sql).toMatch(/^WITH l0\(value\) AS MATERIALIZED/);
+		expect(listed.params.filter((param) => typeof param === "string" && param.startsWith("["))).toHaveLength(1);
+	});
+
+	// Round 1 (Astra's cost probe): a column fixed to one value before the listed lead, both left out where they may
+	// be.
+	it("seeks within a fixed key that precedes the listed lead", async () => {
+		const Data = defineTable("data", {
+			version: 1,
+			columns: { team: str(), ws: str(), k: int() },
+			key: ["team", "ws", "k"],
+		});
+		const rows = Array.from({ length: 3_000 }, (_, k) => ({ team: "t", ws: k < 2_000 ? "big" : "small", k }));
+		const { plan, visits } = await counting(Data, rows);
+		for (const q of [
+			query(Data).where((d) => and(eq(d.team, "t"), inArray(d.ws, ["big", "small"]))),
+			query(Data).where((d) => eq(d.team, "t")),
+		]) {
+			const read = await paged(plan(q), 100, visits);
+			expect(read.rows).toHaveLength(3_000);
+			expect(read.visited).toBeLessThanOrEqual(3_000 + 2 * read.pages);
+		}
+	});
+
+	// Round 1 (Astra): the price of the bounds first. A cursor from another `where`, before the condition's own range,
+	// is SQLite's range: the rows between are tested once (here 4,900), then the condition's range is read.
+	it("reads a cursor from another where before the condition's range right, testing the rows between once", async () => {
+		const Tagged = defineTable("tagged", {
+			version: 1,
+			columns: { id: int(), ws: str(), tag: int() },
+			key: ["id"],
+			indexes: { i: ["tag", "ws"] },
+		});
+		const rows = Array.from({ length: 5_000 }, (_, id) => ({
+			id,
+			ws: `${id < 4_900 ? "a/" : "z/"}${String(id).padStart(4, "0")}`,
+			tag: 42,
+		}));
+		const { plan, visits } = await counting(Tagged, rows);
+		const tagged = plan(
+			query(Tagged)
+				.where((t) => and(eq(t.tag, 42), prefix(t.ws, "z/")))
+				.orderBy((t) => t.ws),
+		);
+		const before = visits();
+		const read = await readOf(tagged.select({ after: ["a/0000", 0], limit: 51 }));
+		expect([read.length, read[0]]).toEqual([51, "4900/z/4900/42"]);
+		expect(visits() - before).toBeLessThanOrEqual(4_900 + 51);
+	});
+
+	// Round 1 (Opus S2, Astra's `common`): a partner column in the order, under arms and plain; every range, and the
+	// probe and the keyed lookup within it.
+	it("reads a joined read's ranges right, a partner column in the order, and probes and pairs within them", async () => {
+		const tables = await seeded();
+		const name = (row: StoredRead) => [row.team, row["sessions.columns:lastTouch"], row.session] as const;
+		const rowsOf = async (statement: { readonly sql: string; readonly params: readonly unknown[] }) =>
+			await store.read(
+				(executor) => executor.all<StoredRead>(statement.sql, ...(statement.params as never[])),
+				context,
+			);
+		const compare = (a: readonly unknown[], b: readonly unknown[]): number => {
+			for (let at = 0; at < Math.min(a.length, b.length); at++) {
+				if (a[at] !== b[at]) return (a[at] as never) < (b[at] as never) ? -1 : 1;
+			}
+			return 0;
+		};
+		let armed = 0;
+		for (const direction of ["asc", "desc"] as const) {
+			const q = query(Teams)
+				.where((t) => inArray(t.team, ["u12", "u14", "u99"]))
+				.join(SessionColumns, (t) => ({ id: t.session }))
+				.orderBy((t) => t.team, direction)
+				.orderBy((_t, s) => s.lastTouch, direction);
+			const read = new ReadPlan(q, tables.get(Teams)!, {}, "rows", store.reads);
+			const all = (await rowsOf(read.select({ limit: -1 }))).map(name);
+			const sign = direction === "asc" ? 1 : -1;
+			const positions: (readonly unknown[])[] = [["u10"], ["u13"], ["u12", 5], ["u14", 10, "s1"], ["u99"]];
+			for (const row of all) positions.push(row.slice(0, 1), row.slice(0, 2), row);
+			for (const after of [undefined, ...positions]) {
+				for (const through of [undefined, ...positions]) {
+					if (after === undefined && through === undefined) continue;
+					const range = {
+						...(after === undefined ? {} : { after: after as never }),
+						...(through === undefined ? {} : { through: through as never }),
+					};
+					const expected = all
+						.filter((row) => after === undefined || sign * compare(row, after) > 0)
+						.filter((row) => through === undefined || sign * compare(row, through) <= 0);
+					const statement = read.select({ ...range, limit: -1 });
+					if (statement.sql.startsWith("WITH")) armed++;
+					const rows = (await rowsOf(statement)).map(name);
+					expect([after, through, rows]).toEqual([after, through, expected]);
+					for (const [team, session] of [
+						["u12", "s0"],
+						["u12", "s1"],
+						["u14", "s1"],
+					] as const) {
+						const hit = expected.filter((row) => row[0] === team && row[2] === session);
+						const probed = read.probe({ ...range, limit: 1 }, ["team", "session"], [team, session]);
+						const paired = read.paired(range, ["team", "session"], [team, session]);
+						const found = await rowsOf(probed);
+						const pairs = await rowsOf(paired);
+						expect([after, through, team, session, found.length, pairs.map(name)]).toEqual([
+							after,
+							through,
+							team,
+							session,
+							hit.length,
+							hit,
+						]);
+					}
+				}
+			}
+		}
+		expect(armed).toBeGreaterThan(0);
 	});
 });

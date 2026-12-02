@@ -18,6 +18,7 @@ import {
 import { useWatch } from "@earendil-works/p4/v1/web";
 import { type ListScreen, useView } from "./lists-page.ts";
 import { thingHoldOf, useThingHold, useWorkspace } from "./thing-page.ts";
+import { toggled } from "./who-may.ts";
 
 /** What `useWhoMay` answers: loading, denied, or the table with its writes. */
 export type WhoMayHold =
@@ -87,12 +88,6 @@ export function useWhoMay(
 			return set(party, tick, toggled(cell, on), ctx);
 		},
 	};
-}
-
-/** What a switch writes to turn a cell's effect `on` or off (target §11, `toggle`). */
-export function toggled(cell: { readonly local: CellValue; readonly others: boolean }, on: boolean): CellValue {
-	if (!on) return cell.others ? "withheld" : "none";
-	return cell.local === "withheld" && cell.others ? "none" : "given";
 }
 
 const LOADING = { kind: "loading" } as const;

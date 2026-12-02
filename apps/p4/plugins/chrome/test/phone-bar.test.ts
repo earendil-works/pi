@@ -13,8 +13,9 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { at, child, chromePage, holdFrames, locate, ownerPage, PAINTED, press, sits } from "./chrome-page.ts";
+import { at, chromePage, ownerPage, press } from "./chrome-page.ts";
 
 /** A home view of the user root's (`other.home`), a plugin of one file: one more home view, installed by an apply. */
 const OTHER_HOME = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
@@ -55,7 +56,7 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 	it("names the owner, shows the View button only with something to show, icons for the rest", async () => {
 		await chromePage(
 			"anna",
-			async (page, { A, C }) => {
+			async (page, { A, C }, writes) => {
 				await page.open(`/w/${A}/${C}?view=test-app.app`);
 				await page.browser.wait(`document.querySelector("[data-place]")?.textContent === "Child"`);
 				await page.browser.wait(`document.querySelector("[data-view-button]") !== null`);
@@ -76,27 +77,12 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 					[],
 				);
 				await page.browser.click("[data-sheet-close]");
-				await page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
-				await locate(
-					page,
-					A,
-					{ person: "kim" },
-					{
-						kind: "ready",
-						placement: "people",
-						path: [],
-						row: {
-							party: { kind: "person", person: "kim" },
-							key: "person:kim",
-							label: "Kim",
-							sort: "kim",
-							from: { kind: "here" },
-							hidden: false,
-						},
-					},
+				await page.browser.wait(
+					`document.querySelector("[data-sheet-frame]") === null && history.state?.p4sheet === undefined`,
 				);
-				await page.open(`/w/${A}/p/kim`);
-				await page.browser.wait(`document.querySelector("[data-person='kim']") !== null`);
+				const pat = await writes.person("Pat");
+				await page.open(`/w/${A}/p/${pat}`);
+				await page.browser.wait(`document.querySelector("[data-person='${pat}']") !== null`);
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-view-button]") === null`), true);
 			},
 			{ viewport: PHONE },
@@ -107,9 +93,9 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 	it("truncates a long name within the bar, keeping it whole as the place's name", async () => {
 		await chromePage(
 			"anna",
-			async (page, { A }) => {
+			async (page, { A }, writes) => {
 				const name = "Work".repeat(46);
-				await locate(page, A, {}, sits([child(A, name, "test-app.app")]));
+				await writes.rename(A, name);
 				await page.open(`/w/${A}?view=test-app.wide`);
 				await page.browser.wait(`document.querySelector("[data-place]")?.textContent === ${JSON.stringify(name)}`);
 				const sizes = await page.browser.evaluate<{
@@ -181,14 +167,14 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector("[data-other]") !== null && document.querySelector("[data-connection]") === null`,
 				);
 				const start = (await browser.history()).index;
-				await browser.evaluate(PAINTED);
-				// Painted what it shows, so the open's push runs at once; then the history owner shows the opening sheet
-				// only once a frame paints its entry: hold the frames there.
-				await holdFrames(browser);
+				// An open waits to push only behind a close on its way: the places sheet's close, held.
+				await press(page, "[data-place]");
+				await browser.wait(`document.querySelector("[data-places-sheet]") !== null`);
+				await browser.settled("[data-sheet-frame]");
+				await browser.evaluate(HOLD_TRAVERSALS);
+				await press(page, "[data-sheet-close]");
+				await browser.wait(`document.querySelector("[data-places-sheet]") === null`);
 				await press(page, "[data-view-button]");
-				await browser.wait(
-					`history.state?.p4sheet !== undefined && document.querySelector("[data-view-sheet]") === null`,
-				);
 				await uninstall();
 				await browser.wait(
 					`document.querySelector("[data-other]") === null && document.querySelector("[data-view-button]") === null`,
@@ -200,12 +186,13 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 						if (document.querySelector("[data-view-sheet]") !== null) window.sheetShown = true;
 					}).observe(document.body, { childList: true, subtree: true });
 				})()`);
-				await browser.evaluate("window.resumeFrames()");
+				await browser.evaluate(TRACK_TRAVERSALS);
+				await browser.evaluate("window.releaseTraversals()");
 				await at(page, "/?view=test-home.launcher");
 				await browser.wait(
 					`document.querySelector("[data-launcher]") !== null && history.state?.p4sheet === undefined`,
 				);
-				for (let frame = 0; frame < 4; frame++) await browser.evaluate(PAINTED);
+				await browser.evaluate(TRAVERSALS_SETTLED);
 				assert.deepEqual(
 					[
 						await browser.evaluate("window.sheetShown"),
@@ -228,6 +215,7 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector("[data-other]") !== null && document.querySelector("[data-connection]") === null`,
 			);
+			await browser.evaluate(TRACK_TRAVERSALS);
 			await press(page, "[data-view-button]");
 			await browser.wait(`document.querySelector("[data-view-sheet]") !== null`);
 			await browser.back();
@@ -239,7 +227,8 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 			await uninstall();
 			await at(page, "/?view=test-home.launcher");
 			await browser.wait(`document.querySelector("[data-launcher]") !== null`);
-			for (let frame = 0; frame < 4; frame++) await browser.evaluate(PAINTED);
+			// A close would be a traversal: every one the page started has settled.
+			await browser.evaluate(TRAVERSALS_SETTLED);
 			assert.deepEqual(
 				await browser.evaluate(
 					`[document.querySelector("[data-places-sheet]") !== null, history.state?.p4sheet !== undefined]`,

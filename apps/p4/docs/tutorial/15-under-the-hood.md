@@ -108,8 +108,7 @@ or none.
 
 | Table (target) | One row is |
 |---|---|
-| `things.things` (new columns) | a thing's `name`, `view`, its maker and `linkCount` (how many workspaces link it, kept in the commit that links or unlinks it); workspaces are not in it (their lines in `things.workspaces` hold their workspace kind, name and maker) |
-| `things.seeds` | a seed key per workspace and kind, and its thing, or `removed` once people removed it, so a retried `made` doesn't bring it back |
+| `things.things` (new columns) | a thing's `name`, `view`, `fixed` (a workspace's fixed thing), its maker and `linkCount` (how many workspaces link it, kept in the commit that links or unlinks it); workspaces are not in it (their lines in `things.workspaces` hold their workspace kind, name and maker) |
 | `things.requests` | a request, its derived reply address and its `RequestOutcome` (chapter 10) |
 | `things.approvals` | an approval record (chapter 14) |
 | `things.secrets` | which secrets a vault holds; a make in progress reserves one with `reserved: true` |
@@ -117,8 +116,9 @@ or none.
 
 Deletion runs as the `things.retire` job (below). A make is two jobs, each only when a part has the hook:
 `things.making` from its first write until it commits (cut off by a crash, its finish clears what `making` may have
-prepared, unless the thing committed) and `things.made`, started in the commit with the resolved input, run again after
-a restart until `made` succeeded.
+prepared, unless the thing committed) and `things.made`, a thing kind's, started in the commit with the input, run again
+after a restart until `made` succeeded; a workspace kind has no `made`. (Main's workspace kinds still have `made` with
+their resolved input; it goes: [ERNDL-1249](https://linear.app/earendil/issue/ERNDL-1249), planned.)
 
 ## One commit per write
 
@@ -127,7 +127,7 @@ saw his old ticks, the ✕ would be a suggestion. **Rule:** every write goes thr
 in the access index's queue and records what it touched; after the commit the index reads exactly that again, before
 the write answers. A checked write (Leo's Make, a Link that checks both ends) asks the index in the same operation,
 so nothing changes between check and commit. After the commit come the effects outside it: delete hooks, ending
-sign-ins, `made` hooks and seeds.
+sign-ins, `made` hooks.
 
 ## The access index
 

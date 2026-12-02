@@ -2,14 +2,14 @@
 // chapters 1-4: the kind (registered by its plugin, made by anyone; a make's first note written by `making` as
 // `callerOf(by)`, its input checked; its notes dropped when the notebook goes with its last link, also when its
 // `deleted` runs again), who gets what (a person put in and the session's agent get Read and Write from the default
-// grants; Read alone leaves a reader with no add box, Write alone a writer with no list; the owner gets both without
-// being put in; withheld or removed live, on the same hold; hidden in a workspace, denied there), notes keyed by the
-// notebook (the same in every workspace it is linked in), authors as the admission says with persons' names read by id
-// (up to 1,000 distinct authors, past that by id), edits and removals, refusals, each caller's pages (its own Chord
-// list: the newest 50, 50 more with `more`, older ones reachable after removals, new and edited notes on top, kept
-// across a reload), a page read now (`page`, its cursor naming its order), its order (`newest` while none was set;
-// `setOrder` restarts every open list; it goes with the notebook), the counted cost of a note, and a released notebook
-// collected.
+// grants; Read alone leaves a reader with no add box; Write includes Read, so ✕ on Read alone leaves it in effect and ✕
+// on both denies; the owner gets both without being put in; withheld or removed live, on the same hold; hidden in a
+// workspace, denied there), notes keyed by the notebook (the same in every workspace it is linked in), authors as the
+// admission says with persons' names read by id (up to 1,000 distinct authors, past that by id), edits and removals,
+// refusals, each caller's pages (its own Chord list: the newest 50, 50 more with `more`, older ones reachable after
+// removals, new and edited notes on top, kept across a reload), a page read now (`page`, its cursor naming its order),
+// its order (`newest` while none was set; `setOrder` restarts every open list; it goes with the notebook), the counted
+// cost of a note, and a released notebook collected.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -155,22 +155,34 @@ describe("who gets what in a notebook", () => {
 		});
 	});
 
-	it("leaves a writer without Read an add box and no list: no read is declared for them", async () => {
+	it("gives Write's holder Read too: ✕ on Leo's Read alone leaves it in effect while Write is given", async () => {
+		const [ann, leo] = [await n.person("Ann"), await n.person("Leo")];
+		const notebook = await n.thingIn(n.pi);
+		await fill(ann, notebook, 2);
+		await n.tick(n.pi, notebook, { kind: "person", person: leo.id }, "read", false);
+		await n.holding(leo, n.pi, notebook, async (notes, ctx) => {
+			assert.deepEqual([...notes.granted].sort(), [...READ, ...WRITE].sort());
+			assert.deepEqual(texts(notes), ["n1", "n0"]);
+			assert.equal((await notes.page!({}, ctx)).rows.length, 2);
+			await notes.add!({ text: "seen" }, ctx);
+			await until(notes.list!, (list) => list.rows[0]?.text === "seen", within("his own note", ctx));
+		});
+	});
+
+	it("denies Leo once Write, his one route to Read, is withheld too: live on the same hold, and at the next", async () => {
 		const leo = await n.person("Leo");
 		const notebook = await n.thingIn(n.pi);
 		await n.tick(n.pi, notebook, { kind: "person", person: leo.id }, "read", false);
-		const before = n.count("chord.query.runs");
 		await n.holding(leo, n.pi, notebook, async (notes, ctx) => {
-			assert.deepEqual([...notes.granted].sort(), WRITE);
-			assert.deepEqual([notes.list, notes.order, notes.page], [undefined, undefined, undefined]);
-			await notes.add!({ text: "in the drop box" }, ctx);
+			assert.notEqual(notes.list, undefined);
+			await n.tick(n.pi, notebook, { kind: "person", person: leo.id }, "write", false);
+			await until(
+				notes.state,
+				(state) => state.kind === "failed" && state.cause.kind === "denied",
+				within("Leo denied", ctx),
+			);
 		});
-		// The add's own read of the newest note (`nextAt`) is the store's transaction, no named query's run.
-		assert.equal(n.count("chord.query.runs") - before, 0);
-		assert.deepEqual(
-			(await stored(notebook)).map(({ text }) => text),
-			["in the drop box"],
-		);
+		await refused(n.granted(leo, n.pi, notebook));
 	});
 
 	it("gives the owner Read and Write without being put in, also where Write is withheld from everyone", async () => {

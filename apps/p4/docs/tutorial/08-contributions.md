@@ -66,17 +66,18 @@ Anna wants Family's instructions to reach the agents, and to switch them off for
 the same rules she already knows.
 
 **Example.** The instructions kind has three ticks. **Read** is for people: with it, a person sees the text. **Use**
-is for agents: with it, the instructions' text goes into the agent's prompt. **Edit** is for people and adds `set`:
-with it, a person changes the text. Anna (the maker) has Read and Edit; Everyone here has Read and the Agents row Use by
-default. To keep Family's instructions out of Kids' corner's sessions, Anna
-sets ✕ on Use in the Agents row there, exactly as she withheld Write in chapter 7.
+is for agents: with it, the instructions' text goes into the agent's prompt. **Edit** is for people, includes Read
+and adds `set`: with it, a person changes the text. Anna (the maker) has Read and Edit; Everyone here has Read and the
+Agents row Use by default. To keep Family's instructions out of Kids' corner's sessions, Anna sets ✕ on Use in the
+Agents row there, exactly as she withheld Write in chapter 7.
 
 **Rule.** A tick is either a **permission** (may see, may change) or a **contribution** (something the party gets:
 text in its prompt, a tool in its hands, defaults that apply). Both are ordinary ticks: given, withheld and added up
 the same way, shown in the same Who may table. The difference is only in what the kind's harness part does with them.
 
-Both built-in kinds are declared by the prompt plugin and exported from `@earendil-works/p4/v1`, so an app can seed them
-(make them when a workspace is made, chapter 12):
+Both built-in kinds are declared by the prompt plugin and exported from `@earendil-works/p4/v1`, so an app can make them
+(chapter 12; starter things a new workspace comes with, not fixed, are [ERNDL-1408 p4: starter things an app's
+workspace comes with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)):
 
 ```ts
 // excerpt: prompt/contract.ts
@@ -89,7 +90,7 @@ export const InstructionsKind = defineThing("prompt.instructions", {
   ticks: {
     read: { label: messages.message("instructionsTickRead"), for: "people", gives: ["text", "language"] },
     use: { label: messages.message("instructionsTickUse"), for: "agents", gives: ["text", "language"] },    // the prompt section
-    edit: { label: messages.message("instructionsTickEdit"), for: "people", gives: ["text", "language", "set"] },
+    edit: { label: messages.message("instructionsTickEdit"), for: "people", gives: ["read", "set"] },   // Edit includes Read
   },
   defaultTicks: { everyone: ["read"], agents: ["use"] },            // Edit: the maker and the owner only
   input: obj({ text: opt(InstructionsText), language: opt(Language) }),
@@ -106,7 +107,7 @@ export const SkillsKind = defineThing("prompt.skills", {
   ticks: {
     read: { label: messages.message("skillsTickRead"), for: "people", gives: ["skills", "folder"] },
     use: { label: messages.message("skillsTickUse"), for: "agents", gives: ["skills", "folder", "readSkill"] },
-    edit: { label: messages.message("skillsTickEdit"), for: "people", gives: ["skills", "folder", "setFolder"] },
+    edit: { label: messages.message("skillsTickEdit"), for: "people", gives: ["read", "setFolder"] },   // Edit includes Read
   },
   defaultTicks: { everyone: ["read"], agents: ["use"] },
   input: obj({ folder: opt(str()) }),
@@ -114,8 +115,8 @@ export const SkillsKind = defineThing("prompt.skills", {
 ```
 
 - **Each audience its tick, the same members:** a member may sit in several ticks. Read gives people the text, Use
-  gives agents the same, Edit gives it with `set`. Leo, present in Family, reads Family's instructions through
-  Everyone here's Read; without Edit he can't change them.
+  gives agents the same, Edit gives Read with `set` (an editing tick includes the reading one, chapter 3). Leo,
+  present in Family, reads Family's instructions through Everyone here's Read; without Edit he can't change them.
 - **What the harness part checks:** the tick itself, `granted.has("use")` (`granted` holds the ticks granted and the
   members they give); a person's Read never reaches an agent (`for: "people"`). Skills' Use also gives the method
   `readSkill`; a person with Read sees the list, not a skill's text. The method isn't called `read`: that name is the

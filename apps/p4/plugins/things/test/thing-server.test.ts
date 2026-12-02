@@ -1,13 +1,13 @@
 // `thingServer` and the make path (`thing-server.ts`, `make.ts`, `things-object.ts`; target §4, §7, §8): the kind's
 // data and hooks registered by its plugin (a second plugin serving the kind fails to load); its object's members a tick
-// gives are built only for a granted caller (a write-only caller opens no read); `implement` gets the thing, the
-// workspace, the caller and Chord's granted set; a `making` that throws makes nothing; a commit refused after `making`
-// runs the kind's `deleted` for that id; the input is checked against the registered kind's schema (a trust boundary);
-// `makeThing` through `Things` makes a thing of a kind and `makeWorkspace` a workspace of a workspace kind (its line,
-// no thing row; a leaf parent refused; each looked up in its own registry); `Things.answerOf` answers now; `People`
-// re-exposes persons' names. A workspace kind's `making` gets the new workspace and its parent. A kind implementing an
-// interface is served as itself, its data in its own store, its answer naming its interface as its kind is registered
-// now; a Work-only agent gets the interface's plain members and nothing its own Edit gives.
+// gives are built only for a granted caller (a drop box's caller, granted Drop alone, opens no read); `implement` gets
+// the thing, the workspace, the caller and Chord's granted set; a `making` that throws makes nothing; a commit refused
+// after `making` runs the kind's `deleted` for that id; the input is checked against the registered kind's schema (a
+// trust boundary); `makeThing` through `Things` makes a thing of a kind and `makeWorkspace` a workspace of a workspace
+// kind (its line, no thing row; a leaf parent refused; each looked up in its own registry); `Things.answerOf` answers
+// now; `People` re-exposes persons' names. A workspace kind's `making` gets the new workspace and its parent. A kind
+// implementing an interface is served as itself, its data in its own store, its answer naming its interface as its kind
+// is registered now; a Work-only agent gets the interface's plain members and nothing its own Edit gives.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -37,17 +37,20 @@ import { type World, world } from "./world.ts";
 const BY: Source = { kind: "plugin", plugin: "test" };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
-/** A kind whose Read gives a state member, recording who it was built for and what `implement` got. */
+/**
+ * A kind whose Read gives a state member and whose Drop (a drop box: writing without reading, a tick of its own) a
+ * method, recording who it was built for and what `implement` got.
+ */
 const Diary = defineThing("test.diary", {
 	version: 1,
 	makers: "anyone",
 	state: { pages: str() },
-	methods: { doWrite: method() },
+	methods: { doDrop: method() },
 	ticks: {
 		read: { label: label("read"), gives: ["pages"] },
-		write: { label: label("write"), gives: ["doWrite"] },
+		drop: { label: label("drop"), gives: ["doDrop"] },
 	},
-	defaultTicks: { everyone: ["read", "write"] },
+	defaultTicks: { everyone: ["read", "drop"] },
 	input: obj({ title: str({ min: 1 }) }),
 });
 
@@ -67,7 +70,7 @@ const diaryFacet = defineFacet((host) =>
 					READS.push(who);
 					return constant("");
 				},
-				doWrite: async () => null,
+				doDrop: async () => null,
 			};
 		},
 		making: async ({ thing, input }) => void HOOKS.push(`making ${thing} ${input.title}`),
@@ -111,7 +114,7 @@ describe("a kind's registration", () => {
 });
 
 describe("a kind's object", () => {
-	it("builds a member a tick gives only for a granted caller: a write-only caller opens no read", async () => {
+	it("builds a member a tick gives only for a granted caller: a caller granted Drop alone opens no read", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		await store.putParty({ workspace: pi, party: { kind: "person", person: ada }, source: BY }, context);
 		const thing = await store.make(
@@ -129,12 +132,12 @@ describe("a kind's object", () => {
 			async (ctx) => {
 				const ref = await ctx.get(Diary.contract, { workspace: pi, thing });
 				assert.equal(ref.pages, undefined);
-				assert.ok(ref.doWrite !== undefined);
+				assert.ok(ref.doDrop !== undefined);
 			},
 			context,
 			{ principal: { kind: "person", id: ada, name: "Ada" } },
 		);
-		assert.deepEqual(BUILT, [`${ada} thing here doWrite,write`]);
+		assert.deepEqual(BUILT, [`${ada} thing here doDrop,drop`]);
 		assert.deepEqual(READS, []);
 	});
 });

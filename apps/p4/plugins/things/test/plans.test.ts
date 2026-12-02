@@ -104,7 +104,7 @@ describe("the plans of the things store's queries", () => {
 				[
 					"workspaceMembers.where",
 					pages(things.workspaceMembers.where, { partyKey: `person/${ann}` }),
-					`${T}.workspace-members:by_party`,
+					`${T}.workspace-members:archived_party`,
 				],
 				["switches.here", pages(things.switches.here, { workspace: team }), undefined],
 				["ticks.here", pages(things.ticks.here, { workspace: team }), undefined],
@@ -156,19 +156,50 @@ describe("the plans of the things store's queries", () => {
 				},
 			]) {
 				for (const plan of await plansOf(write)) {
-					for (const step of plan.filter((each) => !/^(LIST SUBQUERY|SCAN json_each)/.test(each))) {
+					// A cache's read-back binds its keys as one JSON array (`json_each`, aliased `j`): a scan of that array only.
+					for (const step of plan.filter(
+						(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE)/.test(each),
+					)) {
 						assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
 					}
 				}
 			}
-			// A guest's redemption finds the Guests group by both its manager and `outside` (index `outside_of`), never
-			// through the workspace's other groups.
+			// An archive and its restore (a session with its agent put in elsewhere, a board, a mark): every read searches
+			// by the subtree's path, a key or an index of the written column, never index `live` by `archivedAt` alone
+			// (that walks every live row).
+			const kids = await plain("kids", other);
+			const session = await things.makeWorkspace(
+				{ kind: "things.plain", workspace: kids, name: "s", input: {}, by: { kind: "person", person: ann } },
+				context,
+			);
+			const agent = { kind: "agent", session } as const;
+			await things.putParty({ workspace: other, party: agent, source: by }, context);
+			await things.setSwitch({ workspace: other, item: { kind: "party", party: agent }, shown: false }, context);
+			await things.make({ kind: Board.name, name: "b", workspace: session, input: {}, by }, context);
+			const archivePlans = await plansOf(async () => {
+				await things.setArchived({ parent: other, thing: kids, archived: true }, context);
+				await things.setArchived({ parent: other, thing: kids, archived: false }, context);
+				await things.setArchived({ parent: other, thing: kids, archived: true }, context);
+				await things.setArchived({ parent: kids, thing: session, archived: false }, context).catch(() => null);
+				await things.setArchived({ parent: other, thing: session, archived: false }, context);
+			});
+			for (const plan of archivePlans) {
+				// A list filtering a searched read (the archives a restore involves) may get a Bloom filter: no scan.
+				for (const step of plan.filter(
+					(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE|CREATE BLOOM FILTER)/.test(each),
+				)) {
+					assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
+					assert.ok(!/:live \(archivedAt=\?\)$/.test(step), plan.join(" | "));
+				}
+			}
+			// A guest's redemption finds the Guests group in the groups cache by its manager and `outside` (index
+			// `outsideOf`, mirroring `outside_of`): no read of the groups table by manager.
 			const guestPlans = await plansOf(async () => {
 				const link = await things.createInvite({ workspace: other, name: "z", role: "guest", by }, context);
 				await things.redeemInvite({ link }, context);
 			});
 			assert.ok(
-				guestPlans.some((plan) => plan.some((step) => step.includes("outside_of (managedByKey=? AND outside=?)"))),
+				!guestPlans.some((plan) => plan.some((step) => /by_manager|outside_of/.test(step))),
 				guestPlans.map((plan) => plan.join(" | ")).join("\n"),
 			);
 			// Of everything read since the start, no table of the store is read whole.

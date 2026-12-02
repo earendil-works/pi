@@ -259,6 +259,20 @@ export class PendingMakesRun {
 		);
 	}
 
+	/**
+	 * Whether a committed make whose `made` has not run yet acts in `workspaces` or on one of `things`: its hook runs in
+	 * one of the workspaces (a workspace kind's in the new workspace, a thing kind's where it was made, wherever the
+	 * thing is linked now), or it made one of the things.
+	 */
+	makingIn(workspaces: ReadonlySet<string>, things: ReadonlySet<string>): boolean {
+		return this.#made.running.value.some(
+			(run) =>
+				run.phase !== "blocked" &&
+				(things.has(run.args.thing) ||
+					workspaces.has(run.args.of === "workspace" ? run.args.thing : run.args.workspace)),
+		);
+	}
+
 	/** Things `things` were removed (after the removal's commit): the `made` still pending for them is aborted. */
 	removed(things: ReadonlySet<string>, ctx: Ctx<P4Principal>): void {
 		for (const run of this.#made.running.value) {

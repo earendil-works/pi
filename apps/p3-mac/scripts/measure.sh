@@ -9,6 +9,7 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/node.sh"
+. "$here/pi-store.sh"
 bin="$(cd "$here/../../p3" && pwd)/src/bin.ts"
 p3() { "$node" --conditions=source --disable-warning=ExperimentalWarning "$bin" "$@"; }
 
@@ -16,11 +17,16 @@ work=$(mktemp -d /tmp/pi-measure-XXXXXX)
 blank="$work/blank"
 pi="$work/p3"
 standin=""
-# The app's WebKit data store of the Pi in directory $1: its identifier as PiDataStore.swift makes it (the first 16
-# bytes of SHA-256 of `p3:` and the resolved path, as a UUID).
-store() {
-	digest=$(printf 'p3:%s' "$(cd "$1" && pwd -P)" | shasum -a 256 | cut -c1-32)
-	echo "$HOME/Library/WebKit/com.earendil.pi.dev/WebsiteDataStore/$(echo "$digest" | sed -E 's/^(.{8})(.{4})(.{4})(.{4})(.{12})$/\1-\2-\3-\4-\5/')"
+# Removes the run's two Pis' stores and its work directory: both stores named first, else it fails and removes nothing
+# (Astra, review round 24: one store went though both were said kept).
+remove_run() {
+	set --
+	# Both Pis started (else the run failed): a directory gone names no store (Astra, review round 26: it was skipped).
+	for directory in "$blank" "$pi"; do
+		store=$(pi_store "$directory") || { echo "measure.sh: no store found for $directory" >&2; return 1; }
+		set -- "$@" "$store"
+	done
+	rm -rf "$@" "$work"
 }
 cleanup() {
 	status=$?
@@ -34,12 +40,8 @@ cleanup() {
 	fi
 	# The run's own Pis and their stores in the app's data, once the app quit (measure.swift waits for it) and the
 	# Pis stopped; no other store (Astra, review round 22: each run left two). Kept after a failure, for its logs.
-	if [ "$status" -eq 0 ]; then
-		for directory in "$blank" "$pi"; do
-			if [ -d "$directory" ]; then rm -rf "$(store "$directory")"; fi
-		done
-		rm -rf "$work"
-	else
+	if [ "$status" -eq 0 ] && ! remove_run; then status=1; fi
+	if [ "$status" -ne 0 ]; then
 		echo "measure.sh: kept $work (the Pis' logs) and the Pis' stores in the app's WebKit data" >&2
 	fi
 	exit "$status"

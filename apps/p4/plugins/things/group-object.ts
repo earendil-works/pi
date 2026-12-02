@@ -1,8 +1,8 @@
 // The `Group` object (target §10): what a person (or a setup agent) holds of a group, one per group and caller,
-// admitted by `GroupAccess` (the access index's group view): `change` grants the tick `change` (`addMember`,
+// admitted by `GroupAccess` (the World's group view): `change` grants the tick `change` (`addMember`,
 // `removeMember`), `see` its info and members only, `none` denies with `notGiven`. Its info is what the admission read
 // (a group's name and manager never change, and a gone group's row denies before anything reads it); its members are
-// read live from the things store; an added member is checked against the picker in the write's operation.
+// read live from the things store; an added member is checked against the picker at the write's turn.
 // `GroupAccess` follows the index through the handle the store contributes, as `Gives` does.
 
 import {
@@ -15,15 +15,14 @@ import {
 	type P4Principal,
 	type Static,
 	type TickName,
-	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import type { GroupAccess as Access } from "./access.ts";
 import { callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
-import { AccessHandles, GroupAccess, ThingsStore } from "./contract.server.ts";
+import { AccessHandles, attachToWorld, GroupAccess, ThingsStore } from "./contract.server.ts";
 import { Group, type GroupInfo } from "./group.ts";
 import { messages } from "./messages.ts";
+import type { GroupAccess as Access } from "./world.ts";
 
 /** How many members one page of `members` holds. */
 const PAGE = 100;
@@ -64,13 +63,9 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 		// A store object that ended ends this one's watchers: the next store's handle attaches again.
 		self.retryOn(handles);
 		return {
-			access: self.follow<Access>(async (observer, ctx) => {
-				for (;;) {
-					const handle = await until(handles, (found) => found?.open === true, ctx);
-					const attached = await handle!.group(group, callerOfKey(caller), observer, ctx);
-					if (attached !== undefined) return attached;
-				}
-			}) as Watchable<Access>,
+			access: self.follow<Access>((observer, ctx) =>
+				attachToWorld(handles, (handle) => handle.group(group, callerOfKey(caller), observer, ctx), ctx),
+			) as Watchable<Access>,
 		};
 	});
 }

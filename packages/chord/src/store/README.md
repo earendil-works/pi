@@ -44,7 +44,8 @@ const copy = await importStore(sqliteBackend(db), decodeJsonl(bytes), ctx);
   appends the next version: `rename`, `add`, `json` before an optional data step (`rows(fn)` or `update({ where?, set
   })`), `drop`, `index`, `dropIndex` after it.
 - Queries: `query(Table).where((t) => cond).orderBy((t) => col, dir)` with `eq ne lt lte gt gte inArray isNull prefix
-  and or not` (SQL's `NULL` rules); pages `{ items, next? }` with opaque cursors, `rows()` paging by 100, `count`.
+  and or not` (SQL's `NULL` rules); pages `{ items, next? }` with opaque cursors, `rows()` paging by 100 or by the
+  values its condition's lists bind when more (a list bound once per that many rows), `count`.
 - Live queries: `self.query(table, q, limit)` in the owning object's factory, a watchable of up to `limit` rows, run
   at activation and again in the commit step of each commit that can change it (`live-query.ts`; `host/` describes
   the rules). Not for tables written hundreds of times a second with many reads no commit can rule out.

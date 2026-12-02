@@ -6,13 +6,14 @@
 // Layouts) and close on the caption buttons. A click on a page control reaches the page; a drag on the empty bar moves
 // the window, one from a control does not (the control got the press). The values and the caption follow a resize (also
 // of the height alone), maximized and back, minimized and back (the page answers none of these changes), and full
-// screen (F11, also with the page focused): the whole top edge the page's, no caption buttons, no caption; F11 again,
-// windowed as before. A frame inside the page gets no `window.piHost`, and what it posts changes nothing. A reloaded
-// document stays covered until it said ready with its own number (its own answers held back through DevTools: covered
-// with none, with the document before's number and with the first values', shown with its own). A covered page gets no
-// key (a hello in another version covers it), and gets the keyboard back once shown. After the page's process ended the
-// window signs in again (a new owner link, no reload) and shows a new document, its values numbered on (the web view
-// stays); after WebView2's browser process ended it makes a new web view, signs in again and shows a new document.
+// screen (F11, also with the page focused): the whole top edge the page's, no caption buttons, no caption, and the
+// stand-in's bar clipped to nothing takes no key; F11 again, windowed as before. A frame inside the page gets no
+// `window.piHost`, and what it posts changes nothing. A reloaded document stays covered until it said ready with its
+// own number (its own answers held back through DevTools: covered with none, with the document before's number and with
+// the first values', shown with its own). A covered page gets no key (a hello in another version covers it), and gets
+// the keyboard back once shown. After the page's process ended the window signs in again (a new owner link, no reload)
+// and shows a new document, its values numbered on (the web view stays); after WebView2's browser process ended it
+// makes a new web view, signs in again and shows a new document.
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using FlaUI.Core.WindowsAPI;
@@ -181,8 +182,18 @@ public sealed class WindowTests
 		Assert.AreEqual("0 0 0 0", App.Value("insets"));
 		Assert.AreEqual("none", App.Value("regions-shown"));
 		Assert.AreEqual("client", App.HitTest(App.ClientWidth / 2, Bar / 2), "no caption in full screen");
+		// The bar is clipped to nothing: the button focused before keeps no focus and no key reaches the bar (Astra,
+		// review round 5: Space still clicked the hidden "One", Tab reached its siblings).
+		using var devTools = App.DevTools();
+		const string barHasFocus = "document.getElementById('bar').contains(document.activeElement)";
+		PiApp.Until(() => "the hidden bar without the focus", () => devTools.Evaluate(barHasFocus) == "false");
+		App.Press(VirtualKeyShort.SPACE);
+		App.Press(VirtualKeyShort.TAB);
+		App.Press(VirtualKeyShort.SPACE);
 		App.Press(VirtualKeyShort.F11);
 		App.ValueUntil("titlebar-area", value => Numbers(value)[3] == Bar);
+		// The keys came before the F11 that brought the bar back: had one reached it, the page would have counted it.
+		Assert.AreEqual("1, last tab-one", App.Value("clicks"), "a key reached the hidden bar");
 		AssertValuesMatchTheWindow();
 		AssertControlsAreClient();
 		Assert.AreEqual("caption", App.HitTest(4, Bar / 2));
@@ -236,8 +247,16 @@ public sealed class WindowTests
 		devTools.Evaluate(
 			$"window.chrome.webview.postMessage({{ kind: 'hello', version: {HostBridge.Version + 1} }})");
 		App.WaitForCover();
+		// The mechanism: the covered page has no keyboard (Opus, review round 4).
+		PiApp.Until(
+			() => "the covered page without the keyboard", () => devTools.Evaluate("document.hasFocus()") == "false");
+		// A person's keys: Space reaches no button, and Tab moves into no page control (Astra, review round 4: Tab was
+		// never pressed, so the web view's leaving the tab order was untested). A key's effect has no event to wait for:
+		// it gets a second, far more than any key took in these tests.
+		App.Press(VirtualKeyShort.TAB);
 		App.Press(VirtualKeyShort.SPACE);
 		Thread.Sleep(1000);
+		Assert.AreEqual("false", devTools.Evaluate("document.hasFocus()"), "Tab moved into the covered page");
 		Assert.AreEqual("1, last tab-one", App.Value("clicks"), "a key reached the covered page (Astra, review round 1)");
 		PostReady(devTools, Whole(devTools.Evaluate("window.piHost.sequence")));
 		App.WaitForPage();

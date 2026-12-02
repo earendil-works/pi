@@ -1,9 +1,11 @@
-// Stored ticks read at the kind's version now (`reader.ts`, target §23, decisions 82, 91, 177): a tick row is read
+// Stored ticks read at the kind's version now (`entries.ts`, target §23, decisions 82, 91, 177): a tick row is read
 // through `tickMapping(Kind.contract, row.version)`: a renamed tick under its new name, a split one as each target, a
 // removed one counts for nothing (reported once), a name its version never had is kept on disk and ignored, the disk
 // unchanged by the read; a row at a version the history lacks (the plugin went back) fails closed: a given one counts
 // for nothing, a withheld one withholds every tick of the kind from its party there, each reported once (main's test,
-// carried). A Make tick is no tick of a contract: its row reads as written at any version.
+// carried). A Make tick is no tick of a contract: its row reads as written at any version. An uninstalled kind's rows
+// read through the tick history its record keeps: a given and a withheld row of an older version as before the kind
+// went, one of a version the record lacks failing closed.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -11,12 +13,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineThing, type Reference, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, defineThing, type Reference, until } from "@earendil-works/p4/v1";
 import { within } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
+import { lookupOf } from "../lookup.ts";
 import { makeTick } from "../makes.ts";
-import { lookupOf } from "../reader.ts";
 import { type KindsLookup, ownerAnswer } from "../rules.ts";
 import { BOARD, BOARD_PLUGIN, Board, boardFacetOf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
@@ -175,6 +177,70 @@ describe("reading stored ticks", () => {
 	});
 });
 
+describe("an uninstalled kind's rows at its older versions", () => {
+	// Astra, round 7, item 5 (Opus S2): the record kept only the last version's ticks, so a row of an older version read
+	// as written: a given Draw no longer gave Paint, a withheld one no longer withheld it.
+	it("reads them through the tick history its record keeps: a given and a withheld row across a rename, as before it went", async () => {
+		const [ann, ada] = [await personIn("Ann"), await personIn("Ada")];
+		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
+		await writeRows(store, pi, thing, ann.party, ["draw"], true);
+		await writeRows(store, pi, thing, { kind: "everyone" }, ["draw"], true);
+		await writeRows(store, pi, thing, ada.party, ["draw"], false);
+		const anns = await w.host.get(Gives, { workspace: pi, caller: `person:${ann.id}` }, context);
+		const adas = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
+		await w.reload(BOARD_PLUGIN, context, boardFacetOf(Board.evolve((e) => e.renameTick("draw", "paint"))));
+		const before = [await ticksAt(anns, thing, 2), await ticksAt(adas, thing, 2)];
+		assert.deepEqual(before, [["paint", "read"], ["read"]]);
+		// A commit queued after the registration's record of version 2: the record is in when it answers.
+		await store.createPerson({ name: "Barrier", madeBy: BY }, context);
+		const recorded = JSON.parse(w.rows("kind-forms").find((row) => row.kind === Board.name)!.ticks as string);
+		assert.deepEqual(
+			[recorded.version, recorded.history.map(({ version }: { version: number }) => version)],
+			[2, [1]],
+		);
+		await w.reload(
+			BOARD_PLUGIN,
+			context,
+			defineFacet(() => {}),
+		);
+		assert.deepEqual([await ticksAt(anns, thing, 0), await ticksAt(adas, thing, 0)], before);
+		anns.release();
+		adas.release();
+	});
+
+	it("fails closed for a row at a version its record lacks: a given one gives nothing, a withheld one withholds every tick", async (t) => {
+		const [ann, ada] = [await personIn("Ann"), await personIn("Ada")];
+		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
+		await writeRows(store, pi, thing, ann.party, ["write"], true);
+		await writeRows(store, pi, thing, ada.party, ["draw"], false);
+		// A copy of the store whose rows of Ann and Ada are at a version no registration recorded, opened without the kind.
+		const copy = join(await mkdtemp(join(tmpdir(), "p4-unrecorded-")), "store.sqlite");
+		t.after(() => rm(dirname(copy), { recursive: true, force: true }));
+		const db = new DatabaseSync(w.path, { readOnly: true });
+		db.exec(`VACUUM INTO '${copy}'`);
+		db.close();
+		const old = new DatabaseSync(copy);
+		old.prepare(`UPDATE "things.store:things.ticks" SET version = 7 WHERE thing = ? AND party IN (?, ?)`).run(
+			thing,
+			JSON.stringify(ann.party),
+			JSON.stringify(ada.party),
+		);
+		old.close();
+		const refused = refusals(t);
+		const later = await world(context, [], { at: copy, without: [BOARD_PLUGIN] });
+		t.after(() => later.stop(context));
+		const answer = async (id: string) => {
+			const gives = await later.host.get(Gives, { workspace: pi, caller: `person:${id}` }, context);
+			const ticks = gives.answers.value[thing]?.ticks;
+			gives.release();
+			return ticks;
+		};
+		// Ann's Write counts for nothing (Everyone's Read stands); Ada's withheld Draw withholds every tick.
+		assert.deepEqual([await answer(ann.id), await answer(ada.id)], [["read"], undefined]);
+		assert.equal(refused(), 2);
+	});
+});
+
 describe("the kinds as the rules read them (`lookupOf`, Astra's should)", () => {
 	it("lists a kind's ticks once per generation: an owner's answer of a wide kind reads no tick's audience again", () => {
 		const names = Array.from({ length: 24 }, (_, i) => `tick${String(i).padStart(2, "0")}`);
@@ -185,7 +251,7 @@ describe("the kinds as the rules read them (`lookupOf`, Astra's should)", () => 
 				bash: { label: label("bash"), for: "agents" },
 			},
 		});
-		const kinds = lookupOf(new Map([[Wide.name, { plugin: "test", value: Wide.info }]]), new Map());
+		const kinds = lookupOf(new Map([[Wide.name, { plugin: "test", value: Wide.info }]]), new Map())(() => undefined);
 		// Listed once: the same list every time, the agents' tick not in it.
 		assert.equal(kinds.peopleTicksOf(Wide.name), kinds.peopleTicksOf(Wide.name));
 		assert.deepEqual(kinds.peopleTicksOf(Wide.name), names);
@@ -197,12 +263,7 @@ describe("the kinds as the rules read them (`lookupOf`, Astra's should)", () => 
 				return kinds.tickFor(kind, tick);
 			},
 		};
-		assert.deepEqual(
-			ownerAnswer(Wide.name, counting, 0, {
-				name: "Wide",
-			})?.ticks,
-			names,
-		);
+		assert.deepEqual(ownerAnswer(Wide.name, counting, 0, { name: "Wide" }, undefined)?.ticks, names);
 		assert.equal(asked, 0, "an owner's answer asks no tick's audience");
 		assert.equal(kinds.tickFor(Wide.name, "bash"), "agents");
 		// A name no tick has, a prototype's key among them, is no tick.

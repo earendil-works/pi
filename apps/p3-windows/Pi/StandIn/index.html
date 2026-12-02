@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  The stand-in Pi's page (ERNDL-1085), the only page the skeleton has until p3 runs on Windows (ERNDL-1059). It speaks
+  The stand-in Pi's page (ERNDL-1085), the only page the skeleton has until remote Pis come (ERNDL-1227). It speaks
   the host bridge as p3's page does, through `bridge.js` (loaded first, in the head: in an app it says `hello`, applies
   the first values before the page draws and every newer message, reports the controls of its top bar, and answers
   `ready` at its start and to each `show`). It shows what it got: the first values, the current ones, every message
@@ -99,6 +99,9 @@
 			outline.style.cssText = `left: ${region.x}px; top: ${region.y}px; width: ${region.width}px; height: ${region.height}px`;
 			return outline;
 		}));
+		// In full screen (no titlebar area) the stand-in's bar is clipped to nothing: inert, so its controls out of
+		// sight keep no focus and take no key.
+		$("bar").inert = areas.titlebarArea.height === 0;
 		show("titlebar-area", rect(areas.titlebarArea));
 		const { top, right, bottom, left } = areas.insets;
 		show("insets", `${top} ${right} ${bottom} ${left}`);

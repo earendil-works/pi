@@ -10,11 +10,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, NotesKind } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { recordFrames, releaseFrames } from "../../things/test/page-world.ts";
-import { at, chromePage, locate, ownerPage, PAINTED, press } from "./chrome-page.ts";
+import { at, chromePage, ownerPage, PAINTED, press } from "./chrome-page.ts";
 
 /** The chrome's thing fixtures: a card kind of two views implementing a shape, whose interface view is its outline. */
 const KINDS = "test/plugins/chrome-kinds";
@@ -46,55 +46,15 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("on a thing's page lists its kind's view, then Settings; none for a person of one view or one home view", async () => {
-		await chromePage("anna", async (page, { A }) => {
-			await locate(
-				page,
-				A,
-				{ thing: "t1" },
-				{
-					kind: "ready",
-					placement: "here",
-					path: [],
-					row: {
-						thing: "t1",
-						kind: NotesKind.name,
-						implements: "",
-						name: "Plans",
-						sort: "plans",
-						view: null,
-						from: { kind: "here" },
-						hidden: false,
-						available: true,
-						letIn: true,
-						fixed: false,
-						onlyHere: false,
-					},
-				},
-			);
-			await page.open(`/w/${A}/t/t1`);
-			await at(page, `/w/${A}/t/t1?view=notes.notes`);
+		await chromePage("anna", async (page, { A }, writes) => {
+			const plans = await writes.thing("Plans");
+			await page.open(`/w/${A}/t/${plans}`);
+			await at(page, `/w/${A}/t/${plans}?view=notes.notes`);
 			await page.browser.click("[data-view-menu]");
 			await page.browser.wait(`${CHOICES} === "*view:notes.notes settings"`);
-			await locate(
-				page,
-				A,
-				{ person: "kim" },
-				{
-					kind: "ready",
-					placement: "people",
-					path: [],
-					row: {
-						party: { kind: "person", person: "kim" },
-						key: "person:kim",
-						label: "Kim",
-						sort: "kim",
-						from: { kind: "here" },
-						hidden: false,
-					},
-				},
-			);
-			await page.open(`/w/${A}/p/kim`);
-			await at(page, `/w/${A}/p/kim?view=test-app.person`);
+			const pat = await writes.person("Pat");
+			await page.open(`/w/${A}/p/${pat}`);
+			await at(page, `/w/${A}/p/${pat}?view=test-app.person`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-view-menu]") === null`), true);
 			await page.open("/");
 			await page.browser.wait(`document.querySelector("[data-home]") !== null`);
@@ -128,54 +88,23 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 	it("on a thing's page lists its kind's two views, its interface's, then Settings; a person's or group's without Settings", async () => {
 		await chromePage(
 			"anna",
-			async (page, { A }) => {
-				await locate(
-					page,
-					A,
-					{ thing: "c1" },
-					{
-						kind: "ready",
-						placement: "here",
-						path: [],
-						row: {
-							thing: "c1",
-							kind: "chrome-kinds.card",
-							implements: "chrome-kinds.shape",
-							name: "Card",
-							sort: "card",
-							view: null,
-							from: { kind: "here" },
-							hidden: false,
-							available: true,
-							letIn: true,
-							fixed: false,
-							onlyHere: false,
-						},
-					},
-				);
-				await page.open(`/w/${A}/t/c1`);
-				await at(page, `/w/${A}/t/c1?view=chrome-kinds.front`);
+			async (page, { A }, writes) => {
+				const card = await writes.thing("Card", { kind: "chrome-kinds.card" });
+				await page.open(`/w/${A}/t/${card}`);
+				await at(page, `/w/${A}/t/${card}?view=chrome-kinds.front`);
 				await page.browser.click("[data-view-menu]");
 				await page.browser.wait(
 					`${CHOICES} === "*view:chrome-kinds.front view:chrome-kinds.poster view:chrome-kinds.outline settings"`,
 				);
 				await page.browser.click(`[data-view-popup] [data-view-choice="view:chrome-kinds.outline"]`);
-				await at(page, `/w/${A}/t/c1?view=chrome-kinds.outline`);
-				for (const party of [
-					{ kind: "person", person: "kim" },
-					{ kind: "group", group: "g1" },
-				] as const) {
-					const key = party.kind === "person" ? `person:${party.person}` : `group:${party.group}`;
-					const id = party.kind === "person" ? party.person : party.group;
-					await locate(page, A, party.kind === "person" ? { person: id } : { group: id }, {
-						kind: "ready",
-						placement: "people",
-						path: [],
-						row: { party, key, label: id, sort: id, from: { kind: "here" }, hidden: false },
-					});
-					const own = party.kind === "person" ? "test-app.person" : "test-app.group";
-					await page.open(`/w/${A}/${party.kind === "person" ? "p" : "g"}/${id}`);
-					await at(page, `/w/${A}/${party.kind === "person" ? "p" : "g"}/${id}?view=${own}`);
+				await at(page, `/w/${A}/t/${card}?view=chrome-kinds.outline`);
+				const targets = [
+					{ path: "p", id: await writes.person("Pat"), own: "test-app.person" },
+					{ path: "g", id: await writes.group("Ops"), own: "test-app.group" },
+				];
+				for (const { path, id, own } of targets) {
+					await page.open(`/w/${A}/${path}/${id}`);
+					await at(page, `/w/${A}/${path}/${id}?view=${own}`);
 					await page.browser.click("[data-view-menu]");
 					await page.browser.wait(`${CHOICES} === "*view:${own} view:chrome-kinds.badge"`);
 				}

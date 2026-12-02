@@ -13,6 +13,7 @@ import {
 	gte,
 	inArray,
 	isNull,
+	listedValues,
 	lt,
 	lte,
 	max,
@@ -90,6 +91,24 @@ describe("compiling conditions", () => {
 	it("makes text operands storable", () => {
 		expect(compileWhere(T, eq(refs.path, "a\uD800"), "where")).toEqual({ eq: ["path", "a\uFFFD"] });
 		expect(() => compileWhere(T, prefix(refs.path, "a\0"), "where")).toThrow("NUL");
+	});
+});
+
+describe("the values a condition lists (ERNDL-1403)", () => {
+	it("counts every inArray's values, under and, or, not and inside an exists; other terms list none", () => {
+		const where = compileWhere(
+			T,
+			and(
+				inArray(refs.n, [1, 2, 3]),
+				or(eq(refs.path, "a"), not(inArray(refs.path, ["a", "b"]))),
+				isNull(refs.note),
+			),
+			"where",
+		);
+		expect(listedValues(where)).toBe(5);
+		expect(listedValues({ inArray: ["n", []] })).toBe(0);
+		expect(listedValues({ exists: ["set", [["k", "id"]], { inArray: ["k", ["x", "y"]] }] })).toBe(2);
+		expect(listedValues({ and: [{ exists: ["set", [["k", "id"]], null] }, { prefix: ["path", "a/"] }] })).toBe(0);
 	});
 });
 

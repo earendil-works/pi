@@ -1,19 +1,21 @@
 // The reference model (testing.md: the differential test's other side): the rules of the access model, deliberately
 // dumb. It reads the store's whole SQLite file for every question, through a connection of its own, and walks from the
 // root with arrays and filters: no memory, no sharing, no index, no code of the plugin (it makes its own key texts).
-// The differential test compares the things plugin's answers with it. Every kind runs at version 1 there.
+// The differential test compares the things plugin's answers with it. Every kind runs at version 1 there. An archived
+// row (`archivedAt` not 0) is no row of the model's: an archived workspace is no workspace until restored (target §8).
 
 import { DatabaseSync } from "node:sqlite";
+import { type Contract, ticksOf } from "@earendil-works/p4/v1";
 
 /** A caller as the tests name them. */
 export type Caller =
 	| { readonly kind: "person"; readonly person: string }
-	| { readonly kind: "agent"; readonly session: string };
+	| { readonly kind: "agent"; readonly session: string }
+	| { readonly kind: "agents" };
 
 /**
  * What a caller gets for one thing: its kind, version, ticks (sorted), depth and name, or nothing; on a workspace's own
- * thing also the workspaces above it the caller is present in, what they may make there, whether it is archived, and
- * the app it inherits.
+ * thing also the workspaces above it the caller is present in, what they may make there, and the app it inherits.
  */
 export type Answer =
 	| {
@@ -25,7 +27,6 @@ export type Answer =
 			readonly implements: string;
 			readonly above?: string[];
 			readonly makes?: string[];
-			readonly archived?: "no" | "here" | "above";
 			readonly app?: {
 				view: string;
 				kind: string;
@@ -49,7 +50,13 @@ export type MakeKinds = readonly {
 	readonly makers: Makers;
 	readonly agents: boolean;
 	readonly implements?: string;
-	readonly workspace?: { readonly leaf: boolean; readonly madeIn?: readonly string[]; readonly app?: string };
+	readonly workspace?: {
+		readonly leaf: boolean;
+		readonly madeIn?: readonly string[];
+		readonly app?: string;
+		/** Its guests defaults: the workspace ticks and Make ticks a Guests group gets where Everyone has them. */
+		readonly guests?: readonly string[];
+	};
 }[];
 
 /**
@@ -62,6 +69,10 @@ export type KindTicks = ReadonlyMap<
 		readonly ticks: ReadonlyMap<string, "agents" | "people" | "all">;
 		readonly stacking: "all" | "nearest";
 		readonly implements?: string;
+		/** The ticks a Guests group gets where the Everyone row gives them (the kind's `guests` defaults). */
+		readonly guests: readonly string[];
+		/** The ticks each tick gives directly (Chord's ticks giving ticks). */
+		readonly gives: ReadonlyMap<string, readonly string[]>;
 	}
 >;
 
@@ -72,12 +83,38 @@ export function kindTicksOf(
 		readonly info: {
 			readonly for: Readonly<Record<string, "agents" | "people" | "all">>;
 			readonly stacking: "all" | "nearest";
+			readonly defaultTicks: { readonly guests?: readonly string[] };
+			readonly contract: Contract;
 		};
 	}[],
 ): KindTicks {
 	return new Map(
-		kinds.map(({ name, info }) => [name, { ticks: new Map(Object.entries(info.for)), stacking: info.stacking }]),
+		kinds.map(({ name, info }) => {
+			const ticks = new Map(Object.entries(info.for));
+			const gives = new Map(
+				ticksOf(info.contract).map((tick) => [tick.name, tick.gives.filter((given) => ticks.has(given))] as const),
+			);
+			return [name, { ticks, stacking: info.stacking, guests: info.defaultTicks.guests ?? [], gives }];
+		}),
 	);
+}
+
+/** `ticks` of a thing of `kind` with every tick they give, directly or through another, by walking until none is new. */
+function closed(kinds: KindTicks, kind: string, ticks: Iterable<string>): string[] {
+	const all = new Set(ticks);
+	let grown = true;
+	while (grown) {
+		grown = false;
+		for (const tick of [...all]) {
+			for (const given of kinds.get(kind)?.gives.get(tick) ?? []) {
+				if (!all.has(given)) {
+					all.add(given);
+					grown = true;
+				}
+			}
+		}
+	}
+	return [...all].sort();
 }
 
 /** Every row of every table the rules read. */
@@ -89,7 +126,6 @@ export type Everything = {
 		parent: string;
 		showsThings: boolean;
 		showsPeople: boolean;
-		archived: boolean;
 	}[];
 	readonly things: { thing: string; kind: string; name: string }[];
 	readonly links: { workspace: string; thing: string; of: string }[];
@@ -103,7 +139,8 @@ export type Everything = {
 		tick: string;
 		gives: boolean;
 	}[];
-	readonly groups: { id: string; outside: boolean }[];
+	/** `guests`: a workspace's own Guests group (outside, managed by a workspace). */
+	readonly groups: { id: string; outside: boolean; guests: boolean }[];
 	readonly memberships: { group: string; person: string }[];
 	readonly persons: { id: string; owner: boolean }[];
 };
@@ -125,29 +162,32 @@ function keyOf(party: Json): string {
 	}
 }
 
-/** Reads every table of the store in `path`. */
-export function readEverything(path: string): Everything {
+/** Reads every live row of every table of the store in `path` (its tables' owner object `owner`). */
+export function readEverything(path: string, owner = "things.store"): Everything {
 	const db = new DatabaseSync(path, { readOnly: true });
-	const all = (table: string) => db.prepare(`SELECT * FROM "things.store:things.${table}"`).all();
+	const all = (table: string) => db.prepare(`SELECT * FROM "${owner}:things.${table}"`).all();
+	const live = (table: string) => db.prepare(`SELECT * FROM "${owner}:things.${table}" WHERE "archivedAt" = 0`).all();
 	const parsed = (value: unknown) => JSON.parse(String(value)) as Json;
 	const everything: Everything = {
-		workspaces: all("workspaces").map((r) => ({
+		workspaces: live("workspaces").map((r) => ({
 			id: String(r.workspace),
 			kind: String(r.kind),
 			name: String(r.name),
 			parent: String(r.parent),
 			showsThings: r.showsThings === 1,
 			showsPeople: r.showsPeople === 1,
-			archived: r.archivedAt !== 0,
 		})),
-		things: all("things").map((r) => ({
+		things: live("things").map((r) => ({
 			thing: String(r.thing),
 			kind: String(r.kind),
 			name: String(r.name),
 		})),
-		links: all("links").map((r) => ({ workspace: String(r.workspace), thing: String(r.thing), of: String(r.of) })),
-		members: all("workspace-members").map((r) => ({ workspace: String(r.workspace), party: keyOf(parsed(r.party)) })),
-		switches: all("switches").map((r) => {
+		links: live("links").map((r) => ({ workspace: String(r.workspace), thing: String(r.thing), of: String(r.of) })),
+		members: live("workspace-members").map((r) => ({
+			workspace: String(r.workspace),
+			party: keyOf(parsed(r.party)),
+		})),
+		switches: live("switches").map((r) => {
 			const item = parsed(r.item);
 			const party = item.party as Json | undefined;
 			return {
@@ -157,7 +197,7 @@ export function readEverything(path: string): Everything {
 				shown: r.shown === 1,
 			};
 		}),
-		grants: all("ticks").map((r) => {
+		grants: live("ticks").map((r) => {
 			const party = parsed(r.party);
 			return {
 				workspace: String(r.workspace),
@@ -168,7 +208,11 @@ export function readEverything(path: string): Everything {
 				gives: r.gives === 1,
 			};
 		}),
-		groups: all("groups").map((r) => ({ id: String(r.group), outside: r.outside === 1 })),
+		groups: all("groups").map((r) => ({
+			id: String(r.group),
+			outside: r.outside === 1,
+			guests: r.outside === 1 && parsed(r.managedBy).kind === "workspace",
+		})),
 		memberships: all("group-members").map((r) => ({ group: String(r.group), person: String(r.person) })),
 		persons: all("persons").map((r) => ({ id: String(r.person), owner: r.owner === 1 })),
 	};
@@ -226,8 +270,7 @@ function wayTo(all: Everything, workspace: string): Everything["workspaces"] | u
 /**
  * The rules on workspace `workspace`'s own thing (item 88): its grants written at itself; anyone counted there is let
  * in, with zero ticks too (decision 146: presence lets into a workspace); the workspaces above the caller is present
- * in (item 96). The owner gets every workspace tick. Also what they may make there, whether it is archived, and the
- * app it inherits (target §8).
+ * in (item 96). The owner gets every workspace tick. Also what they may make there and the app it inherits (target §8).
  */
 export function ownFrom(
 	all: Everything,
@@ -252,20 +295,45 @@ export function ownFrom(
 		present.set(step.id, here);
 		if (here) above.push(step.id);
 	}
-	const extra = {
-		archived: archivedFrom(way),
-		app: appFrom(all, way, present, makeKinds),
-	};
+	const extra = { app: appFrom(all, way, present, makeKinds) };
+	const named = namedOf(caller);
+	const grants = all.grants.filter((g) => g.workspace === workspace && g.thing === workspace);
+	// A Make tick covers a kind when it names every kind, the kind, or its interface.
+	const covers = (tick: string, k: MakeKinds[number]) =>
+		tick === "@make:*" ||
+		tick === `@make:${k.name}` ||
+		(k.implements !== undefined && tick === `@make:${k.implements}`);
+	const takenFromNamed = grants.filter((g) => !g.gives && g.party === named).map((g) => g.tick);
 	if (owner) {
-		const ticks = [...ticksOf].filter(([, forWhom]) => forWhom !== "agents").map(([tick]) => tick);
-		const makes = makesFrom(makeKinds, here, "person", () => true);
-		return { kind, version: 1, ticks: ticks.sort(), depth: 0, ...facts, above, makes, ...extra };
+		// The owner's route withheld as anyone's, but their Manage ticks.
+		const ticks = [...ticksOf]
+			.filter(
+				([tick, forWhom]) => forWhom !== "agents" && (tick === "manageTicks" || !takenFromNamed.includes(tick)),
+			)
+			.map(([tick]) => tick);
+		const makes = makesFrom(makeKinds, here, "person", (k) => !takenFromNamed.some((tick) => covers(tick, k)));
+		return { kind, version: 1, ticks: closed(kinds, kind, ticks), depth: 0, ...facts, above, makes, ...extra };
 	}
 	const state = walk(all, kinds, workspace, workspace);
 	const parties = counted(all, caller, state);
 	if (parties.length === 0) return undefined;
-	const named = caller.kind === "person" ? `person/${caller.person}` : `agent/${caller.session}`;
-	const grants = all.grants.filter((g) => g.workspace === workspace && g.thing === workspace);
+	const agent = caller.kind !== "person";
+	const vetoed = grants.filter((g) => !g.gives && g.party === "agents").map((g) => g.tick);
+	const asGuest = isGuest(all, caller, state);
+	const guestDefaults = makeKinds.find((k) => k.name === here)?.workspace?.guests ?? [];
+	const everyoneRows = grants.filter((g) => g.party === "everyone");
+	// What Everyone has in effect here: its given rows not withheld, with every tick they give.
+	const everyoneGiven = everyoneRows
+		.filter((g) => g.gives && !everyoneRows.some((w) => !w.gives && w.tick === g.tick))
+		.map((g) => g.tick);
+	const everyoneHas = new Set(closed(kinds, kind, everyoneGiven));
+	const guestTicks = asGuest ? guestDefaults.filter((tick) => everyoneHas.has(tick)) : [];
+	// A guest makes a kind a guest default covers when Everyone may make it here.
+	const everyoneMakes = (k: MakeKinds[number]) =>
+		everyoneRows.some((g) => g.gives && covers(g.tick, k)) &&
+		!everyoneRows.some((g) => !g.gives && covers(g.tick, k));
+	const guestsMake = (k: MakeKinds[number]) =>
+		asGuest && guestDefaults.some((tick) => covers(tick, k)) && everyoneMakes(k);
 	const forOf = (tick: string) => ticksOf.get(tick);
 	const ticks = new Set<string>();
 	for (const party of parties) {
@@ -276,22 +344,20 @@ export function ownFrom(
 		const withheld = rows.filter((g) => !g.gives).map((g) => g.tick);
 		for (const tick of given) if (!withheld.includes(tick)) ticks.add(tick);
 	}
+	for (const tick of guestTicks) if (forOf(tick) !== undefined) ticks.add(tick);
 	for (const g of grants.filter((g) => !g.gives && g.party === named)) ticks.delete(g.tick);
-	// A Make tick covers a kind when it names every kind, the kind, or its interface.
-	const covers = (tick: string, k: MakeKinds[number]) =>
-		tick === "@make:*" ||
-		tick === `@make:${k.name}` ||
-		(k.implements !== undefined && tick === `@make:${k.implements}`);
-	const takenFromNamed = grants.filter((g) => !g.gives && g.party === named).map((g) => g.tick);
-	const makes = makesFrom(makeKinds, here, caller.kind === "agent" ? "agent" : "person", (k) => {
+	if (agent) for (const tick of vetoed) ticks.delete(tick);
+	const makes = makesFrom(makeKinds, here, agent ? "agent" : "person", (k) => {
 		if (takenFromNamed.some((tick) => covers(tick, k))) return false;
+		if (agent && vetoed.some((tick) => covers(tick, k))) return false;
+		if (guestsMake(k)) return true;
 		return parties.some((party) => {
 			const rows = grants.filter((g) => g.party === party);
 			const given = rows.some((g) => g.gives && covers(g.tick, k));
 			return given && !rows.some((g) => !g.gives && covers(g.tick, k));
 		});
 	});
-	return { kind, version: 1, ticks: [...ticks].sort(), depth: 0, ...facts, above, makes, ...extra };
+	return { kind, version: 1, ticks: closed(kinds, kind, ticks), depth: 0, ...facts, above, makes, ...extra };
 }
 
 /**
@@ -313,12 +379,6 @@ function makesFrom(
 		.filter((kind) => kind.workspace === undefined || (holds && (kind.workspace.madeIn ?? [here]).includes(here)))
 		.filter((kind) => offered(kind))
 		.map((kind) => kind.name);
-}
-
-/** Whether the last workspace of `way` is archived: by its own mark, below one marked, or not. */
-function archivedFrom(way: Everything["workspaces"]): "no" | "here" | "above" {
-	if (way[way.length - 1]!.archived) return "here";
-	return way.slice(0, -1).some((w) => w.archived) ? "above" : "no";
 }
 
 /**
@@ -357,26 +417,36 @@ export function answerFrom(
 	const state = walk(all, kinds, workspace, thing);
 	if (state.kind === undefined) return undefined;
 	const facts = factsOf(all, kinds, thing, state.kind);
+	// A tick withheld from the caller's person or session agent applies whatever route they count by (item 106), the
+	// owner's too.
+	const named = namedOf(caller);
+	const taken = named === undefined ? [] : (state.taken.get(named) ?? []);
 	if (isOwner(all, caller)) {
-		const forPeople = [...(kinds.get(state.kind)?.ticks ?? [])].filter(([, forWhom]) => forWhom !== "agents");
-		// A kind with no people tick gives the owner nothing.
+		const forPeople = [...(kinds.get(state.kind)?.ticks ?? [])]
+			.filter(([tick, forWhom]) => forWhom !== "agents" && !taken.includes(tick))
+			.map(([tick]) => tick);
+		// A kind with no people tick (or every one withheld from the owner) gives the owner nothing.
 		if (forPeople.length === 0) return undefined;
 		return {
 			kind: state.kind,
 			version: 1,
-			ticks: forPeople.map(([tick]) => tick).sort(),
+			ticks: closed(kinds, state.kind, forPeople),
 			depth: state.depth,
 			...facts,
 		};
 	}
-	// A tick withheld from the caller's person or session agent applies whatever route they count by (item 106).
-	const named = caller.kind === "person" ? `person/${caller.person}` : `agent/${caller.session}`;
-	const taken = state.taken.get(named) ?? [];
 	const ticks = new Set<string>();
 	for (const party of counted(all, caller, state)) for (const tick of state.ticks.get(party) ?? []) ticks.add(tick);
-	const kept = [...ticks].filter((tick) => !taken.includes(tick)).sort();
+	// A Guests group's live ticks: the kind's guests defaults where the Everyone row has them here.
+	if (isGuest(all, caller, state)) {
+		const everyone = closed(kinds, state.kind, state.ticks.get("everyone") ?? []);
+		for (const tick of kinds.get(state.kind)?.guests ?? []) if (everyone.includes(tick)) ticks.add(tick);
+	}
+	// The Agents row's ✕ at or below the link vetoes every agent route.
+	const vetoed = caller.kind !== "person" ? state.vetoed : [];
+	const kept = [...ticks].filter((tick) => !taken.includes(tick) && !vetoed.includes(tick));
 	if (kept.length === 0) return undefined;
-	return { kind: state.kind, version: 1, ticks: kept, depth: state.depth, ...facts };
+	return { kind: state.kind, version: 1, ticks: closed(kinds, state.kind, kept), depth: state.depth, ...facts };
 }
 
 /**
@@ -389,6 +459,8 @@ type State = {
 	depth: number;
 	ticks: Map<string, string[]>;
 	taken: Map<string, string[]>;
+	/** Withheld on the Agents row at or below the link. */
+	vetoed: string[];
 	present: string[];
 	hidden: string[];
 };
@@ -396,7 +468,15 @@ type State = {
 /** Rules 1 to 3 along the way from the root to `workspace`, for one thing. */
 function walk(all: Everything, kinds: KindTicks, workspace: string, thing: string): State {
 	const way = wayTo(all, workspace) ?? [];
-	const state: State = { kind: undefined, depth: 0, ticks: new Map(), taken: new Map(), present: [], hidden: [] };
+	const state: State = {
+		kind: undefined,
+		depth: 0,
+		ticks: new Map(),
+		taken: new Map(),
+		vetoed: [],
+		present: [],
+		hidden: [],
+	};
 	for (const [step, here] of way.entries()) {
 		const switchFor = (item: string) => all.switches.find((s) => s.workspace === here.id && s.item === item)?.shown;
 		const grantsHere = all.grants.filter((g) => g.workspace === here.id && g.thing === thing);
@@ -406,6 +486,7 @@ function walk(all: Everything, kinds: KindTicks, workspace: string, thing: strin
 			state.depth = way.length - 1 - step;
 			state.ticks = new Map();
 			state.taken = new Map();
+			state.vetoed = [];
 			for (const grant of grantsHere.filter((g) => g.gives)) {
 				const forWhom = kinds.get(link.of)?.ticks.get(grant.tick);
 				if (forWhom !== "all" && forWhom !== (grant.agents ? "agents" : "people")) continue;
@@ -433,6 +514,7 @@ function walk(all: Everything, kinds: KindTicks, workspace: string, thing: strin
 				if (grant.party.startsWith("person/") || grant.party.startsWith("agent/")) {
 					state.taken.set(grant.party, [...(state.taken.get(grant.party) ?? []), grant.tick]);
 				}
+				if (grant.party === "agents") state.vetoed.push(grant.tick);
 			}
 		}
 		const members = all.members.filter((m) => m.workspace === here.id).map((m) => m.party);
@@ -445,6 +527,8 @@ function walk(all: Everything, kinds: KindTicks, workspace: string, thing: strin
 
 /** Rule 4: whom the caller counts as. */
 function counted(all: Everything, caller: Caller, state: State): string[] {
+	// The Agents party counts as itself everywhere: what every session's agents get before their own rows.
+	if (caller.kind === "agents") return ["agents"];
 	if (caller.kind === "agent") {
 		const self = `agent/${caller.session}`;
 		return state.present.includes(self) ? [self, "agents"] : [];
@@ -457,13 +541,40 @@ function counted(all: Everything, caller: Caller, state: State): string[] {
 		parties.push(self);
 		everyone = true;
 	}
+	let guest = false;
 	for (const group of all.groups) {
 		const key = `group/${group.id}`;
 		if (!all.memberships.some((m) => m.group === group.id && m.person === caller.person)) continue;
 		if (!state.present.includes(key)) continue;
 		parties.push(key);
 		if (!group.outside) everyone = true;
+		if (group.guests) guest = true;
 	}
+	// A guest's own rows count, as anyone's (never Everyone's).
+	if (guest && !parties.includes(self)) parties.push(self);
 	if (everyone) parties.push("everyone");
 	return parties;
+}
+
+/** Whether a person caller counts here through a workspace's own Guests group (present here, and they are in it). */
+function isGuest(all: Everything, caller: Caller, state: State): boolean {
+	if (caller.kind !== "person" || state.hidden.includes(`person/${caller.person}`)) return false;
+	return all.groups.some(
+		(group) =>
+			group.guests &&
+			state.present.includes(`group/${group.id}`) &&
+			all.memberships.some((m) => m.group === group.id && m.person === caller.person),
+	);
+}
+
+/** The caller's named party (whose withheld ticks hold by every route): a person's, an agent's; none for the Agents. */
+function namedOf(caller: Caller): string | undefined {
+	switch (caller.kind) {
+		case "person":
+			return `person/${caller.person}`;
+		case "agent":
+			return `agent/${caller.session}`;
+		case "agents":
+			return undefined;
+	}
 }

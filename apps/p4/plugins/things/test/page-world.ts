@@ -1,7 +1,8 @@
-// The components' page tests' world: a test server with the things fixtures and the components probe, a workspace
-// Team right below Pi, the page's person (the owner, a member put into Team, or a guest of Team) with the workspace
-// ticks a case names, the holds the page sends (counted from its link frames), and the writes a case
-// makes through the things store (as server code) and through the fixtures (the lists, `Locate`, `WhoMay`).
+// The components' page tests' world: a test server with the components probe, a workspace Team right below Pi, the
+// page's person (the owner, a member put into Team, or a guest of Team) with the workspace ticks a case names, the
+// holds the page sends (counted from its link frames), and the data a case writes through the real things store as
+// server code (things, people, groups, switches, ticks), which the things layer's World serves to the page's lists,
+// `Locate` and `WhoMay` as it serves them in a Pi.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -9,20 +10,29 @@ import { it } from "node:test";
 import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
-	type ManagedRow,
+	NotesKind,
 	type Party,
 	type Reference,
 	type Source,
 } from "@earendil-works/p4/v1";
-import { DESKTOP, type OpenedPage, openPage, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
-import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
+import {
+	type Browser,
+	DESKTOP,
+	type OpenedPage,
+	openPage,
+	PHONE,
+	SHOTS,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
+import type { Item } from "../contract.ts";
+import type { Without } from "../workspace.ts";
 
 /** Who writes the world's rows. */
 const BY: Source = { kind: "plugin", plugin: "test" };
 
-/** The plugins every component test loads. */
-const PLUGINS = ["test/plugins/things-fixtures", "test/plugins/things-probe"];
+/** The probe a component test loads unless it names others. */
+const PROBE = ["test/plugins/things-probe"];
 
 /** Who a component test's page is signed in as: the owner, a member put into Team, or a guest of Team (by an invite). */
 export type Role = "owner" | "member" | "guest";
@@ -30,8 +40,90 @@ export type Role = "owner" | "member" | "guest";
 /** One hold the page sent: its contract and its params (as the frame carries them). */
 export type SentHold = { readonly id: number; readonly contract: string; readonly params: string };
 
-/** A component test's world. */
-export type PageWorld = {
+/**
+ * The writes a page test makes as server code, each through the real things store, which the World serves to the
+ * page's lists, `Locate` and `WhoMay` as it serves them in a Pi; a write that names no workspace writes in the default
+ * one, a tick that names no party gives the default party.
+ */
+export type StoreWrites = {
+	/** Runs `write` with the things store, as the server. */
+	store<T>(write: (store: Reference<typeof ThingsStore>, ctx: Context) => Promise<T>): Promise<T>;
+	/**
+	 * Makes a thing named `name` of `kind` (notes by default) in `workspace`, with its kind's default ticks but those
+	 * `without` names (`{ everyone: "all" }`: only the owner let in); answers its id.
+	 */
+	thing(
+		name: string,
+		options?: { readonly kind?: string; readonly workspace?: string; readonly without?: Without },
+	): Promise<string>;
+	/** Makes a person named `name`, put into `workspace`; answers their id. */
+	person(name: string, workspace?: string): Promise<string>;
+	/** Makes a group named `name` that owners manage, put into `workspace`; answers its id. */
+	group(name: string, workspace?: string): Promise<string>;
+	/** Makes a plain workspace named `name` right below `parent`; answers its id. */
+	workspace(name: string, parent: string): Promise<string>;
+	/** Puts `party` into `workspace`. */
+	putIn(party: Party, workspace: string): Promise<void>;
+	/** Takes `party` out of `workspace`. */
+	takeOut(party: Party, workspace: string): Promise<void>;
+	/** Hides `item` in `workspace`: its switch there turned off. */
+	hide(item: Item, workspace?: string): Promise<void>;
+	/** Gives `party` tick `tick` on `thing` in `workspace`, or withholds it with `gives` false. */
+	tick(
+		thing: string,
+		tick: string,
+		options?: { readonly party?: Party; readonly workspace?: string; readonly gives?: boolean },
+	): Promise<void>;
+	/** Renames `target`, a thing or a workspace. */
+	rename(target: string, name: string): Promise<void>;
+};
+
+/** The writes on `page`'s server: `workspace` where a write names none, `party` where a tick names none. */
+export function storeWrites(
+	page: OpenedPage,
+	defaults: { readonly workspace: string; readonly party: Party },
+): StoreWrites {
+	const store: StoreWrites["store"] = (write) =>
+		page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context);
+	const here = defaults.workspace;
+	return {
+		store,
+		thing: (name, { kind = NotesKind.name, workspace = here, without } = {}) =>
+			store((s, ctx) => s.make({ kind, name, workspace, input: {}, by: BY, without }, ctx)),
+		person: (name, workspace = here) =>
+			store(async (s, ctx) => {
+				const person = await s.createPerson({ name, madeBy: BY }, ctx);
+				await s.putParty({ workspace, party: { kind: "person", person }, source: BY }, ctx);
+				return person;
+			}),
+		group: (name, workspace = here) =>
+			store(async (s, ctx) => {
+				const group = await s.makeGroup({ name, managedBy: { kind: "people" }, outside: false }, ctx);
+				await s.putParty({ workspace, party: { kind: "group", group }, source: BY }, ctx);
+				return group;
+			}),
+		workspace: (name, parent) =>
+			store((s, ctx) => s.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, ctx)),
+		putIn: async (who, workspace) => {
+			await store((s, ctx) => s.putParty({ workspace, party: who, source: BY }, ctx));
+		},
+		takeOut: async (who, workspace) => {
+			await store((s, ctx) => s.removeParty({ workspace, party: who }, ctx));
+		},
+		hide: async (item, workspace = here) => {
+			await store((s, ctx) => s.setSwitch({ workspace, item, shown: false }, ctx));
+		},
+		tick: async (thing, tick, { party = defaults.party, workspace = here, gives = true } = {}) => {
+			await store((s, ctx) => s.setTicks({ source: BY, ticks: [{ workspace, thing, party, tick, gives }] }, ctx));
+		},
+		rename: async (target, name) => {
+			await store((s, ctx) => s.rename({ thing: target, name }, ctx));
+		},
+	};
+}
+
+/** A component test's world: its writes write in Team and give the page's person. */
+export type PageWorld = StoreWrites & {
 	readonly page: OpenedPage;
 	/** Team, the workspace the person is in. */
 	readonly team: string;
@@ -41,12 +133,6 @@ export type PageWorld = {
 	readonly party: Party;
 	/** The page's caller key (`callerKey`). */
 	readonly caller: string;
-	/** Runs `write` with the things store, as the server. */
-	store<T>(write: (store: Reference<typeof ThingsStore>, ctx: Context) => Promise<T>): Promise<T>;
-	/** Runs `write` with the fixtures. */
-	fixtures<T>(write: (fixtures: Reference<typeof Fixtures>, ctx: Context) => Promise<T>): Promise<T>;
-	/** Admits the page's person to list object `list` with `params` and gives it `rows`. */
-	list(list: string, params: Readonly<Record<string, string | boolean>>, rows: readonly unknown[]): Promise<void>;
 	/** Waits until `selector` matches, then whether `expression` holds is the caller's to check. */
 	shows(selector: string): Promise<void>;
 	/** Whether `selector` matches nothing. */
@@ -73,6 +159,8 @@ export async function pageWorld(
 		readonly ticks?: readonly string[];
 		readonly viewport?: Viewport;
 		readonly colorScheme?: "light" | "dark";
+		/** The test plugins in place of the components probe (one of them the page's root). */
+		readonly plugins?: readonly string[];
 	} = {},
 ): Promise<PageWorld> {
 	let team = "";
@@ -80,7 +168,7 @@ export async function pageWorld(
 	let party: Party = { kind: "everyone" };
 	const page = await openPage(
 		{
-			plugins: PLUGINS,
+			plugins: options.plugins ?? PROBE,
 			leaveOut: ["chrome"],
 			viewport: options.viewport ?? DESKTOP,
 			colorScheme: options.colorScheme,
@@ -110,20 +198,12 @@ export async function pageWorld(
 		context,
 	);
 	return {
+		...storeWrites(page, { workspace: team, party }),
 		page,
 		team,
 		pi,
 		party,
 		caller: `person:${page.as.id}`,
-		store: (write) => page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context),
-		fixtures: (write) => page.server.host.root(async (ctx) => write(await ctx.get(Fixtures, {}), ctx), context),
-		list: async (list, params, rows) => {
-			await page.server.host.root(async (ctx) => {
-				const fixtures = await ctx.get(Fixtures, {});
-				await fixtures.rows({ list, params, caller: `person:${page.as.id}`, rows: [...rows] }, ctx);
-				await fixtures.admit({ list, params, caller: `person:${page.as.id}`, admitted: true }, ctx);
-			}, context);
-		},
 		recordFrames: () => recordFrames(page),
 		holds: () => sentHolds(page),
 		shows: (selector) => page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`),
@@ -133,25 +213,6 @@ export async function pageWorld(
 				`/w/${params.w ?? team}?${new URLSearchParams({ probe, w: params.w ?? team, ...params }).toString()}`,
 			),
 		close: () => page.close(context),
-	};
-}
-
-/** A thing row (a management row) of kind notes named `name`, with `fields` over the defaults. */
-export function thingRow(thing: string, name: string, fields: Partial<ManagedRow> = {}): ManagedRow {
-	return {
-		thing,
-		kind: "notes.notes",
-		implements: "",
-		name,
-		sort: name.toLowerCase(),
-		view: null,
-		from: { kind: "here" },
-		hidden: false,
-		available: true,
-		letIn: true,
-		fixed: false,
-		onlyHere: false,
-		...fields,
 	};
 }
 
@@ -184,11 +245,14 @@ async function personAs(
 	}
 }
 
+/** What the recorder needs of a page: its browser (an opened page's, or a second browser of the same server). */
+export type Paged = { readonly browser: Browser };
+
 /**
  * Records every frame `page`'s links send from its next document on (`sentFrames`, `sentHolds` read them), and
  * installs the gate (`gateFrames`): call before the probe.
  */
-export async function recordFrames(page: OpenedPage): Promise<void> {
+export async function recordFrames(page: Paged): Promise<void> {
 	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_FRAMES });
 }
 
@@ -203,13 +267,13 @@ export type SentFrame =
 	| { readonly kind: "other" };
 
 /** The frames `page` sent since `recordFrames` (those the gate let go), in order. */
-export async function sentFrames(page: OpenedPage): Promise<readonly SentFrame[]> {
+export async function sentFrames(page: Paged): Promise<readonly SentFrame[]> {
 	const frames = await page.browser.evaluate<number[][]>("window.sentFrames ?? []");
 	return frames.map((frame) => frameOf(new Uint8Array(frame)));
 }
 
 /** The holds `page` sent since `recordFrames`, in order. */
-export async function sentHolds(page: OpenedPage): Promise<readonly SentHold[]> {
+export async function sentHolds(page: Paged): Promise<readonly SentHold[]> {
 	return (await sentFrames(page)).flatMap((frame) => (frame.kind === "hold" ? [frame] : []));
 }
 

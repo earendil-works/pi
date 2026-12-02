@@ -8,6 +8,7 @@ import {
 	ChildRowOrder,
 	ManagedRow,
 	PartyRowOrder,
+	PickerRowOrder,
 	type ThingListRow,
 	ThingListRow as ThingListRowSchema,
 	ThingRowOrder,
@@ -40,6 +41,7 @@ describe("the lists' orders", () => {
 			party: { kind: "everyone" } as const,
 			key,
 			label: sort,
+			unnamed: false,
 			sort,
 			from: { kind: "here" } as const,
 			hidden,
@@ -54,12 +56,49 @@ describe("the lists' orders", () => {
 			kind: "things.plain",
 			name: sort,
 			sort,
-			archived: { kind: "no" } as const,
 		});
 		const children = [child("w2", "a"), child("w1", "a"), child("w0", "b")];
 		assert.deepEqual(
 			children.sort((a, b) => ChildRowOrder.compare(a, b)).map(({ workspace }) => workspace),
 			["w1", "w2", "w0"],
+		);
+	});
+
+	it("an agent the caller may not name (unnamed) comes after the named parties, hidden ones still last", () => {
+		const row = (key: string, sort: string, unnamed: boolean, hidden = false) => ({
+			party: { kind: "agent", session: key } as const,
+			key,
+			label: unnamed ? "" : sort,
+			unnamed,
+			sort: unnamed ? "" : sort,
+			from: { kind: "here" } as const,
+			hidden,
+		});
+		const parties = [row("u", "", true), row("z", "zed", false), row("h", "", true, true), row("a", "ann", false)];
+		assert.deepEqual(
+			parties.sort((a, b) => PartyRowOrder.compare(a, b)).map(({ key }) => key),
+			["a", "z", "u", "h"],
+		);
+		const picks = [row("u", "", true), row("z", "zed", false)].map(({ party, key, label, unnamed, sort }) => ({
+			party,
+			key,
+			label,
+			unnamed,
+			sort,
+			rank: 0,
+		}));
+		assert.deepEqual(
+			picks.sort((a, b) => PickerRowOrder.compare(a, b)).map(({ key }) => key),
+			["z", "u"],
+		);
+		// The agents newest first: `rank` (the activity negated) before the rest.
+		const recent = [
+			{ ...picks[0]!, key: "old", rank: -10 },
+			{ ...picks[1]!, key: "new", rank: -20 },
+		];
+		assert.deepEqual(
+			recent.sort((a, b) => PickerRowOrder.compare(a, b)).map(({ key }) => key),
+			["new", "old"],
 		);
 	});
 

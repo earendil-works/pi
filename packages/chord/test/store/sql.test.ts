@@ -1,6 +1,6 @@
-// SQL text (slice 6a §8): quoted names, the DDL of tables and indexes, and the statements of a table; the read of many
-// keys by one bound JSON array searches the primary key once per key, on Node's SQLite and on workerd's Durable Object
-// SQLite (ERNDL-1382).
+// SQL text (slice 6a §8): quoted names, the DDL of tables and indexes, and the statements of a table; a list's text as
+// stored text has it (ERNDL-1406); the read of many keys by one bound JSON array searches the primary key once per key,
+// on Node's SQLite and on workerd's Durable Object SQLite (ERNDL-1382).
 
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { describe, expect, it } from "vitest";
@@ -118,6 +118,28 @@ describe("statements", () => {
 			sql: 'DELETE FROM "t" WHERE ("id" >= ? AND "id" < ?)',
 			params: ["a", "b"],
 		});
+	});
+});
+
+describe("a list's text (ERNDL-1406)", () => {
+	// Before, a lone surrogate went into a list's JSON as an escape `json_each` reads as it stands: it matched no
+	// stored text, which has U+FFFD in its place. Now it is U+FFFD there too, in a write's list as in a read's.
+	it("matches a lone surrogate as stored text has it in updateWhere and deleteWhere, other text as it is", async () => {
+		const Marks = defineTable("marks", { version: 1, columns: { k: str(), marked: int() }, key: ["k"] });
+		const sql = new TableSql("m", Marks.columns, Marks.rows.physical, Marks.key);
+		const db = await openNodeSqliteDatabase(":memory:");
+		await db.exec('CREATE TABLE "m" ("k" TEXT NOT NULL PRIMARY KEY, "marked" INTEGER NOT NULL) STRICT');
+		for (const k of ["plain", "\ufffd", "\u{1F607}"]) await db.run('INSERT INTO "m" VALUES (?, 0)', k);
+		const listed = { inArray: ["k", ["\udfff", "\ud800", "\u{1F607}"]] } as const;
+		const update = sql.updateWhere(listed, { marked: 1 }, new Map());
+		expect(update.params).toEqual([1, '["\ufffd","\ufffd","\u{1F607}"]']);
+		await db.run(update.sql, ...update.params);
+		const marked = await db.all<{ k: string }>('SELECT "k" FROM "m" WHERE "marked" = 1 ORDER BY "k"');
+		expect(marked.map(({ k }) => k)).toEqual(["\ufffd", "\u{1F607}"]);
+		const removal = sql.deleteWhere(listed);
+		await db.run(removal.sql, ...removal.params);
+		expect((await db.all<{ k: string }>('SELECT "k" FROM "m"')).map(({ k }) => k)).toEqual(["plain"]);
+		await db.close();
 	});
 });
 

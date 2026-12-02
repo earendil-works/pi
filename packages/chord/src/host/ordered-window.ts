@@ -8,6 +8,8 @@
 // owner's values (`project`, ERNDL-1381) the window's rows are the projections of the values it shows: a value is
 // projected when it enters the window (a first value, a change, a `more`), and besides only to compare it with the end
 // (the first value past the end of a splice at the window's last row, the probes of a search through a kept end).
+// When its source's input changes (`self.ordered(over, attach)`, ERNDL-1399) it starts again as a first page of the
+// new input, its list moving it to that read.
 
 import type { Context } from "../context/index.ts";
 import {
@@ -21,6 +23,7 @@ import {
 } from "../contracts/internal.ts";
 import type { Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
+import type { WindowPages } from "../store/window.ts";
 import { spliced } from "../store/window-rows.ts";
 import { chordMetrics } from "../telemetry.ts";
 import { type SpliceKeys, spliceOps } from "./list-ops.ts";
@@ -49,6 +52,8 @@ export interface OrderedWindowOwner {
 	shown(window: OrderedWindow, change: OrderedChange): void;
 	failed(window: OrderedWindow, failure: WindowFailure): void;
 	retired(window: OrderedWindow): void;
+	/** Its source's input changed: the list starts it again for the new read (`OrderedWindow.restart`). */
+	restarted(window: OrderedWindow): void;
 }
 
 /** A splice of a window's rows: at `at` of `before` (its rows before), `removed.length` taken out, `inserted` put in. */
@@ -62,17 +67,17 @@ type WindowSplice = {
 /** A list's window on one ordered source. */
 export class OrderedWindow implements RowsListener {
 	readonly source: OrderedSource;
-	/** What it reads: the provider object, the member and its order (what its end is a position of). */
-	readonly read: OrderedRead;
 	/** The context its list reads under: its work is counted there. */
 	readonly context: Context;
-	readonly #first: number;
+	readonly #pages: WindowPages;
 	readonly #owner: OrderedWindowOwner;
 	/** The member's order and key. */
 	readonly #data: OrderedData;
 	readonly #keys: RowKeys;
 	/** How its source's values become its rows (`undefined`: they are its rows). */
 	readonly #project: Projection | undefined;
+	/** What it reads: the provider, the member, its order and the source's input (what its end is a position of). */
+	#read: OrderedRead;
 	/** Whether it opens on a first page (no kept end); taken once it has rows. */
 	#firstPage: boolean;
 	/** Its rows: the source's from its start through its end; `undefined` before its first value. */
@@ -91,15 +96,15 @@ export class OrderedWindow implements RowsListener {
 	constructor(
 		source: OrderedSource,
 		read: OrderedRead,
-		first: number,
+		pages: WindowPages,
 		from: OrderedFrom,
 		asked: number,
 		owner: OrderedWindowOwner,
 		context: Context,
 	) {
 		this.source = source;
-		this.read = read;
-		this.#first = first;
+		this.#read = read;
+		this.#pages = pages;
 		this.#firstPage = from.kind === "first";
 		this.#end = from.kind === "end" ? from.end : undefined;
 		this.#asked = asked;
@@ -108,6 +113,11 @@ export class OrderedWindow implements RowsListener {
 		this.#keys = new RowKeys(read.order);
 		this.#project = source.project;
 		this.context = context;
+	}
+
+	/** What it reads now (`OrderedRead`). */
+	get read(): OrderedRead {
+		return this.#read;
 	}
 
 	/** Its rows; `undefined` before its first value. */
@@ -131,6 +141,14 @@ export class OrderedWindow implements RowsListener {
 	/** Whether it has rows and its source is not failed: a `more` is read at once. */
 	get current(): boolean {
 		return this.#rows !== undefined && !this.#failed;
+	}
+
+	/**
+	 * Whether it waits for its first value (it opened, or started again for a new input) and has not failed: a `more`
+	 * now is one of the pages that value shows.
+	 */
+	get opening(): boolean {
+		return this.#rows === undefined && !this.#failed && !this.#retired;
 	}
 
 	/** Whether its source's attempt ended: it reads nothing more. */
@@ -224,6 +242,25 @@ export class OrderedWindow implements RowsListener {
 		this.#owner.retired(this);
 	}
 
+	sourceRestarted(): void {
+		this.#owner.restarted(this);
+	}
+
+	/**
+	 * Starts again as a window opening on a first page of `read` (its source's new input), with `asked` requests: no
+	 * rows, no end, no failure; its list keeps its value until the first value of the new input.
+	 */
+	restart(read: OrderedRead, asked: number): void {
+		this.#read = read;
+		this.#rows = undefined;
+		this.#firstPage = true;
+		this.#end = undefined;
+		this.#moreAfter = false;
+		this.#asked = asked;
+		this.#took = 0;
+		this.#failed = false;
+	}
+
 	/**
 	 * Its rows taken from `rows` whole: a first page when it opens on one, else the rows through its end; then the pages of
 	 * the requests kept meanwhile, all served, the rows one slice (D70: one copy, whatever the number of pages).
@@ -235,12 +272,12 @@ export class OrderedWindow implements RowsListener {
 		// follows; a kept end with no page asked stays.
 		let moves: boolean;
 		if (this.#firstPage) {
-			count = Math.min(this.#first * (1 + asked), rows.length);
+			count = pageRows(this.#pages, 1 + asked, rows.length);
 			moves = true;
 		} else {
 			count = this.#through(rows);
 			moves = asked > 0 && this.#end !== undefined;
-			if (moves) count = Math.min(count + asked * this.#first, rows.length);
+			if (moves) count = Math.min(count + pageRows(this.#pages, asked, rows.length), rows.length);
 		}
 		// Projected before anything changes: a `project` that throws leaves the window as it was.
 		const shown = this.#rowsOf(rows, 0, count);
@@ -354,7 +391,7 @@ export class OrderedWindow implements RowsListener {
 		const rows = this.source.rows!;
 		const before = this.#rows!;
 		if (this.#end === undefined) return [];
-		const count = Math.min(before.length + this.#first, rows.length);
+		const count = Math.min(before.length + pageRows(this.#pages, 1, rows.length), rows.length);
 		const behind = this.#rowsOf(rows, before.length, count);
 		// With rows behind the new end, `first` rows came: the last of them is the end.
 		this.#end = count < rows.length ? endOf(this.#data, fields(behind[behind.length - 1])) : undefined;
@@ -465,4 +502,9 @@ class RowKeys implements SpliceKeys<WindowSplice> {
 	sameKey(splice: WindowSplice): boolean {
 		return sameKey(this.#data, fields(splice.before[splice.at]), fields(splice.inserted[0]));
 	}
+}
+
+/** The rows `count` pages take of a source of `total` rows: every row for a whole list. */
+function pageRows(pages: WindowPages, count: number, total: number): number {
+	return pages.kind === "whole" ? total : Math.min(pages.first * count, total);
 }

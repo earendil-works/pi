@@ -35,8 +35,10 @@ guides an agent needs while building. p3's history (its decisions, slice briefs 
 6. `names.md`: one name per thing; use these words in code, contracts and text.
 
 Then the target API: `target-api.md` (what plugins and apps are written against, section by section),
-`things-decisions.md` (the decisions behind it, items 1 to 189, newest last) and `tutorial/` (the target API taught
-chapter by chapter, one story; `tutorial/README.md`), kept true to the build with `target-api.md`.
+`things-decisions.md` (the decisions behind it, items 1 to 198, newest last) and `tutorial/` (the target API taught
+chapter by chapter, one story; `tutorial/README.md`), kept true to the build with `target-api.md`. `recipes.md` is the
+shortcut between them: task-first recipes ("I want a workspace kind"), each with its code, the rules that bite and a
+test, type-checked and run against main.
 
 For depth, only when a guide sends you there: Chord's design (`packages/chord/docs/design.md`; §3 hosts and links, §6
 objects and admission, §§9-11 documents, tables, queries, lists, §17 registries, §21 reload, §23 HTTP, workers and
@@ -51,13 +53,13 @@ API) until p4 has a plugin that shows them.
 | Topic | The place | The example |
 | --- | --- | --- |
 | a plugin's files and their names | `target-api.md` §2; `kind-pattern.md` §1; `names.md`, "Names inside a plugin" | `notes/` |
-| declaring a kind: members, ticks, default ticks | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/contract.ts:58-94` |
+| declaring a kind: members, ticks, default ticks | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/contract.ts:60-97` |
 | serving it: `implement` and the hooks | `target-api.md` §4; `kind-pattern.md` §4 | `notes/server.ts:33-62` |
 | the store, its tables and migrations | `target-api.md` §4, §23; `kind-pattern.md` §5; the rules: `chord-practices.md`, "Data" | `notes/store.ts:56-140`; a migration: `canvas/store.ts:63-81` |
 | lists and reads | `target-api.md` §14; `kind-pattern.md` §6; the rules: `chord-practices.md`, "Lists" | `notes/server.ts:72-143` |
 | the harness part and its tools | `target-api.md` §6; `kind-pattern.md` §8 | `notes/worker.ts:27-40` and the tools below it; a flag kind: `tools/worker.ts:17-25` |
-| the web facet in React: views, components, hooks, `data-*`, phone and desktop | `target-api.md` §5, §18; `kind-pattern.md` §9 | `notes/notes-view.tsx:24-179` (on Elanor, with `notes/notes.module.css`); components: `canvas/board-view.tsx` with `canvas/toolbar.tsx` |
-| messages and their test | `kind-pattern.md` §10 | `notes/messages.ts:11-37` |
+| the web facet in React: views, components, hooks, `data-*`, phone and desktop | `target-api.md` §5, §18; `kind-pattern.md` §9 | `notes/notes-view.tsx:24-178` (on Elanor, with `notes/notes.module.css`); components: `canvas/board-view.tsx` with `canvas/toolbar.tsx` |
+| messages and their test | `kind-pattern.md` §10 | `notes/messages.ts:11-36` |
 | errors and refusals | `kind-pattern.md` §11 | `notes/store.ts:142-145`; `files/places.ts` |
 | HTTP routes | `kind-pattern.md` §12 | `files/transfers.ts:54-67` (`serveTransfers`) |
 | tests, tier by tier | `testing.md`; for a kind: "A kind's tests" | p4's base: `apps/p4/test/`; a kind: `notes/test/`; a view in a browser: `canvas/test/view.test.ts` |
@@ -114,7 +116,7 @@ Radius still titles both with p3, their names from before the move to p4.
 | `apps/p4/src/` | the base (a restart changes it): `bin.ts` (the `p4` command), `server.ts`, `worker.ts`, `supervisor.ts`, the Pis and their data directories (`files.ts`), the sockets that are the locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, facet kinds, principals), the bases' records (`base-code.ts`), the route's recovery (`route-recovery.ts`, `closing-link.ts`), the open links by sign-in (`links.ts`) |
 | `apps/p4/src/api/v1/` | the API plugins import: `@earendil-works/p4/v1`, `/v1/server`, `/v1/worker`, `/v1/web`, and `/v1/testing` for their tests (`testPlugin`, `testServer`, `workerScripts`, and for page tests `openPage` with the browser driver `Browser`) |
 | `apps/p4/plugins/` | the built-in plugins: `runner` (one process per session), `control` (the command's `apply` and its answer, and the owner's `control.plugins`), `things` (the things layer, with the page host and the view order), `sign-in`, `harness`, `notes`, `layout` (the pane grid, `PaneLayout`, and each grid's storage), and `chrome` (the page's frame: the top bar, the breadcrumb, the switcher, the View menu, the corner button, `/me`) |
-| `apps/p4/test/` | the tests of the base and of the whole, their harness (`topology.ts`, `support.ts`, `until.ts`, `copied.ts`) and the tests' plugins (`test/plugins/`: the base's `probe` and `bridge`, and the page tests' `things-fixtures` serving the lists, the probes they open, the test app (its home view `test-app.home`), `test-home` (a second home view) and the frame); a plugin's own tests sit in its `test/` folder |
+| `apps/p4/test/` | the tests of the base and of the whole, their harness (`topology.ts`, `support.ts`, `until.ts`, `copied.ts`) and the tests' plugins (`test/plugins/`: the base's `probe` and `bridge`, and the probes the page tests open, the test app (its home view `test-app.home`), `test-home` (a second home view) and the frame); a plugin's own tests sit in its `test/` folder |
 | `apps/p4/bench/` | the benchmarks (`skeleton.ts`, `runner.ts`, `route.ts`, `apply.ts`, `things.ts`, `harness.ts`, `codemode.ts`); their result format and readings (`support/`); `npm run bench:compare`, the A/B against a base ref (`compare/`) |
 | `apps/p3/` | p3, frozen except where a Chord change migrates it: its plugins are the reference for a kind's shape (below) |
 | `apps/p2/` | p2 (Pi Mobile), today's app: inspiration for what to build, never a source to copy |

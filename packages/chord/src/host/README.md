@@ -441,10 +441,16 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   its end for a write it cannot follow. `more` moves the end `first` rows on. The object keeps
   a list's end by its name across attempts (`ChordObject.listMemory`): the same query, order and arguments open
   through it, other arguments a first page. One source for now. The ops of a splice (rows of a key put back sending
-  their own diff) are `list-ops.ts`, shared with lists over an ordered source.
+  their own diff) are `list-ops.ts`, shared with lists over an ordered source. A list read whole (ERNDL-1411):
+  `self.list(name, source)` without options returns `WholeList<T>`, `{ value }`, over a named query or an ordered
+  member; its pages (`WindowPages`, `pagesOf` in `read-declarations.ts`) are `{ kind: "whole" }`, so its window's
+  first run reads every row (`LIMIT -1`) or takes every row of the source, it never has an end, nothing asks it for a
+  page; its object keeps no end for it from its declaration (`ListLifecycle`'s constructor, `keptFor` and `keep`): it
+  always opens whole, and a paged successor opens a first page, also when it never showed a value.
 - Every list's lifecycle (D241; `list-lifecycle.ts`): `ListLifecycle`, the base of both lists, holds a list's name,
-  page size, `more` requests, the end its object keeps, the gap while what it reads stopped serving, and its failure,
-  retirement, pause (which ends the gap, D3), attempt's end and `more`'s wait; each list keeps its windows and `ask`.
+  pages (`first` rows each, or the whole list), `more` requests, the end its object keeps, the gap while what it reads
+  stopped serving, and its failure, retirement, pause (which ends the gap, D3), attempt's end and `more`'s wait; each
+  list keeps its windows and `ask`.
 - Lists over an ordered source (ERNDL-1317, D231, D232; `ordered-source.ts`, `ordered-member.ts`, `ordered-window.ts`,
   `ordered-list.ts`, `sorted-splices.ts`): a local contract's `ordered(Row, { key, order, direction })` member is
   implemented by `self.ordered(attach)`, another runtime's rows in the member's order (its value the whole array, each
@@ -455,9 +461,12 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   `sortedSplices(before, after, ordered)` gives a provider that recomputes whole its ops. `self.ordered(attach, {
   project })` (ERNDL-1381) holds the owner's values instead, in the order of their rows, each window projecting the
   values it shows; such a source applies every call at once (never queued), so its owner may splice in place. An ordered
-  source's and an ordered list's failures are reported on a microtask, once the failing call is applied. A facade
-  re-exposing an ordered member, and a list over the object's own source, are refused (a list reads an ordered member
-  only through a reference to its provider).
+  source's and an ordered list's failures are reported on a microtask, once the failing call is applied.
+  `self.ordered(over, attach)` (ERNDL-1399) attaches for the value a writable holds: the source is a dependent of it,
+  and each new value lets go of the attachment, starts every window again as a first page (its list moving it to the
+  read of the new input, `OrderedRead.input`, a token per input) and attaches the new input. A facade re-exposing an
+  ordered member, and a list over the object's own source, are refused (a list reads an ordered member only through a
+  reference to its provider).
 - Cached tables (ERNDL-1354; `cached-table.ts`, `cached-member.ts`, the store's `cache*.ts`): `self.cache(table, spec)`
   in the table owner's factory (`AttemptCaches`) checks its spec, loads every row after the tables are prepared, in
   the host data gate and before the object goes live (a failed load is `broken`), and ends with the attempt (its reads

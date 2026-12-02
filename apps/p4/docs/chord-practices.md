@@ -137,7 +137,9 @@ own session gets its own contract.
 export const SessionKind = defineWorkspace("sessions.session", { version: 2, leaf: true, makers: "anyone",
 	state: { row: SessionRow, detail: SessionDetail },
 	methods: { archive: method(), restore: method(), setModel: …, moveLocation: … },   // its name: Configure in the parent
-	ticks: { read: { label: messages.message("tickRead") }, send: { …, for: "people" }, stop: { …, for: "people" },
+	// Send and Stop include Read: an editing tick gives the reading one (target §3).
+	ticks: { read: { label: messages.message("tickRead") }, send: { …, for: "people", gives: ["read"] },
+		stop: { …, for: "people", gives: ["read"] },
 		manage: { …, for: "people", gives: ["detail", "archive", "restore", "setModel", "moveLocation"] } },
 	defaultTicks: { agents: [MAKE_ANY], everyone: ["read", "send"], guests: ["read"] },
 	create: { input: obj({ location: opt(Location) }) } });
@@ -331,6 +333,16 @@ are target-api §2 to §6, the kind in `contract.ts`, `thingServer`, `thingHarne
 - A kind's method never checks the caller's access to its own thing again. Only a method that names another thing
   (Files and Terminals name a machine) checks the caller's answer on that thing.
 - Nothing a person reads is written outside `messages.ts`: no English in a state value, a view or a key.
+
+**The page** (target-api.md §21, "Back, reload, links")
+- **Only the history owner touches navigation.** Page code moves the history only through `navigate`, `redirect`, its
+  view's `route.go` and `route.replace`, and `useSheet`: never `history.pushState`, `replaceState`, `go` or `back`, nor
+  `navigation.navigate` or `traverseTo` of its own, and it never cancels or intercepts a navigation (no `navigate`
+  listener calling `preventDefault()` or `intercept()`). A write the browser refuses (it throws: past its rate limit,
+  past its state's size) is reported, nothing more; one it silently ignores is outside the contract, like a veto.
+- A sheet's owner navigates while the sheet is open (`navigate` or `route.go` from inside it), not from `ended` after
+  it closed: its page then takes the open sheets' history entry. A menu takes `usePopup()` on its root, so it closes
+  when the page goes Back or Forward.
 
 **Code** (the Chord v2 code style of the root `AGENTS.md`, for plugin code too)
 - One concept per file, named after it; the first line says what the file is for; the public entry first, helpers

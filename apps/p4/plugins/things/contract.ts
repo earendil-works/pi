@@ -143,6 +143,19 @@ export const ThingAdmission = obj({ caller: Caller, name: str() });
 /** The params of every thing's object: the workspace it is held in, and the thing. */
 export const THING_PARAMS = { workspace: str(), thing: str() };
 
+/** The party keys of everyone present and of the agents (what `partyKey` writes for them). */
+export const EVERYONE = "everyone";
+export const AGENTS = "agents";
+
+/**
+ * What a row asks of its viewers (its `attention`, target §14): nothing, it is working, it waits for someone, it
+ * failed.
+ */
+export const ATTENTION = ["none", "working", "needs-you", "failed"] as const;
+
+/** What a row asks of its viewers (see `ATTENTION`). */
+export type Attention = (typeof ATTENTION)[number];
+
 /** The key of `party`: what the tables store and every map in memory is keyed by. The only writer of such a text. */
 export function partyKey(party: Party): string {
 	switch (party.kind) {
@@ -194,9 +207,17 @@ export function sourceKey(source: Source): string {
 	}
 }
 
+/** The beginning of a thing's item key. */
+const THING_ITEM = "thing/";
+
 /** The key of `item`: a thing's `thing/<id>`, a party's its party key (no party key starts with `thing/`). */
 export function itemKey(item: Item): string {
-	return item.kind === "thing" ? `thing/${item.thing}` : partyKey(item.party);
+	return item.kind === "thing" ? `${THING_ITEM}${item.thing}` : partyKey(item.party);
+}
+
+/** Whether item key `key` (`itemKey`) names a party, not a thing. */
+export function namesParty(key: string): boolean {
+	return !key.startsWith(THING_ITEM);
 }
 
 /** The key of `by`: as `sourceKey` for a thing, a provider and a plugin, so a source's cleanup finds its groups. */

@@ -79,7 +79,6 @@ describe("the tree", () => {
 			path: [pi, team],
 			pathText: `${pi}/${team}/`,
 			archivedAt: 0,
-			archivedBy: null,
 		});
 		await assert.rejects(plain("nowhere", "x"), /no workspace nowhere/);
 		// After a reload of the plugin Pi is still the one root.
@@ -176,5 +175,39 @@ describe("making and deleting a thing", () => {
 			() => w.runs("things.retire"),
 			(count) => count === 0,
 		);
+	});
+});
+
+describe("`linkCount`", () => {
+	/** How many links of `thing` are on disk. */
+	const links = (thing: string) => w.rows("links").filter((row) => row.thing === thing).length;
+
+	it("goes down for each thing linked elsewhere when a workspace is removed; one linked only there goes", async () => {
+		const team = await plain(pi, "Team");
+		const [shared, own] = [await board(pi), await board(team)];
+		await store.link({ workspace: team, thing: shared }, context);
+		assert.equal(await linkCount(shared), 2);
+		await store.removeWorkspace({ workspace: team }, context);
+		await eventually(
+			() => linkCount(shared),
+			(count) => count === 1,
+		);
+		await eventually(
+			() => linkCount(own),
+			(count) => count === undefined,
+		);
+	});
+
+	it("agrees with the links on disk after racing links and unlinks", async () => {
+		const spaces = [await plain(pi, "a"), await plain(pi, "b"), await plain(pi, "c")];
+		const thing = await board(pi);
+		await Promise.all(
+			spaces.flatMap((workspace) => [
+				store.link({ workspace, thing }, context),
+				store.unlink({ workspace, thing }, context),
+				store.link({ workspace, thing }, context),
+			]),
+		);
+		assert.equal(await linkCount(thing), links(thing));
 	});
 });

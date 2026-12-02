@@ -26,7 +26,6 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { eventually, within } from "../../../test/until.ts";
-import { AccessIndex } from "../access.ts";
 import { type KindHook, KindHooks, ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { defineThing } from "../kind.ts";
@@ -35,6 +34,7 @@ import { PendingMakesRun } from "../pending-makes.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
 import { TreeWrites } from "../tree.ts";
 import { defineWorkspace, Plain, Workspace, type WorkspaceKindInfo } from "../workspace.ts";
+import { World } from "../world.ts";
 import {
 	BOARD_PLUGIN,
 	Board,
@@ -49,7 +49,7 @@ import {
 	TestLeaf,
 	TestSession,
 } from "./kinds.ts";
-import { type World, world } from "./world.ts";
+import { type World as TestWorld, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -78,7 +78,7 @@ const otherFacetOf = (installed: boolean) =>
 		if (installed) workspaceServer(host, Other, {});
 	});
 
-let w: World;
+let w: TestWorld;
 let store: Reference<typeof ThingsStore>;
 let pi: string;
 
@@ -184,17 +184,17 @@ describe("a make over the wire", () => {
 		await make(team, ada.party, makeTick(Seeded));
 		const gate = Promise.withResolvers<void>();
 		MADE.gate = gate.promise;
-		const before = w.count("things.access.makes");
+		const before = w.count("things.world.makes");
 		// Made under a context of the host's (its telemetry): the offer is counted on the context that asks it.
 		const made = w.host.root((ctx) => store.make(asked, ctx), context);
 		await eventually(
 			() => MADE.making.length,
 			(n) => n === 1,
 		);
-		const atMaking = w.count("things.access.makes") - before;
+		const atMaking = w.count("things.world.makes") - before;
 		gate.resolve();
 		await made;
-		assert.deepEqual([atMaking, w.count("things.access.makes") - before], [1, 2]);
+		assert.deepEqual([atMaking, w.count("things.world.makes") - before], [1, 2]);
 	});
 
 	it("is refused at the commit when Make went while `making` waited, and `deleted` clears what it prepared", async () => {
@@ -240,6 +240,36 @@ describe("one registration from the input check to the hook and the commit (Astr
 		return { at, plugin, things, root, hooks };
 	}
 
+	it("refuses, at its commit, a server make whose workspace kind was withdrawn after it was staged: no line", async (t) => {
+		const Kind = defineWorkspace("test.changing", { leaf: true, makers: "anyone", input: obj({}) });
+		const { at, plugin, things, root } = await changing(
+			t,
+			defineFacet((host) => workspaceServer(host, Kind, {})),
+		);
+		const kinds = await at.host.registry(WorkspaceKinds, context);
+		// Staged, then the kind's plugin withdraws it before the commit's check runs.
+		const makeWorkspace = TreeWrites.prototype.makeWorkspace;
+		t.mock.method(
+			TreeWrites.prototype,
+			"makeWorkspace",
+			async function (this: TreeWrites, ...args: Parameters<typeof makeWorkspace>) {
+				const staged = await makeWorkspace.apply(this, args);
+				await at.reload(
+					plugin,
+					context,
+					defineFacet(() => {}),
+				);
+				await until(kinds, (table) => !table.has(Kind.name), context);
+				return staged;
+			},
+		);
+		await assert.rejects(
+			things.makeWorkspace({ workspace: root, kind: Kind.name, name: "x", input: {}, by: BY }, context),
+			/changed while it was made/,
+		);
+		assert.equal(at.rows("workspaces").filter((row) => row.kind === Kind.name).length, 0);
+	});
+
 	it("refuses a make whose kind was reloaded while its offer was read: the new `making` never gets the old input", async (t) => {
 		const base = { leaf: true, makers: "people" } as const;
 		const Old = defineWorkspace("test.changing", { ...base, input: obj({ old: str() }) });
@@ -256,25 +286,33 @@ describe("one registration from the input check to the hook and the commit (Astr
 			{ source: BY, ticks: [{ workspace: root, thing: root, party, tick: makeTick(Old), gives: true }] },
 			context,
 		);
-		// The offer's read waits until the kind's plugin was reloaded with another input and a `making`.
-		const entered = Promise.withResolvers<void>();
+		// Another write holds the store's line (paused in its body), so the make's write, asked once its offer was read,
+		// waits for its turn until the kind's plugin was reloaded with another input and a `making`.
+		const holding = Promise.withResolvers<void>();
 		const resume = Promise.withResolvers<void>();
-		const answer = AccessIndex.prototype.answer;
+		const setView = TreeWrites.prototype.setView;
 		t.mock.method(
-			AccessIndex.prototype,
-			"answer",
-			async function (this: AccessIndex, ...args: Parameters<typeof answer>) {
-				const result = await answer.apply(this, args);
-				entered.resolve();
+			TreeWrites.prototype,
+			"setView",
+			async function (this: TreeWrites, ...args: Parameters<typeof setView>) {
+				holding.resolve();
 				await resume.promise;
-				return result;
+				return setView.apply(this, args);
 			},
 		);
+		const held = things.setView({ thing: root, view: "" }, context);
+		await holding.promise;
+		const offered = Promise.withResolvers<void>();
+		const answerNow = World.prototype.answerNow;
+		t.mock.method(World.prototype, "answerNow", function (this: World, ...args: Parameters<typeof answerNow>) {
+			offered.resolve();
+			return answerNow.apply(this, args);
+		});
 		const making = things.makeWorkspace(
 			{ workspace: root, kind: Old.name, name: "Child", input: { old: "yes" }, by: party, caller: party },
 			context,
 		);
-		await entered.promise;
+		await offered.promise;
 		try {
 			await at.reload(
 				plugin,
@@ -291,6 +329,7 @@ describe("one registration from the input check to the hook and the commit (Astr
 		} finally {
 			resume.resolve();
 		}
+		await held;
 		await assert.rejects(making, /test.changing changed while it was made/);
 		assert.equal(observed, undefined);
 	});

@@ -2,7 +2,7 @@
 // one (`Workspace.invite`), as a member (its redeemer put in by name) or a guest (into the workspace's own Guests
 // group, an outside group the workspace manages: never Everyone here). A link is valid for a given time (7 days by
 // default), used up by its first use unless it is for several, and may make its redeemer join a group too. It is
-// `<invite>.<secret>`, the secret kept only as its hash. Making and redeeming both check, in the write's operation,
+// `<invite>.<secret>`, the secret kept only as its hash. Making and redeeming both check, at the write's turn,
 // that the inviter holds Manage people in the invite's workspace (at redemption: still), passes the group's manager
 // check, and that a group a workspace manages is used only at or below it. A redemption writes nothing unless it can
 // do all the link says: a guest link while the Guests group is taken out of its workspace, or a link whose group is
@@ -11,28 +11,18 @@
 // its cleanup does. A one-use link redeemed by a new person is marked with them until the sign-in plugin spends it,
 // so a failed sign-in spends nothing, and only the completion that spends it keeps its sign-in.
 
-import {
-	and,
-	type Context,
-	eq,
-	invalid,
-	lte,
-	query,
-	type RowOf,
-	type TableDefinition,
-	type Tx,
-} from "@earendil-works/p4/v1";
+import { invalid, lte, query, type RowOf, type TableDefinition, type Tx } from "@earendil-works/p4/v1";
 import { hashToken, matchesHash, newToken } from "@earendil-works/p4/v1/server";
-import type { Asks } from "./access.ts";
+import type { Reads } from "./caches.ts";
 import { actsAs, callerOf, THINGS } from "./callers.ts";
+import type { Checked, CheckIn, Permission } from "./checks.ts";
 import type { Redeemed, Spent } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
-import { managedByKey, sourceKey } from "./contract.ts";
+import { managedByKey, partyKey, sourceKey } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { Groups, Invites, type PeopleTables, type PeopleWrites } from "./people.ts";
-import { outsideSubtree, type PlacementTables, placementOfGroup } from "./placement.ts";
-import type { Changes } from "./tables.ts";
-import type { TreeWrites } from "./tree.ts";
+import { Invites, type PeopleTables, type PeopleWrites } from "./people.ts";
+import { outsideSubtree, placementOfGroup } from "./placement.ts";
+import { mustBeLive, type TreeWrites } from "./tree.ts";
 
 /** How long a link is valid unless it says: 7 days (R39). */
 const DEFAULT_EXPIRES = 7 * 24 * 60 * 60_000;
@@ -66,34 +56,32 @@ const MEMBER: Destination = { kind: "member" };
 const NEW_GUESTS: Destination = { kind: "guest", guests: undefined };
 
 /** The tables invites are written in. */
-export type InviteTables = PeopleTables & PlacementTables;
+export type InviteTables = PeopleTables;
 
-/** The invite writes of one store object; none checks a caller (the checks are `makeCheck` and `redeemCheck`). */
+/**
+ * The invite writes of one store object; none checks a caller (the checks are `makeCheck` with `inviteRefusal`, and
+ * redemption's `redeemable`).
+ */
 export class InviteWrites {
 	readonly #t: InviteTables;
+	readonly #c: Reads;
 	readonly #tree: TreeWrites;
 	readonly #people: PeopleWrites;
 
-	constructor(t: InviteTables, tree: TreeWrites, people: PeopleWrites) {
+	/** Writes in `t`, reading the store's caches `c` as of the write's turn for what it stages. */
+	constructor(t: InviteTables, c: Reads, tree: TreeWrites, people: PeopleWrites) {
 		this.#t = t;
+		this.#c = c;
 		this.#tree = tree;
 		this.#people = people;
 	}
 
 	/**
-	 * Writes a new link (the workspace live; a group that exists, usable there); answers `<invite>.<secret>`. Up to
-	 * `SWEEP` expired links are swept first.
+	 * Writes a new link, decided by its write's check (`inviteRefusal`); answers `<invite>.<secret>`. Up to `SWEEP`
+	 * expired links are swept first.
 	 */
 	async create(tx: Tx, args: InviteArgs): Promise<string> {
 		const { workspace, group } = args;
-		await this.#tree.mustBeWorkspace(tx, workspace);
-		if (group !== undefined) {
-			const row = await tx.get(this.#t.groups, { group });
-			if (row === undefined) throw invalid("args", `things: no group ${group}`);
-			if ((await placementOfGroup(tx, this.#t, workspace, row)).kind === "outside") {
-				throw outsideSubtree({ kind: "group", group }, workspace);
-			}
-		}
 		const now = Date.now();
 		await this.#sweep(tx, now);
 		const invite = crypto.randomUUID();
@@ -119,24 +107,32 @@ export class InviteWrites {
 	 * the link says (an entry of theirs there kept as it is), into the Guests group for a guest (made and put in at its
 	 * first guest), into the link's group too. A one-use link goes when a signed-in person redeems it; redeemed by a new
 	 * person it is marked with them (`spend` removes it once their sign-in is issued), and a link so marked answers that
-	 * person again without redeeming. Refused, writing nothing, for a link unknown, with a wrong secret, expired (it
-	 * goes), into a workspace gone (it goes), for a signed-in person who doesn't exist, a guest link while the Guests
-	 * group is taken out of the workspace (its manager took every guest out: putting it back would bring them all back),
-	 * or a link whose group is gone.
+	 * person again without redeeming. Refused, writing nothing, for a link unknown or with a wrong secret (no row to
+	 * redeem). An expired link, or one into a workspace gone, is only cleared (it goes; a cleanup no check holds back).
+	 * Every other refusal is its check's, at the write's turn (`redeemable`): the link's maker no longer holding Manage
+	 * people there or its group's manager check, a signed-in person who doesn't exist, a link expired by then, a guest
+	 * link while the Guests group is taken out of the workspace (its manager took every guest out: putting it back
+	 * would bring them all back), a link whose group is gone. The body stages the redemption; a refused check takes all
+	 * of it back. Every refusal answers the one `REFUSED` (`refusedRedemption`).
 	 */
-	async redeem(tx: Tx, touched: Changes, link: string, person: string | undefined): Promise<Redeemed> {
+	async redeem(tx: Tx, link: string, person: string | undefined, check: CheckIn): Promise<Redeemed> {
+		// The row read at the write's turn (the body holds the store's line).
 		const row = await this.#valid(tx, link);
 		if (row === undefined) return REFUSED;
-		if (row.expires <= Date.now() || !(await this.#tree.isLive(tx, row.workspace))) {
+		if (row.expires <= Date.now() || !this.#tree.isLive(row.workspace)) {
 			tx.delete(this.#t.invites, { invite: row.invite });
 			return REFUSED;
 		}
-		if (row.redeemedBy !== "") return person === undefined ? made(row, row.redeemedBy) : REFUSED;
-		if (person !== undefined && (await tx.get(this.#t.persons, { person })) === undefined) return REFUSED;
-		const into = await this.#destination(tx, row);
-		if (into === undefined) return REFUSED;
+		// Marked with its new person until spent: that person again, while its maker may still bring people in.
+		if (row.redeemedBy !== "") {
+			check({ permission: makerMay(row) });
+			return person === undefined ? made(row, row.redeemedBy) : REFUSED;
+		}
+		check(redeemable(row, person));
 		const who = person ?? (await this.#people.createPerson(tx, { name: row.name, madeBy: row.by }));
-		await this.#bringIn(tx, touched, row, into, who);
+		// What it brings them into, as of this turn; without any, the check refuses everything staged here.
+		const into = destinationOf(this.#c, row);
+		if (into !== undefined) await this.#bringIn(tx, row, into, who);
 		if (!row.several) {
 			if (person === undefined) tx.put(this.#t.invites, { ...row, redeemedBy: who });
 			else tx.delete(this.#t.invites, { invite: row.invite });
@@ -164,69 +160,36 @@ export class InviteWrites {
 		return row !== undefined && matchesHash(link.slice(invite.length + 1), row.hash) ? row : undefined;
 	}
 
-	/**
-	 * Where `row` brings its redeemer, if it can do all it says: a member's workspace; a guest's Guests group (none yet:
-	 * made at this first guest), refused while it exists but is taken out of the workspace; the link's group, refused
-	 * once it is gone (it went with its manager) or not usable there (a workspace-managed group outside its subtree, as
-	 * checked when the link was made: it holds also once workspaces can move).
-	 */
-	async #destination(tx: Tx, row: InviteRow): Promise<Destination | undefined> {
-		if (row.group !== "") {
-			const group = await tx.get(this.#t.groups, { group: row.group });
-			if (group === undefined) return undefined;
-			if ((await placementOfGroup(tx, this.#t, row.workspace, group)).kind === "outside") return undefined;
-		}
-		if (row.role === "member") return MEMBER;
-		const guests = await this.#guestsOf(tx, row.workspace);
-		if (guests === undefined) return NEW_GUESTS;
-		const party = { kind: "group", group: guests } as const;
-		return (await this.#tree.isPutIn(tx, row.workspace, party)) ? { kind: "guest", guests } : undefined;
-	}
-
 	/** Puts `person` where `into` says, as `row`'s maker's act (`actsAs`); into the link's group too. */
-	async #bringIn(tx: Tx, touched: Changes, row: InviteRow, into: Destination, person: string): Promise<void> {
+	async #bringIn(tx: Tx, row: InviteRow, into: Destination, person: string): Promise<void> {
 		const { workspace } = row;
 		const source = actsAs(row.by);
 		switch (into.kind) {
 			case "member": {
 				const party = { kind: "person", person } as const;
-				if (!(await this.#tree.isPutIn(tx, workspace, party))) {
-					await this.#tree.putParty(tx, touched, { workspace, party, source });
-				}
+				if (!(await this.#tree.isPutIn(tx, workspace, party))) this.#tree.putIn(tx, { workspace, party, source });
 				break;
 			}
 			case "guest":
-				this.#join(tx, touched, into.guests ?? (await this.#makeGuests(tx, touched, workspace)), person, source);
+				this.#join(tx, into.guests ?? (await this.#makeGuests(tx, workspace)), person, source);
 				break;
 		}
-		if (row.group !== "") this.#join(tx, touched, row.group, person, source);
+		if (row.group !== "") this.#join(tx, row.group, person, source);
 	}
 
 	/** `person` into `group` as `source` (both exist: the person may be made in this write, which reads can't see). */
-	#join(tx: Tx, touched: Changes, group: string, person: string, source: Source): void {
+	#join(tx: Tx, group: string, person: string, source: Source): void {
 		tx.put(this.#t.groupMembers, { group, person, source, sourceKey: sourceKey(source) });
-		touched.persons.add(person);
-	}
-
-	/** The workspace's own Guests group, if it has one (an outside group it manages; index `outside_of`). */
-	async #guestsOf(tx: Tx, workspace: string): Promise<string | undefined> {
-		const key = managedByKey({ kind: "workspace", workspace });
-		const found = await tx.page(
-			this.#t.groups,
-			query(Groups).where((g) => and(eq(g.managedByKey, key), eq(g.outside, true))),
-			1,
-		);
-		return found.items[0]?.group;
 	}
 
 	/** Makes the workspace's Guests group and puts it in there, at its first guest (by the things plugin itself). */
-	async #makeGuests(tx: Tx, touched: Changes, workspace: string): Promise<string> {
+	async #makeGuests(tx: Tx, workspace: string): Promise<string> {
 		const group = await this.#people.makeGroup(tx, {
 			name: "Guests",
 			managedBy: { kind: "workspace", workspace },
 			outside: true,
 		});
-		await this.#tree.putParty(tx, touched, { workspace, party: { kind: "group", group }, source: THINGS });
+		this.#tree.putIn(tx, { workspace, party: { kind: "group", group }, source: THINGS });
 		return group;
 	}
 
@@ -250,39 +213,96 @@ function made(row: InviteRow, person: string): Redeemed {
 type InviteRow = typeof Invites extends TableDefinition<infer C> ? RowOf<C> : never;
 
 /**
- * Making a link's check, asked in the write's operation: `caller` passes the manager check of the link's group (the
- * method itself is given by Manage people). Refused with `groupNotManaged`.
+ * Making a link's check, at the write's turn: `caller` passes the manager check of the link's group (the method itself
+ * is given by Manage people). Refused with `groupNotManaged`.
  */
-export function makeCheck(group: string | undefined, caller: Caller, context: Context) {
+export function makeCheck(group: string | undefined, caller: Caller): Permission {
 	return {
-		allowed: async (asks: Asks) => group === undefined || (await asks.mayChange(group, caller, context)),
-		refused: (): never => {
-			throw invalid("args", `things: the caller may not add people to ${group}`, {
+		allowed: (asks) => group === undefined || asks.mayChange(group, caller),
+		refusal: () =>
+			invalid("args", `things: the caller may not add people to ${group}`, {
 				message: messages.message("groupNotManaged"),
-			});
+			}),
+	};
+}
+
+/**
+ * Making a link's structure, at the write's turn after `makeCheck`: the workspace live; a group that exists, usable
+ * there (a workspace-managed group only at or below its manager).
+ */
+export function inviteRefusal(c: Reads, { workspace, group }: Pick<InviteArgs, "workspace" | "group">): void {
+	mustBeLive(c, workspace);
+	if (group === undefined) return;
+	const row = c.groups.get({ group });
+	if (row === undefined) throw invalid("args", `things: no group ${group}`);
+	if (placementOfGroup(c, workspace, row).kind === "outside")
+		throw outsideSubtree({ kind: "group", group }, workspace);
+}
+
+/** A redemption its check refused: the write answers `REFUSED` (`refusedRedemption`). */
+class RedemptionRefused extends Error {}
+
+/** `REFUSED` for a redemption its check refused; any other failure as it is. */
+export function refusedRedemption(error: unknown): Redeemed {
+	if (error instanceof RedemptionRefused) return REFUSED;
+	throw error;
+}
+
+/**
+ * Redemption's permission, over the link's row `row` (read in the write, at its turn): its maker (a person or an agent;
+ * server code always may) still holds Manage people in its workspace and passes its group's manager check.
+ */
+function makerMay(row: InviteRow): Permission {
+	return {
+		allowed: (asks) => {
+			const maker = callerOf(row.by);
+			if (maker.kind === "server") return true;
+			const there = asks.answer(row.workspace, row.workspace, maker);
+			if (there?.ticks.includes("managePeople") !== true) return false;
+			return row.group === "" || asks.mayChange(row.group, maker);
+		},
+		refusal: () => new RedemptionRefused("things: the link's maker may no longer bring people in"),
+	};
+}
+
+/**
+ * A fresh redemption's check of `row` for `person` (signed in, else a new one), at the write's turn: `makerMay`, then
+ * the link not expired by now, a signed-in person who exists, and what it brings the redeemer into there
+ * (`destinationOf`). Refused: nothing written.
+ */
+function redeemable(row: InviteRow, person: string | undefined): Checked {
+	return {
+		permission: makerMay(row),
+		structure: (asks) => {
+			const can =
+				row.expires > Date.now() &&
+				(person === undefined || asks.reads.persons.get({ person }) !== undefined) &&
+				destinationOf(asks.reads, row) !== undefined;
+			if (!can) throw new RedemptionRefused("things: the link can't do what it says");
 		},
 	};
 }
 
 /**
- * Redeeming's check, asked in the write's operation: the link's maker (a person or an agent; server code always may)
- * still holds Manage people in its workspace and passes its group's manager check. A link that is unknown or whose
- * secret is wrong passes here: the write refuses it. Refused: nothing written.
+ * Where `row` brings its redeemer, if it can do all it says: a member's workspace; a guest's Guests group (none yet:
+ * made at this first guest), refused while it exists but is taken out of the workspace; the link's group, refused once
+ * it is gone (it went with its manager) or not usable there (a workspace-managed group outside its subtree, as checked
+ * when the link was made: it holds also once workspaces can move). Keyed reads of `c`.
  */
-export function redeemCheck(t: Pick<PeopleTables, "invites">, link: string, context: Context) {
-	return {
-		allowed: async (asks: Asks) => {
-			const invite = inviteOf(link);
-			const row = invite === undefined ? undefined : await t.invites.get({ invite }, context);
-			if (row === undefined) return true;
-			const maker = callerOf(row.by);
-			if (maker.kind === "server") return true;
-			const there = await asks.answer(row.workspace, row.workspace, maker, context);
-			if (there?.ticks.includes("managePeople") !== true) return false;
-			return row.group === "" || (await asks.mayChange(row.group, maker, context));
-		},
-		refused: (): Redeemed => REFUSED,
-	};
+function destinationOf(c: Reads, row: InviteRow): Destination | undefined {
+	if (row.group !== "") {
+		const group = c.groups.get({ group: row.group });
+		if (group === undefined || placementOfGroup(c, row.workspace, group).kind === "outside") return undefined;
+	}
+	if (row.role === "member") return MEMBER;
+	const key = managedByKey({ kind: "workspace", workspace: row.workspace });
+	// The workspace's own Guests group, if it has one (an outside group it manages; index `outsideOf`).
+	const [guests] = c.groups.index("outsideOf").get(key, true).values();
+	if (guests === undefined) return NEW_GUESTS;
+	const party = partyKey({ kind: "group", group: guests.group });
+	return c.members.get({ workspace: row.workspace, partyKey: party }) !== undefined
+		? { kind: "guest", guests: guests.group }
+		: undefined;
 }
 
 /** The invite id of `link` (`<invite>.<secret>`); `undefined` for a text that is no link. */
