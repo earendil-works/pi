@@ -16,6 +16,7 @@ import {
 	type Model,
 	type P4Principal,
 	type Provider,
+	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
 import {
@@ -168,6 +169,44 @@ describe("the models in use", () => {
 				{ provider: "anthropic", apiKey: "sk-test" },
 			]);
 			assert.equal(code.loads(), 1);
+			cancel();
+		});
+	});
+
+	it("refuses the next request once the agents' Use is taken back: its auth is the thing's, at each request", async () => {
+		await withSession(async ({ session, held, models }) => {
+			const code = recordingCode();
+			const inUse = new ModelsInUse(
+				() => choosing(held.thing, models[0]!),
+				() => code.entry,
+			);
+			const { context: give, cancel } = withCancel(context);
+			inUse.attach(harnessSession(session), give);
+			await inUse.ready([held], within("the models", context));
+			const registry = createModels();
+			registry.setProvider(inUse.provider(held));
+			const model = registry.getModel(held.thing, models[0]!) as Model<Api>;
+			const ask = () =>
+				registry.completeSimple(model, { messages: [{ role: "user", content: "hello", timestamp: 0 }] });
+			assert.equal((await ask()).stopReason, "stop");
+			await s.things.setTicks(
+				{
+					source: { kind: "plugin", plugin: "test" },
+					ticks: [
+						{
+							workspace: session,
+							thing: held.thing,
+							party: { kind: "agent", session },
+							tick: "use",
+							gives: false,
+						},
+					],
+				},
+				context,
+			);
+			await until(held.ref.state, () => held.ref.authorize === undefined, within("Use taken back", context));
+			assert.equal((await ask()).stopReason, "error");
+			assert.equal(code.seen.length, 1, "the refused request was never sent");
 			cancel();
 		});
 	});

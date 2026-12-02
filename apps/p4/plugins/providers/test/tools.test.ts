@@ -1,0 +1,63 @@
+// The models tool (`tools.ts`): `models_list` answers `SessionModels.list` for the session's worker, as structured
+// output (the rows) and as text, filtered by its query; replay-safe; refused while the session's models aren't held.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/p4/v1";
+import type { HarnessSession } from "@earendil-works/p4/v1/worker";
+import { within } from "../../../test/until.ts";
+import { BUILT_IN_MODEL_PROVIDERS } from "../contract.ts";
+import { ModelsInUse } from "../models-in-use.ts";
+import { modelsList } from "../tools.ts";
+import { type ProvidersServer, providersServer } from "./server-world.ts";
+
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
+
+let s: ProvidersServer;
+
+beforeEach(async () => {
+	s = await providersServer();
+});
+
+afterEach(() => s.close());
+
+/** Runs `models_list` with `args` (the tool's own `execute`, as Durable calls it). */
+const run = (tool: ReturnType<typeof modelsList>, args: { query?: string }) =>
+	tool.execute(args, undefined as never, context) as Promise<{ structuredOutput?: unknown; output: unknown[] }>;
+
+describe("models_list", () => {
+	it("answers the session's model providers' rows, filtered by its query, replay-safe", async () => {
+		const ann = await s.person("Ann");
+		const session = await s.workspace("s1");
+		const thing = await s.make(ann, session, Anthropic.name);
+		const inUse = new ModelsInUse(
+			() => null,
+			() => undefined,
+		);
+		const tool = modelsList(inUse);
+		assert.equal(tool.replay, "safe");
+		await assert.rejects(run(tool, {}), /still loading/);
+		const harness: HarnessSession = {
+			session,
+			workspace: session,
+			things: () => [],
+			hold: (Type, params, holdContext) => s.host.hold(Type, params, holdContext),
+			location: async () => undefined,
+		};
+		const { context: give, cancel } = withCancel(context);
+		inUse.attach(harness, give);
+		try {
+			await inUse.ready([], within("the session's models", context));
+			const all = (await run(tool, {})).structuredOutput as { id: string; models: { id: string }[] }[];
+			assert.deepEqual(
+				all.map(({ id }) => id),
+				[thing],
+			);
+			const some = (await run(tool, { query: "haiku" })).structuredOutput as { models: { name: string }[] }[];
+			assert.ok(some[0]!.models.length > 0 && some[0]!.models.length < all[0]!.models.length);
+			assert.ok(some[0]!.models.every(({ name }) => /haiku/i.test(name)));
+		} finally {
+			cancel();
+		}
+	});
+});

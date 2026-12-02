@@ -11,13 +11,17 @@ import {
 	type Contract,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
 	type P4Principal,
 	type ParamsOf,
 	type Reference,
 	until,
 } from "@earendil-works/p4/v1";
-import { within } from "../../../test/until.ts";
+import { testModelProvider } from "@earendil-works/p4/v1/testing";
+import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
+import { collected, within } from "../../../test/until.ts";
 import { refused } from "../../things/test/kind-server.ts";
+import { SessionModelSet } from "../contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderModels, NewSessionModels, SessionModels } from "../contract.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -112,6 +116,45 @@ describe("SessionModels", () => {
 	});
 });
 
+describe("the provider sets' memory", () => {
+	it("lets a session's computation go after its last holder", async () => {
+		const ann = await s.person("Ann");
+		const s1 = await s.workspace("s1");
+		await s.make(ann, s1, Anthropic.name);
+		const kept = await holding(worker(s1), SessionModels, { session: s1 }, async (ref, ctx) => {
+			await completed(ref, "the list");
+			return new WeakRef(await ref.list!({}, ctx));
+		});
+		const rows = await holding({ kind: "server" }, SessionModelSet, { session: s1 }, async (ref) => {
+			await until(ref.complete, (complete) => complete, within("the set", context));
+			return new WeakRef(ref.rows.value);
+		});
+		assert.ok(await collected([kept, rows]), "the set's rows outlived its holders");
+	});
+});
+
+describe("a model provider whose kind is uninstalled", () => {
+	it("leaves the session's list while its thing stays, and comes back when the kind is reinstalled", async () => {
+		await s.close();
+		s = await providersServer([], [{ name: "p4-test-model-provider", facet: fauxServer }]);
+		const ann = await s.person("Ann");
+		const s1 = await s.workspace("s1");
+		const thing = await testModelProvider(s, { workspace: s1, by: ann }, context);
+		await holding(worker(s1), SessionModels, { session: s1 }, async (ref) => {
+			assert.deepEqual(await completed(ref, "the list"), [thing]);
+			await s.w.reload(
+				"p4-test-model-provider",
+				context,
+				defineFacet(() => {}),
+			);
+			await until(ref.providers, (providers) => providers.length === 0, within("the kind gone", context));
+			assert.equal((await s.things.things.one.page({ thing }, 1, context)).items.length, 1, "its thing stays");
+			await s.w.reload("p4-test-model-provider", context, fauxServer);
+			await until(ref.providers, (providers) => providers.includes(thing), within("the kind back", context));
+		});
+	});
+});
+
 describe("NewSessionModels", () => {
 	it("lists what the Agents get in the workspace, for anyone present there", async () => {
 		const ann = await s.person("Ann");
@@ -129,6 +172,30 @@ describe("NewSessionModels", () => {
 });
 
 describe("ModelProviderModels", () => {
+	it("sends its rows only while followed, the same array to every holder on a host", async () => {
+		const ann = await s.person("Ann");
+		const thing = await s.make(ann, s.pi, Anthropic.name);
+		await holding(ann, ModelProviderModels, { provider: thing }, async (ref) => {
+			await until(ref.providerName, (name) => name === "Anthropic", within("its name", context));
+			assert.throws(
+				() => ref.models.value,
+				/only while something follows it/,
+				"nothing computed or sent while unwatched",
+			);
+		});
+		const [one, two] = await Promise.all(
+			[0, 1].map(() =>
+				holding({ kind: "server" }, ModelProviderModels, { provider: thing }, async (ref, ctx) => {
+					const watch = await ref.models.watch(ctx);
+					const rows = await until(ref.models, (models) => models !== undefined, within("the rows", context));
+					await watch.stop();
+					return rows;
+				}),
+			),
+		);
+		assert.equal(one, two);
+	});
+
 	it("names the provider, never the thing, and lists the account's models for any signed-in person", async () => {
 		const ann = await s.person("Ann");
 		const bob = await s.person("Bob");
