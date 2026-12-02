@@ -476,15 +476,17 @@ tunnel() {
 		tunnel_up && return
 		sleep 0.25
 	done
-	echo "tunnel: 127.0.0.1:$DEVTOOLS_MAC is not this VM's tunnel (another program listens there)" >&2
+	echo "tunnel: no tunnel to the VM on 127.0.0.1:$DEVTOOLS_MAC (ssh's error above; another program may hold the port)" >&2
 	exit 1
 }
 
-# Whether an SSH tunnel of this script to the VM's current address listens on the Mac's 127.0.0.1:$DEVTOOLS_MAC.
+# Whether this script's SSH tunnel (its key) to the VM's current address, forwarding to the VM's DevTools port, listens
+# on the Mac's 127.0.0.1:$DEVTOOLS_MAC: another tunnel or program there is never talked to.
 tunnel_up() {
-	local pid
+	local pid forward="-L 127.0.0.1:$DEVTOOLS_MAC:127.0.0.1:$DEVTOOLS_PORT"
 	for pid in $(lsof -t -nP -iTCP@127.0.0.1:"$DEVTOOLS_MAC" -sTCP:LISTEN 2>/dev/null || true); do
-		command ps -o command= -p "$pid" | grep -qF -- "-p $PORT $USER_NAME@$HOST " && return 0
+		command ps -o command= -p "$pid" | grep -F -- "ssh -i $KEY " | grep -F -- "-p $PORT $USER_NAME@$HOST " |
+			grep -qF -- "$forward" && return 0
 	done
 	return 1
 }
