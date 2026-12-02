@@ -1173,7 +1173,9 @@ problem and recommendation.
        core lands before the agent thing and never reads `SessionFacts`; tests give both as fixtures. The worker's
        reporter (run states, conversations, newest answers, the earliest sleep) is the sessions plugin's. The worker
        counts busy while a task can run and while its current deadline publication is not acknowledged by the server
-       (an acknowledgement counts for its own publication only), so an idle stop never strands a sleep.
+       (an acknowledgement counts for its own publication only), so an idle stop never strands a sleep. Amended by 196
+       (with ERNDL-1250): the worker counts busy while a task can run or a sleep is armed, its own timer waking the
+       sleep; the server's acknowledgement no longer counts.
      - **One Durable registry, kept in place:** the harness's own extensions and the always-installed ones
        (`HarnessPlugins`) installed at open, each kind's extension under the kind's name, replaced in place, a new kind
        appended, never reordered; one owner per name, departures before arrivals; a refused install leaves its kind
@@ -1575,9 +1577,9 @@ builds it.
      owns the session's data.** Amends 152's kind name and placement and 161's "the session workspace owns the session
      row and worker folder".
      - **One plugin owns the session:** the agent kind is `sessions.agent`, declared and served by the sessions plugin
-       beside the session workspace kind, the session defaults, the store, the facts, the waker and the sweep; it also
-       serves the base's `SessionAgent`. Rejected: `harness.agent` with a server facet in the harness plugin writing
-       another plugin's kind's facts.
+       beside the session workspace kind, the session defaults, the store, the facts, the start pass and the sweep; it
+       also serves the base's `SessionAgent`. Rejected: `harness.agent` with a server facet in the harness plugin
+       writing another plugin's kind's facts.
      - **Its own store:** the kind's tables, keyed by thing with the session as an indexed column, hold what people and
        agents chose (model, location, per-conversation settings), what the worker reported (run states, conversations,
        newest message and answer, next wake), the report fence and the session's own folder; SQL only, nothing cached.
@@ -1592,9 +1594,16 @@ builds it.
        commit; at the plugin's start one pass compares A's rows with the World's and publishes only the stale ones.
        Rejected: a persisted job per publication (a record and a finish commit on the hot path); a published counter on
        A's row (a second commit per report).
-     - **The waker** reads A's own rows (working, next wake) and skips archived sessions; an archived session's worker
-       learns its work ended from the session no longer held (`SessionSettings.ended`), aborts, refuses sends and ends
-       by the idle stop.
+     - **No waker** (Mario, 2026-12-02, p2's model): a session's worker stays up while a run is active or a Durable
+       sleep is armed (the harness's `WorkerBusy`), its own timer waking the sleep, and stops after its idle time once
+       neither holds; one start pass when a runner appears runs the sweep, then starts each session whose A row reports
+       work or a pending wake, once, skipping archived ones. Cost: a session sleeping until a far time keeps its worker
+       up until then. Rejected for now: a waker on the server following every session's next wake (a cursor, a queue,
+       the deadline acknowledgment as a liveness input); the server taking over sleeping sessions' wakes, so a sleeping
+       worker can stop, is a polish issue ([ERNDL-1414 p4 polish: the waker: sleeping workers stop, the server wakes
+       them (takes over Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
+     - **Archived:** an archived session's worker learns its work ended from the session no longer held
+       (`SessionSettings.ended`), aborts, refuses sends and ends by the idle stop.
 197. DECIDED (Mario, 2026-12-02: "yes"; built with [ERNDL-1404 p4: kinds declare no view ids; the page's registration is
      the one list](https://linear.app/earendil/issue/ERNDL-1404)): **kinds declare no view ids.** `defineThing`'s and
      `defineWorkspace`'s `views` repeated what `thingPage` and `workspacePage` register; nothing on the server read it,

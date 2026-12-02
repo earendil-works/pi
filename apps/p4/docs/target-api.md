@@ -1448,7 +1448,7 @@ What the session does with it:
   stop ends the worker. Stored work stays.
 - **Nobody reaches an archived session:** no hold reaches it and no route starts its worker; its transcript is read
   again once it is restored. A's rows stay in A's store; its World rows leave with S and come back on Restore.
-- **A restored session** resumes with its next send, when it is opened, or at the waker's next pass (below).
+- **A restored session** resumes with its next send, when it is opened, or at the next start pass (below).
 
 ### Models and locations: one writer
 
@@ -1481,10 +1481,9 @@ What the session does with it:
 - **`SessionAgent { session, caller }`** (flat params, a server projection the base declares and the sessions plugin
   serves) resolves S → A: it finds S's fixed agent thing, checks that S is a `sessions.session` and A an `AgentKind`,
   and answers `null` or `{ agent, ticks }` from `caller`'s answer on A (the ticks with every tick they give: Send alone
-  answers `["read", "send"]`). The route to the worker, the worker's method-by-method checks and
-  the admission of `SessionModels { session }` use it; a worker object admits from it with `admitByAgent`
-  (`/v1/worker`). Neither it nor a restore wakes the worker. The worker's own catalog and waker paths need no tick on A
-  and stay separate.
+  answers `["read", "send"]`). The route to the worker, the worker's method-by-method checks and the admission of
+  `SessionModels { session }` use it; a worker object admits from it with `admitByAgent` (`/v1/worker`). Neither it nor
+  a restore wakes the worker. The worker's own catalog and the start pass need no tick on A and stay separate.
 - **`caller` never comes from input.** Trusted admission code fills it from the principal of the hold being decided
   (the person behind a Transcript call, the page caller at the route). The server enforces main's asking rule
   (`things/answer.ts:mayAsk`): a person asks only about themselves, worker S only about subjects in S, the server about
@@ -1494,20 +1493,34 @@ What the session does with it:
   Stop include Read, above). The worker follows its settings through the sessions plugin's `SessionSettings`,
   contributed from `OwnAgent` (above).
 - **Routes are checked before any wake:** a page caller needs an answer on A, so a visitor present in S without a tick
-  on A can't wake its worker. The server's own paths (the waker, inbox deliveries) are separate. A route from one
+  on A can't wake its worker. The server's own paths (the start pass, inbox deliveries) are separate. A route from one
   session's worker to another's is refused.
 - **The rail never starts a worker:** it reads World views (section 20).
 
-### The waker, the sweep, the folder
+### Keeping a session's work going: the start pass, the sweep, the folder
 
-- **The waker** (a server part of A's kind): whenever a runner appears (the server's start, the runner plugin's reload)
-  it first runs the sweep, then starts every session whose A row is working or has a due `wakeAt`, skipping archived
-  ones (`Things.archivedOf`), a few at a time; then it follows the earliest later `wakeAt` (a report setting an earlier
-  one re-arms it) and starts the due sessions at that time. Starting is holding the sessions plugin's worker object
-  `SessionStart { session }` until it answers. It reads A's own rows, never the World's `attention` (a projection
-  published after A's commit, without `wakeAt`).
+Problem: a session's agent may be mid-run when the server restarts, or may sleep until later (a retry's backoff, a
+scheduled turn: Durable's sleeps), and nobody may be watching it. Example: Deploy fix's agent sleeps for 20 minutes
+before it retries a request; nobody has the session open. Rule
+([ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250), planned): the worker keeps itself up while it has work, and
+the server starts it once when it could have lost it. There is no waker on the server.
+
+- **The worker stays up while it has work:** while a run is active or a Durable sleep is armed, the harness counts the
+  worker busy (`WorkerBusy`), and its own timer, armed for the earliest sleep, wakes the sleep when it is due. Once
+  neither holds, the worker stops after its idle time (5 minutes), as for any idle worker. The cost: a session that
+  sleeps until a far time keeps its worker up until then. On main the harness counts a sleep busy only until the server
+  has acknowledged the reported deadline.
+- **One start pass when a runner appears** (the server's start, the runner plugin's reload): first the sweep, then every
+  session whose A row reports work (a conversation working) or a pending wake (`wakeAt`), each once, archived ones
+  skipped (`Things.archivedOf`); each worker arms its own sleeps again. Starting is holding the sessions plugin's worker
+  object `SessionStart { session }` until it answers. The pass reads A's own rows, never the World's `attention` (a
+  projection published after A's commit, without `wakeAt`).
 - **The sweep:** worker data the runner keeps for a session with no A row is deleted, each reported.
 - **The folder:** A's `making` makes it; its path is in A's `location`. It is never deleted with the session.
+- **Later, a waker on the server** ([ERNDL-1414 p4 polish: the waker: sleeping workers stop, the server wakes them
+  (takes over Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414), planned): the server takes over
+  sleeping sessions' wakes (Durable's `onWake`), so a sleeping worker stops when idle and is started again when its
+  sleep is due.
 
 ---
 
@@ -3631,7 +3644,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `MachineTypes`, `LoginProviders`, `LoginCatalogs` registries | kinds implementing an interface, with the owner's domain registries keyed by kind and interface-wide worker parts |
 | machines: `everyone: []` with `@open` | people's Use, `everyone: ["use"]`; Work stays a tick that gives no member |
 | session kind with Read/Send/Stop/Manage | session workspace kind; the agent thing `sessions.agent`, served on the server, owning the session's data in its kind's own store ([ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250), planned); the transcript stays on the worker; `Session({ id })` stays |
-| `SessionFacts` reports, `SessionConfig`, the sessions store | `OwnAgent.report`, fenced by the worker's incarnation and `seq`, into the agent thing's store; the session's row facts published after its commits; the waker reads the agent thing's rows ([ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250), planned) |
+| `SessionFacts` reports, `SessionConfig`, the sessions store | `OwnAgent.report`, fenced by the worker's incarnation and `seq`, into the agent thing's store; the session's row facts published after its commits; no waker: a worker stays up while it runs or sleeps, and one start pass reads the agent thing's rows ([ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250), planned) |
 | worker-local `local("harness.agent")` | renamed `harness.runtime` |
 | `HarnessSession.moveLocation`, `SessionFacts.moveLocation`, `configureAgent` writing the roster | the agent thing's `setModel`/`moveLocation` behind `configure`, on the server, for people and agents alike, also at spawn; `facts.moveLocation` retired |
 | a session default applied on every submit | applied when a conversation starts |

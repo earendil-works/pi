@@ -153,9 +153,10 @@ the harness, the coding tools and a subagent tool: never compare the two.
     `plugins/providers` from a release install left the server at 80.8 and 87.3 MiB.
   - **The improvement p4 starts from** (its `/v1/server` already holds no provider): offer the choices from a list of
     names, and load a provider only when a person signs in to it or a login of it authorizes.
-- **Many workers at once** (p3; p4's sessions item brings the waker): the waker starts the worker of every `working`
-  session together after a restart, and nothing caps live workers. On Android that meets the 32-child-process limit
-  unless it is lifted (`testing.md`, Android).
+- **Many workers at once** (p3; p4's sessions item brings the start pass): the start pass starts the worker of every
+  working or sleeping session after a restart, a sleeping session keeps its worker up until its sleep is due, and
+  nothing caps live workers. On Android that meets the 32-child-process limit unless it is lifted (`testing.md`,
+  Android).
 - **Telemetry:** a healthy turn should store no spans; at most 1 KB of metrics per process per 10 s; the store
   bounded by size (slice 28's targets, `apps/p3/docs/slices/28-telemetry.md`).
 - **The access index (p3's things plugin, measured on p3; p4's things layer measures its own):** its first question
