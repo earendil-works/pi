@@ -1,7 +1,8 @@
-// Tests of `cached` members (ERNDL-1354): `cachedFacts` declares each cache's row schema, key and the index forms
-// readers may read, checked against the row's fields and needing one cache at least; `cached(facts)` is a member of a
-// local contract only, its own node in the fingerprint (rows, key and forms: an index renamed or changed is another
-// contract), carried over by evolve, implemented and referenced as a cache per name.
+// Tests of `cached` members (ERNDL-1354): `cachedFacts` declares each cache's row schema, key, the rows it holds (a
+// `where`, ERNDL-1390) and the index forms readers may read, checked against the row's fields and needing one cache
+// at least; `cached(facts)` is a member of a local contract only, its own node in the fingerprint (rows, key, where and
+// forms: an index renamed or changed is another contract), carried over by evolve, implemented and referenced as a
+// cache per name.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { Implementation } from "../../src/contracts/contract.ts";
@@ -65,6 +66,10 @@ describe("cachedFacts", () => {
 			{ links: { ...links, indexes: { x: () => 1 } } },
 			"expected byEq(...) or byPrefix(...)",
 		],
+		["a where that is no object", { links: { ...links, where: ["shown"] } }, "links.where: expected an object"],
+		["an empty where", { links: { ...links, where: {} } }, "links.where: at least one column"],
+		["a where of no scalar", { links: { ...links, where: { shown: [true] } } }, '"shown" holds no string'],
+		["a where of a fraction", { links: { ...links, where: { sort: 0.5 } } }, '"sort" holds no string'],
 		[
 			"an ordered order the row lacks",
 			{ links: { ...links, ordered: { x: { by: byEq("workspace"), order: ["n"] } } } },
@@ -100,6 +105,12 @@ describe("in contracts", () => {
 			Access.fingerprint,
 		);
 		expect(accessOf(cachedFacts({ links })).fingerprint).toBe(Access.fingerprint);
+		// The rows the cache holds (ERNDL-1390): a where is another contract; none keeps the fingerprint it had.
+		const archived = cachedFacts({ links: { ...links, where: { archivedAt: 0 } } });
+		expect(archived.data.get("links")!.where).toEqual([["archivedAt", 0]]);
+		expect(accessOf(archived).fingerprint).not.toBe(Access.fingerprint);
+		expect(Facts.data.get("links")!.where).toEqual([]);
+		expect(Facts.data.get("links")!.normal).not.toHaveProperty("where");
 	});
 
 	it("is implemented, and referenced, as a cache per name", () => {

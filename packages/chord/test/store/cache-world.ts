@@ -18,6 +18,7 @@ import { CacheRefresh } from "../../src/store/cache-step.ts";
 import { Interner } from "../../src/store/interner.ts";
 import { json } from "../../src/store/json-column.ts";
 import type { ColumnRefs } from "../../src/store/query.ts";
+import { toSqlite } from "../../src/store/rows.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable, type TableDefinition } from "../../src/store/table.ts";
@@ -25,7 +26,10 @@ import { TableChanges } from "../../src/store/table-changes.ts";
 import type { TableHandle } from "../../src/store/table-handle.ts";
 import { memoryStore, settledHeap, tableIn } from "../support.ts";
 
-/** Links of things into workspaces: paths for prefix indexes, a sort for ordered ones, a JSON column not cached. */
+/**
+ * Links of things into workspaces: paths for prefix indexes, a sort for ordered ones, a JSON column not cached, and an
+ * index by `shown` that a cache keeping only shown links loads by (ERNDL-1390).
+ */
 export const Links = defineTable("links", {
 	version: 1,
 	columns: {
@@ -38,7 +42,13 @@ export const Links = defineTable("links", {
 		meta: opt(json(obj({ n: int() }), { version: 1 })),
 	},
 	key: ["workspace", "thing"],
-	indexes: { by_thing: ["thing"], by_path: ["path"], by_sort: ["workspace", "sort"], in_path: ["workspace", "path"] },
+	indexes: {
+		by_thing: ["thing"],
+		by_path: ["path"],
+		by_sort: ["workspace", "sort"],
+		in_path: ["workspace", "path"],
+		by_shown: ["shown"],
+	},
 });
 
 /**
@@ -75,6 +85,12 @@ export const MAPPED: DeclaredSpec = {
 		depth: (path as string).split("/").length - 1,
 	}),
 };
+
+/** `SPEC` keeping only the shown links (ERNDL-1390): a link hidden leaves the cache, one shown enters it. */
+export const SHOWN: DeclaredSpec = { ...SPEC, where: { shown: true } };
+
+/** `MAPPED` keeping only the shown links: `map` never sees a hidden one. */
+export const MAPPED_SHOWN: DeclaredSpec = { ...MAPPED, where: { shown: true } };
 
 /** The column references of a links condition or `set`. */
 export type LinkRefs = ColumnRefs<ColumnsOf<typeof Links>>;
@@ -198,7 +214,14 @@ const ORDERED = ["sorted", "newest"];
  */
 export async function expectExact(world: CacheWorld): Promise<void> {
 	const { cache } = world;
-	const all = await storedRows(world, `SELECT * FROM "${cache.table}" ORDER BY workspace, thing`, []);
+	// The rows the spec's `where` keeps (every row without one).
+	const held = Object.entries(world.spec.where ?? {});
+	const filter = held.length === 0 ? "" : ` WHERE ${held.map(([column]) => `"${column}" = ?`).join(" AND ")}`;
+	const all = await storedRows(
+		world,
+		`SELECT * FROM "${cache.table}"${filter} ORDER BY workspace, thing`,
+		held.map(([, value]) => toSqlite(value)),
+	);
 	expect(cache.size).toBe(all.length);
 	for (const row of all) expect(cache.get({ workspace: row.workspace, thing: row.thing })).toEqual(row);
 	// One interned string per distinct key and index value the rows hold and per prefix entry, none for a row gone.

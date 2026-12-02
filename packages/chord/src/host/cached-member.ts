@@ -62,7 +62,7 @@ export function checkCached(
 	return checked;
 }
 
-/** Checks `cache` against the facts' declaration of it: its rows, its key and every declared form, by name. */
+/** Checks `cache` against the facts' declaration of it: its rows, key and `where`, and every declared form, by name. */
 function checkFact(cache: TableCache, fact: FactData, what: string): void {
 	const schema = cache.rowSchema();
 	if (schema === undefined) {
@@ -76,6 +76,11 @@ function checkFact(cache: TableCache, fact: FactData, what: string): void {
 	}
 	if (cache.key.length !== fact.key.length || cache.key.some((column, at) => column !== fact.key[at])) {
 		throw new Error(`${what}: the cache's key is ${cache.key.join(", ")}, the facts declare ${fact.key.join(", ")}`);
+	}
+	// Readers learn which rows the cache holds from the facts: its `where` is the facts', exactly.
+	if (!sameJson(cache.forms.where, fact.where)) {
+		const [held, declared] = [JSON.stringify(cache.forms.where), JSON.stringify(fact.where)];
+		throw new Error(`${what}: the cache holds the rows where ${held}, the facts declare ${declared}`);
 	}
 	for (const [kind, declared, owned] of [
 		["index", fact.indexes, cache.forms.indexes],

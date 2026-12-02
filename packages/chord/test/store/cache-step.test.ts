@@ -3,14 +3,16 @@
 // an update of no cached column is no change; a group's later step reads its earlier steps' changes; a refused step
 // replayed alone adopts only its own; adoption is commit by commit; and after random writes, refusals and groups,
 // every cached read equals the SQL read of the same key or entry, for rows and for the owner's records (ERNDL-1380: a
-// change its record leaves equal is no change, a record that does not keep an index field's value refuses its commit).
+// change its record leaves equal is no change, a record that does not keep an index field's value refuses its commit),
+// and for a cache of the rows a `where` keeps (ERNDL-1390: a row leaving it leaves the cache, one entering it enters,
+// one outside both times is no change, 10,000 leaving at once let go of).
 
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { add, concat, eq, gt, lt, prefix, replacePrefix } from "../../src/store/expression.ts";
 import type { TableChanges } from "../../src/store/table-changes.ts";
 import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
-import { compileCountingStore, metered, rejection } from "../support.ts";
+import { compileCountingStore, expectCollected, metered, rejection } from "../support.ts";
 import {
 	cacheWorld,
 	commit,
@@ -19,8 +21,11 @@ import {
 	type LinkRefs,
 	link,
 	MAPPED,
+	MAPPED_SHOWN,
 	Refused,
+	SHOWN,
 	SPEC,
+	unreported,
 } from "./cache-world.ts";
 
 /** The things of `rows`, in key order. */
@@ -397,10 +402,99 @@ describe("cost", () => {
  */
 const RANDOM_ROUNDS = { timeout: 30_000 };
 
+describe("where", () => {
+	it("a row leaving the where leaves the cache, its indexes, ordered indexes and interned values; one entering it enters", async () => {
+		const world = await cacheWorld([link("w1", "a", "pi/a/", 1), link("w1", "b", "pi/b/", 2)], SHOWN);
+		const commits: unknown[] = [];
+		world.cache.commits.start(unreported);
+		world.cache.commits.listen((commit) =>
+			commits.push(commit.changes(world.cache).map(({ before, after }) => [before?.thing, after?.thing])),
+		);
+		const interned = world.cache.interned;
+		await commit(world, { write: (tx) => tx.update({ workspace: "w1", thing: "a" }, { shown: false }) });
+		expect(world.cache.get({ workspace: "w1", thing: "a" })).toBeUndefined();
+		expect(things(world.cache.index("here").get("w1"))).toEqual(["b"]);
+		expect(things(world.cache.ordered("sorted").rows("w1"))).toEqual(["b"]);
+		expect(things(world.cache.index("under").get("pi/"))).toEqual(["b"]);
+		// "a" and its own prefix "pi/a/" are let go of.
+		expect(world.cache.interned).toBe(interned - 2);
+		await commit(world, { write: (tx) => tx.update({ workspace: "w1", thing: "a" }, { shown: true }) });
+		expect(things(world.cache.ordered("sorted").rows("w1"))).toEqual(["a", "b"]);
+		expect(world.cache.interned).toBe(interned);
+		// The table feed and the commit feed tell a removal, then an insert.
+		const told = world.feeds.map((changes) => changes.map(({ before, after }) => [before?.thing, after?.thing]));
+		expect(told).toEqual([[["a", undefined]], [[undefined, "a"]]]);
+		expect(commits).toEqual(told);
+		await expectExact(world);
+	});
+
+	it("a row outside the where both before and after is no change; a put of one outside adds nothing", async () => {
+		const world = await cacheWorld([link("w1", "a", "pi/a/", 1, false)], SHOWN);
+		const { context: counting, counts } = await metered();
+		await commit(world, { write: (tx) => tx.update({ workspace: "w1", thing: "a" }, { sort: 2 }) }, counting);
+		await commit(world, { write: (tx) => tx.put(link("w1", "b", "pi/b/", 1, false)) }, counting);
+		// Both read back (the row is read whatever its flag), neither held nor told.
+		expect(counts()["chord.cache.read_back"]).toBe(2);
+		expect([world.cache.size, world.cache.interned, world.feeds.length]).toEqual([0, 0, 0]);
+		await expectExact(world);
+	});
+
+	it("an updateWhere of 10,000 rows leaving the where at once: one read-back, every interned value let go of, the rows collected", async () => {
+		const rows = Array.from({ length: 10_000 }, (_, at) =>
+			link(`w${at % 10}`, `t${at}`, `pi/w${at % 10}/t${at}/`, at),
+		);
+		const world = await cacheWorld([link("kept", "k", "pi/kept/")], SHOWN);
+		await commit(world, {
+			write: (tx) => {
+				for (const row of rows) tx.put(row);
+			},
+		});
+		const base = world.cache.interned;
+		const held = new WeakRef(world.cache.get({ workspace: "w3", thing: "t3" })!);
+		const { context: counting, counts } = await metered();
+		await commit(
+			world,
+			{ write: (tx) => tx.updateWhere((row: LinkRefs) => prefix(row.path, "pi/w"), { shown: false }) },
+			counting,
+		);
+		// The selection, the update, one read-back of the 10,000 keys, the metadata.
+		expect(counts()["chord.store.statements"]).toBe(4);
+		expect(counts()["chord.cache.read_back"]).toBe(10_000);
+		expect(world.cache.size).toBe(1);
+		// Left: "kept", "k" and the prefixes "pi/" and "pi/kept/".
+		expect(world.cache.interned).toBe(4);
+		expect(base).toBeGreaterThan(20_000);
+		world.feeds.length = 0;
+		await expectCollected(held);
+		await expectExact(world);
+	});
+
+	it("in a group, a later step's check finds a row an earlier step took out of the where absent; a refused step changes nothing", async () => {
+		const world = await cacheWorld([link("w1", "a", "pi/a/", 1)], SHOWN);
+		const seen: unknown[] = [];
+		const first = commit(world, { write: (tx) => tx.update({ workspace: "w1", thing: "a" }, { shown: false }) });
+		const second = commit(world, {
+			check: (read) => seen.push(read(world.cache).get({ workspace: "w1", thing: "a" })),
+			write: (tx) => tx.put(link("w1", "b", "pi/b/")),
+		});
+		await Promise.all([first, second]);
+		expect(seen).toEqual([undefined]);
+		const refused = commit(world, {
+			write: (tx) => tx.update({ workspace: "w1", thing: "b" }, { shown: false }),
+			refuse: true,
+		});
+		await expect(refused).rejects.toThrow(Refused);
+		expect(things(world.cache.index("here").get("w1"))).toEqual(["b"]);
+		await expectExact(world);
+	});
+});
+
 describe("exactness", () => {
 	for (const [what, spec] of [
 		["rows", SPEC],
 		["the owner's records", MAPPED],
+		["the shown rows", SHOWN],
+		["the owner's records of the shown rows", MAPPED_SHOWN],
 	] as const) {
 		const name = `after random keyed and bulk writes, refusals and groups, every read equals the SQL read (${what})`;
 		it(name, RANDOM_ROUNDS, async () => {

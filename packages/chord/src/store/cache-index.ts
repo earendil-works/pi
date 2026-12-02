@@ -34,18 +34,27 @@ const SEPARATOR = "/";
 
 /**
  * The equality part of an index (a `byEq` form's columns, a `byPrefix`'s `eq` columns, an ordered index's `by`) and
- * its `where`: the entry key a row or a read's values make, and the SQL condition of one entry.
+ * its `where`: the entry key a row or a read's values make, and the SQL condition of one entry, which the cache's own
+ * `where` (`held`) adds to.
  */
 export class EqKey {
 	readonly columns: readonly string[];
 	readonly where: readonly (readonly [column: string, value: CacheValue])[];
+	/** The cache's `where`: in the SQL condition only, as every row the cache holds passes it. */
+	readonly #held: readonly (readonly [column: string, value: CacheValue])[];
 	/** Which columns are `str`: their values enter a composite key by their interned numbers. */
 	readonly #text: readonly boolean[];
 	readonly #interner: Interner;
 
-	constructor(columns: readonly Column[], where: IndexWhere | undefined, interner: Interner) {
+	constructor(
+		columns: readonly Column[],
+		where: IndexWhere | undefined,
+		held: readonly (readonly [column: string, value: CacheValue])[],
+		interner: Interner,
+	) {
 		this.columns = columns.map(({ name }) => name);
 		this.where = Object.entries(where ?? {});
+		this.#held = held;
 		this.#text = columns.map(({ type }) => type === "str");
 		this.#interner = interner;
 	}
@@ -97,22 +106,29 @@ export class EqKey {
 		return key;
 	}
 
-	/** The condition of one entry, `"a" = ? AND "b" = ?` and `where`'s terms, with its parameters appended to `params`. */
+	/**
+	 * The condition of one entry, `"a" = ? AND "b" = ?` and the `where` terms, with its parameters appended to
+	 * `params`.
+	 */
 	condition(values: readonly CacheValue[], params: SqliteValue[]): string[] {
 		const terms = this.columns.map((column, at) => {
 			params.push(toSqlite(values[at]!));
 			return `${quote(column)} = ?`;
 		});
-		return [...terms, ...whereTerms(this.where, params)];
+		return [...terms, ...this.whereTerms(params)];
 	}
-}
 
-/** `where`'s terms, `"c" = ?` each, with their parameters appended to `params`. */
-function whereTerms(where: EqKey["where"], params: SqliteValue[]): string[] {
-	return where.map(([column, value]) => {
-		params.push(toSqlite(value));
-		return `${quote(column)} = ?`;
-	});
+	/**
+	 * The index's and the cache's `where` terms, `+"c" = ?` each, with their parameters appended to `params`: the unary
+	 * `+` keeps SQLite from searching another index of a `where` column (one the cache's `where` loads by), so the read
+	 * uses the index it mirrors.
+	 */
+	whereTerms(params: SqliteValue[]): string[] {
+		return [...this.where, ...this.#held].map(([column, value]) => {
+			params.push(toSqlite(value));
+			return `+${quote(column)} = ?`;
+		});
+	}
 }
 
 /**
@@ -308,7 +324,7 @@ export class CacheIndex {
 			return `${quote(column)} = ?`;
 		});
 		const range = prefixRange(this.#prefix, values[0] as string, params);
-		const where = whereTerms(this.#eq.where, params);
+		const where = this.#eq.whereTerms(params);
 		return { sql: `${this.#select} WHERE ${[...equal, range, ...where].join(" AND ")}`, params };
 	}
 

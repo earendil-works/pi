@@ -144,10 +144,11 @@ export class CacheRefresh {
 
 /**
  * The changes of `keys` (stored values by identity) to `cache`: every key's final row read back by one statement in the
- * step's transaction, the keys bound as one JSON array (an absent row a deletion; a mapped cache's record of it), its
- * row before taken from the group's overlay or the adopted rows; a row equal in every cached column (a record in every
- * field) is no change. Each change is recorded in the group's overlay and appended to `changes` as it is made (its
- * row after interned), so a failure midway leaves what it took to be released. Counts the keys read back.
+ * step's transaction, the keys bound as one JSON array (an absent row, or one the cache's `where` leaves out, a
+ * deletion; a mapped cache's record of it), its row before taken from the group's overlay or the adopted rows; a row
+ * equal in every cached column (a record in every field) is no change. Each change is recorded in the group's overlay
+ * and appended to `changes` as it is made (its row after interned), so a failure midway leaves what it took to be
+ * released. Counts the keys read back.
  */
 async function readBack(
 	cache: TableCache,
@@ -177,7 +178,8 @@ async function readBack(
 		const known = cache.keyOfParams(params);
 		const pending = known === undefined ? undefined : group?.row(known);
 		const before = pending !== undefined ? pending.row : known === undefined ? undefined : cache.adopted(known);
-		const after = found === undefined ? undefined : cache.recordOf(found, context);
+		// A row its `where` leaves out is absent for the cache: one leaving it is a removal, one entering it an insert.
+		const after = found === undefined || !cache.holds(found) ? undefined : cache.recordOf(found, context);
 		if (after === undefined ? before === undefined : before !== undefined && cache.same(before, after)) continue;
 		if (after !== undefined) cache.intern(after);
 		const change: CacheChange = { key: cache.keyOfChange(known, after), before, after };

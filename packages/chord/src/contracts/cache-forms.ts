@@ -106,8 +106,8 @@ export function orderedNormal(form: OrderedForm): JsonValue {
 	return { by: formNormal(form.by), order: [...form.order], direction: form.direction ?? "asc" };
 }
 
-/** `where`'s entries sorted by column, as `[column, value]` pairs. */
-function whereNormal(where: IndexWhere | undefined): JsonValue {
+/** `where`'s entries sorted by column, as `[column, value]` pairs: an index's, or a cache's own (its rows). */
+export function whereNormal(where: IndexWhere | undefined): JsonValue {
 	return Object.entries(where ?? {})
 		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 		.map(([column, value]) => [column, value]);

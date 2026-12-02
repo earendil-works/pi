@@ -2,7 +2,7 @@
 // own `self.cache` handles, checked against the facts' row schemas; a holder reads the owner's caches through a step
 // check's `read` (the whole member or one cache), and nowhere else; the owner's restart moves every reader to its
 // successor's caches; a read while the owner has no live instance refuses the commit `unavailable`; a mapped cache
-// (ERNDL-1380) implements one with its records' schema only.
+// (ERNDL-1380) implements one with its records' schema only; a cache's `where` is the facts' (ERNDL-1390).
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -19,6 +19,8 @@ const Grants = defineTable("grants", {
 	version: 1,
 	columns: { workspace: str(), person: str(), rank: int() },
 	key: ["workspace", "person"],
+	// A cache keeping one rank's grants loads by it (ERNDL-1390).
+	indexes: { by_rank: ["rank"] },
 });
 
 const Notes = defineTable("notes", { version: 1, columns: { id: str(), workspace: str() }, key: ["id"] });
@@ -286,6 +288,18 @@ describe("the member check", () => {
 		expect(await checked({ ...grantsFact, indexes: { here: byPrefix("workspace") } }, spec)).toContain(
 			'index "here" is',
 		);
+	});
+
+	it("takes a cache whose where is the facts'; one holding other rows than the facts declare is refused", async () => {
+		const ranked = { ...spec, where: { rank: 1 } };
+		expect(await checked({ ...grantsFact, where: { rank: 1 } }, ranked)).toBe("live");
+		expect(await checked(grantsFact, ranked)).toContain(
+			'the cache holds the rows where [["rank",1]], the facts declare []',
+		);
+		expect(await checked({ ...grantsFact, where: { rank: 1 } }, spec)).toContain(
+			'the cache holds the rows where [], the facts declare [["rank",1]]',
+		);
+		expect(await checked({ ...grantsFact, where: { rank: 2 } }, ranked)).toContain('the facts declare [["rank",2]]');
 	});
 
 	it("takes a mapped cache with its records' schema; one without is refused, saying why", async () => {

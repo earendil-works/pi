@@ -1,12 +1,22 @@
 // `cached` members (ERNDL-1354, design §5 and §10 "Cached tables"): a local contract's member through which other
-// objects on the host read the owner's cached tables. `cachedFacts({ links: { row, key, indexes?, ordered? } })`
-// declares a record of named caches: each cache's row schema, its key and the indexes and ordered indexes readers may
-// read, as the owner's own forms (`cache-forms.ts`); `cached(facts)` makes it a member. The owner implements it with
+// objects on the host read the owner's cached tables. `cachedFacts({ links: { row, key, where?, indexes?, ordered? }
+// })` declares a record of named caches: each cache's row schema, its key, the condition on its table's columns its
+// rows hold (`where`, ERNDL-1390) and the indexes and ordered indexes readers may read, as the owner's own forms
+// (`cache-forms.ts`); `cached(facts)` makes it a member. The owner implements it with
 // its `self.cache` handles by name (checked: the key and every declared form; the owner may keep more indexes of its
 // own); a holder's reference has a read handle per cache, with no reads of its own: a step check's `read` reads it.
 
 import type { JsonValue } from "../json.ts";
-import { ByEq, ByPrefix, formNormal, type IndexForm, type OrderedForm, orderedNormal } from "./cache-forms.ts";
+import {
+	ByEq,
+	ByPrefix,
+	formNormal,
+	type IndexForm,
+	type IndexWhere,
+	type OrderedForm,
+	orderedNormal,
+	whereNormal,
+} from "./cache-forms.ts";
 import type { Schema, Static } from "./schema.ts";
 import { type Snapshot, snapshotSchema } from "./snapshot.ts";
 
@@ -14,6 +24,8 @@ import { type Snapshot, snapshotSchema } from "./snapshot.ts";
 export type FactDeclaration = {
 	readonly row: Schema;
 	readonly key: readonly string[];
+	/** The condition on the table's own columns the cache's rows hold (the owner's cache `where`). */
+	readonly where?: IndexWhere;
 	readonly indexes?: { readonly [name: string]: IndexForm };
 	readonly ordered?: { readonly [name: string]: OrderedForm };
 };
@@ -46,9 +58,11 @@ type FactOver<R> = {
 export type FactData = {
 	readonly row: Snapshot;
 	readonly key: readonly string[];
+	/** Its `where` in normal form (`[column, value]` pairs sorted by column; none: `[]`). */
+	readonly where: JsonValue;
 	readonly indexes: ReadonlyMap<string, JsonValue>;
 	readonly ordered: ReadonlyMap<string, JsonValue>;
-	/** `{ row, key, indexes, ordered }` as plain JSON, names sorted: the fingerprint's input. */
+	/** `{ row, key, where?, indexes, ordered }` as plain JSON, names sorted: the fingerprint's input. */
 	readonly normal: JsonValue;
 };
 
@@ -85,11 +99,13 @@ export function cachedFacts<const F extends FactsShape>(
 
 /** One cache's data, its declaration checked: an object row schema; key and form columns its required fields. */
 function factData(fact: FactDeclaration, path: string): FactData {
-	if (typeof fact !== "object" || fact === null) throw new Error(`${path}: expected { row, key, indexes?, ordered? }`);
+	if (typeof fact !== "object" || fact === null)
+		throw new Error(`${path}: expected { row, key, where?, indexes?, ordered? }`);
 	const row = snapshotSchema(fact.row, `${path}.row`);
 	const fields = rowFields(row, path);
 	if (!Array.isArray(fact.key) || fact.key.length === 0) throw new Error(`${path}.key: at least one field`);
 	for (const field of fact.key) checkField(fields, field, `${path}.key`, KEY_TYPES);
+	const where = whereNormal(checkedWhere(fact.where, `${path}.where`));
 	const indexes = new Map<string, JsonValue>();
 	for (const [name, form] of Object.entries(fact.indexes ?? {})) {
 		checkForm(fields, form, `${path}.indexes.${name}`);
@@ -105,13 +121,15 @@ function factData(fact: FactDeclaration, path: string): FactData {
 	}
 	const sorted = (map: ReadonlyMap<string, JsonValue>) =>
 		Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+	// A cache without a `where` keeps its normal form, so the fingerprints of facts declared before it stay.
 	const normal: JsonValue = {
 		row: row.normal,
 		key: [...fact.key],
+		...(fact.where === undefined ? {} : { where }),
 		indexes: sorted(indexes),
 		ordered: sorted(ordered),
 	};
-	return { row, key: [...fact.key], indexes, ordered, normal };
+	return { row, key: [...fact.key], where, indexes, ordered, normal };
 }
 
 /** The JSON types a key field may have: a cache's key columns are `str` or `int`. */
@@ -147,6 +165,26 @@ function checkField(
 	const type = fields.get(field);
 	if (type === undefined || !types.has(type))
 		throw new Error(`${path}: "${field}" is not of ${[...types].join(", ")}`);
+}
+
+/**
+ * A facts' `where`, checked: names and scalar values. Its columns are the table's, which a record need not hold, so
+ * they are not checked against the row's fields; the owner's cache is checked against its table, and the member check
+ * compares the two.
+ */
+function checkedWhere(where: unknown, path: string): IndexWhere | undefined {
+	if (where === undefined) return undefined;
+	if (typeof where !== "object" || where === null || Array.isArray(where)) {
+		throw new Error(`${path}: expected an object of column values`);
+	}
+	const entries = Object.entries(where);
+	if (entries.length === 0) throw new Error(`${path}: at least one column`);
+	for (const [column, value] of entries) {
+		if (column === "") throw new Error(`${path}: a column has no name`);
+		const scalar = typeof value === "string" || typeof value === "boolean" || Number.isSafeInteger(value);
+		if (!scalar) throw new Error(`${path}: "${column}" holds no string, integer or boolean`);
+	}
+	return where as IndexWhere;
 }
 
 /** Checks an index form over the row's fields. */
