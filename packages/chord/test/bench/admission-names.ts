@@ -12,7 +12,7 @@
 //   node --conditions=source --experimental-strip-types test/bench/admission-names.ts [N=100] [rounds=60]
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet, type FacetHost } from "../../src/host/index.ts";
 import { constant } from "../../src/state/index.ts";
 
@@ -63,7 +63,7 @@ const Admin = wide("bench.admin", 99, true);
 /** What an admission granting all of `Admin`'s ticks lists: `admin`, which gives the other 99. */
 const everything = (_names: readonly string[]) => ["admin"];
 
-const Roles = defineState("roles", {
+const Roles = defineDocument("roles", {
 	schema: obj({ names: arr(str()), touched: int() }),
 	version: 1,
 	initial: () => ({ names: [] as string[], touched: 0 }),
@@ -93,7 +93,7 @@ function serveWide(h: FacetHost<Principal>, Type: typeof Shape): void {
 
 const facet = defineFacet<Principal>((h) => {
 	h.serve(Access, (_, self) => {
-		const state = self.state(Roles);
+		const state = self.document(Roles);
 		return {
 			roles: state,
 			grant: async (names, ctx) => {

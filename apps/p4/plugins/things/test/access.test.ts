@@ -31,7 +31,7 @@ import {
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "../rules.ts";
-import { Pi, Plain, Workspace, WorkspaceKind } from "../workspace.ts";
+import { Pi, Plain, Workspace, WorkspaceContractKind } from "../workspace.ts";
 import {
 	BOARD_PLUGIN,
 	Board,
@@ -68,34 +68,31 @@ const WORKSPACE_TICKS = [
 	"@make:*",
 	"@make:test.board",
 	"@make:test.login",
-	"@make:things.workspace",
-	"@make:things.workspace/things.plain",
-	"@make:things.workspace/test.leaf",
-	"@make:things.workspace/test.area",
+	"@make:things.plain",
+	"@make:test.leaf",
+	"@make:test.area",
 ];
 
 const TICKS = ["read", "write", "draw", "moderate", "read", "write", "draw", "moderate", "bash", "look"];
-const KINDS: KindTicks = kindTicksOf([Board, WorkspaceKind, Defaults, Login]);
+const KINDS: KindTicks = kindTicksOf([Board, WorkspaceContractKind, Defaults, Login]);
 
 /** The kinds as `makes` reads them, written out (no code of the plugin): the world's registered ones. */
 const MAKE_KINDS: MakeKinds = [
-	{ name: Board.name, makers: "anyone", agents: true, members: [{ name: Board.name, makers: "anyone" }] },
-	{ name: Defaults.name, makers: "anyone", agents: true, members: [{ name: Defaults.name, makers: "anyone" }] },
-	{ name: Login.name, makers: "people", agents: true, members: [{ name: Login.name, makers: "people" }] },
-	{ name: Tools.name, makers: "plugin", agents: true, members: [{ name: Tools.name, makers: "plugin" }] },
-	{ name: Seeded.name, makers: "anyone", agents: true, members: [{ name: Seeded.name, makers: "anyone" }] },
+	{ name: Board.name, makers: "anyone", agents: true },
+	{ name: Defaults.name, makers: "anyone", agents: true },
+	{ name: Login.name, makers: "people", agents: true },
+	{ name: Tools.name, makers: "plugin", agents: true },
+	{ name: Seeded.name, makers: "anyone", agents: true },
+	{ name: "things.pi", makers: "plugin", agents: true, workspace: { leaf: false } },
+	{ name: "things.plain", makers: "people", agents: true, workspace: { leaf: false } },
+	{ name: TestLeaf.name, makers: "anyone", agents: true, workspace: { leaf: true } },
 	{
-		name: WorkspaceKind.name,
+		name: TestArea.name,
 		makers: "anyone",
 		agents: true,
-		members: [
-			{ name: "things.pi", makers: "plugin", leaf: false },
-			{ name: "things.plain", makers: "people", leaf: false },
-			{ name: TestLeaf.name, makers: "anyone", leaf: true },
-			{ name: TestArea.name, makers: "anyone", leaf: false, madeIn: ["things.plain"], app: "test.app" },
-			{ name: TestSession.name, makers: "anyone", leaf: true },
-		],
+		workspace: { leaf: false, madeIn: ["things.plain"], app: "test.app" },
 	},
+	{ name: TestSession.name, makers: "anyone", agents: true, workspace: { leaf: true } },
 ];
 const MAX_DEPTH = 6;
 
@@ -240,11 +237,8 @@ class Run {
 			const parent = this.pick(this.workspaces.filter((w) => (this.depth.get(w) ?? 0) < MAX_DEPTH));
 			const by: Source = { kind: "plugin", plugin: "test" };
 			// Some are leaves (sessions): a workspace under one is refused; some have an app (made in a plain one only).
-			const familyMember = this.chance(0.25) ? TestLeaf.name : this.chance(0.15) ? TestArea.name : "things.plain";
-			const id = await s.make(
-				{ kind: "things.workspace", familyMember, workspace: parent, name: "w", input: {}, by },
-				context,
-			);
+			const kind = this.chance(0.25) ? TestLeaf.name : this.chance(0.15) ? TestArea.name : "things.plain";
+			const id = await s.makeWorkspace({ kind, workspace: parent, name: "w", input: {}, by }, context);
 			this.workspaces.push(id);
 			this.parents.set(id, parent);
 			this.depth.set(id, (this.depth.get(parent) ?? 0) + 1);
@@ -469,7 +463,7 @@ async function run(t: TestContext, seed: number, writes: number, forgetting: boo
 	for (const watcher of watchers) watcher.stop();
 	assert.ok(withTicks / sampled > 0.1, `only ${withTicks} of ${sampled} questions gave things`);
 	// The world had leaves and things of a `nearest` kind (their stacking) in it, and renames.
-	const leaves = w.rows("workspaces").length > 0 && w.rows("things").some((row) => row.familyMember === TestLeaf.name);
+	const leaves = w.rows("workspaces").some((row) => row.kind === TestLeaf.name);
 	assert.ok(leaves, "no leaf was made");
 	assert.ok(
 		all.links.some((link) => link.of === Defaults.name),
@@ -488,32 +482,25 @@ async function run(t: TestContext, seed: number, writes: number, forgetting: boo
 /** The world's registered kinds, as the second index reads them. */
 const KIND_TABLE = new Map([
 	[Board.name, { plugin: BOARD_PLUGIN, value: Board.info }],
-	[WorkspaceKind.name, { plugin: THINGS_PLUGIN, value: WorkspaceKind.info }],
+	[WorkspaceContractKind.name, { plugin: THINGS_PLUGIN, value: WorkspaceContractKind.info }],
 	[Defaults.name, { plugin: SPACES_PLUGIN, value: Defaults.info }],
 	[Login.name, { plugin: SPACES_PLUGIN, value: Login.info }],
 	[Tools.name, { plugin: SPACES_PLUGIN, value: Tools.info }],
 	[Seeded.name, { plugin: SPACES_PLUGIN, value: Seeded.info }],
 ]);
 
-const LOOKUP = lookupOf(KIND_TABLE);
+const LOOKUP = lookupOf(KIND_TABLE, new Map());
 
-/** The world's installed workspace family members, as the second index's make catalog reads them. */
+/** The world's registered workspace kinds, as the second index's make catalog reads them. */
 const CATALOG = catalogOf(
 	KIND_TABLE,
-	new Map([
-		[
-			WorkspaceKind.name,
-			new Map(
-				[Pi, Plain, TestLeaf, TestArea, TestSession].map((member) => [
-					member.name,
-					{
-						plugin: SPACES_PLUGIN,
-						value: { family: WorkspaceKind.name, familyMember: member.name, data: member.data, part: {} },
-					},
-				]),
-			),
-		],
-	]),
+	new Map(
+		[Pi, Plain, TestLeaf, TestArea, TestSession].map((kind) => [
+			kind.name,
+			{ plugin: SPACES_PLUGIN, value: kind.info },
+		]),
+	),
+	new Map(),
 );
 
 /**
@@ -612,9 +599,7 @@ function rows(
 ): WorkspaceEntries {
 	return {
 		id,
-		familyMember: "things.plain",
-		memberVersion: 1,
-		memberFingerprint: "f",
+		kind: "things.plain",
 		name: id,
 		parent,
 		archived: undefined,
@@ -634,21 +619,11 @@ function readerOver(entries: (id: string) => WorkspaceEntries | undefined): Read
 	return {
 		workspace: async (id) => {
 			const found = entries(id);
-			const facts = new Map(
-				[...(found?.links.keys() ?? [])].map((thing) => [
-					thing,
-					{ name: thing, familyMember: "board", memberVersion: 1, memberFingerprint: "f" },
-				]),
-			);
+			const facts = new Map([...(found?.links.keys() ?? [])].map((thing) => [thing, { name: thing }]));
 			return { entries: found, facts };
 		},
 		person: async () => ({ owner: false, groups: [] }),
-		facts: async (thing) => ({
-			name: thing,
-			familyMember: "board",
-			memberVersion: 1,
-			memberFingerprint: "f",
-		}),
+		facts: async (thing) => ({ name: thing }),
 		meetings: async () => new Set(),
 		group: async () => undefined,
 	};
@@ -661,6 +636,7 @@ const kinds: KindsLookup = {
 	peopleTicksOf: () => ["a"],
 	versionOf: () => 1,
 	stackingOf: () => "all",
+	interfaceOf: () => "",
 };
 
 /** Everyone's `a` on `thing`, written in the workspace that links it. */
@@ -709,9 +685,7 @@ describe("the index's own mechanics", () => {
 					ticks: ["a"],
 					depth: 2,
 					name: "sketch",
-					familyMember: "board",
-					memberVersion: 1,
-					memberFingerprint: "f",
+					implements: "",
 				},
 				// Ada is present in it: its own thing lets her in (item 88), with no tick.
 				later: {
@@ -720,9 +694,7 @@ describe("the index's own mechanics", () => {
 					ticks: [],
 					depth: 0,
 					name: "later",
-					familyMember: "things.plain",
-					memberVersion: 1,
-					memberFingerprint: "f",
+					implements: "",
 					above: [],
 					makes: [],
 					archived: "no",
@@ -788,27 +760,14 @@ describe("the index's own mechanics", () => {
 				reads.workspaces++;
 				const found = workspaces.get(id);
 				const facts = new Map(
-					[...(found?.links.keys() ?? [])].map((thing) => [
-						thing,
-						{
-							name: names.get(thing)!,
-							familyMember: "board",
-							memberVersion: 1,
-							memberFingerprint: "f",
-						},
-					]),
+					[...(found?.links.keys() ?? [])].map((thing) => [thing, { name: names.get(thing)! }]),
 				);
 				return { entries: found, facts };
 			},
 			person: async () => ({ owner: false, groups: [] }),
 			facts: async (thing) => {
 				reads.facts++;
-				return {
-					name: names.get(thing)!,
-					familyMember: "board",
-					memberVersion: 1,
-					memberFingerprint: "f",
-				};
+				return { name: names.get(thing)! };
 			},
 			meetings: async () => new Set(),
 			group: async () => undefined,

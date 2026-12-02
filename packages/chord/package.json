@@ -193,6 +193,7 @@
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
 		"@types/ws": "8.18.2",
+		"miniflare": "5.20261023.2-beta",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
 		"vitest": "4.1.12",

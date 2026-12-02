@@ -1,0 +1,49 @@
+/* The person's own page (me-page.tsx): its header and the sign-ins section stacked within Elanor's content width (the
+ * frame insets the main area); each sign-in one item, its action at the end. Elanor's tokens only. */
+
+.me {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-large);
+	inline-size: 100%;
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	margin-inline: auto;
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-small);
+}
+
+/* A sign-in's name and, for this browser, its chip, on one line that wraps. */
+.name {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The item's action at its end, never wrapping its word. */
+.action {
+	inline-size: 1%;
+	text-align: end;
+	white-space: nowrap;
+}
+
+/* A sign-in's details (how it signed in, since, last used): they wrap between their parts, each part whole. */
+.details {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--semantic-dimension-space-gap-small);
+}
+
+.part {
+	white-space: nowrap;
+}
+
+/* A dot after each part but the last: punctuation, no words; a wrapped line starts with a part, not a dot. */
+.part:not(:last-child)::after {
+	content: "·";
+	margin-inline-start: var(--semantic-dimension-space-gap-small);
+}

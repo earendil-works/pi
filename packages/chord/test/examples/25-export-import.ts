@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { int, local, method, obj, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Reference } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import {
@@ -26,7 +26,7 @@ import {
 const context = BACKGROUND_CONTEXT;
 
 const Visits = defineTable("visits", { version: 1, columns: { page: str(), count: int() }, key: ["page"] });
-const Title = defineState("title", {
+const Title = defineDocument("title", {
 	schema: obj({ text: str() }),
 	version: 1,
 	initial: () => ({ text: "untitled" }),
@@ -47,7 +47,7 @@ const Site = local("example.site", {
 const facet = defineFacet((host) => {
 	host.serve(Site, (_, self) => {
 		const visits = self.table(Visits);
-		const title = self.state(Title);
+		const title = self.document(Title);
 		return {
 			title,
 			visit: async (page, ctx) =>

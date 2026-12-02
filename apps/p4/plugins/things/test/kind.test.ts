@@ -9,8 +9,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { memberNames, method, num, obj, str, tickMapping, ticksOf } from "@earendil-works/p4/v1";
-import { defineThing } from "../kind.ts";
+import { memberNames, method, num, obj, oneOf, str, tickMapping, ticksOf } from "@earendil-works/p4/v1";
+import { defineInterface, evolveInterface } from "../interface.ts";
+import { defineThing, type ThingKind } from "../kind.ts";
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
@@ -48,8 +49,8 @@ describe("a kind", () => {
 		const { info } = Board;
 		assert.deepEqual(info.for, { read: "all", write: "all", bash: "agents", look: "people" });
 		assert.deepEqual(
-			[info.makers, info.workspaces, info.stacking, info.one, info.family, info.contract],
-			["plugin", "many", "all", undefined, "one", Board.contract],
+			[info.makers, info.workspaces, info.stacking, info.one, info.contract],
+			["plugin", "many", "all", undefined, Board.contract],
 		);
 		assert.deepEqual(info.defaultTicks, { everyone: ["read"], agents: ["read", "bash"], guests: ["read"] });
 		assert.deepEqual(info.input, obj({}));
@@ -225,6 +226,347 @@ describe("a kind's next version (`Kind.evolve`)", () => {
 					defaultTicks: { everyone: ["cook"] },
 				}),
 			/defaultTicks.everyone: "cook" is no tick for everyone/,
+		);
+	});
+});
+
+/** The device interface's first version: a plain status, Use for people, Work for agents giving `exec`. */
+const DeviceV1 = defineInterface("test.device", {
+	version: 1,
+	state: { status: oneOf("ready", "unavailable") },
+	methods: { exec: method(obj({ command: str() }), obj({ output: str() })) },
+	ticks: {
+		use: { label: label("use"), for: "people" },
+		work: { label: label("work"), for: "agents", gives: ["exec"] },
+	},
+	defaultTicks: { everyone: ["use"], agents: ["work"] },
+});
+
+/** Its second version: the status an object, a new `info`, Work renamed Run. */
+const DeviceV2 = evolveInterface(
+	DeviceV1,
+	(e) =>
+		e
+			.state("status", obj({ kind: oneOf("ready", "unavailable") }))
+			.addState("info", str())
+			.renameTick("work", "run"),
+	{ 1: { state: { status: (now: { kind: "ready" | "unavailable" }) => now.kind } } },
+);
+
+/** Its third version: `exec` takes a folder too. */
+const DeviceV3 = evolveInterface(DeviceV2, (e) => e.args("exec", obj({ command: str(), folder: str() })), {
+	2: { methods: { exec: { args: (old: { command: string }) => ({ ...old, folder: "/" }) } } },
+});
+
+/** A kind implementing the device interface: its address, Edit giving `setAddress`, and the interface's Use. */
+const Box = defineThing("test.box", {
+	implements: DeviceV1,
+	version: 1,
+	makers: "people",
+	state: { address: str() },
+	methods: { setAddress: method(obj({ address: str() })) },
+	ticks: { edit: { label: label("edit"), for: "people", gives: ["address", "setAddress", "use"] } },
+	defaultTicks: { everyone: ["edit"] },
+});
+
+describe("a kind implementing an interface", () => {
+	it("has the interface's members and ticks merged into its contract, with their audiences and default ticks", () => {
+		assert.deepEqual(memberNames(Box.contract).state.toSorted(), ["address", "name", "status"]);
+		assert.deepEqual(memberNames(Box.contract).methods.toSorted(), ["exec", "setAddress"]);
+		assert.deepEqual(
+			ticksOf(Box.contract).map(({ name }) => name),
+			["edit", "use", "work"],
+		);
+		assert.deepEqual(Box.info.for, { use: "people", work: "agents", edit: "people" });
+		assert.deepEqual(Box.info.defaultTicks, { everyone: ["use", "edit"], agents: ["work"] });
+		assert.equal(Box.info.interface, DeviceV1);
+		assert.deepEqual(Box.info.versions, [
+			{ contract: Box.contract, implements: DeviceV1.identity, changes: new Set() },
+		]);
+		// A kind that implements none has a chain of its own contracts too.
+		assert.deepEqual(Board.info.versions, [{ contract: Board.contract, implements: undefined, changes: new Set() }]);
+	});
+
+	it("is a `ThingKind` as consumers take any kind (Astra)", () => {
+		const any: ThingKind[] = [Box, Board];
+		assert.deepEqual(
+			any.map(({ name }) => name),
+			["test.box", "test.board"],
+		);
+	});
+
+	it("reuses no inherited name, in the types and at declaration", () => {
+		const declare = (more: object) =>
+			// A JavaScript caller past the types.
+			defineThing("test.x", { implements: DeviceV1, version: 1, ticks: {}, ...more } as never);
+		assert.throws(() => declare({ state: { status: str() } }), /"status" is its interface's, not declared again/);
+		assert.throws(() => declare({ methods: { exec: method() } }), /"exec" is its interface's/);
+		assert.throws(() => declare({ ticks: { use: { label: label("use") } } }), /"use" is its interface's/);
+		assert.throws(() => declare({ state: { work: str() } }), /"work" is its interface's/);
+		// Type tests only: never called.
+		const typed = () => {
+			defineThing("test.typed", {
+				implements: DeviceV1,
+				version: 1,
+				// @ts-expect-error the interface's state member
+				state: { status: str() },
+				ticks: {},
+			});
+			defineThing("test.typed", {
+				implements: DeviceV1,
+				version: 1,
+				// @ts-expect-error the interface's tick
+				ticks: { use: { label: label("use") } },
+			});
+		};
+		void typed;
+	});
+
+	it("keeps a plain interface member plain: no tick of its own gives it, in the types and at declaration", () => {
+		assert.throws(
+			() =>
+				defineThing("test.x", {
+					implements: DeviceV1,
+					version: 1,
+					// @ts-expect-error a kind tick giving the plain `status`
+					ticks: { see: { label: label("see"), gives: ["status"] } },
+				}),
+			/test.x.ticks.see: gives "status", a plain member of its interface: it stays plain/,
+		);
+		// A given member, and an interface tick ("Edit includes Use"), are the kind's own choice.
+		const Edits = defineThing("test.y", {
+			implements: DeviceV1,
+			version: 1,
+			ticks: { admin: { label: label("admin"), for: "agents", gives: ["exec", "work"] } },
+		});
+		assert.deepEqual(ticksOf(Edits.contract).find(({ name }) => name === "admin")?.gives, ["exec", "work"]);
+		// The audience over the closure applies as for every kind: an `all` tick gives no agents-only one.
+		assert.throws(
+			() =>
+				defineThing("test.z", {
+					implements: DeviceV1,
+					version: 1,
+					ticks: { admin: { label: label("admin"), gives: ["work"] } },
+				}),
+			/test.z.ticks.admin: gives "work", which is not for all/,
+		);
+	});
+
+	it("declares default ticks only for its own ticks: the interface's come with it", () => {
+		assert.throws(
+			() =>
+				defineThing("test.x", {
+					implements: DeviceV1,
+					version: 1,
+					ticks: { edit: { label: label("edit"), for: "people" } },
+					// @ts-expect-error the interface's tick
+					defaultTicks: { everyone: ["use"] },
+				}),
+			/test.x.defaultTicks: "use" is its interface's tick/,
+		);
+	});
+});
+
+describe("a kind implementing an interface, its next version (`Kind.evolve`)", () => {
+	it("never touches the interface's part by its own edits, in the types and at runtime", () => {
+		assert.throws(
+			// @ts-expect-error retyping an inherited member
+			() => Box.evolve((e) => e.state("status", str())),
+			/test.box: "status" is its interface's: only an implements step changes it \(state\)/,
+		);
+		assert.throws(
+			// @ts-expect-error removing an inherited method
+			() => Box.evolve((e) => e.removeMethod("exec")),
+			/"exec" is its interface's/,
+		);
+		assert.throws(
+			// @ts-expect-error renaming an inherited tick
+			() => Box.evolve((e) => e.renameTick("work", "labour")),
+			/"work" is its interface's/,
+		);
+		// A label-only `changeTick` leaves no trace in Chord's types: refused at declaration.
+		assert.throws(() => Box.evolve((e) => e.changeTick("use", { label: label("x") })), /"use" is its interface's/);
+		assert.throws(
+			// @ts-expect-error changing what an inherited tick gives
+			() => Box.evolve((e) => e.changeTick("work", { gives: [] })),
+			/"work" is its interface's/,
+		);
+		const Pinged = defineInterface("test.pinged", { version: 1, events: { ping: num() }, ticks: {} });
+		const Listener = defineThing("test.listener", { implements: Pinged, version: 1, ticks: {} });
+		assert.throws(
+			// @ts-expect-error removing an inherited event
+			() => Listener.evolve((e) => e.removeEvent("ping")),
+			/"ping" is its interface's/,
+		);
+		assert.throws(
+			// @ts-expect-error the admission is the things layer's
+			() => Box.evolve((e) => e.admission(obj({ x: str() }))),
+			/admission is not a function/,
+		);
+		// Its own members and ticks are its own to edit.
+		const next = Box.evolve((e) =>
+			e.addState("label", str()).changeTick("edit", { gives: ["address", "setAddress"] }),
+		);
+		assert.deepEqual(
+			next.info.versions.map(({ implements: of }) => of?.version),
+			[1, 1],
+		);
+		assert.equal(next.info.interface, DeviceV1);
+		assert.deepEqual(next.info.defaultTicks, { everyone: ["use", "edit"], agents: ["work"] });
+	});
+
+	it("declares default ticks and `for` only for its own ticks on every version, in the types and at declaration (Astra, Opus)", () => {
+		assert.throws(
+			// @ts-expect-error an interface tick among its own default ticks
+			() => Box.evolve((e) => e, { defaultTicks: { everyone: ["use", "edit"] } }),
+			/test.box.defaultTicks: "use" is its interface's tick: its default ticks come with it/,
+		);
+		assert.throws(
+			// @ts-expect-error whom an interface tick is for
+			() => Box.evolve((e) => e, { for: { work: "all" } }),
+			/test.box.for: "work" is its interface's tick: whom it is for comes with it/,
+		);
+		assert.throws(
+			// @ts-expect-error the next interface version's tick
+			() => Box.evolve((e) => e, { implements: DeviceV2, defaultTicks: { agents: ["run"] } }),
+			/test.box.defaultTicks: "run" is its interface's tick/,
+		);
+		assert.deepEqual(Box.evolve((e) => e, { defaultTicks: { everyone: [] } }).info.defaultTicks, {
+			everyone: ["use"],
+			agents: ["work"],
+		});
+	});
+
+	it("rewrites its own tick giving an interface tick the step renames, as Chord does (Astra)", () => {
+		const Reader = defineInterface("test.reader", {
+			version: 1,
+			state: { book: str() },
+			ticks: { read: { label: label("read"), gives: ["book"] } },
+		});
+		const Author = defineThing("test.author", {
+			implements: Reader,
+			version: 1,
+			ticks: { edit: { label: label("edit"), gives: ["read"] } },
+		});
+		const next = Author.evolve((e) => e, {
+			implements: evolveInterface(Reader, (e) => e.renameTick("read", "view")),
+		});
+		assert.deepEqual(ticksOf(next.contract).find(({ name }) => name === "edit")?.gives, ["view"]);
+	});
+
+	it("keeps a member the implements step adds plain: its own edit in that version may not give it (Opus)", () => {
+		// Chord refuses an existing plain member given later (a new base); a member the step adds is the things layer's.
+		assert.throws(
+			() =>
+				Box.evolve((e) => e.changeTick("edit", { gives: ["address", "setAddress", "info"] }), {
+					implements: DeviceV2,
+				}),
+			/test.box.ticks.edit: gives "info", a plain member of its interface: it stays plain/,
+		);
+	});
+
+	it("moves to a later interface version in its own version: the step replayed, then its own edits", () => {
+		const next = Box.evolve((e) => e.addState("label", str()), { implements: DeviceV2 });
+		assert.equal(next.contract.version, 2);
+		assert.deepEqual(memberNames(next.contract).state.toSorted(), ["address", "info", "label", "name", "status"]);
+		assert.deepEqual(
+			ticksOf(next.contract).map(({ name, gives }) => [name, [...gives]]),
+			[
+				["edit", ["address", "setAddress", "use"]],
+				["run", ["exec"]],
+				["use", []],
+			],
+		);
+		assert.deepEqual(next.info.for, { edit: "people", run: "agents", use: "people" });
+		assert.deepEqual(next.info.defaultTicks, { everyone: ["use", "edit"], agents: ["run"] });
+		assert.deepEqual(
+			next.info.versions.map(({ contract, implements: of }) => [contract.version, of?.version]),
+			[
+				[1, 1],
+				[2, 2],
+			],
+		);
+		assert.equal(next.info.versions[0]?.contract, Box.contract);
+		assert.deepEqual(tickMapping(next.contract, 1)?.get("work"), ["run"]);
+		// What the version changed: the interface step's and its own edits'.
+		assert.deepEqual([...(next.info.versions[1]?.changes ?? [])].sort(), [
+			"info:state",
+			"label:state",
+			"status:state",
+		]);
+		// Its own edit is typed against the contract after the step: `info` and `run` are there.
+		const typed = () =>
+			Box.evolve((e) => e.changeTick("edit", { gives: ["address", "use", "run"] }), { implements: DeviceV2 });
+		void typed;
+	});
+
+	it("skips versions: each step applied in turn, in one version of its own", () => {
+		const next = Box.evolve((e) => e, { implements: DeviceV3 });
+		assert.equal(next.contract.version, 2);
+		assert.deepEqual(memberNames(next.contract).state.toSorted(), ["address", "info", "name", "status"]);
+		assert.deepEqual(next.info.versions.at(-1)?.implements, DeviceV3.identity);
+		const again = next.evolve((e) => e.addState("label", str()));
+		assert.deepEqual(
+			again.info.versions.map(({ implements: of }) => of?.version),
+			[1, 3, 3],
+		);
+	});
+
+	it("refuses another interface, an earlier version, and adopting one at all", () => {
+		const Other = defineInterface("test.other", { version: 1, ticks: { use: { label: label("use") } } });
+		assert.throws(
+			// @ts-expect-error another interface
+			() => Box.evolve((e) => e, { implements: Other }),
+			/test.box implements test.device; evolve replays its steps only: use a new kind name to implement test.other/,
+		);
+		const atV2 = Box.evolve((e) => e, { implements: DeviceV2 });
+		assert.throws(
+			// @ts-expect-error an earlier version
+			() => atV2.evolve((e) => e, { implements: DeviceV1 }),
+			/implements test.device v1, not after v2/,
+		);
+		assert.throws(
+			// @ts-expect-error a kind that implements none
+			() => Board.evolve((e) => e, { implements: DeviceV1 }),
+			/test.board: implements no interface, so evolve has no interface steps to replay/,
+		);
+	});
+
+	it("refuses an interface step adding a name of the kind's own: the kind renames its own first", () => {
+		const Info = defineThing("test.info", {
+			implements: DeviceV1,
+			version: 1,
+			state: { info: str() },
+			ticks: {},
+		});
+		assert.throws(
+			() => Info.evolve((e) => e, { implements: DeviceV2 }),
+			/test.info: test.device v2 adds "info", a name of its own: rename its own first/,
+		);
+		const renamed = Info.evolve((e) => e.removeState("info").addState("details", str()));
+		assert.equal(renamed.evolve((e) => e, { implements: DeviceV2 }).contract.version, 3);
+	});
+
+	it("refuses an interface version of another history: a copy whose earlier versions differ (Astra)", () => {
+		const Aged = defineInterface("test.aged", { version: 1, state: { age: num() }, ticks: {} });
+		const Kept = defineThing("test.kept", { implements: Aged, version: 1, ticks: {} });
+		// A copy whose version 1 declares `age` otherwise: its next version is of another history.
+		const Fork = defineInterface("test.aged", { version: 1, state: { age: str() }, ticks: {} });
+		assert.throws(
+			() => Kept.evolve((e) => e, { implements: evolveInterface(Fork, (e) => e.addState("extra", num())) }),
+			/test.kept: its version 1 implemented test.aged v1, which test.aged v2's history declares otherwise/,
+		);
+		// Two histories meeting at an identical version 2: version 1's mappings would be the other history's.
+		const Real2 = evolveInterface(Aged, (e) => e.state("age", str()), { 1: { state: { age: Number } } });
+		const Other = defineInterface("test.aged", { version: 1, state: { age: oneOf("yes", "no") }, ticks: {} });
+		const Other2 = evolveInterface(Other, (e) => e.state("age", str()), {
+			1: { state: { age: (now: string) => (now === "yes" ? "yes" : "no") } },
+		});
+		assert.deepEqual(Real2.identity, Other2.identity);
+		const atReal2 = Kept.evolve((e) => e, { implements: Real2 });
+		assert.throws(
+			() => atReal2.evolve((e) => e, { implements: evolveInterface(Other2, (e) => e.addState("extra", num())) }),
+			/test.kept: its version 1 implemented test.aged v1, which test.aged v3's history declares otherwise/,
 		);
 	});
 });

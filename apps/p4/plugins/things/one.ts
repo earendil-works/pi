@@ -1,11 +1,9 @@
 // A kind's one thing (its `one`, target §3): `OneSeeding`, the store's making of it (in Pi, through the make path, at
-// the store's start, when the kinds or the family members change, and again at once whenever it is deleted; a
-// family's waits, unreported, for the family member it names, target §7), and `OneThing` for server code
+// the store's start, when the kinds change, and again at once whenever it is deleted), and `OneThing` for server code
 // of any plugin, live: the thing its plugin made of the kind, as the store's named query by maker finds it; that
 // object only follows what is on disk.
 
 import {
-	ChordError,
 	type Ctx,
 	type FacetHost,
 	invalid,
@@ -26,19 +24,16 @@ export type SeedingStore = {
 	readonly make: MakeStore;
 };
 
-/** The member registration a `defineThing` kind's one thing is made with: none (its one member is the kind). */
-const NO_MEMBER: object = {};
-
 /**
- * The store's making of the kinds' one things: one at a time per kind; an attempt keyed by its kind's and family
- * member's registrations, a failure reported once per such pair (target §7).
+ * The store's making of the kinds' one things: one at a time per kind; an attempt keyed by its kind's registration, a
+ * failure reported once per registration.
  */
 export class OneSeeding {
 	readonly #store: SeedingStore;
 	/** The one things being made, by kind: a second ask waits for the first. */
 	readonly #seeding = new Map<string, Promise<string>>();
-	/** Per kind's registration (`#registration`), the member registrations whose one thing failed and was reported. */
-	readonly #failed = new WeakMap<object, WeakSet<object>>();
+	/** The kinds' registrations (`#registration`) whose one thing failed and was reported. */
+	readonly #failed = new WeakSet<object>();
 
 	constructor(store: SeedingStore) {
 		this.#store = store;
@@ -46,8 +41,7 @@ export class OneSeeding {
 
 	/**
 	 * Kind `kind`'s one thing: the one its plugin made, else one made in Pi through the make path, with the input of
-	 * the generation registered now; `invalid` for a kind that asks for none; `unavailable`, unreported, while the
-	 * family member it names isn't installed.
+	 * the generation registered now; `invalid` for a kind that asks for none.
 	 */
 	thing(kind: string, ctx: Ctx<P4Principal>): Promise<string> {
 		const running = this.#seeding.get(kind);
@@ -62,9 +56,8 @@ export class OneSeeding {
 	}
 
 	/**
-	 * Every kind that asks for a one thing has it, once its kind (and, for a family, the family member it names) is
-	 * registered: at the start, and when the registries change. A failure is reported once per registration pair; the
-	 * next start, or a change, tries again.
+	 * Every kind that asks for a one thing has it, once its kind is registered: at the start, and when the registries
+	 * change. A failure is reported once per registration; the next start, or a change, tries again.
 	 */
 	async all(ctx: Ctx<P4Principal>): Promise<void> {
 		for (const [kind, { value }] of this.#store.kinds()) {
@@ -74,8 +67,8 @@ export class OneSeeding {
 	}
 
 	/**
-	 * `thing`'s work, one per kind at a time. An attempt that fails while its kind's or member's registration changed
-	 * (a reinstall that joined it) is made again with the new pair; an unchanged pair's failure ends it.
+	 * `thing`'s work, one per kind at a time. An attempt that fails while its kind's registration changed (a reinstall
+	 * that joined it) is made again with the new one; an unchanged registration's failure ends it.
 	 */
 	async #seed(kind: string, ctx: Ctx<P4Principal>): Promise<string> {
 		const { kinds, read, make: store } = this.#store;
@@ -86,11 +79,7 @@ export class OneSeeding {
 			if (entry === undefined || one === undefined || registered === undefined) {
 				throw invalid("args", `things: ${kind} has no one thing`);
 			}
-			const member = this.#member(kind, one.familyMember);
-			// Not installed: it waits (the member's registration seeds again), which is no failure and is not reported.
-			if (member === undefined) throw waiting(kind);
-			const unchanged = () =>
-				this.#registration(kind) === registered && this.#member(kind, one.familyMember) === member;
+			const unchanged = () => this.#registration(kind) === registered;
 			try {
 				const by: Source = { kind: "plugin", plugin: entry.plugin };
 				const found = await read((tx) => store.tree.one(tx, kind, by), ctx);
@@ -101,18 +90,16 @@ export class OneSeeding {
 				if (!unchanged()) continue;
 				return await make(
 					store,
-					{ kind, familyMember: one.familyMember, workspace, name: one.name, input: one.input, by },
+					{ of: "thing", kind, workspace, name: one.name, input: one.input, by },
 					ctx,
 					(tx, changes, made) => store.tree.makeOne(tx, changes, made),
 				);
 			} catch (error) {
 				if (!unchanged()) continue;
-				// Reported here only, once per registration pair whose attempt failed; every waiter (a seeding pass,
-				// the re-seed after a delete) gets the rejection.
-				const failed = this.#failed.get(registered) ?? new WeakSet<object>();
-				this.#failed.set(registered, failed);
-				if (!failed.has(member)) {
-					failed.add(member);
+				// Reported here only, once per registration whose attempt failed; every waiter (a seeding pass, the
+				// re-seed after a delete) gets the rejection.
+				if (!this.#failed.has(registered)) {
+					this.#failed.add(registered);
 					reportError(`things: the one thing of ${kind}`, error, ctx);
 				}
 				throw error;
@@ -127,15 +114,6 @@ export class OneSeeding {
 	 */
 	#registration(kind: string): object | undefined {
 		return this.#store.make.hooks().get(kind)?.value;
-	}
-
-	/**
-	 * The registration of the family member a kind's one thing names (`NO_MEMBER` for a `defineThing` kind's): what an
-	 * attempt is keyed by beside the kind's; `undefined` while it isn't installed.
-	 */
-	#member(kind: string, familyMember: string | undefined): object | undefined {
-		if (familyMember === undefined) return NO_MEMBER;
-		return this.#store.make.familyMembers().get(kind)?.get(familyMember)?.value;
 	}
 }
 
@@ -160,9 +138,4 @@ export function serveOne(host: FacetHost<P4Principal>): void {
 			),
 		};
 	});
-}
-
-/** The refusal of family `kind`'s one thing while the family member it names isn't installed. */
-function waiting(kind: string): ChordError {
-	return new ChordError({ code: "unavailable", message: `things: ${kind}'s one thing waits for its family member` });
 }

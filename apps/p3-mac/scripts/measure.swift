@@ -5,9 +5,11 @@
 // their responsible process), read with `footprint` once settled: at least 30 s after launch and every process within
 // 0.25 MiB of its sample 4 s before. The page processes' footprint categories explain the difference between the
 // pages. The time is from the process's start to the app's log line "window: shown" (PiWindowModel.swift). Each page:
-// a launch to warm up, then `runs` launches; medians and ranges. The window has its default size: the saved frame is
-// removed before each launch and put back at the end. Release build, windowed. Run by scripts/measure.sh, which starts
-// the two Pis; a run that goes wrong (the app gone, memory never settled) stops the measurement.
+// a first launch, whose time is printed apart and counts for no median, then `runs` launches; medians and ranges. The
+// blank page's first launch is a cold start when the run follows a restart; p3's page comes after it, with WebKit's
+// processes and the app's files in memory already. The window has its default size: the saved frame is removed before
+// each launch and put back at the end. Release build, windowed. Run by scripts/measure.sh, which starts the two Pis; a
+// run that goes wrong (the app gone, memory never settled) stops the measurement.
 //
 //   swift scripts/measure.swift <Pi.app> <blank Pi's data directory> <p3's data directory> [runs]
 import Darwin
@@ -63,7 +65,8 @@ print(machine())
 var results: [String: [Run]] = [:]
 do {
 	for (name, directory) in pages {
-		_ = try launchAndMeasure(directory, settle: false)
+		let first = try launchAndMeasure(directory, settle: false)
+		print(String(format: "%@, first launch: ready %.2f s", name, first.ready))
 		var measured: [Run] = []
 		for index in 1...runs {
 			let run = try launchAndMeasure(directory, settle: true)

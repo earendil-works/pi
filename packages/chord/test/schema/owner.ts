@@ -18,8 +18,8 @@ export const finished: unknown[] = [];
 export function ownerFacet(edits: TableDefinition, behaviour: RunBehaviour) {
 	return defineFacet((host) => {
 		host.serve(Owner, (_, self) => {
-			const profile = self.state(Profile);
-			const notes = self.state(Notes);
+			const profile = self.document(Profile);
+			const notes = self.document(Notes);
 			const rows = self.table(Rows);
 			const editsTable = self.table(edits);
 			const imports = self.job(ImportJob, {

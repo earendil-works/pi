@@ -3,7 +3,7 @@
 
 import { hostKind, int, method, remote, str } from "../../../../src/index.ts";
 
-export { defineFacet, defineState, int, local, method, obj, str } from "../../../../src/index.ts";
+export { defineDocument, defineFacet, int, local, method, obj, str } from "../../../../src/index.ts";
 
 /** A tally: its own worker process and store. */
 export const Tally = hostKind("tally", { id: str() });

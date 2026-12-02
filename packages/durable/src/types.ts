@@ -1364,7 +1364,10 @@ export type CommitResult =
  * Atomic persistence boundary for Session records.
  *
  * Storage trusts the owning Session to supply semantically valid records, references,
- * ancestry, and transitions. Implementations enforce atomicity, global ID ownership,
+ * ancestry, and transitions. Task kinds, request IDs, document kinds and keys, written or read,
+ * are well-formed text without NUL, and request IDs and document keys are not empty (the Session
+ * checks them where they come in, `identityProblem`), so backends keep them as plain text.
+ * Implementations enforce atomicity, global ID ownership,
  * immutable conversation/entry creation, document record consistency, and detached values;
  * Session serializes commits.
  *

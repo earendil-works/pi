@@ -5,14 +5,14 @@
 //   node --conditions=source --experimental-strip-types test/examples/23-keyed-watches.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { local, method, obj, str } from "../../src/contracts/index.ts";
-import { defineState, type KeyedHandle } from "../../src/documents/index.ts";
+import { defineDocument, type KeyedHandle } from "../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 
 const context = BACKGROUND_CONTEXT;
 
 type Note = { body: string };
 
-const Notes = defineState("notes", {
+const Notes = defineDocument("notes", {
 	schema: obj({ body: str() }),
 	version: 1,
 	initial: (): Note => ({ body: "" }),
@@ -35,7 +35,7 @@ let notes: KeyedHandle<Note> | undefined;
 
 const facet = defineFacet((host) => {
 	host.serve(Notebook, (_, self) => {
-		notes = self.state(Notes);
+		notes = self.document(Notes);
 		const handle = notes;
 		return {
 			// Pinned while this attempt lives, and loaded before the object goes live.

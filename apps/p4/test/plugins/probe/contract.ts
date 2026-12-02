@@ -28,6 +28,12 @@ export const Probe = remote("probe.probe", {
 		 * dropped the image's instance, a second after it).
 		 */
 		collectsAfterImage: method(obj({}), obj({ width: num(), height: num(), collected: bool() })),
+		/**
+		 * Runs `code` as a code-mode script in a worker thread started from the worker's `WorkerRuntime.codemode` (the
+		 * release's shipped entry), its VM on the QuickJS wasm pi-codemode finds from the bundle; answers whether it
+		 * completed and its value or error, as text.
+		 */
+		script: method(obj({ code: str() }), obj({ ok: bool(), text: str() })),
 	},
 });
 

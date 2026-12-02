@@ -68,7 +68,8 @@ export interface LoadedMcpConfig {
 	projectConfig?: string;
 }
 
-const OVERRIDE_KEYS = ["enabled", "exposure", "toolExposure"];
+/** The fields a project entry without `command`, `url`, or `type` may override. */
+export const OVERRIDE_KEYS = ["enabled", "exposure", "toolExposure"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

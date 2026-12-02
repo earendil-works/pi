@@ -4,7 +4,7 @@
 //   node --conditions=source --experimental-strip-types test/examples/10-drops.ts
 import { BACKGROUND_CONTEXT, type Context } from "../../src/context/index.ts";
 import { arr, hostKind, int, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { type Link, memoryLinkPair } from "../../src/link/index.ts";
 
@@ -23,14 +23,18 @@ const Notes = remote("example.notes", {
 	methods: { add: method(obj({ text: str() }), int()), slow: method() },
 });
 
-const NotesDoc = defineState("notes", { schema: obj({ list: arr(str()) }), version: 1, initial: () => ({ list: [] }) });
+const NotesDoc = defineDocument("notes", {
+	schema: obj({ list: arr(str()) }),
+	version: 1,
+	initial: () => ({ list: [] }),
+});
 
 const facet = defineFacet<P>((host) => {
 	// Lingers for a minute after its last reference: a client that reconnects within it finds its notes again.
 	host.serve(
 		Notes,
 		(_, _principal, self) => {
-			const doc = self.state(NotesDoc);
+			const doc = self.document(NotesDoc);
 			return {
 				notes: self.derive([doc], ([d]) => d.list),
 				add: async ({ text }, ctx) => {

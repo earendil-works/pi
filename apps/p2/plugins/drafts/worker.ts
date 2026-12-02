@@ -1,9 +1,9 @@
 import { num, obj } from "@earendil-works/pi-schema";
-import { authorIdOf, canSend, defineFacet, defineState, forbidden, isGuest, isOwner } from "@p2/app/v1";
+import { authorIdOf, canSend, defineDocument, defineFacet, forbidden, isGuest, isOwner } from "@p2/app/v1";
 import { DraftStore, Drafts, DraftsByKeySchema, draftKey } from "./contract.ts";
 
 /** Restored drafts by `<conversation>:<author id>`, and the next draft's ID (in memory, for the worker's lifetime). */
-const Store = defineState("p2.drafts", {
+const Store = defineDocument("p2.drafts", {
 	schema: obj({ drafts: DraftsByKeySchema, next: num() }),
 	version: 1,
 	initial: () => ({ drafts: {}, next: 1 }),
@@ -11,7 +11,7 @@ const Store = defineState("p2.drafts", {
 
 export default defineFacet((host) => {
 	host.serve(DraftStore, (_params, self) => {
-		const store = self.state(Store);
+		const store = self.document(Store);
 		return {
 			drafts: self.derive([store], ([value]) => value.drafts),
 			add: async ({ conversation, items }, ctx) => {

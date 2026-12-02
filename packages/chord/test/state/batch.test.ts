@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, local, method, obj } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import type { Host, Reference } from "../../src/host/index.ts";
 import { constant } from "../../src/state/index.ts";
 import { Batch, type BatchError } from "../../src/state/internal.ts";
 import { delivered, framesOf, loaded, rejection } from "../support.ts";
 
-const Num = defineState("num", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Num = defineDocument("num", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 const Probe = local("app.probe", {
 	version: 1,
 	params: {},
@@ -26,7 +26,7 @@ async function probe(attempt: (host: Host, self: Reference<typeof Probe>) => Att
 	const holder: { host?: Host; reference?: Reference<typeof Probe> } = {};
 	const { host } = await loaded((h) =>
 		h.serve(Probe, (_, self) => {
-			const num = self.state(Num);
+			const num = self.document(Num);
 			return {
 				probe: self.derive([num], ([v]) => {
 					if (v.n > 0) seen.push(attempt(holder.host!, holder.reference!));
@@ -98,7 +98,7 @@ describe("reentrancy", () => {
 
 describe("delivery", () => {
 	it("reports a delivery that throws and still delivers the later frames of the commit", async () => {
-		const Other = defineState("other", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+		const Other = defineDocument("other", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 		const Two = local("app.two", {
 			version: 1,
 			params: {},
@@ -106,8 +106,8 @@ describe("delivery", () => {
 		});
 		const { host, errors } = await loaded((h) =>
 			h.serve(Two, (_, self) => {
-				const num = self.state(Num);
-				const other = self.state(Other);
+				const num = self.document(Num);
+				const other = self.document(Other);
 				return {
 					// `undefined` is no JSON: diffing it throws.
 					bad: self.derive([num], ([v]) => (v.n === 0 ? { a: 0 } : ({ a: undefined } as never))),

@@ -10,7 +10,7 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it, test } from "node:test";
 import { obj, str } from "@earendil-works/pi-schema";
-import { BACKGROUND_CONTEXT, defineFacet, defineState, local, method, record, whenLive } from "@p2/app/v1";
+import { BACKGROUND_CONTEXT, defineDocument, defineFacet, local, method, record, whenLive } from "@p2/app/v1";
 import { parseProjects } from "../../plugins/projects/config.ts";
 import { below, Projects, placeOn } from "../../plugins/projects/contract.ts";
 import { SESSIONS_OWNER, Sessions, type SessionsOwner } from "../../plugins/sessions/contract.ts";
@@ -89,7 +89,7 @@ const EarlierService = local("p2.project-service", {
 	members: { seed: method(obj({ sessions: record(str()) })) },
 });
 
-const EarlierMemberships = defineState("p2.project-sessions", {
+const EarlierMemberships = defineDocument("p2.project-sessions", {
 	schema: obj({ sessions: record(str()) }),
 	version: 1,
 	initial: () => ({ sessions: {} }),
@@ -101,7 +101,7 @@ const earlierFacet = {
 	name: "test.earlier-projects",
 	facet: defineFacet((host) => {
 		host.serve(EarlierService, (_params, self) => {
-			const memberships = self.state(EarlierMemberships);
+			const memberships = self.document(EarlierMemberships);
 			return {
 				seed: async ({ sessions }, ctx) => {
 					await memberships.change((draft) => {

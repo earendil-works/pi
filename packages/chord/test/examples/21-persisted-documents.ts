@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, local, method, obj, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Reference } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { openStore, sqliteBackend } from "../../src/store/index.ts";
@@ -15,7 +15,7 @@ import { openStore, sqliteBackend } from "../../src/store/index.ts";
 const context = BACKGROUND_CONTEXT;
 
 // A persisted singleton: loaded once when its object activates; every 20th stored change is a new base.
-const Tags = defineState("tags", {
+const Tags = defineDocument("tags", {
 	schema: obj({ tags: arr(str()) }),
 	version: 1,
 	initial: () => ({ tags: [] }),
@@ -23,7 +23,7 @@ const Tags = defineState("tags", {
 	checkpointWhen: (_value, _ops, { deltasSinceBase }) => deltasSinceBase >= 20,
 });
 // A persisted keyed document: each key loaded on its first read, then cached until idle for ten minutes.
-const Notes = defineState("notes", {
+const Notes = defineDocument("notes", {
 	schema: obj({ body: str() }),
 	version: 1,
 	initial: () => ({ body: "" }),
@@ -45,8 +45,8 @@ const Notebook = local("example.notebook", {
 const facet = defineFacet((host) => {
 	// Persisted documents need a stable identity, as tables do: a local type with empty params.
 	host.serve(Notebook, (_, self) => {
-		const tags = self.state(Tags);
-		const notes = self.state(Notes);
+		const tags = self.document(Tags);
+		const notes = self.document(Notes);
 		return {
 			tags,
 			write: async ({ id, body, tag }, ctx) => {

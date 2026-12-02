@@ -1,14 +1,5 @@
-import type {
-	AssistantImages,
-	ImageApi,
-	ImageModel,
-	ImagesContext,
-	ImagesFunction,
-	ImagesOptions,
-	TextContent,
-} from "../types.ts";
+import type { AssistantImages, ImageApi, ImageModel, ImagesContext, ImagesFunction, ImagesOptions } from "../types.ts";
 import { formatProviderError, normalizeProviderError } from "../utils/error-body.ts";
-import { readOpenRouterNativeFinishReason } from "../utils/openrouter-finish-reason.ts";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.ts";
 import { isRecord, postJsonRequest } from "./json-request.ts";
 import {
@@ -18,7 +9,7 @@ import {
 	parseOpenRouterImageUsage,
 } from "./openrouter-images-shared.ts";
 
-/** Image generation over OpenRouter's chat completions endpoint. */
+/** Image generation over OpenRouter's `POST /api/v1/images` endpoint. */
 export const generateImages: ImagesFunction<ImagesOptions> = async (
 	model: ImageModel<ImageApi>,
 	context: ImagesContext,
@@ -34,14 +25,14 @@ export const generateImages: ImagesFunction<ImagesOptions> = async (
 	};
 
 	try {
-		const url = new URL("chat/completions", `${model.baseUrl.replace(/\/+$/u, "")}/`);
-		const params = buildChatParams(model, context, options);
+		const url = new URL("images", `${model.baseUrl.replace(/\/+$/u, "")}/`);
+		const params = buildParams(model, context, options);
 		// Image generation is billed per completed image, so default to no automatic retries.
 		const body = await postJsonRequest("OpenRouter Images", url, model, params, {
 			...options,
 			maxRetries: options?.maxRetries ?? 0,
 		});
-		return parseChatResponse(body, model, output);
+		return parseResponse(body, model, output);
 	} catch (error) {
 		output.stopReason = options?.signal?.aborted ? "aborted" : "error";
 		output.errorMessage = formatProviderError(normalizeProviderError(error));
@@ -49,74 +40,64 @@ export const generateImages: ImagesFunction<ImagesOptions> = async (
 	}
 };
 
-function buildChatParams(model: ImageModel<ImageApi>, context: ImagesContext, options?: ImagesOptions) {
-	const content = context.input.map((item) =>
-		item.type === "text"
-			? { type: "text" as const, text: sanitizeSurrogates(item.text) }
-			: { type: "image_url" as const, image_url: { url: `data:${item.mimeType};base64,${item.data}` } },
-	);
-	const imageConfig = {
-		...(options?.aspectRatio ? { aspect_ratio: options.aspectRatio } : {}),
-		...(options?.size ? { image_size: options.size } : {}),
-	};
+function buildParams(model: ImageModel<ImageApi>, context: ImagesContext, options?: ImagesOptions) {
+	const promptParts: string[] = [];
+	const inputReferences: Array<{ type: "image_url"; image_url: { url: string } }> = [];
+	for (const item of context.input) {
+		if (item.type === "text") {
+			promptParts.push(sanitizeSurrogates(item.text));
+		} else {
+			inputReferences.push({
+				type: "image_url",
+				image_url: { url: `data:${item.mimeType};base64,${item.data}` },
+			});
+		}
+	}
+	const prompt = promptParts.join("\n\n").trim();
+	if (!prompt) {
+		throw new Error("Image generation request requires a text prompt");
+	}
 	return {
 		model: model.id,
-		messages: [{ role: "user" as const, content }],
-		stream: false,
-		modalities: model.output.includes("text") ? (["image", "text"] as const) : (["image"] as const),
-		...(Object.keys(imageConfig).length > 0 ? { image_config: imageConfig } : {}),
+		prompt,
+		response_format: "b64_json" as const,
+		...(options?.aspectRatio ? { aspect_ratio: options.aspectRatio } : {}),
+		...(options?.size ? { resolution: options.size } : {}),
+		...(inputReferences.length > 0 ? { input_references: inputReferences } : {}),
 	};
 }
 
-function parseChatResponse(body: unknown, model: ImageModel<ImageApi>, output: AssistantImages): AssistantImages {
+function parseResponse(body: unknown, model: ImageModel<ImageApi>, output: AssistantImages): AssistantImages {
 	if (!isRecord(body)) return failImageResult(output, "Provider returned an unexpected response");
 
-	if (typeof body.id === "string" && body.id.length > 0) {
-		output.responseId = body.id;
-	}
-	const usage = parseOpenRouterImageUsage(body.usage, model);
+	const usage = parseOpenRouterImageUsage(body.usage, model, { allowDirectCostWithoutByok: true });
 	if (usage) output.usage = usage;
 
-	const choice = Array.isArray(body.choices) && isRecord(body.choices[0]) ? body.choices[0] : undefined;
-	if (!choice) {
-		return failImageResult(output, parseOpenRouterError(body.error) ?? "Provider returned no choices");
+	const responseError = parseOpenRouterError(body.error);
+	if (responseError) return failImageResult(output, responseError);
+
+	if (!Array.isArray(body.data) || body.data.length === 0) {
+		return failImageResult(output, "Provider returned no images");
 	}
 
-	const choiceError = parseOpenRouterError(choice.error) ?? parseOpenRouterError(body.error);
-	if (choiceError) {
-		return failImageResult(output, choiceError);
-	}
-
-	const finishReason = typeof choice.finish_reason === "string" ? choice.finish_reason : undefined;
-	if (finishReason && finishReason !== "stop" && finishReason !== "end") {
-		const nativeReason = readOpenRouterNativeFinishReason(choice);
-		return failImageResult(
-			output,
-			nativeReason && nativeReason !== finishReason
-				? `Provider finish_reason: ${finishReason} (native_finish_reason: ${nativeReason})`
-				: `Provider finish_reason: ${finishReason}`,
-		);
-	}
-
-	const message = isRecord(choice.message) ? choice.message : undefined;
-	if (typeof message?.content === "string" && message.content.length > 0) {
-		output.output.push({ type: "text", text: message.content } satisfies TextContent);
-	}
-
-	if (Array.isArray(message?.images)) {
-		for (const image of message.images) {
-			if (!isRecord(image)) continue;
-			const imageUrl =
-				typeof image.image_url === "string"
-					? image.image_url
-					: isRecord(image.image_url) && typeof image.image_url.url === "string"
-						? image.image_url.url
-						: undefined;
-			if (!imageUrl) continue;
-			const parsed = parseDataUrl(imageUrl);
-			if (parsed) output.output.push(parsed);
+	const images: AssistantImages["output"] = [];
+	for (const item of body.data) {
+		if (!isRecord(item) || typeof item.b64_json !== "string" || item.b64_json.length === 0) continue;
+		const dataUrl = parseDataUrl(item.b64_json);
+		if (dataUrl) {
+			images.push(dataUrl);
+			continue;
 		}
+		// OpenRouter omits `media_type` when it cannot determine the format; guessing one would mislabel the image.
+		const mimeType = typeof item.media_type === "string" ? item.media_type.trim() : "";
+		if (!mimeType) return failImageResult(output, "Provider returned an image without a media type");
+		images.push({ type: "image", mimeType, data: item.b64_json });
 	}
+
+	if (images.length === 0) {
+		return failImageResult(output, "Provider returned no inline image data");
+	}
+	output.output = images;
 
 	return output;
 }

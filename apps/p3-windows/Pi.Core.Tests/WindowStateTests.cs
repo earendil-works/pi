@@ -6,13 +6,15 @@
 // latest navigation ends without a commit, also when another one replaced the first, and is dropped by a commit or a
 // hello in another version; a hello in another version covers a shown page, one in the app's changes nothing; the
 // page's controls count only with the current document's number or a later one; a replaced navigation's commit gives
-// no number and its end changes the state in nothing (an error page's commit gives none either: PageHost); the
-// window lost its Pi, and signs in again, once no navigation is under way, when the latest navigation failed as if
-// the Pi were gone and left no numbered document, or when the document there was cut off before it was shown, in
-// either order of its failure and a navigation away from it; a download does not itself sign in; each reachable
-// state's debug string and progress indicator, in the macOS app's words; and which navigation counts
-// (NavigationIds.cs): the latest of this sign-in, none of an earlier one, and whether the navigation that committed
-// the document there failed before it was shown.
+// no number and its end changes the state in nothing (an error page's commit gives none either: PageModel); a document
+// a replaced navigation left there is numbered when it is asked again, once no navigation is under way; the window
+// lost its Pi, and signs in again, once no navigation is under way, when the latest navigation failed as if the Pi
+// were gone and left no numbered document, or when the document there was cut off before it was shown; a download
+// does not itself sign in; each reachable state's debug string and progress indicator, in the macOS app's words; the
+// owner link is in no state's or event's text; and which navigation counts (NavigationIds.cs): the latest of this
+// sign-in, none of an earlier one, whether the navigation that committed the document there failed before it was
+// shown, and whether that document can be asked again. The events in the order WebView2 raises them, through the
+// production glue: PageModelTests.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -72,6 +74,21 @@ public sealed class WindowStateTests
 
 	static WindowEvent Ready(long sequence) => new WindowEvent.Ready(sequence);
 
+	/// <summary>
+	/// Navigation ids where navigation 1 committed the document there and 2 is the latest; navigation 2 failed as if the
+	/// Pi were gone if <paramref name="latestUnreachable"/>, navigation 1 if <paramref name="cutOff"/>.
+	/// </summary>
+	static NavigationIds Ids(bool latestUnreachable, bool cutOff)
+	{
+		var ids = new NavigationIds();
+		ids.Started(1);
+		ids.Committed(1, errorPage: false);
+		ids.Started(2);
+		if (cutOff) ids.Failed(1);
+		if (latestUnreachable) ids.Failed(2);
+		return ids;
+	}
+
 	static readonly WindowEvent Started = new WindowEvent.NavigationStarted();
 	static readonly WindowEvent Ended = new WindowEvent.NavigationEnded(Replaced: false);
 	static readonly WindowEvent Replaced = new WindowEvent.NavigationEnded(Replaced: true);
@@ -129,97 +146,50 @@ public sealed class WindowStateTests
 		foreach (var @event in new[] { Started, new WindowEvent.Committed(null), Ended })
 			state = WindowStates.Next(state, @event).State;
 		Assert.AreEqual(Loading(null), state);
-		Assert.IsTrue(WindowStates.LostThePi(state, latestUnreachable: true, cutOff: false));
+		Assert.IsTrue(WindowStates.LostThePi(state, Ids(latestUnreachable: true, cutOff: false)));
 		// The owner link's load failed with no commit.
-		Assert.IsTrue(WindowStates.LostThePi(Loading(null), latestUnreachable: true, cutOff: false));
+		Assert.IsTrue(WindowStates.LostThePi(Loading(null), Ids(latestUnreachable: true, cutOff: false)));
 		// A navigation that ends in a download, also with a status as if the Pi were gone, commits nothing: the document
 		// stays, shown or covered.
 		state = Loading(4);
 		foreach (var @event in new[] { Started, Ended }) state = WindowStates.Next(state, @event).State;
 		Assert.AreEqual(Loading(4), state);
-		Assert.IsFalse(WindowStates.LostThePi(state, latestUnreachable: true, cutOff: false));
-		Assert.IsFalse(WindowStates.LostThePi(Shown(4), latestUnreachable: true, cutOff: false));
+		Assert.IsFalse(WindowStates.LostThePi(state, Ids(latestUnreachable: true, cutOff: false)));
+		Assert.IsFalse(WindowStates.LostThePi(Shown(4), Ids(latestUnreachable: true, cutOff: false)));
 		// A document cut off: its own navigation failed (Astra, Opus, Fable, review of the numbers, rounds 2 to 4); not
 		// while a navigation is under way, whose end decides.
-		Assert.IsTrue(WindowStates.LostThePi(Loading(4), latestUnreachable: true, cutOff: true));
-		Assert.IsTrue(WindowStates.LostThePi(Loading(4), latestUnreachable: false, cutOff: true));
-		Assert.IsFalse(WindowStates.LostThePi(Loading(4, navigating: true), latestUnreachable: false, cutOff: true));
-		Assert.IsFalse(WindowStates.LostThePi(Loading(null, navigating: true), latestUnreachable: true, cutOff: false));
+		Assert.IsTrue(WindowStates.LostThePi(Loading(4), Ids(latestUnreachable: true, cutOff: true)));
+		Assert.IsTrue(WindowStates.LostThePi(Loading(4), Ids(latestUnreachable: false, cutOff: true)));
+		Assert.IsFalse(WindowStates.LostThePi(Loading(4, navigating: true), Ids(latestUnreachable: false, cutOff: true)));
+		Assert.IsFalse(
+			WindowStates.LostThePi(Loading(null, navigating: true), Ids(latestUnreachable: true, cutOff: false)));
 		// It said ready before: it is on screen and stays.
-		Assert.IsFalse(WindowStates.LostThePi(Shown(4), latestUnreachable: false, cutOff: true));
+		Assert.IsFalse(WindowStates.LostThePi(Shown(4), Ids(latestUnreachable: false, cutOff: true)));
 		// A failure that is no sign of a Pi gone (cancelled) leaves a document with no number covered, as before.
-		Assert.IsFalse(WindowStates.LostThePi(Loading(null), latestUnreachable: false, cutOff: false));
+		Assert.IsFalse(WindowStates.LostThePi(Loading(null), Ids(latestUnreachable: false, cutOff: false)));
 		foreach (var before in BeforeADocument)
-			Assert.IsFalse(WindowStates.LostThePi(before, latestUnreachable: true, cutOff: true), before.ToString());
+			Assert.IsFalse(WindowStates.LostThePi(before, Ids(latestUnreachable: true, cutOff: true)), before.ToString());
 	}
 
 	[TestMethod]
-	public void ADocumentCutOffBeforeItSaidReadySignsInOnceNoNavigationIsUnderWayInEitherOrder()
+	public void ADocumentAReplacedNavigationLeftIsNumberedWhenAskedAgainOnceNoNavigationIsUnderWay()
 	{
-		// As PageHost: the document committed by navigation 1 is numbered 4; navigation 2 starts from it and ends
-		// without a commit (a download); navigation 1's load fails as if the Pi were gone, before or after 2 ended.
-		var ids = new NavigationIds();
-		WindowState state = Loading(null, navigating: true);
-		bool lost = false;
-		void Handle(WindowEvent @event)
-		{
-			state = WindowStates.Next(state, @event).State;
-			if (state is WindowState.Shown) ids.DocumentShown();
-		}
-		void Start(ulong id)
-		{
-			ids.Started(id);
-			Handle(Started);
-		}
-		void End(ulong id, bool unreachable)
-		{
-			bool latest = ids.IsLatest(id);
-			if (unreachable) ids.Failed(id);
-			Handle(new WindowEvent.NavigationEnded(!latest));
-			lost = WindowStates.LostThePi(state, latest && unreachable, ids.DocumentCutOff);
-		}
-		void Begin()
-		{
-			ids.Forget();
-			state = Loading(null, navigating: true);
-			lost = false;
-			ids.Started(1);
-			ids.Committed(1);
-			Handle(new WindowEvent.Committed(4));
-			Start(2);
-		}
-
-		Begin();
-		End(1, unreachable: true);
-		Assert.IsFalse(lost, "navigation 2 is under way");
-		End(2, unreachable: false);
-		Assert.IsTrue(lost, "the failure first");
-
-		Begin();
-		End(2, unreachable: false);
-		Assert.IsFalse(lost);
-		End(1, unreachable: true);
-		Assert.IsTrue(lost, "the end of navigation 2 first");
-
-		// It said ready meanwhile: shown, and its navigation's failure cuts nothing off, before or later.
-		Begin();
-		End(1, unreachable: true);
-		Handle(Ready(4));
-		End(2, unreachable: false);
-		Assert.AreEqual(Shown(4), state);
-		Assert.IsFalse(lost);
-		Assert.IsFalse(ids.DocumentCutOff);
-		Begin();
-		End(2, unreachable: false);
-		Handle(Ready(4));
-		End(1, unreachable: true);
-		Assert.IsFalse(lost);
-		// Covered again by a hello in another version: a later end finds nothing cut off (Astra, Opus, review of the
-		// numbers, round 4: the failure stayed recorded).
-		Handle(new WindowEvent.Hello(HostBridge.Version + 1));
-		Start(3);
-		End(3, unreachable: true);
-		Assert.IsFalse(lost);
+		var asked = new WindowEvent.AskedAgain(7);
+		AssertNext(Loading(null), asked, Loading(7), Nothing);
+		// Anywhere else nothing changes: a navigation under way decides, a numbered document has its number.
+		foreach (var (state, _, _, _) in Table.Where(row => row.State != Loading(null)))
+			AssertNext(state, asked, state, Nothing);
+		// Asked only with no navigation under way, no number, and a document a navigation of this sign-in committed.
+		var askable = new NavigationIds();
+		askable.Started(1);
+		askable.Started(2);
+		askable.Committed(1, errorPage: false);
+		Assert.IsTrue(WindowStates.AsksAgain(Loading(null), askable));
+		Assert.IsFalse(WindowStates.AsksAgain(Loading(null, navigating: true), askable));
+		Assert.IsFalse(WindowStates.AsksAgain(Loading(4), askable));
+		Assert.IsFalse(WindowStates.AsksAgain(Shown(4), askable));
+		foreach (var before in BeforeADocument) Assert.IsFalse(WindowStates.AsksAgain(before, askable));
+		Assert.IsFalse(WindowStates.AsksAgain(Loading(null), new NavigationIds()), "nothing committed");
 	}
 
 	[TestMethod]
@@ -297,13 +267,16 @@ public sealed class WindowStateTests
 		// Only a failure of the navigation that committed the document there cuts it off, also once it was replaced.
 		ids.Failed(2);
 		Assert.IsFalse(ids.DocumentCutOff, "nothing committed yet");
-		ids.Committed(2);
+		Assert.IsTrue(ids.LatestUnreachable);
+		ids.Committed(2, errorPage: false);
 		ids.Failed(1);
 		Assert.IsFalse(ids.DocumentCutOff, "1 committed nothing");
 		ids.Started(3);
+		Assert.IsFalse(ids.LatestUnreachable, "3 is the latest now");
 		ids.Failed(2);
 		Assert.IsTrue(ids.DocumentCutOff, "2 committed it, 3 is the latest");
-		ids.Committed(3);
+		Assert.IsFalse(ids.LatestUnreachable);
+		ids.Committed(3, errorPage: false);
 		Assert.IsFalse(ids.DocumentCutOff, "a new document");
 		ids.Failed(3);
 		Assert.IsTrue(ids.DocumentCutOff);
@@ -315,5 +288,36 @@ public sealed class WindowStateTests
 		ids.Forget();
 		Assert.IsFalse(ids.IsLatest(3));
 		Assert.IsFalse(ids.DocumentCutOff);
+		Assert.IsFalse(ids.LatestUnreachable);
+	}
+
+	[TestMethod]
+	public void OnlyADocumentANavigationOfThisSignInCommittedThatIsNoErrorPageCanBeAskedAgain()
+	{
+		var ids = new NavigationIds();
+		ids.Started(1);
+		ids.Committed(1, errorPage: false);
+		Assert.IsTrue(ids.DocumentAskable, "under way when it committed");
+		ids.Committed(1, errorPage: true);
+		Assert.IsFalse(ids.DocumentAskable, "an error page never answers");
+		ids.Ended(1);
+		ids.Committed(1, errorPage: false);
+		Assert.IsFalse(ids.DocumentAskable, "1 ended: a commit of it now is none of this sign-in's");
+		ids.Forget();
+		ids.Committed(2, errorPage: false);
+		Assert.IsFalse(ids.DocumentAskable, "2 started before the sign-in");
+	}
+
+	[TestMethod]
+	public void NoStateOrEventSaysTheOwnerLinkInItsText()
+	{
+		var link = new Uri("https://pi-stand-in.example/index.html?secret=owner");
+		object[] carriers =
+		[
+			new WindowState.Measuring(Pi, link), new WindowEvent.SignedIn(Pi, link, AlreadyMeasured: true),
+			new WindowEffect.Load(link), new PiConnection(Pi, link),
+		];
+		foreach (var carrier in carriers)
+			Assert.IsFalse(carrier.ToString()!.Contains("secret", StringComparison.Ordinal), carrier.GetType().Name);
 	}
 }

@@ -10,7 +10,7 @@
 import type { Context } from "../../context/index.ts";
 import { arr, bool, local, map, method, num, obj, oneOf, opt, str, unknown } from "../../contracts/index.ts";
 import type { Principal } from "../../data/index.ts";
-import { defineState } from "../../documents/index.ts";
+import { defineDocument } from "../../documents/index.ts";
 import { defineFacet, type Facet } from "../../host/index.ts";
 import type { JsonValue } from "../../json.ts";
 import {
@@ -79,7 +79,7 @@ export const SignIns = local("chord.app.sign-ins", {
 export const SIGN_IN_COOKIE = "chord-sign-in";
 
 /** The stored sign-ins: by id, each with its secret's hash and its principal (as JSON text: any of the app's). */
-const SignInsDocument = defineState("chord.app.sign-ins", {
+const SignInsDocument = defineDocument("chord.app.sign-ins", {
 	schema: obj({
 		signIns: map(
 			obj({
@@ -133,7 +133,7 @@ export function createSignIns<P extends Principal>(cookieSecret: string, limits:
 function signInsFacet<P extends Principal>(cookieSecret: string, ephemeral: EphemeralSignIns): Facet<P> {
 	return defineFacet<P>((host) =>
 		host.serve(SignIns, (_params, self) => {
-			const document = self.state(SignInsDocument);
+			const document = self.document(SignInsDocument);
 			const change = (fn: (signIns: Record<string, { lastUsed: number }>) => void, context: Context) =>
 				// Not awaited by authentication: the request goes on; a write that fails is made again by a later request.
 				void document.change((draft) => fn(draft.signIns), context).catch(() => {});

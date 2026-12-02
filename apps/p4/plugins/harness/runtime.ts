@@ -41,6 +41,7 @@ import {
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
 import { AgentParts, type Plugins } from "./agent-parts.ts";
+import { sessionCodemode, workerSandbox } from "./codemode.ts";
 import { effectsOf } from "./effects.ts";
 import { type OpenSession, openSession } from "./session.ts";
 import { ConversationSettings } from "./settings.ts";
@@ -250,12 +251,13 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			context,
 		);
 		const session = openSession(runtime, sources.holding, settings.location);
+		const codemode = sessionCodemode(() => workerSandbox(runtime.codemode));
 		close = async () => {
 			await durable.close(context);
 			session.release();
 			cancel();
 		};
-		const own = { before: [], after: [createFitImagesExtension(runtime.images)] };
+		const own = { before: [codemode], after: [createFitImagesExtension(runtime.images)] };
 		parts = new AgentParts(
 			registry,
 			session.session,

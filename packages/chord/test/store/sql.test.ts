@@ -1,7 +1,11 @@
-// SQL text (slice 6a §8): quoted names, the DDL of tables and indexes, and the statements of a table.
+// SQL text (slice 6a §8): quoted names, the DDL of tables and indexes, and the statements of a table; the read of many
+// keys by one bound JSON array searches the primary key once per key, on Node's SQLite and on workerd's Durable Object
+// SQLite (ERNDL-1382).
 
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { describe, expect, it } from "vitest";
 import { bool, int, num, obj, opt, str } from "../../src/contracts/index.ts";
+import type { SqliteValue } from "../../src/sqlite/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { json } from "../../src/store/json-column.ts";
 import { createIndexSql, createTableSql, dropIndexSql, quote, TableSql, tableSqlName } from "../../src/store/sql.ts";
@@ -19,6 +23,12 @@ const T = defineTable("edits", {
 	},
 	key: ["id"],
 });
+
+/** A key of two columns, a text and an integer (`WITHOUT ROWID`). */
+const Pairs = defineTable("pairs", { version: 1, columns: { a: str(), n: int(), v: int() }, key: ["a", "n"] });
+
+/** A key of one integer column: the rowid. */
+const Numbered = defineTable("numbered", { version: 1, columns: { n: int(), v: int() }, key: ["n"] });
 
 describe("names", () => {
 	it("renders <host kind>:<object type>:<table>, quoted", () => {
@@ -67,6 +77,14 @@ describe("statements", () => {
 		);
 		expect(sql.get).toBe('SELECT "id", "at", "x", "b", "note", "meta", "meta$v" FROM "t" WHERE "id" = ?');
 		expect(sql.delete).toBe('DELETE FROM "t" WHERE "id" = ?');
+		expect(sql.getManyColumns(["id", "at"])).toBe(
+			'SELECT j.key AS "~at", t."id", t."at" FROM json_each(?) AS j JOIN "t" AS t ON t."id" = json_extract(j.value, \'$[0]\')',
+		);
+		const pairs = new TableSql("p", Pairs.columns, Pairs.rows.physical, Pairs.key);
+		expect(pairs.getManyColumns(["a", "n", "v"])).toBe(
+			'SELECT j.key AS "~at", t."a", t."n", t."v" FROM json_each(?) AS j JOIN "p" AS t ' +
+				"ON t.\"a\" = json_extract(j.value, '$[0]') AND t.\"n\" = json_extract(j.value, '$[1]')",
+		);
 	});
 
 	it("stamps a json column's version with its value, NULL with a clear", () => {
@@ -100,5 +118,122 @@ describe("statements", () => {
 			sql: 'DELETE FROM "t" WHERE ("id" >= ? AND "id" < ?)',
 			params: ["a", "b"],
 		});
+	});
+});
+
+/** The tables `getManyColumns` reads, each holding a row for keys 0 to 1,999. */
+const MANY = [
+	{ table: T, row: (at: number) => ({ id: `k${at}`, x: 1, b: true, meta: {} }), key: (at: number) => [`k${at}`] },
+	{ table: Pairs, row: (at: number) => ({ a: "w", n: at, v: 1 }), key: (at: number) => ["w", at] },
+	{ table: Numbered, row: (at: number) => ({ n: at, v: 1 }), key: (at: number) => [at] },
+];
+
+/** The plan of each table's read of many keys: the array scanned, the table searched by its primary key. */
+const PLANS = [
+	["SCAN j VIRTUAL TABLE INDEX 1:", "SEARCH t USING PRIMARY KEY (id=?)"],
+	["SCAN j VIRTUAL TABLE INDEX 1:", "SEARCH t USING PRIMARY KEY (a=? AND n=?)"],
+	["SCAN j VIRTUAL TABLE INDEX 1:", "SEARCH t USING INTEGER PRIMARY KEY (rowid=?)"],
+];
+
+/** A statement of a probe and its values. */
+type Statement = { readonly sql: string; readonly params: readonly SqliteValue[] };
+
+type Rows = readonly { readonly [column: string]: unknown }[];
+
+/** The reads of a probe, by name. */
+type Reads<T> = { readonly plan: T; readonly two: T; readonly all: T; readonly missing: T };
+
+/**
+ * One probe of `getManyColumns` on table `t`: its DDL and rows, then its plan and its reads of two keys (a commit of
+ * two rows), of 2,000 keys (more than any adapter's bound variables) and of a key with no row before one with a row.
+ */
+function manyProbe({ table, row, key }: (typeof MANY)[number]): { setup: Statement[]; reads: Reads<Statement> } {
+	const sql = new TableSql("t", table.columns, table.rows.physical, table.key);
+	const many = sql.getManyColumns(table.key);
+	const keys = (count: number) => JSON.stringify(Array.from({ length: count }, (_, at) => key(at)));
+	return {
+		setup: [
+			{ sql: createTableSql("t", table.record, table.key), params: [] },
+			...Array.from({ length: 2000 }, (_, at) => ({ sql: sql.put, params: table.rows.put(row(at), 1).params })),
+		],
+		reads: {
+			plan: { sql: `EXPLAIN QUERY PLAN ${many}`, params: [keys(2)] },
+			two: { sql: many, params: [keys(2)] },
+			all: { sql: many, params: [keys(2000)] },
+			missing: { sql: many, params: [JSON.stringify([key(5000), key(3)])] },
+		},
+	};
+}
+
+/** What a probe's reads answered: the plan's steps, and each read's rows by their places in its array. */
+function manyAnswers({ plan, two, all, missing }: Reads<Rows>) {
+	return {
+		plan: plan.map(({ detail }) => detail),
+		two: two.map((row) => row["~at"]),
+		all: all.every((row, at) => row["~at"] === at) ? all.length : "out of order",
+		missing: missing.map((row) => row["~at"]),
+	};
+}
+
+/** The answers every probe must give, with its table's plan. */
+const ANSWERS = { two: [0, 1], all: 2000, missing: [1] };
+
+describe("the read of many keys", () => {
+	it("searches the primary key once per key, any count by one bound value (Node's SQLite)", async () => {
+		for (const [at, probe] of MANY.entries()) {
+			const db = await openNodeSqliteDatabase(":memory:");
+			const { setup, reads } = manyProbe(probe);
+			for (const { sql, params } of setup) await db.run(sql, ...params);
+			const read = ({ sql, params }: Statement): Promise<Rows> => db.all(sql, ...params);
+			const answers = {
+				plan: await read(reads.plan),
+				two: await read(reads.two),
+				all: await read(reads.all),
+				missing: await read(reads.missing),
+			};
+			expect(manyAnswers(answers)).toEqual({ ...ANSWERS, plan: PLANS[at] });
+			await db.close();
+		}
+	});
+
+	// workerd's Durable Object SQLite, the supported adapter that bounds a statement's variables (ERNDL-1382: a read of
+	// two keys padded to 128 failed there); about a second alone to start workerd.
+	it("is the same on a Durable Object's SQLite in workerd", { timeout: 60_000 }, async () => {
+		const script = `export class Db {
+			constructor(ctx) { this.sql = ctx.storage.sql; }
+			async fetch(request) {
+				const { setup, reads } = await request.json();
+				for (const { sql, params } of setup) this.sql.exec(sql, ...params);
+				const answers = {};
+				for (const [name, { sql, params }] of Object.entries(reads)) answers[name] = this.sql.exec(sql, ...params).toArray();
+				return Response.json(answers);
+			}
+		}
+		export default { fetch: (request, env) => env.DB.get(env.DB.idFromName(new URL(request.url).pathname)).fetch(request) };`;
+		const mf = new Miniflare(
+			convertV4MiniflareOptions({
+				workers: [
+					{
+						name: "many",
+						modules: [{ type: "ESModule", path: "many.mjs", contents: script }],
+						compatibilityDate: "2026-10-01",
+						durableObjects: { DB: { className: "Db", useSQLite: true } },
+					},
+				],
+			}),
+		);
+		try {
+			for (const [at, probe] of MANY.entries()) {
+				const answer = await mf.dispatchFetch(`http://chord/${at}`, {
+					method: "POST",
+					body: JSON.stringify(manyProbe(probe)),
+				});
+				// The object's JSON answer: the rows of each read.
+				const reads = (await answer.json()) as Reads<Rows>;
+				expect(manyAnswers(reads)).toEqual({ ...ANSWERS, plan: PLANS[at] });
+			}
+		} finally {
+			await mf.dispose();
+		}
 	});
 });

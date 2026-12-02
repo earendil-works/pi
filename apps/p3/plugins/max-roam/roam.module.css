@@ -52,13 +52,6 @@
 	color: var(--semantic-color-text-weak);
 }
 
-.createError {
-	margin: 0 0 var(--semantic-dimension-space-gap-small);
-	color: var(--semantic-color-text-primary-negative);
-	font: var(--semantic-typography-ui-secondary);
-	text-align: center;
-}
-
 /* A session thing's view in the grid (a note, a canvas): it scrolls within its cell. */
 .thingView {
 	block-size: 100%;

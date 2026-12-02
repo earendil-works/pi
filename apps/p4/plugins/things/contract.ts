@@ -8,13 +8,25 @@
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
 // authors import only `/v1`; the things plugin's own tests import `/v1` first (testing.md).
 
-import { lit, obj, type Static, str, union } from "@earendil-works/p4/v1";
+import { lit, obj, oneOf, type Static, str, union } from "@earendil-works/p4/v1";
 
-/** The workspace family's kind: every workspace's own thing is of it. */
+/** The `Workspace` contract's name: the kind a workspace's own tick rows are of (a workspace is no thing). */
 export const WORKSPACE_KIND = "things.workspace";
+
+/**
+ * A view id's characters, as a pattern (view ids appear in addresses: `?view=`, a Super Admin tab's `~v.<view>`): the
+ * one rule the page's `VIEW_ID` and `HomeDefault.setView` check.
+ */
+export const VIEW_ID_PATTERN = "^[a-z0-9][a-z0-9._-]{0,63}$";
 
 /** The prefix of the things layer's reserved names: a kind's or tick's own name never holds it. */
 export const RESERVED = "@";
+
+/** Whom a tick can be given: the agents (the agents party, one session's agents), people, or both. */
+export const TickFor = oneOf("agents", "people", "all");
+
+/** Whom a tick can be given (see `TickFor`). */
+export type TickFor = Static<typeof TickFor>;
 
 /** The things plugin's package name: the source of what it writes itself (Pi, the owner's person). */
 export const THINGS_PLUGIN = "@earendil-works/p4-things";

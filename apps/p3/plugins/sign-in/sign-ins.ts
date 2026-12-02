@@ -6,7 +6,7 @@
 
 import {
 	type Context,
-	defineState,
+	defineDocument,
 	defineTable,
 	eq,
 	type FacetHost,
@@ -87,7 +87,7 @@ type StoredSignIn = Static<typeof StoredSignIn>;
  * `SignInsTable` once at the start and emptied (the schema stays as stored, decision 125). Exported for that move's
  * test.
  */
-export const SignInsDocument = defineState("p3.sign-ins", {
+export const SignInsDocument = defineDocument("p3.sign-ins", {
 	schema: obj({
 		cookie: obj({ id: str(), secret: str() }),
 		signIns: map(StoredSignIn),
@@ -107,7 +107,7 @@ type Known = { readonly hash: string; readonly principal: P3Principal; lastUsed:
 /** Serves `SignIns` on `host` (a host-lifetime object: its contributions live from the load on). */
 export function serveSignIns(host: FacetHost<P3Principal>): void {
 	host.serve(SignIns, (_params, self) => {
-		const document = self.state(SignInsDocument);
+		const document = self.document(SignInsDocument);
 		const table = self.table(SignInsTable);
 		/** The cookie's key, `undefined` until the first issue wrote it: no cookie is read before. */
 		const key = (): Key | undefined => {

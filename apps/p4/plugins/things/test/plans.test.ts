@@ -1,8 +1,8 @@
 // The plans of the things store's named queries (testing.md rule 5), as SQLite runs them: each read (its first page and
 // the page after a bookmark) searches the index its comment names, or the key, with no temporary B-tree; the reads of
-// the writes that look rows up (an unlink that removes the thing, the cleanup by source, a tick set, a workspace's
-// removal) search an index too. No table of the store is read whole (what is due after a commit is Chord's persisted
-// jobs). The notes store's queries are checked with their plugin.
+// the writes that look rows up (an unlink that removes the thing, the cleanup by source, a tick set, an invite made and
+// a guest's redemption, a workspace's removal) search an index too. No table of the store is read whole (what is due
+// after a commit is Chord's persisted jobs). The notes store's queries are checked with their plugin.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -41,10 +41,7 @@ describe("the plans of the things store's queries", () => {
 			const by: Source = { kind: "plugin", plugin: "test" };
 			const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 			const plain = (name: string, parent: string) =>
-				things.make(
-					{ kind: "things.workspace", familyMember: "things.plain", workspace: parent, name, input: {}, by },
-					context,
-				);
+				things.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by }, context);
 			const team = await plain("team", pi);
 			await plain("other", pi);
 			const ann = await things.createPerson({ name: "Ann", madeBy: by }, context);
@@ -87,6 +84,7 @@ describe("the plans of the things store's queries", () => {
 			await notes.add({ notebook, text: "b", author: { kind: "server" } }, context);
 			await notes.setOrder({ notebook, order: "oldest" }, context);
 			const people = await host.get(People, {}, context);
+			await things.setHomeView({ view: "test.home" }, context);
 			const T = "things.store:things";
 			const cases: readonly (readonly [string, readonly Read[], string | undefined])[] = [
 				["things.one", first(things.things.one, { thing: ids[0]! }), undefined],
@@ -122,6 +120,7 @@ describe("the plans of the things store's queries", () => {
 					`${T}.group-members:by_person`,
 				],
 				["groupMembers.of", first(things.groupMembers.of, { group, person: ann }), undefined],
+				["home.one", first(things.home.one, {}), undefined],
 				["notes.of newest", pages(notes.notes.of, { notebook, order: "newest" }), "notes.store:notes.rows:by_time"],
 				["notes.of oldest", pages(notes.notes.of, { notebook, order: "oldest" }), "notes.store:notes.rows:by_time"],
 				["orders.of", first(notes.orders.of, { notebook }), undefined],
@@ -135,9 +134,16 @@ describe("the plans of the things store's queries", () => {
 				() => things.deleteEverythingFrom({ source: by }, context),
 				() =>
 					things.setTick(
-						{ workspace: team, thing: team, party: { kind: "everyone" }, tick: "link", gives: true, source: by },
+						{ workspace: team, thing: team, party: { kind: "everyone" }, tick: "link", gives: true },
 						context,
 					),
+				// An invite made (its sweep: the expired links, oldest first) and a guest's redemption (the Guests group by
+				// manager and outside).
+				() => things.createInvite({ workspace: team, name: "x", role: "guest", by }, context),
+				async () => {
+					const link = await things.createInvite({ workspace: team, name: "y", role: "guest", by }, context);
+					await things.redeemInvite({ link }, context);
+				},
 				async () => {
 					await things.removeWorkspace({ workspace: team }, context);
 					await eventually(
@@ -155,6 +161,16 @@ describe("the plans of the things store's queries", () => {
 					}
 				}
 			}
+			// A guest's redemption finds the Guests group by both its manager and `outside` (index `outside_of`), never
+			// through the workspace's other groups.
+			const guestPlans = await plansOf(async () => {
+				const link = await things.createInvite({ workspace: other, name: "z", role: "guest", by }, context);
+				await things.redeemInvite({ link }, context);
+			});
+			assert.ok(
+				guestPlans.some((plan) => plan.some((step) => step.includes("outside_of (managedByKey=? AND outside=?)"))),
+				guestPlans.map((plan) => plan.join(" | ")).join("\n"),
+			);
 			// Of everything read since the start, no table of the store is read whole.
 			const scans = [...ever].filter(
 				(sql) => sql.includes(`"${T}.`) && plan(sql).some((step) => /^SCAN t( |$)/.test(step)),

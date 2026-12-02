@@ -176,6 +176,16 @@ final class HeldSocket: @unchecked Sendable {
 		}
 	}
 
+	/// Whether a client still waits for an answer it left unanswered (one that gave up closed its end).
+	var isWaitedOn: Bool {
+		lock.withLock {
+			open.contains { fd in
+				var byte: UInt8 = 0
+				return recv(fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT) < 0 && errno == EWOULDBLOCK
+			}
+		}
+	}
+
 	/// Stops accepting and leaves the socket file behind, as a killed holder does.
 	func stopListening() {
 		guard lock.withLock({ () -> Bool in defer { listening = false }; return listening }) else { return }

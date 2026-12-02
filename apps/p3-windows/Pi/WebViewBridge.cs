@@ -1,96 +1,103 @@
 // The host bridge's calls into one web view (the scripts and the message rules: HostBridge in Pi.Core). It numbers the
-// values it sends: the number grows with each send and never starts again for this web view, also not at a sign-in,
-// so a number of the document before never counts for the next. The first values are the document-created script,
-// numbered 0, replaced with every change so a document that loads later starts with the current values. WebView2 adds a
-// script asynchronously, so replacements run one after another, each putting in place the values current when it runs;
-// the owner link is loaded only once no replacement is under way and the script in place has the current values
-// (`InstalledAsync`). A replacement that failed is reported to whoever awaits it (the sign-in) and does not stop the
-// next. A change goes to the document there now; each new document, when it commits, is asked for `ready` with `show`
-// (`Show`): the current values with a new number, which the window waits for. A document a page reloads itself starts
-// with whatever script is in place then; the `show` at its commit corrects it.
+// values it sends: the number grows with each send and never starts again for this web view, also not at a sign-in, so
+// a number of the document before never counts for the next. The first values are the document-created script, numbered
+// 0, kept current by FirstValuesInstaller (Pi.Core), so a document that loads later starts with the current values; the
+// owner link is loaded only once it is in place (`InstalledAsync`). A change goes to the document there now; each new
+// document, when it commits, is asked for `ready` with `show` (`Show`): the current values with a new number, taken
+// first (`TakeNumber`) so the window's model can wait for it before the show goes out. A document a page reloads itself
+// starts with whatever script is in place then; the `show` at its commit corrects it. Every script sent to the document
+// is observed, also one that fails before it returns a task: its failure goes to the window's model (PageModel) on a
+// later turn (PageHost), which decides by state what it means. An install's failure reaches the model only through the
+// owner link's load that waits for it (`InstalledAsync`); one no load waits for is tried again at the next change
+// (FirstValuesInstaller). A script that throws in the page completes with `null`, as one that found another origin
+// does, so the app cannot tell: the scripts throw only in a page that replaced what they use (README, Known limits).
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 
 namespace Pi;
 
 /// <summary>The bridge to the page in one web view: the safe areas in.</summary>
-sealed class WebViewBridge(CoreWebView2 core)
+sealed class WebViewBridge
 {
+	readonly CoreWebView2 core;
+	readonly Action<Task> script;
+	readonly FirstValuesInstaller first;
 	SafeAreas? areas;
+	Uri? origin;
 	/// <summary>The number of the values sent last: it grows with each, never starting again.</summary>
 	long sequence;
-	/// <summary>The document-created script in place: the values it gives, and its id.</summary>
-	(SafeAreas Areas, Uri Origin, string Id)? installed;
-	/// <summary>The replacement under way, or the last one: the next waits for it.</summary>
-	Task installing = Task.CompletedTask;
-
-	/// <summary>The Pi whose page gets the values: documents on other origins get none. None while signed out.</summary>
-	public Uri? Origin { get; set; }
 
 	/// <summary>
-	/// Gives <paramref name="areas"/> to the page: for documents that load from now on, and as a change now.
+	/// The bridge into <paramref name="core"/>; <paramref name="script"/> observes each script sent to the document
+	/// there (a change, a <c>show</c>).
 	/// </summary>
-	public void Update(SafeAreas areas)
+	public WebViewBridge(CoreWebView2 core, Action<Task> script)
 	{
-		this.areas = areas;
-		// Not awaited here: the sign-in awaits the installs before it loads the owner link; a failed one is tried again
-		// by the next (WebView2 fails one only when its browser process ended, and then this web view is replaced).
-		_ = Install();
-		_ = Send(HostBridge.Change);
+		this.core = core;
+		this.script = script;
+		first = new FirstValuesInstaller(
+			source => core.AddScriptToExecuteOnDocumentCreatedAsync(source).AsTask(),
+			core.RemoveScriptToExecuteOnDocumentCreated);
 	}
 
 	/// <summary>
-	/// Asks the document committed just now for <c>ready</c> (the bridge's <c>show</c>): the current values with a new
-	/// number, which it returns (none before any values or while signed out). The document's ready with that number or a
-	/// later one is the first that can count for it.
+	/// The Pi whose page gets the values: documents on other origins get none. None while signed out (then nothing is
+	/// sent; the first values' script in place stays, FirstValuesInstaller says why).
 	/// </summary>
-	public long? Show() => Send(HostBridge.Show);
-
-	/// <summary>
-	/// Numbers the current values anew and sends them to the document there as the message <paramref name="script"/>
-	/// makes; the number, none before any values or while signed out.
-	/// </summary>
-	long? Send(Func<SafeAreas, long, Uri, string> script)
+	public void Trust(Uri? trusted)
 	{
-		if (areas is null || Origin is null) return null;
-		sequence++;
-		// Fire and forget: a document that went away meanwhile gets the next document's values from the script instead.
-		_ = core.ExecuteScriptAsync(script(areas, sequence, Origin));
-		return sequence;
+		origin = trusted;
+		first.Trust(trusted);
 	}
 
 	/// <summary>
-	/// Done once no replacement is under way and the script in place gives the current values to the Pi's origin (if
-	/// both are known).
+	/// Gives <paramref name="next"/> to the page: for documents that load from now on, and as a change now (changed
+	/// values only: TitlebarLayout gives no others).
 	/// </summary>
-	public async Task InstalledAsync()
+	public void Update(SafeAreas next)
 	{
-		while (areas is not null && Origin is not null)
-		{
-			if (installing.IsCompleted && UpToDate) return;
-			// Waits for the replacement under way rather than queueing one: two waiters queueing after each other's would
-			// never see the queue end (Astra, review of the state machine).
-			await (installing.IsCompleted ? Install() : installing);
-		}
+		areas = next;
+		first.Update(next);
+		if (TakeNumber() is { } number) Send(HostBridge.Change, number);
 	}
 
-	bool UpToDate => installed is { } now && now.Areas.Equals(areas) && now.Origin == Origin;
+	/// <summary>
+	/// Numbers the current values anew: the number, none before any values or while signed out. The next send carries
+	/// it (a change, or a <c>show</c>: <see cref="Show"/>).
+	/// </summary>
+	public long? TakeNumber() => areas is null || origin is null ? null : ++sequence;
 
-	Task Install() => installing = InstallAfterAsync(installing);
+	/// <summary>
+	/// Asks the document there for <c>ready</c> (the bridge's <c>show</c>): the current values with
+	/// <paramref name="number"/>, taken from <see cref="TakeNumber"/> in this turn. The document's ready with that
+	/// number or a later one is the first that can count for it.
+	/// </summary>
+	public void Show(long number) => Send(HostBridge.Show, number);
 
-	async Task InstallAfterAsync(Task previous)
+	/// <summary>Whether the first values' script in place serves documents on <paramref name="trusted"/>.</summary>
+	public bool ScriptServes(Uri trusted) => first.Serves(trusted);
+
+	/// <summary>Done once the first values' script gives the current values to the trusted origin.</summary>
+	public Task InstalledAsync() => first.InstalledAsync();
+
+	/// <summary>
+	/// Sends the current values with <paramref name="number"/> to the document there as the message
+	/// <paramref name="message"/> makes.
+	/// </summary>
+	void Send(Func<SafeAreas, long, Uri, string> message, long number)
 	{
+		Task sent;
 		try
 		{
-			await previous;
+			// A number is given only with values and an origin, and sent in the same turn (nothing changes them
+			// meanwhile).
+			sent = core.ExecuteScriptAsync(message(areas!, number, origin!)).AsTask();
 		}
-		catch (Exception)
+		catch (Exception error)
 		{
-			// The replacement before failed: whoever awaited it saw that; this one tries again.
+			// WebView2 may refuse at once (a closed web view): the same failure as a task's.
+			sent = Task.FromException(error);
 		}
-		if (areas is not { } values || Origin is not { } origin || UpToDate) return;
-		var id = await core.AddScriptToExecuteOnDocumentCreatedAsync(HostBridge.FirstValues(values, origin));
-		if (installed is { } before) core.RemoveScriptToExecuteOnDocumentCreated(before.Id);
-		installed = (values, origin, id);
+		script(sent);
 	}
 }

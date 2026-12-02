@@ -19,6 +19,7 @@ import {
 import type { ThingsStore } from "./contract.server.ts";
 import { itemKey, type ManagedBy, partyKey, sourceKey } from "./contract.ts";
 import type { ThingFacts } from "./facts.ts";
+import { implementedName, type OwnerHistories } from "./interface.ts";
 import { type KindInfo, tickFor } from "./kind.ts";
 import { isMakeTick } from "./makes.ts";
 import { audienceOf, type KindsLookup, type PersonEntries, type TickEntry, type WorkspaceEntries } from "./rules.ts";
@@ -32,10 +33,11 @@ type KindTicks = { readonly all: readonly string[]; readonly people: readonly st
 const NO_TICKS: KindTicks = { all: [], people: [] };
 
 /**
- * The kinds of `table` (the `ThingKinds` registry's value, one generation) as `Kinds`: each kind's ticks listed once,
- * whom each is for a keyed read of its data (`tickFor`), never a scan per question.
+ * The kinds of `table` (the `ThingKinds` registry's value, one generation) as `Kinds`, with the interfaces' owners
+ * `owners` installed with it: each kind's ticks listed once, whom each is for a keyed read of its data (`tickFor`),
+ * never a scan per question; what it implements as its installed owner agrees (`implementedName`).
  */
-export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>): Kinds {
+export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>, owners: OwnerHistories): Kinds {
 	const ticks = new Map(
 		[...table].map(([kind, { value }]): [string, KindTicks] => {
 			// The ticks the things layer knows (those with a `for`): the workspace's internal ones are none of them.
@@ -55,6 +57,7 @@ export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>): Kinds
 		peopleTicksOf: (kind) => (ticks.get(kind) ?? NO_TICKS).people,
 		versionOf: (kind) => table.get(kind)?.value.contract.version ?? 0,
 		stackingOf: (kind) => table.get(kind)?.value.stacking ?? "all",
+		interfaceOf: (kind) => implementedName(table.get(kind)?.value.interface, owners),
 		info: (kind) => table.get(kind)?.value,
 	};
 }
@@ -112,9 +115,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 			const ticks = tickEntries(await readAll(q.ticks.here, { workspace: id }, ctx), kinds(), reported, ctx);
 			const entries: WorkspaceEntries = {
 				id,
-				familyMember: row.familyMember,
-				memberVersion: row.memberVersion,
-				memberFingerprint: row.memberFingerprint,
+				kind: row.kind,
 				name: row.name,
 				parent: row.parent,
 				showsThings: row.showsThings,
@@ -126,12 +127,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 				ownTicks: ticks.filter((row) => row.thing === id),
 				archived: row.archivedBy === null ? undefined : { at: row.archivedAt, by: row.archivedBy },
 			};
-			const facts = new Map(
-				links.map(({ thing, familyMember, memberVersion, memberFingerprint, name }) => [
-					thing,
-					{ name, familyMember, memberVersion, memberFingerprint },
-				]),
-			);
+			const facts = new Map(links.map(({ thing, name }) => [thing, { name }]));
 			return { entries, facts };
 		},
 		person: async (id, ctx) => {
@@ -147,14 +143,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 		group: async (group, ctx) => (await readAll(q.groups.one, { group }, ctx))[0]?.managedBy,
 		facts: async (thing, ctx) => {
 			const [row] = await readAll(q.things.one, { thing }, ctx);
-			return row === undefined
-				? undefined
-				: {
-						name: row.name,
-						familyMember: row.familyMember,
-						memberVersion: row.version,
-						memberFingerprint: row.fingerprint,
-					};
+			return row === undefined ? undefined : { name: row.name };
 		},
 	};
 }

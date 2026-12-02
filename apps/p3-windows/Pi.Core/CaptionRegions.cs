@@ -22,33 +22,33 @@ public static class CaptionRegions
 	/// <see cref="ControlMargin"/>), as rectangles that cover the rest: one horizontal band between every two edges of
 	/// the controls, and in each band the spans between the controls that cross it.
 	/// </summary>
-	public static IReadOnlyList<Rect> Of(Rect area, IReadOnlyList<Rect> controls)
+	public static IReadOnlyList<CssRect> Of(CssRect area, IReadOnlyList<CssRect> controls)
 	{
 		var holes = controls.Select(control => area.Intersect(control.Inflate(ControlMargin)))
 			.Where(hole => !hole.IsEmpty).OrderBy(hole => hole.X).ToList();
 		var edges = holes.SelectMany(hole => new[] { hole.Y, hole.Bottom })
 			.Append(area.Y).Append(area.Bottom).Distinct().Order().ToList();
-		var caption = new List<Rect>();
+		var caption = new List<CssRect>();
 		for (int i = 0; i + 1 < edges.Count; i++)
 		{
 			double top = edges[i], bottom = edges[i + 1];
 			double x = area.X;
 			foreach (var hole in holes.Where(hole => hole.Y < bottom && hole.Bottom > top))
 			{
-				if (hole.X > x) caption.Add(new Rect(x, top, hole.X - x, bottom - top));
+				if (hole.X > x) caption.Add(new CssRect(x, top, hole.X - x, bottom - top));
 				x = Math.Max(x, hole.Right);
 			}
-			if (area.Right > x) caption.Add(new Rect(x, top, area.Right - x, bottom - top));
+			if (area.Right > x) caption.Add(new CssRect(x, top, area.Right - x, bottom - top));
 		}
 		return caption;
 	}
 
 	/// <summary><paramref name="rects"/> in physical pixels, <paramref name="scale"/> of them per CSS pixel.</summary>
-	public static PhysicalRect[] Physical(IReadOnlyList<Rect> rects, double scale) =>
+	public static PhysicalRect[] Physical(IReadOnlyList<CssRect> rects, double scale) =>
 		rects.Select(rect => Physical(rect, scale)).Where(rect => rect.Width > 0 && rect.Height > 0).ToArray();
 
 	/// <summary>Each edge rounded on its own, so neighbouring rectangles still meet.</summary>
-	static PhysicalRect Physical(Rect rect, double scale)
+	static PhysicalRect Physical(CssRect rect, double scale)
 	{
 		int left = (int)Math.Round(rect.X * scale), top = (int)Math.Round(rect.Y * scale);
 		int right = (int)Math.Round(rect.Right * scale), bottom = (int)Math.Round(rect.Bottom * scale);

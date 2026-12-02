@@ -108,12 +108,14 @@ export default defineFacet((host, facet) => {
 	const tools = [
 		defineTool({
 			name: "read",
+			direct: true,
 			description: "Reads a file.",
 			parameters: obj({ path: str() }),
 			execute: async () => ({ output: [{ type: "text", text: text(20_000) }] }),
 		}),
 		defineTool({
 			name: "bash",
+			direct: true,
 			description: "Runs a command.",
 			parameters: obj({ command: str() }),
 			execute: async () => ({ output: [{ type: "text", text: text(3000) }] }),

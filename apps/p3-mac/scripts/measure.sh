@@ -1,8 +1,9 @@
 #!/bin/sh
 # Measures the app's memory and its time to the page on screen, as ERNDL-1084 decided ("How it is measured"): builds
 # the Release app, starts the two Pis it is measured on (a blank page from scripts/stand-in-pi.mjs, and p3 from this
-# checkout with a fresh data directory), runs scripts/measure.swift and stops them again. Takes the screen for a few
-# minutes: windows open and close; the Mac should be otherwise idle.
+# checkout with a fresh data directory), runs scripts/measure.swift and stops them again; once it succeeded, removes
+# them and their data stores in the app's WebKit data. Takes the screen for a few minutes: windows open and close; the
+# Mac should be otherwise idle.
 #
 #   scripts/measure.sh [runs]        (default 5 launches per page)
 set -eu
@@ -15,6 +16,12 @@ work=$(mktemp -d /tmp/pi-measure-XXXXXX)
 blank="$work/blank"
 pi="$work/p3"
 standin=""
+# The app's WebKit data store of the Pi in directory $1: its identifier as PiDataStore.swift makes it (the first 16
+# bytes of SHA-256 of `p3:` and the resolved path, as a UUID).
+store() {
+	digest=$(printf 'p3:%s' "$(cd "$1" && pwd -P)" | shasum -a 256 | cut -c1-32)
+	echo "$HOME/Library/WebKit/com.earendil.pi.dev/WebsiteDataStore/$(echo "$digest" | sed -E 's/^(.{8})(.{4})(.{4})(.{4})(.{12})$/\1-\2-\3-\4-\5/')"
+}
 cleanup() {
 	status=$?
 	if [ -n "$standin" ]; then
@@ -24,6 +31,16 @@ cleanup() {
 	if [ -d "$pi" ] && ! p3 stop --dir "$pi" >/dev/null 2>&1; then
 		echo "measure.sh: p3 on $pi did not stop" >&2
 		status=1
+	fi
+	# The run's own Pis and their stores in the app's data, once the app quit (measure.swift waits for it) and the
+	# Pis stopped; no other store (Astra, review round 22: each run left two). Kept after a failure, for its logs.
+	if [ "$status" -eq 0 ]; then
+		for directory in "$blank" "$pi"; do
+			if [ -d "$directory" ]; then rm -rf "$(store "$directory")"; fi
+		done
+		rm -rf "$work"
+	else
+		echo "measure.sh: kept $work (the Pis' logs) and the Pis' stores in the app's WebKit data" >&2
 	fi
 	exit "$status"
 }

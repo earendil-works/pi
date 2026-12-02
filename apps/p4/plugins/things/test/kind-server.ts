@@ -128,8 +128,8 @@ export async function kindServer<K extends ThingKind>(
 			return { kind: "person", id, name };
 		},
 		workspace: async (session) => {
-			const id = await things.make(
-				{ kind: "things.workspace", familyMember: "things.plain", workspace: pi, name: session, input: {}, by: BY },
+			const id = await things.makeWorkspace(
+				{ kind: "things.plain", workspace: pi, name: session, input: {}, by: BY },
 				context,
 			);
 			await things.putParty({ workspace: id, party: { kind: "agent", session }, source: BY }, context);
@@ -171,8 +171,8 @@ export async function kindServer<K extends ThingKind>(
 							thing,
 							workspace,
 							depth: 0,
-							familyMember: Kind.name,
-							familyMemberPart: undefined,
+							kind: Kind.name,
+							implements: Kind.info.interface?.name ?? "",
 							ref,
 							granted,
 						});
@@ -186,8 +186,8 @@ export async function kindServer<K extends ThingKind>(
 						},
 						location: async () => undefined,
 					};
-					// The registry's part takes any kind's held things; these are its kind's.
-					return fn(entry.part(held as unknown as readonly HeldThing[], harness), ctx, held);
+					// The registry's part takes any kind's held things; these are its kind's (a kind this helper serves has a part).
+					return fn(entry.part!(held as unknown as readonly HeldThing[], harness), ctx, held);
 				},
 				context,
 				{ principal },

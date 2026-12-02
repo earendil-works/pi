@@ -1,0 +1,194 @@
+// The things layer's lists (target §14), shared through `/v1`: each list's rows, and its list object, one per screen
+// (`view`: the screen's id, `useScreenId`), admitted for the caller present in its workspace (`RootsList`: any person;
+// `PickerList`: Manage people or Manage ticks there), its rows a Chord list (`listOf`) a screen loads more of. Filters
+// are flat params: a kind's or interface's name (`of`, `""`: any), where things come from (`from`), the workspace
+// kinds (`kinds`, their sorted names joined by `/`). The server side (who sees what) is the things layer's World
+// (ERNDL-1379); the page side is `lists-page.ts`.
+//
+// Import order: `/v1` is the entry (see `contract.ts`).
+
+import {
+	bool,
+	listOf,
+	lit,
+	method,
+	nul,
+	obj,
+	oneOf,
+	ordered,
+	remote,
+	type Schema,
+	Server,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/p4/v1";
+import { Origin, Party } from "./contract.ts";
+
+/**
+ * A search query's wire bound: a name is at most 200 characters, so a query saying something about one is never
+ * longer. A page's search field carries it as its `maxLength`, so typed or pasted text never exceeds it.
+ */
+export const QUERY_MAX = 200;
+
+/** A search query, bounded (see `QUERY_MAX`). */
+const Query = str({ max: QUERY_MAX });
+
+/**
+ * A thing as a list shows it to the caller: its id, kind and the interface the kind implements (`""`: none), its name
+ * and `sort` (the name folded: case and accents dropped, so "apple" sorts before "Zebra"), the view it opens with
+ * (`null`: none), where it comes from (`Origin`, under the hidden-names rule), whether it is hidden here (only a Hide
+ * holder sees such a row), whether its kind's plugin is installed (`available`), whether the caller is let in on it
+ * (`letIn`: `false` only in the management listing, a bare row) and whether it is a fixed seed (`fixed`: no Remove,
+ * Delete or Move).
+ */
+export const ThingListRow = obj(thingRow());
+
+/** A thing row's fields (see `ThingListRow`), which the management listing's row extends. */
+function thingRow() {
+	return {
+		thing: str(),
+		kind: str(),
+		implements: str(),
+		name: str(),
+		sort: str(),
+		view: union([str(), nul()]),
+		from: Origin,
+		hidden: bool(),
+		available: bool(),
+		letIn: bool(),
+		fixed: bool(),
+	};
+}
+
+/** A thing as a list shows it (see `ThingListRow`). */
+export type ThingListRow = Static<typeof ThingListRow>;
+
+/**
+ * A row of the management listing: a thing row, bare (`letIn: false`) where the caller isn't let in on it, and
+ * `onlyHere`: for a Link holder here, whether this is the thing's only link (Delete, not Remove from here), `false`
+ * for everyone else; it never says where else it is linked.
+ */
+export const ManagedRow = obj({ ...thingRow(), onlyHere: bool() });
+
+/** A row of the management listing (see `ManagedRow`). */
+export type ManagedRow = Static<typeof ManagedRow>;
+
+/** Whether a workspace is archived, as a list shows it: by its own mark (`here`), from above (`above`), or not. */
+export const ArchivedMark = union([obj({ kind: lit("no") }), obj({ kind: lit("here") }), obj({ kind: lit("above") })]);
+
+/**
+ * A workspace right below, as a list shows it: its id, workspace kind, name, `sort` (its name folded) and whether it
+ * is archived (its `info.archived` without when and by whom, so a list needs no people check per row).
+ */
+export const ChildRow = obj({ workspace: str(), kind: str(), name: str(), sort: str(), archived: ArchivedMark });
+
+/** A workspace right below (see `ChildRow`). */
+export type ChildRow = Static<typeof ChildRow>;
+
+/**
+ * A party present in a workspace, as Who is here shows it: the party, its key (`partyKey`), its label under the
+ * hidden-names rule, `sort` (the label folded), where it was put in (nearest at or above) and whether it is hidden
+ * here (only a Manage people holder sees such a row; hidden rows come last).
+ */
+export const PartyRow = obj({ party: Party, key: str(), label: str(), sort: str(), from: Origin, hidden: bool() });
+
+/** A party present in a workspace (see `PartyRow`). */
+export type PartyRow = Static<typeof PartyRow>;
+
+/** A party the picker offers: the party, its key (`partyKey`), its label and `sort` (the label folded). */
+export const PickerRow = obj({ party: Party, key: str(), label: str(), sort: str() });
+
+/** A party the picker offers (see `PickerRow`). */
+export type PickerRow = Static<typeof PickerRow>;
+
+/**
+ * The lists' orders, as their sources keep their rows (the World's, a test's fixtures): hidden rows last, then by the
+ * folded name or label, the id breaking ties.
+ */
+export const ThingRowOrder = ordered(ThingListRow, { key: ["thing"], order: ["hidden", "sort", "thing"] });
+export const ManagedRowOrder = ordered(ManagedRow, { key: ["thing"], order: ["hidden", "sort", "thing"] });
+export const ChildRowOrder = ordered(ChildRow, { key: ["workspace"], order: ["sort", "workspace"] });
+export const PartyRowOrder = ordered(PartyRow, { key: ["key"], order: ["hidden", "sort", "key"] });
+export const PickerRowOrder = ordered(PickerRow, { key: ["key"], order: ["sort", "key"] });
+
+/** Where things in a list come from: here, above, or both (`""`). */
+const From = oneOf("", "here", "above");
+
+/** A list object's members: its rows, and a page more. */
+function listMembers<T>(row: Schema<T>) {
+	return { state: { list: listOf(row) }, methods: { more: method() } };
+}
+
+/** Things linked in `workspace` or coming down to it, that the caller is let in on (target §14, `useThings`). */
+export const ThingsList = remote("things.things-list", {
+	version: 1,
+	params: { workspace: str(), view: str(), of: str(), from: From },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	...listMembers(ThingListRow),
+});
+
+/**
+ * Everything linked in `workspace` or coming down to it, bare rows too, for a Hide, Link or Manage ticks holder there;
+ * for anyone else present `ThingsList`'s rows (target §14, the management listing, `useManagedThings`).
+ */
+export const ManagedThingsList = remote("things.managed-things-list", {
+	version: 1,
+	params: { workspace: str(), view: str(), of: str(), from: From },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	...listMembers(ManagedRow),
+});
+
+/**
+ * Things the caller may link into `workspace`: let in where they are linked now, with Link there and here, not hidden
+ * on the way; with `query`, those whose name's words start with its words (`useLinkable`).
+ */
+export const LinkableList = remote("things.linkable-list", {
+	version: 1,
+	params: { workspace: str(), view: str(), of: str(), query: Query },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	...listMembers(ThingListRow),
+});
+
+/** The workspaces right below `workspace` the caller is present in, archived or not, of `kinds` (`""`: any). */
+export const ChildrenList = remote("things.children-list", {
+	version: 1,
+	params: { workspace: str(), view: str(), archived: bool(), kinds: str() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	...listMembers(ChildRow),
+});
+
+/** The caller's topmost workspaces (an owner's: Pi), archived or not (`useRoots`). */
+export const RootsList = remote("things.roots-list", {
+	version: 1,
+	params: { view: str(), archived: bool() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	...listMembers(ChildRow),
+});
+
+/** The parties present in `workspace` (persons, groups, named agents), under the people rules (`useWorkspacePeople`). */
+export const PeopleList = remote("things.people-list", {
+	version: 1,
+	params: { workspace: str(), view: str() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	...listMembers(PartyRow),
+});
+
+/**
+ * The picker (`usePicker`), for a Manage people or Manage ticks holder in `workspace`: the parties they may put in or
+ * give ticks (`purpose: "party"`), or the groups an invite from here may join (`"inviteGroup"`), whose label's words
+ * start with `query`'s.
+ */
+export const PickerList = remote("things.picker-list", {
+	version: 1,
+	params: { workspace: str(), view: str(), query: Query, purpose: oneOf("party", "inviteGroup") },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	...listMembers(PickerRow),
+});

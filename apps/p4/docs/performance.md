@@ -1,7 +1,8 @@
 # Memory and performance
 
-p4 runs dozens to hundreds of session workers on one machine, a phone among the targets. Every package measures what
-it touches and reports the numbers in its Linear issue; a number that gets worse says why.
+p4 runs dozens to hundreds of session workers on one machine, a phone among the targets. Every package ships benches
+for what it touches; the daily run on main measures them ("How to measure"), their numbers go into the package's
+Linear issue, and a number that gets worse is chased from there.
 
 ## The budget: 55 MiB per session worker
 
@@ -24,8 +25,11 @@ Where it stands, measured on p3's old base (slayer, Node 26.11.1, the release, U
 | --- | --- | --- | --- | --- |
 | 17.9 | 28.6 | 41.4 | 33.8 | 46.7 (worst worker 47.9) |
 
-The margin is about 7 MiB. **A package that adds to the worker shows the memory test before and after.** Known
-costs to plan for: code mode inline adds about 10 MiB after its first script and peaks near the budget; an SSH
+The margin is about 7 MiB. **A package that adds to the worker says so in its plan, and the memory test's rows of the
+daily run show what it added once it lands.** Known
+costs to plan for: code mode adds about 9 MiB once its first script ran (the QuickJS wasm compiled, kept for the next),
+9 to 21 MiB settled after more scripts (unexplained, more than this margin), and a worker thread per script while the
+script runs or waits (below, "Code mode"); an SSH
 environment adds under 1 MiB in the worker plus 1.6 MiB for its `ssh` process; a provider's first request loads its
 SDK and Node's HTTP client.
 
@@ -35,6 +39,38 @@ the provider SDKs are bundled and load per provider on first use; the worker's V
 `--gc-memory-reducer-start-delay-ms=8000`, `--managed-zone-memory`, `--expose-gc`); the compile cache flushed after a
 worker starts; images prepared on the worker's own thread with pi-images, whose instance is dropped a second after a
 burst of images and collected then (`gc()`), not at V8's next collection.
+
+## Code mode
+
+Code mode runs each script in a worker thread of its own, with its QuickJS VM (target §6), held while the script runs
+or waits on a gated call (nothing parks: earendil-works/pi#12026). The 55 MiB budget is for settled memory, which code
+mode keeps: `bench/codemode.ts`'s settled rows carry it, the rows while scripts run or wait are figures. Measured once
+on slayer (the release, Node 26.11.1, 10 workers, settled USS, median and range, 2026-12-02, commit 507998148,
+`heavy.sh bench`, peak load 12.8):
+
+| State | MiB |
+| --- | --- |
+| idle, code mode installed and unused | 20.0 (19.9 to 21.9) |
+| after 1 script (the wasm compiled and kept) | 29.4 (28.9 to 30.4) |
+| after 10 scripts | 40.9 (40.4 to 41.4) |
+| after 50 scripts | 32.4 (31.1 to 37.5) |
+| after 100 scripts | 37.0 (32.7 to 37.7) |
+| one script computing | 41.2 (40.6 to 41.9) |
+| three computing at once | 58.8 (58.2 to 59.6) |
+| one waiting on a parked call | 43.0 (42.0 to 45.0) |
+| three waiting | 55.4 (54.7 to 57.1) |
+| peak while they computed or waited | 59.5 (58.8 to 61.1) |
+| after they ended | 39.0 (38.3 to 51.7) |
+
+- **Per script:** about 9 MiB for each further script computing, about 6 for each further one waiting; three at once
+  pass 55 MiB while they run or wait, one does not.
+- **After many scripts:** settled, a worker that ran scripts reads 29 to 41 MiB against 20 idle (39.0 after the
+  computing and waiting ones, up to 51.7): 9 to 21 MiB more, moving by 4 to 11 MiB between 10, 50 and 100 scripts with
+  no trend. Seen, not explained (ended threads' memory, the compiled module, glibc's arenas?); within the budget, but
+  more than its stated margin of about 7 MiB.
+- **No stall:** another conversation of the session answered in 3.6 ms while three scripts computed, 4.5 ms with none.
+- **Times:** a script, send to settled, 84 ms (the first, compiling the wasm, 207 ms); a script with 10 or 100
+  journaled calls replays to its next live call in 38 or 45 ms after a reopen.
 
 ## Other numbers
 
@@ -170,7 +206,8 @@ the harness, the coding tools and a subagent tool: never compare the two.
   read 30,854 in the cost audit before (T1b, round 3); a leaf commit with 15 group views costs what one without them
   does, and one asking 30 views that look at it reads the leaf once (65 reads before, measured by hand). Linking's check
   reads the link of each workspace above (the line's depth), not the thing's links elsewhere.
-- **Families on p4** (ERNDL-1245, the same bench, run against T1a's head in one `heavy.sh bench` run, each side's p3
+- **Families on p4** (dated: families were replaced by interfaces in ERNDL-1346)
+  (ERNDL-1245, the same bench, run against T1a's head in one `heavy.sh bench` run, each side's p3
   column as its control): every answer carries its thing's family member and the member's declaration its config was
   written under (version and fingerprint), and a family's admission reads the server's family-member registry. Heap per
   held thing 15.74 KiB (15.70 before; 0.79 over Chord's own), the facts map 206 B per thing (189 before: the member's
@@ -229,14 +266,16 @@ the harness, the coding tools and a subagent tool: never compare the two.
   peak load 2.9): a source's cleanup with 50 persons 1.77 against 1.74 ms (its "something left" reads changed, the time
   did not); a plain workspace made 0.69 → 0.46 ms and a removal's first commit 0.18 → 0.95 ms: the cut's commit now
   writes a persisted job's run record, and the run's reservation is a commit of its own before it runs (the price of a
-  removal that survives a crash and counts it); a family member uninstalled with 100 holders of its thing and 100 of
+  removal that survives a crash and counts it); a family member (families, replaced by interfaces since ERNDL-1346)
+  uninstalled with 100 holders of its thing and 100 of
   another member's: the last holder sees it unavailable after 8.06 ms against 4.50 (the reinstall 4.29 against 4.05).
   The uninstall's share is the cache's alone (the commits right before and after its removal, alternated: 4.30 → 8.16
   ms). Counted in the uninstall: the 100 holders of the uninstalled member are re-admitted either way (each object
   rebuilt once), the other member's 100 never are; without the cache their admissions each build a new decision, which
   Chord reads as equal (one comparison each, no rebuild), where the cache handed back the same object. About 36 µs per
   holder on a rare event (a member's plugin uninstalled); no hand-made cache for it.
-- **The workspace family on p4** (ERNDL-1246: makes, the make's two jobs, moving, archiving, `info.app`; the same bench
+- **The workspace family on p4** (dated: replaced by workspace kinds in ERNDL-1346)
+  (ERNDL-1246: makes, the make's two jobs, moving, archiving, `info.app`; the same bench
   in the result format, its p4 side on the item's head, one `heavy.sh bench` run, peak load 3.9, medians of 20 runs, n
   as printed): a new session (a test member with `agent: true` whose `made` makes one thing at S2) reaches its commit in
   0.45 ms and its `made` done in 1.82 ms (the `things.made` job's record and state written in the make's commit, its run
@@ -250,14 +289,26 @@ the harness, the coding tools and a subagent tool: never compare the two.
   14.6 ms, a removal's first commit 0.90 ms, a source's cleanup 1.75 ms; a family member uninstalled with 100 holders of
   its thing 10.0 ms to its last holder (8.06 in T1's polish run above: the index now also builds the make catalog again
   and asks the views where it differs).
+- **The address** (`bench/route.ts`, ERNDL-1254): a navigation as the page makes it, the address parsed into a route
+  and its target's address formatted back, over target §21's table of addresses, in navigations per second and heap
+  bytes allocated per navigation; `--app p3` runs p3's own `routeOf` and `targetPath` (copied into
+  `bench/support/route-p3-side.ts`, as p3 keeps `routeOf` to its module) under the same names. The budget: no slower than
+  p3 (`bench:compare -- --against p3 route`). No numbers yet: the daily run on main records them.
+- **The page's fonts:** the UI's Inter (`/fonts/inter/`, every subset by `unicode-range`, cached a day) adds about
+  50.7 KB to a first page load in a latin script: 2.4 KB of stylesheet and the 48.3 KB latin file; the other subsets
+  load only when the page's text needs them (85 KB for latin-ext, 10-26 KB each for Cyrillic, Greek, Vietnamese).
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.
+- **The page's base bundle** (`src/web/page.tsx` built as the server builds it, `buildBase` of
+  `@earendil-works/chord/surfaces`, its script gzipped with Node's zlib; ERNDL-1391): 504,638 B gzipped (1,593,812 raw)
+  before the page shared React DOM, Marked and the Base UI parts, 521,367 B (1,648,547 raw) after: +16.7 KB, Marked
+  and the accordion (Elanor uses the other parts already). A page-wide addition measures against this.
 
 ## A kind's numbers
 
-What a kind measures and reports in its issue, as a table `| | target | measured |`. A number not measured says "not
-measured" and why; one above its target says so in bold.
+What a kind's benches measure, read from the daily run once the kind lands and reported in its issue, as a table
+`| | target | measured |`. A number not measured says "not measured" and why; one above its target says so in bold.
 
 | Number | Target | How | Example |
 | --- | --- | --- | --- |
@@ -273,8 +324,18 @@ measured" and why; one above its target says so in bold.
 Every package that could regress performance (a hot path, memory per holder, session or worker, startup, builds,
 bytes on the wire, anything that grows with data or people) ships benches for what it adds: throughput, latency
 (medians, the cold first run apart), memory (settled USS of server and worker, the heap after N operations), bytes on
-the wire, and a cost guard test for counted work (`testing.md`). Before review it runs `bench:compare` against
-origin/main and puts its output in its report; a regression or an undecided row needs a why.
+the wire, and a cost guard test for counted work (`testing.md`). The benches are not run while the package is built,
+reviewed or gated: they only have to type-check (`cd apps/p4 && npm run check` covers `bench/**`), and a change that
+breaks one fixes it to compile.
+
+### The daily run
+
+Once a day the build machine runs every `bench/*.ts` on origin/main, one after another through `heavy.sh bench`, and
+the benches' tests (`npm run test:bench`), and keeps the results per day with the commit they measured (on slayer:
+`/home/badlogic/rework-notes/bench-daily/<date>/`, `summary.txt` and one log per bench). A number that got worse is
+chased from there: the commits since the last good day, `bench:compare` between them (below), and a fix in an item of
+its own where one is needed. It also installs a release and runs its benches (`npm run release:p4:local -- --bench`),
+so the 55 MiB worker budget is checked every day.
 
 ### Readings
 
@@ -354,6 +415,9 @@ await results.write();
 - A bench with a p3 side takes `--app p3` (`support/p3-side.ts`) and records the same names.
 
 ### Comparing: `bench:compare`
+
+The A/B of a base ref against a checkout, for chasing a regression the daily run shows. It is not a step of building,
+a review round or the gates.
 
 ```sh
 cd apps/p4 && git fetch origin
@@ -443,12 +507,14 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
 - Caches are `WeakMap`s keyed by their owner, with a GC test. No module-level strong caches: after a reload they keep
   the old code alive.
 - Plugins load whole at start (no `import()`). Keep worker facets small; put rarely used heavy code on the server, not
-  in every worker. A heavy library in a worker facet: measure its cost per idle worker and bring it to Mario first.
+  in every worker. A heavy library in a worker facet: state its expected cost per idle worker in the plan and bring it
+  to Mario first.
 - Two plugins inlining the same library load it twice per process: share it through a contract or a registry.
 - Open natives (sandboxes, connections) on first use and reuse one per worker; a process or thread per task is
-  expensive.
+  expensive (code mode's thread per script is decided, as p2's: its cost under "Traps").
 - Hot values (streaming text, progress) never go into a table a list reads.
-- No new dependency, flag or process without a measurement before and after.
+- No new dependency, flag or process without its expected cost stated in the plan; the daily run's rows show it once
+  it lands, and a regression gets a fix item.
 - No `--enable-source-maps` in workers: Node parses the whole map at the first stack trace (tens of MiB).
 
 ## Traps seen so far
@@ -456,7 +522,7 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
 | Trap | Cost | Fix |
 | --- | --- | --- |
 | recording every telemetry span (p2) | 1 GB and a third of a core in 15 h on the phone | keep failed or slow traces only |
-| a worker thread per code-mode script (p2) | 10 to 28 MiB per worker | QuickJS inline, opened on first use |
+| a worker thread per code-mode script (p2; p4 decided the same) | about 9 MiB per script computing, 6 per script waiting on a parked call, held while it runs or waits ("Code mode" above) | decided: the budget is for settled memory; parking or an admission cap would bound scripts at once (not built) |
 | several SSH connections opened one after another (p2) | about 2 s on the phone | one connection per worker, reused |
 | the worker sharing a bundle chunk with the server | 5 MiB per worker | a bundle per process |
 | SDKs loaded from `node_modules` instead of bundled | 4 to 5 MiB per worker | bundled, per provider |

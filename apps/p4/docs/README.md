@@ -4,19 +4,21 @@ p4 is one Pi per person: a server on the person's machine, one worker process pe
 plugins, built on Chord (`packages/chord`) and Durable (`packages/durable`). It is the target API built clean beside p3,
 in `apps/p4/` on main ([ERNDL-1140 p4: the target API built clean](https://linear.app/earendil/issue/ERNDL-1140)): today
 its base (the server, the session workers, the `p4` command, the API plugins import) with the runner and control
-plugins; the things layer, the built-in kinds, sign-in and the page's chrome come with their own items, each a Linear
-issue with its full design. This folder holds the target API, its decisions, its tutorial and the guides an agent
-needs while building. p3's history (its decisions, slice briefs and older designs) stays in `apps/p3/docs/`.
+plugins, the things layer (with the page's components, its page host and the view order), the notes kind, sign-in, the
+harness, the pane grid (`layout`) and the page's chrome; the other built-in kinds and the apps come with their own
+items, each a Linear issue with its full design. This folder holds the target API, its decisions, its tutorial and the
+guides an agent needs while building. p3's history (its decisions, slice briefs and older designs) stays in
+`apps/p3/docs/`.
 
 ## What to read
 
 - **Builders** read, in full: `target-api.md`, `things-decisions.md`, the guides below, the tutorial chapters their
   issue names, and their issue.
 - **Reviewers** read the same and review the work against all of them.
-- **p3 as reference.** p4 has no kind plugin yet, so where a guide shows how a kind is built (`kind-pattern.md`, the
-  kind sections of `testing.md` and `performance.md`, the examples below) it points at p3's code under `apps/p3/`, its
-  names and its old API (`kind.ts`, `serveThing`, settings, `ThingParts`, `Views`). Copy the shape, never the API:
-  `target-api.md` wins wherever a guide or an example differs from it.
+- **p3 as reference.** p4's one kind plugin so far is notes, so where a guide shows how a kind is built
+  (`kind-pattern.md`, the kind sections of `testing.md` and `performance.md`, the examples below) it points at p3's code
+  under `apps/p3/`, its names and its old API (`kind.ts`, `serveThing`, settings, `ThingParts`, `Views`). Copy the
+  shape, never the API: `target-api.md` wins wherever a guide or an example differs from it.
 
 ## Read before you build, in this order, in full
 
@@ -33,8 +35,10 @@ needs while building. p3's history (its decisions, slice briefs and older design
 6. `names.md`: one name per thing; use these words in code, contracts and text.
 
 Then the target API: `target-api.md` (what plugins and apps are written against, section by section),
-`things-decisions.md` (the decisions behind it, items 1 to 183, newest last) and `tutorial/` (the target API taught
-chapter by chapter, one story; `tutorial/README.md`), kept true to the build with `target-api.md`.
+`things-decisions.md` (the decisions behind it, items 1 to 191, newest last) and `tutorial/` (the target API taught
+chapter by chapter, one story; `tutorial/README.md`), kept true to the build with `target-api.md`. `recipes.md` is the
+shortcut between them: task-first recipes ("I want a workspace kind"), each with its code, the rules that bite and a
+test, type-checked and run against main.
 
 For depth, only when a guide sends you there: Chord's design (`packages/chord/docs/design.md`; §3 hosts and links, §6
 objects and admission, §§9-11 documents, tables, queries, lists, §17 registries, §21 reload, §23 HTTP, workers and
@@ -49,13 +53,13 @@ API) until p4 has a plugin that shows them.
 | Topic | The place | The example |
 | --- | --- | --- |
 | a plugin's files and their names | `target-api.md` §2; `kind-pattern.md` §1; `names.md`, "Names inside a plugin" | `notes/` |
-| declaring a kind: members, ticks, default ticks | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/contract.ts:58-92` |
+| declaring a kind: members, ticks, default ticks | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/contract.ts:60-97` |
 | serving it: `implement` and the hooks | `target-api.md` §4; `kind-pattern.md` §4 | `notes/server.ts:33-62` |
 | the store, its tables and migrations | `target-api.md` §4, §23; `kind-pattern.md` §5; the rules: `chord-practices.md`, "Data" | `notes/store.ts:56-140`; a migration: `canvas/store.ts:63-81` |
 | lists and reads | `target-api.md` §14; `kind-pattern.md` §6; the rules: `chord-practices.md`, "Lists" | `notes/server.ts:72-143` |
 | the harness part and its tools | `target-api.md` §6; `kind-pattern.md` §8 | `notes/worker.ts:27-40` and the tools below it; a flag kind: `tools/worker.ts:17-25` |
-| the web facet in React: views, components, hooks, `data-*`, phone and desktop | `target-api.md` §5, §18; `kind-pattern.md` §9 | `notes/notes-view.tsx:14-111`; components: `canvas/board-view.tsx` with `canvas/toolbar.tsx` |
-| messages and their test | `kind-pattern.md` §10 | `notes/messages.ts:11-37` |
+| the web facet in React: views, components, hooks, `data-*`, phone and desktop | `target-api.md` §5, §18; `kind-pattern.md` §9 | `notes/notes-view.tsx:24-178` (on Elanor, with `notes/notes.module.css`); components: `canvas/board-view.tsx` with `canvas/toolbar.tsx` |
+| messages and their test | `kind-pattern.md` §10 | `notes/messages.ts:11-36` |
 | errors and refusals | `kind-pattern.md` §11 | `notes/store.ts:142-145`; `files/places.ts` |
 | HTTP routes | `kind-pattern.md` §12 | `files/transfers.ts:54-67` (`serveTransfers`) |
 | tests, tier by tier | `testing.md`; for a kind: "A kind's tests" | p4's base: `apps/p4/test/`; a kind: `notes/test/`; a view in a browser: `canvas/test/view.test.ts` |
@@ -77,7 +81,7 @@ Radius still titles both with p3, their names from before the move to p4.
 - [p4 tutorial: building plugins and apps on the target API (v3.5)](https://radius.earendil.com/artifact/01m8hzdr7cesjs1perjwhaeq29),
   the rendered `tutorial/` (diagrams and mocks).
 - [The p4 plugin API](https://radius.earendil.com/artifact/01m8p8pa15f5cb0nc335jb0c0y), a short tutorial for
-  newcomers: notes built host by host (server, page, worker), families, apps; start here, then the full tutorial.
+  newcomers: notes built host by host (server, page, worker), interfaces, apps; start here, then the full tutorial.
 - [Harness work in p4](https://radius.earendil.com/artifact/01m8q44s9dekvb9htjaqbwwxwe), the companion for harness
   work: where the harness runs, a kind's part, tools and code mode, environments, models and settings, always-installed
   extensions, and how to test a part's tools in a real worker.
@@ -110,10 +114,10 @@ Radius still titles both with p3, their names from before the move to p4.
 | --- | --- |
 | `apps/p4/README.md` | the `p4` command, the session workers, plugins and the repository layout |
 | `apps/p4/src/` | the base (a restart changes it): `bin.ts` (the `p4` command), `server.ts`, `worker.ts`, `supervisor.ts`, the Pis and their data directories (`files.ts`), the sockets that are the locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, facet kinds, principals), the bases' records (`base-code.ts`), the route's recovery (`route-recovery.ts`, `closing-link.ts`), the open links by sign-in (`links.ts`) |
-| `apps/p4/src/api/v1/` | the API plugins import: `@earendil-works/p4/v1`, `/v1/server`, `/v1/worker`, `/v1/web`, and `/v1/testing` for their tests (`testPlugin`, `testServer`, `workerScripts`) |
-| `apps/p4/plugins/` | the built-in plugins: `runner` (one process per session) and `control` (the command's `apply` and its answer) |
-| `apps/p4/test/` | the tests of the base and of the whole, their harness (`topology.ts`, `support.ts`, `until.ts`, `copied.ts`) and the tests' plugins (`test/plugins/probe/`, `test/plugins/bridge/`); a plugin's own tests sit in its `test/` folder |
-| `apps/p4/bench/` | the benchmarks (`skeleton.ts`, `runner.ts`, `apply.ts`); their result format and readings (`support/`); `npm run bench:compare`, the A/B against a base ref (`compare/`) |
+| `apps/p4/src/api/v1/` | the API plugins import: `@earendil-works/p4/v1`, `/v1/server`, `/v1/worker`, `/v1/web`, and `/v1/testing` for their tests (`testPlugin`, `testServer`, `workerScripts`, and for page tests `openPage` with the browser driver `Browser`) |
+| `apps/p4/plugins/` | the built-in plugins: `runner` (one process per session), `control` (the command's `apply` and its answer, and the owner's `control.plugins`), `things` (the things layer, with the page host and the view order), `sign-in`, `harness`, `notes`, `layout` (the pane grid, `PaneLayout`, and each grid's storage), and `chrome` (the page's frame: the top bar, the breadcrumb, the switcher, the View menu, the corner button, `/me`) |
+| `apps/p4/test/` | the tests of the base and of the whole, their harness (`topology.ts`, `support.ts`, `until.ts`, `copied.ts`) and the tests' plugins (`test/plugins/`: the base's `probe` and `bridge`, and the page tests' `things-fixtures` serving the lists, the probes they open, the test app (its home view `test-app.home`), `test-home` (a second home view) and the frame); a plugin's own tests sit in its `test/` folder |
+| `apps/p4/bench/` | the benchmarks (`skeleton.ts`, `runner.ts`, `route.ts`, `apply.ts`, `things.ts`, `harness.ts`, `codemode.ts`); their result format and readings (`support/`); `npm run bench:compare`, the A/B against a base ref (`compare/`) |
 | `apps/p3/` | p3, frozen except where a Chord change migrates it: its plugins are the reference for a kind's shape (below) |
 | `apps/p2/` | p2 (Pi Mobile), today's app: inspiration for what to build, never a source to copy |
 
@@ -127,13 +131,13 @@ it.
 
 | Plugin | The shape it shows | Still rough: do not copy |
 | --- | --- | --- |
-| `notes` (the reference), `checklist` | a kind with a store and a view | `useAction` and `failureText` copied into both views (use `useErrorText` of `plugins/things/contract.web.tsx`); a draft kept in `useState` is lost on an apply (`usePageState` if it must survive); neither has a browser test of its view (`canvas/test/view.test.ts` has); the `gone` mark in its store is a per-kind workaround for a race every kind with a store has (a write begun before the delete, committed after): keep the guard and its test (the late write is refused in its transaction), but a shared answer from the things plugin is to replace it (notes and checklist: a table `<plugin>.gone`); notes' page cursor is a joined text (`<order>:<cursor>`), and its authors' read with `first: Number.MAX_SAFE_INTEGER` is no model for a bounded read |
+| `notes` (the reference), `checklist` | a kind with a store and a view | `useAction` and `failureText` copied into both views (p4's is the shared `useAction` of `/v1/web`, on `useErrorText`); a draft kept in `useState` is lost on an apply (`usePageState` if it must survive); neither has a browser test of its view (`canvas/test/view.test.ts` has); the `gone` mark in its store is a per-kind workaround for a race every kind with a store has (a write begun before the delete, committed after): keep the guard and its test (the late write is refused in its transaction), but a shared answer from the things plugin is to replace it (notes and checklist: a table `<plugin>.gone`); notes' page cursor is a joined text (`<order>:<cursor>`), and its authors' read with `first: Number.MAX_SAFE_INTEGER` is no model for a bounded read |
 | `tools` | a flag kind with a harness part and no view | – (cleaned up in `2798b9be8`) |
 | `prompt` | two kinds in one plugin | `server.ts` compares `by.plugin` with its own package name written out to seed the first instructions (declare a `create.input` instead) |
 | `environments`, `files` | a family of types; HTTP routes held as the person | the machine's worker part builds this device's environment itself, by the type's name; `files/transfers.ts` checks one right in several overlapping ways and races the request's body by hand; `files/test/server.test.ts` holds the routes' cases named after a review round |
 | `sessions` | a workspace kind | a joined text key built by hand (`person:<id>` in `new-session.tsx`), which also holds the old owner-only `Environments` list (no model for a machine picker); a one-time rewrite of rows in `store.ts`; `serveStore` is one function of about 180 lines |
 | every kind with a harness part | – | what a part does with nothing held: main skips empty kinds, so not every part checks (tools and terminals do; notes and canvas would still offer their list and read tools). Write `kind-pattern.md`'s section 8, "nothing held": `if (things.length === 0) return {};`, tasks kept |
-| `canvas` | flag ticks, a people-only tick, a member's behaviour by a flag (`granted.has`), live events, a view split into components (`board-view.tsx`, `toolbar.tsx`, `drawing.tsx`), a browser test of the view (`test/view.test.ts`) | its view runs its changes by hand (`run`, `failure`; the text through `useErrorText`), as each view does until the shared hook exists; the `gone` mark in its store is a per-kind workaround for a race every kind with a store has (a write begun before the delete, committed after): keep the guard and its test (the late write is refused in its transaction), but a shared answer from the things plugin is to replace it (canvas: a bit beside each board's count); in `test/view.test.ts` one case sets up the next (`ownerName`: shared setup belongs in `before`), and some `it` names carry a reviewer and round |
+| `canvas` | flag ticks, a people-only tick, a member's behaviour by a flag (`granted.has`), live events, a view split into components (`board-view.tsx`, `toolbar.tsx`, `drawing.tsx`), a browser test of the view (`test/view.test.ts`) | its view runs its changes by hand (`run`, `failure`; the text through `useErrorText`), as each p3 view does (p4's views use the shared `useAction` of `/v1/web`); the `gone` mark in its store is a per-kind workaround for a race every kind with a store has (a write begun before the delete, committed after): keep the guard and its test (the late write is refused in its transaction), but a shared answer from the things plugin is to replace it (canvas: a bit beside each board's count); in `test/view.test.ts` one case sets up the next (`ownerName`: shared setup belongs in `before`), and some `it` names carry a reviewer and round |
 
 Rules for this folder: the guides and the target API stay current (fix one the moment it is wrong or silent, in the
 commit that shows it); a change to the target API updates the tutorial chapters that show it in the same change;

@@ -6,7 +6,9 @@
 // still there. The key is the data directory's real path in upper case (PiDataDirectory): a junction to a directory,
 // a trailing separator and another case are the same key; a directory not made yet keeps its key once made, in any
 // spelling; a `..` after a junction is taken by its spelling, as Windows takes it; another directory is another key.
-// And the app opens the profile named from the stand-in's folder.
+// And the app opens the profile named from the stand-in's folder. The web views are made with the app's own options
+// (`Pi/PiWebView.cs`, linked here): a profile the app made private would lose the later run's cookie (Opus, review
+// round 1: the test had its own copy).
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -31,7 +33,7 @@ public sealed class ProfileTests
 		temporary = PiDataDirectory.RealPath(Directory.CreateTempSubdirectory("p3-windows-profiles-").FullName);
 
 	[TestCleanup]
-	public void RemoveFolder() => Remove(temporary);
+	public void RemoveFolder() => PiApp.RemoveFolder(temporary);
 
 	[TestMethod]
 	public void TwoPisOnOneHostNeverGetEachOthersCookiesAndAKeyFindsItsOwnAgainInALaterRun()
@@ -135,12 +137,8 @@ public sealed class ProfileTests
 	/// <summary>
 	/// A controller in <paramref name="environment"/> on the profile of the Pi with <paramref name="key"/>.
 	/// </summary>
-	static async Task<CoreWebView2Controller> Open(CoreWebView2Environment environment, nint window, string key)
-	{
-		var options = environment.CreateCoreWebView2ControllerOptions();
-		options.ProfileName = PiProfile.Name(key);
-		return await environment.CreateCoreWebView2ControllerAsync(window, options);
-	}
+	static async Task<CoreWebView2Controller> Open(CoreWebView2Environment environment, nint window, string key) =>
+		await environment.CreateCoreWebView2ControllerAsync(window, PiWebView.ControllerOptions(environment, key));
 
 	/// <summary>The profile key of the Pi in <paramref name="directory"/>, as the app makes it.</summary>
 	static string PiKey(string directory) => PiDataDirectory.Key(PiDataDirectory.RealPath(directory));
@@ -269,27 +267,6 @@ public sealed class ProfileTests
 		}
 
 		public void Dispose() => listener.Stop();
-	}
-
-	/// <summary>
-	/// Removes <paramref name="folder"/> once WebView2's processes let go of it (a moment after they ended).
-	/// </summary>
-	static void Remove(string folder)
-	{
-		var clock = Stopwatch.StartNew();
-		while (Directory.Exists(folder))
-		{
-			try
-			{
-				Directory.Delete(folder, true);
-			}
-			catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-			{
-				// Left in the temporary folder rather than hiding the test's own result.
-				if (clock.Elapsed > PiApp.Patience) return;
-				Thread.Sleep(200);
-			}
-		}
 	}
 
 	/// <summary>

@@ -1,12 +1,11 @@
 // Pending makes (`pending-makes.ts`, target §4, §8, §23): a make is two persisted jobs. A crash while `making` waits
-// leaves its `making` job cut off: the next start abandons it and runs the `deleted` of every part with a `making`
-// hook; a reload of the things plugin meanwhile does the same, and the make makes nothing. A crash after the commit
-// leaves its `made` job: the next start runs `made` again. A failing `made` is tried again with backoff, its attempts
-// and last error kept in its state (`madePending`); it waits while its family member's plugin is gone and runs once
-// it is back, and waits too while the member installed reads another declaration (an older version, or the same version
-// with another config schema), across a restart, until a member of the thing's declaration is back; a removal of the
-// thing before its `made` succeeded aborts it, and no part's `made` starts after the thing went, not even one that had
-// not started yet when another part's `made` was running. A making job whose start is refused leaves nothing behind.
+// leaves its `making` job cut off: the next start abandons it and runs its kind's `deleted`; a reload of the things
+// plugin meanwhile does the same, and the make makes nothing. A crash after the commit leaves its `made` job: the next
+// start runs `made` again. A failing `made` is tried again with backoff, its attempts and last error kept in its state
+// (`madePending`); it waits while its kind's plugin is gone and runs once it is back, and waits too, reported, while
+// the kind's code can't read its stored (resolved) input, until code that can is back; a removal of the thing before
+// its `made` succeeded aborts it, and its hook never starts after the thing went. A making job whose start is refused
+// leaves nothing behind.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -18,11 +17,9 @@ import { BACKGROUND_CONTEXT as context, defineFacet, obj, type Reference, str } 
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
-import { defineThingFamily, familyMemberParts } from "../family.ts";
 import { PendingMakesRun } from "../pending-makes.ts";
-import { thingFamilyMemberServer, thingServer } from "../thing-server.ts";
-import { WorkspaceKind } from "../workspace.ts";
-import { DEVICES, Device, Named, Remote, RemoteV1 } from "./devices.ts";
+import { workspaceServer } from "../thing-server.ts";
+import { defineWorkspace } from "../workspace.ts";
 import { MADE, Seeded, SPACES_PLUGIN, spacesFacet, spacesFacetOf, TestSession } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -67,7 +64,7 @@ const seeded = (text = "") =>
 	store.make({ kind: Seeded.name, name: "s", workspace: pi, input: { text }, by: BY }, context);
 
 describe("a crash", () => {
-	it("while `making` waited: the next start runs the `deleted` of every part with a `making` hook, and its job settles", async (t) => {
+	it("while `making` waited: the next start runs its kind's `deleted`, and its job settles", async (t) => {
 		const gate = Promise.withResolvers<void>();
 		MADE.gate = gate.promise;
 		const making = seeded();
@@ -278,10 +275,10 @@ describe("`made`", () => {
 		);
 	});
 
-	it("waits while its family member's plugin is gone, and runs once it is back", async () => {
+	it("waits while its kind's plugin is gone, and runs once it is back", async () => {
 		MADE.madeFails = 1;
-		const session = await store.make(
-			{ kind: WorkspaceKind.name, familyMember: TestSession.name, name: "S", workspace: pi, input: {}, by: BY },
+		const session = await store.makeWorkspace(
+			{ kind: TestSession.name, name: "S", workspace: pi, input: {}, by: BY },
 			context,
 		);
 		await eventually(
@@ -343,8 +340,8 @@ describe("`made`", () => {
 
 	it("waiting for its plugin, ends when the thing is removed", async () => {
 		MADE.madeFails = 1;
-		const session = await store.make(
-			{ kind: WorkspaceKind.name, familyMember: TestSession.name, name: "S", workspace: pi, input: {}, by: BY },
+		const session = await store.makeWorkspace(
+			{ kind: TestSession.name, name: "S", workspace: pi, input: {}, by: BY },
 			context,
 		);
 		await eventually(
@@ -369,8 +366,8 @@ describe("`made`", () => {
 
 	it("a removal of many pending things aborts their `made` in one pass over the runs", async (t) => {
 		MADE.madeFails = 1_000;
-		const team = await store.make(
-			{ kind: WorkspaceKind.name, familyMember: "things.plain", name: "T", workspace: pi, input: {}, by: BY },
+		const team = await store.makeWorkspace(
+			{ kind: "things.plain", name: "T", workspace: pi, input: {}, by: BY },
 			context,
 		);
 		const things: string[] = [];
@@ -410,51 +407,10 @@ describe("`made`", () => {
 	});
 });
 
-describe("`made` and the declaration the thing was made under", () => {
-	it("runs no older version's `made` whose input reads the same: the declaration decides, not the input", async () => {
-		const versionOf = (version: number) =>
-			WorkspaceKind.familyMember("test.versioned", { version, leaf: true, makers: "people", input: obj({}) });
-		const ran: number[] = [];
-		let failing = true;
-		const facetOf = (version: 1 | 2) =>
-			defineFacet((host) =>
-				thingFamilyMemberServer(host, versionOf(version), {
-					made: async () => {
-						if (version === 2 && failing) throw new Error("not yet");
-						ran.push(version);
-					},
-				}),
-			);
-		await w.close(context);
-		await open(await world(context, [{ name: "test-versioned", facet: facetOf(2) }]));
-		await store.make(
-			{ kind: WorkspaceKind.name, familyMember: "test.versioned", name: "v", workspace: pi, input: {}, by: BY },
-			context,
-		);
-		await eventually(
-			() => store.madePending.value.map(({ attempts }) => attempts),
-			(attempts) => attempts[0] === 1,
-		);
-		const waits = w.count("things.made.waits");
-		await w.reload("test-versioned", context, facetOf(1));
-		await eventually(
-			() => w.count("things.made.waits"),
-			(n) => n > waits,
-			10_000,
-		);
-		assert.deepEqual([ran, store.madePending.value.length], [[], 1]);
-		failing = false;
-		await w.reload("test-versioned", context, facetOf(2));
-		await eventually(
-			() => ran,
-			(versions) => versions.join() === "2",
-		);
-	});
-
-	it("waits, reported, while the member's new code can't read its stored input; runs when code that can is back", async () => {
-		const versionOf = (version: number, resolved: typeof Path | typeof Folder) =>
-			WorkspaceKind.familyMember("test.upgraded", {
-				version,
+describe("`made` and the code that reads its stored input", () => {
+	it("waits, reported, while the kind's new code can't read its stored input; runs when code that can is back", async () => {
+		const declared = (resolved: typeof Path | typeof Folder) =>
+			defineWorkspace("test.upgraded", {
 				leaf: true,
 				makers: "people",
 				input: obj({}),
@@ -466,7 +422,7 @@ describe("`made` and the declaration the thing was made under", () => {
 		let fail = true;
 		const facetOf = (version: 1 | 2) =>
 			defineFacet((host) =>
-				thingFamilyMemberServer(host, versionOf(version, version === 1 ? Path : Folder), {
+				workspaceServer(host, declared(version === 1 ? Path : Folder), {
 					making: async () => ({ input: version === 1 ? { path: "/p" } : { folder: "/f" } }),
 					made: async ({ input }) => {
 						if (fail) throw new Error("not yet");
@@ -476,8 +432,8 @@ describe("`made` and the declaration the thing was made under", () => {
 			);
 		await w.close(context);
 		await open(await world(context, [{ name: "test-upgraded", facet: facetOf(1) }]));
-		const made = await store.make(
-			{ kind: WorkspaceKind.name, familyMember: "test.upgraded", name: "u", workspace: pi, input: {}, by: BY },
+		const made = await store.makeWorkspace(
+			{ kind: "test.upgraded", name: "u", workspace: pi, input: {}, by: BY },
 			context,
 		);
 		await eventually(
@@ -499,155 +455,5 @@ describe("`made` and the declaration the thing was made under", () => {
 			() => seen,
 			(inputs) => inputs.join() === JSON.stringify({ path: "/p" }),
 		);
-	});
-
-	/** What the remote device's `made` hooks ran: `<declaration> <thing>`; version 2's fails while `failing`. */
-	const ran: string[] = [];
-	let failing = true;
-
-	/** The remote device's plugin, declaring `member` (named `as`), its `made` recorded. */
-	const remoteFacet = (member: typeof Remote | typeof RemoteV1 | typeof Renamed, as: string) =>
-		defineFacet((host) =>
-			thingFamilyMemberServer(host, member, {
-				connect: async (_config, thing) => `${as} ${thing}`,
-				describe: async () => as,
-				made: async ({ thing }) => {
-					if (as === "v2" && failing) throw new Error("v2's made fails for now");
-					ran.push(`${as} ${thing}`);
-				},
-			}),
-		);
-
-	/** Version 2 of the remote device declared again with version 1's config schema: another declaration. */
-	const Renamed = Device.familyMember("test.remote", {
-		version: 2,
-		makers: "people",
-		config: Named,
-		input: obj({ config: Named }),
-	});
-
-	/** A remote device `box` made under version 2, its `made` failed once. */
-	async function made(): Promise<string> {
-		ran.length = 0;
-		failing = true;
-		await open(await world(context, [DEVICES, { name: "test-remote", facet: remoteFacet(Remote, "v2") }]));
-		const box = await store.make(
-			{
-				kind: Device.name,
-				familyMember: Remote.name,
-				name: "box",
-				workspace: pi,
-				input: { config: { host: "box" } },
-				by: BY,
-			},
-			context,
-		);
-		await eventually(
-			() => store.madePending.value.map(({ attempts }) => attempts),
-			(attempts) => attempts[0] === 1,
-		);
-		return box;
-	}
-
-	/** Runs `change`, then waits until the pending `made` waits for its hooks once more. */
-	async function waiting(change: () => Promise<unknown>): Promise<void> {
-		const waits = w.count("things.made.waits");
-		await change();
-		await eventually(
-			() => w.count("things.made.waits"),
-			(n) => n > waits,
-			10_000,
-		);
-	}
-
-	it("runs no older version's `made`, also after a restart; version 2 back runs it", async (t) => {
-		await w.close(context);
-		const box = await made();
-		await waiting(() => w.reload("test-remote", context, remoteFacet(RemoteV1, "v1")));
-		assert.deepEqual(ran, []);
-		const first = w;
-		await first.stop(context);
-		// The next start reruns `made`, which waits again (a counter of the new host).
-		await open(
-			await world(context, [DEVICES, { name: "test-remote", facet: remoteFacet(RemoteV1, "v1") }], {
-				at: first.path,
-			}),
-		);
-		t.after(() => first.close(context));
-		await eventually(
-			() => w.count("things.made.waits"),
-			(n) => n > 0,
-			10_000,
-		);
-		assert.deepEqual([ran, store.madePending.value.length], [[], 1]);
-		failing = false;
-		await w.reload("test-remote", context, remoteFacet(Remote, "v2"));
-		await eventually(
-			() => ran,
-			(hooks) => hooks.join() === `v2 ${box}`,
-		);
-	});
-
-	it("runs no `made` of the same version declared with another config schema", async () => {
-		await w.close(context);
-		const box = await made();
-		await waiting(() => w.reload("test-remote", context, remoteFacet(Renamed, "renamed")));
-		assert.deepEqual([ran, store.madePending.value.length], [[], 1]);
-		failing = false;
-		await w.reload("test-remote", context, remoteFacet(Remote, "v2"));
-		await eventually(
-			() => ran,
-			(hooks) => hooks.join() === `v2 ${box}`,
-		);
-	});
-
-	it("starts no part's `made` once the thing went while another part's ran", async () => {
-		const Family = defineThingFamily("test.two-part", {
-			version: 1,
-			ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
-			familyMembers: familyMemberParts<{ server: object; worker: object; page: object }>(),
-		});
-		const Item = Family.familyMember("test.two-part-item", {
-			version: 1,
-			makers: "plugin",
-			config: obj({}),
-			input: obj({}),
-		});
-		const entered = Promise.withResolvers<void>();
-		const gate = Promise.withResolvers<void>();
-		const calls: string[] = [];
-		await w.close(context);
-		const facet = defineFacet((host) => {
-			thingServer(host, Family, {
-				implement: () => ({}),
-				made: async () => {
-					entered.resolve();
-					await gate.promise;
-				},
-			});
-			thingFamilyMemberServer(host, Item, {
-				made: async () => void calls.push("made"),
-				deleted: async () => void calls.push("deleted"),
-			});
-		});
-		await open(await world(context, [{ name: "test-two-part", facet }]));
-		const item = await store.make(
-			{ kind: Family.name, familyMember: Item.name, name: "item", workspace: pi, input: {}, by: BY },
-			context,
-		);
-		await entered.promise;
-		await store.unlink({ workspace: pi, thing: item }, context);
-		await eventually(
-			() => calls,
-			(hooks) => hooks.includes("deleted"),
-		);
-		const tries = w.count("things.made.tries");
-		gate.resolve();
-		// The family's `made` returns: the try reads the row again before the member's part, finds it gone, and ends.
-		await eventually(
-			() => w.count("things.made.tries"),
-			(n) => n > tries,
-		);
-		assert.deepEqual([calls, store.madePending.value], [["deleted"], []]);
 	});
 });

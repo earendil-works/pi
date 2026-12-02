@@ -1,4 +1,5 @@
-// The app's side of the host bridge (HostBridge.cs): the page's messages are read as the bridge has them, the
+// The app's side of the host bridge (HostBridge.cs): the page's messages are taken from the Pi's origin only (no
+// `about:` page, other site, port or scheme, nothing while signed in to no Pi), and read as the bridge has them, the
 // version first (a hello in any other 64-bit integer version, whatever else it holds: the window decides what
 // another version means; ready and controls only in the app's version, where every object is closed; numbers of
 // values from 0 to 2^53 - 1), and anything else (not JSON, no version or one that is no integer, a string JSON
@@ -19,6 +20,24 @@ public sealed class HostBridgeTests
 	static readonly Uri Pi = new("http://127.0.0.1:8789");
 
 	[TestMethod]
+	public void TakesMessagesFromThePisOriginOnly()
+	{
+		const string ready = """{"kind":"ready","version":1,"sequence":4}""";
+		Assert.AreEqual(new PageMessage.Ready(4), PageMessage.Admit("http://127.0.0.1:8789/index.html", ready, Pi));
+		Assert.AreEqual(new PageMessage.Ready(4), PageMessage.Admit("HTTP://127.0.0.1:8789", ready, Pi));
+		// An `about:` page the window let load, another site, another port, another scheme: nothing (Opus, review round
+		// 1: removing the check survived every test).
+		foreach (var source in new[]
+		{
+			"about:blank", "http://127.0.0.2:8789/", "http://127.0.0.1:8790/", "https://127.0.0.1:8789/", "",
+			"not an address",
+		})
+			Assert.IsNull(PageMessage.Admit(source, ready, Pi), source);
+		Assert.IsNull(PageMessage.Admit("http://127.0.0.1:8789/", ready, null), "signed in to no Pi");
+		Assert.IsNull(PageMessage.Admit("http://127.0.0.1:8789/", "not json", Pi), "parsed as the bridge has it");
+	}
+
+	[TestMethod]
 	public void ReadsThePagesMessages()
 	{
 		Assert.AreEqual(new PageMessage.Hello(1), PageMessage.Parse("""{"kind":"hello","version":1}"""));
@@ -36,10 +55,10 @@ public sealed class HostBridgeTests
 		var controls = (PageMessage.Controls)PageMessage.Parse(
 			"""{"kind":"controls","version":1,"sequence":7,"controls":[{"x":1000,"y":4,"width":120.5,"height":24}]}""")!;
 		Assert.AreEqual(7, controls.Sequence);
-		CollectionAssert.AreEqual(new[] { new Rect(1000, 4, 120.5, 24) }, controls.Rects.ToArray());
+		CollectionAssert.AreEqual(new[] { new CssRect(1000, 4, 120.5, 24) }, controls.Rects.ToArray());
 		var none = (PageMessage.Controls)PageMessage.Parse(
 			"""{"controls":[],"sequence":0,"version":1,"kind":"controls"}""")!;
-		CollectionAssert.AreEqual(Array.Empty<Rect>(), none.Rects.ToArray());
+		CollectionAssert.AreEqual(Array.Empty<CssRect>(), none.Rects.ToArray());
 		var most = string.Join(",", Enumerable.Repeat("""{"x":1,"y":2,"width":3,"height":4}""", PageMessage.MaxControls));
 		Assert.IsInstanceOfType<PageMessage.Controls>(
 			PageMessage.Parse($$"""{"kind":"controls","version":1,"sequence":1,"controls":[{{most}}]}"""));

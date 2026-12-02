@@ -1,0 +1,34 @@
+/* A group's tab bar: Elanor's tabs scrolling sideways, "+n" at its end, the drop's insertion mark while dragging. */
+.bar {
+	align-items: center;
+	border-bottom: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-width: 0;
+}
+
+.scroller {
+	flex: 1;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.list {
+	flex-wrap: nowrap;
+}
+
+.tab {
+	align-items: center;
+	display: inline-flex;
+	flex: none;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	touch-action: none;
+}
+
+.insert {
+	align-self: stretch;
+	background: var(--semantic-color-border-information);
+	flex: none;
+	width: var(--semantic-dimension-border-width-large);
+}

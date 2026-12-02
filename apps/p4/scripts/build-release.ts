@@ -1,10 +1,10 @@
 // Builds what p4 ships besides its sources (as p3's `apps/p3/docs/slices/26-release.md` designed it), into `dist/`: the
 // base code bundled, one bundle per process (`main.js`, the command and the server; `worker.js`, a session worker, its
-// image processor on its own thread; `supervisor.js`; the base, Chord and `ws` inlined where
-// used, so no process loads TypeScript, and a worker or the supervisor none of the server's code), the launcher
-// `p4.js`, and the API modules compiled one by one with their declarations (`api/v1/`, and what they import of the
-// base), which import Chord from the package's dependency: what a plugin's type check and editor resolve.
-// `package.json` names the rest that ships (`files`). Run: npm run build (in apps/p4)
+// image processor on its own thread; `codemode-worker.js`, a code-mode script's worker thread; `supervisor.js`; the
+// base, Chord and `ws` inlined where used, so no process loads TypeScript, and a worker or the supervisor none of the
+// server's code), the launcher `p4.js`, and the API modules compiled one by one with their declarations (`api/v1/`,
+// and what they import of the base), which import Chord from the package's dependency: what a plugin's type check and
+// editor resolve. `package.json` names the rest that ships (`files`). Run: npm run build (in apps/p4)
 
 import { execFileSync } from "node:child_process";
 import { chmod, copyFile, mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -41,7 +41,9 @@ export type Built = {
 /** Builds p4's `dist` into `dist` (emptied first): `apps/p4/dist` unless a test names another. */
 export async function buildRelease(dist: string = join(P4, "dist")): Promise<Built> {
 	const manifest = JSON.parse(await readFile(join(P4, "package.json"), "utf8")) as Manifest;
-	checkVersions(manifest, await workspaceVersions(Object.keys(manifest.dependencies)));
+	const workspaces = await workspacePackages(Object.keys(manifest.dependencies));
+	checkVersions(manifest, Object.fromEntries(workspaces.map(({ name, version }) => [name, version])));
+	checkSharedPins(manifest, workspaces);
 	await rm(dist, { recursive: true, force: true });
 	await mkdir(dist, { recursive: true });
 	const options = bundleOptions(dist);
@@ -49,19 +51,27 @@ export async function buildRelease(dist: string = join(P4, "dist")): Promise<Bui
 	// esbuild's JS API, `ws`, HTTP and the server side of Chord's workers (about 1.5 MiB per worker, and its start).
 	const bundle = async (name: string, entry: string) =>
 		(await build({ ...options, entryPoints: { [name]: join(P4, entry) } })).metafile;
-	const [main, worker, supervisor, minimum] = await Promise.all([
+	const [main, worker, codemode, supervisor, minimum] = await Promise.all([
 		bundle("main", "src/bin.ts"),
 		bundle("worker", "src/worker.ts"),
+		bundle("codemode-worker", "src/codemode-worker.ts"),
 		bundle("supervisor", "src/supervisor.ts"),
 		// No banner: the launcher loads it on any Node, before anything else, and it imports nothing.
 		build({ ...options, banner: {}, entryPoints: { "minimum-node": join(P4, "src", "minimum-node.ts") } }).then(
 			(built) => built.metafile,
 		),
 	]);
-	for (const metafile of [main, worker, supervisor, minimum]) checkExternals(metafile);
-	const outputs = { ...main.outputs, ...worker.outputs, ...supervisor.outputs, ...minimum.outputs };
+	for (const metafile of [main, worker, codemode, supervisor, minimum]) checkExternals(metafile);
+	const outputs = {
+		...main.outputs,
+		...worker.outputs,
+		...codemode.outputs,
+		...supervisor.outputs,
+		...minimum.outputs,
+	};
 	checkPlacement({ outputs }, "src/install.ts", "main.js");
 	checkLean(worker, "worker.js");
+	checkLean(codemode, "codemode-worker.js");
 	checkLean(supervisor, "supervisor.js");
 	await writeFile(join(dist, "p4.js"), LAUNCHER);
 	await chmod(join(dist, "p4.js"), 0o755);
@@ -204,14 +214,34 @@ export async function workspacePackage(name: string): Promise<WorkspacePackage |
 	};
 }
 
-/** The versions of those of `names` that are workspace packages. */
-async function workspaceVersions(names: readonly string[]): Promise<Record<string, string>> {
-	const versions: Record<string, string> = {};
+/** Those of `names` that are workspace packages. */
+async function workspacePackages(names: readonly string[]): Promise<WorkspacePackage[]> {
+	const found: WorkspacePackage[] = [];
 	for (const name of names) {
-		const found = await workspacePackage(name);
-		if (found !== undefined) versions[name] = found.version;
+		const workspace = await workspacePackage(name);
+		if (workspace !== undefined) found.push(workspace);
 	}
-	return versions;
+	return found;
+}
+
+/**
+ * Fails unless every dependency that p4 and one of its workspace packages (`workspaces`) both name is pinned alike: the
+ * bundle inlines the code the workspace's copy resolves, and an install resolves p4's own (quickjs-wasi: its JS is
+ * bundled through pi-codemode, its wasm read from p4's installed dependency at the first script, so the two must be
+ * one version).
+ */
+export function checkSharedPins(
+	manifest: Manifest,
+	workspaces: readonly Pick<WorkspacePackage, "name" | "dependencies">[],
+): void {
+	for (const { name, dependencies } of workspaces) {
+		for (const [dependency, pinned] of Object.entries(dependencies)) {
+			const own = manifest.dependencies[dependency];
+			if (own !== undefined && own !== pinned) {
+				throw new Error(`build-release: ${dependency} is pinned to ${own}, ${name} depends on ${pinned}`);
+			}
+		}
+	}
 }
 
 /** Fails when the bundle left an import to `node_modules` that is not allowed: it would be missing in an install. */
@@ -253,11 +283,11 @@ const SERVER_INPUTS = [
 const EAGER_INPUTS = [/\/node_modules\/ws\//];
 
 /**
- * Fails when the build of `output` (`worker.js`, `supervisor.js`) imports or holds the server's code anywhere, the
- * chunks it loads lazily included (esbuild's JS API, Chord's HTTP component, the server side of its workers or its
- * plugin builds), or loads at its start (the entry and the chunks it imports statically) Node's HTTP or `ws`: every
- * session worker would load them for nothing. A chunk loaded lazily may hold them (a provider SDK's, loaded on the
- * first request to its provider).
+ * Fails when the build of `output` (`worker.js`, `codemode-worker.js`, `supervisor.js`) imports or holds the server's
+ * code anywhere, the chunks it loads lazily included (esbuild's JS API, Chord's HTTP component, the server side of its
+ * workers or its plugin builds), or loads at its start (the entry and the chunks it imports statically) Node's HTTP or
+ * `ws`: every session worker would load them for nothing. A chunk loaded lazily may hold them (a provider SDK's,
+ * loaded on the first request to its provider).
  */
 export function checkLean(metafile: Pick<Metafile, "outputs">, output: string): void {
 	const entry = Object.keys(metafile.outputs).find((path) => path.endsWith(`/${output}`));

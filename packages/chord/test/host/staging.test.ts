@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { event, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import {
 	createHost,
 	defineFacet,
@@ -60,15 +60,15 @@ describe("staging: a throw keeps the plugin on its old code, reported", () => {
 		[
 			"a declaration error",
 			serveStore("v2", (self) => {
-				self.state(defineState("d", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) }));
-				self.state(defineState("d", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) }));
+				self.document(defineDocument("d", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) }));
+				self.document(defineDocument("d", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) }));
 			}),
-			'state "d" is declared twice',
+			'document "d" is declared twice',
 		],
 		[
 			"a document at an older version than the object's",
 			serveStore("v2", (self) =>
-				self.state(defineState("doc", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) })),
+				self.document(defineDocument("doc", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) })),
 			),
 			"version 1 is older than its documents' (2)",
 		],
@@ -85,13 +85,13 @@ describe("staging: a throw keeps the plugin on its old code, reported", () => {
 	for (const [what, facet, message] of throwing) {
 		it(`${what}: the reload reports it, the plugin unchanged`, async () => {
 			const host = createHost({ onError: () => {} });
-			const v2 = defineState("doc", {
+			const v2 = defineDocument("doc", {
 				schema: obj({ n: int() }),
 				version: 2,
 				initial: () => ({ n: 0 }),
 				migrate: () => ({ n: 0 }),
 			});
-			await host.load([{ name: "@test/app", facet: serveStore("v1", (self) => self.state(v2)) }], context);
+			await host.load([{ name: "@test/app", facet: serveStore("v1", (self) => self.document(v2)) }], context);
 			const store = await host.get(Store, {}, context);
 			expect((await failedReload(host, [{ name: "@test/app", facet }])).message).toContain(message);
 			expect(store.label.value).toBe("v1");
@@ -131,7 +131,7 @@ describe("staging: recorded declarations decide the fate", () => {
 				() => {},
 			);
 			self.get(Dep, {});
-			self.state(defineState("fresh", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) }));
+			self.document(defineDocument("fresh", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) }));
 		});
 		const report = await host.reload([{ name: "@test/app", facet }], context);
 		// Its readiness binds the recorded request: `Dep` is missing, so the restart is reported parked.

@@ -48,13 +48,15 @@ import {
 } from "../ui/index.ts";
 import { ActivityRow, CaughtUpAt } from "./activity.tsx";
 import styles from "./chat.module.css";
-import type { QuotedAnswer } from "./chips.ts";
 import { ErrorNotice } from "./error-detail.tsx";
 import { useTouchOnly } from "./media.ts";
 import { messageParts } from "./quote-text.ts";
 import { QuoteReference } from "./quotes.tsx";
 import { MessageImages, ResultsView } from "./results.tsx";
 import { useReveal, useRevealing } from "./reveal.ts";
+
+/** An answer to quote: its row's key (which names it) and its text. */
+type QuotedAnswer = { readonly key: string; readonly text: string };
 
 // PORT: `Quoting` lived in prompt.tsx (the composer's quoting actions), which is data wiring and not ported. The
 // shape is kept so the pane's quoting props read as they did; the wiring layer provides the actions.

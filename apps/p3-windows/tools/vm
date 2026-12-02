@@ -15,9 +15,11 @@
 #   tools/vm ui-test [filter]   build, then the UI tests (Pi.UITests) in the desktop session; they take the screen
 #   tools/vm run                start the app in the desktop session, with WebView2's DevTools on 9222
 #   tools/vm dev                build + run
-#   tools/vm stop               stop the app
+#   tools/vm stop               stop the app (the Debug build)
 #   tools/vm publish [rid]      Release, Native AOT, to C:\dev\p3-windows-publish\<rid> (setup --native-aot)
-#   tools/vm measure [rid] [n]  publish, then size, start (n launches) and idle memory of the published app
+#   tools/vm measure [rid] [n]  publish, then size, and on the stand-in's page and on a blank page (tools/blank.html)
+#                               time to the page shown and settled memory of the published app (n launches after a
+#                               first, default 5; tools/measure.ps1); it takes the screen for some minutes
 #   tools/vm shot [file.png]    screenshot of the VM's screen, default /tmp/win11.png
 #   tools/vm page-shot [file]   screenshot of the page only (CDP), default /tmp/win11-page.png
 #   tools/vm eval '<js>'        evaluate JavaScript in the page (CDP through an SSH tunnel), print the JSON result
@@ -25,6 +27,11 @@
 #   tools/vm trace [seconds]    CPU trace of the running app (dotnet-trace), copied to /tmp/win11-trace.speedscope.json
 #   tools/vm ps '<command>'     run a PowerShell command in the VM (session 0: no desktop)
 #   tools/vm ssh                interactive shell in the VM
+#
+# The VM's checkout and published app are shared by every session on this Mac: a command that syncs or stops the Debug
+# build's Pi holds a lock from then to its end, a publish and a measure from before their sync to their last write, and
+# one that finds it held by another refuses (the error names the lock's file, to remove by hand when its holder was
+# killed outright).
 #
 # Settings: PI_WIN_TARGET; PI_WIN_STATE (SSH key and known hosts, default ~/.config/pi-windows);
 # PI_WIN_QEMU_DIR (default ~/Developer/VMs/win11), PI_WIN_QEMU_USER (default: your user name on the Mac);
@@ -204,7 +211,9 @@ exit \$code"
 
 # The app's folder, without build output; what is no longer on the Mac goes in the VM too (the build compiles every file
 # it finds), the build output stays.
+# Under the lock, held from here to the command's end unless this run holds it already.
 sync() {
+	hold
 	ps "New-Item -ItemType Directory -Force '$REMOTE' | Out-Null
 Get-ChildItem '$REMOTE' -Recurse -File | Where-Object { \$_.FullName -notmatch '\\\\(bin|obj|TestResults)\\\\' } | Remove-Item -Force"
 	COPYFILE_DISABLE=1 tar -czf - -C "$APP" --exclude bin --exclude obj --exclude .vs --exclude TestResults . |
@@ -248,8 +257,13 @@ foreach (\$f in \$files) {
 	rm -rf "$back"
 }
 
+# The Debug build's Pi only ($EXE): the published app a measure runs, and any other Pi, are left as they are.
 stop() {
-	ps "Get-Process Pi -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 300"
+	# Under the lock: the Debug build's Pi is the app another session's UI tests may be running.
+	hold
+	ps "$ARCH; \$exe = $EXE
+Get-Process Pi -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq \$exe } | Stop-Process -Force
+Start-Sleep -Milliseconds 300"
 }
 
 DOTNET='C:\Tools\dotnet\dotnet.exe'
@@ -298,50 +312,111 @@ check_rid() {
 	esac
 }
 
+# The VM's checkout and published app, held by one run at a time (its id inside, LOCK_ID while this run holds it): a
+# command that syncs or stops the Debug build's Pi (run and stop too), a publish or a measure.
+LOCK="$PUBLISH.lock"
+LOCK_ID=''
+
+# Takes the lock for this run, a $1 (the command), and releases it when bash exits; refused while another holds it.
+lock() {
+	LOCK_ID=$1-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')
+	# Released only by its holder (global: the trap reads it when bash exits), and armed before the attempt: a lock
+	# taken whose reply SSH lost is released all the same; one refused stays its holder's.
+	UNLOCK="if ((Get-Content '$LOCK' -ErrorAction SilentlyContinue) -eq '$LOCK_ID') { Remove-Item -Force '$LOCK' }"
+	trap 'ps "$UNLOCK"' EXIT
+	ps "New-Item -ItemType Directory -Force (Split-Path '$LOCK') | Out-Null
+try { New-Item -ItemType File -Path '$LOCK' -Value '$LOCK_ID' -ErrorAction Stop | Out-Null } catch {
+Write-Error \"\$(Get-Content '$LOCK' -ErrorAction SilentlyContinue) holds the VM's checkout and published app; if it no longer runs, remove $LOCK\" }"
+}
+
+# Takes the lock for the command under way unless this run holds it already; held to the command's end.
+hold() {
+	[ -n "$LOCK_ID" ] || lock "$cmd"
+}
+
+# Releases the lock; the trap stays armed until the release came back (one again finds the lock not this run's).
+unlock() {
+	ps "$UNLOCK"
+	trap - EXIT
+	LOCK_ID=''
+}
+
+# The published app in the folder it replaces is stopped first (its files are in use); a Pi running from anywhere else
+# (the Debug build, a developer's) is left as it is. Run while this run holds the lock.
 publish() {
 	check_rid "${1:-}"
 	sync
-	stop
 	ps "Set-Location '$REMOTE'; $ARCH
 if ('${1:-}') { \$rid = '${1:-}' }
 \$target = if (\$rid -eq 'win-arm64') { 'ARM64' } else { 'x64' }
-Remove-Item -Recurse -Force ('$PUBLISH\\' + \$rid) -ErrorAction SilentlyContinue
+\$folder = '$PUBLISH\\' + \$rid
+Get-Process Pi -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq (Join-Path \$folder 'Pi.exe') } | Stop-Process -Force
+Remove-Item -Recurse -Force \$folder -ErrorAction SilentlyContinue
 & '$DOTNET' publish Pi\\Pi.csproj -c Release -r \$rid -p:Platform=\$target -o ('$PUBLISH\\' + \$rid) -v:minimal -nologo
 if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
 }
 
-# Launch to the page's first paint: the process's start time against the page's performance.timeOrigin (one clock),
-# plus the page's first-contentful-paint; the first launch apart. Memory 20 s after the last launch, one idle window.
+# Size, start and memory of the published app (Release, Native AOT), on the stand-in's page and on a blank page that
+# speaks the bridge (tools/blank.html, put in place of the stand-in's page in the published folder for its run only,
+# put back also when the run fails: the app's own cost). tools/measure.ps1 launches the app in the desktop session and
+# measures it as the macOS app is measured (its header says how). The app runs with a WebView2 data folder of the
+# measurement's own (MEASURE_DATA, under the VM user's %LocalAppData%). The cleanup is in place before the first
+# launch: an interrupted run asks measure.ps1 to stop, ends only the measured app and puts the page back. The Mac's
+# load average goes with each page.
+MEASURE_DATA='$env:LOCALAPPDATA\pi-measure\WebView2'
+
 measure() {
-	local rid=${1:-} launches=${2:-6} dir paint start
+	local rid=${1:-} runs=${2:-5} dir exe page
+	case "$runs" in '' | *[!0-9]*) echo "measure: runs must be a whole number" >&2; exit 2 ;; esac
+	[ "$runs" -ge 1 ] || { echo "measure: at least 1 run after the first launch" >&2; exit 2; }
 	check_rid "$rid"
 	[ -n "$rid" ] || rid=$(ps "$ARCH; \$rid" | tr -d '\r')
+	# Another measure or a publish would stop this one's app, share its data folder and take its page's backup away.
+	lock measure
+	# This measure's own: its stop marker and its scheduled tasks are told by it.
+	MEASURE_ID=$LOCK_ID
 	publish "$rid"
 	dir="$PUBLISH\\$rid"
+	exe="$dir\\Pi.exe"
+	page="$dir\\StandIn\\index.html"
 	echo "== size: $dir"
 	ps "& '$REMOTE\\tools\\measure.ps1' size '$dir'"
-	echo "== launch to first paint ($launches launches)"
-	for i in $(seq 1 "$launches"); do
-		ps "Get-Process Pi -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
-C:\\Tools\\desktop-run.ps1 -Exe '$dir\\Pi.exe' -Env 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=$DEVTOOLS_PORT'" >/dev/null
-		tunnel
-		paint=null
-		for _ in $(seq 1 8); do
-			paint=$(node "$HERE/cdp.mjs" "$DEVTOOLS_PORT" eval "performance.getEntriesByType('paint').find((e) => e.name === 'first-contentful-paint') ? JSON.stringify({ origin: performance.timeOrigin, fcp: performance.getEntriesByType('paint').find((e) => e.name === 'first-contentful-paint').startTime }) : null" 2>/dev/null || echo null)
-			[ "$paint" != null ] && break
-			sleep 0.5
-		done
-		[ "$paint" != null ] || { echo "launch $i: no first paint"; continue; }
-		start=$(ps "& '$REMOTE\\tools\\measure.ps1' start Pi.exe" | tr -d '\r')
-		node -e '
-			const p = JSON.parse(JSON.parse(process.argv[1])), start = Number(process.argv[2]), i = process.argv[3];
-			const toNav = p.origin - start, total = toNav + p.fcp;
-			console.log(`launch ${i}${i === "1" ? " (first)" : ""}: launch to navigation ${Math.round(toNav)} ms, navigation to first paint ${Math.round(p.fcp)} ms, total ${Math.round(total)} ms`);
-		' "$paint" "$start" "$i"
-	done
-	echo "== idle memory (20 s after the last launch)"
-	sleep 20
-	ps "& '$REMOTE\\tools\\measure.ps1' memory Pi.exe"
+	# Asks a run under way to stop, ends the measured app, puts the stand-in's page back. Global, not local: the trap
+	# reads it when bash exits.
+	cleanup="New-Item -Force -ItemType File \"$MEASURE_DATA.$MEASURE_ID.stop\" | Out-Null; Start-Sleep 5
+try { & '$REMOTE\\tools\\measure.ps1' stop '$exe' \"$MEASURE_DATA\" } finally {
+if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }
+# This measure's scheduled task, left registered when the SSH command that waited for it was cut off: told by the id
+# in its command (encoded in its arguments), never another session's; one still running is given 30 s to see the stop
+# and end first.
+\$ours = { @(Get-ScheduledTask -TaskName 'desktop-run-*' | Where-Object {
+[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String((\$_.Actions[0].Arguments -split ' ')[-1])) -match '$MEASURE_ID' }) }
+\$deadline = (Get-Date).AddSeconds(30)
+while (@(& \$ours | Where-Object State -eq 'Running').Count -gt 0 -and (Get-Date) -lt \$deadline) { Start-Sleep 1 }
+if (@(& \$ours | Where-Object State -eq 'Running').Count -gt 0) {
+# Still running: its marker stays for it to see, and the lock stays its.
+Write-Warning 'measure: its task still runs after 30 s; its stop marker and the lock stay, the task stays registered'
+} else {
+& \$ours | Unregister-ScheduledTask -Confirm:\$false
+# Last: no task of this measure is left to start and miss it (the markers piled up).
+Remove-Item -Force \"$MEASURE_DATA.$MEASURE_ID.stop\" -ErrorAction SilentlyContinue
+$UNLOCK } }"
+	trap 'ps "$cleanup"' EXIT
+	measure_page "$exe" "the stand-in's page" "$runs"
+	ps "Copy-Item -Force '$page' '$page.measured'; Copy-Item -Force '$REMOTE\\tools\\blank.html' '$page'"
+	measure_page "$exe" "a blank page" "$runs"
+	# Put back while the lock is held and the cleanup armed; then only the release is left to do.
+	ps "if (Test-Path '$page.measured') { Move-Item -Force '$page.measured' '$page' }"
+	trap 'ps "$UNLOCK"' EXIT
+	unlock
+}
+
+measure_page() {
+	local exe=$1 page=$2 runs=$3
+	echo "== $page (Mac load average: $(sysctl -n vm.loadavg))"
+	ps "C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Wait -TimeoutSec 3600 -Arguments ('-NoProfile -ExecutionPolicy Bypass -File $REMOTE\\tools\\measure.ps1 run \"$exe\" \"' + \"$MEASURE_DATA\" + '\" $runs $MEASURE_ID')
+exit \$LASTEXITCODE" | tr -d '\r'
+	echo "(Mac load average after: $(sysctl -n vm.loadavg))"
 }
 
 # DevTools listens on the VM's loopback; an SSH forward reaches it on every target. Mac port = VM port, so a tunnel to
@@ -357,7 +432,7 @@ tunnel() {
 cmd=${1:-}
 shift || true
 case "$cmd" in
-	""|help|-h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	""|help|-h|--help) sed -n '2,43p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	format) [ $# -eq 0 ] || [ "$*" = "--check" ] || { echo "usage: tools/vm format [--check]" >&2; exit 2; } ;;
 esac
 resolve_target
@@ -372,7 +447,7 @@ case "$cmd" in
 	run) run ;;
 	dev) build; run ;;
 	stop) stop ;;
-	publish) publish "${1:-}" ;;
+	publish) check_rid "${1:-}"; lock publish; publish "${1:-}"; unlock ;;
 	measure) measure "${1:-}" "${2:-}" ;;
 	shot) shot "${1:-}" ;;
 	page-shot) tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_PORT" screenshot "${1:-/tmp/win11-page.png}" ;;

@@ -302,7 +302,10 @@ function givenQuery(at: ReaderSite, declaration: string, query: unknown, args: u
 	return new GivenQuery(query, given, at.site.batch);
 }
 
-/** Who an ordered list belongs to: its object, reporting a failure of its path under the member's name. */
+/**
+ * Who an ordered list belongs to: its object, reporting a failure of its path or a `project` that threw under the
+ * member's name, on a microtask once the failing call is applied.
+ */
 class OrderedListOwner implements FramedOwner {
 	readonly label: string;
 	readonly #at: OrderedSite;
@@ -314,8 +317,15 @@ class OrderedListOwner implements FramedOwner {
 		this.#member = member;
 	}
 
+	/**
+	 * Reports a failure of the list on a microtask, once the call that failed it is applied: a report's handler that
+	 * corrects the ordered source (the record a projection could not read dropped) makes a call of its own, applied
+	 * against what the failing one left, never in the middle of it.
+	 */
 	report(error: unknown): void {
-		this.#at.report(this.#member.label, error);
+		// The member's label now: its binding names its target only while bound, and the report names the failing call's.
+		const query = this.#member.label;
+		queueMicrotask(() => this.#at.report(query, error));
 	}
 }
 

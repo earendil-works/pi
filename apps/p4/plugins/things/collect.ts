@@ -1,6 +1,6 @@
 // The facet's setup-scoped collector (target §19, things-decisions 171): Chord takes one contribution per registry and
-// facet, and the things layer's helpers (`thingPage`, `thingHarness`, `thingFamilyMemberServer`,
-// `thingFamilyMemberHarness`, `thingFamilyMemberPage`) may be called several times in one setup, so each call adds its
+// facet, and the things layer's helpers (`thingPage`, `workspacePage`, `thingHarness`) may be called several times in
+// one setup, so each call adds its
 // entries to the facet's one contribution, an array, made at the first call; the registries compose those arrays by
 // key, a duplicate reported whether it came from another plugin or the same setup.
 
@@ -50,6 +50,33 @@ export function collectedByKey<T>(
 				continue;
 			}
 			byKey.set(key, type === undefined ? { value: entry, plugin } : { value: entry, plugin, type });
+		}
+	}
+	return byKey;
+}
+
+/**
+ * A collected registry's value where each plugin keeps its own entry per key: every contribution's entries by key
+ * (`keyOf`), one per plugin, in plugin order. A plugin's second entry of a key, from the same setup, is reported and
+ * its first kept.
+ */
+export function collectedByPlugin<T>(
+	table: RegistryTable<readonly T[]>,
+	keyOf: (entry: T) => string,
+	report: ComposeContext["report"],
+): ReadonlyMap<string, readonly TableItem<T>[]> {
+	const byKey = new Map<string, TableItem<T>[]>();
+	// Chord's table is in plugin order, so a key's entries are too, and only its last can be this plugin's.
+	for (const { value, plugin, type } of table) {
+		for (const entry of value) {
+			const key = keyOf(entry);
+			const entries = byKey.get(key) ?? [];
+			if (entries.at(-1)?.plugin === plugin) {
+				report({ message: `"${key}" is contributed twice`, plugins: [plugin, plugin] });
+				continue;
+			}
+			entries.push(type === undefined ? { value: entry, plugin } : { value: entry, plugin, type });
+			byKey.set(key, entries);
 		}
 	}
 	return byKey;

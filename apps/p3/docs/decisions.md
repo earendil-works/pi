@@ -84,7 +84,7 @@ older entries that say `docs/<file>` or `apps/p3/docs/<file>` now are `apps/p3/d
   a plugin picks one per fact. (1) The **session metadata store** on the server, provided by the base: everything about
   a session that is needed while its worker is not running (title, pin, archive, location, a Discord channel binding, a
   plugin's labels or settings for that session). Any plugin writes to it under its own typed key per session (a token
-  defined once in its contract file with a name and a schema, like `defineState`); server code reads and writes it by
+  defined once in its contract file with a name and a schema, like `defineDocument`); server code reads and writes it by
   session id without starting the worker; the worker reads its own session's metadata through a view and writes through
   server methods (one writer: the server). A rename is one server write. (2) The **session's own store**: everything
   only used while the worker runs (transcript, Durable state, a plugin's working data). Never keep the same fact in
@@ -99,7 +99,7 @@ older entries that say `docs/<file>` or `apps/p3/docs/<file>` now are `apps/p3/d
   every kind of data the core stores hold, plugin data included, and we bet on it.
 - **Session data on the server as host-keyed documents (owner, 2026-11-09, supersedes the typed metadata store of the
   "Session metadata store" entry):** each plugin keeps its per-session server data in its own server object as Chord
-  documents or table rows keyed by the session's host address (`defineState(..., { keyed: Session })`, table columns
+  documents or table rows keyed by the session's host address (`defineDocument(..., { keyed: Session })`, table columns
   `host(Session)`; Chord decision "Documents and table rows can belong to a host"); its worker part follows its own
   document through its own view (pinned with `at(Session({ id: principal.session }))`). Export of a session = its own
   store + every server record and row belonging to its address, in the store archive format; import into a non-empty

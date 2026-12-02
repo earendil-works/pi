@@ -12,7 +12,7 @@ import {
 	resolveAddress,
 } from "../documents.ts";
 import { ReadOnlySession, SessionFailed, StorageRequestError } from "../errors.ts";
-import { idFromNumber } from "../ids.ts";
+import { type Identity, identityProblem, idFromNumber } from "../ids.ts";
 import { hostTimers, type Timers } from "../timers.ts";
 import type {
 	CommitChange,
@@ -1917,7 +1917,8 @@ type FailureLatch = {
  * The Session's Storage behind its failure guard; every component of the Session reads and writes through it. Before a
  * call, a failed Session gets `SessionFailed` without reaching the backend. A call that throws fails the Session and
  * rethrows the backend's error, unless it is a `StorageRequestError` or a read whose caller's context was aborted:
- * neither says the Storage is broken.
+ * neither says the Storage is broken. A read of an identity no backend can keep is refused as such before the backend,
+ * where it could match another record or fail the Session; a document key is made well-formed first, as stored.
  * `close()` always reaches the backend, so a failed Session still closes it.
  */
 class GuardedStorage implements Storage {
@@ -2019,7 +2020,10 @@ class GuardedStorage implements Storage {
 		cursor: Cursor | undefined,
 		context: Context,
 	): Promise<Page<TaskRecord<JsonValue, JsonValue, JsonValue>, Cursor>> {
-		return this.#call(context, () => this.#storage.scanTasks(query, limit, cursor, context));
+		return this.#call(context, () => {
+			checkReadIdentity("Task kind", query.kind);
+			return this.#storage.scanTasks(query, limit, cursor, context);
+		});
 	}
 
 	submission(id: SubmissionId, context: Context): Promise<SubmissionRecord | undefined> {
@@ -2040,11 +2044,21 @@ class GuardedStorage implements Storage {
 		requestId: string,
 		context: Context,
 	): Promise<SubmissionRecord | undefined> {
-		return this.#call(context, () => this.#storage.submissionByRequest(conversationId, requestId, context));
+		return this.#call(context, () => {
+			checkReadIdentity("Request ID", requestId);
+			return this.#storage.submissionByRequest(conversationId, requestId, context);
+		});
 	}
 
 	findDocument(address: DocumentAddress, at: DocumentPoint, context: Context): Promise<DocumentRecord | undefined> {
-		return this.#call(context, () => this.#storage.findDocument(address, at, context));
+		return this.#call(context, () => {
+			checkReadIdentity("Document kind", address.kind);
+			if (address.key === undefined) return this.#storage.findDocument(address, at, context);
+			// The key as `resolveAddress` stores it.
+			const key = address.key.toWellFormed();
+			checkReadIdentity("Document key", key);
+			return this.#storage.findDocument(key === address.key ? address : { ...address, key }, at, context);
+		});
 	}
 
 	document(id: DocumentId, at: DocumentPoint, context: Context): Promise<StoredDocument | undefined> {
@@ -2057,7 +2071,10 @@ class GuardedStorage implements Storage {
 		cursor: Cursor | undefined,
 		context: Context,
 	): Promise<Page<DocumentRecord, Cursor>> {
-		return this.#call(context, () => this.#storage.scanDocuments(query, limit, cursor, context));
+		return this.#call(context, () => {
+			checkReadIdentity("Document kind", query.kind);
+			return this.#storage.scanDocuments(query, limit, cursor, context);
+		});
 	}
 
 	/**
@@ -2102,4 +2119,11 @@ class GuardedStorage implements Storage {
 		const failure = this.#latch.failure;
 		if (failure !== undefined) throw new SessionFailed(failure.error);
 	}
+}
+
+/** Refuses a read of an identity no backend can keep (`identityProblem`): an invalid request, failing that read only. */
+function checkReadIdentity(what: Identity, value: string | undefined): void {
+	if (value === undefined) return;
+	const problem = identityProblem(what, value);
+	if (problem !== undefined) throw new StorageRequestError(problem);
 }

@@ -1,86 +1,78 @@
-// The control plugin's answer to `apply` (`answer.ts`): each host's outcome for programs (the plugins that failed, a
-// stop, an error), the step that stopped the apply, the base files that need a restart and a base not compared, and the
-// lines `p4 apply` prints.
+// The control plugin's answer to `apply` (`answer.ts`): the apply's record as it is, and the lines `p4 apply` prints from
+// it: one per host, each failure's lines indented under its host, the step that stopped the apply, the base files that
+// need a restart and a base not compared.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ApplyResult } from "@earendil-works/p4/v1/server";
+import type { ApplyRecord } from "@earendil-works/p4/v1";
 import { applyAnswer } from "../answer.ts";
 
-/** A reload report naming `failed` as the plugins that failed. */
-function report(failed: readonly string[]) {
+/** A record with `fields` over one that rolled out nothing and needs nothing. */
+function recordWith(fields: Partial<ApplyRecord>): ApplyRecord {
 	return {
-		plugins: { added: [], changed: [], removed: [] },
-		failed: failed.map((plugin) => ({ plugin, error: new Error(`${plugin}: broken`) })),
-		objects: [],
+		seq: 3,
+		at: 1_700_000_000_000,
+		steps: [],
+		stopped: null,
+		restartNeeded: [],
+		comparison: { kind: "compared" },
+		...fields,
 	};
 }
 
 describe("the apply's answer", () => {
-	it("says each host's outcome and prints one line per host; no step stopped", () => {
-		const result: ApplyResult = {
-			stopped: undefined,
-			restartNeeded: [],
-			comparison: { kind: "compared" },
-			steps: [
-				{ name: "server", hosts: [{ kind: "reloaded", host: "server", report: report([]) }] },
-				{
-					name: "workers",
-					hosts: [
-						{ kind: "reloaded", host: "s1", report: report(["probe", "other"]) },
-						{ kind: "stopped", host: "s2" },
-						{ kind: "failed", host: "s3", error: new Error("worker: gone") },
-					],
-				},
-			],
-		};
-		assert.deepEqual(applyAnswer(result), {
+	it("is the record, with one line per host and each failure's lines indented under it", () => {
+		const record = recordWith({
 			steps: [
 				{ name: "server", hosts: [{ kind: "reloaded", host: "server", failed: [] }] },
 				{
 					name: "workers",
 					hosts: [
-						{ kind: "reloaded", host: "s1", failed: ["probe", "other"] },
+						{
+							kind: "reloaded",
+							host: "s1",
+							failed: [
+								{
+									plugin: "probe",
+									lines: ['plugin "probe": its worker facet failed to build:', 'worker.ts:3:7: Expected ";"'],
+								},
+								{ plugin: "other", lines: ["other: broken"] },
+							],
+						},
 						{ kind: "stopped", host: "s2" },
-						{ kind: "failed", host: "s3", error: "Error: worker: gone" },
+						{ kind: "failed", host: "s3", lines: ["unavailable: runner: exited (code 1)"] },
 					],
 				},
 			],
-			stopped: null,
-			restartNeeded: [],
-			comparison: { kind: "compared" },
+		});
+		assert.deepEqual(applyAnswer(record), {
+			...record,
 			lines: [
 				"server  server  reloaded",
 				"workers  s1  failed: probe, other",
+				'    plugin "probe": its worker facet failed to build:',
+				'    worker.ts:3:7: Expected ";"',
+				"    other: broken",
 				"workers  s2  stopped",
-				"workers  s3  Error: worker: gone",
+				"workers  s3  failed",
+				"    unavailable: runner: exited (code 1)",
 			],
 		});
 	});
 
-	it("names the step that stopped the apply", () => {
-		const result: ApplyResult = {
-			steps: [],
-			stopped: { step: "server", error: new Error("built nothing") },
-			restartNeeded: [],
-			comparison: { kind: "compared" },
-		};
-		assert.equal(applyAnswer(result).stopped, "server");
+	it("names the step that stopped the apply, with its error's lines", () => {
+		const answer = applyAnswer(recordWith({ stopped: { step: "web", lines: ["aborted", "the page build waited"] } }));
+		assert.deepEqual(answer.stopped, { step: "web", lines: ["aborted", "the page build waited"] });
+		assert.deepEqual(answer.lines, ["stopped at its web step", "    aborted", "    the page build waited"]);
 	});
 
 	it("names the base files that need a restart, and a base not compared with why", () => {
-		const result: ApplyResult = {
-			steps: [],
-			stopped: undefined,
-			restartNeeded: ["/p4/src/api/v1/index.ts", "/p4/src/api/v1/worker.ts"],
-			comparison: { kind: "not_compared", failed: [{ base: "server", error: "Error: a syntax error" }] },
-		};
-		const answer = applyAnswer(result);
-		assert.deepEqual(answer.restartNeeded, ["/p4/src/api/v1/index.ts", "/p4/src/api/v1/worker.ts"]);
-		assert.deepEqual(answer.comparison, {
-			kind: "not_compared",
-			failed: [{ base: "server", error: "Error: a syntax error" }],
-		});
+		const answer = applyAnswer(
+			recordWith({
+				restartNeeded: ["/p4/src/api/v1/index.ts", "/p4/src/api/v1/worker.ts"],
+				comparison: { kind: "not_compared", failed: [{ base: "server", error: "Error: a syntax error" }] },
+			}),
+		);
 		assert.deepEqual(answer.lines, [
 			"restart needed: /p4/src/api/v1/index.ts, /p4/src/api/v1/worker.ts (p4 restart applies it)",
 			"base not compared: server: Error: a syntax error",

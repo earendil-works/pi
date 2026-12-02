@@ -47,8 +47,9 @@ import type {
 import { nextCursor, type ScanStart, scanStart } from "../scan.ts";
 import { type CommitTables, DurableCommit } from "./commit.ts";
 import { addressOf, type DocumentRead, namespaceOf, readAt, recordOfEntry, SCOPE_NAMESPACES } from "./documents.ts";
+import { applyStoreMigrations } from "./migrations.ts";
 import { type Condition, type StorageQueries, storageQueries, type TableQueries } from "./queries.ts";
-import { Conversations, Entries, EntryHeads, encodeIndexed, RecordIds, Submissions, Tasks } from "./tables.ts";
+import { Conversations, Entries, EntryHeads, RecordIds, Submissions, Tasks } from "./tables.ts";
 
 type StoredTask = TaskRecord<JsonValue, JsonValue, JsonValue>;
 type StoredEntry = { readonly entry: EntryRecord; readonly commitSeq: Seq };
@@ -112,8 +113,9 @@ export class StoreStorage implements Storage {
 
 	/**
 	 * Opens Durable's storage in `store` under `owner` (a lowercase `[a-z0-9@/._~-]` name): claims its tables and its
-	 * document namespaces (a second claim is refused `invalid/args`), creates or migrates its tables, and raises the
-	 * store's allocator above every id it holds (one index read). A failure releases what it claimed.
+	 * document namespaces (a second claim is refused `invalid/args`), creates or migrates its tables, rewrites the
+	 * document addresses older versions laid out differently (`applyStoreMigrations`), and raises the store's allocator
+	 * above every id it holds (one index read). A failure releases what it claimed.
 	 */
 	static async open(store: Store, owner: string, context: Context): Promise<StoreStorage> {
 		// Chord's own: `openStore` or `importStore` made it.
@@ -131,6 +133,7 @@ export class StoreStorage implements Storage {
 			};
 			for (const namespace of SCOPE_NAMESPACES) chord.claims.documents(owner, namespace, claimant);
 			await declared.prepare(context);
+			await applyStoreMigrations(chord, owner, context);
 			const highest = await chord.read(
 				(executor) =>
 					executor.get<{ readonly id: number | null }>(
@@ -276,7 +279,7 @@ export class StoreStorage implements Storage {
 			const start = scanStart(query.order, cursor, "ascending");
 			const conditions: Condition[] = [scanFrom(start)];
 			if (query.conversationId !== undefined) conditions.push(["conversation_id", "eq", query.conversationId]);
-			if (query.kind !== undefined) conditions.push(["kind", "eq", encodeIndexed(query.kind)]);
+			if (query.kind !== undefined) conditions.push(["kind", "eq", query.kind]);
 			if (query.status !== undefined) conditions.push(["status", "eq", query.status]);
 			if (query.abortRequested !== undefined)
 				conditions.push(["abort_requested", "eq", query.abortRequested ? 1 : 0]);
@@ -316,7 +319,7 @@ export class StoreStorage implements Storage {
 		const submissions = this.#queries.submissions;
 		const conditions: Condition[] = [
 			["conversation_id", "eq", conversationId],
-			["request_id", "eq", encodeIndexed(requestId)],
+			["request_id", "eq", requestId],
 		];
 		return this.#read(async (executor) => {
 			const row = await submissions.first(executor, conditions, "ascending");
@@ -349,7 +352,7 @@ export class StoreStorage implements Storage {
 			const scope = {
 				owner: this.#owner,
 				namespace: namespaceOf(query.scope),
-				...(query.kind === undefined ? {} : { kind: encodeIndexed(query.kind) }),
+				...(query.kind === undefined ? {} : { kind: query.kind }),
 			};
 			return this.#store
 				.read((executor) => listDocumentEntries(executor, scope, query.at, after, limit + 1), context)

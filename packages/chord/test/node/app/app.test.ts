@@ -62,13 +62,13 @@ const MetaStore = local("test.meta-store", {
 /** A plugin keeping data about projects on the server: a document and table rows keyed by the project's address. */
 const META_PLUGIN: Readonly<Record<string, string>> = {
 	"server.ts": [
-		'import { arr, defineFacet, defineState, defineTable, eq, host, hostKind, local, method, obj, query, str } from "@test/app/v1";',
+		'import { arr, defineFacet, defineDocument, defineTable, eq, host, hostKind, local, method, obj, query, str } from "@test/app/v1";',
 		'const Project = hostKind("project", { id: str() });',
-		'const Meta = defineState("test.meta", { schema: obj({ title: str() }), version: 1, initial: () => ({ title: "" }), keyed: Project, persist: true, checkpointWhen: () => false });',
+		'const Meta = defineDocument("test.meta", { schema: obj({ title: str() }), version: 1, initial: () => ({ title: "" }), keyed: Project, persist: true, checkpointWhen: () => false });',
 		'const Labels = defineTable("test.labels", { version: 1, columns: { project: host(Project), label: str() }, key: ["project", "label"] });',
 		'const MetaStore = local("test.meta-store", { version: 1, params: {}, members: { set: method(obj({ id: str(), title: str(), label: str() })), get: method(str(), obj({ title: str(), labels: arr(str()) })) } });',
 		"export default defineFacet((h) => h.serve(MetaStore, (_params, self) => {",
-		"	const meta = self.state(Meta);",
+		"	const meta = self.document(Meta);",
 		"	const labels = self.table(Labels);",
 		"	return {",
 		"		set: async ({ id, title, label }, ctx) => { await self.tx(async (tx) => { (await tx.draft(meta, Project({ id }))).title = title; tx.put(labels, { project: Project({ id }), label }); }, ctx); return null; },",

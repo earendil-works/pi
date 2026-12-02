@@ -2,7 +2,8 @@
 // JSON has the bridge's shape (`apps/p3/plugins/host-bridge/bridge.ts`); windowed, the titlebar area starts after the
 // window buttons and the top inset covers the bar; with no bar on screen the page has the whole top edge; under an
 // opaque full-screen bar the page keeps out of its row; a bar sliding in from above the viewport gives no negative
-// lengths.
+// lengths; as the buttons fade in, the titlebar area makes room for them in step, on their side, also on the right (a
+// right-to-left layout).
 import Foundation
 import Testing
 @testable import PiKit
@@ -26,14 +27,14 @@ import Testing
 	@Test func windowedTheTitlebarAreaStartsAfterTheButtons() {
 		let buttons = CGRect(x: 9, y: 9, width: 54, height: 14)
 		let areas = SafeAreas.measured(
-			viewport: CGSize(width: 1100, height: 720), bar: CGRect(x: 0, y: 0, width: 1100, height: 32), buttons: buttons)
+			viewport: CGSize(width: 1100, height: 720), bar: CGRect(x: 0, y: 0, width: 1100, height: 32), buttons: buttons, shown: 1)
 		#expect(areas.insets.top == 32)
 		#expect(areas.titlebarArea == CGRect(x: 71, y: 0, width: 1029, height: 32))
 		#expect(areas.regions == [.init(id: "window-controls", rect: buttons)])
 	}
 
 	@Test func withNoBarThePageHasTheWholeTopEdge() {
-		let areas = SafeAreas.measured(viewport: CGSize(width: 1470, height: 923), bar: nil, buttons: nil)
+		let areas = SafeAreas.measured(viewport: CGSize(width: 1470, height: 923), bar: nil, buttons: nil, shown: 0)
 		#expect(areas.insets == .init())
 		#expect(areas.titlebarArea == CGRect(x: 0, y: 0, width: 1470, height: 0))
 		#expect(areas.regions.isEmpty)
@@ -44,7 +45,7 @@ import Testing
 		let bar = CGRect(x: 0, y: 24, width: 1470, height: 32)
 		let buttons = CGRect(x: 9, y: 33, width: 54, height: 14)
 		let viewport = CGSize(width: 1470, height: 956)
-		let transparent = SafeAreas.measured(viewport: viewport, bar: bar, buttons: buttons)
+		let transparent = SafeAreas.measured(viewport: viewport, bar: bar, buttons: buttons, shown: 1)
 		#expect(transparent.insets.top == 56)
 		#expect(transparent.titlebarArea == CGRect(x: 71, y: 24, width: 1399, height: 32))
 		let opaque = transparent.underOpaqueBar(width: 1470)
@@ -52,17 +53,40 @@ import Testing
 		#expect(opaque.titlebarArea == CGRect(x: 0, y: 56, width: 1470, height: 0))
 		#expect(opaque.regions == transparent.regions)
 		// With no bar on screen there is no row to keep out of.
-		let away = SafeAreas.measured(viewport: viewport, bar: nil, buttons: nil)
+		let away = SafeAreas.measured(viewport: viewport, bar: nil, buttons: nil, shown: 0)
 		#expect(away.underOpaqueBar(width: 1470) == away)
 	}
 
 	@Test func aBarSlidingInFromAboveGivesNoNegativeLengths() {
 		let areas = SafeAreas.measured(
 			viewport: CGSize(width: 1470, height: 956), bar: CGRect(x: 0, y: -20, width: 1470, height: 32),
-			buttons: CGRect(x: 9, y: -11, width: 54, height: 14))
+			buttons: CGRect(x: 9, y: -11, width: 54, height: 14), shown: 1)
 		#expect(areas.insets.top == 12)
 		#expect(areas.titlebarArea == CGRect(x: 71, y: 0, width: 1399, height: 12))
 		#expect(areas.regions == [.init(id: "window-controls", rect: CGRect(x: 9, y: 0, width: 54, height: 3))])
+	}
+
+	@Test func asTheButtonsFadeInTheTitlebarAreaMakesRoomForThemInStep() {
+		// Full screen, the bar staying (owner, 2026-12-01: as Safari): macOS fades the window buttons in and out.
+		let bar = CGRect(x: 0, y: 0, width: 1470, height: 52)
+		let buttons = CGRect(x: 20, y: 19, width: 52, height: 14)
+		let viewport = CGSize(width: 1470, height: 956)
+		let leading = [0, 0.5, 1].map { SafeAreas.measured(viewport: viewport, bar: bar, buttons: buttons, shown: $0).titlebarArea.minX }
+		#expect(leading == [0, 40, 80])
+		let half = SafeAreas.measured(viewport: viewport, bar: bar, buttons: buttons, shown: 0.5)
+		#expect(half.titlebarArea.width == 1430)
+		#expect(half.regions == [.init(id: "window-controls", rect: buttons)], "where the buttons are, however shown")
+	}
+
+	@Test func windowButtonsOnTheRightLeaveTheLeftToThePage() {
+		// Astra, review round 7: the frames of a 480-point AppKit window in a right-to-left layout.
+		let buttons = CGRect(x: 411, y: 9, width: 60, height: 14)
+		for (shown, width) in [(CGFloat(0), CGFloat(480)), (0.5, 441.5), (1, 403)] {
+			let areas = SafeAreas.measured(
+				viewport: CGSize(width: 480, height: 360), bar: CGRect(x: 0, y: 0, width: 480, height: 32), buttons: buttons,
+				shown: shown)
+			#expect(areas.titlebarArea == CGRect(x: 0, y: 0, width: width, height: 32), "\(shown)")
+		}
 	}
 
 	@Test func rectsAreQuantizedToQuarterPoints() {

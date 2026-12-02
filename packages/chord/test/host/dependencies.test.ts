@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, keyed, local, obj, remote } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type HostError } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
@@ -236,7 +236,7 @@ describe("parked_long (dependency model §7, audit A11)", () => {
 	});
 
 	it("names a reference whose pinned key still loads: the episode's clock includes the load (Sol)", async () => {
-		const Rows = defineState("rows", {
+		const Rows = defineDocument("rows", {
 			version: 1,
 			keyed: true,
 			schema: obj({ n: int() }),
@@ -260,7 +260,7 @@ describe("parked_long (dependency model §7, audit A11)", () => {
 		try {
 			const { host, errors } = await loaded(
 				(h) => {
-					h.serve(Keys, (_, self) => ({ rows: self.state(Rows) }));
+					h.serve(Keys, (_, self) => ({ rows: self.document(Rows) }));
 					h.serve(View, (_, self) => {
 						const row = self.get(Keys, {}).rows.at("a");
 						return { n: self.derive([row], ([value]) => value.n) };
@@ -447,7 +447,7 @@ describe("the keys a factory pinned", () => {
 		});
 		const View = local("app.view", { version: 1, params: { id: int() }, members: { n: int() } });
 		let release: (() => void) | undefined;
-		const Rows = defineState("rows", {
+		const Rows = defineDocument("rows", {
 			version: 1,
 			keyed: true,
 			schema: obj({ n: int() }),
@@ -462,7 +462,7 @@ describe("the keys a factory pinned", () => {
 			},
 		});
 		const { host } = await loaded((h) => {
-			h.serve(Keys, (_, self) => ({ rows: self.state(Rows) }));
+			h.serve(Keys, (_, self) => ({ rows: self.document(Rows) }));
 			h.serve(View, (_, self) => {
 				const reference = self.get(Keys, { id: 17 });
 				release = () => reference.release();

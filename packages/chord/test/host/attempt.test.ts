@@ -17,7 +17,7 @@ import {
 	whileFollowed,
 } from "../../src/contracts/index.ts";
 import { broken, ChordError, isChordError } from "../../src/data/index.ts";
-import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import {
 	allow,
 	createHost,
@@ -69,12 +69,12 @@ import {
 
 const objects = instancesOf(ChordObject, "attempt");
 
-const List = defineState("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
+const List = defineDocument("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
 const Page = local("app.page", { version: 1, params: { id: int() }, members: { label: str(), slow: method() } });
 
 describe("failure kinds", () => {
 	const Broken = local("app.broken", { version: 1, params: { id: int() }, members: { label: str() } });
-	const Bad = defineState("bad", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: "x" }) as never });
+	const Bad = defineDocument("bad", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: "x" }) as never });
 
 	it.each<[string, (self: Self) => unknown, string]>([
 		[
@@ -102,7 +102,7 @@ describe("failure kinds", () => {
 		],
 		[
 			"an initial() that fails its schema",
-			(self) => ({ label: self.derive([self.state(Bad)], () => "") }),
+			(self) => ({ label: self.derive([self.document(Bad)], () => "") }),
 			"app.broken(1): bad: initial() does not match the schema",
 		],
 		[
@@ -228,7 +228,7 @@ describe("failure kinds", () => {
 	});
 
 	it("a keyed document's initial() failing its schema fails that transaction, not the object", async () => {
-		const Keys = defineState("keys", {
+		const Keys = defineDocument("keys", {
 			schema: obj({ n: int() }),
 			version: 1,
 			initial: () => ({ n: "x" }) as never,
@@ -236,7 +236,7 @@ describe("failure kinds", () => {
 		});
 		const { host, errors } = await loaded((h) =>
 			h.serve(Page, (_, self) => {
-				const keys = self.state(Keys);
+				const keys = self.document(Keys);
 				return {
 					label: constant("live"),
 					slow: async (ctx) => {
@@ -277,7 +277,7 @@ describe("ending", () => {
 		const finished = Promise.withResolvers<{ aborted?: boolean; error?: unknown }>();
 		const { host } = await loaded((h) =>
 			h.serve(Page, (_, self) => {
-				const list = self.state(List);
+				const list = self.document(List);
 				return {
 					label: constant(""),
 					slow: async (ctx) => {
@@ -381,7 +381,7 @@ describe("ending", () => {
 		const seen = Promise.withResolvers<unknown[]>();
 		const { host } = await loaded((h) =>
 			h.serve(Page, (_, self) => {
-				const handle = self.state(List);
+				const handle = self.document(List);
 				list = handle;
 				self.open(
 					async () => null,
@@ -463,7 +463,7 @@ describe("declarations", () => {
 			}),
 		);
 		await host.get(Page, { id: 1 }, context);
-		expect(() => later!.state(List)).toThrow("app.page(1): self.state is valid only in the factory");
+		expect(() => later!.document(List)).toThrow("app.page(1): self.document is valid only in the factory");
 		expect(() => later!.derive([], () => 1)).toThrow("self.derive is valid only in the factory");
 		expect(() => later!.get(Page, { id: 2 })).toThrow("self.get is valid only in the factory");
 		expect(() =>
@@ -508,11 +508,13 @@ describe("declarations", () => {
 		const Twice = local("app.twice", { version: 1, params: { n: int() }, members: {} });
 		const { host } = await loaded((h) =>
 			h.serve(Twice, (_, self) => {
-				[self.state(List), self.state(List)];
+				[self.document(List), self.document(List)];
 				return {};
 			}),
 		);
-		await expect(host.get(Twice, { n: 2 }, context)).rejects.toThrow('app.twice(2): state "list" is declared twice');
+		await expect(host.get(Twice, { n: 2 }, context)).rejects.toThrow(
+			'app.twice(2): document "list" is declared twice',
+		);
 	});
 });
 

@@ -2,19 +2,22 @@
 // every write; trusted server code private to the things plugin, it checks no caller), the promised server objects
 // (`Things`: making and answers for server code of any plugin; `People`: persons' names, a facade over the store,
 // ERNDL-1290; `OneThing`: a kind's one thing), `Gives` (what a workspace gives one caller, what every thing's admission
-// derives from), the registry the store hands its access index to admissions through (`AccessHandles`, decision 84; a
-// family's things' config too, target §7), the kinds' data and hooks (`ThingKinds`, `ThingHooks`), the sign-ins of
-// removed persons (`SignOuts`), and for kinds whose calls or streams name another thing what a workspace gives a caller
-// (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
+// derives from), the registry the store hands its access index to admissions through (`AccessHandles`, decision 84),
+// the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
+// owner registrations (`ThingInterfaces`), the sign-ins of removed persons (`SignOuts`), whether a caller is an owner
+// (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or streams name another thing what a workspace gives
+// a caller (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
 
 import {
 	arr,
 	bool,
 	type Context,
+	type Contract,
 	constant,
 	defineRegistry,
 	type FollowObserver,
 	int,
+	lit,
 	local,
 	map,
 	method,
@@ -37,22 +40,42 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Attachment, GroupAttachment } from "./access.ts";
 import { Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
-import type { Declared } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
+import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
 import { Makes } from "./makes.ts";
-import { AppInfo, Without } from "./workspace.ts";
+import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
 
 /**
- * A thing: its id, kind, family member and the member's declaration (version and fingerprint), name, own default view
- * (`""`: none), maker, link count.
+ * What redeeming an invite link did (`InviteWrites.redeem`): refused (nothing written); a person signed in already put
+ * in (`joined`); a new person made and put in, or the one a one-use link made before whose sign-in is not issued yet
+ * (`made`; `several`: the link is for several uses, so there is nothing to spend).
  */
+export const Redeemed = union([
+	obj({ kind: lit("refused") }),
+	obj({ kind: lit("joined"), workspace: str() }),
+	obj({ kind: lit("made"), person: str(), name: str(), workspace: str(), several: bool() }),
+]);
+
+/** What redeeming an invite link did (see `Redeemed`). */
+export type Redeemed = Static<typeof Redeemed>;
+
+/** Whether spending a one-use link was this completion's (`spent`), or not (`lost`: its sign-in must not stand). */
+export const Spent = union([obj({ kind: lit("spent") }), obj({ kind: lit("lost") })]);
+
+/** Whether spending a one-use link was this completion's (see `Spent`). */
+export type Spent = Static<typeof Spent>;
+
+/**
+ * Where an invite link points (`Workspace.invite` answers it, the secret after `#`): the sign-in plugin's `invite`
+ * provider serves it.
+ */
+export const INVITE_PATH = "/_p4/sign-in/invite/";
+
+/** A thing: its id, kind, name, own default view (`""`: none), maker, link count. */
 export const ThingRow = obj({
 	thing: str(),
 	kind: str(),
-	familyMember: str(),
-	version: int(),
-	fingerprint: str(),
 	name: str(),
 	view: str(),
 	madeBy: Source,
@@ -61,32 +84,15 @@ export const ThingRow = obj({
 });
 
 /**
- * A thing's config as stored (target §7): its kind, family member, the member's declaration the config was written
- * under (version and fingerprint), and the config (JSON, the family member's readable part).
- */
-export const ConfigRow = obj({
-	thing: str(),
-	kind: str(),
-	familyMember: str(),
-	version: int(),
-	fingerprint: str(),
-	config: unknown(),
-});
-
-/** A thing's config as stored (see `ConfigRow`). */
-export type ConfigRow = Static<typeof ConfigRow>;
-
-/**
- * A workspace: its id, its family member and name (its thing's), the workspace above (`""`: none), its two defaults,
- * and its path from the root (itself last), also as text (`pathText`: each id followed by `/`), for prefix reads of a
- * subtree.
+ * A workspace: its id, its workspace kind, name and own default view (its line's own; `""`: none), the workspace above
+ * (`""`: none), its two defaults, and its path from the root (itself last), also as text (`pathText`: each id followed
+ * by `/`), for prefix reads of a subtree.
  */
 export const WorkspaceRow = obj({
 	workspace: str(),
-	familyMember: str(),
-	memberVersion: int(),
-	memberFingerprint: str(),
+	kind: str(),
 	name: str(),
+	view: str(),
 	parent: str(),
 	showsThings: bool(),
 	showsPeople: bool(),
@@ -100,17 +106,13 @@ export const WorkspaceRow = obj({
 export type WorkspaceRow = Static<typeof WorkspaceRow>;
 
 /**
- * A thing linked into a workspace, with its kind, and its facts that decide no access (the facts map's, decision 176):
- * its family member and the member's declaration its config was written under (version and fingerprint), its name and
- * link count.
+ * A thing linked into a workspace, with its kind (the link's own), and its facts that decide no access (the facts map's,
+ * decision 176): its name and link count.
  */
 export const LinkRow = obj({
 	workspace: str(),
 	thing: str(),
 	kind: str(),
-	familyMember: str(),
-	memberVersion: int(),
-	memberFingerprint: str(),
 	name: str(),
 	linkCount: int(),
 });
@@ -177,10 +179,10 @@ export type Archived = Static<typeof Archived>;
 
 /**
  * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
- * they were read at, how far above it is linked, its name, its family member and the member's version its config was
- * written at (what the admission of a family's thing reads: whether that member is installed, target §7); on a
- * workspace's own thing also the workspaces above it the caller is present in (item 96), what they may make there
- * (`makes`), whether it is archived (by its own mark or from above) and the app it inherits (target §8).
+ * they were read at, how far above it is linked, its name, the interface its kind implements (`""`: none; a workspace's
+ * own: none, its kind is `things.workspace`'s contract, target §7, §8); on a workspace's own thing also the workspaces
+ * above it the caller is present in (item 96), what they may make there (`makes`), whether it is archived (by its own
+ * mark or from above) and the app it inherits (target §8).
  */
 export const Answer = obj({
 	kind: str(),
@@ -188,19 +190,16 @@ export const Answer = obj({
 	ticks: arr(str()),
 	depth: int(),
 	name: str(),
-	familyMember: str(),
-	memberVersion: int(),
-	memberFingerprint: str(),
+	implements: str(),
 	above: opt(arr(str())),
 	makes: opt(Makes),
 	archived: opt(Archived),
 	app: opt(union([AppInfo, nul()])),
 });
 
-/** The fields of a make (`MakeArgs`; the store's make adds its caller). */
+/** The fields of a make (`MakeArgs`; the store's make adds its caller): a thing's, or a workspace's. */
 const MAKE_FIELDS = {
 	kind: str(),
-	familyMember: opt(str()),
 	workspace: str(),
 	name: str({ min: 1, max: 200 }),
 	input: unknown(),
@@ -213,6 +212,9 @@ export const MakeArgs = obj(MAKE_FIELDS);
 
 /** A committed make whose `made` has not succeeded yet: its thing, how often its hooks failed, the last error. */
 export const MadePending = obj({ thing: str(), attempts: int(), error: opt(str()) });
+
+/** The install's default home view, its one row (`HomeDefault`). */
+export const HomeRow = obj({ view: str() });
 
 /** Whether one workspace is archived now (`Things.archivedOf`'s answer, per workspace). */
 export const ArchivedOf = obj({ workspace: str(), archived: Archived });
@@ -230,8 +232,6 @@ export const ThingsStore = local("things.store", {
 			ofIds: obj({ things: arr(str()) }),
 			ofMaker: obj({ sourceKey: str(), kind: str() }),
 		}),
-		/** A thing's stored config with its family member and version (target §7): `implement`'s `config` follows it. */
-		configs: queries(ConfigRow, { one: obj({ thing: str() }) }),
 		workspaces: queries(WorkspaceRow, {
 			one: obj({ workspace: str() }),
 			ofIds: obj({ workspaces: arr(str()) }),
@@ -257,20 +257,27 @@ export const ThingsStore = local("things.store", {
 		groups: queries(GroupRow, { one: obj({ group: str() }), ofIds: obj({ groups: arr(str()) }), all: obj({}) }),
 		/** A group's members with their names, one row per source (`Group.members`). */
 		groupMembersNamed: queries(GroupMemberNamed, { ofGroup: obj({ group: str() }) }),
+		/** The install's default home view: its row, none while no owner set one. */
+		home: queries(HomeRow, { one: obj({}) }),
 		groupMembers: queries(GroupMemberRow, {
 			ofPerson: obj({ person: str() }),
 			of: obj({ group: str(), person: str() }),
 		}),
 		/**
-		 * Makes a thing of `kind` (of family member `familyMember`, for a family) in `workspace` (for a workspace family
-		 * member: its parent), as `makeThing` asks (target §4, §8): `input` checked against the registered kind's (a
-		 * family member's) input, a new id, the pending make, `making` (the family's, then the member's; a throw makes
-		 * nothing), then one commit: the thing, its link (a workspace: its line), the default ticks but those `without`
-		 * names, and the maker's rows (decision 90); then `made`, retried until it succeeds. A commit refused after
-		 * `making` runs the `deleted` of each part whose `making` started. With `caller` (`Workspace.makeThing`'s, not
-		 * the server), only a pair the caller's `makes` offers in `workspace` at the commit (`mayNotMake`). Answers its id.
+		 * Makes a thing of thing kind `kind` in `workspace`, as `makeThing` asks (target §4, §8): `input` checked against
+		 * the registered kind's input, a new id, the pending make, its `making` (a throw makes nothing), then one commit:
+		 * the thing (with its interface) and its link, the default ticks but those `without` names, and the maker's rows
+		 * (decision 90); then `made`, retried until it succeeds. A commit refused after `making` runs its `deleted`. With
+		 * `caller` (`Workspace.makeThing`'s, not the server), only a kind the caller's `makes` offers in `workspace` at
+		 * the commit (`mayNotMake`). Answers its id.
 		 */
 		make: method(obj({ ...MAKE_FIELDS, caller: opt(Caller) }), str()),
+		/**
+		 * Makes a workspace of workspace kind `kind` right below `workspace` (see `make`): its line, its maker put in, its
+		 * kind's default ticks at itself but those `without` names. With `caller` (`Workspace.makeWorkspace`'s), only a
+		 * kind its `makes` offers there. Answers its id.
+		 */
+		makeWorkspace: method(obj({ ...MAKE_FIELDS, caller: opt(Caller) }), str()),
 		/**
 		 * Links thing `thing` into workspace `workspace`, with its kind's default ticks there but those `without` names
 		 * (a workspace is placed by its parent, never linked). With `caller` (`Workspace.linkThing`'s, not the server),
@@ -314,14 +321,8 @@ export const ThingsStore = local("things.store", {
 		madePending: arr(MadePending),
 		/** Renames a thing (a workspace too). */
 		rename: method(obj({ thing: str(), name: str({ min: 1, max: 200 }) })),
-		/** Sets the view a thing opens with (`""`: its kind's or family member's first). */
+		/** Sets the view a thing (a workspace too) opens with (`""`: its kind's first). */
 		setView: method(obj({ thing: str(), view: str({ max: 200 }) })),
-		/**
-		 * Stores `config` as `thing`'s (`writeConfig`'s write), checked in its own transaction against the member
-		 * registered now: the thing of `familyMember`, the member installed and its stored config no newer than its code
-		 * (else `unavailable`), its schema accepting `config` (else `invalid`); written at the member's version.
-		 */
-		setConfig: method(obj({ thing: str(), familyMember: str(), config: unknown() })),
 		/**
 		 * Removes workspace `workspace` and everything below it: its line goes in one commit (the subtree gives nothing
 		 * from then on), the rest in background commits, one workspace each; each workspace's kinds are told
@@ -331,17 +332,21 @@ export const ThingsStore = local("things.store", {
 		/** Shows or hides a thing or party from above; `shown` left out removes the switch (the default decides). */
 		setSwitch: method(obj({ workspace: str(), item: Item, shown: opt(bool()) })),
 		setDefaults: method(obj({ workspace: str(), showsThings: opt(bool()), showsPeople: opt(bool()) })),
+		/** Sets the install's default home view (`HomeDefault.setView`: an owner's, the id's characters checked there). */
+		setHomeView: method(obj({ view: str() })),
 		/**
 		 * Writes `source`'s tick rows (a source rewrites only its own), all or none: a giving one only where the thing
 		 * is linked, a tick only to whom it is for; each at the kind's current version.
 		 */
 		setTicks: method(obj({ source: Source, ticks: arr(TickInput) })),
 		/**
-		 * One cell (item 112): every row of `party`'s `tick` on `thing` written in `workspace`, whatever its source, is
-		 * replaced by one row of `source` (`gives` true or false), or none (`gives` left out).
+		 * One cell (item 112, target §11): the manual row of `party`'s `tick` on `thing` written in `workspace`, given or
+		 * withheld (`gives`), or gone (`gives` left out); every other source's rows of the cell stay. With `caller` (a
+		 * person's or an agent's `Workspace.setTick`), checked in the write's operation: `thing` is the workspace or
+		 * available there.
 		 */
 		setTick: method(
-			obj({ workspace: str(), thing: str(), party: Party, tick: str(), gives: opt(bool()), source: Source }),
+			obj({ workspace: str(), thing: str(), party: Party, tick: str(), gives: opt(bool()), caller: opt(Caller) }),
 		),
 		/**
 		 * Puts a person, a group or one session's agent into a workspace. With `caller` (a person's or an agent's
@@ -372,6 +377,36 @@ export const ThingsStore = local("things.store", {
 		removeFromGroup: method(obj({ group: str(), person: str(), source: Source })),
 		/** Takes `person` out of `group`: every row of theirs there but a provider's and a share's (theirs to rewrite). */
 		removeMember: method(obj({ group: str(), person: str() })),
+		/**
+		 * Writes an invite link into `workspace` (target §10; see `Workspace.invite`) made by `by` (a person or an agent,
+		 * kept to check again at redemption; or an automated source); answers `<invite>.<secret>`. With `caller` (a
+		 * person's or an agent's `Workspace.invite`), the group's manager check is asked in the write's operation.
+		 */
+		createInvite: method(
+			obj({
+				workspace: str(),
+				name: str({ min: 1, max: 200 }),
+				role: oneOf("member", "guest"),
+				uses: opt(oneOf("one", "several")),
+				expires: opt(int({ min: 0 })),
+				group: opt(str()),
+				by: Source,
+				caller: opt(Caller),
+			}),
+			str(),
+		),
+		/**
+		 * Redeems invite link `link` (`<invite>.<secret>`) for signed-in person `person`, or for a new person: rechecked
+		 * in the write's operation (its maker's Manage people there, its group's manager check), then put in as it says.
+		 * Answers `refused`, `joined` (the signed-in person), or `made` (the new person; for a one-use link the same one
+		 * again until `spendInvite`).
+		 */
+		redeemInvite: method(obj({ link: str({ max: 1000 }), person: opt(str()) }), Redeemed),
+		/**
+		 * Spends one-use link `link`, marked with new person `person`, once their sign-in is issued: `spent` for the one
+		 * completion that removes it, `lost` for any other (its sign-in must not stand).
+		 */
+		spendInvite: method(obj({ link: str({ max: 1000 }), person: str() }), Spent),
 		/** The machine's owner, the person made at the store's first start: whom the owner link signs in as. */
 		machineOwner: method(obj({}), PersonName),
 		/**
@@ -398,6 +433,8 @@ export const Things = local("things.things", {
 	members: {
 		/** Makes a thing (see `ThingsStore.make`); answers its id. */
 		make: method(MakeArgs, obj({ thing: str() })),
+		/** Makes a workspace (see `ThingsStore.makeWorkspace`); answers its id. */
+		makeWorkspace: method(MakeArgs, obj({ workspace: str() })),
 		/** The answer caller `caller` (`callerKey` of its principal) gets for `thing` in `workspace` now; `null`: none. */
 		answerOf: method(obj({ workspace: str(), thing: str(), caller: str() }), union([Answer, nul()])),
 		/**
@@ -475,11 +512,8 @@ export function abortWhenLost<R extends { readonly state: NativeWatchable<RefSta
 
 /**
  * What the store's object hands admissions: attaching to its index (`Gives` follows it with `self.follow`; `undefined`
- * once the store object ended), the answer now, and whether it is still the store's. And what it hands a family's
- * things' objects and admissions (target §7): a thing's stored config read now (one keyed read; what each call of a
- * bound part reads), the checked write `writeConfig` is (the store's `setConfig`), and the report of a config newer
- * than its member's code. Through this registry, not a reference to the store: a held thing whose config is never
- * read holds no reference of its own (a reference per holder cost kilobytes).
+ * once the store object ended), the answer now, and whether it is still the store's. Through this registry, not a
+ * reference to the store: an admission holds no reference of its own (a reference per holder cost kilobytes).
  */
 export type AccessHandle = {
 	readonly open: boolean;
@@ -503,17 +537,6 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<GroupAttachment | undefined>;
-	/** `thing`'s config row now (`undefined`: no such thing). */
-	config(thing: string, context: Context): Promise<ConfigRow | undefined>;
-	/** The store's `setConfig`: the checked write `writeConfig` makes. */
-	setConfig(args: { thing: string; familyMember: string; config: unknown }, context: Context): Promise<null>;
-	/**
-	 * Reports, once per thing and declaration for the store object's life (forgotten when the thing is deleted), that
-	 * `thing`'s config was written under declaration `written` of `familyMember`, which the installed one (`installed`)
-	 * can't read (a newer version, or this version declared otherwise): a family's admission calls it where it finds
-	 * the thing not installed for that reason.
-	 */
-	reportUnreadable(thing: string, familyMember: string, written: Declared, installed: Declared): void;
 };
 
 /**
@@ -524,17 +547,58 @@ export type AccessHandle = {
 export const AccessHandles = defineRegistry<AccessHandle, AccessHandle | undefined>("things.access", { version: 1 });
 
 /**
+ * A version of a kind the server binds (target §7): its contract's version and fingerprint, and the interface version it
+ * implemented (none for a kind implementing none). A holder through an interface binds one of these (`thing-as.ts`).
+ */
+export type BindingIdentity = {
+	readonly version: number;
+	readonly fingerprint: string;
+	readonly implements: InterfaceIdentity | undefined;
+};
+
+/** A version the server binds (see `BindingIdentity`), with its contract handle: what a holder binds it by. */
+export type ServedBinding = BindingIdentity & { readonly contract: Contract };
+
+/**
+ * A kind as the server registered it (`thingServer`): its data, and the versions it binds: its current one and each
+ * older one its `accepts` serves with no refusal, oldest first.
+ */
+export type RegisteredKind = KindInfo & { readonly served: readonly ServedBinding[] };
+
+/**
  * Every registered kind, by name, each with its plugin (the first by plugin name wins a name; a second is reported).
  */
-export const ThingKinds = defineRegistry<KindInfo, ReadonlyMap<string, TableItem<KindInfo>>>("things.kinds", {
-	version: 1,
-});
+export const ThingKinds = defineRegistry<RegisteredKind, ReadonlyMap<string, TableItem<RegisteredKind>>>(
+	"things.kinds",
+	{ version: 1 },
+);
 
-/** A kind's hooks on the server, by its name (`thingServer`'s). */
-export type ThingHook = ServerHooks<unknown> & { readonly kind: string };
+/** An interface as its owner registered it (`thingInterface`): its name and every version's identity, oldest first. */
+export type InterfaceEntry = { readonly name: string; readonly versions: readonly InterfaceIdentity[] };
 
-/** The kinds' hooks, by kind name (the first by plugin name wins a kind). */
-export const ThingHooks = defineRegistry<ThingHook, ReadonlyMap<string, TableItem<ThingHook>>>("things.hooks", {
+/**
+ * Every interface's owner registration, by name, with its plugin (one plugin owns a name: its object `<name>.kind` is
+ * served once).
+ */
+export const ThingInterfaces = defineRegistry<InterfaceEntry, ReadonlyMap<string, TableItem<InterfaceEntry>>>(
+	"things.interfaces",
+	{ version: 1 },
+);
+
+/**
+ * Every registered workspace kind, by name, each with its plugin (`workspaceServer`'s: one plugin serves a name, its
+ * object `<name>.kind`).
+ */
+export const WorkspaceKinds = defineRegistry<WorkspaceKindInfo, ReadonlyMap<string, TableItem<WorkspaceKindInfo>>>(
+	"things.workspace-kinds",
+	{ version: 1 },
+);
+
+/** A kind's or workspace kind's hooks on the server, by its name (`thingServer`'s, `workspaceServer`'s). */
+export type KindHook = ServerHooks<unknown> & { readonly kind: string };
+
+/** The kinds' and workspace kinds' hooks, by name (one name space: one plugin serves a name). */
+export const KindHooks = defineRegistry<KindHook, ReadonlyMap<string, TableItem<KindHook>>>("things.kind-hooks", {
 	version: 1,
 });
 
@@ -546,6 +610,16 @@ export type SignOut = (persons: readonly string[], context: Context) => Promise<
 
 /** The one `SignOut` (the sign-in plugin's): the first by plugin name. */
 export const SignOuts = defineRegistry<SignOut, SignOut | undefined>("things.sign-outs", { version: 1 });
+
+/**
+ * Whether caller `caller` (a caller key) has the owner flag now: a person whose row has it (several persons may), read
+ * live from the things store; never a session's agent or the server. What `admitOwner` derives from. Server code only.
+ */
+export const OwnerAccess = local("things.owner-access", {
+	version: 1,
+	params: { caller: str() },
+	members: { owner: bool() },
+});
 
 /**
  * What caller `caller` (a caller key) may do with group `group` (target §10): `change` its members (the manager check),

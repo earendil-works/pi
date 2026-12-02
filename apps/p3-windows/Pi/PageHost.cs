@@ -1,23 +1,22 @@
-// One web view showing the Pi's page, and everything that lives and dies with it: the host bridge into it, the channel
-// to the Pi, the sign-in, what the window shows (WindowState in Pi.Core) and its navigation, message and process
-// events. The window (PiWindow.xaml.cs) measures, draws the cover and marks the caption; it makes a new PageHost when
-// WebView2's browser process ended. A host that is closed (the window closed, or its browser process ended) changes
-// nothing more: its late events are dropped and its unfinished work ends quietly.
+// One web view showing the Pi's page, and everything that lives and dies with it: the host bridge into it
+// (WebViewBridge.cs) and WebView2's navigation, message and process events, each told to the window's model of the page
+// (PageModel in Pi.Core), which signs in, says what the window shows and decides what to do. This is the model's view:
+// it does what the model asks with WebView2. The window (PiWindow.xaml.cs) measures, draws the cover and marks the
+// caption; it makes a new PageHost when this one is done (WebView2's browser process ended, or the model asked for a
+// web view with a renderer: WebViewEnd). A host that is closed changes nothing more: its late events are dropped and
+// its unfinished work ends quietly.
 //
-// It signs in: it asks the channel for the Pi's address and an owner link (again every second while no Pi answers: the
-// app never starts one) and loads the link once the window's safe areas are in place for the first document, so the
-// page's first layout has them. Every event goes through the window's state machine, which says what the window shows
-// and what to do next (load the owner link, forget the page's controls). After a document committed, the host asks it
-// for `ready` with `show`: the values again with a new number; the window shows the document once it said `ready` in
-// the app's version with that number or a later one (the values with it are on screen), and takes its controls only
-// with such a number. When the page's process ends or the Pi goes away it signs in again with a fresh owner link (the
-// one before is used up). One sign-in at a time.
+// Whether the browser process ended is read from the process itself (held by its handle from the web view's start),
+// never guessed from time: WebView2 may fail a call because it ended before it raises `ProcessFailed`, and a browser
+// that ends while the web view starts is never told by `ProcessFailed` at all; the environment says so too
+// (`BrowserProcessExited`, once all its processes ended), from the start on.
+using System.ComponentModel;
+using System.Diagnostics;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 using Windows.System;
 using Windows.UI;
-using Rect = Pi.Core.Rect;
 
 namespace Pi;
 
@@ -26,249 +25,268 @@ namespace Pi;
 /// <param name="Controls">
 /// The page's controls in the titlebar area (none while the current document reported none).
 /// </param>
-/// <param name="Gone">WebView2's browser process ended: this web view is closed and shows nothing more.</param>
-sealed record PageEvents(Action<WindowState> State, Action<IReadOnlyList<Rect>> Controls, Action<PageHost> Gone);
+/// <param name="Gone">
+/// This web view is done (its browser ended, or no script in place serves the Pi): it is closed and shows nothing more.
+/// </param>
+sealed record PageEvents(
+	Action<WindowState> State, Action<IReadOnlyList<CssRect>> Controls, Action<PageHost, WebViewEnd> Gone);
 
 /// <summary>One web view showing the Pi's page.</summary>
-sealed class PageHost
+sealed class PageHost : IPageView
 {
 	readonly PageEvents events;
-	readonly CancellationTokenSource closed = new();
-	readonly NavigationIds navigations = new();
-	/// <summary>What the window shows: changed only through <see cref="Handle"/>.</summary>
-	WindowState state = new WindowState.SigningIn();
-	/// <summary>
-	/// The channel to the Pi: the stand-in until p3 runs on Windows (ERNDL-1059), then p3's command channel.
-	/// </summary>
-	readonly StandInChannel channel = new();
+	readonly PageModel model;
+	/// <summary>What the Pi's channel needs in the web view before it signs in (the stand-in serves its page).</summary>
+	readonly Action<CoreWebView2> prepare;
+	/// <summary>The Pi's profile key (PiProfile), from its channel.</summary>
+	readonly string key;
+	// Set in SetUp, before the model starts: the model calls into the view only once started (`IPageView`'s calls below
+	// use them unchecked).
 	CoreWebView2? core;
 	WebViewBridge? bridge;
 	SafeAreas? areas;
-	/// <summary>The sign-in under way, or the last one.</summary>
-	Task signingIn = Task.CompletedTask;
-	/// <summary>How many sign-ins started: a load of an earlier one's owner link is dropped.</summary>
-	int signIns;
+	/// <summary>WebView2's environment, once started: it says when its browser ended.</summary>
+	CoreWebView2Environment? environment;
+	/// <summary>WebView2's browser process as known last: unknown, held by its handle, or found ended.</summary>
+	BrowserProcess browser = new BrowserProcess.Unknown();
 
 	/// <summary>The web view, in the page's background colour until the page draws.</summary>
 	public WebView2 View { get; }
 
-	/// <summary>A web view not started yet (<see cref="StartAsync"/>), painted <paramref name="background"/>.</summary>
-	public PageHost(Color background, PageEvents events)
+	/// <summary>What the window shows now.</summary>
+	public WindowState State => model.State;
+
+	/// <summary>
+	/// A web view not started yet (<see cref="StartAsync"/>), painted <paramref name="background"/>, for the Pi at the
+	/// other end of <paramref name="channel"/>, which <paramref name="prepare"/> makes ready in the web view, recovering
+	/// within the window's <paramref name="budget"/> (PageModel).
+	/// </summary>
+	public PageHost(
+		Color background, IPiChannel channel, Action<CoreWebView2> prepare, PageEvents events, RecoveryBudget budget)
 	{
 		View = new WebView2 { DefaultBackgroundColor = background };
 		this.events = events;
+		this.prepare = prepare;
+		key = channel.Key;
+		model = new PageModel(channel, this, budget, TimeSpan.FromSeconds(1));
 	}
 
-	/// <summary>Starts the web view in <paramref name="environment"/>, then signs in.</summary>
-	public async Task StartAsync(Task<CoreWebView2Environment> environment)
+	/// <summary>Starts the web view in <paramref name="started"/>, then signs in.</summary>
+	public async Task StartAsync(Task<CoreWebView2Environment> started)
 	{
+		var ready = await started;
+		if (model.Closed) return;
+		environment = ready;
+		ready.BrowserProcessExited += OnBrowserProcessExited;
+		// From the environment's start to the web view set up, a browser that ends is caught here, wherever it ended.
 		try
 		{
-			var ready = await environment;
-			if (closed.IsCancellationRequested) return;
-			// The Pi's own profile in the app's user data folder: no Pi receives another's cookies (PiProfile).
-			var options = ready.CreateCoreWebView2ControllerOptions();
-			options.ProfileName = PiProfile.Name(channel.Key);
-			// Persistent: the Pi's sign-in and the page's storage outlive the run.
-			options.IsInPrivateModeEnabled = false;
-			await View.EnsureCoreWebView2Async(ready, options);
+			HoldBrowser(ready);
+			await View.EnsureCoreWebView2Async(ready, PiWebView.ControllerOptions(ready, key));
+			if (model.Closed) return;
+			core = View.CoreWebView2;
+			Hold((int)core.BrowserProcessId);
+			core.ProcessFailed += OnProcessFailed;
+			SetUp(core);
 		}
-		catch (Exception) when (closed.IsCancellationRequested)
+		catch (Exception) when (model.Closed)
 		{
 			// Closed while it started (the window closed in its first moments).
 			return;
 		}
-		if (closed.IsCancellationRequested) return;
-		core = View.CoreWebView2;
-		// Page zoom stays 1 (the safe areas are the page's CSS pixels); no browser chrome.
-		core.Settings.IsZoomControlEnabled = false;
-		core.Settings.IsPinchZoomEnabled = false;
-		core.Settings.IsSwipeNavigationEnabled = false;
-		core.Settings.IsStatusBarEnabled = false;
-		bridge = new WebViewBridge(core);
-		if (areas is not null) bridge.Update(areas);
-		channel.Serve(core);
-		core.NavigationStarting += OnNavigationStarting;
-		core.NewWindowRequested += OnNewWindowRequested;
-		core.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
-		core.ContentLoading += OnContentLoading;
-		core.NavigationCompleted += OnNavigationCompleted;
-		core.WebMessageReceived += OnWebMessage;
-		core.ProcessFailed += OnProcessFailed;
-		SignIn();
-	}
-
-	/// <summary>The window's safe areas changed: to the page, and the owner link loaded if it waited for them.</summary>
-	public void Update(SafeAreas areas)
-	{
-		if (closed.IsCancellationRequested) return;
-		bool first = this.areas is null;
-		this.areas = areas;
-		bridge?.Update(areas);
-		if (first) Handle(new WindowEvent.Measured());
+		catch (Exception) when (BrowserExited)
+		{
+			model.BrowserExited();
+			return;
+		}
+		// One that ended before ProcessFailed was subscribed is never told by it.
+		if (BrowserExited)
+		{
+			model.BrowserExited();
+			return;
+		}
+		model.Start();
 	}
 
 	/// <summary>
-	/// Takes <paramref name="event"/> through the window's state machine, tells the window, and does the effects.
+	/// Sets <paramref name="started"/> up: page zoom 1 (the safe areas are the page's CSS pixels), no browser chrome,
+	/// the bridge, the channel's preparation and the events. DevTools and the browser's own keys (reload, find, print)
+	/// stay as WebView2 has them in every build while the app is a developer's; the packaged app decides them
+	/// (ERNDL-1087).
 	/// </summary>
-	void Handle(WindowEvent @event)
+	void SetUp(CoreWebView2 started)
 	{
-		var (next, effects) = WindowStates.Next(state, @event);
-		state = next;
-		if (state is WindowState.Shown) navigations.DocumentShown();
-		events.State(state);
-		foreach (var effect in effects)
+		started.Settings.IsZoomControlEnabled = false;
+		started.Settings.IsPinchZoomEnabled = false;
+		started.Settings.IsSwipeNavigationEnabled = false;
+		started.Settings.IsStatusBarEnabled = false;
+		bridge = new WebViewBridge(started, ObserveScript);
+		if (areas is not null) bridge.Update(areas);
+		prepare(started);
+		started.NavigationStarting += OnNavigationStarting;
+		started.NewWindowRequested += OnNewWindowRequested;
+		// A frame's link to another app's scheme never reaches NavigationStarting: WebView2 asks here, and the window
+		// opens another app only from its own decisions (PageNavigation).
+		started.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
+		started.ContentLoading += OnContentLoading;
+		started.NavigationCompleted += OnNavigationCompleted;
+		started.WebMessageReceived += OnWebMessage;
+	}
+
+	/// <summary>
+	/// Holds the browser process <paramref name="environment"/> lists; an environment that lists none has lost it. One
+	/// that cannot say leaves it unknown (taken for ended, it hid the start's own error); the environment's own event
+	/// still says when it ends.
+	/// </summary>
+	void HoldBrowser(CoreWebView2Environment environment)
+	{
+		IReadOnlyList<CoreWebView2ProcessInfo> processes;
+		try
 		{
-			switch (effect)
-			{
-				case WindowEffect.Load load:
-					Run.Unawaited(LoadAsync(load.Link));
-					break;
-				case WindowEffect.ClearControls:
-					events.Controls([]);
-					break;
-			}
+			processes = environment.GetProcessInfos();
 		}
+		catch (Exception)
+		{
+			browser = new BrowserProcess.Unknown();
+			return;
+		}
+		Hold(processes.FirstOrDefault(info => info.Kind == CoreWebView2ProcessKind.Browser)?.ProcessId);
+	}
+
+	/// <summary>The window's safe areas changed: to the page, and the owner link loaded if it waited for them.</summary>
+	public void Update(SafeAreas measured)
+	{
+		if (model.Closed) return;
+		areas = measured;
+		bridge?.Update(measured);
+		model.Measured();
 	}
 
 	/// <summary>Ends this web view: nothing it still does or hears changes the window from now on.</summary>
 	public void Close()
 	{
-		closed.Cancel();
+		model.Close();
+		if (environment is not null) environment.BrowserProcessExited -= OnBrowserProcessExited;
 		View.Close();
-	}
-
-	/// <summary>Signs in, unless a sign-in is under way (a crash and a failed load may both ask for one).</summary>
-	void SignIn()
-	{
-		if (!signingIn.IsCompleted) return;
-		signingIn = SignInAsync();
-		Run.Unawaited(signingIn);
-	}
-
-	async Task SignInAsync()
-	{
-		signIns++;
-		navigations.Forget();
-		bridge!.Origin = null;
-		Handle(new WindowEvent.SignInStarted());
-		PiConnection found;
-		while (true)
-		{
-			try
-			{
-				found = await channel.ConnectAsync(closed.Token);
-				break;
-			}
-			catch (OperationCanceledException)
-			{
-				return;
-			}
-			catch (Exception)
-			{
-				// No Pi answers yet (a trust boundary: whatever the channel met); ask again.
-				Handle(new WindowEvent.NoPi());
-				try
-				{
-					await Task.Delay(TimeSpan.FromSeconds(1), closed.Token);
-				}
-				catch (OperationCanceledException)
-				{
-					return;
-				}
-			}
-		}
-		bridge.Origin = found.Origin;
-		// What the web view did while the channel answered (an `about:` page) is no navigation of this sign-in.
-		navigations.Forget();
-		Handle(new WindowEvent.SignedIn(found.Origin, found.OwnerLink, areas is not null));
+		if (browser is BrowserProcess.Held held) held.Process.Dispose();
 	}
 
 	/// <summary>
-	/// Loads the owner link <paramref name="link"/> once the first document's safe areas are in place.
+	/// Holds WebView2's browser process <paramref name="id"/> by its handle, if it still runs; none: the environment
+	/// lists no browser, which it does once it ended.
 	/// </summary>
-	async Task LoadAsync(Uri link)
+	void Hold(int? id)
 	{
-		int signIn = signIns;
+		if (browser is BrowserProcess.Held { Process.Id: var heldId } && heldId == id) return;
+		if (browser is BrowserProcess.Held held) held.Process.Dispose();
+		browser = new BrowserProcess.Ended();
+		if (id is not { } running) return;
+		Process? process = null;
 		try
 		{
-			await bridge!.InstalledAsync();
+			process = Process.GetProcessById(running);
+			// Opened now and kept: its exit is read from this handle, never from an id another process may get later.
+			_ = process.SafeHandle;
+			browser = new BrowserProcess.Held(process);
 		}
-		catch (Exception)
+		catch (Exception error) when (error is ArgumentException or InvalidOperationException)
 		{
-			// A newer sign-in loads its own link.
-			if (signIn != signIns) return;
-			// WebView2 fails a script's install when its browser process ended, and may say so before ProcessFailed
-			// retires this host: wait a moment for that. A failure with the web view alive ends the app (Run.Unawaited).
-			try
-			{
-				await Task.Delay(TimeSpan.FromSeconds(1), closed.Token);
-			}
-			catch (OperationCanceledException)
-			{
-				return;
-			}
-			throw;
+			// It ended already.
+			process?.Dispose();
 		}
-		// A sign-in started meanwhile (the page's process ended under the install) loads its own link.
-		if (!closed.IsCancellationRequested && signIn == signIns) core!.Navigate(link.ToString());
+		catch (Win32Exception)
+		{
+			// It runs but cannot be opened: unknown, never taken for ended; the environment still says when it ends.
+			process?.Dispose();
+			browser = new BrowserProcess.Unknown();
+		}
+	}
+
+	/// <inheritdoc/>
+	public bool BrowserExited => browser switch
+	{
+		BrowserProcess.Held held => held.Process.HasExited,
+		BrowserProcess.Ended => true,
+		_ => false,
+	};
+
+	/// <summary>Every process of the environment's browser ended (also at a close: then the model is closed).</summary>
+	void OnBrowserProcessExited(CoreWebView2Environment sender, CoreWebView2BrowserProcessExitedEventArgs args)
+	{
+		if (browser is BrowserProcess.Held held) held.Process.Dispose();
+		browser = new BrowserProcess.Ended();
+		model.BrowserExited();
+	}
+
+	/// <inheritdoc/>
+	public void Show(WindowState state) => events.State(state);
+
+	/// <inheritdoc/>
+	public void Controls(IReadOnlyList<CssRect> controls) => events.Controls(controls);
+
+	/// <inheritdoc/>
+	public void Trust(Uri? origin) => bridge!.Trust(origin);
+
+	/// <inheritdoc/>
+	public long? TakeNumber() => bridge!.TakeNumber();
+
+	/// <inheritdoc/>
+	public void AskForReady(long number) => bridge!.Show(number);
+
+	/// <inheritdoc/>
+	public Task InstalledAsync() => bridge!.InstalledAsync();
+
+	/// <inheritdoc/>
+	public void Navigate(Uri link) => core!.Navigate(link.ToString());
+
+	/// <inheritdoc/>
+	public bool ScriptServes(Uri origin) => bridge!.ScriptServes(origin);
+
+	/// <inheritdoc/>
+	public void Gone(WebViewEnd reason) => events.Gone(this, reason);
+
+	/// <inheritdoc/>
+	public void EndApp(Exception error) => App.End(error);
+
+	/// <summary>
+	/// Tells the model if the script <paramref name="sent"/> fails, with what it was sent to (taken now), on a later
+	/// turn of the dispatcher (ScriptFailure): never in the middle of the event that sent it.
+	/// </summary>
+	void ObserveScript(Task sent)
+	{
+		var to = model.Sending;
+		Run.Unawaited(ScriptFailure.ObserveAsync(sent, error => model.ScriptFailed(error, to)));
 	}
 
 	void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
 	{
-		if (closed.IsCancellationRequested) return;
-		var decision = PageNavigation.Decide(args.Uri, state.TrustedOrigin);
-		if (decision == Navigation.Allow)
-		{
-			navigations.Started(args.NavigationId);
-			Handle(new WindowEvent.NavigationStarted());
-			return;
-		}
-		args.Cancel = true;
-		// Only a person's click opens another app; a page's script does not.
-		if (decision == Navigation.OpenOutside && args.IsUserInitiated) OpenOutside(args.Uri);
+		var cause = new NavigationCause(args.IsUserInitiated, args.IsRedirected);
+		var decision = model.NavigationStarting(args.NavigationId, args.Uri, cause);
+		args.Cancel = decision is not Navigation.Allow;
+		OpenOutside(decision);
 	}
 
 	void OnNewWindowRequested(CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs args)
 	{
+		// Never a window of WebView2's own.
 		args.Handled = true;
-		if (closed.IsCancellationRequested || !args.IsUserInitiated) return;
-		if (PageNavigation.DecideNewWindow(args.Uri) == Navigation.OpenOutside) OpenOutside(args.Uri);
+		OpenOutside(model.NewWindow(args.Uri, args.IsUserInitiated));
 	}
 
 	/// <summary>
-	/// Opens <paramref name="uri"/> in the person's default app for it; one that fails to open changes nothing here.
+	/// Opens the address <paramref name="decision"/> gives the person's default app, if it does; one that fails to open
+	/// changes nothing here.
 	/// </summary>
-	static void OpenOutside(string uri) => _ = Launcher.LaunchUriAsync(new Uri(uri));
-
-	/// <summary>
-	/// A new document committed: ask it for ready with the current values and a new number (<c>show</c>), and cover it
-	/// until it said ready with that number or a later one.
-	/// </summary>
-	void OnContentLoading(CoreWebView2 sender, CoreWebView2ContentLoadingEventArgs args)
+	static void OpenOutside(Navigation decision)
 	{
-		if (closed.IsCancellationRequested) return;
-		navigations.Committed(args.NavigationId);
-		// The number is the show's, sent on every commit. The window takes it as the number the document's messages must
-		// reach only for a document of the latest navigation that is no error page (WebView2's never says ready).
-		var document = bridge!.Show();
-		bool counts = navigations.IsLatest(args.NavigationId) && !args.IsErrorPage;
-		Handle(new WindowEvent.Committed(counts ? document : null));
+		if (decision is Navigation.OpenOutside open) _ = Launcher.LaunchUriAsync(open.Address);
 	}
 
-	void OnNavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
-	{
-		if (closed.IsCancellationRequested) return;
-		bool latest = navigations.IsLatest(args.NavigationId);
-		bool unreachable = !args.IsSuccess && Unreachable(args.WebErrorStatus);
-		// Also for a replaced navigation: it may be the one that committed the document there.
-		if (unreachable) navigations.Failed(args.NavigationId);
-		// Also after a commit of the latest navigation, which already ended the wait (then nothing changes); after an
-		// error page's or a replaced navigation's commit, which left the navigation under way, the latest navigation's
-		// end ends it; and for a navigation within the document, which commits nothing.
-		Handle(new WindowEvent.NavigationEnded(!latest));
-		if (WindowStates.LostThePi(state, latest && unreachable, navigations.DocumentCutOff)) SignIn();
-	}
+	void OnContentLoading(CoreWebView2 sender, CoreWebView2ContentLoadingEventArgs args) =>
+		model.ContentLoading(args.NavigationId, args.IsErrorPage);
+
+	void OnNavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args) =>
+		model.NavigationCompleted(args.NavigationId, !args.IsSuccess && Unreachable(args.WebErrorStatus));
 
 	/// <summary>
 	/// Whether a failed load means the Pi is gone (not a load the page or the app cancelled, not an HTTP error).
@@ -279,42 +297,39 @@ sealed class PageHost
 		or CoreWebView2WebErrorStatus.ServerUnreachable or CoreWebView2WebErrorStatus.Timeout;
 
 	/// <summary>
-	/// A message of the top-level document (WebView2 delivers no frame's here), taken from the Pi's origin only; its
-	/// controls only with the current document's number or a later one.
+	/// A message of the top-level document (WebView2 delivers no frame's here), taken by the model from the Pi's origin
+	/// only.
 	/// </summary>
-	void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
-	{
-		if (closed.IsCancellationRequested || !PiOrigin.Contains(args.Source, state.TrustedOrigin)) return;
-		switch (PageMessage.Parse(args.WebMessageAsJson))
-		{
-			case PageMessage.Hello hello:
-				Handle(new WindowEvent.Hello(hello.Version));
-				break;
-			case PageMessage.Ready ready:
-				Handle(new WindowEvent.Ready(ready.Sequence));
-				break;
-			case PageMessage.Controls reported when state.TakesControls(reported.Sequence):
-				events.Controls(reported.Rects);
-				break;
-		}
-	}
+	void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args) =>
+		model.Message(args.Source, args.WebMessageAsJson);
 
 	/// <summary>
-	/// The page's process ended: sign in again with a fresh owner link. The browser's ended: this view is gone.
+	/// The page's process ended: the model signs in again with a fresh owner link. The browser's ended: this view is
+	/// gone.
 	/// </summary>
 	void OnProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
 	{
-		if (closed.IsCancellationRequested) return;
 		switch (args.ProcessFailedKind)
 		{
 			case CoreWebView2ProcessFailedKind.RenderProcessExited:
-				SignIn();
+				model.RendererExited();
 				break;
 			case CoreWebView2ProcessFailedKind.BrowserProcessExited:
-				// Retired at once, so the work it still has under way ends quietly; the window closes and replaces it.
-				closed.Cancel();
-				events.Gone(this);
+				model.BrowserExited();
 				break;
 		}
 	}
+}
+
+/// <summary>WebView2's browser process as a web view knows it.</summary>
+abstract record BrowserProcess
+{
+	/// <summary>Not known yet.</summary>
+	public sealed record Unknown : BrowserProcess;
+
+	/// <summary>Running when looked up, held by <paramref name="Process"/>'s handle.</summary>
+	public sealed record Held(Process Process) : BrowserProcess;
+
+	/// <summary>Ended (the environment listed none, it was gone when looked up, or the environment said so).</summary>
+	public sealed record Ended : BrowserProcess;
 }

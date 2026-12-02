@@ -177,7 +177,7 @@ extension point: one plugin defines it, others contribute. A <strong>rollout</st
 
 <section class="chapter" id="host"><header class="opener"><div class="numeral">I</div><h2>One Host</h2><p class="lede">The smallest app: one process, one object type, one call.</p></header>
 <p class="dropcap">Start without plugins. One host, one object that keeps notes:</p>
-<pre><code><span class="tk-k">import</span> { createHost, defineFacet, defineState, local, method, obj, arr, str } <span class="tk-k">from</span> <span class="tk-s">"@earendil-works/chord"</span>;
+<pre><code><span class="tk-k">import</span> { createHost, defineFacet, defineDocument, local, method, obj, arr, str } <span class="tk-k">from</span> <span class="tk-s">"@earendil-works/chord"</span>;
 
 <span class="tk-k">const</span> <span class="tk-t">NoteList</span> = <span class="tk-f">obj</span>({ items: <span class="tk-f">arr</span>(<span class="tk-f">str</span>()) });          <span class="tk-c">// one schema, used by the contract and the document</span>
 
@@ -192,12 +192,12 @@ extension point: one plugin defines it, others contribute. A <strong>rollout</st
 });
 
 <span class="tk-c">// the document the object stores (its own version: storage can change without changing the contract)</span>
-<span class="tk-k">const</span> <span class="tk-t">NotesDoc</span> = <span class="tk-f">defineState</span>(<span class="tk-s">"notes"</span>, { schema: <span class="tk-t">NoteList</span>, version: <span class="tk-n">1</span>, initial: () =&gt; ({ items: [] }) });
+<span class="tk-k">const</span> <span class="tk-t">NotesDoc</span> = <span class="tk-f">defineDocument</span>(<span class="tk-s">"notes"</span>, { schema: <span class="tk-t">NoteList</span>, version: <span class="tk-n">1</span>, initial: () =&gt; ({ items: [] }) });
 
 <span class="tk-c">// the facet: which types this host serves, and how to make each object</span>
 <span class="tk-k">const</span> facet = <span class="tk-f">defineFacet</span>((host) =&gt; {
 	host.<span class="tk-f">serve</span>(<span class="tk-t">Notes</span>, (_params, self) =&gt; {
-		<span class="tk-k">const</span> doc = self.<span class="tk-f">state</span>(<span class="tk-t">NotesDoc</span>);
+		<span class="tk-k">const</span> doc = self.<span class="tk-f">document</span>(<span class="tk-t">NotesDoc</span>);
 		<span class="tk-k">return</span> {
 			list: doc,
 			add: <span class="tk-k">async</span> ({ text }, ctx) =&gt; self.<span class="tk-f">tx</span>(<span class="tk-k">async</span> (tx) =&gt; { (<span class="tk-k">await</span> tx.<span class="tk-f">draft</span>(doc)).items.<span class="tk-f">push</span>(text); }, ctx),
@@ -230,7 +230,7 @@ no npm name makes <code>load</code> throw.</p>
 <section class="chapter" id="parts"><header class="opener"><div class="numeral">II</div><h2>An Object&#39;s Parts</h2><p class="lede">Documents, tables, transactions, computed values, watching, and outside resources: the vocabulary of every factory.</p></header>
 <p class="dropcap">A factory builds an object from a handful of parts, each declared with one call on <code>self</code>. The notes object grows to
 show all of them.</p>
-<p><strong>Documents</strong> hold the object&#39;s data: <code>self.state(NotesDoc)</code> gives a handle whose <code>.value</code> is the current data. Data
+<p><strong>Documents</strong> hold the object&#39;s data: <code>self.document(NotesDoc)</code> gives a handle whose <code>.value</code> is the current data. Data
 changes only in a <strong>transaction</strong>: <code>self.tx(fn, ctx)</code> runs <code>fn</code> with <code>tx</code>, and <code>await tx.draft(handle)</code> gives a
 mutable copy of the document&#39;s data; whatever you change on it is committed at once when <code>fn</code> returns, or not at all
 if it throws.</p>
@@ -238,7 +238,7 @@ if it throws.</p>
 	<span class="tk-k">const</span> draft = <span class="tk-k">await</span> tx.<span class="tk-f">draft</span>(doc);          <span class="tk-c">// the document's data, writable inside this transaction only</span>
 	draft.items.<span class="tk-f">push</span>(text);                      <span class="tk-c">// recorded as a change, committed when the function returns</span>
 }, ctx),</code></pre>
-<p>Documents live in memory unless they are <strong>persisted</strong>: <code>defineState(..., { persist: true, checkpointWhen })</code> keeps
+<p>Documents live in memory unless they are <strong>persisted</strong>: <code>defineDocument(..., { persist: true, checkpointWhen })</code> keeps
 one in the host&#39;s <strong>store</strong> (a SQLite file the app opens and gives to <code>createHost({ store })</code>), loaded when the
 object activates. For many records with queries, an object declares a <strong>table</strong>:</p>
 <pre><code><span class="tk-k">const</span> <span class="tk-t">NoteRows</span> = <span class="tk-f">defineTable</span>(<span class="tk-s">"notes"</span>, {
@@ -391,7 +391,7 @@ owner on loopback, a guest&#39;s share link) and stamps that principal on everyt
 panels, a selection, a tab-local cache:</p>
 <pre><code><span class="tk-c">// plugins/notes/web.tsx: the web facet serves a local type, and contributes a panel</span>
 <span class="tk-k">export</span> <span class="tk-k">default</span> <span class="tk-f">defineFacet</span>((host, self) =&gt; {
-	host.<span class="tk-f">serve</span>(<span class="tk-t">NoteDraft</span>, (_params, self) =&gt; ({ text: self.<span class="tk-f">state</span>(<span class="tk-t">DraftDoc</span>) }));   <span class="tk-c">// lives in this tab only</span>
+	host.<span class="tk-f">serve</span>(<span class="tk-t">NoteDraft</span>, (_params, self) =&gt; ({ text: self.<span class="tk-f">document</span>(<span class="tk-t">DraftDoc</span>) }));   <span class="tk-c">// lives in this tab only</span>
 	self.<span class="tk-f">contribute</span>(<span class="tk-t">Panels</span>, { title: <span class="tk-s">"Notes"</span>, <span class="tk-t">Component</span>: <span class="tk-t">NotesPanel</span> });
 });</code></pre>
 <p><strong>When the connection drops</strong> (a phone in a tunnel, a server restart), the tab keeps its references. Their values
@@ -477,7 +477,7 @@ default export a <code>defineFacet(...)</code>. A plugin has only the files it n
 	host.<span class="tk-f">serve</span>(
 		<span class="tk-t">Notes</span>,
 		({ project }, principal, admitted, self) =&gt; {
-			<span class="tk-k">const</span> doc = self.<span class="tk-f">state</span>(<span class="tk-t">NotesDoc</span>);
+			<span class="tk-k">const</span> doc = self.<span class="tk-f">document</span>(<span class="tk-t">NotesDoc</span>);
 			<span class="tk-k">return</span> { list: doc, add: <span class="tk-k">async</span> ({ text }, ctx) =&gt; <span class="tk-c">/* … */</span> };   <span class="tk-c">// `add` reaches only callers granted it</span>
 		},
 		{ admit: (_params, principal) =&gt; <span class="tk-f">constant</span>(principal.kind === <span class="tk-s">"guest"</span> ? <span class="tk-f">allow</span>({}) : <span class="tk-f">allow</span>({ granted: [<span class="tk-s">"edit"</span>] })) },
@@ -870,7 +870,7 @@ which opens it read-only and offers only the read interface (<code>findTraces</c
 <td>a facet</td>
 </tr>
 <tr>
-<td>factory <code>self</code>: <code>state</code>, <code>derive</code>, <code>get</code>, <code>registry</code>, <code>open</code>, <code>on</code>, <code>onLive</code>, <code>job</code>, <code>tx</code></td>
+<td>factory <code>self</code>: <code>document</code>, <code>derive</code>, <code>get</code>, <code>registry</code>, <code>open</code>, <code>on</code>, <code>onLive</code>, <code>job</code>, <code>tx</code></td>
 <td>an object&#39;s parts</td>
 </tr>
 <tr>

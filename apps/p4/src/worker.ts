@@ -1,11 +1,12 @@
 // A session worker's bootstrap (the process a runner forks): everything that must exist before plugins can load. It
 // takes the session's lock (Chord's `processLock`, named by the runner) before it opens the session's store, so a
 // previous worker that still closes it (after a server's crash) finishes first, and says `locked`; then it connects its
-// host, serves `WorkerRuntime` (with the worker's one image processor) and `WorkerBusy`, loads the shipped plugins,
-// says `ready` with what it runs and applies reloads, each answered with what it runs then (`PluginRuntime.runs`). It
-// stops on `WorkerRuntime.close` (saying `closed` first: a clean exit), `shutdown`, a disconnect or a signal: it closes
-// its host, then its store (which settles the queued commits), and exits 0, non-zero when a close failed or did not
-// finish in 3 s. Control messages travel beside the link's frames on the same IPC channel (`api/v1/control.ts`).
+// host, serves `WorkerRuntime` (with the worker's one image processor and code mode's thread entry) and `WorkerBusy`,
+// loads the shipped plugins, says `ready` with what it runs and applies reloads, each answered with what it runs then
+// (`PluginRuntime.runs`). It stops on `WorkerRuntime.close` (saying `closed` first: a clean exit), `shutdown`, a
+// disconnect or a signal: it closes its host, then its store (which settles the queued commits), and exits 0, non-zero
+// when a close failed or did not finish in 3 s. Control messages travel beside the link's frames on the same IPC
+// channel (`api/v1/control.ts`).
 
 import { flushCompileCache } from "node:module";
 import { join } from "node:path";
@@ -129,6 +130,12 @@ function runWorker(): void {
 }
 
 /**
+ * The entry of code mode's script threads: in the release the bundle beside this one (`codemode-worker.ts`); from
+ * source pi-codemode's own worker file (`undefined`), which it finds next to its module.
+ */
+const CODEMODE_WORKER = import.meta.url.endsWith(".ts") ? undefined : new URL("./codemode-worker.js", import.meta.url);
+
+/**
  * Opens the session's store (its lock is held) and host, connected to the server over `parent`; `close` is what
  * `WorkerRuntime.close` does.
  */
@@ -151,7 +158,16 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 	// Defined: the worker runs with `--expose-gc` (`WORKER_V8_FLAGS`).
 	const gc = globalThis.gc!;
 	const images = await createNodePiImages({ worker: false, onDropped: () => gc() });
-	return { session: message.session, host, store, dir: message.dir, idleMs: message.idleMs, images, close };
+	return {
+		session: message.session,
+		host,
+		store,
+		dir: message.dir,
+		idleMs: message.idleMs,
+		images,
+		codemode: { worker: CODEMODE_WORKER },
+		close,
+	};
 }
 
 /** An error nothing handles: printed (the server's log gets it), and the worker exits 1. */

@@ -1522,8 +1522,8 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 		await edit("transcript/messages.ts", 'send: "Send",', 'send: "Send!",');
 		await edit("chrome/messages.ts", 'settings: "Settings",', 'settings: "Settings!",');
 		await apply();
-		await browser.wait(`document.querySelector("[data-send]")?.textContent.includes("Send!")`);
-		await browser.wait(`document.querySelector("[data-message]")?.value === "important draft"`);
+		await browser.wait(`document.querySelector("[data-send]")?.getAttribute("aria-label") === "Send!"`);
+		await browser.wait(`document.querySelector("[data-message]")?.textContent === "important draft"`);
 		assert.equal(await browser.evaluate("location.pathname + location.search"), at);
 		// The Settings view's open tab survives the things plugin's apply.
 		await browser.open(`${origin}/w/${pi}/settings`);

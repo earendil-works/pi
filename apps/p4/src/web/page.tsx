@@ -1,24 +1,46 @@
 // The page's entry (the base bundle the web surface builds from it at the first page request): Chord's page host with
-// p4's web modules (the icons p4 offers among them), React and Elanor as the host packages web facets import, and the
-// base's page facet, which serves the registries every page has (`PageRoot`, `PageConnection`, `Components`). It
-// renders the one slot, `PageRoot`, which the chrome plugin fills; everything else on the page is a plugin. Light and
-// dark follow the system through Elanor's tokens, so Chord's own themes are off. Signing in: the page connects with
-// the token a sign-in provider's route left in `localStorage`, as its link's second subprotocol (the server answers the
-// first, so the token is never echoed); no cookie. Without a token, or once the server refuses it (asked before each
-// reconnect), it shows itself signed out, in its one React root; it forgets the refused token only while it is still
-// the one kept (another tab may have kept a new one).
+// p4's web modules (the icons p4 offers among them), the host packages web facets import (`KINDS.web` in app.ts: React,
+// React DOM, Elanor, the Base UI parts Elanor is built on, Marked) and the base's page facet, which serves the
+// registries every page has (`PageRoot`, `PageConnection`, `Components`). It renders the one slot, `PageRoot`, which
+// the chrome plugin fills; everything else on the page is a plugin. Light and dark follow the system through Elanor's
+// tokens, so Chord's own themes are off. Signing in: the page connects with the token a sign-in provider's route left
+// in `localStorage`, as its link's second subprotocol (the server answers the first, so the token is never echoed); no
+// cookie. The token read at the start is the page's for its life: its link, its reconnects and its Sign out use it
+// (Sign out reads it from this tab's `PAGE_SIGN_IN_STORAGE`). Without a token, or once the server refuses it (asked
+// before each reconnect), it shows itself signed out, in its one React root; it forgets the refused token only while
+// it is still the one kept (another tab may have kept a new one).
 
 import "./page.css";
+import * as BaseUiAccordion from "@base-ui/react/accordion";
+import * as BaseUiButton from "@base-ui/react/button";
+import * as BaseUiCollapsible from "@base-ui/react/collapsible";
+import * as BaseUiContextMenu from "@base-ui/react/context-menu";
+import * as BaseUiMergeProps from "@base-ui/react/merge-props";
+import * as BaseUiPopover from "@base-ui/react/popover";
+import * as BaseUiTooltip from "@base-ui/react/tooltip";
+import * as BaseUiUseRender from "@base-ui/react/use-render";
 import { startPage } from "@earendil-works/chord/web";
 import * as Elanor from "@earendil-works/elanor-react";
 import * as v1 from "@earendil-works/p4/v1";
 import { type ConnectionState, contribute, defineFacet, keyedEntries, type P4Principal } from "@earendil-works/p4/v1";
 import * as v1web from "@earendil-works/p4/v1/web";
 import { Components, HostProvider, PageConnection, PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
+import * as Marked from "marked";
 import * as React from "react";
 import * as jsx from "react/jsx-runtime";
+import * as ReactDom from "react-dom";
 import { createRoot } from "react-dom/client";
-import { LINK_PROTOCOL, SIGN_IN_STORAGE, SIGNED_IN_PATH, TOKEN_PROTOCOL } from "../app.ts";
+import { keyEntry } from "../api/v1/route.ts";
+import {
+	type KINDS,
+	LINK_PROTOCOL,
+	PAGE_SIGN_IN_STORAGE,
+	SIGN_IN_STORAGE,
+	SIGNED_IN_PATH,
+	TOKEN_PROTOCOL,
+} from "../app.ts";
+import { SignedOut } from "./signed-out.tsx";
+import { TooOld } from "./too-old.tsx";
 
 /** The connection's state, kept from the first report on: the page facet's object may go live after it. */
 let connection: ConnectionState = "connecting";
@@ -52,16 +74,6 @@ const pageFacet = defineFacet((host) => {
 		self.contribute(PageConnection, state);
 	});
 });
-
-/** The page signed out: no token, or one the server refuses (revoked, expired). */
-function SignedOut() {
-	return (
-		<main className="p4-signed-out">
-			<h1>Signed out</h1>
-			<p>Open a sign-in link to use Pi here. On the computer Pi runs on, `p4` prints the owner's.</p>
-		</main>
-	);
-}
 
 /** The page's one React root (the entry's page template has the element): the page, or the signed-out view. */
 const root = createRoot(document.getElementById("root")!);
@@ -98,22 +110,47 @@ function Root() {
 }
 
 const token = localStorage.getItem(SIGN_IN_STORAGE);
-if (token === null) signOut();
-else start(token);
+// The page's history moves through the Navigation API (`page-history.ts`), which every browser p4 serves has (Chrome
+// 102, Safari 26.2, Firefox 147): a feature check, since an older one has none.
+if (!("navigation" in window)) {
+	root.render(<TooOld />);
+} else {
+	// The entry the document loaded on gets its key before anything reads it (each document its own screens).
+	keyEntry();
+	// This document's sign-in for its life (an earlier document of the tab may have left another).
+	if (token === null) {
+		sessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);
+		signOut();
+	} else {
+		sessionStorage.setItem(PAGE_SIGN_IN_STORAGE, token);
+		start(token);
+	}
+}
 
-/** Starts the page signed in with `token`. */
+/** Starts the page signed in with `token`: what its link and its Sign out use, whatever storage keeps later. */
 function start(token: string): void {
 	void startPage<P4Principal>({
 		connect: () =>
 			new WebSocket(`${location.origin.replace(/^http/, "ws")}/chord`, [LINK_PROTOCOL, `${TOKEN_PROTOCOL}${token}`]),
 		canRetry: () => stillSignedIn(token),
+		// Exactly the web kind's host packages (`KINDS.web`): one missing or one more fails the type check.
 		modules: {
 			"@earendil-works/p4/v1": v1,
 			"@earendil-works/p4/v1/web": v1web,
 			react: React,
 			"react/jsx-runtime": jsx,
+			"react-dom": ReactDom,
 			"@earendil-works/elanor-react": Elanor,
-		},
+			marked: Marked,
+			"@base-ui/react/accordion": BaseUiAccordion,
+			"@base-ui/react/button": BaseUiButton,
+			"@base-ui/react/collapsible": BaseUiCollapsible,
+			"@base-ui/react/context-menu": BaseUiContextMenu,
+			"@base-ui/react/merge-props": BaseUiMergeProps,
+			"@base-ui/react/popover": BaseUiPopover,
+			"@base-ui/react/tooltip": BaseUiTooltip,
+			"@base-ui/react/use-render": BaseUiUseRender,
+		} satisfies Record<(typeof KINDS.web.hostPackages)[number], object>,
 		core: [{ name: "p4.page", facet: pageFacet }],
 		themes: false,
 		onConnection: (state) => {

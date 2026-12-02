@@ -15,7 +15,7 @@ import {
 } from "../../src/contracts/index.ts";
 import { currentVersion } from "../../src/contracts/internal.ts";
 import { ChordError, PluginError } from "../../src/data/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import {
 	allow,
 	createHost,
@@ -73,7 +73,7 @@ import {
 } from "../support.ts";
 
 /** A counter document of the remote types defined in tests. */
-const Counter = defineState("counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Counter = defineDocument("counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 forEachCodec(() => {
 	describe("a hold over the parent link", () => {
@@ -553,7 +553,7 @@ forEachCodec(() => {
 			});
 			const { server, client } = await linked((h) =>
 				h.serve(Halves, (_, _principal, self) => {
-					const doc = self.state(Counter);
+					const doc = self.document(Counter);
 					return {
 						half: self.derive([doc], ([{ n }]) => {
 							// A fresh error: its stack's frames would keep what threw it.
@@ -2427,7 +2427,7 @@ describe("a flag-only regrant (ERNDL-1131)", () => {
 		members: { names: arr(str()), set: method(arr(str())) },
 	});
 
-	const GrantsDoc = defineState("grants", {
+	const GrantsDoc = defineDocument("grants", {
 		schema: obj({ names: arr(str()) }),
 		version: 1,
 		initial: () => ({ names: ["bash", "read"] }),
@@ -2445,7 +2445,7 @@ describe("a flag-only regrant (ERNDL-1131)", () => {
 	/** Serves `Grants` and `Tools`, admitted with the flags `Grants` names. */
 	function serveTools(h: FacetHost<TestPrincipal>): void {
 		h.serve(Grants, (_, self) => {
-			const doc = self.state(GrantsDoc);
+			const doc = self.document(GrantsDoc);
 			return {
 				names: self.derive([doc], ([d]) => d.names),
 				set: async (names, ctx) => {
@@ -2542,7 +2542,7 @@ describe("an older consumer's ticks over a link (D153 Q1)", () => {
 			.addTick("admin", { gives: ["purge"] }),
 	);
 
-	it("are the same-host older consumer's, and withhold a member moved under a tick not granted", async () => {
+	it("are the same-host older consumer's, and withhold a member moved under a tick not granted, and that tick", async () => {
 		const { server, client } = await linked((h) =>
 			h.serve(
 				DocsV2,
@@ -2559,7 +2559,8 @@ describe("an older consumer's ticks over a link (D153 Q1)", () => {
 		const local = await server.get(DocsV1, {}, context);
 		const held = client.hold(DocsV1, {}, context);
 		await waitLive(held);
-		const older = ["add", "edit", "export", "list", "read", "remove", "write"];
+		// `read` gave `purge` at v1, which `admin` gives now: not granted, so v1's `read` is not either (ERNDL-1358).
+		const older = ["add", "edit", "export", "list", "remove", "write"];
 		expect([[...local.granted].sort(), [...held.granted].sort()]).toEqual([older, older]);
 		expect([local.purge, held.purge]).toEqual([undefined, undefined]);
 		local.release();

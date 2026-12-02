@@ -124,8 +124,8 @@ export {
 	bool,
 	type Ctx,
 	constant,
+	defineDocument,
 	defineMessages,
-	defineState,
 	defineTable,
 	eq,
 	forbidden,
@@ -462,7 +462,7 @@ of references. Its factory declares its parts and returns its members:
 		const items = self.table(Items);
 		// The newest todos, live: read before the store goes live, read again after every commit writing the table.
 		const newest = self.query(items, NEWEST, WINDOW);
-		const notices = self.state(Notices);
+		const notices = self.document(Notices);
 		return {
 			// Oldest first, as the list shows them.
 			items: self.derive([newest], ([rows]) => [...rows].reverse()),
@@ -2017,7 +2017,7 @@ whoever `canView` the session:
 
 <!-- p2: apps/p2/plugins/scratchpad/worker.ts -->
 ```ts
-const Notes = defineState("p2.scratchpad.notes", {
+const Notes = defineDocument("p2.scratchpad.notes", {
 	schema: obj({ items: arr(str()) }),
 	version: 1,
 	initial: () => ({ items: [] }),
@@ -2027,7 +2027,7 @@ const Notes = defineState("p2.scratchpad.notes", {
 ```ts
 export default defineFacet((host) => {
 	host.serve(ScratchpadStore, (_params, self) => {
-		const notes = self.state(Notes);
+		const notes = self.document(Notes);
 		self.contribute(Extensions, {
 			scratchpad: defineExtension({
 				name: "scratchpad",

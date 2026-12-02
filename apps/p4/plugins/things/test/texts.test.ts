@@ -3,11 +3,13 @@
 // may be partial), then the plugin's own first catalog, a function message with its params and its time in that
 // language; a key no catalog has (an object's own property names among them) as itself, reported; a contributed
 // message that throws reported and passed over; the key itself before the page follows a language. And the message
-// read off an error from the server (a trust boundary): only `details.message` of a message's shape. The hooks around
-// them render in a browser (ERNDL-1271).
+// read off an error from the server (a trust boundary): only `details.message` of a message's shape. In a browser, on
+// the hooks probe (`hooks-world.ts`, skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`): `useMessageText`
+// renders down the page language's chain, then the namespace's first catalog, and `useErrorText` a failure's message,
+// else its text; both answer one function per language (a render keeps it, a language change gives a new one).
 
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
@@ -22,8 +24,10 @@ import {
 	Translations,
 	translationsFacet,
 } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import { messages } from "../../notes/messages.ts";
 import { messageOf, messageText } from "../texts.ts";
+import { closeChecked, type HooksWorld, hooksWorld, takeMessageReports } from "./hooks-world.ts";
 
 const message = (key: string, ...params: MessageData["params"]): MessageData => ({ namespace: "notes", key, params });
 
@@ -124,5 +128,61 @@ describe("the message an error carries (messageOf)", () => {
 		assert.equal(messageOf({ details: { message: "text" } }), undefined);
 		assert.equal(messageOf({ details: { message: { namespace: "notes", key: "noNote" } } }), undefined);
 		assert.equal(messageOf({ details: { message: { namespace: 1, key: "noNote", params: [] } } }), undefined);
+	});
+});
+
+describe("useMessageText and useErrorText, in a browser", { skip: BROWSER_SKIP }, () => {
+	let w: HooksWorld;
+	beforeEach(async () => {
+		w = await hooksWorld();
+	});
+	afterEach(() => closeChecked(w));
+
+	/** The device's languages the page sees from its next document on: `window.languages`, set here first. */
+	const languages = (first: readonly string[]) =>
+		w.page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
+			source: `window.languages = ${JSON.stringify(first)};
+Object.defineProperty(Navigator.prototype, "languages", { get: () => window.languages });`,
+		});
+
+	/** The texts the probe shows: the three chain messages, a refusal's, an error's, a string's. */
+	const texts = async () =>
+		JSON.parse(await w.value<string>(`document.querySelector("[data-texts]").dataset.texts`)) as string[];
+
+	it("renders a message down the language's chain, then its namespace's first catalog; a failure's message, else its text", async () => {
+		await languages(["de-AT"]);
+		await w.probe("texts");
+		await w.shows(`[data-texts][data-locale="de-AT"]`);
+		assert.deepEqual(
+			await texts(),
+			["oans", "zwei", "three", "Too loud to ring", "plain failure", "a string"],
+			"the texts in de-AT",
+		);
+		// Found further down the chain: `chain2` in `de`, `chain3` and `tooLoud` in the first catalog.
+		takeMessageReports(w, 3);
+	});
+
+	it("answers one function per language: a render keeps them, a language change gives new ones", async () => {
+		await languages(["en"]);
+		await w.probe("texts");
+		await w.shows(`[data-texts][data-locale="en"]`);
+		assert.deepEqual((await texts()).slice(0, 3), ["one", "two", "three"]);
+		const before = await w.value<[number, number]>("[hooksProbe.textFunctions, hooksProbe.errorFunctions]");
+		await w.page.browser.click("[data-rerender]");
+		await w.shows(`[data-texts][data-renders="1"]`);
+		assert.deepEqual(
+			await w.value("[hooksProbe.textFunctions, hooksProbe.errorFunctions]"),
+			before,
+			"a render keeps both functions",
+		);
+		await w.value(`void (window.languages = ["de"], dispatchEvent(new Event("languagechange")))`);
+		await w.shows(`[data-texts][data-locale="de"]`);
+		assert.deepEqual((await texts()).slice(0, 3), ["eins", "zwei", "three"]);
+		assert.deepEqual(await w.value("[hooksProbe.textFunctions, hooksProbe.errorFunctions]"), [
+			before[0] + 1,
+			before[1] + 1,
+		]);
+		// In `de`: `chain3` and `tooLoud` from the first catalog.
+		takeMessageReports(w, 2);
 	});
 });

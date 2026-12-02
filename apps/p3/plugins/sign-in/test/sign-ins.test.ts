@@ -412,7 +412,7 @@ describe("one person's sign-ins, and the sign-ins version 1 kept", () => {
 			name: "test.v1",
 			facet: defineFacet((h) =>
 				h.serve(V1, (_params, self) => {
-					const document = self.state(SignInsDocument);
+					const document = self.document(SignInsDocument);
 					return {
 						seed: async ({ hash }, ctx) => {
 							await document.change((draft) => {

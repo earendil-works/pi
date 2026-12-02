@@ -1,4 +1,5 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10).
+// The mutation check (testing.md rule 9; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10)
+// and code mode's (ERNDL-1252).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/harness/test/mutations.ts
 
@@ -11,6 +12,8 @@ const SETTINGS = [`${H}/test/settings.test.ts`];
 const SESSION = [`${H}/test/session.test.ts`];
 const AGAIN = [`${H}/test/again-when.test.ts`];
 const COMPOSE = [`${H}/test/compose.test.ts`];
+const CODEMODE = [`${H}/test/codemode.test.ts`];
+const INSTALLED = [`${H}/test/installed-tool.test.ts`];
 
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
@@ -647,6 +650,93 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "else if (record.id !== ROOT_CONVERSATION_ID) this.#waiting.set(record.id, model);",
 		replace: "else this.#waiting.set(record.id, model);",
 		tests: RUNTIME,
+	},
+	// ERNDL-1252: code mode in the harness.
+	{
+		rule: "code mode: a kind tool not marked direct is deferred (out of the codemode section's declarations)",
+		file: `${H}/installed-tool.ts`,
+		find: '{ ...given, deferred: true, callers: ["tools"] }',
+		replace: '{ ...given, callers: ["tools"] }',
+		tests: CODEMODE,
+	},
+	{
+		rule: "code mode: a kind tool not marked direct is for scripts only",
+		file: `${H}/installed-tool.ts`,
+		find: '{ ...given, deferred: true, callers: ["tools"] }',
+		replace: "{ ...given, deferred: true }",
+		tests: INSTALLED,
+	},
+	{
+		rule: "code mode: a direct tool is installed as it is (offered to the model)",
+		file: `${H}/installed-tool.ts`,
+		find: "return tool.direct === true ? given :",
+		replace: "return false ? given :",
+		tests: CODEMODE,
+	},
+	{
+		rule: "code mode: a direct tool loses a given deferred and callers (the harness owns both)",
+		file: `${H}/installed-tool.ts`,
+		find: "const { deferred: _deferred, callers: _callers, ...given } =",
+		replace: "const given =",
+		tests: INSTALLED,
+	},
+	{
+		rule: "code mode: a main tool refuses a call in a subagent's conversation",
+		file: `${H}/installed-tool.ts`,
+		find: "if (record?.owner !== undefined) {",
+		replace: "if (false) {",
+		tests: INSTALLED,
+	},
+	{
+		rule: "code mode: the sandbox is made at the first script",
+		file: `${H}/codemode.ts`,
+		find: "\t\tget sandbox() {\n\t\t\tsandbox ??= make();\n\t\t\treturn sandbox;\n\t\t},",
+		replace: "\t\tsandbox: make(),",
+		tests: CODEMODE,
+	},
+	{
+		rule: "code mode: scripts get no models.*",
+		file: `${H}/codemode.ts`,
+		find: "\t\tmodels: false,\n",
+		replace: "",
+		tests: CODEMODE,
+	},
+	{
+		rule: "code mode: installed first, before the always-installed extensions",
+		file: `${H}/runtime.ts`,
+		find: "const own = { before: [codemode], after: [createFitImagesExtension(runtime.images)] };",
+		replace: "const own = { before: [], after: [createFitImagesExtension(runtime.images), codemode] };",
+		tests: RUNTIME,
+	},
+	{
+		rule: "code mode: a tool behind it must declare structuredOutputSchema (the type)",
+		file: "plugins/things/contract.worker.ts",
+		find: "{ readonly direct?: undefined; readonly structuredOutputSchema: object }",
+		replace: "{ readonly direct?: undefined; readonly structuredOutputSchema?: object }",
+		tests: ["plugins/things/test/contract.worker.test.ts"],
+		types: true,
+	},
+	{
+		rule: "code mode: an always-installed extension's tools are installed as a part's",
+		file: `${H}/agent-parts.ts`,
+		find: "changes.set(name, this.#installedPlugin(value));",
+		replace: "changes.set(name, value);",
+		tests: [...INSTALLED, ...PARTS],
+	},
+	{
+		rule: "code mode: one installed object per contributed extension (no reinstall of an unchanged one)",
+		file: `${H}/agent-parts.ts`,
+		find: "let installed = this.#installedPlugins.get(extension);",
+		replace: "let installed: Extension | undefined;",
+		tests: PARTS,
+	},
+	{
+		rule: "code mode: a tool gives neither deferred nor callers (the type)",
+		file: "plugins/things/contract.worker.ts",
+		find: 'Omit<ToolRegistration<P, D, C>, "deferred" | "callers">',
+		replace: "ToolRegistration<P, D, C>",
+		tests: ["plugins/things/test/contract.worker.test.ts"],
+		types: true,
 	},
 ];
 

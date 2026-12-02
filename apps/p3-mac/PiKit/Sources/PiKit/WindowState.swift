@@ -7,11 +7,12 @@
 // Which document a page message belongs to is told by number, never by when it came: the app learns of a commit from a
 // navigation event on another channel than the page's messages, in no order with them. After a document committed, the
 // app asks it for `ready` with `show`: the current values again with a new number (the bridge's `sequence`), which only
-// that document can answer with, so a `ready` or controls with that number or a later one are that document's, and
-// anything older is the document before's. The page is shown on such a `ready` with no navigation away from it under
-// way. A `ready` during such a navigation is kept, also when another navigation replaces it (the page says `ready` once
-// for its values): the document is shown once the latest navigation ends without a commit. Only a commit or a `hello`
-// in another version drops it.
+// that document can answer with, so a `ready` or an answer about the pointer with that number or a later one are that
+// document's, and anything older is the document before's. The page is shown on such a `ready` with no navigation away
+// from it under way. A `ready` during such a navigation is kept, also when another navigation replaces it (the page
+// says `ready` once for its values): the document is shown once the latest navigation ends without a commit. Only a
+// commit or a `hello` in another version drops it. A new document, and a bridge starting or stopping in one (`hello`,
+// `bye`), have the page asked about the pointer again.
 import Foundation
 
 /// What the window shows.
@@ -68,7 +69,10 @@ enum WindowState: Equatable {
 		case navigationEnded(replaced: Bool)
 		/// The page's bridge said `hello` in `version`.
 		case hello(version: Int)
-		/// The page said the values numbered `sequence` are on screen, in the app's version (`PageMessage` takes no other).
+		/// The page's bridge said `bye` in the app's version: it stopped.
+		case bye
+		/// The page said the values numbered `sequence` are on screen, in the app's version (`PageMessage` takes no
+		/// other).
 		case ready(sequence: Int)
 	}
 
@@ -76,8 +80,9 @@ enum WindowState: Equatable {
 	enum Effect: Equatable {
 		/// Load the Pi's page.
 		case load(URL)
-		/// Forget the page's controls in the titlebar area: they were another document's, or another version's.
-		case clearControls
+		/// Give the page the pointer again, forgetting its answers: a new document, or a new bridge in it (a `hello`),
+		/// has none yet; a bridge that stopped (a `bye`) answers no more.
+		case askAgain
 	}
 
 	/// Whether the page is on screen.
@@ -94,8 +99,9 @@ enum WindowState: Equatable {
 		}
 	}
 
-	/// Whether the page's controls sampled with the values numbered `sequence` count: the current document's only.
-	func takesControls(_ sequence: Int) -> Bool {
+	/// Whether the page's answer about the pointer with the values numbered `sequence` counts: the current document's
+	/// only.
+	func takesAnswers(_ sequence: Int) -> Bool {
 		switch self {
 		case .loading(let loading): loading.document.map { sequence >= $0 } ?? false
 		case .shown(let shown): sequence >= shown.document
@@ -103,9 +109,9 @@ enum WindowState: Equatable {
 		}
 	}
 
-	/// Whether the window lost the Pi: the document numbered `cutOff`, whose load failed after its commit (the connection
-	/// lost mid-document), is still covered with no navigation under way, so it may never say `ready` (as the Windows
-	/// app's `LostThePi`). A document that said `ready` meanwhile is shown, not lost.
+	/// Whether the window lost the Pi: the document numbered `cutOff`, whose load failed after its commit (the
+	/// connection lost mid-document), is still covered with no navigation under way, so it may never say `ready` (as
+	/// the Windows app's `LostThePi`). A document that said `ready` meanwhile is shown, not lost.
 	func lostThePi(cutOff: Int?) -> Bool {
 		guard case .loading(let loading) = self, loading.navigation == nil, let document = loading.document else {
 			return false
@@ -117,7 +123,7 @@ enum WindowState: Equatable {
 	func after(_ event: Event) -> (WindowState, [Effect]) {
 		switch event {
 		case .signInStarted:
-			return (.signingIn, [.clearControls])
+			return (.signingIn, [.askAgain])
 		case .noPi:
 			return (.waitingForPi, [])
 		case .signedIn(let root, let measured):
@@ -133,6 +139,8 @@ enum WindowState: Equatable {
 			return (replaced ? self : navigationEnded, [])
 		case .hello(let version):
 			return hello(version: version)
+		case .bye:
+			return (self, askAgain)
 		case .ready(let sequence):
 			return (ready(sequence: sequence), [])
 		}
@@ -160,10 +168,10 @@ enum WindowState: Equatable {
 	private func committed(_ document: Int) -> (WindowState, [Effect]) {
 		switch self {
 		case .loading, .shown:
-			return (.loading(Loading(document: document)), [.clearControls])
+			return (.loading(Loading(document: document)), [.askAgain])
 		case .signingIn, .waitingForPi, .measuring:
 			// The document of a sign-in given up: the window is signing in anew.
-			return (self, [.clearControls])
+			return (self, [.askAgain])
 		}
 	}
 
@@ -185,17 +193,31 @@ enum WindowState: Equatable {
 	}
 
 	private func hello(version: Int) -> (WindowState, [Effect]) {
-		guard version != HostBridge.version else { return (self, []) }
+		guard version != HostBridge.version else {
+			// A bridge in the app's version started in this document (at its start, or an apply of the plugin): it has
+			// not heard of the pointer.
+			return (self, askAgain)
+		}
 		switch self {
 		case .shown(let shown):
-			// A bridge of another version (an apply of the plugin brought it): its page is covered, its controls unknown.
-			return (.loading(Loading(document: shown.document, navigation: shown.navigating ? Navigation() : nil)), [.clearControls])
+			// A bridge of another version (an apply of the plugin brought it): its page is covered, its answers
+			// unknown.
+			return (.loading(Loading(document: shown.document, navigation: shown.navigating ? Navigation() : nil)), [.askAgain])
 		case .loading(var loading):
 			// A `ready` kept from the bridge before is dropped with it.
 			loading.navigation = loading.navigation.map { _ in Navigation() }
-			return (.loading(loading), [.clearControls])
+			return (.loading(loading), [.askAgain])
 		case .signingIn, .waitingForPi, .measuring:
 			return (self, [])
+		}
+	}
+
+	/// What a bridge in the app's version starting or stopping in the document asks for: the pointer given again, so
+	/// that only the next bridge's answers count. Nothing while no document is there.
+	private var askAgain: [Effect] {
+		switch self {
+		case .shown, .loading: [.askAgain]
+		case .signingIn, .waitingForPi, .measuring: []
 		}
 	}
 

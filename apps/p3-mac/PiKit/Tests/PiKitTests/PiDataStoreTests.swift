@@ -8,6 +8,11 @@ import Testing
 @Suite struct PiDataStoreTests {
 	private let files = FileManager.default
 
+	/// The identifier of the store of the Pi in `dataDirectory`, resolved as the window model does.
+	private func storeID(_ dataDirectory: URL) -> UUID {
+		piDataStoreID(for: piDataDirectory(dataDirectory))
+	}
+
 	/// A new directory without links on its path (the temporary directory's `/var` is one), removed by `body`'s end.
 	private func inTemporaryDirectory(_ body: (URL) throws -> Void) throws {
 		let made = files.temporaryDirectory.appending(path: "p3-store-\(UUID())", directoryHint: .isDirectory)
@@ -22,8 +27,8 @@ import Testing
 			let link = parent.appending(path: "link", directoryHint: .isDirectory)
 			try files.createDirectory(at: directory, withIntermediateDirectories: false)
 			try files.createSymbolicLink(at: link, withDestinationURL: directory)
-			#expect(piDataStoreID(for: link) == piDataStoreID(for: directory))
-			#expect(piDataStoreID(for: parent.appending(path: "other")) != piDataStoreID(for: directory))
+			#expect(storeID(link) == storeID(directory))
+			#expect(storeID(parent.appending(path: "other")) != storeID(directory))
 		}
 	}
 
@@ -31,11 +36,11 @@ import Testing
 		try inTemporaryDirectory { parent in
 			let later = parent.appending(path: "later", directoryHint: .isDirectory)
 			let path = later.path(percentEncoded: false)
-			let before = piDataStoreID(for: later)
-			#expect(piDataStoreID(for: URL(filePath: String(path.dropLast()))) == before, "without the slash")
-			#expect(piDataStoreID(for: URL(filePath: path + "/")) == before, "with two")
+			let before = storeID(later)
+			#expect(storeID(URL(filePath: String(path.dropLast()))) == before, "without the slash")
+			#expect(storeID(URL(filePath: path + "/")) == before, "with two")
 			try files.createDirectory(at: later, withIntermediateDirectories: false)
-			#expect(piDataStoreID(for: later) == before)
+			#expect(storeID(later) == before)
 		}
 	}
 
@@ -48,7 +53,7 @@ import Testing
 			let beside = parent.appending(path: "beside", directoryHint: .isDirectory)
 			try files.createDirectory(at: beside, withIntermediateDirectories: false)
 			let throughLink = URL(filePath: parent.path(percentEncoded: false) + "deep/../beside")
-			#expect(piDataStoreID(for: throughLink) != piDataStoreID(for: beside))
+			#expect(storeID(throughLink) != storeID(beside))
 		}
 	}
 }

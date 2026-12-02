@@ -3,11 +3,11 @@
 // only): anyone present is let in with zero workspace ticks and sees its info and what they may make there; each
 // workspace tick they hold grants its members (Link: `linkThing`, `unlinkThing`, `moveThing`, `archiveThing`; Hide:
 // `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`; Manage people: `putIn`, `takeOut`, `hideParty`,
-// `setShowsPeople`, `makeGroup`, `picker`), and the internal tick `make` (`makeThing`) is granted while `makes` offers
-// anything (decision 173). Every change is one write of the things store; a person's or an agent's is by hand (source
-// `manual`, no one's to take back), the server's the things plugin's; a make and an archive keep who did them (the
-// person, the agent or the plugin) as history. What the design checks at the commit (a make's pair, a move's two ends,
-// an archive's Link) is checked in the write's own operation.
+// `setShowsPeople`, `makeGroup`, `picker`, `invite`; Manage ticks: `setTick`, one cell's manual row), and the internal
+// tick `make` (`makeThing`) is granted while `makes` offers anything (decision 173). Every change is one write of the
+// things store; a person's or an agent's is by hand (source `manual`, no one's to take back), the server's the things
+// plugin's; a make and an archive keep who did them (the person, the agent or the plugin) as history. What the design
+// checks at the commit (a make's pair, a move's two ends, an archive's Link) is checked in the write's own operation.
 
 import {
 	type Admission,
@@ -24,7 +24,7 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import { actorOfPrincipal, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
-import { Gives, ThingsStore, type WorkspaceRow } from "./contract.server.ts";
+import { Gives, INVITE_PATH, ThingsStore, type WorkspaceRow } from "./contract.server.ts";
 import type { Origin } from "./contract.ts";
 import type { Makes } from "./makes.ts";
 import { messages } from "./messages.ts";
@@ -56,18 +56,15 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					infoOf(workspace, lines.rows[0], parents.rows[0], answer ?? undefined),
 				),
 				makes: self.derive([own], ([answer]) => answer?.makes ?? NOTHING),
-				makeThing: async ({ kind, familyMember, name, input, without }, ctx) => ({
+				makeThing: async ({ kind, name, input, without }, ctx) => ({
 					thing: await store.make(
-						{
-							kind,
-							...(familyMember === undefined ? {} : { familyMember }),
-							workspace,
-							name,
-							input,
-							by: actor,
-							...(without === undefined ? {} : { without }),
-							caller,
-						},
+						{ kind, workspace, name, input, by: actor, ...(without === undefined ? {} : { without }), caller },
+						ctx,
+					),
+				}),
+				makeWorkspace: async ({ kind, name, input, without }, ctx) => ({
+					workspace: await store.makeWorkspace(
+						{ kind, workspace, name, input, by: actor, ...(without === undefined ? {} : { without }), caller },
 						ctx,
 					),
 				}),
@@ -113,7 +110,27 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				setShowsPeople: ({ shown }, ctx) => store.setDefaults({ workspace, showsPeople: shown }, ctx),
 				makeGroup: ({ name }, ctx) => store.makeWorkspaceGroup({ workspace, name, source }, ctx),
 				picker: ({ query }, ctx) => store.picker({ workspace, caller, query }, ctx),
-				// Given by Manage ticks: `setTick` comes with ERNDL-1247.
+				invite: async ({ name, role, uses, expires, group }, ctx) => {
+					const link = await store.createInvite(
+						{
+							workspace,
+							name,
+							role,
+							...(uses === undefined ? {} : { uses }),
+							...(expires === undefined ? {} : { expires }),
+							...(group === undefined ? {} : { group }),
+							by: actor,
+							caller,
+						},
+						ctx,
+					);
+					return { url: `${INVITE_PATH}#${link}` };
+				},
+				setTick: ({ thing, party, tick, value }, ctx) =>
+					store.setTick(
+						{ workspace, thing, party, tick, ...(value === "none" ? {} : { gives: value === "given" }), caller },
+						ctx,
+					),
 			};
 		},
 		{ admit: admitWorkspace },
@@ -145,7 +162,7 @@ function admitWorkspace(
 
 /**
  * A workspace's info as its holder sees it: its parent named only if they are present there (item 96), whether it is
- * archived and the app it inherits (from the answer), and its two defaults (from its line).
+ * archived and the app it inherits (from the answer), and its Opens with and two defaults (from its line).
  */
 function infoOf(
 	workspace: string,
@@ -156,10 +173,12 @@ function infoOf(
 	return {
 		workspace,
 		name: line?.name ?? "",
-		familyMember: line?.familyMember ?? "",
+		kind: line?.kind ?? "",
 		parent: parentOf(line, parent, answer),
 		archived: archivedOf(line, answer),
 		app: answer?.app ?? null,
+		// The line keeps "" for none (`setView` with "" clears it).
+		view: line === undefined || line.view === "" ? null : line.view,
 		showsThings: line?.showsThings ?? true,
 		showsPeople: line?.showsPeople ?? true,
 	};

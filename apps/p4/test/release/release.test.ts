@@ -1,16 +1,19 @@
 // The installed release: p4 as `npm run release:p4:local` built, packed and installed it outside the repository.
 // `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
 // It checks what the package holds, the command, a session's worker forked from the release's own bundle (fitting an
-// image with the installed pi-images and collecting after it), the page's base bundle built in the install by an apply
-// (a launched server has no sign-in to fetch the page with) that compares no base (a shipped file broken after the
-// start is not scanned, D210), and a third-party plugin written against nothing but the installed API: type-checked,
-// its own tests run on the installed `/v1/testing` (the plugin tier, and end to end: the installed server with its
-// workers forked from the release's bundle), loaded from the Pi's user root, and asked over the data directory's
-// socket.
+// image with the installed pi-images and collecting after it, and running a code-mode script in a thread of the
+// shipped `codemode-worker.js` on the installed quickjs-wasi; both also under a nested install, where npm hoists
+// nothing), the page's base bundle built in the install by an apply (a launched server has no sign-in to fetch the page
+// with) and the fonts it links served from the installed packages, an apply that compares no base (a release's shipped
+// files are not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing
+// but the installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, and end to
+// end: the installed server with its workers forked from the release's bundle), loaded from the Pi's user root, and
+// asked over the data directory's socket; and a third party's web facet (JSX, the page's host packages, `/v1/web`'s
+// icons) type-checked against the install's declarations alone, an icon outside the set refused.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -36,14 +39,18 @@ const P4 = [join(PACKAGE, "dist", "p4.js")];
 /** The repository's TypeScript: a plugin author's own would do the same. */
 const TSC = fileURLToPath(new URL("../../../../node_modules/typescript/bin/tsc", import.meta.url));
 
-/** A temporary directory of the run's, removed afterwards. */
-const root = await mkdtemp(join(tmpdir(), "p4-release-test-"));
+/**
+ * A temporary directory of the run's, removed afterwards, as a real path: the compiler prints a file through a linked
+ * `TMPDIR` (macOS's `/var` is `/private/var`) by a path the web facet's check does not expect (Astra, ERNDL-1391 round
+ * 2: a `TMPDIR` through a link failed a good install).
+ */
+const root = await realpath(await mkdtemp(join(tmpdir(), "p4-release-test-")));
 after(() => rm(root, { recursive: true, force: true }));
 
 describe("the installed release", () => {
 	it("holds the bundles, the API's types and the built-in plugins as source, and nothing else", async () => {
 		const dist = await readdir(join(PACKAGE, "dist"));
-		for (const file of ["p4.js", "main.js", "worker.js", "supervisor.js", "minimum-node.js"]) {
+		for (const file of ["p4.js", "main.js", "worker.js", "codemode-worker.js", "supervisor.js", "minimum-node.js"]) {
 			assert.ok(dist.includes(file), file);
 		}
 		// The worker prepares images on its own thread: no image thread's bundle ships.
@@ -72,7 +79,7 @@ describe("the installed release", () => {
 		assert.equal((await p4("stop")).stdout.trim(), "stopped");
 	});
 
-	it("forks a session's worker from the release's own bundle, which fits an image and collects after it", async () => {
+	it("forks a session's worker from the release's own bundle, which fits an image, collects after it and runs a script", async () => {
 		const dataDir = join(root, "workers");
 		// The probe from the Pi's user root: its command starts a session's worker as the server.
 		await mkdir(dataDir, { mode: 0o700 });
@@ -98,6 +105,46 @@ describe("the installed release", () => {
 				kind: "answered",
 				answer: { kind: "answer", value: { width: 1, height: 1, collected: true } },
 			});
+			// A code-mode script in a thread of the shipped `codemode-worker.js` (bundled, pi-codemode's own default would
+			// start the session worker's bundle), its VM on the installed quickjs-wasi's wasm, found from the bundle.
+			const script = await askServer(dataDir, { kind: "command", name: "probe.script" }, 60_000);
+			assert.deepEqual(script, { kind: "answered", answer: { kind: "answer", value: { ok: true, text: "2,4,6" } } });
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// Astra, ERNDL-1252 review round 1: npm hoisted quickjs-wasi, and pi-images since ERNDL-1340; a nested install left
+	// the bundle's wasm unresolved.
+	it("fits an image and runs a script under a nested install too: each wasm is p4's own dependency", async () => {
+		const nested = join(root, "nested");
+		await mkdir(nested);
+		await cp(join(P4_RELEASE, "package.json"), join(nested, "package.json"));
+		const flags = ["--install-strategy=nested", "--omit=dev", "--prefer-offline", "--no-audit", "--no-fund"];
+		await run("npm", ["install", ...flags], { cwd: nested, timeout: 300_000 });
+		// Nothing hoisted: p4's own copies are the ones the bundle can resolve.
+		const modules = join(nested, "node_modules");
+		assert.deepEqual(
+			(await readdir(modules)).filter((name) => !name.startsWith(".")),
+			["@earendil-works"],
+		);
+		const installed = join(modules, "@earendil-works", "p4");
+		assert.ok((await readdir(join(installed, "node_modules"))).includes("quickjs-wasi"));
+		assert.ok((await readdir(join(installed, "node_modules", "@earendil-works"))).includes("pi-images"));
+		const dataDir = join(root, "nested-data");
+		await mkdir(dataDir, { mode: 0o700 });
+		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+		const server = await launch([join(installed, "dist", "p4.js")], dataDir);
+		try {
+			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
+			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
+			const image = await askServer(dataDir, { kind: "command", name: "probe.image" }, 60_000);
+			assert.deepEqual(image, {
+				kind: "answered",
+				answer: { kind: "answer", value: { width: 1, height: 1, collected: true } },
+			});
+			const script = await askServer(dataDir, { kind: "command", name: "probe.script" }, 60_000);
+			assert.deepEqual(script, { kind: "answered", answer: { kind: "answer", value: { ok: true, text: "2,4,6" } } });
 		} finally {
 			await server.stop();
 		}
@@ -133,6 +180,17 @@ describe("the installed release", () => {
 			assert.equal(base.status, 200);
 			const hash: unknown = await base.json();
 			assert.ok(typeof hash === "string" && hash.length > 0, JSON.stringify(hash));
+			// The fonts the page links, read from the installed packages at the start (Opus, ERNDL-1271 polish round 2:
+			// Inter's package is a dependency of the release).
+			for (const path of [
+				"/fonts/elanor/mallos-serif.css",
+				"/fonts/inter/index.css",
+				"/fonts/inter/files/inter-latin-wght-normal.woff2",
+			]) {
+				const served = await fetch(`http://127.0.0.1:${server.port}${path}`);
+				assert.equal(served.status, 200, path);
+				assert.ok((await served.arrayBuffer()).byteLength > 0, path);
+			}
 		} finally {
 			await server.stop();
 			await writeFile(shipped, before);
@@ -164,6 +222,37 @@ describe("the installed release", () => {
 		} finally {
 			await server.stop();
 		}
+	});
+
+	it("type-checks a third-party web facet against the installed release alone: JSX, the page's packages, its icons", async () => {
+		const plugin = join(root, "web-plugin");
+		await mkdir(plugin);
+		for (const [name, text] of Object.entries(PAGE)) await writeFile(join(plugin, name), text);
+		await symlink(MODULES, join(plugin, "node_modules"));
+		const checked = await run(process.execPath, [TSC, "-p", plugin, "--listFiles"], { cwd: plugin }).catch(
+			(error: { stdout: string }) => error,
+		);
+		const lines = checked.stdout.split("\n").filter((line) => line !== "");
+		assert.deepEqual(
+			lines.filter((line) => line.includes("error TS")),
+			[],
+			"the web facet type-checks against the installed release",
+		);
+		// Every file the check read is the facet's own, the install's or TypeScript's library: no checkout's types.
+		const install = await realpath(P4_RELEASE!);
+		assert.deepEqual(
+			lines.filter((file) => ![plugin, install].some((dir) => file.startsWith(`${dir}/`)) && !TS_LIBRARY.test(file)),
+			[],
+			"files read from outside the facet, the install and TypeScript's library",
+		);
+		// An Elanor icon outside `/v1/web`'s set is no export of it.
+		const outside = await run(process.execPath, [TSC, "-p", join(plugin, "tsconfig.outside.json")], {
+			cwd: plugin,
+		}).catch((error: { stdout: string }) => error);
+		assert.match(
+			outside.stdout,
+			/^outside\.tsx\(\d+,\d+\): error TS2305: Module '"@earendil-works\/p4\/v1\/web"' has no exported member 'AbcIcon'\.\n$/,
+		);
 	});
 });
 
@@ -286,4 +375,60 @@ const HELLO = {
 		"	}",
 		"});",
 	].join("\n"),
+};
+
+/** A file of TypeScript's own library (`lib.dom.d.ts`), wherever the compiler keeps it. */
+const TS_LIBRARY = /\/lib\/lib\.[\w.]+\.d\.ts$/;
+
+/** A web facet's compiler options, as its author sets them: React's automatic JSX runtime, the page's DOM. */
+const PAGE_OPTIONS = {
+	strict: true,
+	target: "ES2024",
+	lib: ["ES2024", "DOM", "DOM.Iterable"],
+	module: "NodeNext",
+	moduleResolution: "NodeNext",
+	jsx: "react-jsx",
+	allowImportingTsExtensions: true,
+	noEmit: true,
+	skipLibCheck: true,
+	types: [],
+};
+
+/** A third-party web facet as its author writes it, importing the page's packages, with only the release to resolve. */
+const PAGE = {
+	"package.json": JSON.stringify({ name: "@someone/page", private: true, type: "module" }),
+	"tsconfig.json": JSON.stringify({ compilerOptions: PAGE_OPTIONS, include: ["web.tsx"] }),
+	"tsconfig.outside.json": JSON.stringify({ compilerOptions: PAGE_OPTIONS, include: ["outside.tsx"] }),
+	"web.tsx": [
+		'import { Collapsible } from "@base-ui/react/collapsible";',
+		'import { Collapsible as ElanorCollapsible } from "@earendil-works/elanor-react";',
+		'import { checkValue, defineFacet, int, obj } from "@earendil-works/p4/v1";',
+		'import { LanIcon, PageRoot } from "@earendil-works/p4/v1/web";',
+		'import { lexer } from "marked";',
+		'import { createPortal } from "react-dom";',
+		"",
+		"const Count = obj({ n: int() });",
+		"",
+		"export default defineFacet((_host, self) => {",
+		"	self.contribute(PageRoot, Page);",
+		"});",
+		"",
+		"function Page() {",
+		"	return (",
+		"		<ElanorCollapsible.Root>",
+		"			<Collapsible.Trigger>",
+		"				<LanIcon />",
+		"			</Collapsible.Trigger>",
+		"			<Collapsible.Panel>",
+		'				{lexer("# Title")[0]?.type}',
+		'				{checkValue(Count, { n: 1 }) ?? "ok"}',
+		"				{createPortal(<em />, document.body)}",
+		"			</Collapsible.Panel>",
+		"		</ElanorCollapsible.Root>",
+		"	);",
+		"}",
+	].join("\n"),
+	"outside.tsx": ['import { AbcIcon } from "@earendil-works/p4/v1/web";', "", "export const icon = <AbcIcon />;"].join(
+		"\n",
+	),
 };

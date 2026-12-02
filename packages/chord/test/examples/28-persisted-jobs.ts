@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { int, local, method, obj, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { defineJob, type JobHandle } from "../../src/jobs/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
@@ -17,7 +17,7 @@ import { openStore, type Store, sqliteBackend } from "../../src/store/index.ts";
 const context = BACKGROUND_CONTEXT;
 
 // The run's state: persisted, as a persisted job's must be.
-const ImportState = defineState("notes.import.state", {
+const ImportState = defineDocument("notes.import.state", {
 	schema: obj({ done: int() }),
 	version: 1,
 	initial: () => ({ done: 0 }),

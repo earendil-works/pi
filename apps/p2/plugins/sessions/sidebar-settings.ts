@@ -1,10 +1,10 @@
 // Sidebar settings (server): the owner's order of the sidebar's rollups, each rollup's window and which rollups are
 // collapsed, persisted in the server's store and served to the owner.
 import { arr, bool, obj, str } from "@earendil-works/pi-schema";
-import { defineState, deriveTyped, type FacetHost, forbidden, isOwner, record } from "@p2/app/v1";
+import { defineDocument, deriveTyped, type FacetHost, forbidden, isOwner, record } from "@p2/app/v1";
 import { SidebarSettings, SidebarSettingsStore, SidebarWindowSchema } from "./contract.ts";
 
-const Settings = defineState("p2.sidebar-settings-state", {
+const Settings = defineDocument("p2.sidebar-settings-state", {
 	schema: obj({ order: arr(str()), windows: record(SidebarWindowSchema), collapsed: record(bool()) }),
 	version: 1,
 	initial: () => ({ order: [], windows: {}, collapsed: {} }),
@@ -14,7 +14,7 @@ const Settings = defineState("p2.sidebar-settings-state", {
 
 export function serveSidebarSettings(host: FacetHost): void {
 	host.serve(SidebarSettingsStore, (_params, self) => {
-		const state = self.state(Settings);
+		const state = self.document(Settings);
 		return {
 			order: deriveTyped(self, [state], ([value]) => value.order),
 			windows: deriveTyped(self, [state], ([value]) => value.windows),

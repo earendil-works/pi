@@ -60,7 +60,7 @@ describe("a completion", () => {
 		const second = signedIn(await complete("ada@idp"));
 		assert.equal(second.person, first.person);
 		assert.notEqual(second.issued.id, first.issued.id);
-		const rows = (await signIns.rows.ofPerson.page({ person: first.person }, 10, context)).items;
+		const rows = (await signIns.rows.ofPersonByLastUse.page({ person: first.person }, 10, context)).items;
 		assert.deepEqual(
 			rows.map(({ provider, subject }) => [provider, subject]),
 			[
@@ -125,7 +125,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 			// Whichever came first: refused, or signed in and then signed out by the removal's sign-outs.
 			const token = done.kind === "signed-in" ? done.issued.token : undefined;
 			await eventually(
-				async () => (await signIns.rows.ofPerson.page({ person }, 10, context)).items.length,
+				async () => (await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length,
 				(left) => left === 0,
 			);
 			if (token !== undefined) assert.equal((await w.fetch(request("/_p4/signed-in", { token }))).status, 401);
@@ -152,7 +152,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 						{
 							all: (_args: Record<never, never>) => query(SignInsTable),
 							ofIdentity: (_args: { provider: string; subject: string }) => query(SignInsTable),
-							ofPerson: (_args: { person: string }) => query(SignInsTable),
+							ofPersonByLastUse: (_args: { person: string }) => query(SignInsTable),
 						},
 					),
 					issue: async ({ person }) => {

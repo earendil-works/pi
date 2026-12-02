@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, int, local, method, obj, str, unknown } from "../../src/contracts/index.ts";
-import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import { createHost, defineFacet, untilAborted } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { defineJob, type JobHandle, type Outcome, type RunningEntry } from "../../src/jobs/index.ts";
@@ -14,7 +14,7 @@ import { delivered, flushed, instancesOf, memoryStore, rejection, restartable, s
 
 const objects = instancesOf(ChordObject, "attempt");
 
-const Progress = defineState("app.progress", {
+const Progress = defineDocument("app.progress", {
 	schema: obj({ output: str() }),
 	version: 1,
 	initial: () => ({ output: "" }),
@@ -141,7 +141,7 @@ describe("keep-alive", () => {
 });
 
 describe("the object's end during an admitted commit", () => {
-	const Saved = defineState("app.saved", {
+	const Saved = defineDocument("app.saved", {
 		schema: obj({ n: int() }),
 		version: 1,
 		initial: () => ({ n: 0 }),
@@ -162,7 +162,7 @@ describe("the object's end during an admitted commit", () => {
 					},
 					finish: () => {},
 				});
-				declared.push({ saved: self.state(Saved), job });
+				declared.push({ saved: self.document(Saved), job });
 			},
 			{ store },
 		);

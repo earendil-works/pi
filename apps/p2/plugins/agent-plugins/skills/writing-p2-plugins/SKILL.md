@@ -52,7 +52,7 @@ a file of its own plugin.
   gives is returned as a builder, `() => watchable`, built only when granted. Check the principal: `canView`/`canSend(principal, session)` for people,
   `isWorker(principal) && principal.session === session` for the session's agent. Persistent data lives in a local
   store served once (`local(name, { version, params: {}, members })` with
-  `self.state(defineState(name, { schema, version, initial, keyed?, persist: true, checkpointWhen }))`, changed with
+  `self.document(defineDocument(name, { schema, version, initial, keyed?, persist: true, checkpointWhen }))`, changed with
   `handle.change(key, draft => ..., ctx)`); each person's object reaches it with `self.get(Store, {})` and shows
   derives (`self.derive([sources], fn)`). Data that belongs to one session is keyed by the session's address
   (`keyed: Session` from `@p2/app/v1`, keys `Session({ id })`): a session's export, import and delete carry it. Events: `self.events<T>()`, `.emit(value)`; listening to a reference's

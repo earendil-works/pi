@@ -7,14 +7,19 @@
 //   0, safeAreas }`, a user script at document start: WebKit runs it as it creates the document, before the app learns
 //   of the commit and sends anything to it). It is replaced with every change, so a page loaded or reloaded later
 //   starts with the current values, numbered 0: the next document gets it too, maybe before the app took its commit, so
-//   its number must not count for the document before.
+//   its number must not count for the document before. It runs in every top-level document, whatever its origin: the
+//   window keeps to the Pi's pages (PageNavigation.swift).
 // - A message sets `window.piHost` in the page (when newer than the values there) and dispatches `pi-host` with it:
 //   page code that starts later (after an apply of the bridge plugin) reads the current values. A change is
 //   `safe-areas`; after each commit the app asks the new document for `ready` with `show` (`show()`): the current
-//   values again with a new number, which only that document can answer with.
+//   values again with a new number, which only that document can answer with. The pointer in the titlebar area goes to
+//   the page as `pointer` (`pointer(_:)`), numbered (`ask`, growing with each, never starting again), the latest one
+//   once the one before was delivered; the page answers with the control under it and the number it answers, and
+//   says `bye` when its bridge stops: its answers stand no more.
 // - The page's messages arrive at the handler `piHost`, in the page's world, and are taken only from the main frame on
 //   the Pi's own origin: frames inside the page and other sites get nothing through. Every message, both ways, says the
-//   bridge's version (`version`): the app takes the page's only in its own.
+//   bridge's version (`version`): the app takes the page's only in its own, but a `hello` in any (it covers a page
+//   whose bridge speaks another).
 import Foundation
 import WebKit
 
@@ -22,18 +27,17 @@ import WebKit
 enum PageMessage: Equatable {
 	/// The bridge started in this document, in `version`.
 	case hello(version: Int)
+	/// The bridge stopped in this document (an apply of its plugin replaced or removed it): its answers stand no more.
+	case bye
 	/// The values numbered `sequence` are applied and a frame with them is on screen.
 	case ready(sequence: Int)
-	/// Its controls in the titlebar area, sampled with the values numbered `sequence`: the app drags the window from the
-	/// rest of it.
-	case controls(sequence: Int, [CGRect])
-
-	/// Most controls a message may name: the bridge's `MAX_CONTROLS` (a page with more sends its whole titlebar area).
-	static let maxControls = 200
+	/// At the point of the app's pointer numbered `ask`, the page has the control whose box is `control`, or none; with
+	/// the values numbered `sequence`.
+	case pointer(sequence: Int, ask: Int, control: CGRect?)
 
 	/// The message `body` holds, or `nil` for anything else (a trust boundary: whatever the page posted). The version
-	/// is read first: in another one only `hello` is taken, whatever else it holds (its shape is that version's); in the
-	/// app's version objects are closed, as the bridge's are.
+	/// is read first: in another one only `hello` is taken, whatever else it holds (its shape is that version's); in
+	/// the app's version objects are closed, as the bridge's are.
 	init?(body: Any) {
 		guard let message = body as? [String: Any], let kind = message["kind"] as? String,
 			let number = Self.number(message["version"]), let version = Int(exactly: number)
@@ -46,21 +50,19 @@ enum PageMessage: Equatable {
 		switch kind {
 		case "hello" where message.count == 2:
 			self = .hello(version: version)
+		case "bye" where message.count == 2:
+			self = .bye
 		case "ready" where message.count == 3:
 			guard let sequence = Self.sequence(message["sequence"]) else { return nil }
 			self = .ready(sequence: sequence)
-		case "controls" where message.count == 4:
-			guard let sequence = Self.sequence(message["sequence"]), let list = message["controls"] as? [Any],
-				list.count <= Self.maxControls
-			else { return nil }
-			var rects: [CGRect] = []
-			for item in list {
-				guard let rect = item as? [String: Any], rect.count == 4, let x = Self.length(rect["x"]), let y = Self.length(rect["y"]),
-					let width = Self.length(rect["width"]), let height = Self.length(rect["height"])
-				else { return nil }
-				rects.append(CGRect(x: x, y: y, width: width, height: height))
+		case "pointer" where message.count == 5:
+			guard let sequence = Self.sequence(message["sequence"]), let ask = Self.sequence(message["ask"]) else { return nil }
+			if message["control"] is NSNull {
+				self = .pointer(sequence: sequence, ask: ask, control: nil)
+			} else {
+				guard let control = Self.rect(message["control"]) else { return nil }
+				self = .pointer(sequence: sequence, ask: ask, control: control)
 			}
-			self = .controls(sequence: sequence, rects)
 		default:
 			return nil
 		}
@@ -71,6 +73,14 @@ enum PageMessage: Equatable {
 		guard let number = number(value), let sequence = Int(exactly: number), sequence >= 0, sequence <= (1 << 53) - 1
 		else { return nil }
 		return sequence
+	}
+
+	/// A box as the bridge has it: a closed object of four lengths.
+	private static func rect(_ value: Any?) -> CGRect? {
+		guard let rect = value as? [String: Any], rect.count == 4, let x = length(rect["x"]), let y = length(rect["y"]),
+			let width = length(rect["width"]), let height = length(rect["height"])
+		else { return nil }
+		return CGRect(x: x, y: y, width: width, height: height)
 	}
 
 	/// A length as the bridge has it: a number from 0 to 100,000.
@@ -106,6 +116,15 @@ final class HostBridge {
 	private var current: String?
 	/// The number of the values sent last: it grows with each, never starting again.
 	private var sequence = 0
+	/// The user script with the current values, once there are any.
+	private var script: WKUserScript?
+	/// The pointer still to give the page and its number (its point `nil`: it left the area), while one given before
+	/// is on its way.
+	private var nextPointer: (ask: Int, at: CGPoint?)?
+	/// The number of the pointer given last: it grows with each, never starting again.
+	private var ask = 0
+	/// Whether a pointer given to the page is on its way.
+	private var pointerOnItsWay = false
 
 	/// The bridge on `configuration`'s content controller, before its page exists.
 	init(configuration: inout WebPage.Configuration) {
@@ -125,6 +144,7 @@ final class HostBridge {
 	/// to the page.
 	func update(_ areas: SafeAreas) {
 		current = areas.json
+		replaceScript()
 		_ = send("safe-areas")
 	}
 
@@ -134,15 +154,29 @@ final class HostBridge {
 		send("show")
 	}
 
-	/// Numbers the current values anew, keeps the user script current (numbered 0) and sends them to the page as a
-	/// message of `kind`.
+	/// Puts the current values (numbered 0) in the user script, in the old one's place among the web view's user
+	/// scripts: one that runs after it reads them.
+	private func replaceScript() {
+		guard let current else { return }
+		let script = WKUserScript(
+			source: "window.piHost = { version: \(Self.version), sequence: 0, safeAreas: \(current) };",
+			injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
+		var scripts = controller.userScripts
+		if let index = scripts.firstIndex(where: { $0 === self.script }) {
+			scripts[index] = script
+		} else {
+			scripts.append(script)
+		}
+		// WebKit removes user scripts only all at once.
+		controller.removeAllUserScripts()
+		scripts.forEach(controller.addUserScript)
+		self.script = script
+	}
+
+	/// Numbers the current values anew and sends them to the page as a message of `kind`.
 	private func send(_ kind: String) -> Int? {
 		guard let current else { return nil }
 		sequence += 1
-		controller.removeAllUserScripts()
-		controller.addUserScript(WKUserScript(
-			source: "window.piHost = { version: \(Self.version), sequence: 0, safeAreas: \(current) };",
-			injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
 		if let page {
 			let arguments: [String: Any] = ["kind": kind, "version": Self.version, "json": current, "sequence": sequence]
 			Task {
@@ -153,9 +187,39 @@ final class HostBridge {
 		return sequence
 	}
 
+	/// Gives the page the pointer's point in the titlebar area, or `nil` once it left it, with a new number, which it
+	/// returns: the page's answer with that number is the one for this pointer. The latest only goes out, once the one
+	/// before was delivered (a pointer moves faster than the page needs to hear of it).
+	func pointer(_ at: CGPoint?) -> Int {
+		ask += 1
+		nextPointer = (ask, at)
+		if !pointerOnItsWay { sendPointer() }
+		return ask
+	}
+
+	private func sendPointer() {
+		guard let page, let next = nextPointer else { return }
+		nextPointer = nil
+		pointerOnItsWay = true
+		let point: Any = next.at.map { ["x": Double($0.x), "y": Double($0.y)] } ?? NSNull()
+		let arguments: [String: Any] = ["version": Self.version, "ask": next.ask, "at": point]
+		Task {
+			// A document that went away meanwhile gets the pointer again once it is shown, or its bridge says hello.
+			_ = try? await page.callJavaScript(Self.pointerMessage, arguments: arguments, contentWorld: .page)
+			pointerOnItsWay = false
+			sendPointer()
+		}
+	}
+
+	/// What the app runs in the page for the pointer: the message alone (`window.piHost` holds the values only).
+	static let pointerMessage = """
+		window.dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "pointer", version, ask, at } }));
+		"""
+
 	/// What the app runs in the page for a message: `window.piHost` kept current, then the message. Values older than
-	/// the page has do not replace them (each send is a task of its own; one may run late): a bridge started later reads
-	/// `window.piHost`. The message goes out all the same: the page ignores older values but answers a late `show`.
+	/// the page has do not replace them (each send is a task of its own; one may run late): a bridge started later
+	/// reads `window.piHost`. The message goes out all the same: the page ignores older values but answers a late
+	/// `show`.
 	static let message = """
 		const safeAreas = JSON.parse(json);
 		if (!(window.piHost && window.piHost.sequence >= sequence)) window.piHost = { version, sequence, safeAreas };

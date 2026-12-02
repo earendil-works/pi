@@ -9,12 +9,12 @@ import { generateImages } from "../src/images.ts";
 import type { ImageModel, ImagesContext } from "../src/types.ts";
 
 describe("provider error body passthrough", () => {
-	it("surfaces the HTTP body reason instead of an opaque status message (openrouter images)", async () => {
-		const model: ImageModel<"openrouter-images"> = {
+	it("surfaces the HTTP body reason instead of an opaque status message (openrouter chat images)", async () => {
+		const model: ImageModel<"openrouter-chat-images"> = {
 			type: "image",
 			id: "google/gemini-2.5-flash-image",
 			name: "Gemini 2.5 Flash Image",
-			api: "openrouter-images",
+			api: "openrouter-chat-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: ["text", "image"],

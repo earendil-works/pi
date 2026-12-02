@@ -12,15 +12,15 @@
 // The patch rule (decision 176): access facts (links, grants, switches, members, workspace lines and their marks) are
 // never patched: after a commit the touched workspaces and persons that are loaded are read again whole by the function
 // that loaded them, the results at and below them dropped, and the watchers there asked again. Facts that decide no
-// access and an answer carries (a thing's name and family member: the thing facts map, `facts.ts`) are patched by key:
-// one keyed read per thing a commit's `Touched.facts` names and the map holds, a new entry; only when one changed are
-// the watchers that can show the thing asked (at or below a loaded workspace linking it), and an unchanged answer keeps
-// its object. Facts a commit's whole re-read of a workspace already brought are not read again by key; a name changed
-// there is told the same way, to every loaded workspace linking the thing. A thing's link count is the store's column
-// for the lists: no answer carries it, and the index reads and tells nothing for it.
+// access and an answer carries (a thing's name: the thing facts map, `facts.ts`; its interface comes from the kinds
+// lookup) are patched by key: one keyed read per thing a commit's `Touched.facts` names and the map holds, a new entry;
+// only when one changed are the watchers that can show the thing asked (at or below a loaded workspace linking it), and
+// an unchanged answer keeps its object. Facts a commit's whole re-read of a workspace already brought are not read
+// again by key; a name changed there is told the same way, to every loaded workspace linking the thing. A thing's link
+// count is the store's column for the lists: no answer carries it, and the index reads and tells nothing for it.
 
 import { ChordError, type Context, type FollowObserver, reportError } from "@earendil-works/p4/v1";
-import { type Caller, partyKey } from "./contract.ts";
+import { type Caller, type ManagedBy, partyKey } from "./contract.ts";
 import { FactsMap } from "./facts.ts";
 import { type MakeCatalog, type MakeRows, type Makes, makesOf, sameCatalog, sameMakeRows } from "./makes.ts";
 import type { Reader } from "./reader.ts";
@@ -72,6 +72,12 @@ export type Asks = {
 	answer(workspace: string, thing: string, caller: Caller, context: Context): Promise<Answer | undefined>;
 	available(workspace: string, thing: string, context: Context): Promise<boolean>;
 	offered: Offered;
+	/**
+	 * Whether `caller` passes group `group`'s manager check now (target §10; the group view's `change`, not live): the
+	 * server always; Manage people at the managing workspace itself for a workspace-managed group; an owner for one
+	 * `people` manage; nobody here for a share's, a provider's or a plugin's. False for a group that doesn't exist.
+	 */
+	mayChange(group: string, caller: Caller, context: Context): Promise<boolean>;
 };
 
 /**
@@ -188,7 +194,7 @@ const NO_KEYS: ReadonlySet<string> = new Set();
 export class AccessIndex {
 	readonly #reader: Reader;
 	readonly #kinds: () => KindsLookup;
-	/** Builds the make catalog from the kinds and family members now (`membersChanged`, `kindsChanged`). */
+	/** Builds the make catalog from the kinds and workspace kinds now (`catalogChanged`, `kindsChanged`). */
 	readonly #makeCatalog: () => MakeCatalog;
 	/** The make catalog the answers are computed with: built at its first use, replaced when what it reads changed. */
 	#catalog: MakeCatalog | undefined;
@@ -296,6 +302,11 @@ export class AccessIndex {
 					await this.#ensure(workspace, context);
 					return this.#accessOf(workspace, context).things.has(thing);
 				},
+				mayChange: async (group, caller, context) => {
+					if (caller.kind === "server") return true;
+					const managedBy = await this.#reader.group(group, context);
+					return managedBy !== undefined && (await this.#manages(managedBy, caller, new Set(), context));
+				},
 			};
 			try {
 				if (!(await allowed(asks))) return refused();
@@ -340,11 +351,11 @@ export class AccessIndex {
 	}
 
 	/**
-	 * The installed family members changed (a plugin loaded, reloaded or removed): the make catalog is built again, in
+	 * The registered workspace kinds changed (a plugin loaded, reloaded or removed): the make catalog is built again, in
 	 * the queue; only when what `makes` and `info.app` read of it differs (field by field) does it replace the one in
 	 * use and every view is asked (each workspace's own answer: nothing is read again).
 	 */
-	membersChanged(): Promise<void> {
+	catalogChanged(): Promise<void> {
 		return this.#run(async () => {
 			const next = this.#makeCatalog();
 			if (this.#catalog !== undefined && sameCatalog(this.#catalog, next)) return;
@@ -597,11 +608,7 @@ export class AccessIndex {
 		if (caller.kind === "person") keys.add(caller.person);
 		for (const { party } of entries?.groups ?? []) keys.add(party);
 		if (managedBy.kind === "workspace") view.managing = managedBy.workspace;
-		const manager =
-			managedBy.kind === "workspace"
-				? await this.#managesPeopleAt(managedBy.workspace, caller, looked, context)
-				: managedBy.kind === "people" && entries?.owner === true;
-		if (manager) {
+		if (await this.#manages(managedBy, caller, looked, context)) {
 			view.last = "change";
 			return;
 		}
@@ -639,6 +646,21 @@ export class AccessIndex {
 		}
 		for (const at of meetings) looked.add(at);
 		view.last = "none";
+	}
+
+	/**
+	 * The manager check (target §10): for a workspace-managed group, Manage people at the managing workspace itself;
+	 * for one `people` manage, an owner; for a share's, a provider's or a plugin's, nobody here. Notes what it looked at.
+	 */
+	async #manages(managedBy: ManagedBy, caller: Caller, looked: Set<string>, context: Context): Promise<boolean> {
+		switch (managedBy.kind) {
+			case "workspace":
+				return this.#managesPeopleAt(managedBy.workspace, caller, looked, context);
+			case "people":
+				return caller.kind === "person" && (await this.#person(caller.person, context)).owner;
+			default:
+				return false;
+		}
 	}
 
 	/** Whether `caller` holds Manage people at `workspace` itself (its own answer there), noting what it looked at. */
@@ -915,16 +937,16 @@ export class AccessIndex {
 		if (answer === undefined) return undefined;
 		const catalog = this.#catalogNow();
 		const makes = everything
-			? catalog.ownerMakes(entries.familyMember)
-			: this.#makes(own, caller, counted, entries.familyMember, catalog, context, view);
+			? catalog.ownerMakes(entries.kind)
+			: this.#makes(own, caller, counted, entries.kind, catalog, context, view);
 		// Up the loaded path, once: the workspaces above the caller is present in (item 96), and the inherited app.
 		const above: string[] = [];
-		const path: PathStep[] = [{ id: workspace, familyMember: entries.familyMember, present: true }];
+		const path: PathStep[] = [{ id: workspace, kind: entries.kind, present: true }];
 		for (let at = entries.parent; at !== ""; ) {
 			const line = this.#workspaces.get(at)!.entries!;
 			const present = everything || this.#counted(this.#accessOf(at, context), caller).parties.length > 0;
 			if (present) above.push(at);
-			path.push({ id: at, familyMember: line.familyMember, present });
+			path.push({ id: at, kind: line.kind, present });
 			at = line.parent;
 		}
 		const archived = this.#accessOf(workspace, context).archived;
@@ -932,7 +954,7 @@ export class AccessIndex {
 	}
 
 	/**
-	 * What `caller`, counted as `counted` in a workspace of family member `here` with own thing `own`, may make there:
+	 * What `caller`, counted as `counted` in a workspace of workspace kind `here` with own thing `own`, may make there:
 	 * `view`'s last while its basis (its own Make rows, those parties, that catalog) stands, else computed and kept as the
 	 * view's (a one-shot question computes it).
 	 */
@@ -1034,18 +1056,18 @@ function removeFrom<T>(sets: Map<string, Set<T>>, key: string, value: T): void {
 	if (set?.delete(value) && set.size === 0) sets.delete(key);
 }
 
-/** One workspace on the way up from a workspace's own answer: its id, family member, whether the caller is present. */
-type PathStep = { readonly id: string; readonly familyMember: string; readonly present: boolean };
+/** One workspace on the way up from a workspace's own answer: its id, workspace kind, whether the caller is present. */
+type PathStep = { readonly id: string; readonly kind: string; readonly present: boolean };
 
 /**
  * The app a workspace inherits (target §8), from `path`, the workspace then each ancestor up to the root: the nearest
- * whose family member declares an app view (itself included), the highest from there down the caller is present in,
- * the family members strictly between; `null` for none.
+ * whose workspace kind declares an app view (itself included), the highest from there down the caller is present in,
+ * the workspace kinds strictly between; `null` for none.
  */
 function appOf(path: readonly PathStep[], catalog: MakeCatalog): AppInfo | null {
 	for (let at = 0; at < path.length; at++) {
 		const step = path[at]!;
-		const view = catalog.workspaceMember(step.familyMember)?.app;
+		const view = catalog.workspaceKind(step.kind)?.app;
 		if (view === undefined) continue;
 		// The workspace itself is present (its answer exists), so one is found.
 		let highest = 0;
@@ -1056,8 +1078,8 @@ function appOf(path: readonly PathStep[], catalog: MakeCatalog): AppInfo | null 
 			}
 		}
 		const between: string[] = [];
-		for (let i = at - 1; i > 0; i--) between.push(path[i]!.familyMember);
-		return { view, familyMember: step.familyMember, workspace: step.id, highest: path[highest]!.id, between };
+		for (let i = at - 1; i > 0; i--) between.push(path[i]!.kind);
+		return { view, kind: step.kind, workspace: step.id, highest: path[highest]!.id, between };
 	}
 	return null;
 }

@@ -1,11 +1,11 @@
 // The notes kind's harness part (target §6, §24; tutorial chapters 2-3), as the worker facet contributes it to
 // `things.harness-parts`, given the notebooks an agent holds (real references, held as the session's worker on a server
-// with the things plugin, `kindServer`): `notes_list` while it holds one, `notes_read` while one gives Read,
-// `notes_write` while one gives Write, in the namespace `notes`; `notes_list` names each notebook with its id and
-// whether the agent may read and write it; `notes_read` answers a page in the notebook's order, saying it, and asks to
-// start over when the order changed since its cursor; it reads now, so the agent's own reference keeps its pages;
-// `notes_write` adds, edits, removes and sets the order, refused where Write is not given (also when taken back after
-// the tools were offered) and for an id that is no notebook of the agent's.
+// with the things plugin, `kindServer`): `notes_list` while it holds one, `notes_read` while one gives Read (Write
+// includes it, so a ✕ on Read alone takes nothing), `notes_write` while one gives Write, in the namespace `notes`;
+// `notes_list` names each notebook with its id and whether the agent may read and write it; `notes_read` answers a page
+// in the notebook's order, saying it, and asks to start over when the order changed since its cursor; it reads now, so
+// the agent's own reference keeps its pages; `notes_write` adds, edits, removes and sets the order, refused where Write
+// is not given (also when taken back after the tools were offered) and for an id that is no notebook of the agent's.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -57,20 +57,29 @@ describe("the notes kind's harness part", () => {
 		});
 	});
 
-	it("offers notes_read only with Read and notes_write only with Write, and lists which", async () => {
+	it("offers notes_read with Read, which Write includes, and notes_write only with Write, and lists which", async () => {
 		const [plan, log, box] = [await n.thingIn(s1, "Plan"), await n.thingIn(s1, "Log"), await n.thingIn(s1, "Box")];
 		await n.tick(s1, plan, AGENT_PARTY, "write", false);
+		// Read withheld on its own: Write still gives it.
 		await n.tick(s1, box, AGENT_PARTY, "read", false);
 		await giving([plan, log, box], async (part) => {
 			assert.deepEqual(toolNames(part), ["notes_list", "notes_read", "notes_write"]);
 			assert.deepEqual(JSON.parse(await runTool(part, "notes_list", {}, context)), [
 				{ id: plan, name: "Plan", read: true, write: false },
 				{ id: log, name: "Log", read: true, write: true },
-				{ id: box, name: "Box", read: false, write: true },
+				{ id: box, name: "Box", read: true, write: true },
 			]);
 		});
 		await giving([plan], async (part) => assert.deepEqual(toolNames(part), ["notes_list", "notes_read"]));
-		await giving([box], async (part) => assert.deepEqual(toolNames(part), ["notes_list", "notes_write"]));
+		await giving([box], async (part) => {
+			assert.deepEqual(toolNames(part), ["notes_list", "notes_read", "notes_write"]);
+			await runTool(part, "notes_write", { notebook: box, change: { kind: "add", text: "in the box" } }, context);
+			const { rows } = await reader(part, box)();
+			assert.deepEqual(
+				rows.map(({ text }: { text: string }) => text),
+				["in the box"],
+			);
+		});
 	});
 
 	it("adds, edits and removes notes, and reads them a page at a time; the agent's hold stays", async () => {
@@ -150,8 +159,9 @@ describe("the notes kind's harness part", () => {
 		});
 	});
 
-	it("refuses to read where Read was taken back after offering", async () => {
+	it("refuses to read where Read was taken back after offering, Write withheld (it would give Read)", async () => {
 		const log = await n.thingIn(s1, "Log");
+		await n.tick(s1, log, AGENT_PARTY, "write", false);
 		await giving([log], async (part, ctx, [held]) => {
 			await n.tick(s1, log, AGENT_PARTY, "read", false);
 			await until(held!.ref.state, () => held!.ref.page === undefined, within("Read taken back", ctx));

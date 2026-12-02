@@ -24,7 +24,7 @@ import {
 	union,
 	unknown,
 } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { defineJob } from "../../src/jobs/index.ts";
 import { defineTable, evolveTable, json } from "../../src/store/index.ts";
 
@@ -80,7 +80,7 @@ export const Account = remote("fixture.switch.account", {
 });
 
 /** A persisted singleton document of `everything`. */
-export const Profile = defineState("fixture.switch.profile", {
+export const Profile = defineDocument("fixture.switch.profile", {
 	schema: everything,
 	version: 1,
 	initial: () => ({
@@ -109,7 +109,7 @@ export const Profile = defineState("fixture.switch.profile", {
 });
 
 /** A persisted keyed document. */
-export const Notes = defineState("fixture.switch.notes", {
+export const Notes = defineDocument("fixture.switch.notes", {
 	schema: obj({ body: str(), tags: opt(arr(str())) }),
 	version: 1,
 	initial: () => ({ body: "" }),
@@ -150,7 +150,7 @@ export const EditsV2 = evolveTable(EditsV1, (t) =>
 export const EditsV3 = evolveTable(EditsV2, (t) => t.drop("dir").index("by_path", ["path", "at"]));
 
 /** A persisted job with a state document. */
-export const ImportState = defineState("fixture.switch.import.state", {
+export const ImportState = defineDocument("fixture.switch.import.state", {
 	schema: obj({ done: int() }),
 	version: 1,
 	initial: () => ({ done: 0 }),

@@ -11,8 +11,8 @@ chapter replays Family's setup that way. Leo opens the same page and sees only h
 
 ## What you'll learn
 
-- **Home and family-wide views:** Super Admin registered as the home view (`homeView`) and on every workspace
-  (`workspaceView`, `nests: false`), and how the View menu picks one.
+- **Home and all-workspace views:** Super Admin registered as a home view (`homeView`) and on every workspace
+  (`workspaceView`, `nests: false`), which home view `/` shows, and how the View menu picks one.
 - **The tree:** Super Admin built from the lists you know (`useRoots`, `useChildren` with its Archived fold,
   `useThings`, `useManagedThings`, `useWorkspacePeople`), deep links through `useLocate`, and the actions a node offers.
 - **Tabs in a pane grid:** one tab per target in `PaneLayout`, each hosting a view with its piece of the address
@@ -52,7 +52,7 @@ set their ticks.*
       <div class="row"><span class="chip">Coding ×</span> <span class="chip">Coding tools ×</span></div>
       <div class="row"><b>Coding</b> <span class="btn">View</span><span class="btn">Settings</span> <span class="muted">View ▾</span></div>
       <div class="row"><span class="muted">the coding app: its rail, Deploy fix with its transcript and checklist panes</span></div>
-      <div class="note">The address: /w.&lt;coding&gt;~v.coding.app/&lt;deploy-fix&gt;/&lt;checklist&gt;. Back steps back through what Anna clicked, in the tab as full page.</div>
+      <div class="note">The address: /w.&lt;coding&gt;~v.coding.app/&lt;deploy-fix&gt;/&lt;checklist&gt;?view=things.admin. Back steps back through what Anna clicked, in the tab as full page.</div>
     </div>
   </div>
 </div>
@@ -62,17 +62,20 @@ set their ticks.*
 
 ### Home, and one view on every workspace
 
-**Problem.** Super Admin must be everyone's start, and on every workspace of every family member, also of ones a
-plugin installs next year. A family member's `views` (chapter 12) belong to that family member only. **Example:** Anna
+**Problem.** Super Admin must be everyone's start, and on every workspace of every workspace kind, also of ones a
+plugin installs next year. A workspace kind's `views` (chapter 12) belong to that workspace kind only. **Example:** Anna
 opens `/`; later she works in Deploy fix inside the coding app and wants Super Admin on Deploy fix without leaving it.
 **Rule:**
-- **`/` is home:** the base's home view over the person's topmost workspaces, for everyone (the owner's is Pi). One
-  view per install registers for it with `homeView`: Super Admin. There is no launcher; `things.pi` names Super Admin
-  as its own view.
-- **A view registers for the whole workspace family** with `workspaceView`, or with one family member's page part.
+- **`/` is home:** a home view over the person's topmost workspaces, for everyone (the owner's is Pi). Any number
+  register with `homeView`, each with an id: Super Admin is one, an app switcher could be another. Which one `/`
+  shows follows the same order as a workspace's view: the address's `?view=`, the person's remembered choice (with
+  preferences), the owner's default for everyone, the first by plugin name; the address then names it
+  (`/?view=things.admin`). There is no launcher; `things.pi` names Super Admin as its own view.
+- **A view registers for every workspace** with `workspaceView`, or with one workspace kind's `workspacePage`.
   The **View menu** in the top bar lists both, plus the app view the workspace inherits, for the workspace the page
-  shows (inside the coding app with Deploy fix open, the menu is Deploy fix's); at home there is none. Choosing pushes
-  the address with the view's id: `/w/<deploy-fix>?view=things.admin`. Which view opens follows the order in
+  shows (inside the coding app with Deploy fix open, the menu is Deploy fix's); at home it lists the home views, and
+  for the owner "Use as home for everyone". Choosing pushes the address with the view's id:
+  `/w/<deploy-fix>?view=things.admin`. Which view opens follows the order in
   [chapter 12](12-an-app.md#which-view-opens).
 - **Super Admin never runs inside a host** (`nests: false`): it hosts every other view in its tabs, so no tab, app or
   remembered choice renders it nested; the order skips it there.
@@ -136,9 +139,9 @@ and a copied link opens the same screen for anyone let in:
 
 | Shown | Address |
 |---|---|
-| home, nothing focused | `/` |
-| home, Coding's tab with the coding app, Deploy fix open, its checklist focused | `/w.<coding>~v.coding.app/<deploy-fix>/<checklist>` |
-| home, the coding tools' tab on Who may (Settings) | `/t.<coding>.<tools>~settings` |
+| home, nothing focused | `/?view=things.admin` |
+| home, Coding's tab with the coding app, Deploy fix open, its checklist focused | `/w.<coding>~v.coding.app/<deploy-fix>/<checklist>?view=things.admin` |
+| home, the coding tools' tab on Who may (Settings) | `/t.<coding>.<tools>~settings?view=things.admin` |
 | Super Admin opened on Family, Groceries' tab | `/w/<family>/t.<family>.<groceries>~v.notes.notes?view=things.admin` |
 
 Super Admin's own segment is the focused tab's key (`w.<ws>`, `t.<ws>.<thing>`, `p.<ws>.<person>`, `g.<ws>.<group>`,
@@ -156,8 +159,10 @@ tree the path to open, without paging through any list.
 **Plugins** node and tab, and the top bar a chip ("1 plugin changed"), all over the owner's remote object
 `control.plugins`: every plugin with its root and state, Apply, the last apply's outcome per host (the server, each
 worker, the page build) with each failure as Chord reports it (`file:line:column: text`), and "Restart needed" with the
-files when base code changed (chapter 15). A plugin whose new code fails keeps its old code, so every tab keeps its
-last good view; the owner sees the error above it. A good apply of the coding plugin re-renders Coding's tab in place.
+files when base code changed (chapter 15). The chip and the tab read a plugin's state with one rule from the control
+plugin's contract: `failingPlugins(failures)` (every running host's current failures) and `pluginState(plugin, marks,
+failing)` (failed wins over changed). A plugin whose new code fails keeps its old code, so every tab keeps its last good
+view; the owner sees the error above it. A good apply of the coding plugin re-renders Coding's tab in place.
 
 ### Setup agents and the Send footgun
 
@@ -227,7 +232,8 @@ one value per person and key, not things. Two of them shape navigation (they com
   ([chapter 12](12-an-app.md#which-view-opens)), in a Super Admin tab too (before Opens with). A tab's own View menu
   changes that tab only; its "Use as my default" writes `views` for the tab's workspace. The preference only resolves an
   address that names no view; the address then names it, so a link Anna copies still opens the same view for Leo.
-  Entries of workspaces that are gone are dropped.
+  Entries of workspaces that are gone are dropped. At home the same memory holds the home view the person chose, which
+  comes before the owner's default for everyone.
 
 People change Start in in `/me` → Preferences, and `views` by using the menu. Chapter 14 shows how a plugin declares
 its own preference and its part in `/me`.
@@ -237,7 +243,7 @@ its own preference and its part in `/me`.
 The real Super Admin is the things plugin's (`admin-view.tsx` and its neighbours); the sketches below show each
 mechanism with the real names and shapes, in plain HTML.
 
-### Registering home and a family-wide view
+### Registering home and an all-workspace view
 
 ```tsx
 // excerpt: things/web.tsx
@@ -249,14 +255,15 @@ import { AdminHome, AdminView } from "./admin-view.tsx";
 import { messages } from "./messages.ts";
 
 export default defineFacet((_host, self) => {
-  homeView(self, { View: AdminHome, route: adminRoute });
+  homeView(self, { view: "things.admin", title: messages.message("superAdmin"), View: AdminHome, route: adminRoute });
   workspaceView(self, { view: "things.admin", title: messages.message("superAdmin"), View: AdminView, route: adminRoute, nests: false });
   self.contribute(Translations, messages.translations);
 });
 ```
 
-- **`homeView`** has no `view` id and its `View` gets `{ route }`, no workspace: home has none. A second registration is
-  reported and the first by plugin name wins.
+- **`homeView`** takes an id and a title as a workspace view does (here the same id as Super Admin's all-workspace
+  view: home's views and a workspace's are separate lists), and its `View` gets `{ route }`, no workspace: home has
+  none. A second home view of one id is reported and the first by plugin name keeps it.
 - **`nests: false`** keeps Super Admin out of every host: a tab's View menu doesn't offer it, and a `setView` naming it
   is skipped inside a tab.
 - **Pi's own view** is this one by id: `things.pi`'s page part lists `{ view: "things.admin" }` without a `View`.
@@ -491,8 +498,8 @@ one's from storage. Super Admin is a view host itself: its `ViewHostProvider` tu
 import { useEffect } from "react";
 import { withTicks } from "@earendil-works/p4/v1";
 import {
-  HostedView, type OnPiece, PaneLayout, type PaneNode, Settings, ShareAndTicks, type Target, useComponent, useLocate,
-  useMessages, useWorkspace, ViewHostProvider, type ViewRoute,
+  closePanes, HostedView, type OnPiece, PaneLayout, type PaneNode, Settings, ShareAndTicks, type Target, useComponent,
+  useLocate, useMessages, useWorkspace, ViewHostProvider, type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type Focus, faceSuffix, type TabFace, type TabTarget, targetKey } from "./admin-route.ts";
 import { PluginsTab } from "./plugins-tab.tsx";
@@ -572,7 +579,21 @@ export function AdminTabs({ grid, setGrid, route, under }: Props) {
     const tab = grid.tabs.get(key);
     if (tab !== undefined) route.go({ target: tab.target, face: tab.face }, tab.pieces[faceSuffix(tab.face)] ?? []);
   };
-  return <Layout panes={panes} tree={grid.tree} onChange={(tree) => setGrid({ ...grid, tree })} focused={focused} onFocus={onFocus} />;
+  // Closing is the host's: the grid without the closed tabs, and, when the focus moved, the address replaced (no Back
+  // step).
+  const onClose = (closed: readonly string[]) => {
+    const next = closePanes(grid.tree, closed, focused);
+    const tabs = new Map([...grid.tabs].filter(([key]) => !closed.includes(key)));
+    setGrid({ tree: next.tree, tabs });
+    const tab = next.focus === undefined ? undefined : tabs.get(next.focus);
+    if (next.focus === focused) return;
+    if (tab === undefined) route.replace(undefined);
+    else route.replace({ target: tab.target, face: tab.face }, tab.pieces[faceSuffix(tab.face)] ?? []);
+  };
+  return (
+    <Layout panes={panes} tree={grid.tree} onChange={(tree) => setGrid({ ...grid, tree })} focused={focused}
+      onFocus={onFocus} onClose={onClose} />
+  );
 }
 
 /** Whether two faces are the same, field by field. */
@@ -657,11 +678,12 @@ Nothing new to write: Anna uses parts from earlier chapters.
 
 ## What happens when ...
 
-**Anna opens `/` and works in Coding's tab.** Home shows Super Admin over her roots: Pi. She clicks Coding: its tab
-opens by the order inside a tab (Coding has no Opens with; its own view is the coding app) and the address becomes
-`/w.<coding>~v.coding.app`. In the app she clicks Deploy fix, then its checklist: the app's `route.go` reaches the tab's
-`onPiece`, and the tab is focused, so the address follows: `/w.<coding>~v.coding.app/<deploy-fix>/<checklist>`. Back
-steps back through the checklist, Deploy fix and the tab. She copies the address to Leo: he gets his own grid with that
+**Anna opens `/` and works in Coding's tab.** Home shows Super Admin over her roots, Pi (the only home view here), and
+the address becomes `/?view=things.admin` in place. She clicks Coding: its tab opens by the order inside a tab (Coding
+has no Opens with; its own view is the coding app) and the address becomes `/w.<coding>~v.coding.app?view=things.admin`.
+In the app she clicks Deploy fix, then its checklist: the app's `route.go` reaches the tab's `onPiece`, and the tab is
+focused, so the address follows: `/w.<coding>~v.coding.app/<deploy-fix>/<checklist>?view=things.admin`. Back steps
+back through the checklist, Deploy fix and the tab. She copies the address to Leo: he gets his own grid with that
 one tab, as far as his ticks let him in.
 
 **Anna picks Super Admin on Deploy fix.** Full page in the coding app, the View menu is Deploy fix's (the app's
@@ -697,16 +719,16 @@ gone straight through to `ticks_set`, and the warning in the Who may table would
 
 | API | What it does |
 |---|---|
-| `homeView(self, { View, route })` | the view `/` shows over the person's topmost workspaces (Super Admin) |
-| `workspaceView(self, { view, title, View, route, nests })` | a view on every workspace, of any family member; `nests: false` keeps it out of hosts |
-| the View menu, `?view=` | the page's workspace's views; choosing pushes the address with the view's id |
+| `homeView(self, { view, title, View, route? })` | a view `/` shows over the person's topmost workspaces (Super Admin), by home's order |
+| `workspaceView(self, { view, title, View, route, nests })` | a view on every workspace, of any workspace kind; `nests: false` keeps it out of hosts |
+| the View menu, `?view=` | the page's workspace's views (at home the home views, and the owner's "Use as home for everyone"); choosing pushes the address with the view's id |
 | `useRoots()`, `useChildren(ws, { archived })` | the caller's topmost workspaces; the workspaces below, and the Archived fold |
 | `useThings`, `useManagedThings`, `useWorkspacePeople` | one open node: things, bare rows for managers, people |
 | `useLocate({ workspace, thing?, person?, group?, under? })` | where a deep-linked target sits, or one `denied` |
 | `PaneLayout`, `HostedView`, `ViewHostProvider` | the pane grid; a tab hosting its view with its piece; a view host's `openTarget` |
 | `RouteShape { parse, format }` | a view's piece of the address (Super Admin's: the focused tab's key and view) |
 | `moveThing`, `unlinkThing({ thing, expect })`, `archiveThing` | Move to, Delete or Remove from here, Archive and Restore |
-| `control.plugins` | the owner's Plugins tab and chip |
+| `control.plugins`, `failingPlugins`, `pluginState` | the owner's Plugins tab and chip, and the one rule of a plugin's state |
 | `Settings`, `ShareAndTicks` | a target's Settings face, a thing's Who may table |
 | `people_manage`, `ticks_set` | the things layer's agent tools for an agent holding Manage people or Manage ticks |
 | Start in, `views` | preferences that shape navigation: where a page load at `/` goes, which view a workspace opens in |

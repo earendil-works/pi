@@ -1,15 +1,15 @@
-// The things plugin on a session's worker: the registries the harness reads there, `things.harness-parts` (each kind's
-// part, by kind name) and the worker's shared family-member registry (`things.family-members.worker`, by family and
-// member: what the holding resolves `HeldThing.familyMemberPart` from).
+// The things plugin on a session's worker: the registries the harness reads there, `things.harness-parts` (each kind,
+// with its part, by kind name) and `things.interface-harness-parts` (the interface-wide parts, by interface name).
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { collectedByKey } from "./collect.ts";
-import { serveFamilyParts } from "./family.ts";
-import { ThingHarnessParts } from "./thing-harness.ts";
+import { collectedByKey, collectedByPlugin } from "./collect.ts";
+import { InterfaceHarnessParts, ThingHarnessParts } from "./thing-harness.ts";
 
 export default defineFacet((host) => {
 	host.serve(ThingHarnessParts, {
 		compose: (table, { report }) => collectedByKey(table, (part) => part.kind, report),
 	});
-	serveFamilyParts(host, "worker");
+	host.serve(InterfaceHarnessParts, {
+		compose: (table, { report }) => collectedByPlugin(table, (part) => part.interface.name, report),
+	});
 });

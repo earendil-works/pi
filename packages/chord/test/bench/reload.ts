@@ -8,7 +8,7 @@
 import { performance } from "node:perf_hooks";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, local, method, obj } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Facet, type Host, type Reference } from "../../src/host/index.ts";
 import { constant } from "../../src/state/index.ts";
 
@@ -18,7 +18,7 @@ const RELOADS = 20;
 
 const gc = (globalThis as { gc?: () => void }).gc!;
 
-const Counter = defineState("bench.counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Counter = defineDocument("bench.counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 /** The plugins' types: one per plugin, objects with params (each lives while referenced). */
 const types = Array.from({ length: PLUGINS }, (_, index) =>
@@ -33,7 +33,7 @@ const types = Array.from({ length: PLUGINS }, (_, index) =>
 function facet(index: number, code: number, native: boolean): Facet<never> {
 	return defineFacet((h) =>
 		h.serve(types[index]!, (_, self) => {
-			const counter = self.state(Counter);
+			const counter = self.document(Counter);
 			if (native)
 				self.open(
 					async () => code,

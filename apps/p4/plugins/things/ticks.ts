@@ -1,9 +1,12 @@
 // Tick rows (item 112) as the store writes them, inside its transactions: one source's rows replaced all or none
-// (`setTicks`), one cell set whatever its sources (`setTick`), a new link's default ticks and its maker's rows. Every
-// row is written at the kind's current contract version; before a source's rows of one party on one thing change, its
-// older rows there are written back at the current version, read through Chord's `tickMapping` as the index reads them
-// (decision 172), so an edit names the ticks as they read now. A row at a version the history lacks stays as it is (it
-// fails closed where it is read, decision 177). None checks a caller: server code.
+// (`setTicks`), one cell's manual row set (`setTick`: every other source's rows of the cell stay, target §11), a new
+// link's default ticks and its maker's rows. Each row written is checked where its party may be named
+// (`placement.ts`: a workspace-managed group only in its subtree, no Guests group's rows, no management tick given to
+// the Agents row, no owner's Manage ticks withheld). Every row is written at the kind's current contract version;
+// before a source's rows of one party on one thing change, its older rows there are written back at the current
+// version, read through Chord's `tickMapping` as the index reads them (decision 172), so an edit names the ticks as
+// they read now. A row at a version the history lacks stays as it is (it fails closed where it is read, decision
+// 177). None checks a caller: server code.
 
 import {
 	and,
@@ -17,22 +20,32 @@ import {
 	ticksOf,
 } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
+import { MANUAL } from "./callers.ts";
 import type { TickInput } from "./contract.server.ts";
-import { type Party, partyKey, type Source, sourceKey, WORKSPACE_KIND } from "./contract.ts";
-import type { FamilyMembersTable } from "./family.ts";
-import { covers, type DefaultTicks, type KindInfo, type Makers, type TickFor, tickFor } from "./kind.ts";
+import { type Party, partyKey, type Source, sourceKey, type TickFor, WORKSPACE_KIND } from "./contract.ts";
+import type { DefaultTicks } from "./declaration.ts";
+import { covers } from "./declaration.ts";
+import { type KindInfo, type Makers, tickFor } from "./kind.ts";
 import { isMakeTick, type MakeTick, makeTickTarget } from "./makes.ts";
 import { messages } from "./messages.ts";
+import { checkTickRow, type PlacementTables } from "./placement.ts";
 import { audienceOf } from "./rules.ts";
-import { type Links, type Things, TickRows } from "./tables.ts";
+import { type Links, type Things, TickRows, type Workspaces } from "./tables.ts";
 import type { Without } from "./workspace.ts";
 
 /** The tables grants are written in, and the kinds as the write sees them. */
-export type TickTables = {
+export type TickTables = PlacementTables & {
 	readonly ticks: TableOf<typeof TickRows>;
 	readonly links: TableOf<typeof Links>;
 	readonly things: TableOf<typeof Things>;
+	readonly workspaces: TableOf<typeof Workspaces>;
 };
+
+/**
+ * Whom a Make tick's name names, as the store resolves it now: a kind's or workspace kind's `makers`, or an interface
+ * (every kind implementing it, each capped by its own).
+ */
+export type MakeTarget = { readonly kind: "makers"; readonly makers: Makers } | { readonly kind: "interface" };
 
 /** A party that makes things (decision 90): a person, or one session's agent; none for a thing, a provider, a plugin. */
 export function makerParty(by: Source): Party | undefined {
@@ -50,23 +63,28 @@ export function makerParty(by: Source): Party | undefined {
 export class TickWrites {
 	readonly #t: TickTables;
 	readonly #kind: (kind: string) => TableItem<KindInfo>;
-	readonly #members: () => FamilyMembersTable;
+	readonly #makeTarget: (name: string) => MakeTarget | undefined;
 
 	/**
-	 * Writes in `t`; `kind` answers a registered kind (`invalid` for one no plugin registers), `members` the installed
-	 * family members now (a Make tick naming one).
+	 * Writes in `t`; `kind` answers a registered kind (`invalid` for one no plugin registers), `makeTarget` whom a Make
+	 * tick's name names now (`undefined`: nobody registers it).
 	 */
-	constructor(t: TickTables, kind: (kind: string) => TableItem<KindInfo>, members: () => FamilyMembersTable) {
+	constructor(
+		t: TickTables,
+		kind: (kind: string) => TableItem<KindInfo>,
+		makeTarget: (name: string) => MakeTarget | undefined,
+	) {
 		this.#t = t;
 		this.#kind = kind;
-		this.#members = members;
+		this.#makeTarget = makeTarget;
 	}
 
 	/**
 	 * Writes `source`'s rows `grants`, each at its kind's current version; one without `gives` is removed, whatever its
-	 * tick. A written row's tick is one its kind has (on a workspace's own thing: a stored workspace tick, or a Make tick
-	 * naming a registered kind or installed family member, `makes.ts`); a giving one only where the thing is linked (or at
-	 * a workspace itself, item 88), given only to whom it is for (a Make tick's: whom its makers admit).
+	 * tick. A written row's tick is one its kind has (on a workspace's own line: a stored workspace tick, or a Make tick
+	 * naming a registered kind, workspace kind or interface, `makes.ts`); a giving one only where the thing is linked (or
+	 * at a workspace itself, item 88), given only to whom it is for (a Make tick's: whom its makers admit); a written one
+	 * only where its party may be named (`checkTickRow`). Removing a row is always allowed.
 	 */
 	async setTicks(tx: Tx, touched: Touched, source: Source, grants: readonly TickInput[]): Promise<null> {
 		const upgraded = new Set<string>();
@@ -78,7 +96,10 @@ export class TickWrites {
 					message: messages.message("belowLink"),
 				});
 			}
-			const kind = link?.of ?? (await tx.get(this.#t.things, { thing }))?.kind;
+			// A workspace's own rows are of the `Workspace` contract (a workspace is no thing: its line, not a row).
+			const kind = own
+				? await this.#workspaceOwn(tx, workspace)
+				: (link?.of ?? (await tx.get(this.#t.things, { thing }))?.kind);
 			if (kind === undefined) throw invalid("args", `things: no thing ${thing}`);
 			const info = this.#kind(kind).value;
 			const forWhom =
@@ -89,6 +110,7 @@ export class TickWrites {
 					message: messages.message("tickNotFor", tick, partyKey(party)),
 				});
 			}
+			if (gives !== undefined) await checkTickRow(tx, this.#t, { workspace, thing, party, tick, gives });
 			const key = { workspace, thing, partyKey: partyKey(party), tick, sourceKey: sourceKey(source) };
 			// The source's older rows of the party there, written back at the current version first, so the edit names
 			// the ticks as they read now; once per thing and party in one write (a Map key, built once).
@@ -98,63 +120,42 @@ export class TickWrites {
 				await this.#upgrade(tx, key, info);
 			}
 			if (gives === undefined) tx.delete(this.#t.ticks, key);
-			else this.grant(tx, { workspace, thing, party, source, tick, gives, version: info.contract.version });
+			else this.grant(tx, { workspace, thing, party, source, tick, gives, info });
 			touched.workspaces.add(workspace);
 		}
 		return null;
 	}
 
+	/** `WORKSPACE_KIND` when `workspace` has its line (its own rows' kind), else `undefined` (no such workspace). */
+	async #workspaceOwn(tx: Tx, workspace: string): Promise<string | undefined> {
+		return (await tx.get(this.#t.workspaces, { workspace })) === undefined ? undefined : WORKSPACE_KIND;
+	}
+
 	/**
-	 * Whom Make tick `tick` can be given (decision 114): `@make:*` all; a kind's or family member's whom their `makers`
-	 * admit (`anyone`: all, `people`: people; the stricter of the two for a member); `undefined` for a kind only its
-	 * plugin makes, or a family member not installed now. A kind no plugin registers is refused (`invalid`, the lookup).
+	 * Whom Make tick `tick` can be given (decision 114): `@make:*` all; a kind's or workspace kind's whom its `makers`
+	 * admit (`anyone`: all, `people`: people), `undefined` for one only its plugin makes; an interface's all (each kind of
+	 * it capped by its own `makers` where it is offered); `undefined` for a name nobody registers.
 	 */
 	#makeTickFor(tick: MakeTick): TickFor | undefined {
 		const target = makeTickTarget(tick);
 		if (target.kind === "any") return "all";
-		const kind = audienceOfMakers(this.#kind(target.name).value.makers);
-		if (target.familyMember === undefined) return kind;
-		// A family's members are declared with its helpers: their data has `makers`.
-		const entry = this.#members().get(target.name)?.get(target.familyMember);
-		const data = entry?.value.data as { readonly makers: Makers } | undefined;
-		const member = data === undefined ? undefined : audienceOfMakers(data.makers);
-		if (kind === undefined || member === undefined) return undefined;
-		return kind === "all" ? member : "people";
+		const named = this.#makeTarget(target.name);
+		if (named === undefined) return undefined;
+		return named.kind === "interface" ? "all" : audienceOfMakers(named.makers);
 	}
 
 	/**
-	 * One cell (item 112): every row of `party`'s `tick` on `thing` written in `workspace`, whatever its source, goes
-	 * (each source's older rows of the party written back at the current version first: a row under an older name of
-	 * the tick is the same cell); then `source`'s one row, if `gives` says one (checked as `setTicks` checks it).
+	 * One cell (item 112, target §11): `party`'s `tick` on `thing` written in `workspace`, its manual row (`MANUAL`: a
+	 * person's or an agent's act by hand, no one's to take back) given or withheld (`gives`), or gone (`gives` left
+	 * out), as `setTicks` writes a row of that source. Every other source's rows of the cell stay (the maker's, a kind's
+	 * defaults: routes like any other).
 	 */
-	async setTick(
+	setTick(
 		tx: Tx,
 		touched: Touched,
-		args: { workspace: string; thing: string; party: Party; tick: string; gives?: boolean; source: Source },
+		args: { workspace: string; thing: string; party: Party; tick: string; gives?: boolean },
 	): Promise<null> {
-		const { workspace, thing, party, tick, gives, source } = args;
-		const key = partyKey(party);
-		const kind =
-			thing === workspace
-				? (await tx.get(this.#t.things, { thing }))?.kind
-				: ((await tx.get(this.#t.links, { workspace, thing }))?.of ??
-					(await tx.get(this.#t.things, { thing }))?.kind);
-		if (kind === undefined) throw invalid("args", `things: no thing ${thing}`);
-		const info = this.#kind(kind).value;
-		const theirs = query(TickRows).where((g) =>
-			and(eq(g.workspace, workspace), eq(g.thing, thing), eq(g.partyKey, key)),
-		);
-		const sources = new Set<string>();
-		for await (const row of tx.rows(this.#t.ticks, theirs)) {
-			if (row.version !== info.contract.version) sources.add(row.sourceKey);
-		}
-		for (const sourceKey of sources) await this.#upgrade(tx, { workspace, thing, partyKey: key, sourceKey }, info);
-		tx.deleteWhere(this.#t.ticks, (g) =>
-			and(eq(g.workspace, workspace), eq(g.thing, thing), eq(g.partyKey, key), eq(g.tick, tick)),
-		);
-		touched.workspaces.add(workspace);
-		if (gives === undefined) return null;
-		return this.setTicks(tx, touched, source, [{ workspace, thing, party, tick, gives }]);
+		return this.setTicks(tx, touched, MANUAL, [args]);
 	}
 
 	/**
@@ -194,7 +195,7 @@ export class TickWrites {
 					source,
 					tick,
 					gives: true,
-					version: item.value.contract.version,
+					info: item.value,
 				});
 			}
 		}
@@ -234,25 +235,34 @@ export class TickWrites {
 				source: by,
 				tick: name,
 				gives: true,
-				version: info.contract.version,
+				info,
 			});
 		}
 	}
 
-	/** Puts one tick row. */
+	/** Puts one tick row of kind `info` (its name and its contract's version on the row). */
 	grant(
 		tx: Tx,
-		row: {
+		{
+			info,
+			...row
+		}: {
 			workspace: string;
 			thing: string;
 			party: Party;
 			source: Source;
 			tick: string;
 			gives: boolean;
-			version: number;
+			info: KindInfo;
 		},
 	): void {
-		tx.put(this.#t.ticks, { ...row, partyKey: partyKey(row.party), sourceKey: sourceKey(row.source) });
+		tx.put(this.#t.ticks, {
+			...row,
+			kind: info.name,
+			version: info.contract.version,
+			partyKey: partyKey(row.party),
+			sourceKey: sourceKey(row.source),
+		});
 	}
 
 	/**

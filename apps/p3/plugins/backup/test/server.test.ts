@@ -7,9 +7,11 @@
 //   restart is not possible in-tree: a stand-in of the older plugin writes the old rows.
 // - The store's work: a report in the same state writes nothing (counted), another reason or error in the same kind
 //   keeps `since`.
+// - Where backups go: the owner's choice is kept and cleared; one that does not open is refused with why, and the last
+//   good choice stays.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -18,14 +20,16 @@ import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	contribute,
 	createHost,
+	defineDocument,
 	defineFacet,
-	defineState,
 	defineTable,
 	evolveTable,
 	host as hostColumn,
 	int,
 	isChordError,
+	json,
 	local,
 	method,
 	num,
@@ -38,10 +42,12 @@ import {
 	type StoreSelf,
 	sqliteBackend,
 	str,
+	unknown,
 } from "@earendil-works/p3/v1";
 import {
 	type ServerRuntime,
 	ServerRuntime as ServerRuntimeRegistry,
+	type SessionSyncStore,
 	WorkerRunners,
 } from "@earendil-works/p3/v1/server";
 import { testPlugin } from "@earendil-works/p3/v1/testing";
@@ -51,6 +57,7 @@ import sessionsServer from "../../sessions/server.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { make } from "../../things/kind-server.ts";
 import thingsServer from "../../things/server.ts";
+import { refused } from "../../things/test/kind-server.ts";
 import { type World, world } from "../../things/test/world.ts";
 import {
 	type BackupState,
@@ -64,6 +71,8 @@ import {
 } from "../contract.ts";
 import backupServer from "../server.ts";
 import { BackupStore } from "../store.ts";
+import { BackupTargets } from "../targets.ts";
+import { setTarget, targetOf, withTargets } from "./with-targets.ts";
 
 /** The plugin's directory. */
 const PLUGIN = fileURLToPath(new URL("../", import.meta.url));
@@ -430,7 +439,7 @@ describe("a store version 1 wrote (decision 125)", () => {
 });
 
 /** The counts as the plugin stores them (version 1): what an older version wrote with its rows. */
-const CountsV1 = defineState("backup.counts", {
+const CountsV1 = defineDocument("backup.counts", {
 	schema: obj({ synced: num(), retrying: num(), paused: num(), stopped: num() }),
 	version: 1,
 	initial: () => ({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
@@ -459,7 +468,7 @@ describe("a store version 2 wrote (decision 125)", () => {
 			const path = join(dir, "v2.sqlite");
 			await writtenByOlder(path, (self) => {
 				const rows = self.table(SessionsV2);
-				const counts = self.state(CountsV1);
+				const counts = self.document(CountsV1);
 				return (ctx) =>
 					self.tx(async (tx) => {
 						tx.put(
@@ -541,6 +550,50 @@ describe("a store version 2 wrote (decision 125)", () => {
 	});
 });
 
+/** The target's table as version 1 defined it (fa2c66d7a): the one row's type and settings, no id. */
+const TargetsV1 = defineTable("backup.target", {
+	version: 1,
+	columns: { id: str(), type: str(), settings: json(unknown(), { version: 1 }) },
+	key: ["id"],
+});
+
+describe("a target version 1 wrote, and the states versions 4 and 5 add (decision 125)", () => {
+	it("opens: the chosen target gets the id `first`; a state of version 4's and 5's reasons is kept", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "p3-backup-v4-"));
+		try {
+			const path = join(dir, "store.sqlite");
+			await writtenByOlder(path, (self) => {
+				const targets = self.table(TargetsV1);
+				const rows = self.table(SessionsV2);
+				return (ctx) =>
+					self.tx(async (tx) => {
+						tx.put(targets, { id: "pi", type: "folder", settings: { machine: "m", path: "/backups" } });
+						tx.put(rows, row("s1", { choice: "on", state: "none", since: 0 }));
+						return null;
+					}, ctx);
+			});
+			await opened(dir, path, async (backup) => {
+				assert.deepEqual(backup.target.value, {
+					id: "first",
+					type: "folder",
+					settings: { machine: "m", path: "/backups" },
+				});
+				const invalid = { kind: "stopped", reason: "invalid_target", error: "not a folder" } as const;
+				await backup.report({ session: "s1", status: { state: invalid, at: 3 } }, context);
+				const state = (await backup.states.one.page({ session: "s1" }, 1, context)).items[0];
+				assert.deepEqual(state, { session: "s1", state: invalid, since: 3 });
+				// Version 5's reason, in the same store: a cell of the older version stays as it was beside it.
+				const failed = { kind: "stopped", reason: "catch_up_failed", error: "no worker" } as const;
+				await backup.report({ session: "s1", status: { state: failed, at: 4 } }, context);
+				const again = (await backup.states.one.page({ session: "s1" }, 1, context)).items[0];
+				assert.deepEqual(again, { session: "s1", state: failed, since: 3 });
+			});
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("the store's work", () => {
 	it("writes nothing for the same state, and keeps `since` within a kind", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "p3-backup-work-"));
@@ -549,7 +602,7 @@ describe("the store's work", () => {
 			// Two sessions with rows: a report needs a session's row or the session itself.
 			await writtenByOlder(path, (self) => {
 				const rows = self.table(SessionsV2);
-				const counts = self.state(CountsV1);
+				const counts = self.document(CountsV1);
 				return (ctx) =>
 					self.tx(async (tx) => {
 						tx.put(rows, row("s1", { choice: "on", state: "none", since: 0 }));
@@ -595,6 +648,105 @@ describe("the store's work", () => {
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}
+	});
+});
+
+/** A second target type, always open, to choose a target of another type than the folder. */
+const otherTargetType = {
+	name: "@earendil-works/p3-other-target",
+	facet: defineFacet((host) =>
+		contribute(host, "other-target", (self) =>
+			self.contribute(BackupTargets, {
+				type: "other",
+				label: { namespace: "other-target", key: "label", params: [] },
+				settings: obj({}),
+				open: async () => ({
+					kind: "open",
+					// A target nothing in these tests writes to: none of its remote's members is called.
+					target: { remote: {} as SessionSyncStore, device: "d", close: async () => {} },
+				}),
+			}),
+		),
+	),
+};
+
+describe("where backups go", () => {
+	it("starts unset; a folder on this device is kept with an id, and null clears it", async () => {
+		await withTargets(async (world) => {
+			assert.equal(await targetOf(world), null);
+			const choice = { type: "folder", settings: { machine: world.machine, path: world.folder } };
+			await setTarget(world, choice);
+			const chosen = await targetOf(world);
+			assert.deepEqual(chosen, { id: chosen?.id, ...choice });
+			assert.ok((chosen?.id ?? "").length > 0);
+			await setTarget(world, null);
+			assert.equal(await targetOf(world), null);
+		});
+	});
+
+	it("shows a session's worker the target's id, and this Pi server's device", async () => {
+		await withTargets(async (world) => {
+			const seen = () =>
+				world.t.root(
+					async (ctx) => {
+						const backup = await ctx.get(SessionBackup, {});
+						return { target: backup.target.value, device: backup.device.value };
+					},
+					context,
+					{ principal: { kind: "worker", session: "s1" } },
+				);
+			assert.equal((await seen()).target, null);
+			await setTarget(world, { type: "folder", settings: { machine: world.machine, path: world.folder } });
+			const { target, device } = await seen();
+			assert.equal(target, (await targetOf(world))?.id);
+			assert.deepEqual(JSON.parse(await readFile(join(world.dataDir, "backup-device.json"), "utf8")), { device });
+		});
+	});
+
+	it("keeps a target's id when its settings are edited, and gives another target type a new one", async () => {
+		await withTargets(
+			async (world) => {
+				await setTarget(world, { type: "folder", settings: { machine: world.machine, path: world.folder } });
+				const first = (await targetOf(world))?.id;
+				// The folder moved: the same target edited, its sessions resume where they were.
+				const moved = join(world.folder, "moved");
+				await mkdir(moved);
+				await setTarget(world, { type: "folder", settings: { machine: world.machine, path: moved } });
+				assert.equal((await targetOf(world))?.id, first);
+				// Another target type: another target, its sessions start from a full copy.
+				await setTarget(world, { type: "other", settings: {} });
+				const other = (await targetOf(world))?.id;
+				assert.ok(other !== undefined && other !== first);
+				// Cleared and chosen again: a target of its own.
+				await setTarget(world, null);
+				await setTarget(world, { type: "folder", settings: { machine: world.machine, path: world.folder } });
+				assert.notEqual((await targetOf(world))?.id, first);
+			},
+			[otherTargetType],
+		);
+	});
+
+	it("refuses a choice that does not open, saying why, and keeps the last good one", async () => {
+		await withTargets(async (world) => {
+			const good = { type: "folder", settings: { machine: world.machine, path: world.folder } };
+			await setTarget(world, good);
+			const file = join(world.folder, "a-file");
+			await writeFile(file, "");
+			// Each refused with the message saying why: the target type, its settings, then what opening it found.
+			const folder = (settings: object) => ({ type: "folder", settings });
+			const cases = [
+				[{ type: "s3", settings: {} }, "noTargetType"],
+				[folder({ path: world.folder }), "badTargetSettings"],
+				[folder({ machine: world.machine, path: "relative/path" }), "notAbsolute"],
+				[folder({ machine: world.machine, path: join(world.folder, "missing") }), "folderMissing"],
+				[folder({ machine: world.machine, path: file }), "notAFolder"],
+				[folder({ machine: "no-such-machine", path: world.folder }), "machineUnavailable"],
+			] as const;
+			const chosen = await targetOf(world);
+			for (const [choice, key] of cases) await refused(setTarget(world, choice), "invalid", key);
+			assert.deepEqual(await targetOf(world), chosen);
+			assert.deepEqual(chosen, { id: chosen?.id, ...good });
+		});
 	});
 });
 

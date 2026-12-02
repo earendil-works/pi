@@ -1,20 +1,12 @@
-// The thing facts map (decision 176): the facts about a thing that decide no access but an answer carries (its name,
-// its family member and that member's declaration), one entry per thing a loaded workspace links, shared by every
-// workspace that links it (not a copy per link). Loaded with the link rows (joined with `ThingColumns`: no read of its
-// own), counted by the loaded workspaces that link the thing, gone with the last of them. Patched by key (the patch
-// rule): a rename is one keyed read and a new entry object; access facts are never patched. A thing's link count is
-// no answer's (ERNDL-1248's lists read it from their own sources), so it is not here.
+// The thing facts map (decision 176): the facts about a thing that decide no access but an answer carries (its name),
+// one entry per thing a loaded workspace links, shared by every workspace that links it (not a copy per link). Loaded
+// with the link rows (joined with `ThingColumns`: no read of its own), counted by the loaded workspaces that link the
+// thing, gone with the last of them. Patched by key (the patch rule): a rename is one keyed read and a new entry
+// object; access facts are never patched. A thing's link count is no answer's (ERNDL-1248's lists read it from their
+// own sources), so it is not here.
 
-/**
- * What the index knows of a thing beyond access: its name (every reference's), family member and the member's
- * declaration its config was written under (version and fingerprint: what a family's admission reads, target §7).
- */
-export type ThingFacts = {
-	readonly name: string;
-	readonly familyMember: string;
-	readonly memberVersion: number;
-	readonly memberFingerprint: string;
-};
+/** What the index knows of a thing beyond access: its name (every reference's). */
+export type ThingFacts = { readonly name: string };
 
 /**
  * One shared entry, one object per thing: its facts, and how many loaded workspaces link the thing (counted in place).
@@ -88,16 +80,11 @@ export class FactsMap {
 const NONE: ReadonlySet<string> = new Set();
 
 /** An entry of `facts` that `holders` loaded workspaces link. */
-function entryOf({ name, familyMember, memberVersion, memberFingerprint }: ThingFacts, holders: number): Entry {
-	return { name, familyMember, memberVersion, memberFingerprint, holders };
+function entryOf({ name }: ThingFacts, holders: number): Entry {
+	return { name, holders };
 }
 
 /** Whether two facts say the same: field by field. */
 function sameFacts(a: ThingFacts, b: ThingFacts): boolean {
-	return (
-		a.name === b.name &&
-		a.familyMember === b.familyMember &&
-		a.memberVersion === b.memberVersion &&
-		a.memberFingerprint === b.memberFingerprint
-	);
+	return a.name === b.name;
 }

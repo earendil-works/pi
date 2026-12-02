@@ -1,0 +1,13 @@
+// The base probe on the server: serves `Counter`, counting the objects it makes per id.
+
+import { constant, defineFacet } from "@earendil-works/p4/v1";
+import { Counter } from "./contract.ts";
+
+export default defineFacet((host) => {
+	const made = new Map<string, number>();
+	host.serve(Counter, ({ id }) => {
+		const count = (made.get(id) ?? 0) + 1;
+		made.set(id, count);
+		return { made: constant(count) };
+	});
+});

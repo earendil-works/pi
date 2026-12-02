@@ -122,7 +122,7 @@ describe("backup to a folder (fake provider)", () => {
 		await fixture.server.close();
 		const restored = await pullSession({
 			sessionId: name,
-			store: openFolderRemote(backupDir, fixture.dataDir),
+			store: await openFolderRemote(backupDir, fixture.dataDir, BACKGROUND_CONTEXT),
 			local: { kind: "empty", backend: sqliteBackend(await openNodeSqliteDatabase(join(root, "restored.sqlite"))) },
 			state: new FileSyncStateStore(backupFiles(fixture.dataDir), join(root, "restore-state")),
 			context: BACKGROUND_CONTEXT,
@@ -206,7 +206,7 @@ describe("backup across restarts (fake provider)", () => {
 	const restoresEqual = async (session: string, name: string) => {
 		const restored = await pullSession({
 			sessionId: name,
-			store: openFolderRemote(backupDir, dataDir),
+			store: await openFolderRemote(backupDir, dataDir, BACKGROUND_CONTEXT),
 			local: { kind: "empty", backend: sqliteBackend(await openNodeSqliteDatabase(":memory:")) },
 			state: new FileSyncStateStore(backupFiles(dataDir), join(root, `restore-${crypto.randomUUID()}`)),
 			context: BACKGROUND_CONTEXT,

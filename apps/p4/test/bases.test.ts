@@ -2,11 +2,13 @@
 // the session workers' base and the server's own code read exactly these, and no plugin's or test's file beyond the
 // promised declarations (the things layer's and the built-in kinds' files `/v1` re-exports, ERNDL-1244). A later item
 // that adds a promised declaration to the API (a built-in kind re-exported by `/v1`) adds its file here on purpose, as
-// ERNDL-1245 adds a family's readers: `useFamilyMembers` in `/v1/web` (with `ThingKindsView`, whose member rows it
-// lists, and the part lookup it shares with the worker), `memberPartOf` in the things plugin's worker module
-// `/v1/worker` re-exports from, `familyMembersOf` in `/v1/server` (with the config binding and the member rows'
-// mapper): an edit of it then answers "restart needed", as every base file's does. What else the bases read (Chord's,
-// Durable's, pi-ai's sources) is outside p4 and not listed.
+// ERNDL-1346 adds interfaces: `defineInterface` in `/v1` (`interface.ts`, a promised declaration, with the declaration
+// policy it shares with kinds, `declaration.ts`), `thingInterface` and the kinds' composed older versions in
+// `/v1/server` (`thing-interface.ts`, `interface-accepts.ts`), and holding a thing through an interface, `thingAs`
+// (`thing-as.ts`); the setup-scoped collector (`collect.ts`) is read only by the page's and the workers' helpers that
+// use it: an edit of any of them then answers "restart needed", as every base file's does. ERNDL-1391 moves
+// `checkValue` into `/v1` (`check-value.ts`), so every base reads it. What else the bases read
+// (Chord's, Durable's, pi-ai's sources) is outside p4 and not listed.
 
 import assert from "node:assert/strict";
 import { relative } from "node:path";
@@ -28,20 +30,29 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
 }
 
 /**
- * The promised declarations `/v1` re-exports, which every base reads (ERNDL-1244, ERNDL-1265): the things layer's shared
- * names and kinds (what they import of the things plugin with them), the harness's shared names, and the built-in kinds.
+ * The promised declarations `/v1` re-exports, which every base reads (ERNDL-1244, ERNDL-1265, ERNDL-1311, ERNDL-1312):
+ * the things layer's shared names, kinds and lists (what they import of the things plugin with them; the install's
+ * default home view, ERNDL-1254), the harness's shared names, the control plugin's contract, the sign-in plugin's page
+ * object (ERNDL-1271), and the built-in kinds.
  */
 const PROMISED = [
+	"plugins/control/contract.ts",
 	"plugins/harness/contract.ts",
 	"plugins/notes/contract.ts",
 	"plugins/notes/messages.ts",
-	"plugins/things/collect.ts",
+	"plugins/sign-in/contract.ts",
 	"plugins/things/contract.ts",
-	"plugins/things/family.ts",
+	"plugins/things/declaration.ts",
 	"plugins/things/group.ts",
+	"plugins/things/home-default.ts",
+	"plugins/things/interface.ts",
 	"plugins/things/kind.ts",
+	"plugins/things/kinds-view.ts",
+	"plugins/things/lists.ts",
+	"plugins/things/locate.ts",
 	"plugins/things/makes.ts",
 	"plugins/things/messages.ts",
+	"plugins/things/who-may.ts",
 	"plugins/things/workspace.ts",
 ];
 
@@ -51,6 +62,7 @@ const PROMISED = [
  */
 const SHARED = [
 	...PROMISED,
+	"src/api/v1/check-value.ts",
 	"src/api/v1/control.ts",
 	"src/api/v1/index.ts",
 	"src/api/v1/with-ticks.ts",
@@ -65,23 +77,54 @@ describe("the bases", () => {
 			ownFiles(base.inputs),
 			[
 				...PROMISED,
+				"plugins/chrome/contract.web.ts",
+				"plugins/layout/contract.web.ts",
+				"plugins/layout/grid-store.ts",
+				"plugins/layout/pane-drag.ts",
+				"plugins/layout/tree.ts",
+				"plugins/things/app-address.ts",
+				"plugins/things/app-entries.ts",
+				"plugins/things/app-reading.ts",
+				"plugins/things/binding.ts",
+				"plugins/things/collect.ts",
 				"plugins/things/contract.web.ts",
-				"plugins/things/family-parts.ts",
-				"plugins/things/kinds-view.ts",
-				"plugins/things/me.ts",
 				"plugins/things/held-make.ts",
+				"plugins/things/hosted-route.ts",
+				"plugins/things/hosted-view-scope.ts",
+				"plugins/things/inherited-app.ts",
+				"plugins/things/lists-page.ts",
+				"plugins/things/me.ts",
 				"plugins/things/names.ts",
+				"plugins/things/open-workspace.ts",
+				"plugins/things/page-holds.ts",
+				"plugins/things/page-view.ts",
 				"plugins/things/people-page.ts",
 				"plugins/things/texts.ts",
+				"plugins/things/thing-as-page.ts",
 				"plugins/things/thing-page.ts",
-				"plugins/things/use-family-members.ts",
+				"plugins/things/thing-part.ts",
+				"plugins/things/use-view-order.ts",
+				"plugins/things/view-order.ts",
+				"plugins/things/views.ts",
+				"plugins/things/who-may-page.ts",
+				"src/api/v1/check-value.ts",
+				"src/api/v1/held.ts",
 				"src/api/v1/index.ts",
+				"src/api/v1/page-history.ts",
+				"src/api/v1/route.ts",
+				"src/api/v1/sheet.ts",
+				"src/api/v1/sign-out.ts",
+				"src/api/v1/view-host.ts",
+				"src/api/v1/viewport.ts",
 				"src/api/v1/web.ts",
 				"src/api/v1/with-ticks.ts",
 				"src/app.ts",
+				"src/web/messages.ts",
 				"src/web/page.css",
 				"src/web/page.tsx",
 				"src/web/reset.css",
+				"src/web/signed-out.tsx",
+				"src/web/too-old.tsx",
 			].sort(),
 		);
 	});
@@ -94,8 +137,8 @@ describe("the bases", () => {
 				...SHARED,
 				"plugins/harness/again-when.ts",
 				"plugins/harness/contract.worker.ts",
+				"plugins/things/collect.ts",
 				"plugins/things/contract.worker.ts",
-				"plugins/things/family-parts.ts",
 				"plugins/things/held-make.ts",
 				"plugins/things/thing-harness.ts",
 				"src/api/v1/chord-scope.ts",
@@ -115,22 +158,30 @@ describe("the bases", () => {
 				...SHARED,
 				"plugins/sign-in/contract.server.ts",
 				"plugins/things/admission.ts",
+				"plugins/things/binding.ts",
 				"plugins/things/callers.ts",
 				"plugins/things/contract.server.ts",
-				"plugins/things/family-config.ts",
-				"plugins/things/family-members.ts",
-				"plugins/things/kinds-view.ts",
+				"plugins/things/interface-accepts.ts",
+				"plugins/things/owner-access.ts",
+				"plugins/things/thing-as.ts",
+				"plugins/things/thing-interface.ts",
 				"plugins/things/thing-server.ts",
 				"plugins/things/things-object.ts",
 				"src/api/v1/server.ts",
 				"src/api/v1/session-agent.ts",
+				"src/apply-records.ts",
+				"src/applying.ts",
 				"src/base-code.ts",
 				"src/bin.ts",
 				"src/closing-link.ts",
 				"src/install.ts",
 				"src/links.ts",
 				"src/local-socket.ts",
+				"src/failure-lines.ts",
+				"src/followed-value.ts",
 				"src/minimum-node.ts",
+				"src/observed-plugins.ts",
+				"src/plugin-failures.ts",
 				"src/route-recovery.ts",
 				"src/server.ts",
 			].sort(),

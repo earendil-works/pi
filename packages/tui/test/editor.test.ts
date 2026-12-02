@@ -1691,6 +1691,19 @@ describe("Editor component", () => {
 			assert.strictEqual(editor.getText(), "");
 		});
 
+		it("deletes with Shift+Backspace and Shift+Delete", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.setText("abcdef");
+
+			editor.handleInput("\x1b[27;2;127~"); // modifyOtherKeys Shift+Backspace
+			editor.handleInput("\x1b[127;2u"); // Kitty CSI-u Shift+Backspace
+			assert.strictEqual(editor.getText(), "abcd");
+
+			editor.handleInput("\x1b[H"); // Home
+			editor.handleInput("\x1b[3;2~"); // Shift+Delete
+			assert.strictEqual(editor.getText(), "bcd");
+		});
+
 		it("undoes backspace", () => {
 			const editor = new Editor(createTestTUI(), defaultEditorTheme);
 

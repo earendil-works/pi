@@ -34,10 +34,7 @@ afterEach(() => w.close(context));
 
 /** A plain workspace under `parent`. */
 const plain = (parent: string, name: string) =>
-	store.make(
-		{ kind: "things.workspace", familyMember: "things.plain", workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
 
 /** A board in `workspace`. */
 const board = (workspace: string, name = "b") =>
@@ -52,7 +49,7 @@ const links = (thing: string) => w.rows("links").filter((row) => row.thing === t
 describe("the facts map alone", () => {
 	it("shares one entry between workspaces, replaces it only when the facts differ, and drops it with its last workspace", () => {
 		const facts = new FactsMap();
-		const plan = { name: "Plan", familyMember: "test.board", memberVersion: 1, memberFingerprint: "f" };
+		const plan = { name: "Plan" };
 		assert.deepEqual([...facts.adopt(new Map([["plan", plan]]))], []);
 		const first = facts.get("plan");
 		facts.adopt(new Map([["plan", { ...plan }]]));
@@ -162,17 +159,10 @@ describe("a facts change found by a whole re-read (Fable, Astra)", () => {
 	/** An index over workspaces `links` names (each linking those things, Ada present), the facts as `facts` says now. */
 	const indexOver = (links: Record<string, string[]>, facts: Map<string, { name: string; linkCount: number }>) => {
 		const reads = { facts: 0 };
-		const factsOf = (thing: string) => ({
-			...facts.get(thing)!,
-			familyMember: "board",
-			memberVersion: 1,
-			memberFingerprint: "f",
-		});
+		const factsOf = (thing: string) => ({ ...facts.get(thing)! });
 		const entriesOf = (id: string): WorkspaceEntries => ({
 			id,
-			familyMember: "things.plain",
-			memberVersion: 1,
-			memberFingerprint: "f",
+			kind: "things.plain",
 			name: id,
 			parent: "",
 			archived: undefined,
@@ -211,6 +201,7 @@ describe("a facts change found by a whole re-read (Fable, Astra)", () => {
 			peopleTicksOf: () => ["a"],
 			versionOf: () => 1,
 			stackingOf: () => "all",
+			interfaceOf: () => "",
 		};
 		const index = new AccessIndex(reader, () => kinds, NO_CATALOG, context);
 		const heard: Record<string, Answers[]> = {};
