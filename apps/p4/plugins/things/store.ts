@@ -59,8 +59,9 @@ import {
 	ThingSecretCleanup,
 	ThingsStore,
 	WorkspaceKinds,
+	type WorldFacts,
 } from "./contract.server.ts";
-import { managedByOf, WORKSPACE_KIND } from "./contract.ts";
+import { type Attention, managedByOf, WORKSPACE_KIND } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, refusedRedemption } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
@@ -604,6 +605,24 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				}
 				return write((tx) => facts.set(tx, args, declared), ctx);
 			},
+			factsOf: async ({ rows }, ctx) => {
+				const found: WorldFacts[] = [];
+				for (const row of rows) {
+					// The World's cached lines: live rows only, so an archived or gone one is none.
+					const line = caches.workspaces.get({ workspace: row }) ?? caches.things.get({ thing: row });
+					if (line === undefined) continue;
+					const { touchedAt, attention } = line;
+					// The column holds only what `setFacts` wrote: one of `ATTENTION` (the wire checked it).
+					found.push({
+						row,
+						touchedAt,
+						attention: attention as Attention,
+						summary: summaries.summaryOf(line, ctx),
+					});
+				}
+				return found;
+			},
+			pi: async (_args, ctx) => (await q.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace,
 			setMark: ({ person, workspace, ...args }, ctx) => {
 				// The declaration the set is staged from: its check refuses it if another is declared by its turn.
 				const declared = marks.declared(args.mark);

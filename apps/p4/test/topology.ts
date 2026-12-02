@@ -31,6 +31,7 @@ import controlServer from "../plugins/control/server.ts";
 import runnerServer from "../plugins/runner/server.ts";
 import runnerWorker from "../plugins/runner/worker.ts";
 import { callerKey, SERVER, workerPrincipal } from "../src/app.ts";
+import { CurrentWorkers } from "../src/current-workers.ts";
 import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { admitRoute, serverCoreFacet } from "../src/server.ts";
@@ -102,6 +103,8 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 		readyTimeout: READY,
 		onError: (error) => errors.push(error),
 	});
+	// Each session's current worker, as the server records it: the sessions plugin's report fence reads it.
+	const current = new CurrentWorkers();
 	const startWorker = async (address: Address<typeof Session>) => {
 		const session = address.params.id;
 		const workerStore = await storeAt(context);
@@ -133,7 +136,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 			(report) => report.failed.length > 0 && errors.push({ kind: "load_failed", failed: report.failed }),
 			(error: unknown) => errors.push({ kind: "load_failed", failed: [{ plugin: session, error }] }),
 		);
-		return { link: down, principal: workerPrincipal(session), trusted: true as const };
+		return { ...current.track(session, down), principal: workerPrincipal(session), trusted: true as const };
 	};
 	const sessions = server.route(Session, { authorize: () => true, admit: admitRoute, resolve: startWorker }, context);
 	const failures = new PluginFailures();
@@ -152,6 +155,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 		// No apply and no runner here: its workers are hosts, which report nothing.
 		plugins: idlePluginsView(failures),
 		workerReported: (session, report) => failures.worker(session, report),
+		currentWorker: (session) => current.of(session),
 		stop: () => {},
 		// No listener: no link to close.
 		closeLinks: () => {},

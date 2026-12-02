@@ -288,6 +288,20 @@ export const RowFactsArgs = obj({
 	summary: opt(unknown()),
 });
 
+/**
+ * A row's facts as the World holds them (`Things.factsOf`): when it was last active, what it asks of its viewers, its
+ * summary in its kind's shape in use (`null`: none).
+ */
+export const WorldFacts = obj({
+	row: str(),
+	touchedAt: int(),
+	attention: oneOf(...ATTENTION),
+	summary: union([unknown(), nul()]),
+});
+
+/** A row's facts as the World holds them (see `WorldFacts`). */
+export type WorldFacts = Static<typeof WorldFacts>;
+
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = local("things.store", {
 	version: 1,
@@ -499,6 +513,10 @@ export const ThingsStore = local("things.store", {
 		answerOf: method(obj({ workspace: str(), thing: str(), caller: str() }), union([Answer, nul()])),
 		/** Sets row `row`'s facts (see `Things.setFacts`). */
 		setFacts: method(RowFactsArgs),
+		/** The facts of each of `rows` the World holds (see `Things.factsOf`). */
+		factsOf: method(obj({ rows: arr(str()) }), arr(WorldFacts)),
+		/** Pi's id: the root workspace (see `Things.pi`). */
+		pi: method(obj({}), str()),
 		/**
 		 * Sets person `person`'s mark `mark` on row `row` to `value` (its fallback deletes it): checked against the
 		 * declared mark (`ThingMarks`), refused unless the person is let in on the row in `workspace` (`MyMarks.set`).
@@ -579,6 +597,14 @@ export const Things = local("things.things", {
 		 * kind is refused. One commit; every list showing the row follows.
 		 */
 		setFacts: method(RowFactsArgs),
+		/**
+		 * The facts of each of `rows` (things or workspaces) as the World holds them: keyed reads of its cached lines, no
+		 * SQL; a row it doesn't hold (archived, gone, never made) is left out. What a kind compares with the facts it
+		 * derives at its start, publishing only those that differ (target §14).
+		 */
+		factsOf: method(obj({ rows: arr(str()) }), arr(WorldFacts)),
+		/** Pi's id: the root workspace, made at the store's first start (where a Pi's sessions get their own folders). */
+		pi: method(obj({}), str()),
 	},
 });
 

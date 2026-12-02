@@ -66,6 +66,7 @@ import { API, callerKey, KINDS, type P4Principal, SERVER, SIGNED_IN_PATH, worker
 import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
+import { CurrentWorkers } from "./current-workers.ts";
 import { openDataDir, openPrivateStore, privateDirectory } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
 import { SignInLinks } from "./links.ts";
@@ -270,6 +271,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 						own.context,
 					);
 		const used = usedRunner(host, context);
+		// Each session's current worker, for the sessions plugin's report fence.
+		const current = new CurrentWorkers();
 		const sessions = host.route(
 			Session,
 			{
@@ -284,7 +287,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					recovery.resolve(address, async () => {
 						const started = await startWorker(used, address, routing);
 						return {
-							link: started.link,
+							...current.track(address.params.id, started.link),
 							principal: workerPrincipal(address.params.id),
 							trusted: true,
 							// On the runner's own object: its `refused` may be a method.
@@ -338,6 +341,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				recordBases: () => bases.record(),
 			},
 			workerReported: (session, report) => failures.worker(session, report),
+			currentWorker: (session) => current.of(session),
 			stop: () => options.onStop({ kind: "stopped" }),
 			closeLinks: (signIn) => signInLinks.close(signIn),
 		};

@@ -168,6 +168,13 @@ export type ServerRuntime = {
 	 * wrap that runs workers elsewhere reports its own the same way.
 	 */
 	workerReported(session: string, report: WorkerPluginsReport): void;
+	/**
+	 * The Chord incarnation of session `session`'s current worker (its calls' `ctx.incarnation`): the worker whose link
+	 * the route greeted last, until that link closes; `undefined` while none is. Chord's incarnation is an identity, not
+	 * an order: a report of a worker that was replaced carries its own, which this tells apart (the sessions plugin's
+	 * report fence, target §9).
+	 */
+	currentWorker(session: string): string | undefined;
 	/** Stops the server, as `SIGTERM` does (the control plugin's command `stop`). */
 	stop(): void;
 	/**

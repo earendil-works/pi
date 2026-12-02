@@ -187,6 +187,8 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		apply: () => Promise.reject(new Error("testPlugin: the plugin tier applies nothing")),
 		plugins: idlePluginsView(failures),
 		workerReported: (session, report) => failures.worker(session, report),
+		// The plugin tier starts no session worker: none is current.
+		currentWorker: () => undefined,
 		stop: () => {},
 		// The plugin tier opens no link.
 		closeLinks: () => {},
