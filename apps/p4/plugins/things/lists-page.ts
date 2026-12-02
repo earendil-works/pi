@@ -5,9 +5,10 @@
 // nor Manage ticks), or ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the
 // people and groups picker, the linkable list) with every row, one object for every component and screen asking it; a
 // paged one (`PagedHold`: the agents picker's read-now pages; a Selection and the archived fold, one object per screen,
-// `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and `more`.
-// The page sorts and filters whole lists itself (`compareNames`, `matchesWords`). Filters take tokens and the hook
-// sends their names. Hooks only: the base bundle carries this file through `/v1/web`.
+// `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and `more`
+// (a window told with no row while more follow asks its next page itself). The page sorts and filters whole lists
+// itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their names. Hooks only: the base
+// bundle carries this file through `/v1/web`.
 
 import { BACKGROUND_CONTEXT, type Context, type ParamsOf, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import { useScreenId, useWatch } from "@earendil-works/p4/v1/web";
@@ -164,7 +165,7 @@ export function useAgentsPicker(workspace: string, filter: { readonly query: str
 export function useArchived(workspace: string, options: ListScreen = {}): PagedHold<ArchivedRow> {
 	const view = useView(options);
 	const hold = useThingHold<typeof ArchivedList>(ArchivedList, { workspace, view }, LIST);
-	return pagedHoldOf<ArchivedRow>(hold, useWatch(hold.kind === "ready" ? hold.ref.list : undefined));
+	return usePagedHold<ArchivedRow>(hold, useWatch(hold.kind === "ready" ? hold.ref.list : undefined));
 }
 
 /**
@@ -182,7 +183,7 @@ export function useSelection(
 		{ view, selection: selection.name, scope: options.under, since: options.since ?? 0 },
 		LIST,
 	);
-	return pagedHoldOf<SelectionRow>(hold, useWatch(hold.kind === "ready" ? hold.ref.list : undefined));
+	return usePagedHold<SelectionRow>(hold, useWatch(hold.kind === "ready" ? hold.ref.list : undefined));
 }
 
 /**
@@ -253,15 +254,30 @@ function useWhole<R, C extends WholeContract = WholeContract>(Type: C, params: P
 /** The paged list objects with a list member and `more`, given by no tick. */
 type PagedContract = typeof ArchivedList | typeof SelectionList;
 
-/** A paged list object's hold and its list now as a `PagedHold` of its own row `R`. */
-function pagedHoldOf<R>(
-	hold: HoldAnswer<PagedContract>,
-	list: { readonly rows: readonly unknown[]; readonly moreAfter: boolean } | undefined,
-): PagedHold<R> {
+/** A paged list's value as its hold's `list` member tells it. */
+type PagedValue = { readonly rows: readonly unknown[]; readonly moreAfter: boolean };
+
+/**
+ * A paged list object's hold and its list now as a `PagedHold` of its own row `R`. A window told with no row while
+ * more follow asks its next page itself, once per such value, and answers `loading` meanwhile, so no empty state is
+ * drawn before the rows come: a window's end is a position, and rows sorted past it leave the window (Chord's window,
+ * as designed), as every row of a list ordered by place does when a container above them is renamed or moved. A
+ * refused `more` answers `failed` until the list tells its next value.
+ */
+function usePagedHold<R>(hold: HoldAnswer<PagedContract>, list: PagedValue | undefined): PagedHold<R> {
+	const ref = hold.kind === "ready" ? hold.ref : undefined;
+	const empty = list !== undefined && list.rows.length === 0 && list.moreAfter;
+	const [refused, setRefused] = useState<{ readonly list: PagedValue; readonly error: unknown } | undefined>();
+	useEffect(() => {
+		if (ref === undefined || list === undefined || !empty) return;
+		// Never cancelled: a page asked is the list's next whatever the page does meanwhile; its value is told.
+		ref.more(BACKGROUND_CONTEXT).catch((error: unknown) => setRefused({ list, error }));
+	}, [ref, list, empty]);
 	if (hold.kind === "refused") return { kind: "failed", error: hold.error };
 	if (hold.kind === "denied") return DENIED;
-	if (hold.kind !== "ready" || list === undefined) return LOADING;
-	const { ref } = hold;
+	if (ref === undefined || list === undefined) return LOADING;
+	if (refused?.list === list) return { kind: "failed", error: refused.error };
+	if (empty) return LOADING;
 	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.
 	const rows = list.rows as unknown as readonly R[];
 	return { kind: "ready", rows, moreAfter: list.moreAfter, more: (ctx) => ref.more(ctx) };

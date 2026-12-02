@@ -1,5 +1,5 @@
-// The lists probe's Selection (`useSelection`'s case in `lists-page.test.ts`): the plain workspaces right in a
-// workspace touched after the screen's `since`, by name; two workspace kinds for children of more than one kind, and a
+// The lists probe's Selections (`useSelection`'s cases in `lists-page.test.ts`): the plain workspaces right in a
+// workspace touched after the screen's `since`, by name, and every plain workspace below one grouped by where it is; two workspace kinds for children of more than one kind, and a
 // session kind for the agents picker. Registered by the probe's server facet, named by its page.
 
 import { defineSelection, defineWorkspace, obj, Plain, touchedSince } from "@earendil-works/p4/v1";
@@ -14,6 +14,14 @@ export const ProbeSession = defineWorkspace("lists-probe.session", {
 	agent: true,
 	makers: "anyone",
 	input: obj({}),
+});
+
+/** Every plain workspace below a workspace, grouped by where it is, by name: a list ordered by place. */
+export const ByPlace = defineSelection("lists-probe.by-place", {
+	kinds: [Plain],
+	depth: "below",
+	group: "where",
+	sort: [{ by: "name", dir: "asc" }],
 });
 
 /** The plain workspaces right in a workspace touched after the screen's `since`, by name. */
