@@ -302,6 +302,12 @@ the harness, the coding tools and a subagent tool: never compare the two.
   present there: its opening (to its first page) 94.9 ms (75.9 on b5f4a6331), a session archived until the open fold
   shows it 78.9 ms (each a read of the three statements and the judging), and the heap the open fold holds 1.5 MiB after
   full collections (about 150 bytes per archived child: its row in the fold's source; nothing while closed).
+- **The machines** (`bench/environments.ts`, ERNDL-1261): in a team where the person gets answers for 200 things beside
+  4 machines, `Machines { workspace }`'s first value, the Agents' Work withheld on a machine until an open picker shows
+  it (the picker is one derive over the World's answers: no query runs, counted), the heap one open picker holds (per
+  picker, 100 open), and the machine part's `env` per call on a worker beside a direct `new NodeExecutionEnv`. Targets:
+  a tick change in well under a millisecond; an open picker under 2 KiB beyond Chord's own; `env` within a microsecond
+  of the direct call. No numbers yet: the daily run on main records them.
 - **The address** (`bench/route.ts`, ERNDL-1254): a navigation as the page makes it, the address parsed into a route
   and its target's address formatted back, over target §21's table of addresses, in navigations per second and heap
   bytes allocated per navigation; `--app p3` runs p3's own `routeOf` and `targetPath` (copied into
