@@ -36,7 +36,7 @@ cards.*
 <div class="win">
   <div class="bar"><span class="crumbs">Pi › Coding › p3 › <b>Deploy fix</b></span><span class="who">Anna</span></div>
   <div class="body">
-    <div class="row"><span class="input">gpt-5.5 ▾</span> <span class="chip">This device: ~/p3-release</span> <span class="btn">Settings</span></div>
+    <div class="row"><span class="input">gpt-5.5 ▾</span> <span class="chip">This device: /home/anna/p3-release</span> <span class="btn">Settings</span></div>
     <div class="row"><b>Anna</b> Run the release build in ~/p3-release and tell me what fails.</div>
     <div class="row"><span class="badge k-machine">→</span> Moved to /home/anna/p3-release <span class="muted">· location_move</span></div>
     <div class="row"><span class="badge k-machine">$</span> npm run build <span class="muted">· bash · exit 1</span></div>
@@ -55,7 +55,7 @@ leaves alone aren't sent, so the server fills them from the same defaults.*
   <div class="sheet">
     <div class="h">New session in p3</div>
     <div class="row">Model <span class="input">gpt-5.5 ▾</span> <span class="muted">from p3's defaults</span></div>
-    <div class="row">Where <span class="input">This device ▾</span> <span class="input">~/p3-things</span> <span class="muted">from p3's defaults</span></div>
+    <div class="row">Where <span class="input">This device ▾</span> <span class="input">/home/anna/p3-things</span> <span class="muted">from p3's defaults</span></div>
     <div class="row">Who sees it <span class="input">Private ▾</span> <span class="muted">default: shared</span></div>
     <div class="row"><span class="btn primary">Start</span></div>
     <div class="note">Anna picked Private for "Rotate keys": only that field is sent. People from above don't see it at all.</div>
@@ -595,10 +595,10 @@ toolCard(self, "location_move", {
 ## What happens when ...
 
 **Anna starts Deploy fix and Leo looks.**
-1. Anna presses "+" on p3. The sheet shows p3's defaults: gpt-5.5, This device, `~/p3-things`, shared. She changes
-   nothing and presses Start. The input is `{}`.
-2. `making` reads p3's nearest defaults as the server: gpt-5.5, location This device, `~/p3-things`, shared. Anna has
-   Use on This device, so the start is `at` that folder. `requires` names her Use and the model.
+1. Anna presses "+" on p3. The sheet shows p3's defaults: gpt-5.5, This device, `/home/anna/p3-things`, shared. She
+   changes nothing and presses Start. The input is `{}`.
+2. `making` reads p3's nearest defaults as the server: gpt-5.5, location This device, `/home/anna/p3-things`, shared.
+   Anna has Use on This device, so the start is `at` that folder. `requires` names her Use and the model.
 3. `making` names A with that model and location; A's `making` writes A's row. One commit writes S and A, puts Anna
    and S's agent party in, gives Anna every workspace tick in S, and A its defaults: Everyone here Read and Send,
    guests Read, the agents `configure` and `archive`, Anna every tick.

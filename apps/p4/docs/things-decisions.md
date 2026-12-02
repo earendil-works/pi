@@ -1804,7 +1804,10 @@ builds it.
      - **Native code per kind on the worker:** `MachineEnvs` (`environments.envs`), the owner's registry of each machine
        kind's execution environment, keyed by kind (the first by plugin name keeps a kind, the second is reported); the
        owner's one interface-wide part gives `env` and the line saying where tools run, never naming a kind: a held
-       machine whose kind has no entry on the worker gives no environment. Rejected: the part checking a type by name
+       machine whose kind has no entry on the worker gives no environment. The published grant offers an environment,
+       the machine's reference decides at the call (live, with Work); the line names the machine and folder of the
+       request's own environment, which Durable resolves before the prompt (never the location read again), and says
+       commands cannot run when there is none, also with no machine held. Rejected: the part checking a type by name
        (p3's), which a second machine plugin would have to edit.
      - **The picker is whole, over `givesTo`:** `Machines { workspace }` derives its rows from what the workspace gives
        the caller and the Agents party, keeping the things whose kind implements the interface (an uninstalled kind

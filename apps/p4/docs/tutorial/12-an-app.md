@@ -1023,9 +1023,9 @@ Its `messages.ts` holds `active: "Active sessions"` and `more: "More"`.
 2. The same commit makes Coding's coding tools and subagents, fixed in Coding. Anna makes its Defaults, Base
    instructions and Skills from its settings screen and links her login; what comes from Pi (This device, the vault)
    reaches it from above.
-3. Anna presses "New project" in Coding: `ProjectMake` hands `{ folder: "~/p3-things", machine }`, which nothing reads
-   yet (open, above). The commit makes p3 with Project's default ticks. On p3's screen she presses "Override here" on
-   the defaults row (that folder, This device) and makes Project rules.
+3. Anna presses "New project" in Coding: `ProjectMake` hands `{ folder: "/home/anna/p3-things", machine }`, which
+   nothing reads yet (open, above). The commit makes p3 with Project's default ticks. On p3's screen she presses
+   "Override here" on the defaults row (that folder, This device) and makes Project rules.
 
 **Leo opens the coding app.** Anna put Leo into Coding by name (chapter 6), so he is present there. The view's
 `workspace` is Coding. His rail lists p3 and pi-mono; in p3 his sessions and Anna's shared ones, with marks, and Anna's

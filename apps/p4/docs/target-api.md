@@ -789,8 +789,8 @@ checked in the types and again at runtime, in `defineThing` and in every `Kind.e
   plugin, so the lookup answers none, as the hold does.
 - **Worker native code too:** `MachineEnvs` (`environments.envs`, `/v1/worker`) holds each machine kind's
   `{ kind, env(thing, location, ctx) }`, contributed by its worker facet; the owner's interface-wide part asks the entry
-  of a held machine's kind (held with Work) for `env`, so it never names a kind, and a kind without an entry on the
-  worker gives no environment (an SSH host until its worker side exists, section 25). The first by plugin name keeps a
+  of a held machine's kind for `env` (offered while the published grant has Work; the machine's reference, live with
+  Work, decides at the call), so it never names a kind, and a kind without an entry on the worker gives no environment (an SSH host until its worker side exists, section 25). The first by plugin name keeps a
   kind; the second is reported.
 - **Lists:** `thingsSourceOf(self, { workspace, caller, of: MachineV1 })` (ERNDL-1427, planned) lists the things
   of every kind implementing the interface, `{ of: SshHost }` one kind's; list filters take `of` the same way (section
@@ -2549,7 +2549,7 @@ what happens to main's.
 | server | `serveThingReferences` (`things.thing-references`) | a plugin's stored choices naming things (a location's machine, a model's login), counted for a move's report (section 8; ERNDL-1343, planned) (new) | |
 | server | `Http` (`chord.http`) | HTTP routes and CSP (terminal attach, file transfers) | kept |
 | server | `MachineHosts` (`environments.hosts`) | a machine's connected host, read by Files and Terminals (ERNDL-1262, planned) | kept, fed by each machine kind's resolver |
-| server | `TerminalHosts` (`environments.terminals`) | the terminal daemon's host | kept, private to environments and terminals |
+| server | `TerminalHosts` (`environments.terminals`) | the terminal daemon's host (ERNDL-1263, planned) | kept, private to environments and terminals |
 | server | `SignInProviders` (`sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (new) | |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |
 | server | `p4.server-commands`, `p4.link-opened`, `p4.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `p4 apply` and the owner's `control.plugins` (section 21) call the base's one apply path | kept |
@@ -2663,7 +2663,7 @@ sessions below:
 ```
 Pi
 └ Coding (coding.coding)       coding tools, subagents (fixed); logins, base instructions, skills, defaults
-  ├ p3 (coding.project)        defaults (folder ~/p3-things), project rules
+  ├ p3 (coding.project)        defaults (folder /home/anna/p3-things), project rules
   │ ├ Deploy fix (sessions.session)   the agent thing (fixed); notes and terminals made while working
   │ └ ERNDL-1193 (sessions.session)
   └ pi-mono (coding.project)

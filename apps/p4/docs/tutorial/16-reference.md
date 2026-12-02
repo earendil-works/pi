@@ -34,7 +34,7 @@ builds them (the target API marks them the same way).
       <div class="note">useWorldView over the app's registered views, SessionMark; "+" is useMakeIn when mayMake</div>
     </div>
     <div class="main">
-      <span class="input">claude-sonnet-4-5 ▾</span> <span class="chip">~/p3-things</span>
+      <span class="input">claude-sonnet-4-5 ▾</span> <span class="chip">/home/anna/p3-things</span>
       <div class="note">ModelPicker over useSessionModels; setModel behind Configure on the agent thing (its one row in useThings)</div>
       <div class="row"><span class="badge">$</span> bash · npm run check</div>
       <div class="row"><span class="badge k-notes">N</span> Changed · Deploy notes</div>
@@ -192,12 +192,13 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `people_manage`, `ticks_set` | Manage people, Manage ticks, for an agent holding them | [13](13-super-admin.md) |
 
 Registries a facet contributes to (one value per registry, an array for several entries): `Preferences`, `Http`,
-`MachineHosts` and `TerminalHosts` (planned), the CLI and runner registries (server); `Translations` (server, page);
-`pluginTitle`, `Components` (page); `HarnessPlugins`, `MachineEnvs` (worker); an app's own `defineRegistry`. The helpers collect their calls into a
-facet's one contribution: `thingPage`, `workspacePage`, `interfaceHeading`, `interfaceViews`, `personView`,
-`groupView`, `workspaceView`, `homeView`, `preferenceView`, `toolCard` (page), `thingHarness` (worker, a kind's or an
-interface's). `thingServer`, `workspaceServer` and `thingInterface` contribute each kind, workspace kind or interface
-from an object of its own (`<name>.kind`); a second plugin serving the same name fails to load.
+`MachineHosts` and `TerminalHosts` (with Files and Terminals: ERNDL-1262, ERNDL-1263, planned), the CLI and runner
+registries (server); `Translations` (server, page); `pluginTitle`, `Components` (page); `HarnessPlugins`, `MachineEnvs`
+(worker); an app's own `defineRegistry`. The helpers collect their calls into a facet's one contribution: `thingPage`,
+`workspacePage`, `interfaceHeading`, `interfaceViews`, `personView`, `groupView`, `workspaceView`, `homeView`,
+`preferenceView`, `toolCard` (page), `thingHarness` (worker, a kind's or an interface's). `thingServer`,
+`workspaceServer` and `thingInterface` contribute each kind, workspace kind or interface from an object of its own
+(`<name>.kind`); a second plugin serving the same name fails to load.
 
 ## Fine print: bounds and exact rules
 
