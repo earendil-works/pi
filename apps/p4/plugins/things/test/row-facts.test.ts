@@ -387,6 +387,30 @@ describe("a fact write and the summary in use", () => {
 			[{ title: "first" }, 1],
 		);
 	});
+
+	it("one staged for a summary whose kind came back to it, another in use meanwhile, is refused at its turn", async (t) => {
+		const thing = await noted();
+		await setRowFacts(things, Noted, { row: thing, summary: { title: "first" } }, context);
+		t.mock.method(console, "error", () => {});
+		const set = RowFacts.prototype.set;
+		t.mock.method(RowFacts.prototype, "set", async function (this: RowFacts, ...args: Parameters<typeof set>) {
+			const staged = await set.apply(this, args);
+			// Between the body and its commit step: v2 comes in use, then the kind declares v1 again (the very
+			// declaration the write was staged from, refused as lower: v2 stays in use).
+			await w.reload(PLUGIN, context, notedFacet(Noted.evolve((e) => e, { summary: NotedV2 })));
+			await inUseAt(Noted.name, 2);
+			await w.reload(PLUGIN, context, notedFacet(Noted));
+			const kinds = await w.host.registry(ThingKinds, context);
+			await until(kinds, (table) => table.get(Noted.name)?.value.summary === NotedV1, context);
+			return staged;
+		});
+		await refused(setRowFacts(things, Noted, { row: thing, summary: { title: "stale" } }, context));
+		assert.equal(engine.views.summaryIn(Noted.name), NotedV2);
+		assert.deepEqual(
+			[factsOf("things", thing).summary, factsOf("things", thing).summaryVersion],
+			[{ title: "first" }, 1],
+		);
+	});
 });
 
 describe("a fact write while the store's registry handler is busy", () => {
