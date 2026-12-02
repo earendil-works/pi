@@ -182,9 +182,9 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "a close while its sheet is opening leaves no entry",
 		file: "src/api/v1/sheet.ts",
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
-		find: "if (this.#opening?.startsWith(`${owner}:`)) {\n\t\t\tthis.#close(this.#stack.length);",
+		find: "if (this.#opening?.key.startsWith(`${owner}:`)) {\n\t\t\tthis.#close(this.#stack.length);",
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text it becomes, a template literal there.
-		replace: "if (this.#opening?.startsWith(`${owner}:`) && false) {\n\t\t\tthis.#close(this.#stack.length);",
+		replace: "if (this.#opening?.key.startsWith(`${owner}:`) && false) {\n\t\t\tthis.#close(this.#stack.length);",
 		tests: ["test/sheet.test.ts", `${C}/test/history-moves.test.ts`],
 	},
 	{
@@ -240,8 +240,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "one sheet opens at a time",
 		file: "src/api/v1/sheet.ts",
-		find: "if (this.#opening !== undefined || this.isOpen(key)) return;",
-		replace: "if (this.isOpen(key)) return;",
+		find: "\t\tif (this.#opening !== undefined) {\n\t\t\tended?.();\n\t\t\treturn;\n\t\t}\n",
+		replace: "",
 		tests: ["test/sheet.test.ts", `${C}/test/history-moves.test.ts`],
 	},
 	{
