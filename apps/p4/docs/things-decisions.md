@@ -1486,3 +1486,17 @@ problem and recommendation.
      the first read showed one page only), building every offered agent per search (25 to 60 ms a keystroke at team
      50). Every list taking a typed query takes it the same way (`LinkableList` too, which stays live of the words
      searched last). The owner's offer: every person and group, and the agents as anyone else gets them.
+
+## Answers carry what their ticks give (ERNDL-1379, 2026-12-02)
+
+193. DECIDED (Mario, 2026-12-02: "isn't that 'a tick gives another tick' functionality general ... so granted gives
+     the set of actually granted state/events/methods/flags?"): **every answer the things layer hands out lists the
+     ticks given and every tick they give.** Problem: Chord's `granted` is already that closure, but an answer read as
+     data (`things.answerOf`, `givesTo`, `Gives`, `SessionAgent`) listed only the ticks given directly, so a worker
+     checking `answer.ticks.includes("read")` refused a notes Write holder, whom Write gives Read (item 190). Options:
+     close only the answers some reader needs (the Agents party's, then `SessionAgent`'s: one list per reader that
+     drifts), or close every answer once in the rules (the kind's tick graph, computed once per kind). Taken: every
+     answer closed where it is made, the owner's, a guest's and the agents' alike; admission is unchanged (Chord closing
+     a closed set changes nothing). A guest's ticks are the kind's `guests` defaults capped by what Everyone has in
+     effect there, the closure included: with Everyone's Read withheld and Write given, the guests keep Read. Code
+     checks access through a reference's `granted`; an answer read as data is already complete.

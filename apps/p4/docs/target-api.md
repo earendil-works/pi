@@ -411,9 +411,10 @@ thingServer(host, NotesKind, {
 - **Calls naming another thing** (Files and Terminals name a machine) check the caller's ticks there with
   `givesTo(self, workspace, caller)` (live) or `things.answerOf(...)` (now). A stream that must end when the caller
   loses a tick holds `abortWhenLost(ref, member, controller, ctx)`.
-  On ERNDL-1379's branch: an answer read as data (`things.answerOf`, `givesTo`, `SessionAgent`) lists the ticks given
-  with every tick they give, as a reference's `granted` does (Write given: `["read", "write"]`); check access through
-  `granted`, never by expanding an answer by hand.
+- **Check access through a reference's `granted`;** an answer read as data (`things.answerOf`, `givesTo`,
+  `SessionAgent`) is already complete: its `ticks` are the ticks given with every tick they give, as `granted` holds
+  them. Notes with Write given answer `["read", "write"]`, so `answer.ticks.includes("read")` holds for a Write holder
+  and nobody expands the set by hand.
 - **Events** come from one source every caller's object shares, as main's canvas motion (`BoardMotion`) does: a
   `local` per thing declares the member with Chord's `event(Vote)`, its server object makes the source with
   `self.events<Vote>()` and emits with `.emit(value)`; each caller's object hands out that reference's member
@@ -1336,7 +1337,7 @@ How `making` resolves the input:
   stops offering the tool.
 - **Inviting into a session** is Manage people, as for any workspace. Members count as "everyone here" (Read and Send
   by default). A guest gets the share's guest grant (A's `guests` default, Read), capped per tick: a guest has a
-  tick only if Everyone here has it (on ERNDL-1379's branch: has it in effect). A withholding still applies.
+  tick only if Everyone here has it in effect. A withholding still applies.
 
 ### A is served on the server
 
@@ -1534,13 +1535,13 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   check for a group, and that a workspace-managed group's subtree holds the invite's workspace. A redemption does all
   the link says or nothing: a member is put in by name (an entry they have is kept); a guest joins the workspace's own
   **Guests group**, an outside group the workspace manages (made and put in at its first guest; never Everyone here, and
-  no tick rows of its own: its ticks are each kind's `guests` ticks, capped per tick by Everyone here; on ERNDL-1379's
-  branch by what Everyone here has in effect). While its manager has taken the Guests group out of the workspace, guest
-  links are refused (putting it back would bring back every guest it held); putting it in again re-enables them. A link
-  whose group is gone is refused, and a group's removal takes the links naming it. What an invite puts in and the
-  memberships it writes are its maker's acts: by hand (`manual`) for a person or an agent, so removing them leaves the
-  people they brought in; an automated source's own (a share's), taken back with it. A source's cleanup takes the links
-  it made, a removed person's go with them, and a removed workspace's go with it.
+  no tick rows of its own: its ticks are each kind's `guests` ticks, capped per tick by what Everyone here has in
+  effect). While its manager has taken the Guests group out of the workspace, guest links are refused (putting it back
+  would bring back every guest it held); putting it in again re-enables them. A link whose group is gone is refused, and
+  a group's removal takes the links naming it. What an invite puts in and the memberships it writes are its maker's
+  acts: by hand (`manual`) for a person or an agent, so removing them leaves the people they brought in; an automated
+  source's own (a share's), taken back with it. A source's cleanup takes the links it made, a removed person's go with
+  them, and a removed workspace's go with it.
 - **What people see of people** (picker, Who is here, `WhoMay`, group members) is checked on the server before search,
   sort and serialization: the picker offers the parties present where the caller sees people (and, for a put-in into
   a workspace, the groups it manages, also put in nowhere: a Guests group taken out is put back so); guests see no
@@ -1730,8 +1731,10 @@ function RobotTalkers({ robot, agent }: { robot: string; agent: string }) {
 }
 ```
 
-Server code of other plugins reads, never writes: `things.answerOf({ workspace, thing, caller }, ctx)`. The server
-writes (`setTick`, `setTicks`, which replaces every row of one source, all or none) are the things plugin's own.
+Server code of other plugins reads, never writes: `things.answerOf({ workspace, thing, caller }, ctx)`, whose `ticks`
+are what the caller has in effect: the ticks given and every tick they give (Write given: `["read", "write"]`), as Who
+may's `effective` and a reference's `granted` count them (section 4). The server writes (`setTick`, `setTicks`, which
+replaces every row of one source, all or none) are the things plugin's own.
 
 On ERNDL-1379's branch: a `WhoMay` line also has `unnamed` (an agent the reader may not name: `label` `""`, worded "an
 agent" by the page, ordered after the named parties), a cell's `effective` counts every tick the party's ticks give,

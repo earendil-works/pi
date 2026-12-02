@@ -3174,10 +3174,24 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/picker.test.ts`],
 	},
 	{
-		rule: "the Agents party's answer carries every tick its ticks give",
-		file: `${T}/access-rules.ts`,
-		find: '\t\t\tconst answer = answerOf(given, counted, kinds, depth, row);\n\t\t\treturn answer !== undefined && who.asker.kind === "agents" ? agentsAnswer(answer, kinds) : answer;',
-		replace: "\t\t\treturn answerOf(given, counted, kinds, depth, row);",
+		rule: "every answer carries every tick its ticks give, for every caller",
+		file: `${T}/rules.ts`,
+		find: "const closed = [...effectiveTicks(kind, ticks, kinds)].sort();",
+		replace: "const closed = [...ticks].sort();",
+		tests: [`${T}/test/who-may-lines.test.ts`, `${T}/test/world.test.ts`],
+	},
+	{
+		rule: "a guest's ticks are capped by what Everyone has in effect, the ticks Everyone's ticks give included",
+		file: `${T}/rules.ts`,
+		find: "const everyone = effectiveTicks(given.kind, given.ticks.get(EVERYONE) ?? NO_NAMES_SET, kinds);",
+		replace: "const everyone = given.ticks.get(EVERYONE) ?? NO_NAMES_SET;",
+		tests: [`${T}/test/who-may-lines.test.ts`],
+	},
+	{
+		rule: "a cell's own ✕ leaves its party's other rows of that tick no route",
+		file: `${T}/who-may-lines.ts`,
+		find: "const withheld = table.manual.get(line.key)?.get(tick)?.gives === false;",
+		replace: "const withheld = false;",
 		tests: [`${T}/test/who-may-lines.test.ts`],
 	},
 	{

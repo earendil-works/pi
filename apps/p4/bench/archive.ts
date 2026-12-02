@@ -5,10 +5,13 @@
 // part of that commit (`World.apply`, timed around it), and a session's report queued behind it (a fact write issued as
 // the archive starts: until it answers); then, each session archived one by one, the archived fold of the project as a
 // member sees it: its opening (to the first page: three statements read and judged) and a change reaching it (one more
-// session archived: until the fold shows it first). Run from apps/p4 with Node 26, through heavy.sh bench:
+// session archived: until the fold shows it first), and the heap the open fold holds (after full collections, its
+// source's rows: every visible archived child). Run from apps/p4 with Node 26, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/archive.ts
 
 import { mock } from "node:test";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import {
 	ChildrenList,
 	type CommitChanges,
@@ -27,6 +30,19 @@ const results = benchResults("archive");
 const SESSIONS = results.runs(10_188, 300);
 const ROUNDS = results.runs(5, 2);
 const BY: Source = { kind: "plugin", plugin: "bench" };
+
+// The fold's heap is read after full collections, as `bench:compare` runs the bench without flags.
+setFlagsFromString("--expose-gc");
+const gc = runInNewContext("gc") as () => void;
+
+/** The heap in bytes once settled: full collections, a turn of the event loop after each. */
+async function heap(): Promise<number> {
+	for (let i = 0; i < 6; i++) {
+		gc();
+		await new Promise((resolve) => setImmediate(resolve));
+	}
+	return process.memoryUsage().heapUsed;
+}
 
 // The World's part of each commit, timed around `World.apply` (no recorder: it keeps a record per add, and the seed
 // makes tens of thousands of commits).
@@ -94,10 +110,12 @@ for (const id of sessions) await store.setArchived({ parent: project, thing: id,
 const principal: P4Principal = { kind: "person", id: member, name: "Member" };
 const opens: number[] = [];
 const changes: number[] = [];
+const held: number[] = [];
 let shown = 0;
 for (let round = 0; round < ROUNDS; round++) {
 	await w.host.root(
 		async (ctx) => {
+			const before = await heap();
 			const started = performance.now();
 			const fold = await ctx.get(ChildrenList, {
 				view: `fold-${round}`,
@@ -108,6 +126,7 @@ for (let round = 0; round < ROUNDS; round++) {
 			(await fold.list.watch(ctx)).start(async () => {});
 			await until(fold.list, (list) => list !== undefined && list.rows.length > 0, ctx);
 			opens.push(performance.now() - started);
+			held.push((await heap()) - before);
 			// One more session archived, named to sort before every other (each round's before the last's): until the fold
 			// shows it first.
 			const next = await session(project, `!${String(ROUNDS - round).padStart(3, "0")}`);
@@ -124,6 +143,7 @@ for (let round = 0; round < ROUNDS; round++) {
 }
 results.time("the archived fold of the largest project: its opening", opens);
 results.time("the archived fold of the largest project: a session archived, until shown", changes);
+results.memory("the archived fold of the largest project: the heap it holds while open", held);
 results.count("the archived fold of the largest project: its first page's rows", [shown]);
 await w.close(context);
 await results.write();
