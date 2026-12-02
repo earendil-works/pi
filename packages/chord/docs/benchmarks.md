@@ -2133,7 +2133,7 @@ are skipped), B = rw-1320 `301c05f08` (review round 2).
   constant, 1 µs); a cache by the options' content would compare them by serializing them, which the code rules refuse
   (accepted, D286).
 
-## Cached tables (ERNDL-1354, ERNDL-1380, ERNDL-1382)
+## Cached tables (ERNDL-1354, ERNDL-1380, ERNDL-1382, ERNDL-1390)
 
 `test/bench/cache.ts`: a links table of the things layer's shape (UUID workspaces and things, a path, a sort), cached
 with the access model's indexes (by workspace, by thing, under a path, ordered by sort per workspace). Per run: the load
@@ -2249,3 +2249,26 @@ once). One run each, slayer, Node 24.4.1, source layout, `heavy.sh bench` (CPUs 
   statement, and no read-back, so D's read-back leaves it as it was; `heavy.sh bench`, peak 1-minute load 10.6;
   `node --max-old-space-size=8192 … test/bench/cache.ts 2000000 1000 load`, the first three sections only; log
   `/tmp/rework/1382/bench/final/rw-1382-e1c762262-2M.log`): 6,884 ms, 487 B a row (about 974 MB held).
+
+**Archived rows leaving a cache (ERNDL-1390)**, the `archive` section: the World's tables' shapes (workspaces with
+their ordered index `recent`, things, links, members, ticks, switches), each with `archivedAt` and a cache keeping
+only `archivedAt = 0` (the flag not cached). The proof's largest project, 10,188 sessions of 12 rows each (122,256
+rows), is archived by one commit of a bulk `updateWhere` per table, beside 122,256 live rows of another project, and
+unarchived by the same update back to 0; 3 rounds. One run, slayer, Node 24.4.1, source layout, `heavy.sh bench`
+(CPUs 0-7, peak 1-minute load 13.8), rw-1390 `759795d23` (log `/tmp/rework/1390/bench/rw-1390-759795d23.log`, its
+first line naming the commit and Node; `test/bench/cache.ts 200000 1000 archive`).
+
+| round | archive commit | a keyed write behind it waited | unarchive commit | a keyed write behind it waited |
+| --- | --- | --- | --- | --- |
+| 1 | 753 ms | 752 ms | 732 ms | 731 ms |
+| 2 | 684 ms | 683 ms | 744 ms | 742 ms |
+| 3 | 742 ms | 741 ms | 834 ms | 833 ms |
+
+- One archive of the largest project takes 0.68-0.75 s in one commit, about 6 µs a row (read-back, adoption, the
+  ordered index's 10,188 splices moving 198 MB of slots), and a write queued behind it waits that long: the store's
+  queue is held for the commit. Unarchiving takes 0.73-0.83 s.
+- Each archive lets go of 122,256 rows and 30,567 interned values (61,141 to 30,574), 20.5-26.3 MB of heap after
+  collection (about 170-215 B a row); unarchiving takes them back.
+- An earlier run without the ordered index (rw-1390 `1f5b88462`, `/tmp/rework/1390/bench/rw-1390-1f5b88462.log`:
+  0.67-0.74 s) is superseded: the World's workspaces have that index.
+- Chord's part only: the World's own apply on top of the commit is ERNDL-1379's to measure.
