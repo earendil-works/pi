@@ -157,9 +157,11 @@ and restarts nothing. Never edit the checkout's own base files in a test.
 6. **Counted work:** Chord counts its work as metrics (`chord.query.runs`, `chord.query.probes`, `chord.link.*`);
    assert them per common action through the in-memory telemetry adapter (the topology's `count`). Model
    (`test/topology.test.ts`): what a hold of a session's worker costs; p3's `apps/p3/test/topology.test.ts` has more
-   ("a rename runs only the reads that show the renamed session"). The things layer's access index counts its reads
-   (`things.access.reads`, pages) and their rows (`things.access.rows`): a cost that grows with the tree, not with the
-   change, shows in rows (`plugins/things/test/group-object.test.ts`, "what a group view costs").
+   ("a rename runs only the reads that show the renamed session"). The things layer's World counts its work: the views
+   it asks (`things.world.asks`), the answers and lists it computes (`things.world.computes`, `things.world.lists`), the
+   facts it patches by key (`things.world.patches`), the archived folds it reads (`things.world.archived`) and the
+   picker's reads (`things.picker.reads`): a cost that grows with the tree, not with the change, shows there
+   (`plugins/things/test/group-object.test.ts`, "what a group view costs").
 7. **GC:** every cache is a `WeakMap`, and nothing holds what it was keyed by; drop its owner, collect, assert the
    entry is gone (`collected` of `test/until.ts`):
 
