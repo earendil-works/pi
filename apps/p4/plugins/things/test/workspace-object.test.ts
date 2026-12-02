@@ -857,6 +857,39 @@ describe("archiving a workspace right below (`archiveWorkspace`, Link in the par
 		});
 	});
 
+	it("waits for a `made` running in the subtree also when the thing it made is linked live elsewhere (Astra, round 8)", async () => {
+		const team = await plain(pi, "Team");
+		const a = await plain(team, "A");
+		const b = await plain(team, "B");
+		const gate = Promise.withResolvers<void>();
+		MADE.madeGate = gate.promise;
+		const calls = MADE.calls;
+		try {
+			const shared = await store.make(
+				{ kind: Seeded.name, name: "Shared", workspace: a, input: {}, by: BY },
+				context,
+			);
+			await eventually(
+				() => MADE.calls,
+				(n) => n === calls + 1,
+			);
+			// Its link at B keeps the thing live; its hook still runs in A.
+			await store.link({ workspace: b, thing: shared }, context);
+			await refused(
+				store.setArchived({ parent: team, thing: a, archived: true }, context),
+				"invalid",
+				"stillMaking",
+			);
+		} finally {
+			gate.resolve();
+			MADE.madeGate = undefined;
+		}
+		await until(store.madePending, (pending) => pending.length === 0, within("made", context));
+		assert.deepEqual(await store.setArchived({ parent: team, thing: a, archived: true }, context), {
+			archived: true,
+		});
+	});
+
 	it("makes it unreadable until restored: holders at and below it, of the workspaces and their things, denied as if it were none; restored, the same holds let in again", async () => {
 		const team = await plain(pi, "Team");
 		const kids = await plain(team, "Kids");

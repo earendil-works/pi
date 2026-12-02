@@ -2070,6 +2070,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
+		rule: "an archive waits for a `made` whose hook runs in its subtree, wherever the made thing is linked",
+		file: `${T}/pending-makes.ts`,
+		find: 'workspaces.has(run.args.of === "workspace" ? run.args.thing : run.args.workspace)),',
+		replace: "workspaces.has(run.args.thing)),",
+		tests: [`${T}/test/workspace-object.test.ts`],
+	},
+	{
 		rule: "target §8: `archiveWorkspace` takes a workspace right below only",
 		file: `${T}/archive.ts`,
 		find: 'if (found.kind !== "archive" || line === undefined || line.parent !== parent || parent === "") {',

@@ -173,7 +173,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const treeKinds: TreeKinds = { kind: kindOf, find: kindItem, workspaceKind };
 		const tree = new TreeWrites(t, caches, treeKinds, grants, cleanup);
 		// A make still to run `made` holds its subtree's archive back (set once the make jobs are declared, below).
-		const archive = new ArchiveWrites(t, caches, (ids) => pendingRun.makingIn(ids));
+		const archive = new ArchiveWrites(t, caches, (workspaces, things) => pendingRun.makingIn(workspaces, things));
 		const invites = new InviteWrites(t, caches, tree, people);
 		const marksRegistry = self.registry(ThingMarks);
 		const worldViewsRegistry = self.registry(WorldViews);

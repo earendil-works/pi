@@ -60,14 +60,18 @@ type Restoring =
 export class ArchiveWrites {
 	readonly #t: Tables;
 	readonly #c: Caches;
-	readonly #making: (ids: ReadonlySet<string>) => boolean;
+	readonly #making: (workspaces: ReadonlySet<string>, things: ReadonlySet<string>) => boolean;
 
 	/**
-	 * Writes in `t`, reading the live rows from `c`; `making` tells whether a committed make of any of the ids (workspaces
-	 * or things) has not run its `made` yet (an archive waits for it: its hook would make things in a workspace nobody
+	 * Writes in `t`, reading the live rows from `c`; `making` tells whether a committed make whose `made` has not run yet
+	 * acts in the workspaces or on the things (an archive waits for it: its hook would write in a workspace nobody
 	 * holds).
 	 */
-	constructor(t: Tables, c: Caches, making: (ids: ReadonlySet<string>) => boolean) {
+	constructor(
+		t: Tables,
+		c: Caches,
+		making: (workspaces: ReadonlySet<string>, things: ReadonlySet<string>) => boolean,
+	) {
 		this.#t = t;
 		this.#c = c;
 		this.#making = making;
@@ -178,7 +182,7 @@ export class ArchiveWrites {
 				if (!linkedOutside(c, thing, inside)) things.push(thing);
 			}
 		}
-		return { kind: "archive", workspaces, things, making: this.#making(new Set([...workspaces, ...things])) };
+		return { kind: "archive", workspaces, things, making: this.#making(inside, new Set(things)) };
 	}
 
 	/**
