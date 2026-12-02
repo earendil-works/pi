@@ -50,8 +50,12 @@ type Marker = { readonly key: string; readonly depth: number; readonly base: str
 /** An open sheet: its key, its entry's (the Navigation API's key of that history entry) and what runs when it ends. */
 type Open = { readonly key: string; readonly entry: string; readonly ended: (() => void) | undefined };
 
-/** A sheet asked to open and not shown yet: its key and what runs when it ends. */
-type Opening = { readonly key: string; readonly ended: (() => void) | undefined };
+/**
+ * A sheet asked to open and not shown yet: its key, what runs when it ends, and its stage: `queued` (its push waits
+ * in the history owner's queue), `pushed` (its entry is the page's, its sheet waiting for the paint). Shown, it is an
+ * `Open` of the stack. The stage is set where it changes (the landing on its entry), never inferred.
+ */
+type Opening = { readonly key: string; readonly ended: (() => void) | undefined; stage: "queued" | "pushed" };
 
 /**
  * The page's open sheets, bottom first, and their history entries: the entry of the sheet at stack index `i` has
@@ -64,9 +68,9 @@ export class SheetCoordinator {
 	#stack: readonly Open[] = [];
 	/** The base entry's key while a sheet is open or opening. */
 	#base = "";
-	/** The sheet asked to open and not shown yet, and while it is, how to cancel its push (true when it hadn't run). */
+	/** The sheet asked to open and not shown yet, and while it is, how to take its push out of the queue. */
 	#opening: Opening | undefined;
-	#cancel: (() => boolean) | undefined;
+	#cancel: (() => void) | undefined;
 	#version = 0;
 	readonly #listeners = new Set<() => void>();
 
@@ -111,7 +115,7 @@ export class SheetCoordinator {
 		}
 		const { navigation } = this.#window;
 		// Set first: an idle owner pushes at once, and the landing on its entry must know it as this one's.
-		const opening: Opening = { key, ended };
+		const opening: Opening = { key, ended, stage: "queued" };
 		this.#opening = opening;
 		this.#cancel = this.#history.pushSheet(
 			(state) => {
@@ -174,9 +178,11 @@ export class SheetCoordinator {
 	 */
 	#close(to: number): void {
 		const opening = this.#opening;
-		// `#cancel` is set whenever a sheet is opening: `pushSheet` answers it before anything can close it (it is set
-		// after `#opening` only because an idle owner pushes inside that call, and the landing must know the key).
-		const pushed = opening !== undefined && !this.#cancel!();
+		// A queued opening's push leaves the queue (a navigation may have dropped it already). `#cancel` is set while an
+		// opening is queued: `pushSheet` answers it before anything can close it (it is set after `#opening` only because
+		// an idle owner pushes inside that call, and the landing must know the key).
+		if (opening?.stage === "queued") this.#cancel!();
+		const pushed = opening?.stage === "pushed";
 		if (opening !== undefined) this.#opened();
 		if (to < this.#stack.length || pushed) {
 			const below = to === 0 ? this.#base : this.#stack[to - 1]!.entry;
@@ -205,7 +211,11 @@ export class SheetCoordinator {
 			this.#set([]);
 			return;
 		}
-		if (marker.key === this.#opening?.key) return;
+		if (marker.key === this.#opening?.key) {
+			// The opening's own push: its entry is the page's now, its sheet shows once painted.
+			this.#opening.stage = "pushed";
+			return;
+		}
 		const entry = this.#window.navigation.currentEntry!.key;
 		const shown = this.#stack[marker.depth - 1];
 		if (shown?.key === marker.key && shown.entry === entry) {
@@ -219,8 +229,8 @@ export class SheetCoordinator {
 	}
 
 	/**
-	 * Sets the open sheets, tells the history owner (what the page shows changed) and, once the operation has ended, the
-	 * subscribers and the openers of the sheets it closed (`ended`). Every update keeps a prefix of the stack or appends
+	 * Sets the open sheets, tells the history owner (what the page shows changed) and, once the operation has ended, each
+	 * subscriber and the openers of the sheets it closed (`ended`), each on its own. Every update keeps a prefix of the stack or appends
 	 * to it, so one of the same length is the same stack and the sheets closed are the old stack's rest.
 	 */
 	#set(stack: readonly Open[]): void {
@@ -229,9 +239,7 @@ export class SheetCoordinator {
 		this.#stack = stack;
 		this.#version += 1;
 		this.#history.changed();
-		this.#history.later(() => {
-			for (const changed of this.#listeners) changed();
-		});
+		for (const changed of this.#listeners) this.#history.later(changed);
 		for (const { ended } of gone) if (ended !== undefined) this.#history.later(ended);
 	}
 }

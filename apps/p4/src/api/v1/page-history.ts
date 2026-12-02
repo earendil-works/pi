@@ -9,13 +9,15 @@
 // by its key (`navigation.traverseTo`), the next move waiting for its commit. The API can't hold a move back until a
 // paint before it starts (Safari has no precommit handlers), so the paint wait and the pending moves are this file's.
 // A callback never runs while its operation is mid-update: a push's `painted` or `dropped`, a menu's close, a sheet's
-// `ended` and its subscribers' notices are collected (`later`) and called once the outermost operation (`operation`:
-// each of the owner's and the sheets' entry points, and the events they follow) has written all its state and queued
-// all its moves, so a callback starts from a coherent state and what it asks is queued after them, never erased. The
+// `ended` and each of its subscribers' notices are collected (`later`) and called once the outermost operation
+// (`operation`: each of the owner's and the sheets' entry points, and the events they follow) has written all its state
+// and queued all its moves, also when it threw, so a callback starts from a coherent state and what it asks is queued
+// after them, never erased. Each is called on its own: a throw is reported, the next is still called. The
 // sheets' closer is no callback but part of a navigation: its traversals queue before the navigation's push. Browser
 // only; the owner takes the window it works on, so its tests give it a recorded one.
 
 import { useEffect, useRef, useState } from "react";
+import { BACKGROUND_CONTEXT, reportError } from "./index.ts";
 
 /** What the owner uses of the page's Navigation API. */
 export type HistoryNavigation = {
@@ -139,16 +141,19 @@ export class PageHistory {
 	 */
 	operation<T>(operation: () => T): T {
 		this.#depth += 1;
-		const result = operation();
-		this.#depth -= 1;
-		if (this.#depth === 0) for (const callback of this.#later.splice(0)) callback();
-		return result;
+		try {
+			return operation();
+		} finally {
+			// Also when the operation threw (a history write the browser refused): its error goes on, the owner goes on.
+			this.#depth -= 1;
+			if (this.#depth === 0) for (const callback of this.#later.splice(0)) deliver(callback);
+		}
 	}
 
 	/** Calls `callback` once the current operation has ended; outside one, at once. */
 	later(callback: () => void): void {
 		if (this.#depth > 0) this.#later.push(callback);
-		else callback();
+		else deliver(callback);
 	}
 
 	/**
@@ -167,9 +172,9 @@ export class PageHistory {
 
 	/**
 	 * A sheet's entry over the current one (the same address); `after` learns whether it was painted or dropped. A
-	 * push still pending is dropped. Answers a cancel: true when the push hadn't run yet (nothing more happens).
+	 * push still pending is dropped. Answers a cancel, which takes the push out of the queue if it is still there.
 	 */
-	pushSheet(state: EntryState, after: AfterPush): () => boolean {
+	pushSheet(state: EntryState, after: AfterPush): () => void {
 		const move: Move = { kind: "push", url: undefined, state, after };
 		this.operation(() => {
 			this.#dropPushes();
@@ -178,9 +183,7 @@ export class PageHistory {
 		return () => {
 			this.#painting = this.#painting.filter((waiting) => waiting !== after);
 			const at = this.#moves.indexOf(move);
-			if (at === -1) return false;
-			this.#moves.splice(at, 1);
-			return true;
+			if (at !== -1) this.#moves.splice(at, 1);
 		};
 	}
 
@@ -325,4 +328,13 @@ export function historyOf(window: HistoryWindow): PageHistory {
 		owners.set(window, owner);
 	}
 	return owner;
+}
+
+/** Calls `callback` on its own: a throw is reported, and the callbacks after it are still called. */
+function deliver(callback: () => void): void {
+	try {
+		callback();
+	} catch (error) {
+		reportError("p4 web: a history callback failed", error, BACKGROUND_CONTEXT);
+	}
 }

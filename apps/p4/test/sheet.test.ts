@@ -8,15 +8,17 @@
 // unmounted) closes all of its sheets, a pending top too, where `close()` closes one; an opener is told once when its
 // sheet ended (closed, cancelled, or its open ignored), and only once the operation ended: a navigation it asks follows
 // the close, an open it asks is kept; its callback is held no longer than its sheet; a close tells only the closed
-// sheets, comparing nothing of the stack kept; a dead entry landed on is repaired after the person's traversal or a
-// reload, never on the way of the owner's own moves; the person's Back during any of these waits leaves nothing shown
-// and nothing moving later; a window's coordinator goes with its window. In a browser, on the base probe
-// (`test/plugins/base-probe/`), at the phone's and the desktop's width: `useSheet` with `SheetFrame` (a modal wide, a
-// full-screen drawer narrow), two components with one id, Back, Forward, the close button, Escape, a reload on a sheet
-// entry and a navigation from a sheet on the real history; an address replaced in place while a sheet is open keeps the
-// sheet's entry, so a reload still returns to its base. Frame by frame: two replaces during a close land in the order
-// asked, an owner unmounted with two sheets leaves neither entry, the newest of two pushes during a close wins and a
-// reload in that wait forgets both.
+// sheets, comparing nothing of the stack kept; a navigation over a sheet still queued goes back nowhere (its stage says
+// so); callbacks closing the next sheet five deep each see the operation before; each callback is called on its own (a
+// throw reported, the rest still called); a history write the browser refused leaves later callbacks coming; a dead
+// entry landed on is repaired after the person's traversal or a reload, never on the way of the owner's own moves; the
+// person's Back during any of these waits leaves nothing shown and nothing moving later; a window's coordinator goes
+// with its window. In a browser, on the base probe (`test/plugins/base-probe/`), at the phone's and the desktop's
+// width: `useSheet` with `SheetFrame` (a modal wide, a full-screen drawer narrow), two components with one id, Back,
+// Forward, the close button, Escape, a reload on a sheet entry and a navigation from a sheet on the real history; an
+// address replaced in place while a sheet is open keeps the sheet's entry, so a reload still returns to its base. Frame
+// by frame: two replaces during a close land in the order asked, an owner unmounted with two sheets leaves neither
+// entry, the newest of two pushes during a close wins and a reload in that wait forgets both.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -322,6 +324,107 @@ describe("sheets in the history", () => {
 		}
 		await drained(window);
 		assert.deepEqual([ended, scans], [1, 0]);
+	});
+
+	// Astra, ERNDL-1271 polish round 5: the closer took a queued opening dropped by the navigation for a pushed one.
+	it("a navigation over a sheet still queued leaves no entry and goes back nowhere: its stage says it never pushed", async () => {
+		const { window, sheets } = sheetsOn(["/prev", "/a"]);
+		const history = historyOf(window);
+		opened(window, sheets, "p:old");
+		sheets.close("p");
+		await drained(window);
+		history.push("/b", () => ({}));
+		window.paint(4);
+		history.changed();
+		let ended = 0;
+		sheets.open("p:unshown", () => {
+			ended += 1;
+		});
+		history.push("/c", () => ({}));
+		await drained(window);
+		assert.deepEqual([ended, window.url, window.urls(), sheets.stack], [1, "/c", ["/prev", "/a", "/b", "/c"], []]);
+	});
+
+	it("callbacks closing the next sheet, five deep, each see the operation before applied", async () => {
+		const { window, sheets } = sheetsOn(["/prev", "/a"]);
+		const history = historyOf(window);
+		const seen: number[] = [];
+		for (let i = 0; i < 5; i++) {
+			sheets.open(`p${i}:s`, () => {
+				seen.push(sheets.stack.length);
+				if (i > 0) sheets.close(`p${i - 1}`);
+				else history.push("/done", () => ({}));
+			});
+			window.paint(4);
+		}
+		sheets.close("p4");
+		await drained(window);
+		assert.deepEqual([seen, window.urls(), sheets.stack], [[4, 3, 2, 1, 0], ["/prev", "/a", "/done"], []]);
+	});
+
+	// Astra and Opus, ERNDL-1271 polish round 5: a throwing callback lost the ones after it.
+	it("calls each callback on its own: a throwing opener or subscriber is reported, the others are still called", async () => {
+		const { window, sheets } = sheetsOn(["/prev", "/a"]);
+		const history = historyOf(window);
+		const called: string[] = [];
+		const reported: unknown[] = [];
+		const error = console.error;
+		console.error = (...args: unknown[]) => reported.push(args[0]);
+		try {
+			sheets.open("a:s", () => {
+				called.push("a");
+				throw new Error("an opener failed");
+			});
+			window.paint(4);
+			sheets.open("b:s", () => called.push("b"));
+			window.paint(4);
+			sheets.subscribe(() => {
+				called.push("subscriber 1");
+				throw new Error("a subscriber failed");
+			});
+			sheets.subscribe(() => called.push("subscriber 2"));
+			const release = history.popup(() => {
+				called.push("menu");
+				release();
+			});
+			history.push("/done", () => ({}));
+			await drained(window);
+			assert.deepEqual(
+				[called, sheets.stack, window.url, reported.length],
+				[["subscriber 1", "subscriber 2", "a", "b", "menu"], [], "/done", 2],
+			);
+		} finally {
+			console.error = error;
+		}
+	});
+
+	// Astra and Opus, ERNDL-1271 polish round 5: a history write the browser refused left the depth raised.
+	it("goes on after a history write the browser refused: the error is the caller's, later callbacks still come", async () => {
+		const { window, sheets } = sheetsOn(["/prev", "/a"]);
+		const history = historyOf(window);
+		const replace = window.history.replaceState;
+		const refused = new Error("the browser refused a history write");
+		window.history.replaceState = () => {
+			throw refused;
+		};
+		assert.throws(
+			() => history.replace("/bad", () => ({})),
+			(error) => error === refused,
+		);
+		window.history.replaceState = replace;
+		let changes = 0;
+		let ended = 0;
+		sheets.subscribe(() => {
+			changes += 1;
+		});
+		sheets.open("p:s", () => {
+			ended += 1;
+		});
+		await drained(window);
+		const shown = sheets.isOpen("p:s");
+		sheets.close("p");
+		await drained(window);
+		assert.deepEqual([shown, changes, ended, window.depth()], [true, 2, 1, 0]);
 	});
 
 	// Astra, ERNDL-1271 polish round 3: a landing on a dead entry, on the way of the owner's own moves, was repaired
@@ -639,6 +742,60 @@ describe("sheets on the page, frame by frame", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(FRAMES);
 			await browser.evaluate(FRAMES);
 			assert.equal(await browser.evaluate("location.pathname"), "/w/done");
+		});
+	});
+
+	// Astra, ERNDL-1271 polish round 5: a navigation over a queued open went back to the page before.
+	it("Back after a navigation over a sheet still queued is the page the navigation left", async () => {
+		await probe(async ({ browser }) => {
+			await browser.click(`[data-owner="a"] [data-open]`);
+			await browser.settled("[data-sheet-frame]");
+			await browser.click("[data-sheet-close]");
+			await browser.wait("history.state?.p4sheet === undefined");
+			await browser.evaluate(FRAMES);
+			await browser.click("[data-push-twice]");
+			await browser.wait(`location.search.endsWith("newest=1")`);
+			await browser.evaluate(FRAMES);
+			const key = await browser.evaluate<string>("navigation.currentEntry.key");
+			// The frames held after an in-place correction, so the open's push stays queued.
+			await browser.evaluate(HOLD_FRAMES);
+			await browser.click("[data-replace-twice]");
+			await browser.click(`[data-owner="a"] [data-open]`);
+			assert.equal(await browser.evaluate("history.state?.p4sheet?.depth ?? 0"), 0);
+			await browser.click("[data-push-twice]");
+			await browser.evaluate("window.resumeFrames()");
+			await browser.wait(
+				`location.search.endsWith("newest=1") && navigation.currentEntry.key !== ${JSON.stringify(key)}`,
+			);
+			await browser.evaluate(FRAMES);
+			await browser.back();
+			await browser.wait(`!location.search.endsWith("newest=1")`);
+			assert.equal(await browser.evaluate("location.search"), "?probe=sheets&v=2");
+		});
+	});
+
+	// Astra, ERNDL-1271 polish round 5: a history write the browser refused stopped every later callback.
+	it("opens a sheet after the browser refused a history write", async () => {
+		await probe(async ({ browser }) => {
+			await browser.evaluate(`(() => {
+				const original = history.replaceState;
+				history.replaceState = function (state, title) {
+					history.replaceState = original;
+					try {
+						return original.call(history, state, title, "http://[");
+					} catch (error) {
+						window.refused = error.name;
+						throw error;
+					}
+				};
+			})()`);
+			await browser.click("[data-replace-twice]");
+			await browser.wait("window.refused !== undefined");
+			// The refusal is the click handler's error, as the browser reports it.
+			browser.errors.splice(0);
+			await browser.click(`[data-owner="a"] [data-open]`);
+			await browser.wait("history.state?.p4sheet?.depth === 1");
+			await browser.wait(`document.querySelector("[data-sheet-frame]") !== null`);
 		});
 	});
 

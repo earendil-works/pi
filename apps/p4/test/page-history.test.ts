@@ -167,6 +167,30 @@ describe("the page's history moves", () => {
 		assert.equal(after, "dropped", "pushed, then left before it was painted");
 	});
 
+	// Astra, ERNDL-1271 polish round 5: a callback thrown during a menu's registration lost the release.
+	it("returns a menu's release even when a callback its registration caused throws", async () => {
+		const window = new RecordedWindow([{ url: "/a" }]);
+		const history = new PageHistory(window);
+		const error = console.error;
+		console.error = () => undefined;
+		try {
+			history.changed();
+			history.pushSheet(plain, {
+				painted: () => undefined,
+				dropped: () => {
+					throw new Error("a dropped opener failed");
+				},
+			});
+			const release = history.popup(() => undefined);
+			release();
+			history.push("/done", plain);
+			window.paint(4);
+			assert.equal(window.url, "/done");
+		} finally {
+			console.error = error;
+		}
+	});
+
 	it("a navigation closes what onNavigate registered first, then pushes", () => {
 		const window = new RecordedWindow([{ url: "/a" }]);
 		const history = new PageHistory(window);
