@@ -18,7 +18,6 @@ import {
 	type Answer,
 	accessHere,
 	agentCounts,
-	agentsAnswer,
 	answerOf,
 	type Counted,
 	countsAt,
@@ -345,8 +344,7 @@ export class AccessRules implements Asks {
 		// A link's thing is there in the same commit (the store writes both); a thing gone is answered for by nobody.
 		if (row === undefined) return undefined;
 		if (!who.everything) {
-			const answer = answerOf(given, counted, kinds, depth, row);
-			return answer !== undefined && who.asker.kind === "agents" ? agentsAnswer(answer, kinds) : answer;
+			return answerOf(given, counted, kinds, depth, row);
 		}
 		const taken = who.personKey === undefined ? undefined : given.takenFromNamed.get(who.personKey);
 		return ownerAnswer(given.kind, kinds, depth, row, taken);
@@ -421,8 +419,7 @@ export class AccessRules implements Asks {
 			const taken = who.personKey === undefined ? undefined : own.takenFromNamed.get(who.personKey);
 			return ownerOwnAnswer(own.kind, kinds, line, taken);
 		}
-		const answer = ownAnswerOf(own, counted, kinds, guests, line);
-		return answer !== undefined && who.asker.kind === "agents" ? agentsAnswer(answer, kinds) : answer;
+		return ownAnswerOf(own, counted, kinds, guests, line);
 	}
 
 	/**

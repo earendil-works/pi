@@ -5,6 +5,7 @@
 // row (`archivedAt` not 0) is no row of the model's: an archived workspace is no workspace until restored (target §8).
 
 import { DatabaseSync } from "node:sqlite";
+import { type Contract, ticksOf } from "@earendil-works/p4/v1";
 
 /** A caller as the tests name them. */
 export type Caller =
@@ -70,6 +71,8 @@ export type KindTicks = ReadonlyMap<
 		readonly implements?: string;
 		/** The ticks a Guests group gets where the Everyone row gives them (the kind's `guests` defaults). */
 		readonly guests: readonly string[];
+		/** The ticks each tick gives directly (Chord's ticks giving ticks). */
+		readonly gives: ReadonlyMap<string, readonly string[]>;
 	}
 >;
 
@@ -81,15 +84,37 @@ export function kindTicksOf(
 			readonly for: Readonly<Record<string, "agents" | "people" | "all">>;
 			readonly stacking: "all" | "nearest";
 			readonly defaultTicks: { readonly guests?: readonly string[] };
+			readonly contract: Contract;
 		};
 	}[],
 ): KindTicks {
 	return new Map(
-		kinds.map(({ name, info }) => [
-			name,
-			{ ticks: new Map(Object.entries(info.for)), stacking: info.stacking, guests: info.defaultTicks.guests ?? [] },
-		]),
+		kinds.map(({ name, info }) => {
+			const ticks = new Map(Object.entries(info.for));
+			const gives = new Map(
+				ticksOf(info.contract).map((tick) => [tick.name, tick.gives.filter((given) => ticks.has(given))] as const),
+			);
+			return [name, { ticks, stacking: info.stacking, guests: info.defaultTicks.guests ?? [], gives }];
+		}),
 	);
+}
+
+/** `ticks` of a thing of `kind` with every tick they give, directly or through another, by walking until none is new. */
+function closed(kinds: KindTicks, kind: string, ticks: Iterable<string>): string[] {
+	const all = new Set(ticks);
+	let grown = true;
+	while (grown) {
+		grown = false;
+		for (const tick of [...all]) {
+			for (const given of kinds.get(kind)?.gives.get(tick) ?? []) {
+				if (!all.has(given)) {
+					all.add(given);
+					grown = true;
+				}
+			}
+		}
+	}
+	return [...all].sort();
 }
 
 /** Every row of every table the rules read. */
@@ -287,7 +312,7 @@ export function ownFrom(
 			)
 			.map(([tick]) => tick);
 		const makes = makesFrom(makeKinds, here, "person", (k) => !takenFromNamed.some((tick) => covers(tick, k)));
-		return { kind, version: 1, ticks: ticks.sort(), depth: 0, ...facts, above, makes, ...extra };
+		return { kind, version: 1, ticks: closed(kinds, kind, ticks), depth: 0, ...facts, above, makes, ...extra };
 	}
 	const state = walk(all, kinds, workspace, workspace);
 	const parties = counted(all, caller, state);
@@ -297,9 +322,12 @@ export function ownFrom(
 	const asGuest = isGuest(all, caller, state);
 	const guestDefaults = makeKinds.find((k) => k.name === here)?.workspace?.guests ?? [];
 	const everyoneRows = grants.filter((g) => g.party === "everyone");
-	const everyoneHas = (tick: string) =>
-		everyoneRows.some((g) => g.gives && g.tick === tick) && !everyoneRows.some((g) => !g.gives && g.tick === tick);
-	const guestTicks = asGuest ? guestDefaults.filter(everyoneHas) : [];
+	// What Everyone has in effect here: its given rows not withheld, with every tick they give.
+	const everyoneGiven = everyoneRows
+		.filter((g) => g.gives && !everyoneRows.some((w) => !w.gives && w.tick === g.tick))
+		.map((g) => g.tick);
+	const everyoneHas = new Set(closed(kinds, kind, everyoneGiven));
+	const guestTicks = asGuest ? guestDefaults.filter((tick) => everyoneHas.has(tick)) : [];
 	// A guest makes a kind a guest default covers when Everyone may make it here.
 	const everyoneMakes = (k: MakeKinds[number]) =>
 		everyoneRows.some((g) => g.gives && covers(g.tick, k)) &&
@@ -329,7 +357,7 @@ export function ownFrom(
 			return given && !rows.some((g) => !g.gives && covers(g.tick, k));
 		});
 	});
-	return { kind, version: 1, ticks: [...ticks].sort(), depth: 0, ...facts, above, makes, ...extra };
+	return { kind, version: 1, ticks: closed(kinds, kind, ticks), depth: 0, ...facts, above, makes, ...extra };
 }
 
 /**
@@ -399,20 +427,26 @@ export function answerFrom(
 			.map(([tick]) => tick);
 		// A kind with no people tick (or every one withheld from the owner) gives the owner nothing.
 		if (forPeople.length === 0) return undefined;
-		return { kind: state.kind, version: 1, ticks: forPeople.sort(), depth: state.depth, ...facts };
+		return {
+			kind: state.kind,
+			version: 1,
+			ticks: closed(kinds, state.kind, forPeople),
+			depth: state.depth,
+			...facts,
+		};
 	}
 	const ticks = new Set<string>();
 	for (const party of counted(all, caller, state)) for (const tick of state.ticks.get(party) ?? []) ticks.add(tick);
 	// A Guests group's live ticks: the kind's guests defaults where the Everyone row has them here.
 	if (isGuest(all, caller, state)) {
-		const everyone = state.ticks.get("everyone") ?? [];
+		const everyone = closed(kinds, state.kind, state.ticks.get("everyone") ?? []);
 		for (const tick of kinds.get(state.kind)?.guests ?? []) if (everyone.includes(tick)) ticks.add(tick);
 	}
 	// The Agents row's ✕ at or below the link vetoes every agent route.
 	const vetoed = caller.kind !== "person" ? state.vetoed : [];
-	const kept = [...ticks].filter((tick) => !taken.includes(tick) && !vetoed.includes(tick)).sort();
+	const kept = [...ticks].filter((tick) => !taken.includes(tick) && !vetoed.includes(tick));
 	if (kept.length === 0) return undefined;
-	return { kind: state.kind, version: 1, ticks: kept, depth: state.depth, ...facts };
+	return { kind: state.kind, version: 1, ticks: closed(kinds, state.kind, kept), depth: state.depth, ...facts };
 }
 
 /**

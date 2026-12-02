@@ -162,7 +162,7 @@ describe("what the parties get", () => {
 	it("two sources' grants for one party add up; removing one leaves the other", async () => {
 		await grant(c.team, c.sketch, person(c.ada), ["moderate"]);
 		await grant(c.team, c.sketch, person(c.ada), ["write"], { kind: "plugin", plugin: "review" });
-		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw", "moderate", "write"]);
+		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw", "moderate", "read", "write"]);
 		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: "review" } }, context);
 		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw", "moderate"]);
 	});

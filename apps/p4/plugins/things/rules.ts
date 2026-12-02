@@ -491,17 +491,17 @@ export function answerOf(
 	depth: number,
 	facts: Answered,
 ): Answer | undefined {
-	const union = tickUnion(given, counted, kinds.guestsOf(given.kind));
+	const union = tickUnion(given, counted, kinds.guestsOf(given.kind), kinds);
 	if (union.size === 0) return undefined;
-	return answer(given.kind, kinds, [...union].sort(), depth, facts);
+	return answer(given.kind, kinds, union, depth, facts);
 }
 
 /**
  * The ticks `counted` gets of `given` (a thing, or a workspace's own thing): every counted party's, a Guests group's
- * live (`guests`, the kind's guests defaults, where the Everyone row gives them), less the named party's withheld ticks
- * and, for an agent, the vetoed ones.
+ * live (`guests`, the kind's guests defaults, where Everyone has them in effect here: the Everyone row's ticks with
+ * every tick they give), less the named party's withheld ticks and, for an agent, the vetoed ones.
  */
-function tickUnion(given: ThingHere, counted: Counted, guests: readonly string[]): Set<string> {
+function tickUnion(given: ThingHere, counted: Counted, guests: readonly string[], kinds: KindsLookup): Set<string> {
 	const taken = counted.named === undefined ? undefined : given.takenFromNamed.get(counted.named);
 	const union = new Set<string>();
 	const add = (tick: string) => {
@@ -509,8 +509,8 @@ function tickUnion(given: ThingHere, counted: Counted, guests: readonly string[]
 	};
 	for (const party of counted.parties) for (const tick of given.ticks.get(party) ?? []) add(tick);
 	if (counted.guests) {
-		const everyone = given.ticks.get(EVERYONE);
-		for (const tick of guests) if (everyone?.has(tick) === true) add(tick);
+		const everyone = effectiveTicks(given.kind, given.ticks.get(EVERYONE) ?? NO_NAMES_SET, kinds);
+		for (const tick of guests) if (everyone.has(tick)) add(tick);
 	}
 	return union;
 }
@@ -520,10 +520,19 @@ export type Answered = { readonly name: string };
 
 /**
  * The answer of `ticks` on a thing of `kind`, `depth` above, with `facts`' answered fields (its facts carry more) and
- * its kind's interface as registered now (target §7).
+ * its kind's interface as registered now (target §7). Its ticks are `ticks` with every tick each gives (the kind's tick
+ * graph, `givenBy`): an answer read as data is complete, as a reference's `granted` is.
  */
-function answer(kind: string, kinds: KindsLookup, ticks: string[], depth: number, facts: Answered): Answer {
-	return { kind, version: kinds.versionOf(kind), ticks, depth, name: facts.name, implements: kinds.interfaceOf(kind) };
+function answer(kind: string, kinds: KindsLookup, ticks: Iterable<string>, depth: number, facts: Answered): Answer {
+	const closed = [...effectiveTicks(kind, ticks, kinds)].sort();
+	return {
+		kind,
+		version: kinds.versionOf(kind),
+		ticks: closed,
+		depth,
+		name: facts.name,
+		implements: kinds.interfaceOf(kind),
+	};
 }
 
 /**
@@ -540,7 +549,7 @@ export function ownAnswerOf(
 	facts: Answered,
 ): Answer | undefined {
 	if (counted.parties.length === 0) return undefined;
-	return answer(own.kind, kinds, [...tickUnion(own, counted, guests)].sort(), 0, facts);
+	return answer(own.kind, kinds, tickUnion(own, counted, guests, kinds), 0, facts);
 }
 
 /**
@@ -593,16 +602,6 @@ export function effectiveTicks(kind: string, ticks: Iterable<string>, kinds: Kin
 	const effective = new Set(ticks);
 	for (const tick of [...effective]) for (const given of kinds.givenBy(kind, tick)) effective.add(given);
 	return effective;
-}
-
-/**
- * The Agents party's answer (target §9): the answer with every tick its ticks give. No principal is the Agents party,
- * so no admission hands its ticks to Chord, which would give the rest; what it reads is what every session's agents
- * may do there, as Who may's Agents line shows it.
- */
-export function agentsAnswer(answer: Answer, kinds: KindsLookup): Answer {
-	const ticks = effectiveTicks(answer.kind, answer.ticks, kinds);
-	return ticks.size === answer.ticks.length ? answer : { ...answer, ticks: [...ticks].sort() };
 }
 
 /** Whether two answers say the same: field by field. */

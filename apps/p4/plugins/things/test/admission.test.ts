@@ -421,7 +421,7 @@ describe("reloads while things are held", () => {
 				context,
 			);
 			await until(ref.state, () => ref.doWrite !== undefined, within("the change after the reloads", context));
-			assert.deepEqual(members(ref), ["write"]);
+			assert.deepEqual(members(ref), ["read", "write"]);
 			assert.ok(!states.includes("failed"), `states: ${states.join(", ")}`);
 			await watching.stop();
 		});

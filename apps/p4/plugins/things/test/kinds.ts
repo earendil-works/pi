@@ -55,7 +55,8 @@ export const Board = defineThing("test.board", {
 	},
 	ticks: {
 		read: { label: label("read"), gives: ["doRead"] },
-		write: { label: label("write"), gives: ["doWrite"] },
+		// An editing tick gives the reading one (things-decisions 190): every answer carries it.
+		write: { label: label("write"), gives: ["doWrite", "read"] },
 		draw: { label: label("draw"), gives: ["doDraw"] },
 		moderate: { label: label("moderate"), gives: ["doModerate", "notes"] },
 		bash: { label: label("bash"), for: "agents", gives: ["doBash"] },

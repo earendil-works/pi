@@ -26,7 +26,7 @@ const BOARD_TICKS: RecordedTicks = {
 		{ name: "look", for: "people", gives: [] },
 		{ name: "moderate", for: "all", gives: [] },
 		{ name: "read", for: "all", gives: [] },
-		{ name: "write", for: "all", gives: [] },
+		{ name: "write", for: "all", gives: ["read"] },
 	],
 	guests: ["read"],
 	stacking: "all",

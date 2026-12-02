@@ -724,7 +724,9 @@ function routeOf(
 
 /** The route of a tick `line`'s party holds itself (see `routeOf`); `undefined` when only the cell's row gives it. */
 function directRouteOf(table: Table, line: LineParty, tick: string): MessageData | undefined {
-	for (const row of table.linkRows.get(line.key) ?? NO_ROWS) {
+	// The cell's own ✕ overrides every row of its party at the link (a default, a maker's): none of them is a route.
+	const withheld = table.manual.get(line.key)?.get(tick)?.gives === false;
+	for (const row of withheld ? NO_ROWS : (table.linkRows.get(line.key) ?? NO_ROWS)) {
 		if (row.tick !== tick || !row.gives || row.source.kind === "manual") continue;
 		switch (row.source.kind) {
 			case "person":

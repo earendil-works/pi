@@ -15,13 +15,16 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type Line,
+	NotesKind,
 	obj,
 	type P4Principal,
+	type PluginFacet,
 	type Reference,
 	until,
 	WhoMay,
 } from "@earendil-works/p4/v1";
 import { within } from "../../../test/until.ts";
+import notesServer from "../../notes/server.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { defineThing } from "../kind.ts";
@@ -40,9 +43,9 @@ let pi: string;
 
 beforeEach(() => open());
 
-/** Opens the case's world (with the chained kind for the cases of a tick giving a tick). */
-async function open(chained = false): Promise<void> {
-	({ w, engine } = await worldWithEngine(context, chained ? [CHAINED_FACET] : []));
+/** Opens the case's world with `more` loaded (the chained kind or notes for the cases of a tick giving a tick). */
+async function open(more: readonly PluginFacet<P4Principal>[] = []): Promise<void> {
+	({ w, engine } = await worldWithEngine(context, more));
 	store = await w.host.get(ThingsStore, {}, context);
 	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 }
@@ -50,7 +53,13 @@ async function open(chained = false): Promise<void> {
 /** The case's world again, with the chained kind (`Chained`: Moderate gives Publish) loaded. */
 async function withChained(): Promise<void> {
 	await w.close(context);
-	await open(true);
+	await open([CHAINED_FACET]);
+}
+
+/** The case's world again, with the notes plugin loaded (`NotesKind`: Write gives Read, the guests' default Read). */
+async function withNotes(): Promise<void> {
+	await w.close(context);
+	await open([{ name: "@earendil-works/p4-notes", facet: notesServer }]);
 }
 
 afterEach(() => w.close(context));
@@ -371,6 +380,95 @@ describe("a line kept by key", () => {
 			// Nothing changed at Team: Bob's line is patched by his key, his new group a route of his cells.
 			assert.deepEqual([write().look, write().effective, write().reason?.key], ["inherited", true, "whoMayGroup"]);
 		});
+	});
+});
+
+describe("notes' Write gives Read (ERNDL-1401): Who may and the answers over it", () => {
+	/** Team with Ann (Manage ticks) and Bob present, a notebook made there; Everyone keeps its defaults Read and Write. */
+	async function notebookOfTeam() {
+		await withNotes();
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const bob = await person("Bob", team);
+		await rows(team, team, ann.party, ["manageTicks"]);
+		const notebook = await store.make(
+			{ kind: NotesKind.name, workspace: team, name: "Notebook", input: { text: "a" }, by: BY },
+			context,
+		);
+		return { team, ann, bob, notebook };
+	}
+
+	it("shows Read in effect through Write: withheld on Everyone, on the Agents row and on Bob alone, given by Write", async () => {
+		const { team, ann, bob, notebook } = await notebookOfTeam();
+		await cell(team, notebook, { kind: "everyone" }, "read", false);
+		await cell(team, notebook, { kind: "agents" }, "read", false);
+		await holding(ann.principal, team, notebook, async (held) => {
+			const read = (key: string) => held.line(key)!.cells.read!;
+			const bobs = `person/${bob.id}`;
+			await until(held.ref.lines, () => read("agents").look === "withheld", within("the withholdings", context));
+			assert.deepEqual(
+				[
+					read(bobs).look,
+					read(bobs).effective,
+					read(bobs).canTurn,
+					read(bobs).reason?.key,
+					read(bobs).reason?.params,
+				],
+				["inherited", true, { on: false, off: false }, "whoMayTick", ["write"]],
+			);
+			assert.deepEqual(
+				[read("agents").look, read("agents").effective, read("agents").reason?.key, read("agents").reason?.params],
+				["withheld", true, "whoMayTick", ["write"]],
+			);
+			await cell(team, notebook, bob.party, "read", false);
+			await until(held.ref.lines, () => read(bobs).local === "withheld", within("Bob's withholding", context));
+			assert.deepEqual(
+				[read(bobs).look, read(bobs).effective, read(bobs).reason?.key, read(bobs).reason?.params],
+				["withheld", true, "whoMayTick", ["write"]],
+			);
+			// Write itself turns off: withholding it leaves Bob no tick, Read with it.
+			assert.equal(held.line(bobs)!.cells.write!.canTurn.off, true);
+			await cell(team, notebook, bob.party, "write", false);
+			await until(held.ref.lines, () => !read(bobs).effective, within("Bob's Write withheld", context));
+		});
+		await assert.rejects(
+			w.host.root(
+				(ctx) => ctx.get(NotesKind.contract, { workspace: team, thing: notebook }, { readyTimeout: 500 }),
+				context,
+				{ principal: bob.principal },
+			),
+		);
+	});
+
+	it("caps a guest's ticks by what Everyone has in effect: Everyone's Read withheld, its Write still gives it", async () => {
+		const { team, notebook } = await notebookOfTeam();
+		const guests = await store.makeGroup(
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: team }, outside: true },
+			context,
+		);
+		await store.putParty({ workspace: team, party: { kind: "group", group: guests }, source: BY }, context);
+		const kim = await person("Kim");
+		await store.addToGroup({ group: guests, person: kim.id, source: BY }, context);
+		await cell(team, notebook, { kind: "everyone" }, "read", false);
+		const answer = await store.answerOf({ workspace: team, thing: notebook, caller: `person:${kim.id}` }, context);
+		assert.deepEqual(answer?.ticks, ["read"]);
+	});
+
+	it("answers every caller with the ticks their ticks give: a party, the owner, the agents (`Things.answerOf`, `Gives`)", async () => {
+		const { team, bob, notebook } = await notebookOfTeam();
+		await cell(team, notebook, { kind: "everyone" }, "read", false);
+		await cell(team, notebook, { kind: "agents" }, "read", false);
+		const owner = (await store.machineOwner({}, context)).person;
+		await cell(team, notebook, { kind: "person", person: owner }, "read", false);
+		for (const caller of [`person:${bob.id}`, `person:${owner}`]) {
+			const answer = await store.answerOf({ workspace: team, thing: notebook, caller }, context);
+			assert.deepEqual(answer?.ticks, ["read", "write"], caller);
+		}
+		for (const caller of [`person:${bob.id}`, "agents"]) {
+			const gives = await w.host.get(Gives, { workspace: team, caller }, context);
+			assert.deepEqual(gives.answers.value[notebook]?.ticks, ["read", "write"], caller);
+			gives.release();
+		}
 	});
 });
 
