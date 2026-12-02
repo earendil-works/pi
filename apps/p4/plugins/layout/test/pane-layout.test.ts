@@ -265,7 +265,7 @@ const COUNT_READS = `window.paneReads = 0; {
 describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 	// Astra, ERNDL-1271 polish round 1: each tab's close lists were built for every tab at every render (n² reads).
 	it("reads each pane a bounded number of times, not once per other tab: its close lists are made at the click", async () => {
-		await paging("anna", async (page, { A }) => {
+		await paging("anna", async (page, { A, person }) => {
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: COUNT_READS });
 			const reads = async (n: number): Promise<number> => {
 				const keys = Array.from({ length: n }, (_, i) => `cost-${i}`);
@@ -276,7 +276,7 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 				// Stored before anything on the page reads it, then read by a new document (counted from its start).
 				await page.open("/");
 				await page.browser.evaluate(
-					`localStorage.setItem(${JSON.stringify(`p4.grid.anna.tabs.${A}`)}, ${JSON.stringify(JSON.stringify({ lastUse: Date.now(), grid }))})`,
+					`localStorage.setItem(${JSON.stringify(`p4.grid.${person.anna}.tabs.${A}`)}, ${JSON.stringify(JSON.stringify({ lastUse: Date.now(), grid }))})`,
 				);
 				// No tab focused by the address: the host writes nothing before it read the stored grid.
 				await page.open(`/w/${A}?view=test-app.tabs`);
