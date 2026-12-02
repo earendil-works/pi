@@ -3,13 +3,13 @@
 // to a group's edge splits that group, in its own layout only; a tab dragged out over the outer layout changes neither;
 // a drag from outside a layout is taken where the host accepts outside drops; the close menu's "Close others" and a
 // middle click close through the host ("Close to the right" offered only with a tab to the right); an overflowing tab
-// bar's "+n" menu lists the hidden tabs and shows one picked, both picks moving the history only once their menu is
-// gone. A drag changes the arrangement only: dragging the focused tab or another one to a group's edge adds no history
-// entry and keeps the focus (the address). A bar reads each pane a bounded number of times, however many tabs it has.
-// Its form is the viewport's: only ever chips on a phone and splits on a desktop, from the first render (every form
-// recorded; light and dark), following the viewport across 48rem; a pane's body is the query container of the view in
-// it (a view's `@container` rule follows its pane, in both forms). Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// bar's "+n" menu lists the hidden tabs and shows one picked, the pick one push in its click ("Close others" keeping
+// the focused tab moves nothing). A drag changes the arrangement only: dragging the focused tab or another one to a
+// group's edge adds no history entry and keeps the focus (the address). A bar reads each pane a bounded number of
+// times, however many tabs it has. Its form is the viewport's: only ever chips on a phone and splits on a desktop,
+// from the first render (every form recorded; light and dark), following the viewport across 48rem; a pane's body is
+// the query container of the view in it (a view's `@container` rule follows its pane, in both forms). Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -112,14 +112,11 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			const hidden = await page.browser.evaluate<string>(
 				`document.querySelector("[data-pane-hidden]").dataset.paneHidden`,
 			);
+			const before = (await historyMoves(page)).length;
 			await page.browser.click(`[data-pane-hidden="${hidden}"]`);
 			await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${A}/${hidden}~test-app.wide`)}`);
 			await page.browser.wait(`document.querySelector('[data-pane-tab="${hidden}"][data-active]') !== null`);
-			// Mario on his phone, ERNDL-1271: a pick moves the history once the menu is gone from the page.
-			assert.deepEqual(
-				(await historyMoves(page)).filter((move) => move.popup),
-				[],
-			);
+			assert.deepEqual((await historyMoves(page)).slice(before), ["pushState"]);
 		});
 	});
 
@@ -136,14 +133,12 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 				),
 				false,
 			);
+			const before = (await historyMoves(page)).length;
 			await page.browser.evaluate(
 				`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close others").click()`,
 			);
 			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p2']") === null`);
-			assert.deepEqual(
-				(await historyMoves(page)).filter((move) => move.popup),
-				[],
-			);
+			assert.deepEqual((await historyMoves(page)).slice(before), [], "the focused tab stays: no move");
 			// The last tab has none to its right.
 			await page.browser.evaluate(
 				`(() => { const tab = document.querySelector("[data-items] [data-pane-tab='p1']"); const r = tab.getBoundingClientRect(); tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 })); })()`,

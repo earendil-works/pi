@@ -284,6 +284,7 @@ describe("the entry points", () => {
 				"redirect",
 				"sameTree",
 				"signOut",
+				"startPageHistory",
 				"startPaneDrag",
 				"targetPath",
 				"thingPage",

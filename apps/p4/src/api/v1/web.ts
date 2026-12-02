@@ -215,7 +215,7 @@ export {
 	workspaceView,
 } from "../../../plugins/things/contract.web.ts";
 export { HELD_LINGER_CAP, HELD_LINGER_MS, type HeldOutcome, useHeld, useHeldOutcome } from "./held.ts";
-export { type Popup, usePopup } from "./page-history.ts";
+export { type Popup, usePopup } from "./popup.ts";
 export {
 	type Face,
 	homePath,
@@ -224,6 +224,7 @@ export {
 	type Route,
 	type RouteShape,
 	redirect,
+	startPageHistory,
 	type Target,
 	targetPath,
 	useRoute,

@@ -6,9 +6,10 @@
 // "Not available", naming nothing, for a target not let in, a view that never nests and a view not registered; closing
 // a tab replaces the history entry; a target denied to the reader is denied in its Settings face as in its view (both
 // deep links); on a phone a chip switch pushes and a swipe acts on the innermost grid only; sheets through the page
-// host (nested Back, a pick finishing them, a reload and Forward never reopening one); person, group and thing targets
-// render from `Locate`'s row (the things fixtures), a revoke turning them "Not available" live, a bare row giving a
-// Manage ticks holder its Settings face and others nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// host (the open sheets one entry: an inner close closes only it, Back both; a pick takes their entry; a reload and
+// Forward never reopening one); person, group and thing targets render from `Locate`'s row (the things fixtures), a
+// revoke turning them "Not available" live, a bare row giving a Manage ticks holder its Settings face and others
+// nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
@@ -239,7 +240,7 @@ describe("HostedView in the tabs host", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("sheets through the page host", { skip: BROWSER_SKIP }, () => {
-	it("Back closes the topmost; a pick pops both, then navigates; a reload or Forward never reopens one", async () => {
+	it("the open sheets are one entry: an inner close closes only it, Back both; a pick takes their entry; a reload or Forward never reopens one", async () => {
 		await paging("anna", async (page, { A }) => {
 			const base = `/w/${A}?view=test-app.sheets`;
 			await page.open(base);
@@ -252,12 +253,15 @@ describe("sheets through the page host", { skip: BROWSER_SKIP }, () => {
 			const gone = (id: string) => page.browser.wait(`document.querySelector('[data-sheet="${id}"]') === null`);
 			await open("a");
 			await open("b");
-			assert.equal((await page.browser.history()).urls.length, length + 2);
+			assert.equal((await page.browser.history()).urls.length, length + 1, "one entry for both");
 			await at(page, base);
-			await page.browser.back();
+			await page.browser.click("[data-sheet-close]");
 			await gone("b");
 			await shows(page, `[data-sheet="a"]`);
+			assert.equal((await page.browser.history()).urls.length, length + 1, "the inner close moves nothing");
+			await open("b");
 			await page.browser.back();
+			await gone("b");
 			await gone("a");
 			await open("a");
 			await open("b");

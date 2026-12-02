@@ -89,36 +89,20 @@ export async function paging(
 	}
 }
 
-/** A history move the page made: which call, and whether a popup (a menu, a sheet) was shown or hit-testable then. */
-export type HistoryMove = {
-	readonly call: "pushState" | "replaceState" | "go" | "traverseTo";
-	readonly popup: boolean;
-};
+/** A history call the page made. */
+export type HistoryMove = "pushState" | "replaceState" | "go" | "traverseTo";
 
-/** What a popup is on the page: a sheet's frame, a menu (Elanor's and the chrome's, by their roles and markers). */
-const POPUPS = `[data-sheet-frame], [role="menu"], [data-places-sheet], [data-view-sheet]`;
-
-/** What the page runs before its own scripts: each history call (the Navigation API's traversals too), with whether a
- * popup was shown then. */
+/** What the page runs before its own scripts: each history call (the Navigation API's traversals too), in order. */
 const RECORD_HISTORY = `window.historyMoves = []; (() => {
-	const shown = () => [...document.querySelectorAll(${JSON.stringify(POPUPS)})].some((e) => {
-		const box = e.getBoundingClientRect();
-		if (box.width === 0 || box.height === 0) return false;
-		const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-		return e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || (hit !== null && e.contains(hit));
-	});
 	const record = (target, call) => {
 		const real = target[call].bind(target);
-		target[call] = (...args) => { window.historyMoves.push({ call, popup: shown() }); return real(...args); };
+		target[call] = (...args) => { window.historyMoves.push(call); return real(...args); };
 	};
 	for (const call of ["pushState", "replaceState", "go"]) record(history, call);
 	record(navigation, "traverseTo");
 })();`;
 
-/**
- * Records every history move from the page's next document on (`historyMoves` reads them): a browser's back
- * transition shows an entry as it was last painted, so no move may leave one with a popup on it.
- */
+/** Records every history call from the page's next document on (`historyMoves` reads them). */
 export async function recordHistory(page: OpenedPage): Promise<void> {
 	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_HISTORY });
 }

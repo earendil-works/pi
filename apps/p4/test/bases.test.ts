@@ -111,6 +111,7 @@ describe("the bases", () => {
 				"src/api/v1/held.ts",
 				"src/api/v1/index.ts",
 				"src/api/v1/page-history.ts",
+				"src/api/v1/popup.ts",
 				"src/api/v1/route.ts",
 				"src/api/v1/sheet.ts",
 				"src/api/v1/sign-out.ts",

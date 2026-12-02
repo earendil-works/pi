@@ -1,12 +1,12 @@
 // The page's history owner (`src/api/v1/page-history.ts`) on a recorded window (`recorded-window.ts`): an idle owner
-// moves at once; a move that leaves an entry waits while a menu is registered and until the page was painted after it
-// changed (two frames, the paint pinned frame by frame); moves run in the order asked, a traversal holding the ones
-// after it until it committed; a replace runs at once, also with a menu open, and after a pending or started traversal
-// (in the order asked, before a pending push); the newest push wins, a menu opening (also again while closing) drops a
-// pending push, the person's traversal drops every pending move and closes the menus on screen; a menu's registration
-// answers its release even when a callback it caused throws; a push or a replace the browser refuses is dropped and
-// reported, at once or at its turn, the moves after it still run; a navigation closes the registered menus and what `onNavigate` registered, before its push;
-// one owner per window, gone with it.
+// moves at once; a traversal holds the moves asked after it until it committed, then they are made in the order asked;
+// a replace asked during a traversal lands on the entry it goes to, after the replaces asked before it and ahead of a
+// waiting push, also behind a second traversal waiting; two pushes during a traversal are both made; the person's
+// traversal drops every waiting move, a stack's push told it was not made; a stack's push is told it was made once its
+// operation ended, never earlier; a replace whose state reads nothing writes nothing; a write the browser refuses is
+// reported, its asker told it was not made, nothing thrown; a navigation lets what `onNavigate` registered leave the
+// sheets first, and is made as the step it answers (a push, or a replace of the stack's entry); one owner per window,
+// gone with it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -16,42 +16,36 @@ import { collected } from "./until.ts";
 
 const plain = () => ({});
 
+/** Makes the window's next `pushState` or `replaceState` throw as a browser refusing it does (WebKit, 100 in 10 s). */
+function refusingOnce(window: RecordedWindow, call: "pushState" | "replaceState"): void {
+	const real = window.history[call];
+	window.history[call] = () => {
+		window.history[call] = real;
+		throw new DOMException(`Attempt to use history.${call}() more than 100 times per 10 seconds`, "SecurityError");
+	};
+}
+
+/** Runs `fn` with `console.error` collected (the owner's reports), restored however it ends. */
+async function reporting(fn: (reported: unknown[]) => Promise<void> | void): Promise<void> {
+	const reported: unknown[] = [];
+	const error = console.error;
+	console.error = (...args: unknown[]) => reported.push(args[0]);
+	try {
+		await fn(reported);
+	} finally {
+		console.error = error;
+	}
+}
+
 describe("the page's history moves", () => {
 	it("an idle owner pushes and replaces at once", () => {
 		const window = new RecordedWindow([{ url: "/a" }]);
 		const history = new PageHistory(window);
 		history.push("/b", plain);
+		assert.deepEqual(window.urls(), ["/a", "/b"], "pushed at once");
 		history.replace("/c", plain);
-		assert.deepEqual(window.urls(), ["/a", "/c"]);
-	});
-
-	// Astra, ERNDL-1271 polish round 1: removing the menu's paint wait passed every case; this pins it frame by frame.
-	it("a push waits while a menu is on screen, then until a frame without it was painted", () => {
-		const window = new RecordedWindow([{ url: "/a" }]);
-		const history = new PageHistory(window);
-		let open = true;
-		const release = history.popup(() => {
-			open = false;
-		});
-		window.paint();
-		history.push("/me", plain);
-		assert.equal(open, false, "the navigation closed the menu");
-		window.paint(4);
-		assert.deepEqual(window.urls(), ["/a"], "the menu still closing (registered): nothing moves");
-		release();
-		window.paint(1);
-		assert.deepEqual(window.urls(), ["/a"], "the frame without the menu not painted yet");
-		window.paint(1);
-		assert.deepEqual(window.urls(), ["/a", "/me"]);
-	});
-
-	it("each move changes the page: the next push waits until it was painted", () => {
-		const window = new RecordedWindow([{ url: "/a" }]);
-		const history = new PageHistory(window);
-		history.push("/b", plain);
-		history.traverse("e0");
-		history.push("/c", plain);
-		assert.deepEqual(window.urls(), ["/a", "/b"]);
+		assert.deepEqual(window.urls(), ["/a", "/c"], "replaced at once");
+		assert.deepEqual(window.calls, ["pushState", "replaceState"]);
 	});
 
 	it("a traversal holds the moves after it until it committed", async () => {
@@ -59,220 +53,110 @@ describe("the page's history moves", () => {
 		const history = new PageHistory(window);
 		history.traverse("e0");
 		history.push("/child", plain);
+		assert.deepEqual([window.urls(), window.url], [["/a", "/sheet"], "/sheet"], "not before the traversal landed");
 		await turn();
-		assert.equal(window.url, "/a");
-		window.paint();
 		assert.deepEqual(window.urls(), ["/a", "/child"], "pushed from the entry the traversal landed on");
 	});
 
-	it("a replace runs at once with a menu open, and after a pending traversal, before a pending push", async () => {
-		const window = new RecordedWindow([{ url: "/a" }, { url: "/a" }]);
-		const history = new PageHistory(window);
-		const release = history.popup(() => undefined);
-		history.replace("/a?v=1", plain);
-		assert.equal(window.url, "/a?v=1", "a replace leaves no entry behind");
-		release();
-		window.paint();
-		history.traverse("e0");
-		history.push("/b", plain);
-		history.replace("/a?v=2", plain);
-		assert.equal(window.url, "/a?v=1", "not on the entry being left");
-		window.paint();
-		await turn();
-		assert.deepEqual(window.urls(), ["/a?v=2", "/a?v=1"], "on the entry landed on, before the push");
-		window.paint();
-		assert.deepEqual(window.urls(), ["/a?v=2", "/b"]);
-	});
-
 	// Astra, ERNDL-1271 polish round 2: two replaces during a close landed backwards.
-	it("replaces asked during a traversal run after it in the order asked, pending or started", async () => {
-		for (const started of [false, true]) {
-			const window = new RecordedWindow([{ url: "/a" }, { url: "/a" }]);
+	it("replaces asked during a traversal land on its entry in the order asked, ahead of a waiting push", async () => {
+		for (const waiting of [false, true]) {
+			// With `waiting`, the traversal to e0 waits behind one to e1 on its way.
+			const window = new RecordedWindow([{ url: "/a" }, { url: "/a" }, { url: "/a" }]);
 			const history = new PageHistory(window);
-			if (!started) history.changed();
+			if (waiting) history.traverse("e1");
 			history.traverse("e0");
 			history.push("/b", plain);
 			history.replace("/a?v=1", plain);
 			history.replace("/a?v=2", plain);
-			window.paint();
-			await turn();
-			assert.equal(window.entries[0]!.url, "/a?v=2", started ? "started" : "pending");
-			window.paint();
+			for (let round = 0; round < 3; round++) await turn();
+			assert.equal(window.entries[0]!.url, "/a?v=2", waiting ? "waiting" : "on its way");
 			assert.deepEqual(window.urls(), ["/a?v=2", "/b"]);
 		}
 	});
 
-	// Astra, ERNDL-1271 polish round 2: a menu reopened during its closing animation kept its pick.
-	it("a menu registered again while still registered drops a pending push; the gate stays shut", () => {
-		const window = new RecordedWindow([{ url: "/a" }]);
+	it("two pushes during a traversal are both made, in the order asked", async () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/a" }]);
 		const history = new PageHistory(window);
-		const release = history.popup(() => undefined);
-		history.push("/me", plain);
-		release();
-		const again = history.popup(() => undefined);
-		window.paint(4);
-		assert.deepEqual(window.urls(), ["/a"], "dropped, and nothing moves while it is registered");
-		again();
-		window.paint();
-		assert.deepEqual(window.urls(), ["/a"]);
-	});
-
-	// Astra, ERNDL-1271 polish round 2: an open menu followed the browser's Back onto another page.
-	it("the person's traversal closes the menus on screen", () => {
-		const window = new RecordedWindow([{ url: "/" }, { url: "/w" }]);
-		const history = new PageHistory(window);
-		let open = true;
-		history.popup(() => {
-			open = false;
-		});
-		window.traverse(-1);
-		assert.equal(open, false);
-	});
-
-	it("the newest push wins; a menu opening drops a pending push", () => {
-		const window = new RecordedWindow([{ url: "/a" }]);
-		const history = new PageHistory(window);
-		history.changed();
-		history.push("/old", plain);
-		history.push("/new", plain);
-		window.paint();
-		assert.deepEqual(window.urls(), ["/a", "/new"]);
-		history.push("/me", plain);
-		// Astra, ERNDL-1271 polish round 1: the account menu reopened while its pick waited.
-		const release = history.popup(() => undefined);
-		release();
-		window.paint();
-		assert.deepEqual(window.urls(), ["/a", "/new"]);
-	});
-
-	it("the person's traversal drops every pending move, a push's wait for its paint too", async () => {
-		const window = new RecordedWindow([{ url: "/w" }, { url: "/home" }], 0);
-		const history = new PageHistory(window);
-		history.changed();
-		history.push("/me", plain);
-		// Astra, ERNDL-1271 polish round 1: Back during a pick's wait pushed `/me` over Home and dropped Forward.
-		window.traverse(1);
-		window.paint();
+		history.traverse("e0");
+		history.push("/first", plain);
+		history.push("/second", plain);
 		await turn();
-		assert.deepEqual([window.urls(), window.url], [["/w", "/home"], "/home"]);
-		let after = "";
-		history.pushSheet(plain, {
-			painted: () => {
-				after = "painted";
-			},
-			dropped: () => {
-				after = "dropped";
-			},
-		});
-		window.traverse(-1);
-		window.paint();
-		assert.equal(after, "dropped", "pushed, then left before it was painted");
+		assert.deepEqual(window.urls(), ["/a", "/first", "/second"]);
 	});
 
-	// Astra, ERNDL-1271 polish round 5: a callback thrown during a menu's registration lost the release.
-	it("returns a menu's release even when a callback its registration caused throws", async () => {
+	// Astra, ERNDL-1271 polish round 1: Back during a wait pushed `/me` over Home and dropped Forward.
+	it("the person's traversal drops every waiting move, a stack's push told it was not made", async () => {
+		const window = new RecordedWindow([{ url: "/w" }, { url: "/home" }, { url: "/sheet" }]);
+		const history = new PageHistory(window);
+		let dropped = 0;
+		history.traverse("e1");
+		history.push("/me", plain);
+		history.replace("/home?v=1", plain);
+		history.pushStack(plain, {
+			made: () => undefined,
+			notMade: () => {
+				dropped += 1;
+			},
+		});
+		window.traverse(-2);
+		for (let round = 0; round < 3; round++) await turn();
+		assert.deepEqual([window.urls(), window.url, dropped], [["/w", "/home", "/sheet"], "/w", 1]);
+	});
+
+	// Astra, ERNDL-1271 follow-up round 2: a sheet showed on a landing that was not its push.
+	it("tells a stack's push it was made once its operation ended, from the write itself", () => {
 		const window = new RecordedWindow([{ url: "/a" }]);
 		const history = new PageHistory(window);
-		const error = console.error;
-		console.error = () => undefined;
-		try {
-			history.changed();
-			history.pushSheet(plain, {
-				painted: () => undefined,
-				dropped: () => {
-					throw new Error("a dropped opener failed");
-				},
+		const seen: string[] = [];
+		history.operation(() => {
+			history.pushStack(plain, { made: () => seen.push("made"), notMade: () => seen.push("not made") });
+			seen.push(`written: ${window.entries.length}`);
+		});
+		assert.deepEqual(seen, ["written: 2", "made"]);
+	});
+
+	it("a replace whose state reads nothing to write writes nothing", () => {
+		const window = new RecordedWindow([{ url: "/a" }]);
+		const history = new PageHistory(window);
+		history.replace("/a?x", () => undefined);
+		assert.deepEqual(window.calls, [], "no write");
+	});
+
+	// Mario, ERNDL-1271: a write the browser refuses is reported, nothing more (only the owner touches navigation).
+	it("a write the browser refuses is reported, its asker told it was not made; nothing is thrown", async () => {
+		await reporting((reported) => {
+			const window = new RecordedWindow([{ url: "/a" }]);
+			const history = new PageHistory(window);
+			refusingOnce(window, "pushState");
+			const seen: string[] = [];
+			history.pushStack(plain, { made: () => seen.push("made"), notMade: () => seen.push("not made") });
+			assert.deepEqual([seen, reported.length, window.urls()], [["not made"], 1, ["/a"]]);
+		});
+	});
+
+	it("a navigation lets the sheets leave first, then is made as the step they answer", () => {
+		for (const step of ["push", "replace"] as const) {
+			const window = new RecordedWindow([{ url: "/a" }, { url: "/a" }]);
+			const history = new PageHistory(window);
+			const order: string[] = [];
+			history.onNavigate(() => {
+				order.push("left");
+				return step;
 			});
-			const release = history.popup(() => undefined);
-			release();
-			history.push("/done", plain);
-			window.paint(4);
-			assert.equal(window.url, "/done");
-		} finally {
-			console.error = error;
-		}
-	});
-
-	// Opus, ERNDL-1271 polish round 6: a route push refused at its turn stopped the moves after it.
-	it("a push the browser refuses is dropped and reported; the moves after it still run", async () => {
-		const window = new RecordedWindow([{ url: "/a" }, { url: "/b" }]);
-		const history = new PageHistory(window);
-		const reported: unknown[] = [];
-		const error = console.error;
-		console.error = (...args: unknown[]) => reported.push(args[0]);
-		const real = window.history.pushState;
-		window.history.pushState = () => {
-			window.history.pushState = real;
-			throw new DOMException(
-				"Attempt to use history.pushState() more than 100 times per 10 seconds",
-				"SecurityError",
+			history.push("/b", () => {
+				order.push("made");
+				return {};
+			});
+			assert.deepEqual(
+				[order, window.urls(), window.calls],
+				[
+					["left", "made"],
+					step === "push" ? ["/a", "/a", "/b"] : ["/a", "/b"],
+					[step === "push" ? "pushState" : "replaceState"],
+				],
 			);
-		};
-		try {
-			history.changed();
-			history.push("/refused", plain);
-			history.traverse("e0");
-			window.paint();
-			await turn();
-			assert.deepEqual([window.urls(), window.url, reported.length], [["/a", "/b"], "/a", 1]);
-		} finally {
-			console.error = error;
-			window.history.pushState = real;
 		}
-	});
-
-	// Opus, ERNDL-1271 polish round 7: a replace refused at its turn stopped the queue, its error unhandled.
-	it("a replace the browser refuses is dropped and reported, at once or at its turn; the push behind it still runs", async () => {
-		const window = new RecordedWindow([{ url: "/a" }, { url: "/b" }]);
-		const history = new PageHistory(window);
-		const reported: unknown[] = [];
-		const error = console.error;
-		console.error = (...args: unknown[]) => reported.push(args[0]);
-		const unhandled: unknown[] = [];
-		const onUnhandled = (rejection: unknown) => unhandled.push(rejection);
-		process.on("unhandledRejection", onUnhandled);
-		const real = window.history.replaceState;
-		const refusing = () => {
-			window.history.replaceState = () => {
-				window.history.replaceState = real;
-				throw new DOMException(
-					"Attempt to use history.replaceState() more than 100 times per 10 seconds",
-					"SecurityError",
-				);
-			};
-		};
-		try {
-			refusing();
-			history.replace("/b?refused", plain);
-			refusing();
-			history.traverse("e0");
-			history.replace("/a?v=1", plain);
-			history.push("/c", plain);
-			for (let round = 0; round < 3; round++) {
-				window.paint(4);
-				await turn();
-			}
-			assert.deepEqual([window.urls(), reported.length, unhandled.length], [["/a", "/c"], 2, 0]);
-		} finally {
-			console.error = error;
-			process.off("unhandledRejection", onUnhandled);
-			window.history.replaceState = real;
-		}
-	});
-
-	it("a navigation closes what onNavigate registered first, then pushes", () => {
-		const window = new RecordedWindow([{ url: "/a" }]);
-		const history = new PageHistory(window);
-		const order: string[] = [];
-		history.onNavigate(() => {
-			order.push("closed");
-			history.traverse("e0");
-		});
-		history.push("/b", () => {
-			order.push("pushed");
-			return {};
-		});
-		assert.deepEqual(order, ["closed", "pushed"]);
 	});
 });
 

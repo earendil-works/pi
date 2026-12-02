@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { onEveryPage, pageWorld, thingRow } from "./page-world.ts";
 
 describe("the add dialog", { skip: BROWSER_SKIP }, () => {
@@ -97,16 +98,17 @@ describe("the add dialog's onAdded", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.probe("add-and-open");
+			await browser.evaluate(TRACK_TRAVERSALS);
 			await browser.click(`[data-things-make="notes.notes"]`);
 			await w.shows("[data-things-make-go]");
 			await browser.click("[data-things-make-go]");
-			await browser.wait(`document.querySelector("[data-added]")?.textContent !== ""`);
-			const id = await browser.text("[data-added]");
-			const to = `/w/${w.team}/t/${id}`;
-			await browser.wait(`location.pathname === ${JSON.stringify(to)}`);
-			await browser.evaluate(
-				"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))))",
+			// The navigation leaves the probe's page at once: the thing's id is read from the address.
+			const thing = `/w/${w.team}/t/`;
+			await browser.wait(
+				`location.pathname.startsWith(${JSON.stringify(thing)}) && location.pathname.length > ${thing.length}`,
 			);
+			const to = await browser.evaluate<string>("location.pathname");
+			await browser.evaluate(TRAVERSALS_SETTLED);
 			assert.deepEqual(
 				[
 					await browser.evaluate("location.pathname"),

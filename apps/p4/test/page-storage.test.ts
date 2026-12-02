@@ -41,7 +41,7 @@ async function page(stored: Map<string, string>, removed: string[] = [], tab = n
 			},
 		},
 		"@earendil-works/p4/v1": { defineFacet: () => ({}) },
-		"@earendil-works/p4/v1/web": { HostProvider: "HostProvider" },
+		"@earendil-works/p4/v1/web": { HostProvider: "HostProvider", startPageHistory: () => {} },
 		"./signed-out.tsx": { SignedOut: "SignedOut" },
 		"./too-old.tsx": { TooOld: "TooOld" },
 		"react/jsx-runtime": { jsx: element, jsxs: element },
@@ -53,7 +53,6 @@ async function page(stored: Map<string, string>, removed: string[] = [], tab = n
 			},
 		},
 		"../app.ts": { SIGN_IN_STORAGE: "stored", PAGE_SIGN_IN_STORAGE: "page", SIGNED_IN_PATH: "/signed-in" },
-		"../api/v1/route.ts": { keyEntry: () => {} },
 	};
 	vm.runInNewContext(code, {
 		require: (name: string) => modules[name] ?? {},
