@@ -930,10 +930,10 @@ export class ViewHold {
 		this.#views.point(this, since);
 	}
 
-	/** Lets go of it (`Views.detach`). */
-	detach(): void {
+	/** Lets go of it (`Views.detach`): a property, since Chord's ordered source calls an attachment's `detach` unbound. */
+	readonly detach = (): void => {
 		this.#views.detach(this);
-	}
+	};
 
 	/** Its view's rows now, in its order: the cached records themselves. */
 	get value(): readonly Ref[] {

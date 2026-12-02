@@ -1,9 +1,11 @@
 // Names folded and searched (`fold.ts`): folded is decomposed, marks dropped, lower case, the same string when nothing
-// changes; a search's folded words each start a word of the name.
+// changes; a search's folded words each start a word of the name; the page's rule over whole lists (`compareNames`,
+// `matchesWords`) is the same fold and word rule, its folded names kept per row object only while the row lives.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { foldName, matches, wordsOf } from "../fold.ts";
+import { collected } from "../../../test/until.ts";
+import { compareNames, foldName, matches, matchesWords, wordsOf } from "../fold.ts";
 
 describe("a name folded and searched", () => {
 	it("folds case and accents, and gives the name itself when nothing changes", () => {
@@ -20,5 +22,48 @@ describe("a name folded and searched", () => {
 		assert.equal(matches("Cloud box", ["bo", "cl"]), true);
 		assert.equal(matches("Leo's Wish list", wordsOf("li wi")), true);
 		assert.equal(matches("anything", []), true);
+	});
+});
+
+describe("the page's name rule", () => {
+	// Names with accents, case and several words: what the server folds and searches.
+	const NAMES = ["Ärger", "apple", "Zebra", "Leo's Wish list", "Wild lilies", "Ölbild", "arm"];
+
+	it("compareNames orders by the folded name, as the server's lists did, the id breaking ties", () => {
+		const rows = NAMES.map((name, i) => ({ id: `r${i}`, name }));
+		const sorted = [...rows].sort(compareNames).map(({ name }) => name);
+		const server = [...NAMES].sort((a, b) => (foldName(a) < foldName(b) ? -1 : foldName(a) > foldName(b) ? 1 : 0));
+		assert.deepEqual(sorted, server);
+		assert.deepEqual(
+			[
+				{ id: "b", name: "Same" },
+				{ id: "a", name: "same" },
+			]
+				.sort(compareNames)
+				.map(({ id }) => id),
+			["a", "b"],
+		);
+	});
+
+	it("matchesWords is the server's word rule: each folded word of the query starts a word of the name", () => {
+		for (const query of ["", "ar", "li WI", "ish", "ÖL", "z"]) {
+			for (const name of NAMES)
+				assert.equal(matchesWords(name, query), matches(name, wordsOf(query)), `${name}/${query}`);
+		}
+		assert.equal(matchesWords("Leo's Wish list", "li WI"), true);
+		assert.equal(matchesWords("Leo's Wish list", "ish"), false);
+		assert.equal(matchesWords("Ärger", "ar"), true);
+	});
+
+	it("keeps a row's folded name no longer than the row (a WeakMap by the row)", async () => {
+		const ref = (() => {
+			const rows = [
+				{ id: "a", name: "Zebra" },
+				{ id: "b", name: "Ärger" },
+			];
+			rows.sort(compareNames);
+			return new WeakRef(rows[0]!);
+		})();
+		assert.ok(await collected([ref]));
 	});
 });

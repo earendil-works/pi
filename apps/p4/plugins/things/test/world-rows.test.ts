@@ -10,15 +10,14 @@ import { type ThingListRow, ThingRowOrder } from "../lists.ts";
 import { RowsSource } from "../world-rows.ts";
 import { seeded } from "./seeded.ts";
 
-/** A thing row named `name`, of id `thing`. */
-const row = (thing: string, name: string): ThingListRow => ({
-	thing,
+/** A thing row named `name`, of id `id`. */
+const row = (id: string, name: string): ThingListRow => ({
+	id,
 	kind: "test.board",
 	implements: "",
 	name,
-	sort: name,
 	view: null,
-	from: { kind: "here" },
+	from: null,
 	hidden: false,
 	available: true,
 	letIn: true,
@@ -55,14 +54,14 @@ function source(rows: readonly ThingListRow[], now: Map<string, ThingListRow | u
 				rows: [...rows],
 				rowOf: (key) => {
 					counts.rowOf++;
-					return now.has(key) ? now.get(key) : rows.find(({ thing }) => thing === key);
+					return now.has(key) ? now.get(key) : rows.find(({ id }) => id === key);
 				},
 			}),
 			keyed: {
 				of: "things",
-				keyOf: ({ thing }) => {
+				keyOf: ({ id }) => {
 					counts.indexed++;
-					return thing;
+					return id;
 				},
 			},
 		},
@@ -86,7 +85,7 @@ function replayed(rows: readonly ThingListRow[], ops: readonly Splice[]): ThingL
 
 /** `rows` with each of `now`'s keys re-rowed (`undefined`: gone), sorted as the list is. */
 function expected(rows: readonly ThingListRow[], now: Map<string, ThingListRow | undefined>): ThingListRow[] {
-	const kept = rows.filter(({ thing }) => !now.has(thing));
+	const kept = rows.filter(({ id }) => !now.has(id));
 	for (const row of now.values()) if (row !== undefined) kept.push(row);
 	return kept.sort((a, b) => ThingRowOrder.compare(a, b));
 }
@@ -98,7 +97,7 @@ describe("a patch of a computed list", () => {
 	it("re-rows its key once and indexes only that key, the rest of the index kept", () => {
 		for (const n of [24, 96]) {
 			const rows = ids(n).map((id) => row(id, `b${id}`));
-			const now = new Map([[rows[5]!.thing, row(rows[5]!.thing, "aaa")]]);
+			const now = new Map([[rows[5]!.id, row(rows[5]!.id, "aaa")]]);
 			const { rowsSource, counts, told } = source(rows, now);
 			counts.indexed = 0;
 			rowsSource.patch(new Set(now.keys()), context);
@@ -110,8 +109,8 @@ describe("a patch of a computed list", () => {
 
 	it("tells nothing for a row patched to an equal one, and keeps its object", () => {
 		const rows = ids(8).map((id) => row(id, `b${id}`));
-		const { rowsSource, told } = source(rows, new Map([[rows[3]!.thing, row(rows[3]!.thing, rows[3]!.name)]]));
-		rowsSource.patch(new Set([rows[3]!.thing]), context);
+		const { rowsSource, told } = source(rows, new Map([[rows[3]!.id, row(rows[3]!.id, rows[3]!.name)]]));
+		rowsSource.patch(new Set([rows[3]!.id]), context);
 		assert.deepEqual(told, []);
 		assert.equal(rowsSource.rows[3], rows[3]);
 	});
@@ -119,13 +118,13 @@ describe("a patch of a computed list", () => {
 	it("places a few keys by binary search and many in one pass: k * log2(n) against n comparisons", () => {
 		const n = 1024;
 		const rows = ids(n).map((id) => row(id, `b${id}`));
-		const one = new Map([[rows[700]!.thing, row(rows[700]!.thing, "a")]]);
+		const one = new Map([[rows[700]!.id, row(rows[700]!.id, "a")]]);
 		const few = source(rows, one);
 		few.counts.compared = 0;
 		few.rowsSource.patch(new Set(one.keys()), context);
 		// Two binary searches of a 1,024-row list: about 2 * 10.
 		assert.ok(few.counts.compared <= 2 * 11, `${few.counts.compared}`);
-		const many = new Map(rows.filter((_, i) => i % 4 === 0).map(({ thing }) => [thing, row(thing, `z${thing}`)]));
+		const many = new Map(rows.filter((_, i) => i % 4 === 0).map(({ id }) => [id, row(id, `z${id}`)]));
 		const pass = source(rows, many);
 		pass.counts.compared = 0;
 		pass.rowsSource.patch(new Set(many.keys()), context);
@@ -168,7 +167,7 @@ describe("a patch of a computed list", () => {
 
 /** What patching `rows` with `now` changes: the rows taken out and put in (`k`), and how many are gone, new, moved. */
 function changesOf(rows: readonly ThingListRow[], now: ReadonlyMap<string, ThingListRow | undefined>) {
-	const before = new Map(rows.map((each) => [each.thing, each]));
+	const before = new Map(rows.map((each) => [each.id, each]));
 	let [k, gone, added, moved] = [0, 0, 0, 0];
 	for (const [key, after] of now) {
 		const was = before.get(key);

@@ -16,7 +16,8 @@ import type { AppInfo, WorkspaceInfo } from "../workspace.ts";
 /** A workspace's info: of `kind`, inheriting `app`. */
 function info(workspace: string, kind: string, app: AppInfo | null): InfoRead {
 	const value: WorkspaceInfo = {
-		workspace,
+		present: true,
+		id: workspace,
 		name: workspace,
 		kind,
 		parent: null,
@@ -24,6 +25,9 @@ function info(workspace: string, kind: string, app: AppInfo | null): InfoRead {
 		showsThings: true,
 		showsPeople: true,
 		view: null,
+		touchedAt: 0,
+		attention: "none",
+		summary: null,
 	};
 	return { kind: "ready", info: value };
 }

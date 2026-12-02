@@ -136,7 +136,8 @@ export const Workspace = remote("things.workspace", {
 	// param can't be optional: Chord's params are required scalars).
 	params: { workspace: str() },
 	hostAddress: () => Server(),
-	admission: obj({}),
+	// The workspace the hold names: itself, or Pi's id for `""`, resolved by the admission for the object.
+	admission: obj({ workspace: str() }),
 	state: { info: WorkspaceInfo, makes: Makes, children: listOf(ChildRow) },
 	methods: {
 		/**

@@ -47,8 +47,8 @@ import { Workspace, type WorkspaceInfo } from "./workspace.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
 
-/** What a holder of `Workspace` is admitted with: the workspace ticks granted (none: inert). */
-type WorkspaceAdmitted = { readonly granted: TickName<typeof Workspace>[] };
+/** What a holder of `Workspace` is admitted with: the workspace ticks granted (none: inert), the workspace's id. */
+type WorkspaceAdmitted = { readonly granted: TickName<typeof Workspace>[]; readonly workspace: string };
 
 /** A workspace's line as `Workspace.info` follows it, from the World's line cache (`line-infos.ts`). */
 const WorkspaceLineInfo = local("things.workspace-line", {
@@ -72,10 +72,8 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 	serveSources(host);
 	host.serve(
 		Workspace,
-		({ workspace: named }, principal, { granted }, self) => {
+		(_params, principal, { granted, workspace }, self) => {
 			const key = callerKey(principal);
-			// Pi's id for `""`: the admission read it live, and it never changes for the store's life.
-			const workspace = idOf(named, self).value;
 			const line = self.get(WorkspaceLineInfo, { workspace }).line;
 			const children = self.list("children", self.get(ChildRows, { workspace, caller: key }).rows).value;
 			const store = self.get(ThingsStore, {});
@@ -183,7 +181,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 const PiWorkspace = local("things.pi-workspace", { version: 1, params: {}, members: { pi: str() } });
 
 /** The id `Workspace { workspace }` holds: itself, or Pi's for `""` (`useWorkspace()`). */
-function idOf(workspace: string, self: Pick<AdmitSelf, "get">): Watchable<string> {
+function idOf(workspace: string, self: AdmitSelf): Watchable<string> {
 	return workspace === "" ? self.get(PiWorkspace, {}).pi : constant(workspace);
 }
 
@@ -207,16 +205,13 @@ function admitWorkspace(
 	const onPath = self.get(OnPath, { workspace, caller }).onPath;
 	return self.derive([idOf(workspace, self), gives, onPath], ([id, answers, inert]) => {
 		const mine = answers[id];
-		if (mine === undefined) return inert ? INERT : DENIED;
+		if (mine === undefined) return inert ? allow({ granted: [], workspace: id }) : DENIED;
 		// The answer on a workspace's own thing holds only the workspace ticks, which are `Workspace`'s.
 		const granted = ["present", ...mine.ticks] as TickName<typeof Workspace>[];
 		if (mine.makes !== undefined && mine.makes.length > 0) granted.push("make");
-		return allow({ granted });
+		return allow({ granted, workspace: id });
 	});
 }
-
-/** An inert holder's admission: no tick. One value, so an unchanged one re-admits nobody. */
-const INERT: Admission<WorkspaceAdmitted> = allow({ granted: [] });
 
 /** No line to show (a workspace gone meanwhile: its holders are denied in the same commit). */
 const NO_LINE = { name: "", kind: "", parent: null } as const;

@@ -158,11 +158,11 @@ describe("a make over the wire", () => {
 		const team = await plain(pi);
 		const ada = await person("Ada", team);
 		await holding(ada.principal, team, async (ref, ctx) => {
-			assert.deepEqual(ref.makes.value, []);
+			assert.deepEqual(ref.makes!.value, []);
 			assert.equal(ref.makeThing, undefined);
 			await make(team, ada.party, makeTick(Seeded));
 			await until(ref.state, () => ref.makeThing !== undefined, within("Make", ctx));
-			assert.deepEqual(ref.makes.value, [Seeded.name]);
+			assert.deepEqual(ref.makes!.value, [Seeded.name]);
 			const { thing } = await ref.makeThing!({ kind: Seeded.name, name: "Seed", input: { text: "a" } }, ctx);
 			const [row] = (await store.things.one.page({ thing }, 1, context)).items;
 			assert.deepEqual(row?.madeBy, { kind: "person", person: ada.party.kind === "person" ? ada.party.person : "" });

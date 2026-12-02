@@ -306,7 +306,7 @@ describe("against the owner's history", () => {
 			context,
 		);
 		const makes = () =>
-			w!.host.root(async (ctx) => (await ctx.get(Workspace, { workspace: pi })).makes.value, context, {
+			w!.host.root(async (ctx) => (await ctx.get(Workspace, { workspace: pi })).makes!.value, context, {
 				principal: { kind: "person", id: ada, name: "Ada" },
 			});
 		assert.deepEqual(await makes(), ["test.box"]);

@@ -139,7 +139,7 @@ describe("Locate, served by the World", () => {
 
 	/** The workspace ids of `answer`'s path. */
 	const pathOf = (answer: LocateAnswer | typeof REFUSED) =>
-		answer.kind === "ready" ? answer.path.map(({ workspace }) => workspace) : [];
+		answer.kind === "ready" ? answer.path.map(({ id }) => id) : [];
 
 	it("places a thing here or above, its row the management row, on the chain of workspaces the caller is in", async () => {
 		const org = await plain(pi, "Org");

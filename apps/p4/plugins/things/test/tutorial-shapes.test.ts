@@ -81,7 +81,8 @@ export const Coding = defineWorkspace("coding.coding", {
 });
 export async function start(ws: Reference<typeof Workspace>, ctx: Context) {
 	const make = withTicks(ws, "make");
-	const makes = ws.makes.value;
+	// `present` gives `makes`: an inert holder has none.
+	const makes = ws.makes?.value ?? [];
 	if (make === undefined || !mayMake(makes, Project)) return undefined;
 	return make.makeWorkspace({ kind: Project.name, name: "S", input: { folder: "/x" } }, ctx);
 }
