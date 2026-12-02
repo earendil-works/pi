@@ -162,6 +162,8 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 				"things.managed-things-list",
 				"things.people-list",
 				"things.who-may",
+				// The workspace itself, and its parent (General's rename and archive are its parent's methods).
+				"things.workspace",
 				"things.workspace",
 			]);
 		} finally {

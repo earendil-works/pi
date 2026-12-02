@@ -79,6 +79,9 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			// Clicked once the sheet stopped moving in: the driver's click aims at where the field is when it reads it (a
 			// focus taken while it opens is kept: the cases below).
 			await w.page.browser.settled("[data-sheet-frame]");
+			// The invite groups come whole as the sheet opens: typed once they are in (the sheet grows with them).
+			await w.shows(`[data-things-picker="inviteGroup"] [data-things-pick]`);
+			await w.page.browser.settled("[data-sheet-frame]");
 			await w.page.browser.type("[data-things-invite-name]", "Kim");
 			await w.page.browser.click(`[data-things-invite-role="guest"]`);
 			await w.page.browser.click("[data-things-invite-go]");

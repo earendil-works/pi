@@ -89,7 +89,8 @@ function useInfo(workspace: string | undefined): OpenedRead | undefined {
 	const hold = thingHoldOf(useThingHold(Workspace, workspace === undefined ? undefined : { workspace }));
 	const info = useWatch(hold.kind === "ready" ? hold.ref.info : undefined);
 	if (workspace === undefined) return undefined;
-	if (hold.kind === "denied") return { workspace, info: DENIED };
+	// An inert hold (on the reader's path, not present there) opens nothing: as denied.
+	if (hold.kind === "denied" || info?.present === false) return { workspace, info: DENIED };
 	return { workspace, info: info === undefined ? LOADING : { kind: "ready", info } };
 }
 

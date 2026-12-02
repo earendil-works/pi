@@ -1,9 +1,10 @@
-// What is here (`what-is-here.tsx`) in a browser on the real store, at the desktop's and the phone's widths: a
-// Hide holder gets the rows here (a bare one where they aren't let in), then from above with their Hide switches (a
-// switch turned off writes it, and the row joins the hidden ones) and the hidden ones folded, the default "Show things
-// from above" (it writes `setShowsThings`, and the switch follows `info.showsThings`); a reader with no management tick
-// gets the rows and no switch, no default, no Add; a Manage ticks holder's bare row opens its Share dialog; a let-in
-// row's name opens it through the view host; "More" pages. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// What is here (`what-is-here.tsx`) in a browser on the real store, at the desktop's and the phone's widths: a Hide
+// holder gets the rows here (a bare one where they aren't let in), then from above with their Hide switches (a switch
+// turned off writes it, and the row joins the hidden ones) and the hidden ones folded, the default "Show things from
+// above" (it writes `setShowsThings`, and the switch follows `info.showsThings`); a reader with no management tick gets
+// the rows and no switch, no default, no Add; a Manage ticks holder's bare row opens its Share dialog; a let-in row's
+// name opens it through the view host; every row at once, by name. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -68,7 +69,7 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 			const { groceries } = await planAndGroceries(w);
 			await w.probe("what");
 			await w.shows(
-				`[data-things-what-is-here][data-things-held] [data-things-row="${groceries}"] [data-things-from="aboveUnnamed"]`,
+				`[data-things-what-is-here][data-things-held] [data-things-row="${groceries}"] [data-things-from="above"]`,
 			);
 			assert.ok(await w.gone("[data-things-hide]"));
 			assert.ok(await w.gone("[data-things-shows-things]"));
@@ -78,7 +79,7 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("a bare row opens its Share dialog for a Manage ticks holder; a let-in row's name opens it; More pages", async () => {
+	it("a bare row opens its Share dialog for a Manage ticks holder; a let-in row's name opens it; every row at once", async () => {
 		const w = await pageWorld({ ticks: ["manageTicks"] });
 		try {
 			const bare = await w.thing("A tools", { without: { everyone: "all" } });
@@ -86,15 +87,16 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 			for (let i = 0; i < 55; i++) notes.push(await w.thing(`Note ${String(i).padStart(2, "0")}`));
 			await w.probe("what");
 			await w.shows(`[data-things-row="${bare}"][data-things-bare]`);
-			assert.equal(
-				await w.page.browser.evaluate(
-					`document.querySelectorAll("[data-things-rows=here] [data-things-row]").length`,
-				),
-				50,
-			);
-			await w.page.browser.click(`[data-things-more="here"]`);
+			// Whole: the 56 rows at once, by name, no More.
 			await w.page.browser.wait(
 				`document.querySelectorAll("[data-things-rows=here] [data-things-row]").length === 56`,
+			);
+			assert.ok(await w.gone(`[data-things-more="here"]`));
+			assert.equal(
+				await w.page.browser.evaluate(
+					`document.querySelector("[data-things-rows=here] [data-things-row]").getAttribute("data-things-row")`,
+				),
+				bare,
 			);
 			await w.page.browser.click(`[data-things-open="${bare}"]`);
 			await w.shows(`[data-things-manage="share"]`);

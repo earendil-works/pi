@@ -1,7 +1,8 @@
-// The workspace switcher (`workspace-switcher.tsx`) in a browser: Home and the person's topmost workspaces, the
-// current one on its trigger; a pick goes to the workspace's own address or home; "More" pages the list; the list is
-// the page's own (`p4.page`): one list object for the page across navigations; where the page is denied (or still
-// loading) its trigger says "Workspaces", never Home. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The workspace switcher (`workspace-switcher.tsx`) in a browser: Home and the person's topmost workspaces (Pi's
+// children as they see them: present, or inert toward where they are present; whole), the current one on its trigger;
+// a pick goes to the workspace's own address or home; the list is the page's own: one hold of Pi for the page across
+// navigations; where the page is denied (or still loading) its trigger says "Workspaces", never Home. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -10,7 +11,7 @@ import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 import { at, chromePage } from "./chrome-page.ts";
 
 describe("the workspace switcher", { skip: BROWSER_SKIP }, () => {
-	it("goes to a root's own address or home; one roots list for the page across navigations", async () => {
+	it("goes to a root's own address or home; one hold of Pi for the page across navigations", async () => {
 		await chromePage("anna", async (page, { A, C }) => {
 			await recordFrames(page);
 			await page.open(`/w/${A}/${C}?view=test-app.app`);
@@ -22,25 +23,36 @@ describe("the workspace switcher", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click("[data-switcher-home]");
 			await at(page, "/?view=test-app.home");
 			await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === "Home"`);
-			const held = (await sentHolds(page)).filter(({ contract }) => contract === "things.roots-list");
+			// Pi held as `useWorkspace()` does (`""`), once for the page.
+			const held = (await sentHolds(page)).filter(
+				({ contract, params }) => contract === "things.workspace" && JSON.parse(params).workspace === "",
+			);
 			assert.equal(held.length, 1);
 		});
 	});
 
-	it("pages the roots with More", async () => {
+	it("lists every root at once, and a workspace leading to where the person is present (inert)", async () => {
 		await chromePage("anna", async (page, tree, writes) => {
-			// Anna's A and 59 workspaces she is put into right below Pi, where she isn't: 60 roots.
+			// Anna's A and 59 workspaces she is put into right below Pi, where she isn't: 60 roots, whole.
 			for (let i = 1; i < 60; i++) {
 				const workspace = await writes.workspace(`W${String(i).padStart(2, "0")}`, tree.pi);
 				await writes.putIn({ kind: "person", person: tree.person.anna }, workspace);
 			}
+			// Deep below a new root she isn't in: that root leads toward her presence.
+			const outer = await writes.workspace("Outer", tree.pi);
+			const inner = await writes.workspace("Inner", outer);
+			await writes.putIn({ kind: "person", person: tree.person.anna }, inner);
 			await page.open("/");
 			await page.browser.click("[data-switcher]");
-			await page.browser.wait(`document.querySelector("[data-switcher-more]") !== null`);
-			const before = await page.browser.evaluate<number>(`document.querySelectorAll("[data-switcher-root]").length`);
-			await page.browser.click("[data-switcher-more]");
-			await page.browser.wait(`document.querySelectorAll("[data-switcher-root]").length === 60`);
-			assert.ok(before < 60);
+			await page.browser.wait(`document.querySelectorAll("[data-switcher-root]").length === 61`);
+			assert.equal(
+				await page.browser.evaluate<boolean>(`document.querySelector(${JSON.stringify(`[data-switcher-root="${outer}"]`)}) !== null`),
+				true,
+			);
+			assert.equal(
+				await page.browser.evaluate<boolean>(`document.querySelector("[data-switcher-more]") === null`),
+				true,
+			);
 		});
 	});
 

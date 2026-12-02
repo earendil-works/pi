@@ -200,14 +200,15 @@ function useFacts(owner: ViewOwner | undefined, asked: string | undefined): Fact
 	if (owner === undefined) return LOADING;
 	switch (owner.kind) {
 		case "workspace": {
-			if (hold.kind === "denied") return DENIED;
+			// An inert hold (on the reader's path, not present there) shows no view: as denied.
+			if (hold.kind === "denied" || info?.present === false) return DENIED;
 			if (info === undefined || workspacePages === undefined || wide === undefined) return LOADING;
 			const own = ownViews(workspacePages.get(info.kind)?.value.views ?? [], wide);
 			return {
 				kind: "workspace",
 				facts: {
 					asked,
-					opensWith: info.present ? info.view : null,
+					opensWith: info.view,
 					wide: [...wide.values()].map(({ value }) => value),
 					own,
 					app,

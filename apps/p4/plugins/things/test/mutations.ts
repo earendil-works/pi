@@ -511,8 +511,9 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "target §8: `present` gives `makes`: an inert holder has none",
 		file: `${T}/workspace-object.ts`,
-		find: 'if (mine === undefined) return inert ? allow({ granted: [], workspace: id }) : DENIED;',
-		replace: 'if (mine === undefined) return inert ? allow({ granted: ["present"] as TickName<typeof Workspace>[], workspace: id }) : DENIED;',
+		find: "if (mine === undefined) return inert ? allow({ granted: [], workspace: id }) : DENIED;",
+		replace:
+			'if (mine === undefined) return inert ? allow({ granted: ["present"] as TickName<typeof Workspace>[], workspace: id }) : DENIED;',
 		tests: [WORKSPACE_CHILDREN],
 	},
 	{
@@ -551,7 +552,7 @@ const RESHAPED: Mutation[] = [
 		tests: [WORKSPACE_CHILDREN],
 	},
 	{
-		rule: "target §8: `Workspace { workspace: \"\" }` is Pi",
+		rule: 'target §8: `Workspace { workspace: "" }` is Pi',
 		file: `${T}/world.ts`,
 		find: 'return workspace === "" ? this.pi : workspace;',
 		replace: "return workspace;",
@@ -2444,7 +2445,8 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "target §8: a workspace's children are every workspace kind right in it",
 		file: `${T}/world.ts`,
 		find: 'const CHILDREN: ViewShape = { of: { kind: "workspaces" }, depth: "here", sort: [] };',
-		replace: 'const CHILDREN: ViewShape = { of: { kind: "kinds", kinds: ["things.plain"] }, depth: "here", sort: [] };',
+		replace:
+			'const CHILDREN: ViewShape = { of: { kind: "kinds", kinds: ["things.plain"] }, depth: "here", sort: [] };',
 		tests: [`${T}/test/workspace-children.test.ts`],
 	},
 	{
@@ -2454,7 +2456,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/archived-lists.test.ts`],
 	},
-
 
 	{
 		rule: "target §14: the paths to presence are asked for their parties' member and switch rows",
@@ -2506,7 +2507,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/archived-lists.test.ts`],
 	},
-
 
 	{
 		rule: "target §14: an archived list read again tells its rows",
@@ -3636,9 +3636,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "tx.update(this.#t.workspaces, { workspace }, { name });",
 		tests: [`${T}/test/picker.test.ts`],
 	},
-
-
-
 
 	{
 		rule: "a hidden thing's row only for a Hide holder there",
