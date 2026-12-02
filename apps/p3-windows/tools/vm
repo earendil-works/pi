@@ -334,6 +334,7 @@ New-Item -ItemType Directory -Force C:\\dev\\diag | Out-Null
 & \"\$env:USERPROFILE\\.dotnet\\tools\\dotnet-trace.exe\" collect -p \$app[0].Id --duration ([TimeSpan]::FromSeconds($seconds).ToString('dd\\:hh\\:mm\\:ss')) --format Speedscope -o 'C:\\dev\\diag\\$name.nettrace' | Select-Object -Last 1
 if (\$LASTEXITCODE) { \$code = \$LASTEXITCODE; Remove-Item 'C:\\dev\\diag\\$name.*' -ErrorAction SilentlyContinue; exit \$code }"
 	if ! "${SCP[@]}" "$USER_NAME@$HOST:C:/dev/diag/$name.speedscope.json" "$copy"; then
+		rm -f "$copy"
 		ps "Remove-Item 'C:\\dev\\diag\\$name.*' -ErrorAction SilentlyContinue"
 		exit 1
 	fi

@@ -301,8 +301,6 @@ public sealed partial class PiWindow : Window
 
 	void ToggleFullScreen()
 	{
-		// An F11 queued just before the window closed.
-		if (closed) return;
 		if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen) AppWindow.SetPresenter(windowed);
 		else AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
 	}
