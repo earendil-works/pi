@@ -24,9 +24,8 @@ session workers           one process per session: host at Session({ id }), its 
   a plugin of the user's root that fails is reported in the server's log and left out. A plugin imports only
   `@earendil-works/p4/v1` (and `/v1/server`, `/v1/worker`, `/v1/web` in those facets), its kind's host packages
   (target-api.md §2, "Host packages"), its own files relatively, and its npm dependencies (inlined; a third party's
-  kind is one, pinned). Another built-in plugin's kind or contract comes
-  only through `/v1*`, never by a path into that plugin. Never Chord directly; never `import()` (plugins load whole,
-  at start).
+  kind is one, pinned). Another built-in plugin's kind or contract comes only through `/v1*`, never by a path into
+  that plugin. Never Chord directly; never `import()` (plugins load whole, at start).
 - **The store:** the server and every worker have one SQLite store, synchronous (a query blocks the event loop).
   What is needed while no worker runs lives on the server; the session's own data in the worker's store; never one
   fact in both.

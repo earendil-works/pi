@@ -129,13 +129,14 @@ root); and a built-in plugin has no packages of its own. Icons are no host packa
 gzipped in every page): `/v1/web` offers its icon set by name.
 
 A plugin, a third party's too, uses the exact versions p4 pins, and their types come with the installed p4
-(`@types/react`, `@types/react-dom`): it never declares a host package as its own dependency. One that does anyway still gets the page's instance at run time (the
-build leaves the specifier to the page), but its type check then runs against its own copy, which may not be what
-runs. The versions are p4's `package.json` (`dependencies`), or where p4 is installed `npm ls @earendil-works/p4
---depth=1`; a p4 upgrade can move them. Another Base UI part (`@base-ui/react/menu`, the bare `@base-ui/react`) or
-another entry point of React DOM is never a plugin's own dependency either: bundled, it would be a second copy, so
-the page offers it like the eight, a base change to ask for. Any other package is the plugin's own dependency,
-bundled into its facet.
+(`@types/react`, `@types/react-dom`): it never declares a host package as its own dependency. One that does anyway still
+gets the page's instance at run time (the build leaves the specifier to the page), but its type check then runs against
+its own copy, which may not be what runs. The versions are the `dependencies` of the installed p4's `package.json`
+(`node_modules/@earendil-works/p4/package.json`), which `npm ls --depth=1` lists under `@earendil-works/p4` where p4 is
+installed; a p4 upgrade can move them. Another Base UI part (`@base-ui/react/menu`, the bare `@base-ui/react`) or
+another entry point of React DOM is never a plugin's own dependency either: bundled, it would be a second copy, so the
+page offers it like the eight, a base change to ask for. Any other package is the plugin's own dependency, bundled into
+its facet.
 
 Each entry point lists p4's own names here exhaustively, types included, and names what it re-exports, each surface
 with its members or as a whole module. The base exports only what exists today (the base's names and the re-exports
