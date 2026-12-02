@@ -2,14 +2,14 @@
 // `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
 // It checks what the package holds, the command, a session's worker forked from the release's own bundle (fitting an
 // image with the installed pi-images and collecting after it, and running a code-mode script in a thread of the
-// shipped `codemode-worker.js` on the installed quickjs-wasi; both also under a nested install, where npm hoists nothing),
-// the page's base bundle built in the install by an apply
-// (a launched server has no sign-in to fetch the page with) that compares no base (a shipped file broken after the
-// start is not scanned, D210), and a third-party plugin written against nothing but the installed API: type-checked,
-// its own tests run on the installed `/v1/testing` (the plugin tier, and end to end: the installed server with its
-// workers forked from the release's bundle), loaded from the Pi's user root, and asked over the data directory's
-// socket; and a third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the
-// install's declarations alone, an icon outside the set refused.
+// shipped `codemode-worker.js` on the installed quickjs-wasi; both also under a nested install, where npm hoists
+// nothing), the page's base bundle built in the install by an apply (a launched server has no sign-in to fetch the page
+// with) and the fonts it links served from the installed packages, an apply that compares no base (a release's shipped
+// files are not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing
+// but the installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, and end to
+// end: the installed server with its workers forked from the release's bundle), loaded from the Pi's user root, and
+// asked over the data directory's socket; and a third party's web facet (JSX, the page's host packages, `/v1/web`'s
+// icons) type-checked against the install's declarations alone, an icon outside the set refused.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -180,6 +180,17 @@ describe("the installed release", () => {
 			assert.equal(base.status, 200);
 			const hash: unknown = await base.json();
 			assert.ok(typeof hash === "string" && hash.length > 0, JSON.stringify(hash));
+			// The fonts the page links, read from the installed packages at the start (Opus, ERNDL-1271 polish round 2:
+			// Inter's package is a dependency of the release).
+			for (const path of [
+				"/fonts/elanor/mallos-serif.css",
+				"/fonts/inter/index.css",
+				"/fonts/inter/files/inter-latin-wght-normal.woff2",
+			]) {
+				const served = await fetch(`http://127.0.0.1:${server.port}${path}`);
+				assert.equal(served.status, 200, path);
+				assert.ok((await served.arrayBuffer()).byteLength > 0, path);
+			}
 		} finally {
 			await server.stop();
 			await writeFile(shipped, before);
