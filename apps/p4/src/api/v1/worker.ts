@@ -42,6 +42,7 @@ export {
 	type Provider,
 } from "@earendil-works/pi-ai";
 export { CodemodeSandbox, type CodemodeSandboxBase } from "@earendil-works/pi-codemode";
+export { loadProvider } from "./providers.ts";
 export {
 	type Agent,
 	type AgentChange,

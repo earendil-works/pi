@@ -504,7 +504,7 @@ export const Gives = local("things.gives", {
  * a new session's models and machines, target §11). The server (trusted code) is no party anywhere: nothing.
  */
 export function givesTo(
-	self: Self,
+	self: Pick<Self, "get">,
 	workspace: string,
 	caller: Caller | typeof AGENTS,
 ): Watchable<Readonly<Record<string, Static<typeof Answer>>>> {
