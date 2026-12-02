@@ -251,7 +251,7 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			context,
 		);
 		const session = openSession(runtime, sources.holding, settings.location);
-		const codemode = sessionCodemode(runtime.codemode, workerSandbox);
+		const codemode = sessionCodemode(() => workerSandbox(runtime.codemode));
 		close = async () => {
 			await durable.close(context);
 			session.release();

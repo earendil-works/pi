@@ -29,6 +29,7 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	CodemodeSandbox,
+	type CodemodeSandboxBase,
 	type ConversationId,
 	createModels,
 	createRegistry,
@@ -48,12 +49,12 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { defineSignal, MemoryStorage, type Storage } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { collected } from "../../../test/until.ts";
+import { collected, eventually } from "../../../test/until.ts";
 import { NotesKind } from "../../notes/contract.ts";
 import notesServer from "../../notes/server.ts";
 import { kindServer } from "../../things/test/kind-server.ts";
-import { CODEMODE_HEAP_BYTES, type SandboxFactory, sessionCodemode, workerSandbox } from "../codemode.ts";
-import { installedTool } from "../installed-tool.ts";
+import { extensionOf } from "../agent-parts.ts";
+import { CODEMODE_HEAP_BYTES, sessionCodemode, workerSandbox } from "../codemode.ts";
 import {
 	FAUX,
 	HARNESS,
@@ -230,14 +231,16 @@ describe("kind tools behind code mode", () => {
 		assert.doesNotMatch(script!.text, /top: dune/);
 	});
 
-	it("gives scripts a text-only tool's answer as a string, its failure as a rejection with its text", async () => {
+	it("gives scripts a text-only tool's answer as a string, a thrown or returned failure as a rejection with its text", async () => {
 		const text = defineTool({
 			name: "shelf_text",
 			description: "Reads a shelf's label.",
 			parameters: obj({ shelf: str() }),
 			structuredOutputSchema: str(),
 			execute: async ({ shelf }) => {
-				if (shelf !== "top") throw invalid("args", `shelf: no shelf ${shelf}`);
+				if (shelf === "attic") throw invalid("args", `shelf: no shelf ${shelf}`);
+				// An error result as an MCP tool's: its text, no `structuredOutput` (that is for success only).
+				if (shelf === "locked") return { output: [{ type: "text", text: "permission denied" }], isError: true };
 				return said("Fiction");
 			},
 		});
@@ -248,7 +251,10 @@ describe("kind tools behind code mode", () => {
 					'const label = await tools.shelf_text({ shelf: "top" });',
 					"let failed;",
 					'try { await tools.shelf_text({ shelf: "attic" }); } catch (error) { failed = error.message; }',
-					"return { label: typeof label === 'string' ? label : 'not a string', failed };",
+					"let denied;",
+					'try { denied = "resolved: " + (await tools.shelf_text({ shelf: "locked" })); }',
+					'catch (error) { denied = "rejected: " + error.message; }',
+					"return { label: typeof label === 'string' ? label : 'not a string', failed, denied };",
 				].join("\n"),
 			),
 			answer("ok"),
@@ -256,7 +262,11 @@ describe("kind tools behind code mode", () => {
 		assert.equal(await ask(harness, "label", "r-text"), "done");
 		const agent = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.agent(context);
 		assert.ok(!agent.tools.some(({ name }) => name === "shelf_text"));
-		assert.match((await scriptResult(harness.durable)).text, /"label":"Fiction","failed":"shelf: no shelf attic"/);
+		// Opus S1, review round 1: a str() tool's error result carrying its text as `structuredOutput` resolved.
+		assert.match(
+			(await scriptResult(harness.durable)).text,
+			/"label":"Fiction","failed":"shelf: no shelf attic","denied":"rejected: permission denied"/,
+		);
 	});
 
 	it("gives scripts no `models.*` and the agent no `pi.codemode.*` tool", async () => {
@@ -273,25 +283,18 @@ describe("kind tools behind code mode", () => {
 
 describe("a script's worker thread", () => {
 	it("starts none before the first script, one per script, each gone once its script ended", async () => {
-		const started: Worker[] = [];
-		const exited: Promise<void>[] = [];
-		const onWorker = (message: unknown) => {
-			const { worker } = message as { worker: Worker };
-			started.push(worker);
-			exited.push(new Promise((resolve) => worker.once("exit", () => resolve())));
-		};
-		diagnostics.subscribe("worker_threads", onWorker);
+		const threads = watchThreads();
 		try {
 			const harness = await (await shelfWorld(() => [listTool])).harness(context);
 			FAUX.setResponses([answer("plain")]);
 			assert.equal(await ask(harness, "hi", "r-idle"), "done");
-			assert.equal(started.length, 0, "an idle harness and a turn without a script started a thread");
+			assert.equal(threads.exited.length, 0, "an idle harness and a turn without a script started a thread");
 			FAUX.setResponses([scripted("return 1;"), scripted("return 2;"), answer("ok")]);
 			assert.equal(await ask(harness, "two", "r-two"), "done");
-			assert.equal(started.length, 2);
-			await Promise.all(exited);
+			assert.equal(threads.exited.length, 2);
+			await Promise.all(threads.exited);
 		} finally {
-			diagnostics.unsubscribe("worker_threads", onWorker);
+			threads.stop();
 		}
 	});
 });
@@ -340,7 +343,10 @@ describe("a tick taken back mid-script", () => {
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		const offered = (await root.agent(context)).tools.map(({ name }) => name);
 		w.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Shelf.name]: [] }));
-		await waitFor(async () => !(await root.agent(context)).callable.some(({ name }) => name === "shelf_add"));
+		await eventually(
+			() => root.agent(context),
+			({ callable }) => !callable.some(({ name }) => name === "shelf_add"),
+		);
 		waiting.resolve();
 		assert.equal((await (await harness.durable.submission(id, context))!.wait(context)).status, "done");
 		assert.match((await scriptResult(harness.durable)).text, /refused: .*shelf_add/);
@@ -449,7 +455,10 @@ describe("a script waiting on a parked nested call", () => {
 		FAUX.setResponses([scripted("return await tools.shelf_hold({});"), answer("ok")]);
 		const id = await submit(harness, "wait", "r-park");
 		await at.entered.promise;
-		await waitFor(async () => (await harness.durable.inspect(context)).tasks.some(isSleeping));
+		await eventually(
+			() => harness.durable.inspect(context),
+			({ tasks }) => tasks.some(isSleeping),
+		);
 		// The script awaits the parked call: its invocation stays, so the session stays up (#12026 item 1).
 		assert.equal(harness.durable.wake().active, true);
 		assert.equal(await harness.durable.signal(at.taskId!, Go, "go", { word: "hello" }, context), "delivered");
@@ -464,11 +473,17 @@ describe("a script waiting on a parked nested call", () => {
 		FAUX.setResponses([scripted("return await tools.shelf_hold({});"), answer("ok")]);
 		const id = await submit(before, "wait", "r-park-reload");
 		await at.entered.promise;
-		await waitFor(async () => (await before.durable.inspect(context)).tasks.some(isSleeping));
+		await eventually(
+			() => before.durable.inspect(context),
+			({ tasks }) => tasks.some(isSleeping),
+		);
 		const parkedTask = at.taskId!;
 		await w.reload(HARNESS.name, context);
 		const after = await waitForHarness(w, before);
-		await waitFor(async () => after.durable.wake().active);
+		await eventually(
+			() => after.durable.wake(),
+			({ active }) => active,
+		);
 		assert.equal(await after.durable.signal(parkedTask, Go, "go", { word: "again" }, context), "delivered");
 		assert.equal((await (await after.durable.submission(id, context))!.wait(context)).status, "done");
 		assert.match((await scriptResult(after.durable)).text, /\bagain\b/);
@@ -476,11 +491,16 @@ describe("a script waiting on a parked nested call", () => {
 });
 
 describe("limits", () => {
-	it("keeps a computing script off the session's thread: another conversation answers, Stop ends it at once", async () => {
+	it("keeps a computing script off the session's thread: another conversation answers, Stop ends its thread", async (t) => {
+		const threads = watchThreads();
+		t.after(() => threads.stop());
 		const harness = await (await shelfWorld(() => [listTool])).harness(context);
 		FAUX.setResponses([scripted("for (;;) {}")]);
 		const spinning = await submit(harness, "spin", "r-spin");
-		await waitFor(async () => (await harness.durable.inspect(context)).tasks.some(isRunningTool));
+		await eventually(
+			() => harness.durable.inspect(context),
+			({ tasks }) => tasks.some(isRunningTool),
+		);
 		const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
 		FAUX.setResponses([answer("pong")]);
 		const pinged = await other.submit({ type: "input", content: "ping" }, context);
@@ -488,6 +508,9 @@ describe("limits", () => {
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		await root.abort(context);
 		assert.equal((await (await harness.durable.submission(spinning, context))!.wait(context)).status, "unanswered");
+		// Opus S6, review round 1: the spinning script's thread itself ends, not only its call.
+		assert.equal(threads.exited.length, 1);
+		await threads.exited[0];
 	});
 
 	it("ends a computing script at its `timeout_ms`", async () => {
@@ -515,14 +538,17 @@ describe("limits", () => {
 	});
 });
 
+/** p4's sandbox as a checkout runs it: pi-codemode's own worker file. */
+const fromSource = () => workerSandbox({ worker: undefined });
+
 /** Durable on `storage` with code mode from `make` and `extensions`, the root on the faux model. */
 async function durableWith(
 	storage: Storage,
-	make: SandboxFactory,
+	make: () => CodemodeSandboxBase,
 	extensions: readonly Extension[],
 ): Promise<{ durable: Harness; close(): Promise<void> }> {
 	const registry = createRegistry();
-	registry.install(sessionCodemode({ worker: undefined }, make));
+	registry.install(sessionCodemode(make));
 	for (const extension of extensions) registry.install(extension);
 	const models = createModels();
 	models.setProvider(FAUX.provider);
@@ -564,14 +590,17 @@ describe("the sandbox's fingerprint", () => {
 					}),
 				],
 			});
-			const first = await durableWith(await openNodeSqliteStorage(file), workerSandbox, [hold]);
+			const first = await durableWith(await openNodeSqliteStorage(file), fromSource, [hold]);
 			FAUX.setResponses([scripted("return await tools.hold({});")]);
 			const root = (await first.durable.root(context))!;
 			const submitted = await root.submit({ type: "input", content: "hold" }, context);
 			await entered.promise;
-			await waitFor(async () => (await first.durable.inspect(context)).tasks.some(isSleeping));
+			await eventually(
+				() => first.durable.inspect(context),
+				({ tasks }) => tasks.some(isSleeping),
+			);
 			await first.close();
-			const smaller: SandboxFactory = () => new CodemodeSandbox({ memoryLimitBytes: CODEMODE_HEAP_BYTES / 2 });
+			const smaller = () => new CodemodeSandbox({ memoryLimitBytes: CODEMODE_HEAP_BYTES / 2 });
 			FAUX.setResponses([answer("ok")]);
 			const second = await durableWith(await openNodeSqliteStorage(file), smaller, [hold]);
 			try {
@@ -594,9 +623,9 @@ describe("closing", () => {
 	it("makes no sandbox before the first script, one for many, and releases it and Durable after close", async () => {
 		let made = 0;
 		let sandbox: WeakRef<object> | undefined;
-		const counting: SandboxFactory = (codemode) => {
+		const counting = () => {
 			made++;
-			const created = workerSandbox(codemode);
+			const created = fromSource();
 			sandbox = new WeakRef(created);
 			return created;
 		};
@@ -667,12 +696,8 @@ describe("tutorial chapter 02 through code mode", () => {
 							}),
 						],
 					});
-					const kind = defineExtension({
-						name: NotesKind.name,
-						...(part.namespace === undefined ? {} : { namespace: part.namespace }),
-						tools: (part.tools ?? []).map(installedTool),
-					});
-					const opened = await durableWith(new MemoryStorage(), workerSandbox, [kind, pause]);
+					const kind = extensionOf(NotesKind.name, part, part.tasks);
+					const opened = await durableWith(new MemoryStorage(), fromSource, [kind, pause]);
 					try {
 						const titles = takeBack ? ["Milk", "Bread"] : ["Eggs", "Coffee"];
 						FAUX.setResponses([scripted(SCRIPT(titles)), answer("ok")]);
@@ -694,6 +719,18 @@ describe("tutorial chapter 02 through code mode", () => {
 	});
 });
 
+/** The worker threads started from now on (`worker_threads` of `diagnostics_channel`), each its exit, until `stop`. */
+function watchThreads(): { readonly exited: Promise<void>[]; stop(): void } {
+	const exited: Promise<void>[] = [];
+	const onWorker = (message: unknown) => {
+		// The channel's message: `{ worker }`, the thread started.
+		const { worker } = message as { worker: Worker };
+		exited.push(new Promise((resolve) => worker.once("exit", () => resolve())));
+	};
+	diagnostics.subscribe("worker_threads", onWorker);
+	return { exited, stop: () => diagnostics.unsubscribe("worker_threads", onWorker) };
+}
+
 /** A tool task running (a script's `codemode` call). */
 const isRunningTool = (task: {
 	readonly record: { readonly kind: string };
@@ -705,20 +742,9 @@ const isSleeping = (task: { readonly record: { readonly kind: string }; readonly
 	task.record.kind === "pi.tool" && task.state.kind === "sleeping";
 
 /** The harness the world opened after `before` (a reload of the harness facet opens a new one). */
-async function waitForHarness(w: HarnessWorld, before: OpenHarness): Promise<OpenHarness> {
-	let after = before;
-	await waitFor(async () => {
-		after = await w.harness(context);
-		return after !== before;
-	});
-	return after;
-}
-
-/** Polls `done` until it holds (a state no watchable shows here: Durable's task records, a registry's install). */
-async function waitFor(done: () => Promise<boolean>): Promise<void> {
-	const deadline = Date.now() + 10_000;
-	while (!(await done())) {
-		if (Date.now() > deadline) throw new Error("waitFor: never held");
-		await new Promise((resolve) => setTimeout(resolve, 10));
-	}
+function waitForHarness(w: HarnessWorld, before: OpenHarness): Promise<OpenHarness> {
+	return eventually(
+		() => w.harness(context),
+		(after) => after !== before,
+	);
 }

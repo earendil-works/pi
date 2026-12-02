@@ -19,27 +19,28 @@ import {
  */
 export const CODEMODE_HEAP_BYTES = 64 * 1024 * 1024;
 
-/** Makes the session's sandbox from where its script threads start (`WorkerRuntime.codemode`). */
-export type SandboxFactory = (codemode: WorkerRuntime["codemode"]) => CodemodeSandboxBase;
-
-/** p4's sandbox: a worker thread per script, each VM within `CODEMODE_HEAP_BYTES`. */
-export const workerSandbox: SandboxFactory = ({ worker }) =>
-	new CodemodeSandbox({
+/**
+ * p4's sandbox: a worker thread per script, started from where `codemode` says (`WorkerRuntime.codemode`), each VM
+ * within `CODEMODE_HEAP_BYTES`.
+ */
+export function workerSandbox({ worker }: WorkerRuntime["codemode"]): CodemodeSandbox {
+	return new CodemodeSandbox({
 		memoryLimitBytes: CODEMODE_HEAP_BYTES,
 		...(worker === undefined ? {} : { workerUrl: worker }),
 	});
+}
 
 /**
  * The harness's code mode, the extension it installs first: Durable's, without `models.*` (models come only through
- * the session's logins), its sandbox made by `make` from `codemode` at the first script.
+ * the session's logins), its sandbox made by `make` at the first script.
  */
-export function sessionCodemode(codemode: WorkerRuntime["codemode"], make: SandboxFactory): Extension {
+export function sessionCodemode(make: () => CodemodeSandboxBase): Extension {
 	let sandbox: CodemodeSandboxBase | undefined;
 	// Durable reads `sandbox` at each script: a session that never runs one makes nothing and loads no wasm.
 	return createCodemodeExtension({
 		models: false,
 		get sandbox() {
-			sandbox ??= make(codemode);
+			sandbox ??= make();
 			return sandbox;
 		},
 	});
