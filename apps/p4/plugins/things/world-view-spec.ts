@@ -52,11 +52,14 @@ const Condition = union([
 /** One condition (see `Condition`). */
 export type Condition = Static<typeof Condition>;
 
-/** Which rows a view keeps: one condition, or any or all of several (one level: what lists ask). */
+/**
+ * Which rows a view keeps: one condition, or any or all of several (one level: what lists ask). As many as the spec
+ * names: a spec is the server's (a plugin's code), never a page's, so no wire input bounds it.
+ */
 export const Where = union([
 	Condition,
-	obj({ op: lit("or"), of: arr(Condition, { min: 1, max: 16 }) }),
-	obj({ op: lit("and"), of: arr(Condition, { min: 1, max: 16 }) }),
+	obj({ op: lit("or"), of: arr(Condition, { min: 1 }) }),
+	obj({ op: lit("and"), of: arr(Condition, { min: 1 }) }),
 ]);
 
 /** Which rows a view keeps (see `Where`). */
@@ -84,7 +87,7 @@ export type Viewer = Static<typeof Viewer>;
 
 /** Which rows a view selects: these kinds (thing and workspace kinds), the kinds implementing an interface, or all. */
 export const Of = union([
-	obj({ kind: lit("kinds"), kinds: arr(str(), { max: 64 }) }),
+	obj({ kind: lit("kinds"), kinds: arr(str()) }),
 	obj({ kind: lit("interface"), name: str() }),
 	obj({ kind: lit("all") }),
 ]);
@@ -105,7 +108,8 @@ export const ViewSpec = obj({
 	/** Rows grouped by where they are (the names down to their workspace) or by kind, groups in that order. */
 	group: opt(oneOf("where", "kind")),
 	since: opt(int()),
-	keep: opt(arr(str(), { max: 16 })),
+	/** The screen's rows kept whatever `where` says (its open sessions): as many as it has open. */
+	keep: opt(arr(str())),
 });
 
 /** A view (see `ViewSpec`). */

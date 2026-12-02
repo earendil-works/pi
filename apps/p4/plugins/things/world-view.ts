@@ -389,7 +389,10 @@ export class View {
 		return this.settle(NO_BEFORES);
 	}
 
-	/** Replaces `keep`: the rows kept before and now are checked again (a line, or a thing at each of its links). */
+	/**
+	 * Replaces `keep`: the rows kept before and now are checked again (a line, or a thing at each of its links):
+	 * O(|keep| before and after) touches, each settled as any changed row.
+	 */
 	setKeep(keep: readonly string[]): Changed {
 		const touched = new Set([...this.keep, ...keep]);
 		this.keep = new Set(keep);
