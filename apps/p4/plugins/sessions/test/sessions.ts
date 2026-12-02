@@ -13,11 +13,13 @@ import {
 	type Ctx,
 	contribute,
 	defineFacet,
+	type Host,
 	type P4Principal,
 	type PluginFacet,
 	type Reference,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, type WorkerRunner, WorkerRunners } from "@earendil-works/p4/v1/server";
+import { ServerRuntime, type WorkerRunner, WorkerRunners, WorkerRunnerWraps } from "@earendil-works/p4/v1/server";
+import { usedRunner } from "../../../src/server.ts";
 import { BY, type KindServer, kindServer } from "../../things/test/kind-server.ts";
 import { AgentKind } from "../contract.ts";
 import sessionsFacet from "../server.ts";
@@ -29,9 +31,13 @@ export const SESSIONS = "@earendil-works/p4-sessions";
 /** The sessions plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
-/** A runner as a test drives it: what it keeps, what it removed, a removal that fails while `failing` names it. */
+/**
+ * A runner as a test drives it: what it keeps, every removal asked (`attempts`) and those done (`removed`), a removal
+ * that fails while `failing` names it.
+ */
 export type TestRunner = WorkerRunner & {
 	readonly kept: Set<string>;
+	readonly attempts: string[];
 	readonly removed: string[];
 	readonly failing: Set<string>;
 };
@@ -66,12 +72,14 @@ export type SessionsServer = {
 export function testRunner(kept: Iterable<string> = []): TestRunner {
 	const runner: TestRunner = {
 		kept: new Set(kept),
+		attempts: [],
 		removed: [],
 		failing: new Set(),
 		start: () => Promise.reject(new Error("test runner: the waker starts through SessionStart here")),
 		stop: async () => {},
 		retry: () => {},
 		remove: async (id) => {
+			runner.attempts.push(id);
 			if (runner.failing.has(id)) throw new Error(`test runner: ${id} can't be removed`);
 			runner.removed.push(id);
 			runner.kept.delete(id);
@@ -112,6 +120,14 @@ export async function sessionsServer(
 			}),
 	};
 	const runners: TestRunner[] = [];
+	// The runner the route would use, as the base composes it (the wraps over the one runner), on the test's host once
+	// it is there (the waker asks for it as the host loads).
+	const hostOf = Promise.withResolvers<Host<P4Principal>>();
+	let used: ReturnType<typeof usedRunner> | undefined;
+	const runner = async (ctx: Context) => {
+		used ??= usedRunner(await hostOf.promise, context);
+		return used.now(ctx);
+	};
 	const base: PluginFacet<P4Principal> = {
 		name: "p4.server",
 		facet: defineFacet((facet) => {
@@ -123,10 +139,12 @@ export async function sessionsServer(
 						machine: { user: "ann", hostname: "test" },
 						workRoot,
 						currentWorker: (session: string) => current.get(session),
+						runner,
 						host: recording,
 					}) as unknown as ServerRuntime,
 			});
 			facet.serve(WorkerRunners, { compose: (table) => table[0]?.value });
+			facet.serve(WorkerRunnerWraps, { compose: (table) => table.map(({ value }) => value) });
 			contribute(facet, "test.runner", (self) => {
 				const runner = testRunner(runners.at(-1)?.kept);
 				runners.push(runner);
@@ -138,6 +156,7 @@ export async function sessionsServer(
 		base,
 		...beside,
 	]);
+	hostOf.resolve(n.host);
 	const store = await n.host.get(AgentStore, {}, context);
 	return {
 		n,

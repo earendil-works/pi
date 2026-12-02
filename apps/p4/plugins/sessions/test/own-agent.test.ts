@@ -17,6 +17,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
 import { within } from "../../../test/until.ts";
+import { RowFacts } from "../../things/row-facts.ts";
 import { OwnAgent, type Report } from "../contract.ts";
 import { asWorker, type SessionsServer, sessionsServer } from "./sessions.ts";
 
@@ -28,12 +29,13 @@ beforeEach(async () => {
 
 afterEach(() => s.close());
 
-/** A whole report of `seq` with `busy` conversations at work. */
-const whole = (seq: number, busy = 0): Report => ({
+/** A whole report of `seq` with `busy` conversations at work and `waiting` waiting for someone. */
+const whole = (seq: number, busy = 0, waiting = 0): Report => ({
 	kind: "whole",
 	seq,
 	run: busy > 0 ? { kind: "busy" } : { kind: "idle" },
 	busy,
+	waiting,
 	agents: [],
 	lastMessage: 0,
 	answeredAt: 0,
@@ -121,20 +123,75 @@ describe("reports", () => {
 		);
 	});
 
-	it("publish the session's facts once they changed", async () => {
+	it("publish a new session's first facts with its first report, also when idle", async () => {
 		const session = await s.session("Robot");
 		s.current.set(session, s.n.host.incarnation);
-		const things = await s.n.host.get(Things, {}, context);
-		await asWorker(
-			s,
-			session,
-			async (ctx) => {
-				const own = await ctx.get(OwnAgent, { session });
-				await own.report(whole(1, 2), ctx);
-			},
-			context,
-		);
-		const [facts] = await things.factsOf({ rows: [session] }, context);
-		assert.deepEqual([facts?.attention, facts?.summary], ["working", { run: "busy", busy: 2, answeredAt: 0 }]);
+		await reports(session, [whole(1)]);
+		assert.deepEqual((await worldFacts(session))?.summary, { run: "idle", busy: 0, answeredAt: 0 });
+	});
+
+	it("publish the session's facts once they changed: working, then waiting for someone", async () => {
+		const session = await s.session("Robot");
+		s.current.set(session, s.n.host.incarnation);
+		await reports(session, [whole(1, 2)]);
+		const working = await worldFacts(session);
+		assert.deepEqual([working?.attention, working?.summary], ["working", { run: "busy", busy: 2, answeredAt: 0 }]);
+		await reports(session, [{ kind: "changes", seq: 2, waiting: 1 }]);
+		assert.equal((await worldFacts(session))?.attention, "needs-you");
+		await reports(session, [{ kind: "changes", seq: 3, waiting: 0, busy: 0, run: { kind: "idle" } }]);
+		assert.equal((await worldFacts(session))?.attention, "none");
+	});
+
+	it("make a publication that failed with the next report, whatever it changed", async (t) => {
+		const session = await s.session("Robot");
+		s.current.set(session, s.n.host.incarnation);
+		const refused = t.mock.method(RowFacts.prototype, "set", async () => {
+			throw new Error("test: the summary's declaration changed");
+		});
+		const reported = t.mock.method(console, "error", () => {});
+		await reports(session, [whole(1, 1)]);
+		assert.equal(refused.mock.callCount(), 1);
+		refused.mock.restore();
+		reported.mock.restore();
+		// Only the next wake: nothing listed changed, but the World still shows the old facts.
+		await reports(session, [{ kind: "changes", seq: 2, wakeAt: null }]);
+		assert.equal((await worldFacts(session))?.attention, "working");
+	});
+
+	it("write no facts for a change the World shows already (a subagent's activity)", async () => {
+		const session = await s.session("Robot");
+		s.current.set(session, s.n.host.incarnation);
+		await reports(session, [whole(1)]);
+		const before = s.n.count("chord.store.commits");
+		const agent = {
+			conversation: "7",
+			name: "sub",
+			model: null,
+			location: null,
+			run: { kind: "idle" },
+			lastActivity: 9,
+		} as const;
+		await reports(session, [{ kind: "changes", seq: 2, agents: [agent] }]);
+		// One commit: the report's own (none on the things store).
+		assert.equal(s.n.count("chord.store.commits") - before, 1);
 	});
 });
+
+/** Session `session`'s worker reports `values` in order, each applied. */
+async function reports(session: string, values: readonly Report[]): Promise<void> {
+	await asWorker(
+		s,
+		session,
+		async (ctx) => {
+			const own = await ctx.get(OwnAgent, { session });
+			for (const value of values) assert.equal(await own.report(value, ctx), "applied");
+		},
+		context,
+	);
+}
+
+/** Session `session`'s facts as the World holds them. */
+async function worldFacts(session: string) {
+	const things = await s.n.host.get(Things, {}, context);
+	return (await things.factsOf({ rows: [session] }, context))[0];
+}

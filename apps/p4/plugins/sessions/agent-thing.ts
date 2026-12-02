@@ -5,9 +5,9 @@
 // (A went with its session, or the session's make was refused after A's `making`) stops the session's worker and
 // deletes what it kept, then A's rows.
 
-import type { FacetHost, P4Principal, Watchable } from "@earendil-works/p4/v1";
+import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { AgentKind, type ConversationSetting, type LocationOrNull, type ModelChoiceOrNull } from "./contract.ts";
+import { AgentKind } from "./contract.ts";
 import { AgentStore, WHOLE } from "./store.ts";
 
 /** Serves the agent kind on `host`. */
@@ -20,18 +20,12 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 			return {
 				// The main conversation and the subagents, newest first, whole: followed only while watched.
 				agents: self.list("agents", [[store.conversations.of, { agent: thing }]], WHOLE).value,
-				model: self.derive([row], ([{ rows }]) => rows[0]?.model ?? null) as Watchable<ModelChoiceOrNull>,
-				location: self.derive([row], ([{ rows }]) => rows[0]?.location ?? null) as Watchable<LocationOrNull>,
-				settings: self.derive([chosen], ([{ rows }]) => rows) as Watchable<ConversationSetting[]>,
-				setModel: ({ conversation, model }, ctx) =>
-					store.setModel({ agent: thing, model, ...(conversation === undefined ? {} : { conversation }) }, ctx),
-				moveLocation: ({ conversation, location }, ctx) =>
-					store.moveLocation(
-						{ agent: thing, location, ...(conversation === undefined ? {} : { conversation }) },
-						ctx,
-					),
-				setCompaction: ({ conversation, compaction }, ctx) =>
-					store.setCompaction({ agent: thing, conversation, compaction }, ctx),
+				model: self.derive([row], ([{ rows }]) => rows[0]?.model ?? null),
+				location: self.derive([row], ([{ rows }]) => rows[0]?.location ?? null),
+				settings: self.derive([chosen], ([{ rows }]) => rows),
+				setModel: (args, ctx) => store.setModel({ agent: thing, ...args }, ctx),
+				moveLocation: (args, ctx) => store.moveLocation({ agent: thing, ...args }, ctx),
+				setCompaction: (args, ctx) => store.setCompaction({ agent: thing, ...args }, ctx),
 			};
 		},
 		making: async ({ thing, workspace, input }, ctx) => {

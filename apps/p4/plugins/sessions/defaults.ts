@@ -15,7 +15,6 @@ import {
 	queries,
 	query,
 	str,
-	type Watchable,
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { SessionDefaults, SessionDefaultsKind } from "./contract.ts";
@@ -72,7 +71,7 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 			return {
 				defaults: () => {
 					const row = self.liveQuery(store.defaults.of, { thing }, { first: 1 });
-					return self.derive([row], ([{ rows: found }]) => found[0] ?? NONE) as Watchable<SessionDefaults>;
+					return self.derive([row], ([{ rows: found }]) => found[0] ?? NONE);
 				},
 				set: ({ defaults }, ctx) => store.set({ thing, defaults }, ctx),
 			};

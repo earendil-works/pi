@@ -44,6 +44,7 @@ import {
 	type ServerError,
 	serverCoreFacet,
 	startServer,
+	usedRunner,
 } from "../../server.ts";
 import { WORKER_MODULES, workerCoreFacet } from "../../worker.ts";
 import { testSignIns } from "./test-sign-in.ts";
@@ -173,6 +174,7 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		context,
 	);
 	const failures = new PluginFailures();
+	const used = usedRunner(host, context);
 	const runtime: ServerRuntime = {
 		dataDir,
 		workRoot,
@@ -189,6 +191,7 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		workerReported: (session, report) => failures.worker(session, report),
 		// The plugin tier starts no session worker: none is current.
 		currentWorker: () => undefined,
+		runner: (ctx) => used.now(ctx),
 		stop: () => {},
 		// The plugin tier opens no link.
 		closeLinks: () => {},

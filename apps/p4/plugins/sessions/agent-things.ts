@@ -3,7 +3,7 @@
 // implements, nearest last (by depth, then id): the order every kind's list of the holding keeps. Followed live from
 // the World (`Gives` for the session's agent), so a grant, a withholding or a new link reaches the worker at once.
 
-import { allow, constant, deny, type FacetHost, type P4Principal, type Watchable } from "@earendil-works/p4/v1";
+import { allow, constant, deny, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { Gives } from "../things/contract.server.ts";
 import { AgentThings, type GivenThing } from "./contract.ts";
@@ -23,7 +23,7 @@ export function serveAgentThings(host: FacetHost<P4Principal>): void {
 						things.push({ thing, kind: answer.kind, implements: answer.implements, depth: answer.depth });
 					}
 					return things.sort(nearestLast);
-				}) as Watchable<GivenThing[]>,
+				}),
 			};
 		},
 		{

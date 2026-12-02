@@ -9,6 +9,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
+	and,
 	ConversationKey,
 	type Ctx,
 	eq,
@@ -17,9 +18,9 @@ import {
 	int,
 	invalid,
 	local,
+	lte,
 	MAIN_CONVERSATION,
 	method,
-	nul,
 	obj,
 	opt,
 	type P4Principal,
@@ -28,12 +29,12 @@ import {
 	type Static,
 	str,
 	type Tx,
-	union,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, Things, WorkerRunners } from "@earendil-works/p4/v1/server";
+import { ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import {
 	AgentInfo,
 	CompactionOrNull,
+	ConversationSetting,
 	LocationOrNull,
 	ModelChoiceOrNull,
 	Report,
@@ -41,7 +42,6 @@ import {
 	RunState,
 	StartLocation,
 } from "./contract.ts";
-import { factsOf, SessionFacts, sameFacts } from "./facts.ts";
 import { messages } from "./messages.ts";
 import { type AgentLine, Agents, type Choice, Conversations, type SettingLine, Settings } from "./tables.ts";
 
@@ -72,20 +72,6 @@ export const AgentRow = obj({
 /** An agent thing's row (see `AgentRow`). */
 export type AgentRow = Static<typeof AgentRow>;
 
-/** A conversation's own choices as stored: each never set (absent) or set (its `null`: cleared). */
-export const SettingRow = obj({
-	conversation: ConversationKey,
-	model: opt(ModelChoiceOrNull),
-	location: opt(LocationOrNull),
-	compaction: opt(CompactionOrNull),
-});
-
-/** What `report` did, and the session's facts when the report changed them (to publish after its commit). */
-export const Reported = obj({ answer: ReportAnswer, facts: union([SessionFacts, nul()]) });
-
-/** What `report` did (see `Reported`). */
-export type Reported = Static<typeof Reported>;
-
 /** The agent thing's store: its rows as named queries (each a key or index search), and every write. */
 export const AgentStore = local("sessions.store", {
 	version: 1,
@@ -94,7 +80,7 @@ export const AgentStore = local("sessions.store", {
 		/**
 		 * The agent things' rows: one by id; all in key order (the start pass); a session's; those with work in the
 		 * foreground (every row: a session left out would never resume); those whose wake comes after `after`, earliest
-		 * first.
+		 * first; those whose wake is after `from` and at or before `to` (a pass of the waker), earliest first.
 		 */
 		agents: queries(AgentRow, {
 			one: obj({ agent: str() }),
@@ -102,9 +88,10 @@ export const AgentStore = local("sessions.store", {
 			ofSession: obj({ session: str() }),
 			working: obj({}),
 			wakes: obj({ after: int() }),
+			due: obj({ from: int(), to: int() }),
 		}),
 		/** An agent thing's conversations with a choice of their own. */
-		settings: queries(SettingRow, { of: obj({ agent: str() }) }),
+		settings: queries(ConversationSetting, { of: obj({ agent: str() }) }),
 		/** An agent thing's reported conversations, newest first. */
 		conversations: queries(AgentInfo, { of: obj({ agent: str() }) }),
 		/**
@@ -126,9 +113,9 @@ export const AgentStore = local("sessions.store", {
 		setCompaction: method(obj({ agent: str(), conversation: ConversationKey, compaction: CompactionOrNull })),
 		/**
 		 * Applies session `session`'s report from its worker of incarnation `incarnation` (Chord's, never the report's)
-		 * through the fence (see `fence`), and answers what it did with the session's facts when they changed.
+		 * through the fence (see `fence`), and answers what it did.
 		 */
-		report: method(obj({ session: str(), incarnation: str(), report: Report }), Reported),
+		report: method(obj({ session: str(), incarnation: str(), report: Report }), ReportAnswer),
 	},
 });
 
@@ -139,14 +126,24 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const settings = self.table(Settings);
 		const conversations = self.table(Conversations);
 		const runtime = self.registry(ServerRuntime);
-		const runners = self.registry(WorkerRunners);
 		const things = self.get(Things, {});
-		// Pi stays for the server's life: its id is read once.
-		let pi: Promise<string> | undefined;
-		/** Where session `session` gets its own folder: `<workRoot>/<Pi's id>/<session>`, so Pis never share one. */
-		const ownFolder = async (session: string, ctx: Ctx<P4Principal>) => {
-			pi ??= things.pi({}, ctx);
-			return join(runtime.value.workRoot, await pi, session);
+		/**
+		 * Where session `session` starting at `start` works: its location; its own folder, `<workRoot>/<Pi's id>/<session>`
+		 * (Pis on one machine never share one; one keyed read of Pi's id per make, a rare write), made on disk first, mode
+		 * 0700 (an empty folder a refused make leaves is harmless; a session without its folder is not); or nowhere.
+		 */
+		const located = async (session: string, start: StartLocation, ctx: Ctx<P4Principal>) => {
+			switch (start.kind) {
+				case "at":
+					return start.location;
+				case "ownFolder": {
+					const folder = join(runtime.value.workRoot, await things.pi({}, ctx), session);
+					await mkdir(folder, { recursive: true, mode: 0o700 });
+					return { machine: start.machine, folder };
+				}
+				case "nowhere":
+					return null;
+			}
 		};
 		/** Runs `change` while agent thing `agent`'s row is there (it went: nothing written). */
 		const onRow = (agent: string, change: (tx: Tx) => Promise<void>, ctx: Ctx<P4Principal>) =>
@@ -174,6 +171,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					wakes: ({ after }: { after: number }) =>
 						query(Agents)
 							.where((row) => gt(row.wakeAt, after))
+							.orderBy((row) => row.wakeAt)
+							.orderBy((row) => row.agent),
+					// Index `by_wake`, bounded on both sides: a pass reads only the wakes due in it.
+					due: ({ from, to }: { from: number; to: number }) =>
+						query(Agents)
+							.where((row) => and(gt(row.wakeAt, from), lte(row.wakeAt, to)))
 							.orderBy((row) => row.wakeAt)
 							.orderBy((row) => row.agent),
 				},
@@ -208,9 +211,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				},
 			),
 			insert: async ({ agent, session, model, location }, ctx) => {
-				const resolved = await resolveLocation(location, () => ownFolder(session, ctx));
-				// An empty folder a refused make leaves is harmless; a session without its folder is not.
-				if (location.kind === "ownFolder") await mkdir(resolved!.folder, { recursive: true, mode: 0o700 });
+				const resolved = await located(session, location, ctx);
 				return self.tx(async (tx) => {
 					tx.put(agents, {
 						agent,
@@ -235,8 +236,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const row = await agents.get({ agent }, ctx);
 				if (row === undefined) return null;
 				// The worker stopped and its data deleted before the rows go: a failure keeps them, so a retry knows the
-				// session. No runner now (its plugin reloading): the sweep at the next runner finds the data.
-				await runners.value?.remove(row.session);
+				// session. The runner the route uses (its wraps: one running the worker elsewhere removes its own); none now
+				// (its plugin reloading): the sweep at the next runner finds the data.
+				await (await runtime.value.runner(ctx))?.remove(row.session);
 				return self.tx(async (tx) => {
 					tx.delete(agents, { agent });
 					// The keys' prefix: one statement each.
@@ -283,20 +285,19 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 								1,
 							)
 						).items;
-						if (row === undefined) return { answer: "gone", facts: null } as const;
+						if (row === undefined) return "gone";
 						const current = () => runtime.value.currentWorker(session) === incarnation;
 						const decided = fence(row, incarnation, report, current());
-						if (decided !== "apply") return { answer: decided, facts: null };
+						if (decided !== "apply") return decided;
 						// Decided again in the commit's step: the base's record of the session's worker may change in between.
 						tx.check(() => {
 							if (!current()) throw new StaleReport();
 						});
-						const after = await apply(tx, row, incarnation, report);
-						const facts = factsOf(after);
-						return { answer: "applied", facts: sameFacts(factsOf(row), facts) ? null : facts } as const;
+						await apply(tx, row, incarnation, report);
+						return "applied";
 					}, ctx)
 					.catch((error: unknown) => {
-						if (error instanceof StaleReport) return { answer: "stale", facts: null } as const;
+						if (error instanceof StaleReport) return "stale" as const;
 						throw error;
 					}),
 		};
@@ -332,52 +333,37 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		/**
 		 * Applies `report` (the fence let it through) over `row`: a whole one replaces the observed state, its unnamed
 		 * conversations removed with their choices; changes set what they carry, upsert the conversations they name and
-		 * remove the ended ones with their choices. The newest message's and answer's times only move forward. Answers the
-		 * row as written.
+		 * remove the ended ones with their choices. The newest message's and answer's times only move forward. Writes the
+		 * fence and the observed columns only, never a choice.
 		 */
-		async function apply(tx: Tx, row: AgentLine, incarnation: string, report: Report): Promise<AgentLine> {
+		async function apply(tx: Tx, row: AgentLine, incarnation: string, report: Report): Promise<void> {
 			const { agent } = row;
-			let waiting = row.waiting;
-			const named = report.agents ?? [];
 			if (report.kind === "whole") {
-				const kept = new Set(named.map(({ conversation }) => conversation));
+				const kept = new Set(report.agents.map(({ conversation }) => conversation));
 				for await (const old of tx.rows(
 					conversations,
 					query(Conversations).where((r) => eq(r.agent, agent)),
 				)) {
 					if (!kept.has(old.conversation)) ended(tx, agent, old.conversation);
 				}
-				waiting = named.filter(({ run }) => run.kind === "waiting").length;
-			} else {
-				for (const conversation of report.ended ?? []) {
-					const old = await tx.get(conversations, { agent, conversation });
-					if (old === undefined) continue;
-					if (old.run.kind === "waiting") waiting--;
-					ended(tx, agent, conversation);
-				}
-				for (const { conversation, run } of named) {
-					const old = await tx.get(conversations, { agent, conversation });
-					waiting += (run.kind === "waiting" ? 1 : 0) - (old?.run.kind === "waiting" ? 1 : 0);
-				}
-			}
-			for (const reported of named) tx.put(conversations, { agent, ...reported });
+			} else for (const conversation of report.ended ?? []) ended(tx, agent, conversation);
+			for (const reported of report.agents ?? []) tx.put(conversations, { agent, ...reported });
 			const busy = report.busy ?? row.busy;
-			const wakeAt = report.wakeAt === undefined ? row.wakeAt : (report.wakeAt ?? 0);
-			const after = {
-				...row,
-				incarnation,
-				seq: report.seq,
-				run: report.run ?? row.run,
-				busy,
-				working: busy > 0 ? 1 : 0,
-				waiting,
-				lastMessage: Math.max(row.lastMessage, report.lastMessage ?? 0),
-				answeredAt: Math.max(row.answeredAt, report.answeredAt ?? 0),
-				wakeAt,
-			};
-			const { agent: _key, ...set } = after;
-			tx.update(agents, { agent }, set);
-			return after;
+			tx.update(
+				agents,
+				{ agent },
+				{
+					incarnation,
+					seq: report.seq,
+					run: report.run ?? row.run,
+					busy,
+					working: busy > 0 ? 1 : 0,
+					waiting: report.waiting ?? row.waiting,
+					lastMessage: Math.max(row.lastMessage, report.lastMessage ?? 0),
+					answeredAt: Math.max(row.answeredAt, report.answeredAt ?? 0),
+					wakeAt: report.wakeAt === undefined ? row.wakeAt : (report.wakeAt ?? 0),
+				},
+			);
 		}
 
 		/** Removes an ended conversation's row and its choices (decision 127). */
@@ -420,31 +406,13 @@ export function fence(
 	return report.kind === "whole" || report.seq === row.seq + 1 ? "apply" : "sendWhole";
 }
 
-/**
- * Where a session starting at `start` works: its location; its own folder (`ownFolder()`) on the machine named; or
- * nowhere.
- */
-async function resolveLocation(
-	start: StartLocation,
-	ownFolder: () => Promise<string>,
-): Promise<Static<typeof LocationOrNull>> {
-	switch (start.kind) {
-		case "at":
-			return start.location;
-		case "ownFolder":
-			return { machine: start.machine, folder: await ownFolder() };
-		case "nowhere":
-			return null;
-	}
-}
-
 /** An agent thing's row as the queries answer it (the index column `working` is `busy`'s). */
 function agentRowOf({ working: _working, ...row }: AgentLine): AgentRow {
 	return row;
 }
 
 /** A conversation's choices as the queries answer them: each never set left out. */
-function settingRowOf({ conversation, model, location, compaction }: SettingLine) {
+function settingRowOf({ conversation, model, location, compaction }: SettingLine): ConversationSetting {
 	return {
 		conversation,
 		...(model.kind === "set" ? { model: model.value } : {}),

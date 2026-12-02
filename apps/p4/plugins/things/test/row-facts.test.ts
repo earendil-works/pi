@@ -188,6 +188,55 @@ async function nextSummary(t: TestContext, summary: SummaryDeclaration) {
 const reports = (reported: { mock: { calls: { arguments: unknown[] }[] } }, text: string) =>
 	reported.mock.calls.filter((call) => String(call.arguments[0]).includes(text)).length;
 
+describe("the World's facts of rows (`Things.factsOf`)", () => {
+	it("answers a thing's and a workspace's facts from memory, none of an archived, removed or unknown row", async () => {
+		const thing = await noted();
+		const chat = await store.makeWorkspace({ kind: Chat.name, workspace: pi, name: "c", input: {}, by: BY }, context);
+		const archived = await store.makeWorkspace(
+			{ kind: Chat.name, workspace: pi, name: "a", input: {}, by: BY },
+			context,
+		);
+		const removed = await store.makeWorkspace(
+			{ kind: Chat.name, workspace: pi, name: "r", input: {}, by: BY },
+			context,
+		);
+		await setRowFacts(
+			things,
+			Noted,
+			{ row: thing, touchedAt: 5, attention: "working", summary: { title: "P" } },
+			context,
+		);
+		await setRowFacts(
+			things,
+			Chat,
+			{ row: chat, touchedAt: 9, attention: "needs-you", summary: { turns: 3 } },
+			context,
+		);
+		await store.setArchived({ parent: pi, thing: archived, archived: true }, context);
+		await store.removeWorkspace({ workspace: removed }, context);
+		const runs = w.count("chord.query.runs");
+		const found = await things.factsOf({ rows: [thing, chat, archived, removed, "nobody"] }, context);
+		assert.equal(w.count("chord.query.runs"), runs, "no SQL read");
+		assert.deepEqual(found, [
+			{ row: thing, touchedAt: 5, attention: "working", summary: { title: "P" } },
+			{ row: chat, touchedAt: 9, attention: "needs-you", summary: { turns: 3 } },
+		]);
+	});
+
+	it("answers a summary in its kind's shape in use", async (t) => {
+		const thing = await noted();
+		await setRowFacts(things, Noted, { row: thing, summary: { answeredAt: 4 } }, context);
+		await nextSummary(t, NotedV2);
+		assert.deepEqual((await things.factsOf({ rows: [thing] }, context))[0]?.summary, { title: "untitled" });
+	});
+});
+
+describe("Pi's id (`Things.pi`)", () => {
+	it("is the root workspace's", async () => {
+		assert.equal(await things.pi({}, context), pi);
+	});
+});
+
 describe("a kind's next summary", () => {
 	async function four(t: TestContext) {
 		const rows = [await noted("a"), await noted("b"), await noted("c"), await noted("d")];

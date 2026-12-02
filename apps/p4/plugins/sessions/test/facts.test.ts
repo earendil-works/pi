@@ -1,16 +1,18 @@
 // The session's row facts (target §9, "The session's row facts"; ERNDL-1250 test 11): derived from the agent thing's
 // row (last active at its newest message, else its making; failed, waiting for someone, working, or nothing; the
-// summary without a failure's detail), compared field by field; a report that changes nothing listed publishes
-// nothing; the start pass publishes only the stale rows (a crash between a report's commit and its publication heals
-// at the next start), skips an archived session until it is restored, and reads the World's facts with no SQL.
+// summary without a failure's detail), compared field by field; the start pass runs at the plugin's start (a crash
+// between a report's commit and its publication heals then), asks only for the stale rows, reads the World's facts
+// with no SQL, never writes an older row's facts over a report's (each publication reads the row at its own turn),
+// and skips an archived session until it is restored. A report's own publications: own-agent.test.ts.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MAIN_CONVERSATION } from "@earendil-works/p4/v1";
+import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
-import type { AgentInfo, RunState } from "../contract.ts";
-import { factsOf, healFacts, sameFacts } from "../facts.ts";
-import { type SessionsServer, sessionsServer } from "./sessions.ts";
+import { eventually } from "../../../test/until.ts";
+import { OwnAgent, type Report, type RunState } from "../contract.ts";
+import { factsOf, healFacts, SessionFacts, sameFacts } from "../facts.ts";
+import { asWorker, SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
 
 const ROW = { createdAt: 10, lastMessage: 0, run: { kind: "idle" } as RunState, busy: 0, waiting: 0, answeredAt: 0 };
 
@@ -50,7 +52,7 @@ describe("the facts of a row", () => {
 	});
 });
 
-describe("publishing", () => {
+describe("the start pass", () => {
 	let s: SessionsServer;
 
 	beforeEach(async () => {
@@ -59,113 +61,110 @@ describe("publishing", () => {
 
 	afterEach(() => s.close());
 
-	/** A conversation as a report names it. */
-	const conversation = (key: string, lastActivity: number): AgentInfo => ({
-		conversation: key,
-		name: key,
-		model: null,
-		location: null,
-		run: { kind: "idle" },
-		lastActivity,
-	});
-
-	it("a report changing only a subagent's activity changes no facts", async () => {
-		const session = await s.session("Robot");
+	/** Session `session`'s worker `w1` reports a busy run, committed only (no publication: as when the server died). */
+	async function committedBusy(session: string): Promise<void> {
 		s.current.set(session, "w1");
-		const first = await s.store.report(
-			{
-				session,
-				incarnation: "w1",
-				report: {
-					kind: "whole",
-					seq: 1,
-					run: { kind: "idle" },
-					busy: 0,
-					agents: [conversation(MAIN_CONVERSATION, 1)],
-					lastMessage: 0,
-					answeredAt: 0,
-					wakeAt: null,
-				},
-			},
-			context,
+		const report: Report = {
+			kind: "whole",
+			seq: 1,
+			run: { kind: "busy" },
+			busy: 1,
+			waiting: 0,
+			agents: [],
+			lastMessage: 50,
+			answeredAt: 0,
+			wakeAt: null,
+		};
+		assert.equal(await s.store.report({ session, incarnation: "w1", report }, context), "applied");
+	}
+
+	/** Publishes as the facts object does (one at a time per session, the row read at its turn). */
+	async function publish(session: string): Promise<void> {
+		await (await s.n.host.get(SessionFacts, {}, context)).publish({ session }, context);
+	}
+
+	/** Session `session`'s facts as the World holds them. */
+	async function facts(session: string) {
+		const things = await s.n.host.get(Things, {}, context);
+		return (await things.factsOf({ rows: [session] }, context))[0];
+	}
+
+	it("runs at the plugin's start: a crash between a report's commit and its publication heals then", async () => {
+		const robot = await s.session("Robot");
+		await committedBusy(robot);
+		await s.n.world.reload(SESSIONS, context);
+		await eventually(
+			() => facts(robot),
+			(found) => found?.attention === "working",
 		);
-		assert.equal(first.facts, null);
-		const busy = await s.store.report(
-			{ session, incarnation: "w1", report: { kind: "changes", seq: 2, busy: 1, run: { kind: "busy" } } },
-			context,
-		);
-		assert.equal(busy.facts?.attention, "working");
-		const quiet = await s.store.report(
-			{ session, incarnation: "w1", report: { kind: "changes", seq: 3, agents: [conversation("5", 9)] } },
-			context,
-		);
-		assert.equal(quiet.facts, null);
 	});
 
-	it("the start pass heals a row a crash left stale, rewrites nothing else, and reads no SQL for the World's", async () => {
+	it("asks only for the stale rows, and reads the World's facts with no SQL", async () => {
 		const things = await s.n.host.get(Things, {}, context);
 		const [robot, other] = [await s.session("Robot"), await s.session("Other")];
 		// The first pass publishes every session's first facts; a second finds nothing stale.
-		await healFacts(s.store, things, context);
-		assert.equal(await healFacts(s.store, things, context), 0);
-		// A report committed, its publication lost (the store alone: no `OwnAgent` to publish).
-		s.current.set(robot, "w1");
-		await s.store.report(
-			{
-				session: robot,
-				incarnation: "w1",
-				report: {
-					kind: "whole",
-					seq: 1,
-					run: { kind: "busy" },
-					busy: 1,
-					agents: [],
-					lastMessage: 50,
-					answeredAt: 0,
-					wakeAt: null,
-				},
-			},
-			context,
-		);
-		assert.equal(await healFacts(s.store, things, context), 1);
-		const facts = await things.factsOf({ rows: [robot, other] }, context);
-		assert.deepEqual(
-			facts.map(({ row, touchedAt, attention }) => [row, touchedAt, attention]),
-			[
-				[robot, 50, "working"],
-				[other, facts[1]!.touchedAt, "none"],
-			],
-		);
+		await healFacts(s.store, things, publish, context);
+		assert.equal(await healFacts(s.store, things, publish, context), 0);
+		await committedBusy(robot);
+		assert.equal(await healFacts(s.store, things, publish, context), 1);
+		assert.deepEqual([(await facts(robot))?.touchedAt, (await facts(robot))?.attention], [50, "working"]);
+		assert.equal((await facts(other))?.attention, "none");
 		const runs = s.n.count("chord.query.runs");
 		await things.factsOf({ rows: [robot, other] }, context);
 		assert.equal(s.n.count("chord.query.runs"), runs);
 	});
 
-	it("the start pass skips an archived session and heals it at the first pass after its restore", async () => {
-		const things = await s.n.host.get(Things, {}, context);
+	it("never writes an older row's facts over a report's that landed while it compared", async () => {
 		const robot = await s.session("Robot");
-		await healFacts(s.store, things, context);
-		await s.n.things.setArchived({ parent: s.n.pi, thing: robot, archived: true }, context);
-		s.current.set(robot, "w1");
-		await s.store.report(
-			{
-				session: robot,
-				incarnation: "w1",
-				report: {
+		s.current.set(robot, s.n.host.incarnation);
+		const things = await s.n.host.get(Things, {}, context);
+		// The pass reads A's row (idle), then waits in its read of the World while a live report lands and publishes.
+		const reading = Promise.withResolvers<void>();
+		const go = Promise.withResolvers<void>();
+		const gated = {
+			factsOf: async (args: { rows: string[] }, ctx: Context) => {
+				reading.resolve();
+				await go.promise;
+				return things.factsOf(args, ctx);
+			},
+			setFacts: things.setFacts,
+		} as unknown as typeof things;
+		const healing = healFacts(s.store, gated, publish, context);
+		await reading.promise;
+		await asWorker(
+			s,
+			robot,
+			async (ctx) => {
+				const report: Report = {
 					kind: "whole",
 					seq: 1,
 					run: { kind: "busy" },
 					busy: 1,
+					waiting: 0,
 					agents: [],
-					lastMessage: 50,
+					lastMessage: 0,
 					answeredAt: 0,
 					wakeAt: null,
-				},
+				};
+				assert.equal(await (await ctx.get(OwnAgent, { session: robot })).report(report, ctx), "applied");
 			},
 			context,
 		);
-		assert.equal(await healFacts(s.store, things, context), 0);
+		assert.equal((await facts(robot))?.attention, "working");
+		go.resolve();
+		await healing;
+		assert.equal((await facts(robot))?.attention, "working");
+	});
+
+	it("skips an archived session and heals it at the first pass after its restore", async () => {
+		const things = await s.n.host.get(Things, {}, context);
+		const robot = await s.session("Robot");
+		await healFacts(s.store, things, publish, context);
+		await s.n.things.setArchived({ parent: s.n.pi, thing: robot, archived: true }, context);
+		await committedBusy(robot);
+		assert.equal(await healFacts(s.store, things, publish, context), 0);
 		await s.n.things.setArchived({ parent: s.n.pi, thing: robot, archived: false }, context);
-		assert.equal(await healFacts(s.store, things, context), 1);
+		assert.equal(await healFacts(s.store, things, publish, context), 1);
+		assert.equal((await facts(robot))?.attention, "working");
 	});
 });

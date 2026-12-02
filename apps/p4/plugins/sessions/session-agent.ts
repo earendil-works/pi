@@ -5,7 +5,7 @@
 // ticks give (the things layer's answers carry their closure). It reads only the World and the stores: it never wakes
 // a worker. An archived or removed session gives nobody anything, so it answers `null` for everyone.
 
-import { type FacetHost, forbidden, local, type P4Principal, str, type Watchable } from "@earendil-works/p4/v1";
+import { type FacetHost, forbidden, local, type P4Principal, str } from "@earendil-works/p4/v1";
 import { callerKey, SessionAgent } from "@earendil-works/p4/v1/server";
 import { Gives, ThingsStore } from "../things/contract.server.ts";
 import { AgentKind, SessionWorkspace } from "./contract.ts";
@@ -53,7 +53,7 @@ export function serveSessionAgent(host: FacetHost<P4Principal>): void {
 					last = { from: answer, answer: answer === undefined ? null : { agent: id, ticks: answer.ticks } };
 				}
 				return last.answer;
-			}) as Watchable<AgentAnswer>,
+			}),
 		};
 	});
 }

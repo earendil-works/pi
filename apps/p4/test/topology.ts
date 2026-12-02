@@ -34,7 +34,7 @@ import { callerKey, SERVER, workerPrincipal } from "../src/app.ts";
 import { CurrentWorkers } from "../src/current-workers.ts";
 import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
-import { admitRoute, serverCoreFacet } from "../src/server.ts";
+import { admitRoute, serverCoreFacet, usedRunner } from "../src/server.ts";
 import { workerCoreFacet } from "../src/worker.ts";
 import probeServer from "./plugins/probe/server.ts";
 import probeWorker from "./plugins/probe/worker.ts";
@@ -142,6 +142,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 	};
 	const sessions = server.route(Session, { authorize: () => true, admit: admitRoute, resolve: startWorker }, context);
 	const failures = new PluginFailures();
+	const used = usedRunner(server, context);
 	const runtime: ServerRuntime = {
 		dataDir,
 		workRoot: join(root, "work"),
@@ -158,6 +159,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 		plugins: idlePluginsView(failures),
 		workerReported: (session, report) => failures.worker(session, report),
 		currentWorker: (session) => current.of(session),
+		runner: (ctx) => used.now(ctx),
 		stop: () => {},
 		// No listener: no link to close.
 		closeLinks: () => {},

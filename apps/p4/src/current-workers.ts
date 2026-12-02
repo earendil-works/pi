@@ -17,29 +17,19 @@ export class CurrentWorkers {
 		return this.#current.get(session);
 	}
 
-	/** Session `session`'s worker of incarnation `incarnation` was greeted: it is the current one. */
-	opened(session: string, incarnation: string): void {
-		this.#current.set(session, incarnation);
-	}
-
-	/** The link of session `session`'s worker of incarnation `incarnation` closed: no current worker, if it was it. */
-	closed(session: string, incarnation: string): void {
-		if (this.#current.get(session) === incarnation) this.#current.delete(session);
-	}
-
 	/**
 	 * Session `session`'s started worker's link `link`, followed: the route's `opened` records its incarnation as the
-	 * current one, the link's close (told after the route's own listener) clears it.
+	 * current one, the link's close (told after the route's own listener) clears it if it still is.
 	 */
 	track(session: string, link: Link): { readonly link: Link; readonly opened: (incarnation: string) => void } {
 		let greeted: string | undefined;
 		return {
 			link: new ClosingLink(link, () => {
-				if (greeted !== undefined) this.closed(session, greeted);
+				if (greeted !== undefined && this.#current.get(session) === greeted) this.#current.delete(session);
 			}),
 			opened: (incarnation) => {
 				greeted = incarnation;
-				this.opened(session, incarnation);
+				this.#current.set(session, incarnation);
 			},
 		};
 	}

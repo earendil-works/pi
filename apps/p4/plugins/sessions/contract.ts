@@ -82,13 +82,14 @@ export const Work = obj({ since: int({ min: 0 }), rounds: int({ min: 0 }), step:
 /**
  * A conversation's run, from Durable's committed `pi.live` (spec §8.2), as the worker's reporter maps it: busy while a
  * run is set; waiting for an approval; failed or stopped (an abort: Stop, or the session's work ended) by the newest
- * run's failure; idle otherwise.
+ * run's failure, its reason Durable's code (`runFailure.reason`) and its detail the text that came with it; idle
+ * otherwise.
  */
 export const RunState = union([
 	obj({ kind: lit("busy"), work: opt(Work) }),
 	obj({ kind: lit("waiting"), why: lit("approval") }),
-	obj({ kind: lit("failed"), reason: str(), detail: opt(str()) }),
-	obj({ kind: lit("stopped"), reason: opt(str()) }),
+	obj({ kind: lit("failed"), reason: str({ max: 200 }), detail: opt(str()) }),
+	obj({ kind: lit("stopped"), reason: opt(str({ max: 200 })) }),
 	obj({ kind: lit("idle") }),
 ]);
 
@@ -265,20 +266,18 @@ export const SessionDefaultsKind = defineThing("sessions.defaults", {
 	one: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
 });
 
-/** One conversation as a report names it (see `AgentInfo`). */
-export const AgentReport = AgentInfo;
-
 /**
- * What a whole report carries: the main conversation's run, the conversations with work in the foreground, every
- * reported conversation, the newest message's and the newest answer's times over the top-level conversations, and
- * the next wake (`null`: none).
+ * What a whole report carries: the main conversation's run, the conversations with work in the foreground (`busy`) and
+ * those waiting for someone (`waiting`), every reported conversation, the newest message's and the newest answer's
+ * times over the top-level conversations, and the next wake (`null`: none).
  */
 const WholeReport = obj({
 	kind: lit("whole"),
 	seq: int({ min: 1 }),
 	run: RunState,
 	busy: int({ min: 0 }),
-	agents: arr(AgentReport),
+	waiting: int({ min: 0 }),
+	agents: arr(AgentInfo),
 	lastMessage: int({ min: 0 }),
 	answeredAt: int({ min: 0 }),
 	wakeAt: union([int({ min: 0 }), nul()]),
@@ -290,7 +289,8 @@ const ChangesReport = obj({
 	seq: int({ min: 1 }),
 	run: opt(RunState),
 	busy: opt(int({ min: 0 })),
-	agents: opt(arr(AgentReport)),
+	waiting: opt(int({ min: 0 })),
+	agents: opt(arr(AgentInfo)),
 	ended: opt(arr(ConversationKey)),
 	lastMessage: opt(int({ min: 0 })),
 	answeredAt: opt(int({ min: 0 })),
@@ -312,19 +312,11 @@ export const ReportAnswer = oneOf("applied", "sendWhole", "stale", "gone");
 /** What a report did (see `ReportAnswer`). */
 export type ReportAnswer = Static<typeof ReportAnswer>;
 
-/** One conversation's entry of the settings a worker follows: its own choices, absent when it has none. */
-export const SettingsEntry = obj({
-	conversation: ConversationKey,
-	model: opt(ModelChoiceOrNull),
-	location: opt(LocationOrNull),
-	compaction: opt(CompactionOrNull),
-});
-
 /** What the session's worker follows: the defaults for new top-level conversations and each conversation's own. */
 export const FollowedSettings = obj({
 	model: ModelChoiceOrNull,
 	location: LocationOrNull,
-	conversations: arr(SettingsEntry),
+	conversations: arr(ConversationSetting),
 });
 
 /** What the session's worker follows (see `FollowedSettings`). */
@@ -333,7 +325,9 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
 /**
  * Session `session`'s worker's object on the server (its worker only, while the session is a workspace of the World:
  * archived or removed, it is denied): the settings its agents follow (`null` until the agent thing's row is there),
- * and its reports, fenced by the worker's incarnation and `seq`.
+ * and its reports, fenced by the worker's incarnation and `seq`. A report's counts are the worker's own: `busy` the
+ * reported conversations with a run, `waiting` those waiting for someone, the main one included; a conversation's run
+ * changing names it in `agents`, and the main one's is `run` too.
  */
 export const OwnAgent = remote("sessions.own-agent", {
 	version: 1,

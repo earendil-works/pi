@@ -342,6 +342,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			},
 			workerReported: (session, report) => failures.worker(session, report),
 			currentWorker: (session) => current.of(session),
+			runner: (ctx) => used.now(ctx),
 			stop: () => options.onStop({ kind: "stopped" }),
 			closeLinks: (signIn) => signInLinks.close(signIn),
 		};

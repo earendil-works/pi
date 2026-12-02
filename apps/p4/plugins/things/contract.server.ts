@@ -296,7 +296,7 @@ export const WorldFacts = obj({
 	row: str(),
 	touchedAt: int(),
 	attention: oneOf(...ATTENTION),
-	summary: union([unknown(), nul()]),
+	summary: unknown(),
 });
 
 /** A row's facts as the World holds them (see `WorldFacts`). */

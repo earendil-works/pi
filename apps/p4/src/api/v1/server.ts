@@ -175,6 +175,12 @@ export type ServerRuntime = {
 	 * report fence, target §9).
 	 */
 	currentWorker(session: string): string | undefined;
+	/**
+	 * The runner the route starts workers with now: the one runner with the wraps composed over it
+	 * (`WorkerRunnerWraps`; `undefined` while no runner is contributed). A plugin removing a session's worker data or
+	 * sweeping it goes through it, so a wrap running a worker elsewhere removes and lists its own.
+	 */
+	runner(context: Context): Promise<WorkerRunner | undefined>;
 	/** Stops the server, as `SIGTERM` does (the control plugin's command `stop`). */
 	stop(): void;
 	/**
