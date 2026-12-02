@@ -2,8 +2,9 @@
 // by key from the World's caches (no names are kept: the cached rows hold them), under the hidden-names rule: a
 // session's agent is named by its session only for a reader present in that session, else it has no label (`""`,
 // `unnamed`: the page says "an agent" in its own words). The World routes a change of a label to the sources showing
-// it by the party's key (`world.ts`): a person's, a group's or a session's row, or the reader's presence in the
-// session.
+// it by the party's key (`world.ts`): a person's, a group's or a session's row; and since whom an agent is named for
+// is a presence question, a commit that changes presence anywhere re-rows every shown agent, by key, and a session
+// made, gone or back its agent in every list of parties (nothing records which presence a label read).
 
 import type { AccessRules, Who } from "./access-rules.ts";
 import type { Caches } from "./caches.ts";

@@ -128,8 +128,13 @@ type Op = Extract<Parameters<FollowObserver<unknown>["advance"]>[0], { readonly 
 type Pending = {
 	readonly workspaces: Set<string>;
 	readonly refiled: Set<string>;
-	/** The sessions whose agents' labels a list shows and whose line or an ancestor's was made or moved. */
-	readonly relabelled: Set<string>;
+	/**
+	 * Whether what decides presence changed (a line made, moved, gone or changed in what decides access; a member row,
+	 * a switch, a person, a group or a group's member): whom a session's agent is named for may have changed.
+	 */
+	presence: boolean;
+	/** The sessions whose line was made, gone or back: an agent row may appear or go in any list of parties. */
+	readonly sessions: Set<string>;
 	readonly renamed: Set<string>;
 	/** Things whose fields a list row shows changed (name, view, link count, fixed seed). */
 	readonly shown: Set<string>;
@@ -192,10 +197,10 @@ export class World {
 	readonly #showing = new Map<string, Set<AskedSource>>();
 	readonly #shown = new Map<AskedSource, Set<string>>();
 	/**
-	 * The sessions whose agent a computed list shows, filed under their ancestors: a session's agent is named only for
-	 * a reader present in that session, so a change there or above patches its label in the lists showing it.
+	 * The agent keys each computed list shows (a subset of `#shown`): a session's agent is named only for a reader
+	 * present in that session, so a commit that changes presence anywhere re-rows each list's shown agents (keyed).
 	 */
-	readonly #labelled = new FiledBelow();
+	readonly #agentsShown = new Map<AskedSource, Set<string>>();
 	/** The people pickers' offers and sources (`picker-offers.ts`), kept by count commit by commit. */
 	readonly #pickers: PickerOffers;
 	/**
@@ -368,7 +373,7 @@ export class World {
 		this.#listsOf.clear();
 		this.#showing.clear();
 		this.#shown.clear();
-		this.#labelled.clear();
+		this.#agentsShown.clear();
 		this.#views.clear();
 		this.#viewsAt.clear();
 		this.#viewsOf.clear();
@@ -398,9 +403,10 @@ export class World {
 		const lines = commit.changes(c.workspaces);
 		for (const { before, after } of lines) {
 			this.#line(pending, before, after);
-			// A session's agent is labelled by its session's name.
-			if (before?.name !== after?.name)
-				pending.labels.add(partyKey({ kind: "agent", session: (after ?? before)!.workspace }));
+			const session = (after ?? before)!.workspace;
+			// A session's agent is labelled by its session's name; one made, gone or back may be a row anywhere.
+			if (before === undefined || after === undefined) pending.sessions.add(session);
+			else if (before.name !== after.name) pending.labels.add(partyKey({ kind: "agent", session }));
 		}
 		const things = commit.changes(c.things);
 		for (const { before, after } of things) {
@@ -415,6 +421,7 @@ export class World {
 		const ticks = commit.changes(c.ticks);
 		// A new line of a party (or one gone): where it may be present changed, which its group views follow.
 		for (const { before, after } of members) pending.parties.add((after ?? before)!.partyKey);
+		if (members.length > 0 || switches.length > 0) pending.presence = true;
 		for (const changes of [links, members, switches, ticks]) this.#rows(pending, changes);
 		const groups = commit.changes(c.groups);
 		// A group made or gone; its members' own rows tell their persons.
@@ -427,6 +434,7 @@ export class World {
 		}
 		const persons = commit.changes(c.persons);
 		const groupMembers = commit.changes(c.groupMembers);
+		if (groups.length > 0 || persons.length > 0 || groupMembers.length > 0) pending.presence = true;
 		for (const { before, after } of [...persons, ...groupMembers]) {
 			const { person } = (after ?? before)!;
 			pending.persons.add(person);
@@ -449,7 +457,6 @@ export class World {
 	/** `apply`'s part for `Gives` and group views: asks those what the commit changed (`pending`) reaches. */
 	#askGives(pending: Pending): void {
 		for (const workspace of pending.refiled) if (this.#watched(workspace)) this.#fileWatched(workspace);
-		for (const session of pending.relabelled) if (this.#labelled.has(session)) this.#labelled.file(session, this.c);
 		const watched = this.#watchedUnder(pending.workspaces);
 		const asked = new Set<View>();
 		for (const at of watched) for (const view of this.#viewsAt.get(at) ?? []) asked.add(view);
@@ -465,8 +472,8 @@ export class World {
 	 * of a person it touched, and those reading groups at and below a workspace whose own groups changed (every one for
 	 * owners' groups); then patches by key, in those not asked, what only changed what a row shows: a thing whose shown
 	 * fields changed in the lists of things at and below the workspaces linking it, a party's label in the lists
-	 * showing it, and an agent's label in those showing it where the reader's presence in its session or above may have
-	 * changed (a change at or above the session).
+	 * showing it, every shown agent in every list after a presence change (whom an agent is named for), and a session
+	 * made, gone or back in every list of parties (its agent's row may come or go there).
 	 */
 	#askLists(pending: Pending, watched: ReadonlySet<string>): void {
 		const asked = new Set<AskedSource>();
@@ -495,11 +502,14 @@ export class World {
 			for (const list of this.#showing.get(key) ?? []) patch(list, "parties", key);
 		};
 		for (const key of pending.labels) label(key);
-		if (this.#labelled.size > 0) {
-			for (const workspace of pending.workspaces) {
-				if (this.#labelled.has(workspace)) label(partyKey({ kind: "agent", session: workspace }));
-				for (const session of this.#labelled.under(workspace)) label(partyKey({ kind: "agent", session }));
-			}
+		// The hidden-names rule reads presence (`presentAt`): any presence change re-rows every shown agent, keyed;
+		// correct by construction, no record of which presence a label read.
+		if (pending.presence)
+			for (const [list, keys] of this.#agentsShown) for (const key of keys) patch(list, "parties", key);
+		// A session made, gone or back: its agent may be a row of any list of parties (its member rows stood).
+		for (const session of pending.sessions) {
+			const key = partyKey({ kind: "agent", session });
+			for (const list of this.#lists) patch(list, "parties", key);
 		}
 		for (const [list, keys] of patches) this.#patchList(list, keys);
 	}
@@ -539,30 +549,19 @@ export class World {
 		for (const key of keys) this.#showsKey(list, before, key);
 	}
 
-	/**
-	 * `list` shows party `key` (kept in `shown`, its keys): filed under it; a session whose agent a list shows first is
-	 * filed under its ancestors (`#labelled`).
-	 */
+	/** `list` shows party `key` (kept in `shown`, its keys): filed under it, and among its agents for an agent's. */
 	#showsKey(list: AskedSource, shown: Set<string>, key: string): void {
 		if (shown.has(key)) return;
 		shown.add(key);
-		const first = !this.#showing.has(key);
 		addTo(this.#showing, key, list);
-		const party = first ? partyOf(key) : undefined;
-		if (party?.kind === "agent") this.#labelled.file(party.session, this.c);
+		if (partyOf(key).kind === "agent") addTo(this.#agentsShown, list, key);
 	}
 
-	/** `list` no longer shows party `key`: unfiled; a session's agent shown by no list is taken out of `#labelled`. */
+	/** `list` no longer shows party `key`: unfiled. */
 	#hidesKey(list: AskedSource, shown: Set<string>, key: string): void {
 		if (!shown.delete(key)) return;
 		removeFrom(this.#showing, key, list);
-		if (!this.#showing.has(key)) this.#labelledGone(key);
-	}
-
-	/** No list shows party `key` any more: a session's agent's session is no longer filed (`#labelled`). */
-	#labelledGone(key: string): void {
-		const party = partyOf(key);
-		if (party.kind === "agent") this.#labelled.unfile(party.session);
+		removeFrom(this.#agentsShown, list, key);
 	}
 
 	/**
@@ -632,11 +631,9 @@ export class World {
 	/** Stops `list`; its workspace's memo goes with the last watcher unless workspaces below keep it. */
 	#detachList(list: AskedSource): void {
 		if (!this.#lists.delete(list)) return;
-		for (const key of this.#shown.get(list) ?? []) {
-			removeFrom(this.#showing, key, list);
-			if (!this.#showing.has(key)) this.#labelledGone(key);
-		}
+		for (const key of this.#shown.get(list) ?? []) removeFrom(this.#showing, key, list);
 		this.#shown.delete(list);
+		this.#agentsShown.delete(list);
 		const { workspace, asker } = list.spec;
 		removeFrom(this.#listsAt, workspace, list);
 		if (asker.kind === "person") removeFrom(this.#listsOf, asker.person, list);
@@ -652,6 +649,7 @@ export class World {
 	 */
 	#line(pending: Pending, before: WorkspaceLine | undefined, after: WorkspaceLine | undefined): void {
 		if (before !== undefined && after !== undefined && !decidesAccess(before, after)) return;
+		pending.presence = true;
 		const workspace = (after ?? before)!.workspace;
 		this.#changedAt(pending, workspace);
 		if (after === undefined) this.#make.delete(workspace);
@@ -659,8 +657,6 @@ export class World {
 		if (moved) {
 			if (this.#watched(workspace)) pending.refiled.add(workspace);
 			for (const below of this.#watchedBelow.under(workspace)) pending.refiled.add(below);
-			if (this.#labelled.has(workspace)) pending.relabelled.add(workspace);
-			for (const below of this.#labelled.under(workspace)) pending.relabelled.add(below);
 		}
 		const left = before?.parent;
 		if (left !== undefined && left !== after?.parent && !this.#keeps(left)) this.#forget(left);
@@ -1091,7 +1087,8 @@ function emptyPending(): Pending {
 	return {
 		workspaces: new Set(),
 		refiled: new Set(),
-		relabelled: new Set(),
+		presence: false,
+		sessions: new Set(),
 		renamed: new Set(),
 		shown: new Set(),
 		persons: new Set(),

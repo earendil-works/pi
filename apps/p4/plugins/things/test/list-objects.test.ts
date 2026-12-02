@@ -28,6 +28,7 @@ import { locatedOf } from "../located.ts";
 import type { World as Engine } from "../world.ts";
 import { Board } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
+import { probe } from "./world-probe.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -446,6 +447,113 @@ describe("a computed source's routes", () => {
 		await store.rename({ thing: lab, name: "Third" }, context);
 		assert.deepEqual([calls, w.count("things.world.patches") - asked], [2, 0]);
 		kept?.detach();
+	});
+});
+
+describe("an agent's label (the hidden-names rule), re-rowed on presence", () => {
+	// Astra, round 6, item 1: a session cut and restored: its agent's row never came back in a list beside it.
+	it("brings a session's agent row back into a people list when the session comes back after a cut", async (t: TestContext) => {
+		const { world, fresh, write, put, tables } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "p0", "pi");
+			put.line(tx, "p2", "pi");
+			put.line(tx, "s", "p2");
+			put.member(tx, "p0", { kind: "agent", session: "s" });
+		});
+		const source = { list: "people", workspace: "p0", asker: { kind: "server" } } as const;
+		const shows = async (w: Engine) => {
+			let rows: readonly { readonly key: string }[] = [];
+			const held = await w.attachList(source, {
+				advance: (call) => {
+					if (call.kind === "value") rows = call.value as typeof rows;
+				},
+				end: () => {},
+			});
+			rows = held!.value as typeof rows;
+			return { has: () => rows.some(({ key }) => key === "agent/s"), detach: () => held!.detach() };
+		};
+		const held = await shows(world);
+		const both = async () => {
+			const clean = fresh();
+			const again = await shows(clean);
+			const pair = [held.has(), again.has()];
+			again.detach();
+			clean.close();
+			return pair;
+		};
+		const snaps = [await both()];
+		const line = await tables.workspaces.get({ workspace: "s" }, context);
+		await write((tx) => tx.delete(tables.workspaces, { workspace: "s" }));
+		snaps.push(await both());
+		await write((tx) => tx.put(tables.workspaces, line!));
+		snaps.push(await both());
+		held.detach();
+		assert.deepEqual(snaps, [
+			[true, true],
+			[false, false],
+			[true, true],
+		]);
+	});
+
+	// Astra, round 6, item 4: a board made at Lab asked 24 agents' presence in the sessions below it.
+	it("re-rows no agent for a commit that changes no presence: a board made above their sessions", async (t: TestContext) => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(pi, "Lab");
+		const ann = await person("Ann", team);
+		await give(team, ann.party, ["managePeople"]);
+		const sessions = new Set<string>();
+		for (let i = 0; i < 24; i++) {
+			const session = await plain(lab, `S${i}`);
+			sessions.add(session);
+			await store.putParty({ workspace: team, party: { kind: "agent", session }, source: BY }, context);
+		}
+		await holding(ann.principal, PeopleList, { workspace: team }, async () => {
+			const presentAt = engine.rules.presentAt.bind(engine.rules);
+			let asked = 0;
+			t.mock.method(engine.rules, "presentAt", (workspace: string, who: Parameters<typeof presentAt>[1]) => {
+				if (sessions.has(workspace)) asked++;
+				return presentAt(workspace, who);
+			});
+			const patches = w.count("things.world.patches");
+			await board(lab, "note");
+			assert.deepEqual([asked, w.count("things.world.patches") - patches], [0, 0]);
+		});
+	});
+
+	// Astra, round 6's control: a session moved under another parent, then renamed (no API moves a workspace yet).
+	it("names a moved session's agent as its reader's presence at the new place says", async (t: TestContext) => {
+		const { world, write, put, tables } = await probe(t);
+		const ada = { kind: "person", person: "ada" } as const;
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "p0", "pi");
+			put.line(tx, "one", "pi");
+			put.line(tx, "two", "pi");
+			put.line(tx, "s", "one");
+			put.member(tx, "p0", { kind: "agent", session: "s" });
+			put.member(tx, "p0", ada);
+			put.member(tx, "two", ada);
+		});
+		let rows: readonly { readonly key: string; readonly label: string }[] = [];
+		const held = await world.attachList(
+			{ list: "people", workspace: "p0", asker: ada },
+			{
+				advance: (call) => {
+					if (call.kind === "value") rows = call.value as typeof rows;
+				},
+				end: () => {},
+			},
+		);
+		rows = held!.value as typeof rows;
+		const label = () => rows.find(({ key }) => key === "agent/s")?.label;
+		const labels = [label()];
+		await write((tx) => put.line(tx, "s", "two"));
+		labels.push(label());
+		await write((tx) => tx.update(tables.workspaces, { workspace: "s" }, { name: "After" }));
+		labels.push(label());
+		held!.detach();
+		assert.deepEqual(labels, ["", "s", "After"]);
 	});
 });
 
