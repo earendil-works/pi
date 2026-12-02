@@ -1454,132 +1454,17 @@ problem and recommendation.
      (`setModel`, `moveLocation`), never Read; the agents keep it by default. A turn, a steering message during a run
      and a queued follow-up all need Send, which includes Read (item 190). Renames `steer` and its label "Model &
      location" (item 152's list of the agent thing's ticks).
-
-## Decided ahead of their code (2026-12-02)
-
-Each item below is decided and written into `target-api.md` now, marked "(ERNDL-NNNN, planned)"; the item it names
-builds it.
-
-194. DECIDED (Mario, 2026-12-02: "useSessionRows no, we have too many of these helpers i hate them", and on who sees a
-     session's activity: presence, option (a); built with [ERNDL-1276 p4: sessions in lists: read marks, unread and
-     status marks over World views](https://linear.app/earendil/issue/ERNDL-1276)): **a sidebar reads sessions as World
-     rows; presence shows a session's activity.** Supersedes 161's `SessionRows` part, 167's marking-read and pins parts
-     and 169's session lists' end flags.
-     - **No session list of the sessions plugin's own:** `SessionRows`, `SessionRowsOf`, `SessionRow`, `ShellRow`,
-       `useSessionRows` and `useSessionRowsOf` go, with no replacement hook. A session is a workspace row of the World
-       with its row facts (`touchedAt`, `attention`) and its kind's summary (`SessionSummary`), which its agent thing
-       publishes after its own commits (196); a sidebar registers World views by name on the server and reads them with
-       the one generic list hook (`useWorldView`), as every list does. No new per-feature helper hook where a generic
-       list or hold serves.
-     - **Presence shows a session's activity:** a person present in a session sees its row with its activity (working,
-       needs you, its last activity, unread), whether or not they are let in on its agent thing; the classification by
-       admission on the agent thing before any filter, order or count, and the shell rows listed apart, go. What the
-       agent thing's ticks guard (the transcript, sending, stopping) stays guarded, and the summary carries no
-       transcript text and no failure's detail. A session that must hide its activity is made private (`shared: false`:
-       people from above hidden), which takes its row away from them entirely. Rejected: a workspace kind gating its row
-       facts behind a tick on its fixed thing, a viewer without it getting the row with default facts (a second
-       admission rule on every view's path, for a case the private session covers).
-     - **Read marks and pins are marks:** unread is the person's `sessions.read-at` mark (the newest answer's time they
-       saw, per session; it only rises) before the summary's `answeredAt`, and a session never marked is not unread; the
-       transcript sets it with the newest answer it shows. Pins stay each app's own, now a mark of the app's plugin
-       (`coding.pinned`), read by the app's own views, instead of a `pinned: string[]` preference read through
-       `SessionRowsOf`.
-195. DECIDED (Mario, 2026-12-02: "drop seeds", then "drop" for what only seeds used; the main session for Coding's fixed
-     coding tools and subagents and for leaving the first-login ask and a project's start folder open; built with
-     [ERNDL-1249 p4: fixed things, private creation and requires](https://linear.app/earendil/issue/ERNDL-1249)): **no
-     seeds; fixed things come with their workspace's own make; workspace kinds lose `resolved`, `making`'s `input`
-     answer and `made`.**
-     Supersedes 153's seeds and `made`, and `resolved` in 172, 183 and 185.
-     - **Seeds go from the design** (none were built): the table `things.seeds` and its keys, `makeThing`'s `seed` and
-       its answers, waiting seeds, `info.seeds` and `ChildRow.seeds`, and the reserved key `@one` (a kind's `one` thing
-       is found as the one thing of its kind its plugin made). Coding's `making` answers its coding tools and subagents
-       as fixed things, so a Coding workspace always has them (built with [ERNDL-1275 p4: Coding app: the coding and
-       project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275) on these fixed things);
-       people make the defaults, instructions and skills (a project's Defaults and Project rules too) in Settings; other
-       starter things of other plugins' kinds come back as their own design (ERNDL-1408, below). Rejected:
-       keeping seeds for the agent thing alone (a retried `made`, a seed key and seed states to make one thing that can
-       be made in the same commit).
-     - **Fixed things:** a workspace kind's `making` names its fixed things
-       (`fixed: [{ kind, name, input, without? }]`); each kind's `making` runs before the commit, and one commit writes
-       the workspace, its maker's rows and every fixed thing (marked `fixed`, linked there only, its kind's default
-       ticks but its `without`). It is the only way a fixed thing exists; Link elsewhere, unlink and move are refused
-       for every caller; it goes with the workspace. A session's agent thing is one; Coding's coding tools and
-       subagents are two more. Rejected:
-       `makeThing(..., { fixed: true })` after the commit (a session without its agent thing between two commits, and a
-       retry that must find it again: what seeds solved).
-     - **Workspace kinds have one `input` schema and no `made`:** `making` resolves inside itself and answers
-       `showsPeople`, `showsThings`, `view`, `without`, `requires` and `fixed`, never `input`; the make stores no
-       pending input. Thing kinds keep their hooks, a fixed thing's kind's `made` included. Rejected: keeping an
-       after-commit path, retried until done, that no workspace kind uses. Starter things that aren't fixed, and work
-       after a workspace's make, come back as their own design ([ERNDL-1408 p4: starter things an app's workspace comes
-       with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)). Open, with
-       [ERNDL-1275 p4: Coding app: the coding and project workspace kinds and the app
-       view](https://linear.app/earendil/issue/ERNDL-1275): where the coding app asks for its first login, and what
-       reads a project's start folder (its make input), both of which `made` did.
-     - Private creation and `requires` stay: the workspace, its switches, its maker's rows and its fixed things in one
-       commit, the requirements rechecked in it.
-196. DECIDED (Mario, 2026-12-02: "stuff on agent seems fine"; the main session's answers on the plan; built with
-     [ERNDL-1250 p4: The agent thing and SessionAgent](https://linear.app/earendil/issue/ERNDL-1250)): **the agent thing
-     owns the session's data.** Amends 152's kind name and placement and 161's "the session workspace owns the session
-     row and worker folder".
-     - **One plugin owns the session:** the agent kind is `sessions.agent`, declared and served by the sessions plugin
-       beside the session workspace kind, the session defaults, the store, the facts, the waker and the sweep; it also
-       serves the base's `SessionAgent`. Rejected: `harness.agent` with a server facet in the harness plugin writing
-       another plugin's kind's facts.
-     - **Its own store:** the kind's tables, keyed by thing with the session as an indexed column, hold what people and
-       agents chose (model, location, per-conversation settings), what the worker reported (run states, conversations,
-       newest message and answer, next wake), the report fence and the session's own folder; SQL only, nothing cached.
-       A's `making` writes its row and makes the folder; the session workspace kind writes nothing and has no
-       `deleted`. `SessionConfig` and the separate sessions store go. Rejected: a sessions store behind `SessionConfig`
-       read by the agent thing (two owners of one session's data, a contract only between them).
-     - **Reports through `OwnAgent`** (the name `SessionFacts` goes: facts are the World's rows), fenced in the report's
-       transaction: a stale incarnation is refused against the base's record of the session's current worker (Chord's
-       incarnation is an identity and can't order two workers), a new one starts with a whole report, then changes in
-       `seq` order. Rejected: "another incarnation is newer" (silently wrong under a wrap that delivers late).
-     - **Facts after the commit:** a report whose facts differ publishes the session's row facts and summary after A's
-       commit; at the plugin's start one pass compares A's rows with the World's and publishes only the stale ones.
-       Rejected: a persisted job per publication (a record and a finish commit on the hot path); a published counter on
-       A's row (a second commit per report).
-     - **The waker** reads A's own rows (working, next wake) and skips archived sessions; an archived session's worker
-       learns its work ended from the session no longer held (`SessionSettings.ended`), aborts, refuses sends and ends
-       by the idle stop.
-197. DECIDED (Mario, 2026-12-02: "yes"; built with [ERNDL-1404 p4: kinds declare no view ids; the page's registration is
-     the one list](https://linear.app/earendil/issue/ERNDL-1404)): **kinds declare no view ids.** `defineThing`'s and
-     `defineWorkspace`'s `views` repeated what `thingPage` and `workspacePage` register; nothing on the server read it,
-     and its only uses were a load check and typing `ThingPart`'s `part`. Taken: the page's registration is the one list
-     (the first its default); `app` stays as data, `workspacePage` refusing a kind whose `app` it doesn't register;
-     `ThingPart`'s `part` is `"Settings" | string`, an unregistered id rendering nothing. Rejected: keeping the declared
-     list for a type check on cross-plugin embeds (a second copy of every kind's views).
-
-## The page's history: one entry per stack of sheets, one owner of navigation (ERNDL-1271, 2026-12-02)
-
-198. DECIDED (Mario, 2026-12-02, on the main session's recommendation, after review rounds kept finding holes in one
-     entry per sheet and then in recovering moves that did not happen; the direction rule: main session, after a
-     reviewer's case): **the open sheets are one history entry, only the history owner touches navigation, and a dead
-     sheets' entry is passed in the direction travelled.**
-     - **One entry per stack.** The open sheets, a modal stack, are one history entry with the page's address and a
-       marker: the first sheet pushes it and shows once that push was made, a sheet above pushes nothing, an inner
-       sheet's close closes only it and moves nothing, the last one's goes back to the entry under the stack, and a
-       navigation with sheets open replaces the stack's entry with its page. Back closes the whole stack: with a dialog
-       open inside another (Share's party picker, Add over What is here), Back closes both, the inner one's own close
-       only it. Rejected: one entry per sheet (every inner close a traversal, every landing on a marker classified, a
-       navigation choosing a path by depth, a refused write compensated; each a place where a waiting move and the
-       sheets' state parted).
-     - **Only the history owner touches navigation.** Page code moves the history only through `navigate`, `redirect`,
-       a view's route and `useSheet`, never through the History or Navigation API itself, and never cancels or
-       intercepts a navigation (no `navigate` listener with `preventDefault()` or `intercept()`), so every traversal
-       the owner starts commits unless the person's own Back or Forward overtakes it. A write the browser refuses (it
-       throws: a rate limit, a state's size) is reported, nothing more; one it silently ignores is outside the
-       contract, like a veto. Rejected: a rule per way a move can fail to happen (a guard cancelling the owner's push
-       or close, a push past the browser's rate limit, a refused first keying), each with its own bookkeeping; none is
-       a case p4 or a real plugin makes.
-     - **A dead stack entry is passed in the direction travelled.** A stack's entry with no stack open on it (Forward
-       onto it, a reload, a restored tab) never reopens a sheet: reached forward (the destination's index past the
-       entry left, any forward jump) with an entry after it, the page goes on to that entry; otherwise (Back, a
-       backward jump, a reload, the last entry) to the entry under the stack. A page loaded on one reads the direction
-       from `navigation.activation` (Chrome 123; earlier, the entry under the stack, as after a reload). The page sees
-       only its own origin's entries, so Forward past a dead entry reaches only p4's own pages; another site's page
-       after it is reached through the browser's history menu. Example: Home, the account sheet open, `/me` typed in
-       the address bar: Back lands on the dead entry and goes to Home, Forward lands on it and goes on to `/me`.
-       Rejected: always going to the entry under the stack (Forward could never pass a dead entry with a page after
-       it); `history.forward()` where the page sees no next entry (a dead entry that is truly the last would stay).
+189. DECIDED (Mario, 2026-12-02: "can it be configurable to return person/groups or agents?" ... "k"; refines 46 and
+     the picker's list of the presence, people and tick rules): **the picker reads its rows when it is held and at each
+     search; it follows nothing.** Problem: a live picker list per caller kept its offer current commit by commit,
+     counting where each party is present across the caller's region; at a team of 50 that offer is tens of thousands
+     of parties (a session's agent for every session the caller sees people in), and the counts kept growing holes
+     across moves and restores. Options: keep the counts, recompute the offer on every commit touching people (too
+     costly at that size), or read the rows when asked. Taken: read when asked, one list object per open picker
+     (`PickerList { workspace, view, purpose }`, `search(query)` a call, so typing makes no objects), `purpose`
+     `"people"` (the persons and groups: a few hundred at most), `"agents"` (never the whole offer: a page at a time of
+     the session lines, the workspace kinds that put in their named agent, newest first or by name from what is
+     searched, each line checked by key, read on at `more`) or `"inviteGroup"`; a pick no longer offered is refused by
+     its put-in, whose check is the same rule read by key. Every list taking a typed query takes it this way
+     (`LinkableList` too, which stays live of the words searched last). The owner's offer: every person and group, and
+     the agents as anyone else gets them.

@@ -1,13 +1,12 @@
 // The World's computed sources (target §14): what one caller sees in one workspace, told in the batch running (inside
 // the commit's `world.apply`), so its holders' frames are the commit's. The World asks a source again whole when access
-// may have changed for it (`world.ts`: a change at or above the workspace, the caller's person, the kinds, a group
-// under a manager at or above it), and patches it by key when only what a row shows changed (a thing's name, view or
-// link count; a party's label): only that key's row is computed again, by the row function its last whole computation
-// left (`Computed`). Two shapes: a list's rows (`RowsSource`,
-// `list-rows.ts`), kept in the list's order and told as the splices that turn the rows before into the rows now
-// (Chord's `sortedSplices`: a row equal to its row before keeps its object and sends nothing), a plain ordered source
-// (`self.ordered(attach)`) of immutable arrays; and one keyed value (`ValueSource`: where one target sits, `Locate`; a
-// Who may table's head), told whole when it differs.
+// may have changed for it (`world.ts`: a change at or above the workspace, the caller's person, the kinds), and patches
+// it by key when only what a row shows changed (a thing's name, view or link count; a party's label): only that key's
+// row is computed again, by the row function its last whole computation left (`Computed`). Two shapes: a list's rows
+// (`RowsSource`, `list-rows.ts`), kept in the list's order and told as the splices that turn the rows before into the
+// rows now (Chord's `sortedSplices`: a row equal to its row before keeps its object and sends nothing), a plain ordered
+// source (`self.ordered(attach)`) of immutable arrays; and one keyed value (`ValueSource`: where one target sits,
+// `Locate`; a Who may table's head), told whole when it differs.
 
 import {
 	type Context,
@@ -21,11 +20,8 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Asker } from "./callers.ts";
 
-/**
- * What a computed source is about: where and for whom, and whether it reads groups' rows (a group made, renamed or
- * gone under a manager at or above `workspace` asks it again).
- */
-export type SourceSpec = { readonly workspace: string; readonly asker: Asker; readonly groups: boolean };
+/** What a computed source is about: where and for whom. */
+export type SourceSpec = { readonly workspace: string; readonly asker: Asker };
 
 /** What a source's rows are keyed by, when a patch names them: things (by id), or parties (by party key). */
 export type Shows = "things" | "parties";

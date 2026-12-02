@@ -1,6 +1,6 @@
 // The picker as the components show it (Who is here's Add, Who may's Add a party, Invite's group): a search field
-// bounded by the query's wire bound (`QUERY_MAX`, so a paste never makes a hold the host refuses), its rows a button
-// each, "More" while rows follow, a failed list's reason. The query is debounced: each one is its own list.
+// bounded by the query's wire bound (`QUERY_MAX`, so a paste never makes a call the host refuses), its rows a button
+// each, "More" while rows follow, a failed list's reason. The query is debounced: each one a search of the one list.
 
 import { Button, Field, Input, Stack } from "@earendil-works/elanor-react";
 import { type PickerRow, QUERY_MAX } from "@earendil-works/p4/v1";
@@ -12,8 +12,8 @@ import styles from "./page-parts.module.css";
 import { usePartyLabel } from "./party-label.ts";
 
 /**
- * The parties (`party`) or invite groups (`inviteGroup`) offered in `workspace`, searched; `onPick` gets the one
- * chosen.
+ * The persons and groups (`people`), the sessions' agents (`agents`) or the invite groups (`inviteGroup`) offered in
+ * `workspace`, searched; `onPick` gets the one chosen.
  */
 export function PartyPicker({
 	workspace,
@@ -22,7 +22,7 @@ export function PartyPicker({
 	onPick,
 }: {
 	readonly workspace: string;
-	readonly purpose: "party" | "inviteGroup";
+	readonly purpose: "people" | "agents" | "inviteGroup";
 	readonly label: string;
 	readonly onPick: (row: PickerRow) => void;
 }) {

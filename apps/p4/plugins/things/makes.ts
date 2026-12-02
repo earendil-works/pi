@@ -62,6 +62,8 @@ export type Maker = "person" | "agent";
 /** A workspace kind's data the make rules and `info.app` read. */
 export type CatalogWorkspaceKind = {
 	readonly leaf: boolean;
+	/** Whether its named agent party is put in at its make: its workspaces are sessions (the agents' picker's). */
+	readonly agent: boolean;
 	readonly madeIn: readonly string[] | undefined;
 	readonly app: string | undefined;
 	/** Its guests defaults: the workspace ticks and Make ticks a Guests group gets where the Everyone row gives them. */
@@ -116,7 +118,7 @@ export function catalogOf(
 	}
 	for (const [name, { value }] of workspaceKinds) {
 		const guests = value.defaultTicks?.guests ?? NO_GUESTS;
-		const workspace = { leaf: value.leaf, madeIn: value.madeIn, app: value.app, guests };
+		const workspace = { leaf: value.leaf, agent: value.agent === true, madeIn: value.madeIn, app: value.app, guests };
 		byWorkspaceKind.set(name, workspace);
 		// A workspace's ticks are for all (a setup agent may hold them): every workspace kind gives agents a tick.
 		listed.push({ of: "workspace", name, makers: value.makers, agents: true, tick: makeTick(value), workspace });
@@ -255,7 +257,7 @@ export function sameCatalog(a: MakeCatalog, b: MakeCatalog): boolean {
 		if (y.of !== "workspace") return false;
 		const p = x.workspace;
 		const q = y.workspace;
-		if (p.leaf !== q.leaf || p.app !== q.app || !sameList(p.madeIn, q.madeIn)) return false;
+		if (p.leaf !== q.leaf || p.agent !== q.agent || p.app !== q.app || !sameList(p.madeIn, q.madeIn)) return false;
 		if (!sameList(p.guests, q.guests)) return false;
 	}
 	return true;

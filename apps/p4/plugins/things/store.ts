@@ -254,6 +254,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			answer: async (workspace, thing, caller) => world?.answerNow(workspace, thing, caller),
 			group: async (group, caller, observer) => world?.attachGroup(group, caller, observer),
 			rows: async (source, observer) => world?.attachList(source, observer),
+			pick: async (source, after, count) => world?.pick(source, after, count),
 			value: async (source, observer) => world?.attachValue(source, observer),
 		});
 		// The store's own context while it is live: what effects after a commit and a kind's one thing run under.

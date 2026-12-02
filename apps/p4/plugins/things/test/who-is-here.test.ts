@@ -69,8 +69,14 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			await releaseFrames(w.page);
 			await w.shows("[data-things-add-person-sheet] [data-things-error]");
 			await w.page.browser.back();
+			// The sheet's entry gone before the next opens (an open asked during the traversal back is made after it).
+			await w.page.browser.wait(
+				`document.querySelector("[data-sheet-frame]") === null && history.state?.p4sheet === undefined`,
+			);
 			// Invite: the link answered.
 			await w.page.browser.click("[data-things-invite-open]");
+			// Typed into once its sheet is settled (a field typed into while the sheet mounts loses its text).
+			await w.page.browser.settled("[data-sheet-frame]");
 			await w.page.browser.type("[data-things-invite-name]", "Kim");
 			await w.page.browser.click(`[data-things-invite-role="guest"]`);
 			await w.page.browser.click("[data-things-invite-go]");

@@ -200,22 +200,26 @@ describe("hidden things, the management listing, what may be linked", () => {
 		await board(team, "Shopping");
 		await board(pi, "From Pi");
 		await board(deploy, "Linked here");
-		const linkable = async (query: string) => {
-			let seen: readonly { name: string }[] = [];
-			await holding<{ name: string }>(
-				ann.principal,
-				LinkableList,
-				{ workspace: deploy, of: "", query },
-				async (held) => {
-					seen = held.rows();
-				},
-			);
-			return names(seen);
-		};
-		// Not Pi's (no Link there), not Deploy's own (linked here already).
-		assert.deepEqual(await linkable(""), ["Leo's Wish list", "Shopping"]);
-		assert.deepEqual(await linkable("li WI"), ["Leo's Wish list"]);
-		assert.deepEqual(await linkable("ish"), []);
+		await holding<{ name: string }>(ann.principal, LinkableList, { workspace: deploy, of: "" }, async (held, ctx) => {
+			// One list object, searched: each search re-points its source, its rows told before the call answers.
+			const linkable = async (query: string) => {
+				await (held.ref as unknown as Reference<typeof LinkableList>).search!(query, ctx);
+				return names(held.rows());
+			};
+			// Not Pi's (no Link there), not Deploy's own (linked here already).
+			assert.deepEqual(names(held.rows()), ["Leo's Wish list", "Shopping"]);
+			const sources = engine.held().views;
+			assert.deepEqual(await linkable("li WI"), ["Leo's Wish list"]);
+			assert.deepEqual(await linkable("ish"), []);
+			// Each search lets go of the source of the words before: one source attached.
+			assert.equal(engine.held().views, sources);
+			// Still live, of the words searched last.
+			await board(team, "Wild lilies");
+			assert.deepEqual(names(held.rows()), []);
+			assert.deepEqual(await linkable("li"), ["Leo's Wish list", "Wild lilies"]);
+			await board(team, "Lime");
+			assert.deepEqual(names(held.rows()), ["Leo's Wish list", "Lime", "Wild lilies"]);
+		});
 	});
 });
 

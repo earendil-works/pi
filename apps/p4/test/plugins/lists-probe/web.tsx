@@ -160,7 +160,8 @@ function People({ w }: { readonly w: string }) {
 }
 
 function Picker({ query, w }: ProbeProps) {
-	const purpose = query.get("purpose") === "inviteGroup" ? "inviteGroup" : "party";
+	// As the address says, unchecked: a case sends a purpose the host refuses (the list's `failed` state).
+	const purpose = (query.get("purpose") ?? "people") as "people" | "agents" | "inviteGroup";
 	return <Shown hold={usePicker(w, { query: query.get("query") ?? "", purpose })} />;
 }
 

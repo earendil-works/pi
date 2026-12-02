@@ -13,6 +13,7 @@ import {
 	lit,
 	method,
 	nul,
+	num,
 	obj,
 	oneOf,
 	ordered,
@@ -107,9 +108,10 @@ export type PartyRow = Static<typeof PartyRow>;
 
 /**
  * A party the picker offers: the party, its key (`partyKey`), its label (`""` and `unnamed` for an agent the caller may
- * not name, after the named ones) and `sort` (the label folded).
+ * not name, after the named ones), `sort` (the label folded) and `rank`, what orders the rows before them: 0, but for
+ * the agents' newest first (an empty search), where it is the session's activity negated.
  */
-export const PickerRow = obj({ party: Party, key: str(), label: str(), unnamed: bool(), sort: str() });
+export const PickerRow = obj({ party: Party, key: str(), label: str(), unnamed: bool(), sort: str(), rank: num() });
 
 /** A party the picker offers (see `PickerRow`). */
 export type PickerRow = Static<typeof PickerRow>;
@@ -122,7 +124,7 @@ export const ThingRowOrder = ordered(ThingListRow, { key: ["thing"], order: ["hi
 export const ManagedRowOrder = ordered(ManagedRow, { key: ["thing"], order: ["hidden", "sort", "thing"] });
 export const ChildRowOrder = ordered(ChildRow, { key: ["workspace"], order: ["sort", "workspace"] });
 export const PartyRowOrder = ordered(PartyRow, { key: ["key"], order: ["hidden", "unnamed", "sort", "key"] });
-export const PickerRowOrder = ordered(PickerRow, { key: ["key"], order: ["unnamed", "sort", "key"] });
+export const PickerRowOrder = ordered(PickerRow, { key: ["key"], order: ["rank", "unnamed", "sort", "key"] });
 
 /** Where things in a list come from: here, above, or both (`""`). */
 const From = oneOf("", "here", "above");
@@ -155,14 +157,16 @@ export const ManagedThingsList = remote("things.managed-things-list", {
 
 /**
  * Things the caller may link into `workspace`: let in where they are linked now, with Link there and here, not hidden
- * on the way; with `query`, those whose name's words start with its words (`useLinkable`).
+ * on the way; once searched (`search`), those whose name's words start with the query's (`useLinkable`). One object
+ * per open list: a search is a call, never another object.
  */
 export const LinkableList = remote("things.linkable-list", {
 	version: 1,
-	params: { workspace: str(), view: str(), of: str(), query: Query },
+	params: { workspace: str(), view: str(), of: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	...listMembers(ThingListRow),
+	state: { list: listOf(ThingListRow) },
+	methods: { more: method(), search: method(Query) },
 });
 
 /** The workspaces right below `workspace` the caller is present in, archived or not, of `kinds` (`""`: any). */
@@ -193,14 +197,17 @@ export const PeopleList = remote("things.people-list", {
 });
 
 /**
- * The picker (`usePicker`), for a Manage people or Manage ticks holder in `workspace`: the parties they may put in or
- * give ticks (`purpose: "party"`), or the groups an invite from here may join (`"inviteGroup"`), whose label's words
- * start with `query`'s.
+ * The picker (`usePicker`), for a Manage people or Manage ticks holder in `workspace`: the persons and groups they may
+ * put in or give ticks (`purpose: "people"`), the sessions' agents (`"agents"`: the newest first, or by name from what
+ * is searched, a page at a time), or the groups an invite from here may join (`"inviteGroup"`). Its rows are what was
+ * offered when it was held or last searched (`search`: the people's and groups' whose words start with the query's,
+ * the agents' whose name starts with it), never followed: a pick no longer offered is refused by the write.
  */
 export const PickerList = remote("things.picker-list", {
 	version: 1,
-	params: { workspace: str(), view: str(), query: Query, purpose: oneOf("party", "inviteGroup") },
+	params: { workspace: str(), view: str(), purpose: oneOf("people", "agents", "inviteGroup") },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	...listMembers(PickerRow),
+	state: { list: listOf(PickerRow) },
+	methods: { more: method(), search: method(Query) },
 });

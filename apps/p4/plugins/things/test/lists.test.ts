@@ -86,10 +86,20 @@ describe("the lists' orders", () => {
 			label,
 			unnamed,
 			sort,
+			rank: 0,
 		}));
 		assert.deepEqual(
 			picks.sort((a, b) => PickerRowOrder.compare(a, b)).map(({ key }) => key),
 			["z", "u"],
+		);
+		// The agents newest first: `rank` (the activity negated) before the rest.
+		const recent = [
+			{ ...picks[0]!, key: "old", rank: -10 },
+			{ ...picks[1]!, key: "new", rank: -20 },
+		];
+		assert.deepEqual(
+			recent.sort((a, b) => PickerRowOrder.compare(a, b)).map(({ key }) => key),
+			["new", "old"],
 		);
 	});
 

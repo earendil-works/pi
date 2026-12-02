@@ -1,13 +1,12 @@
 // The rows of the things layer's computed lists (target §14), for one caller in one workspace, from the World's access
 // rules over its caches: the things linked there or coming down (`ThingsList`), the management listing
-// (`ManagedThingsList`), what the caller may link there (`LinkableList`), the parties present there (`PeopleList`) and
-// the groups an invite from there may join (`PickerList`'s `inviteGroup`). Each is computed whole, in its list's order
-// (`lists.ts`), whenever the World asks its source again (`world.ts`: a change at or above the workspace, the caller's
-// person, the kinds, a group of a manager at or above it); the source diffs it into splices. A change that leaves
-// access as it was (a thing's name, view or link count; a party's label) re-rows only its key, through the row
-// function the list's last whole computation left (`Computed`: over the caller's access there as it read it, which no
-// such change touches). The people picker's own list is kept by count instead (`picker-offers.ts`): its offer spans
-// every workspace the caller is present in.
+// (`ManagedThingsList`), what the caller may link there (`LinkableList`), the parties present there (`PeopleList`); and
+// the groups an invite from there may join (`PickerList`'s `inviteGroup`, read when asked). Each is computed whole, in
+// its list's order (`lists.ts`), whenever the World asks its source again (`world.ts`: a change at or above the
+// workspace, the caller's person, the kinds); the source diffs it into splices. A change that leaves access as it was
+// (a thing's name, view or link count; a party's label) re-rows only its key, through the row function the list's last
+// whole computation left (`Computed`: over the caller's access there as it read it, which no such change touches). The
+// people picker's rows are no such list: they are read when it is held or searched (`picker.ts`).
 //
 // The rules a row follows: one visibility rule for every list (hidden rows only for a Hide holder, or for parties a
 // Manage people holder; guests see no other members; a thing the caller isn't let in on leaves the server only in the
@@ -27,13 +26,11 @@ import {
 	type PartyRow,
 	PartyRowOrder,
 	type PickerRow,
-	PickerRowOrder,
 	type ThingListRow,
 	ThingRowOrder,
 } from "./lists.ts";
 import type { LocateSource } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
-import type { PickerSource } from "./picker-offers.ts";
 import {
 	type Answer,
 	type Counted,
@@ -408,7 +405,7 @@ export function inviteGroupRows(r: ListReads, workspace: string, asker: Asker, w
 	return rows;
 }
 
-/** A group's picker row. */
+/** A group's picker row (ordered by name: `rank` 0). */
 export function groupRow(group: string, name: string, sort: string): PickerRow {
 	return {
 		party: { kind: "group", group },
@@ -416,6 +413,7 @@ export function groupRow(group: string, name: string, sort: string): PickerRow {
 		label: name,
 		unnamed: false,
 		sort,
+		rank: 0,
 	};
 }
 
@@ -432,20 +430,8 @@ export type ComputedSource =
 			readonly of: string;
 			readonly words: readonly string[];
 	  }
-	| {
-			readonly list: "inviteGroups";
-			readonly workspace: string;
-			readonly asker: Asker;
-			readonly words: readonly string[];
-	  }
 	| { readonly list: "people"; readonly workspace: string; readonly asker: Asker }
 	| ({ readonly list: "whoMay" } & WhoMaySource);
-
-/**
- * A list's source as its object names it: a computed list (`ComputedSource`), or a people picker's over its caller's
- * offer (`picker-offers.ts`).
- */
-export type ListSource = ComputedSource | PickerSource;
 
 /**
  * The World's spec of `source`'s rows: where and for whom, its list's order, its rows computed over `r`, whole and by
@@ -453,7 +439,7 @@ export type ListSource = ComputedSource | PickerSource;
  */
 export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schema> {
 	const { workspace, asker } = source;
-	const base = { workspace, asker, groups: false };
+	const base = { workspace, asker };
 	switch (source.list) {
 		case "things":
 			return {
@@ -475,14 +461,6 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 				order: ThingRowOrder,
 				compute: () => linkableList(r, workspace, asker, source.of, source.words),
 				keyed: { of: "things", keyOf: thingKey },
-			};
-		case "inviteGroups":
-			return {
-				...base,
-				groups: true,
-				order: PickerRowOrder,
-				compute: () => ({ rows: inviteGroupRows(r, workspace, asker, source.words), rowOf: () => undefined }),
-				keyed: undefined,
 			};
 		case "people":
 			return {

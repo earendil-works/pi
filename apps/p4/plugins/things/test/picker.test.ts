@@ -1,11 +1,14 @@
-// The people picker (`PickerList`; `picker.ts`, `picker-offers.ts`, `list-rows.ts`'s invite groups; target §10, §14):
-// it offers a Manage people or Manage ticks holder the persons, groups and named agents present where they see people
-// (a guest sees none), by folded label, searched by word starts, unnamed agents last; the owner every person and group;
-// a workspace's own groups for a put-in there, also put in nowhere; its check (`offers`, at a put-in's turn) agrees with
-// its list; everyone here and the agents are offered to no one. It follows commits live, in the commit, counting a
-// member row in or out and computing the offer whole only for a change of its caller's own presence; after random
-// commits every open picker equals a fresh `offeredTo` over the same caches. `inviteGroup` offers the groups managed at
-// or above the workspace whose manager check the caller passes (an owner also `people`'s), live.
+// The people picker (`PickerList`; `picker.ts`, `access-rules.ts`' offering, `list-rows.ts`' invite groups; target
+// §10, §14): one list object per open picker, its rows read when held and at each `search`, never followed. "people"
+// offers a Manage people or Manage ticks holder the persons and groups present where they see people (a guest none),
+// by folded label, searched by word starts; the owner every person and group; a workspace's own groups for a put-in
+// there, also put in nowhere; its check (`offers`, at a put-in's turn) is the same rule, read by key (present at the
+// caller's topmost places, put in where they see people, or come down to one of their places below such a put-in), so
+// a stale pick is refused there. "agents" offers the session lines' agents a page at a time, newest first or by name
+// from what is searched, read on at `more`, its reads counted. Everyone here and the agents are offered to no one.
+// After random commits a fresh search of every open picker equals a fresh `offeredTo` over the same caches.
+// "inviteGroup" offers the groups managed at or above the workspace whose manager check the caller passes (an owner
+// also `people`'s).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -26,9 +29,8 @@ import { inviteGroupRows } from "../list-rows.ts";
 import { isNamedParty, seesPeople } from "../rules.ts";
 import type { World as Engine } from "../world.ts";
 import { refused } from "./kind-server.ts";
-import { Board } from "./kinds.ts";
+import { TestSession } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
-import { probe } from "./world-probe.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -65,22 +67,27 @@ const give = (workspace: string, party: Party, ticks: readonly string[], gives =
 		context,
 	);
 
-/** A picker as a page holds it: its rows now, every page loaded. */
-type Held = { readonly ref: Reference<typeof PickerList>; rows(): readonly PickerRow[]; all(): Promise<PickerRow[]> };
+/** A picker as a page holds it: its rows now, every page loaded, and a search (answered once its rows are in). */
+type Held = {
+	readonly ref: Reference<typeof PickerList>;
+	rows(): readonly PickerRow[];
+	all(): Promise<PickerRow[]>;
+	search(query: string): Promise<void>;
+};
 
-/** Runs `fn` as `principal` holding the picker of `workspace` (`query`, `purpose`), its list followed. */
+/** Runs `fn` as `principal` holding the picker of `workspace` (`purpose`, searched for `query`), its list followed. */
 function picking(
 	principal: P4Principal,
 	{
 		workspace,
 		query = "",
-		purpose = "party",
-	}: { workspace: string; query?: string; purpose?: "party" | "inviteGroup" },
+		purpose = "people",
+	}: { workspace: string; query?: string; purpose?: "people" | "agents" | "inviteGroup" },
 	fn: (held: Held, ctx: Ctx<P4Principal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
-			const ref = await ctx.get(PickerList, { workspace, view: "screen", query, purpose }, { readyTimeout: 500 });
+			const ref = await ctx.get(PickerList, { workspace, view: "screen", purpose }, { readyTimeout: 500 });
 			(await ref.list.watch(ctx)).start(async () => {});
 			await until(ref.list, (list) => list !== undefined, within("the first page", ctx));
 			const rows = () => ref.list.value.rows;
@@ -88,7 +95,10 @@ function picking(
 				while (ref.list.value.moreAfter) await ref.more(ctx);
 				return [...rows()];
 			};
-			await fn({ ref, rows, all }, ctx);
+			// The search's rows are told before it answers.
+			const search = async (typed: string) => void (await ref.search!(typed, ctx));
+			if (query !== "") await search(query);
+			await fn({ ref, rows, all, search }, ctx);
 		},
 		context,
 		{ principal },
@@ -126,7 +136,7 @@ describe("whom the picker offers", () => {
 		);
 	});
 
-	it("offers the owner every person and group, live as one is made", async () => {
+	it("offers the owner every person and group as they are at the search, not followed", async () => {
 		const owner = await store.machineOwner({}, context);
 		await person("Leo");
 		await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
@@ -134,7 +144,9 @@ describe("whom the picker offers", () => {
 		await picking(principal, { workspace: pi }, async (held) => {
 			assert.deepEqual(labels(held.rows()), ["Ann", "Kids", "Leo"]);
 			await person("Bea");
-			// Told in the make's commit: the picker holds it once the write answered.
+			// Not followed: the picker shows what was offered when it was held, until it is searched again.
+			assert.deepEqual(labels(held.rows()), ["Ann", "Kids", "Leo"]);
+			await held.search("");
 			assert.deepEqual(labels(held.rows()), ["Ann", "Bea", "Kids", "Leo"]);
 		});
 	});
@@ -148,6 +160,8 @@ describe("whom the picker offers", () => {
 			{ kind: "everyone" },
 			{ kind: "agents" },
 			{ kind: "agent", session: "no-such-session" },
+			{ kind: "person", person: "no-such-person" },
+			{ kind: "group", group: "no-such-group" },
 		] as const) {
 			await refused(store.putParty({ workspace: pi, party, source: by, caller }, context), "invalid", "notOffered");
 		}
@@ -191,11 +205,12 @@ describe("whom the picker offers", () => {
 		const party: Party = { kind: "group", group: guests };
 		await picking(ann.principal, { workspace: deploy }, async (held) => {
 			assert.deepEqual(labels(held.rows()), ["Ann", "Guests"]);
-			// One made there while the picker is open: in the make's commit.
+			// One made there while the picker is open: offered at the next search.
 			await store.makeGroup(
 				{ name: "Helpers", managedBy: { kind: "workspace", workspace: deploy }, outside: false },
 				context,
 			);
+			await held.search("");
 			assert.deepEqual(labels(held.rows()), ["Ann", "Guests", "Helpers"]);
 		});
 		await picking(ann.principal, { workspace: team }, async (held) => {
@@ -209,29 +224,102 @@ describe("whom the picker offers", () => {
 		await store.putParty({ workspace: deploy, party, source: BY, caller: ann.caller }, context);
 	});
 
-	it("names a session's agent only for a caller present in that session; an unnamed agent comes last", async () => {
+	// A party present where the caller sees people is present at one of the places the rule reads by key.
+	it("offers by keyed reads a party come down from above, put in where the caller sees people, or come down below a private put-in to the caller's place", async () => {
 		const team = await plain(pi, "Team");
-		const session = await plain(team, "Fix the login");
-		const ann = await person("Ann", team, session);
-		const bob = await person("Bob", team);
-		await store.setSwitch({ workspace: session, item: { kind: "party", party: bob.party }, shown: false }, context);
-		await store.putParty({ workspace: team, party: { kind: "agent", session }, source: BY }, context);
-		for (const who of [ann, bob]) await give(team, who.party, ["managePeople"]);
+		const hidden = await plain(team, "Hidden");
+		await store.setDefaults({ workspace: hidden, showsPeople: false }, context);
+		const below = await plain(hidden, "Below");
+		const ann = await person("Ann", team, below);
+		await give(team, ann.party, ["managePeople"]);
+		const above = await person("Above", pi);
+		const there = await person("There", team);
+		// Put in at a workspace Ann doesn't count in, come down to her place below it.
+		const down = await person("Down", hidden);
+		const elsewhere = await person("Elsewhere", await plain(pi, "Elsewhere"));
 		await picking(ann.principal, { workspace: team }, async (held) => {
-			assert.deepEqual(labels(held.rows()), ["Ann", "Bob", "Fix the login"]);
-			await store.rename({ thing: session, name: "Deploy" }, context);
-			// A session's rename reaches its agent's row by key, in the rename's commit.
-			assert.deepEqual(labels(held.rows()), ["Ann", "Bob", "Deploy"]);
+			assert.deepEqual(labels(held.rows()), ["Above", "Ann", "Down", "There"]);
 		});
-		await picking(bob.principal, { workspace: team }, async (held) => {
-			assert.deepEqual(
-				held.rows().map(({ label, unnamed }) => [label, unnamed]),
-				[
-					["Ann", false],
-					["Bob", false],
-					["", true],
-				],
+		for (const { party } of [above, there, down])
+			await store.putParty({ workspace: team, party, source: BY, caller: ann.caller }, context);
+		await refused(
+			store.putParty({ workspace: team, party: elsewhere.party, source: BY, caller: ann.caller }, context),
+			"invalid",
+			"notOffered",
+		);
+	});
+
+	it("refuses at its put-in's turn a pick no longer offered (the picker's rows are not followed)", async () => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(pi, "Lab");
+		const ann = await person("Ann", team, lab);
+		await give(team, ann.party, ["managePeople"]);
+		const kim = await person("Kim", lab);
+		await picking(ann.principal, { workspace: team }, async (held) => {
+			assert.ok(labels(held.rows()).includes("Kim"));
+			await store.removeParty({ workspace: lab, party: kim.party }, context);
+			await refused(
+				store.putParty({ workspace: team, party: kim.party, source: BY, caller: ann.caller }, context),
+				"invalid",
+				"notOffered",
 			);
+		});
+	});
+});
+
+describe("the agents' picker", () => {
+	/** A session of the test kind (its named agent put in at its make) made in `parent`, touched at `at`. */
+	const session = async (parent: string, name: string, at: number) => {
+		const id = await store.makeWorkspace(
+			{ kind: TestSession.name, workspace: parent, name, input: {}, by: BY },
+			context,
+		);
+		await store.setFacts({ kind: TestSession.name, row: id, touchedAt: at }, context);
+		return id;
+	};
+
+	it("offers the sessions' agents newest first a page at a time, by name from what is searched, read on at more", async () => {
+		const team = await plain(pi, "Team");
+		const other = await plain(pi, "Other");
+		const ann = await person("Ann", team);
+		await give(team, ann.party, ["managePeople"]);
+		for (let i = 0; i < 60; i++) await session(team, `S${String(i).padStart(2, "0")}`, 1000 + i);
+		await session(other, "Not here", 5000);
+		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held) => {
+			// The newest first; the session where Ann sees no people not among them.
+			assert.deepEqual(labels(held.rows()).slice(0, 3), ["S59", "S58", "S57"]);
+			assert.equal(held.rows().length, 50);
+			assert.equal(held.ref.list.value.moreAfter, true);
+			const all = await held.all();
+			assert.deepEqual(
+				labels(all),
+				Array.from({ length: 60 }, (_, i) => `S${String(59 - i).padStart(2, "0")}`),
+			);
+			await held.search("s0");
+			assert.deepEqual(labels(held.rows()), ["S00", "S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09"]);
+			// A session renamed: found by its new name (its folded name written with it).
+			await store.rename({ thing: (await held.all())[0]!.key.slice("agent/".length), name: "Zed" }, context);
+			await held.search("ze");
+			assert.deepEqual(labels(held.rows()), ["Zed"]);
+		});
+	});
+
+	it("reads a page's session lines and one more where every line is offered, and every matching line where none is", async () => {
+		const team = await plain(pi, "Team");
+		const other = await plain(pi, "Other");
+		const ann = await person("Ann", team);
+		await give(team, ann.party, ["managePeople"]);
+		for (let i = 0; i < 120; i++) await session(i % 2 === 0 ? team : other, `S${i}`, i);
+		const reads = () => w.count("things.picker.reads");
+		const before = reads();
+		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held) => {
+			// A page shown and one more offered read (`moreAfter`) among the 120 newest first, every other one offered:
+			// about 102 lines read.
+			assert.deepEqual([held.rows().length, held.ref.list.value.moreAfter], [50, true]);
+			assert.ok(reads() - before <= 103, `${reads() - before}`);
+			const searched = reads();
+			await held.search("nothing like it");
+			assert.deepEqual([held.rows().length, reads() - searched], [0, 0]);
 		});
 	});
 });
@@ -259,198 +347,51 @@ describe("who may hold the picker", () => {
 	});
 });
 
-describe("the picker kept live", () => {
-	it("counts a put-in in and a take-out out in the commit, a party given twice staying until both go", async () => {
-		const team = await plain(pi, "Team");
-		const deploy = await plain(team, "Deploy");
-		const ann = await person("Ann", team);
-		const leo = await person("Leo");
-		await give(team, ann.party, ["managePeople"]);
-		await picking(ann.principal, { workspace: team }, async (held) => {
-			await store.putParty({ workspace: deploy, party: leo.party, source: BY }, context);
-			assert.deepEqual(labels(held.rows()), ["Ann", "Leo"]);
-			// Leo given twice: put into Team (Ann's root) and Deploy.
-			await store.putParty({ workspace: team, party: leo.party, source: BY }, context);
-			await store.removeParty({ workspace: deploy, party: leo.party }, context);
-			assert.deepEqual(labels(held.rows()), ["Ann", "Leo"]);
-			await store.removeParty({ workspace: team, party: leo.party }, context);
-			assert.deepEqual(labels(held.rows()), ["Ann"]);
-		});
-	});
-
-	it("computes an offer whole only for a change of its caller's own presence, never for another's put-in", async () => {
-		const team = await plain(pi, "Team");
-		const deploy = await plain(team, "Deploy");
-		const ann = await person("Ann", team);
-		const leo = await person("Leo");
-		await give(team, ann.party, ["managePeople"]);
-		await picking(ann.principal, { workspace: team }, async () => {
-			const before = w.count("things.world.offers");
-			await store.putParty({ workspace: deploy, party: leo.party, source: BY }, context);
-			await store.setSwitch({ workspace: team, item: { kind: "party", party: leo.party }, shown: false }, context);
-			const others = w.count("things.world.offers") - before;
-			await store.putParty({ workspace: deploy, party: ann.party, source: BY }, context);
-			assert.deepEqual([others, w.count("things.world.offers") - before], [0, 1]);
-		});
-	});
-});
-
-describe("what an offer costs", () => {
-	it("reads where its caller sees people by key: 20 sessions' agents offered and named compute no session's entries", async () => {
+describe("what a people offer costs", () => {
+	it("reads each person and group once and computes no session's entries, however many sessions its caller is in", async (t: TestContext) => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
 		await give(team, ann.party, ["managePeople"]);
-		for (let i = 0; i < 20; i++) {
-			const session = await plain(team, `s${i}`);
-			await store.putParty({ workspace: session, party: { kind: "agent", session }, source: BY }, context);
+		const members = new Set<string>();
+		for (let i = 0; i < 8; i++) members.add(partyKey((await person(`P${i}`, team)).party));
+		const samples: { readonly reads: number; readonly computes: number }[] = [];
+		let made = 0;
+		for (const n of [20, 40]) {
+			for (; made < n; made++) {
+				const at = await plain(team, `S${made}`);
+				await store.putParty({ workspace: at, party: ann.party, source: BY }, context);
+			}
+			const [reads, computes] = [w.count("things.picker.reads"), w.count("things.world.computes")];
+			await picking(ann.principal, { workspace: team }, async (held) => {
+				assert.equal(held.rows().length, 9);
+			});
+			samples.push({
+				reads: w.count("things.picker.reads") - reads,
+				computes: w.count("things.world.computes") - computes,
+			});
 		}
-		const before = w.count("things.world.computes");
-		await picking(ann.principal, { workspace: team }, async (held) => {
-			assert.equal(held.rows().length, 21);
-			assert.ok(held.rows().every(({ unnamed }) => !unnamed));
+		// A party present at the caller's topmost place is offered there: none of its put-ins is read (the owner, put
+		// in nowhere Ann is, is read: none counted here).
+		const byParty = engine.c.members.index("byParty");
+		const get = byParty.get.bind(byParty);
+		let partyRows = 0;
+		t.mock.method(byParty, "get", (key: string) => {
+			if (members.has(key)) partyRows++;
+			return get(key);
 		});
-		// Pi's and Team's results only (each computed once, kept: workspaces below them ask for them).
-		assert.equal(w.count("things.world.computes") - before, 2);
-	});
-
-	it("reads no caller's entries for a commit that reaches no offer: a rename, a workspace made elsewhere", async (t: TestContext) => {
-		const team = await plain(pi, "Team");
-		const other = await plain(pi, "Other");
-		const board = await store.make({ kind: Board.name, name: "b", workspace: other, input: {}, by: BY }, context);
-		const callers = new Set<string>();
-		const held: { detach(): void }[] = [];
-		for (let i = 0; i < 12; i++) {
-			const p = await person(`P${i}`, team);
-			callers.add(p.id);
-			held.push(
-				(await engine.attachList({ list: "picker", workspace: team, caller: p.caller, words: [] }, SILENT))!,
-			);
-		}
-		const read = countPersons(t, callers);
-		await store.rename({ thing: board, name: "renamed" }, context);
-		await plain(other, "Elsewhere");
-		for (const each of held) each.detach();
-		// Astra, round 5: every one of the 12 callers was read for a rename no offer shows.
-		assert.equal(read(), 0);
-	});
-
-	it("re-rows nothing for a party made that it offers no one, nor for 64 sessions made with 8 pickers open", async () => {
-		const team = await plain(pi, "Team");
-		const callers = [];
-		for (let i = 0; i < 8; i++) callers.push(await person(`Q${i}`, team));
-		for (let i = 0; i < 32; i++) await person(`P${i}`, team);
-		const pickers: { frames: number; detach(): void }[] = [];
-		for (const { caller } of callers) {
-			const frames = { frames: 0, detach: () => {} };
-			const observer = { advance: () => void frames.frames++, end: () => {} };
-			const source = { list: "picker", workspace: team, caller, words: [] } as const;
-			frames.detach = (await engine.attachList(source, observer))!.detach;
-			pickers.push(frames);
-		}
-		const offers = w.count("things.world.offers");
-		await person("Outside");
-		for (let i = 0; i < 64; i++) await plain(team, `s${i}`);
-		for (const picker of pickers) picker.detach();
-		// Astra and Opus, round 5: each unrelated party and each session re-filtered every open picker's rows.
+		await picking(ann.principal, { workspace: team }, async () => {});
+		assert.equal(partyRows, 0);
+		// The owner, Ann and the eight, and no group: ten persons read, whatever the sessions; no session's entries.
 		assert.deepEqual(
-			[pickers.map(({ frames }) => frames), w.count("things.world.offers") - offers],
-			[pickers.map(() => 0), 0],
+			samples.map(({ reads }) => reads),
+			[10, 10],
+		);
+		assert.ok(
+			samples.every(({ computes }) => computes <= 2),
+			JSON.stringify(samples),
 		);
 	});
-
-	it("finds the topmost of its roots in one pass: disjoint roots cost linear", async (t: TestContext) => {
-		const samples: number[] = [];
-		for (const n of [16, 32]) {
-			const caller = await person(`Root${n}`);
-			const paths = new Set<string>();
-			for (let i = 0; i < n; i++) {
-				const root = await plain(pi, `r${n}-${i}`);
-				await store.putParty({ workspace: root, party: caller.party, source: BY }, context);
-				paths.add(engine.c.workspaces.get({ workspace: root })!.pathText);
-			}
-			const startsWith = String.prototype.startsWith;
-			let pairs = 0;
-			t.mock.method(String.prototype, "startsWith", function (this: string, prefix: string, at?: number) {
-				if (paths.has(String(this)) && paths.has(prefix)) pairs++;
-				return startsWith.call(this, prefix, at);
-			});
-			const source = { list: "picker", workspace: pi, caller: caller.caller, words: [] } as const;
-			const attached = (await engine.attachList(source, SILENT))!;
-			t.mock.restoreAll();
-			attached.detach();
-			samples.push(pairs);
-		}
-		// Astra, round 5: 240 and 992 root pairs compared (every root against every other).
-		assert.ok(samples[1]! <= 2.5 * Math.max(samples[0]!, 1), `${samples}`);
-	});
 });
-
-describe("the picker over a line cut and back", () => {
-	it("counts the member rows of a line back in when it appears again, as a fresh offer has them", async (t: TestContext) => {
-		const { world, fresh, tables, write, put } = await probe(t);
-		await write((tx) => {
-			put.line(tx, "pi");
-			put.line(tx, "p1", "pi");
-			for (const person of ["bo", "cy"]) {
-				tx.put(tables.persons, {
-					person,
-					name: person,
-					owner: 0,
-					madeBy: { kind: "plugin", plugin: "test" },
-					madeByKey: "plugin/test",
-				});
-			}
-			put.member(tx, "pi", { kind: "person", person: "cy" });
-			put.member(tx, "p1", { kind: "person", person: "bo" });
-		});
-		const source = { list: "picker", workspace: "pi", caller: { kind: "person", person: "cy" }, words: [] } as const;
-		let live: readonly PickerRow[] = [];
-		const held = (await world.attachList(source, {
-			advance: (change) => {
-				// A picker's source tells its rows whole with each change (a plain ordered source).
-				live = (change as { value: readonly PickerRow[] }).value;
-			},
-			end: () => {},
-		}))!;
-		live = held.value as readonly PickerRow[];
-		const offered = (rows: readonly PickerRow[]) => rows.some(({ key }) => key === "person/bo");
-		const both = async () => {
-			const clean = fresh();
-			const built = (await clean.attachList(source, SILENT))!;
-			const pair = [offered(live), offered(built.value as readonly PickerRow[])];
-			built.detach();
-			clean.close();
-			return pair;
-		};
-		const states = [await both()];
-		const line = await tables.workspaces.get({ workspace: "p1" }, context);
-		await write((tx) => tx.delete(tables.workspaces, { workspace: "p1" }));
-		states.push(await both());
-		await write((tx) => tx.put(tables.workspaces, line!));
-		states.push(await both());
-		held.detach();
-		// Astra, round 5: the line back with its member rows was never counted in again (held false, fresh true).
-		assert.deepEqual(states, [
-			[true, true],
-			[false, false],
-			[true, true],
-		]);
-	});
-});
-
-/** An observer that ignores what it is told. */
-const SILENT = { advance: () => {}, end: () => {} };
-
-/** Counts the keyed reads of the persons `ids` from the World's cache, from now on. */
-function countPersons(t: TestContext, ids: ReadonlySet<string>): () => number {
-	const get = engine.c.persons.get.bind(engine.c.persons);
-	let read = 0;
-	t.mock.method(engine.c.persons, "get", (key: { readonly person: string }) => {
-		if (ids.has(key.person)) read++;
-		return get(key);
-	});
-	return () => read;
-}
 
 describe("the groups an invite may join", () => {
 	it("offers those managed at or above where the caller passes the manager check, an owner also people's, live", async () => {
@@ -470,8 +411,10 @@ describe("the groups an invite may join", () => {
 		await picking(ann.principal, { workspace: deploy, purpose: "inviteGroup" }, async (held) => {
 			assert.deepEqual(labels(held.rows()), ["of deploy", "of team"]);
 			await group("of team too", { kind: "workspace", workspace: team });
+			await held.search("");
 			assert.deepEqual(labels(held.rows()), ["of deploy", "of team", "of team too"]);
 			await give(team, ann.party, ["managePeople"], false);
+			await held.search("");
 			assert.deepEqual(labels(held.rows()), ["of deploy"]);
 		});
 		const owner = await store.machineOwner({}, context);
@@ -506,7 +449,8 @@ describe("the groups an invite may join", () => {
 
 describe("the picker's offer against a fresh one", () => {
 	for (const seed of [1, 2, 3, 4]) {
-		it(`equals a fresh offeredTo after every random commit, seed ${seed}`, (t) => randomRun(t, seed, 120));
+		it(`equals a fresh offeredTo at a search after every random commit, seed ${seed}`, (t) =>
+			randomRun(t, seed, 120));
 	}
 });
 
@@ -576,10 +520,20 @@ async function randomRun(t: TestContext, seed: number, writes: number): Promise<
 		await store.putParty({ workspace: at, party, source: { kind: "plugin", plugin: "anchor" } }, context);
 		await give(at, party, ["managePeople"]);
 	}
+	// Sessions of the test kind (their named agent put in at their make), beside the plain workspaces.
+	const sessions: string[] = [];
+	for (let i = 0; i < 4; i++) {
+		sessions.push(
+			await store.makeWorkspace(
+				{ kind: TestSession.name, workspace: pick(workspaces), name: `s${i}`, input: {}, by: BY },
+				context,
+			),
+		);
+	}
 	const parties = (): Party[] => [
 		...persons.map(({ party }) => party),
 		...groups.map((group): Party => ({ kind: "group", group })),
-		...workspaces.slice(1).map((session): Party => ({ kind: "agent", session })),
+		...[...workspaces.slice(1), ...sessions].map((session): Party => ({ kind: "agent", session })),
 	];
 	const write = async () => {
 		const roll = random();
@@ -611,18 +565,28 @@ async function randomRun(t: TestContext, seed: number, writes: number): Promise<
 		await store.removeWorkspace({ workspace: gone }, context);
 		// Its subtree goes with it: the writes name only workspaces whose lines reach the root.
 		workspaces.splice(0, workspaces.length, ...workspaces.filter(reachesRoot));
+		sessions.splice(0, sessions.length, ...sessions.filter(reachesRoot));
 	};
-	const check = async (held: readonly { caller: Caller; at: string; picker: Held }[], step: number) => {
-		for (const { caller, at, picker } of held) {
+	const check = async (held: readonly { caller: Caller; at: string; picker: Held; agents: Held }[], step: number) => {
+		for (const { caller, at, picker, agents } of held) {
 			const expected = new Set([...offeredTo(caller), ...ownGroups(at)]);
 			// A party no longer there has no row (its label is gone): compared among the parties that exist.
-			const exists = (key: string) => labelled(key);
-			const want = [...expected].filter(exists).sort();
-			const got = (await picker.all()).map(({ key }) => key).sort();
-			assert.deepEqual(got, want, `seed ${seed}, step ${step}, ${caller.kind === "person" ? caller.person : ""}`);
+			const want = [...expected].filter(labelled).sort();
+			await picker.search("");
+			await agents.search("");
+			const people = (await picker.all()).map(({ key }) => key);
+			const agentKeys = (await agents.all()).map(({ key }) => key);
+			const offered = [...people, ...agentKeys].sort();
+			const of = `seed ${seed}, step ${step}, ${caller.kind === "person" ? caller.person : ""}`;
+			// The agents' picker offers the session lines' agents (the test kind's); the people's the rest.
+			assert.deepEqual(
+				offered,
+				want.filter((key) => !key.startsWith("agent/") || isSession(key)),
+				of,
+			);
 		}
 	};
-	const held: { caller: Caller; at: string; picker: Held }[] = [];
+	const held: { caller: Caller; at: string; picker: Held; agents: Held }[] = [];
 	const open = async (index: number): Promise<void> => {
 		if (index === callers.length) {
 			await check(held, 0);
@@ -636,12 +600,19 @@ async function randomRun(t: TestContext, seed: number, writes: number): Promise<
 		}
 		const { principal, caller, at } = callers[index]!;
 		await picking(principal, { workspace: at }, async (picker) => {
-			held.push({ caller, at, picker });
-			await open(index + 1);
+			await picking(principal, { workspace: at, purpose: "agents" }, async (agents) => {
+				held.push({ caller, at, picker, agents });
+				await open(index + 1);
+			});
 		});
 	};
 	await open(0);
 	t.diagnostic(`seed ${seed}: ${workspaces.length} workspaces, ${writes} writes`);
+}
+
+/** Whether agent party `key`'s workspace is a session line (of the test session kind). */
+function isSession(key: string): boolean {
+	return engine.c.workspaces.get({ workspace: key.slice("agent/".length) })?.kind === TestSession.name;
 }
 
 /** Whether `workspace`'s line and every line above it exist (not removed, nor below a removed one). */

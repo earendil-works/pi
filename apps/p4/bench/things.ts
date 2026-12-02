@@ -608,7 +608,7 @@ async function clientOf(server: Host<P4Principal>, principal: P4Principal): Prom
 /** How many parties p4's picker (`PickerList`) offers `person` in `workspace`: held from a client, read to its end. */
 async function pickerOffered(server: Host<P4Principal>, workspace: string, person: string): Promise<number> {
 	const client = await clientOf(server, { kind: "person", id: person, name: person });
-	const ref = client.hold(PickerList, { workspace, view: "bench", query: "", purpose: "party" }, context);
+	const ref = client.hold(PickerList, { workspace, view: "bench", purpose: "people" }, context);
 	const watch = await ref.list.watch(context);
 	watch.start(async () => {});
 	await until(ref.list, (list) => list !== undefined, context);

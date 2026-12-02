@@ -44,9 +44,10 @@ import { AGENTS, ATTENTION, Caller, CleanupSource, callerKeyOf, Item, ManagedBy,
 import type { ServerHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
-import type { KeyedSource, ListSource } from "./list-rows.ts";
+import type { ComputedSource, KeyedSource } from "./list-rows.ts";
 import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
+import type { PickCursor, Picked, PickSource } from "./picker.ts";
 import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
 import type { Attachment, GroupAttachment } from "./world.ts";
 
@@ -559,10 +560,20 @@ export type AccessHandle = {
 	 * its rows in the list's order; `undefined` once ended.
 	 */
 	rows(
-		source: ListSource,
+		source: ComputedSource,
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<FollowAttachment<readonly unknown[]> | undefined>;
+	/**
+	 * A picker's rows now (`source`: its purpose, where, for whom, what was searched), not live: every one for people
+	 * and invite groups, at most `count` of the agents' walk from `after`, with where it stopped; `undefined` once ended.
+	 */
+	pick(
+		source: PickSource,
+		after: PickCursor | undefined,
+		count: number,
+		context: Context,
+	): Promise<Picked | undefined>;
 	/**
 	 * Attaches to a keyed value for a caller (`source`: where one target sits, `Locate`; a Who may table's head), live;
 	 * `undefined` once ended.

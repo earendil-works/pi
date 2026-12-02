@@ -3,8 +3,8 @@
 // forgotten, nothing is read again after a commit; a write tells nothing by hand, the caches' change feed says which
 // rows changed. This part answers what a workspace gives a caller (`Gives`, every admission's source) and what a caller
 // may do with a group (`GroupAccess`), through the access rules (`access-rules.ts`) over its memos; and it keeps the
-// World views (`world-views.ts`), the computed lists and `Locate`'s answers (`world-rows.ts`, `list-rows.ts`) and the
-// people pickers' offers (`picker-offers.ts`) current.
+// World views (`world-views.ts`), the computed lists and `Locate`'s answers (`world-rows.ts`, `list-rows.ts`) current.
+// The people pickers' rows are no list it keeps: they are read when held or searched (`picker.ts`).
 //
 // What a workspace ends up with (`WorkspaceAccess`, the rules' rules 1 to 3) is computed from its parent's and its own
 // entries (`entries.ts`, five keyed cache reads) and memoized only where it is asked again and again: at a workspace
@@ -43,12 +43,12 @@ import { type Caller, partyKey, partyOf } from "./contract.ts";
 import { entriesOfRow, personOf } from "./entries.ts";
 import { FiledBelow } from "./filed-below.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
-import { type KeyedSource, type ListReads, type ListSource, rowsSpecOf } from "./list-rows.ts";
+import { type ComputedSource, type KeyedSource, type ListReads, rowsSpecOf } from "./list-rows.ts";
 import { locatedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRows, sameCatalog, sameMakeRows } from "./makes.ts";
 import type { Mark } from "./marks.ts";
-import { PickerOffers } from "./picker-offers.ts";
+import { type PickCursor, type Picked, type PickSource, picked } from "./picker.ts";
 import {
 	ABOVE_THE_ROOT,
 	type Answer,
@@ -140,9 +140,6 @@ type Pending = {
 	readonly shown: Set<string>;
 	readonly persons: Set<string>;
 	readonly parties: Set<string>;
-	/** The workspaces whose own groups were made, renamed or removed; whether owners' (`people`'s) were. */
-	readonly groupsOf: Set<string>;
-	peopleGroups: boolean;
 	/**
 	 * The parties whose row a list shows may change with no access changing where it is shown: their label, or (a
 	 * person) the groups their Who may line's routes pass. The lists showing them are patched (by key).
@@ -201,8 +198,6 @@ export class World {
 	 * present in that session, so a commit that changes presence anywhere re-rows each list's shown agents (keyed).
 	 */
 	readonly #agentsShown = new Map<AskedSource, Set<string>>();
-	/** The people pickers' offers and sources (`picker-offers.ts`), kept by count commit by commit. */
-	readonly #pickers: PickerOffers;
 	/**
 	 * The watched workspaces (a view at them, a group view looking at them, a computed source at them) filed under their
 	 * ancestors: what a change at a workspace reaches below it, by key.
@@ -228,7 +223,6 @@ export class World {
 			reported: this.#reported,
 			context,
 		});
-		this.#pickers = new PickerOffers({ rules: this.rules, c }, context);
 		this.views = new Views(
 			c,
 			{
@@ -315,6 +309,16 @@ export class World {
 		return { rules: this.rules, c: this.c, kinds: this.#kinds };
 	}
 
+	/**
+	 * A picker's rows now (`picked`, not live): every one for people and invite groups, a page of the agents' walk from
+	 * `after`; `undefined` once closed. Each person, group or session line read counted (`things.picker.reads`).
+	 */
+	pick(source: PickSource, after: PickCursor | undefined, count: number): Picked | undefined {
+		if (!this.open) return undefined;
+		const reads = this.#context.telemetry.metrics?.counter("things.picker.reads");
+		return picked(this.listReads(), source, after, count, () => reads?.add(1));
+	}
+
 	/** The answer `caller` gets for `thing` in `workspace` now (`undefined`: nothing): not live (`Things.answerOf`). */
 	answerNow(workspace: string, thing: string, caller: Caller): Answer | undefined {
 		return this.rules.answer(workspace, thing, caller);
@@ -348,14 +352,13 @@ export class World {
 
 	/**
 	 * What is held: the memoized workspaces, the views of both kinds and the computed lists attached, the watched
-	 * workspaces, the pickers' offers.
+	 * workspaces.
 	 */
-	held(): { readonly memos: number; readonly views: number; readonly watched: number; readonly offers: number } {
+	held(): { readonly memos: number; readonly views: number; readonly watched: number } {
 		return {
 			memos: this.#memos.size,
 			views: this.#views.size + this.#groupViews.size + this.#lists.size,
 			watched: this.#watchedBelow.size,
-			offers: this.#pickers.size,
 		};
 	}
 
@@ -385,7 +388,6 @@ export class World {
 		this.#memoKids.clear();
 		for (const observer of observers) observer.end({ kind: "failed", error });
 		for (const list of lists) list.end(error);
-		this.#pickers.close(error);
 		this.views.closeAll();
 	}
 
@@ -429,8 +431,6 @@ export class World {
 			const row = (after ?? before)!;
 			pending.parties.add(partyKey({ kind: "group", group: row.group }));
 			pending.labels.add(partyKey({ kind: "group", group: row.group }));
-			if (row.managedBy.kind === "workspace") pending.groupsOf.add(row.managedBy.workspace);
-			else if (row.managedBy.kind === "people") pending.peopleGroups = true;
 		}
 		const persons = commit.changes(c.persons);
 		const groupMembers = commit.changes(c.groupMembers);
@@ -441,7 +441,6 @@ export class World {
 			pending.labels.add(partyKey({ kind: "person", person }));
 		}
 		this.#askGives(pending);
-		this.#pickers.apply({ lines, members, switches, persons, groups, groupMembers });
 		const marks = commit.changes(c.marks);
 		this.views.apply({ lines, things, links, members, switches, ticks, marks, groups, persons: pending.persons });
 		// The ticks recorded for a kind no plugin registers now (its record's commit landing after its plugin went):
@@ -479,10 +478,6 @@ export class World {
 		const asked = new Set<AskedSource>();
 		for (const at of watched) for (const list of this.#listsAt.get(at) ?? []) asked.add(list);
 		for (const person of pending.persons) for (const list of this.#listsOf.get(person) ?? []) asked.add(list);
-		if (pending.peopleGroups) for (const list of this.#lists) if (list.spec.groups) asked.add(list);
-		for (const at of this.#watchedUnder(pending.groupsOf)) {
-			for (const list of this.#listsAt.get(at) ?? []) if (list.spec.groups) asked.add(list);
-		}
 		for (const list of asked) this.#askList(list);
 		const patches = new Map<AskedSource, Set<string>>();
 		const patch = (list: AskedSource, shows: Shows, key: string) => {
@@ -565,15 +560,14 @@ export class World {
 	}
 
 	/**
-	 * Attaches a list's source (`source`: which list, where, for whom) told through `observer`: a people picker's over
-	 * its caller's offer, any other a computed list (`attachRows`). `undefined` once it closed.
+	 * Attaches a computed list's source (`source`: which list, where, for whom) told through `observer`
+	 * (`attachRows`). `undefined` once it closed.
 	 */
 	async attachList(
-		source: ListSource,
+		source: ComputedSource,
 		observer: FollowObserver<unknown>,
 	): Promise<FollowAttachment<readonly unknown[]> | undefined> {
 		if (!this.open) return undefined;
-		if (source.list === "picker") return this.#pickers.attach(source, observer);
 		return this.attachRows(rowsSpecOf(this.listReads(), source), observer);
 	}
 
@@ -608,7 +602,7 @@ export class World {
 			source.of === "locate"
 				? { compute: (): JsonValue => locatedOf(reads, source), ...targetOf(source) }
 				: { compute: (): JsonValue => whoMayHead(reads, source), shows: undefined, keys: [] };
-		const value = this.#fileList(new ValueSource({ workspace, asker, groups: false, ...spec }, observer));
+		const value = this.#fileList(new ValueSource({ workspace, asker, ...spec }, observer));
 		const answer = value.start();
 		this.#show(value);
 		return { value: answer, detach: () => this.#detachList(value) };
@@ -1093,8 +1087,6 @@ function emptyPending(): Pending {
 		shown: new Set(),
 		persons: new Set(),
 		parties: new Set(),
-		groupsOf: new Set(),
-		peopleGroups: false,
 		labels: new Set(),
 	};
 }

@@ -5,9 +5,9 @@
 // ticks), or ready with the rows loaded so far, whether more follow, and `more`. Filters take tokens and the hook
 // sends their names. Hooks only: the base bundle carries this file through `/v1/web`.
 
-import type { Context, ParamsOf } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context, type ParamsOf, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import { useScreenId, useWatch } from "@earendil-works/p4/v1/web";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
 import {
@@ -25,7 +25,7 @@ import {
 	ThingsList,
 } from "./lists.ts";
 import { Locate, type LocateAnswer } from "./locate.ts";
-import { thingHoldOf, useThingHold } from "./thing-page.ts";
+import { type HoldAnswer, thingHoldOf, useThingHold } from "./thing-page.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /**
@@ -92,18 +92,20 @@ export function useManagedThings(
 	});
 }
 
-/** Things the caller may link into `workspace`, whose name's words start with `query`'s (`LinkableList`). */
+/**
+ * Things the caller may link into `workspace`, whose name's words start with `query`'s (`LinkableList`): one list
+ * object, `query` sent as its search.
+ */
 export function useLinkable(
 	workspace: string,
 	filter: { readonly of?: ListOf; readonly query?: string } & ListScreen = {},
 ): ListHold<ThingListRow> {
 	const view = useView(filter);
-	return useList<ThingListRow, typeof LinkableList>(LinkableList, {
-		workspace,
-		view,
-		of: filter.of?.name ?? "",
-		query: filter.query ?? "",
-	});
+	return useSearchedList<ThingListRow, typeof LinkableList>(
+		LinkableList,
+		{ workspace, view, of: filter.of?.name ?? "" },
+		filter.query ?? "",
+	);
 }
 
 /** The workspaces right below `workspace`, archived or not (the default), of `kinds` (all when left out). */
@@ -135,20 +137,21 @@ export function useWorkspacePeople(workspace: string, options: ListScreen = {}):
 }
 
 /**
- * The picker in `workspace` (`PickerList`): the parties the caller may put in or give ticks (`party`), or the groups an
- * invite from here may join (`inviteGroup`), whose label's words start with `query`'s. The page debounces `query`.
+ * The picker in `workspace` (`PickerList`): the persons and groups the caller may put in or give ticks (`people`),
+ * the sessions' agents (`agents`: the newest first, or by name from `query`), or the groups an invite from here may join
+ * (`inviteGroup`); one list object, `query` sent as its search (as offered then: not followed). The page debounces
+ * `query`.
  */
 export function usePicker(
 	workspace: string,
-	filter: { readonly query: string; readonly purpose: "party" | "inviteGroup" } & ListScreen,
+	filter: { readonly query: string; readonly purpose: "people" | "agents" | "inviteGroup" } & ListScreen,
 ): ListHold<PickerRow> {
 	const view = useView(filter);
-	return useList<PickerRow, typeof PickerList>(PickerList, {
-		workspace,
-		view,
-		query: filter.query,
-		purpose: filter.purpose,
-	});
+	return useSearchedList<PickerRow, typeof PickerList>(
+		PickerList,
+		{ workspace, view, purpose: filter.purpose },
+		filter.query,
+	);
 }
 
 /**
@@ -206,14 +209,50 @@ type ListContract =
 /** `Type(params)` held as a list of `R`, its own row (see `ListHold`). */
 function useList<R, C extends ListContract = ListContract>(Type: C, params: ParamsOf<C>): ListHold<R> {
 	const hold = useThingHold<ListContract>(Type, params);
-	const ref = hold.kind === "ready" ? hold.ref : undefined;
-	const list = useWatch(ref?.list);
+	return listHoldOf<R>(hold, useWatch(hold.kind === "ready" ? hold.ref.list : undefined));
+}
+
+/** A list object's hold and its list now as a `ListHold` of its own row `R`. */
+function listHoldOf<R>(
+	hold: HoldAnswer<ListContract>,
+	list: { readonly rows: readonly unknown[]; readonly moreAfter: boolean } | undefined,
+): ListHold<R> {
 	if (hold.kind === "refused") return { kind: "failed", error: hold.error };
 	if (hold.kind === "denied") return DENIED;
-	if (ref === undefined || list === undefined) return LOADING;
+	if (hold.kind !== "ready" || list === undefined) return LOADING;
+	const { ref } = hold;
 	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.
 	const rows = list.rows as unknown as readonly R[];
 	return { kind: "ready", rows, moreAfter: list.moreAfter, more: (ctx) => ref.more(ctx) };
+}
+
+/**
+ * `Type(params)` held as a list of `R` (`useList`), searched for `query`: sent at each new query and again at each hold
+ * that goes live after a reload or a reconnect (the server's object keeps no query across a restart); the first live
+ * hold's source has none yet, so an empty query is not sent then.
+ */
+function useSearchedList<R, C extends typeof LinkableList | typeof PickerList>(
+	Type: C,
+	params: ParamsOf<C>,
+	query: string,
+): ListHold<R> {
+	const hold = useThingHold<typeof LinkableList | typeof PickerList>(Type, params);
+	const ref = hold.kind === "ready" ? hold.ref : undefined;
+	const state = useWatch(ref?.state);
+	// What was sent last, and for which hold state: a hold's first live state reads a source that has no query yet.
+	const sent = useRef<{ readonly state: unknown; readonly query: string } | undefined>(undefined);
+	useEffect(() => {
+		if (ref?.search === undefined || state?.kind !== "live") return;
+		const last = sent.current;
+		sent.current = { state, query };
+		if (last === undefined ? query === "" : last.state === state && last.query === query) return;
+		const abort = new AbortController();
+		ref.search(query, withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).catch((error: unknown) => {
+			if (!abort.signal.aborted) reportError("things: a list's search failed", error, BACKGROUND_CONTEXT);
+		});
+		return () => abort.abort();
+	}, [ref, state, query]);
+	return listHoldOf<R>(hold, useWatch(ref?.list));
 }
 
 /** A set of workspace kinds as a list's param: their names sorted, joined by `/` (a name never holds `/`). */

@@ -49,7 +49,6 @@ function source(rows: readonly ThingListRow[], now: Map<string, ThingListRow | u
 		{
 			workspace: "w",
 			asker: { kind: "server" },
-			groups: false,
 			order,
 			compute: () => ({
 				rows: [...rows],

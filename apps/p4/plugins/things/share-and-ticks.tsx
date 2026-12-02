@@ -418,7 +418,7 @@ function AddParty({
 						onPick(row.party, row.key, row.label);
 						sheet.close();
 					}}
-					purpose="party"
+					purpose="people"
 					workspace={workspace}
 				/>
 			</div>

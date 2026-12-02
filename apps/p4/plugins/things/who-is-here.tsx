@@ -157,7 +157,7 @@ function AddPerson({
 							sheet.close();
 						})
 					}
-					purpose="party"
+					purpose="people"
 					workspace={workspace}
 				/>
 				<ActionError text={action.error} />

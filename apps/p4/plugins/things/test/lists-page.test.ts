@@ -171,12 +171,13 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 					probe: "picker",
 					params: { query: "le", purpose: "inviteGroup" },
 					alone: true,
-					row: partyRow({ kind: "group", group: lemurs }, "Lemurs"),
+					row: { ...partyRow({ kind: "group", group: lemurs }, "Lemurs"), rank: 0 },
 				},
 			];
 			for (const { probe, params, alone, row } of cases) {
 				await w.probe(probe, params);
-				await shows(w.page, `a.kind === "ready" && a.rows.length > 0`);
+				// A searched list's rows are its search's once it answered: the case's row alone.
+				await shows(w.page, `a.kind === "ready" && a.rows.length ${alone ? "=== 1" : "> 0"}`);
 				const rows = (await answer(w.page)).rows!;
 				if (alone) assert.equal(rows.length, 1, probe);
 				const same = (shown: Shown) =>
@@ -255,9 +256,9 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("a hold the host refuses (a query past the wire bound) is the list's failed state, reported once; the page goes on", async () => {
+	it("a hold the host refuses (a param outside its schema) is the list's failed state, reported once; the page goes on", async () => {
 		await probing(async (w) => {
-			await w.probe("linkable", { query: "x".repeat(QUERY_MAX + 1) });
+			await w.probe("picker", { purpose: "nobody" });
 			await shows(w.page, `a.kind === "failed"`);
 			assert.equal(await w.page.browser.evaluate(`document.querySelector("[data-lists-probe]") !== null`), true);
 			// A refusal is the caller's bug: told once, whoever shows it.
@@ -267,6 +268,20 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			);
 			assert.equal(reported.length, 1);
 			assert.match(reported[0]!, /a hold the host refused/);
+			w.page.browser.errors.splice(0);
+		});
+	});
+
+	it("a search the host refuses (a query past the wire bound) is reported once; its list stays as it was", async () => {
+		await probing(async (w) => {
+			await w.probe("linkable", { query: "x".repeat(QUERY_MAX + 1) });
+			const reported = await eventually(
+				() => w.page.browser.errors.slice(),
+				(errors) => errors.length > 0,
+			);
+			assert.equal(reported.length, 1);
+			assert.match(reported[0]!, /a list's search failed/);
+			await shows(w.page, `a.kind === "ready"`);
 			w.page.browser.errors.splice(0);
 		});
 	});

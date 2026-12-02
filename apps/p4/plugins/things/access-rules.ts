@@ -32,7 +32,6 @@ import {
 	ownHere,
 	type PersonEntries,
 	personCounts,
-	seesPeople,
 	type ThingHere,
 	type TickEntry,
 	type WorkspaceAccess,
@@ -51,7 +50,8 @@ export type Asks = {
 	who(asker: Asker): Who;
 	answer(workspace: string, thing: string, caller: Caller): Answer | undefined;
 	available(workspace: string, thing: string): boolean;
-	offered: Offered;
+	offering(who: Who): Offering;
+	offers(offering: Offering, key: string): boolean;
 	meetings(keys: readonly string[], party: string): ReadonlySet<string>;
 	/**
 	 * Whether `caller` passes group `group`'s manager check now (target §10; the group view's `change`, not live): the
@@ -62,10 +62,14 @@ export type Asks = {
 };
 
 /**
- * What the picker offers `caller` (decision 106) at `candidates`: the party keys present in each where the caller sees
- * people (counts there as more than a guest: `seesPeople`), persons hidden there left out.
+ * Where the picker offers a caller parties from (`AccessRules.offering`): who they are, their places where they see
+ * people (counts there as more than a guest: `seesPeople`) in path order, and the topmost of those.
  */
-export type Offered = (candidates: Iterable<string>, caller: Caller) => ReadonlySet<string>;
+export type Offering = {
+	readonly who: Who;
+	readonly places: readonly WorkspaceLine[];
+	readonly roots: readonly WorkspaceLine[];
+};
 
 /**
  * Who asks, as the rules read them once per question: the asker, a person's entries (two keyed reads per group, made
@@ -159,18 +163,6 @@ export class AccessRules implements Asks {
 		return this.accessOf(workspace).things.has(thing);
 	}
 
-	/** What the picker offers `caller` (`Offered`). */
-	offered(candidates: Iterable<string>, caller: Caller): ReadonlySet<string> {
-		const who = this.who(caller);
-		const parties = new Set<string>();
-		for (const at of candidates) {
-			const access = this.accessOf(at);
-			if (!seesPeople(this.counted(access, who))) continue;
-			for (const party of access.present) if (!access.hidden.has(party)) parties.add(party);
-		}
-		return parties;
-	}
-
 	/**
 	 * Whether `who` sees people in `workspace` (`seesPeople` of whom they count as there: more than a guest, through
 	 * their person or a group that isn't outside, or as an agent), read by key as `presentAt` is: where the picker
@@ -180,12 +172,12 @@ export class AccessRules implements Asks {
 		const { asker, entries } = who;
 		switch (asker.kind) {
 			case "person":
-				return this.#countsAt(workspace, who, [
+				return this.#countsAt(workspace, true, [
 					who.personKey!,
 					...entries!.groups.filter(({ outside }) => !outside).map(({ party }) => party),
 				]);
 			case "agent":
-				return this.#countsAt(workspace, who, [partyKey(asker)]);
+				return this.#countsAt(workspace, false, [partyKey(asker)]);
 			default:
 				return false;
 		}
@@ -196,15 +188,56 @@ export class AccessRules implements Asks {
 	 * it exists), read by key (`#countsAt`). What names a session's agent (the hidden-names rule).
 	 */
 	presentAt(workspace: string, who: Who): boolean {
-		return this.#countsAt(workspace, who, who.everything ? undefined : partyKeysOf(who));
+		return this.#countsAt(workspace, who.asker.kind === "person", who.everything ? undefined : partyKeysOf(who));
 	}
 
 	/**
-	 * Rule 4 at one workspace, read by key: whether one of `parties` of `who` (a person's own first) counts in
+	 * Where the picker offers `who` parties from (target §10): their parties' places (member rows) where they see
+	 * people, in path order, and the topmost of them. Keyed reads of their member rows and lines.
+	 */
+	offering(who: Who): Offering {
+		const places: WorkspaceLine[] = [];
+		const seen = new Set<string>();
+		for (const line of this.#linesOf(partyKeysOf(who))) {
+			if (seen.has(line.workspace) || !this.seesPeopleAt(line.workspace, who)) continue;
+			seen.add(line.workspace);
+			places.push(line);
+		}
+		places.sort((a, b) => (a.pathText < b.pathText ? -1 : a.pathText > b.pathText ? 1 : 0));
+		const roots: WorkspaceLine[] = [];
+		// In path order a place below another comes right after it: one pass keeps the topmost.
+		for (const line of places) {
+			const last = roots.at(-1);
+			if (last === undefined || !line.pathText.startsWith(last.pathText)) roots.push(line);
+		}
+		return { who, places, roots };
+	}
+
+	/**
+	 * Whether the picker offers party `key` from `offering` (target §10): present (not hidden) somewhere the caller sees
+	 * people, read by key, never by walking the region: at one of the topmost places (where it comes from above), at a
+	 * workspace it is put in where the caller sees people, or at one of the caller's places below such a workspace
+	 * (where it comes down to): a party present where the caller sees people is present at one of these.
+	 */
+	offers({ who, places, roots }: Offering, key: string): boolean {
+		for (const root of roots) if (this.#countsAt(root.workspace, false, [key])) return true;
+		for (const line of this.#linesOf([key])) {
+			if (this.seesPeopleAt(line.workspace, who)) return true;
+			for (let i = firstUnder(places, line.pathText); i < places.length; i++) {
+				const place = places[i]!;
+				if (!place.pathText.startsWith(line.pathText)) break;
+				if (this.#countsAt(place.workspace, false, [key])) return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Rule 4 at one workspace, read by key: whether one of `parties` (a person's own first, `person`) counts in
 	 * `workspace`, from the parent's result and the workspace's own member and switch rows of those parties, never its
 	 * entries (`countsAt`); `undefined`: anyone (an owner, the server) while the workspace exists.
 	 */
-	#countsAt(workspace: string, who: Who, parties: readonly string[] | undefined): boolean {
+	#countsAt(workspace: string, person: boolean, parties: readonly string[] | undefined): boolean {
 		const line = this.reads.workspaces.get({ workspace });
 		if (line === undefined) return false;
 		const above = line.parent === "" ? ABOVE_THE_ROOT : this.accessOf(line.parent);
@@ -215,7 +248,7 @@ export class AccessRules implements Asks {
 			above,
 			line.showsPeople,
 			parties,
-			who.asker.kind === "person",
+			person,
 			(party) => members.get({ workspace, partyKey: party }) !== undefined,
 			(party) => switches.get({ workspace, itemKey: party })?.shown,
 		);
@@ -532,4 +565,16 @@ function sameCounted(a: Counted, b: Counted): boolean {
 		a.parties.length === b.parties.length &&
 		a.parties.every((party, i) => party === b.parties[i])
 	);
+}
+
+/** The index of the first of `places` (in path order) at or below the path `pathText`. */
+function firstUnder(places: readonly WorkspaceLine[], pathText: string): number {
+	let low = 0;
+	let high = places.length;
+	while (low < high) {
+		const mid = (low + high) >>> 1;
+		if (places[mid]!.pathText < pathText) low = mid + 1;
+		else high = mid;
+	}
+	return low;
 }

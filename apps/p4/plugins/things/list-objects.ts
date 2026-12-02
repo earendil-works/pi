@@ -3,9 +3,11 @@
 // list (`self.list`) over the ordered member of a source object per list, workspace, caller and filter (shared by
 // every screen with equal params), which follows the World through the handle the store contributes (`AccessHandles`,
 // as `Gives` does): the World computes the rows and tells their splices in the commit that changed them
-// (`world-rows.ts`, `list-rows.ts`; the people picker's over its caller's offer, `picker-offers.ts`). And `Locate`, a
-// keyed answer followed the same way (one source object per target and caller), whose admission is its answer: denied
-// wherever no list would show the target.
+// (`world-rows.ts`, `list-rows.ts`). A list taking a typed query takes it as a call (`search`), never a param, so a
+// search makes no object: the linkable list re-points its source to the new words; the picker's rows are read when it
+// is held and at each search (`picker.ts`), a page more of the agents' walk at a `more` past them, never followed. And
+// `Locate`, a keyed answer followed the same way (one source object per target and caller), whose admission is its
+// answer: denied wherever no list would show the target.
 
 import {
 	type Admission,
@@ -14,8 +16,11 @@ import {
 	arr,
 	bool,
 	Column,
+	type Context,
 	type FacetHost,
 	type FollowAttachment,
+	type FollowObserver,
+	int,
 	type JsonValue,
 	LineOrder,
 	LinkableList,
@@ -25,7 +30,9 @@ import {
 	local,
 	ManagedRowOrder,
 	ManagedThingsList,
+	method,
 	type OrderedRows,
+	type OrderedValueObserver,
 	obj,
 	oneOf,
 	type P4Principal,
@@ -33,10 +40,12 @@ import {
 	PartyRowOrder,
 	PeopleList,
 	PickerList,
+	type PickerRow,
 	PickerRowOrder,
 	type Self,
 	type Static,
 	str,
+	type ThingListRow,
 	ThingRowOrder,
 	ThingsList,
 	union,
@@ -48,7 +57,8 @@ import { DENIED } from "./admission.ts";
 import { askerOfKey, callerOfKey } from "./callers.ts";
 import { AccessHandles, attachToWorld, Gives } from "./contract.server.ts";
 import { wordsOf } from "./fold.ts";
-import type { ListSource } from "./list-rows.ts";
+import type { ComputedSource } from "./list-rows.ts";
+import type { PickCursor, PickSource } from "./picker.ts";
 
 /** How many rows a list's first page and each `more` take (target §14: a page of 50). */
 const PAGE = 50;
@@ -56,14 +66,31 @@ const PAGE = 50;
 /** Where things come from, as a list's param says it (`""`: both). */
 const From = oneOf("", "here", "above");
 
-/**
- * The things a caller sees in a workspace (`ThingsList`) or may link there (`LinkableList`), one source per caller and
- * filter: `query` the linkable list's folded words joined by one space (`""`: none).
- */
+/** The things a caller sees in a workspace (`ThingsList`), one source per caller and filter. */
 const ThingRows = local("things.thing-rows", {
 	version: 1,
-	params: { list: oneOf("things", "linkable"), workspace: str(), caller: str(), of: str(), from: From, query: str() },
+	params: { workspace: str(), caller: str(), of: str(), from: From },
 	members: { rows: ThingRowOrder },
+});
+
+/**
+ * What one screen's linkable list reads (`LinkableList`): the things the caller may link into a workspace, of `of`,
+ * of the words last searched (`search`, re-pointing its source).
+ */
+const LinkableRows = local("things.linkable-rows", {
+	version: 1,
+	params: { workspace: str(), caller: str(), of: str(), view: str() },
+	members: { rows: ThingRowOrder, search: method(str()) },
+});
+
+/**
+ * What one screen's picker reads (`PickerList`): its rows as read when first followed and at each `search`, and the
+ * agents' walk read on to a number of rows (`reach`).
+ */
+const PickerRows = local("things.picker-rows", {
+	version: 1,
+	params: { workspace: str(), caller: str(), purpose: oneOf("people", "agents", "inviteGroup"), view: str() },
+	members: { rows: PickerRowOrder, search: method(str()), reach: method(int()) },
 });
 
 /** The management listing of a workspace for one caller and filter (`ManagedThingsList`). */
@@ -80,59 +107,30 @@ const PartyRows = local("things.party-rows", {
 	members: { rows: PartyRowOrder },
 });
 
-/**
- * The picker in a workspace for one caller and search (`PickerList`): `query` its folded words joined by one space
- * (`""`: none).
- */
-const PickerRows = local("things.picker-rows", {
-	version: 1,
-	params: { workspace: str(), caller: str(), purpose: oneOf("party", "inviteGroup"), query: str() },
-	members: { rows: PickerRowOrder },
-});
-
 /** Serves the computed lists' sources and list objects, `Locate` and `WhoMay`, on `host`. */
 export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
 	serveWhoMay(host);
-	host.serve(ThingRows, ({ list, workspace, caller, of, from, query }, self) => {
+	host.serve(ThingRows, ({ workspace, caller, of, from }, self) => ({
+		rows: rowsOf(self, { list: "things", workspace, asker: askerOfKey(caller), of, from }),
+	}));
+	host.serve(LinkableRows, ({ workspace, caller, of }, self) => {
 		const asker = askerOfKey(caller);
-		return {
-			rows: rowsOf(
-				self,
-				list === "things"
-					? { list, workspace, asker, of, from }
-					: { list, workspace, asker, of, words: wordsOf(query) },
-			),
-		};
+		return searchedRows<ThingListRow>(self, (words) => ({ list: "linkable", workspace, asker, of, words }));
 	});
+	host.serve(PickerRows, ({ workspace, caller, purpose }, self) =>
+		pickerRows(self, { workspace, caller: callerOfKey(caller), purpose }),
+	);
 	host.serve(ManagedRows, ({ workspace, caller, of, from }, self) => ({
 		rows: rowsOf(self, { list: "managed", workspace, asker: askerOfKey(caller), of, from }),
 	}));
 	host.serve(PartyRows, ({ workspace, caller }, self) => ({
 		rows: rowsOf(self, { list: "people", workspace, asker: askerOfKey(caller) }),
 	}));
-	host.serve(PickerRows, ({ workspace, caller, purpose, query }, self) => {
-		const words = wordsOf(query);
-		return {
-			rows: rowsOf(
-				self,
-				purpose === "party"
-					? { list: "picker", workspace, caller: callerOfKey(caller), words }
-					: { list: "inviteGroups", workspace, asker: askerOfKey(caller), words },
-			),
-		};
-	});
 	host.serve(
 		ThingsList,
 		({ workspace, of, from }, principal, _admitted, self) => {
-			const source = self.get(ThingRows, {
-				list: "things",
-				workspace,
-				caller: callerKey(principal),
-				of,
-				from,
-				query: "",
-			});
+			const source = self.get(ThingRows, { workspace, caller: callerKey(principal), of, from });
 			const list = self.list("rows", source.rows, { first: PAGE });
 			return { list: list.value, more: (ctx) => list.more(ctx) };
 		},
@@ -140,13 +138,10 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 	);
 	host.serve(
 		LinkableList,
-		({ workspace, of, query }, principal, _admitted, self) => {
-			// The query folded into words here (server code), so every way of typing the same words shares one source.
-			const words = wordsOf(query).join(" ");
-			const caller = callerKey(principal);
-			const source = self.get(ThingRows, { list: "linkable", workspace, caller, of, from: "", query: words });
+		({ workspace, of, view }, principal, _admitted, self) => {
+			const source = self.get(LinkableRows, { workspace, caller: callerKey(principal), of, view });
 			const list = self.list("rows", source.rows, { first: PAGE });
-			return { list: list.value, more: (ctx) => list.more(ctx) };
+			return { list: list.value, more: (ctx) => list.more(ctx), search: (query, ctx) => source.search(query, ctx) };
 		},
 		{ admit: admitPresent },
 	);
@@ -170,12 +165,24 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 	);
 	host.serve(
 		PickerList,
-		({ workspace, purpose, query }, principal, _admitted, self) => {
-			// The query folded into words here (server code), so every way of typing the same words shares one source.
-			const words = wordsOf(query).join(" ");
-			const source = self.get(PickerRows, { workspace, caller: callerKey(principal), purpose, query: words });
-			const list = self.list("rows", source.rows, { first: PAGE });
-			return { list: list.value, more: (ctx) => list.more(ctx) };
+		({ workspace, purpose, view }, principal, _admitted, self) => {
+			const picker = self.get(PickerRows, { workspace, caller: callerKey(principal), purpose, view });
+			const list = self.list("rows", picker.rows, { first: PAGE });
+			// The pages asked for so far: the agents' walk is read on, before a `more`, to the page it takes and one row
+			// past it (`moreAfter`).
+			let pages = 1;
+			return {
+				list: list.value,
+				more: async (ctx) => {
+					pages++;
+					await picker.reach(pages * PAGE + 1, ctx);
+					return list.more(ctx);
+				},
+				search: async (query, ctx) => {
+					pages = 1;
+					return picker.search(query, ctx);
+				},
+			};
 		},
 		{ admit: admitManager },
 	);
@@ -288,10 +295,156 @@ function serveWhoMay(host: FacetHost<P4Principal>): void {
 const NO_COLUMNS: Static<typeof Column>[] = [];
 
 /**
+ * A list's rows over the World's computed source of the words last searched (`LinkableList`): `search` attaches to the
+ * new words' source and lets go of the old, its observer told the new rows whole; a change the new source tells before
+ * the switch is kept as its value, told with it, and the old source's calls after it are dropped.
+ */
+function searchedRows<T extends JsonValue>(
+	self: Self,
+	sourceOf: (words: readonly string[]) => ComputedSource,
+): { readonly rows: OrderedRows<T>; search(query: string, ctx: Context): Promise<null> } {
+	const handles = self.registry(AccessHandles);
+	self.retryOn(handles);
+	let words: readonly string[] = [];
+	/** The one attachment of the rows' source (Chord attaches one per object), its World source the words' now. */
+	let held: { readonly observer: FollowObserver<unknown>; current: Forwarded } | undefined;
+	/** Attaches the World's source of `words` to `observer`, through a forwarder told whether it is the current one. */
+	const attach = async (observer: FollowObserver<unknown>, ctx: Context): Promise<Forwarded> => {
+		const forwarded: Forwarded = { value: [], detach: () => {}, live: false, words };
+		const forward: FollowObserver<unknown> = {
+			advance: (call, c) => {
+				if (call.kind === "value") forwarded.value = call.value as JsonValue[];
+				if (forwarded.live) observer.advance(call, c);
+			},
+			end: (end) => {
+				if (forwarded.live) observer.end(end);
+			},
+		};
+		const attachment = await attachToWorld(handles, (handle) => handle.rows(sourceOf(words), forward, ctx), ctx);
+		forwarded.value = attachment.value as JsonValue[];
+		forwarded.detach = () => attachment.detach();
+		return forwarded;
+	};
+	const rows = self.ordered<T>(async (observer, ctx) => {
+		const current = await attach(observer, ctx);
+		current.live = true;
+		const entry = { observer, current };
+		held = entry;
+		return {
+			value: current.value as T[],
+			detach: () => {
+				entry.current.detach();
+				if (held === entry) held = undefined;
+			},
+		};
+	});
+	return {
+		rows,
+		search: async (query, ctx) => {
+			words = wordsOf(query);
+			const entry = held;
+			if (entry === undefined) return null;
+			const next = await attach(entry.observer, ctx);
+			// Let go of meanwhile, or searched again since: the newer call's source is the one.
+			if (held !== entry || words !== next.words) {
+				next.detach();
+				return null;
+			}
+			entry.current.live = false;
+			entry.current.detach();
+			entry.current = next;
+			next.live = true;
+			entry.observer.advance({ kind: "value", value: next.value, ops: [["r", next.value]], retired: false }, ctx);
+			return null;
+		},
+	};
+}
+
+/**
+ * One World source a searched list attached (see `searchedRows`): its rows told last, how to let it go, whether it is
+ * the list's current one (only that one's calls reach the list), and the words it was attached for.
+ */
+type Forwarded = {
+	value: JsonValue[];
+	detach(): void;
+	live: boolean;
+	readonly words: readonly string[];
+};
+
+/**
+ * The picker's rows (`PickerList`; see the file's head): read when its rows are first followed and at each `search`,
+ * the agents' walk read on to `count` rows by `reach`; told whole each time, never followed.
+ */
+function pickerRows(
+	self: Self,
+	of: Omit<PickSource, "query">,
+): {
+	readonly rows: OrderedRows<PickerRow>;
+	search(query: string, ctx: Context): Promise<null>;
+	reach(count: number, ctx: Context): Promise<null>;
+} {
+	const handles = self.registry(AccessHandles);
+	let query = "";
+	let values: readonly PickerRow[] = [];
+	let next: PickCursor | undefined;
+	let observer: OrderedValueObserver<PickerRow> | undefined;
+	const read = (after: PickCursor | undefined, count: number, ctx: Context) =>
+		attachToWorld(handles, (handle) => handle.pick({ ...of, query }, after, count, ctx), ctx);
+	/** The rows now `rows`, told whole (a search's, or the walk read on). */
+	const tell = (rows: readonly PickerRow[], ctx: Context) => {
+		values = rows;
+		observer?.advance({ kind: "value", value: rows, ops: [["r", rows]], retired: false }, ctx);
+	};
+	const rows = self.ordered(
+		async (o: OrderedValueObserver<PickerRow>, ctx: Context) => {
+			const picked = await read(undefined, PAGE + 1, ctx);
+			values = sortedPicks(picked.rows);
+			next = picked.next;
+			observer = o;
+			return {
+				value: values,
+				detach: () => {
+					if (observer === o) observer = undefined;
+				},
+			};
+		},
+		{ project: (row: PickerRow) => row },
+	);
+	return {
+		rows,
+		search: async (typed, ctx) => {
+			query = typed;
+			const picked = await read(undefined, PAGE + 1, ctx);
+			// Searched again meanwhile: the newer search's rows are the ones.
+			if (query !== typed) return null;
+			next = picked.next;
+			tell(sortedPicks(picked.rows), ctx);
+			return null;
+		},
+		reach: async (count, ctx) => {
+			while (next !== undefined && values.length < count) {
+				const [from, typed] = [next, query];
+				const picked = await read(from, count - values.length, ctx);
+				// Searched again, or read on by another `more`, meanwhile: theirs stand.
+				if (query !== typed || next !== from) return null;
+				next = picked.next;
+				tell(sortedPicks([...values, ...picked.rows]), ctx);
+			}
+			return null;
+		},
+	};
+}
+
+/** `rows` in the picker's order. */
+function sortedPicks(rows: readonly PickerRow[]): PickerRow[] {
+	return [...rows].sort((a, b) => PickerRowOrder.compare(a, b));
+}
+
+/**
  * A source's rows: the World's list `source` names, followed through the store's handle; a store that ended (its next
  * attempt's handle not yet there) is waited for, never attached to.
  */
-function rowsOf<T extends JsonValue>(self: Self, source: ListSource): OrderedRows<T> {
+function rowsOf<T extends JsonValue>(self: Self, source: ComputedSource): OrderedRows<T> {
 	const handles = self.registry(AccessHandles);
 	// A store object that ended (it failed) ends this source's attachment: the next store's handle attaches again.
 	self.retryOn(handles);
