@@ -14,7 +14,17 @@ import { SessionStatus } from "../../plugins/status/contract.ts";
 import type { Host } from "../../src/runtime/chord.ts";
 import type { DevCommand, DevStatus } from "../../src/runtime/dev-protocol.ts";
 import { Browser, browserTests } from "./browser.ts";
-import { clientHost, holdWith, http, type LocalOwner, localOwner, poll, until, webAssets } from "./helpers.ts";
+import {
+	clientHost,
+	type Followed,
+	holdWith,
+	http,
+	type LocalOwner,
+	localOwner,
+	poll,
+	until,
+	webAssets,
+} from "./helpers.ts";
 
 /** Local owner sessions of a dev server by port (each restart listens on a new one), signed in on first use. */
 function localOwners(dataDir: string): (port: number) => Promise<LocalOwner> {
@@ -102,6 +112,19 @@ const pluginPackage = (directory: string) =>
 
 const emptyFacet = 'import { defineFacet } from "@p2/app/v1"; export default defineFacet(() => {});';
 const webFacet = `import "./style.css"; ${emptyFacet}`;
+
+/**
+ * Stops an `endless …` run of `chat` once its stream passed `sentinel` (the fake model's echo begins with the prompt,
+ * which the switched chat code may extend), so the entry the stop keeps names it.
+ */
+async function stopStreamed(
+	chat: { readonly view: Followed<unknown>; stop(context: typeof BACKGROUND_CONTEXT): Promise<unknown> },
+	sentinel: string,
+) {
+	const streamed = new RegExp(`${sentinel}[^"]* streaming`);
+	await until(chat.view, (value) => streamed.test(JSON.stringify(value)));
+	await chat.stop(BACKGROUND_CONTEXT);
+}
 
 test(
 	"manual button/CLI reloads are atomic during streaming; explicit restarts preserve workers and inputs",
@@ -240,7 +263,7 @@ test(
 			await poll(async () => !(await devState()).restartNeeded);
 			const status = await holdWith(browser, SessionStatus, {}, "statuses");
 			await until(status.statuses, (value) => Boolean(value?.[first.id]?.running && value?.[second.id]?.running));
-			await chat.send({ text: "slow reload-stream-sentinel", requestId: "reload-stream" }, BACKGROUND_CONTEXT);
+			await chat.send({ text: "endless reload-stream-sentinel", requestId: "reload-stream" }, BACKGROUND_CONTEXT);
 			await until(status.statuses, (value) => value?.[first.id]?.busy.includes(1) === true);
 			let publications = 0;
 			const stopView = follow(chat.view, () => publications++);
@@ -262,6 +285,9 @@ test(
 				(await until(status.statuses, (value) => value?.[first.id]?.busy.includes(1) === true))?.[first.id]
 					?.running,
 			);
+			// The run streams until stopped: it outlasts the reload however long a loaded machine takes (ERNDL-1412: a
+			// fixed-length stream ended before a loaded reload did, and the run was no longer busy after it).
+			await stopStreamed(chat, "reload-stream-sentinel");
 			await until(chat.view, (value) =>
 				Boolean(
 					value?.entries.some(
@@ -416,7 +442,7 @@ test(
 			const removedPid = await removedWorker.pid(BACKGROUND_CONTEXT);
 			assert.equal(await removedUnseen.label(BACKGROUND_CONTEXT), "removable-plugin");
 			assert.equal((await http(port, "/__dev_removable")).body, "removable");
-			await chat.send({ text: "slow plugin-removal-sentinel", requestId: "plugin-removal" }, BACKGROUND_CONTEXT);
+			await chat.send({ text: "endless plugin-removal-sentinel", requestId: "plugin-removal" }, BACKGROUND_CONTEXT);
 			await until(status.statuses, (value) => value?.[first.id]?.busy.includes(1) === true);
 			let revision = (await devState()).revision;
 			await rm(removable, { recursive: true });
@@ -433,6 +459,7 @@ test(
 				);
 			assert.equal(await workerProbe.pid(BACKGROUND_CONTEXT), firstPid);
 			await until(status.statuses, (value) => value?.[first.id]?.busy.includes(1) === true);
+			await stopStreamed(chat, "plugin-removal-sentinel");
 			await until(chat.view, (value) =>
 				Boolean(
 					value?.entries.some(
@@ -457,7 +484,10 @@ test(
 				),
 			);
 
-			await chat.send({ text: "slow plugin-addition-sentinel", requestId: "plugin-addition" }, BACKGROUND_CONTEXT);
+			await chat.send(
+				{ text: "endless plugin-addition-sentinel", requestId: "plugin-addition" },
+				BACKGROUND_CONTEXT,
+			);
 			await until(status.statuses, (value) => value?.[first.id]?.busy.includes(1) === true);
 			revision = (await devState()).revision;
 			const addedDirectory = join(project, "plugins/dev-added");
@@ -485,6 +515,7 @@ test(
 			assert.equal((await http(port, "/__dev_added")).body, "added", "new host object activated");
 			assert.equal(await workerProbe.pid(BACKGROUND_CONTEXT), firstPid);
 			await until(status.statuses, (value) => value?.[first.id]?.busy.includes(1) === true);
+			await stopStreamed(chat, "plugin-addition-sentinel");
 			await until(chat.view, (value) =>
 				Boolean(
 					value?.entries.some(
@@ -508,7 +539,7 @@ test(
 			await unregistered(port, "/__dev_added");
 			assert.equal(ports().length, 1, "add/remove never restarts the backend");
 			assert(!log.includes("Unknown p2 plugin: dev-removable"));
-			await chat.send({ text: "slow restart-stream-sentinel", requestId: "restart-stream" }, BACKGROUND_CONTEXT);
+			await chat.send({ text: "endless restart-stream-sentinel", requestId: "restart-stream" }, BACKGROUND_CONTEXT);
 			await until(status.statuses, (value) => value?.[first.id]?.busy.includes(1) === true);
 			await appendFile(join(project, "src/runtime/local-owner.ts"), "\n// restart runtime\n");
 			await poll(async () => (await devState()).restartNeeded);
@@ -535,6 +566,8 @@ test(
 				probe.release();
 			}
 			const resumed = await holdWith(browser, Chat, { session: first.id, conversation: 1 }, ...CHAT_PARTICIPANT);
+			await until(restored.statuses, (value) => value?.[first.id]?.busy.includes(1) === true);
+			await stopStreamed(resumed, "restart-stream-sentinel");
 			const completed = await until(resumed.view, (value) =>
 				Boolean(
 					value?.entries.some(

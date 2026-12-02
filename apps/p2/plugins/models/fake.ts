@@ -257,7 +257,10 @@ export function createFakeModels(options: CreateModelsOptions = {}) {
 								? text.slice("json ".length)
 								: text.startsWith("slow")
 									? `Echo: ${text} ${"streaming ".repeat(300)}`
-									: `Echo: ${text}`,
+									: // `endless …` streams for about 20 minutes: a run that lasts until the test stops it.
+										text.startsWith("endless")
+										? `Echo: ${text} ${"streaming ".repeat(100_000)}`
+										: `Echo: ${text}`,
 						),
 					]);
 				},
