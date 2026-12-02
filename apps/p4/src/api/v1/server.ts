@@ -58,14 +58,14 @@ export {
 // (`createModels` over its own credential, `ModelsError` naming a failure by its code) and the providers its built-in
 // kinds sign in with, each loaded at its first use (`loadProvider`: the server holds only the providers in use).
 export { createModels, ModelsError } from "@earendil-works/pi-ai";
-// The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
-export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/providers/contract.server.ts";
 export {
 	checkMachine,
 	type MachineAnswer,
 	machineAvailable,
 	machineTick,
 } from "../../../plugins/environments/contract.server.ts";
+// The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
+export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/providers/contract.server.ts";
 export {
 	SignInFlow,
 	type SignInProvider,
