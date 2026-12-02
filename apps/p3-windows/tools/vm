@@ -462,18 +462,32 @@ exit \$LASTEXITCODE" | tr -d '\r'
 # so a command for one VM never reaches the other's page and never cuts the other's tunnel.
 tunnel() {
 	case $TARGET in qemu) DEVTOOLS_MAC=9222 ;; parallels) DEVTOOLS_MAC=9223 ;; esac
-	local pid forward="127.0.0.1:$DEVTOOLS_MAC:127.0.0.1:$DEVTOOLS_PORT"
+	# The forward, written once: this script's tunnel is told by it (tunnel_up and the cleanup below).
+	DEVTOOLS_FORWARD="127.0.0.1:$DEVTOOLS_MAC:127.0.0.1:$DEVTOOLS_PORT"
+	local pid
 	tunnel_up && return
-	# Only this script's tunnels on this target's port that are not the current one: to an address the VM no longer
-	# has, or in an earlier form of the forward (`-L 9222:…`, which also binds the port). One to the right address with
-	# this forward may be another command's, being made.
-	for pid in $(pgrep -f "ssh -i $KEY .*-L (127\.0\.0\.1:)?$DEVTOOLS_MAC:" || true); do
-		command ps -o command= -p "$pid" | grep -F -- "-p $PORT $USER_NAME@$HOST " | grep -qF -- "-L $forward" ||
-			kill "$pid" 2>/dev/null || true
+	# Only this script's tunnels on this target's port (its key, read literally, and one of its two forwards: the
+	# current one, or the earlier `-L <port>:…`, which also binds the port) that are not the current one to the VM's
+	# current address, which may be another command's, being made. Any other tunnel there is refused, never stopped.
+	local line stale=()
+	for pid in $(pgrep -f "ssh .*-L (127\.0\.0\.1:)?$DEVTOOLS_MAC:" || true); do
+		line=$(command ps -o command= -p "$pid") || continue
+		grep -qF -- "ssh -i $KEY " <<<"$line" || continue
+		grep -qF -- "-L $DEVTOOLS_FORWARD" <<<"$line" || grep -qF -- "-L $DEVTOOLS_MAC:127.0.0.1:$DEVTOOLS_PORT" <<<"$line" ||
+			continue
+		grep -qF -- "-p $PORT $USER_NAME@$HOST " <<<"$line" && grep -qF -- "-L $DEVTOOLS_FORWARD" <<<"$line" && continue
+		kill "$pid" 2>/dev/null && stale+=("$pid")
+	done
+	# The port free before the bind: a stopped tunnel's end is waited for.
+	for pid in ${stale[@]+"${stale[@]}"}; do
+		for _ in $(seq 20); do
+			kill -0 "$pid" 2>/dev/null || break
+			sleep 0.25
+		done
 	done
 	# On the Mac's IPv4 loopback, where cdp.mjs connects. Another command may bind it first: its tunnel serves this one
 	# too, once it listens; anything else on the port is refused rather than talked to.
-	"${SSH[@]}" -f -N -o ExitOnForwardFailure=yes -L "$forward" && return
+	"${SSH[@]}" -f -N -o ExitOnForwardFailure=yes -L "$DEVTOOLS_FORWARD" && return
 	for _ in $(seq 20); do
 		tunnel_up && return
 		sleep 0.25
@@ -485,10 +499,10 @@ tunnel() {
 # Whether this script's SSH tunnel (its key) to the VM's current address, forwarding to the VM's DevTools port, listens
 # on the Mac's 127.0.0.1:$DEVTOOLS_MAC: another tunnel or program there is never talked to.
 tunnel_up() {
-	local pid forward="-L 127.0.0.1:$DEVTOOLS_MAC:127.0.0.1:$DEVTOOLS_PORT"
+	local pid
 	for pid in $(lsof -t -nP -iTCP@127.0.0.1:"$DEVTOOLS_MAC" -sTCP:LISTEN 2>/dev/null || true); do
 		command ps -o command= -p "$pid" | grep -F -- "ssh -i $KEY " | grep -F -- "-p $PORT $USER_NAME@$HOST " |
-			grep -qF -- "$forward" && return 0
+			grep -qF -- "-L $DEVTOOLS_FORWARD" && return 0
 	done
 	return 1
 }
