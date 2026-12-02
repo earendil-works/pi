@@ -18,7 +18,6 @@ import {
 	type FacetHost,
 	type Host,
 	invalid,
-	type JsonValue,
 	type P4Principal,
 	type Self,
 	type Watchable,
