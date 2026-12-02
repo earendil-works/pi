@@ -2780,7 +2780,7 @@ Super Admin's actions:
 | Archive / Restore | a workspace right below | Link in its parent | `archiveThing({ thing, archived })` on the parent; no confirm |
 | Who may | any thing, the workspace itself | Manage ticks (others let in: read-only; a bare row: Manage ticks only) | `ShareAndTicks` |
 | Invite, Make group | a workspace | Manage people | `Invite`, `makeGroup` |
-| Copy link | anything let in | let in | the tab's address in the home form |
+| Copy link | anything let in | let in | the tab's address in the home form with Super Admin's view (`/<tab key>…?view=things.admin`: another home default would open another view) |
 
 Moving a workspace is not offered. Confirms name no counts (a count walks things the caller may not see): "Delete
 “Kids' corner”? It goes with everything in it: the workspaces and sessions below, and every thing linked only there,
@@ -2834,9 +2834,9 @@ views above.
   fills "This tab", never a view hosted inside it), the Plugins chip as its icon, the connection only while not
   connected, the account as an icon opening the account sheet (the person's own page and Sign out). Each button,
   sheet entry and Sign out is a touch target of 48 px (Elanor's x-large size; at least 44 px). The sheets are
-  `useSheet`'s, so Back closes them first; phone Back is the browser's history. An open View sheet closes through
-  `useSheet`, its entry left with it, when the page's view changes in place (the home view it showed uninstalled):
-  what it offered was that view's.
+  `useSheet`'s, so Back closes them first; phone Back is the browser's history. A View sheet asked for closes through
+  `useSheet`, its entry left with it, when the page's view changes in place (the home view it showed uninstalled),
+  open or still opening: what it offered was that view's.
 
 ---
 
