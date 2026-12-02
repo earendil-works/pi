@@ -1002,17 +1002,17 @@ class BoundsLayout {
 		// A lead is a list of the condition's: it has one.
 		const node = this.lead < 0 ? undefined : firstEquality(condition!, columns[this.lead]!, sides);
 		// A stored format (`WhereNode`): told apart by its operator's key.
-		const lead =
+		const leadTerm =
 			node !== undefined && "inArray" in node
 				? { node, list: node.inArray, encoded: new Map<ListTerm, SqliteValue>() }
 				: undefined;
-		this.#term = lead;
+		this.#term = leadTerm;
 		this.list =
-			lead === undefined
+			leadTerm === undefined
 				? inlineList
 				: (column, term, params) => {
 						const json = listJson(term[1]);
-						lead.encoded.set(term, json);
+						leadTerm.encoded.set(term, json);
 						params.push(json);
 						return `${column} IN (${LIST_VALUES})`;
 					};
