@@ -379,4 +379,36 @@ describe("a registration that changes", () => {
 		assert.ok(reported.mock.calls.some((call) => String(call.arguments[0]).includes("no plugin registers")));
 		hold.detach();
 	});
+
+	it("reads the marks a new spec filters by, set before it, and drops their copy once no view reads them (Astra, round 8)", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const a = await session(team, "A", 1);
+		await session(team, "B", 2);
+		await store.setMark({ person: ann.id, workspace: a, row: a, mark: Pinned.name, value: true }, context);
+		const hold = (await engine.attachView(
+			{ worldView: Newest.name, person: ann.id, scope: team, since: 0, keep: [] },
+			{ advance: () => {}, end: () => {} },
+		))!;
+		const shown = () => hold.value.map((ref) => hold.project(ref).name).join();
+		assert.equal(shown(), "B,A");
+		const pinnedOnly = defineWorldView(Newest.name, {
+			...Newest.spec,
+			where: { op: "mine", mark: Pinned.name, value: true },
+		});
+		await w.reload(VIEWS_PLUGIN, context, viewsPlugin([pinnedOnly, Recent, ByPlace, Everything]).facet);
+		await eventually(
+			() => hold.view.spec.where?.op,
+			(op) => op === "mine",
+		);
+		assert.equal(shown(), "A");
+		await w.reload(VIEWS_PLUGIN, context, viewsPlugin([Newest, Recent, ByPlace, Everything]).facet);
+		await eventually(
+			() => hold.view.spec.where?.op,
+			(op) => op === undefined,
+		);
+		assert.equal(shown(), "B,A");
+		assert.equal(engine.views.held().marks, 0);
+		hold.detach();
+	});
 });

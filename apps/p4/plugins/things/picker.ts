@@ -151,7 +151,7 @@ function agentRows(
 			if (next === undefined || order(line, next.lines[next.at]!) < 0) next = head;
 		}
 		if (next === undefined) return { rows, next: undefined };
-		if (rows.length === count) return { rows, next: cursorOf(last!) };
+		if (rows.length === count) return { rows, next: cursorOf(last!, byName) };
 		const line = next.lines[next.at++]!;
 		last = line;
 		counted();
@@ -167,8 +167,12 @@ function agentRows(
 
 const UNNAMED = { label: "", unnamed: true, sort: "" } as const;
 
-/** A session line's place in a walk. */
-const cursorOf = ({ workspace, sort, touchedAt }: WorkspaceLine): PickCursor => ({ workspace, sort, touchedAt });
+/**
+ * A session line's place in a walk, as the page gets it: only what its order compares (by name: the folded name a
+ * named row shows; newest first: the activity and the id, never the folded name of an agent shown unnamed).
+ */
+const cursorOf = ({ workspace, sort, touchedAt }: WorkspaceLine, byName: boolean): PickCursor =>
+	byName ? { workspace, sort, touchedAt: 0 } : { workspace, sort: "", touchedAt };
 
 // The two orders below restate the workspaces' ordered cache indexes' (`caches.ts`: `byName`, the folded name then the
 // key ascending; `byActivity`, the activity then the key, both descending): a walk's start and cursor are found in

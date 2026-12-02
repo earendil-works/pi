@@ -309,10 +309,12 @@ export class Views implements WorldReads {
 
 	/**
 	 * The registrations changed (`registeredOf`: each name's spec now, `undefined`: none): each view of a name whose
-	 * spec is another resolved and built again with it (its viewer, scope, `since` and `keep` kept), its screens told
-	 * its rows whole; one no longer registered holds nothing, reported.
+	 * spec is another resolved and built again with it (its viewer, scope, `since` and `keep` kept, the marks it reads
+	 * copied and those its viewer's views no longer read dropped), its screens told its rows whole; one no longer
+	 * registered holds nothing, reported.
 	 */
 	reregistered(registeredOf: (name: string) => ViewShape | undefined): void {
+		const viewers = new Set<ViewerState>();
 		for (const [view, named] of [...this.#named]) {
 			if (named.built) continue;
 			const registered = registeredOf(named.name);
@@ -322,9 +324,13 @@ export class Views implements WorldReads {
 			const frame = { viewer: view.spec.viewer, under: view.spec.under, since: view.since, keep: [...view.keep] };
 			const spec = specOf(registered, frame);
 			view.respec(spec, this.#resolveNamed(named.name, registered, spec));
+			// The marks the new spec reads, copied before it builds (as an opening does); those no view reads, dropped.
+			for (const mark of view.resolved.marks.keys()) this.#readMarks(view.state, mark);
+			viewers.add(view.state);
 			this.#file(view);
 			this.#rebuild(view);
 		}
+		for (const state of viewers) this.#keepMarksRead(state);
 	}
 
 	/** The open view of `name` seen as `frame`, else one opened (see `attach`). */

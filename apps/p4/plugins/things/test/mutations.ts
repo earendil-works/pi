@@ -2070,6 +2070,34 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
+		rule: "a restore asks its parent's archived folds after its commit (round 8)",
+		file: `${T}/archive.ts`,
+		find: "\t\t// below them is open.\n\t\tchanges.archivedUnder.add(args.parent);\n",
+		replace: "\t\t// below them is open.\n",
+		tests: [`${T}/test/tree-lists.test.ts`],
+	},
+	{
+		rule: "a registration changed copies the marks its new spec reads (round 8)",
+		file: `${T}/world-views.ts`,
+		find: "\t\t\tfor (const mark of view.resolved.marks.keys()) this.#readMarks(view.state, mark);\n\t\t\tviewers.add(view.state);\n\t\t\tthis.#file(view);",
+		replace: "\t\t\tviewers.add(view.state);\n\t\t\tthis.#file(view);",
+		tests: [`${T}/test/world-view-list.test.ts`],
+	},
+	{
+		rule: "a registration changed drops the mark copies no view reads any more (round 8)",
+		file: `${T}/world-views.ts`,
+		find: "\t\t\tthis.#rebuild(view);\n\t\t}\n\t\tfor (const state of viewers) this.#keepMarksRead(state);\n\t}\n\n\t/** The open view of",
+		replace: "\t\t\tthis.#rebuild(view);\n\t\t}\n\t}\n\n\t/** The open view of",
+		tests: [`${T}/test/world-view-list.test.ts`],
+	},
+	{
+		rule: "the agents' cursor newest first carries no folded name (round 8)",
+		file: `${T}/picker.ts`,
+		find: 'byName ? { workspace, sort, touchedAt: 0 } : { workspace, sort: "", touchedAt };',
+		replace: "byName ? { workspace, sort, touchedAt: 0 } : { workspace, sort, touchedAt };",
+		tests: [`${T}/test/picker.test.ts`],
+	},
+	{
 		rule: "an archive takes the rows naming its sessions' agents whatever their stamp (round 8)",
 		file: `${T}/archive.ts`,
 		find: "tx.updateWhere(t.workspaceMembers, (m) => and(inArray(m.partyKey, agents), gt(m.archivedAt, 0)), set);",
@@ -2095,13 +2123,6 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/archive.ts`,
 		find: '\t\tif (found.kind !== "archive") return ARCHIVED;\n\t\tchanges.archivedUnder.add(args.parent);\n',
 		replace: '\t\tif (found.kind !== "archive") return ARCHIVED;\n',
-		tests: [`${T}/test/tree-lists.test.ts`],
-	},
-	{
-		rule: "a restore asks the archived folds of the workspaces it brings lines back under (round 8)",
-		file: `${T}/archive.ts`,
-		find: "\t\tfor (const { workspace } of found.between) changes.archivedUnder.add(workspace);\n",
-		replace: "",
 		tests: [`${T}/test/tree-lists.test.ts`],
 	},
 	{

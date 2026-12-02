@@ -131,9 +131,9 @@ export class ArchiveWrites {
 		const found = await this.#restoring(tx, args);
 		check({ permission, structure: (asks) => restoreRefusal(asks.reads, args, found) });
 		if (found.kind !== "restore") return LIVE;
-		// Each workspace coming back leaves its parent's archived children (the restored one and those between).
+		// The first workspace coming back leaves the parent's archived children; those between were archived, so no fold
+		// below them is open.
 		changes.archivedUnder.add(args.parent);
-		for (const { workspace } of found.between) changes.archivedUnder.add(workspace);
 		const t = this.#t;
 		// Its subtree as its archive took it (index `archived_under`), then each workspace between with its own value.
 		const taken = query(Workspaces)

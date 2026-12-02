@@ -320,7 +320,7 @@ describe("the agents' picker", () => {
 		return id;
 	};
 
-	it("offers the sessions' agents newest first a page at a time, by name from what is searched, read on at more", async () => {
+	it("offers the sessions' agents a page at a time read now (`agents({ query, after })`), newest first or by name from what is searched, each next page from the last one's `next`", async () => {
 		const team = await plain(pi, "Team");
 		const other = await plain(pi, "Other");
 		const ann = await person("Ann", team);
@@ -379,6 +379,25 @@ describe("the agents' picker", () => {
 			assert.deepEqual(labels(held.rows()), ["Second"]);
 			await held.search("secr");
 			assert.deepEqual(labels(held.rows()), []);
+		});
+	});
+
+	it("hands out a cursor naming no unnamed agent: newest first it carries the activity and the id only (Astra, round 8)", async () => {
+		const team = await plain(pi, "Team");
+		const other = await plain(pi, "Other");
+		const ann = await person("Ann", team);
+		await give(team, ann.party, ["managePeople"]);
+		// Secret's agent, unnamed to Ann, ends the first page of 50; more follow.
+		for (let i = 0; i < 49; i += 1) await session(team, `S${String(i).padStart(2, "0")}`, 100 + i);
+		const secret = await session(other, "Secret", 50);
+		await store.putParty({ workspace: team, party: { kind: "agent", session: secret }, source: BY }, context);
+		for (let i = 0; i < 5; i += 1) await session(team, `T${i}`, 10 + i);
+		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held, ctx) => {
+			const page = await held.ref.agents({ query: "" }, ctx);
+			assert.deepEqual([page.rows.length, page.rows.at(-1)?.unnamed], [50, true]);
+			assert.deepEqual(page.next, { workspace: secret, sort: "", touchedAt: 50 });
+			const rest = await held.ref.agents({ query: "", after: page.next! }, ctx);
+			assert.deepEqual(labels(rest.rows), ["T4", "T3", "T2", "T1", "T0"]);
 		});
 	});
 
