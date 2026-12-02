@@ -1741,12 +1741,16 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
   list again: n keys over p pages cost n × p (1,000 keys of 3 rows in pages of 100: 30 pages, 30,000 values; 4,000
   keys: 480,000). `rows()` (a table handle's and `tx.rows`) therefore reads pages of `max(100, listed)` rows, `listed`
   being the values its condition binds in its lists (every `inArray`, inside `exists` too): the list is bound at most
-  ⌈rows / n⌉ times, at least once, n × p ≤ n + rows. Each page's statement costs O(n) to bind already, so a page of n
-  rows keeps one statement's pause at that order, and holds no more rows than the list has values (100 for a shorter
-  list). A caller hands the whole list to one read (chunks of it would give up the query's order). `page(q, limit)` and
-  a named query's `page` read the limit their caller chose and bind the list per call: a caller paging a long list with
-  a small limit pays n per page. Separately, a page continuing within a key its condition fixes (`eq` or `inArray` on
-  the order's leading column) re-reads that key's rows before the cursor (ERNDL-1406).
+  ⌈rows / n⌉ times, at least once, so at most n + rows values over the whole read. That bounds the values bound, not a
+  statement's time: the price is the prefetch, a page reading up to `max(100, n) + 1` rows (up to `max(100, n)`
+  decoded) before its first row is yielded, and where the listed column has no index SQLite may scan far for them (128
+  listed keys whose matches lie past many unrelated rows: a first page of 129 visits 16,512 rows where one of 100 visited
+  101; the read's total work is no worse). A caller wanting smaller pages reads `page(q, limit)`, which reads the limit
+  it chose and binds the list per call (as a named query's `page`): a long list paged with a small limit pays n per
+  page. A caller hands the whole list to one read (chunks of it would give up the query's order). Separately, a page
+  continuing within a key its condition fixes (`eq` or `inArray` on the order's leading column) re-reads that key's rows
+  before the cursor ([ERNDL-1406 Chord: a paged read seeks to its cursor within a fixed key, not re-reading the key's
+  rows on every page](https://linear.app/earendil/issue/ERNDL-1406)).
 - **The outbox (owner, 2026-10-26):** optional, `openStore(backend, ctx, { outbox: true })` (an omitted option keeps the
   persisted setting; switching needs an explicit `true` or `false`), persisted in the store's
   metadata (turning it on starts sync from an archive at the current `lastSeq`); a table in the store's backend,

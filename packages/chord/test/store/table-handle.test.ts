@@ -173,6 +173,11 @@ function workspaceKey(index: number): string {
 	return `w${String(index).padStart(5, "0")}`;
 }
 
+/** Each link as `workspace/thing`. */
+function linkNames(rows: readonly { readonly [column: string]: unknown }[]): string[] {
+	return rows.map((row) => `${row.workspace}/${row.thing}`);
+}
+
 function keysOf(count: number): string[] {
 	return Array.from({ length: count }, (_, index) => workspaceKey(index));
 }
@@ -186,7 +191,7 @@ describe("rows over a list of keys (ERNDL-1403)", () => {
 	});
 
 	// On main every page bound the whole list: 1,000 keys over 30 pages 30,000 values, 4,000 over 120 pages 480,000.
-	it("binds n listed values at most n + rows times over all its pages, not n per 100 rows", async () => {
+	it("binds at most n + rows values over all its pages, not n per 100 rows", async () => {
 		for (const keys of [1_000, 2_000, 4_000]) {
 			const counting = await listCountingStore();
 			const links = await linked(counting.store, keys, () => 3);
@@ -211,21 +216,26 @@ describe("rows over a list of keys (ERNDL-1403)", () => {
 	});
 
 	it("reads every row once, in the query's order, across pages that split a key's rows and skip keys without rows", async () => {
-		// 0 to 4 links a key: 250 keys, 500 rows, pages of 260 (the list's length): a key's rows split at the boundary,
-		// every fifth key and the last ten listed have none.
+		// 0 to 4 links a key: 250 keys, 500 rows, pages of 262 (the list's length): every fifth key and the last twelve
+		// listed have none; the first 130 keys hold 260 rows, so the first page ends inside w00132's two rows.
 		const links = await linked(await memoryStore(), 250, (index) => index % 5);
-		const keys = keysOf(260);
+		const keys = keysOf(262);
+		const byKey = query(Links).where((l) => inArray(l.workspace, keys));
+		const first = linkNames((await links.page(byKey, rowsPage(byKey), context)).items);
+		const after = (await links.page(byKey, rowsPage(byKey), context)).next!;
+		const second = linkNames((await links.page(byKey, rowsPage(byKey), context, { after })).items);
+		expect([first.length, first.at(-1), second[0]]).toEqual([262, "w00132/t00", "w00132/t01"]);
 		for (const q of [
-			query(Links).where((l) => inArray(l.workspace, keys)),
+			byKey,
 			query(Links)
 				.where((l) => and(inArray(l.workspace, keys), gte(l.at, 3)))
 				.orderBy((l) => l.at, "desc"),
 		]) {
-			const read: string[] = [];
-			for await (const row of links.rows(q, context)) read.push(`${row.workspace}/${row.thing}`);
-			const whole = (await links.page(q, 1_000, context)).items.map((row) => `${row.workspace}/${row.thing}`);
-			expect(read).toEqual(whole);
-			expect(new Set(read).size).toBe(read.length);
+			const read: { readonly [column: string]: unknown }[] = [];
+			for await (const row of links.rows(q, context)) read.push(row);
+			const whole = linkNames((await links.page(q, 1_000, context)).items);
+			expect(linkNames(read)).toEqual(whole);
+			expect(new Set(whole).size).toBe(whole.length);
 		}
 		expect((await links.page(query(Links), 1_000, context)).items).toHaveLength(500);
 	});

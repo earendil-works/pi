@@ -2277,7 +2277,8 @@ first line naming the commit and Node; `test/bench/cache.ts 200000 1000 archive`
 
 Each page of a paged read binds its condition's `inArray` lists again: SQLite parses the JSON array and builds and
 sorts its `IN` list at every run of the statement. `rows()` now reads pages of `max(100, listed)` rows (design §10), so
-a list of n values is bound at most ⌈rows / n⌉ times. Counted with a SQLite facade that adds up the elements of every
+a list of n values is bound at most ⌈rows / n⌉ times: at most n + rows values (a bound on binding, not on a page's
+time: a page prefetches up to `max(100, n) + 1` rows). Counted with a SQLite facade that adds up the elements of every
 JSON array a `SELECT` over `json_each(?)` binds (`test/sqlite/helpers.ts`' `listCounting`; the tests in
 `test/store/table-handle.test.ts` and `test/documents/transaction.test.ts`), `inArray` over the table's leading key
 column, 3 rows a key:
@@ -2296,4 +2297,5 @@ daily run on main.
 
 The same probe found a second cost, not about binding: a page continuing within a key its condition fixes re-reads the
 key's rows before the cursor (one key of 3,000 rows in pages of 100: 49,500 rows visited for 3,000 read; a cursor SQLite
-seeks: 3,030). That is [ERNDL-1406](https://linear.app/earendil/issue/ERNDL-1406).
+seeks: 3,030). That is [ERNDL-1406 Chord: a paged read seeks to its cursor within a fixed key, not re-reading the
+key's rows on every page](https://linear.app/earendil/issue/ERNDL-1406).

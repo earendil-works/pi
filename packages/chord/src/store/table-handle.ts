@@ -28,7 +28,10 @@ export type PageOptions = {
 export interface Table<C extends Columns, K extends readonly string[]> {
 	/** Up to `limit` rows of `q` (after `options.after`), and the cursor of the next page when there is one. */
 	page(q: Query<C, K>, limit: number, context: Context, options?: PageOptions): Promise<Page<RowOf<C>>>;
-	/** Every row of `q`, read a page at a time (`rowsPage`: 100 rows, or as many as its condition's lists name). */
+	/**
+	 * Every row of `q`, read a page at a time: 100 rows, or as many as the values its condition's lists bind when they
+	 * are more.
+	 */
 	rows(q: Query<C, K>, context: Context): AsyncIterable<RowOf<C>>;
 	/** The row with `key`, `undefined` when absent. */
 	get(key: KeyOf<C, K>, context: Context): Promise<RowOf<C> | undefined>;
@@ -52,14 +55,32 @@ export type TableOwner = {
 	fail(error: ChordError): void;
 };
 
+/**
+ * Every row of `q`, read by `read` a page at a time (`rows()` of a table handle and of a transaction), `rowsPage(q)`
+ * rows a page.
+ */
+export async function* pagedRows<T>(
+	q: Pick<Query, "condition">,
+	read: (limit: number, options: PageOptions) => Promise<Page<T>>,
+): AsyncIterable<T> {
+	const limit = rowsPage(q);
+	let after: string | undefined;
+	do {
+		const page = await read(limit, after === undefined ? {} : { after });
+		yield* page.items;
+		after = page.next;
+	} while (after !== undefined);
+}
+
 /** The rows `rows()` reads per page at least (rule 17). */
 const ROWS_PAGE = 100;
 
 /**
  * The rows a page of `rows()` over `q` reads: `ROWS_PAGE`, or the values its condition binds in its lists when they are
  * more. Every page binds the whole list again (SQLite parses and sorts it per statement), so pages of at least its
- * length bind it at most once per that many rows: n listed values over all pages cost at most n + rows, not n per 100
- * rows; a page then holds no more rows than the list has values (100 for a shorter list).
+ * length bind it at most once per that many rows: n listed values cost at most n + rows values bound over all pages,
+ * not n per 100 rows. The price is the prefetch: a page reads up to `max(100, n) + 1` rows before its first row is
+ * yielded (where the listed column has no index, SQLite may scan far for them); `page(q, limit)` reads smaller pages.
  */
 export function rowsPage(q: Pick<Query, "condition">): number {
 	return q.condition === undefined ? ROWS_PAGE : Math.max(ROWS_PAGE, listedValues(q.condition));
@@ -85,14 +106,8 @@ export class TableHandle implements Table<Columns, readonly string[]> {
 		return page.next === undefined ? { items } : { items, next: page.next };
 	}
 
-	async *rows(q: Query, context: Context): AsyncIterable<RowOf<Columns>> {
-		const limit = rowsPage(q);
-		let after: string | undefined;
-		do {
-			const page = await this.page(q, limit, context, after === undefined ? {} : { after });
-			yield* page.items;
-			after = page.next;
-		} while (after !== undefined);
+	rows(q: Query, context: Context): AsyncIterable<RowOf<Columns>> {
+		return pagedRows(q, (limit, options) => this.page(q, limit, context, options));
 	}
 
 	async get(key: unknown, context: Context): Promise<RowOf<Columns> | undefined> {

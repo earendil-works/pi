@@ -18,7 +18,7 @@ import type { StagedWrite } from "../store/step.ts";
 import type { ChordStore } from "../store/store.ts";
 import type { KeyOf } from "../store/table.ts";
 import { TableChanges } from "../store/table-changes.ts";
-import { type Page, type PageOptions, rowsPage, type Table, TableHandle } from "../store/table-handle.ts";
+import { type Page, type PageOptions, pagedRows, type Table, TableHandle } from "../store/table-handle.ts";
 import type { CommitPersistence, JsonObject } from "./definition.ts";
 import type { Documents } from "./documents.ts";
 import type { SealToken } from "./fence.ts";
@@ -296,17 +296,9 @@ export class Transaction implements Tx {
 		return this.#track(read) as Promise<Page<RowOf<C>>>;
 	}
 
-	async *rows<C extends Columns, K extends readonly string[]>(
-		table: Table<C, K>,
-		q: Query<C, K>,
-	): AsyncIterable<RowOf<C>> {
-		const limit = rowsPage(q);
-		let after: string | undefined;
-		do {
-			const page = await this.page(table, q, limit, after === undefined ? {} : { after });
-			yield* page.items;
-			after = page.next;
-		} while (after !== undefined);
+	rows<C extends Columns, K extends readonly string[]>(table: Table<C, K>, q: Query<C, K>): AsyncIterable<RowOf<C>> {
+		// Each page through `page`: checked against the handle and tracked as a pending read.
+		return pagedRows(q, (limit, options) => this.page(table, q, limit, options));
 	}
 
 	put<C extends Columns, K extends readonly string[]>(table: Table<C, K>, row: PutRowOf<C>): void {

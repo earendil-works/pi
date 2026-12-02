@@ -1,10 +1,11 @@
 // Tests of the portable SQLite facade's shared rules (`src/sqlite/database.ts`): a bound limit (`BOUND_LIMIT`) limits
-// the rows as `LIMIT ?` does, and SQLite compiles its statement once, where a bare `LIMIT ?` compiles at every run.
+// the rows as `LIMIT ?` does, and SQLite compiles its statement once, where a bare `LIMIT ?` compiles at every run. And
+// the test facade counting the lists statements bind (`helpers.ts`' `listCounting`).
 
 import { describe, expect, it } from "vitest";
 import { BOUND_LIMIT, type SqliteDatabase } from "../../src/sqlite/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
-import { COUNTS_COMPILES, compileCounting } from "./helpers.ts";
+import { COUNTS_COMPILES, compileCounting, listCounting } from "./helpers.ts";
 
 const SELECT_BARE = "SELECT n FROM numbers WHERE n >= ? ORDER BY n LIMIT ?";
 const SELECT_BOUND = `SELECT n FROM numbers WHERE n >= ? ORDER BY n ${BOUND_LIMIT}`;
@@ -44,4 +45,15 @@ describe("a bound limit", () => {
 			await db.close();
 		},
 	);
+});
+
+describe("the list-counting facade (a test helper)", () => {
+	it("counts only the arrays bound to json_each(?), not other parameters, whatever their text", async () => {
+		const { db, listed } = listCounting();
+		const sql = "SELECT value FROM json_each(?) WHERE value != ? AND '?' <> 'x?'";
+		expect(await db.all(sql, "[1,2]", "[3,4,5]")).toHaveLength(2);
+		expect(await db.all(sql, "[1,2]", "[work")).toHaveLength(2);
+		expect(listed()).toBe(4);
+		await db.close();
+	});
 });

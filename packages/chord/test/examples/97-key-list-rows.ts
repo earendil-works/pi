@@ -64,12 +64,12 @@ const host = createHost({ store, onError: console.error });
 await host.load([{ name: "example", facet: plugin }], context);
 const board = await host.get(Board, {}, context);
 
-// 3. 2,000 workspaces; read the links of the first 1,000 (named in reverse: the rows still come in key order).
+// 3. 2,000 workspaces; read the links of the first 1,000 (named in reverse: the rows still come in key order). The
+// read takes 3 pages of 1,000 rows, binding the list of 1,000 keys 3 times (in pages of 100: 30 pages, 30 times).
 await board.fill({ workspaces: 2_000 }, context);
 const named = Array.from({ length: 1_000 }, (_, at) => workspaceKey(999 - at));
 const { rows, first, last } = await board.linkedIn({ workspaces: named }, context);
 console.log(`${rows} links of ${named.length} workspaces, from ${first} to ${last}`);
-console.log("read in 3 pages of 1,000 rows: the list of 1,000 keys bound 3 times (pages of 100: 30 pages, 30 times)");
 
 await host.close(context);
 await store.close(context);
