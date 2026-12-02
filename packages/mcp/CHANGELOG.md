@@ -13,6 +13,7 @@
 ### Changed
 
 - `McpStdioServerConfig`, `McpHttpServerConfig`, and `McpOAuthConfig` are now derived from the config schema; `McpHttpServerConfig.type` now includes `"streamable-http"`, which the validator always accepted ([#12563](https://github.com/earendil-works/pi/issues/12563))
+- Updated `cross-spawn` to 7.1.2 for GHSA-ghv9-86vm-4v8m (command injection when spawning batch files through `cmd.exe` on Windows). On Windows, a line break in an argument passed through `cmd.exe` now throws, and a `command` with embedded arguments (such as `"npx -y foo"`) is quoted as one command and fails, as it already did on Linux ([#12729](https://github.com/earendil-works/pi/issues/12729))
 
 ## [1.7.0] - 2026-11-27
 

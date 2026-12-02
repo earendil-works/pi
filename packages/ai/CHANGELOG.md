@@ -24,6 +24,9 @@
 - Fixed Amazon Bedrock `Too many tokens` throttling errors not being retried automatically ([#12574](https://github.com/earendil-works/pi/pull/12574) by [@acmerfight](https://github.com/acmerfight))
 - Fixed a repeated browser sign-in for OpenAI Codex, Anthropic or Radius in the same process failing with `State mismatch.` while the new login waited until it timed out: closing the OAuth callback server now also closes connections the browser kept open ([#12724](https://github.com/earendil-works/pi/issues/12724))
 - Fixed DeepSeek prompt updates being sent in the wrong form per model: `deepseek-flash` now gets them in place mid-conversation and keeps its cached prefix, and `deepseek-v4-pro`, which moves later system messages into the leading prompt anyway, now gets one merged leading prompt ([#12658](https://github.com/earendil-works/pi/issues/12658))
+- Fixed Groq rejecting tool calls with HTTP 400 `missing properties` when a model left out an optional argument: Groq models no longer get strict tool schemas, because Groq does not constrain tool-call arguments ([#12653](https://github.com/earendil-works/pi/issues/12653))
+- Fixed URL-safe base64 Google thought signatures being dropped on replay, which made Gemini 3+ answer every follow-up to a tool call with `400 INVALID_ARGUMENT` on Gemini-compatible hosts that return them ([#12637](https://github.com/earendil-works/pi/issues/12637))
+- Fixed `upstream_error: upstream SSE stream failed` gateway errors not being retried automatically ([#12605](https://github.com/earendil-works/pi/issues/12605))
 
 ## [1.7.0] - 2026-11-27
 
