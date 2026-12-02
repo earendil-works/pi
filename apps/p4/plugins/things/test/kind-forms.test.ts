@@ -4,9 +4,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type TableItem } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, method, type TableItem } from "@earendil-works/p4/v1";
 import { collected, eventually } from "../../../test/until.ts";
-import type { KindInfo } from "../kind.ts";
+import { defineThing, type KindInfo } from "../kind.ts";
 import { FormRecorder, type KindFormRow, recordedTicksOf } from "../kind-forms.ts";
 import { lookupOf } from "../lookup.ts";
 import type { RecordedTicks } from "../tables.ts";
@@ -19,6 +19,7 @@ const registered = (...kinds: readonly { readonly name: string; readonly info: K
 
 /** The board's ticks as recorded, by name: whom each is for, the ticks each gives directly (none: it gives members). */
 const BOARD_TICKS: RecordedTicks = {
+	version: 1,
 	ticks: [
 		{ name: "bash", for: "agents", gives: [] },
 		{ name: "draw", for: "all", gives: [] },
@@ -29,6 +30,7 @@ const BOARD_TICKS: RecordedTicks = {
 	],
 	guests: ["read"],
 	stacking: "all",
+	history: [],
 };
 
 describe("a kind's ticks recorded at registration", () => {
@@ -74,9 +76,52 @@ describe("a kind's ticks recorded at registration", () => {
 	});
 });
 
+describe("a kind's tick history recorded", () => {
+	const label = (key: string) => ({ namespace: "test", key, params: [] });
+
+	it("records a kind again whose history changed at the same version (a new base): its older rows no longer mapped", async (t) => {
+		const p = await probe(t);
+		const commits: (readonly KindFormRow[])[] = [];
+		const forms = new FormRecorder(
+			p.caches.forms,
+			() => undefined,
+			(rows, ctx) => {
+				commits.push(rows);
+				return p.self.tx(async (tx) => {
+					for (const row of rows) tx.put(p.tables.kindForms, row);
+				}, ctx);
+			},
+		);
+		const methods = { doIt: method() };
+		const evolved = defineThing("test.based", {
+			version: 1,
+			makers: "anyone",
+			methods,
+			ticks: { draw: { label: label("draw"), gives: ["doIt"] } },
+		}).evolve((e) => e.renameTick("draw", "paint"));
+		const based = defineThing("test.based", {
+			version: 2,
+			makers: "anyone",
+			methods,
+			ticks: { paint: { label: label("paint"), gives: ["doIt"] } },
+		});
+		forms.record(registered({ name: evolved.name, info: evolved.info }), [evolved.name], context);
+		await eventually(
+			() => Promise.resolve(p.caches.forms.get({ kind: evolved.name })?.ticks),
+			(ticks) => ticks !== undefined,
+		);
+		forms.record(registered({ name: based.name, info: based.info }), [based.name], context);
+		assert.deepEqual(
+			commits.map((rows) => rows[0]!.ticks?.history.map(({ version }) => version)),
+			[[1], []],
+		);
+	});
+});
+
 describe("a kind no plugin registers, read from its recorded ticks", () => {
 	const GONE = "test.gone";
 	const KEPT: RecordedTicks = {
+		version: 3,
 		ticks: [
 			{ name: "use", for: "all", gives: [] },
 			{ name: "run", for: "agents", gives: [] },
@@ -85,6 +130,17 @@ describe("a kind no plugin registers, read from its recorded ticks", () => {
 		],
 		guests: ["use"],
 		stacking: "nearest",
+		// Version 1's `work` became `use` and `run`; version 2's names were today's but for `broadcast`, now `publish`.
+		history: [
+			{ version: 1, ticks: [{ name: "work", now: ["use", "run"] }] },
+			{
+				version: 2,
+				ticks: [
+					{ name: "use", now: ["use"] },
+					{ name: "broadcast", now: ["publish"] },
+				],
+			},
+		],
 	};
 
 	it("answers whom each tick is for, the people's ticks sorted, the ticks each gives through another, its guests and stacking, at version 0 implementing nothing", () => {
@@ -103,6 +159,32 @@ describe("a kind no plugin registers, read from its recorded ticks", () => {
 		assert.equal(kinds.interfaceOf(GONE), "");
 	});
 
+	it("reads a row of any recorded version in today's names, one of a version not recorded not at all", () => {
+		const kinds = lookupOf(new Map(), new Map())((kind) => (kind === GONE ? KEPT : undefined));
+		assert.equal(kinds.readingOf(GONE, 3), "current");
+		const at = (version: number) => {
+			const reading = kinds.readingOf(GONE, version);
+			return reading === "current" || reading === undefined ? reading : Object.fromEntries(reading);
+		};
+		assert.deepEqual(at(1), { work: ["use", "run"] });
+		assert.deepEqual(at(2), { use: ["use"], broadcast: ["publish"] });
+		assert.equal(kinds.readingOf(GONE, 4), undefined);
+		// A kind never recorded: its rows read as written, counting for nobody (it declares no tick).
+		assert.equal(kinds.readingOf("test.never", 5), "current");
+	});
+
+	it("records a registered kind's tick history: each older version's ticks with what they became", () => {
+		const v3 = Board.evolve((e) => e.renameTick("draw", "paint")).evolve((e) => e.renameTick("look", "peek"));
+		const history = recordedTicksOf(v3.info).history;
+		assert.deepEqual(
+			history.map(({ version, ticks }) => [version, ticks.find(({ name }) => name === "draw" || name === "look")]),
+			[
+				[1, { name: "draw", now: ["paint"] }],
+				[2, { name: "look", now: ["peek"] }],
+			],
+		);
+	});
+
 	it("counts a kind never recorded for nobody: no ticks, no guests", () => {
 		const kinds = lookupOf(new Map(), new Map())(() => undefined);
 		assert.equal(kinds.tickFor(GONE, "use"), undefined);
@@ -117,8 +199,10 @@ describe("a kind no plugin registers, read from its recorded ticks", () => {
 		const kinds = lookupOf(new Map(), new Map())((kind) => (kind === GONE ? record : undefined));
 		const reading = new WeakRef(kinds.ticksOf(GONE));
 		assert.equal(kinds.ticksOf(GONE), reading.deref());
+		const history = new WeakRef(kinds.readingOf(GONE, 1) as object);
+		assert.equal(kinds.readingOf(GONE, 1), history.deref());
 		record = undefined;
-		assert.ok(await collected([reading]));
+		assert.ok(await collected([reading, history]));
 	});
 
 	it("records a kind's ticks once per registration's data and lets them go with it", async () => {

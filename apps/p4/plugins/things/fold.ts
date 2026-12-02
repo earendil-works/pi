@@ -1,6 +1,8 @@
 // How names are compared and searched (target §14): a name folded (decomposed, its marks dropped, lower case) is what
 // lists order by ("apple" before "Zebra", "Ärger" beside "Arm"), and a search matches when each of its folded words
-// starts a word of the folded name. One rule for the server's lists and the page's own filters.
+// starts a word of the folded name. One rule for the server's lists and the page's own filters. A workspace's folded
+// name is stored (`things.workspaces.sort`, its ordered cache indexes walk it): a change of this rule needs that column
+// migrated; the other records fold their names in their caches' `map`, at each load.
 
 /** `text` folded: decomposed, its marks dropped, lower case; `text` itself when folding changes nothing (shared). */
 export function foldName(text: string): string {

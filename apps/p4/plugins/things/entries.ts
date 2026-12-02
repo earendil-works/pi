@@ -6,7 +6,7 @@
 // the code, or before a new base) fails closed (decision 177): a given one counts for nothing, a withheld one withholds
 // every tick of the kind from its party; each such row is reported once.
 
-import { type Context, reportError, tickMapping } from "@earendil-works/p4/v1";
+import { type Context, reportError } from "@earendil-works/p4/v1";
 import type { Reads, TickLine } from "./caches.ts";
 import { partyKey } from "./contract.ts";
 import type { Kinds } from "./lookup.ts";
@@ -75,19 +75,18 @@ export function entriesOfRow(row: TickLine, kinds: Kinds, reported: Set<string>,
 }
 
 /**
- * Tick row `row` as the rules read it, each tick at its kind's current version, pushed into `into`. A row at the kind's
- * version, or of a kind no plugin registers (its ticks counted by the kind's recorded ones, `lookup.ts`), reads as
- * written; an older one through `tickMapping`. One at a version the history lacks fails closed (decision 177), reported
- * once.
+ * Tick row `row` as the rules read it, each tick at its kind's current version, pushed into `into` (`Kinds.readingOf`):
+ * a row at the kind's version reads as written, an older one through what its ticks became (the registered contract's
+ * `tickMapping`; for a kind no plugin registers, the history its record keeps, `lookup.ts`). One at a version the
+ * history lacks fails closed (decision 177), reported once.
  */
 function tickEntries(row: TickLine, kinds: Kinds, reported: Set<string>, into: TickEntry[], context: Context): void {
-	const info = kinds.info(row.kind);
 	// A Make tick is no tick of a contract (`makes.ts`): it reads as written at any version.
-	if (info === undefined || row.version === info.contract.version || isMakeTick(row.tick)) {
+	const mapping = isMakeTick(row.tick) ? "current" : kinds.readingOf(row.kind, row.version);
+	if (mapping === "current") {
 		into.push(entryOf(row, row.tick));
 		return;
 	}
-	const mapping = tickMapping(info.contract, row.version);
 	if (mapping === undefined) {
 		unreadable(row, reported, context);
 		// A withholding is never lifted by a code downgrade or a new base: it withholds every tick of the kind.

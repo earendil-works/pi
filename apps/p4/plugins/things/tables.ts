@@ -92,7 +92,10 @@ export const Workspaces = defineTable("things.workspaces", {
 		workspace: str(),
 		kind: str(),
 		name: str(),
-		/** The name folded (`foldName`): what lists order and the picker searches by, written with every name. */
+		/**
+		 * The name folded (`foldName`): what lists order and the picker searches by, written with every name. Stored, so a
+		 * change of `foldName`'s rule is a change of this column's data: it needs a migration (a new table version).
+		 */
 		sort: str(),
 		view: str(),
 		madeBy: json(SourceSchema, { version: 1 }),
@@ -161,14 +164,18 @@ export const Marks = defineTable("things.marks", {
 });
 
 /**
- * A kind's ticks as it last registered them (`kind-forms.ts`): each tick the things layer knows, whom it is for and the
- * known ticks it gives directly; the ticks its guests' defaults name; how several of its things reaching one workspace
- * combine. What an uninstalled kind's things are answered by.
+ * A kind's ticks as it last registered them (`kind-forms.ts`): its contract's version; each tick the things layer
+ * knows, whom it is for and the known ticks it gives directly; the ticks its guests' defaults name; how several of its
+ * things reaching one workspace combine; and its tick history: for each older version its contract's history has, what
+ * each tick of that version became (its own name, a new one, a split's targets, none: Chord's `tickMapping`), so a row
+ * written at any of them reads in the current names. What an uninstalled kind's things are answered by.
  */
 export const RecordedTicks = obj({
+	version: int(),
 	ticks: arr(obj({ name: str(), for: TickFor, gives: arr(str()) })),
 	guests: arr(str()),
 	stacking: oneOf("all", "nearest"),
+	history: arr(obj({ version: int(), ticks: arr(obj({ name: str(), now: arr(str()) })) })),
 });
 
 /** A kind's ticks as recorded (see `RecordedTicks`). */

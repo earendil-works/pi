@@ -32,6 +32,7 @@ import { Workspace, WorkspaceContractKind } from "../workspace.ts";
 import type { Answers } from "../world.ts";
 import { BOARD_PLUGIN, Board, Defaults, Login, Seeded, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
 import { answersFrom, type Caller, type KindTicks, kindTicksOf, type MakeKinds, readEverything } from "./reference.ts";
+import { seeded } from "./seeded.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 import { NO_FACTS, probe } from "./world-probe.ts";
 
@@ -70,18 +71,6 @@ const MAKE_KINDS: MakeKinds = [
 	{ name: TestSession.name, makers: "anyone", agents: true, workspace: { leaf: true } },
 ];
 const MAX_DEPTH = 6;
-
-/** A small seeded random number generator (mulberry32). */
-function seeded(seed: number): () => number {
-	let a = seed >>> 0;
-	return () => {
-		a = (a + 0x6d2b79f5) >>> 0;
-		let t = a;
-		t = Math.imul(t ^ (t >>> 15), t | 1);
-		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-}
 
 /** The answers in a stable order, for comparing. */
 const sorted = (answers: Readonly<Record<string, unknown>>) =>
@@ -800,7 +789,13 @@ describe("the World's own mechanics, on its caches", () => {
 				kind: GONE,
 				version: 0,
 				fingerprint: "",
-				ticks: { ticks: [{ name: "use", for: "all", gives: [] }], guests: [], stacking: "all" },
+				ticks: {
+					version: 3,
+					ticks: [{ name: "use", for: "all", gives: [] }],
+					guests: [],
+					stacking: "all",
+					history: [],
+				},
 			}),
 		);
 		assert.deepEqual(heard.at(-1)?.relic, { ...heard.at(-1)?.relic, kind: GONE, version: 0, ticks: ["use"] });

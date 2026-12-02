@@ -5,7 +5,9 @@
 // there, also put in nowhere; its check (`offers`, at a put-in's turn) is the same rule, read by key (present at the
 // caller's topmost places, put in where they see people, or come down to one of their places below such a put-in), so
 // a stale pick is refused there. "agents" offers the session lines' agents a page at a time, newest first or by name
-// from what is searched, read on at `more`, its reads counted. Everyone here and the agents are offered to no one.
+// from what is searched (only those the reader may name match a name), read on at `more`, its reads counted, its
+// orders the ordered cache indexes' own. A party's put-ins are read one at a time, the first that offers it ending the
+// walk. Everyone here and the agents are offered to no one.
 // After random commits a fresh search of every open picker equals a fresh `offeredTo` over the same caches.
 // "inviteGroup" offers the groups managed at or above the workspace whose manager check the caller passes (an owner
 // also `people`'s).
@@ -26,10 +28,12 @@ import type { Who } from "../access-rules.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { type Caller, type ManagedBy, managedByKey, type Party, partyKey, type Source } from "../contract.ts";
 import { inviteGroupRows } from "../list-rows.ts";
+import { ACTIVITY_ORDER, NAME_ORDER, type PickCursor } from "../picker.ts";
 import { isNamedParty, seesPeople } from "../rules.ts";
 import type { World as Engine } from "../world.ts";
 import { refused } from "./kind-server.ts";
 import { TestSession } from "./kinds.ts";
+import { seeded } from "./seeded.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -304,6 +308,42 @@ describe("the agents' picker", () => {
 		});
 	});
 
+	// Opus, round 7, nit 3: the walk finds its start and cursor in the ordered cache indexes by orders of its own.
+	it("walks the session lines in its orders, the ordered cache indexes' own: ties of name and of activity by id", async () => {
+		const team = await plain(pi, "Team");
+		for (let i = 0; i < 12; i++) await session(team, i % 3 === 0 ? "Same" : `S${i % 5}`, i % 4);
+		const inOrder = (lines: readonly PickCursor[], order: (a: PickCursor, b: PickCursor) => number) =>
+			lines.slice(1).every((line, i) => order(lines[i]!, line) < 0);
+		assert.ok(inOrder(engine.c.workspaces.ordered("byName").rows(TestSession.name), NAME_ORDER));
+		assert.ok(inOrder(engine.c.workspaces.ordered("byActivity").rows(TestSession.name), ACTIVITY_ORDER));
+	});
+
+	// Astra, round 7, item 4: the walk by name read the session's own name, so an agent the reader may not name matched
+	// by a name it never sees.
+	it("matches a name searched only among the agents the reader may name; one offered unnamed only unsearched", async () => {
+		const team = await plain(pi, "Team");
+		const other = await plain(pi, "Other");
+		const ann = await person("Ann", team);
+		await give(team, ann.party, ["managePeople"]);
+		await session(team, "Second", 2);
+		const secret = await session(other, "Secret", 1);
+		// Secret's agent put into Team: offered to Ann (present where she sees people), named only to those in Secret.
+		await store.putParty({ workspace: team, party: { kind: "agent", session: secret }, source: BY }, context);
+		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held) => {
+			assert.deepEqual(
+				held.rows().map(({ label, unnamed }) => [label, unnamed]),
+				[
+					["Second", false],
+					["", true],
+				],
+			);
+			await held.search("sec");
+			assert.deepEqual(labels(held.rows()), ["Second"]);
+			await held.search("secr");
+			assert.deepEqual(labels(held.rows()), []);
+		});
+	});
+
 	it("reads a page's session lines and one more where every line is offered, and every matching line where none is", async () => {
 		const team = await plain(pi, "Team");
 		const other = await plain(pi, "Other");
@@ -390,6 +430,42 @@ describe("what a people offer costs", () => {
 			samples.every(({ computes }) => computes <= 2),
 			JSON.stringify(samples),
 		);
+	});
+});
+
+describe("what a people search costs where parties are put in many times", () => {
+	// Astra, round 7, item 6: at the proof's team of 50 a person's search read 52,396 workspace lines (every put-in of
+	// every party resolved before the first was asked), 2,224 when read one at a time.
+	it("reads a party's put-ins one at a time, stopping at the first that offers it: the same reads at 25 and 100 each", async (t: TestContext) => {
+		const coding = await plain(pi, "Coding");
+		const leo = await person("Leo", coding);
+		await give(coding, leo.party, ["managePeople"]);
+		const others = [];
+		for (let i = 0; i < 4; i++) others.push(await person(`P${i}`));
+		const get = engine.c.workspaces.get.bind(engine.c.workspaces);
+		let read = 0;
+		t.mock.method(engine.c.workspaces, "get", (key: { readonly workspace: string }) => {
+			read++;
+			return get(key);
+		});
+		const samples: number[] = [];
+		let made = 0;
+		for (const n of [25, 100]) {
+			// Each of the four put into every session below Coding, never into Coding: offered where Leo sees people.
+			for (; made < n; made++) {
+				const at = await plain(coding, `S${made}`);
+				for (const other of others)
+					await store.putParty({ workspace: at, party: other.party, source: BY }, context);
+			}
+			await picking(leo.principal, { workspace: coding }, async (held) => {
+				read = 0;
+				await held.search("p");
+				assert.deepEqual(labels(held.rows()), ["P0", "P1", "P2", "P3"]);
+				samples.push(read);
+			});
+		}
+		// All at once, 100 put-ins each: about 4 * 100 more reads at the second size than the first.
+		assert.equal(samples[1], samples[0], `${samples}`);
 	});
 });
 
@@ -482,18 +558,6 @@ function ownGroups(workspace: string): string[] {
 	return [...engine.c.groups.index("ofManager").get(key).values()].map(({ group }) =>
 		partyKey({ kind: "group", group }),
 	);
-}
-
-/** A small seeded random number generator (mulberry32). */
-function seeded(seed: number): () => number {
-	let a = seed >>> 0;
-	return () => {
-		a = (a + 0x6d2b79f5) >>> 0;
-		let t = a;
-		t = Math.imul(t ^ (t >>> 15), t | 1);
-		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
 }
 
 /**

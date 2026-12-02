@@ -8,6 +8,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type FollowObserver } from "@earendil-works/p4/v1";
 import { type ThingListRow, ThingRowOrder } from "../lists.ts";
 import { RowsSource } from "../world-rows.ts";
+import { seeded } from "./seeded.ts";
 
 /** A thing row named `name`, of id `thing`. */
 const row = (thing: string, name: string): ThingListRow => ({
@@ -134,26 +135,49 @@ describe("a patch of a computed list", () => {
 		assert.deepEqual(replayed(rows, pass.told[0]!), pass.rowsSource.rows);
 	});
 
+	// Astra, round 7, item 8: the generator before (a linear congruential one, multiplied past the exact integers, its
+	// low bits taken) left 190 of 200 lists one row long and 195 rounds with nothing to place.
 	it("ends with the rows a whole computation sorts, by ascending splices, after random patches of either way", () => {
-		let seed = 7;
-		const random = (below: number) => {
-			seed = (seed * 1103515245 + 12345) % 2147483648;
-			return seed % below;
-		};
-		for (let round = 0; round < 200; round++) {
-			const n = 1 + random(64);
+		const random = seeded(7);
+		const below = (n: number) => Math.floor(random() * n);
+		// What the rounds exercised: each way of placing, and patches mixing rows gone, new and moved.
+		const seen = { oneByOne: 0, pass: 0, mixed: 0 };
+		for (let round = 0; round < 2_000; round++) {
+			const n = 1 + below(64);
 			const rows = ids(n)
-				.map((id) => row(id, `n${random(16)}`))
+				.map((id) => row(id, `n${below(16)}`))
 				.sort((a, b) => ThingRowOrder.compare(a, b));
 			const now = new Map<string, ThingListRow | undefined>();
-			for (let k = random(n + 4); k > 0; k--) {
-				const id = String(random(n + 8)).padStart(4, "0");
-				now.set(id, random(4) === 0 ? undefined : row(id, `n${random(16)}`));
+			for (let k = below(n + 4); k > 0; k--) {
+				const id = String(below(n + 8)).padStart(4, "0");
+				now.set(id, below(4) === 0 ? undefined : row(id, `n${below(16)}`));
 			}
 			const { rowsSource, told } = source(rows, now);
 			rowsSource.patch(new Set(now.keys()), context);
 			assert.deepEqual(rowsSource.rows, expected(rows, now));
 			assert.deepEqual(told.length === 0 ? rows : replayed(rows, told[0]!), rowsSource.rows);
+			const { k, gone, added, moved } = changesOf(rows, now);
+			if (k === 0) continue;
+			if (k * Math.log2(n + 1) > n) seen.pass++;
+			else seen.oneByOne++;
+			if (gone > 0 && added > 0 && moved > 0) seen.mixed++;
 		}
+		assert.ok(seen.oneByOne >= 200 && seen.pass >= 200 && seen.mixed >= 200, JSON.stringify(seen));
 	});
 });
+
+/** What patching `rows` with `now` changes: the rows taken out and put in (`k`), and how many are gone, new, moved. */
+function changesOf(rows: readonly ThingListRow[], now: ReadonlyMap<string, ThingListRow | undefined>) {
+	const before = new Map(rows.map((each) => [each.thing, each]));
+	let [k, gone, added, moved] = [0, 0, 0, 0];
+	for (const [key, after] of now) {
+		const was = before.get(key);
+		if (was === undefined && after === undefined) continue;
+		if (was !== undefined && after !== undefined && was.name === after.name) continue;
+		k += (was === undefined ? 0 : 1) + (after === undefined ? 0 : 1);
+		if (after === undefined) gone++;
+		else if (was === undefined) added++;
+		else moved++;
+	}
+	return { k, gone, added, moved };
+}

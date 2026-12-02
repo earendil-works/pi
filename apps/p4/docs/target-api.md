@@ -871,9 +871,12 @@ Its things stay: their rows, ticks and the plugin's store data. Holders wait (`n
 `unavailable` with `uninstalled`. Its things drop out of interface lists (they can't be used) and stay as unavailable
 rows in plain lists, shown only to callers who may see them. Who may see them is answered as before the kind went:
 at each registration the things store records the kind's ticks (whom each is for, the ticks each gives, its guests'
-defaults, how several of its things stack) beside its summary's form, and answers the kind's things by that record
-while no plugin registers the kind, at version 0, also across restarts; a kind never registered on the store has no
-record, and its stored tick rows count for nobody. A delete meanwhile waits for the kind's `deleted` hook.
+defaults, how several of its things stack) and its tick history (its contract's version, and what each tick of every
+older version became) beside its summary's form, and answers the kind's things by that record while no plugin
+registers the kind, at version 0, also across restarts: a stored tick row of an older version reads in the names its
+ticks became, one of a version the record lacks fails closed (a given one counts for nothing, a withheld one withholds
+every tick, as section 23 reads such rows); a kind never registered on the store has no record, and its stored tick
+rows count for nobody. A delete meanwhile waits for the kind's `deleted` hook.
 Reinstalling restores everything.
 
 | Interface | Kinds | What each kind supplies |

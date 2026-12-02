@@ -11,7 +11,9 @@
 // never the whole offer (a session's agent for every session the caller sees people in: tens of thousands), but a page
 // at a time along the session lines (those of workspace kinds that put in their named agent) newest first, or by
 // folded name from what is searched (the workspaces' ordered cache indexes), each line's agent checked by key, the walk
-// going on from where it stopped; "inviteGroup", the groups an invite from here may join (`list-rows.ts`).
+// going on from where it stopped; a name searched matches only the agents the reader may name (an agent offered but not
+// named is in the list unsearched only: its session's name is no field the reader sees); "inviteGroup", the groups an
+// invite from here may join (`list-rows.ts`).
 
 import type { Asks } from "./access-rules.ts";
 import type { Reads, WorkspaceLine } from "./caches.ts";
@@ -157,6 +159,8 @@ function agentRows(
 		const key = partyKey(party);
 		if (!r.rules.offers(offering, key)) continue;
 		const label = labelOf(r, party, who) ?? UNNAMED;
+		// The walk went by the session's own name; a reader who may not name it searched nothing it sees.
+		if (byName && label.unnamed) continue;
 		rows.push({ party, key, ...label, rank: byName ? 0 : -line.touchedAt });
 	}
 }
@@ -166,8 +170,12 @@ const UNNAMED = { label: "", unnamed: true, sort: "" } as const;
 /** A session line's place in a walk. */
 const cursorOf = ({ workspace, sort, touchedAt }: WorkspaceLine): PickCursor => ({ workspace, sort, touchedAt });
 
+// The two orders below restate the workspaces' ordered cache indexes' (`caches.ts`: `byName`, the folded name then the
+// key ascending; `byActivity`, the activity then the key, both descending): a walk's start and cursor are found in
+// those arrays by them, so they must agree (pinned by the picker's test).
+
 /** The order of a kind's lines by folded name (`byName`: the name, then the id). */
-function NAME_ORDER(a: PickCursor, b: PickCursor): number {
+export function NAME_ORDER(a: PickCursor, b: PickCursor): number {
 	return a.sort < b.sort
 		? -1
 		: a.sort > b.sort
@@ -180,7 +188,7 @@ function NAME_ORDER(a: PickCursor, b: PickCursor): number {
 }
 
 /** The order of a kind's lines newest first (`byActivity`: the activity, then the id, both descending). */
-function ACTIVITY_ORDER(a: PickCursor, b: PickCursor): number {
+export function ACTIVITY_ORDER(a: PickCursor, b: PickCursor): number {
 	if (a.touchedAt !== b.touchedAt) return b.touchedAt - a.touchedAt;
 	return a.workspace > b.workspace ? -1 : a.workspace < b.workspace ? 1 : 0;
 }

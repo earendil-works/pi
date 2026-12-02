@@ -267,8 +267,8 @@ export class AccessRules implements Asks {
 	 * anywhere below that workspace, they meet there too. Keyed reads of their member rows and lines.
 	 */
 	meetings(keys: readonly string[], party: string): ReadonlySet<string> {
-		const roots = this.#linesOf(keys);
-		const entries = this.#linesOf([party]);
+		const roots = [...this.#linesOf(keys)];
+		const entries = [...this.#linesOf([party])];
 		const meets = new Set<string>();
 		for (const root of roots) {
 			for (const entry of entries) {
@@ -464,16 +464,17 @@ export class AccessRules implements Asks {
 		return entries;
 	}
 
-	/** The lines of the workspaces the parties with keys `keys` are put in (gone ones left out). */
-	#linesOf(keys: readonly string[]): WorkspaceLine[] {
-		const lines: WorkspaceLine[] = [];
+	/**
+	 * The lines of the workspaces the parties with keys `keys` are put in (gone ones left out), read one at a time: a
+	 * caller that stops at the first that decides (`offers`) reads no other (a person put into thousands of sessions).
+	 */
+	*#linesOf(keys: readonly string[]): Generator<WorkspaceLine> {
 		for (const key of keys) {
 			for (const { workspace } of this.reads.members.index("byParty").get(key).values()) {
 				const line = this.reads.workspaces.get({ workspace });
-				if (line !== undefined) lines.push(line);
+				if (line !== undefined) yield line;
 			}
 		}
-		return lines;
 	}
 }
 

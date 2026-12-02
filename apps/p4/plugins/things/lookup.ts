@@ -1,9 +1,10 @@
 // The kinds as the things store reads them (one generation of the `ThingKinds` registry, with the interfaces' owners
 // installed with it): the rules' lookup (`KindsLookup`), each kind's ticks listed once, whom each is for a keyed read
 // of its data, never a scan per question. A kind no plugin registers now is read from its recorded ticks
-// (`kind-forms.ts`), if this store ever registered it: its things are answered as before it went, at version 0.
+// (`kind-forms.ts`), if this store ever registered it: its things are answered as before it went, at version 0, its
+// rows of older versions read through its recorded tick history.
 
-import type { TableItem } from "@earendil-works/p4/v1";
+import { type TableItem, tickMapping } from "@earendil-works/p4/v1";
 import type { TickFor } from "./contract.ts";
 import { WORKSPACE_KIND } from "./contract.ts";
 import { implementedName, type OwnerHistories } from "./interface.ts";
@@ -14,9 +15,19 @@ import type { KindsLookup } from "./rules.ts";
 import type { RecordedTicks } from "./tables.ts";
 import { WORKSPACE_ITEM } from "./workspace.ts";
 
+/**
+ * How a tick row written at a version of its kind reads now: `"current"` as written (the version in use, or a kind
+ * nobody declares, whose rows count for nobody), what each tick of its version became (a renamed tick's new name, a
+ * split's targets, none for a removed one; a name absent was no tick then), or `undefined` for a version its kind's
+ * history lacks (a code downgrade, a new base, a version no registration recorded), which fails closed.
+ */
+export type TickReading = "current" | ReadonlyMap<string, readonly string[]> | undefined;
+
 /** The kinds as the store reads them: the rules' lookup, and each kind's data. */
 export type Kinds = KindsLookup & {
 	info(kind: string): KindInfo | undefined;
+	/** How a row of kind `kind` written at `version` reads now (see `TickReading`). */
+	readingOf(kind: string, version: number): TickReading;
 	/** The registered interfaces' names, sorted (their owners installed with the kinds). */
 	readonly interfaces: readonly string[];
 };
@@ -71,6 +82,14 @@ export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>, owners
 			stackingOf: (kind) => table.get(kind)?.value.stacking ?? recorded(kind)?.stacking ?? "all",
 			interfaceOf: (kind) => implementedName(table.get(kind)?.value.interface, owners),
 			info: (kind) => table.get(kind)?.value,
+			readingOf: (kind, version) => {
+				const contract = table.get(kind)?.value.contract;
+				if (contract !== undefined)
+					return version === contract.version ? "current" : tickMapping(contract, version);
+				const kept = recorded(kind);
+				if (kept === undefined || version === kept.version) return "current";
+				return recordedHistory(kept).get(version);
+			},
 			interfaces,
 		};
 	};
@@ -88,6 +107,21 @@ function recordedKindTicks(kept: RecordedTicks): KindTicks {
 
 /** Each recorded kind's ticks as read, by the cache's record: let go with it. */
 const byRecord = new WeakMap<RecordedTicks, KindTicks>();
+
+/** A recorded kind's older versions, each with what its ticks became, made once per record. */
+function recordedHistory(kept: RecordedTicks): ReadonlyMap<number, ReadonlyMap<string, readonly string[]>> {
+	let history = historyByRecord.get(kept);
+	if (history === undefined) {
+		history = new Map(
+			kept.history.map(({ version, ticks }) => [version, new Map(ticks.map(({ name, now }) => [name, now]))]),
+		);
+		historyByRecord.set(kept, history);
+	}
+	return history;
+}
+
+/** Each recorded kind's history as read, by the cache's record: let go with it. */
+const historyByRecord = new WeakMap<RecordedTicks, ReadonlyMap<number, ReadonlyMap<string, readonly string[]>>>();
 
 /**
  * Declared ticks `declared` (each with whom it is for and the known ticks it gives directly) as the rules read them:
