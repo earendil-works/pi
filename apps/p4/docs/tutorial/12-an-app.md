@@ -27,7 +27,7 @@ fix she switches the skills from above off for that session only.
   View menu).
 - **The rail:** `useChildren`, World views registered by name (`defineWorldView`, `serveWorldViews`, `useWorldView`),
   `SessionMark`; and a third-party sidebar, "Active sessions", built from the same public API.
-- **Flat settings screens:** `SessionDefaultsKind`, reading the nearest, `useThings`' first row (met in chapter 11),
+- **Flat settings screens:** `SessionDefaultsKind`, reading the nearest, `useThings`' last row (met in chapter 11),
   writing to the one here, "Override here" and "Use inherited"; the management listing (`useManagedThings`) for the
   Context switches.
 
@@ -238,12 +238,12 @@ sequenceDiagram
   participant W as Server: Workspace (pi-mono)
   participant S as Server: things store
   P->>S: useThings(pi-mono, { of: SessionDefaultsKind })
-  S-->>P: rows: Coding's Defaults first (from: Coding); defaults { gpt-5.5, ... }
+  S-->>P: rows: Coding's Defaults last, the nearest (from: Coding); defaults { gpt-5.5, ... }
   rect rgb(255,244,229)
   P->>W: makeIn(pi-mono, SessionDefaultsKind, { input: { defaults: { ...shown, model } } })
   W->>S: commit: pi-mono's Defaults (one per workspace)
   end
-  S-->>P: live update: pi-mono's own comes first (from: null)
+  S-->>P: live update: pi-mono's own comes last (from: null)
   P->>W: later, "Use inherited": unlinkThing({ thing })
 ```
 
@@ -775,8 +775,8 @@ export function ProjectScreen({ project }: { project: string }) {
 /** The session defaults row: the nearest defaults' model, edited here, overridden here, or inherited. */
 function DefaultsRow({ level }: { level: string }) {
   const { t } = useMessages(messages);
-  const listed = useThings(level, { of: SessionDefaultsKind });              // whole, live, nearest first
-  const [found] = listed.kind === "ready" ? listed.rows : [];                // the nearest
+  const listed = useThings(level, { of: SessionDefaultsKind });              // whole, live, nearest last
+  const found = (listed.kind === "ready" ? listed.rows : []).at(-1);         // the nearest
   const own = found?.from === null ? found : undefined;                       // the one here
   const nearest = useThing(SessionDefaultsKind, level, found?.id);
   const defaults = useWatch(nearest.kind === "ready" ? withTicks(nearest.ref, "read")?.defaults : undefined);
@@ -830,10 +830,10 @@ function LoginsRow({ coding }: { coding: string }) {
 
 ```
 
-- **The nearest and the one here come from `useThings`:** its rows always come nearest first, ordered by the World (the
-  things linked here, then up the path; a page sorts them by name for display), so the first row is the nearest; it is
-  the one here when its `from` is `null` (ERNDL-1410's row shape: else the id of the workspace above). A nearer thing
-  the person isn't let in on doesn't show.
+- **The nearest and the one here come from `useThings`:** its rows always come nearest last, ordered by the World (from
+  the top of the path down, the things linked here last, as the harness holds them; a page sorts them by name for
+  display), so the last row is the nearest; it is the one here when its `from` is `null` (ERNDL-1410's row shape: else
+  the id of the workspace above). A nearer thing the person isn't let in on doesn't show.
 - **The one here** is where writing goes; "Override here" makes it, offered only when the rows have loaded and none
   is here.
   Because the kind allows one per workspace, two pages racing to override make one: the second make is refused in the
@@ -1069,7 +1069,7 @@ and its prompt section goes. Every other session keeps the skills.
 | `ReadAt`, `unread`, `SessionMark { row }` | the reader's read mark on a session, the unread condition, a session row's status mark |
 | `SessionDefaultsKind` | what a new session starts with; `stacking: "nearest"` |
 | `workspaceView(self, { view, title, View, route })` | a view on every workspace, of any workspace kind (a third-party sidebar) |
-| `useThings(workspace, { of: Kind })` | its rows nearest first: the one here (`from === null`), else the nearest above |
+| `useThings(workspace, { of: Kind })` | its rows nearest last: the last is the one here (`from === null`), else the nearest above |
 | `useManagedThings(workspace, filter)` | the management listing: bare rows for Hide, Link and Manage ticks holders |
 
 Next: [13 · Super Admin](13-super-admin.md), one view on every workspace, and setup agents.

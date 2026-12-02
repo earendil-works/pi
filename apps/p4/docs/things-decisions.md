@@ -1703,12 +1703,14 @@ builds it.
 ## The nearest and the one here from the things list (2026-12-02)
 
 201. DECIDED (Mario, 2026-12-02: "cancel the two issues we just talked about", then "guess we have a useThingsNearest?
-     or something? or an option on useThings?", and then: no option, the rows always come nearest first): **no nearest
-     or here helpers; the things list comes nearest first.** `useNearest`, `nearestOf`, `useHere` and `hereOf` go
+     or something? or an option on useThings?", then: no option, the rows always come nearest first, and then: nearest
+     last everywhere, one direction with the held things): **no nearest or here helpers; the things list comes nearest
+     last.** `useNearest`, `nearestOf`, `useHere` and `hereOf` go
      ([ERNDL-1248](https://linear.app/earendil/issue/ERNDL-1248) canceled). `useThings(workspace, { of: Kind })` and the
-     list object server code holds (`ThingsList`) always give their rows nearest first, ordered by the World: the things
-     linked here, then up the path, ties by key; a page sorts them by name for display. The first row is the nearest; it
-     is the one here when its `from` is `null` (ERNDL-1410's row shape). Rejected: a helper hook per question (item
-     194's rule), an `order` option, and the page walking its path rows to sort them. Known limit: a nearer thing the
-     reader isn't let in on doesn't show, so "set nearer by someone else" can't be shown; the server's own resolution is
-     unaffected.
+     list object server code holds (`ThingsList`) always give their rows nearest last, ordered by the World: from the
+     top of the path down, the things linked here last, ties by key, the same direction as the harness's held things and
+     the prompt's sections (general first, specific last); a page sorts them by name for display. The last row is the
+     nearest; it is the one here when its `from` is `null` (ERNDL-1410's row shape). Rejected: a helper hook per
+     question (item 194's rule), an `order` option, nearest first (two directions for one idea), and the page walking
+     its path rows to sort them. Known limit: a nearer thing the reader isn't let in on doesn't show, so "set nearer by
+     someone else" can't be shown; the server's own resolution is unaffected.

@@ -22,7 +22,7 @@ coding app's list of sessions) lists Deploy fix but not Rotate keys, and reading
 - **The agent thing's ticks:** Read, Send (every message; includes Read), Stop, Configure (`configure`: `setModel`,
   `moveLocation`, `setCompaction`), Archive subagents; private sessions (`shared: false`).
 - **Starting a session:** `makeIn` with the session's make input, start locations, the model picker
-  (`useNewSessionModels`, `ModelPicker`), the nearest defaults shown but not sent (`useThings`' first row), and handing
+  (`useNewSessionModels`, `ModelPicker`), the nearest defaults shown but not sent (`useThings`' last row), and handing
   the new session to the app, which opens it in its own route (chapter 12).
 - **Working in it:** the agent thing from `useThings(session, { of: AgentKind })`, `useSessionModels`, `Transcript`, the
   agent's `location_move`, and a tool card (`toolCard`).
@@ -358,8 +358,8 @@ export function NewSessionForm({ project, onMade }: { project: string; onMade: (
   const { t } = useMessages(messages);
   const models = useNewSessionModels(project);
   // The nearest defaults: the project's own, else the nearest above (chapter 12).
-  const listed = useThings(project, { of: SessionDefaultsKind });             // nearest first
-  const [nearest] = listed.kind === "ready" ? listed.rows : [];
+  const listed = useThings(project, { of: SessionDefaultsKind });             // nearest last
+  const nearest = (listed.kind === "ready" ? listed.rows : []).at(-1);
   const held = useThing(SessionDefaultsKind, project, nearest?.id);
   // The defaults the server will use, when the person may read them; undefined while loading or unreadable.
   const defaults = useWatch(held.kind === "ready" ? withTicks(held.ref, "read")?.defaults : undefined);
@@ -627,7 +627,7 @@ Everyone's Read and Send, in the same commit. Leo isn't present in S: it isn't i
 | `fixed`, `requires`, `showsPeople` in `making`'s answer | the things S comes with, in its own commit; checks redone before the commit; a private session |
 | `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()`; `Workspace.makeWorkspace({ kind, name, input })` | the page's make of a thing in any workspace; of a workspace right below one |
 | `useNewSessionModels(workspace)`, `useSessionModels(session)` | the models a new session would get, the models a session's agents get |
-| `useThings(workspace, { of: SessionDefaultsKind })` | the session defaults at and above, nearest first: the first shows what an untouched field becomes (chapter 12) |
+| `useThings(workspace, { of: SessionDefaultsKind })` | the session defaults at and above, nearest last: the last shows what an untouched field becomes (chapter 12) |
 | `ModelPicker { models, value, onChange? }` | picks a `ModelChoice`; read-only without `onChange` |
 | `useThings(session, { of: AgentKind })` | the session's agent thing (its one row) |
 | `MAIN_CONVERSATION`, `conversationKey(id)` | the main conversation's key; a Durable conversation id as the agent thing's key |

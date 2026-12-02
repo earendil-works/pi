@@ -1904,7 +1904,7 @@ Server code asks only the few questions it has (a caller's things of a kind or i
 | the people here and coming down (persons, groups, agent parties) | | `useWorkspacePeople(workspace)` | |
 | whom the caller may put in or give ticks here (persons and groups; or the sessions' agents), and the groups an invite from here may join (the picker, searched) | | `usePicker(workspace, { query, purpose: "people" \| "agents" \| "inviteGroup" })` | |
 | where one target sits, by id (a deep link) | | `useLocate({ workspace, thing?, person?, group?, under? })` | |
-| the nearest of a kind at or above, the one here | `ThingsList`'s first row (below) | `useThings(workspace, { of })`'s first row (below) | the held list, nearest first |
+| the nearest of a kind at or above, the one here | `ThingsList`'s last row (below) | `useThings(workspace, { of })`'s last row (below) | the held list, nearest last |
 | one thing's reference | `self.get(Kind.contract, { workspace, thing })` (a workspace: `self.get(Workspace, { workspace })`) | `useThing(Kind, workspace, thing)` (loading, denied or ready, section 5), `useWorkspace(workspace)` (the same) | `HeldThing.ref` |
 | the caller's topmost workspaces (filter: `archived`) | `rootsOf(self, caller)` *(reference)* | `useRoots(filter?)` | |
 | what a workspace offers to make | `Workspace.makes` | `useWatch(ws.makes)` | `session.makes` (ERNDL-1419, planned) |
@@ -1933,7 +1933,7 @@ Server code asks only the few questions it has (a caller's things of a kind or i
   holds one list object of `/v1` (`ThingsList`, `ManagedThingsList`, `LinkableList`, `ChildrenList`, `RootsList`,
   `PeopleList`, `PickerList`; their params the filters as names, `""` for none), whose rows a source keeps in the order
   `/v1` declares with them (`ThingRowOrder`, ...: hidden rows last, then `sort`, the id last; with ERNDL-1410,
-  planned, a thing list's rows come nearest first, below). Filters take a kind or interface token
+  planned, a thing list's rows come nearest last, below). Filters take a kind or interface token
   (`{ of: ModelProviderV1 }`); the hook sends the name. Big trees expand on demand: each open node holds
   its own `useChildren` and `useThings`.
 - **One visibility rule for every list:** hidden rows only for Hide holders there; guests see no other members; a row
@@ -2016,13 +2016,15 @@ Server code asks only the few questions it has (a caller's things of a kind or i
 - **Linkable:** let in on the thing where it is linked now, Link there (not hidden on the way), Link here. Bare rows
   never feed the link picker. `AddThing` offers linkable things with Link alone, without Make.
 - **The nearest and the one here come from `useThings`** (no helper hooks for them): its rows, and `ThingsList`'s,
-  always come nearest first ([ERNDL-1410 p4: the World's lists reshaped](https://linear.app/earendil/issue/ERNDL-1410),
-  planned): the things linked here, then up the path, ties by key; a page sorts them by name for display. In
+  always come nearest last ([ERNDL-1410 p4: the World's lists reshaped](https://linear.app/earendil/issue/ERNDL-1410),
+  planned), the same direction as the harness's held things and the prompt's sections (general first, specific last):
+  from the top of the path down, the things linked here last, ties by key; a page sorts them by name for display. In
   ERNDL-1410's row shape `from` is `null` for a thing linked here, else the id of the workspace above it comes from:
 
   ```ts
-  const listed = useThings(project, { of: SessionDefaultsKind });                     // whole, live, nearest first
-  const [nearest] = listed.kind === "ready" ? listed.rows : [];
+  const listed = useThings(project, { of: SessionDefaultsKind });                     // whole, live, nearest last
+  const rows = listed.kind === "ready" ? listed.rows : [];
+  const nearest = rows.at(-1);
   const here = nearest?.from === null ? nearest : undefined;                          // the one linked here
   ```
 
@@ -2320,7 +2322,7 @@ plugin changes them on every open page.
 
 | Hook | What |
 |---|---|
-| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `useLinkable`, `useChildren`, `useWorkspacePeople`, `usePicker`, `useLocate`, `useWorldView`, `useThingAs`, `useRoots`, `useMakeIn` | sections 8, 14 (the nearest and the one here: `useThings`' first row); `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5); a workspace reference's `info` is `{ workspace, name, kind, parent: Origin \| null, app, view, showsThings, showsPeople }` (section 8; `app` goes with ERNDL-1409, planned) |
+| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `useLinkable`, `useChildren`, `useWorkspacePeople`, `usePicker`, `useLocate`, `useWorldView`, `useThingAs`, `useRoots`, `useMakeIn` | sections 8, 14 (the nearest and the one here: `useThings`' last row); `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5); a workspace reference's `info` is `{ workspace, name, kind, parent: Origin \| null, app, view, showsThings, showsPeople }` (section 8; `app` goes with ERNDL-1409, planned) |
 | `usePathRows(target)`, `useDescendants(workspace, { kinds })`, `useApps()` | with [ERNDL-1409](https://linear.app/earendil/issue/ERNDL-1409) (planned): a target's path rows (`loading`, `denied`, or `{ rows, end }`, `end` the thing's, person's or group's name), through `Locate` held with `useHeld`, shared by the page host, breadcrumb and View menu; an anchored app's roots below a workspace (`DescendantsList`, section 14); the registered apps (`Apps`, section 21) |
 | `useSessionModels`, `useNewSessionModels`, `useMachines` | sections 14, 20 (no `useSessionRows` or `useSessionRowsOf`: a sidebar reads World views, section 20; [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned) |
 | `useWhoMay`, `usePerson` *(reference)*, `useGroup`, `useMe`, `usePreference` | sections 10, 11, 16 |
@@ -2796,8 +2798,9 @@ The app shows one settings screen per level: Coding, a project, a session. Each 
 
 ```tsx
 // a project's session defaults row
-const listed = useThings(project, { of: SessionDefaultsKind });   // nearest first (section 14); ERNDL-1410's rows
-const [nearest] = listed.kind === "ready" ? listed.rows : [];     // labelled with FromLabel by its `from`
+const listed = useThings(project, { of: SessionDefaultsKind });   // nearest last (section 14); ERNDL-1410's rows
+const rows = listed.kind === "ready" ? listed.rows : [];
+const nearest = rows.at(-1);                                      // labelled with FromLabel by its `from`
 const here = nearest?.from === null ? nearest : undefined;
 const held = useThing(SessionDefaultsKind, project, here?.id);
 const set = held.kind === "ready" ? withTicks(held.ref, "edit") : undefined;   // edit: set.set({ defaults }, ctx)
@@ -3659,7 +3662,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? }) → { thing }` on each host (the wire method `Workspace.makeThing`; a workspace kind's `Workspace.makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `requires`, `without`, `showsPeople` and `fixed` |
 | `Made.workspace` (the parent, for a workspace) | `making({ workspace /* the new one */, parent })`, naming the workspace's fixed things, made in its own make commit; no workspace `made`, no seeds |
 | `putParty`/`removeParty`, `createInvite`, `makeGroup` spread over `ThingsStore`, `Workspace` | the page's verbs on `Workspace` and `Group` (`invite` with `role`); the server writes behind them internal to the things plugin |
-| `thingsOfKind`, `WorkspaceChildren`, `WorkspaceContents`, `Roots`, `UsableMachines`, unpaged | `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `Machines` (the nearest and the one here: `useThings`' first row); paged through the index |
+| `thingsOfKind`, `WorkspaceChildren`, `WorkspaceContents`, `Roots`, `UsableMachines`, unpaged | `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `Machines` (the nearest and the one here: `useThings`' last row); paged through the index |
 | `SessionRow` per session; pins in the sessions store | World views over session rows (row facts and `SessionSummary`); read marks and pins are marks; no shell rows: presence shows a session's activity, a private session hides it ([ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned; the earlier target had `SessionRows` and `SessionRowsOf`, never built) |
 | one generic tool call view | `toolCard`, a parked state, code mode's card |
 | things with no people tick invisible to their managers | the management listing: bare rows for Hide, Link and Manage ticks holders, Who may for Manage ticks holders |
