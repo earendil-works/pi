@@ -8,7 +8,7 @@ import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { byEq, local, method, obj, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
-import { defineTable, eq, openStore, sqliteBackend } from "../../src/store/index.ts";
+import { and, defineTable, eq, openStore, sqliteBackend } from "../../src/store/index.ts";
 
 // 1. Two tables a rule reads together: who is a member of a workspace, and what each member may do there.
 const Members = defineTable("members", {
@@ -45,10 +45,9 @@ const plugin = defineFacet((h) => {
 		// members' change alone while the same commit's ticks are still to come.
 		self.subscribeCommit((commit) => {
 			const changed = commit.changes(cachedMembers).length + commit.changes(cachedTicks).length;
-			const may = [...cachedTicks.index("of").get("family", "ann").values()].map((row) => row.tick).sort();
-			memos.push(
-				`rows changed: ${changed}; ann may: ${may.join(", ") || "nothing"} (members: ${cachedMembers.size})`,
-			);
+			const may = (workspace: string) =>
+				[...cachedTicks.index("of").get(workspace, "ann").values()].map((row) => row.tick).join(", ") || "nothing";
+			memos.push(`rows changed: ${changed}; ann may: ${may("family")} in family, ${may("work")} in work`);
 		});
 
 		return {
@@ -59,11 +58,11 @@ const plugin = defineFacet((h) => {
 				}, ctx);
 				return null;
 			},
-			// One commit that changes both tables: the member goes, and every tick of theirs with them.
+			// One commit that changes both tables: the member goes, and every tick of theirs in that workspace with them.
 			remove: async ({ workspace, person }, ctx) => {
 				await self.tx(async (tx) => {
 					tx.delete(members, { workspace, person });
-					tx.deleteWhere(ticks, (t) => eq(t.person, person));
+					tx.deleteWhere(ticks, (t) => and(eq(t.workspace, workspace), eq(t.person, person)));
 				}, ctx);
 				return null;
 			},
@@ -76,9 +75,10 @@ const host = createHost({ store, onError: console.error });
 await host.load([{ name: "example", facet: plugin }], context);
 const people = await host.get(People, {}, context);
 
-// 4. Each commit: one call, with both tables' changes.
+// 4. Each commit: one call, with both tables' changes. Removing Ann from Family keeps what she may do in Work.
 await people.add({ workspace: "family", person: "ann", tick: "edit" }, context);
 await people.add({ workspace: "family", person: "ann", tick: "share" }, context);
+await people.add({ workspace: "work", person: "ann", tick: "share" }, context);
 await people.remove({ workspace: "family", person: "ann" }, context);
 for (const [at, memo] of memos.entries()) console.log(`4.${at + 1} ${memo}`);
 
