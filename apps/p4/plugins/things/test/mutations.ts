@@ -4060,8 +4060,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249 r1: the Link list never offers a fixed thing",
 		file: `${T}/list-rows.ts`,
-		find: "if (row === undefined || row.fixed || !matches(row.sort, words)) return undefined;",
-		replace: "if (row === undefined || !matches(row.sort, words)) return undefined;",
+		find: "if (row === undefined || row.fixed) return undefined;",
+		replace: "if (row === undefined) return undefined;",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{

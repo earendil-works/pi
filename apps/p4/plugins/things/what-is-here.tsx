@@ -169,13 +169,7 @@ function ThingRow({
 				)}
 			</span>
 			{row.fixed ? (
-				<LockIcon
-					aria-label={t("fixed")}
-					className={styles.lock}
-					data-things-fixed={row.thing}
-					role="img"
-					size={16}
-				/>
+				<LockIcon aria-label={t("fixed")} className={styles.lock} data-things-fixed={row.id} role="img" size={16} />
 			) : null}
 			{row.letIn ? null : <span className={styles.from}>{t("notLetIn")}</span>}
 			{row.available ? null : <span className={styles.from}>{t("notAvailable")}</span>}

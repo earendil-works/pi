@@ -13,7 +13,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import {
-	ChildrenList,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	contribute,
@@ -934,10 +933,10 @@ describe("things a workspace is made with", () => {
 		let fixture = "";
 		await w.host.root(
 			async (ctx) => {
-				const list = await ctx.get(ChildrenList, { workspace: team, view: "screen", archived: false, kinds: "" });
+				const held = await ctx.get(Workspace, { workspace: team });
 				const seen: string[][] = [];
-				(await list.list.watch(ctx)).start(async (call) => {
-					if (call.kind === "value") seen.push(call.value.rows.map(({ workspace }) => workspace));
+				(await held.children.watch(ctx)).start(async (call) => {
+					if (call.kind === "value") seen.push(call.value.rows.map(({ id }) => id));
 				});
 				secret = await room(team, ada, false, "Secret");
 				fixture = String(thingsOf(Fixture.name)[0]?.thing);
@@ -958,7 +957,7 @@ describe("things a workspace is made with", () => {
 				// A shared room made after it shows: every value Leo's list held, through both commits, lacks the secret
 				// one, and the shared one was seen.
 				const shared = await room(team, ada);
-				await until(list.list, (value) => value.rows.length === 1, within("the shared room", ctx));
+				await until(held.children, (value) => value.rows.length === 1, within("the shared room", ctx));
 				assert.ok(
 					seen.every((ids) => !ids.includes(secret)),
 					JSON.stringify(seen),
