@@ -562,6 +562,27 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
+	public void AShowSentSinceAnswersAMissedScriptToo() => TestThread.Run(thread =>
+	{
+		// Astra, the fixes' review of round 6: navigation 2 commits while 3 is under way and its show fails (missed); 3
+		// ends as a download and the show that asks 2's document again is answered; the next download sent one more.
+		SignInAndShow();
+		view.Stamp = () => model.Sending;
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.NavigationStarting(3, Link.ToString(), ByPage);
+		model.ContentLoading(2, errorPage: false);
+		model.ScriptFailed(new OperationCanceledException("aborted"), view.Asked[^1]);
+		model.NavigationCompleted(3, unreachable: false);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+		int asked = view.Asked.Count;
+		model.NavigationStarting(4, Link.ToString(), ByPage);
+		model.NavigationCompleted(4, unreachable: false);
+		thread.Drain();
+		Assert.AreEqual(asked, view.Asked.Count, "no show for a script the show since answered");
+	});
+
+	[TestMethod]
 	public void AFailureAgainBeforeAPageWasShownEndsTheApp() => TestThread.Run(thread =>
 	{
 		// No loop of sign-ins; the app ends through the view (Opus, the Polish re-review: thrown into WebView2's

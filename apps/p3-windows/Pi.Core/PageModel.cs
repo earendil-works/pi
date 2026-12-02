@@ -150,9 +150,6 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// <summary>The generation in which a failed script made the model ask the document again, if any.</summary>
 	int? askedAfterFailure;
 
-	/// <summary>The generation the latest show was sent in (the latest counted in <see cref="showsSent"/>).</summary>
-	int? showGeneration;
-
 	/// <summary>
 	/// The generation of a script that failed while a navigation was under way: its document is asked again at the
 	/// navigation's end if it is still there.
@@ -324,7 +321,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// Sent before the latest show to this document, whatever it was sent for: superseded by it (the show carried the
 		// current values, and the page may have answered it since; its own failure counts), whatever navigation came
 		// between.
-		if (showGeneration == generation && sent.Shows < showsSent) return;
+		if (sent.Shows < showsSent) return;
 		// WebView2 aborts a script when a navigation starts or while one is under way: the commit that comes asks its own
 		// document; a navigation that ends without one leaves this document, which is asked again then, or now if it
 		// ended before the failure came (one under way when the script was sent, or started since). Either way a fresh
@@ -361,11 +358,14 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		return number;
 	}
 
-	/// <summary>Sends the show numbered <paramref name="number"/> to the document there, counted.</summary>
+	/// <summary>
+	/// Sends the show numbered <paramref name="number"/> to the document there, counted; a script missed while a
+	/// navigation was under way needs no show of its own any more.
+	/// </summary>
 	void SendShow(long number)
 	{
 		showsSent++;
-		showGeneration = generation;
+		missed = null;
 		view.AskForReady(number);
 	}
 

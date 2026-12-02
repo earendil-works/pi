@@ -16,15 +16,15 @@ public sealed class CrashLineTests
 		InvalidOperationException error;
 		try
 		{
-			throw new InvalidOperationException("failed to load https://pi.example/_p3/owner?t=secret");
+			throw new InvalidOperationException("failed to load https://pi.example/_p3/owner?t=zq7tokenzq7");
 		}
 		catch (InvalidOperationException thrown)
 		{
 			error = thrown;
 		}
 		string line = CrashLine.Of(error, At);
-		Assert.IsFalse(line.Contains("secret"), line);
-		Assert.IsFalse(line.Contains("owner"), line);
+		// A marker of the link's own: the frame's file path may hold any common word (Astra, the fixes' review).
+		Assert.IsFalse(line.Contains("zq7"), line);
 		StringAssert.StartsWith(
 			line, "2026-12-02T18:00:00.0000000+00:00 System.InvalidOperationException 0x80131509 at ");
 		StringAssert.Contains(line, nameof(AnErrorsMessageNeverReachesTheLine));

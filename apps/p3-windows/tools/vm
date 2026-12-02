@@ -462,11 +462,15 @@ exit \$LASTEXITCODE" | tr -d '\r'
 # so a command for one VM never reaches the other's page and never cuts the other's tunnel.
 tunnel() {
 	case $TARGET in qemu) DEVTOOLS_MAC=9222 ;; parallels) DEVTOOLS_MAC=9223 ;; esac
-	if ! pgrep -qf "ssh -i $KEY .* -p $PORT $USER_NAME@$HOST .*-L $DEVTOOLS_MAC:127.0.0.1:$DEVTOOLS_PORT"; then
-		# Only this script's tunnel on this target's port, to an address the VM no longer has.
-		pkill -f "ssh -i $KEY .*-L $DEVTOOLS_MAC:" || true
-		"${SSH[@]}" -f -N -o ExitOnForwardFailure=yes -L "$DEVTOOLS_MAC:127.0.0.1:$DEVTOOLS_PORT"
-	fi
+	local ours="ssh -i $KEY .* -p $PORT $USER_NAME@$HOST .*-L $DEVTOOLS_MAC:127.0.0.1:$DEVTOOLS_PORT" pid
+	pgrep -qf "$ours" && return
+	# Only this script's tunnels on this target's port that go to an address the VM no longer has: one to the right
+	# address may be another command's, just made.
+	for pid in $(pgrep -f "ssh -i $KEY .*-L $DEVTOOLS_MAC:" || true); do
+		command ps -o command= -p "$pid" | grep -qF -- "-p $PORT $USER_NAME@$HOST " || kill "$pid" 2>/dev/null || true
+	done
+	# Another command may bind the port first: its tunnel serves this one too.
+	"${SSH[@]}" -f -N -o ExitOnForwardFailure=yes -L "$DEVTOOLS_MAC:127.0.0.1:$DEVTOOLS_PORT" || pgrep -qf "$ours"
 }
 
 cmd=${1:-}
