@@ -159,9 +159,8 @@ export function usePicker(
 
 /**
  * A registered World view's rows as the caller sees them under `scope` (`ViewList`, sending the view's name): its
- * screen's `since` (0 when left out) and `keep` (none), sent as calls whenever they change and again at every hold that
- * becomes live (its source keeps them, and a restart begins at none): the first live hold sends only what differs from
- * none.
+ * screen's `since` (0 when left out) and `keep` (none), sent as calls whenever they change and again whenever the hold
+ * is live after it was not (its source keeps them, and a new one begins at none): only what differs from none.
  */
 export function useWorldView(
 	worldView: Pick<WorldView, "name">,
@@ -171,19 +170,21 @@ export function useWorldView(
 	const view = useView(options);
 	const hold = useThingHold<typeof ViewList>(ViewList, { view, worldView: worldView.name, scope });
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
-	// The reference's state as the hold read it: a new live state is a hold that became live (a reload, a reconnect).
+	// The reference's state as the hold read it: live again after it was not (a reconnect, a rebind) is a hold whose
+	// source may be new (Chord's live state is one object, so the step through another state is what tells it).
 	const state = hold.kind === "ready" ? hold.state : undefined;
 	const since = options.since ?? 0;
 	const keep = options.keep ?? NONE;
-	const sent = useRef<{ readonly state: unknown; readonly since: number; readonly keep: readonly string[] }>(
-		undefined,
-	);
+	// What the source of the hold live now was sent; none while it is not live.
+	const sent = useRef<{ readonly since: number; readonly keep: readonly string[] }>(undefined);
 	useEffect(() => {
-		if (ref === undefined || state?.kind !== "live") return;
-		const last = sent.current;
+		if (ref === undefined || state?.kind !== "live") {
+			sent.current = undefined;
+			return;
+		}
 		// A hold live anew reads a source that has none: what differs from none is sent again.
-		const known = last !== undefined && last.state === state ? last : UNSENT;
-		sent.current = { state, since, keep };
+		const known = sent.current ?? UNSENT;
+		sent.current = { since, keep };
 		// Never cancelled: each value sent is the screen's until the next (a call cut off would leave the source behind).
 		const failed = (error: unknown) =>
 			reportError("things: a World view's screen failed to follow", error, BACKGROUND_CONTEXT);
@@ -197,7 +198,7 @@ export function useWorldView(
 const NONE: readonly string[] = [];
 
 /** What a World view's source has before anything is sent: no `since`, no `keep`. */
-const UNSENT = { state: undefined, since: 0, keep: NONE } as const;
+const UNSENT = { since: 0, keep: NONE } as const;
 
 /** Whether two id lists are the same, in order (no text built to compare them). */
 function sameIds(a: readonly string[], b: readonly string[]): boolean {

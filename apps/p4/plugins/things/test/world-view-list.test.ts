@@ -294,6 +294,36 @@ describe("the order a row carries", () => {
 	});
 });
 
+describe("a screen re-pointed while its source attaches", () => {
+	it("resolves at the new key: a `since` sent while the World's view was being attached is the one its rows show", async (t: TestContext) => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		await session(team, "Old", 10);
+		await session(team, "New", 20);
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(
+					ViewList,
+					{ view: "screen", worldView: Recent.name, scope: team },
+					{ readyTimeout: 500 },
+				);
+				// The World attaching the source's first view: the screen's `since` arrives before that attachment resolves.
+				const attach = engine.attachView.bind(engine);
+				t.mock.method(engine, "attachView", async (...args: Parameters<typeof engine.attachView>) => {
+					const attached = await attach(...args);
+					await ref.since(15, ctx);
+					return attached;
+				});
+				(await ref.list.watch(ctx)).start(async () => {});
+				await until(ref.list, (list) => list?.rows.length === 1, within("the new key's rows", ctx));
+				assert.deepEqual(names(ref.list.value.rows), ["New"]);
+			},
+			context,
+			{ principal: ann.principal },
+		);
+	});
+});
+
 describe("a screen across its objects' restart", () => {
 	it("keeps its kept rows and its window's end when its `since` and `keep` are sent again on the hold live anew", async () => {
 		const team = await plain(pi, "Team");

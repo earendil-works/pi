@@ -1056,6 +1056,44 @@ describe("views, counted", () => {
 			view.rows.map((ref) => view.project(ref).id),
 			["t1-@p1", "t10@p1", "t1@p1"],
 		);
+		// One more placed by a settle's search (no build): "t1@p0" after "t10@p1", "t1-@p0" first.
+		await write((tx) => {
+			for (const thing of ["t1@", "t1-a"]) {
+				put.board(tx, thing, "p1");
+				tx.update(tables.things, { thing }, { name: "same" });
+			}
+		});
+		assert.deepEqual(
+			view.rows.map((ref) => view.project(ref).id),
+			["t1-@p1", "t1-a@p1", "t10@p1", "t1@@p1", "t1@p1"],
+		);
+	});
+
+	// D662: a missing number is its own order field, so it sorts last either way.
+	it("carries a missing number as its own field: last ascending, and so in its projected order too", async (t) => {
+		const { world, write, put, tables } = await setUp(t);
+		await write((tx) => {
+			sessionsIn(put, tx, "p1", ["aa", "bb", "cc"]);
+			tx.update(tables.workspaces, { workspace: "aa" }, { summary: { answeredAt: 5 }, summaryVersion: 1 });
+			tx.update(tables.workspaces, { workspace: "cc" }, { summary: { answeredAt: 1 }, summaryVersion: 1 });
+		});
+		const view = world.views.open("answered-asc", {
+			viewer: { kind: "person", person: "owner" },
+			of: { kind: "kinds", kinds: [Session.name] },
+			under: "p1",
+			depth: "here",
+			sort: [{ by: "summary", field: "answeredAt", dir: "asc" }],
+		});
+		const projected = view.rows.map((ref) => view.project(ref));
+		assert.deepEqual(
+			projected.map(({ id, m1, n1 }) => [id, m1, n1]),
+			[
+				["cc", false, 1],
+				["aa", false, 5],
+				["bb", true, 0],
+			],
+		);
+		assert.ok(projected.every((row, i) => i === 0 || ViewRowOrder.compare(projected[i - 1]!, row) < 0));
 	});
 
 	// The place key per viewer (round 4, Opus S2): a person's comparisons read their memoized key of a container.

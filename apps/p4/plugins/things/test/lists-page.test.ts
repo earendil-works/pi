@@ -19,6 +19,7 @@ import {
 	type Reference,
 	SIGN_IN_STORAGE,
 } from "@earendil-works/p4/v1";
+import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, Browser, type OpenedPage } from "@earendil-works/p4/v1/testing";
 import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
 import { eventually } from "../../../test/until.ts";
@@ -228,6 +229,31 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			const held = after.findIndex((frame) => frame.kind === "hold" && frame.contract === "things.view-list");
 			assert.ok(held >= 0);
 			assert.ok(after.slice(held).filter((frame) => frame.kind === "call").length >= 2);
+			// The page's links dropped (as a revoke does), the same document: its list object and source end on the
+			// server (no linger), and the hold live anew sends `since` and `keep` again to the new source.
+			const person = w.party.kind === "person" ? w.party.person : "";
+			const signIn = await w.page.server.host.root(
+				async (ctx) =>
+					(await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person }, 10, ctx)).items[0]!.id,
+				context,
+			);
+			const dropped = (await sentFrames(w.page)).length;
+			(await w.page.server.host.registry(ServerRuntime, context)).value.closeLinks(signIn);
+			// The hold made anew, then its two calls after it.
+			const since = await eventually(
+				async () => {
+					const frames = (await sentFrames(w.page)).slice(dropped);
+					const at = frames.findIndex((frame) => frame.kind === "hold" && frame.contract === "things.view-list");
+					return at < 0 ? -1 : frames.slice(at).filter((frame) => frame.kind === "call").length;
+				},
+				(calls) => calls >= 2,
+			);
+			assert.ok(since >= 2);
+			// Only the kept ones, through the end the list kept (its first source's page of 50), then the rest by `more`.
+			const odd = JSON.stringify(ids.filter((_, i) => i % 2 === 1));
+			await shows(w.page, `a.kind === "ready" && a.rows.every((row) => !${odd}.includes(row.id))`);
+			if ((await answer(w.page)).moreAfter === true) await w.page.browser.click("[data-more]");
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 30 && a.moreAfter === false`);
 		});
 	});
 

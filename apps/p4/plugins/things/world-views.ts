@@ -571,9 +571,9 @@ export class Views implements WorldReads {
 	/**
 	 * A line gone (a cut: its lines below stay cached until the removal's clear sweeps them): every view scoped at it
 	 * or below is built again, and the lines below and the links at it and below leave every view above, in this
-	 * commit; the place names at and below it are forgotten (a line put back may come under another name; none is read
-	 * again while it is gone, since no view admits a row below a cut line). The walk is the subtree's lines and links:
-	 * what leaves the views.
+	 * commit. Its place keys are forgotten as a change of who is present at it (`#lines`: a container gone reaches every
+	 * viewer at and below it; a leaf's key is kept by nobody). The walk is the subtree's lines and links: what leaves the
+	 * views.
 	 */
 	#cut(
 		line: WorkspaceLine,
@@ -583,7 +583,6 @@ export class Views implements WorldReads {
 	): void {
 		const below = [...this.c.workspaces.index("under").get(line.pathText).values()];
 		for (const at of [line, ...below]) {
-			this.#forget(at.workspace);
 			for (const view of this.#here.get(at.workspace) ?? []) rebuild(view);
 			for (const view of this.#deep.get(at.workspace) ?? []) rebuild(view);
 			if (at !== line) {

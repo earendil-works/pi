@@ -507,7 +507,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a pass tells the first touched row held, its record the same or not",
 		file: `${T}/world-view.ts`,
-		find: "\t\t\t\tif (!touch.swap) first = Math.min(first, at);\n",
+		find: "\t\t\t\tif (!touch.swap) touchedHeld = true;\n",
 		replace: "",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
@@ -521,7 +521,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a container that lost its last child has its names read anew",
 		file: `${T}/world-views.ts`,
-		find: '\t\t\t\tif (after === undefined && this.c.workspaces.index("children").get(line.parent).size === 0) {\n\t\t\t\t\tthis.#paths.delete(line.parent);\n\t\t\t\t}\n',
+		find: '\t\t\t\tif (after === undefined && this.c.workspaces.index("children").get(line.parent).size === 0) {\n\t\t\t\t\tthis.#forget(line.parent);\n\t\t\t\t}\n',
 		replace: "",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
@@ -606,8 +606,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a mass change settles in one pass (k log2 n against n)",
 		file: `${T}/world-view.ts`,
-		find: "\t\tif (k * Math.log2(n + 1) > n) return this.#pass();\n",
-		replace: "",
+		find: "\t\tif (k * Math.log2(n + 1) > n) this.#pass();\n\t\telse this.#oneByOne(befores);\n",
+		replace: "\t\tthis.#oneByOne(befores);\n",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{
@@ -2893,13 +2893,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{
-		rule: "a cut forgets the place names at and below it, in its walk",
-		file: `${T}/world-views.ts`,
-		find: "\t\t\tthis.#paths.delete(at.workspace);\n",
-		replace: "",
-		tests: [`${T}/test/world-views.test.ts`],
-	},
-	{
 		rule: "a check reads no line below its target's path",
 		file: `${T}/access-rules.ts`,
 		find: "\t\tconst access = computed?.access ?? GONE;\n",
@@ -3425,8 +3418,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "useWorldView sends its since and keep again at a hold live anew (in a browser)",
 		file: `${T}/lists-page.ts`,
-		find: "const known = last !== undefined && last.state === state ? last : UNSENT;",
-		replace: "const known = last ?? UNSENT;",
+		find: "\t\t\tsent.current = undefined;\n\t\t\treturn;",
+		replace: "\t\t\treturn;",
 		tests: [`${T}/test/lists-page.test.ts`],
 	},
 	...MOVED_IN,
