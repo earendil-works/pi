@@ -906,7 +906,7 @@ views, the workspaces below they are present in, and the things there they are l
 | Tick | Gives (on `Workspace`) |
 |---|---|
 | **Make** (`@make:<kind>` for a thing kind or a workspace kind, `@make:<interface>`, `@make:*`) | entries in `makes`, and `makeThing` and `makeWorkspace` (through the contract's internal tick `make`, granted while `makes` is not empty; it is not stored and not shown in Who may, whose Make column stands for the `@make:` rows) |
-| **Link** (`link`) | `linkThing`, `unlinkThing` (the last link deletes the thing), `moveThing` (below; things only: moving a workspace is still open, decision 79 and [ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343)), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree) and `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below) |
+| **Link** (`link`) | `linkThing`, `unlinkThing` (the last link deletes the thing), `moveThing` (below), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree) and `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below) |
 | **Hide** (`hide`) | `hideThing({ thing, shown })` for things from above, `setShowsThings` (the default for things from above: What is here's "show things from above" switch); hidden rows in lists |
 | **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` (a thing's "Opens with" in its Settings view) for things linked here and workspaces right below |
 | **Manage people** (`managePeople`) | `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`; the picker (`usePicker`, section 14), which Manage ticks opens too |
@@ -935,11 +935,11 @@ workspaces](https://linear.app/earendil/issue/ERNDL-1343)), so there is no `move
 - **Moving is one commit:** `moveThing({ thing, from, without? })`, on the destination's `Workspace`, given by its Link
   tick, removes the link at `from` with that link's grants and links the thing here with the kind's default ticks minus
   `without` (as `linkThing`). The commit checks Link at both ends, the caller let in on the thing at `from`, the thing
-  not hidden on the way, not fixed, not linked here already, a `stacking: "nearest"` kind's one per workspace, and that
-  it is no workspace (refused `invalid`: moving a workspace is still open, decision 79 and [ERNDL-1343 p4: moving
-  workspaces](https://linear.app/earendil/issue/ERNDL-1343)). The thing never passes through zero links, so no `deleted`
-  hook runs; a refusal leaves it where it was. A kind with `workspaces: "many"` is offered Move here or Link here, a
-  `"one"` kind just moves.
+  not hidden on the way, not fixed, not linked here already, and a `stacking: "nearest"` kind's one per workspace. The
+  thing never passes through zero links, so no `deleted` hook runs; a refusal leaves it where it was. A kind with
+  `workspaces: "many"` is offered Move here or Link here, a `"one"` kind just moves.
+- **Moving a workspace** is not offered: still open, things-decisions 79 and [ERNDL-1343 p4: moving
+  workspaces](https://linear.app/earendil/issue/ERNDL-1343).
 - **Method names differ from tick names** (section 3, "Names are unique"): the Link, Hide and Rename ticks are `link`,
   `hide`, `rename`; the methods they give are `linkThing`, `unlinkThing`, `hideThing`, `renameThing`; the internal ticks
   `make` and `request` give `makeThing` and `requestThing`.
@@ -3398,8 +3398,8 @@ What is still to decide, with whom, and the problem each decision solves.
 | a kind's `kind.ts`; another plugin's kind imported by path | `contract.ts`; built-in kinds through `/v1` (every one is promised), a third-party kind as a pinned dependency |
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
 | `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`, tick rows read through `tickMapping` |
-| `create.input`, the hook `create`, `ThingParts`' `Create` | make naming: `input`, the hooks `making` (before the commit) and `made` (thing kinds; [ERNDL-1249](https://linear.app/earendil/issue/ERNDL-1249), planned: on main workspace kinds still have `made` and `resolved`), `makeThing`, the page part `Make` (`MakeProps`) |
-| `Workspace.link`, `unlink`, `hide`, `rename`, `make` | `linkThing`, `unlinkThing` (with an optional `expect`, answering `removed` or `deleted`), `hideThing`, `renameThing`, `makeThing`, and the new `requestThing` and `moveThing` (method names differ from tick names) |
+| `create.input`, the hook `create`, `ThingParts`' `Create` | make naming: `input` (and `resolved`), the hooks `making` (before the commit) and `made`, `makeThing`, the page part `Make` (`MakeProps`) |
+| `Workspace.link`, `unlink`, `hide`, `rename`, `make` | `linkThing`, `unlinkThing` (with an optional `expect`, answering `removed` or `deleted`), `hideThing`, `renameThing`, `makeThing`, and the new `requestThing` and `moveThing` (method names differ from tick names), for things; a workspace right below is removed by `removeWorkspace({ workspace })` and archived by `archiveWorkspace({ workspace, archived })` (a workspace is no thing) |
 | the agent thing's Archive tick, `setArchived`, the sessions store's `archivedAt` | archived is a workspace's: `archiveWorkspace({ workspace, archived })` on the parent's `Workspace` behind Link, unreadable until restored, `Things.archivedOf` (section 8) |
 | the things store's `pending` table and its runners | persisted jobs of the things store: `things.retire`, `things.remove`, `things.gone`, `things.sign-out`, and a make's `things.making` and `things.made` (sections 4, 23) |
 | no requests, approvals, vault, preferences | sections 12, 13, 15, 16 |

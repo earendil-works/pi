@@ -304,8 +304,7 @@ export class TreeWrites {
 	 * Moves `thing` from `from`, where it is linked, to `workspace` in one write (target §8): the link at `from` goes
 	 * with its tick rows, the thing is linked here with its kind's default ticks but those `without` names, its link
 	 * count stays (it never passes through zero links: no `deleted` hook runs). Refused (`invalid`, nothing written):
-	 * no link at `from` (a workspace among them: it is placed by its parent, never linked, so moving one is refused:
-	 * still open, decision 79 and ERNDL-1343), linked here already, a second nearest-stacking thing here.
+	 * no link at `from`, linked here already, a second nearest-stacking thing here.
 	 */
 	async move(
 		tx: Tx,
@@ -635,7 +634,6 @@ export function makeWorkspaceRefusal(
  * one-workspace kind linked elsewhere, a second nearest-stacking thing here; linked here already is no refusal.
  */
 export function linkRefusal(c: Reads, kinds: TreeKinds, { workspace, thing }: LinkArgs): void {
-	// A workspace has no row here: it is placed by its parent, never linked.
 	const row = c.things.get({ thing });
 	if (row === undefined) throw invalid("args", `things: no thing ${thing}`);
 	const item = kinds.kind(row.kind);
@@ -648,8 +646,8 @@ export function linkRefusal(c: Reads, kinds: TreeKinds, { workspace, thing }: Li
 }
 
 /**
- * Throws why `thing` may not move from `from` to `workspace` (`TreeWrites.move`'s check): not linked at `from` (a
- * workspace among them), no live workspace, linked there already, a second nearest-stacking thing there.
+ * Throws why `thing` may not move from `from` to `workspace` (`TreeWrites.move`'s check): not linked at `from`, no
+ * live workspace, linked there already, a second nearest-stacking thing there.
  */
 export function moveRefusal(c: Reads, kinds: TreeKinds, { workspace, from, thing }: MoveArgs): void {
 	const row = c.things.get({ thing });

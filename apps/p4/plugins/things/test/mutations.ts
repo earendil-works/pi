@@ -2063,7 +2063,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
-		rule: "target §8: `unlinkThing` takes only a thing linked here, never a workspace",
+		rule: "target §8: `unlinkThing` takes only a thing linked here",
 		file: `${T}/workspace-object.ts`,
 		find: "if (!(await isLinked(store, workspace, thing, ctx))) throw notLinkedHere(thing, workspace);",
 		replace: "",

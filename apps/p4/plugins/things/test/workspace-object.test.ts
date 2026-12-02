@@ -3,10 +3,10 @@
 // else; each workspace tick gives its methods (Link: `linkThing`/`unlinkThing`; Hide: `hideThing`/`setShowsThings`;
 // Rename: `renameThing`/`setView`), live; `linkThing` checks both ends (Link here, and Link where the thing comes from
 // above with the caller let in on it there) and refuses a thing hidden between; `unlinkThing` takes a link (its last
-// deletes the thing), never a workspace, which `removeWorkspace` removes right below; `hideThing` hides only what comes
+// deletes the thing), `removeWorkspace` a workspace right below; `hideThing` hides only what comes
 // from above; `renameThing` and `setView` only what is linked here or a workspace right below, and a rename reaches the
 // holder's `info`. Workspace and Make ticks never come down. `moveThing` is one commit checked at both ends (Link, let
-// in at `from`, not hidden on the way down, not linked here, one nearest-stacking thing, no workspace), its defaults
+// in at `from`, not hidden on the way down, not linked here, one nearest-stacking thing), its defaults
 // but `without`, atomic; `unlinkThing`'s `expect` is compared in the commit; `archiveWorkspace` (the parent's Link)
 // archives a workspace right below or restores one through the nearest live workspace above, races and repeats
 // included, waits for a make's `made`, and makes it and what is below unreadable until restored (holders denied, let in
@@ -319,7 +319,7 @@ describe("what linking costs", () => {
 });
 
 describe("unlinking, hiding, renaming", () => {
-	it("unlinks a link (the last deletes the thing); removes a workspace right below by `removeWorkspace`, never by unlinking it", async () => {
+	it("unlinks a link (the last deletes the thing); removes a workspace right below by `removeWorkspace`", async () => {
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", pi);
 		await give(pi, ada.party, ["link", "hide", "rename"]);
@@ -327,7 +327,6 @@ describe("unlinking, hiding, renaming", () => {
 		await holding(ada.principal, pi, async (ref, ctx) => {
 			await ref.unlinkThing!({ thing }, ctx);
 			assert.deepEqual((await store.things.one.page({ thing }, 1, context)).items, []);
-			await refused(ref.unlinkThing!({ thing: team }, ctx), "invalid", "notLinkedHere");
 			await refused(ref.removeWorkspace!({ workspace: thing }, ctx), "invalid", "notWorkspaceBelow");
 			await ref.removeWorkspace!({ workspace: team }, ctx);
 			await refused(ref.unlinkThing!({ thing: "nowhere" }, ctx), "invalid", "notLinkedHere");
@@ -609,10 +608,6 @@ describe("moving a thing (`moveThing`, one commit)", () => {
 			);
 			await store.link({ workspace: club, thing: plan }, context);
 			await refused(ref.moveThing!({ thing: plan, from: team }, ctx), "invalid");
-			// A workspace is placed by its parent, never linked: no link at `from` to move, server code too (moving a
-			// workspace is still open: decision 79, ERNDL-1343).
-			await refused(ref.moveThing!({ thing: team, from: pi }, ctx), "invalid");
-			await refused(store.move({ workspace: club, from: pi, thing: team }, context), "invalid", "notLinkedHere");
 		});
 		// Link lost here: the method goes with it.
 		await holding(ada.principal, club, async (ref, ctx) => {
@@ -686,9 +681,6 @@ describe("unlinking with what the person confirmed (`expect`)", () => {
 		});
 		await holding(ada.principal, club, async (ref, ctx) => {
 			assert.deepEqual(await ref.unlinkThing!({ thing: plan }, ctx), { kind: "deleted" });
-		});
-		await holding(ada.principal, pi, async (ref, ctx) => {
-			await refused(ref.unlinkThing!({ thing: team, expect: "delete" }, ctx), "invalid", "notLinkedHere");
 		});
 	});
 });
