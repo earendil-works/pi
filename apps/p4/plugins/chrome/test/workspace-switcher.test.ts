@@ -1,12 +1,13 @@
 // The workspace switcher (`workspace-switcher.tsx`) in a browser: Home and the person's topmost workspaces (Pi's
-// children as they see them: present, or inert toward where they are present; whole), the current one on its trigger;
-// a pick goes to the workspace's own address or home; the list is the page's own: one hold of Pi for the page across
-// navigations; where the page is denied (or still loading) its trigger says "Workspaces", never Home. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// children they are present in, and in place of each inert one the places below it; whole, in one list by name), the
+// current one on its trigger; a pick goes to the workspace's own address or home; the list is the page's own: one hold
+// of Pi (and of each inert level) for the page across navigations, none more on opening; where the page is denied (or
+// still loading) its trigger says "Workspaces", never Home. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 import { at, chromePage } from "./chrome-page.ts";
 
@@ -42,13 +43,26 @@ describe("the workspace switcher", { skip: BROWSER_SKIP }, () => {
 			const outer = await writes.workspace("Outer", tree.pi);
 			const inner = await writes.workspace("Inner", outer);
 			await writes.putIn({ kind: "person", person: tree.person.anna }, inner);
+			await recordFrames(page);
 			await page.open("/");
+			// Opus N3, round 2: the frame holds the inert level for the page's life, so opening the menu fetches nothing.
+			const outerHolds = async () =>
+				(await sentHolds(page)).filter(
+					({ contract, params }) => contract === "things.workspace" && JSON.parse(params).workspace === outer,
+				).length;
+			await eventually(outerHolds, (n) => n === 1);
 			await page.browser.click("[data-switcher]");
 			await page.browser.wait(`document.querySelectorAll("[data-switcher-root]").length === 61`);
 			const listed = await page.browser.evaluate<string[]>(
 				`[...document.querySelectorAll("[data-switcher-root]")].map((e) => e.getAttribute("data-switcher-root"))`,
 			);
 			assert.ok(listed.includes(inner) && !listed.includes(outer));
+			assert.equal(await outerHolds(), 1);
+			// One list by name: Inner, below inert Outer, between App (A) and the W's.
+			const names = await page.browser.evaluate<string[]>(
+				`[...document.querySelectorAll("[data-switcher-root]")].map((e) => e.textContent)`,
+			);
+			assert.deepEqual(names.slice(0, 3), ["App", "Inner", "W01"]);
 			assert.equal(
 				await page.browser.evaluate<boolean>(`document.querySelector("[data-switcher-more]") === null`),
 				true,

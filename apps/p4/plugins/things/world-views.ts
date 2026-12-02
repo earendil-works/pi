@@ -812,20 +812,28 @@ export class Views implements WorldReads {
 				if (after === undefined) rows.delete(row.row);
 				else rows.set(row.row, markValue(after));
 			}
-			// Only the person's views whose scope can hold the row (a view elsewhere neither holds it nor could take it).
+			// Only the person's views that read the mark and whose scope can hold the row, of a kind they select (a view
+			// elsewhere neither holds it nor could take it).
+			const views = [...(this.#byViewer.get(`person/${row.person}`) ?? [])].filter((view) =>
+				view.readsMark(row.mark),
+			);
+			if (views.length === 0) continue;
 			const line = this.c.workspaces.get({ workspace: row.row });
-			for (const view of this.#byViewer.get(`person/${row.person}`) ?? []) {
-				if (!view.readsMark(row.mark)) continue;
-				if (line !== undefined) {
+			if (line !== undefined) {
+				for (const view of views)
 					if (view.selects("line", line.kind) && this.#scopeHolds(view, line, false))
 						touch(view, { table: "line", id: row.row });
-					continue;
-				}
-				for (const link of this.c.links.index("byThing").get(row.row).values()) {
-					const place = this.c.workspaces.get({ workspace: link.workspace });
-					if (place !== undefined && this.#scopeHolds(view, place, true))
+				continue;
+			}
+			// A thing's row sits at each of its links: each link's place read once, its views those selecting its kind.
+			for (const link of this.c.links.index("byThing").get(row.row).values()) {
+				const chosen = views.filter((view) => view.selects("link", link.of));
+				if (chosen.length === 0) continue;
+				const place = this.c.workspaces.get({ workspace: link.workspace });
+				if (place === undefined) continue;
+				for (const view of chosen)
+					if (this.#scopeHolds(view, place, true))
 						touch(view, { table: "link", thing: row.row, at: link.workspace });
-				}
 			}
 		}
 	}

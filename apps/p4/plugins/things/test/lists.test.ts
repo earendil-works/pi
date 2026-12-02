@@ -1,6 +1,7 @@
-// The lists' rows and orders (`lists.ts`): every whole list orders by its key alone (`id`: the page sorts by name);
-// the archived fold by its folded name, the id breaking ties; the management row is a thing row with `onlyHere`, and a
-// thing row refuses it (rows are closed objects); a child row's presence is tagged, an inert one with no facts.
+// The lists' rows and orders (`lists.ts`): the things lists order nearest last (by `level`, then the key), every other
+// whole list by its key alone (`id`: the page sorts by name); the archived fold by its folded name, the id breaking
+// ties; the management row is a thing row with `onlyHere`, and a thing row refuses it (rows are closed objects); a
+// child row's presence is tagged, an inert one with no facts.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -17,13 +18,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
 
-const row = (id: string, name: string, hidden = false): ThingListRow => ({
+const row = (id: string, name: string, hidden = false, level = 0): ThingListRow => ({
 	id,
 	kind: "notes.notes",
 	implements: "",
 	name,
 	view: null,
 	from: null,
+	level,
 	hidden,
 	available: true,
 	letIn: true,
@@ -31,11 +33,16 @@ const row = (id: string, name: string, hidden = false): ThingListRow => ({
 });
 
 describe("the lists' orders", () => {
-	it("whole lists order by their key alone: thing, party, picker and child rows", () => {
-		const things = [row("c", "a", true), row("b", "zebra"), row("a2", "apple"), row("a1", "apple")];
+	it("thing rows order nearest last (by level, then key); party, picker and child rows by their key alone", () => {
+		const things = [
+			row("c", "a", true, 2),
+			row("b", "zebra"),
+			row("a2", "apple", false, 2),
+			row("a1", "apple", false, 1),
+		];
 		assert.deepEqual(
 			things.sort((a, b) => ThingRowOrder.compare(a, b)).map(({ id }) => id),
-			["a1", "a2", "b", "c"],
+			["b", "a1", "a2", "c"],
 		);
 		const party = (id: string, name: string) => ({
 			id,

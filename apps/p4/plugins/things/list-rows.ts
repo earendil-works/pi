@@ -6,13 +6,13 @@
 // workspace, the caller's person, the kinds); the source diffs it into splices. A change that leaves access as it was
 // (a thing's name, view or link count; a party's label) re-rows only its key, through the row function the list's last
 // whole computation left (`Computed`: over the caller's access there as it read it, which no such change touches). The
-// people picker's rows are no such list: they are read when it is held or searched (`picker.ts`).
+// pickers' whole lists are computed in `picker.ts`.
 //
 // The rules a row follows: one visibility rule for every list (hidden rows only for a Hide holder, or for parties a
 // Manage people holder; guests see no other members; a thing the caller isn't let in on leaves the server only in the
 // management listing, bare); where a row comes from is the id of a workspace at or above the list's, on the caller's
 // own path (its name is theirs to see: target §8, "Inert ancestors"); an agent's name follows the hidden-names rule
-// (`labels.ts`). Rows come in no order (their lists are ordered by key; the page sorts by name).
+// (`labels.ts`). Rows come in no order: the World sorts them by their list's order (`lists.ts`).
 
 import type { Schema } from "@earendil-works/p4/v1";
 import type { AccessRules, Who } from "./access-rules.ts";
@@ -275,7 +275,10 @@ function selects(kinds: Kinds, kind: string, of: string): boolean {
 	return of === "" || kind === of || kinds.interfaceOf(kind) === of;
 }
 
-/** A thing's row: its record's fields, where it comes from (`null`: linked here), its kind's state now. */
+/**
+ * A thing's row: its record's fields, where it comes from (`null`: linked here) and that workspace's level, its kind's
+ * state now.
+ */
 function thingRow(r: ListReads, here: Here, { row, at, hidden }: ThingAt, letIn: boolean): ThingListRow {
 	const kinds = r.kinds();
 	return {
@@ -285,6 +288,8 @@ function thingRow(r: ListReads, here: Here, { row, at, hidden }: ThingAt, letIn:
 		name: row.name,
 		view: row.view === "" ? null : row.view,
 		from: fromOf(here, at),
+		// Its depth on the path (`at` is at or above the caller's workspace): their workspace's own less how far above it.
+		level: here.depths.size - 1 - here.depths.get(at)!,
 		hidden,
 		available: kinds.versionOf(row.kind) > 0,
 		letIn,
@@ -401,7 +406,7 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 		case "things":
 			return {
 				...base,
-				order: nearestLast(r),
+				order: ThingRowOrder,
 				compute: () => thingsList(r, workspace, asker, source),
 				keyed: { of: "things", keyOf: thingKey },
 			};
@@ -441,27 +446,6 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 				keyed: { of: "parties", keyOf: lineKeyOf },
 			};
 	}
-}
-
-/**
- * The things list's order, nearest last (`ThingsList`), the direction of the harness's held things: the things coming
- * down from the farthest workspace above first, then down the path (every `from` is on the list's own path, so the
- * shorter path text is the farther), those linked in its workspace (`from` null) last, the key breaking ties. A whole
- * list's order: it has no end, so no window compares by it; the World keeps its rows in it.
- */
-function nearestLast(r: ListReads): typeof ThingRowOrder {
-	const depthOf = (row: ThingListRow) =>
-		row.from === null
-			? Number.POSITIVE_INFINITY
-			: (r.c.workspaces.get({ workspace: row.from })?.pathText.length ?? 0);
-	return {
-		...ThingRowOrder,
-		compare: (a, b) => {
-			const x = depthOf(a);
-			const y = depthOf(b);
-			return x === y ? ThingRowOrder.compare(a, b) : x < y ? -1 : 1;
-		},
-	};
 }
 
 /** A thing row's key. */

@@ -158,7 +158,9 @@ export type SelectionKinds =
 	| { readonly implementing: { readonly name: string } }
 	| "all";
 
-/** A Selection as its plugin writes it: kinds as tokens, `where` built by the helpers (`anyOf`, `touchedSince`, ...). */
+/**
+ * A Selection as its plugin writes it: kinds as tokens, `where` built by the helpers (`anyOf`, `touchedSince`, ...).
+ */
 export type SelectionDefinition = Omit<SelectionSpec, "of"> & { readonly kinds: SelectionKinds };
 
 /**

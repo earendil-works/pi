@@ -1,12 +1,12 @@
 // The list hooks (`lists-page.ts`) and the screen id (`useScreenId`), in a browser on the lists probe
 // (`test/plugins/lists-probe/`), over the real things store and its World: a whole list's shape (denied while not
-// admitted, ready with every row at once, a live change, denied after a revoke), one object for every screen asking
-// it; a workspace's hold with its `info` and `children`; a paged list's (`more` with `moreAfter`); the params each hook
-// sends (`of` a kind's name, `from`, `purpose`, the agents' `query`); `useLocate` denied and ready, live; `useSelection`
-// sending `since` again at each hold live anew; a page-wide paged list (`screen`) kept across navigations with no new
-// hold; the screen id the same on Back to an entry and apart across entries, the first entry's its own, kept by a
-// replace and a reload, so two cold pages of one person page their lists apart. Skipped without `P4_BROWSER_TESTS=1`
-// and `CHROMIUM_BIN`.
+// admitted, ready with every row at once, a live change, denied after a revoke), one object for every screen asking it;
+// a workspace's hold with its `info` and `children`; a paged list's (`more` with `moreAfter`); the params each hook
+// sends (`of` a kind's name, `from`, `purpose`, the agents' `query`); `useLocate` denied and ready, live;
+// `useSelection` sending `since` again at each hold live anew; a page-wide paged list (`screen`) kept across
+// navigations with no new hold; the screen id the same on Back to an entry and apart across entries, the first entry's
+// its own, kept by a replace and a reload, so two cold pages of one person page their lists apart. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -65,14 +65,15 @@ async function shows(page: OpenedPage, done: string): Promise<void> {
 	);
 }
 
-/** A notes row of the things lists, as a reader let in on it sees it. */
-const noteRow = (id: string, name: string, from: string | null = null) => ({
+/** A notes row of the things lists, as a reader let in on it sees it, from a workspace at `level` (Pi 0). */
+const noteRow = (id: string, name: string, level: number, from: string | null = null) => ({
 	id,
 	kind: NotesKind.name,
 	implements: "",
 	name,
 	view: null,
 	from,
+	level,
 	hidden: false,
 	available: true,
 	letIn: true,
@@ -155,8 +156,8 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				alone: boolean;
 				row: Shown & Readonly<Record<string, unknown>>;
 			}[] = [
-				{ probe: "managed", params: {}, alone: false, row: { ...noteRow(m, "M"), onlyHere: true } },
-				{ probe: "linkable", params: { w: sub }, alone: false, row: noteRow(wish, "Wish list", team) },
+				{ probe: "managed", params: {}, alone: false, row: { ...noteRow(m, "M", 1), onlyHere: true } },
+				{ probe: "linkable", params: { w: sub }, alone: false, row: noteRow(wish, "Wish list", 1, team) },
 				{
 					probe: "archived",
 					params: {},

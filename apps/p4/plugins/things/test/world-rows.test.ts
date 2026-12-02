@@ -18,6 +18,7 @@ const row = (id: string, name: string): ThingListRow => ({
 	name,
 	view: null,
 	from: null,
+	level: 0,
 	hidden: false,
 	available: true,
 	letIn: true,

@@ -751,8 +751,9 @@ function labelled(key: string): boolean {
 }
 
 describe("what asks a whole picker again", () => {
-	// Astra 5, round 1: a thing's switch, which decides nobody's presence, re-read every open picker.
-	it("asks no picker again for a thing-only switch in a sibling workspace", async (t) => {
+	// Astra 5, round 1 (a sibling workspace) and Astra 1, round 2 (the picker's own): a thing's switch, which decides
+	// nobody's presence, re-read every open picker.
+	it("asks no people picker again for a thing-only switch in a sibling workspace or its own", async (t) => {
 		const by = { kind: "plugin", plugin: "test" } as const;
 		const owner = { person: "ann", name: "Ann", owner: 1, madeBy: by, madeByKey: "plugin/test" } as const;
 		const { world, put, write, tables, count } = await probe(t);
@@ -768,16 +769,18 @@ describe("what asks a whole picker again", () => {
 		const asker = { kind: "person", person: "ann" } as const;
 		const held = (await world.attachList({ list: "picker", workspace: "a", purpose: "people", asker }, quiet))!;
 		assert.equal(held.value.length, 51);
-		const before = count("things.picker.reads");
-		await write((tx) =>
-			tx.put(tables.switches, {
-				workspace: "b",
-				itemKey: "thing/board",
-				item: { kind: "thing", thing: "board" },
-				shown: false,
-			}),
-		);
-		assert.equal(count("things.picker.reads") - before, 0);
+		for (const workspace of ["b", "a"]) {
+			const before = count("things.picker.reads");
+			await write((tx) =>
+				tx.put(tables.switches, {
+					workspace,
+					itemKey: "thing/board",
+					item: { kind: "thing", thing: "board" },
+					shown: false,
+				}),
+			);
+			assert.equal(count("things.picker.reads") - before, 0, workspace);
+		}
 		held.detach();
 	});
 });

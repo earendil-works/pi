@@ -5,9 +5,10 @@
 // (`project`).
 //
 // Built on open: its candidates (a plan over the cache's indexes when `where` gives one, else every candidate under its
-// scope), admitted for its viewer by the World's rules (a line: the owner, or counted there, or, in a children list,
-// on its viewer's paths to presence, inert; a link: an owner viewer whose route there keeps a tick), kept by `where`, sorted once. After a commit the World touches the candidates a
-// change can concern, or marks the view stale (built again at the end of that commit's `apply`).
+// scope), admitted for its viewer by the World's rules (a line: the owner, or counted there, or, in a children list, on
+// its viewer's paths to presence, inert; a link: an owner viewer whose route there keeps a tick), kept by `where`,
+// sorted once. After a commit the World touches the candidates a change can concern, or marks the view stale (built
+// again at the end of that commit's `apply`).
 //
 // Its observers are told each change as it is made (`ViewOp`, Chord's ops of an ordered source over the owner's values:
 // a source with `project` reads each call against the array as it is then): a row taken out, put in, or replaced in its
@@ -47,10 +48,9 @@ export type Candidate =
 
 /**
  * A viewer as the views keep it while one of its views is open: its key (its party key: `person/<id>`, `group/<id>`,
- * `agent/<session>`; or `server`),
- * its spec form, whether it is the owner, the party keys presence is read for, its marks the open views read (by
- * mark, by row: what a comparison reads instead of the cache), and the place names of the containers its views
- * ordered rows by, as it may read them (`WorldReads.pathNames`).
+ * `agent/<session>`; or `server`), its spec form, whether it is the owner, the party keys presence is read for, its
+ * marks the open views read (by mark, by row: what a comparison reads instead of the cache), and the place names of the
+ * containers its views ordered rows by, as it may read them (`WorldReads.pathNames`).
  */
 export type ViewerState = {
 	readonly key: string;
@@ -403,18 +403,21 @@ export class View {
 		const { c } = this.#w;
 		const here = this.spec.depth === "here";
 		const { lineKinds } = this.resolved;
-		if (lineKinds === "every") {
-			const rows = here
-				? c.workspaces.index("children").get(scope.workspace).values()
-				: c.workspaces.index("under").get(line.pathText).values();
-			for (const row of rows) if (row.workspace !== scope.workspace) yield { table: "line", id: row.workspace };
-		} else {
-			for (const kind of lineKinds) {
-				const rows = here
-					? c.workspaces.index("childrenOf").get(scope.workspace, kind).values()
-					: c.workspaces.index("underOf").get(line.pathText, kind).values();
-				for (const row of rows) if (row.workspace !== scope.workspace) yield { table: "line", id: row.workspace };
-			}
+		const groups =
+			lineKinds === "every"
+				? [
+						here
+							? c.workspaces.index("children").get(scope.workspace)
+							: c.workspaces.index("under").get(line.pathText),
+					]
+				: [...lineKinds].map((kind) =>
+						here
+							? c.workspaces.index("childrenOf").get(scope.workspace, kind)
+							: c.workspaces.index("underOf").get(line.pathText, kind),
+					);
+		for (const rows of groups) {
+			for (const row of rows.values())
+				if (row.workspace !== scope.workspace) yield { table: "line", id: row.workspace };
 		}
 		if (this.resolved.thingKinds.size === 0) return;
 		const places = here ? [scope] : c.workspaces.index("under").get(line.pathText).values();
@@ -748,8 +751,8 @@ export class View {
 	}
 
 	/**
-	 * A key's text (`SelectionRow`'s `s`): a text summary field's value folded as names are (`""`: missing, which its number
-	 * part orders last), `""` for every other key.
+	 * A key's text (`SelectionRow`'s `s`): a text summary field's value folded as names are (`""`: missing, which its
+	 * number part orders last), `""` for every other key.
 	 */
 	#textKey(key: NumberKey, row: WorkspaceLine | ThingLine): string {
 		if (key.kind !== "summary" || !key.text) return "";
@@ -899,8 +902,8 @@ export class View {
 	}
 
 	/**
-	 * The row a page shows for `ref` (a window's rows only): id, its order's fields (`SelectionRow`, as the comparisons read
-	 * them), place, kind, name, facts, summary, marks it reads.
+	 * The row a page shows for `ref` (a window's rows only): id, its order's fields (`SelectionRow`, as the comparisons
+	 * read them), place, kind, name, facts, summary, marks it reads.
 	 */
 	project(ref: Ref): SelectionRow {
 		const link = isLink(ref);

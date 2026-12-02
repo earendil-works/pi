@@ -1,11 +1,10 @@
 // `WorkspaceSwitcher` (the token is `/v1/web`'s, `contract.web.ts`): Elanor's project switcher over the person's
 // topmost workspaces and Home (an interim until the switcher lists the apps the reader can reach, ERNDL-1409). Only
-// places that open are listed: Pi's children the person is present in, and below each one they hold inert (a level on
-// the way to where they are present, which opens nothing) its own places, walked down a level at a time, each inert
-// level held while it is shown (one hold per inert level on the person's paths). Pi's hold (`useWorkspace()`) and its
-// `children` are held by the frame for the page's life, so opening the menu holds only the inert levels below and a
-// navigation keeps the one hold. A pick navigates to the workspace's own address (the page host writes its view in
-// place) or to home.
+// places that open are listed, in one list by name: Pi's children the person is present in, and below each one they
+// hold inert (a level on the way to where they are present, which opens nothing) its own places, walked down a level
+// at a time (one hold per inert level on the person's paths). The frame holds those levels for the page's life
+// (`PlacesHold`), so opening the menu fetches nothing and a navigation keeps the holds. A pick navigates to the
+// workspace's own address (the page host writes its view in place) or to home.
 
 import { ProjectSwitcher } from "@earendil-works/elanor-react";
 import type { ChildRow } from "@earendil-works/p4/v1";
@@ -19,42 +18,76 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { Fragment, type ReactNode, useMemo } from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { messages } from "./messages.ts";
 import styles from "./workspace-switcher.module.css";
 
 /** No rows yet (a level's hold or its children loading). */
 const NO_ROWS: readonly ChildRow[] = [];
 
-/** `workspace`'s children as the person sees them (Pi's when left out), by name; none while they load. */
-export function useLevel(workspace?: string): readonly ChildRow[] {
+/** `workspace`'s children as the person sees them (Pi's when left out); none while they load. */
+function useLevel(workspace?: string): readonly ChildRow[] {
 	const held = useWorkspace(workspace);
-	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined);
-	const rows = children?.rows;
-	// Sorted again only when the rows change (a new array per change).
-	return useMemo(() => (rows === undefined ? NO_ROWS : [...rows].sort(compareNames)), [rows]);
+	return useWatch(held.kind === "ready" ? held.ref.children : undefined)?.rows ?? NO_ROWS;
 }
 
 /**
- * The places the person can open from `workspace` (Pi when left out), each drawn by `place`: its children they are
- * present in, and for each inert one (opening nothing) its own places in its stead, by name at each level.
+ * The places the person can open (see the file's head), each drawn by `place`, in one list by name: every level on
+ * the way held (`Level`), each reporting its present rows here.
  */
-export function Places({
+export function Places({ place }: { readonly place: (row: ChildRow) => ReactNode }) {
+	const [levels, setLevels] = useState<ReadonlyMap<string, readonly ChildRow[]>>(NO_LEVELS);
+	const report = useCallback((workspace: string, rows: readonly ChildRow[] | undefined) => {
+		setLevels((before) => {
+			const after = new Map(before);
+			if (rows === undefined) after.delete(workspace);
+			else after.set(workspace, rows);
+			return after;
+		});
+	}, []);
+	const rows = useMemo(() => [...levels.values()].flat().sort(compareNames), [levels]);
+	return (
+		<>
+			<Level report={report} workspace="" />
+			{rows.map((row) => (
+				<Fragment key={row.id}>{place(row)}</Fragment>
+			))}
+		</>
+	);
+}
+
+/** The places' levels for the page's life (the frame's hold): opening the switcher or the places sheet fetches nothing. */
+export function PlacesHold() {
+	return <Level report={ignore} workspace="" />;
+}
+
+/** No level reported yet. */
+const NO_LEVELS: ReadonlyMap<string, readonly ChildRow[]> = new Map();
+
+/** A level nobody lists (the frame's hold). */
+const ignore = () => {};
+
+/**
+ * Level `workspace` (`""`: Pi's) held: its present rows reported to `report` (until it goes), and each inert row's
+ * own level held in its stead.
+ */
+function Level({
 	workspace,
-	place,
+	report,
 }: {
-	readonly workspace?: string;
-	readonly place: (row: ChildRow) => ReactNode;
+	readonly workspace: string;
+	readonly report: (workspace: string, rows: readonly ChildRow[] | undefined) => void;
 }) {
-	const rows = useLevel(workspace);
+	const rows = useLevel(workspace === "" ? undefined : workspace);
+	const present = useMemo(() => rows.filter((row) => row.presence.kind === "present"), [rows]);
+	useEffect(() => {
+		report(workspace, present);
+		return () => report(workspace, undefined);
+	}, [workspace, present, report]);
 	return (
 		<>
 			{rows.map((row) =>
-				row.presence.kind === "present" ? (
-					<Fragment key={row.id}>{place(row)}</Fragment>
-				) : (
-					<Places key={row.id} place={place} workspace={row.id} />
-				),
+				row.presence.kind === "inert" ? <Level key={row.id} report={report} workspace={row.id} /> : null,
 			)}
 		</>
 	);

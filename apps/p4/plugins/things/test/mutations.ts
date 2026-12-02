@@ -540,7 +540,7 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "target §8: a path starts only where the asker is present",
 		file: `${T}/presence-paths.ts`,
-		find: "if (set.has(workspace) || !this.#rules.presentThroughMember(workspace, who)) continue;",
+		find: "if (set.has(workspace) || !this.#rules.presentThroughMember(workspace, who, party)) continue;",
 		replace: "if (set.has(workspace)) continue;",
 		tests: [WORKSPACE_OBJECT],
 	},
@@ -575,7 +575,7 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "target §14: the people and groups picker is asked again by any presence change",
 		file: `${T}/world.ts`,
-		find: "if (pending.presence) for (const list of this.#pickers) asked.add(list);",
+		find: "if (pending.presence) for (const list of this.#pickers.keys()) asked.add(list);",
 		replace: "",
 		tests: [`${T}/test/picker.test.ts`],
 	},
@@ -596,8 +596,8 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "target §8: a member row is its own seed: a hidden person's own key there doesn't count",
 		file: `${T}/access-rules.ts`,
-		find: "return !above.hidden.has(self) && this.reads.switches.get({ workspace, itemKey: self })?.shown !== false;",
-		replace: "return true;",
+		find: "return this.#countsAt(workspace, person, person ? [who.personKey!, party] : [party]);",
+		replace: "return this.#countsAt(workspace, false, [party]);",
 		tests: [`${T}/test/presence-paths.test.ts`, WORKSPACE_OBJECT],
 	},
 	{
@@ -630,11 +630,46 @@ const RESHAPED: Mutation[] = [
 	},
 
 	{
-		rule: "the things list nearest last: the farthest above first, here last",
-		file: `${T}/list-rows.ts`,
-		find: "return x === y ? ThingRowOrder.compare(a, b) : x < y ? -1 : 1;",
-		replace: "return ThingRowOrder.compare(a, b);",
+		rule: "the things lists nearest last: ordered by level, the farthest above first, here last",
+		file: `${T}/lists.ts`,
+		find: 'export const ThingRowOrder = ordered(ThingListRow, { key: ["id"], order: ["level", "id"] });',
+		replace: 'export const ThingRowOrder = ordered(ThingListRow, { key: ["id"] });',
 		tests: [`${T}/test/list-objects.test.ts`],
+	},
+	{
+		rule: "the management listing nearest last too",
+		file: `${T}/lists.ts`,
+		find: 'export const ManagedRowOrder = ordered(ManagedRow, { key: ["id"], order: ["level", "id"] });',
+		replace: 'export const ManagedRowOrder = ordered(ManagedRow, { key: ["id"] });',
+		tests: [`${T}/test/list-objects.test.ts`],
+	},
+	{
+		rule: "a thing row's level is its workspace's depth on the path (Pi 0)",
+		file: `${T}/list-rows.ts`,
+		find: "level: here.depths.size - 1 - here.depths.get(at)!,",
+		replace: "level: here.depths.get(at)!,",
+		tests: [`${T}/test/list-objects.test.ts`],
+	},
+	{
+		rule: "an inert target shows no view (Not available) (in a browser)",
+		file: `${T}/use-view-order.ts`,
+		find: 'if (hold.kind === "denied" || info?.present === false) return DENIED;',
+		replace: 'if (hold.kind === "denied") return DENIED;',
+		tests: [`${T}/test/page-view.test.ts`],
+	},
+	{
+		rule: "a people picker is not asked by its own workspace's access rows (a thing's switch there)",
+		file: `${T}/world.ts`,
+		find: 'for (const list of this.#listsAt.get(at) ?? []) if (this.#pickers.get(list) !== "people") asked.add(list);',
+		replace: "for (const list of this.#listsAt.get(at) ?? []) asked.add(list);",
+		tests: [`${T}/test/picker.test.ts`],
+	},
+	{
+		rule: "a mark on a thing touches only the views selecting its link's kind",
+		file: `${T}/world-views.ts`,
+		find: 'const chosen = views.filter((view) => view.selects("link", link.of));',
+		replace: "const chosen = views;",
+		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{
 		rule: "the page's name order breaks ties by id",

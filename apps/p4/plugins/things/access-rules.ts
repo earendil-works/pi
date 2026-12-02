@@ -192,21 +192,14 @@ export class AccessRules implements Asks {
 	}
 
 	/**
-	 * Whether `who`, one of whose parties has a member row at `workspace` (the caller knows it: it read that row), is
-	 * present there: `presentAt` with that party as the one that counts (rule 4: a member row counts unless the line
-	 * is cut off above or, for a person, their own key is hidden there with no member row of its own). O(1) keyed
+	 * Whether `who`, whose party `party` has a member row at `workspace` (the caller knows it: it read that row), is
+	 * present there: rule 4 (`#countsAt`) over that party alone and, for a person, their own key first. O(1) keyed
 	 * reads, never a search of the other parties: what the paths to presence read per member row.
 	 */
-	presentThroughMember(workspace: string, who: Who): boolean {
+	presentThroughMember(workspace: string, who: Who, party: string): boolean {
 		if (who.everything) return true;
-		const line = this.reads.workspaces.get({ workspace });
-		if (line === undefined) return false;
-		const above = line.parent === "" ? ABOVE_THE_ROOT : this.accessOf(line.parent);
-		if (above === GONE) return false;
-		if (who.asker.kind !== "person") return true;
-		const self = who.personKey!;
-		if (this.reads.members.get({ workspace, partyKey: self }) !== undefined) return true;
-		return !above.hidden.has(self) && this.reads.switches.get({ workspace, itemKey: self })?.shown !== false;
+		const person = who.asker.kind === "person";
+		return this.#countsAt(workspace, person, person ? [who.personKey!, party] : [party]);
 	}
 
 	/**

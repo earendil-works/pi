@@ -3,12 +3,11 @@
 // (`useWorkspace(id).ref.children`). Each holds its object through `useHeld` (the page's one reference per params) and
 // answers loading, failed (the hold itself refused), denied (not present there; for the pickers, neither Manage people
 // nor Manage ticks), or ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the
-// people and groups picker, the linkable list) with every row, one object for every component and screen asking it;
-// a paged one (`PagedHold`: the agents picker's read-now pages; a Selection and the archived fold, one object per
-// screen, `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and
-// `more`. The page
-// sorts and filters whole lists itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their
-// names. Hooks only: the base bundle carries this file through `/v1/web`.
+// people and groups picker, the linkable list) with every row, one object for every component and screen asking it; a
+// paged one (`PagedHold`: the agents picker's read-now pages; a Selection and the archived fold, one object per screen,
+// `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and `more`.
+// The page sorts and filters whole lists itself (`compareNames`, `matchesWords`). Filters take tokens and the hook
+// sends their names. Hooks only: the base bundle carries this file through `/v1/web`.
 
 import { BACKGROUND_CONTEXT, type Context, type ParamsOf, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import { useScreenId, useWatch } from "@earendil-works/p4/v1/web";

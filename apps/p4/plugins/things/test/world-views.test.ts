@@ -1619,6 +1619,39 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 		for (const hold of holds) hold.detach();
 	});
 
+	// Astra 2, round 2: a mark on a thing linked in twelve workspaces read each link's place in every view and
+	// evaluated it in views selecting no things (144 place reads, 12 evaluations).
+	it("routes a mark on a thing once per link, to the views selecting its kind only", async (t) => {
+		const pin = defineMark("test.pinned", bool(), false);
+		const { world, put, write, tables, caches } = await probe(t, probeKinds([], [pin]));
+		const size = 12;
+		await write((tx) => {
+			put.line(tx, "pi");
+			tx.put(tables.persons, ann);
+			for (let i = 0; i < size; i++) {
+				put.line(tx, `p${i}`, "pi");
+				put.line(tx, `s${i}`, `p${i}`);
+			}
+			put.board(tx, "board", "p0");
+			for (let i = 1; i < size; i++) tx.put(tables.links, { workspace: `p${i}`, thing: "board", of: Board.name });
+			tx.update(tables.things, { thing: "board" }, { linkCount: size });
+		});
+		const holds = await Promise.all(
+			Array.from(
+				{ length: size },
+				async (_, i) => (await world.attachChildren({ viewer: asker, workspace: `p${i}` }, quiet))!,
+			),
+		);
+		const keyed = t.mock.method(caches.workspaces, "get");
+		const before = holds.map((hold) => hold.view.counts.evaluated);
+		await write((tx) => tx.put(tables.marks, { person: "ann", row: "board", mark: pin.name, value: true }));
+		const evaluated = holds.reduce((n, hold, i) => n + hold.view.counts.evaluated - before[i]!, 0);
+		const places = keyed.mock.calls.filter(({ arguments: [key] }) => /^p\d+$/.test(key.workspace)).length;
+		for (const hold of holds) hold.detach();
+		assert.equal(evaluated, 0);
+		assert.ok(places <= size, `${places} reads of the links' places`);
+	});
+
 	it("is built again when a registered workspace kind's summary in use changes (its rows' summaries read anew)", async (t) => {
 		const { world, put, write, tables } = await probe(t);
 		await write((tx) => {

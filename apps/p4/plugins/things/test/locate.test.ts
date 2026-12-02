@@ -33,6 +33,7 @@ const managed = {
 	name: "T",
 	view: null,
 	from: null,
+	level: 0,
 	hidden: false,
 	available: true,
 	letIn: true,

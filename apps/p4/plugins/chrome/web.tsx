@@ -10,7 +10,7 @@ import { Frame } from "./frame.tsx";
 import { messages } from "./messages.ts";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
 import { TopBarSlotPart } from "./top-bar-slot.tsx";
-import { useLevel, WorkspaceSwitcherPart } from "./workspace-switcher.tsx";
+import { PlacesHold, WorkspaceSwitcherPart } from "./workspace-switcher.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, Frame);
@@ -20,18 +20,12 @@ export default defineFacet((_host, self) => {
 	]);
 	self.contribute(Translations, messages.translations);
 	pageHold(self, MeHold);
-	pageHold(self, RootsHold);
+	pageHold(self, PlacesHold);
 	pageHold(self, OwnerPluginsHold);
 });
 
 /** Who the person is, held for the page's life (the account menu, the owner's chip, every `useMe`). */
 function MeHold() {
 	useMe();
-	return null;
-}
-
-/** The person's topmost workspaces (Pi's children), the switcher's list for the page, held for its life. */
-function RootsHold() {
-	useLevel();
 	return null;
 }

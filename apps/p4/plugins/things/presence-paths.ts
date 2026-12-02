@@ -148,7 +148,7 @@ export class PresencePaths {
 		for (const party of partyKeysOf(who)) {
 			for (const { workspace } of c.members.index("byParty").get(party).values()) {
 				// The member row just read is the seed: present there unless cut off or hidden (no search of the parties).
-				if (set.has(workspace) || !this.#rules.presentThroughMember(workspace, who)) continue;
+				if (set.has(workspace) || !this.#rules.presentThroughMember(workspace, who, party)) continue;
 				// Up to the root, or to a workspace another path put in already (everything above it is in too).
 				for (let at = workspace; at !== "" && !set.has(at); at = c.workspaces.get({ workspace: at })?.parent ?? "")
 					set.add(at);

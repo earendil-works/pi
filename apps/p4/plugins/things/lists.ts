@@ -1,14 +1,15 @@
 // The things layer's lists (target §14), shared through `/v1`: each list's rows in the one row shape (every row has its
 // `id` and `name`; where it comes from or sits is an id), and its list object. A whole list (things, the management
 // listing, people, the people and groups picker, the linkable list) is one object per question and caller, shared by
-// every component and screen asking it (no screen id): its rows come whole and then as row diffs, ordered by key (the
-// page sorts by name: `compareNames` of `/v1/web`). A paged list (a Selection, the archived fold) keeps its order fields
-// and one object per screen (`view`: the screen's id, `useScreenId`), its rows a window a screen loads more of. The
-// agents picker reads pages now (`agents`): no window, no screen id, one object per workspace and caller. A workspace's children are its `Workspace` hold's (`children`, `workspace.ts`). Filters are
-// flat params: a kind's or interface's name (`of`, `""`: any), where things come from (`from`). Admitted for the
-// caller present in its workspace (`PickerList` and `AgentsPicker`: Manage people or Manage ticks there; the archived
-// fold: present or inert there). The server side (who sees what) is the things layer's World; the page side is
-// `lists-page.ts`.
+// every component and screen asking it (no screen id): its rows come whole and then as row diffs, in its order (the
+// things lists nearest last by each row's `level`, the rest by key; a page sorts by name with `compareNames` of
+// `/v1/web`). A paged list (a Selection, the archived fold) keeps its order fields and one object per screen (`view`:
+// the screen's id, `useScreenId`), its rows a window a screen loads more of. The agents picker reads pages now
+// (`agents`): no window, no screen id, one object per workspace and caller. A workspace's children are its `Workspace`
+// hold's (`children`, `workspace.ts`). Filters are flat params: a kind's or interface's name (`of`, `""`: any), where
+// things come from (`from`). Admitted for the caller present in its workspace (`PickerList` and `AgentsPicker`: Manage
+// people or Manage ticks there; the archived fold: present or inert there). The server side (who sees what) is the
+// things layer's World; the page side is `lists-page.ts`.
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 
@@ -34,7 +35,9 @@ import {
 import { ATTENTION, Party, RowMarks, RowSummary } from "./contract.ts";
 import { SelectionRow } from "./selection-spec.ts";
 
-/** A search query's wire bound: a name is at most 200 characters, so a query saying something about one is never longer. */
+/**
+ * A search query's wire bound: a name is at most 200 characters, so a query saying something about one is never longer.
+ */
 export const QUERY_MAX = 200;
 
 /** A search query, bounded (see `QUERY_MAX`). */
@@ -42,11 +45,12 @@ const Query = str({ max: QUERY_MAX });
 
 /**
  * A thing as a list shows it to the caller: its id, kind and the interface the kind implements (`""`: none), its name,
- * the view it opens with (`null`: none), the workspace it comes from (`null`: linked here; else the workspace above,
- * on the caller's own path, whose name their crumbs show), whether it is hidden here (only a Hide holder sees such a
- * row), whether its kind's plugin is installed (`available`), whether the caller is let in on it (`letIn`: `false`
- * only in the management listing, a bare row) and whether it is a fixed thing of its workspace (`fixed`: no Remove,
- * Delete or Move; target §8).
+ * the view it opens with (`null`: none), the workspace it comes from (`null`: linked here; else the workspace above, on
+ * the caller's own path, whose name their crumbs show) and that workspace's `level` (its depth on the path: Pi 0, the
+ * list's own workspace the deepest; what the things lists are ordered by, nearest last), whether it is hidden here
+ * (only a Hide holder sees such a row), whether its kind's plugin is installed (`available`), whether the caller is let
+ * in on it (`letIn`: `false` only in the management listing, a bare row) and whether it is a fixed thing of its
+ * workspace (`fixed`: no Remove, Delete or Move; target §8).
  */
 export const ThingListRow = obj(thingRow());
 
@@ -59,6 +63,7 @@ function thingRow() {
 		name: str(),
 		view: union([str(), nul()]),
 		from: union([str(), nul()]),
+		level: int(),
 		hidden: bool(),
 		available: bool(),
 		letIn: bool(),
@@ -143,9 +148,15 @@ export const ArchivedRow = obj({ id: str(), kind: str(), name: str(), sort: str(
 /** An archived workspace right below (see `ArchivedRow`). */
 export type ArchivedRow = Static<typeof ArchivedRow>;
 
-/** The whole lists' orders, as their sources keep their rows (the World's): by key alone (the page sorts by name). */
-export const ThingRowOrder = ordered(ThingListRow, { key: ["id"] });
-export const ManagedRowOrder = ordered(ManagedRow, { key: ["id"] });
+/**
+ * The things lists' orders (things, the management listing, the linkable list), as their sources keep their rows (the
+ * World's): nearest last, the direction of the harness's held things (the farthest workspace above first, down the
+ * path, the things linked here last), the key breaking ties.
+ */
+export const ThingRowOrder = ordered(ThingListRow, { key: ["id"], order: ["level", "id"] });
+export const ManagedRowOrder = ordered(ManagedRow, { key: ["id"], order: ["level", "id"] });
+
+/** The other whole lists' orders, as their sources keep their rows (the World's): by key alone (pages sort by name). */
 export const ChildRowOrder = ordered(ChildRow, { key: ["id"] });
 export const PartyRowOrder = ordered(PartyRow, { key: ["id"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["id"] });

@@ -1,16 +1,16 @@
 // Workspaces (target §8): every workspace is held through one contract, `Workspace` (params `{ workspace }`), served by
-// the things layer with one admission (everyone present, with zero workspace ticks); a session, a project and the coding
-// app differ only in their workspace kind (`defineWorkspace`: `leaf`, `agent`, `madeIn`, `makers`, `input`,
-// `defaultTicks`, `showsPeople`, `showsThings`, `app`, `views`), its hooks (`workspaceServer`) and its look (`workspacePage`). A
-// workspace is no thing: its own line in `things.workspaces` holds its kind, name and maker beside its place in the tree.
-// Everyone present sees `info`, `makes` and `children`; the workspace ticks give only management methods (Link, Hide,
-// Rename; Manage people's calls and `invite`; Manage ticks' `setTick`, the contract changing in place at version 1 until
-// p4's first deploy). A workspace on a path to where the caller is present, where they aren't present themselves, is
-// held inert: `info` without facts, `children` toward their presence, nothing else (target §8, "Inert ancestors").
-// Two ticks are internal, granted by the admission, never written, listed or given by default (decision 173): `present`,
-// which gives `makes`, to everyone present (an inert holder has no `makes`), and `make`, which gives `makeThing` and
-// `makeWorkspace`, while `makes` offers anything (Make ticks are reserved names, `makes.ts`). The things plugin
-// declares its two workspace kinds itself, `things.pi`, the root, and `things.plain`.
+// the things layer with one admission (everyone present, with zero workspace ticks); a session, a project and the
+// coding app differ only in their workspace kind (`defineWorkspace`: `leaf`, `agent`, `madeIn`, `makers`, `input`,
+// `defaultTicks`, `showsPeople`, `showsThings`, `app`, `views`), its hooks (`workspaceServer`) and its look
+// (`workspacePage`). A workspace is no thing: its own line in `things.workspaces` holds its kind, name and maker beside
+// its place in the tree. Everyone present sees `info`, `makes` and `children`; the workspace ticks give only management
+// methods (Link, Hide, Rename; Manage people's calls and `invite`; Manage ticks' `setTick`, the contract changing in
+// place at version 1 until p4's first deploy). A workspace on a path to where the caller is present, where they aren't
+// present themselves, is held inert: `info` without facts, `children` toward their presence, nothing else (target §8,
+// "Inert ancestors"). Two ticks are internal, granted by the admission, never written, listed or given by default
+// (decision 173): `present`, which gives `makes`, to everyone present (an inert holder has no `makes`), and `make`,
+// which gives `makeThing` and `makeWorkspace`, while `makes` offers anything (Make ticks are reserved names,
+// `makes.ts`). The things plugin declares its two workspace kinds itself, `things.pi`, the root, and `things.plain`.
 
 import {
 	arr,
@@ -121,13 +121,13 @@ const MakeArgs = obj({
 /**
  * A workspace, held by anyone present there (target §8): its info, what the caller may make here, the workspaces right
  * below (`children`: whole and live, followed only while watched: watching it is expanding the node), and every change
- * one of its ticks gives; held inert on a path to where they are present (`info` without facts, `children` toward
- * their presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace()`). Method names differ from tick names
- * (decision 173): Link gives `linkThing`, `unlinkThing`, `moveThing` (things only), `archiveWorkspace` and `removeWorkspace` (a workspace right below); Hide
- * `hideThing`/`setShowsThings`; Rename `renameThing`/`setView` (things) and `renameWorkspace`/`setWorkspaceView` (a
- * live workspace right below); Manage people the people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`,
- * `makeGroup`, `invite`; whom to put in is `PickerList`'s); Manage ticks `setTick`; the internal tick `make` gives
- * `makeThing` and `makeWorkspace`.
+ * one of its ticks gives; held inert on a path to where they are present (`info` without facts, `children` toward their
+ * presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace()`). Method names differ from tick names
+ * (decision 173): Link gives `linkThing`, `unlinkThing`, `moveThing` (things only), `archiveWorkspace` and
+ * `removeWorkspace` (a workspace right below); Hide `hideThing`/`setShowsThings`; Rename `renameThing`/`setView`
+ * (things) and `renameWorkspace`/`setWorkspaceView` (a live workspace right below); Manage people the people calls
+ * (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`; whom to put in is `PickerList`'s); Manage
+ * ticks `setTick`; the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
 export const Workspace = remote("things.workspace", {
 	version: 1,

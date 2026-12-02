@@ -1,5 +1,5 @@
 // The computed lists on the server (`list-objects.ts`, `list-rows.ts`, the World's sources in `world-rows.ts`; target
-// §14): a person present in a workspace holds its things (let in only; ordered by the folded name; where each comes
+// §14): a person present in a workspace holds its things (let in only; kept nearest last; where each comes
 // from under the hidden-names rule; hidden ones for a Hide holder only), its management listing (bare rows for Hide,
 // Link and Manage ticks holders, `onlyHere` for a Link holder), what they may link there (Link above and here, searched
 // by word starts) and its people (a guest's own row only; hidden ones for a Manage people holder; an agent named only
@@ -26,6 +26,7 @@ import { within } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { compareNames } from "../fold.ts";
+import { type ThingListRow, ThingRowOrder } from "../lists.ts";
 import { locatedOf } from "../located.ts";
 import type { World as Engine } from "../world.ts";
 import { Board, FIXED_FACET, TestCrew, TestRoom } from "./kinds.ts";
@@ -260,6 +261,57 @@ describe("a workspace's things, nearest last", () => {
 			async (held) => {
 				assert.deepEqual(kept(held), [far, ...[near, nearToo].sort(), here]);
 			},
+		);
+	});
+
+	// Opus S1 = Astra 3, round 2: the rows' order was a comparator beside a member declaring key order.
+	it("keeps its rows in its member's declared order, each row's level its workspace's depth (Pi 0)", async () => {
+		const team = await plain(pi, "Team");
+		const deploy = await plain(team, "Deploy");
+		const ann = await person("Ann", pi);
+		const far = await board(pi, "zzz");
+		const near = await board(team, "mmm");
+		const here = await board(deploy, "aaa");
+		await holding<ThingListRow>(ann.principal, ThingsList, { workspace: deploy, of: "", from: "" }, async (held) => {
+			const rows = held.ref.list.value.rows as readonly ThingListRow[];
+			assert.deepEqual(
+				rows.map(({ id, level }) => [id, level]),
+				[
+					[far, 0],
+					[near, 1],
+					[here, 2],
+				],
+			);
+			assert.deepEqual(
+				[...rows].sort((a, b) => ThingRowOrder.compare(a, b)),
+				rows,
+			);
+		});
+	});
+
+	// api-guide's should and nit, round 2: nearest last everywhere a thing list has an origin.
+	it("orders the management listing and the linkable list nearest last too", async () => {
+		const team = await plain(pi, "Team");
+		const deploy = await plain(team, "Deploy");
+		const ann = await person("Ann", pi);
+		for (const at of [pi, team, deploy]) await give(at, ann.party, ["link"]);
+		// Four things a level, so their ids' order is nearly never the levels' (the order by key alone fails here).
+		const four = async (at: string) => {
+			const ids: string[] = [];
+			for (const name of ["a", "b", "c", "d"]) ids.push(await board(at, name));
+			return ids.sort();
+		};
+		const far = await four(pi);
+		const near = await four(team);
+		const here = await four(deploy);
+		await holding<{ id: string }>(
+			ann.principal,
+			ManagedThingsList,
+			{ workspace: deploy, of: "", from: "" },
+			async (held) => assert.deepEqual(kept(held), [...far, ...near, ...here]),
+		);
+		await holding<{ id: string }>(ann.principal, LinkableList, { workspace: deploy, of: "" }, async (held) =>
+			assert.deepEqual(kept(held), [...far, ...near]),
 		);
 	});
 

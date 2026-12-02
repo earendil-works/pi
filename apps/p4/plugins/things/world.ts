@@ -3,10 +3,11 @@
 // forgotten, nothing is read again after a commit; a write tells nothing by hand, the caches' change feed says which
 // rows changed. This part answers what a workspace gives a caller (`Gives`, every admission's source) and what a caller
 // may do with a group (`GroupAccess`), through the access rules (`access-rules.ts`) over its memos; and it keeps the
-// views (`world-views.ts`: the Selections and children lists), the computed lists and `Locate`'s answers (`world-rows.ts`, `list-rows.ts`) current,
-// each asker's paths to presence (`presence-paths.ts`: what `Workspace`'s inert admission and a children list read) and
-// the workspaces' lines `Workspace.info` follows (`line-infos.ts`).
-// The people pickers' rows are no list it keeps: they are read when held or searched (`picker.ts`).
+// views (`world-views.ts`: the Selections and children lists), the computed lists and `Locate`'s answers
+// (`world-rows.ts`, `list-rows.ts`) current, each asker's paths to presence (`presence-paths.ts`: what `Workspace`'s
+// inert admission and a children list read) and the workspaces' lines `Workspace.info` follows (`line-infos.ts`). The
+// whole pickers are computed lists too (`picker.ts`), asked again by every presence change; the agents never (pages
+// read now).
 //
 // What a workspace ends up with (`WorkspaceAccess`, the rules' rules 1 to 3) is computed from its parent's and its own
 // entries (`entries.ts`, five keyed cache reads) and memoized only where it is asked again and again: at a workspace
@@ -53,7 +54,7 @@ import { locatedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRows, sameCatalog, sameMakeRows } from "./makes.ts";
 import type { Mark } from "./marks.ts";
-import { type AgentsSource, agentsPage, type PickCursor, type Picked } from "./picker.ts";
+import { type AgentsSource, agentsPage, type PickCursor, type Picked, type PickerSource } from "./picker.ts";
 import { type PathAsker, PresencePaths } from "./presence-paths.ts";
 import {
 	ABOVE_THE_ROOT,
@@ -242,8 +243,8 @@ export class World {
 	/** Reads an archived fold's rows at the store's turn (`archived-lists.ts`). */
 	readonly #readArchived: (source: ArchivedSource, started: () => void) => Promise<ArchivedRow[]>;
 	readonly #listsAt = new Map<string, Set<AskedSource>>();
-	/** The whole pickers' sources among them (`PickerList`): asked again by every presence change. */
-	readonly #pickers = new Set<AskedSource>();
+	/** The whole pickers' sources among them (`PickerList`) by purpose: asked again by every presence change. */
+	readonly #pickers = new Map<AskedSource, PickerSource["purpose"]>();
 	readonly #listsOf = new Map<string, Set<AskedSource>>();
 	/** The computed lists showing each party (by its key), and the keys each shows: a label routed by key. */
 	readonly #showing = new Map<string, Set<AskedSource>>();
@@ -335,8 +336,8 @@ export class World {
 
 	/**
 	 * The kinds changed (a plugin loaded, reloaded or removed), the store's snapshot of them installed: every memo is
-	 * dropped (its grants' ticks read anew through `tickMapping`), every view and list asked, every Selection's view resolved
-	 * again.
+	 * dropped (its grants' ticks read anew through `tickMapping`), every view and list asked, every Selection's view
+	 * resolved again.
 	 */
 	kindsChanged(): void {
 		this.#catalog = undefined;
@@ -350,9 +351,9 @@ export class World {
 
 	/**
 	 * The registered workspace kinds changed (and with them the summaries of `summaries`, the kinds whose summary in use
-	 * changed): the make catalog is built again; only when what `makes`, `info.app` and a view's selection read of
-	 * it differs (field by field) does it replace the one in use, every view asked and every Selection's view resolved again
-	 * with it; else only the views selecting one of `summaries` are.
+	 * changed): the make catalog is built again; only when what `makes`, `info.app` and a view's selection read of it
+	 * differs (field by field) does it replace the one in use, every view asked and every Selection's view resolved
+	 * again with it; else only the views selecting one of `summaries` are.
 	 */
 	catalogChanged(summaries: readonly string[]): void {
 		const next = this.#makeCatalog();
@@ -726,11 +727,15 @@ export class World {
 	 */
 	#askLists(pending: Pending, watched: ReadonlySet<string>): void {
 		const asked = new Set<AskedSource>();
-		for (const at of watched) for (const list of this.#listsAt.get(at) ?? []) asked.add(list);
+		// A people picker reads presence only, never the access rows of its own workspace (a thing's switch or tick
+		// there): it is asked by a presence change alone, below. The invite groups' one reads the manager check at and
+		// above its workspace (ticks there) too.
+		for (const at of watched)
+			for (const list of this.#listsAt.get(at) ?? []) if (this.#pickers.get(list) !== "people") asked.add(list);
 		for (const person of pending.persons) for (const list of this.#listsOf.get(person) ?? []) asked.add(list);
-		// A whole picker offers what is present anywhere the caller sees people: any presence change asks it again
-		// (a few hundred person and group lines, keyed checks; pickers are open only while someone picks).
-		if (pending.presence) for (const list of this.#pickers) asked.add(list);
+		// A picker offers what is present anywhere the caller sees people, or the groups made: any presence change asks
+		// it again (a few hundred person and group lines, keyed checks; pickers are open only while someone picks).
+		if (pending.presence) for (const list of this.#pickers.keys()) asked.add(list);
 		for (const list of asked) this.#askList(list);
 		const patches = new Map<AskedSource, Set<string>>();
 		const patch = (list: AskedSource, shows: Shows, key: string) => {
@@ -823,7 +828,7 @@ export class World {
 	): Promise<FollowAttachment<readonly unknown[]> | undefined> {
 		if (!this.open) return undefined;
 		const list = this.#fileList(new RowsSource(rowsSpecOf(this.listReads(), source), observer));
-		if (source.list === "picker") this.#pickers.add(list);
+		if (source.list === "picker") this.#pickers.set(list, source.purpose);
 		const rows = list.start();
 		this.#show(list);
 		return { value: rows, detach: () => this.#detachList(list) };
