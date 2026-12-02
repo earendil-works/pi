@@ -516,16 +516,19 @@ describe("where", () => {
 		}
 	});
 
-	it("in a group, a later step's check finds a row an earlier step took out of the where absent; a refused step changes nothing", async () => {
+	it("in a group, a later step's check finds a row an earlier step took out of the where absent, also in its rows; a refused step changes nothing", async () => {
 		const world = await cacheWorld([link("w1", "a", "pi/a/", 1)], SHOWN);
 		const seen: unknown[] = [];
 		const first = commit(world, { write: (tx) => tx.update({ workspace: "w1", thing: "a" }, { shown: false }) });
 		const second = commit(world, {
-			check: (read) => seen.push(read(world.cache).get({ workspace: "w1", thing: "a" })),
+			check: (read) => {
+				const view = read(world.cache);
+				seen.push(view.get({ workspace: "w1", thing: "a" }), [...view.rows()].length);
+			},
 			write: (tx) => tx.put(link("w1", "b", "pi/b/")),
 		});
 		await Promise.all([first, second]);
-		expect(seen).toEqual([undefined]);
+		expect(seen).toEqual([undefined, 0]);
 		const refused = commit(world, {
 			write: (tx) => tx.update({ workspace: "w1", thing: "b" }, { shown: false }),
 			refuse: true,

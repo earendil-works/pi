@@ -134,6 +134,24 @@ export class CacheView implements CachedRead<CachedRow, object> {
 		return size;
 	}
 
+	/**
+	 * Every row as the group's steps so far leave it: without an overlay the adopted rows' own iterator; with one, the
+	 * adopted rows it holds no change of, then its present rows (a generator: its result objects, two per row).
+	 */
+	rows(): IterableIterator<CachedRow> {
+		this.#assertOpen();
+		const overlay = this.#overlay;
+		return overlay === undefined ? this.#cache.adoptedRows() : this.#patched(overlay);
+	}
+
+	/** The adopted rows `overlay` did not change, by key (no entry pair per row), then the rows it holds. */
+	*#patched(overlay: Overlay): IterableIterator<CachedRow> {
+		const cache = this.#cache;
+		const pending = overlay.rows;
+		for (const key of cache.adoptedKeys()) if (!pending.has(key)) yield cache.adopted(key)!;
+		for (const { row } of pending.values()) if (row !== undefined) yield row;
+	}
+
 	#assertOpen(): void {
 		if (!this.#scope.open)
 			throw invalid("args", `${this.#cache.label}: read through a step check's read after the check`);

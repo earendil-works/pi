@@ -1,12 +1,12 @@
 // Tests of `self.cache` on a host (ERNDL-1354, design §10 "Cached tables"): a cache loads every row once before its
 // object goes live, a failed load fails the activation `broken`, declarations are checked (also by a reload's staging),
-// a host data import or delete keeps it current, an ended attempt's cache is let go of (reads throw, it is collected),
-// a reload while held restarts the owner with its table unchanged, with an added index and with a dropped one; and the
-// owner's change feed (`subscribe`, typed by the cache's rows) tells each adopted commit once every cache of it
-// adopted; its commit feed (`self.subscribeCommit`, ERNDL-1389) once per commit with all of its changed caches,
-// declared before or after them, ended with its attempt with or without a cache, inert in staging, each owner of a
-// host data commit told once; and a cache of the owner's records (`map`, ERNDL-1380) is typed by them in its reads,
-// indexes and feed.
+// a host data import or delete keeps it current, an ended attempt's cache is let go of (reads throw, it is collected,
+// with an iterator of its rows once that is dropped), a reload while held restarts the owner with its table unchanged,
+// with an added index and with a dropped one; and the owner's change feed (`subscribe`, typed by the cache's rows)
+// tells each adopted commit once every cache of it adopted; its commit feed (`self.subscribeCommit`, ERNDL-1389) once
+// per commit with all of its changed caches, declared before or after them, ended with its attempt with or without a
+// cache, inert in staging, each owner of a host data commit told once; and a cache of the owner's records (`map`,
+// ERNDL-1380) is typed by them in its reads (`rows()` too, ERNDL-1395), indexes and feed.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -400,6 +400,22 @@ describe("lifecycle", () => {
 		const collected = new WeakRef(seen.caches[0]!);
 		seen.caches.splice(0, 2);
 		await expectCollected(collected);
+		await host.close(context);
+	});
+
+	it("an iterator of an ended attempt's rows holds nothing once dropped: it and the cache are collected", async () => {
+		const store = await memoryStore();
+		const { host, entries, seen } = await started(store);
+		await entries.put({ id: "e1", session: "S1", label: "a", rank: 1 }, context);
+		await entries.put({ id: "e2", session: "S1", label: "a", rank: 2 }, context);
+		let rows: IterableIterator<CachedRow> | undefined = seen.caches[0]!.rows();
+		expect(rows.next().done).toBe(false);
+		await host.reload([{ name: "@test/app", facet: defineFacet((h) => serve(h, seen)) }], context);
+		await flushed();
+		const collected = [new WeakRef(rows), new WeakRef(seen.caches[0]!)];
+		rows = undefined;
+		seen.caches.splice(0, 2);
+		await expectCollected(...collected);
 		await host.close(context);
 	});
 
@@ -925,6 +941,7 @@ describe("map", () => {
 			type Note = { id: string; label: string; rank: number; length: number };
 			expectTypeOf(records.get({ id: "n1" })).toEqualTypeOf<Note | undefined>();
 			expectTypeOf(records.index("byLabel").get("a").values().next().value).toEqualTypeOf<Note | undefined>();
+			expectTypeOf(records.rows()).toEqualTypeOf<IterableIterator<Note>>();
 			records.subscribe((changes) => {
 				expectTypeOf(changes[0]!.after).toEqualTypeOf<Note | undefined>();
 				seen.told.push(changes.map(({ after }) => after));
