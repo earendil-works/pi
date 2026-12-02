@@ -24,6 +24,7 @@ import {
 	thingHarness,
 } from "@earendil-works/p4/v1/worker";
 import { CmBench } from "./contract.ts";
+import { scriptGave, textOf } from "./result.ts";
 
 /** The bench's model-provider kind and its one thing, under whose id its provider is registered. */
 const ModelProvider = defineThing("cmbench.model-provider", { version: 1, ticks: {}, input: obj({}) });
@@ -38,14 +39,6 @@ const SCRIPT = "script:";
 /** A request's last message, as the faux model reads it: its role, its content, and for a tool result its error. */
 type Last = { readonly role: string; readonly content: unknown; readonly isError?: boolean };
 
-/** The text of a message's content: a string, or its text parts joined. */
-const textOf = (content: unknown): string =>
-	typeof content === "string"
-		? content
-		: Array.isArray(content)
-			? content.map((part: { type?: string; text?: string }) => (part.type === "text" ? part.text : "")).join("")
-			: "";
-
 /** The scripts `start` runs: one computing until stopped, one waiting on the parked tool until stopped. */
 const STARTED = { spin: "for (;;) {}", wait: "return await tools.cmbench_hold({});" } as const;
 
@@ -56,11 +49,12 @@ export default defineFacet((host, facet) => {
 	 * What the script under way must answer (`script` and `first` run one at a time per worker), and the failures the
 	 * faux model saw in the script's result: a failed script must fail the bench, never count as a fast one.
 	 */
-	let expected: string | undefined;
+	let expected = "";
 	const failures: string[] = [];
 	/**
 	 * Each request's answer, from its last message: a script's call for `script:<code>`; after the script's result, a
-	 * plain answer, the result checked against `expected` first (only the one preceding result: no history walked).
+	 * plain answer, the result checked first: completed with `expected` as its whole output (`scriptGave`; only the one
+	 * preceding result: no history walked).
 	 */
 	const answer = (context: { readonly messages: readonly Last[] }) => {
 		const last = context.messages.at(-1);
@@ -69,11 +63,8 @@ export default defineFacet((host, facet) => {
 			const code = text.slice(SCRIPT.length);
 			return fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" });
 		}
-		if (
-			last?.role === "toolResult" &&
-			(last.isError === true || (expected !== undefined && !text.includes(expected)))
-		)
-			failures.push(text);
+		// Only `run`'s scripts get a request after their result: `start`'s end by Stop.
+		if (last?.role === "toolResult" && !scriptGave(last, expected)) failures.push(text);
 		return fauxAssistantMessage([fauxText("done")]);
 	};
 	/** Resolved by `cmbench_mark` when a script calls it: the first script's first call. */
@@ -129,7 +120,7 @@ export default defineFacet((host, facet) => {
 			faux.appendResponses(Array.from({ length: requests }, () => answer));
 			return conversation.submit({ type: "input", content, requestId: randomUUID() }, ctx);
 		};
-		/** Runs `code` in the main conversation until settled; throws unless it answered and its result had `value`. */
+		/** Runs `code` in the main conversation until settled; throws unless it answered and its output was `value`. */
 		const run = async (code: string, value: string, ctx: Context) => {
 			const open = await opened(ctx);
 			const root = (await open.durable.conversation(ROOT_CONVERSATION_ID, ctx))!;

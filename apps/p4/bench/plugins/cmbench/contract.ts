@@ -13,8 +13,8 @@ export const CmBench = remote("cmbench.bench", {
 		/** Resolves once the harness resumed the session's work (its scheduling runs). */
 		resumed: method(obj({})),
 		/**
-		 * Runs `code` as a script in the main conversation until settled; fails unless it answered and its result holds
-		 * `value`.
+		 * Runs `code` as a script in the main conversation until settled; fails unless it answered and the script
+		 * completed with `value` as its whole output.
 		 */
 		script: method(obj({ code: str(), value: str() })),
 		/**

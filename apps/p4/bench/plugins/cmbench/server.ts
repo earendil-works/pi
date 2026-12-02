@@ -11,7 +11,7 @@ import { BACKGROUND_CONTEXT, contribute, defineFacet, type Reference, until } fr
 import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { CmBench } from "./contract.ts";
 
-/** The short script `cmbench.script` runs: a little computation, no call; and what its result must hold. */
+/** The short script `cmbench.script` runs: a little computation, no call; and its whole output, what it returns. */
 const SHORT = { code: "return [1, 2, 3].map((n) => n * 2).join(',');", value: "2,4,6" };
 
 export default defineFacet((host) => {
