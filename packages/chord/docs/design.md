@@ -2356,13 +2356,13 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
   successor (a reload to `{ first }`) opens a first page, not every row through "no end": a page size asked for is
   shown. **Its cost over a named query** is a paged list's after `more` loaded every row, a state any list may reach:
   its first run reads every matching row (`LIMIT -1`, as a run through an end does); a commit follows its written rows
-  by key (one keyed statement per written row, never the list's length); a bulk write or more written rows than the
-  follow takes run it whole, as they run any window through its end. Its memory is every row it holds (stored, keyed and
-  decoded): about 0.5 KiB a row of two or three columns read (`benchmarks.md`, "Lists over an ordered source": 479.5 KiB
-  a list at 1,000 rows, 106.8 KiB at 150 rows), more for wider rows; its named query has a plan test as every named
-  query does (section 10). Over an ordered member it holds references to the provider's rows (or, with `project`, its
-  own projections). A live query keeps its required `first`: it runs again whole on every commit that can change it, and
-  the bound is what keeps that cheap.
+  by key (one keyed statement per written row, never the list's length); a write that names no row, or more written rows
+  in one step than the follow takes (`max(8, rows / 8)`, "One read, a window" below), runs it whole, as it runs any
+  window through its end. Its memory is every row it holds (stored, keyed and decoded): about 0.5 KiB a row of two or
+  three columns read (`benchmarks.md`, "Lists over an ordered source": 479.5 KiB a list at 1,000 rows, 106.8 KiB at 150
+  rows), more for wider rows; its named query has a plan test as every named query does (section 10). Over an ordered
+  member it holds references to the provider's rows (or, with `project`, its own projections). A live query keeps its
+  required `first`: it runs again whole on every commit that can change it, and the bound is what keeps that cheap.
 - **One read, a window** (`store/window.ts`): its first run reads `first + 1` rows. A commit that writes a table the
   query uses follows its written rows: per written row, the query's own statement restricted to the rows it pairs
   with (`ReadPlan.paired`: `t.key = ?`, or the joined columns, through the end, no order), applied to the rows the
@@ -2612,26 +2612,26 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   position (the end row's values of the effective order, `OrderedEnd`), or all rows while it has none. A whole list's
   window (`self.list(name, ref.rows)`, "Lists" above) is the latter from its first value: its first page is every row
   the source has, it never sets an end, and every splice reaches it, so rows join in front, between and behind; it is
-  asked for no page. Otherwise the first value
-  is a first page (`first` rows, the end at the last of them when more rows follow) or, opening through a kept end, the
-  rows through it exactly (a binary search; the kept end is the window's end from the start, also while its first value
-  has not come or failed); then the pages of the requests carried over, all at once (the count through them, one slice:
-  one copy whatever the number of pages; each request served, also past the source's end). **A change:** the source's
-  splices are walked as far as the new rows, sorted, can still reach the window: the walk stops at an unchanged row
-  behind the window's rows that no splice took out (every later row sorts after it, past the end), or at a row put in
-  past the end once no later splice can take a window row out (a removal that crosses the end lets a splice where it
-  stopped still reach the window: `b, c` out of `a b | c d` and `aa` in where `c` was joins). Each splice is clipped to
-  the window (the rows it takes out before the window's length; the rows it puts in at or before the end, a sorted run,
-  so its front; a splice behind the window's rows puts them in at its length), and within a splice the rows of a key it
-  takes out and puts back that keep their order send their own diff at `["rows", i]` (the SQL list's rule,
-  `list-ops.ts`); the window's rows are one flat copy when a splice reached it (D70's one O(n) term), none otherwise: a
-  change outside the window walks no window row and costs at most two splice visits and at most one row comparison: none
-  for a no-op, one for a single run or a change wholly behind the window (two for a run at its length and another behind
-  it), copies nothing and sends nothing (at most `["s", ["moreAfter"], v]`). **`moreAfter` is exact:** rows follow the
-  window's rows in the source now. **`more`** takes `first` rows behind the end from the source's current rows at its
-  call, in a batch of its own (`batch.within`), the end moved to the last of them or gone when none follows (also with
-  no row behind it: rows arriving later then join); there is no load, so its place among the commits is its call (D77)
-  by construction, and two calls in one turn are two pages.
+  asked for no page. Otherwise the first value is a first page (`first` rows, the end at the last of them when more rows
+  follow) or, opening through a kept end, the rows through it exactly (a binary search; the kept end is the window's end
+  from the start, also while its first value has not come or failed); then the pages of the requests carried over, all
+  at once (the count through them, one slice: one copy whatever the number of pages; each request served, also past the
+  source's end). **A change:** the source's splices are walked as far as the new rows, sorted, can still reach the
+  window: the walk stops at an unchanged row behind the window's rows that no splice took out (every later row sorts
+  after it, past the end), or at a row put in past the end once no later splice can take a window row out (a removal
+  that crosses the end lets a splice where it stopped still reach the window: `b, c` out of `a b | c d` and `aa` in
+  where `c` was joins). Each splice is clipped to the window (the rows it takes out before the window's length; the rows
+  it puts in at or before the end, a sorted run, so its front; a splice behind the window's rows puts them in at its
+  length), and within a splice the rows of a key it takes out and puts back that keep their order send their own diff at
+  `["rows", i]` (the SQL list's rule, `list-ops.ts`); the window's rows are one flat copy when a splice reached it (the
+  one O(n) term, "Lists" above), none otherwise: a change outside the window walks no window row and costs at most two
+  splice visits and at most one row comparison: none for a no-op, one for a single run or a change wholly behind the
+  window (two for a run at its length and another behind it), copies nothing and sends nothing (at most `["s",
+  ["moreAfter"], v]`). **`moreAfter` is exact:** rows follow the window's rows in the source now. **`more`** takes
+  `first` rows behind the end from the source's current rows at its call, in a batch of its own (`batch.within`), the
+  end moved to the last of them or gone when none follows (also with no row behind it: rows arriving later then join);
+  there is no load, so its place among the commits is its call (as for a SQL list's `more`, "Lists" above) by
+  construction, and two calls in one turn are two pages.
 - **The list** (`ordered-list.ts`) is read as a reader reads (`query-reader.ts`'s `Reader`, generic over what it reads:
   `GivenQuery` for a named query, `GivenOrdered` for an ordered member, no arguments): wanted at activation when
   something follows it, armed, paused and resumed as a named query's list, closed at its attempt's end. Its reference's
@@ -2663,9 +2663,9 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   open list its window's rows (references to the source's rows, shared with the provider; over the owner's values, the
   projections of its rows, its own) and its end. A whole list's window holds every row of the source, and every change
   reaches it: one flat copy of its rows per change of the source's rows (the one O(n) term, "Lists" above, about 3 to
-  4.5 µs per 1,000 rows). With `project`, a projection per value entering a window, per
-  comparison with an end (the first past it at a splice reaching past the window's last row) and per probe of a search
-  through a kept end. No store, no SQL, no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
+  4.5 µs per 1,000 rows). With `project`, a projection per value entering a window, per comparison with an end (the
+  first past it at a splice reaching past the window's last row) and per probe of a search through a kept end. No store,
+  no SQL, no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
 
 ### Followed members and demand (ERNDL-1242; decisions 138, 141; ERNDL-1180's option C)
 

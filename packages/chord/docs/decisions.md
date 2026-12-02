@@ -4785,7 +4785,9 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **No `more`.** The handle has none, so nothing can ask a page of a list that has nothing behind it. Rejected: a
   `ListHandle<T>` whose `more` resolves at once (a method that never does anything).
 - **No kept end, both ways.** A whole list always opens whole (an end kept by paged code before it would cut it), and
-  its object keeps no end for it, so a paged successor opens a first page. Rejected: keeping "no end", which a paged
-  successor would open through, showing every row with a page size asked for.
+  its object keeps no end for it from its declaration (also when it never shows a value: never followed, a failed first
+  read), so a paged successor opens a first page. Rejected: keeping "no end", which a paged successor would open
+  through, showing every row with a page size asked for; forgetting a paged end only once the whole list shows a value
+  (one that never does left that end to the next paged successor).
 - **Live queries keep their required `first`:** a live query runs again whole on every commit that can change it, and
   the bound is what keeps that cheap.
