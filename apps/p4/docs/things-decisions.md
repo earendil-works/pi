@@ -1474,10 +1474,14 @@ problem and recommendation.
      of parties (a session's agent for every session the caller sees people in), and the counts kept growing holes
      across moves and restores. Options: keep the counts, recompute the offer on every commit touching people (too
      costly at that size), or read the rows when asked. Taken: read when asked, one list object per open picker
-     (`PickerList { workspace, view, purpose }`, `search(query)` a call, so typing makes no objects), `purpose`
-     `"people"` (the persons and groups: a few hundred at most), `"agents"` (never the whole offer: a page at a time of
-     the session lines, the workspace kinds that put in their named agent, newest first or by name from what is
-     searched, each line checked by key, read on at `more`) or `"inviteGroup"`; a pick no longer offered is refused by
-     its put-in, whose check is the same rule read by key. Every list taking a typed query takes it this way
-     (`LinkableList` too, which stays live of the words searched last). The owner's offer: every person and group, and
-     the agents as anyone else gets them.
+     (`PickerList { workspace, view, purpose }`, `search(query)` a call, so typing makes no objects; the query the
+     list source's input, Chord's ordered member over a changing input, each search a first page), `purpose`
+     `"people"` (the persons and groups: a few hundred at most) or `"inviteGroup"`; a pick no longer offered is refused
+     by its put-in, whose check is the same rule read by key. The agents are never a list (never the whole offer):
+     `PickerList.agents({ query, after })` reads one page now of the session lines, the workspace kinds that put in
+     their named agent, newest first or by name from what is searched, each line checked by key, nothing held between
+     pages (a line moved across the cursor between pages may show twice or not at all; the page drops a repeated key).
+     Rejected for the agents: a list read on demand (a demand mode of Chord's ordered member, dropped: a `more` racing
+     the first read showed one page only), building every offered agent per search (25 to 60 ms a keystroke at team
+     50). Every list taking a typed query takes it the same way (`LinkableList` too, which stays live of the words
+     searched last). The owner's offer: every person and group, and the agents as anyone else gets them.

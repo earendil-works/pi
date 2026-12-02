@@ -1914,13 +1914,17 @@ Server code asks only the few questions it has (a caller's things of a kind or i
   `key` (`rank` 0, but the agents' newest first: the session's activity negated).
 - **Searched lists take the query as a call.** `LinkableList` and `PickerList` have a `search(query)` method, never a
   `query` param: one list object per open list, however much is typed (the hooks send their `query` as the search,
-  again after a reload). The linkable list stays live, of the words searched last. The picker is no followed list: its
-  rows are what was offered when it was held and at each search (fresh at that turn), so a pick no longer offered is
-  refused by its put-in. `purpose: "people"` offers the persons and groups (a few hundred at most); `"agents"` never
-  the whole offer (an agent for every session the caller sees people in: tens of thousands in a team), but a page at a
-  time of the session lines (workspace kinds that put in their named agent), newest first or by name from what is
-  searched (the folded name a prefix), read on at `more`; `"inviteGroup"` the groups an invite from here may join.
-  Who is here's Add someone and Who may's Add a party use `"people"`.
+  again after a reload). The query is the list source's input, so each search starts the list again at a first page
+  of it (Chord's ordered member over a changing input). The linkable list stays live, of the words searched last. The
+  picker is no followed list: its rows are what was offered at each search's turn (a search of the same words reads
+  them fresh), so a pick no longer offered is refused by its put-in. `purpose: "people"` offers the persons and groups
+  (a few hundred at most); `"inviteGroup"` the groups an invite from here may join. The sessions' agents are never a
+  list (an agent for every session the caller sees people in: tens of thousands in a team): `PickerList.agents({
+  query, after? })` answers one page read now, `{ rows, next }`, walked from the session lines (workspace kinds that
+  put in their named agent) newest first or by name from the query (the folded name a prefix), `next` where the next
+  page reads on (`null` at the end), nothing held between pages: a session moved across the cursor between pages may
+  show twice or not at all, and the page drops a repeated key. `usePicker` with `purpose: "agents"` reads a page at
+  each query and at `more`. Who is here's Add someone and Who may's Add a party use `"people"`.
 - **Locating a target by id.** Problem: a deep-linked or restored tab knows only ids, and paging through lists to
   find where it sits is unbounded. Rule: `useLocate({ workspace, thing?, person?, group?, under? })` (at most one of
   `thing`, `person`, `group`) is a keyed, live read as the caller, never a list scan and never a worker start. It
