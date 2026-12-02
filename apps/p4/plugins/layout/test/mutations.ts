@@ -16,6 +16,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${L}/test/pane-layout.test.ts`],
 		fails: `document.querySelector('[data-items] [data-pane-chip="p1"]') !== null`,
 	},
+	{
+		rule: "ERNDL-1254 polish: a split pane's body is the query container of its view",
+		file: `${L}/pane-splits.module.css`,
+		find: "\tcontainer-type: inline-size;\n\tflex: 1;",
+		replace: "\tflex: 1;",
+		tests: [`${L}/test/pane-layout.test.ts`],
+		fails: "the query follows the pane",
+	},
+	{
+		rule: "ERNDL-1254 polish: a chip pane's body is the query container of its view",
+		file: `${L}/pane-chips.module.css`,
+		find: "\tcontainer-type: inline-size;\n\tflex: 1 1 auto;",
+		replace: "\tflex: 1 1 auto;",
+		tests: [`${L}/test/pane-layout.test.ts`],
+		fails: "the query follows the pane",
+	},
 ];
 
 await mutate(MUTATIONS);

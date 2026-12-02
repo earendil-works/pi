@@ -65,7 +65,9 @@
 	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
 }
 
+/* A pane's body is the query container of the view in it: a view's `@container` rule follows its pane's width. */
 .body {
+	container-type: inline-size;
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
