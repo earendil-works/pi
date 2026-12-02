@@ -2788,6 +2788,10 @@ views above.
   life, outside every view, holding through `useHeld` so screens and pickers open without a fetch; a hold that throws
   is reported and renders nothing more. The chrome's own: `Me`, the switcher's roots (the page's own list, screen
   `p4.page`, one hold for the page's life) and the owner's `control.plugins`.
+- **The type:** the page sets Elanor's UI font token (`--semantic-font-family-ui`) to Inter, served by the base at
+  `/fonts/inter/`, a deliberate override of the pi brand's serif UI token until Elanor brings a sans; prose keeps the
+  serif (`--semantic-font-family-prose`). A plugin's text set in the UI token, Elanor's components among it, is in
+  Inter.
 - **Phone** (below 48rem of the viewport): the wordmark, where the page is (a button with a chevron; a tap opens the
   places sheet: the crumbs, Home and the topmost workspaces), the View button (the View sheet: "This tab" from a
   mounted `TopBarSlot`, "This workspace" the View menu's choices; shown only when one has something; only the top view
