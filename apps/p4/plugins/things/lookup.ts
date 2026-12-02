@@ -12,7 +12,11 @@ import type { KindsLookup } from "./rules.ts";
 import { WORKSPACE_ITEM } from "./workspace.ts";
 
 /** The kinds as the store reads them: the rules' lookup, and each kind's data. */
-export type Kinds = KindsLookup & { info(kind: string): KindInfo | undefined };
+export type Kinds = KindsLookup & {
+	info(kind: string): KindInfo | undefined;
+	/** The registered interfaces' names, sorted (their owners installed with the kinds). */
+	readonly interfaces: readonly string[];
+};
 
 /** One kind's ticks as the rules read them: all, and those for people (sorted: an owner's answer). */
 type KindTicks = { readonly all: readonly string[]; readonly people: readonly string[] };
@@ -47,6 +51,7 @@ export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>, owners
 		stackingOf: (kind) => table.get(kind)?.value.stacking ?? "all",
 		interfaceOf: (kind) => implementedName(table.get(kind)?.value.interface, owners),
 		info: (kind) => table.get(kind)?.value,
+		interfaces: [...owners.keys()].sort(),
 	};
 }
 

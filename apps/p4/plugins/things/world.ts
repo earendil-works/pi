@@ -30,6 +30,7 @@ import {
 	type Context,
 	type FollowAttachment,
 	type FollowObserver,
+	type JsonValue,
 	reportError,
 	type Schema,
 	type Static,
@@ -40,8 +41,7 @@ import type { Caches, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
 import { type Caller, partyKey } from "./contract.ts";
 import { entriesOfRow, personOf } from "./entries.ts";
-import { type ListReads, type ListSource, type LocateSource, locatedOf, rowsSpecOf } from "./list-rows.ts";
-import type { LocateAnswer } from "./locate.ts";
+import { type KeyedSource, type ListReads, type ListSource, locatedOf, rowsSpecOf } from "./list-rows.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRows, sameCatalog, sameMakeRows } from "./makes.ts";
 import type { Mark } from "./marks.ts";
@@ -63,6 +63,7 @@ import {
 	type WorkspaceEntries,
 } from "./rules.ts";
 import type { SummaryReads } from "./summaries.ts";
+import { whoMayHead } from "./who-may-lines.ts";
 import { type AskedSource, RowsSource, type RowsSpec, ValueSource } from "./world-rows.ts";
 import type { ViewerState } from "./world-view.ts";
 import type { ViewSpec } from "./world-view-spec.ts";
@@ -132,6 +133,8 @@ type Pending = {
 	/** The workspaces whose own groups were made, renamed or removed; whether owners' (`people`'s) were. */
 	readonly groupsOf: Set<string>;
 	peopleGroups: boolean;
+	/** The parties whose label or groups changed: the lists showing them are asked again (by key). */
+	readonly labels: Set<string>;
 };
 
 const NO_ANSWERS: Answers = {};
@@ -177,6 +180,9 @@ export class World {
 	readonly #lists = new Set<AskedSource>();
 	readonly #listsAt = new Map<string, Set<AskedSource>>();
 	readonly #listsOf = new Map<string, Set<AskedSource>>();
+	/** The computed lists showing each party (by its key), and the keys each shows: a label routed by key. */
+	readonly #showing = new Map<string, Set<AskedSource>>();
+	readonly #shown = new Map<AskedSource, ReadonlySet<string>>();
 	/** The people pickers' offers and sources (`picker-offers.ts`), kept by count commit by commit. */
 	readonly #pickers: PickerOffers;
 	/**
@@ -282,6 +288,8 @@ export class World {
 		}
 		this.#catalog = next;
 		for (const view of this.#views) this.#ask(view);
+		// A Who may table's Make columns and cells read the catalog.
+		for (const list of this.#lists) this.#askList(list);
 		this.views.redeclared();
 	}
 
@@ -346,6 +354,8 @@ export class World {
 		this.#lists.clear();
 		this.#listsAt.clear();
 		this.#listsOf.clear();
+		this.#showing.clear();
+		this.#shown.clear();
 		this.#views.clear();
 		this.#viewsAt.clear();
 		this.#viewsOf.clear();
@@ -374,7 +384,12 @@ export class World {
 		const { c } = this;
 		const pending = emptyPending();
 		const lines = commit.changes(c.workspaces);
-		for (const { before, after } of lines) this.#line(pending, before, after);
+		for (const { before, after } of lines) {
+			this.#line(pending, before, after);
+			// A session's agent is labelled by its session's name.
+			if (before?.name !== after?.name)
+				pending.labels.add(partyKey({ kind: "agent", session: (after ?? before)!.workspace }));
+		}
 		const things = commit.changes(c.things);
 		for (const { before, after } of things) {
 			if (before === undefined || after === undefined) continue;
@@ -394,13 +409,18 @@ export class World {
 		for (const { before, after } of groups) {
 			const row = (after ?? before)!;
 			pending.parties.add(partyKey({ kind: "group", group: row.group }));
+			pending.labels.add(partyKey({ kind: "group", group: row.group }));
 			if (row.managedBy.kind === "workspace") pending.groupsOf.add(row.managedBy.workspace);
 			else if (row.managedBy.kind === "people") pending.peopleGroups = true;
 		}
 		const persons = commit.changes(c.persons);
-		for (const { before, after } of persons) pending.persons.add((after ?? before)!.person);
 		const groupMembers = commit.changes(c.groupMembers);
-		for (const { before, after } of groupMembers) pending.persons.add((after ?? before)!.person);
+		for (const { before, after } of [...persons, ...groupMembers]) {
+			const { person } = (after ?? before)!;
+			pending.persons.add(person);
+			// A person's label, or the groups their line's routes pass.
+			pending.labels.add(partyKey({ kind: "person", person }));
+		}
 		this.#askGives(pending);
 		this.#pickers.apply({ lines, members, switches, persons, groups, groupMembers });
 		const marks = commit.changes(c.marks);
@@ -435,6 +455,7 @@ export class World {
 			for (const { workspace } of this.c.links.index("byThing").get(thing).values()) linking.add(workspace);
 			for (const at of this.#watchedUnder(linking)) for (const list of this.#listsAt.get(at) ?? []) asked.add(list);
 		}
+		for (const key of pending.labels) for (const list of this.#showing.get(key) ?? []) asked.add(list);
 		if (pending.peopleGroups) for (const list of this.#lists) if (list.spec.groups) asked.add(list);
 		for (const at of this.#watchedUnder(pending.groupsOf)) {
 			for (const list of this.#listsAt.get(at) ?? []) if (list.spec.groups) asked.add(list);
@@ -442,10 +463,21 @@ export class World {
 		for (const list of asked) this.#askList(list);
 	}
 
-	/** Asks `list` again (counted: `things.world.lists`). */
+	/** Asks `list` again (counted: `things.world.lists`), filing the parties it shows anew. */
 	#askList(list: AskedSource): void {
 		this.#context.telemetry.metrics?.counter("things.world.lists").add(1);
 		list.ask(this.#context);
+		this.#show(list);
+	}
+
+	/** Files the parties `list` shows now under their keys (`#showing`): what a label's change asks by key. */
+	#show(list: AskedSource): void {
+		const keys = list.partyKeys();
+		if (keys === undefined) return;
+		const before = this.#shown.get(list);
+		for (const key of before ?? []) if (!keys.has(key)) removeFrom(this.#showing, key, list);
+		for (const key of keys) if (before?.has(key) !== true) addTo(this.#showing, key, list);
+		this.#shown.set(list, keys);
 	}
 
 	/**
@@ -471,27 +503,26 @@ export class World {
 	): Promise<FollowAttachment<readonly Static<S>[]> | undefined> {
 		if (!this.open) return undefined;
 		const list = this.#fileList(new RowsSource(spec, observer));
-		return { value: list.start(), detach: () => this.#detachList(list) };
+		const rows = list.start();
+		this.#show(list);
+		return { value: rows, detach: () => this.#detachList(list) };
 	}
 
 	/**
-	 * Attaches where one target sits for a caller (`Locate`; `source`: which target, where, for whom) told through
-	 * `observer`: answers it now, and tells it again whenever it changes until `detach`; `undefined` once it closed.
+	 * Attaches a keyed value for a caller (`source`: where one target sits, `Locate`; or a Who may table's head) told
+	 * through `observer`: answers it now, and tells it again whenever it changes until `detach`; `undefined` once it
+	 * closed.
 	 */
-	async attachLocate(
-		source: LocateSource,
+	async attachValue(
+		source: KeyedSource,
 		observer: FollowObserver<unknown>,
-	): Promise<FollowAttachment<LocateAnswer> | undefined> {
+	): Promise<FollowAttachment<unknown> | undefined> {
 		if (!this.open) return undefined;
 		const reads = this.listReads();
-		const spec = {
-			workspace: source.workspace,
-			asker: source.asker,
-			groups: false,
-			compute: () => locatedOf(reads, source),
-		};
-		const located = this.#fileList(new ValueSource(spec, observer));
-		return { value: located.start(), detach: () => this.#detachList(located) };
+		const { workspace, asker } = source;
+		const compute = (): JsonValue => (source.of === "locate" ? locatedOf(reads, source) : whoMayHead(reads, source));
+		const value = this.#fileList(new ValueSource({ workspace, asker, groups: false, compute }, observer));
+		return { value: value.start(), detach: () => this.#detachList(value) };
 	}
 
 	/**
@@ -511,6 +542,8 @@ export class World {
 	/** Stops `list`; its workspace's memo goes with the last watcher unless workspaces below keep it. */
 	#detachList(list: AskedSource): void {
 		if (!this.#lists.delete(list)) return;
+		for (const key of this.#shown.get(list) ?? []) removeFrom(this.#showing, key, list);
+		this.#shown.delete(list);
 		const { workspace, asker } = list.spec;
 		removeFrom(this.#listsAt, workspace, list);
 		if (asker.kind === "person") removeFrom(this.#listsOf, asker.person, list);
@@ -967,6 +1000,7 @@ function emptyPending(): Pending {
 		parties: new Set(),
 		groupsOf: new Set(),
 		peopleGroups: false,
+		labels: new Set(),
 	};
 }
 

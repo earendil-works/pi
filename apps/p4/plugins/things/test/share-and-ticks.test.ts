@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { Cell, Column, Line } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { toggled } from "../who-may-page.ts";
+import { toggled } from "../who-may.ts";
 import { attributeValues, LOOKS, onEveryPage, type PageWorld, pageWorld, recordAttribute } from "./page-world.ts";
 
 const cell = (look: Cell["look"], next: Cell["next"], fields: Partial<Cell> = {}): Cell => ({

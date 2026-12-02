@@ -24,11 +24,18 @@ import type { Asker } from "./callers.ts";
  */
 export type SourceSpec = { readonly workspace: string; readonly asker: Asker; readonly groups: boolean };
 
-/** A computed list's source: what it is about, its order, and how its rows are computed now. */
+/**
+ * A computed list's source: what it is about, its order, how its rows are computed now, and for one whose rows name
+ * parties each row's party key (a party's label or groups changing ask the sources showing it: `undefined` for none).
+ */
 export type RowsSpec<S extends Schema> = SourceSpec & {
 	readonly order: OrderedMember<S>;
 	readonly compute: () => Static<S>[];
+	readonly parties: PartyKeys<Static<S>> | undefined;
 };
+
+/** How a computed list's rows name their parties: each row's party key. */
+export type PartyKeys<R> = { keyOf(row: R): string };
 
 /** A computed value's source: what it is about, and how its value is computed now. */
 export type ValueSpec<T extends JsonValue> = SourceSpec & { readonly compute: () => T };
@@ -40,6 +47,8 @@ export interface AskedSource {
 	start(): unknown;
 	/** Computes it again and tells what changed, if anything. */
 	ask(context: Context): void;
+	/** The party keys its rows name now (`undefined`: none it shows a party by: its spec names no party). */
+	partyKeys(): ReadonlySet<string> | undefined;
 	/** Ends it (the World closed): its holders fail with their last value, and attach to the next World. */
 	end(error: unknown): void;
 }
@@ -71,6 +80,14 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 		} catch (error) {
 			reportError("things: a list's source failed", error, context);
 		}
+	}
+
+	partyKeys(): ReadonlySet<string> | undefined {
+		const { parties } = this.spec;
+		if (parties === undefined) return undefined;
+		const keys = new Set<string>();
+		for (const row of this.rows) keys.add(parties.keyOf(row));
+		return keys;
 	}
 
 	end(error: unknown): void {
@@ -105,6 +122,10 @@ export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource
 		} catch (error) {
 			reportError("things: a value's source failed", error, context);
 		}
+	}
+
+	partyKeys(): undefined {
+		return undefined;
 	}
 
 	end(error: unknown): void {

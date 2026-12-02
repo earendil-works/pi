@@ -88,6 +88,16 @@ export const Line = obj({
 export type Line = Static<typeof Line>;
 
 /**
+ * What a switch writes to turn a cell's effect `on` or off (target §11, `toggle`): off withholds while another route
+ * gives the tick, else clears; on gives, or clears a local ✕ another route covers. The server's `canTurn` and the
+ * page's `toggle` both say it with this.
+ */
+export function toggled(cell: { readonly local: CellValue; readonly others: boolean }, on: boolean): CellValue {
+	if (!on) return cell.others ? "withheld" : "none";
+	return cell.local === "withheld" && cell.others ? "none" : "given";
+}
+
+/**
  * The lines' order, as their source keeps them: the fixed lines first, unnamed agents after the named parties, then by
  * the folded label, the key last.
  */

@@ -10,7 +10,7 @@ import type { Context } from "@earendil-works/p4/v1";
 import type { Reads, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
 import { AGENTS, type Caller, type ManagedBy, partyKey } from "./contract.ts";
-import { entriesOf, personOf } from "./entries.ts";
+import { entriesOf, entriesOfRow, personOf } from "./entries.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRows, type Makes, makesOf, NO_GUESTS, ownerMakesOf } from "./makes.ts";
 import {
@@ -33,6 +33,7 @@ import {
 	personCounts,
 	seesPeople,
 	type ThingHere,
+	type TickEntry,
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "./rules.ts";
@@ -127,6 +128,11 @@ export class AccessRules implements Asks {
 	constructor(sources: AccessRulesSources) {
 		this.reads = sources.reads;
 		this.#s = sources;
+	}
+
+	/** The Make catalog in use (the registered kinds as the Make rules read them). */
+	catalog(): MakeCatalog {
+		return this.#s.catalog();
 	}
 
 	/** What workspace `workspace` ends up with (rules 1 to 3). */
@@ -386,6 +392,16 @@ export class AccessRules implements Asks {
 		if (memo !== undefined) memo.makes = { make: own.make, counted, catalog, makes };
 		this.#s.context.telemetry.metrics?.counter("things.world.makes").add(1);
 		return makes;
+	}
+
+	/** The tick rows written in `workspace` on `thing`, each tick read at its kind's current version (`entries.ts`). */
+	ticksAt(workspace: string, thing: string): TickEntry[] {
+		const kinds = this.#s.kinds();
+		const entries: TickEntry[] = [];
+		for (const row of this.reads.ticks.index("at").get(workspace, thing).values()) {
+			entries.push(...entriesOfRow(row, kinds, this.#s.reported, this.#s.context));
+		}
+		return entries;
 	}
 
 	/** The lines of the workspaces the parties with keys `keys` are put in (gone ones left out). */

@@ -44,8 +44,7 @@ import { AGENTS, ATTENTION, Caller, CleanupSource, callerKeyOf, Item, ManagedBy,
 import type { ServerHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
-import type { ListSource, LocateSource } from "./list-rows.ts";
-import type { LocateAnswer } from "./locate.ts";
+import type { KeyedSource, ListSource } from "./list-rows.ts";
 import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
@@ -565,13 +564,14 @@ export type AccessHandle = {
 		context: Context,
 	): Promise<FollowAttachment<readonly unknown[]> | undefined>;
 	/**
-	 * Attaches to where one target sits for a caller (`source`; `Locate` follows it), live; `undefined` once ended.
+	 * Attaches to a keyed value for a caller (`source`: where one target sits, `Locate`; a Who may table's head), live;
+	 * `undefined` once ended.
 	 */
-	locate(
-		source: LocateSource,
+	value(
+		source: KeyedSource,
 		observer: FollowObserver<unknown>,
 		context: Context,
-	): Promise<FollowAttachment<LocateAnswer> | undefined>;
+	): Promise<FollowAttachment<unknown> | undefined>;
 	/** Attaches to what `caller` may do with `group` (`GroupAccess` follows it); `undefined` once ended. */
 	group(
 		group: string,

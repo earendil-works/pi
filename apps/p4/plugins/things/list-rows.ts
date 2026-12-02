@@ -43,7 +43,9 @@ import {
 	type ThingHere,
 	type WorkspaceAccess,
 } from "./rules.ts";
-import type { RowsSpec } from "./world-rows.ts";
+import { LineOrder } from "./who-may.ts";
+import { type WhoMaySource, whoMayLines } from "./who-may-lines.ts";
+import type { PartyKeys, RowsSpec } from "./world-rows.ts";
 
 /** What the rows are computed over: the access rules (the World's, with its memos), its caches, the kinds now. */
 export type ListReads = { readonly rules: AccessRules; readonly c: Caches; readonly kinds: () => Kinds };
@@ -52,7 +54,7 @@ export type ListReads = { readonly rules: AccessRules; readonly c: Caches; reado
 export type ThingsFilter = { readonly of: string; readonly from: "" | "here" | "above" };
 
 /** The caller in a workspace, as every list of it reads them: their answer on the workspace, whom they count as. */
-type Here = {
+export type Here = {
 	readonly workspace: string;
 	readonly access: WorkspaceAccess;
 	readonly who: Who;
@@ -63,7 +65,7 @@ type Here = {
 };
 
 /** `asker` in `workspace`: `undefined` when they aren't present there (no list of it is theirs). */
-function hereOf(r: ListReads, workspace: string, asker: Asker): Here | undefined {
+export function hereOf(r: ListReads, workspace: string, asker: Asker): Here | undefined {
 	const access = r.rules.accessOf(workspace);
 	if (access === GONE || access.own === undefined) return undefined;
 	const who = r.rules.who(asker);
@@ -379,6 +381,9 @@ export function groupRow(group: string, name: string, sort: string): PickerRow {
 	};
 }
 
+/** A keyed value's source as its object names it: where one target sits (`Locate`), or a Who may table's head. */
+export type KeyedSource = ({ readonly of: "locate" } & LocateSource) | ({ readonly of: "whoMay" } & WhoMaySource);
+
 /** Where one target sits, as `Locate` asks: from `workspace`, for `asker`, a thing, a person or a group (`""`: not). */
 export type LocateSource = {
 	readonly workspace: string;
@@ -482,7 +487,8 @@ export type ComputedSource =
 			readonly asker: Asker;
 			readonly words: readonly string[];
 	  }
-	| { readonly list: "people"; readonly workspace: string; readonly asker: Asker };
+	| { readonly list: "people"; readonly workspace: string; readonly asker: Asker }
+	| ({ readonly list: "whoMay" } & WhoMaySource);
 
 /**
  * A list's source as its object names it: a computed list (`ComputedSource`), or a people picker's over its caller's
@@ -506,15 +512,20 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 				groups: true,
 			};
 		case "people":
-			return spec(source, PartyRowOrder, () => partyRows(r, workspace, asker));
+			return { ...spec(source, PartyRowOrder, () => partyRows(r, workspace, asker)), parties: keyOf };
+		case "whoMay":
+			return { ...spec(source, LineOrder, () => whoMayLines(r, source)), parties: keyOf };
 	}
 }
 
-/** A spec of `source`'s rows in `order`, computed by `compute`, reading no group's row. */
+/** A party row's or a Who may line's party key. */
+const keyOf: PartyKeys<{ readonly key: string }> = { keyOf: (row) => row.key };
+
+/** A spec of `source`'s rows in `order`, computed by `compute`, reading no group's row, naming no party. */
 function spec<S extends Schema>(
 	source: ComputedSource,
 	order: OrderedMember<S>,
 	compute: () => Static<S>[],
 ): RowsSpec<S> {
-	return { workspace: source.workspace, asker: source.asker, order, compute, groups: false };
+	return { workspace: source.workspace, asker: source.asker, order, compute, groups: false, parties: undefined };
 }

@@ -11,28 +11,38 @@ import {
 	type Admission,
 	type AdmitSelf,
 	allow,
+	arr,
+	bool,
+	Column,
 	type FacetHost,
 	type FollowAttachment,
 	type JsonValue,
+	LineOrder,
 	LinkableList,
 	Locate,
 	LocateAnswer,
+	lit,
 	local,
 	ManagedRowOrder,
 	ManagedThingsList,
 	type OrderedRows,
+	obj,
 	oneOf,
 	type P4Principal,
+	type ParamsOf,
 	PartyRowOrder,
 	PeopleList,
 	PickerList,
 	PickerRowOrder,
 	type Self,
+	type Static,
 	str,
 	ThingRowOrder,
 	ThingsList,
+	union,
 	until,
 	type Watchable,
+	WhoMay,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
@@ -81,9 +91,10 @@ const PickerRows = local("things.picker-rows", {
 	members: { rows: PickerRowOrder },
 });
 
-/** Serves the computed lists' sources and list objects, and `Locate`, on `host`. */
+/** Serves the computed lists' sources and list objects, `Locate` and `WhoMay`, on `host`. */
 export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
+	serveWhoMay(host);
 	host.serve(ThingRows, ({ list, workspace, caller, of, from, query }, self) => {
 		const asker = askerOfKey(caller);
 		return {
@@ -184,13 +195,14 @@ function serveLocate(host: FacetHost<P4Principal>): void {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);
-		const source = { ...target, asker: askerOfKey(caller) };
+		const source = { of: "locate", ...target, asker: askerOfKey(caller) } as const;
 		return {
 			located: self.follow<LocateAnswer>(async (observer, ctx) => {
 				for (;;) {
 					const handle = await until(handles, (found) => found?.open === true, ctx);
-					const attached = await handle!.locate(source, observer, ctx);
-					if (attached !== undefined) return attached;
+					const attached = await handle!.value(source, observer, ctx);
+					// The World answers a `locate` source with `locatedOf`'s value.
+					if (attached !== undefined) return attached as FollowAttachment<LocateAnswer>;
 				}
 			}) as Watchable<LocateAnswer>,
 		};
@@ -208,6 +220,68 @@ function serveLocate(host: FacetHost<P4Principal>): void {
 		},
 	);
 }
+
+/** A Who may table's head as its source object follows it: denied, or its columns. */
+const WhoMayHead = union([obj({ kind: lit("denied") }), obj({ kind: lit("ready"), ticks: arr(Column) })]);
+
+/** A Who may table for one caller (`WhoMay`): its head (admission and columns) and its lines, both the World's. */
+const WhoMayTable = local("things.who-may-table", {
+	version: 1,
+	params: {
+		workspace: str(),
+		thing: str(),
+		caller: str(),
+		persons: bool(),
+		groups: bool(),
+		agents: bool(),
+	},
+	members: { head: WhoMayHead, lines: LineOrder },
+});
+
+/** Serves `WhoMay` on `host` over its source object `WhoMayTable`, admitted by its head. */
+function serveWhoMay(host: FacetHost<P4Principal>): void {
+	host.serve(WhoMayTable, ({ caller, ...table }, self) => {
+		const handles = self.registry(AccessHandles);
+		// As a list's source: a store object that ended ends the attachments, the next store's handle attaches again.
+		self.retryOn(handles);
+		const asker = askerOfKey(caller);
+		return {
+			head: self.follow<Static<typeof WhoMayHead>>(async (observer, ctx) => {
+				for (;;) {
+					const handle = await until(handles, (found) => found?.open === true, ctx);
+					const attached = await handle!.value({ of: "whoMay", ...table, asker }, observer, ctx);
+					// The World answers a `whoMay` source with `whoMayHead`'s value.
+					if (attached !== undefined) return attached as FollowAttachment<Static<typeof WhoMayHead>>;
+				}
+			}) as Watchable<Static<typeof WhoMayHead>>,
+			lines: rowsOf(self, { list: "whoMay", ...table, asker }),
+		};
+	});
+	const tableOf = (params: ParamsOf<typeof WhoMay>, principal: P4Principal) => {
+		const { view: _view, ...table } = params;
+		return { ...table, caller: callerKey(principal) };
+	};
+	host.serve(
+		WhoMay,
+		(params, principal, _admitted, self) => {
+			const source = self.get(WhoMayTable, tableOf(params, principal));
+			const lines = self.list("lines", source.lines, { first: PAGE });
+			return {
+				ticks: self.derive([source.head], ([head]) => (head.kind === "ready" ? head.ticks : NO_COLUMNS)),
+				lines: lines.value,
+				more: (ctx) => lines.more(ctx),
+			};
+		},
+		{
+			admit: (params, principal, self) =>
+				self.derive([self.get(WhoMayTable, tableOf(params, principal)).head], ([head]) =>
+					head.kind === "denied" ? DENIED : PRESENT,
+				),
+		},
+	);
+}
+
+const NO_COLUMNS: Static<typeof Column>[] = [];
 
 /** A source param's words: its folded words joined by one space (`""`: none). */
 function wordsOfQuery(query: string): readonly string[] {

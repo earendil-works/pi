@@ -262,16 +262,51 @@ function dropFarther(here: Map<string, ThingHere>, own: WorkspaceEntries, kinds:
  * the index passes when it keeps earlier rows equal to these (what a view's `makes` are reused by).
  */
 export function ownHere(own: WorkspaceEntries, kinds: KindsLookup, make: MakeRows = makeRowsOf(own.ownTicks)): OwnHere {
-	const rows = own.ownTicks.filter((row) => !isMakeTick(row.tick));
+	return ownHereOf(own.id, own.ownTicks, kinds, make);
+}
+
+/** Workspace `id`'s own thing from its own tick rows `ownTicks` (see `ownHere`). */
+export function ownHereOf(
+	id: string,
+	ownTicks: readonly TickEntry[],
+	kinds: KindsLookup,
+	make: MakeRows = makeRowsOf(ownTicks),
+): OwnHere {
+	const rows = ownTicks.filter((row) => !isMakeTick(row.tick));
 	const given = linkedHere(
 		WORKSPACE_KIND,
-		own.id,
+		id,
 		rows.filter((row) => row.gives),
 		kinds,
 	);
 	const withholding = rows.filter((row) => !row.gives);
 	const thing = withholding.length === 0 ? given : withheld(given, withholding);
-	return { ...thing, id: own.id, make };
+	return { ...thing, id, make };
+}
+
+/**
+ * What one thing of `kind` gives in workspace `at` from the tick rows written there on it, `rows`: linked there, its
+ * giving rows (`above` undefined); else what comes down from above (`above`), its giving rows counting for nothing;
+ * either way less what its withholding rows withhold (rules 1 and 2 for one thing: a Who may cell's routes, the cell's
+ * own row left out).
+ */
+export function thingHereOf(
+	above: ThingHere | undefined,
+	kind: string,
+	at: string,
+	rows: readonly TickEntry[],
+	kinds: KindsLookup,
+): ThingHere {
+	const base =
+		above ??
+		linkedHere(
+			kind,
+			at,
+			rows.filter((row) => row.gives),
+			kinds,
+		);
+	const withholding = rows.filter((row) => !row.gives);
+	return withholding.length === 0 ? base : withheld(base, withholding);
 }
 
 /** The Make ticks among `rows` (a workspace's own), given and withheld per party. */

@@ -101,21 +101,8 @@ export default defineFacet((host) => {
 		ticks: self.follow(async (follower) => store.ticks(key).attach(follower) as never),
 	}));
 	// The lists the things layer's World doesn't serve yet (ERNDL-1379's 4a serves the things, managed, linkable and
-	// people lists, the picker and `Locate`; the children and roots lists come with 4b).
+	// people lists, the picker, `Locate` and `WhoMay`; the children and roots lists come with 4b).
 	for (const Type of [ChildrenList, RootsList]) serveList(host, Type, store);
-	host.serve(
-		WhoMay,
-		(params, principal, _admitted, self) => {
-			const key = fixtureKey(WhoMay.name, params, callerKey(principal));
-			const lines = self.list("lines", self.get(FixtureRows, { key }).lines, { first: PAGE });
-			return {
-				ticks: self.get(FixtureValues, { key }).ticks,
-				lines: lines.value,
-				more: (ctx) => lines.more(ctx),
-			};
-		},
-		{ admit: (params, principal, self) => admitted(self, fixtureKey(WhoMay.name, params, callerKey(principal))) },
-	);
 });
 
 /** The list objects served from `FixtureRows`. */

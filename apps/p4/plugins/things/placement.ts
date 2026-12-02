@@ -27,7 +27,7 @@ export type TickRowArgs = {
  * Where `party` stands in `workspace`, for a put-in or a row written there (decision 162): `placementOfGroup` on its
  * row for a group (one keyed read); `free` for any other party and for a group no row has (no one's to check).
  */
-function placementOf(c: PlacementReads, workspace: string, party: Party): Placement {
+export function placementOf(c: PlacementReads, workspace: string, party: Party): Placement {
 	if (party.kind !== "group") return FREE;
 	const group = c.groups.get({ group: party.group });
 	return group === undefined ? FREE : placementOfGroup(c, workspace, group);
