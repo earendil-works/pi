@@ -187,7 +187,7 @@ import WebKit
 		}
 	}
 
-	@Test func twoWindowsOnOnePiAreBothShownEachSignedInOnItsOwn() async throws {
+	@Test func twoWindowsOnOnePiAreBothShownEachSignedInOnItsOwnBothOnItsOneStore() async throws {
 		// Owner, 2026-12-02: Pi is a multi-window app; windows may show one Pi, each with a web view of its own on the
 		// Pi's one data store.
 		let pi = try TestPi()
@@ -205,6 +205,11 @@ import WebKit
 			#expect(held.model.state.isShown && other.model.state.isShown)
 			#expect(Set(pi.redeemed).count == 2, "an owner link of its own for each window")
 			#expect(held.model.page !== other.model.page)
+			// One data store: what one window's page keeps, the other's reads (Astra, review round 24).
+			_ = try await held.model.page.callJavaScript("localStorage.setItem('shared', 'yes')")
+			try await until("the other window's page reads it") {
+				try await other.model.page.callJavaScript("return localStorage.getItem('shared')") as? String == "yes"
+			}
 		}
 	}
 

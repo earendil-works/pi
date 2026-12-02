@@ -12,7 +12,8 @@ import SwiftUI
 import WebKit
 
 /// The window's content: the page of the Pi in `dataDirectory`, or of the one the app shows by default (one Pi per
-/// window; several windows may show one Pi, each signed in on its own: owner, 2026-12-02).
+/// window; several windows may show one Pi, each signed in on its own: owner, 2026-12-02). The Pi is the view's for
+/// its life: another Pi is another `PiWindow` (Opus, review round 24).
 public struct PiWindow: View {
 	private let dataDirectory: URL?
 	/// Made once for the window, in its task: a value made in `init` would be made again with each new `PiWindow`.

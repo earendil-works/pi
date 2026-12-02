@@ -17,6 +17,17 @@ work=$(mktemp -d /tmp/pi-measure-XXXXXX)
 blank="$work/blank"
 pi="$work/p3"
 standin=""
+# Removes the run's two Pis' stores and its work directory: both stores named first, else it fails and removes nothing
+# (Astra, review round 24: one store went though both were said kept).
+remove_run() {
+	set --
+	for directory in "$blank" "$pi"; do
+		[ -d "$directory" ] || continue
+		store=$(pi_store "$directory") || { echo "measure.sh: no store found for $directory" >&2; return 1; }
+		set -- "$@" "$store"
+	done
+	rm -rf "$@" "$work"
+}
 cleanup() {
 	status=$?
 	if [ -n "$standin" ]; then
@@ -29,20 +40,8 @@ cleanup() {
 	fi
 	# The run's own Pis and their stores in the app's data, once the app quit (measure.swift waits for it) and the
 	# Pis stopped; no other store (Astra, review round 22: each run left two). Kept after a failure, for its logs.
-	if [ "$status" -eq 0 ]; then
-		for directory in "$blank" "$pi"; do
-			[ -d "$directory" ] || continue
-			if store=$(pi_store "$directory"); then
-				rm -rf "$store"
-			else
-				echo "measure.sh: no store found for $directory" >&2
-				status=1
-			fi
-		done
-	fi
-	if [ "$status" -eq 0 ]; then
-		rm -rf "$work"
-	else
+	if [ "$status" -eq 0 ] && ! remove_run; then status=1; fi
+	if [ "$status" -ne 0 ]; then
 		echo "measure.sh: kept $work (the Pis' logs) and the Pis' stores in the app's WebKit data" >&2
 	fi
 	exit "$status"

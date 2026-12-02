@@ -71,6 +71,8 @@ final class TitlebarDrag {
 			return window.pagePoint(ofScreen: NSEvent.mouseLocation)
 		}
 		window.acceptsMouseMovedEvents = true
+		// A sheet already on the window posted its begin before (Astra, review round 24); a queued one has not begun.
+		sheets = window.attachedSheet == nil ? 0 : 1
 		monitor = EventMonitor(Self.events) { [weak self] event in
 			guard let self else { return event }
 			return self.handle(event)

@@ -11,6 +11,8 @@ pi_store() {
 	pi_store_directory=$(cd "$1" && pwd -P) || return 1
 	pi_store_hash=$(printf 'p3:%s' "$pi_store_directory" | shasum -a 256) || return 1
 	pi_store_id=$(printf '%s' "$pi_store_hash" | cut -c1-32 | sed -E 's/^(.{8})(.{4})(.{4})(.{4})(.{12})$/\1-\2-\3-\4-\5/')
+	# One line of 36 characters, and that a UUID (Astra, review round 24: a match on one line of several passed).
+	[ "${#pi_store_id}" -eq 36 ] || return 1
 	printf '%s\n' "$pi_store_id" | grep -Eqx '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' || return 1
 	echo "$HOME/Library/WebKit/com.earendil.pi.dev/WebsiteDataStore/$pi_store_id"
 }

@@ -1,17 +1,18 @@
 // Measures the app as ERNDL-1084 decided ("How it is measured", owner 2026-11-28): one idle window's memory and the
-// time from start to the page on screen, on two pages under the same conditions: a blank page (a stand-in Pi, the
-// app's own budget) and p3's page (p3's budget is its total minus the blank run's). Memory is phys_footprint (what
-// Xcode's gauge and Activity Monitor show), summed over the app's process and the WebKit processes it started (found by
-// their responsible process), read with `footprint` once settled: at least 30 s after launch and every process within
-// 0.25 MiB of its sample 4 s before. The page processes' footprint categories explain the difference between the
-// pages. The time is from the process's start to the app's log line "window: shown" (PiWindowModel.swift). Each page:
-// a first launch, whose time is printed apart and counts for no median, then `runs` launches; medians and ranges. The
-// blank page's first launch is a cold start when the run follows a restart; p3's page comes after it, with WebKit's
-// processes and the app's files in memory already. The window has its default size: the saved frame is removed before
+// time from start to the page on screen, on two pages under the same conditions: a blank page (a stand-in Pi, the app's
+// own budget) and p3's page (p3's budget is its total minus the blank run's). Memory is phys_footprint (what Xcode's
+// gauge and Activity Monitor show), summed over the app's process and the WebKit processes it started (found by their
+// responsible process), read with `footprint` once settled: at least 30 s after launch and every process within 0.25
+// MiB of its sample 4 s before. The page processes' footprint categories explain the difference between the pages. The
+// time is from the process's start to the app's log line "window: shown" (PiWindowModel.swift). Each page: a first
+// launch, whose time is printed apart and counts for no median, then `runs` launches; medians and ranges. The blank
+// page's first launch is a cold start when the run follows a restart; p3's page comes after it, with WebKit's processes
+// and the app's files in memory already. The window has its default size, checked: the saved frames are removed before
 // each launch and put back at the end. Release build, windowed. Run by scripts/measure.sh, which starts the two Pis; a
 // run that goes wrong (the app gone, memory never settled) stops the measurement.
 //
 //   swift scripts/measure.swift <Pi.app> <blank Pi's data directory> <p3's data directory> [runs]
+import CoreGraphics
 import Darwin
 import Foundation
 
@@ -100,6 +101,11 @@ func launchAndMeasure(_ directory: String, settle: Bool) throws -> Run {
 		return log.time(of: "window: shown", in: pid)
 	}
 	guard !shown.isNaN else { throw Failure(description: "the app ended before its page was on screen") }
+	// The default size, as the issue measures it: a frame saved under a key not taken away would change it.
+	let size = windowSize(of: pid)
+	guard size == CGSize(width: 1100, height: 720) else {
+		throw Failure(description: "the window is \(size.map { "\($0.width) × \($0.height)" } ?? "not on screen"), not 1100 × 720")
+	}
 	let ready = shown - started
 	guard settle else { return Run(ready: ready, kinds: [:], categories: [:]) }
 	var previous: [pid_t: Double] = [:]
@@ -192,29 +198,49 @@ final class Launched: @unchecked Sendable {
 	}
 }
 
-/// The window frame the developer's app saved, taken away for each launch (the default size) and put back once.
+/// The window frames the developer's app saved, taken away for each launch (the default size) and put back once:
+/// every window's of the app's window group (`NSWindow Frame pi-AppWindow-<n>`) and the single window's of before
+/// (`NSWindow Frame pi`; Opus and Astra, review round 24: only that one was, and the first window opened at its saved
+/// size).
 final class SavedFrame: @unchecked Sendable {
-	private let key = "NSWindow Frame pi"
+	private static let domain = "com.earendil.pi.dev"
 	private let lock = NSLock()
-	private let saved: String?
+	private let saved: [String: String]
 	private var restored = false
 
 	init() {
-		let read = run("/usr/bin/defaults", ["read", "com.earendil.pi.dev", key])
-		saved = read.status == 0 ? read.output : nil
+		saved = Self.frames()
+	}
+
+	/// The saved frames now, by key.
+	private static func frames() -> [String: String] {
+		let export = run("/usr/bin/defaults", ["export", domain, "-"])
+		guard export.status == 0,
+			let all = try? PropertyListSerialization.propertyList(from: Data(export.output.utf8), format: nil) as? [String: Any]
+		else { return [:] }
+		return all.compactMapValues { $0 as? String }.filter { $0.key.hasPrefix("NSWindow Frame pi") }
 	}
 
 	func remove() {
-		run("/usr/bin/defaults", ["delete", "com.earendil.pi.dev", key])
+		for key in Self.frames().keys { run("/usr/bin/defaults", ["delete", Self.domain, key]) }
 	}
 
 	func restore() {
 		lock.withLock {
 			guard !restored else { return }
 			restored = true
-			if let saved { run("/usr/bin/defaults", ["write", "com.earendil.pi.dev", key, saved]) } else { remove() }
+			remove()
+			for (key, frame) in saved { run("/usr/bin/defaults", ["write", Self.domain, key, frame]) }
 		}
 	}
+}
+
+/// The size of `pid`'s window on screen, if it has one.
+func windowSize(of pid: pid_t) -> CGSize? {
+	let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+	let window = windows.first { ($0[kCGWindowOwnerPID as String] as? Int) == Int(pid) && ($0[kCGWindowLayer as String] as? Int) == 0 }
+	guard let bounds = window?[kCGWindowBounds as String] as? NSDictionary else { return nil }
+	return CGRect(dictionaryRepresentation: bounds as CFDictionary)?.size
 }
 
 /// The system log's lines of the app's window, read while it runs.

@@ -24,7 +24,9 @@ final class PageNavigation: WebPage.NavigationDeciding {
 		guard let url = action.request.url else { return .cancel }
 		// A frame inside the page: the page's own business.
 		if let target = action.target, !target.isMainFrame { return .allow }
-		// A link for a new window (`target="_blank"`) has no target frame; the skeleton has one window.
+		// A link for a new window (`target="_blank"`) has no target frame: one a person follows opens in the browser,
+		// also one to the Pi's own pages, until the app opens those in a window of its own (ERNDL-1207; Opus, review
+		// round 24).
 		if action.target != nil, Self.sameOrigin(url, origin) || url.scheme == "about" { return .allow }
 		if action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(url.scheme ?? "") { open(url) }
 		return .cancel

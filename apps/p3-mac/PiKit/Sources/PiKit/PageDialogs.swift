@@ -6,14 +6,15 @@ import WebKit
 
 @MainActor
 final class PageDialogs: WebPage.DialogPresenting {
-	/// The page's window; a page loads only after it is set. A dialog open on the window before is answered with
+	/// The page's window; a page loads only after it is set. The dialogs open on the window before are answered with
 	/// cancel.
 	weak var window: NSWindow? {
 		didSet { if window !== oldValue { cancelOpen() } }
 	}
 
-	/// The page's dialog open now, a sheet on `parent`; the page shows one at a time (its script waits for it).
-	private var open: (sheet: NSWindow, parent: NSWindow)?
+	/// The page's dialogs open now, each a sheet on `parent`, the newest last: a file chooser does not hold the page's
+	/// script, which may show a dialog meanwhile (Astra, review round 24).
+	private var open: [(sheet: NSWindow, parent: NSWindow)] = []
 
 	func handleJavaScriptAlert(message: String, initiatedBy frame: WebPage.FrameInfo) async {
 		_ = await sheet(alert(message, buttons: [String(localized: "OK", bundle: .module)]))
@@ -56,7 +57,7 @@ final class PageDialogs: WebPage.DialogPresenting {
 	}
 
 	/// Shows `alert` as a sheet on the page's window and gives the button pressed (none once the window went).
-	private func sheet(_ alert: NSAlert) async -> NSApplication.ModalResponse {
+	func sheet(_ alert: NSAlert) async -> NSApplication.ModalResponse {
 		guard let window else { return .cancel }
 		return await opened(alert.window, on: window) { await alert.beginSheetModal(for: window) }
 	}
@@ -65,15 +66,15 @@ final class PageDialogs: WebPage.DialogPresenting {
 	private func opened(
 		_ sheet: NSWindow, on parent: NSWindow, _ begin: () async -> NSApplication.ModalResponse
 	) async -> NSApplication.ModalResponse {
-		open = (sheet, parent)
-		defer { if open?.sheet === sheet { open = nil } }
+		open.append((sheet, parent))
+		defer { open.removeAll { $0.sheet === sheet } }
 		return await begin()
 	}
 
-	/// Answers the dialog open now with cancel.
+	/// Answers the dialogs open now with cancel, the one on top first.
 	private func cancelOpen() {
-		guard let open else { return }
-		self.open = nil
-		open.parent.endSheet(open.sheet, returnCode: .cancel)
+		let dialogs = open
+		open = []
+		for dialog in dialogs.reversed() { dialog.parent.endSheet(dialog.sheet, returnCode: .cancel) }
 	}
 }
