@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, MAIN_CONVERSATION, ticksOf, until } from "@earendil-works/p4/v1";
 import { within } from "../../../test/until.ts";
 import { type AgentInfo, AgentKind, type Report } from "../contract.ts";
-import { type SessionsServer, sessionsServer } from "./sessions.ts";
+import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
 
 let s: SessionsServer;
 
@@ -101,6 +101,20 @@ describe("reading it", () => {
 			assert.equal(ref.agents.value.moreAfter, false);
 			await report({ kind: "changes", seq: 3, ended: ["7"] });
 			await until(ref.agents, (value) => keys(value) === MAIN_CONVERSATION, within("its end", ctx));
+		});
+	});
+});
+
+describe("a reload while held", () => {
+	it("keeps a holder of the agent thing following it", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const ann = await s.n.person("Ann");
+		await s.n.holding(ann, session, agent, async (ref, ctx) => {
+			await s.n.world.reload(SESSIONS, context);
+			const model = { provider: "p1", model: "m3", thinking: "off" } as const;
+			await s.store.setModel({ agent, model }, context);
+			await until(ref.model, (value) => value?.model === "m3", within("the model after the reload", ctx));
 		});
 	});
 });

@@ -213,6 +213,43 @@ describe("the holding", () => {
 	});
 });
 
+describe("reloads while in use", () => {
+	it("the sessions plugin on the worker: the holding hands over, the settings and the reports go on", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const worker = await workerOf(session);
+		const held = await worker.host.registry(HeldThings, context);
+		const slot = interfaceSlot(Device.name, "test.parts");
+		await until(held, (value) => (value?.things.get(slot)?.length ?? 0) > 0, within("the holding", context));
+		await worker.reload(SESSIONS, context);
+		await until(held, (value) => (value?.things.get(slot)?.length ?? 0) > 0, within("the holding again", context));
+		const settings = await worker.host.registry(SessionSettings, context);
+		const model = { provider: "p1", model: "m9", thinking: "low" } as const;
+		await s.store.setModel({ agent, model }, context);
+		await until(settings, (value) => value?.model?.model === "m9", within("the model after the reload", context));
+		const harness = await worker.harness(context);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-reload" }, context);
+		await (await harness.durable.submission(id, context))!.wait(context);
+		const things = await s.n.host.get(Things, {}, context);
+		await eventually(
+			async () => (await things.factsOf({ rows: [session] }, context))[0],
+			(facts) => facts?.attention === "failed",
+		);
+	});
+
+	it("the sessions plugin on the server: the worker's settings and reports go on", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const worker = await workerOf(session);
+		const settings = await worker.host.registry(SessionSettings, context);
+		await until(settings, (value) => value !== undefined, within("the settings", context));
+		await s.n.world.reload(SESSIONS, context);
+		const model = { provider: "p1", model: "m8", thinking: "low" } as const;
+		await s.store.setModel({ agent, model }, context);
+		await until(settings, (value) => value?.model?.model === "m8", within("the model after the reload", context));
+	});
+});
+
 describe("SessionStart", () => {
 	it("is held by the server only", async () => {
 		const session = await s.session("Robot");
