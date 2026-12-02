@@ -183,6 +183,54 @@ describe("Anthropic mid-conversation effort", () => {
 		expect(message.providerThinkingLevel).toBe("high");
 	});
 
+	it("keeps thinking enabled when replaying a rewritten prefix", async () => {
+		const model = managedModel();
+		model.id = "claude-opus-5-5";
+		model.name = "Claude Opus 5.5";
+		const kept: AssistantMessage = {
+			...assistant(model, "high"),
+			content: [
+				{ type: "thinking", thinking: "synthetic", thinkingSignature: "synthetic-signature" },
+				{ type: "toolCall", id: "toolu_synthetic", name: "bash", arguments: { command: "true" } },
+			],
+			stopReason: "toolUse",
+		};
+		const { payload } = await capture(
+			model,
+			{
+				messages: [
+					user("compaction summary synthetic", 1),
+					kept,
+					{
+						role: "toolResult",
+						toolCallId: "toolu_synthetic",
+						toolName: "bash",
+						content: [{ type: "text", text: "ok" }],
+						isError: false,
+						timestamp: 3,
+					},
+				],
+			},
+			{ effort: "high", thinkingEnabled: true },
+		);
+
+		expect(payload.thinking).toEqual({
+			type: "adaptive",
+			display: "summarized",
+			block_binding: { prefix_mismatch_behavior: "drop_block" },
+		});
+		const replayed = payload.messages.find((message) => message.role === "assistant");
+		expect(replayed?.content).toEqual([
+			{ type: "thinking", thinking: "synthetic", signature: "synthetic-signature" },
+			{ type: "tool_use", id: "toolu_synthetic", name: "bash", input: { command: "true" } },
+		]);
+		expect(payload.messages.at(-1)).toEqual({
+			role: "system",
+			content: [],
+			output_config: { effort: "high" },
+		});
+	});
+
 	it("leaves unsupported models on top-level effort", async () => {
 		const model = managedModel();
 		model.compat = { forceAdaptiveThinking: true };
