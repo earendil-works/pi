@@ -3,9 +3,10 @@
 // the client area where the stand-in page draws nothing are read from the screen as fast as Windows gives them, and
 // every reading is the page's background colour (PageBackground: the window's, the cover's and WebView2's), but for the
 // readings taken before DWM composed the uncloaked window, which show what was behind it (read from the screen before
-// the app started). A reading where another app's window is in front is left out. Windows' own window animation is
-// turned off for the test (Settings, Accessibility, Animation effects), as it fades the window in over the desktop; the
-// test puts the person's settings back.
+// the app started). A reading where another app's window is in front is left out; a run with no reading before the page
+// was shown missed the start and fails. Windows' own window animation is turned off for the test (Settings,
+// Accessibility, Animation effects), as it fades the window in over the desktop; the test puts the person's settings
+// back.
 using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -123,6 +124,12 @@ public sealed partial class FlashTests
 				(late ? "; late: the window was on screen when found" : ""));
 		Assert.IsTrue(first >= 0, "the page's background never showed");
 		Assert.IsTrue(readings.Count >= 20, $"only {readings.Count} readings: another window covered this one");
+		// The start itself read: a window that covered this one until the page was shown leaves only the finished page's
+		// readings, a run that missed what it tests (Astra, review round 4).
+		var shownAfter = shownAt - onScreen;
+		Assert.IsTrue(
+			readings.Skip(first).Any(reading => reading.At < shownAfter),
+			"a missed run: no reading of the window before the page was shown (another window covered it then)");
 		Assert.IsTrue(early.All(reading => Near(reading.Color, behind[reading.Point])),
 			$"before the window's background showed, a reading that is not what was behind it: " +
 				$"{early.FirstOrDefault(reading => !Near(reading.Color, behind[reading.Point]))}");

@@ -71,7 +71,7 @@ public sealed class FirstValuesInstaller(Func<string, Task<string>> add, Action<
 	/// <summary>
 	/// Removes the script replaced last and puts the latest values in place, round by round, until the script there
 	/// has them. A removal that fails fails the run, and the script stays owed: never lost while still registered. An
-	/// add that fails fails it too, unless the script in place has the current values by then.
+	/// add that fails fails it too, unless a later change replaced its values meanwhile.
 	/// </summary>
 	async Task InstallAsync()
 	{
@@ -88,10 +88,11 @@ public sealed class FirstValuesInstaller(Func<string, Task<string>> add, Action<
 			{
 				id = await add(HostBridge.FirstValues(values, trusted));
 			}
-			catch (Exception) when (Done)
+			catch (Exception) when (Done || !values.Equals(areas) || trusted != origin)
 			{
-				// Values a later change replaced by those in place already: an add no longer needed fails nothing.
-				return;
+				// Values or an origin a later change replaced: an add no longer needed fails nothing; the next round puts
+				// the current ones in place (or finds them there), and its own failure fails the run.
+				continue;
 			}
 			replaced = installed?.Id;
 			installed = (values, trusted, id);

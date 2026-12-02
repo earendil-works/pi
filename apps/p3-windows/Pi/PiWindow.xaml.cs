@@ -31,8 +31,8 @@ public sealed partial class PiWindow : Window
 	/// <summary>The text scale's source, kept for its change event.</summary>
 	readonly UISettings settings = new();
 	/// <summary>
-	/// The channel to the Pi: the stand-in until p3 runs on Windows (ERNDL-1059), then p3's command channel. The only
-	/// place that names it: the web view gets it as a channel and what it prepares.
+	/// The channel to the Pi: the stand-in until the channel to a remote Pi takes its place (ERNDL-1227). The only place
+	/// that names it: the web view gets it as a channel and what it prepares.
 	/// </summary>
 	readonly StandInChannel channel = new();
 	readonly TitlebarLayout layout;
@@ -85,7 +85,7 @@ public sealed partial class PiWindow : Window
 		Root.Loaded -= OnLoaded;
 		root = Root.XamlRoot;
 		root.Changed += OnRootChanged;
-		Run.Unawaited(StartPageAsync());
+		Unawaited.Run(StartPageAsync(), App.End);
 	}
 
 	void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Measure();
@@ -177,7 +177,7 @@ public sealed partial class PiWindow : Window
 		if (closed || page != gone) return;
 		if (reason == WebViewEnd.BrowserEnded) environment = CreateEnvironment();
 		OnControls([]);
-		Run.Unawaited(ReplaceAsync(gone));
+		Unawaited.Run(ReplaceAsync(gone), App.End);
 	}
 
 	/// <summary>

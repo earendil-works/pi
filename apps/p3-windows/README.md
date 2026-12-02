@@ -5,11 +5,11 @@ over the page and the page told where they are (its safe areas). The plan and th
 app: skeleton"); it parallels the macOS app (`apps/p3-mac`, ERNDL-1084). C# with WinUI 3 (Windows App SDK 2.7) and
 WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release builds with Native AOT.
 
-**For now the Pi is a stand-in.** p3 refuses to start on Windows until its command channel is safe there (ERNDL-1059),
-so the app shows the stand-in page it carries (`Pi/StandIn/index.html`), answered by `Pi/StandInChannel.cs` in place of
-p3's command channel. The page speaks the host bridge as p3's page does and shows what it got. Once p3 runs on Windows,
-a named-pipe client takes the stand-in's place as the window's channel (`IPiChannel`: the model of the page knows no
-other).
+**For now the Pi is a stand-in.** The app shows the stand-in page it carries (`Pi/StandIn/index.html`), answered by
+`Pi/StandInChannel.cs`. The page speaks the host bridge as p3's page does and shows what it got. Remote Pis come first
+(owner, 2026-12-01): the channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088, its
+Windows part ERNDL-1227; `IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p3's command
+channel to be safe on Windows (ERNDL-1059).
 
 ## Build, run and test from a Mac
 
@@ -128,17 +128,18 @@ check` does not cover C#.
   window's caption (`CaptionRegions.cs`) and its titlebar as measured (`TitlebarLayout.cs`), what the window shows, as
   one state machine (`WindowState.cs`, with `NavigationIds.cs`), the model of the page that drives it with the web
   view's events, the sign-in and the failures of calls into the web view (`PageModel.cs`), the window's recoveries
-  before a page is shown again (`RecoveryBudget.cs`), the first values' script (`FirstValuesInstaller.cs`), where a link
-  goes (`PageNavigation.cs`), the channel to the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's
-  name (`PiProfile.cs`), the page's background colour (`PageBackground.cs`).
-- `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and
-  the keyboard while it is up, the theme, full screen. `PageHost.cs` is one web view: it tells the model of the page
+  before a page is shown again (`RecoveryBudget.cs`), a script's failure heard on a later turn (`ScriptFailure.cs`),
+  work nobody awaits (`Unawaited.cs`), the first values' script (`FirstValuesInstaller.cs`), where a link goes
+  (`PageNavigation.cs`), the channel to the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name
+  (`PiProfile.cs`), the page's background colour (`PageBackground.cs`).
+- `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and the
+  keyboard while it is up, the theme, full screen. `PageHost.cs` is one web view: it tells the model of the page
   WebView2's events and does what the model asks. `WebViewBridge.cs` makes the host bridge's calls into WebView2,
   `PiWebView.cs` the web view's options (the Pi's profile), `WindowSubclass.cs` the app's hook into the window's
   procedure, `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame, `FullScreenKey.cs` is F11,
-  `PageCoverView.cs` the cover UI Automation sees, `Run.cs` the rule for work nobody awaits (a failure ends the app,
-  logged: `App.End`), `PiDataDirectory.cs` a Pi's data directory by its real path (its
-  profile's key until the Pi's id is readable), `StandInChannel.cs` and `StandIn/` the stand-in Pi (`bridge.js`, the
+  `PageCoverView.cs` the cover UI Automation sees, `App.xaml.cs` ends the app with one line logged (`App.End`, also for
+  work nobody awaits: `Unawaited` in Pi.Core), `PiDataDirectory.cs` a Pi's data directory by its real path (the key of a
+  Pi on this PC's profile, the stand-in's for now), `StandInChannel.cs` and `StandIn/` the stand-in Pi (`bridge.js`, the
   bridge's page side its pages speak), `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's
   data folder.
 - The icon is p3-mac's logo:

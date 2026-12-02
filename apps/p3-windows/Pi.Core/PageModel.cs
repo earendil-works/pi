@@ -383,18 +383,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		if (!Closed && still) SignIn();
 	}
 
-	/// <summary>Runs <paramref name="task"/>, which nobody awaits, to its end; a failure ends the app.</summary>
-	async void Watch(Task task)
-	{
-		try
-		{
-			await task;
-		}
-		catch (Exception error)
-		{
-			End(error);
-		}
-	}
+	/// <summary>
+	/// Runs <paramref name="task"/>, which nobody awaits, to its end; a failure ends the app (Unawaited).
+	/// </summary>
+	void Watch(Task task) => Unawaited.Run(task, End);
 
 	/// <summary>The app ends with <paramref name="error"/>; this model does nothing more meanwhile.</summary>
 	void End(Exception error)

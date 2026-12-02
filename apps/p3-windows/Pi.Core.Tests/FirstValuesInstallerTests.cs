@@ -123,6 +123,33 @@ public sealed class FirstValuesInstallerTests
 	});
 
 	[TestMethod]
+	public void AFailedAddForValuesReplacedSinceGoesOnToTheCurrentOnes() => TestThread.Run(thread =>
+	{
+		// Astra, review round 4: a load waited for 1001, the window went on to 1002, and the failure of 1001's add
+		// failed the load without 1002 ever being tried.
+		installer.Trust(Pi);
+		installer.Update(Width(1000));
+		Finish(thread, 0, "one");
+		installer.Update(Width(1001));
+		var waiting = installer.InstalledAsync();
+		installer.Update(Width(1002));
+		adds[1].Done.SetException(new InvalidOperationException("failed"));
+		thread.Drain();
+		Assert.AreEqual(3, adds.Count, "the current values tried");
+		StringAssert.Contains(adds[2].Source, Width(1002).ToJson());
+		Assert.IsFalse(waiting.IsCompleted, "the load waits for them");
+		Finish(thread, 2, "three");
+		Assert.IsTrue(waiting.IsCompletedSuccessfully);
+		CollectionAssert.AreEqual(new[] { "one" }, removed);
+		// Their own failure fails the run.
+		installer.Update(Width(1003));
+		var next = installer.InstalledAsync();
+		adds[3].Done.SetException(new InvalidOperationException("failed too"));
+		thread.Drain();
+		Assert.IsTrue(next.IsFaulted);
+	});
+
+	[TestMethod]
 	public void AScriptWhoseRemovalFailedStaysOwedAndIsRemovedByTheNextRun() => TestThread.Run(thread =>
 	{
 		refuseRemoval = true;

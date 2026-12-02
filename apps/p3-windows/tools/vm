@@ -200,7 +200,8 @@ $1"
 \$f = Join-Path \$env:TEMP ('vm-' + [guid]::NewGuid().ToString('n') + '.ps1')
 [IO.File]::WriteAllBytes(\$f, [byte[]](0xEF, 0xBB, 0xBF) + [Convert]::FromBase64String('$b64'))
 try {
-  \$p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', \$f -NoNewWindow -PassThru
+  # Quoted: Start-Process joins the arguments into one command line, and the temporary folder may hold a space.
+  \$p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ('\"' + \$f + '\"') -NoNewWindow -PassThru
   \$null = \$p.Handle  # without it, ExitCode stays empty
   \$p.WaitForExit(); \$code = \$p.ExitCode
 } finally { Remove-Item \$f }
@@ -300,7 +301,9 @@ if (\$LASTEXITCODE) { exit \$LASTEXITCODE }
 \$filter = '${1:-}'
 \$arguments = 'test Pi.UITests\\Pi.UITests.csproj --no-build -p:Platform=' + \$platform + ' -v:minimal -nologo --logger console;verbosity=normal'
 if (\$filter) { \$arguments += ' --filter ' + \$filter }
-C:\\Tools\\desktop-run.ps1 -Exe '$DOTNET' -Arguments \$arguments -WorkingDirectory '$REMOTE' -Env ('PI_APP=' + \$exe) -Wait -TimeoutSec 900
+# The lock goes with the tests' own end (tools/ui-test.ps1): cut off, this command leaves it to them.
+\$run = '-NoProfile -ExecutionPolicy Bypass -File \"$REMOTE\\tools\\ui-test.ps1\" -DotNet \"$DOTNET\" -Lock \"$LOCK\" -LockId $LOCK_ID -Arguments \"' + \$arguments + '\"'
+C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments \$run -WorkingDirectory '$REMOTE' -Env ('PI_APP=' + \$exe) -Wait -TimeoutSec 900
 exit \$LASTEXITCODE"
 }
 
@@ -321,8 +324,12 @@ LOCK_ID=''
 lock() {
 	LOCK_ID=$1-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')
 	# Released only by its holder (global: the trap reads it when bash exits), and armed before the attempt: a lock
-	# taken whose reply SSH lost is released all the same; one refused stays its holder's.
-	UNLOCK="if ((Get-Content '$LOCK' -ErrorAction SilentlyContinue) -eq '$LOCK_ID') { Remove-Item -Force '$LOCK' }"
+	# taken whose reply SSH lost is released all the same; one refused stays its holder's. Not while a process in the
+	# VM still runs for this run (its id in its command line: a UI test's or a measure's desktop task, cut off from this
+	# command): the UI tests release it at their end (tools/ui-test.ps1), a measure's cleanup when its task ended.
+	UNLOCK="if ((Get-Content '$LOCK' -ErrorAction SilentlyContinue) -eq '$LOCK_ID' -and
+-not (Get-CimInstance Win32_Process | Where-Object { \$_.ProcessId -ne \$PID -and \$_.CommandLine -match '$LOCK_ID' })) {
+Remove-Item -Force '$LOCK' }"
 	trap 'ps "$UNLOCK"' EXIT
 	ps "New-Item -ItemType Directory -Force (Split-Path '$LOCK') | Out-Null
 try { New-Item -ItemType File -Path '$LOCK' -Value '$LOCK_ID' -ErrorAction Stop | Out-Null } catch {

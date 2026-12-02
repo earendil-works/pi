@@ -236,8 +236,16 @@ public sealed class WindowTests
 		devTools.Evaluate(
 			$"window.chrome.webview.postMessage({{ kind: 'hello', version: {HostBridge.Version + 1} }})");
 		App.WaitForCover();
+		// The mechanism: the covered page has no keyboard (Opus, review round 4).
+		PiApp.Until(
+			() => "the covered page without the keyboard", () => devTools.Evaluate("document.hasFocus()") == "false");
+		// A person's keys: Space reaches no button, and Tab moves into no page control (Astra, review round 4: Tab was
+		// never pressed, so the web view's leaving the tab order was untested). A key's effect has no event to wait for:
+		// it gets a second, far more than any key took in these tests.
+		App.Press(VirtualKeyShort.TAB);
 		App.Press(VirtualKeyShort.SPACE);
 		Thread.Sleep(1000);
+		Assert.AreEqual("false", devTools.Evaluate("document.hasFocus()"), "Tab moved into the covered page");
 		Assert.AreEqual("1, last tab-one", App.Value("clicks"), "a key reached the covered page (Astra, review round 1)");
 		PostReady(devTools, Whole(devTools.Evaluate("window.piHost.sequence")));
 		App.WaitForPage();

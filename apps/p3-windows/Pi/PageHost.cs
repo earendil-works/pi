@@ -255,7 +255,7 @@ sealed class PageHost : IPageView
 	void ObserveScript(Task sent)
 	{
 		var to = model.Sending;
-		Run.Unawaited(ScriptFailure.ObserveAsync(sent, error => model.ScriptFailed(error, to)));
+		Unawaited.Run(ScriptFailure.ObserveAsync(sent, error => model.ScriptFailed(error, to)), App.End);
 	}
 
 	void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
