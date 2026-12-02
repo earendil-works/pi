@@ -1752,26 +1752,32 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
 - **A bound SQLite seeks to (ERNDL-1406):** a range's bounds (a page's cursor, a window's end) are row values over the
   order's leading columns, `(c1, c2) > (?, ?)`. SQLite seeks a row value only where it is an index range after the
   index's equalities, so three cases tested the bound row by row and re-read, on every page, every row of the key
-  before the cursor (one key of 3,000 rows in pages of 100: 49,500 rows visited; a window's run through its 50th row
-  read all 3,000). The statements are written so it seeks: one visit a row, about one more a page.
+  before the cursor (one key of 3,000 rows in pages of 100: 46,529 rows visited; a window's run through its 50th row
+  read all 3,000). The statements are written so it seeks: within the condition's range, one visit a row and one or
+  two more a page. A bound from another `where` (rule 17 of slice 6a) that lies before the condition's own range is
+  SQLite's range too: the rows between it and that range are tested once, then the range is read.
   1. **A column the condition fixes leaves the bound.** Where the condition fixes an order column to one value (a
      top-level `eq`, or an `inArray` of one value) and the bound holds that value there, the column is left out of the
      row value: over every row of the result it is equal, so the rest compares the same (`workspace = ? AND thing >
-     ?`). A bound from another `where` (rule 17 of slice 6a) holding another value there keeps it, as before. A bound
-     left with no column matches no row (`after`) or every row (`through`).
+     ?`). A bound from another `where` holding another value there keeps it, as before. A bound left with no column
+     matches no row (`after`) or every row (`through`). Only the first 30 positions are looked at: past them a bound
+     keeps every column, exact for an order of any width.
   2. **The bounds come before the condition.** SQLite takes the first usable range term of an index column as its
      range, so the cursor wins over the condition's own range on that column (the World's restore: `archivedAt = ?`,
      a `prefix` on `pathText`, ordered by `pathText`).
   3. **A page continuing within a listed key reads in arms.** Where the first order column not fixed to one value is
      fixed by a list (a top-level `inArray`), a `select` whose bounds continue within it is one statement of arms
-     under the order and the limit, `SELECT * FROM (… UNION ALL …) ORDER BY … LIMIT +?`: the cursor's key past the
-     cursor (`c = ? AND (rest) > (…)`, only when the list names the key), the listed keys strictly between the bounds
-     (`c IN (SELECT value FROM json_each(?) WHERE value > ?)`), and the end's key up to the end; each arm keeps to the
-     other bound and carries the condition without its list term, so the list is bound once a statement. SQLite reads
-     the arms as the limit takes rows (a list of 1,000 keys of 3 rows beside one key of 3,000: 738,000 visits for
-     12,000 rows before, 12,029 after).
+     under the order and the limit, `WITH l0(value) AS MATERIALIZED (SELECT value FROM json_each(?)), … SELECT * FROM
+     (… UNION ALL …) ORDER BY … LIMIT +?`: the cursor's key past the cursor (`c = ? AND (rest) > (…)`, only when the
+     list names the key), the listed keys strictly between the bounds (`c IN (SELECT value FROM l0 WHERE value > ?)`),
+     and the end's key up to the end; each arm keeps to the other bound and carries the condition without its list
+     term. Every list of the condition is bound and parsed once a statement, in a materialized CTE the arms read
+     (ERNDL-1403's count holds: n + rows values at most). SQLite reads the arms as the limit takes rows (a list of
+     1,000 keys of 3 rows beside one key of 3,000, 6,000 rows: 183,059 visits before, 6,087 after).
   Probes and a window's keyed lookups take 1 and 2 (they search by the written row's columns: no arms); counts have
-  no bound. A plugin's index still decides the rest: an order no index delivers sorts on every page.
+  no bound. A list's text values compare as stored text does: a lone surrogate is U+FFFD in its JSON (`json_each`
+  reads an escape's code unit as it stands), as in a bound `eq` value and in the store. A plugin's index still decides
+  the rest: an order no index delivers sorts on every page.
 - **The outbox (owner, 2026-10-26):** optional, `openStore(backend, ctx, { outbox: true })` (an omitted option keeps the
   persisted setting; switching needs an explicit `true` or `false`), persisted in the store's
   metadata (turning it on starts sync from an archive at the current `lastSeq`); a table in the store's backend,

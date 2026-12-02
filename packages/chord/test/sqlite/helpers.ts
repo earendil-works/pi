@@ -124,7 +124,7 @@ export function compileCounting(): { readonly db: NodeSqliteDatabase; compiles()
 }
 
 /**
- * A Node SQLite facade on `:memory:` counting the list values the `SELECT`s over `json_each(?)` bind: every element of
+ * A Node SQLite facade on `:memory:` counting the list values the reads over `json_each(?)` bind: every element of
  * the JSON array bound to each `json_each(?)` placeholder, per run, what SQLite parses (and an `IN` list sorts) at
  * every run of the statement. Other parameters (a cursor, an `eq` operand) are never counted, whatever their text.
  */
@@ -136,7 +136,7 @@ export function listCounting(): { readonly db: NodeSqliteDatabase; listed(): num
 	database.prepare = ((sql: string) => {
 		const statement = prepare(sql);
 		const slots = listSlots(sql);
-		if (!sql.startsWith("SELECT") || slots.length === 0) return statement;
+		if (!reads(sql) || slots.length === 0) return statement;
 		const count = (params: SQLInputValue[]): void => {
 			// A `json_each(?)` slot holds a list's JSON array text (`whereSql`, `getManyColumns`).
 			for (const slot of slots) listed += (JSON.parse(params[slot] as string) as unknown[]).length;
@@ -154,6 +154,11 @@ export function listCounting(): { readonly db: NodeSqliteDatabase; listed(): num
 		return statement;
 	}) as typeof database.prepare;
 	return { db: new NodeSqliteDatabase(database), listed: () => listed };
+}
+
+/** Whether `sql` reads rows: a `SELECT`, or one with its lists in CTEs first (`WITH`). */
+function reads(sql: string): boolean {
+	return sql.startsWith("SELECT") || sql.startsWith("WITH");
 }
 
 const LIST_PLACEHOLDER = "json_each(";
@@ -193,8 +198,7 @@ export function visitCounting(): { readonly db: NodeSqliteDatabase; visits(): nu
 		return 1;
 	});
 	const prepare = database.prepare.bind(database);
-	database.prepare = ((sql: string) =>
-		prepare(sql.startsWith("SELECT") ? visiting(sql) : sql)) as typeof database.prepare;
+	database.prepare = ((sql: string) => prepare(reads(sql) ? visiting(sql) : sql)) as typeof database.prepare;
 	return { db: new NodeSqliteDatabase(database), visits: () => visits };
 }
 

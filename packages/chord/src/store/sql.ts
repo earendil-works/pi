@@ -5,7 +5,7 @@
 import { BOUND_LIMIT, type SqliteValue } from "../sqlite/index.ts";
 import type { Column, ColumnRecord } from "./columns.ts";
 import type { ExistsNode, ExprNode, SetNode, WhereNode } from "./expression.ts";
-import { physicalColumns, ROW_VERSION, toSqlite, versionColumn } from "./rows.ts";
+import { physicalColumns, ROW_VERSION, type Scalar, toSqlite, versionColumn } from "./rows.ts";
 import { prefixUpperBound } from "./text.ts";
 
 /** A statement and its parameters. */
@@ -280,11 +280,40 @@ function exprSql(node: ExprNode, params: SqliteValue[]): string {
 
 const COMPARISONS = { eq: "=", ne: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=" } as const;
 
-/** How a condition's parts that depend on where it runs are rendered: a column's name, and an `exists`. */
+/**
+ * How a condition's parts that depend on where it runs are rendered: a column's name, an `exists`, and an `inArray`
+ * (`column` rendered already) with its list.
+ */
 export type ConditionSql = {
 	column(name: string): string;
 	exists(node: ExistsNode, params: SqliteValue[]): string;
+	list(column: string, values: readonly Scalar[], params: SqliteValue[]): string;
 };
+
+/**
+ * An `inArray` as one bound JSON array (`inArray` binds its values so: one text whatever the count, and no adapter's
+ * limit on bound variables applies); `json_each` parses it at every run of the statement.
+ */
+export function inlineList(column: string, values: readonly Scalar[], params: SqliteValue[]): string {
+	params.push(listJson(values));
+	return `${column} IN (SELECT value FROM json_each(?))`;
+}
+
+/**
+ * A list's values as the JSON array its statement binds, each as `listValue` has it: `json_each` reads a JSON escape's
+ * code unit as it stands, so a lone surrogate is replaced first, as the store keeps text.
+ */
+export function listJson(values: readonly Scalar[]): string {
+	return JSON.stringify(values.map(listValue));
+}
+
+/**
+ * An `eq`'s or a list's value as SQLite compares it: as stored (a boolean as 0 or 1), a lone surrogate replaced by
+ * U+FFFD as in stored text (a bound text parameter is so; `listJson` makes a list's so).
+ */
+export function listValue(value: Scalar): SqliteValue {
+	return toSqlite(typeof value === "string" ? value.toWellFormed() : value);
+}
 
 /** A write's condition: its table's columns unqualified; an `exists` never reaches one (refused when compiled). */
 const OWN_COLUMNS: ConditionSql = {
@@ -292,6 +321,7 @@ const OWN_COLUMNS: ConditionSql = {
 	exists: () => {
 		throw new Error("exists is rendered by a read");
 	},
+	list: inlineList,
 };
 
 /** A condition with its operands bound; SQL's `NULL` rules are the vocabulary's. */
@@ -304,11 +334,7 @@ export function whereSql(node: WhereNode, params: SqliteValue[], render: Conditi
 	if ("not" in node) return `(NOT ${whereSql(node.not, params, render)})`;
 	if ("exists" in node) return render.exists(node.exists, params);
 	if ("isNull" in node) return `${name(node.isNull)} IS NULL`;
-	if ("inArray" in node) {
-		const [column, values] = node.inArray;
-		params.push(JSON.stringify(values.map(toSqlite)));
-		return `${name(column)} IN (SELECT value FROM json_each(?))`;
-	}
+	if ("inArray" in node) return render.list(name(node.inArray[0]), node.inArray[1], params);
 	if ("prefix" in node) {
 		const [column, prefix] = node.prefix;
 		const upper = prefixUpperBound(prefix);

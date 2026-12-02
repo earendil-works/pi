@@ -204,6 +204,18 @@ describe("rows over a list of keys (ERNDL-1403)", () => {
 		}
 	});
 
+	// Round 1 of ERNDL-1406 (Astra): the arms bound a second list once per arm (708 values where n + rows is 502).
+	it("binds each of two lists once a page, the arms reading them from one place", async () => {
+		const counting = await listCountingStore();
+		const links = await linked(counting.store, 2, () => 200);
+		const ats = Array.from({ length: 13 }, (_, at) => at);
+		const q = query(Links).where((l) => and(inArray(l.workspace, keysOf(2)), inArray(l.at, ats)));
+		let rows = 0;
+		for await (const _ of links.rows(q, context)) rows++;
+		// 400 rows in pages of 100 (15 values listed): 4 pages, each binding both lists once.
+		expect([rowsPage(q), rows, counting.listed()]).toEqual([100, 400, 60]);
+	});
+
 	it("binds a short list once per 100 rows", async () => {
 		const counting = await listCountingStore();
 		const links = await linked(counting.store, 10, () => 30);
