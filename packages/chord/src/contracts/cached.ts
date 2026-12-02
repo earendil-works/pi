@@ -2,9 +2,9 @@
 // objects on the host read the owner's cached tables. `cachedFacts({ links: { row, key, where?, indexes?, ordered? }
 // })` declares a record of named caches: each cache's row schema, its key, the condition on its table's columns its
 // rows hold (`where`, ERNDL-1390) and the indexes and ordered indexes readers may read, as the owner's own forms
-// (`cache-forms.ts`); `cached(facts)` makes it a member. The owner implements it with
-// its `self.cache` handles by name (checked: the key and every declared form; the owner may keep more indexes of its
-// own); a holder's reference has a read handle per cache, with no reads of its own: a step check's `read` reads it.
+// (`cache-forms.ts`); `cached(facts)` makes it a member. The owner implements it with its `self.cache` handles by name
+// (checked: the rows, the key, the `where` and every declared form; the owner may keep more indexes of its own); a
+// holder's reference has a read handle per cache, with no reads of its own: a step check's `read` reads it.
 
 import type { JsonValue } from "../json.ts";
 import {
@@ -20,7 +20,10 @@ import {
 import type { Schema, Static } from "./schema.ts";
 import { type Snapshot, snapshotSchema } from "./snapshot.ts";
 
-/** One cache as a contract declares it: its rows' schema (an `obj(...)`), its key and the forms readers may read. */
+/**
+ * One cache as a contract declares it: its rows' schema (an `obj(...)`), its key, the rows it keeps (`where`) and the
+ * forms readers may read.
+ */
 export type FactDeclaration = {
 	readonly row: Schema;
 	readonly key: readonly string[];
@@ -82,8 +85,8 @@ export class CachedFacts<F extends FactsShape = FactsShape> {
 
 /**
  * Declares a record of named caches: each with the schema of its rows (an `obj(...)` of the owner's cached columns),
- * its key, and the indexes and ordered indexes readers may read (`byEq`, `byPrefix`, as the owner's spec declares
- * them).
+ * its key, the rows it keeps (`where`, as the owner's cache declares it) and the indexes and ordered indexes readers
+ * may read (`byEq`, `byPrefix`, as the owner's spec declares them).
  */
 export function cachedFacts<const F extends FactsShape>(
 	facts: F & { readonly [N in keyof F]: FactOver<Static<F[N]["row"]>> },
@@ -180,7 +183,6 @@ function checkedWhere(where: unknown, path: string): IndexWhere | undefined {
 	const entries = Object.entries(where);
 	if (entries.length === 0) throw new Error(`${path}: at least one column`);
 	for (const [column, value] of entries) {
-		if (column === "") throw new Error(`${path}: a column has no name`);
 		const scalar = typeof value === "string" || typeof value === "boolean" || Number.isSafeInteger(value);
 		if (!scalar) throw new Error(`${path}: "${column}" holds no string, integer or boolean`);
 	}

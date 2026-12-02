@@ -170,7 +170,8 @@ export class TableChanges {
 
 	/**
 	 * Adds the keys whose writes can change `cache`'s rows to `keys` (a step's changed keys, by identity): every key
-	 * written but those only updated in uncached columns (ERNDL-1354).
+	 * written but those only updated in columns the cache neither caches nor names in its `where` (ERNDL-1354,
+	 * ERNDL-1390).
 	 */
 	addChangedKeys(cache: TableCache, keys: Map<string, readonly SqliteValue[]>): void {
 		for (const [id, writes] of this.#byKey) {

@@ -11,17 +11,18 @@ import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { bool, byEq, int, opt, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
-import { type CachedRowOf, TableCache } from "../../src/store/cache.ts";
+import { type CachedRowOf, type DeclaredSpec, TableCache } from "../../src/store/cache.ts";
 import { CommitFeed } from "../../src/store/cache-commit.ts";
 import type { CachedRow } from "../../src/store/cache-index.ts";
 import { CacheRefresh } from "../../src/store/cache-step.ts";
 import { eq } from "../../src/store/expression.ts";
+import { host as hostColumn } from "../../src/store/host-column.ts";
 import { Interner } from "../../src/store/interner.ts";
 import { TableSql } from "../../src/store/sql.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
-import { holdNextCommit, metered, settledHeap, tableIn } from "../support.ts";
+import { holdNextCommit, metered, Session, settledHeap, tableIn } from "../support.ts";
 import {
 	cacheWorld,
 	commit,
@@ -281,14 +282,14 @@ const Items = defineTable("items", {
 });
 
 /** A loaded cache of `Items` (rows `rows` put first) by `spec`, and the store's handle of the table. */
-async function itemsCache(rows: readonly object[], spec: object) {
+async function itemsCache(rows: readonly object[], spec: DeclaredSpec) {
 	const world = await cacheWorld();
 	const handle = await tableIn(world.store, Items);
 	const staged: StagedWrite[] = [];
 	const changes = new TableChanges(handle, staged);
 	for (const row of rows) changes.put(row);
 	await world.store.commit(staged, { admit: () => true, adopt: () => {} }, context);
-	const cache = new TableCache(Items, handle.sql.table, spec as never, new Interner(), new CommitFeed(), "app.store");
+	const cache = new TableCache(Items, handle.sql.table, spec, new Interner(), new CommitFeed(), "app.store");
 	await cache.load(world.store, unreported, context);
 	return { world, handle, cache };
 }
@@ -365,11 +366,91 @@ describe("where", () => {
 			[{}, "where: at least one column"],
 			[[true], "where: expected an object of column values"],
 		] as const) {
+			// Invalid on purpose: JavaScript callers reach these checks.
 			const spec = { ...SPEC, where } as never;
 			expect(() => new TableCache(Links, table, spec, new Interner(), new CommitFeed(), "app.store")).toThrow(
 				message,
 			);
 		}
+		// A `host(...)` column holds an address, never a value a `where` compares (the types refuse it too).
+		const Hits = defineTable("hits", {
+			version: 1,
+			columns: { id: str(), session: hostColumn(Session) },
+			key: ["id"],
+			indexes: { by_session: ["session"] },
+		});
+		const where = { columns: ["id"], where: { session: "s" } } as never;
+		expect(() => new TableCache(Hits, "hits", where, new Interner(), new CommitFeed(), "app.store")).toThrow(
+			'where: column "session" is not a non-opt str(), int() or bool() column',
+		);
+	});
+
+	it("a str condition is compared in its stored form: kept at the load, after an unrelated update and at a restart", async () => {
+		// A lone surrogate, as a label cut by UTF-16 code units: stored (and bound) as U+FFFD.
+		const clipped = "\u{1F684}".slice(0, 1);
+		const spec = { ...SPEC, where: { path: clipped } };
+		const world = await cacheWorld([link("w", "a", clipped)], spec);
+		expect(world.cache.size).toBe(1);
+		await commit(world, { write: (tx) => tx.update({ workspace: "w", thing: "a" }, { sort: 1 }) });
+		expect(world.cache.get({ workspace: "w", thing: "a" })?.sort).toBe(1);
+		const restarted = await cacheWorld([], spec, world.store);
+		expect([world.cache.size, restarted.cache.size, world.feeds.length]).toEqual([1, 1, 1]);
+	});
+
+	it(
+		"a where on key columns loads by the primary key, each page through the key columns it leaves free",
+		LOADED,
+		async () => {
+			const rows = [
+				...Array.from({ length: 1500 }, (_, at) => link("mine", `t${String(at).padStart(4, "0")}`, "p/")),
+				link("other", "b", "p/"),
+			];
+			const select = vi.spyOn(TableSql.prototype, "select");
+			try {
+				const world = await cacheWorld(rows, { where: { workspace: "mine" } });
+				expect(world.cache.size).toBe(1500);
+				// The last page's statement: the free key column's cursor, a seek past the previous page.
+				const { sql, params } = select.mock.results.at(-1)!.value as { sql: string; params: unknown[] };
+				const plan = await world.store.read(
+					(executor) => executor.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, ...(params as never[])),
+					context,
+				);
+				expect(plan.map(({ detail }) => detail)).toEqual([
+					expect.stringMatching(/USING PRIMARY KEY \(workspace=\? AND thing>\?\)$/),
+				]);
+				// Every key column fixed: at most one row.
+				const one = await cacheWorld([], { where: { workspace: "mine", thing: "t0007" } }, world.store);
+				expect(one.cache.size).toBe(1);
+			} finally {
+				select.mockRestore();
+			}
+		},
+	);
+
+	it("a mapped record shares a where column's field only where it keeps its own value: renamed, converted, absent, nothing", async () => {
+		// A record converting the field: 257 records, the workspace and their keys interned, not the numbers.
+		const rows = Array.from({ length: 257 }, (_, at) => link("w", String(at), "open/", at));
+		const converted = await cacheWorld(rows, {
+			where: { path: "open/" },
+			map: ({ workspace, thing, sort }) => ({ workspace, thing, path: sort }),
+		});
+		expect(converted.cache.get({ workspace: "w", thing: "42" })).toEqual({ workspace: "w", thing: "42", path: 42 });
+		expect(converted.cache.interned).toBe(258);
+		// A record leaving it out, under a name an object inherits: nothing taken, nothing written back.
+		const Typed = defineTable("typed", {
+			version: 1,
+			columns: { id: str(), constructor: str() },
+			key: ["id"],
+			indexes: { by_type: ["constructor"] },
+		});
+		const handle = await tableIn(converted.store, Typed);
+		const staged: StagedWrite[] = [];
+		new TableChanges(handle, staged).put({ id: "1", constructor: "card" });
+		await converted.store.commit(staged, { admit: () => true, adopt: () => {} }, context);
+		const spec = { where: { constructor: "card" }, map: ({ id }: CachedRow) => ({ id }) };
+		const typed = new TableCache(Typed, handle.sql.table, spec, new Interner(), new CommitFeed(), "app.store");
+		await typed.load(converted.store, unreported, context);
+		expect([typed.size, typed.interned, Object.keys(typed.get({ id: "1" })!)]).toEqual([1, 1, ["id"]]);
 	});
 
 	it("a column the cache does not hold: read for the check only, and an update of it alone moves the row", async () => {

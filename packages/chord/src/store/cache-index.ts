@@ -40,8 +40,8 @@ const SEPARATOR = "/";
 export class EqKey {
 	readonly columns: readonly string[];
 	readonly where: readonly (readonly [column: string, value: CacheValue])[];
-	/** The cache's `where`: in the SQL condition only, as every row the cache holds passes it. */
-	readonly #held: readonly (readonly [column: string, value: CacheValue])[];
+	/** The cache's `where`, values stored: in the SQL condition only, as every row the cache holds passes it. */
+	readonly #held: readonly (readonly [column: string, value: SqliteValue])[];
 	/** Which columns are `str`: their values enter a composite key by their interned numbers. */
 	readonly #text: readonly boolean[];
 	readonly #interner: Interner;
@@ -49,7 +49,7 @@ export class EqKey {
 	constructor(
 		columns: readonly Column[],
 		where: IndexWhere | undefined,
-		held: readonly (readonly [column: string, value: CacheValue])[],
+		held: readonly (readonly [column: string, value: SqliteValue])[],
 		interner: Interner,
 	) {
 		this.columns = columns.map(({ name }) => name);
@@ -124,11 +124,24 @@ export class EqKey {
 	 * uses the index it mirrors.
 	 */
 	whereTerms(params: SqliteValue[]): string[] {
-		return [...this.where, ...this.#held].map(([column, value]) => {
-			params.push(toSqlite(value));
-			return `+${quote(column)} = ?`;
-		});
+		const own = this.where.map(([column, value]) => [column, toSqlite(value)] as const);
+		return heldConditions([...own, ...this.#held], params);
 	}
+}
+
+/**
+ * Equality terms `+"c" = ?` of `pairs` (values stored), their values appended to `params`: the unary `+` keeps SQLite
+ * from searching an index of the column (an index's SQL read then uses the index it mirrors; a bulk write's key
+ * selection, its own condition's).
+ */
+export function heldConditions(
+	pairs: readonly (readonly [column: string, value: SqliteValue])[],
+	params: SqliteValue[],
+): string[] {
+	return pairs.map(([column, value]) => {
+		params.push(value);
+		return `+${quote(column)} = ?`;
+	});
 }
 
 /**

@@ -254,6 +254,22 @@ describe("the activation's load", () => {
 });
 
 describe("declaration", () => {
+	it("types a where over the table's non-opt str, int and bool columns, never a host(...) one", () => {
+		// Type checks only, never run: a `host(...)` column holds an address, which no `where` compares.
+		const typed = (self: StoreSelf) => {
+			const entries = self.table(Entries);
+			const session = Session({ id: "s" });
+			self.cache(entries, { where: { label: "a", rank: 1 } });
+			// @ts-expect-error a host(...) column is no where column
+			self.cache(entries, { columns: ["id"], where: { session } });
+			// @ts-expect-error neither with map
+			self.cache(entries, { columns: ["id"], where: { session }, map: (row) => ({ id: row.id }) });
+			// @ts-expect-error a value of another type
+			self.cache(entries, { where: { rank: "1" } });
+		};
+		expect(typeof typed).toBe("function");
+	});
+
 	const refusals: [string, (self: StoreSelf) => void, string][] = [
 		[
 			"a table this factory did not declare",
@@ -343,6 +359,21 @@ describe("host data", () => {
 		await host.deleteHostData(Session({ id: "S1" }), context);
 		expect(ids(cache!, "a")).toEqual(["e9"]);
 		expect(cache!.size).toBe(1);
+		await host.close(context);
+	});
+
+	it("a host data delete selects only the rows a cache's where keeps", async () => {
+		const seen: Seen = { caches: [] };
+		const spec = { where: { rank: 1 }, indexes: { byLabel: byEq("label") } };
+		const { host } = await loaded((h) => serve(h, seen, EntriesV2, spec), { store: await memoryStore() });
+		const entries = await host.get(Store, {}, context);
+		await entries.put({ id: "kept", session: "S1", label: "a", rank: 1 }, context);
+		await entries.put({ id: "other", session: "S1", label: "a", rank: 2 }, context);
+		const { context: counting, counts } = await metered();
+		await host.deleteHostData(Session({ id: "S1" }), counting);
+		// Both rows deleted, the kept one alone read back.
+		expect(counts()["chord.cache.read_back"]).toBe(1);
+		expect(seen.caches[0]!.size).toBe(0);
 		await host.close(context);
 	});
 });

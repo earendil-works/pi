@@ -10,6 +10,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { add, concat, eq, gt, lt, prefix, replacePrefix } from "../../src/store/expression.ts";
+import { Step } from "../../src/store/step.ts";
 import type { TableChanges } from "../../src/store/table-changes.ts";
 import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
 import { compileCountingStore, expectCollected, metered, rejection } from "../support.ts";
@@ -467,6 +468,52 @@ describe("where", () => {
 		world.feeds.length = 0;
 		await expectCollected(held);
 		await expectExact(world);
+	});
+
+	it("a bulk write assigning no where column selects only the kept rows: an updateWhere reads back the kept keys, a deleteWhere of hidden rows none", async () => {
+		const rows = Array.from({ length: 20 }, (_, at) => link("w1", `t${at}`, "pi/a/", at, at < 5));
+		const world = await cacheWorld(rows, SHOWN);
+		const { context: counting, counts } = await metered();
+		await commit(
+			world,
+			{ write: (tx) => tx.updateWhere((row: LinkRefs) => eq(row.workspace, "w1"), { sort: 0 }) },
+			counting,
+		);
+		expect(counts()["chord.cache.read_back"]).toBe(5);
+		await commit(world, { write: (tx) => tx.deleteWhere((row: LinkRefs) => gt(row.thing, "t5")) }, counting);
+		// The five shown rows are t0-t4: the delete's rows are hidden ones, none read back.
+		expect(counts()["chord.cache.read_back"]).toBe(5);
+		await expectExact(world);
+	});
+
+	it("a bulk write assigning a where column selects every row its condition matches: hidden rows enter", async () => {
+		const rows = Array.from({ length: 10 }, (_, at) => link("w1", `t${at}`, "pi/a/", at, false));
+		const world = await cacheWorld(rows, SHOWN);
+		await commit(world, {
+			write: (tx) => tx.updateWhere((row: LinkRefs) => eq(row.workspace, "w1"), { shown: true }),
+		});
+		expect(world.cache.size).toBe(10);
+		await expectExact(world);
+	});
+
+	it("a narrowed key selection searches by the write's own condition, never by the where's column", async () => {
+		const world = await cacheWorld([link("w1", "a", "pi/a/")], SHOWN);
+		const all = vi.spyOn(Step.prototype, "all");
+		try {
+			await commit(world, {
+				write: (tx) => tx.updateWhere((row: LinkRefs) => prefix(row.path, "pi/"), { sort: 1 }),
+			});
+			const [sql, ...params] = all.mock.calls.find(([text]) => text.startsWith('SELECT "workspace"'))!;
+			const plan = await world.store.read(
+				(executor) => executor.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, ...params),
+				context,
+			);
+			expect(plan.map(({ detail }) => detail)).toEqual([
+				expect.stringMatching(/USING (COVERING )?INDEX \S+:by_path/),
+			]);
+		} finally {
+			all.mockRestore();
+		}
 	});
 
 	it("in a group, a later step's check finds a row an earlier step took out of the where absent; a refused step changes nothing", async () => {
