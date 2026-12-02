@@ -1,9 +1,9 @@
 # 11 · Sessions: a workspace with agents in it
 
 This chapter teaches sessions as decided: the agent thing as [ERNDL-1250 p4: The agent thing and
-SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) builds it, made through the fixed things of [ERNDL-1249 p4:
-fixed things, private creation and requires](https://linear.app/earendil/issue/ERNDL-1249) (both planned). None of it is
-built yet: main has no sessions plugin, agent kind or session workspace kind (target §9).
+SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) builds it (planned), made as a fixed thing in the
+session's own make commit (target §8, "Fixed things"). None of the sessions part is built yet: main has no sessions
+plugin, agent kind or session workspace kind (target §9).
 
 ## The use case
 
@@ -323,7 +323,9 @@ thingServer(host, AgentKind, {
 
 - **`fixed`** in `making`'s answer names the things S comes with. Each one's input is checked against its kind's, its
   kind's `making` runs, then one commit writes S, Anna's rows and A (marked fixed, linked in S only, its default ticks
-  but its `without`). No page, agent or `makeThing` call can make a fixed thing.
+  but its `without`). No page, agent or `makeThing` call can make a fixed thing, and none can link it elsewhere, remove
+  or move it (`fixedHereOnly`, `fixedStays`). Its row shows a lock, and its Settings the line the session's
+  `workspacePage` words with `fixedLine` ("Part of this session: it can't be removed, moved or linked elsewhere.").
 - **A workspace kind has one `input`** and no `made`: what `making` resolved reaches A as A's input, never as an answer
   of its own.
 - **`requires`** is checked again after `making`'s await and in the commit, so a Use taken away meanwhile refuses the

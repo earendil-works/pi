@@ -114,10 +114,11 @@ or none.
 | `things.preferences` | one value per person and key |
 
 Deletion runs as the `things.retire` job (below). A make is two jobs, each only when a part has the hook:
-`things.making` from its first write until it commits (cut off by a crash, its finish clears what `making` may have
-prepared, unless the thing committed) and `things.made`, a thing kind's, started in the commit with the input, run again
-after a restart until `made` succeeded; a workspace kind has no `made`. (Main's workspace kinds still have `made` with
-their resolved input; it goes: [ERNDL-1249](https://linear.app/earendil/issue/ERNDL-1249), planned.)
+`things.making`, one per part with a `making` hook (a workspace and each of its fixed things), from that part's first
+write until the make commits (cut off by a crash, its finish clears what `making` may have prepared, unless the thing
+committed) and `things.made`, a thing kind's (a fixed thing's too), started in the commit with the input, run again
+after a restart until `made` succeeded; a workspace kind has no `made`. `things.things.fixed` marks a fixed thing,
+written in its workspace's make commit.
 
 ## One commit per write
 

@@ -608,8 +608,7 @@ export function AskForLogin({ workspace }: { workspace: string }) {
 
 Server code asks with `requestThing`. It gets no reply: the thing appears where it asked. A `key` makes it safe to
 retry: one open request per plugin and key. The coding app asks for the first login when Coding is made. Where the
-ask runs is open: a workspace kind has no `made` ([ERNDL-1249 p4: fixed things, private creation and
-requires](https://linear.app/earendil/issue/ERNDL-1249), planned), and it is designed with [ERNDL-1275 p4: Coding app:
+ask runs is open: a workspace kind has no `made` (target §8), and it is designed with [ERNDL-1275 p4: Coding app:
 the coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275) (target §25):
 
 ```ts

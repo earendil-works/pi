@@ -1665,3 +1665,31 @@ builds it.
      - **Request claims** stay open with the inbox ([ERNDL-1280 Inbox: requests (thing_request), agent questions and
        notices](https://linear.app/earendil/issue/ERNDL-1280)); requests and their replies through `SessionInbox` are
        unchanged.
+
+## Fixed things built (ERNDL-1249, 2026-12-02)
+
+199. DECIDED (the main session, reversible; built with [ERNDL-1249 p4: fixed things, private creation and
+     requires](https://linear.app/earendil/issue/ERNDL-1249), item 195's design): **how a workspace make with fixed
+     things runs, and how the page says a thing is fixed.**
+     - **A making job per part:** the workspace and each fixed thing with a `making` hook get their own `things.making`
+       job, started right before that part's `making`, so a crash at any point runs the `deleted` of every part that may
+       have prepared something, and a refused commit runs exactly those whose `making` started. A fixed thing's kind
+       with a `made` gets its `things.made` job in the workspace's commit. Rejected: one job for the whole make (its
+       finish would have to name parts it never started).
+     - **Refused before any fixed thing's `making` starts:** a kind no plugin registers, two of one kind, an input its
+       kind's schema refuses (`invalid`); the workspace kind's `making` has run, so its `deleted` runs. Every part's
+       registration is checked again at the commit, so a reload of a fixed thing's kind's plugin refuses the make as a
+       reload of the workspace kind's does.
+     - **Requirements after the permission:** checked in the commit's check after the caller's permission and the
+       tree's rules, for every caller (they are the workspace kind's own); `"agents"` asks the access rules for the
+       Agents party's answer, the one Who may's Agents line shows; `tick` is looked up in the answer's closure.
+     - **Both `without`s subtract:** the request's and `making`'s are joined per party (`"all"` wins).
+     - **The fixed mark is read where the refusal is decided:** link and move refuse in their checks; an unlink decides
+       in its write over the caches as of its turn (the mark never changes once its thing is made), before the last-link
+       rule, so a fixed thing is refused `fixedStays` whatever `expect` says.
+     - **The page:** a lock (named "Part of its workspace") on a fixed thing's row in What is here and the management
+       listing (Super Admin's tree takes it from the same `fixed`, ERNDL-1274), and one line under its name in its
+       Settings: `workspacePage`'s `fixedLine`, a message the workspace kind words ("Part of this session: ..."), else
+       the things layer's "Part of this workspace: it can't be removed, moved or linked elsewhere.". Rejected: one
+       generic line only (it can't say what the thing is part of); the kind's title put into a sentence (its case and
+       grammar differ by language).
