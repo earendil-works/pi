@@ -4,7 +4,7 @@
 // 0, kept current by FirstValuesInstaller (Pi.Core), so a document that loads later starts with the current values; the
 // owner link is loaded only once it is in place (`InstalledAsync`). A change goes to the document there now; each new
 // document, when it commits, is asked for `ready` with `show` (`Show`): the current values with a new number, taken
-// first (`Number`) so the window's model can wait for it before the show goes out. A document a page reloads itself
+// first (`TakeNumber`) so the window's model can wait for it before the show goes out. A document a page reloads itself
 // starts with whatever script is in place then; the `show` at its commit corrects it. Every script sent to the document
 // is observed, also one that fails before it returns a task: its failure goes to the window's model (PageModel) on a
 // later turn (PageHost), which decides by state what it means. An install's failure reaches the model only through the
@@ -58,19 +58,19 @@ sealed class WebViewBridge
 	{
 		areas = next;
 		first.Update(next);
-		if (Number() is { } number) Send(HostBridge.Change, number);
+		if (TakeNumber() is { } number) Send(HostBridge.Change, number);
 	}
 
 	/// <summary>
 	/// Numbers the current values anew: the number, none before any values or while signed out. The next send carries
 	/// it (a change, or a <c>show</c>: <see cref="Show"/>).
 	/// </summary>
-	public long? Number() => areas is null || origin is null ? null : ++sequence;
+	public long? TakeNumber() => areas is null || origin is null ? null : ++sequence;
 
 	/// <summary>
 	/// Asks the document there for <c>ready</c> (the bridge's <c>show</c>): the current values with
-	/// <paramref name="number"/>, taken from <see cref="Number"/> in this turn. The document's ready with that number or
-	/// a later one is the first that can count for it.
+	/// <paramref name="number"/>, taken from <see cref="TakeNumber"/> in this turn. The document's ready with that
+	/// number or a later one is the first that can count for it.
 	/// </summary>
 	public void Show(long number) => Send(HostBridge.Show, number);
 

@@ -43,15 +43,15 @@ public interface IPageView
 	void Trust(Uri? origin);
 
 	/// <summary>
-	/// The next number of the values, for the show sent next (<see cref="AskForReady"/>); none before any values or
-	/// while signed out.
+	/// Takes the next number of the values, for the show sent next (<see cref="AskForReady"/>); none before any values
+	/// or while signed out.
 	/// </summary>
-	long? Number();
+	long? TakeNumber();
 
 	/// <summary>
 	/// Asks the document there for <c>ready</c> (the bridge's <c>show</c>): the current values with
-	/// <paramref name="number"/> (<see cref="Number"/>, taken in this turn). A failure of the script reaches
-	/// <see cref="PageModel.ScriptFailed"/> on a later turn, never inside this call.
+	/// <paramref name="number"/> (<see cref="TakeNumber"/>, taken in this turn). A failure of the script reaches
+	/// <see cref="PageModel.ScriptFailed"/> on a later turn, never inside this call (ScriptFailure).
 	/// </summary>
 	void AskForReady(long number);
 
@@ -212,7 +212,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// The number is the show's, sent on every commit. The window takes it as the number the document's messages must
 		// reach only for a document of the latest navigation that is no error page (WebView2's never says ready).
 		bool counts = navigations.IsLatest(id) && !errorPage;
-		var document = view.Number();
+		var document = view.TakeNumber();
 		Handle(new WindowEvent.Committed(counts ? document : null));
 		// Sent once the state machine heard of the commit: the show is the new document's, sent in the state after it.
 		if (document is { } show) view.AskForReady(show);
@@ -244,8 +244,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			return;
 		}
 		// A replaced navigation's document stays: nothing else would ever ask it.
-		if (WindowStates.AsksAgain(State, navigations) && Ask() is { } number)
-			Handle(new WindowEvent.AskedAgain(number));
+		if (WindowStates.AsksAgain(State, navigations))
+		{
+			if (Ask() is { } number) Handle(new WindowEvent.AskedAgain(number));
+		}
 		// The document a script missed while the navigation was under way stays too: it gets a fresh show, which spends
 		// nothing (the navigation aborted the script, nothing failed); only that show failing counts.
 		else if (latest && missed == generation)
@@ -340,7 +342,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// </summary>
 	long? Ask()
 	{
-		if (view.Number() is not { } number) return null;
+		if (view.TakeNumber() is not { } number) return null;
 		view.AskForReady(number);
 		return number;
 	}

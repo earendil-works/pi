@@ -48,6 +48,7 @@ public sealed class PageModelTests
 		public List<IReadOnlyList<CssRect>> Controls { get; } = [];
 		public List<Uri> Navigated { get; } = [];
 		public Uri? Trusted { get; private set; }
+		/// <summary>The number of the show sent last: what a document there can answer.</summary>
 		public long Sequence { get; private set; }
 		/// <summary>What the install gives each wait for it, the first wait first.</summary>
 		public Queue<Task> Installed { get; } = [];
@@ -66,10 +67,14 @@ public sealed class PageModelTests
 		/// </summary>
 		public Func<ScriptSent>? Stamp { get; set; }
 
-		public long? Number() => Trusted is null ? null : ++Sequence;
+		/// <summary>The numbers the model took: one it took but never sent is never <see cref="Sequence"/>.</summary>
+		long taken;
+
+		public long? TakeNumber() => Trusted is null ? null : ++taken;
 
 		public void AskForReady(long number)
 		{
+			Sequence = number;
 			if (Stamp is { } stamp) Asked.Add(stamp());
 		}
 
@@ -345,7 +350,8 @@ public sealed class PageModelTests
 		model.ContentLoading(2, errorPage: true);
 		var third = channel.Reached(3);
 		model.NavigationCompleted(2, unreachable: true);
-		thread.Drain();
+		// Before the test's thread runs anything the wait's timer queued (Opus, Astra, the fixes' review: a drain here
+		// raced the 1 ms wait).
 		Assert.AreEqual(2, channel.Asked, "again: not at once");
 		Assert.AreEqual(new WindowState.WaitingForPi(), model.State);
 		await third.Task;
