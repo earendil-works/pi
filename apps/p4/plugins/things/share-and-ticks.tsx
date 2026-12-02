@@ -60,7 +60,7 @@ export function ShareAndTicks({
 	const action = useAction();
 	const [added, setAdded] = useState<readonly Shown[]>([]);
 	const [adding, setAdding] = useState(false);
-	if (form.kind !== "ready") return <div />;
+	if (form.kind !== "ready") return null;
 	const tickColumns = form.ticks.filter((column) => column.kind === "tick");
 	const makeColumns = form.ticks.filter((column) => column.kind === "make");
 	const present = new Set(form.lines.map((line) => line.key));
@@ -272,7 +272,8 @@ function Reason({
 
 /**
  * A line's one Make cell: All (`@make:*` in effect), Some (any other Make grant in effect) or None; it opens the
- * Make grants, each a cell: in a popover on a wide viewport, in a sheet on a phone's.
+ * Make grants, each a cell: in a popover on a wide viewport, in a sheet on a phone's (one opened stays a sheet until it
+ * closes, also when the viewport widens).
  */
 function MakeCell({
 	line,
@@ -294,7 +295,8 @@ function MakeCell({
 	const some = columns.some((column) => cellAt(column.name)?.effective === true);
 	const summary = all ? t("makeAll") : some ? t("makeSome") : t("makeNone");
 	const grants = <MakeGrants cellAt={cellAt} columns={columns} onWrite={onWrite} />;
-	if (narrow)
+	// An open sheet stays a sheet across a rotation: its entry is in the history, so Back must find it shown.
+	if (narrow || sheet.isOpen(MAKE_SHEET))
 		return (
 			<>
 				<Button

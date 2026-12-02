@@ -362,10 +362,18 @@ const BY_VIEWPORT: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1311 polish: Who may's Make grants open in a sheet on a phone",
 		file: `${T}/share-and-ticks.tsx`,
-		find: "\tif (narrow)\n\t\treturn (",
-		replace: "\tif (false)\n\t\treturn (",
+		find: "if (narrow || sheet.isOpen(MAKE_SHEET))",
+		replace: "if (sheet.isOpen(MAKE_SHEET))",
 		tests: [FORM.whoMay],
 		fails: '[data-sheet-frame=\\"drawer\\"] [data-things-make-grant=\\"@make:*\\"]',
+	},
+	{
+		rule: "ERNDL-1311 polish: an open Make sheet stays a sheet as the viewport widens",
+		file: `${T}/share-and-ticks.tsx`,
+		find: "if (narrow || sheet.isOpen(MAKE_SHEET))",
+		replace: "if (narrow)",
+		tests: [FORM.whoMay],
+		fails: '[data-sheet-frame=\\"modal\\"] [data-things-make-grant=\\"@make:*\\"]',
 	},
 	{
 		rule: "ERNDL-1311 polish: a sheet is a full-screen drawer on a phone, by the viewport",

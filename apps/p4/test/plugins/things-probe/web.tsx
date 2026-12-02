@@ -1,7 +1,9 @@
 // The things components' probe page (`plugins/things/test/*-view tests`): the page's one slot showing one component
 // as written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `what`, `who`, `add`, `add-and-open`
-// (its `onAdded` navigating to the thing made), `manage-what`, `manage-share`, `from`, `button`) on workspace `w` (thing `t`, `of=notes` where it narrows); a dialog's close and
-// add are shown (`[data-closed]`, `[data-added]`). Test code: plain elements around the components.
+// (its `onAdded` navigating to the thing made), `manage-what`, `manage-share`, `who-may-cards` (Who may of `t` with
+// `layout="cards"`, in a slot 300 px wide), `from`, `button`) on workspace `w` (thing `t`, `of=notes` where it
+// narrows); a dialog's close and add are shown (`[data-closed]`, `[data-added]`). Test code: plain elements around the
+// components.
 
 import { defineFacet, NotesKind, type Origin } from "@earendil-works/p4/v1";
 import {
@@ -12,6 +14,7 @@ import {
 	PageRoot,
 	Settings,
 	SettingsButton,
+	ShareAndTicks,
 	useRoute,
 	WhatIsHere,
 	WhoIsHere,
@@ -82,6 +85,12 @@ function Probe({
 			return <Dialog render={(close) => <ManageDialog onClose={close} part="what" workspace={w} />} />;
 		case "manage-share":
 			return <Dialog render={(close) => <ManageDialog onClose={close} part="share" thing={t} workspace={w} />} />;
+		case "who-may-cards":
+			return (
+				<div style={{ width: 300 }}>
+					<ShareAndTicks layout="cards" thing={t} workspace={w} />
+				</div>
+			);
 		case "from":
 			return <FromLabel origin={JSON.parse(origin) as Origin} />;
 		case "button":
