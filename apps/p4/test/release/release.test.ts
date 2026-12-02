@@ -6,11 +6,12 @@
 // start is not scanned, D210), and a third-party plugin written against nothing but the installed API: type-checked,
 // its own tests run on the installed `/v1/testing` (the plugin tier, and end to end: the installed server with its
 // workers forked from the release's bundle), loaded from the Pi's user root, and asked over the data directory's
-// socket.
+// socket; and a third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the
+// install's declarations alone, an icon outside the set refused.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -165,6 +166,37 @@ describe("the installed release", () => {
 			await server.stop();
 		}
 	});
+
+	it("type-checks a third-party web facet against the installed release alone: JSX, the page's packages, its icons", async () => {
+		const plugin = join(root, "web-plugin");
+		await mkdir(plugin);
+		for (const [name, text] of Object.entries(PAGE)) await writeFile(join(plugin, name), text);
+		await symlink(MODULES, join(plugin, "node_modules"));
+		const checked = await run(process.execPath, [TSC, "-p", plugin, "--listFiles"], { cwd: plugin }).catch(
+			(error: { stdout: string }) => error,
+		);
+		const lines = checked.stdout.split("\n").filter((line) => line !== "");
+		assert.deepEqual(
+			lines.filter((line) => line.includes("error TS")),
+			[],
+			"the web facet type-checks against the installed release",
+		);
+		// Every file the check read is the facet's own, the install's or TypeScript's library: no checkout's types.
+		const install = await realpath(P4_RELEASE!);
+		assert.deepEqual(
+			lines.filter((file) => ![plugin, install].some((dir) => file.startsWith(`${dir}/`)) && !TS_LIBRARY.test(file)),
+			[],
+			"files read from outside the facet, the install and TypeScript's library",
+		);
+		// An Elanor icon outside `/v1/web`'s set is no export of it.
+		const outside = await run(process.execPath, [TSC, "-p", join(plugin, "tsconfig.outside.json")], {
+			cwd: plugin,
+		}).catch((error: { stdout: string }) => error);
+		assert.match(
+			outside.stdout,
+			/^outside\.tsx\(\d+,\d+\): error TS2305: Module '"@earendil-works\/p4\/v1\/web"' has no exported member 'AbcIcon'\.\n$/,
+		);
+	});
 });
 
 /** A third-party plugin as its author writes it, with nothing but the installed release to resolve. */
@@ -286,4 +318,60 @@ const HELLO = {
 		"	}",
 		"});",
 	].join("\n"),
+};
+
+/** A file of TypeScript's own library (`lib.dom.d.ts`), wherever the compiler keeps it. */
+const TS_LIBRARY = /\/lib\/lib\.[\w.]+\.d\.ts$/;
+
+/** A web facet's compiler options, as its author sets them: React's automatic JSX runtime, the page's DOM. */
+const PAGE_OPTIONS = {
+	strict: true,
+	target: "ES2024",
+	lib: ["ES2024", "DOM", "DOM.Iterable"],
+	module: "NodeNext",
+	moduleResolution: "NodeNext",
+	jsx: "react-jsx",
+	allowImportingTsExtensions: true,
+	noEmit: true,
+	skipLibCheck: true,
+	types: [],
+};
+
+/** A third-party web facet as its author writes it, importing the page's packages, with only the release to resolve. */
+const PAGE = {
+	"package.json": JSON.stringify({ name: "@someone/page", private: true, type: "module" }),
+	"tsconfig.json": JSON.stringify({ compilerOptions: PAGE_OPTIONS, include: ["web.tsx"] }),
+	"tsconfig.outside.json": JSON.stringify({ compilerOptions: PAGE_OPTIONS, include: ["outside.tsx"] }),
+	"web.tsx": [
+		'import { Collapsible } from "@base-ui/react/collapsible";',
+		'import { Collapsible as ElanorCollapsible } from "@earendil-works/elanor-react";',
+		'import { checkValue, defineFacet, int, obj } from "@earendil-works/p4/v1";',
+		'import { LanIcon, PageRoot } from "@earendil-works/p4/v1/web";',
+		'import { lexer } from "marked";',
+		'import { createPortal } from "react-dom";',
+		"",
+		"const Count = obj({ n: int() });",
+		"",
+		"export default defineFacet((_host, self) => {",
+		"	self.contribute(PageRoot, Page);",
+		"});",
+		"",
+		"function Page() {",
+		"	return (",
+		"		<ElanorCollapsible.Root>",
+		"			<Collapsible.Trigger>",
+		"				<LanIcon />",
+		"			</Collapsible.Trigger>",
+		"			<Collapsible.Panel>",
+		'				{lexer("# Title")[0]?.type}',
+		'				{checkValue(Count, { n: 1 }) ?? "ok"}',
+		"				{createPortal(<em />, document.body)}",
+		"			</Collapsible.Panel>",
+		"		</ElanorCollapsible.Root>",
+		"	);",
+		"}",
+	].join("\n"),
+	"outside.tsx": ['import { AbcIcon } from "@earendil-works/p4/v1/web";', "", "export const icon = <AbcIcon />;"].join(
+		"\n",
+	),
 };
