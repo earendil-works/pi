@@ -24,6 +24,7 @@ import {
 	type RegistryValue,
 	reportError,
 	type TableItem,
+	untilAborted,
 	type Writable,
 } from "@earendil-works/p4/v1";
 import {
@@ -48,26 +49,49 @@ export function serveHolding(host: FacetHost<P4Principal>): void {
 		const runtime = self.registry(WorkerRuntime);
 		const kinds = self.registry(ThingHarnessParts);
 		const interfaces = self.registry(InterfaceHarnessParts);
-		const agent = self.get(AgentThings, { session: runtime.value.session });
-		const view = self.get(ThingKindsView, {});
 		const held = self.writable<Holding | undefined>(undefined);
+		// The server's objects are held in the opener, not declared: the contribution stands from the facet's load (the
+		// harness waits on it), while what it follows comes over the link.
 		const holding = self.open(
-			async (context) => new Holdings(runtime.value, held, context),
+			async (context) => ({
+				holdings: new Holdings(runtime.value, held, context),
+				agent: runtime.value.host.hold(AgentThings, { session: runtime.value.session }, context),
+				view: runtime.value.host.hold(ThingKindsView, {}, context),
+			}),
 			// A reload hands over (Chord's drain in the background): the next holding holds the same objects at once (they
 			// are live here), and the harness keeps the old parts until it published.
-			(open, reason) => (reason.kind === "reload" ? open.handOver() : open.release()),
+			({ holdings, agent, view }, reason) => {
+				agent.release();
+				view.release();
+				if (reason.kind === "reload") holdings.handOver();
+				else holdings.release();
+			},
 		);
 		/** The refusals reported, by thing, part and interface version: each once for this holding's life. */
 		const told = new Set<string>();
+		/** Syncs once the server's objects gave their values (the routine below starts it). */
+		let following = false;
 		const sync = (): void => {
+			if (!following) return;
+			const { holdings, agent, view } = holding.value;
 			const advertised = { kinds: new Map(Object.entries(view.kinds.value)), interfaces: view.interfaces.value };
-			holding.value.sync(agent.things.value, wantsOf(kinds, interfaces, advertised, told));
+			holdings.sync(agent.things.value, wantsOf(kinds, interfaces, advertised, told));
 		};
-		self.on(agent.things, sync);
 		self.on(kinds, sync);
 		self.on(interfaces, sync);
-		self.on(view.kinds, sync);
-		self.on(view.interfaces, sync);
+		self.onLive(async (ctx) => {
+			const { agent, view } = holding.value;
+			const watches = [await agent.things.watch(ctx), await view.kinds.watch(ctx), await view.interfaces.watch(ctx)];
+			try {
+				following = true;
+				sync();
+				for (const watch of watches) watch.start(async () => sync());
+				await untilAborted(ctx);
+			} finally {
+				following = false;
+				await Promise.all(watches.map((watch) => watch.stop()));
+			}
+		});
 		self.contribute(HeldThings, held);
 	});
 }
