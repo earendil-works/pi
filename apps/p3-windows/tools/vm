@@ -292,18 +292,22 @@ Start-Sleep 2; Get-Process Pi | Select-Object Id, SessionId | Format-Table -Auto
 }
 
 # The UI tests launch the app themselves (PI_APP), in the desktop session, where windows and input exist.
+# The lock is handed to the tests: from the call that queues them on, this command no longer releases it (its trap is
+# disarmed before that call), and the tests release it at their own end (tools/ui-test.ps1). The handoff is taken only
+# from this run's own lock; a call cut off on the way leaves the lock held, to remove by hand.
 ui_test() {
 	build
 	ps "Set-Location '$REMOTE'; $ARCH
 & '$DOTNET' build Pi.UITests\\Pi.UITests.csproj -c Debug -p:Platform=\$platform -v:minimal -nologo
-if (\$LASTEXITCODE) { exit \$LASTEXITCODE }
+if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
+	trap - EXIT
+	ps "Set-Location '$REMOTE'; $ARCH
+if ((Get-Content '$LOCK' -ErrorAction SilentlyContinue) -ne '$LOCK_ID') { Write-Error 'ui-test: the lock is no longer this run''s' }
+Set-Content -NoNewline -Path '$LOCK' -Value '$LOCK_ID-tests'
 \$exe = $EXE
 \$filter = '${1:-}'
 \$arguments = 'test Pi.UITests\\Pi.UITests.csproj --no-build -p:Platform=' + \$platform + ' -v:minimal -nologo --logger console;verbosity=normal'
 if (\$filter) { \$arguments += ' --filter ' + \$filter }
-# The lock is handed to the tests before their task is queued (its id becomes theirs, which this command's release no
-# longer matches): they release it at their own end (tools/ui-test.ps1); a task that never ran leaves it held.
-Set-Content -NoNewline -Path '$LOCK' -Value '$LOCK_ID-tests'
 \$run = '-NoProfile -ExecutionPolicy Bypass -File \"$REMOTE\\tools\\ui-test.ps1\" -DotNet \"$DOTNET\" -Lock \"$LOCK\" -LockId $LOCK_ID-tests -Arguments \"' + \$arguments + '\"'
 C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments \$run -WorkingDirectory '$REMOTE' -Env ('PI_APP=' + \$exe) -Wait -TimeoutSec 900
 exit \$LASTEXITCODE"
