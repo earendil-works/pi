@@ -394,18 +394,22 @@ export class View {
 	}
 
 	/**
-	 * Replaces `keep`: the rows kept before and now are checked again (a line, or a thing at each of its links):
-	 * O(|keep| before and after) touches, each settled as any changed row.
+	 * Replaces `keep`: only the ids whose membership changed (in one set and not the other) are checked again, a line,
+	 * or a thing at each of its links. Costs the comparison of the two sets, O(|keep| before and after), plus the
+	 * candidates the changed ids reach, then settling them as any changed rows.
 	 */
 	setKeep(keep: readonly string[]): Changed {
-		const touched = new Set([...this.keep, ...keep]);
-		this.keep = new Set(keep);
-		for (const id of touched) {
+		const before = this.keep;
+		const after = new Set(keep);
+		this.keep = after;
+		const changed = (id: string) => {
 			this.touch({ table: "line", id }, false);
 			for (const link of this.#w.c.links.index("byThing").get(id).values()) {
 				this.touch({ table: "link", thing: id, at: link.workspace }, false);
 			}
-		}
+		};
+		for (const id of before) if (!after.has(id)) changed(id);
+		for (const id of after) if (!before.has(id)) changed(id);
 		return this.settle(NO_BEFORES);
 	}
 

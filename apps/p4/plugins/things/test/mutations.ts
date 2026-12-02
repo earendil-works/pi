@@ -2731,6 +2731,13 @@ const MUTATIONS: readonly Mutation[] = [
 			'\t\tfor (const child of reads.workspaces.index("children").get(id).values())\n\t\t\treads.workspaces.get({ workspace: child.workspace });\n\t\tconst access = computed?.access ?? GONE;\n',
 		tests: [`${T}/test/access-rules.test.ts`],
 	},
+	{
+		rule: "a keep change checks only the ids whose membership changed",
+		file: `${T}/world-view.ts`,
+		find: "\t\tfor (const id of after) if (!before.has(id)) changed(id);\n",
+		replace: "\t\tfor (const id of after) changed(id);\n",
+		tests: [`${T}/test/world-views.test.ts`],
+	},
 	...MOVED_IN,
 	...BY_VIEWPORT,
 	...HOME_VIEWS,

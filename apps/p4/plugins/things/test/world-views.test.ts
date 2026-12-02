@@ -847,6 +847,32 @@ describe("views, fixed cases", () => {
 		assert.deepEqual(view.rows.map(keyOfRef).sort(), ["board@p1", "board@p2"]);
 	});
 
+	it("a `keep` change checks only the ids whose membership changed: a kept thing's links aren't visited again", async (t) => {
+		const { world, write, put, tables } = await setUp(t);
+		await write((tx) => {
+			put.board(tx, "board", "p1");
+			for (let i = 0; i < 63; i++) {
+				put.line(tx, `w${i}`, "p2");
+				tx.put(tables.links, { workspace: `w${i}`, thing: "board", of: Board.name });
+			}
+			put.board(tx, "second", "p3");
+		});
+		const view = world.views.open("kept", {
+			viewer: { kind: "person", person: "owner" },
+			of: { kind: "kinds", kinds: [Board.name] },
+			under: "pi",
+			depth: "below",
+			where: { op: "kept" },
+			sort: [{ by: "name", dir: "asc" }],
+		});
+		world.views.keepOpen(view, ["board"]);
+		const rows = view.rows.length;
+		const evaluated = view.counts.evaluated;
+		world.views.keepOpen(view, ["board", "second"]);
+		// The added id alone: its line candidate and its one link.
+		assert.deepEqual([rows, view.rows.length, view.counts.evaluated - evaluated], [64, 65, 2]);
+	});
+
 	it("sorts every number, the largest safe one and negatives too, and missing ones last either way", async (t) => {
 		const { world, write, put, tables } = await setUp(t);
 		const values: Record<string, number | undefined> = {
