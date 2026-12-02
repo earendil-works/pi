@@ -6,10 +6,10 @@
 // "Not available", naming nothing, for a target not let in, a view that never nests and a view not registered; closing
 // a tab replaces the history entry; a target denied to the reader is denied in its Settings face as in its view (both
 // deep links); on a phone a chip switch pushes and a swipe acts on the innermost grid only; sheets through the page
-// host (nested Back, a pick finishing them, a reload and Forward never reopening one); person, group and thing targets
-// render from `Locate`'s row (the World's, over the real store), taking them out or withholding Hide turning them "Not
-// available" live, a bare row giving a Manage ticks holder its Settings face and others nothing. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// host (the open sheets one entry: an inner close closes only it, Back both; a pick takes their entry; a reload and
+// Forward never reopening one); person, group and thing targets render from `Locate`'s row (the World's, over the real
+// store), taking them out or withholding Hide turning them "Not available" live, a bare row giving a Manage ticks holder
+// its Settings face and others nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";

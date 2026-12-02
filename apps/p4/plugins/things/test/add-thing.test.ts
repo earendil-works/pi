@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { onEveryPage, type PageWorld, pageWorld } from "./page-world.ts";
 
 /** The page's person put into Pi with Link there, and a note `name` made in Pi: one they may link into Team. */

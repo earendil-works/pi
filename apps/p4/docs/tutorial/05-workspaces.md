@@ -383,7 +383,7 @@ she is let in on there (chapter 6 says which); none of them names Family.
 | API | What it does |
 |---|---|
 | `Workspace`, `things.plain`, `sessions.session` | every workspace's one contract; a workspace kind decides the kind of place ([reference](16-reference.md)) |
-| `useWorkspace(workspace)`, `info` | a workspace's reference as the person (`loading`, `denied` or `ready`); `info` is `{ workspace, name, kind, parent, seeds, app, view, showsThings, showsPeople }` (`app`: chapter 12; `view`: its Opens with, `null` for none) |
+| `useWorkspace(workspace)`, `info` | a workspace's reference as the person (`loading`, `denied` or `ready`); `info` is `{ workspace, name, kind, parent, app, view, showsThings, showsPeople }` (`app`: chapter 12; `view`: its Opens with, `null` for none) |
 | `useThings(workspace, { from, of })` | things here and from above that the person is let in on, live and paged |
 | `Workspace.linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })`, `moveThing({ thing, from, without? })` | one thing in several workspaces; the last unlink deletes it, the answer says which; a move in one commit (Link) |
 | `useLinkable(workspace, filter)`, `AddThing` | what the person may link here; the add dialog that makes or links |

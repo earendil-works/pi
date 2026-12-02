@@ -501,8 +501,7 @@ function LocationChip({ session, value, onMove }: { session: string; value: Loca
   (inside the session view, chapter 12). It asks the worker, which checks the viewer's Read, Send and Stop on A for
   each call: Kim gets the transcript without a composer; Leo gets the composer but no Stop button.
 - **No archive button here:** archiving a session is its parent's Archive, like any workspace's (the Settings view,
-  Super Admin: chapter 13). The worker's work ends with it; on ERNDL-1379's branch an archived session is unreadable
-  until restored.
+  Super Admin: chapter 13). The worker's work ends with it; an archived session is unreadable until restored.
 - **Move waits for a whole location:** `moveLocation` with `null` undoes a conversation's own move (it follows its
   owner again), so the chip never sends the `null` a cleared folder hands up.
 - **The server checks the move:** `moveLocation` checks the caller's Use (or the agents' Work) on the machine and the

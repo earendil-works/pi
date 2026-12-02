@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { onEveryPage, pageWorld } from "./page-world.ts";
 
 describe("ManageDialog", { skip: BROWSER_SKIP }, () => {
@@ -95,30 +96,24 @@ describe("a dialog opened over What is here", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld({ ticks: ["link"], viewport: PHONE });
 		try {
 			const { browser } = w.page;
-			const frames =
-				"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))";
-			// A bare row: only the owner is let in on it.
-			const bare = await w.thing("Shared notes", { without: { everyone: "all" } });
-			await w.probe("what");
-			await w.shows(`[data-things-open="${bare}"]`);
-			await w.shows("[data-things-add]");
-			await browser.evaluate(frames);
-			await browser.evaluate(`(() => {
-				const native = requestAnimationFrame.bind(window);
-				const held = [];
-				window.requestAnimationFrame = (frame) => held.push(frame);
-				window.resumeFrames = () => {
-					window.requestAnimationFrame = native;
-					for (const frame of held.splice(0)) native(frame);
-				};
-			})()`);
-			await browser.click(`[data-things-open="${bare}"]`);
-			await browser.wait(
-				`history.state?.p4sheet?.depth === 1 && document.querySelector("[data-sheet-frame]") === null`,
-			);
-			await browser.click("[data-things-add]");
-			await browser.evaluate("window.resumeFrames()");
-			await w.shows(`[data-things-manage="share"]`);
+			await w.probe("two-dialogs");
+			await browser.click(`[data-open-dialog="manage"]`);
+			await w.shows("[data-things-manage]");
+			await browser.settled("[data-sheet-frame]");
+			await browser.evaluate(HOLD_TRAVERSALS);
+			await browser.click("[data-sheet-close]");
+			await browser.wait(`document.querySelector('[data-closed="manage"]') !== null`);
+			// Add's open waits behind the close held; Manage's, asked meanwhile, is ignored and told it ended.
+			const addBefore = await browser.evaluate<number>(effects("add"));
+			await browser.click(`[data-open-dialog="add"]`);
+			await browser.wait(`${effects("add")} > ${addBefore}`);
+			const manageBefore = await browser.evaluate<number>(effects("manage"));
+			await browser.click(`[data-open-dialog="manage"]`);
+			await browser.wait(`${effects("manage")} > ${manageBefore}`);
+			await browser.wait(`document.querySelector('[data-closed="manage"]') !== null`);
+			await browser.evaluate("window.releaseTraversals()");
+			await w.shows("[data-things-add-thing]");
+			assert.equal(await browser.evaluate(`document.querySelector("[data-things-manage]") === null`), true);
 			await browser.back();
 			await browser.wait(
 				`history.state?.p4sheet === undefined && document.querySelector("[data-sheet-frame]") === null`,

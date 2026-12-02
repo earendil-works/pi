@@ -15,7 +15,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { at, chromePage, holdFrames, ownerPage, PAINTED, press } from "./chrome-page.ts";
+import { at, chromePage, ownerPage, press } from "./chrome-page.ts";
 
 /** A home view of the user root's (`other.home`), a plugin of one file: one more home view, installed by an apply. */
 const OTHER_HOME = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";

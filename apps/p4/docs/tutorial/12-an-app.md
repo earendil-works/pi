@@ -6,9 +6,7 @@ requires](https://linear.app/earendil/issue/ERNDL-1249) and [ERNDL-1275 p4: Codi
 kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned); the rail over World views, with read
 marks and pins as marks and no shell rows ([ERNDL-1276 p4: sessions in lists: read marks, unread and status marks over
 World views](https://linear.app/earendil/issue/ERNDL-1276) and [ERNDL-1277 p4: Coding app: the
-rail](https://linear.app/earendil/issue/ERNDL-1277), planned; the World views themselves are on the branch of
-[ERNDL-1379 p4: the World: the things layer's in-memory world serving every
-list](https://linear.app/earendil/issue/ERNDL-1379)); and kinds that declare no view ids ([ERNDL-1404 p4: kinds declare
+rail](https://linear.app/earendil/issue/ERNDL-1277), planned); and kinds that declare no view ids ([ERNDL-1404 p4: kinds declare
 no view ids; the page's registration is the one list](https://linear.app/earendil/issue/ERNDL-1404), planned). None of
 the coding app, its rail or the sessions plugin is built yet; target §8 and §20 hold the design.
 
@@ -724,9 +722,9 @@ entry goes with it; the frame never closes itself.
   open).
 - **`useChildren(level, { kinds, archived: false })`** lists the workspaces right below whose workspace kind the
   registry shows, for whoever is present in them: rows `{ workspace, kind, name, sort }`, paged.
-- **`useSessionRows(workspace, { archived, depth, since })`** gives `rows`, `shells`, `count`, `moreAfter` (one end flag
-  per list: `{ list, shells }`), `more(list, ctx)` and `markRead(session, conversation, through, ctx)`. One per level,
-  `depth: 1`, each with its own paging.
+- **`useWorldView(ProjectSessions, level)`** gives the level's sessions as World rows (`ViewRow`: `id`, `name`, the
+  facts `touchedAt` and `attention`, the summary, the reader's marks), with the generic list answer (`moreAfter`,
+  `more`). One per level, each with its own paging; a report moves its session in every view holding it.
 - **The new-session form is a sheet** (`useSheet`, target §18 and §21): a modal on desktop, a full-screen sheet on a
   phone; Back, Escape, the backdrop and the close button close it (`sheet.close()`). Each `useSheet()` keys its sheets
   apart, so the start's New session and every level's "+" can all use the id `"new-session"`. `onOpen(session)` is a

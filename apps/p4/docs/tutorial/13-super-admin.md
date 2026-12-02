@@ -104,8 +104,8 @@ so your app's own admin pane is built the same way.
     (a guest sees no other members).
 - **Actions** sit in each node's ⋯ menu (a sheet on a long press on a phone) and show only when the reference has the
   member their tick gives, so nothing is offered and then refused: Open, Open to the side, Go to (the target's own
-  address, full page; Back returns), New, Add existing, Rename (a workspace through `renameWorkspace` on its parent:
-  ERNDL-1379, planned), Move to, Hide here, Delete or Remove from here, Archive or Restore, Who may, Invite, Copy link.
+  address, full page; Back returns), New, Add existing, Rename (a workspace through `renameWorkspace` on its parent),
+  Move to, Hide here, Delete or Remove from here, Archive or Restore, Who may, Invite, Copy link.
   - **Delete or Remove:** the management row's `onlyHere` says whether this is the thing's only link. The confirm says
     "Delete" then, else "Remove from here", and the page passes what the person confirmed, `unlinkThing({ thing,
     expect })`: if the other link went meanwhile, a confirmed Remove is refused (`last_link`) and the Delete confirm
