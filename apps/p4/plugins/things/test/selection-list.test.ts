@@ -1,10 +1,11 @@
-// A registered World view as a page lists it (`world-view-list.ts`, `ViewList`; target §14, "World views"): a person
-// present in its scope holds a registered view by name (an unknown name, a caller not present, and a view selecting
-// things for anyone but an owner are denied); its rows carry the view's order as their own fields, the place key naming
-// only the workspaces its viewer is present in; `since` and `keep` re-point one screen (moved in place when it holds
-// the view alone, else onto the view of the new key: a view another screen shares never moves), `keep` bounded on the
-// wire; a registration changed rebuilds its views, one gone holds nothing; a list's kept end is restored exactly after
-// its objects restart, a mark and a rename having crossed it; a viewer's place keys go with its last view.
+// A registered Selection as a page lists it (`selection-list.ts`, `SelectionList`; target §14, "Selections"): a person
+// present in its scope holds a registered Selection by name (an unknown name, a caller not present, and a Selection of
+// things for anyone but an owner are denied); its rows carry the order as their own fields and every mark the viewer
+// has on them, the place key naming only the workspaces its viewer is present in; `since` re-points one screen (moved
+// in place when it holds the view alone, else onto the view of the new key: a view another screen shares never moves)
+// and is sent again at each hold live anew; a registration changed rebuilds its views, one gone holds nothing; a list's
+// kept end is restored exactly after its objects restart, a mark and a rename having crossed it; a viewer's place keys
+// and mark copies go with its last view.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -14,18 +15,20 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	defineMark,
-	defineWorldView,
+	defineSelection,
 	isChordError,
+	marked,
 	type OrderedValueCall,
 	type P4Principal,
 	type PluginFacet,
 	type Reference,
+	type Selection,
+	SelectionList,
+	type SelectionRow,
+	touchedSince,
 	until,
-	ViewList,
-	type ViewRow,
-	type WorldView,
 } from "@earendil-works/p4/v1";
-import { serveMarks, serveWorldViews } from "@earendil-works/p4/v1/server";
+import { serveMarks, serveSelections } from "@earendil-works/p4/v1/server";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
@@ -40,23 +43,23 @@ const VIEWS_PLUGIN = "p4-test-world-views";
 const Pinned = defineMark("test.pinned", bool(), false);
 
 /** The sessions right in a workspace, newest first. */
-const Newest = defineWorldView("test.newest", {
-	of: { kind: "kinds", kinds: [TestSession.name] },
+const Newest = defineSelection("test.newest", {
+	kinds: [TestSession],
 	depth: "here",
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });
 
-/** The sessions right in a workspace touched after the screen's `since`, or kept open by it, newest first. */
-const Recent = defineWorldView("test.recent", {
-	of: { kind: "kinds", kinds: [TestSession.name] },
+/** The sessions right in a workspace touched after the screen's `since`, newest first. */
+const Recent = defineSelection("test.recent", {
+	kinds: [TestSession],
 	depth: "here",
-	where: { op: "or", of: [{ op: "since", field: "touchedAt" }, { op: "kept" }] },
+	where: touchedSince(),
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });
 
 /** The sessions anywhere below, grouped by where they are, pinned first, then by name. */
-const ByPlace = defineWorldView("test.by-place", {
-	of: { kind: "kinds", kinds: [TestSession.name] },
+const ByPlace = defineSelection("test.by-place", {
+	kinds: [TestSession],
 	depth: "everything",
 	group: "where",
 	sort: [
@@ -66,14 +69,14 @@ const ByPlace = defineWorldView("test.by-place", {
 });
 
 /** Everything below (things too): an owner's. */
-const Everything = defineWorldView("test.everything", { of: { kind: "all" }, depth: "below", sort: [] });
+const Everything = defineSelection("test.everything", { kinds: "all", depth: "below", sort: [] });
 
 /** The test plugin registering `views` (and the pin mark). */
-const viewsPlugin = (views: readonly WorldView[]): PluginFacet<P4Principal> => ({
+const viewsPlugin = (views: readonly Selection[]): PluginFacet<P4Principal> => ({
 	name: VIEWS_PLUGIN,
 	facet: defineFacet((host) => {
 		serveMarks(host, [Pinned]);
-		serveWorldViews(host, views);
+		serveSelections(host, views);
 	}),
 });
 
@@ -112,18 +115,22 @@ async function person(name: string, ...workspaces: string[]) {
 	return { id, party, principal };
 }
 
-/** A screen's `ViewList` as a page holds it: its rows now, every page loaded. */
-type Held = { readonly ref: Reference<typeof ViewList>; rows(): readonly ViewRow[]; all(): Promise<ViewRow[]> };
+/** A screen's `SelectionList` as a page holds it: its rows now, every page loaded. */
+type Held = {
+	readonly ref: Reference<typeof SelectionList>;
+	rows(): readonly SelectionRow[];
+	all(): Promise<SelectionRow[]>;
+};
 
-/** Runs `fn` as `principal` holding World view `worldView` under `scope` on screen `view`, its list followed. */
+/** Runs `fn` as `principal` holding Selection `selection` under `scope` on screen `view`, its list followed. */
 function holding(
 	principal: P4Principal,
-	{ worldView, scope, view = "screen" }: { worldView: string; scope: string; view?: string },
+	{ selection, scope, view = "screen" }: { selection: string; scope: string; view?: string },
 	fn: (held: Held, ctx: Ctx<P4Principal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
-			const ref = await ctx.get(ViewList, { view, worldView, scope }, { readyTimeout: 500 });
+			const ref = await ctx.get(SelectionList, { view, selection, scope }, { readyTimeout: 500 });
 			(await ref.list.watch(ctx)).start(async () => {});
 			await until(ref.list, (list) => list !== undefined, within("the first page", ctx));
 			const rows = () => ref.list.value.rows;
@@ -138,7 +145,7 @@ function holding(
 	);
 }
 
-const names = (rows: readonly ViewRow[]) => rows.map(({ name }) => name);
+const names = (rows: readonly SelectionRow[]) => rows.map(({ name }) => name);
 
 /** Whether `promise` was refused as denied (`forbidden`), its message's key `key`. */
 async function denied(promise: Promise<unknown>, key: string): Promise<void> {
@@ -155,56 +162,42 @@ describe("who holds a World view", () => {
 		const bob = await person("Bob");
 		await session(team, "One", 1);
 		await session(team, "Two", 2);
-		await holding(ann.principal, { worldView: Newest.name, scope: team }, async (held) => {
+		await holding(ann.principal, { selection: Newest.name, scope: team }, async (held) => {
 			assert.deepEqual(names(held.rows()), ["Two", "One"]);
 		});
 		await denied(
-			holding(bob.principal, { worldView: Newest.name, scope: team }, async () => {}),
+			holding(bob.principal, { selection: Newest.name, scope: team }, async () => {}),
 			"notGiven",
 		);
 		await denied(
-			holding(ann.principal, { worldView: "test.none", scope: team }, async () => {}),
-			"worldViewUnknown",
+			holding(ann.principal, { selection: "test.none", scope: team }, async () => {}),
+			"selectionUnknown",
 		);
 		await denied(
-			holding(ann.principal, { worldView: Everything.name, scope: team }, async () => {}),
-			"worldViewOwners",
+			holding(ann.principal, { selection: Everything.name, scope: team }, async () => {}),
+			"selectionOwners",
 		);
 		const owner = await store.machineOwner({}, context);
 		const principal: P4Principal = { kind: "person", id: owner.person, name: owner.name };
-		await holding(principal, { worldView: Everything.name, scope: pi }, async (held) => {
+		await holding(principal, { selection: Everything.name, scope: pi }, async (held) => {
 			assert.ok(names(held.rows()).includes("Team"));
-		});
-	});
-
-	it("refuses a `keep` over the wire's bound of 10,000 ids", async () => {
-		const team = await plain(pi, "Team");
-		const ann = await person("Ann", team);
-		await holding(ann.principal, { worldView: Recent.name, scope: team }, async (held, ctx) => {
-			const ids = Array.from({ length: 10_001 }, (_, i) => `s${i}`);
-			await assert.rejects(
-				held.ref.keep(ids, ctx),
-				(error: unknown) => isChordError(error) && error.code === "invalid",
-			);
-			await held.ref.keep(ids.slice(0, 10_000), ctx);
 		});
 	});
 });
 
-describe("a screen's since and keep", () => {
-	it("re-point one screen, live: a later since drops what is older, keep brings one back", async () => {
+describe("a screen's since", () => {
+	it("re-points one screen, live: a later since drops what is older, an earlier brings it back", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
 		const old = await session(team, "Old", 10);
 		await session(team, "New", 20);
-		await holding(ann.principal, { worldView: Recent.name, scope: team }, async (held, ctx) => {
+		await holding(ann.principal, { selection: Recent.name, scope: team }, async (held, ctx) => {
 			assert.deepEqual(names(held.rows()), ["New", "Old"]);
 			await held.ref.since(15, ctx);
 			assert.deepEqual(names(held.rows()), ["New"]);
-			await held.ref.keep([old], ctx);
+			await held.ref.since(5, ctx);
 			assert.deepEqual(names(held.rows()), ["New", "Old"]);
-			await held.ref.keep([], ctx);
-			assert.deepEqual(names(held.rows()), ["New"]);
+			assert.ok(old);
 		});
 	});
 
@@ -212,7 +205,7 @@ describe("a screen's since and keep", () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
 		for (let i = 0; i < 6; i++) await session(team, `S${i}`, 10 * i);
-		const source = { worldView: Recent.name, person: ann.id, scope: team, since: 0, keep: [] };
+		const source = { selection: Recent.name, person: ann.id, scope: team, since: 0 };
 		const told = (calls: OrderedValueCall<Ref>[]) => ({
 			advance: (call: OrderedValueCall<Ref>) => void calls.push(call),
 			end: () => {},
@@ -222,7 +215,7 @@ describe("a screen's since and keep", () => {
 		const alone = one.view;
 		assert.equal(engine.views.held().views, 1);
 		// Alone on it: the same view moved in place (its rows settled as any change), no other view opened.
-		one.point(25, []);
+		one.point(25);
 		assert.deepEqual([one.view === alone, engine.views.held().views, one.value.length], [true, 1, 3]);
 		assert.ok(first.length > 0);
 		// Two screens on one key share it; one re-pointed goes to a view of its own, the other's rows stay.
@@ -231,7 +224,7 @@ describe("a screen's since and keep", () => {
 		assert.equal(engine.views.held().views, 1);
 		assert.equal(two.view, one.view);
 		first.length = 0;
-		two.point(45, []);
+		two.point(45);
 		assert.equal(engine.views.held().views, 2);
 		assert.deepEqual([one.value.length, two.value.length, first.length], [3, 1, 0]);
 		assert.deepEqual(
@@ -239,7 +232,7 @@ describe("a screen's since and keep", () => {
 			["r"],
 		);
 		// Back to the first's key: one view again, the second's let go of.
-		two.point(25, []);
+		two.point(25);
 		assert.equal(engine.views.held().views, 1);
 		one.detach();
 		two.detach();
@@ -254,7 +247,7 @@ describe("the order a row carries", () => {
 		const sub = await plain(deploy, "Sub");
 		const ann = await person("Ann", deploy);
 		await session(sub, "Fix", 1);
-		await holding(ann.principal, { worldView: ByPlace.name, scope: deploy }, async (held) => {
+		await holding(ann.principal, { selection: ByPlace.name, scope: deploy }, async (held) => {
 			const [row] = held.rows();
 			assert.equal(row?.name, "Fix");
 			// Team (above her) by its id, Deploy and Sub by their folded names.
@@ -269,7 +262,7 @@ describe("the order a row carries", () => {
 		const ann = await person("Ann", team);
 		const ids: string[] = [];
 		for (let i = 0; i < 80; i++) ids.push(await session(team, `S${String(i).padStart(2, "0")}`, i));
-		await holding(ann.principal, { worldView: ByPlace.name, scope: team }, async (held, ctx) => {
+		await holding(ann.principal, { selection: ByPlace.name, scope: team }, async (held, ctx) => {
 			assert.equal(held.rows().length, 50);
 			// A row behind the end pinned (to the top), one inside renamed past it.
 			// A workspace's own row is marked as seen in it.
@@ -303,8 +296,8 @@ describe("a screen re-pointed while its source attaches", () => {
 		await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(
-					ViewList,
-					{ view: "screen", worldView: Recent.name, scope: team },
+					SelectionList,
+					{ view: "screen", selection: Recent.name, scope: team },
 					{ readyTimeout: 500 },
 				);
 				// The World attaching the source's first view: the screen's `since` arrives before that attachment resolves.
@@ -325,28 +318,25 @@ describe("a screen re-pointed while its source attaches", () => {
 });
 
 describe("a screen across its objects' restart", () => {
-	it("keeps its kept rows and its window's end when its `since` and `keep` are sent again on the hold live anew", async () => {
+	it("keeps its rows and its window's end when its `since` is sent again on the hold live anew", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
 		const ids: string[] = [];
 		for (let i = 0; i < 70; i++) ids.push(await session(team, `S${String(i).padStart(2, "0")}`, i));
-		const kept = ids.slice(0, 60);
-		await holding(ann.principal, { worldView: Recent.name, scope: team }, async (held, ctx) => {
-			// Since past every session: the 60 kept, by activity, every page loaded.
-			await held.ref.since(1_000, ctx);
-			await held.ref.keep(kept, ctx);
+		await holding(ann.principal, { selection: Recent.name, scope: team }, async (held, ctx) => {
+			// Since 9: the 60 touched after it, by activity, every page loaded.
+			await held.ref.since(9, ctx);
 			assert.equal((await held.all()).length, 60);
-			// The things plugin reloaded: its source starts with neither (all 70 recent to it) until the screen sends
-			// them again, as `useWorldView` does at every hold that becomes live.
+			// The things plugin reloaded: its source starts with none (all 70 recent to it) until the screen sends it
+			// again, as `useSelection` does at every hold that becomes live.
 			await w.reload("@earendil-works/p4-things", ctx);
 			await until(held.ref.state, (state) => state.kind === "live", within("live again", ctx));
-			await held.ref.since(1_000, ctx);
-			await held.ref.keep(kept, ctx);
-			await until(held.ref.list, (list) => list.rows.length === 60, within("the kept rows", ctx));
+			await held.ref.since(9, ctx);
+			await until(held.ref.list, (list) => list.rows.length === 60, within("the rows since", ctx));
 			assert.equal(held.ref.list.value.moreAfter, false);
 			assert.deepEqual(
 				held.rows().map(({ id }) => id),
-				[...kept].reverse(),
+				ids.slice(10).reverse(),
 			);
 		});
 	});
@@ -360,14 +350,18 @@ describe("a registration that changes", () => {
 		await session(team, "B", 2);
 		const calls: OrderedValueCall<Ref>[] = [];
 		const hold = (await engine.attachView(
-			{ worldView: Newest.name, person: ann.id, scope: team, since: 0, keep: [] },
+			{ selection: Newest.name, person: ann.id, scope: team, since: 0 },
 			{ advance: (call) => void calls.push(call), end: () => {} },
 		))!;
 		assert.deepEqual(
 			hold.value.map((ref) => hold.project(ref).name),
 			["B", "A"],
 		);
-		const oldest = defineWorldView(Newest.name, { ...Newest.spec, sort: [{ by: "touchedAt", dir: "asc" }] });
+		const oldest = defineSelection(Newest.name, {
+			kinds: [TestSession],
+			depth: "here",
+			sort: [{ by: "touchedAt", dir: "asc" }],
+		});
 		await w.reload(VIEWS_PLUGIN, context, viewsPlugin([oldest, Recent, ByPlace, Everything]).facet);
 		const shown = () => hold.value.map((ref) => hold.project(ref).name).join();
 		await eventually(shown, (now) => now === "A,B");
@@ -380,21 +374,23 @@ describe("a registration that changes", () => {
 		hold.detach();
 	});
 
-	it("reads the marks a new spec filters by, set before it, and drops their copy once no view reads them (Astra, round 8)", async () => {
+	it("reads the marks a new spec filters by, set before it, and drops their copy with its viewer's last view (Astra, round 8)", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
 		const a = await session(team, "A", 1);
 		await session(team, "B", 2);
 		await store.setMark({ person: ann.id, workspace: a, row: a, mark: Pinned.name, value: true }, context);
 		const hold = (await engine.attachView(
-			{ worldView: Newest.name, person: ann.id, scope: team, since: 0, keep: [] },
+			{ selection: Newest.name, person: ann.id, scope: team, since: 0 },
 			{ advance: () => {}, end: () => {} },
 		))!;
 		const shown = () => hold.value.map((ref) => hold.project(ref).name).join();
 		assert.equal(shown(), "B,A");
-		const pinnedOnly = defineWorldView(Newest.name, {
-			...Newest.spec,
-			where: { op: "mine", mark: Pinned.name, value: true },
+		const pinnedOnly = defineSelection(Newest.name, {
+			kinds: [TestSession],
+			depth: "here",
+			where: marked(Pinned, true),
+			sort: [{ by: "touchedAt", dir: "desc" }],
 		});
 		await w.reload(VIEWS_PLUGIN, context, viewsPlugin([pinnedOnly, Recent, ByPlace, Everything]).facet);
 		await eventually(
@@ -408,7 +404,9 @@ describe("a registration that changes", () => {
 			(op) => op === undefined,
 		);
 		assert.equal(shown(), "B,A");
-		assert.equal(engine.views.held().marks, 0);
+		// Its rows carry every mark the viewer has: the copy stays while the view is open, and goes with it.
+		assert.equal(engine.views.held().marks, 1);
 		hold.detach();
+		assert.equal(engine.views.held().marks, 0);
 	});
 });

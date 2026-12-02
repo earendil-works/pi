@@ -34,7 +34,7 @@ import { MAKE_ANY, makeTick, mayMake } from "../makes.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
 import { TickWrites } from "../ticks.ts";
 import { TreeWrites } from "../tree.ts";
-import { defineWorkspace, Workspace } from "../workspace.ts";
+import { defineWorkspace, Workspace, type WorkspaceInfo } from "../workspace.ts";
 import { World as TheWorld } from "../world.ts";
 import { refused } from "./kind-server.ts";
 import {
@@ -122,28 +122,40 @@ function holding<T>(
 	});
 }
 
+/** A present holder's info (its facts, defaults and app): an inert one fails the test. */
+function shown(info: WorkspaceInfo): Extract<WorkspaceInfo, { readonly present: true }> {
+	assert.ok(info.present, "a present holder's info");
+	return info;
+}
+
 describe("who is let in", () => {
-	it("lets in everyone present with zero ticks, showing `info`; the parent is named only where they are present", async () => {
+	it("lets in everyone present with zero workspace ticks (`present` only), showing `info`; its parent an id", async () => {
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", team);
 		const leo = await person("Leo", pi);
 		await holding(ada.principal, team, async (ref) => {
-			assert.deepEqual([...ref.granted], []);
-			// Ada is present in Team only: Pi is above, unnamed.
-			assert.deepEqual(ref.info.value, {
-				workspace: team,
+			// `present` and the member it gives, `makes`: no workspace tick.
+			assert.deepEqual([...ref.granted].sort(), ["makes", "present"]);
+			// Ada is present in Team only: Pi, above her (inert for her), named by its id.
+			const { touchedAt, ...info } = shown(ref.info.value);
+			assert.ok(touchedAt > 0);
+			assert.deepEqual(info, {
+				present: true,
+				id: team,
 				name: "Team",
 				kind: "things.plain",
-				parent: { kind: "aboveUnnamed" },
+				parent: pi,
 				app: null,
 				view: null,
 				showsThings: true,
 				showsPeople: true,
+				attention: "none",
+				summary: null,
 			});
 			assert.equal(ref.linkThing, undefined);
 		});
 		await holding(leo.principal, team, async (ref) => {
-			assert.deepEqual(ref.info.value.parent, { kind: "above", workspace: pi, name: "Pi" });
+			assert.deepEqual(ref.info.value.parent, pi);
 		});
 		await holding(leo.principal, pi, async (ref) => assert.equal(ref.info.value.parent, null));
 		const dana = {
@@ -186,7 +198,7 @@ describe("who is let in", () => {
 		});
 		await holding(ada.principal, sub, async (ref) => {
 			assert.equal(ref.info.value.name, "Sub");
-			assert.deepEqual(ref.makes.value, []);
+			assert.deepEqual(ref.makes!.value, []);
 			assert.ok(ref.makeThing === undefined && ref.linkThing === undefined);
 		});
 	});
@@ -373,15 +385,15 @@ describe("unlinking, hiding, renaming", () => {
 		const ada = await person("Ada", team);
 		await give(team, ada.party, ["rename"]);
 		await holding(ada.principal, inner, async (held, ctx) => {
-			assert.equal(held.info.value.view, null, "none at first");
+			assert.equal(shown(held.info.value).view, null, "none at first");
 			await holding(ada.principal, team, async (parent, inside) => {
 				await parent.setWorkspaceView!({ workspace: inner, view: "test.area.full" }, inside);
 			});
-			await until(held.info, (info) => info.view === "test.area.full", within("the view", ctx));
+			await until(held.info, (info) => shown(info).view === "test.area.full", within("the view", ctx));
 			await holding(ada.principal, team, async (parent, inside) => {
 				await parent.setWorkspaceView!({ workspace: inner, view: "" }, inside);
 			});
-			await until(held.info, (info) => info.view === null, within("cleared", ctx));
+			await until(held.info, (info) => shown(info).view === null, within("cleared", ctx));
 		});
 	});
 
@@ -1010,13 +1022,17 @@ describe("`info`'s defaults and app", () => {
 			context,
 		);
 		await holding(ada.principal, team, async (ref, ctx) => {
-			assert.deepEqual([ref.info.value.showsThings, ref.info.value.showsPeople], [true, true]);
+			assert.deepEqual([shown(ref.info.value).showsThings, shown(ref.info.value).showsPeople], [true, true]);
 			await store.setDefaults({ workspace: team, showsThings: false, showsPeople: false }, context);
-			await until(ref.info, (info) => !info.showsThings && !info.showsPeople, within("the defaults", ctx));
+			await until(
+				ref.info,
+				(info) => !shown(info).showsThings && !shown(info).showsPeople,
+				within("the defaults", ctx),
+			);
 		});
 		// A workspace kind's `making` (here the session's) sets where things from above start.
 		await store.putParty({ workspace: session, party: ada.party, source: BY }, context);
-		await holding(ada.principal, session, async (ref) => assert.equal(ref.info.value.showsThings, false));
+		await holding(ada.principal, session, async (ref) => assert.equal(shown(ref.info.value).showsThings, false));
 	});
 
 	it("names the nearest app at or above, the highest workspace the caller is present in below it, the kinds between", async () => {
@@ -1040,7 +1056,7 @@ describe("`info`'s defaults and app", () => {
 		const guest = await person("Gus", leaf);
 		const between = await person("Ben", middle);
 		const info = (principal: P4Principal, workspace: string) =>
-			holding(principal, workspace, async (ref) => ref.info.value.app);
+			holding(principal, workspace, async (ref) => shown(ref.info.value).app);
 		const atApp = { view: "test.app", kind: TestArea.name, workspace: app };
 		assert.equal(await info(owner, team), null);
 		assert.deepEqual(await info(owner, app), { ...atApp, highest: app, between: [] });
@@ -1078,12 +1094,12 @@ describe("`info`'s defaults and app", () => {
 				highest: inner,
 				between: [],
 			};
-			assert.deepEqual(ref.info.value.app, named);
+			assert.deepEqual(shown(ref.info.value).app, named);
 			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(false));
-			await until(ref.info, (info) => info.app === null, within("gone", ctx));
+			await until(ref.info, (info) => shown(info).app === null, within("gone", ctx));
 			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(true));
-			await until(ref.info, (info) => info.app?.workspace === app, within("back", ctx));
-			assert.deepEqual(ref.info.value.app, named);
+			await until(ref.info, (info) => shown(info).app?.workspace === app, within("back", ctx));
+			assert.deepEqual(shown(ref.info.value).app, named);
 		});
 	});
 });
@@ -1094,7 +1110,7 @@ describe("`makes` in the index", () => {
 		const ada = await person("Ada", team);
 		await give(team, ada.party, [makeTick(Board)]);
 		await holding(ada.principal, team, async (ref, ctx) => {
-			await until(ref.makes, (makes) => makes.length === 1, within("Make", ctx));
+			await until(ref.makes!, (makes) => makes.length === 1, within("Make", ctx));
 			const computed = w.count("things.world.makes");
 			// Commits that ask Team's views but change neither its own rows nor Ada's parties: no new computation.
 			for (const name of ["a", "b", "c"]) {
@@ -1109,7 +1125,7 @@ describe("`makes` in the index", () => {
 			);
 			assert.equal(w.count("things.world.makes"), computed);
 			await give(team, ada.party, [makeTick(Seeded)]);
-			await until(ref.makes, (makes) => makes.length === 2, within("Make for two", ctx));
+			await until(ref.makes!, (makes) => makes.length === 2, within("Make for two", ctx));
 			assert.ok(w.count("things.world.makes") > computed);
 		});
 	});
@@ -1119,11 +1135,11 @@ describe("`makes` in the index", () => {
 		const ada = await person("Ada", team);
 		await give(team, ada.party, [MAKE_ANY]);
 		await holding(ada.principal, team, async (ref, ctx) => {
-			await until(ref.makes, (makes) => mayMake(makes, TestSession), within("the session", ctx));
+			await until(ref.makes!, (makes) => mayMake(makes, TestSession), within("the session", ctx));
 			await w.reload(SPACES_PLUGIN, context, spacesFacetOf({ session: false }));
-			await until(ref.makes, (makes) => !mayMake(makes, TestSession), within("removed", ctx));
+			await until(ref.makes!, (makes) => !mayMake(makes, TestSession), within("removed", ctx));
 			await w.reload(SPACES_PLUGIN, context, spacesFacet);
-			await until(ref.makes, (makes) => mayMake(makes, TestSession), within("back", ctx));
+			await until(ref.makes!, (makes) => mayMake(makes, TestSession), within("back", ctx));
 		});
 	});
 
@@ -1136,7 +1152,7 @@ describe("`makes` in the index", () => {
 		const ada = await person("Ada", team);
 		await give(team, ada.party, [MAKE_ANY]);
 		await holding(ada.principal, team, async (ref, ctx) => {
-			await until(ref.makes, (makes) => mayMake(makes, Extra), within("Extra", ctx));
+			await until(ref.makes!, (makes) => mayMake(makes, Extra), within("Extra", ctx));
 			const asked = w.count("things.world.asks");
 			// Reloaded with a new registration of `Extra` (a hook added), then removed: the reload's catalog says the same
 			// (no view asked), the removal's not.
@@ -1145,10 +1161,10 @@ describe("`makes` in the index", () => {
 			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(true, true));
 			await until(hooks, (now) => now.get(Extra.name)?.value !== before, context);
 			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(false));
-			await until(ref.makes, (makes) => !mayMake(makes, Extra), within("removed", ctx));
+			await until(ref.makes!, (makes) => !mayMake(makes, Extra), within("removed", ctx));
 			const once = w.count("things.world.asks") - asked;
 			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(true));
-			await until(ref.makes, (makes) => mayMake(makes, Extra), within("back", ctx));
+			await until(ref.makes!, (makes) => mayMake(makes, Extra), within("back", ctx));
 			assert.ok(once > 0);
 			assert.equal(w.count("things.world.asks") - asked, 2 * once);
 		});

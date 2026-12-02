@@ -3752,21 +3752,21 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a World view selecting things is an owner's",
-		file: `${T}/world-view-list.ts`,
+		file: `${T}/selection-list.ts`,
 		find: "return !isOwner && selectsThings(registered.spec.of, workspaceKinds) ? OWNERS : PRESENT;",
 		replace: "return PRESENT;",
 		tests: [`${T}/test/world-view-list.test.ts`],
 	},
 	{
 		rule: "a World view no plugin registers is denied",
-		file: `${T}/world-view-list.ts`,
+		file: `${T}/selection-list.ts`,
 		find: "if (registered === undefined) return UNKNOWN;",
 		replace: "if (registered === undefined) return PRESENT;",
 		tests: [`${T}/test/world-view-list.test.ts`],
 	},
 	{
 		rule: "a World view is held by those present in its scope",
-		file: `${T}/world-view-list.ts`,
+		file: `${T}/selection-list.ts`,
 		find: "if (answers[scope] === undefined) return DENIED;",
 		replace: "",
 		tests: [`${T}/test/world-view-list.test.ts`],
@@ -3794,7 +3794,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a source re-pointed while it attached resolves at the new key",
-		file: `${T}/world-view-list.ts`,
+		file: `${T}/selection-list.ts`,
 		find: "if (since !== asked.since || keep !== asked.keep) attached.point(since, keep);",
 		replace: "",
 		tests: [`${T}/test/world-view-list.test.ts`],
@@ -3821,7 +3821,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/lists-page.test.ts`],
 	},
 	{
-		rule: "useWorldView sends its since and keep again at a hold live anew (in a browser)",
+		rule: "useSelection sends its since and keep again at a hold live anew (in a browser)",
 		file: `${T}/lists-page.ts`,
 		find: "\t\t\tsent.current = undefined;\n\t\t\treturn;",
 		replace: "\t\t\treturn;",

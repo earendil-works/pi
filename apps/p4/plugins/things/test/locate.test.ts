@@ -25,15 +25,14 @@ import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
-const child = { workspace: "w", kind: "things.plain", name: "W", sort: "w" };
+const child = { id: "w", kind: "things.plain", name: "W" };
 const managed = {
-	thing: "t",
+	id: "t",
 	kind: "notes.notes",
 	implements: "",
 	name: "T",
-	sort: "t",
 	view: null,
-	from: { kind: "here" },
+	from: null,
 	hidden: false,
 	available: true,
 	letIn: true,
@@ -41,12 +40,11 @@ const managed = {
 	onlyHere: true,
 };
 const party = {
+	id: "person/leo",
 	party: { kind: "person", person: "leo" },
-	key: "person/leo",
-	label: "Leo",
+	name: "Leo",
 	unnamed: false,
-	sort: "leo",
-	from: { kind: "here" },
+	from: null,
 	hidden: false,
 };
 
@@ -155,13 +153,13 @@ describe("Locate, served by the World", () => {
 		const linked = await located(ann.principal, { workspace: deploy, thing: here });
 		assert.deepEqual(linked.kind === "ready" && [linked.placement, linked.row], [
 			"here",
-			{ ...(linked.kind === "ready" ? linked.row : {}), thing: here, letIn: true, hidden: false },
+			{ ...(linked.kind === "ready" ? linked.row : {}), id: here, letIn: true, hidden: false },
 		]);
 		assert.deepEqual(pathOf(await located(ann.principal, { workspace: deploy, thing: here, under: deploy })), [
 			deploy,
 		]);
 		const self = await located(ann.principal, { workspace: deploy });
-		assert.deepEqual(self.kind === "ready" && [self.placement, rowOf(self)?.workspace], ["workspace", deploy]);
+		assert.deepEqual(self.kind === "ready" && [self.placement, rowOf(self)?.id], ["workspace", deploy]);
 	});
 
 	it("starts the chain below a presence gap, never inventing a parent", async () => {
@@ -218,9 +216,9 @@ describe("Locate, served by the World", () => {
 		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
 		await store.putParty({ workspace: team, party: { kind: "group", group: kids }, source: BY }, context);
 		const leoThere = await located(ann.principal, { workspace: deploy, person: leo.id });
-		assert.deepEqual(leoThere.kind === "ready" && [leoThere.placement, rowOf(leoThere)?.label], ["people", "Leo"]);
+		assert.deepEqual(leoThere.kind === "ready" && [leoThere.placement, rowOf(leoThere)?.name], ["people", "Leo"]);
 		const group = await located(ann.principal, { workspace: deploy, group: kids });
-		assert.deepEqual(rowOf(group)?.from, { kind: "above", workspace: team, name: "Team" });
+		assert.deepEqual(rowOf(group)?.from, team);
 		assert.deepEqual(await located(ann.principal, { workspace: deploy, person: elsewhere.id }), REFUSED);
 		const guests = await store.makeGroup(
 			{ name: "Guests", managedBy: { kind: "workspace", workspace: deploy }, outside: true },

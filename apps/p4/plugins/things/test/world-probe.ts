@@ -37,6 +37,7 @@ import { type KindsOver, lookupOf } from "../lookup.ts";
 import { catalogOf, type MakeCatalog } from "../makes.ts";
 import type { Mark } from "../marks.ts";
 import { openPeopleTables } from "../people.ts";
+import type { Selection } from "../selection-spec.ts";
 import { Summaries } from "../summaries.ts";
 import type { SummaryDeclaration } from "../summary.ts";
 import {
@@ -54,7 +55,6 @@ import {
 } from "../tables.ts";
 import { Plain, WORKSPACE_ITEM, type WorkspaceKind } from "../workspace.ts";
 import { World, type WorldSources } from "../world.ts";
-import type { WorldView } from "../world-view-spec.ts";
 import { BOARD_PLUGIN, Board } from "./kinds.ts";
 
 /**
@@ -68,7 +68,7 @@ export type ProbeKinds = {
 	/** The summaries the kinds declare, by kind. */
 	readonly declared: ReadonlyMap<string, SummaryDeclaration | undefined>;
 	/** The registered World views, by name: a test registers and removes them here, then tells the World. */
-	readonly worldViews: Map<string, TableItem<WorldView>>;
+	readonly selections: Map<string, TableItem<Selection>>;
 };
 
 /**
@@ -87,7 +87,7 @@ function sourcesOf(
 		catalog: () => read.catalog,
 		marks: () => read.marks,
 		summaries,
-		worldViews: () => read.worldViews,
+		selections: () => read.selections,
 		archived,
 	};
 }
@@ -122,7 +122,7 @@ export function probeKinds(more: readonly WorkspaceKind[] = [], marks: readonly 
 			[Board.name, Board.info.summary],
 			...[Plain, ...more].map((kind) => [kind.name, kind.info.summary] as const),
 		]),
-		worldViews: new Map(),
+		selections: new Map(),
 	};
 }
 

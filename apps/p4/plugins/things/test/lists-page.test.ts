@@ -223,7 +223,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("useWorldView: its registered view's rows, `since` and `keep` sent, and sent again when the hold is live anew", async () => {
+	it("useSelection: its registered view's rows, `since` and `keep` sent, and sent again when the hold is live anew", async () => {
 		await probing(async (w) => {
 			const ids: string[] = [];
 			for (let i = 0; i < 60; i += 1) ids.push(await w.workspace(`W${String(i).padStart(2, "0")}`, w.team));
@@ -245,7 +245,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.reload();
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 30`);
 			const after = await sentFrames(w.page);
-			const held = after.findIndex((frame) => frame.kind === "hold" && frame.contract === "things.view-list");
+			const held = after.findIndex((frame) => frame.kind === "hold" && frame.contract === "things.selection-list");
 			assert.ok(held >= 0);
 			assert.ok(after.slice(held).filter((frame) => frame.kind === "call").length >= 2);
 			// The page's links dropped (as a revoke does), the same document: its list object and source end on the
@@ -262,7 +262,9 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			const since = await eventually(
 				async () => {
 					const frames = (await sentFrames(w.page)).slice(dropped);
-					const at = frames.findIndex((frame) => frame.kind === "hold" && frame.contract === "things.view-list");
+					const at = frames.findIndex(
+						(frame) => frame.kind === "hold" && frame.contract === "things.selection-list",
+					);
 					return at < 0 ? -1 : frames.slice(at).filter((frame) => frame.kind === "call").length;
 				},
 				(calls) => calls >= 2,

@@ -63,7 +63,7 @@ const PROMISED = [
 	"plugins/things/summary.ts",
 	"plugins/things/who-may.ts",
 	"plugins/things/workspace.ts",
-	"plugins/things/world-view-spec.ts",
+	"plugins/things/selection-spec.ts",
 ];
 
 /**
@@ -100,6 +100,7 @@ describe("the bases", () => {
 				"plugins/things/binding.ts",
 				"plugins/things/collect.ts",
 				"plugins/things/contract.web.ts",
+				"plugins/things/fold.ts",
 				"plugins/things/held-make.ts",
 				"plugins/things/hosted-route.ts",
 				"plugins/things/hosted-view-scope.ts",
@@ -186,7 +187,7 @@ describe("the bases", () => {
 				"plugins/things/thing-interface.ts",
 				"plugins/things/thing-server.ts",
 				"plugins/things/things-object.ts",
-				"plugins/things/world-view-list.ts",
+				"plugins/things/selection-list.ts",
 				"src/api/v1/providers.ts",
 				"src/api/v1/server.ts",
 				"src/api/v1/session-agent.ts",

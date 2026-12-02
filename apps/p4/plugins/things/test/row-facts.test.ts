@@ -30,9 +30,9 @@ import { eventually } from "../../../test/until.ts";
 import { ThingKinds, ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { RowFacts } from "../row-facts.ts";
+import type { ViewSpec } from "../selection-spec.ts";
 import { Summaries } from "../summaries.ts";
 import type { World as TheWorld } from "../world.ts";
-import type { ViewSpec } from "../world-view-spec.ts";
 import { Board } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 

@@ -592,7 +592,7 @@ describe("a hidden thing's row", () => {
 			{ source: BY, ticks: [{ workspace: team, thing: sample, party: ann.party, tick: "read", gives: false }] },
 			context,
 		);
-		await holding<{ thing: string; hidden: boolean; letIn: boolean }>(
+		await holding<{ id: string; hidden: boolean; letIn: boolean }>(
 			ann.principal,
 			ManagedThingsList,
 			{ workspace: team, of: "", from: "" },
