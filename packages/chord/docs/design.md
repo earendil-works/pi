@@ -1886,12 +1886,13 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   })` (rows sharing these values) or `byPrefix(column, { eq?, where? })` (a row under every prefix of a `str` column
   that ends at `/`, its own value included: `pi/a/s/` is in `pi/`, `pi/a/` and `pi/a/s/`; with `eq`, within equal
   values of those columns, read as the prefix then their values); `where` keeps only rows whose own columns hold the
-  given values. Index columns are non-`opt` `str`, `int` or `bool` ones. So an index never depends on another table,
-  and it can be read from disk by one SQL index read. An ordered index is `{ by: byEq(...), order: [...columns],
-  direction? }`: per `byEq` entry its rows as one flat array in the order, then the key (total), one direction. There
-  is no ordered `byPrefix`: SQLite cannot serve a prefix range in another column's order (its plan sorts in a
-  temporary B-tree); a walk under a prefix is a merge of ordered `byEq` entries. `intern` lists more cached `str`
-  columns whose values are interned (below, "Memory"): small enums and people's ids that thousands of rows repeat.
+  given values (in their stored form: text as SQLite keeps it). Index columns are non-`opt` `str`, `int` or `bool` ones.
+  So an index never depends on another table, and it can be read from disk by one SQL index read. An ordered index is `{
+  by: byEq(...), order: [...columns], direction? }`: per `byEq` entry its rows as one flat array in the order, then the
+  key (total), one direction. There is no ordered `byPrefix`: SQLite cannot serve a prefix range in another column's
+  order (its plan sorts in a temporary B-tree); a walk under a prefix is a merge of ordered `byEq` entries. `intern`
+  lists more cached `str` columns whose values are interned (below, "Memory"): small enums and people's ids that
+  thousands of rows repeat.
 - **Rows kept (`where`, ERNDL-1390):** a table that flags rows instead of moving them (an archive's `archivedAt`, 0
   while live) would keep every flagged row in memory for good. `where` keeps only the rows whose stored values hold the
   given values:
