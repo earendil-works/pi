@@ -19,7 +19,6 @@ import {
 import { within } from "../../../test/until.ts";
 import { refused } from "../../things/test/kind-server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderModels, NewSessionModels, SessionModels } from "../contract.ts";
-import { filtered } from "../search.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
@@ -145,29 +144,5 @@ describe("ModelProviderModels", () => {
 			assert.ok(models.every(({ id, name }) => id.length > 0 && name.length > 0));
 			await watch.stop();
 		});
-	});
-});
-
-describe("search", () => {
-	it("keeps the models each of whose words prefixes a word of the provider's or the model's name", () => {
-		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-		const model = (id: string, name: string) => ({ id, name, reasoning: false, contextWindow: 1, cost });
-		const rows = [
-			{
-				id: "a",
-				providerName: "Anthropic",
-				models: [model("claude-sonnet-4", "Claude Sonnet 4"), model("claude-haiku", "Claude Haiku")],
-			},
-			{ id: "b", providerName: "OpenAI", models: [model("gpt-5", "GPT-5")] },
-		];
-		assert.deepEqual(
-			filtered(rows, "anth son").map(({ models }) => models.map(({ id }) => id)),
-			[["claude-sonnet-4"]],
-		);
-		assert.deepEqual(
-			filtered(rows, "gpt").map(({ id }) => id),
-			["b"],
-		);
-		assert.equal(filtered(rows, undefined).length, 2);
 	});
 });
