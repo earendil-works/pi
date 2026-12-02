@@ -27,7 +27,7 @@
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/harness.ts [--release <dir>]
 
 import { execFile, spawn } from "node:child_process";
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -48,11 +48,10 @@ import { obj } from "@earendil-works/pi-schema";
 import { build } from "esbuild";
 import { AgentParts } from "../plugins/harness/agent-parts.ts";
 import { COMMAND, WORKER_V8_FLAGS } from "../src/install.ts";
-import { askServer } from "../src/local-socket.ts";
-import { childrenOf, type Launched, PROBE } from "../test/support.ts";
+import { PROBE } from "../test/support.ts";
+import { benchCommand, Fleet } from "./support/fleet.ts";
 import { p3Side } from "./support/harness-p3-side.ts";
-import { launchTracked } from "./support/launched.ts";
-import { isSettled, SAMPLE_MS, type Sample, settled, uss, ussByMapping, workerBudget } from "./support/memory.ts";
+import { SAMPLE_MS, settled, ussByMapping, workerBudget } from "./support/memory.ts";
 import { benchResults, failOverBudget } from "./support/result.ts";
 import { startStub } from "./support/stub.ts";
 
@@ -145,7 +144,9 @@ function toolsOf(kind: string, things: readonly HeldThing[]) {
 				name: `${kind.replace(".", "_")}_${t}`,
 				description: "A bench tool.",
 				parameters: obj({}),
-				execute: async () => ({ output: [] }),
+				// A kind tool, behind code mode: it declares what scripts get back.
+				structuredOutputSchema: obj({}),
+				execute: async () => ({ output: [], structuredOutput: {} }),
 			}),
 		),
 	);
@@ -177,6 +178,14 @@ function settledHeap(): number {
 	return process.memoryUsage().heapUsed;
 }
 
+/** The probe plugin (the harness open, nothing held) and the bench plugin with its request code. */
+const PROBE_PLUGIN = { name: "probe", dir: PROBE };
+const HBENCH = {
+	name: "hbench",
+	dir: fileURLToPath(new URL("./plugins/hbench/", import.meta.url)),
+	prepare: writeRequestCode,
+};
+
 /**
  * The worker rows, every one from the same release (or checkout), the same flags and one compile cache, `WORKERS`
  * workers each: an idle worker without the harness plugin (the release copied with `plugins/harness` removed: the
@@ -198,20 +207,32 @@ async function workers(): Promise<void> {
 	};
 	try {
 		if (release !== undefined) {
-			const fleet = await Fleet.start(await withoutHarness(release, root), join(root, "bare"), "probe", env);
+			const fleet = await Fleet.start(
+				await withoutHarness(release, root),
+				join(root, "bare"),
+				PROBE_PLUGIN,
+				env,
+				WORKERS,
+			);
 			await fleet.run(async () =>
 				results.memory("worker, idle, no harness plugin (the skeleton's worker)", await fleet.settled(), BUDGET),
 			);
 		}
-		const alone = await Fleet.start(P4, join(root, "alone"), "probe", env);
+		const alone = await Fleet.start(P4, join(root, "alone"), PROBE_PLUGIN, env, WORKERS);
 		await alone.run(async () =>
 			results.memory("worker, idle, the harness open, nothing held", await alone.settled(), BUDGET),
 		);
-		const eager = await Fleet.start(P4, join(root, "eager"), "hbench", { ...env, P4_HBENCH_PROVIDER: "eager" });
+		const eager = await Fleet.start(
+			P4,
+			join(root, "eager"),
+			HBENCH,
+			{ ...env, P4_HBENCH_PROVIDER: "eager" },
+			WORKERS,
+		);
 		await eager.run(async () =>
 			results.memory("worker, idle, the bench plugin, its provider loaded at start", await eager.settled(), BUDGET),
 		);
-		const fleet = await Fleet.start(P4, join(root, "lazy"), "hbench", env);
+		const fleet = await Fleet.start(P4, join(root, "lazy"), HBENCH, env, WORKERS);
 		await fleet.run(() => memoryTest(fleet));
 		await processorAlone();
 		// p3's old base, as performance.md records its memory test (4 workers, with the coding tools, a subagent tool, two
@@ -247,13 +268,13 @@ async function memoryTest(fleet: Fleet): Promise<void> {
 	);
 	const answering = Date.now();
 	results.memory("worker, peak while idle", fleet.peaks(0, answering), BUDGET);
-	await command(fleet.dataDir, "hbench.answer");
+	await benchCommand(fleet.dataDir, "hbench.answer");
 	results.time("a streamed answer, every worker at once (the stub's about 15 s)", [Date.now() - answering]);
 	const answered = await fleet.settled();
 	const bursting = Date.now();
 	results.memory("worker, peak in the answer and until settled after it", fleet.peaks(answering, bursting), BUDGET);
 	results.memory("worker, after the answer", answered, BUDGET);
-	await command(fleet.dataDir, "hbench.burst");
+	await benchCommand(fleet.dataDir, "hbench.burst");
 	results.time("a burst of 20 turns, every worker at once", [Date.now() - bursting]);
 	const bursted = await fleet.settled();
 	results.memory("worker, peak in the burst and until settled after it", fleet.peaks(bursting), BUDGET);
@@ -261,7 +282,7 @@ async function memoryTest(fleet: Fleet): Promise<void> {
 	await heapAndNative(fleet, "after the burst", bursted);
 	results.memory("worker, peak in idle, the answer and the burst", fleet.peaks(0), BUDGET);
 	// The PNGs made first, settled after: no image row counts the bench making one.
-	await command(fleet.dataDir, "hbench.make-images");
+	await benchCommand(fleet.dataDir, "hbench.make-images");
 	await fleet.settled();
 	// Each image's library instance goes a second after it and is collected then (`src/worker.ts`): settled within 40 s.
 	let after: number[] = [];
@@ -270,7 +291,7 @@ async function memoryTest(fleet: Fleet): Promise<void> {
 		["hbench.large-image", "4000x3000"],
 	] as const) {
 		const imaging = Date.now();
-		await command(fleet.dataDir, name);
+		await benchCommand(fleet.dataDir, name);
 		const imaged = Date.now();
 		after = await fleet.settled(imaged, imaged + 40_000);
 		results.memory(`worker, peak while a ${size} PNG is prepared`, fleet.peaks(imaging, imaged + SAMPLE_MS));
@@ -280,7 +301,7 @@ async function memoryTest(fleet: Fleet): Promise<void> {
 	const repeating = Date.now();
 	for (let burst = 0; burst < REPEATED_BURSTS; burst++) {
 		const imaging = Date.now();
-		await command(fleet.dataDir, "hbench.large-image");
+		await benchCommand(fleet.dataDir, "hbench.large-image");
 		if (burst < REPEATED_BURSTS - 1) await sleep(imaging + BURSTS_APART_MS - Date.now());
 	}
 	const imaged = Date.now();
@@ -323,11 +344,8 @@ async function processorAlone(): Promise<void> {
 
 /** What V8 holds against the rest of each worker's USS (`readings`, bytes, read `when`), each worker a value. */
 async function heapAndNative(fleet: Fleet, when: string, readings: readonly number[]): Promise<void> {
-	const answer = await askServer(fleet.dataDir, { kind: "command", name: "hbench.heap" }, 60_000);
-	if (answer.kind !== "answered" || answer.answer.kind !== "answer")
-		throw new Error(`bench: ${JSON.stringify(answer)}`);
 	// The bench plugin's answer: one entry per worker (`HeapUse` with its pid), in bytes.
-	const heaps = answer.answer.value as {
+	const heaps = (await benchCommand(fleet.dataDir, "hbench.heap")) as {
 		pid: number;
 		used: number;
 		physical: number;
@@ -388,106 +406,6 @@ function run(command: string, args: readonly string[]): Promise<void> {
 }
 
 /**
- * One launched server with `WORKERS` session workers, each worker's USS sampled every 250 ms from when all started
- * until its run ends.
- */
-class Fleet {
-	readonly dataDir: string;
-	readonly pids: readonly number[];
-	/** Each worker's start until its answer (the probe's object live, the bench's harness resumed), ms. */
-	readonly starts: readonly number[];
-	readonly #server: Launched;
-	readonly #samples: Map<number, Sample[]>;
-	#sampling = true;
-	readonly #sampled: Promise<void>;
-
-	private constructor(server: Launched, dataDir: string, pids: readonly number[], starts: readonly number[]) {
-		this.#server = server;
-		this.dataDir = dataDir;
-		this.pids = pids;
-		this.starts = starts;
-		this.#samples = new Map(pids.map((pid) => [pid, []]));
-		this.#sampled = this.#sample();
-	}
-
-	/** Launches `command` on `dataDir` with plugin `plugin` and starts `WORKERS` workers through its command. */
-	static async start(
-		command: readonly string[],
-		dataDir: string,
-		plugin: "probe" | "hbench",
-		env: NodeJS.ProcessEnv,
-	): Promise<Fleet> {
-		await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
-		const into = join(dataDir, "plugins", plugin);
-		if (plugin === "probe") await cp(PROBE, into, { recursive: true });
-		else {
-			await cp(fileURLToPath(new URL("./plugins/hbench/", import.meta.url)), into, { recursive: true });
-			await writeRequestCode(into);
-		}
-		const server = await launchTracked(command, dataDir, env);
-		try {
-			const starts: number[] = [];
-			const pids: number[] = [];
-			for (let i = 0; i < WORKERS; i++) {
-				const started = performance.now();
-				const answer = await askServer(dataDir, { kind: "command", name: `${plugin}.start` }, 120_000);
-				if (answer.kind !== "answered" || answer.answer.kind !== "answer")
-					throw new Error(`bench: ${JSON.stringify(answer)}`);
-				starts.push(performance.now() - started);
-				pids.push((answer.answer.value as { pid: number }).pid);
-			}
-			const running = (await childrenOf(server.pid)).filter(({ pid }) => pids.includes(pid));
-			if (running.length !== WORKERS) throw new Error(`bench: ${running.length} workers run, not ${WORKERS}`);
-			return new Fleet(server, dataDir, pids, starts);
-		} catch (error) {
-			await server.stop();
-			throw error;
-		}
-	}
-
-	/** Runs `fn`, then stops sampling and the server, whether `fn` returned or threw. */
-	async run(fn: () => Promise<void>): Promise<void> {
-		try {
-			await fn();
-		} finally {
-			this.#sampling = false;
-			await this.#sampled;
-			await this.#server.stop();
-		}
-	}
-
-	/**
-	 * Every worker's USS (bytes) once all settled since `since` (`isSettled`), or the last samples at `by`, whichever
-	 * comes first.
-	 */
-	async settled(since = Date.now(), by = Number.POSITIVE_INFINITY): Promise<number[]> {
-		for (;;) {
-			await sleep(SAMPLE_MS);
-			const now = Date.now();
-			if (now >= by || this.pids.every((pid) => isSettled(this.#samples.get(pid)!, since, now)))
-				return this.pids.map((pid) => this.#samples.get(pid)!.at(-1)!.bytes);
-		}
-	}
-
-	/** Each worker's highest sample (bytes) from `from` until `to` (on, without it). */
-	peaks(from: number, to = Number.POSITIVE_INFINITY): number[] {
-		return this.pids.map((pid) =>
-			this.#samples
-				.get(pid)!
-				.reduce((peak, { t, bytes }) => (t >= from && t < to ? Math.max(peak, bytes) : peak), 0),
-		);
-	}
-
-	/** Samples every worker each `SAMPLE_MS` while the run lasts. */
-	async #sample(): Promise<void> {
-		while (this.#sampling) {
-			for (const pid of this.pids) this.#samples.get(pid)!.push({ t: Date.now(), bytes: await uss(pid) });
-			await sleep(SAMPLE_MS);
-		}
-	}
-}
-
-/**
  * Writes the bench plugin's request code (`plugins/hbench/worker.ts`): pi-ai's Anthropic provider of this checkout,
  * bundled with its SDK into one CommonJS file of the plugin, outside its script, which the worker loads with Node on
  * the first request (or at start for the eager row).
@@ -503,13 +421,6 @@ async function writeRequestCode(plugin: string): Promise<void> {
 		// Only its OAuth loader reads the module's URL, a path the bench never takes.
 		define: { "import.meta.url": '"file:///hbench/request-code.cjs"' },
 	});
-}
-
-/** Runs the bench plugin's command `name` over `dataDir`'s socket; throws unless it answered. */
-async function command(dataDir: string, name: string): Promise<void> {
-	const answer = await askServer(dataDir, { kind: "command", name }, 600_000);
-	if (answer.kind !== "answered" || answer.answer.kind !== "answer")
-		throw new Error(`bench: ${JSON.stringify(answer)}`);
 }
 
 // Last: the worker rows use the class and constants above, initialized once the module ran to here.

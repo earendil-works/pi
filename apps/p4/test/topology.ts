@@ -121,6 +121,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 			dir: join(dataDir, "workers", session),
 			idleMs,
 			images,
+			codemode: { worker: undefined },
 			close: () => void closed.push(session),
 		};
 		const facets = [{ name: "p4.worker", facet: workerCoreFacet(runtime) }, ...WORKER_PLUGINS];

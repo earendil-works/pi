@@ -1,13 +1,14 @@
 // The things plugin's contract for worker facets (target §6): what a session's agent gets from the things it holds. A
 // kind's harness part (`thingHarness`, `thing-harness.ts`) is called with every held thing of its kind (`HeldThing`)
 // and the session (`HarnessSession`), and answers what it gives the agent (`HarnessPart`): its code-mode namespace,
-// tools, prompt sections, tasks, a one-time effect, how it follows live state, an execution environment, model
-// providers, and when it is complete. Types only beside the re-exports: the holding (ERNDL-1250) publishes the held
-// things to the harness, which builds the session and calls the parts (ERNDL-1265); the session's `makes` and `make`
-// (`AgentMake` over `makeAsAgent`, `held-make.ts`) come with the holding; approval gates come with ERNDL-1281,
-// `request` with step 5. `/v1/worker` re-exports it.
+// tools (`HarnessTool`, made with `defineTool`), prompt sections, tasks, a one-time effect, how it follows live state, an
+// execution environment, model providers, and when it is complete. Types and `defineTool` only beside the re-exports:
+// the holding (ERNDL-1250) publishes the held things to the harness, which builds the session and calls the parts
+// (ERNDL-1265) and installs their tools (code mode: ERNDL-1252); the session's `makes` and `make` (`AgentMake` over
+// `makeAsAgent`, `held-make.ts`) come with the holding; approval gates come with ERNDL-1281, `request` with step 5.
+// `/v1/worker` re-exports it.
 
-import type { Context, Contract, ParamsOf, Reference } from "@earendil-works/p4/v1";
+import type { Context, Contract, JsonValue, ParamsOf, Reference } from "@earendil-works/p4/v1";
 import type {
 	Agent,
 	ConversationId,
@@ -16,7 +17,7 @@ import type {
 	PromptSection,
 	Provider,
 } from "@earendil-works/p4/v1/worker";
-import type { Harness, Submission, SubmissionId } from "@earendil-works/pi-durable";
+import type { Harness, Submission, SubmissionId, ToolRegistration } from "@earendil-works/pi-durable";
 import type { MakeFields } from "./held-make.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
@@ -95,12 +96,25 @@ export type HarnessSession = {
 
 /**
  * A tool as a part gives it: Durable's, behind code mode by default; `direct: true` also offers it to the model,
- * `scope: "main"` keeps it to the session's top-level conversations (also for nested calls).
+ * `scope: "main"` keeps it to the session's top-level conversations (also for nested calls). A tool behind code mode
+ * declares what scripts get back (`structuredOutputSchema`; `str()` for a tool whose answer is text), so a script
+ * always gets a value, never JSON text to parse; a direct tool may leave it out.
  */
-export type HarnessTool = NonNullable<Extension["tools"]>[number] & {
-	readonly direct?: true;
-	readonly scope?: "main";
-};
+export type HarnessTool<
+	P extends object = object,
+	D extends JsonValue = JsonValue,
+	C extends JsonValue = JsonValue,
+> = ToolRegistration<P, D, C> & { readonly scope?: "main" } & (
+		| { readonly direct: true }
+		| { readonly direct?: undefined; readonly structuredOutputSchema: object }
+	);
+
+/** A tool a part gives (Durable's `defineTool`, typed with `direct?` and `scope?`): it infers `args` from `parameters`. */
+export function defineTool<P extends object, D extends JsonValue = JsonValue, C extends JsonValue = JsonValue>(
+	tool: HarnessTool<P, D, C>,
+): HarnessTool<P, D, C> {
+	return tool;
+}
 
 /**
  * What a part's one-time `effect` may do: commit and read the session's store, find a submission (its status, and

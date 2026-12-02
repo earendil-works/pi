@@ -139,6 +139,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		dir,
 		idleMs: options.idleMs ?? 300_000,
 		images: await createNodePiImages({ worker: false }),
+		codemode: { worker: undefined },
 		close: () => void closes++,
 	};
 	const writables: { holding?: Writable<Holding | undefined>; settings?: Writable<SessionSettings | undefined> } = {};

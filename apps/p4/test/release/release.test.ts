@@ -1,7 +1,8 @@
 // The installed release: p4 as `npm run release:p4:local` built, packed and installed it outside the repository.
 // `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
 // It checks what the package holds, the command, a session's worker forked from the release's own bundle (fitting an
-// image with the installed pi-images and collecting after it), the page's base bundle built in the install by an apply
+// image with the installed pi-images and collecting after it, and running a code-mode script in a thread of the
+// shipped `codemode-worker.js` on the installed quickjs-wasi), the page's base bundle built in the install by an apply
 // (a launched server has no sign-in to fetch the page with) that compares no base (a shipped file broken after the
 // start is not scanned, D210), and a third-party plugin written against nothing but the installed API: type-checked,
 // its own tests run on the installed `/v1/testing` (the plugin tier, and end to end: the installed server with its
@@ -48,7 +49,7 @@ after(() => rm(root, { recursive: true, force: true }));
 describe("the installed release", () => {
 	it("holds the bundles, the API's types and the built-in plugins as source, and nothing else", async () => {
 		const dist = await readdir(join(PACKAGE, "dist"));
-		for (const file of ["p4.js", "main.js", "worker.js", "supervisor.js", "minimum-node.js"]) {
+		for (const file of ["p4.js", "main.js", "worker.js", "codemode-worker.js", "supervisor.js", "minimum-node.js"]) {
 			assert.ok(dist.includes(file), file);
 		}
 		// The worker prepares images on its own thread: no image thread's bundle ships.
@@ -77,7 +78,7 @@ describe("the installed release", () => {
 		assert.equal((await p4("stop")).stdout.trim(), "stopped");
 	});
 
-	it("forks a session's worker from the release's own bundle, which fits an image and collects after it", async () => {
+	it("forks a session's worker from the release's own bundle, which fits an image, collects after it and runs a script", async () => {
 		const dataDir = join(root, "workers");
 		// The probe from the Pi's user root: its command starts a session's worker as the server.
 		await mkdir(dataDir, { mode: 0o700 });
@@ -103,6 +104,10 @@ describe("the installed release", () => {
 				kind: "answered",
 				answer: { kind: "answer", value: { width: 1, height: 1, collected: true } },
 			});
+			// A code-mode script in a thread of the shipped `codemode-worker.js` (bundled, pi-codemode's own default would
+			// start the session worker's bundle), its VM on the installed quickjs-wasi's wasm, found from the bundle.
+			const script = await askServer(dataDir, { kind: "command", name: "probe.script" }, 60_000);
+			assert.deepEqual(script, { kind: "answered", answer: { kind: "answer", value: { ok: true, text: "2,4,6" } } });
 		} finally {
 			await server.stop();
 		}

@@ -1,4 +1,5 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10).
+// The mutation check (testing.md rule 9; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10)
+// and code mode's (ERNDL-1252).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/harness/test/mutations.ts
 
@@ -11,6 +12,8 @@ const SETTINGS = [`${H}/test/settings.test.ts`];
 const SESSION = [`${H}/test/session.test.ts`];
 const AGAIN = [`${H}/test/again-when.test.ts`];
 const COMPOSE = [`${H}/test/compose.test.ts`];
+const CODEMODE = [`${H}/test/codemode.test.ts`];
+const INSTALLED = [`${H}/test/installed-tool.test.ts`];
 
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
@@ -647,6 +650,64 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "else if (record.id !== ROOT_CONVERSATION_ID) this.#waiting.set(record.id, model);",
 		replace: "else this.#waiting.set(record.id, model);",
 		tests: RUNTIME,
+	},
+	// ERNDL-1252: code mode in the harness.
+	{
+		rule: "code mode: a kind tool not marked direct is deferred (out of the codemode section's declarations)",
+		file: `${H}/installed-tool.ts`,
+		find: '{ ...scoped, deferred: true, callers: ["tools"] }',
+		replace: '{ ...scoped, callers: ["tools"] }',
+		tests: CODEMODE,
+	},
+	{
+		rule: "code mode: a kind tool not marked direct is for scripts only",
+		file: `${H}/installed-tool.ts`,
+		find: '{ ...scoped, deferred: true, callers: ["tools"] }',
+		replace: "{ ...scoped, deferred: true }",
+		tests: INSTALLED,
+	},
+	{
+		rule: "code mode: a direct tool is installed as it is (offered to the model)",
+		file: `${H}/installed-tool.ts`,
+		find: "return tool.direct === true ? scoped :",
+		replace: "return false ? scoped :",
+		tests: CODEMODE,
+	},
+	{
+		rule: "code mode: a main tool refuses a call in a subagent's conversation",
+		file: `${H}/installed-tool.ts`,
+		find: "if (record?.owner !== undefined) {",
+		replace: "if (false) {",
+		tests: INSTALLED,
+	},
+	{
+		rule: "code mode: the sandbox is made at the first script",
+		file: `${H}/codemode.ts`,
+		find: "\t\tget sandbox() {\n\t\t\tsandbox ??= make(codemode);\n\t\t\treturn sandbox;\n\t\t},",
+		replace: "\t\tsandbox: make(codemode),",
+		tests: CODEMODE,
+	},
+	{
+		rule: "code mode: scripts get no models.*",
+		file: `${H}/codemode.ts`,
+		find: "\t\tmodels: false,\n",
+		replace: "",
+		tests: CODEMODE,
+	},
+	{
+		rule: "code mode: installed first, before the always-installed extensions",
+		file: `${H}/runtime.ts`,
+		find: "const own = { before: [codemode], after: [createFitImagesExtension(runtime.images)] };",
+		replace: "const own = { before: [], after: [createFitImagesExtension(runtime.images), codemode] };",
+		tests: RUNTIME,
+	},
+	{
+		rule: "code mode: a tool behind it must declare structuredOutputSchema (the type)",
+		file: "plugins/things/contract.worker.ts",
+		find: "{ readonly direct?: undefined; readonly structuredOutputSchema: object }",
+		replace: "{ readonly direct?: undefined; readonly structuredOutputSchema?: object }",
+		tests: ["plugins/things/test/contract.worker.test.ts"],
+		types: true,
 	},
 ];
 

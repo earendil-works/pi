@@ -170,10 +170,12 @@ describe("the entry points", () => {
 		]);
 	});
 
-	it("`/v1/worker`: the worker's base registries, the harness's, Durable's and pi-ai's worker surface, Chord's sync uploads", () => {
+	it("`/v1/worker`: the worker's base registries, the harness's, Durable's, code mode's and pi-ai's worker surface, Chord's sync uploads", () => {
 		assert.deepEqual(own(worker), [
 			"AgentDoc",
 			"AssistantEntry",
+			"CODEMODE_TOOL_NAME",
+			"CodemodeSandbox",
 			"CompactionTask",
 			"FileSyncStateStore",
 			"FlushScheduler",
@@ -197,6 +199,7 @@ describe("the entry points", () => {
 			"chord",
 			"clampThinkingLevel",
 			"configure",
+			"createCodemodeExtension",
 			"createCodingTools",
 			"createFitImagesExtension",
 			"createModels",

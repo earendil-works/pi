@@ -328,10 +328,10 @@ describe("the always-installed extensions", () => {
 		const harness = await world.harness(context);
 		given!.set([defineExtension({ name: "test.first" }), defineExtension({ name: "test.later" })]);
 		await waitFor(async () => (await extensions(harness)).some(({ name }) => name === "test.later"));
-		// Installed at open before image fitting; one added later appends after it.
+		// Installed at open after code mode and before image fitting; one added later appends after it.
 		assert.deepEqual(
 			(await extensions(harness)).map(({ name }) => name),
-			["test.first", "fit-images", "test.later"],
+			["codemode", "test.first", "fit-images", "test.later"],
 		);
 		given!.set([]);
 		await waitFor(async () => !(await extensions(harness)).some(({ name }) => name.startsWith("test.")));
@@ -409,6 +409,7 @@ describe("busy", () => {
 const Screens = defineThing("test.screens", { version: 1, ticks: {}, input: obj({}) });
 const shot = defineTool({
 	name: "screens_shot",
+	direct: true,
 	description: "Takes a screenshot.",
 	parameters: obj({}),
 	execute: async () => ({
@@ -452,6 +453,7 @@ describe("images", () => {
 	it("leaves a nested call's image to its program, fits a subagent's and an always-installed hook's", async () => {
 		const nested = defineTool({
 			name: "screens_nested",
+			direct: true,
 			description: "Takes a screenshot through another tool.",
 			parameters: obj({}),
 			execute: async (_args, api, ctx) => {
@@ -462,6 +464,7 @@ describe("images", () => {
 		});
 		const plain = defineTool({
 			name: "screens_plain",
+			direct: true,
 			description: "Answers text.",
 			parameters: obj({}),
 			execute: async () => ({ output: [{ type: "text", text: "plain" }] }),
@@ -559,6 +562,7 @@ const toolsFacet = (waits = true) => ({
 		const version = ++generation;
 		const run = defineTool({
 			name: "tools_run",
+			direct: true,
 			description: "Runs.",
 			parameters: obj({}),
 			execute: async (_args, _api, ctx) => {
@@ -674,6 +678,7 @@ describe("a tool's Chord calls", () => {
 		const Who = defineThing("test.who", { version: 1, ticks: {}, input: obj({}) });
 		const who = defineTool({
 			name: "who_am_i",
+			direct: true,
 			description: "Answers who the tool acts as.",
 			parameters: obj({}),
 			execute: async (_args, _api, ctx) => ({
@@ -1031,6 +1036,7 @@ describe("GC", () => {
 			thingHarness(self, Followed, (_things, session) => {
 				const tool = defineTool({
 					name: "followed_read",
+					direct: true,
 					description: "Reads.",
 					parameters: obj({}),
 					execute: async () => ({ output: [] }),
@@ -1315,6 +1321,7 @@ describe("the models", () => {
 		const resume = Promise.withResolvers<void>();
 		const pause = defineTool({
 			name: "late_pause",
+			direct: true,
 			description: "Pauses.",
 			parameters: obj({}),
 			execute: async () => {
@@ -1738,7 +1745,7 @@ describe("a tool's environment", () => {
 		world = await harnessWorld(context, {
 			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Files.name]: [] }),
 			settings: { ...SETTINGS, location: { machine: "nowhere", folder: "/w" } },
-			facets: [partFacet("test.files", Files, () => ({ tools: [read] }))],
+			facets: [partFacet("test.files", Files, () => ({ tools: [{ ...read, direct: true }] }))],
 		});
 		const harness = await world.harness(context);
 		FAUX.setResponses([

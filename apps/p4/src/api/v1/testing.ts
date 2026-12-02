@@ -208,6 +208,8 @@ function workerStubs(
 		dir,
 		idleMs: facet.idleMs ?? IDLE_MS,
 		images,
+		// From source and from an install's compiled API alike, pi-codemode finds its own worker file.
+		codemode: { worker: undefined },
 		close: facet.close ?? (() => {}),
 	};
 	return [{ name: "p4.worker", facet: workerCoreFacet(runtime) }];
