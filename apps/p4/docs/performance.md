@@ -290,16 +290,18 @@ the harness, the coding tools and a subagent tool: never compare the two.
   14.6 ms, a removal's first commit 0.90 ms, a source's cleanup 1.75 ms; a family member uninstalled with 100 holders of
   its thing 10.0 ms to its last holder (8.06 in T1's polish run above: the index now also builds the make catalog again
   and asks the views where it differs).
-- **The archive** (`bench/archive.ts`, ERNDL-1379; one `heavy.sh bench` run on b5f4a6331, peak load 10.5): the
-  largest project of the proof, 10,188 sessions, each made by a person (put in, the maker's ticks), its agent put in and
-  a board linked: 10,193 lines, 10,189 things and links, 20,380 member rows, 132,457 tick rows (about 183,000 rows).
-  Archiving or restoring it (medians of 10): 3,449 ms to the write's answer (3,015 to 3,920), of which the World's part
-  of the commit is 8.25 ms; a session's report queued behind it waits as long (3,449 ms): the store's queue is held for
-  the one commit. The commit's time is SQLite's and the cache step's per row: the tick rows' update (each moves in two
-  indexes holding `archivedAt`) and their read-back are most of it. The archived fold of the project with every session
-  archived (10,188 archived children), as a member present there: its opening (to its first page) 75.9 ms, a session
-  archived until the open fold shows it 75.1 ms (each a read of the three statements and the judging; nothing while
-  closed).
+- **The archive** (`bench/archive.ts`, ERNDL-1379; one `heavy.sh bench` run on e2a339b1d, peak load 8.0): the largest
+  project of the proof, 10,188 sessions, each made by a person (put in, the maker's ticks), its agent put in and a board
+  linked: 10,193 lines, 10,189 things and links, 20,380 member rows, 132,457 tick rows (about 183,000 rows). Archiving
+  or restoring it (medians of 10): 3,324 ms to the write's answer (2,924 to 3,472; 3,449 on b5f4a6331), of which the
+  World's part of the commit is 7.92 ms; a session's report queued behind it waits as long (3,325 ms): the store's queue
+  is held for the one commit. The commit's time is SQLite's and the cache step's per row: the tick rows' update (each
+  moves in two indexes holding `archivedAt`) and their read-back are most of it. Accepted as it is (archiving a whole
+  project this large is rare); bringing it down is ERNDL-1407 (after ERNDL-1403 and ERNDL-1406, which change the paged
+  reads it makes). The archived fold of the project with every session archived (10,188 archived children), as a member
+  present there: its opening (to its first page) 94.9 ms (75.9 on b5f4a6331), a session archived until the open fold
+  shows it 78.9 ms (each a read of the three statements and the judging), and the heap the open fold holds 1.5 MiB after
+  full collections (about 150 bytes per archived child: its row in the fold's source; nothing while closed).
 - **The address** (`bench/route.ts`, ERNDL-1254): a navigation as the page makes it, the address parsed into a route
   and its target's address formatted back, over target §21's table of addresses, in navigations per second and heap
   bytes allocated per navigation; `--app p3` runs p3's own `routeOf` and `targetPath` (copied into
