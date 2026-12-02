@@ -109,9 +109,8 @@ type GroupView = {
 type Op = Extract<Parameters<FollowObserver<unknown>["advance"]>[0], { readonly kind: "value" }>["ops"][number];
 
 /**
- * What a commit changed that decides access (or a registry change: `all`): workspaces, things renamed, persons,
- * parties; and the watched workspaces whose line or an ancestor's was made or moved (filed again once, from their final
- * path).
+ * What a commit changed that decides access: workspaces, things renamed, persons, parties; and the watched
+ * workspaces whose line or an ancestor's was made or moved (filed again once, from their final path).
  */
 type Pending = {
 	readonly workspaces: Set<string>;
@@ -243,16 +242,19 @@ export class World {
 	}
 
 	/**
-	 * The registered workspace kinds changed: the make catalog is built again; only when what `makes` and `info.app`
-	 * read of it differs (field by field) does it replace the one in use and every view is asked.
+	 * The registered workspace kinds changed (and with them the summaries of `summaries`, the kinds whose summary in use
+	 * changed): the make catalog is built again; only when what `makes`, `info.app` and a World view's selection read of
+	 * it differs (field by field) does it replace the one in use, every view asked and every World view resolved again
+	 * with it; else only the World views selecting one of `summaries` are.
 	 */
-	catalogChanged(): void {
+	catalogChanged(summaries: readonly string[]): void {
 		const next = this.#makeCatalog();
-		if (this.#catalog === undefined || !sameCatalog(this.#catalog, next)) {
-			this.#catalog = next;
-			for (const view of this.#views) this.#ask(view);
+		if (this.#catalog !== undefined && sameCatalog(this.#catalog, next)) {
+			this.views.redeclaredFor(summaries);
+			return;
 		}
-		// What a World view selects reads every registered workspace kind: resolved again with the catalog in use.
+		this.#catalog = next;
+		for (const view of this.#views) this.#ask(view);
 		this.views.redeclared();
 	}
 

@@ -1755,8 +1755,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "decision 183: a member registry change asks the views only when the catalog differs",
 		file: `${T}/world.ts`,
-		find: "if (this.#catalog === undefined || !sameCatalog(this.#catalog, next)) {",
-		replace: "if (true) {",
+		find: "if (this.#catalog !== undefined && sameCatalog(this.#catalog, next)) {",
+		replace: "if (false) {",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
@@ -2612,14 +2612,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a fact write staged for a summary no longer in use is refused at its turn",
 		file: `${T}/row-facts.ts`,
-		find: "\t\t\t\tif (this.#summaries.inUse(kind) !== used) {",
-		replace: "\t\t\t\tif (false) {",
+		find: "if (this.#summaries.inUse(kind) !== used || this.#kinds.declared(kind) !== observed) {",
+		replace: "if (this.#kinds.declared(kind) !== observed) {",
 		tests: [`${T}/test/row-facts.test.ts`],
 	},
 	{
 		rule: "a fact write ahead of the registry handler judges its kind's summary itself",
 		file: `${T}/store.ts`,
-		find: "if (declared !== summaries.of(args.kind) && summaries.judge(args.kind, declared, live!)) {",
+		find: "if (args.summary !== undefined && declared !== summaries.of(args.kind)) {",
 		replace: "if (false) {",
 		tests: [`${T}/test/row-facts.test.ts`],
 	},
@@ -2633,9 +2633,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a fact write ahead of the registry handler judges a kind that now declares none too",
 		file: `${T}/store.ts`,
-		find: "if (declared !== summaries.of(args.kind) && summaries.judge(args.kind, declared, live!)) {",
-		replace:
-			"if (declared !== undefined && declared !== summaries.of(args.kind) && summaries.judge(args.kind, declared, live!)) {",
+		find: "if (args.summary !== undefined && declared !== summaries.of(args.kind)) {",
+		replace: "if (args.summary !== undefined && declared !== undefined && declared !== summaries.of(args.kind)) {",
 		tests: [`${T}/test/row-facts.test.ts`],
 	},
 	{
@@ -2655,8 +2654,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a workspace kinds' change resolves the views again with the catalog in use",
 		file: `${T}/world.ts`,
-		find: "\t\t// What a World view selects reads every registered workspace kind: resolved again with the catalog in use.\n\t\tthis.views.redeclared();\n",
-		replace: "",
+		find: "\t\tfor (const view of this.#views) this.#ask(view);\n\t\tthis.views.redeclared();\n\t}",
+		replace: "\t\tfor (const view of this.#views) this.#ask(view);\n\t}",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{
@@ -2687,6 +2686,49 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/tree.ts`,
 		find: "\t\tconst item = this.#kinds.find(row.kind);\n\t\tif (item === undefined) return null;",
 		replace: "\t\tconst item = this.#kinds.kind(row.kind);",
+		tests: [`${T}/test/access-rules.test.ts`],
+	},
+	{
+		rule: "a fact write staged before its kind's summary was registered anew is refused at its turn",
+		file: `${T}/row-facts.ts`,
+		find: "if (this.#summaries.inUse(kind) !== used || this.#kinds.declared(kind) !== observed) {",
+		replace: "if (this.#summaries.inUse(kind) !== used) {",
+		tests: [`${T}/test/row-facts.test.ts`],
+	},
+	{
+		rule: "a summary change reaches the views whose spec selects its kind, also one that no longer resolved",
+		file: `${T}/world-views.ts`,
+		find: "\t\t\tconst { lines, things } = this.#w.kindsOf(view.spec.of);\n\t\t\treturn kinds.some((kind) => lines.has(kind) || things.has(kind));",
+		replace: '\t\t\treturn kinds.some((kind) => view.selects("line", kind) || view.selects("link", kind));',
+		tests: [`${T}/test/world-views.test.ts`, `${T}/test/row-facts.test.ts`],
+	},
+	{
+		rule: "a workspace kinds' change with the catalog alike rebuilds only the views selecting a changed summary",
+		file: `${T}/world.ts`,
+		find: "\t\t\tthis.views.redeclaredFor(summaries);\n\t\t\treturn;\n",
+		replace: "\t\t\tthis.views.redeclared();\n\t\t\treturn;\n",
+		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "a leaf put back after its cut brings its linked things back into the views above",
+		file: `${T}/world-views.ts`,
+		find: "\t\t\t\t} else if (after !== undefined) {",
+		replace: "\t\t\t\t} else if (false) {",
+		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "a line made or cut forgets the place names at and below it",
+		file: `${T}/world-views.ts`,
+		find: "\t\t\t\tthis.#forgetPaths(line.pathText);\n\t\t\t\tthis.#paths.delete(line.workspace);\n",
+		replace: "\t\t\t\tthis.#paths.delete(line.workspace);\n",
+		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "a check reads no line below its target's path",
+		file: `${T}/access-rules.ts`,
+		find: "\t\tconst access = computed?.access ?? GONE;\n",
+		replace:
+			'\t\tfor (const child of reads.workspaces.index("children").get(id).values())\n\t\t\treads.workspaces.get({ workspace: child.workspace });\n\t\tconst access = computed?.access ?? GONE;\n',
 		tests: [`${T}/test/access-rules.test.ts`],
 	},
 	...MOVED_IN,

@@ -14,8 +14,14 @@ import type { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 import type { Tables, Things } from "./tables.ts";
 
-/** Where a kind's rows are (`undefined`: nobody registers it): a thing kind's in `things`, a workspace kind's in `workspaces`. */
-export type FactsKinds = (name: string) => "thing" | "workspace" | undefined;
+/**
+ * What the facts read of the registries now: where a kind's rows are (`undefined`: nobody registers it; a thing kind's
+ * in `things`, a workspace kind's in `workspaces`), and the summary its registration declares (`undefined`: none).
+ */
+export type FactsKinds = {
+	of(name: string): "thing" | "workspace" | undefined;
+	declared(name: string): SummaryDeclaration | undefined;
+};
 
 /** A row's facts as a write sets them (the table's own columns: a rename breaks this): those left out stay. */
 type FactsUpdate = Partial<
@@ -42,12 +48,18 @@ export class RowFacts {
 	/**
 	 * Sets the facts of row `row` of kind `kind` (`Things.setFacts`): refused, with nothing written, for a kind nobody
 	 * registers, a row that is not one of it, and a summary its kind has none in use of or that its declaration in use
-	 * refuses (strict JSON, its schema); refused at its turn when that declaration is no longer in use
-	 * (`invalid`) or its form not recorded yet (`unavailable`: a failed record; the next registration records it). An
-	 * attention that is none of `ATTENTION` is the wire's to refuse.
+	 * refuses (strict JSON, its schema); refused at its turn when that declaration is no longer in use, or its kind's
+	 * registration no longer declares `observed` (the summary the call judged by: another registered since, which the
+	 * store's registry handler may not have judged yet) (`invalid`), or its form is not recorded yet (`unavailable`: a
+	 * failed record; the next registration records it). An attention that is none of `ATTENTION` is the wire's to
+	 * refuse.
 	 */
-	async set(tx: Tx, { row, kind, touchedAt, attention, summary }: Static<typeof RowFactsArgs>): Promise<null> {
-		const of = this.#kinds(kind);
+	async set(
+		tx: Tx,
+		{ row, kind, touchedAt, attention, summary }: Static<typeof RowFactsArgs>,
+		observed: SummaryDeclaration | undefined,
+	): Promise<null> {
+		const of = this.#kinds.of(kind);
 		if (of === undefined) throw invalid("args", `things: no kind ${kind}`);
 		const line =
 			of === "thing"
@@ -65,7 +77,9 @@ export class RowFacts {
 			facts.summary = summary;
 			facts.summaryVersion = used.declaration.version;
 			tx.check((read) => {
-				if (this.#summaries.inUse(kind) !== used) {
+				// The declaration in use may stay what it was while the registration changed (judged later, or refused,
+				// which keeps the one before in use): the registration the call judged by must be the one now too.
+				if (this.#summaries.inUse(kind) !== used || this.#kinds.declared(kind) !== observed) {
 					throw invalid("args", `things: ${kind}'s summary in use changed before this summary was written`);
 				}
 				const recorded = read(this.#c.forms).get({ kind });

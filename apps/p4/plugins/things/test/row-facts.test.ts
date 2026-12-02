@@ -32,6 +32,7 @@ import type { Source } from "../contract.ts";
 import { RowFacts } from "../row-facts.ts";
 import { Summaries } from "../summaries.ts";
 import type { World as TheWorld } from "../world.ts";
+import type { ViewSpec } from "../world-view-spec.ts";
 import { Board } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
@@ -387,6 +388,109 @@ describe("a fact write and the summary in use", () => {
 		);
 	});
 });
+
+describe("a fact write while the store's registry handler is busy", () => {
+	it("one staged before its kind's summary was registered anew is refused at its turn, nothing written", async (t) => {
+		const busy = await busyRegistryHandler(t);
+		const set = RowFacts.prototype.set;
+		t.mock.method(RowFacts.prototype, "set", async function (this: RowFacts, ...args: Parameters<typeof set>) {
+			const staged = await set.apply(this, args);
+			// Between the body and its commit step: v2 registered, but not judged (the handler is busy), so the
+			// summary in use and the recorded form still say v1.
+			await busy.register(Noted.evolve((e) => e, { summary: NotedV2 }));
+			return staged;
+		});
+		await refused(setRowFacts(busy.things, Noted, { row: busy.row, summary: { title: "stale" } }, context));
+		assert.equal(busy.engine.views.summaryIn(Noted.name), NotedV1);
+		assert.equal(busy.versionOf(busy.row), 0);
+	});
+
+	it("the first publication after a summary lost a field and got it back rebuilds the view sorting by it", async (t) => {
+		const busy = await busyRegistryHandler(t);
+		const owner = (await busy.store.machineOwner({}, context)).person;
+		const spec: ViewSpec = {
+			viewer: { kind: "person", person: owner },
+			under: busy.pi,
+			depth: "here",
+			of: { kind: "kinds", kinds: [Noted.name] },
+			sort: [{ by: "summary", field: "answeredAt", dir: "desc" }],
+		};
+		const view = busy.engine.views.open("held", spec);
+		const before = view.rows.length;
+		t.mock.method(console, "error", () => {});
+		// v2 has no `answeredAt`: the view no longer resolves and holds nothing.
+		await busy.register(Noted.evolve((e) => e, { summary: NotedV2 }));
+		await setRowFacts(busy.things, Noted, { row: busy.row, summary: { title: "v2" } }, context);
+		const during = view.rows.length;
+		// v3 has it again: its first publication judges it and must reach the view.
+		const NotedV3 = defineSummary({ ...NotedV1, version: 3, migrate: () => ({ answeredAt: 1 }) });
+		await busy.register(Noted.evolve((e) => e, { summary: NotedV3 }));
+		await setRowFacts(busy.things, Noted, { row: busy.row, summary: { answeredAt: 3 } }, context);
+		const built = busy.engine.views.open("oracle", spec).rows.length;
+		assert.deepEqual([before, during, view.rows.length, built], [1, 0, 1, 1]);
+	});
+});
+
+/** The kind of a plugin whose one thing's `making` waits: its registration keeps the store's handler busy. */
+const Waiting = defineThing("test.one-waiting", {
+	version: 1,
+	ticks: { read: { label: label("read") } },
+	input: obj({}),
+	one: { name: "one", input: {} },
+});
+
+/**
+ * A things host whose store's registry handler is busy: a plugin's kind waits in its one thing's `making`, which the
+ * handler awaits (`seeding.all`), so it folds the registries' later changes until the test ends (Chord §14). A noted
+ * thing is made first (the test's own World stopped); `register` reloads the noted plugin with `kind` and waits until
+ * the registry declares it.
+ */
+async function busyRegistryHandler(t: TestContext) {
+	// The test's own World stops first: no commit of its reaches the engine captured below.
+	await w.stop(context);
+	const WAITER = "p4-test-waiter";
+	const notedOf = (kind: typeof Noted | ReturnType<typeof Noted.evolve>) =>
+		defineFacet((host) => thingServer(host, kind as typeof Noted, { implement: () => ({}) }));
+	const { w: at, engine } = await worldWithEngine(context, [
+		{ name: PLUGIN, facet: notedOf(Noted) },
+		{ name: WAITER, facet: defineFacet(() => {}) },
+	]);
+	const entered = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	t.after(async () => {
+		release.resolve();
+		await at.close(context);
+	});
+	const busyStore = await at.host.get(ThingsStore, {}, context);
+	const busyThings = await at.host.get(Things, {}, context);
+	const pi = (await busyStore.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	const row = await busyStore.make({ workspace: pi, kind: Noted.name, name: "one", input: {}, by: BY }, context);
+	const kinds = await at.host.registry(ThingKinds, context);
+	const waiting = defineFacet((host) =>
+		thingServer(host, Waiting, {
+			implement: () => ({}),
+			making: async () => {
+				entered.resolve();
+				await release.promise;
+			},
+		}),
+	);
+	await at.reload(WAITER, context, waiting);
+	await entered.promise;
+	return {
+		engine,
+		store: busyStore,
+		things: busyThings,
+		pi,
+		row,
+		/** The version thing `thing`'s summary is stored at (0: none). */
+		versionOf: (thing: string) => Number(at.rows("things").find((r) => r.thing === thing)!.summaryVersion),
+		register: async (kind: ReturnType<typeof Noted.evolve>) => {
+			await at.reload(PLUGIN, context, notedOf(kind));
+			await until(kinds, (table) => table.get(Noted.name)?.value.summary === kind.info.summary, context);
+		},
+	};
+}
 
 describe("facts and the World", () => {
 	it("a fact published asks no view and computes nothing, a group view and watched workspaces below too", async (t) => {

@@ -11,6 +11,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import {
 	bool,
 	BACKGROUND_CONTEXT as context,
@@ -1069,11 +1070,141 @@ describe("views and what a commit removes or redeclares", () => {
 		const before = live.rows.length;
 		// The session kind's plugin gone: the catalog without it.
 		kinds.catalog = probeKinds([], [Pinned, ReadAt]).catalog;
-		world.catalogChanged();
+		world.catalogChanged([]);
 		const other = fresh();
 		const built = other.views.open("oracle", spec).rows.length;
 		other.close();
 		assert.deepEqual([before, live.rows.length, built], [1, 0, 0]);
+	});
+
+	it("a leaf put back after its cut brings the things linked there back into every view above it", async (t) => {
+		const { world, fresh, write, tables, put } = await setUp(t);
+		await write((tx) => put.board(tx, "board", "p1"));
+		const spec: ViewSpec = {
+			viewer: { kind: "person", person: "owner" },
+			under: "pi",
+			depth: "everything",
+			of: { kind: "kinds", kinds: [Board.name] },
+			sort: [],
+		};
+		const live = world.views.open("held", spec);
+		const line = await tables.workspaces.get({ workspace: "p1" }, context);
+		const counts: [number, number][] = [];
+		const step = async (change: (tx: Tx) => void) => {
+			await write(change);
+			const other = fresh();
+			counts.push([live.rows.length, other.views.open("oracle", spec).rows.length]);
+			other.close();
+		};
+		// Cut, then put back while its link is still cached (the removal's clear hasn't swept it).
+		await step((tx) => tx.delete(tables.workspaces, { workspace: "p1" }));
+		await step((tx) => tx.put(tables.workspaces, line!));
+		assert.deepEqual(counts, [
+			[0, 0],
+			[1, 1],
+		]);
+	});
+
+	for (const cut of ["coding", "p1"]) {
+		it(`a line put back under another name after its cut (${cut}) orders the rows below it by the new name`, async (t) => {
+			const { world, fresh, write, tables, put } = await setUp(t);
+			await write((tx) => {
+				for (const project of PROJECTS) {
+					put.line(tx, `s-${project}`, project, { kind: Session.name });
+					put.board(tx, `b-${project}`, project);
+					put.board(tx, `b-s-${project}`, `s-${project}`);
+				}
+			});
+			const owner = { kind: "person", person: "owner" } as const;
+			const specs: ViewSpec[] = [cut, "p1", "s-p1", "p3", "pi"].flatMap((under) =>
+				(["here", "everything"] as const).map((depth) => ({
+					viewer: owner,
+					under,
+					depth,
+					of: { kind: "all" } as const,
+					sort: [],
+					group: "where" as const,
+				})),
+			);
+			const held = specs.map((spec, i) => world.views.open(`held-${i}`, spec));
+			const line = await tables.workspaces.get({ workspace: cut }, context);
+			// Every held view's rows as a page shows them, against a fresh World's.
+			const differing = () => {
+				const other = fresh();
+				const ids = held.filter((view, i) => {
+					const oracle = other.views.open(`oracle-${i}`, specs[i]!);
+					return !isDeepStrictEqual(
+						view.rows.map((ref) => view.project(ref)),
+						oracle.rows.map((ref) => oracle.project(ref)),
+					);
+				});
+				other.close();
+				return ids.map((view) => view.id);
+			};
+			await write((tx) => tx.delete(tables.workspaces, { workspace: cut }));
+			const afterCut = differing();
+			await write((tx) => tx.put(tables.workspaces, { ...line!, name: "new place" }));
+			assert.deepEqual([afterCut, differing()], [[], []]);
+		});
+	}
+
+	it("a summary's change reaches a view that no longer resolved: the change restoring its field rebuilds it", async (t) => {
+		const { world, fresh, write, put, summaries } = await setUp(t);
+		await write((tx) => put.line(tx, "s", "p1", { kind: Session.name }));
+		const spec: ViewSpec = {
+			viewer: { kind: "person", person: "owner" },
+			under: "p1",
+			depth: "here",
+			of: { kind: "kinds", kinds: [Session.name] },
+			sort: [{ by: "summary", field: "answeredAt", dir: "desc" }],
+		};
+		const live = world.views.open("held", spec);
+		let told = 0;
+		live.observers.add(() => told++);
+		t.mock.method(console, "error", () => {});
+		const before = live.rows.length;
+		// The kind declares no summary: `answeredAt` is no field of it, the view holds nothing.
+		summaries.judge(Session.name, undefined, context);
+		world.views.redeclaredFor([Session.name]);
+		const during = live.rows.length;
+		summaries.judge(Session.name, Session.info.summary, context);
+		world.views.redeclaredFor([Session.name]);
+		const other = fresh();
+		const built = other.views.open("oracle", spec).rows.length;
+		other.close();
+		assert.deepEqual([before, during, live.rows.length, built, told], [1, 0, 1, 1, 2]);
+	});
+
+	it("a workspace kind's summary changed, the catalog alike: only the views selecting that kind are rebuilt", async (t) => {
+		const kinds: { -readonly [K in keyof typeof KINDS]: (typeof KINDS)[K] } = { ...KINDS };
+		const { world, write, put, summaries } = await setUp(t, kinds);
+		await write((tx) => {
+			for (let i = 0; i < 8; i++) {
+				put.line(tx, `s${i}`, "p1", { kind: Session.name });
+				put.board(tx, `b${i}`, "p1");
+			}
+		});
+		const spec = (kind: string): ViewSpec => ({
+			viewer: { kind: "person", person: "owner" },
+			under: "p1",
+			depth: "here",
+			of: { kind: "kinds", kinds: [kind] },
+			sort: [],
+		});
+		const sessions = world.views.open("sessions", spec(Session.name));
+		const boards = world.views.open("boards", spec(Board.name));
+		const told = [0, 0];
+		sessions.observers.add(() => told[0]!++);
+		boards.observers.add(() => told[1]!++);
+		const evaluated = boards.counts.evaluated;
+		const next = defineSummary({ ...Session.info.summary!, version: 2, migrate: () => ({ answeredAt: 0 }) });
+		kinds.catalog = probeKinds(
+			[defineWorkspace(Session.name, { leaf: true, makers: "anyone", input: obj({}), summary: next })],
+			[Pinned, ReadAt],
+		).catalog;
+		// What the store's workspace kinds' handler does: the summaries judged, the catalog built again.
+		world.catalogChanged(summaries.notify(new Map([[Session.name, next]]), context));
+		assert.deepEqual([told, boards.counts.evaluated - evaluated], [[1, 0], 0]);
 	});
 
 	it("a view whose mark is no longer declared keeps no copy of it", async (t) => {

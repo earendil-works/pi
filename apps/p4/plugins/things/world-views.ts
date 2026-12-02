@@ -6,18 +6,21 @@
 //   select its kind; a view reading no changed field only takes the new record in the old one's slot; a line's
 //   `showsPeople` (and its removal, its cut) is also a change of who is present at it, below; a rename changes the
 //   names places are ordered by: a container's, every row's below it (the views ordering by places are built again),
-//   another's, the things linked there (those rows checked again); a move changes every scope (rare: built again);
+//   another's, the things linked there (those rows checked again); a move changes every scope (rare: built again); a
+//   line made or cut forgets the names at and below it, and a leaf put back brings the things linked there back;
 // - a link or a thing: the thing's row at that link, in the views covering the workspace;
 // - a member or a people switch at W: in the views of the viewers it concerns (by party key; everyone's and the
 //   agents': every viewer), the rows at and under W checked again; a view at or below W, or W a container, is marked
 //   stale and built again at the end of the commit's `apply`;
 // - a tick row on a thing at its link: that row in the owners' views (what an owner keeps there);
 // - a group membership, a group, a person: that viewer's parties read again, their views stale;
-// - a mark: its person's own copy (what comparisons read), and that row in their views that read the mark. The World
-//   hands each adopted commit to `apply`, inside the commit (`self.subscribeCommit`): it maps the commit's rows,
-//   settles each touched view once with the rows and marks as they were before (`Befores`: where a view finds them),
-//   tells their observers in the commit, and builds the views marked stale again at its end. A change of what a spec
-//   means (`redeclared`) builds every view again at once.
+// - a mark: its person's own copy (what comparisons read), and that row in their views that read the mark.
+//
+// The World hands each adopted commit to `apply`, inside the commit (`self.subscribeCommit`): it maps the commit's
+// rows, settles each touched view once with the rows and marks as they were before (`Befores`: where a view finds
+// them), tells their observers in the commit, and builds the views marked stale again at its end. A change of what a
+// spec means (`redeclared`) builds every view again at once; a change of kinds' summaries only the views whose spec
+// selects one of them (`redeclaredFor`).
 
 import { type CachedChange, type Context, invalid, reportError, type TableItem } from "@earendil-works/p4/v1";
 import type {
@@ -187,11 +190,17 @@ export class Views implements WorldReads {
 		this.#redeclare(this.#views);
 	}
 
-	/** Kinds `kinds`' summaries in use changed: the views selecting any of them resolved and built again (`redeclared`). */
+	/**
+	 * Kinds `kinds`' summaries in use changed: the views whose spec selects any of them resolved and built again
+	 * (`redeclared`). By what the spec selects, not what the view resolved to: one that no longer resolved (a summary
+	 * field gone) selects nothing, and the change restoring the field is its to hear.
+	 */
 	redeclaredFor(kinds: readonly string[]): void {
-		const reading = [...this.#views].filter((view) =>
-			kinds.some((kind) => view.selects("line", kind) || view.selects("link", kind)),
-		);
+		if (kinds.length === 0) return;
+		const reading = [...this.#views].filter((view) => {
+			const { lines, things } = this.#w.kindsOf(view.spec.of);
+			return kinds.some((kind) => lines.has(kind) || things.has(kind));
+		});
 		this.#redeclare(reading);
 	}
 
@@ -315,7 +324,9 @@ export class Views implements WorldReads {
 		for (const party of state.parties) addTo(this.#viewersOf, party, state);
 	}
 
-	/** `state`'s marks of `name`, read into its own map once (index `mine`); kept by each commit's `apply` from then on. */
+	/**
+	 * `state`'s marks of `name`, read into its own map once (index `mine`); kept by each commit's `apply` from then on.
+	 */
 	#readMarks(state: ViewerState, name: string): void {
 		if (state.viewer.kind !== "person" || state.marks.has(name)) return;
 		const rows = new Map<string, MarkValue>();
@@ -352,8 +363,8 @@ export class Views implements WorldReads {
 			});
 		};
 		this.#viewersChanged(b, rebuild);
-		const renamed: string[] = [];
-		this.#lines(b, touch, rebuild, renamed);
+		const relinked: string[] = [];
+		this.#lines(b, touch, rebuild, relinked);
 		for (const line of gone.values()) this.#cut(line, touch, rebuild, linkAt);
 		for (const { before, after } of b.members.values())
 			this.#at((after ?? before)!.workspace, (after ?? before)!.partyKey, touch, rebuild);
@@ -372,7 +383,7 @@ export class Views implements WorldReads {
 			for (const link of this.c.links.index("byThing").get(after.thing).values())
 				linkAt(after.thing, link.workspace, after.kind);
 		}
-		for (const workspace of renamed) {
+		for (const workspace of relinked) {
 			for (const link of this.c.links.index("here").get(workspace).values()) linkAt(link.thing, workspace, link.of);
 		}
 		for (const { before, after } of b.ticks.values()) {
@@ -438,13 +449,14 @@ export class Views implements WorldReads {
 
 	/**
 	 * Lines: each changed one's row in the views that can hold it; a change of who is present at it; a renamed
-	 * workspace holding no others into `renamed` (the things linked there are in a place of another name).
+	 * workspace holding no others, and a leaf put back, into `relinked` (the things linked there are in a place of
+	 * another name, or back in the views).
 	 */
 	#lines(
 		b: ViewsCommit,
 		touch: (view: View, candidate: Candidate, swap?: boolean) => void,
 		rebuild: (view: View) => void,
-		renamed: string[],
+		relinked: string[],
 	): void {
 		for (const { before, after } of b.lines.values()) {
 			const line = (after ?? before)!;
@@ -460,10 +472,13 @@ export class Views implements WorldReads {
 						// A container's names are every row's below it: the views ordering by places built again.
 						this.#forgetPaths(after.pathText);
 						for (const view of this.#placeReaders) rebuild(view);
-					} else renamed.push(after.workspace);
+					} else relinked.push(after.workspace);
 				}
 			} else {
-				// Its names, and its parent's if it was the last below it (its names change with its role): read anew.
+				// Its names and those of every line below it (cached through a cut, and named after it: a line put
+				// back may come under another name), and its parent's if it was the last below it (its names change
+				// with its role): read anew.
+				this.#forgetPaths(line.pathText);
 				this.#paths.delete(line.workspace);
 				if (after === undefined && this.c.workspaces.index("children").get(line.parent).size === 0) {
 					this.#paths.delete(line.parent);
@@ -471,6 +486,10 @@ export class Views implements WorldReads {
 				// A container made or cut: who is present below it changed for everyone (a cut gives nothing below).
 				if (this.c.workspaces.index("children").get(line.workspace).size > 0) {
 					this.#at(line.workspace, undefined, touch, rebuild, line);
+				} else if (after !== undefined) {
+					// A leaf put back (its line cut in an earlier commit of the group, its links still cached): the
+					// things linked there are in the views above again.
+					relinked.push(after.workspace);
 				}
 			}
 			// Nothing a view reads or shows changed (its view, its maker): the new record only takes the old one's

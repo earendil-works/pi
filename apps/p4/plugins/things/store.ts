@@ -187,7 +187,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const facts = new RowFacts(
 			t,
 			caches,
-			(name) => (kinds.value.has(name) ? "thing" : workspaceKinds.value.has(name) ? "workspace" : undefined),
+			{
+				of: (name) => (kinds.value.has(name) ? "thing" : workspaceKinds.value.has(name) ? "workspace" : undefined),
+				declared: (name) => declaredKind(name)?.summary,
+			},
 			summaries,
 		);
 		// A caller-checked write's check: the access rules over the caches through its step (`checks.ts`).
@@ -370,8 +373,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// A workspace kind registered or gone: its summary judged, the World's catalog follows it (and resolves its
 		// views again).
 		self.on(workspaceKinds, (_kinds, ctx) => {
-			notifySummaries(ctx);
-			world?.catalogChanged();
+			const summariesChanged = notifySummaries(ctx);
+			world?.catalogChanged(summariesChanged);
 		});
 		return {
 			...q,
@@ -509,13 +512,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				// A summary is written at its kind's summary in use: the one its registry declares now (none included),
 				// judged first when a plugin's start publishes before the store's registry handler ran (a record it
 				// starts is queued ahead of this write). A write of other facts judges nothing.
-				if (args.summary !== undefined) {
-					const declared = declaredKind(args.kind)?.summary;
-					if (declared !== summaries.of(args.kind) && summaries.judge(args.kind, declared, live!)) {
-						world?.views.redeclaredFor([args.kind]);
-					}
+				const declared = declaredKind(args.kind)?.summary;
+				if (args.summary !== undefined && declared !== summaries.of(args.kind)) {
+					if (summaries.judge(args.kind, declared, live!)) world?.views.redeclaredFor([args.kind]);
 				}
-				return write((tx) => facts.set(tx, args), ctx);
+				return write((tx) => facts.set(tx, args, declared), ctx);
 			},
 			setMark: ({ person, workspace, ...args }, ctx) => {
 				// The declaration the set is staged from: its check refuses it if another is declared by its turn.

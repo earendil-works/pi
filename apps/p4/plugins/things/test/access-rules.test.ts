@@ -4,7 +4,7 @@
 // is below.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, type Reference, until } from "@earendil-works/p4/v1";
 import { ThingKinds, ThingsStore } from "../contract.server.ts";
 import type { Caller, Party, Source } from "../contract.ts";
@@ -198,35 +198,85 @@ describe("a checked write at its turn", () => {
 			await store.putParty({ workspace: child, party, source: BY }, context);
 		}
 		const plan = await board(pi, "plan");
-		// Every entry read of the four per-workspace indexes, by workspace, as the step's views read them (`rowsOf`,
-		// `get`): a check reads the caches through its step's views, which read the cache's own indexes.
-		const reads: string[] = [];
-		for (const cache of [engine.c.links, engine.c.members, engine.c.switches, engine.c.ticks] as const) {
-			const index = cache.index.bind(cache) as (name: string) => object;
-			t.mock.method(cache, "index", (name: string) => {
-				const entries = index(name);
-				if (name !== "here") return entries;
-				return new Proxy(entries, {
-					get: (target, key) => {
-						const value = Reflect.get(target, key);
-						if (typeof value !== "function") return value;
-						if (key !== "get" && key !== "rowsOf") return value.bind(target);
-						// `get(workspace)` takes the value, `rowsOf([workspace])` the values.
-						return (values: string | readonly string[], ...more: unknown[]) => {
-							reads.push(typeof values === "string" ? values : values[0]!);
-							return value.call(target, values, ...more);
-						};
-					},
-				});
-			});
-		}
+		const reads = countCheckReads(t, engine);
 		await store.link({ workspace: team, thing: plan, caller }, context);
-		// Its target's path (Pi, Team), each workspace's four tables read once (a memo for the one check); no child.
-		assert.deepEqual(new Set(reads), new Set([pi, team]));
-		assert.equal(reads.length, 8, reads.join());
+		const named = new Map([
+			[pi, "pi"],
+			[team, "team"],
+			[plan, "plan"],
+			[caller.kind === "person" ? caller.person : "", "ada"],
+		]);
+		const read = reads.map((one) => one.replace(/[0-9a-f-]{36}/g, (id) => named.get(id) ?? `unknown ${id}`));
+		// The caller's parties: their person and their groups, read once per question asked (the permission, the
+		// target's answer).
 		assert.deepEqual(
-			below.filter((child) => reads.includes(child)),
+			read.filter((one) => one.startsWith("persons.") || one.startsWith("groupMembers.")),
+			["groupMembers.byPerson ada", "persons.get ada", "groupMembers.byPerson ada", "persons.get ada"],
+		);
+		// The target's path (Pi, Team): each workspace's line and its four tables once (a memo for the one check),
+		// the thing and its links there; nothing below, no other workspace, no list of children.
+		assert.deepEqual(read.filter((one) => !one.startsWith("persons.") && !one.startsWith("groupMembers.")).sort(), [
+			"links.get pi,plan",
+			"links.get team,plan",
+			"links.here pi",
+			"links.here team",
+			"members.here pi",
+			"members.here team",
+			"switches.here pi",
+			"switches.here team",
+			"things.get plan",
+			"things.get plan",
+			"ticks.here pi",
+			"ticks.here team",
+			"workspaces.get pi",
+			"workspaces.get pi",
+			"workspaces.get pi",
+			"workspaces.get pi",
+			"workspaces.get team",
+			"workspaces.get team",
+			"workspaces.get team",
+		]);
+		assert.deepEqual(
+			below.filter((child) => reads.some((one) => one.includes(child))),
 			[],
 		);
 	});
 });
+
+/**
+ * Every read a step check makes through its `read` (the caches' views through the step), as `<cache>.get <key>` and
+ * `<cache>.<index> <values>`: what a check's cost is. The views are Chord's (`CacheView`), made by each cache's
+ * `chord.cache.viewAt` method, which is wrapped here.
+ */
+function countCheckReads(t: TestContext, engine: TheWorld): string[] {
+	const reads: string[] = [];
+	for (const [name, cache] of Object.entries(engine.c)) {
+		const viewAt = Object.getOwnPropertySymbols(Object.getPrototypeOf(cache)).find(
+			(symbol) => symbol.description === "chord.cache.viewAt",
+		)!;
+		const make = (cache as unknown as Record<symbol, (...args: unknown[]) => object>)[viewAt]!;
+		t.mock.method(
+			cache,
+			viewAt as never,
+			((...args: unknown[]) => {
+				const view = make.apply(cache, args) as {
+					get(key: object): unknown;
+					index(index: string): { get(...values: unknown[]): ReadonlyMap<unknown, unknown> };
+				};
+				return {
+					get: (key: object) => {
+						reads.push(`${name}.get ${Object.values(key).join(",")}`);
+						return view.get(key);
+					},
+					index: (index: string) => ({
+						get: (...values: unknown[]) => {
+							reads.push(`${name}.${index} ${values.join(",")}`);
+							return view.index(index).get(...values);
+						},
+					}),
+				};
+			}) as never,
+		);
+	}
+	return reads;
+}
