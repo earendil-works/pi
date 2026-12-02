@@ -23,31 +23,41 @@
 //   the second's median less the first's, and the ordered index's share the third's less the second's, amortized over
 //   this workload's moves (per slot moved: over `chord.cache.bytes_moved` / 8): both derived from the medians. It needs
 //   `rows` a multiple of `batch` (whole workspaces) and at least 9 workspaces (3 variants of 2 warm rounds and 1).
+// - `archive` (ERNDL-1390): the World's tables' shapes (workspaces, things, links, members, ticks, switches), each with
+//   an `archivedAt` (0 while live), its index `live` and a cache keeping only the live rows (`where: { archivedAt: 0
+//   }`, the flag not cached). The proof's largest project, 10,188 sessions of 12 rows each (122,256 rows) beside as
+//   many live rows of another project, is archived in one commit (a bulk `updateWhere` per table) and unarchived in
+//   another, 3 rounds: each commit's time, the wait of a keyed write queued behind it (how long the store's queue is
+//   held), and the heap and interned values before and after (the memory released, and taken back). Its geometry is
+//   its own: `rows` and `batch` don't apply.
 // Medians (min and max) of 50 rounds after 5 warm ones (`costs`: the workspaces shared out, after 2 warm ones each);
 // six GCs 20 ms apart before each heap reading. Run through heavy.sh bench (the daily run on main), by hand from
 // packages/chord:
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/cache.ts [rows] [batch] [extra]
-// `extra` is a comma list of the sections to run besides the first three: entries, whole, records, parts, costs
-// (default: all). The first line names the commit measured and whether `src` is unchanged from it.
+// `extra` is a comma list of the sections to run besides the first three: entries, whole, records, parts, costs,
+// archive (default: all). The first line names the commit measured and whether `src` is unchanged from it.
 import { execSync } from "node:child_process";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT as context, withTelemetry } from "../../src/context/index.ts";
 import { bool, byEq, byPrefix, int, local, method, obj, opt, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
+import type { TableCache } from "../../src/store/cache.ts";
 import {
 	type CacheSpec,
 	type Store as ChordStore,
 	defineTable,
 	eq,
+	inArray,
 	json,
 	openStore,
+	prefix,
 	sqliteBackend,
 } from "../../src/store/index.ts";
 
 const rowCount = Number(process.argv[2] ?? 200_000);
 const batchSize = Number(process.argv[3] ?? 1000);
-const extra = new Set((process.argv[4] ?? "entries,whole,records,parts,costs").split(","));
+const extra = new Set((process.argv[4] ?? "entries,whole,records,parts,costs,archive").split(","));
 const head = execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
 const source = execSync("git status --porcelain -- src", { encoding: "utf8" }).trim() === "" ? "clean" : "CHANGED";
 console.log(
@@ -534,6 +544,218 @@ if (extra.has("parts") || extra.has("costs")) {
 		);
 	}
 	await partsStore.close(context);
+}
+
+/** The archive section's tables: the World's shapes, each with its archive flag and the index a live cache loads by. */
+const LIVE = { live: ["archivedAt"] } as const;
+const ArchiveWorkspaces = defineTable("bench.archive.workspaces", {
+	version: 1,
+	columns: { workspace: str(), kind: str(), parent: str(), pathText: str(), touchedAt: int(), archivedAt: int() },
+	key: ["workspace"],
+	indexes: { ...LIVE, children: ["parent"], under: ["pathText"] },
+});
+const ArchiveThings = defineTable("bench.archive.things", {
+	version: 1,
+	columns: { thing: str(), kind: str(), madeBy: str(), archivedAt: int() },
+	key: ["thing"],
+	indexes: { ...LIVE, by_maker: ["madeBy"] },
+});
+const ArchiveLinks = defineTable("bench.archive.links", {
+	version: 1,
+	columns: { workspace: str(), thing: str(), of: str(), archivedAt: int() },
+	key: ["workspace", "thing"],
+	indexes: { ...LIVE, by_thing: ["thing"] },
+});
+const ArchiveMembers = defineTable("bench.archive.members", {
+	version: 1,
+	columns: { workspace: str(), partyKey: str(), sourceKey: str(), archivedAt: int() },
+	key: ["workspace", "partyKey"],
+	indexes: { ...LIVE, by_party: ["partyKey"] },
+});
+const ArchiveTicks = defineTable("bench.archive.ticks", {
+	version: 1,
+	columns: { workspace: str(), thing: str(), partyKey: str(), tick: str(), archivedAt: int() },
+	key: ["workspace", "thing", "partyKey", "tick"],
+	indexes: { ...LIVE, by_thing: ["thing"], by_party: ["partyKey"] },
+});
+const ArchiveSwitches = defineTable("bench.archive.switches", {
+	version: 1,
+	columns: { workspace: str(), itemKey: str(), shown: bool(), archivedAt: int() },
+	key: ["workspace", "itemKey"],
+	indexes: { ...LIVE, by_item: ["itemKey"] },
+});
+
+/** The sessions of the proof's largest project; as many again live in another one. */
+const ARCHIVED_SESSIONS = 10_188;
+const ARCHIVE_ROUNDS = 3;
+
+const ArchiveStore = local("bench.archive", {
+	version: 1,
+	params: {},
+	members: {
+		fill: method(obj({ project: str(), from: int(), count: int() })),
+		archive: method(obj({ project: str(), at: int() })),
+		held: method(undefined, obj({ rows: int(), interned: int() })),
+	},
+});
+
+/** A keyed write of another object, queued behind an archive commit: its wait is how long the store's queue is held. */
+const Toucher = local("bench.toucher", { version: 1, params: {}, members: { touch: method(int()) } });
+const Touches = defineTable("bench.touches", { version: 1, columns: { id: str(), at: int() }, key: ["id"] });
+
+/** The session ids of `project`, from `from`, `count` of them. */
+const sessionsOf = (project: string, from: number, count: number) =>
+	Array.from({ length: count }, (_, at) => `${project}-s${from + at}`);
+
+const archiveFacet = defineFacet((h) => {
+	h.serve(ArchiveStore, (_, self) => {
+		const [workspaces, things, links, members, ticks, switches] = [
+			self.table(ArchiveWorkspaces),
+			self.table(ArchiveThings),
+			self.table(ArchiveLinks),
+			self.table(ArchiveMembers),
+			self.table(ArchiveTicks),
+			self.table(ArchiveSwitches),
+		];
+		const where = { archivedAt: 0 };
+		const caches = [
+			self.cache(workspaces, {
+				columns: ["workspace", "kind", "parent", "pathText", "touchedAt"],
+				where,
+				indexes: { children: byEq("parent"), under: byPrefix("pathText") },
+			}),
+			self.cache(things, { columns: ["thing", "kind", "madeBy"], where, indexes: { byMaker: byEq("madeBy") } }),
+			self.cache(links, { columns: ["workspace", "thing", "of"], where, indexes: { byThing: byEq("thing") } }),
+			self.cache(members, {
+				columns: ["workspace", "partyKey", "sourceKey"],
+				where,
+				indexes: { byParty: byEq("partyKey") },
+			}),
+			self.cache(ticks, {
+				columns: ["workspace", "thing", "partyKey", "tick"],
+				where,
+				indexes: { byThing: byEq("thing"), byParty: byEq("partyKey") },
+			}),
+			self.cache(switches, {
+				columns: ["workspace", "itemKey", "shown"],
+				where,
+				indexes: { byItem: byEq("itemKey") },
+			}),
+		];
+		return {
+			// A project's sessions from `from`: per session its line, a thing, 2 links, 3 members, 4 ticks, 1 switch.
+			fill: async ({ project, from, count }, ctx) => {
+				await self.tx(async (tx) => {
+					for (const session of sessionsOf(project, from, count)) {
+						const thing = `${session}-t`;
+						tx.put(workspaces, {
+							workspace: session,
+							kind: "session",
+							parent: project,
+							pathText: `pi/${project}/${session}/`,
+							touchedAt: 1,
+							archivedAt: 0,
+						});
+						tx.put(things, { thing, kind: "notes.notes", madeBy: "person/ann", archivedAt: 0 });
+						for (const linked of [thing, `${project}-board`]) {
+							tx.put(links, { workspace: session, thing: linked, of: "notes.notes", archivedAt: 0 });
+						}
+						for (const party of ["person/ann", "person/bob", "group/team"]) {
+							tx.put(members, { workspace: session, partyKey: party, sourceKey: "made", archivedAt: 0 });
+						}
+						for (const [party, tick] of [
+							["person/ann", "edit"],
+							["person/ann", "share"],
+							["person/bob", "edit"],
+							["group/team", "read"],
+						] as const) {
+							tx.put(ticks, { workspace: session, thing, partyKey: party, tick, archivedAt: 0 });
+						}
+						tx.put(switches, { workspace: session, itemKey: `${project}-board`, shown: false, archivedAt: 0 });
+					}
+				}, ctx);
+				return null;
+			},
+			// One commit: every row of the project's sessions takes `at` (0: back to live), a bulk `updateWhere` per table.
+			archive: async ({ project, at }, ctx) => {
+				const sessions = sessionsOf(project, 0, ARCHIVED_SESSIONS);
+				await self.tx(async (tx) => {
+					tx.updateWhere(workspaces, (w) => prefix(w.pathText, `pi/${project}/`), { archivedAt: at });
+					tx.updateWhere(
+						things,
+						(t) =>
+							inArray(
+								t.thing,
+								sessions.map((session) => `${session}-t`),
+							),
+						{ archivedAt: at },
+					);
+					tx.updateWhere(links, (r) => inArray(r.workspace, sessions), { archivedAt: at });
+					tx.updateWhere(members, (r) => inArray(r.workspace, sessions), { archivedAt: at });
+					tx.updateWhere(ticks, (r) => inArray(r.workspace, sessions), { archivedAt: at });
+					tx.updateWhere(switches, (r) => inArray(r.workspace, sessions), { archivedAt: at });
+				}, ctx);
+				return null;
+			},
+			// The rows held, and the distinct values the caches' shared interner holds (a bench's read of Chord's internals).
+			held: async () => {
+				const [first] = caches as unknown as TableCache[];
+				return { rows: caches.reduce((sum, cache) => sum + cache.size, 0), interned: first!.interned };
+			},
+		};
+	});
+	h.serve(Toucher, (_, self) => {
+		const touches = self.table(Touches);
+		return {
+			touch: async (at, ctx) => {
+				await self.tx(async (tx) => tx.put(touches, { id: "one", at }), ctx);
+				return null;
+			},
+		};
+	});
+});
+
+if (extra.has("archive")) {
+	const archiveStore = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
+	const archiving = createHost({ store: archiveStore, onError: console.error });
+	await archiving.load([{ name: "bench", facet: archiveFacet }], context);
+	const archive = await archiving.get(ArchiveStore, {}, context);
+	const toucher = await archiving.get(Toucher, {}, context);
+	for (const project of ["archived", "kept"]) {
+		for (let from = 0; from < ARCHIVED_SESSIONS; from += 1000) {
+			await archive.fill({ project, from, count: Math.min(1000, ARCHIVED_SESSIONS - from) }, context);
+		}
+	}
+	await toucher.touch(0, context);
+	const rows = ARCHIVED_SESSIONS * 12;
+	console.log(
+		`archive: ${ARCHIVED_SESSIONS} sessions, ${rows} rows across 6 tables, beside ${rows} live rows of another project`,
+	);
+	/** One commit of `archive` setting `at`, timed with a keyed write queued behind it, and the memory around it. */
+	const timedArchive = async (at: number) => {
+		const before = { heap: await heap(), ...(await archive.held(context)) };
+		const started = performance.now();
+		const committed = archive.archive({ project: "archived", at }, context).then(() => performance.now() - started);
+		// Queued right after: it waits for the archive's commit, then commits on its own.
+		const queued = performance.now();
+		const waited = toucher.touch(at, context).then(() => performance.now() - queued);
+		const [commitMs, waitMs] = await Promise.all([committed, waited]);
+		const after = { heap: await heap(), ...(await archive.held(context)) };
+		return { commitMs, waitMs, before, after };
+	};
+	const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
+	for (let round = 1; round <= ARCHIVE_ROUNDS; round++) {
+		const out = await timedArchive(round);
+		console.log(
+			`  round ${round} archive: commit ${out.commitMs.toFixed(0)} ms, a keyed write behind it waited ${out.waitMs.toFixed(0)} ms; rows held ${out.before.rows} -> ${out.after.rows}, interned ${out.before.interned} -> ${out.after.interned}, heap ${mb(out.before.heap)} -> ${mb(out.after.heap)} MB (released ${mb(out.before.heap - out.after.heap)} MB)`,
+		);
+		const back = await timedArchive(0);
+		console.log(
+			`  round ${round} unarchive: commit ${back.commitMs.toFixed(0)} ms, a keyed write behind it waited ${back.waitMs.toFixed(0)} ms; rows held ${back.before.rows} -> ${back.after.rows}, interned ${back.before.interned} -> ${back.after.interned}, heap ${mb(back.before.heap)} -> ${mb(back.after.heap)} MB`,
+		);
+	}
+	await archiving.close(context);
+	await archiveStore.close(context);
 }
 
 /** The bytes the ordered indexes moved so far, as the meter's `chord.cache.bytes_moved` counts them. */
