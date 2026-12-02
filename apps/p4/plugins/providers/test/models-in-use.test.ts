@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { setImmediate as turn } from "node:timers/promises";
 import {
 	type Api,
 	type Ctx,
@@ -26,7 +27,7 @@ import {
 	type SessionSettings,
 } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
-import { BUILT_IN_MODEL_PROVIDERS, type ModelProviderV1 } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, type ModelProviderV1, SessionModels } from "../contract.ts";
 import { ModelsInUse } from "../models-in-use.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -243,5 +244,147 @@ describe("the models in use", () => {
 			cancel();
 			await assert.rejects(waiting, (error: Error) => error.message.includes(held.thing));
 		});
+	});
+});
+
+/** A watchable a case sets: each new value told to every watch (Astra's transitions' driver). */
+function settable<T>(initial: T) {
+	let value = initial;
+	const listeners = new Set<(call: { kind: "value"; value: T }) => Promise<void>>();
+	return {
+		get value() {
+			return value;
+		},
+		async set(next: T) {
+			value = next;
+			await Promise.all([...listeners].map((listener) => listener({ kind: "value", value })));
+		},
+		watch: async (watchContext: { abortSignal?: AbortSignal }) => ({
+			value,
+			start: (listener: (call: { kind: "value"; value: T }) => Promise<void>) => {
+				listeners.add(listener);
+				watchContext.abortSignal?.addEventListener("abort", () => listeners.delete(listener), { once: true });
+			},
+		}),
+	};
+}
+
+/**
+ * The models in use over a stand-in session: `SessionModels` listing provider `P` (complete), its rows offering `rows`,
+ * each definition answered by `define` (the model in use: `m`); held by an effect context the case may end.
+ */
+function transitions(define: (model: string) => Promise<unknown>, rows: readonly string[] = ["m"]) {
+	const info = (id: string) => ({
+		id,
+		name: id,
+		reasoning: false,
+		contextWindow: 1,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	});
+	const providers = settable<readonly string[]>(["P"]);
+	const complete = settable(true);
+	const offered = settable(rows.map(info));
+	const definition = async ({ model }: { model: string }) => define(model);
+	const session = {
+		session: "s",
+		hold: (Type: { name: string }) =>
+			Type.name === SessionModels.name ? { providers, complete, definition } : { models: offered },
+	} as unknown as HarnessSession;
+	const inUse = new ModelsInUse(
+		() => ({ model: { provider: "P", model: "m", thinking: "off" }, location: null, conversations: new Map() }),
+		() => undefined,
+	);
+	const effect = withCancel(context);
+	inUse.attach(session, effect.context);
+	const ids = () => inUse.models("P").map(({ id }) => id);
+	const offer = (next: readonly string[]) => offered.set(next.map(info));
+	return { inUse, providers, offer, session, effect, ids };
+}
+
+/** A model's definition as the server answers it. */
+const defined = (id: string, version = 1) => ({ id, name: id, provider: "faux", maxTokens: version });
+
+describe("the models in use across changes (Astra's transitions, Opus's probe)", () => {
+	it("keeps a model in use defined while its rows change with it still offered, then holds the new definition", async () => {
+		let version = 1;
+		const t = transitions(async (id) => defined(id, version), ["m", "n"]);
+		try {
+			await turn();
+			assert.deepEqual(t.ids(), ["m"]);
+			const seen: string[][] = [];
+			t.inUse.listen(() => seen.push(t.ids()));
+			version = 2;
+			await t.offer(["m"]);
+			await turn();
+			assert.ok(
+				seen.every((ids) => ids.includes("m")),
+				`the model in use went missing: ${JSON.stringify(seen)}`,
+			);
+			assert.equal((t.inUse.models("P")[0] as unknown as { maxTokens: number }).maxTokens, 2);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("drops a model its rows no longer offer, and fetches it again when it comes back", async () => {
+		const t = transitions(async (id) => defined(id));
+		try {
+			await turn();
+			assert.deepEqual(t.ids(), ["m"]);
+			await t.offer([]);
+			await turn();
+			assert.deepEqual(t.ids(), []);
+			await t.offer(["m"]);
+			await turn();
+			assert.deepEqual(t.ids(), ["m"]);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("discards a slow definition whose provider left meanwhile", async () => {
+		const gate = Promise.withResolvers<unknown>();
+		const t = transitions(() => gate.promise);
+		try {
+			await turn();
+			await t.providers.set([]);
+			gate.resolve(defined("m"));
+			await turn();
+			assert.deepEqual(t.ids(), []);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("discards a slow definition whose rows no longer offer it when it comes", async () => {
+		const gate = Promise.withResolvers<unknown>();
+		const t = transitions(() => gate.promise);
+		try {
+			await turn();
+			await t.offer([]);
+			gate.resolve(defined("m"));
+			await turn();
+			assert.deepEqual(t.ids(), []);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("follows the rows again under a new effect's hold", async () => {
+		const t = transitions(async (id) => defined(id));
+		try {
+			await turn();
+			assert.deepEqual(t.ids(), ["m"]);
+			t.effect.cancel();
+			const replacement = withCancel(context);
+			t.inUse.attach(t.session, replacement.context);
+			await turn();
+			await t.offer([]);
+			await turn();
+			assert.deepEqual(t.ids(), []);
+			replacement.cancel();
+		} finally {
+			t.effect.cancel();
+		}
 	});
 });

@@ -6,7 +6,9 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { type Context, BACKGROUND_CONTEXT as context, until, withCancel } from "@earendil-works/p4/v1";
+import { setTimeout as deadline } from "node:timers/promises";
+import { type Context, BACKGROUND_CONTEXT as context, defineFacet, until, withCancel } from "@earendil-works/p4/v1";
+import { ModelDefinitions } from "@earendil-works/p4/v1/server";
 import { testModelProvider } from "@earendil-works/p4/v1/testing";
 import {
 	type HeldThing,
@@ -14,7 +16,7 @@ import {
 	ROOT_CONVERSATION_ID,
 	type SessionSettings,
 } from "@earendil-works/p4/v1/worker";
-import { FauxModelProvider } from "../../../test/plugins/model-provider/contract.ts";
+import { FAUX_MODELS, FauxModelProvider } from "../../../test/plugins/model-provider/contract.ts";
 import fauxServer from "../../../test/plugins/model-provider/server.ts";
 import { within } from "../../../test/until.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
@@ -99,5 +101,61 @@ describe("the providers on the real harness", () => {
 		assert.equal(await submitted(harness, "second", "r2"), "done");
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		assert.deepEqual((await root.agent(context)).model, { provider: two, modelId: "faux-thinking" });
+	});
+
+	it("makes a submit wait for a changed model whose definition is delayed (Astra)", async () => {
+		await s.close();
+		const began = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		// The faux kind's definitions, the second model's held back (first by plugin name: this one wins the kind).
+		const definitions = defineFacet((_host, self) =>
+			self.contribute(ModelDefinitions, [
+				{
+					kind: FauxModelProvider.name,
+					definition: async (_thing, model) => {
+						if (model === "faux-thinking") {
+							began.resolve();
+							await finish.promise;
+						}
+						return FAUX_MODELS.find(({ id }) => id === model);
+					},
+				},
+			]),
+		);
+		s = await providersServer(
+			[],
+			[
+				{ name: "a-definitions", facet: definitions },
+				{ name: "p4-test-model-provider", facet: fauxServer },
+			],
+		);
+		try {
+			const ann = await s.person("Ann");
+			const session = await s.workspace("s1");
+			const thing = await testModelProvider(s, { workspace: session, by: ann }, context);
+			worker = await workerWorld(s.host, session, context);
+			const { context: holds } = withCancel(context);
+			worker.hold({
+				workspace: session,
+				things: new Map([[FauxModelProvider.name, [await held(worker, session, thing, holds)]]]),
+			});
+			worker.settle(choosing(thing, "faux-1"));
+			const harness = await worker.harness(context);
+			assert.equal(await submitted(harness, "one", "r1"), "done");
+			worker.settle({
+				...choosing(thing, "faux-1"),
+				conversations: new Map([["1", { model: { provider: thing, model: "faux-thinking", thinking: "low" } }]]),
+			});
+			await began.promise;
+			const second = submitted(harness, "two", "r2");
+			const early = await Promise.race([second.then(() => true), deadline(1000, false)]);
+			finish.resolve();
+			assert.equal(await second, "done");
+			assert.equal(early, false, "the second submit finished with its model's definition still pending");
+			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+			assert.deepEqual((await root.agent(context)).model, { provider: thing, modelId: "faux-thinking" });
+		} finally {
+			finish.resolve();
+		}
 	});
 });
