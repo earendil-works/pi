@@ -71,7 +71,8 @@ not yet agreed; OPEN = undecided. Supersedes the overnight story ((scratch notes
     setting (Discord users are no persons). A "Create session for channel" button and an automatic switch.
 17. LEAN: new sessions shared or private by default is a setting of the session defaults thing; "New private session"
     = make it + hide people from above.
-18. OPEN: the owner flag against privacy; moving a workspace; export of a thing linked in several workspaces.
+18. OPEN: the owner flag against privacy; moving a workspace (79, [ERNDL-1343 p4: moving
+    workspaces](https://linear.app/earendil/issue/ERNDL-1343)); export of a thing linked in several workspaces.
 
 ## Access and performance
 
@@ -341,7 +342,7 @@ Recorded as relayed by that session; to be folded into the docs. All PROPOSED un
     message in the error's details, 32 combinations per indexed read, and the rest of `slice-15.md`), except flag
     labels (65, 69).
 78. DECIDED: the owner sees everything (the owner flag skips presence and grants; availability still applies).
-79. OPEN, later: moving a workspace.
+79. OPEN, later: moving a workspace ([ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343)).
 
 
 # Recommendations of 2026-11-26 afternoon (RECOMMENDED, to confirm by Mario; items 80 to 87)
@@ -1282,20 +1283,21 @@ problem and recommendation.
        is refused unless the input fits it.
      - **Archived is a workspace property** (amending 152's tick list: the agent thing's Archive tick goes), set by
        `archiveWorkspace` on the parent behind Link (a workspace's own methods: `removeWorkspace`, `archiveWorkspace`;
-       `linkThing`, `unlinkThing` and `moveThing` take things only, and moving a workspace is still open, 79). Amended with ERNDL-1379 (Mario, 2026-12-02: "unreadable until
-       restored sounds fine"): **archived means unreadable until restored.** Archiving is one commit that sets one
-       value, unique per archive, on every live row of the subtree (lines, links, members, switches, ticks, the rows
-       naming its sessions' agents elsewhere, the things no live link keeps, the marks on all of these); the World's
-       caches keep only live rows, so the archive takes them out of memory and every holder at or below is denied,
-       a new hold refused as for no workspace. Restore, through the nearest live workspace above, brings back exactly
-       what that archive took, and each archived workspace between with what is at it (not their other children); one
-       commit each, no job and no half state. The archived children and roots lists read the store: a source of the
-       visible archived children, recomputed by three statements and judged by the same access rules, while the fold
-       is open. `Things.archivedOf` answers a boolean by two keyed reads and has no bound of its own (server code only;
-       a wire caller is bounded at its own method). Rejected: archived readable as before through a second access path
-       over archived rows (a second residency, ERNDL-1355's, rejected before); the earlier mark that decided no access
-       (it kept every archived row in memory for good); a tick on the workspace itself; a per-row mark from the
-       session family member.
+       `linkThing`, `unlinkThing` and `moveThing` take things only, and moving a workspace is still open, 79 and
+       [ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343)). Amended with ERNDL-1379
+       (Mario, 2026-12-02: "unreadable until restored sounds fine"): **archived means unreadable until restored.**
+       Archiving is one commit that sets one value, unique per archive, on every live row of the subtree (lines, links,
+       members, switches, ticks, the rows naming its sessions' agents elsewhere, the things no live link keeps, the
+       marks on all of these); the World's caches keep only live rows, so the archive takes them out of memory and every
+       holder at or below is denied, a new hold refused as for no workspace. Restore, through the nearest live workspace
+       above, brings back exactly what that archive took, and each archived workspace between with what is at it (not
+       their other children); one commit each, no job and no half state. The archived children and roots lists read the
+       store: a source of the visible archived children, recomputed by three statements and judged by the same access
+       rules, while the fold is open. `Things.archivedOf` answers a boolean by two keyed reads and has no bound of its
+       own (server code only; a wire caller is bounded at its own method). Rejected: archived readable as before through
+       a second access path over archived rows (a second residency, ERNDL-1355's, rejected before); the earlier mark
+       that decided no access (it kept every archived row in memory for good); a tick on the workspace itself; a per-row
+       mark from the session family member.
      - **`moveThing`** is one commit on the destination's `Workspace`: Link at both ends, the caller let in on the thing
        at `from`, the thing not hidden on the way when `from` is above (a sideways move has no way down to hide it on),
        not linked here already, the nearest-stacking rule; a workspace is never moved (79). Rejected: refusing sideways

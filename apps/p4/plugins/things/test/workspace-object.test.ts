@@ -609,7 +609,8 @@ describe("moving a thing (`moveThing`, one commit)", () => {
 			);
 			await store.link({ workspace: club, thing: plan }, context);
 			await refused(ref.moveThing!({ thing: plan, from: team }, ctx), "invalid");
-			// A workspace is placed by its parent, never linked: no link at `from` to move (decision 79), server code too.
+			// A workspace is placed by its parent, never linked: no link at `from` to move, server code too (moving a
+			// workspace is still open: decision 79, ERNDL-1343).
 			await refused(ref.moveThing!({ thing: team, from: pi }, ctx), "invalid");
 			await refused(store.move({ workspace: club, from: pi, thing: team }, context), "invalid", "notLinkedHere");
 		});

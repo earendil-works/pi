@@ -906,7 +906,7 @@ views, the workspaces below they are present in, and the things there they are l
 | Tick | Gives (on `Workspace`) |
 |---|---|
 | **Make** (`@make:<kind>` for a thing kind or a workspace kind, `@make:<interface>`, `@make:*`) | entries in `makes`, and `makeThing` and `makeWorkspace` (through the contract's internal tick `make`, granted while `makes` is not empty; it is not stored and not shown in Who may, whose Make column stands for the `@make:` rows) |
-| **Link** (`link`) | `linkThing`, `unlinkThing` (the last link deletes the thing), `moveThing` (below; things only: moving a workspace is still open, decision 79), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree) and `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below) |
+| **Link** (`link`) | `linkThing`, `unlinkThing` (the last link deletes the thing), `moveThing` (below; things only: moving a workspace is still open, decision 79 and [ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343)), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree) and `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below) |
 | **Hide** (`hide`) | `hideThing({ thing, shown })` for things from above, `setShowsThings` (the default for things from above: What is here's "show things from above" switch); hidden rows in lists |
 | **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` (a thing's "Opens with" in its Settings view) for things linked here and workspaces right below |
 | **Manage people** (`managePeople`) | `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`; the picker (`usePicker`, section 14), which Manage ticks opens too |
@@ -933,12 +933,13 @@ workspaces](https://linear.app/earendil/issue/ERNDL-1343)), so there is no `move
   unlink does what the Link row says. A page that asks "Delete" or "Remove from here" chooses by the management row's
   `onlyHere` (section 14).
 - **Moving is one commit:** `moveThing({ thing, from, without? })`, on the destination's `Workspace`, given by its Link
-  tick, removes the link at `from` with that link's grants and links the thing here with the kind's default ticks
-  minus `without` (as `linkThing`). The commit checks Link at both ends, the caller let in on the thing at `from`, the
-  thing not hidden on the way, not fixed, not linked here already, a `stacking: "nearest"` kind's one per workspace,
-  and that it is no workspace (refused `invalid`: moving a workspace is still open, decision 79). The thing never
-  passes through zero links, so no `deleted` hook runs; a refusal leaves it where it was. A kind with
-  `workspaces: "many"` is offered Move here or Link here, a `"one"` kind just moves.
+  tick, removes the link at `from` with that link's grants and links the thing here with the kind's default ticks minus
+  `without` (as `linkThing`). The commit checks Link at both ends, the caller let in on the thing at `from`, the thing
+  not hidden on the way, not fixed, not linked here already, a `stacking: "nearest"` kind's one per workspace, and that
+  it is no workspace (refused `invalid`: moving a workspace is still open, decision 79 and [ERNDL-1343 p4: moving
+  workspaces](https://linear.app/earendil/issue/ERNDL-1343)). The thing never passes through zero links, so no `deleted`
+  hook runs; a refusal leaves it where it was. A kind with `workspaces: "many"` is offered Move here or Link here, a
+  `"one"` kind just moves.
 - **Method names differ from tick names** (section 3, "Names are unique"): the Link, Hide and Rename ticks are `link`,
   `hide`, `rename`; the methods they give are `linkThing`, `unlinkThing`, `hideThing`, `renameThing`; the internal ticks
   `make` and `request` give `makeThing` and `requestThing`.
@@ -3026,15 +3027,12 @@ Super Admin's actions:
 | Invite, Make group | a workspace | Manage people | `Invite`, `makeGroup` |
 | Copy link | anything let in | let in | the tab's address in the home form with Super Admin's view (`/<tab key>…?view=things.admin`: another home default would open another view) |
 
-On ERNDL-1379's branch: Delete on a workspace is `removeWorkspace({ workspace })` and Archive is `archiveWorkspace({
-workspace, archived: true })`, both on the parent; Restore is `archiveWorkspace({ workspace, archived: false })` from a
-row of an Archived fold, with Link in the fold's workspace.
-
-Moving a workspace is not offered ([ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343)).
-Confirms name no counts (a count walks things the caller may not see): "Delete “Kids' corner”? It goes with everything
-in it: the workspaces and sessions below, and every thing linked only there, including ones you can't see. Things also
-linked elsewhere stay there. This can't be undone." A refusal is shown as the server words it ("Vault in use: a secret
-in a vault below belongs to something that stays elsewhere.", section 15).
+Moving a workspace is not offered (still open: decision 79 and [ERNDL-1343 p4: moving
+workspaces](https://linear.app/earendil/issue/ERNDL-1343)). Confirms name no counts (a count walks things the caller may
+not see): "Delete “Kids' corner”? It goes with everything in it: the workspaces and sessions below, and every thing
+linked only there, including ones you can't see. Things also linked elsewhere stay there. This can't be undone." A
+refusal is shown as the server words it ("Vault in use: a secret in a vault below belongs to something that stays
+elsewhere.", section 15).
 
 ### The chrome
 
