@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 198, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 199, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -768,16 +768,17 @@ problem and recommendation.
      thingServer, both or neither, archive over HTTP; to be decided in the first version. Vault: nearest; per-person
      vaults: design by Caren. Preferences: no worker part for now (later: a person-id parameter and a persons list
      tool).
-159. DECIDED (Mario): requests go through the things plugin to the inbox (ERNDL-707), not the transcript; the tool
-     answers at once, the result comes as a message (ReplyTo). Claims A/B for Armin. Permissions park at beforeTool
-     gates; code mode's idle gap is #12026 item 1 (#11981 closed by Mario, work still open).
-160. DECIDED (main session, 2026-11-28 night; reversible, for Mario): for v3.2: the people tick on agent-only kinds is
-     `see` (coding tools' agent flag `read` collides; supersedes the word in 157); machines `everyone: ["see"]`; the
-     agent thing stays on the session worker (152) with authoritative config on the server and a server rail
-     projection; approvals and requests derive their reply address from execution (never caller-chosen), requests
-     complete request-bound in one commit; secrets: vault bound at put, only the file member now, raw machines get
-     no bindings; the owner's Manage permissions can't be withheld; subtraction-only defaults restored on make/link;
-     rework step 5 = inbox, vault, preferences; members no step builds removed from the doc.
+159. Its approval gates are superseded by 199. DECIDED (Mario): requests go through the things plugin to the inbox
+     (ERNDL-707), not the transcript; the tool answers at once, the result comes as a message (ReplyTo). Claims A/B for
+     Armin. Permissions park at beforeTool gates; code mode's idle gap is #12026 item 1 (#11981 closed by Mario, work
+     still open).
+160. Its approvals part is superseded by 199. DECIDED (main session, 2026-11-28 night; reversible, for Mario): for v3.2:
+     the people tick on agent-only kinds is `see` (coding tools' agent flag `read` collides; supersedes the word in
+     157); machines `everyone: ["see"]`; the agent thing stays on the session worker (152) with authoritative config on
+     the server and a server rail projection; approvals and requests derive their reply address from execution (never
+     caller-chosen), requests complete request-bound in one commit; secrets: vault bound at put, only the file member
+     now, raw machines get no bindings; the owner's Manage permissions can't be withheld; subtraction-only defaults
+     restored on make/link; rework step 5 = inbox, vault, preferences; members no step builds removed from the doc.
 161. Its `SessionRows` part is superseded by 194, its session workspace owning the session row and worker folder by 196.
      DECIDED (main session, 2026-11-28 night, review rounds 3-4; reversible, for Mario): the agent kind's worker
      placement is a built-in exception (no placement option for third parties); the worker passes the admitted caller
@@ -829,7 +830,8 @@ problem and recommendation.
      linkableOf/managedThingsOf/childrenOf, ManageDialog people/settings parts; server people writes become internal.
      Kept: again (MCP tool lists, skills folders), effect, showsThings, setView, provider-managed groups, ticksVersion,
      preference migrate, defineRegistry for apps, ManageDialog share/things, session.things, nearestOf.
-167. Its marking-read and pins parts are superseded by 194, its `things.seeds` table by 195.
+167. Its marking-read and pins parts are superseded by 194, its `things.seeds` table by 195, its `things.approvals`
+     table and the coding tools' gate rule by 199.
      DECIDED (main session, 2026-11-28, closing the tutorial's gaps; reversible; its family parts superseded by 184 and
      185): the target API (`target-api.md`)
      declares what the tutorial found missing, following main and Chord:
@@ -883,7 +885,7 @@ problem and recommendation.
        [ERNDL-1254 Workspace views and the View menu](https://linear.app/earendil/issue/ERNDL-1254)), the coding tools'
        gate rule ([ERNDL-1281 Approvals: gates before a tool runs](https://linear.app/earendil/issue/ERNDL-1281)),
        export and import ([ERNDL-1238 Export and import of things](https://linear.app/earendil/issue/ERNDL-1238)),
-       request claims and approval items ([ERNDL-707 Inbox (questions, approvals, notices)](https://linear.app/earendil/issue/ERNDL-707)),
+       request claims and approval items ([ERNDL-1280 Inbox: requests (thing_request), agent questions and notices](https://linear.app/earendil/issue/ERNDL-1280)),
        per-person vaults ([ERNDL-1092 Settings: secrets](https://linear.app/earendil/issue/ERNDL-1092)).
 168. DECIDED (Mario, 2026-11-28): **an agent may make only kinds that give agents at least one tick** (`for: "agents"`
      or `"all"`), part of the Make ceiling beside `makers`: reflected in `makes` (an agent's never lists such a kind)
@@ -1526,7 +1528,7 @@ builds it.
        the one generic list hook (`useWorldView`), as every list does. No new per-feature helper hook where a generic
        list or hold serves.
      - **Presence shows a session's activity:** a person present in a session sees its row with its activity (working,
-       needs you, its last activity, unread), whether or not they are let in on its agent thing; the classification by
+       failed, its last activity, unread), whether or not they are let in on its agent thing; the classification by
        admission on the agent thing before any filter, order or count, and the shell rows listed apart, go. What the
        agent thing's ticks guard (the transcript, sending, stopping) stays guarded, and the summary carries no
        transcript text and no failure's detail. A session that must hide its activity is made private (`shared: false`:
@@ -1644,3 +1646,22 @@ builds it.
        the address bar: Back lands on the dead entry and goes to Home, Forward lands on it and goes on to `/me`.
        Rejected: always going to the entry under the stack (Forward could never pass a dead entry with a page after
        it); `history.forward()` where the page sees no next entry (a dead entry that is truly the last would stay).
+
+## No approvals machinery (2026-12-02)
+
+199. DECIDED (Mario, 2026-12-02: "no, a harness part just implements these things via hooks, and done."): **approvals
+     and policies are a plugin's hooks; the base has none of their machinery.** Amends 159's and 160's approvals and
+     withdraws the planned approvals design (`gates` on a part, one dispatcher `beforeTool` hook in every
+     conversation, approval records in `things.approvals`, the answer signal and its delivery through
+     `SessionInbox`, re-checks on wake, "waiting for approval" in a session's run state).
+     - **A plugin's harness part does it:** a `beforeTool` hook passes, blocks or parks a call (Durable's `sleep` on a
+       signal, asked again on every wake); how the question reaches a person, who may answer and how the answer
+       reaches the parked task are the plugin's. Today the hook comes from an always-installed extension
+       (`HarnessPlugins`); a kind's part gets hooks with [ERNDL-1360 p4: a kind's worker part gives Durable
+       hooks](https://linear.app/earendil/issue/ERNDL-1360). Policies (once their own design) are hooks the same way.
+     - **No waiting state:** nothing in the base tells a person's yes apart from any other sleep, so `RunState` has no
+       `waiting`, a session's summary no `waiting` run, its status marks no "waiting for approval", and a session sets
+       the World's attention `"needs-you"` nowhere; the World keeps the value until a design gives it a producer.
+     - **Request claims** stay open with the inbox ([ERNDL-1280 Inbox: requests (thing_request), agent questions and
+       notices](https://linear.app/earendil/issue/ERNDL-1280)); requests and their replies through `SessionInbox` are
+       unchanged.

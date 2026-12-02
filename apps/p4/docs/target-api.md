@@ -36,7 +36,7 @@ Contents:
 9. Sessions and the agent thing
 10. People: persons, groups, invites
 11. Ticks: who may
-12. Approvals: gates before a tool runs
+12. Approvals and policies: a plugin's hooks
 13. Requests: "make me a thing" (the inbox)
 14. Lists: finding things
 15. Secrets: the vault
@@ -150,8 +150,8 @@ them).
 
 Facets are found by file name: `server.ts`, `web.tsx` and `worker.ts`, each with a default export from `defineFacet`;
 `package.json` only names the package. Not entry points, because only the base and the things plugin use them:
-`MyPreferences` (behind `usePreference`, section 16), `ApprovalAnswer` and `SessionInbox` (an answer's and a reply's way
-to a worker, sections 12 and 13).
+`MyPreferences` (behind `usePreference`, section 16) and `SessionInbox` (a request's reply's way to a worker, section
+13).
 
 - **A plugin's own kind** lives in its `contract.ts` (Chord's convention for data every facet imports); pieces only one
   host needs go into `contract.<host>.ts(x)` (`contract.server.ts`, `contract.web.tsx`). Its facets import it
@@ -546,7 +546,7 @@ What a part may return (all optional):
 | `namespace` | the part's code-mode namespace |
 | `tools` | tools (`defineTool`), each with `direct?`, `scope?: "main"`, and `structuredOutputSchema` unless direct (code mode, below) |
 | `prompt` | prompt sections (`PromptSection` or an array: Durable's `{ key, render }`, rendered at each request) |
-| `gates` | approval gates (section 12, step 5) |
+| `hooks` | Durable hooks (`beforeTool`, ...), applied while the kind's extension is installed: approvals and policies, section 12 (ERNDL-1360, planned) |
 | `tasks` *(reference)* | Durable task definitions, always installed |
 | `effect(h: HarnessEffects, ctx)` *(reference)* | runs once after install, before work resumes and before the part's new tasks are installed; `h` commits and reads, never submits or waits. Real use: moving a plugin's stored data once (the subagents plugin's stored subagents after its rename) |
 | `again(refresh)` | follows live state that isn't a grant; `refresh` calls the part again; answers the stop. Real uses: an MCP server's tool list, a skills folder's files. Written with `againWhen` (below), never by hand |
@@ -607,8 +607,8 @@ come only through the session's logins. No `tool_search` is installed.
   with "the sandbox changed" instead of resuming it.
 - **Restarts:** a script survives a restart by replay (Durable's journal): it runs again from its start data with the
   results it got before, finished calls are not run again, a call cut off follows its own `replay`.
-- **Waiting:** a script waiting on a gated nested call holds its invocation, its thread and its VM for the whole wait
-  (section 12; earendil-works/pi#12026 item 1).
+- **Waiting:** a script waiting on a nested call a hook parked holds its invocation, its thread and its VM for the whole
+  wait (section 12; earendil-works/pi#12026 item 1).
 - **Subagents:** which subagents get code mode is the subagents plugin's rule.
 - **Tools are behind code mode by default:** the harness installs every tool it is given, a kind part's or an
   always-installed (`HarnessPlugins`) extension's, with Durable's `deferred: true` and `callers: ["tools"]` unless it
@@ -633,7 +633,7 @@ come only through the session's logins. No `tool_search` is installed.
   text, as Durable does for any schema-less tool.
 - **Replay:** `_list` and `_read` set `replay: "safe"`; writes keep Durable's default `"unsafe"`.
 - **`scope: "main"`** (top-level conversations only) holds for nested calls: a script in a subagent can't call a
-  main-only tool. The tool refuses when it runs, after the call's gates (section 12).
+  main-only tool. The tool refuses when it runs, after the call's `beforeTool` hooks (section 12).
 - `defineTool` from `/v1/worker` is the things layer's: Durable's, typed with p4's `direct?` and `scope?`
   (`HarnessTool`).
 
@@ -1260,7 +1260,6 @@ export const ConversationSetting = obj({ conversation: ConversationKey, model: o
 /** A conversation's run, from Durable's committed `pi.live`, as the worker's reporter maps it. */
 export const RunState = union([
   obj({ kind: lit("busy"), work: opt(Work) }),          // Work: since, rounds, step (thinking | tools{names} | compacting | working)
-  obj({ kind: lit("waiting"), why: lit("approval") }),  // from an open approval record (section 12)
   obj({ kind: lit("failed"), reason: str(), detail: opt(str()) }),
   obj({ kind: lit("stopped"), reason: opt(str()) }),    // Stop, or the session's work ended
   obj({ kind: lit("idle") }),
@@ -1417,7 +1416,7 @@ Lists never read A: they read the session as a row of the things layer's World (
 export const SessionSummary = defineSummary({
   version: 1,
   schema: obj({
-    run: oneOf("idle", "busy", "waiting", "failed", "stopped"),   // the main conversation's RunState kind
+    run: oneOf("idle", "busy", "failed", "stopped"),              // the main conversation's RunState kind
     reason: opt(str({ max: 200 })),                              // a failure's or a stop's reason, never its detail
     busy: int({ min: 0 }),                                       // conversations with work in the foreground
     answeredAt: int({ min: 0 }),                                 // the newest answer's time over the top-level conversations
@@ -1426,8 +1425,10 @@ export const SessionSummary = defineSummary({
 });
 // the facts, from A's row
 touchedAt = lastMessage || createdAt
-attention = run.kind === "failed" ? "failed" : any conversation waiting ? "needs-you" : busy > 0 ? "working" : "none"
+attention = run.kind === "failed" ? "failed" : busy > 0 ? "working" : "none"
 ```
+
+The World's `attention` keeps `"needs-you"` as a value; a session sets it nowhere until a design gives it a producer.
 
 - **Published after A's commit:** a report whose facts differ from the row's publishes them (`setRowFacts`,
   `Things.setFacts`) before it answers; one that changes nothing listed publishes nothing. A refused publication is
@@ -1593,7 +1594,7 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   other members of a workspace and no group's members; a group's members show to its managers and to members present
   where it is put in.
 - **Agents manage no people** unless given Manage people. A setup agent holding Manage people or Manage ticks uses
-  them directly, without approval, through the things layer's tools `people_manage` and `ticks_set` (footgun in
+  them directly, through the things layer's tools `people_manage` and `ticks_set` (footgun in
   section 11).
 - **Owner-only objects:** an object only owners hold (the control plugin's `control.plugins`) declares `admission:
   obj({})` and is served with `{ admit: admitOwner }` (`/v1/server`): it admits a caller while they have the owner flag
@@ -1783,56 +1784,49 @@ replaces every row of one source, all or none) are the things plugin's own.
 
 ---
 
-## 12. Approvals: gates before a tool runs
+## 12. Approvals and policies: a plugin's hooks
 
-An approval holds one agent tool call until a person answers yes or no. Built in step 5.
-
-**Approvals vs requests.** An approval holds back a call the agent wants to make: "Run `rm -rf build`?" waits for a
-yes from someone with Send. A request (section 13) asks a person to make a thing the agent can't, such as an OAuth
-login, and the agent carries on at once. In both, the caller never picks where the answer goes: it is derived from the
-call or the ask.
+**Problem.** Some calls should not run on the agent's word alone, and some should not run at all here, while the agent
+keeps the tool for every other call. Example: Leo wants to see each risky `bash` command in Deploy fix before it runs
+and say yes or no from his phone, even an hour later. **Rule:** the base has no approvals machinery. A plugin that wants
+approvals, or a policy, gives the harness Durable hooks: `beforeTool` sees each call and passes it, blocks it, or parks
+it (`sleep`) until an answer comes, and the plugin brings its own way of asking a person and handing the answer back,
+for example a Durable signal the parked call sleeps on. Today such hooks come from an always-installed extension
+(`HarnessPlugins`, in every conversation of every session); a kind's part gets `hooks` with [ERNDL-1360 p4: a kind's
+worker part gives Durable hooks](https://linear.app/earendil/issue/ERNDL-1360) (planned), so a hook applies only while
+a thing of the kind is held.
 
 ```ts
-// a part declares which calls need a person's yes (an example rule: which calls the coding tools gate is the tools
-// plugin's choice, open in ERNDL-1281); the harness does the rest
-gates: [{
-  rule: "bash", version: 1,
-  tools: ["bash"],
-  needs: (call) => ({ why: `Run ${String(call.arguments.command)}` }),   // undefined: no approval
-}]
+// approvals/worker.ts: a plugin's gate on risky bash calls (Durable's README, "Gates before a tool runs")
+const Approval = defineSignal({ name: "approvals.decision", version: 1, schema: obj({ allow: bool() }) });
+// isRisky (which commands need a yes) and digest (a hash of the arguments) are the plugin's own helpers
+self.contribute(HarnessPlugins, [defineExtension({ name: "approvals", hooks: [hook(ToolTask, {
+  beforeTool: async (call, api, context) => {
+    if (call.name !== "bash" || !isRisky(call.arguments)) return undefined;   // every other call passes
+    const key = digest(call.arguments);                                       // other arguments, another question
+    const answer = await api.readSignal(Approval, key, context);
+    if (answer === undefined) return { sleep: { signals: [Approval.key(key)] } };   // parked until answered
+    return answer.value.allow ? undefined : { block: "Not approved" };
+  },
+})] })]);
 ```
 
-1. **At the gate:** one dispatcher hook (a `HarnessPlugins` extension), always selected in every conversation of the
-   session, runs after every other `beforeTool` hook. It takes the arguments as Durable will validate them after the
-   last hook (same validation) and asks the rule. For a yes-needed call it creates an approval record through the
-   worker's trusted path: session, the tool task's id (`HookApi.taskId`), the signal (`ApprovalAnswer`, token
-   `harness.approval`, its version, key: the record's id), rule and version, normalized arguments, the workspace the
-   call acts on, `why`. One active record per task and rule.
-2. **The call parks** (`sleep` on that signal) and holds no invocation; a script's nested call too (for the script,
-   see code mode below).
-3. **The inbox** shows the record to the people who may answer: holders of Send on the session's agent thing. The
-   session is labelled under the hidden-names rule (`useAgentName`).
-4. **The answer goes to that worker:** the server records it with the responder's identity, holds the worker's
-   `SessionInbox` (on `Session({ id: S })`, admitted for the server only) and calls `deliver({ approval })`; the worker
-   calls `harness.signal(task, ApprovalAnswer, key, { ok, why })`. `duplicate` counts as delivered; `closed` or
-   `not_found` (Stop, task ended) closes the record. A worker that is down gets it when it starts.
-5. **On wake** the dispatcher checks the answer against the call as it stands. Other arguments, another rule version or
-   a responder who lost the right supersede the record, and a new one (new id and key) is raised. A yes passes; a no
-   blocks with `why`. Open records count even when the declaring part is gone: the call is blocked with "the approval
-   rule is not installed", never run unapproved. Stop closes the record.
-
-- **Answer type:** `{ ok: boolean; why?: string }`.
-- **Gates apply everywhere** in the session: top-level conversations, subagents, nested calls.
-- **"Waiting for approval"** (`RunState.waiting`, section 20) comes from the record, not Durable's sleeping slot.
-- **Code mode:** a direct gated call sleeps durably. A script awaiting a parked nested call holds its own invocation:
-  the worker may be killed and replays the script to the waiting call, but doesn't go idle by itself while it waits
-  (earendil-works/pi#12026 item 1; #11981 closed, the work still open).
-- **Not `terminate`:** it ends a run only when every call of the round asks for it, and code mode drops it.
-- **Gates are for specific tool calls only.** Manage people and Manage ticks calls aren't gated: an agent holding those
-  ticks uses them directly, through `people_manage` and `ticks_set` (namespace `things`) or any tool calling
-  `Workspace`. Who may Send to it decides who can ask it to (section 11).
-- **OPEN (Armin, [ERNDL-707 Inbox (questions, approvals, notices)](https://linear.app/earendil/issue/ERNDL-707)):** how
-  approval items look in the inbox and whether they take claims (section 13).
+- **Every wake asks again:** an answer, an extension installed or removed, and a reopened harness wake a parked call,
+  and its `beforeTool` hooks run again from the top, so a gate keys its question by the arguments (a yes never applies
+  to another command) and keeps its side effects idempotent.
+- **The plugin's own:** how the question reaches a person (an inbox item, a notification, a sheet in the plugin's own
+  view), who may answer (for example the holders of Send on the session's agent thing, through `SessionAgent`), and
+  how the answer reaches the parked task (Durable's `harness.signal()` with the slot's task id).
+- **While a call is parked** its slot is `sleeping`: the tool card shows it parked (section 18). Nothing in the base
+  tells a person's yes apart from any other sleep, so a session's run state has no "waiting for approval".
+- **Code mode:** a direct call parked by a hook sleeps durably. A script awaiting a parked nested call holds its own
+  invocation: the worker may be killed and replays the script to the waiting call, but doesn't go idle by itself while
+  it waits (earendil-works/pi#12026 item 1; #11981 closed, the work still open).
+- **Not `terminate`:** it ends a run only when every call of the round asks for it, and code mode drops it; a gate parks
+  or blocks.
+- **Management calls go straight through:** an agent holding Manage people or Manage ticks uses them directly, through
+  `people_manage` and `ticks_set` (namespace `things`) or any tool calling `Workspace`; Who may Send to it decides who
+  can ask it to (section 11).
 
 ---
 
@@ -2369,7 +2363,7 @@ type CardCall = {
 
 type ToolCall = CardCall & {
   id: string;
-  parked?: { why: "approval"; approval: string } | { why: "parked" };   // approval: from the approval record only
+  parked?: true;                        // its slot sleeps: a hook's `sleep`, a durable wait
   output: string;                       // running output, then the result's text
   details?: JsonValue;                  // live details(), then the result's
   images: readonly ShownImage[];
@@ -2398,8 +2392,7 @@ type ToolCard = {
   `parked`, `done`) with their running output and `details()`; settled, from the result entry (its text, `details`,
   images, diagnostics; a model result stores no `structuredOutput`) and, for a script, its `details.calls` (cut
   arguments, ok, error or cancelled). A field the producer didn't keep stays absent.
-- **States:** a parked call shows as parked; "waiting for approval" only when an approval record names it.
-  `interrupted` (a restart cut it, not run again) counts as an error.
+- **States:** a parked call shows as parked. `interrupted` (a restart cut it, not run again) counts as an error.
 - **Code mode's card** ("Ran a script · 4 calls, 1 failed") shows the script and its nested calls; each nested call is
   described by its own tool's card (`describe`, `CallInput`, `CallDetail`).
 - **Built-in cards:** read, write, edit, bash and code mode ([ERNDL-1278](https://linear.app/earendil/issue/ERNDL-1278),
@@ -2621,14 +2614,14 @@ agent thing publishes after its own commits (section 9):
 ViewRow = { id, at /* its parent */, kind, name, touchedAt, attention, summary, marks /* the viewer's, by name */, ... }
 // sessions (section 9): what the agent thing publishes for S
 touchedAt = its newest message's time (its making's at first)
-attention = "failed" | "needs-you" (an approval waits) | "working" (a conversation busy) | "none"
+attention = "failed" | "working" (a conversation busy) | "none"
 summary   = SessionSummary { run, reason?, busy, answeredAt }
 ```
 
 **Presence shows a session's activity.** Problem: a list that showed activity only for sessions whose agent thing the
 reader is let in on needed a second admission rule on every list's path, and shell rows beside it. Example: Leo is
 present in project p3, where Anna's session withholds Read and Send from everyone. Leo sees its row with its activity
-(working, needs you, its last activity, unread), ordered by it like any other; he still can't read its transcript,
+(working, failed, its last activity, unread), ordered by it like any other; he still can't read its transcript,
 write to its agents or stop them. Rule: a person present in a session sees its row and its activity, whether or not
 they are let in on its agent thing; what the agent thing's ticks guard stays guarded, and the summary carries no
 transcript text and no failure's detail. A session that must hide its activity is made private (`shared: false`:
@@ -2662,7 +2655,7 @@ third-party sidebar declares its own. Only an app's arrangement (order, collapse
 preference.
 
 **Status marks** come from the sessions web contract: `markOf(row)` answers, in this priority, `failed` (red dot, the
-summary's reason as tooltip), `waiting` (waiting for approval), `unread` (blue dot, bold name), `working` (pi's dots),
+summary's reason as tooltip), `unread` (blue dot, bold name), `working` (pi's dots),
 `idle`; `<SessionMark row />` draws it. Both are page functions over a World view's row, no data hook. A view that draws
 the unread mark without filtering by it names the mark in its spec's `marks` (a field 1276 adds to the branch's
 spec, as it adds a mark's `rises`).
@@ -2676,7 +2669,7 @@ export const Pinned = defineMark("coding.pinned", bool(), false);   // the app's
 const sessions = { kind: "kinds", kinds: [SessionWorkspace.name] } as const;
 const relevant: Where = { op: "or", of: [
   { op: "since", field: "touchedAt" },                          // active since the screen's day bucket
-  { op: "attention", values: ["working", "needs-you", "failed"] },
+  { op: "attention", values: ["working", "failed"] },
   unread,
   { op: "mine", mark: Pinned.name, value: true },               // the app's pins (coding.pinned)
   { op: "kept" },                                                // the sessions the screen has open
@@ -3447,7 +3440,6 @@ named):
 | `things.archive-clock` | `clock` | the last archive's value: the next is the time, or one past the last when the clock went back (section 8) |
 | `things.links` (changed) | (as on main) | adds the index `by_kind` (`workspace`, `of`): one `stacking: "nearest"` thing per workspace, checked by key at make, link and move |
 | `things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
-| `things.approvals` | `approval` | session, tool task, the signal's key, rule and version, normalized arguments, workspace, `why`, the answer and responder, whether it was delivered; one active per task and rule (section 12) |
 | `things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, role, name, expiry, one use or several, the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
 | `things.secrets` | `token` | vault and owner; `reserved: true` while the owner isn't made yet (a vault reservation), section 15 |
 | `things.preferences` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
@@ -3593,10 +3585,10 @@ function notesWrite(things: readonly Notebook[]) {
 
 What is still to decide, with whom, and the problem each decision solves.
 
-1. **Request claims and approval items (Armin,
-   [ERNDL-707 Inbox (questions, approvals, notices)](https://linear.app/earendil/issue/ERNDL-707); sections 12, 13).**
-   Several people may answer one request: Anna and Leo both start the OpenAI sign-in a session asked for, and one of
-   them wastes it. Claims would stop that, at the price of a claim nobody finishes.
+1. **Request claims (Armin, [ERNDL-1280 Inbox: requests (thing_request), agent questions and
+   notices](https://linear.app/earendil/issue/ERNDL-1280); section 13).** Several people may answer one request: Anna
+   and Leo both start the OpenAI sign-in a session asked for, and one of them wastes it. Claims would stop that, at the
+   price of a claim nobody finishes.
 2. **Per-person vaults (Caren, [ERNDL-1092 Settings: secrets](https://linear.app/earendil/issue/ERNDL-1092);
    section 15).** A vault is chosen by where a thing is made, so secrets follow workspaces, not people: Anna's GitHub
    token stored in the Family vault sits beside Leo's, and Anna can't keep hers in her own keychain.
@@ -3607,10 +3599,8 @@ What is still to decide, with whom, and the problem each decision solves.
    section 7).** An SSH host's connection settings are its kind's own data (Edit), which an agent holding the machine
    with Work only isn't granted, so its worker part can't reach the server's connection. Moving a conversation to a
    build box needs it.
-5. **Which calls the coding tools gate
-   ([ERNDL-1281 Approvals: gates before a tool runs](https://linear.app/earendil/issue/ERNDL-1281); section 12).**
-   Section 12's rule gates every `bash` call as an example; gating all of them would make the agent ask for every
-   `ls`, gating none leaves `rm -rf` unasked. The tools plugin's real rule is undecided.
+5. **Closed: which calls the coding tools gate.** The base has no gates (section 12): a plugin that wants a person's yes
+   before some calls gives its own `beforeTool` hook and decides which calls it holds.
 6. **Closed: the coding app's first-login ask and a project's start folder** ([ERNDL-1275 p4: Coding app: the coding
    and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned; sections 8,
    20). A project's make input (folder, machine, model) becomes its fixed Defaults in the project's own make commit,
@@ -3632,7 +3622,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `defineThing` with `settings`, `defineWorkspace` | `defineThing` without settings, with `implements` (`defineInterface`); `defineWorkspace` declares a workspace kind, its workspaces in `things.workspaces`, not `things.things` |
 | `serveThing` + a separate store object | `thingServer` + the plugin's store object (the store stays); members a tick gives as builders |
 | `ThingParts`, `Views`, `PluginTitles`, `MeSections` contributions | `thingPage`, `workspacePage`, `interfaceHeading`, `interfaceViews`, `pluginTitle`, `personView`, `groupView`, `preferenceView` |
-| `thingHarnessPart` + `ThingHarnessParts` | `thingHarness`, with `namespace`, `gates` |
+| `thingHarnessPart` + `ThingHarnessParts` | `thingHarness`, with `namespace` (and `hooks` with ERNDL-1360, planned) |
 | no code mode in main's harness | code mode installed (`models: false`); kind tools deferred, `structuredOutputSchema` |
 | `settings`, `configure` hook, `settingsOf`, `ThingSettingValues`, `Workspace.configure` | gone: state, methods and ticks; `Workspace.renameThing`, `setView` (a workspace's `renameWorkspace`, `setWorkspaceView`) |
 | `@open`, the Access column, `noAccessForAll` | gone: at least one tick lets in; workspaces let in by presence; each kind gives people the tick that means something (machines Use, logins Manage) |
@@ -3667,7 +3657,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `Workspace.link`, `unlink`, `hide`, `rename`, `make` | `linkThing`, `unlinkThing` (with an optional `expect`, answering `removed` or `deleted`), `hideThing`, `renameThing`, `makeThing`, and the new `requestThing` and `moveThing` (method names differ from tick names), for things; a workspace right below is removed by `removeWorkspace({ workspace })`, archived by `archiveWorkspace({ workspace, archived })`, renamed by `renameWorkspace({ workspace, name })` and given its Opens with by `setWorkspaceView({ workspace, view })` (a workspace is no thing) |
 | the agent thing's Archive tick, `setArchived`, the sessions store's `archivedAt` | archived is a workspace's: `archiveWorkspace({ workspace, archived })` on the parent's `Workspace` behind Link, unreadable until restored, `Things.archivedOf` (section 8) |
 | the things store's `pending` table and its runners | persisted jobs of the things store: `things.retire`, `things.remove`, `things.gone`, `things.sign-out`, and a make's `things.making` and `things.made` (sections 4, 23) |
-| no requests, approvals, vault, preferences | sections 12, 13, 15, 16 |
+| no requests, vault, preferences | sections 13, 15, 16 |
 
 ---
 
@@ -3703,7 +3693,7 @@ What is still to decide, with whom, and the problem each decision solves.
 4. **The coding app:** the `coding.coding` and `coding.project` workspace kinds, the flat settings screens, sessions in
    lists over World views ([ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned), the rail with fixed
    arrangement defaults, tool cards.
-5. **The inbox** (requests with `thing_request`, approval gates for specific tool calls), **the vault** (the `file`
+5. **The inbox** (requests with `thing_request`), **the vault** (the `file`
    kind; model providers move their credentials into it), **preferences** (replacing `MeSections`; the rail's
    arrangement becomes `coding.sidebar`). Until then logins keep their credentials as on main and `MeSections` stays.
 

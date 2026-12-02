@@ -110,7 +110,6 @@ or none.
 |---|---|
 | `things.things` (new columns) | a thing's `name`, `view`, `fixed` (a workspace's fixed thing), its maker and `linkCount` (how many workspaces link it, kept in the commit that links or unlinks it); workspaces are not in it (their lines in `things.workspaces` hold their workspace kind, name and maker) |
 | `things.requests` | a request, its derived reply address and its `RequestOutcome` (chapter 10) |
-| `things.approvals` | an approval record (chapter 14) |
 | `things.secrets` | which secrets a vault holds; a make in progress reserves one with `reserved: true` |
 | `things.preferences` | one value per person and key |
 

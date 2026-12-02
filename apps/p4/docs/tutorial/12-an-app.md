@@ -733,9 +733,9 @@ entry goes with it; the frame never closes itself.
 - **Pins and Archive are left out to stay short:** the coding app keeps pins as its own mark (`coding.pinned`, set
   per person and session) and shows them in a view whose `where` reads it, paged whatever their age. Its Archive group
   lists the archived children of a level (`useChildren(level, { kinds: [SessionWorkspace.name], archived: true })`).
-- **`SessionMark { row }`** draws a row's status mark in priority: failed (red), waiting for approval (chapter 14),
-  unread (bold: the reader's `sessions.read-at` mark before the summary's newest answer), working, idle. Marks are for
-  real sessions only: a contributed workspace's row has none.
+- **`SessionMark { row }`** draws a row's status mark in priority: failed (red), unread (bold: the reader's
+  `sessions.read-at` mark before the summary's newest answer), working, idle. Marks are for real sessions only: a
+  contributed workspace's row has none.
 
 ### `coding/settings-screens.tsx`: one screen per level
 
@@ -886,7 +886,7 @@ const shared = above.kind === "ready" ? above.rows.find((row) => row.thing === s
 ### A third-party sidebar: "Active sessions"
 
 **Problem.** The coding app's rail is one arrangement of the sessions; others want another. A plugin author wants one
-list of every session that is working, waiting for approval or failed, across all of Anna's projects, with nothing else
+list of every session that is working or failed, across all of Anna's projects, with nothing else
 in it. **Example.** A plugin `@acme/p4-active` adds a view "Active sessions" to every workspace. Opened on Coding it
 lists Deploy fix (working) and Hello world (failed) from both projects; clicking one shows its transcript beside the
 list. **Rule.** Everything the rail reads is public API: World views (`defineWorldView`, `serveWorldViews`,
@@ -920,11 +920,11 @@ the same session selected, and Back steps back through the selections.
 // acme-active/views.ts: the World view, shared by the server facet (which registers it) and the page (which names it).
 import { defineWorldView, ReadAt, SessionWorkspace } from "@earendil-works/p4/v1";
 
-/** Every session below the scope that is working, waiting for a person or failed, newest activity first. */
+/** Every session below the scope that is working or failed, newest activity first. */
 export const ActiveSessionsView = defineWorldView("acme.active-sessions", {
   of: { kind: "kinds", kinds: [SessionWorkspace.name] },
   depth: "below",
-  where: { op: "attention", values: ["working", "needs-you", "failed"] },
+  where: { op: "attention", values: ["working", "failed"] },
   sort: [{ by: "touchedAt", dir: "desc" }],
   marks: [ReadAt.name],                                   // a spec field 1276 adds
 });
@@ -953,7 +953,7 @@ export default defineFacet((_host, self) => {
 ```
 
 ```tsx
-// acme-active/active-sessions.tsx: the sessions below a workspace that are working, waiting or failed, beside the
+// acme-active/active-sessions.tsx: the sessions below a workspace that are working or failed, beside the
 // transcript of the one selected.
 import { MAIN_CONVERSATION } from "@earendil-works/p4/v1";
 import {
@@ -1005,7 +1005,7 @@ Its `messages.ts` holds `active: "Active sessions"` and `more: "More"`.
 - **The same rows as the rail:** World rows of the sessions below the workspace the reader is present in, with their
   facts (`touchedAt`, `attention`), their summary (`run`, `busy`, `answeredAt`) and the reader's read mark. A private
   session the reader isn't present in has no row.
-- **The filter runs on the server:** the view's `where` keeps only working, waiting and failed sessions, and a report
+- **The filter runs on the server:** the view's `where` keeps only working and failed sessions, and a report
   that changes a session's attention moves it in or out of the list, live; "More" loads the next page. No counts.
 - **Read marks:** the built-in `Transcript` sets the reader's `sessions.read-at` mark with the newest answer it shows,
   so opening a session here clears its unread mark everywhere. A sidebar that opens sessions without a transcript sets

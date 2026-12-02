@@ -177,9 +177,8 @@ Gran as a member, make a group Kids and put it in, add Leo to Kids, let Kids mak
 `people_manage` and `ticks_set` in code mode's `things` namespace; they call, as the agent and with its ticks, Family's
 `Workspace` (`invite`, `makeGroup`, `putIn`, `setTick`) and the new Kids `Group` (`addMember` for the existing Leo,
 under the group's manager check: Manage people in Family). Leo reaches Family through Kids only, as in chapter 6; no
-invite gives him a second route by name. **Rule:** an agent holding Manage people or Manage ticks uses them directly,
-without approval: no gate holds a management call (chapter 14). So whoever may Send to its session can have it use those
-ticks.
+invite gives him a second route by name. **Rule:** an agent holding Manage people or Manage ticks uses them directly: no
+hook in the base holds a management call (chapter 14). So whoever may Send to its session can have it use those ticks.
 
 *The footgun: Send on a setup session hands its management ticks to whoever may type to it.*
 
@@ -194,7 +193,7 @@ sequenceDiagram
   Note over S: allowed: the agent holds Manage ticks in Family
   end
   S-->>W: done
-  Note over K,S: no approval gate: management calls go straight through
+  Note over K,S: management calls go straight through
 ```
 
 So:

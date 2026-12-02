@@ -158,7 +158,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `thingHarness(self, Kind, (things, session) => part)` | a kind's harness part | [2](02-agents-use-it.md) |
 | part fields `namespace`, `tools`, `prompt`, `tasks`\*, `effect`\*, `again`; `againWhen(watchables, decides)` | tools, prompt sections, tasks, follow live state | [2](02-agents-use-it.md), [8](08-contributions.md) |
 | part fields `env`, `providers`, `ready` | a machine's environment, a login's providers | [9](09-interfaces-machines.md), [10](10-logins-and-secrets.md) |
-| part field `gates` | approval gates | [14](14-approvals-and-more.md) |
+| part field `hooks` (ERNDL-1360, planned); `HarnessPlugins` hooks today | approvals and policies: a `beforeTool` hook | [14](14-approvals-and-more.md) |
 | `HeldThing` (`thing`, `workspace`, `depth`, `kind`, `implements`, `ref`, `granted`), `InterfaceHeld` | one held thing, nearest last; as an interface-wide part gets it, its reference typed by the interface | [2](02-agents-use-it.md), [9](09-interfaces-machines.md) |
 | `HarnessSession` (`session`, `workspace`, `makes`, `make`, `hold`, `request`, `things`, `location`; `makes` and `make` with the holding, ERNDL-1250), `makeAsAgent` (`AgentMake`) | the session, built once | [2](02-agents-use-it.md), [4](04-making-things.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `defineTool({ name, description, parameters, structuredOutputSchema, replay, direct?, scope?, execute })` | a tool; kind tools behind code mode, which must declare `structuredOutputSchema` (`str()` for text); a `direct` tool may leave it out | [2](02-agents-use-it.md), [11](11-sessions.md) |
@@ -251,16 +251,15 @@ What the tables leave out, with the target API's section:
 | the kinds' gone tables | deletion reruns the `deleted` hook (chapter 15) |
 | queued subagent messages withdrawn on a withhold | delivered for now; losing Use only stops offering the tool |
 | relative imports into other plugins | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |
-| no requests, approvals, vault, preferences | chapters 10 and 14 |
+| no requests, vault, preferences | chapters 10 and 14 |
 | the navigator; `/` opening the first topmost workspace | home: a home view over the person's topmost workspaces by home's order (`?view=`, the remembered choice, the owner's default, the first by plugin name), Super Admin's tree and nested pane grid among them; Start in only on a page load at `/` |
 | a view reading the route's `rest` and calling `navigate` | each view's piece of the address through its host, every address naming its view; an app view declared as data (`app`, `info.app`, `shows`) |
 
 ## Open points
 
-1. **Request claims and approval items** (Armin, [ERNDL-707 Inbox (questions, approvals,
+1. **Request claims** (Armin, [ERNDL-707 Inbox (questions, approvals,
    notices)](https://linear.app/earendil/issue/ERNDL-707)): Anna and Leo may both start the OpenAI sign-in a session
-   asked for, and one of them wastes it. Claims would stop that, at the price of a claim nobody finishes. Also how
-   approval items look.
+   asked for, and one of them wastes it. Claims would stop that, at the price of a claim nobody finishes.
 2. **Per-person vaults** (Caren, [ERNDL-1092 Settings: secrets](https://linear.app/earendil/issue/ERNDL-1092)): a vault
    is chosen by where a thing is made, so Anna's GitHub token in the Family vault sits beside Leo's.
 3. **Export and import** ([ERNDL-1238 Export and import of things](https://linear.app/earendil/issue/ERNDL-1238)):
@@ -268,8 +267,8 @@ What the tables leave out, with the target API's section:
 4. **A remote machine's worker part** ([ERNDL-731 pi-env and devices](https://linear.app/earendil/issue/ERNDL-731)):
    a worker part gets no config, so an SSH host's `env` on the worker has no way to its connection yet; build-box
    serves Files and Terminals, not an agent's bash (chapter 9).
-5. **The coding tools' gate rule** ([ERNDL-1281 Approvals: gates before a tool runs](https://linear.app/earendil/issue/ERNDL-1281)):
-   which calls the coding tools hold for a person's yes (chapter 14).
+5. **Closed: the coding tools' gate rule.** The base has no gates: a plugin that wants a person's yes before some
+   calls gives its own `beforeTool` hook (chapter 14).
 6. **Where the coding app asks for the first login, and what a project's start folder does** ([ERNDL-1275 p4: Coding
    app: the coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275)): both
    ran in a workspace kind's `made`, which goes (chapters 10, 12).
@@ -292,7 +291,7 @@ flowchart TB
   S2["2 · plugins<br/><small>notes … people pages</small>"]
   S3["3 · Super Admin<br/><small>home, tree, pane grid</small>"]
   S4["4 · coding app<br/><small>coding, project, rail, cards</small>"]
-  S5["5 · inbox, vault, preferences<br/><small>requests, gates, file vault</small>"]
+  S5["5 · inbox, vault, preferences<br/><small>requests, file vault</small>"]
   EX["export and import<br/><small>ERNDL-1238, no step yet</small>"]
   S0 --> S1 --> S2 --> S3 --> S4 --> S5
   S5 -.-> EX
@@ -319,7 +318,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 3. **Super Admin:** home and the admin view, with its tree and nested pane grid, the routes and the View menu.
 4. **The coding app:** the two workspace kinds, flat settings screens, sessions in lists over World views, the rail,
    tool cards.
-5. **The inbox** (requests, approval gates), **the vault** (logins move their credentials into it), **preferences**
+5. **The inbox** (requests), **the vault** (logins move their credentials into it), **preferences**
    (replacing `MeSections`; the rail's arrangement becomes `coding.sidebar`).
 
 Between steps: before step 5 the View menu writes only `?view=` (it remembers nothing), Start in waits, the rail uses
@@ -344,7 +343,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | agent thing | the one thing in each session (`sessions.agent`) that holds its agents and the session's data; its ticks are the rights over them | [11](11-sessions.md) |
 | agents (the party), Agents row | the agents of every session here and below; a ✕ on its row vetoes every agent route | [2](02-agents-use-it.md), [7](07-who-may.md) |
 | app view | the view a workspace kind declares as its app (`app: "coding.app"`): it opens for the workspaces below that the app shows too | [12](12-an-app.md) |
-| approval gate | a harness part's rule that parks a tool call until a person says yes or no | [14](14-approvals-and-more.md) |
+| approval gate | a plugin's `beforeTool` hook that parks a tool call until a person says yes or no | [14](14-approvals-and-more.md) |
 | bare row | a row of the management listing for a thing the reader isn't let in on: name and place, no members | [12](12-an-app.md) |
 | cell | one party's one tick on one thing in one workspace: none, given or withheld | [7](07-who-may.md) |
 | Chord | the layer under p4 that runs every object, its calls and its live reads, on every host | [3](03-read-and-write.md) |
@@ -366,7 +365,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | home | what `/` shows: a home view (Super Admin, or another one registered with `homeView`) over the person's topmost workspaces | [13](13-super-admin.md) |
 | host | where code runs: the server, a page (one person's browser tab), a worker (one session); also, of a view: the page or view that shows it and keeps its piece (`HostedView`, `useViewHost`) | [1](01-hello-thing.md), [12](12-an-app.md) |
 | hosted view | a view shown inside another (a Super Admin tab, an app's main area) with its piece of the address; the outer view is its host | [12](12-an-app.md), [13](13-super-admin.md) |
-| inbox | where requests and approvals reach the people who may answer them | [10](10-logins-and-secrets.md) |
+| inbox | where requests reach the people who may answer them | [10](10-logins-and-secrets.md) |
 | kind | what a thing is, declared once: state, methods, events, ticks (`defineThing`); its members and ticks are one Chord contract with one version | [1](01-hello-thing.md) |
 | leaf | a workspace that holds things and people but no workspaces (a session) | [5](05-workspaces.md) |
 | let in | holding at least one tick on a thing; without one, the thing doesn't exist for the party | [1](01-hello-thing.md), [3](03-read-and-write.md) |
