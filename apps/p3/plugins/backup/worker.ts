@@ -10,12 +10,14 @@
 // off (`paused`: `off`) or no target is chosen (`paused`: `no_target`), and made anew for another target (its bookmark
 // is its own). Every commit of the store starts an upload within seconds (`onCommitted`), one of what a person sent or
 // a finished answer within about 200 ms (the harness's commits, `isUrgentCommit`). As the worker stops, what is left
-// goes once more.
+// goes once more. While nothing uploads (paused, or stopped), a long pause or a large outbox drops its pending commits
+// (`pause.ts`); resuming then uploads a full copy.
 
 import { BACKGROUND_CONTEXT, contribute, defineFacet, untilAborted } from "@earendil-works/p3/v1";
 import { type Harness, NodeExecutionEnv, SessionHarness, WorkerRuntime } from "@earendil-works/p3/v1/worker";
 import { ChunkedRemote } from "./chunked-remote.ts";
 import { type BackupStatus, SessionBackup } from "./contract.ts";
+import { PausedOutbox } from "./pause.ts";
 import { BackupUploader, bookmarksOf } from "./uploader.ts";
 
 export default defineFacet((host) => {
@@ -34,8 +36,12 @@ export default defineFacet((host) => {
 		self.onLive(async (ctx) => {
 			const { store, session, dir, host: worker } = runtime.value;
 			const files = new NodeExecutionEnv({ cwd: dir });
-			// A status the server misses is replaced by the next one.
-			const report = (status: BackupStatus) => void backup.report({ status }, BACKGROUND_CONTEXT).catch(() => {});
+			const pause = new PausedOutbox(store, files, dir);
+			// A status the server misses is replaced by the next one. A stopped uploader uploads nothing more: paused.
+			const report = (status: BackupStatus) => {
+				if (status.state.kind === "stopped") void pause.paused(BACKGROUND_CONTEXT).catch(() => {});
+				void backup.report({ status }, BACKGROUND_CONTEXT).catch(() => {});
+			};
 			const remote = new ChunkedRemote(session, (fn, context) =>
 				worker.root(async (inner) => fn(await inner.get(SessionBackup, {}), inner), context),
 			);
@@ -54,10 +60,14 @@ export default defineFacet((host) => {
 					await stopRunning();
 					if (!enabled && was !== undefined) report({ state: { kind: "paused", reason: "off" }, at: Date.now() });
 					if (enabled) report({ state: { kind: "paused", reason: "no_target" }, at: Date.now() });
+					// Backed up, or was (its outbox is on): paused. A session never backed up has nothing to drop.
+					if (enabled || store.outbox !== undefined) await pause.paused(BACKGROUND_CONTEXT);
 					return;
 				}
 				if (running?.target === target) return;
 				await stopRunning();
+				// Uploads run (or retry, offline): nothing pending is dropped.
+				await pause.resumed(BACKGROUND_CONTEXT);
 				const uploader = new BackupUploader({
 					store,
 					session,
@@ -77,7 +87,10 @@ export default defineFacet((host) => {
 			let observation: { detach(): void } | undefined;
 			try {
 				const unsubscribe = store.onCommitted(
-					() => running?.uploader.committed(false),
+					() => {
+						running?.uploader.committed(false);
+						pause.committed(BACKGROUND_CONTEXT);
+					},
 					() => {},
 				);
 				stops.push(unsubscribe);
