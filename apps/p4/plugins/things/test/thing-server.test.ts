@@ -1,13 +1,13 @@
 // `thingServer` and the make path (`thing-server.ts`, `make.ts`, `things-object.ts`; target §4, §7, §8): the kind's
 // data and hooks registered by its plugin (a second plugin serving the kind fails to load); its object's members a tick
-// gives are built only for a granted caller (a drop box's caller, granted Drop alone, opens no read); `implement` gets the thing, the
-// workspace, the caller and Chord's granted set; a `making` that throws makes nothing; a commit refused after `making`
-// runs the kind's `deleted` for that id; the input is checked against the registered kind's schema (a trust boundary);
-// `makeThing` through `Things` makes a thing of a kind and `makeWorkspace` a workspace of a workspace kind (its line,
-// no thing row; a leaf parent refused; each looked up in its own registry); `Things.answerOf` answers now; `People`
-// re-exposes persons' names. A workspace kind's `making` gets the new workspace and its parent. A kind implementing an
-// interface is served as itself, its data in its own store, its answer naming its interface as its kind is registered
-// now; a Work-only agent gets the interface's plain members and nothing its own Edit gives.
+// gives are built only for a granted caller (a drop box's caller, granted Drop alone, opens no read); `implement` gets
+// the thing, the workspace, the caller and Chord's granted set; a `making` that throws makes nothing; a commit refused
+// after `making` runs the kind's `deleted` for that id; the input is checked against the registered kind's schema (a
+// trust boundary); `makeThing` through `Things` makes a thing of a kind and `makeWorkspace` a workspace of a workspace
+// kind (its line, no thing row; a leaf parent refused; each looked up in its own registry); `Things.answerOf` answers
+// now; `People` re-exposes persons' names. A workspace kind's `making` gets the new workspace and its parent. A kind
+// implementing an interface is served as itself, its data in its own store, its answer naming its interface as its kind
+// is registered now; a Work-only agent gets the interface's plain members and nothing its own Edit gives.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

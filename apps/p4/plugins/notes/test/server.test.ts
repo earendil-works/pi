@@ -3,13 +3,13 @@
 // `callerOf(by)`, its input checked; its notes dropped when the notebook goes with its last link, also when its
 // `deleted` runs again), who gets what (a person put in and the session's agent get Read and Write from the default
 // grants; Read alone leaves a reader with no add box; Write includes Read, so ✕ on Read alone leaves it in effect and ✕
-// on both denies; the owner gets both without being put in; withheld or removed live, on the same hold; hidden in a workspace, denied there), notes keyed by the
-// notebook (the same in every workspace it is linked in), authors as the admission says with persons' names read by id
-// (up to 1,000 distinct authors, past that by id), edits and removals, refusals, each caller's pages (its own Chord
-// list: the newest 50, 50 more with `more`, older ones reachable after removals, new and edited notes on top, kept
-// across a reload), a page read now (`page`, its cursor naming its order), its order (`newest` while none was set;
-// `setOrder` restarts every open list; it goes with the notebook), the counted cost of a note, and a released notebook
-// collected.
+// on both denies; the owner gets both without being put in; withheld or removed live, on the same hold; hidden in a
+// workspace, denied there), notes keyed by the notebook (the same in every workspace it is linked in), authors as the
+// admission says with persons' names read by id (up to 1,000 distinct authors, past that by id), edits and removals,
+// refusals, each caller's pages (its own Chord list: the newest 50, 50 more with `more`, older ones reachable after
+// removals, new and edited notes on top, kept across a reload), a page read now (`page`, its cursor naming its order),
+// its order (`newest` while none was set; `setOrder` restarts every open list; it goes with the notebook), the counted
+// cost of a note, and a released notebook collected.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

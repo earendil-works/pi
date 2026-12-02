@@ -22,8 +22,8 @@ import styles from "./notes.module.css";
 
 /** The notebook: its notes for a reader, with an add box and each note's Edit and Delete for a writer. */
 export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
-	// `undefined` without Read, and without Write. A caller let in holds a tick, and Write gives Read: `read` is there
-	// for everyone the view is drawn for, so the list needs no other branch.
+	// `read` is `undefined` without Read, `write` without Write (`withTicks` answers so, and while the hold fails). A
+	// caller let in holds a tick and Write gives Read, so a drawn view has `read`: the list needs no branch of its own.
 	const read = withTicks(ref, "read");
 	const write = withTicks(ref, "write");
 	// Watching starts the list read on the server.
